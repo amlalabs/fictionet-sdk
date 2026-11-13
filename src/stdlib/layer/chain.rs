@@ -71,6 +71,28 @@ impl<A: Layer, B: Layer<Lower = A::Upper>> Chain<A, B> {
         discarded
     }
 
+    /// What the chain holds between its parts, for explorations: the event
+    /// handed up and the urgent one past it that the upper part has not
+    /// taken, the command handed down that the lower part has not taken,
+    /// and which part worked last.
+    #[cfg(feature = "explore")]
+    #[allow(clippy::type_complexity)]
+    pub fn held(
+        &self,
+    ) -> (
+        Option<&EventOf<A::Upper>>,
+        Option<&EventOf<A::Upper>>,
+        Option<&CommandOf<A::Upper>>,
+        bool,
+    ) {
+        (
+            self.up.as_ref(),
+            self.urgent.as_ref(),
+            self.down.as_ref(),
+            self.lower_worked_last,
+        )
+    }
+
     /// The lower part.
     pub fn lower(&self) -> &A {
         &self.lower

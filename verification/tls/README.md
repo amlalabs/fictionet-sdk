@@ -1,98 +1,133 @@
 # TLS layer
 
-Run `cargo xtask explore tls-layer tls-write`. The Rust checks execute the
-production `TlsLayer`, `Driver`, `Harness` and `Opened`, with a real rustls
-client for TLS. Baselines must finish with `Holds`; wrong public parts must
-fail their named property. A ceiling has no verdict.
+Run `cargo xtask explore tls-layer tls-write`. The explorations run the
+production `TlsLayer` under the `Driver`, with a real rustls client as the
+peer, and the production `Opened` for writes. Baselines must finish with
+`Holds`. Every control breaks one rule of the production code, behind the
+`explore` cargo feature, which no normal build turns on, and must find the
+property it names. An exploration that reaches a ceiling has no verdict.
 
-The existing Kani harnesses and `entropy.rs` are unchanged. They were not
-rerun here. No real-peer integration or rustls source was changed.
-[VERIFICATION.md](VERIFICATION.md) records the historical model work;
-[the contract area](../tls-contract/README.md) covers Secure, STARTTLS, listener
-selection and encrypted DNS.
+The existing Kani harnesses and `entropy.rs` are unchanged and were not
+rerun here. [VERIFICATION.md](VERIFICATION.md) records the historical model
+work; [the contract area](../tls-contract/README.md) covers Secure, STARTTLS,
+listener selection and encrypted DNS.
 
 ## TLS behavior
 
-`explore/src/tls_layer.rs` explores four environment turns on established
-TLS 1.2 and TLS 1.3 connections, followed by mandatory draining. Choices include
-application writes, peer data split across a record header, refused or partial
-carrier writes, refused plaintext delivery, local and peer close, reset, and
-TLS 1.3 key updates. Separate three-turn searches cover pending selection,
-deadline expiry, late answers, excess completions, unauthenticated input, and
-corrupt authenticated records before or after close.
+`explore/src/tls_layer.rs` is the old `Layer.tla` on the real code. The
+layer starts before the client's hello, so the handshake is explored too.
+The environment is what the model's was:
 
-Keys retain complete typed histories and observable wire/plaintext ledgers.
-No distinct histories are merged. Each replay constructs fresh seeded
-endpoints. Handshake time choices are relative durations and the state reports
-the driver's clock. Other searches keep the clock fixed. This explores finite
-schedules with a fair draining suffix, not arbitrary scheduler starvation.
-
-| Former property | Check on Rust |
+| `Layer.tla` | Exploration |
 | --- | --- |
-| `TypeOK` | Typed commands, events, states and arithmetic. |
-| `Conservation`, `Bounded` | Emitted/completed ciphertext, actual carrier output, pending output and excess-completion rejection agree. |
-| `ExactlyOnce` | Credit never exceeds accepted plaintext and equals it after draining, unless reset. |
-| `CreditAfterDelivery` | Credit cannot precede plaintext decrypted by the actual client. |
-| `NoWriteBeforeHandshake`, `NoReadBeforeHandshake` | Pending negotiation refuses writes and emits no plaintext, including adversarial clear application records. |
-| `NoPlaintextAfterClose` | No application write is admitted after close. |
-| `NoWriteAfterEnd`, `EndAfterDrainInv`, `OneEnd` | A public Layer observer records command order, end count, and outstanding ciphertext. |
-| `ResetStops` | No data, write or completion follows reset; the reset command itself is allowed. |
-| `FlushedMeansCredited`, `PendingResolves` | Mandatory draining completes every accepted write or reports the connection's failure. |
-| `CloseCompletes`, `FailureReported` | Close, timeout, rejection and fatal records drain and report their terminal outcome. |
-| `PlaintextDelivered` | All peer plaintext is delivered in order after refusal is released, including local half-close. |
+| `PeerSends`, `DeliverInput` (an input whole or split once) | The rustls client sends what its handshake has ready, a record of data, `close_notify`, a key update (TLS 1.3), a record with its last byte flipped, the end of its stream or a reset; the driver offers the input whole or its first byte alone |
+| `UpperOffers`, `UpperCommand`, `UpperCancels` | The application writes, ends or resets; offers a refused command again; drops a refused write |
+| `TakeWork`, `Done` (ok, err, reject) | The world takes the hello work and answers with the config, a config with no version in common with the client (the alert), or none (`unrecognized_name`) |
+| `Timeout` | The clock passes the handshake deadline |
+| `Advance` | `Driver::run`, which runs the layer until nothing moves |
+| `TakeCommand`, `CarrierTakes` | The carrier takes the output whole, or its first byte and then the rest |
+| `DeliverWritten` | The carrier reports what it took, and the client gets it then |
+| `UpperTakes` | The driver hands the layer's events up |
+| `CarrierLies` (`Layer_repeat_base`) | The carrier reports one byte it never took |
 
-The controls are wrong public adapters around the same production layer and
-peer. They do not mutate private fields or test a copied TLS state machine.
+Any time, the environment may go quiet: from then on only the driver acts.
+That is how a behavior of the model ends with only its fair actions left.
+A choice that changes nothing is a stutter, and is not offered again until
+something else changes.
 
-| Former control | Wrong part and expected violation |
+The key is the state the code holds, never the path: the layer's fields
+and what rustls holds of the connection (`TlsLayer::snapshot`, behind
+`explore`: the handshake state, the record layer's keys and sequence
+numbers, rustls's flags and queued bytes), the client's rustls state
+(`rustls::explore::Snapshot`), the command the driver holds, and the
+environment's counters. Plaintext is numbered by its place in each stream,
+so a key does not record the order things happened in. The baselines run
+with the key audited: every merge is replayed and must step alike.
+
+| Old property | Check on the real code ([`check`](../../explore/src/tls_layer.rs)) |
 | --- | --- |
-| `without_quietafterclose` | Adapter emits ciphertext after end: `NoWriteAfterEnd`. |
-| `without_droplatedone` | Late selection emits ciphertext after end: `NoWriteAfterEnd`. |
-| `without_checkwritten` | Adapter accepts an excess completion: `Bounded`. |
-| `without_countproduced` | Adapter emits an untracked write: `Conservation`. |
-| `without_fence` | Carrier reports ciphertext before delivering it: `CreditAfterDelivery`. |
-| `without_takecredit` | Consumer repeats completion credit: `ExactlyOnce`. |
-| `without_checkhandshake` | Adapter admits a pending-handshake write: `NoWriteBeforeHandshake`. |
-| `without_rustlsholdsearlydata` | Adapter emits early plaintext: `NoReadBeforeHandshake`. |
-| `without_checkclosing` | Adapter admits a post-close write: `NoPlaintextAfterClose`. |
-| `without_endafterdrain` | Adapter replaces pending output with end: `EndAfterDrainInv`. |
-| `without_endonce` | Adapter repeats end: `OneEnd`. |
-| `without_abortclears` | Adapter writes after reset: `ResetStops`. |
-| `without_creditonwritten` | Adapter suppresses Written delivery: `PendingResolves`. |
-| `without_creditonwritten_flush` | Consumer loses completion credit: `FlushedMeansCredited`. |
-| `without_clearalert` | Adapter discards alert output before completion: `FailureReported`. |
-| `without_clearalert_close` | Adapter discards end: `CloseCompletes`. |
-| `without_readafterclose` | Consumer discards plaintext: `PlaintextDelivered`. |
+| `TypeOK` | Typed commands, events and states. |
+| `Conservation` | The layer's emitted ciphertext is what the carrier reported, took and has not reported, what the layer and the driver hold, and what a closed carrier dropped. |
+| `Bounded` | The layer's completed ciphertext never passes what it emitted, also against a carrier that reports a byte it never took. |
+| `ExactlyOnce` | Plaintext taken from the application is reported written, lost to a reset, pending or held as credit, and nothing more. |
+| `CreditAfterDelivery` | The application is told no more is written than the client has decrypted. |
+| `NoWriteBeforeHandshake` | No write is taken while the layer is handshaking. |
+| `NoReadBeforeHandshake` | No plaintext reaches the application while the layer is handshaking, also with early data offered. |
+| `NoPlaintextAfterClose` | No write is taken after the application's end was taken. |
+| `NoWriteAfterEnd` | No ciphertext reaches the carrier after the end. |
+| `EndAfterDrainInv` | When the carrier takes the end, it has reported every byte it took. |
+| `OneEnd` | The carrier gets one end. |
+| `ResetStops` | After a reset the layer holds no write for below, no credit and no pending write. |
+| `FlushedMeansCredited` | With nothing held, nothing unreported and no output pending, no write waits for credit. |
+| `PendingResolves`, `CloseCompletes`, `FailureReported`, `PlaintextDelivered` | Recurring predicates ([`owed`](../../explore/src/tls_layer.rs)) checked on the finished graph, with the driver's moves as the fair group: each `P ~> Q` has `P` stable until `Q`, so it holds when `~P \/ Q` recurs and holds wherever an execution ends. |
+| (new) `InOrder` | Plaintext arrives in order each way. |
 
-The two credit controls and two alert controls check their separate public
-obligations. They are different wrong adapters, rather than flags in an abstract
-model. The repeated-carrier baseline supplies excess Written directly and
-requires its rejection.
+Each `Layer.tla` control is now a mutation of the rule it dropped
+(`TlsMutation` in `src/stdlib/services/tls/layer.rs`, and
+`rustls::explore::Mutation` for the alert after `close_notify`):
 
-## Write cancellation
+| Old control | Mutation of the production rule | Must find |
+| --- | --- | --- |
+| `without_quietafterclose` | rustls queues an alert after its `close_notify` (`LoudAfterClose`) | `NoWriteAfterEnd` |
+| `without_droplatedone` | `done` answers a pick after the layer failed or was reset (`AnswerAfterFailure`) | `NoWriteAfterEnd` |
+| `without_checkwritten` | a completion past what is out is taken (`UncheckedWritten`), with the lying carrier | `Bounded` |
+| `without_countproduced` | the acceptor's alert is not counted as emitted (`UncountedAlert`) | `Conservation` |
+| `without_fence` | a write completes at any completion (`NoFence`) | `CreditAfterDelivery` |
+| `without_takecredit` | the credit handed up stays counted (`KeepCredit`) | `ExactlyOnce` |
+| `without_checkhandshake` | a write is taken while handshaking (`WriteWhileHandshaking`) | `NoWriteBeforeHandshake` |
+| `without_rustlsholdsearlydata` | early data the config accepted is handed up (`TakeEarlyData`), with a resumed client sending early data | `NoReadBeforeHandshake` |
+| `without_checkclosing` | a write is taken after closing began (`WriteWhileClosing`) | `NoPlaintextAfterClose` |
+| `without_endafterdrain` | the end goes while ciphertext is out (`EndBeforeDrain`) | `EndAfterDrainInv` |
+| `without_endonce` | the end goes again (`EndAgain`) | `OneEnd` |
+| `without_abortclears` | a reset keeps the output made and the connection (`AbortKeepsOutput`) | `ResetStops` |
+| `without_creditonwritten_flush` | a completion does not complete the write (`IgnoreWritten`) | `FlushedMeansCredited` |
+| `without_creditonwritten` | the same, in the live bounds | `PendingResolves` |
+| `without_clearalert`, `without_clearalert_close` | a written alert is kept as pending (`KeepWrittenAlert`), in the live bounds | `FailureReported` and `CloseCompletes`, both owed on the execution found |
+| `without_readafterclose` | nothing is read once closing began (`NoReadAfterClose`), in the live bounds | `PlaintextDelivered` |
 
-`explore/src/tls_write.rs` uses the real `Opened` with a byte-preserving layer
-and a carrier that independently limits writes. Three calls may write either of
-two byte values in one- or two-byte messages, replace a pending call's bytes, or
-flush. Two carrier-room grants can occur in any order. A final drain must finish.
-Both one-byte and whole-message admission are explored. The running lab is
-owned by the state so its context remains live during every poll.
+What the model had and the exploration does not: the TLS 1.2
+renegotiation input, since the rustls client never renegotiates. The budget
+never refuses here either, as in the model.
 
-`ConfirmedOnce` compares accepted prefixes with confirmed bytes.
-`ConfirmedIsTheCallers` checks each successful call against the actual prefix
-accepted during that call. `NoDuplicate` checks that a pending call accepts
-nothing and that carrier bytes remain a prefix of confirmed input.
-`NoHang` checks wake registration when the carrier blocks. `FlushFence`
-requires a successful flush to mean all confirmed bytes reached the carrier.
+## Writes through the opened stream
 
-The former Write model described an older implementation that retained a
-pending write and confirmed it on a later poll. Today's implementation confirms
-at admission and retains only an unwritten-byte count. There is no pending
-payload or delayed confirmation to mismatch, retain twice or forget:
-`without_matchcontent`, `without_takepending` and `without_rememberwrite`
-cannot be installed through the current public API. A wrong carrier that
-discards wake registration must fail `NoHang`, replacing the public obligation
-of `without_pumpfirst`.
+`explore/src/tls_write.rs` is the old `Write.tla` on the real `Opened`. A
+caller makes five calls (`MaxCalls`): writes of strings of one to three
+bytes over two letters (`Alphabet`, `MaxLen`) or flushes. After a Pending it
+may retry or move on to other bytes. The stack takes at most two bytes of a
+write (`Chunk`), or one, and the connection gets room for one or two bytes
+at a time, three times, before a final drain. The key is the state the
+code holds: the opened stream's snapshot (`Opened::snapshot`, behind
+`explore`: its runner, what came up, the bytes outstanding), the stack's
+fields, the connection's room and waker, and the bytes taken and not yet
+confirmed or not yet on the connection. The baselines run with the key
+audited.
+
+The code has changed since the model. `Opened` no longer keeps a pending
+write to confirm on a later call: a write returns `Ok(k)` as soon as the
+stack takes `k` bytes, and the next write waits until those are written.
+The model's properties hold of that code:
+
+| Old property | Check on the real code |
+| --- | --- |
+| `ConfirmedOnce` | Every byte the stack took is confirmed to exactly one call. |
+| `ConfirmedIsTheCallers` | `Ok(k)` only when the stack took the call's first `k` bytes. |
+| `NoDuplicate` | A write is taken only once the bytes before it are all on the connection, and the connection gets only what the stack took, in order. |
+| `NoHang` | A call returns Pending only with the caller's waker registered. |
+| (new) `FlushFence` | A flush returns only once every confirmed byte is on the connection. |
+
+Each control is a mutation of the rule in `Opened` that took the place of
+the one the model dropped (`WriteMutation` in
+`src/stdlib/services/stack/open.rs`):
+
+| Old control | Mutation of the production rule | Must find |
+| --- | --- | --- |
+| `without_matchcontent` | a write the stack took in part is confirmed whole (`ConfirmWhole`) | `ConfirmedIsTheCallers` |
+| `without_takepending` | a completion settles every byte outstanding (`SettleAll`) | `NoDuplicate`: the next write goes in before the earlier one is out |
+| `without_rememberwrite` | a write taken is not counted as outstanding (`ForgetWrite`) | `NoDuplicate` |
+| `without_pumpfirst` | a write looks at the earlier one before it runs the stack (`LookFirst`) | `NoHang` |
+
+A connection that loses wakes must also fail `NoHang`.
 
 ## Retained ownership models
 
