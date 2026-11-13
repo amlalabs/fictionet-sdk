@@ -1,7 +1,7 @@
 use std::ops::Deref;
 
 use crate::{Budget, Chunk};
-use fictionet_buf::Audit;
+use fictionet_buf::{Audit, Fork};
 
 /// One IPv4 or IPv6 packet, exactly the bytes on the wire.
 ///
@@ -124,6 +124,17 @@ impl Packet {
     /// holds or pays for it, a copy otherwise.
     pub fn into_vec(self) -> Vec<u8> {
         self.bytes.into_vec()
+    }
+}
+
+/// A fork of a packet is a copy of its bytes in a backing of its own, with
+/// what was verified of them, and nothing pays for it: a fork must not
+/// share a backing, or the charge that pays for one, with the world it
+/// was forked from. Until the ledger forks the budgets with their counts,
+/// the copy is paid for again when a receiver admits it.
+impl Fork for Packet {
+    fn fork(&self) -> Packet {
+        Packet::verified(Chunk::unpaid(self.bytes.to_vec()), self.checksums)
     }
 }
 

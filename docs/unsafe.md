@@ -248,6 +248,10 @@ They identify new unsafe blocks separately from the removed or moved sites above
 | `host/src/filesystem.rs:11`, `host/src/filesystem.rs:15` | Wrap: checked statvfs success precedes initialization assertion on aligned output storage. |
 | `src/stdlib/network/tcp/engine.rs:577` | Keep defensive cleanup: successful null mappings are unmapped rather than leaking or constructing invalid Rust slices. |
 | `demos/honeypot/src/deploy.rs:184` | Wrap: effective_uid owns the scalar-only geteuid call formerly repeated in permission checks. |
+| `src/world/poll.rs:44`, `src/world/poll.rs:47` | New, the real loop's wait: epoll_create1 and eventfd results pass cvt before OwnedFd takes each fresh descriptor once. Not built for the browser. |
+| `src/world/poll.rs:59` | New: epoll_ctl gets a complete initialized event whose lifetime covers the call; its token is an integer, not a pointer. |
+| `src/world/poll.rs:87` | New: epoll_wait gets one initialized output entry and a count of one, so the kernel writes only inside it. |
+| `src/world/poll.rs:109`, `src/world/poll.rs:118` | New: the bell's eventfd write reads one live u64 and its read writes one exclusive u64; the Arc keeps the descriptor open while any handle lives. |
 
 ## Validation
 
