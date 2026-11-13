@@ -1,191 +1,314 @@
-# Verus trial
+# Verus verification of the shipping containers and budget updates
 
-The answer for these two shipping targets in this trial is **no**: neither
-requested theorem was proved. Verus reaches the production source, but the
-SDK has no Verus contracts for the containers and surrounding operations on
-which the targets depend. This is not evidence that the algorithms cannot
-be verified with Verus. It is evidence that the proposed source inclusion
-alone is insufficient. Fictionet cannot be called formally verified on the
-basis of this trial.
+The containers and exact numeric budget updates now have checked
+implementation contracts. This is partial coverage, not a proof of all of
+Fictionet. The ownership/holdings lifecycle theorem and world step guarantee
+remain open. The earlier negative adoption trial is
+described in [budget.md](budget.md) and [world.md](world.md).
+
+## Running the proofs
+
+Use the existing xtask runner from the repository root:
+
+```sh
+systemd-run --user --scope -p MemoryMax=16G env CARGO_BUILD_JOBS=8 CARGO_INCREMENTAL=0 CARGO_TARGET_DIR=/home/souvik/Projects/amlalabs/.fictionet-comp-work/step-verus-target cargo xtask verus store
+```
+
+The selections are `store`, `fixed`, `arena`, `budget`, and `world`.
+With no selection, the runner attempts them all and fails if any fails.
+Each selection has a separate build directory beneath `CARGO_TARGET_DIR`.
+This matters: Cargo Verus reused another selection's cached diagnostics
+when the selections shared a directory. Results from that reuse are not
+counted as proofs. The times below come from runs that actually selected
+the named modules.
+
+The container selections use Cargo Verus focus mode on `fictionet-buf`.
+An `arena` run checks Arena bodies using Seq contracts; it does not recheck
+the Seq bodies. The combined claim requires the successful `store` run too.
+The budget selection uses verification of dependencies and imports their
+proof metadata, rather than compiling the containers as ordinary opaque
+Rust dependencies. It must pass the container obligations before reaching
+the ledger. The budget source no longer redeclares those containers as
+opaque external types.
+
+The budget selection checks construction, queries, charging, refunds,
+retirement and their proof helpers together. The temporary narrower query
+selection was removed after the complete numeric update run passed.
+
+The verifier reads `buf/src/lib.rs` and the actual container implementations.
+There is no copied executable algorithm. Specifications and proof statements
+are erased from ordinary builds. `verus_store`, `verus_fixed`, and
+`verus_arena` select annotations; `fixed` compiles the existing array module
+alongside the normal module without selecting Kani. The SDK remains on
+Rust 1.99.0 and needs no new runtime dependency.
 
 ## Measured results
 
-The final runs used the xtask runner on this worktree. Both returned failure
-before SMT verification. Wall times include Cargo work and contention with
-other workstation builds; the internal times are Verus's own `--time` output.
+Times are measured for complete module proof runs, not estimated per-method
+times. Runner wall time includes Cargo work and contention with other builds.
+The solver time is Verus's aggregate SMT time.
 
-| Target | Runner wall time | Verus internal time | Result |
-| --- | ---: | ---: | --- |
-| World step guarantee | 38.667 s | 20.140 s | Translation stopped at external container types and unregistered supporting SDK types. No theorem. |
-| Budget ledger | 15.159 s | 14.177 s | Translation stopped at Arena/Seq methods and `Option::is_some_and` without contracts. No theorem. |
+| Selection | Runner wall time | Verus time | SMT time | Result |
+| --- | ---: | ---: | ---: | --- |
+| Normal containers | 4.393 s | 2.959 s | 0.099 s | Verus reports 32 verified, no errors. |
+| Array containers | 7.430 s | 5.965 s | 2.516 s | Verus reports 33 verified, no errors; partial method coverage. |
+| Arena | 7.133 s | 5.658 s | 2.448 s | Verus reports 36 verified, no errors. |
+| Numeric budget updates | 58.391 s | 49.110 s | 1.735 s | Verus reports 52 verified, no errors, over verified container dependencies. |
 
-Both Cargo Verus invocations exited with status 101; the combined xtask
-command exited with status 1. SMT time was zero for both. There is no
-successful proof time to report. The detailed reports are [world.md](world.md)
-and [budget.md](budget.md).
+These final runs rebuilt the selected proof crates rather than replaying
+cached diagnostics. The budget row's Verus and SMT times describe the ledger
+crate; its runner time also includes the dependency proof. That combined
+normal-container and Arena dependency run reported 68 verified, no errors,
+with 5.327 s Verus time and 2.427 s SMT time.
 
-Setup errors were corrected before these runs: importing the bundled
-`vstd.vir`, using compatible target-selection flags, specification imports
-and ordering, and the attribute form for constants. A raw constant
-annotation initially triggered an internal Verus error; the supported macro
-form fixed that error. Lifetime checking was not disabled. These setup
-errors are not counted as evidence that the target algorithms are
-unsupported. The pinned release rejects `--no-cheating` together with
-module selection; the runner therefore omits that option and the trust
-boundary is enumerated below.
+The count is a diagnostic, not a measure of correctness coverage. The
+contracts and exclusions below define what was checked.
+
+## Normal containers
+
+`buf/src/store/grown.rs` defines the specification views directly from the
+bundled vstd views of the wrapped standard collections.
+
+For `Seq`, the verified methods are `new`, `with_capacity`, `default`,
+`len`, `is_empty`, `capacity`, `push`, `pop`, `get`, `get_mut`, `insert`, and
+`iter`. They specify empty construction, exact sequence changes, out-of-range
+lookup, and exact remaining iteration contents. Mutable lookup specifies
+the final borrowed value and preserves every other element. Insertion
+requires an index at most the old length. Capacity observes the standard
+vector's capacity; allocation growth and fork capacity preservation are not
+proved. `with_capacity` proves empty contents, not an allocation guarantee.
+
+`Seq::partition_point` remains open. Its `FnMut` argument can change its own
+state, so a proof cannot silently identify its pre-call and post-call
+predicates. The original standard-library delegation is retained. It has
+no assumed Fictionet contract and cannot be called from verified code.
+
+All inherent `Fifo` and `Table` operations and their `default` constructors
+have contracts. Queue mutations specify exact append and front removal.
+Table mutations specify exact map updates and return values. Mutable lookup
+preserves all other keys. Ordered table access specifies the least key;
+iteration covers the map exactly, without duplicates, in key order.
+Table comparison operations require `vstd::laws_cmp::obeys_cmp::<K>()`
+and concrete equality consistent with the mathematical map keys.
+That condition must be discharged for concrete key types; an arbitrary Rust
+implementation of `Ord` is not automatically a proof of comparison laws.
+
+## Arena
+
+The proof reads `buf/src/arena.rs`, using the proved normal `Seq` contracts.
+Its abstract storage is a sequence of generation and optional-value pairs,
+with a proved finite map from index/generation pairs to live values. Exact
+map updates and map cardinality are proved from the slot representation.
+Identifier identity is the index and generation pair. The invariant relates
+the stored live count to occupied slots and requires a distinct descending
+free list that names empty slots and covers every reusable slot.
+
+The constructors establish the invariant. Insertion requires the invariant
+and either a free slot or room below the actual `u32::MAX` slot capacity.
+Insertion, removal and mutable access preserve the invariant and specify
+their exact changes. The checked properties include:
+
+- Lookup reads only the identifier's slot at its generation.
+- Successful removal returns the old value and permanently retires its
+  identity. The retirement predicate is preserved by later insertions,
+  removals and mutable access, and implies that lookup returns none.
+- The live count equals occupied slots. Insertion adds one and successful
+  removal subtracts one; unsuccessful removal changes nothing.
+- Insertion takes the lowest reusable free slot, or appends when none is
+  reusable. A removed slot at generation `u32::MAX` is never reused.
+
+These statements are unbounded in the number of calls and are not restricted
+to the Kani proof size. They retain machine-integer capacity conditions.
+They exclude `renumber`, whose documented purpose deliberately invalidates
+the normal generation history, and exclude switching to a different arena.
+`renumber` has a separate verified contract: it preserves values and count
+and sets generations to zero. It does not preserve the retirement invariant.
+Iteration is verified to cover all and only live slots, in increasing index
+order, with the correct identities and values. Its `next` and size bound
+are also checked. The empty default constructor has the constructor contract.
+`Fork`, `Audit`, hashing, formatting and the unrelated buffer types are not
+covered by these Arena proofs.
+
+The production free-list search now spells out binary search instead of
+calling the generic stateful-predicate `partition_point`. Its loop proves
+the partition directly from the descending free indices. The search remains
+logarithmic, and insertion into the sorted free list still moves entries.
+Other production adjustments expose branches and the capacity assertion
+directly to the verifier without changing the public API.
+Iteration now uses an explicit scanning iterator in place of the standard
+zip/filter composition. The existing behavior tests cover this change.
+Kani formula cost for the changed scan has not been measured.
+
+## Array containers
+
+The fixed methods are checked against their shipping array implementations
+for arbitrary const `N`, with explicit well-formedness and room preconditions.
+They are not Kani runs and do not assume that comparison tests prove API
+equivalence.
+
+The checked `Seq` methods are `len`, `is_empty`, `capacity`, `push`, `pop`,
+`get`, `get_mut`, and `insert`. Their view is the occupied prefix. Mutation
+preserves the invariant that precisely the prefix below the length is
+occupied, and specifies the same sequence updates as the normal form.
+Insertion requires both an in-range insertion index and a free place.
+
+The fixed `Fifo` proofs give a logical sequence view of its occupied ring.
+They check length, emptiness, front, exact append, and exact front removal,
+including preservation of the ring invariant and other array places.
+The addition used to choose a ring position must fit `usize`; this is an
+explicit precondition, not an assumed absence of overflow.
+
+The fixed `Table` has a mathematical map view and a sorted, unique occupied
+prefix invariant. Length and emptiness agree with map cardinality. Lookup,
+mutable lookup, insertion, removal, least-key access and least-key removal
+have exact map contracts. Insertion proves both replacing an existing key
+and shifting entries for a new key. The internal search and removal loops
+are verified, as are preservation of other entries and key order. Comparison
+contracts require both comparison laws and concrete key equality.
+The minimum operations cover zero capacity too. Verification exposed a real
+bug in the existing fixed implementation: both operations indexed an empty
+array. They now return `None` when empty, and a regression test checks the
+zero-capacity behavior. This was fixed in the code rather than excluded by
+a positive-capacity precondition.
+
+Fixed constructors remain open because this Verus release does not support
+the existing non-`Copy` array expression `[const { None }; N]`. They have no
+trusted constructor contracts. Consequently the fixed method proofs are
+conditional preservation results, not a completed initialization-and-calls
+induction. Generic `FnMut` partitioning and the fixed `map_while` iterator
+also remain open. Complete fixed/normal refinement is not claimed.
+The fixed queues and tables also have unproved constructors, default
+construction and iterator contracts. The equality, hashing, Fork and Audit
+trait implementations are outside the checked fixed-method coverage.
+
+## Numeric budget updates
+
+Verus checks the actual `src/world/budget.rs` implementation over Arena's
+proved finite map and mutation contracts. Keys are index/generation pairs,
+so no equality of opaque phantom markers is assumed. The query and mutation
+proofs use the actual live-node count, not a fixed proof size.
+
+The checked contracts establish:
+
+- `new`, `add` and `contains` describe the actual initialized and inserted
+  nodes, zero counts, storage validity, membership and preservation of limits.
+- `room` returns the minimum available bytes on the bounded parent walk;
+  `is_under` agrees with its bounded parent query. Finite acyclic-walk lemmas
+  connect those walks to the complete ancestor relation.
+- `charge`, `count` and `count_held` change exactly the requested node and
+  its ancestors by the requested bytes, preserve every other node and the
+  graph, and keep each count within its limit. Refusal leaves the map unchanged.
+- `release`, `uncount` and `uncount_held` subtract exactly the returned bytes
+  from the old ancestor chain, with the specified zero/stale return behavior.
+- `retire` removes exactly the old subtree, returns its complete,
+  duplicate-free identity list, and refunds the retired node's old total
+  exactly once from each surviving ancestor. Missing-node retirement is
+  unchanged. Remaining nodes retain their limits and valid parent graph.
+- `count_at_root` performs the exact root transfer under its root and room
+  preconditions. Its runtime root assertion is proved, not assumed.
+
+The internal `count` and `uncount` bodies are proved too; the successful
+wrapper proofs do not rest on unproved helper contracts. Loop invariants
+track exact changes to a duplicate-free visited ancestor prefix. Finite-map
+cardinality proves traversal exhaustion and ancestor coverage. Retirement
+tracks the filtered iterator prefix and exact successive map removals.
+
+The caller conditions matter. `valid_tree` means valid Arena storage,
+counts within limits, live parents and no parent cycles. It permits a
+forest: it does not establish a unique world root. Charging checks room;
+the unchecked counting helper and root transfer require sufficient numeric
+room. Returning bytes requires every affected ancestor to hold at least
+that amount. Retirement requires that numerical refund condition for the
+retired node's old total. These are explicit preconditions, not assumed
+postconditions.
+
+**Still open:** the `ledger` predicate connecting counts to an actual
+sequence of owned holdings is not established through the whole lifecycle.
+Numerical refundability does not prove that a Charge belongs to this world,
+is owned by the caller, or is returned only once. Creating nodes with valid
+parents, preserving the unique world root, transferring held bytes to that
+root, and forking charges only with their whole world remain caller/ownership
+obligations. `add` accepts arbitrary parents and its current contract does
+not establish that lifecycle theorem. `whole`, `compete`, rebase and Fork
+are outside the verified budget method coverage. The world step theorem
+has not been advanced in this pass; [world.md](world.md) records its original
+open trial.
+
+## Trust boundary
+
+All results rely on the pinned Verus implementation, its solver, Rust's
+compilation and ownership semantics, and vstd's mathematical definitions and
+standard-library specifications. Standard-library allocation and collection
+implementations are not themselves verified here. The ordinary allocation
+and execution environment remains outside these functional proofs.
+
+The normal wrappers use the bundled vstd specifications for vector
+construction, length, emptiness, push, pop, slice access, mutable slice
+access, insertion and iteration; deque construction, length, push, pop and
+iteration; and ordered-map construction, length, emptiness, insertion,
+lookup, mutable lookup, removal and iteration. They also use vstd's Option,
+array, slice, iterator, arithmetic and comparison contracts where referenced.
+
+The pinned vstd lacks six standard-library contracts used here. The source
+adds explicit `external_fn_specification` declarations for:
+
+- `Vec::capacity`: the capacity observation, at least the vector length.
+- `VecDeque::is_empty`: true exactly when the sequence view is empty.
+- `VecDeque::front`: the first item, or none exactly when empty.
+- `BTreeMap::first_key_value`: an entry at the least key, or none when empty.
+- `BTreeMap::pop_first`: the least entry and the exact map with that key
+  removed, or an unchanged empty map.
+- `std::mem::replace`: returns the old destination and replaces it with the
+  supplied value. The fixed table uses this when replacing an existing value.
+
+These are additional trusted standard-library assumptions, not newly proved
+standard-library functions. No Fictionet collection operation is given an
+assumed behavioral contract.
+
+Verus cannot represent the function-pointer type inside the identifier's
+phantom marker. A private zero-sized `IdType<T>` retains the original
+`PhantomData<fn() -> T>` representation, variance and auto traits. Its datatype
+representation and its zero-sized constructor are trusted. Neither supplies
+identifier equality or slot behavior. Identifier reasoning uses the index
+and generation fields, not an assumed equality of opaque markers.
+
+Functions marked `verifier::external` have no verified or assumed contract;
+they are open and unavailable to verified callers. This is different from
+the explicitly trusted standard-library specifications above.
 
 ## Toolchain
 
-The trial uses [Verus release 0.2026.11.02.8bf68ee](https://github.com/verus-lang/verus/releases/tag/release/0.2026.11.02.8bf68ee),
+The pinned tool is [Verus 0.2026.11.02.8bf68ee](https://github.com/verus-lang/verus/releases/tag/release/0.2026.11.02.8bf68ee),
 commit `8bf68ee741df833ea5d0fe6a2255126fdea87e47`, installed at
 `/home/souvik/tools/verus/0.2026.11.02.8bf68ee/verus-x86-linux`.
-The Linux x86 archive's SHA-256 is
-`f3a0119292df8855e4435da8130bee1873b0e6a60c306accf81a08ea687bba3c`,
-matching the release asset's published digest.
+The release archive SHA-256 is
+`f3a0119292df8855e4435da8130bee1873b0e6a60c306accf81a08ea687bba3c`.
+It uses Rust 1.99.1 and its bundled vstd and solver. The SDK's ordinary
+builds still use the pinned Rust 1.99.0. Ghost builds enable macro hygiene
+and allocator type signatures only for verification.
 
-Verus requires `1.99.1-x86_64-unknown-linux-gnu`, installed with the minimal
-profile and `rustc-dev`. Its rustc is `1.99.1 (58cf8f9c3 2026-10-13)`.
-The SDK's `rust-toolchain.toml` still selects `1.99.0`. The installed release
-contains its own `vstd` and solver. Neither the tool nor its download lives
-under `/tmp` or `~/.cache`.
+Lifetime checking and erasure checking remain enabled. The runner uses
+eight verification threads and a 16 GiB scope. Proof failures are not
+suppressed. No scripts, output-pinning checks, or
+generated proof registries were added.
 
-## Running the trial
+## Ordinary Rust validation
 
-From the repository root:
+The shipping execution code builds on the SDK's pinned Rust 1.99.0.
+All Cargo commands use the requested memory scope, eight jobs, disabled
+incremental compilation and the home-volume target directory.
 
-```sh
-systemd-run --user --scope -p MemoryMax=16G env CARGO_BUILD_JOBS=8 CARGO_TARGET_DIR=/home/souvik/Projects/amlalabs/.fictionet-comp-work/step-verus-target TMPDIR=/home/souvik/Projects/amlalabs/.fictionet-comp-work/step-verus-target/tmp cargo xtask verus
-```
-
-Append `world` or `budget` to select one target. Set `VERUS_PATH` to the
-`verus` executable to use another installation of the same pinned release.
-The command checks the version, caps each verifier process at 16 GiB,
-uses eight Cargo jobs, prints elapsed wall time, and returns failure when
-verification fails. Temporary files and build artifacts stay under the one
-target directory. Cargo Verus requires its `focus` mode for module selection;
-that mode puts its artifacts in a subdirectory of this target and does not
-verify dependency crates.
-
-## Connection to production
-
-The runner asks Cargo Verus to read the shipping `fictionet` library through
-its normal `src/lib.rs` entry. There is no copied world or ledger algorithm,
-and no replacement container implementation. The normal dependency graph is
-compiled with Verus's Rust toolchain. The bundled `vstd` library and its
-`vstd.vir` proof metadata are supplied only to the verifier. Conditional
-annotations and specifications beside the source
-are erased from ordinary SDK builds.
-
-The world selection includes its child modules, including `Core` wake
-handling and `Env::wake_at`. The budget selection selects `world::budget`.
-Neither selection makes the dependency implementations formally verified.
-
-The `verus_world` and `verus_budget` configuration flags select only which
-annotations and specifications are active. They do not select different
-runtime implementations. Verus translates annotated items before its module
-filter chooses proof obligations, so this separation prevents an annotation
-error in one target from obscuring the other target's result.
-Use the xtask command above: a bare `cargo verus` invocation without these
-flags does not activate the trial annotations and is not a check of either
-requested theorem.
-
-## Meaning of the requested claims
-
-The world postcondition is attached to `World::step`: if it returns `Ok`,
-the ready queue is empty and the deadline is absent or strictly after `now`.
-The wake specification requires refusal at or before `now` without changing
-the declared wake, and retaining the earliest accepted wake. This is partial
-correctness, not a termination claim. Procs that keep readying one another
-can make `step` run forever, as its existing implementation documents.
-
-The [budget specifications](budget.md) state exact ancestor updates, subtree
-refunds and the invariant relating each node's count to owned holdings. The
-ancestry recursion uses the number of live nodes, not a fixed proof bound.
-An unbounded induction must cover initialization and preservation for every
-valid operation; writing the invariant alone does not establish that
-induction. Ownership, generation identity, live parents and machine-integer
-capacity remain necessary conditions. In particular, copying a charge with
-`Fork` inside one world does not make a second paid holding.
-
-## Trust and remaining obligations
-
-No target algorithm has an `external_body`, and no `assume` or
-`assume_specification` is added. The budget trial declares the actual
-external `Id`, `Arena` and `Seq` types as opaque using
-`external_type_specification` and `external_body` on datatype declarations.
-Those declarations expose no representation or method semantics; they do
-not establish the containers' behavior. Their recursive type declarations
-also need review when constructing a complete trusted interface.
-
-The world time predicates use Verus's `PartialOrdSpec` interface for the
-actual `Instant` type. They do not prove correspondence between that
-interface and the shipping derived comparison. No clock-ordering axiom is
-introduced. `deadline` has a generated specification from its production
-body, with a correspondence obligation; that obligation has not passed.
-
-Any eventual proof relies on Verus, its bundled `vstd` specifications and
-solver, Rust's compilation/ownership semantics, and the ordinary execution
-environment. This trial establishes neither target theorem even relative
-to that base. In particular, normal Rust compilation of dependencies is
-not a proof of their contracts.
-
-World verification still needs a well-formed core invariant, queue/slot
-correspondence, wake ordering and removal, and framing for every permitted
-`Env` operation. An arbitrary `P::step` or cancellation callback must
-preserve the clock and wake invariant. Assuming the desired outcome of
-`step_one`, `fire`, `install` or `wake_at` would assume essential parts of
-the claim. The existing runtime assertions in `step` remain proof
-obligations. The incrementing `u64` arming counter also needs a capacity
-condition for a stronger panic-freedom theorem.
-
-## Cost of the rest of the list
-
-There is no successful target proof from which to measure proof throughput
-or predict solver time. The measured result is that tool installation,
-direct source integration and specification drafting did not suffice to
-complete either theorem in this trial. Extending a solver timeout will not
-supply the missing contracts.
-
-These are planning ranges for an experienced Verus engineer, not measured
-delivery promises. They assume a reusable, explicitly trusted container
-interface. Proving that interface itself adds work.
-
-| Remaining scope | Planning range | Reason |
-| --- | --- | --- |
-| Ledger invariant and its thirteen methods | Several days to a few weeks | Eleven container operations, six walks/scans, owned holdings, and initialization/preservation. |
-| World step guarantee | Several days to a few weeks after the container interface | Queue/slot and wake invariants, time comparisons, callback framing, retirement and cancellation. |
-| Ledger holders | Several days per simple holder; weeks across the list | Each must preserve its exact holdings relation on success, failure, cancellation and retirement. A ledger proof alone does not cover these. |
-| TCP sequence comparisons | One to three days | Small wrapping arithmetic; the specification must handle the ambiguous half-range explicitly. |
-| Internet checksum and incremental update | Two to five days | Arithmetic and slice loop invariants; input-size and accumulator-overflow conditions must match the shipping implementation. |
-| HPACK integer and string round trips | One to three weeks | Prefix arithmetic plus fragmented input, byte-sequence operations, string/Huffman coding and errors. |
-| HTTP request framing against the RFC grammar | Several weeks | A separately stated grammar and refinement across header parsing, conflicting fields, chunking and incremental input. |
-
-The short arithmetic targets are better candidates for the next measured
-proof than promising the whole list from this result. None of these ranges
-supports a claim that all of Fictionet is formally verified.
-
-## Production changes and validation
-
-The runtime bodies and representations are unchanged. The retained changes
-are conditional specification functions and verification annotations in
-`src/world/` and `src/time.rs`, a conditional macro-hygiene feature in
-`src/lib.rs`, and Cargo's verification opt-in and declared configuration
-names. Normal builds have no new dependency. The runner is implemented in
-`xtask`; there are no shell scripts, generated checks or output-pinning tests.
-
-Validation uses the SDK's pinned Rust `1.99.0`, the same home-volume target,
-eight Cargo jobs and a 16 GiB scope for each Cargo command:
-
+- The `fictionet-buf` tests pass, including normal/fixed comparison tests,
+  Arena identity/count/order tests and the new zero-capacity regression.
 - `cargo test -p fictionet --lib world::` passes the existing world tests,
-  including wake refusal, step postconditions, ancestor budgets, retirement,
-  cancellation and forks.
+  including ancestor charging, refunds, retirement, forks and wake behavior.
 - `cargo test -p xtask --all-targets` passes.
-- `cargo clippy -p fictionet --all-targets -- -D warnings` passes.
-- `cargo clippy -p xtask --all-targets -- -D warnings` passes.
-- `cargo doc -p fictionet -p xtask --no-deps` passes, with one pre-existing
-  redundant-link warning in `src/stdlib/network/packet.rs`.
-- Rustfmt checks on all changed Rust files and `git diff --check` pass.
+- Clippy passes for all three changed crates with `--all-targets -- -D warnings`.
+- `cargo doc -p fictionet-buf -p fictionet -p xtask --no-deps` passes with
+  the pre-existing redundant-link warning in `src/stdlib/network/packet.rs`.
+- `cargo bench -p fictionet-buf --lib` builds and exits successfully. There
+  are no benchmark functions in that target; this supplies no speed result.
 
-No test was weakened, skipped or given an added wait. There is no benchmark
-claim because no executable algorithm changed. These normal checks establish
-build compatibility and exercised behavior, not the missing Verus theorems.
+No existing test was weakened, skipped or given an added wait. These checks
+cover the ordinary builds and exercised behavior; they do not establish the
+open formal claims.
