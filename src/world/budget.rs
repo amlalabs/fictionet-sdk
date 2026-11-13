@@ -168,24 +168,26 @@ pub(super) struct Wait {
     pub(super) asked: bool,
 }
 
-/// What a wait for room is found by: the proc that waits and what it
-/// wants, which orders a proc's waits together, the node its bytes count
-/// against, or the link its packet goes on.
+/// What a wait for room is found by: the proc that waits, that proc and
+/// what it wants, the node its bytes count against, or the link its
+/// packet goes on. `By` finds all of a proc's waits by one exact key.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum WaitKey {
+    By(ProcId),
     For(ProcId, Want),
     Through(BudgetId),
     On(Id<Link>),
 }
 
-/// A wait for room is found by its proc and what it wants, by its node and
-/// by its link, each read from the wait itself.
+/// A wait for room is found by its proc, by its proc and what it wants,
+/// by its node and by its link, each read from the wait itself.
 impl Keys for Wait {
     type Key = WaitKey;
-    type Keys = [Option<WaitKey>; 3];
+    type Keys = [Option<WaitKey>; 4];
 
     fn keys(&self) -> Self::Keys {
         [
+            Some(WaitKey::By(self.by)),
             Some(WaitKey::For(self.by, self.want)),
             Some(WaitKey::Through(self.through)),
             self.want.link().map(WaitKey::On),
@@ -794,15 +796,9 @@ impl Budgets {
         self.waits.iter().map(|(&armed, wait)| (armed, wait))
     }
 
-    /// `by`'s waits for room, by what each wants: the keys from `by`'s
-    /// least, a charge, up to the first of another proc's.
+    /// `by`'s waits for room, oldest first.
     pub(super) fn waits_of(&self, by: ProcId) -> impl Iterator<Item = (u64, &Wait)> {
-        self.waits
-            .keyed(WaitKey::For(by, Want::Charge)..)
-            .map_while(move |(key, armed, wait)| match key {
-                WaitKey::For(of, _) if of == by => Some((armed, wait)),
-                _ => None,
-            })
+        self.waits.matching(WaitKey::By(by))
     }
 
     /// `by`'s wait for room for `want`, if it waits for it.
@@ -1068,7 +1064,7 @@ impl Budgets {
             );
             if limited && let Some(armed) = self.oldest_short(here, Some(me)) {
                 let mine =
-                    *mine.get_or_insert_with(|| self.waits_of(me).map(|(armed, _)| armed).min());
+                    *mine.get_or_insert_with(|| self.waits_of(me).next().map(|(armed, _)| armed));
                 if mine.is_none_or(|mine| armed < mine) {
                     self.note(here, Some(me), true);
                 }
