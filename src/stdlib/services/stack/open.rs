@@ -48,29 +48,34 @@ struct Above {
     reset: bool,
     /// The rule an exploration broke on purpose, if any.
     #[cfg(feature = "explore")]
-    mutation: Option<WriteMutation>,
+    mutation: WriteMutation,
 }
 
-/// Whether an exploration broke the write rule `$variant` on purpose:
-/// always false in a build without the `explore` feature.
-macro_rules! write_broken {
-    ($mutation:expr, $variant:ident) => {{
-        #[cfg(feature = "explore")]
-        {
-            $mutation == Some(WriteMutation::$variant)
-        }
-        #[cfg(not(feature = "explore"))]
-        {
-            false
-        }
-    }};
-}
-
-/// One rule of [`Opened::poll_write`] broken on purpose, for the
-/// explorations that show their checks fail without it.
+/// Whether writes run without the rule [`WriteMutation::$rule`] takes
+/// out: only ever in a build with the `explore` feature.
 #[cfg(feature = "explore")]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+macro_rules! without {
+    ($above:expr, $rule:ident) => {
+        $above.mutation == WriteMutation::$rule
+    };
+}
+
+#[cfg(not(feature = "explore"))]
+macro_rules! without {
+    ($above:expr, $rule:ident) => {
+        false
+    };
+}
+
+/// A rule of [`Opened::poll_write`] taken out, chosen at run time with
+/// [`Opened::mutate`]. The explorer runs writes with each, and must
+/// find the property the rule keeps broken.
+#[cfg(feature = "explore")]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum WriteMutation {
+    /// Every rule kept.
+    #[default]
+    None,
     /// A write the stack took in part is confirmed whole.
     ConfirmWhole,
     /// A completion from the stack settles every byte outstanding, not
@@ -94,7 +99,7 @@ pub struct OpenedSnapshot {
     ended: bool,
     reset: bool,
     closing: bool,
-    mutation: Option<WriteMutation>,
+    mutation: WriteMutation,
 }
 
 impl Above {
@@ -108,7 +113,7 @@ impl Above {
                 self.bytes.push_back(chunk);
                 Admit::Taken
             }
-            StreamEvent::Written(_) if write_broken!(self.mutation, SettleAll) => {
+            StreamEvent::Written(_) if without!(self, SettleAll) => {
                 self.unwritten = 0;
                 Admit::Taken
             }
@@ -151,9 +156,10 @@ where
         }
     }
 
-    /// Breaks `mutation` on purpose from now on, for explorations.
+    /// Runs writes from now on without the rule `mutation` takes out, or
+    /// with every rule for [`WriteMutation::None`].
     #[cfg(feature = "explore")]
-    pub fn mutate(&mut self, mutation: Option<WriteMutation>) {
+    pub fn mutate(&mut self, mutation: WriteMutation) {
         self.above.mutation = mutation;
     }
 
@@ -275,7 +281,7 @@ where
         if fcx.is_cancelled() {
             return Poll::Ready(Err(ConnError::Cancelled));
         }
-        if write_broken!(self.above.mutation, LookFirst) && self.above.unwritten > 0 {
+        if without!(self.above, LookFirst) && self.above.unwritten > 0 {
             return Poll::Pending;
         }
         self.pump(fcx, cx)?;
@@ -296,7 +302,7 @@ where
         let taken = match self.live.driver().command(command).map_err(Into::into)? {
             Admit::Taken => n,
             Admit::Partial(StreamCommand::Write(_))
-                if write_broken!(self.above.mutation, ConfirmWhole) =>
+                if without!(self.above, ConfirmWhole) =>
             {
                 n
             }
@@ -305,7 +311,7 @@ where
             Admit::Blocked(_) => return Poll::Pending,
             Admit::Partial(_) => return Poll::Ready(Err(ConnError::Broken)),
         };
-        if !write_broken!(self.above.mutation, ForgetWrite) {
+        if !without!(self.above, ForgetWrite) {
             self.above.unwritten += taken as u64;
         }
         Poll::Ready(Ok(taken))

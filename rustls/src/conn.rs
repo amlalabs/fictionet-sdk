@@ -1033,9 +1033,10 @@ impl<Data: SideData> UnbufferedConnectionCommon<Data> {
         }
     }
 
-    /// Breaks `mutation` on purpose from now on, for explorations.
+    /// Runs the connection from now on without the rule `mutation`
+    /// takes out, or with every rule for `Mutation::None`.
     #[cfg(feature = "explore")]
-    pub fn set_mutation(&mut self, mutation: Option<crate::explore::Mutation>) {
+    pub fn set_mutation(&mut self, mutation: crate::explore::Mutation) {
         self.core.common_state.mutation = mutation;
     }
 }

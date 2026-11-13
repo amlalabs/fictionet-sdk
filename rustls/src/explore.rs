@@ -15,9 +15,14 @@
 use alloc::vec::Vec;
 use core::mem::Discriminant;
 
-/// One deliberately broken rule.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+/// A rule of a connection taken out, chosen at run time with
+/// `set_mutation`. The explorer runs a connection with each, and must
+/// find the property the rule keeps broken.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Mutation {
+    /// Every rule kept.
+    #[default]
+    None,
     /// A fatal or warning alert is still queued after this side sent its
     /// `close_notify` or a fatal alert (RFC 8446 sections 6.1 and 6.2).
     LoudAfterClose,
@@ -70,7 +75,7 @@ pub(crate) struct Common {
     pub(crate) key_update: Option<Vec<u8>>,
     pub(crate) temper: [u8; 4],
     pub(crate) tickets_received: u32,
-    pub(crate) mutation: Option<Mutation>,
+    pub(crate) mutation: Mutation,
 }
 
 /// The common state's flags, by name.

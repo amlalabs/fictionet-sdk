@@ -108,7 +108,7 @@ impl Setup {
 pub struct TlsLayerModel {
     version: &'static rustls::SupportedProtocolVersion,
     setup: Setup,
-    mutation: Option<TlsMutation>,
+    mutation: TlsMutation,
     /// The config the world answers with.
     config: Arc<rustls::ServerConfig>,
     /// A config with no protocol version in common with the client.
@@ -175,7 +175,7 @@ impl TlsLayerModel {
         Self {
             version,
             setup,
-            mutation: None,
+            mutation: TlsMutation::None,
             config: Arc::new(config),
             incompatible: Arc::new(incompatible),
             client: Arc::new(client),
@@ -212,7 +212,7 @@ impl TlsLayerModel {
 
     /// The same, with `mutation` broken in the layer.
     pub fn mutated(mut self, mutation: TlsMutation) -> Self {
-        self.mutation = Some(mutation);
+        self.mutation = mutation;
         self
     }
 }

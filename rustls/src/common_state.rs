@@ -133,7 +133,7 @@ pub struct CommonState {
     pub(crate) tls13_tickets_received: u32,
     /// The rule an exploration broke on purpose, if any.
     #[cfg(feature = "explore")]
-    pub(crate) mutation: Option<crate::explore::Mutation>,
+    pub(crate) mutation: crate::explore::Mutation,
 }
 
 /// A fork of a connection's common state is a fork of each part. Its account
@@ -232,7 +232,7 @@ impl CommonState {
             fips: false,
             tls13_tickets_received: 0,
             #[cfg(feature = "explore")]
-            mutation: None,
+            mutation: crate::explore::Mutation::None,
         }
     }
 
@@ -280,21 +280,11 @@ impl CommonState {
         }
     }
 
-    /// Whether the exploration broke `mutation` on purpose.
-    #[cfg(feature = "explore")]
-    fn mutated(&self, mutation: crate::explore::Mutation) -> bool {
-        self.mutation == Some(mutation)
-    }
-
     /// Whether a final alert already went: this side sent its
     /// `close_notify` or a fatal alert, or received a fatal alert, and
     /// queues no alert after it.
     fn alerts_closed(&self) -> bool {
-        #[cfg(feature = "explore")]
-        if self.mutated(crate::explore::Mutation::LoudAfterClose) {
-            return false;
-        }
-        self.sending_closed
+        self.sending_closed && !without!(self, LoudAfterClose)
     }
 
     /// Returns true if the caller should call [`Connection::write_tls`] as soon as possible.
