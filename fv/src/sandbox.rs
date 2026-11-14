@@ -626,7 +626,7 @@ impl Other {
         // addressed to it, comes from the gateway's DNS port to the port
         // it asked from, and answers a query it asked and was not yet
         // answered.
-        // mutant: src/stdlib/world/net/attachments.rs:626 `return;` -> `{}`
+        // mutant: src/stdlib/world/net/attachments.rs:sent_v4 `Some(a) if a == src => {}` -> `Some(_) => {}`
         // input: seed-1
         assert!(
             f.dst == me
@@ -867,7 +867,7 @@ pub fn run(data: &[u8]) {
     ));
     // The world does not fail on its own: the run ends only when the
     // harness ends it.
-    // mutant: src/run.rs:642 `Ok(due) => due,` -> `Ok(_) => return Poll::Ready(Err(crate::Error::msg("mutant"))),`
+    // mutant: src/run/mod.rs:491 `self.shared.lab_now.set(at.since_start());` -> `return Poll::Ready(Err(std::io::Error::other("mutant").into()));`
     // input: seed-1
     assert_eq!(
         result.map_err(|e| e.to_string()),
