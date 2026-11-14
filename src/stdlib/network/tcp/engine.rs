@@ -256,6 +256,36 @@ pub(super) struct Output {
     next_id: u16,
 }
 
+/// Two outputs go on the same when they hold the same packets, written
+/// and ready, write the same way, and wait for the same blocks. A
+/// connection's output draws on no pool or budget, so those are not read.
+#[cfg(feature = "explore")]
+impl PartialEq for Output {
+    fn eq(&self, other: &Output) -> bool {
+        self.tx == other.tx
+            && self.out == other.out
+            && self.reply == other.reply
+            && self.data == other.data
+            && self.waiting_control == other.waiting_control
+            && self.waiting_data == other.waiting_data
+            && self.blocks == other.blocks
+            && self.wire == other.wire
+            && self.next_id == other.next_id
+    }
+}
+
+#[cfg(feature = "explore")]
+impl Eq for Output {}
+
+#[cfg(feature = "explore")]
+impl std::hash::Hash for Output {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.tx.hash(state);
+        self.out.hash(state);
+        self.next_id.hash(state);
+    }
+}
+
 /// What an [`Output`] writes its packets in.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum Blocks {
