@@ -58,6 +58,10 @@ pub enum Action {
         /// Into the node of [`ROOM`] bytes that its children share.
         in_node: bool,
     },
+    /// Spawns a child into the node its children share, with an inbox the
+    /// child reads, made in that node and handed to the child in the same
+    /// step: what waits in it counts against the node from then on.
+    SpawnReading,
     /// Spawns a proc under no proc, which outlives it.
     SpawnFree,
     /// Asks the outside.
@@ -165,6 +169,9 @@ impl Free {
                 Action::Spawn { in_node: true },
                 Action::SpawnFree,
             ]);
+            if seen.spawn_reading {
+                out.push(Action::SpawnReading);
+            }
         }
         out.push(match self.ask {
             Some(_) => Action::Await,
@@ -215,6 +222,15 @@ impl Free {
                 } else {
                     env.spawn(Part::Free(child));
                 }
+            }
+            Action::SpawnReading => {
+                env.state().spawns_left -= 1;
+                let node = *self.node.get_or_insert_with(|| env.child_budget(ROOM));
+                let (read, post) = env.inbox_in(node, Some(one_packet()));
+                let mut child = Free::new(None);
+                child.inbox = Some((read, post));
+                let id = env.spawn_in(node, Part::Free(child));
+                env.give(read, id);
             }
             Action::SpawnFree => {
                 env.state().spawns_left -= 1;

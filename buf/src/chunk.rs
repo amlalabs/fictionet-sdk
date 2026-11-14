@@ -128,18 +128,6 @@ impl Chunk {
         Ok(Self::backed(bytes, Some(Reservation::Own(room)), None))
     }
 
-    /// A copy of the bytes in an allocation of exactly their size, charged
-    /// to `budget` whether or not they fit
-    /// ([`Budget::charge_past_limit`]): what a fork of a world holds in
-    /// place of a chunk of the original. It shares no backing, and no
-    /// charge, with this chunk, so nothing either world does with its own
-    /// changes the other's.
-    pub fn fork_in(&self, budget: &Budget) -> Chunk {
-        let bytes = exact(self);
-        let charge = budget.charge_past_limit(bytes.capacity());
-        Self::backed(bytes, Some(Reservation::Own(charge)), None)
-    }
-
     /// A copy of `bytes` in an allocation of exactly their size, charged to
     /// `budget` before it is made. `None`, with nothing allocated, if the
     /// budget has no room.
