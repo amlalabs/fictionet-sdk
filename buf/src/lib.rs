@@ -38,6 +38,9 @@ mod explore;
 mod fork;
 mod plain;
 mod pool;
+// Proofs run `update` in one pass and step the retry only in its test.
+#[cfg(any(not(kani), test))]
+mod retry;
 mod store;
 mod sync;
 mod wake;
@@ -46,6 +49,9 @@ pub use arena::{Arena, Id};
 pub use audit::{Audit, Held, Unaccounted};
 #[cfg(feature = "explore")]
 pub use budget::BudgetSnapshot;
+/// The changes a budget makes to its counts, for the explorer to step.
+#[cfg(feature = "explore")]
+pub use budget::changes as budget_changes;
 pub use budget::{Budget, Charge, Refusals, Starved, Waiter};
 pub use budgets::{Budgets, Counting, StillCharged};
 pub use chunk::{Chunk, Lease};
@@ -56,10 +62,12 @@ pub use fork::Fork;
 #[doc(hidden)]
 pub use fork::share as __fork_share;
 pub use pool::Pool;
+#[cfg(all(feature = "explore", not(kani)))]
+pub use retry::{Count, Retry};
 pub use store::{
     FIXED_PLACES, Fifo, IndexedArena, IndexedTable, Keys, PairedArena, Places, Seq, Table,
 };
-pub use wake::{ChildWake, StackWake, Visit, Visits, WakeTarget};
+pub use wake::{ChildWake, MAX_DEPTH, StackWake, TaskHold, TaskWake, Visit, Visits, WakeTarget};
 
 #[cfg(test)]
 mod tests;

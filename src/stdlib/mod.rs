@@ -422,4 +422,4 @@ pub mod page;
 /// Pcapng output for packets supplied by the caller.
 pub mod pcap;
 
-pub use proc::{Proc, Procs};
+pub use proc::{NoStack, Proc, Procs};

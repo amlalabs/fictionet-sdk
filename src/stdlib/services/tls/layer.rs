@@ -617,6 +617,89 @@ impl TlsLayer {
         self
     }
 
+    /// A copy of the layer, charging `budget`, for explorations that start
+    /// from a state they reached once rather than replaying the handshake.
+    /// Only a quiet established layer is copied: its handshake done, its
+    /// deadline gone, and nothing held each way. `None` for any other.
+    ///
+    /// The connection is rustls's fork, which pays for nothing it holds
+    /// (see `rustls::budget`); the copy's own charges, the room for its
+    /// final alert and a picked session store's place, are taken from
+    /// `budget` anew.
+    #[cfg(feature = "explore")]
+    pub fn fork_quiet(&self, budget: &Budget) -> Option<Self> {
+        let tls = self.tls.as_ref().filter(|_| self.is_quiet())?;
+        let (_, room, lent) = TlsBudget::with_room(budget, ALERT_ROOM).ok()?;
+        let sessions_paid = match &self.sessions_paid {
+            Some(paid) => Some(budget.charge(paid.bytes())?),
+            None => None,
+        };
+        Some(Self {
+            shared: fictionet_buf::Fork::fork(&self.shared),
+            sessions_paid,
+            clock: self.clock,
+            acceptor: None,
+            accepted: None,
+            unpaid_config: None,
+            unpaid_sessions: None,
+            tls: Some(fictionet_buf::Fork::fork(tls)),
+            lent: self.lent.as_ref().map(|_| lent),
+            input: None,
+            pending: false,
+            alert_room: self.alert_room.as_ref().map(|_| room),
+            to_write: None,
+            to_close: false,
+            hello: self.hello.clone(),
+            select: self.select.clone(),
+            work: false,
+            deadline: Deadline::None,
+            initialized: self.initialized,
+            alert: None,
+            reject: false,
+            first_byte: self.first_byte,
+            failure: None,
+            failed: false,
+            peer_closed: self.peer_closed,
+            input_ended: self.input_ended,
+            ended: self.ended,
+            closing: self.closing,
+            end_sent: self.end_sent,
+            reset: false,
+            reset_sent: self.reset_sent,
+            below: None,
+            above: None,
+            ciphertext_emitted: self.ciphertext_emitted,
+            ciphertext_completed: self.ciphertext_completed,
+            plaintext_completion: self.plaintext_completion,
+            completed_plaintext_bytes: self.completed_plaintext_bytes,
+            mutation: self.mutation,
+        })
+    }
+
+    /// Whether [`Self::fork_quiet`] copies the layer: its connection made,
+    /// its deadline gone, and nothing held each way, for explorations.
+    #[cfg(feature = "explore")]
+    pub fn is_quiet(&self) -> bool {
+        self.tls.is_some()
+            && self.acceptor.is_none()
+            && self.accepted.is_none()
+            && self.unpaid_config.is_none()
+            && self.unpaid_sessions.is_none()
+            && self.input.is_none()
+            && !self.pending
+            && self.to_write.is_none()
+            && !self.to_close
+            && !self.work
+            && matches!(self.deadline, Deadline::None)
+            && self.alert.is_none()
+            && !self.reject
+            && self.failure.is_none()
+            && !self.failed
+            && !self.reset
+            && self.below.is_none()
+            && self.above.is_none()
+    }
+
     /// What the layer holds, with times taken from `now`, for explorations.
     #[cfg(feature = "explore")]
     pub fn snapshot(&self, now: Instant) -> TlsSnapshot {

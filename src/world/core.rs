@@ -303,9 +303,6 @@ pub(super) struct Core {
     /// by inbox and then age, with what each one's packet needs, found
     /// also by the proc that waits.
     pub(super) posts: IndexedTable<(Id<Link>, u64), Poster, PROCS>,
-    /// The procs the world ended for a misstep, oldest first, until the
-    /// world's owner takes them.
-    pub(super) missteps: Fifo<(ProcId, super::Misstep), PROCS>,
 }
 
 /// Puts `id` on the ready queue, unless it is there already or gone.
@@ -337,7 +334,6 @@ impl Core {
             attachments: Arena::new(),
             asks: IndexedArena::new(),
             posts: IndexedTable::new(),
-            missteps: Fifo::new(),
         }
     }
 
@@ -829,10 +825,14 @@ impl Core {
         if without!(self, ReusesIds) {
             self.procs.renumber();
         }
+        // Its ends close and belong to no proc, so that no end names an id
+        // that is gone.
         if !without!(self, EndsLeftOpen) {
             let owned = self.owned(id);
             for at in 0..owned.len() {
-                self.close(*owned.get(at).expect("within the length"));
+                let end = *owned.get(at).expect("within the length");
+                self.close(end);
+                self.hand_over(end, None);
             }
         }
         self.budgets.hold(proc.budget, false);
@@ -961,12 +961,6 @@ impl Core {
             let mut ask = *self.asks.get(id).expect("listed above");
             basis.proc(&mut ask.by);
             self.asks.replace(id, ask);
-        }
-
-        for _ in 0..self.missteps.len() {
-            let (mut id, misstep) = self.missteps.pop_front().expect("within the length");
-            basis.proc(&mut id);
-            self.missteps.push_back((id, misstep));
         }
 
         let mut posts: Seq<((Id<Link>, u64), Poster), PROCS> = Seq::new();
