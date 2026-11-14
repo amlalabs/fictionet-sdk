@@ -404,6 +404,30 @@ impl Cx {
         self.run.step_in(cx, with)
     }
 
+    /// Moves a call of a connection on in the task being polled, as
+    /// [`poll_with`](Self::poll_with) does, for a future written by hand
+    /// around one, such as a stack's runner or the tokio adapter:
+    /// [`ConnError::Cancelled`](crate::stdlib::network::ConnError::Cancelled)
+    /// instead once this `Cx`'s [region](Cx#regions) is cancelled, so the
+    /// future stops on its own then, as one run with
+    /// [`until_cancelled`](Self::until_cancelled) does.
+    ///
+    /// # Panics
+    ///
+    /// Outside the run's tasks, and inside another call of it.
+    pub(crate) fn poll_unless_cancelled<T>(
+        &self,
+        cx: &mut Context<'_>,
+        with: impl for<'a, 'w> FnOnce(
+            &'a mut crate::world::Env<'w, AsyncState, RunProc>,
+        ) -> Poll<Result<T, crate::stdlib::network::ConnError>>,
+    ) -> Poll<Result<T, crate::stdlib::network::ConnError>> {
+        if self.is_cancelled() {
+            return Poll::Ready(Err(crate::stdlib::network::ConnError::Cancelled));
+        }
+        self.poll_with(cx, with)
+    }
+
     /// Calls `with` with the [`Env`](crate::world::Env) of the task being
     /// polled, for a call that never waits, such as
     /// [`DatagramSocket::send_to`](crate::stdlib::network::DatagramSocket::send_to).

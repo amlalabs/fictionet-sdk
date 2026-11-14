@@ -84,7 +84,7 @@ fn tapped_pair(tap: &Tap) -> (MemConn, MemConn) {
     (first, second)
 }
 
-impl Connection for MemConn {
+impl Connection<AsyncState, RunProc> for MemConn {
     fn poll_read(
         &mut self,
         env: &mut Env<'_, AsyncState, RunProc>,

@@ -236,6 +236,13 @@ impl<T: Rebase> Rebase for Vec<T> {
     }
 }
 
+/// The work of a stack that asks for none is never made.
+impl Rebase for std::convert::Infallible {
+    fn rebase(&mut self, _: &mut Basis) {
+        match *self {}
+    }
+}
+
 impl<T: GiveBack, const N: usize> GiveBack for [T; N] {
     fn give_back<S, P>(self, env: &mut Env<'_, S, P>) {
         for value in self {

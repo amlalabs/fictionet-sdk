@@ -18,10 +18,11 @@
 //! # Ok::<(), fictionet::stdlib::protocols::modbus::Error>(())
 //! ```
 
+use fictionet::BoxedConnection;
 use fictionet::Cx;
 use fictionet::stdlib::codec::{Fail, Frames, Stream, Wire};
 use fictionet::stdlib::network::ConnInfo;
-use fictionet::stdlib::network::{ConnError, Connection, ConnectionExt};
+use fictionet::stdlib::network::{ConnError, ConnectionExt};
 use fictionet::stdlib::protocols::modbus::{self, Frame, Request, Response};
 use fictionet::stdlib::world::net::{Application, Arrival, Port};
 use std::future::Future;
@@ -139,7 +140,7 @@ impl Reader {
         })
     }
 
-    async fn sample(&self, fcx: &Cx, conn: &mut Box<dyn Connection>) -> Result<Vec<u16>, Failure> {
+    async fn sample(&self, fcx: &Cx, conn: &mut BoxedConnection) -> Result<Vec<u16>, Failure> {
         let request = Frame {
             transaction: fcx.random_u64() as u16,
             unit: self.unit,
