@@ -413,7 +413,7 @@ impl Drop for TunnelConn {
 mod tests {
     use super::*;
     use crate::stdlib::layer::Harness;
-    use crate::stdlib::network::ConnectionExt;
+    use crate::stdlib::network::{ConnectionExt, poll_unless_cancelled};
     use crate::stdlib::services::stack::Polling;
     use fictionet::{Seed, block_on, lab};
 
@@ -431,7 +431,7 @@ mod tests {
     /// Writes `data` and notes how its flush ended.
     fn writes(data: &'static [u8], outcome: Outcome) -> Tunnel {
         Tunnel::new(move |fcx, mut conn| async move {
-            let flushed = conn.write_all(&fcx, data).await;
+            let flushed = fcx.until_cancelled(conn.write_all(data)).await;
             *outcome.lock() = Some(flushed);
         })
     }
@@ -487,9 +487,12 @@ mod tests {
             );
             let mut conn = slot.lock().take().expect("the takeover ran");
             let region = fcx.job_context(None);
-            conn.write(&region, b"hello").await.unwrap();
+            region.until_cancelled(conn.write(b"hello")).await.unwrap();
             region.cancel();
-            assert_eq!(conn.flush(&region).await, Err(ConnError::Cancelled));
+            assert_eq!(
+                region.until_cancelled(conn.flush()).await,
+                Err(ConnError::Cancelled)
+            );
             drop(tunnel);
             fcx.cancel();
             Ok(())
@@ -520,7 +523,9 @@ mod tests {
         let piece = [7u8; 16 * 1024];
         let mut cx = Context::from_waker(Waker::noop());
         let mut total = 0;
-        while let Poll::Ready(wrote) = conn.poll_write(fcx, &mut cx, &piece) {
+        while let Poll::Ready(wrote) =
+            poll_unless_cancelled(fcx, &mut cx, |env| conn.poll_write(env, &piece))
+        {
             total += wrote.expect("the tunnel takes the write");
             tunnel.settle().unwrap();
         }
@@ -533,14 +538,19 @@ mod tests {
     fn a_read_waiting_in_a_cancelled_region_stops() {
         block_on(lab(Seed::from_u64(1), |fcx| async move {
             let (tunnel, mut conn) = kept(&fcx);
-            let mut cx = Context::from_waker(Waker::noop());
             let mut buf = [0; 8];
-            assert!(conn.poll_read(&fcx, &mut cx, &mut buf).is_pending());
+            {
+                let mut cx = Context::from_waker(Waker::noop());
+                assert!(
+                    poll_unless_cancelled(&fcx, &mut cx, |env| conn.poll_read(env, &mut buf))
+                        .is_pending()
+                );
+            }
             let region = fcx.job_context(None);
             region.cancel();
             assert_eq!(
-                conn.poll_read(&region, &mut cx, &mut buf),
-                Poll::Ready(Err(ConnError::Cancelled))
+                region.until_cancelled(conn.read(&mut buf)).await,
+                Err(ConnError::Cancelled)
             );
             drop(tunnel);
             fcx.cancel();
@@ -558,10 +568,9 @@ mod tests {
             assert!(fill(&fcx, &mut tunnel, &mut conn) > 0);
             let region = fcx.job_context(None);
             region.cancel();
-            let mut cx = Context::from_waker(Waker::noop());
             assert_eq!(
-                conn.poll_write(&region, &mut cx, b"more"),
-                Poll::Ready(Err(ConnError::Cancelled))
+                region.until_cancelled(conn.write(b"more")).await,
+                Err(ConnError::Cancelled)
             );
             drop(tunnel);
             fcx.cancel();
@@ -584,7 +593,7 @@ mod tests {
             assert_eq!(tunnel.output().len(), wrote);
             let mut cx = Context::from_waker(Waker::noop());
             assert!(
-                matches!(conn.poll_write(&fcx, &mut cx, b"more"), Poll::Ready(Ok(n)) if n > 0),
+                matches!(poll_unless_cancelled(&fcx, &mut cx, |env| conn.poll_write(env, b"more")), Poll::Ready(Ok(n)) if n > 0),
                 "the report gave the room back"
             );
             drop(tunnel);
@@ -600,16 +609,23 @@ mod tests {
     fn a_shutdown_waits_for_the_queued_bytes_and_the_end() {
         block_on(lab(Seed::from_u64(1), |fcx| async move {
             let (mut tunnel, mut conn) = kept(&fcx);
-            conn.write(&fcx, b"hello").await.unwrap();
+            fcx.until_cancelled(conn.write(b"hello")).await.unwrap();
             let mut cx = Context::from_waker(Waker::noop());
-            assert!(conn.poll_shutdown(&fcx, &mut cx).is_pending());
+            assert!(
+                poll_unless_cancelled(&fcx, &mut cx, |env| conn.poll_shutdown(env)).is_pending()
+            );
             tunnel.settle().unwrap();
             assert!(!tunnel.ended(), "the end waits behind the bytes");
-            assert!(conn.poll_shutdown(&fcx, &mut cx).is_pending());
+            assert!(
+                poll_unless_cancelled(&fcx, &mut cx, |env| conn.poll_shutdown(env)).is_pending()
+            );
             tunnel.allow_all().unwrap();
             assert_eq!(tunnel.output(), b"hello");
             assert!(tunnel.ended());
-            assert_eq!(conn.poll_shutdown(&fcx, &mut cx), Poll::Ready(Ok(())));
+            assert_eq!(
+                poll_unless_cancelled(&fcx, &mut cx, |env| conn.poll_shutdown(env)),
+                Poll::Ready(Ok(()))
+            );
             drop(tunnel);
             fcx.cancel();
             Ok(())
@@ -633,7 +649,7 @@ mod tests {
                 let mut response = http::Response::new(Body::empty());
                 response.extensions_mut().insert(UpgradeHandler::new(
                     move |fcx, mut conn| async move {
-                        let flushed = conn.write_all(&fcx, b"tunnel").await;
+                        let flushed = fcx.until_cancelled(conn.write_all(b"tunnel")).await;
                         *outcome.lock() = Some(flushed);
                     },
                 ));

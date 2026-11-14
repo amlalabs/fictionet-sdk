@@ -805,6 +805,7 @@ mod tests {
     use super::sockets::{DATAGRAM_COST, QUEUE};
     use super::*;
     use fictionet::Packet;
+    use fictionet::stdlib::network::DatagramSocketExt;
     use fictionet::stdlib::network::ip::{self, protocol};
     use fictionet::{block_on, pair, run};
 
@@ -963,11 +964,11 @@ mod tests {
             fcx.sleep(fictionet::time::ms(10)).await?;
             let fits = QUEUE / (big.len() + DATAGRAM_COST);
             for _ in 0..fits {
-                assert_eq!(socket.recv(&fcx).await?.0.len(), big.len());
+                assert_eq!(fcx.until_cancelled(socket.recv()).await?.0.len(), big.len());
             }
             // The rest were dropped, and the room is there again.
             raw.send(datagram(b"after"));
-            assert_eq!(socket.recv(&fcx).await?.0, b"after");
+            assert_eq!(fcx.until_cancelled(socket.recv()).await?.0, b"after");
             Err::<(), fictionet::Error>(fictionet::Error::msg("done"))
         }));
         assert_eq!(result.unwrap_err().to_string(), "done");
