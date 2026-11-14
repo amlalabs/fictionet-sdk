@@ -6,8 +6,13 @@
 //! node of its own under a shared parent, post their segments to the
 //! network's inbox. The explorer decides the fate of the first segment on
 //! the wire each move: delivered, dropped or delivered twice. It may also
-//! let time pass, and take all the parent's room left or give it back. The
-//! explorer goes on from each state it comes back to in a fork of that
+//! let time pass, and take all the parent's room left, a few times a run,
+//! or give it back.
+//! Every move lets a tick pass. A wait lets time pass until a side's next
+//! wake, as the ticks between change nothing but the clock: a side backing
+//! off waits up to a minute between retransmissions, and a state for each
+//! tick of that wait would make the lab's states more than the explorer
+//! keeps. The explorer goes on from each state it comes back to in a fork of that
 //! state's world, so every move after the first is made in a fork. After
 //! every move each side's node counts exactly what its proc's charges and
 //! its inbox hold, and what the proc draws on its own budget, its socket's
@@ -25,9 +30,10 @@ use std::task::Poll;
 use fictionet::stdlib::layer::{
     Admit, Audit, ByteStream, Chunk, Env as LayerEnv, Layer, StreamCommand, StreamEvent, Top,
 };
+use fictionet::stdlib::network::blocks::PacketBlocks;
 use fictionet::stdlib::network::ip::Header;
 use fictionet::stdlib::network::{Flow, MachineId, NetState, Network, Port, Protocol};
-use fictionet::time::Duration;
+use fictionet::time::{Duration, Instant};
 use fictionet::world::{
     Basis, BudgetId, Charge, Env, LinkEnd, Misstep, ProcId, Rebase, Step, Turn, World,
 };
@@ -35,7 +41,7 @@ use fictionet::{Packet, Seed, SeededEntropy, Stream};
 use fictionet_buf::Fork;
 use smoltcp::socket::tcp::{self as stcp, State as TcpState};
 
-use super::super::engine::Sequences;
+use super::super::engine::{Sequences, unsmol};
 use super::super::{NoSegments, Settings, SocketSettings, Wire};
 use super::{ConnectionMutation, ConnectionProc, Parts, open_with, own_blocks};
 
@@ -52,9 +58,10 @@ const BUFFER: usize = 1024;
 const SHARED: usize = 16 * 1024;
 /// The room of each side's inbox.
 const ROOM: usize = 4 * 1024;
-/// The room of the network's inbox: one segment with a message, so that a
+/// The room of the network's inbox: one segment with a message, in its
+/// block, so that a
 /// side that posts a second in the same instant keeps it until the next.
-const NET_ROOM: usize = fictionet::PACKET_COST + 400;
+const NET_ROOM: usize = fictionet::PACKET_COST + PacketBlocks::capacity(40 + 300);
 /// How long one move of the explorer lets pass: a quarter of the least
 /// retransmission timeout.
 const TICK: Duration = Duration::from_millis(250);
@@ -72,6 +79,10 @@ const WIRE: usize = 2;
 /// long as its segments are lost.
 const DUPLICATES: u8 = 2;
 const DROPS: u8 = 2;
+/// How many times the explorer may squeeze in one run. A squeeze and an
+/// ease each let a tick pass, so without a bound a run of them would step
+/// through a side's backoff a tick at a time, as a wait does not.
+const SQUEEZES: u8 = 2;
 
 /// What a side of the test connection does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Audit, Fork)]
@@ -222,6 +233,8 @@ pub struct Net {
     drops: u8,
     /// Whether the squeezer holds all the shared node's room.
     squeezed: bool,
+    /// How many more times the explorer may squeeze.
+    squeezes: u8,
     /// The rule the sides' procs leave out, if any.
     mutation: Option<ConnectionMutation>,
     /// Each side: its flow, its proc and its node, once opened.
@@ -547,13 +560,32 @@ impl LabState {
 pub enum Move {
     /// The first segment on the wire meets this fate, and a tick passes.
     Fate(Fate),
-    /// A tick passes.
+    /// Ticks pass until a side's next wake, or until a segment reaches the
+    /// wire; one tick when no side waits for a time.
     Wait,
     /// The squeezer takes all the room the shared node has left, and a
-    /// tick passes.
+    /// tick passes. A run squeezes at most [`SQUEEZES`] times.
     Squeeze,
     /// The squeezer gives it back, and a tick passes.
     Ease,
+}
+
+/// The earliest time something of a side's comes due: a wake it asked
+/// for, or its socket's timer, which a side whose segments wait for room
+/// asks no wake for. Until then only the clock moves.
+fn next_wake(world: &World<Net, Part>) -> Option<Instant> {
+    let now = world.now();
+    let sides = &world.state().sides;
+    let wakes = (world.view().procs())
+        .filter(|proc| sides.iter().any(|&(_, id, _)| id == proc.id))
+        .filter_map(|proc| proc.wake);
+    let timers = (sides.iter())
+        .filter_map(|&(_, id, _)| match world.part(id) {
+            Some(Part::Side(side)) => side.0.socket.timer_at(),
+            _ => None,
+        })
+        .map(unsmol);
+    wakes.chain(timers).filter(|&at| at > now).min()
 }
 
 /// What the lab found wrong.
@@ -610,6 +642,7 @@ impl Lab {
             duplicates: DUPLICATES,
             drops: DROPS,
             squeezed: false,
+            squeezes: SQUEEZES,
             mutation: self.mutation,
             sides: Vec::new(),
         });
@@ -638,11 +671,11 @@ impl Lab {
             }
         }
         out.push(Move::Wait);
-        out.push(if net.squeezed {
-            Move::Ease
-        } else {
-            Move::Squeeze
-        });
+        if net.squeezed {
+            out.push(Move::Ease);
+        } else if net.squeezes > 0 {
+            out.push(Move::Squeeze);
+        }
     }
 
     /// Makes `choice` in `state`.
@@ -658,12 +691,28 @@ impl Lab {
                 net.fate = Some(fate);
             }
             Move::Wait => {}
-            Move::Squeeze => net.squeezed = true,
+            Move::Squeeze => {
+                net.squeezes -= 1;
+                net.squeezed = true;
+            }
             Move::Ease => net.squeezed = false,
         }
-        let tick = state.world.now() + TICK;
-        let turn = state.world.step(tick).expect("time moves on");
-        state.note(turn);
+        // A wait goes on, tick by tick, until a side's wake comes or a
+        // segment reaches the wire: in the ticks between, only time moves.
+        let until = match choice {
+            Move::Wait => next_wake(&state.world),
+            _ => None,
+        };
+        loop {
+            let wire = state.world.state().wire.len();
+            let tick = state.world.now() + TICK;
+            let turn = state.world.step(tick).expect("time moves on");
+            state.note(turn);
+            let moved = state.misstep.is_some() || state.world.state().wire.len() != wire;
+            if moved || until.is_none_or(|at| at <= tick) {
+                break;
+            }
+        }
     }
 
     /// Whether `state` keeps the rules: each side's node counts what its
@@ -725,6 +774,55 @@ impl Lab {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// With every segment held on the wire, the talker retransmits until
+    /// the segments it cannot post fill its output, and from then on each
+    /// wait brings the world back to the state it left, read from its now:
+    /// the echo, which never wakes, is the same connection however long ago
+    /// it last stepped or heard its peer, and the talker's timer, due with
+    /// nowhere to send, is the same however long ago it came due. A key
+    /// that read those times would make each wait a new state, and the
+    /// explorer would never meet the end of the lab.
+    #[test]
+    fn a_world_that_only_waits_comes_back_to_its_state() {
+        let lab = Lab { mutation: None };
+        let mut state = lab.start();
+        let mut before = state.world.rebased();
+        // Far more waits than the backoff takes to reach its ceiling.
+        for _ in 0..64 {
+            lab.apply(&mut state, Move::Wait);
+            lab.check(&state).expect("the lab keeps its rules");
+            let after = state.world.rebased();
+            if after == before {
+                return;
+            }
+            before = after;
+        }
+        panic!("each wait made a state the world had not been in");
+    }
+
+    /// A side backing off waits ever longer between retransmissions. If a
+    /// wait let one tick pass, each tick of those waits would be a state of
+    /// its own, and the explorer would meet more states than it keeps
+    /// before the lab's end.
+    #[test]
+    fn a_wait_lets_time_pass_until_a_side_wakes() {
+        let lab = Lab { mutation: None };
+        let mut state = lab.start();
+        while state.world.state().wire.is_empty() {
+            lab.apply(&mut state, Move::Wait);
+        }
+        // The talker's message is lost: it waits for its retransmission.
+        lab.apply(&mut state, Move::Fate(Fate::Drop));
+        let wake = next_wake(&state.world).expect("the talker waits to send again");
+        assert!(
+            wake > state.world.now() + TICK,
+            "a wait of more than a tick"
+        );
+        lab.apply(&mut state, Move::Wait);
+        assert!(state.world.now() >= wake, "the wait reached the wake");
+        lab.check(&state).expect("the lab keeps its rules");
+    }
 
     #[test]
     fn the_lab_carries_the_talk_to_its_end_when_every_segment_is_delivered() {
