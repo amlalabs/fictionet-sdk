@@ -597,6 +597,7 @@ enum Parts {
 enum Owned {
     Std(Elem),
     Prompt(Prompt),
+    Nag(Nag),
 }
 
 impl Element for Owned {
@@ -604,6 +605,7 @@ impl Element for Owned {
         match self {
             Owned::Std(e) => e.forward(now, from, packet, out),
             Owned::Prompt(e) => e.forward(now, from, packet, out),
+            Owned::Nag(e) => e.forward(now, from, packet, out),
         }
     }
 
@@ -611,6 +613,7 @@ impl Element for Owned {
         match self {
             Owned::Std(e) => e.on_wake(now, out),
             Owned::Prompt(e) => e.on_wake(now, out),
+            Owned::Nag(e) => e.on_wake(now, out),
         }
     }
 
@@ -618,6 +621,7 @@ impl Element for Owned {
         match self {
             Owned::Std(e) => e.plug(plug, role, out),
             Owned::Prompt(e) => e.plug(plug, role, out),
+            Owned::Nag(e) => e.plug(plug, role, out),
         }
     }
 
@@ -625,6 +629,7 @@ impl Element for Owned {
         match self {
             Owned::Std(e) => e.closed(plug),
             Owned::Prompt(e) => e.closed(plug),
+            Owned::Nag(e) => e.closed(plug),
         }
     }
 }
@@ -749,4 +754,118 @@ fn an_element_woken_at_the_time_it_asked_in_runs_in_the_same_turn() {
         1,
         "the held packet went on at the same time"
     );
+}
+
+/// An element that asks to be woken at the time it is, every time it is
+/// woken, and does nothing else.
+#[derive(Default, Fork)]
+struct Nag;
+
+impl Element for Nag {
+    fn forward(&mut self, now: Instant, _: Plug, _: Packet, out: &mut Out) {
+        out.wake_at(now);
+    }
+
+    fn on_wake(&mut self, now: Instant, out: &mut Out) {
+        out.wake_at(now);
+    }
+
+    fn plug(&mut self, _: Plug, _: Role, _: &mut Out) -> bool {
+        true
+    }
+
+    fn closed(&mut self, _: Plug) {}
+}
+/// Two routers whose default routes point at each other, once routers
+/// that keep the TTL and once routers that lower it: a packet with no
+/// route goes around the loop until it has passed more nodes than the
+/// fabric has wires, and is dropped and reported in the step it came in.
+/// The fabric lives on.
+/// and the fabric lives on.
+#[test]
+fn a_loop_of_two_routers_drops_the_packet_and_the_fabric_lives_on() {
+    for keep_ttl in [true, false] {
+        let make = || {
+            let router = Router::new();
+            if keep_ttl { router.keep_ttl() } else { router }
+        };
+        let mut world = Wiring::new(Wired::default());
+        let (a, a_end) = attach(&mut world, "a");
+        let (b, b_end) = attach(&mut world, "b");
+        let mut net = Fabric::new();
+        let one = net.add(make());
+        let two = net.add(make());
+        let default = || Role::Route(vec![prefix("0.0.0.0/0")]);
+        assert!(net.join(one, default(), two, default()));
+        assert!(net.plug(one, a_end, Role::Route(vec![prefix("10.0.0.1/32")])));
+        assert!(net.plug(one, b_end, Role::Route(vec![prefix("10.0.0.2/32")])));
+        start(&mut world, net);
+        assert_eq!(world.step(world.now()), Ok(Turn::Settled));
+        send(&mut world, a, packet("10.0.0.1", "198.51.100.7", 64));
+        send(&mut world, a, packet("10.0.0.1", "10.0.0.2", 64));
+        assert_eq!(destinations(&mut world, b).len(), 1, "keep_ttl {keep_ttl}");
+        let network = world.state_mut().network();
+        assert_eq!(network.looped(), 1, "keep_ttl {keep_ttl}");
+        assert!(matches!(
+            network.fabric_event(),
+            Some((_, FabricEvent::Looped(_)))
+        ));
+    }
+}
+
+/// An element that asks to be woken at the time it is, again and again,
+/// does not stop the fabric: once a step does no work but wake it, its
+/// wake is dropped and reported.
+#[test]
+fn an_element_that_keeps_asking_to_be_woken_now_does_not_stop_the_fabric() {
+    let mut world = World::<Wired, Parts>::new(Wired::default());
+    let (a, a_end) = attach_part(&mut world, "a");
+    let (b, b_end) = attach_part(&mut world, "b");
+    let (c, c_end) = attach_part(&mut world, "c");
+    let mut net = Fabric::new();
+    let nag = net.add(Owned::Nag(Nag));
+    let router = net.add(Owned::Std(Router::new().into()));
+    assert!(net.plug(nag, c_end, Role::Gateway));
+    assert!(net.plug(router, a_end, Role::Route(vec![prefix("10.0.0.1/32")])));
+    assert!(net.plug(router, b_end, Role::Route(vec![prefix("10.0.0.2/32")])));
+    start(&mut world, net);
+    assert_eq!(world.step(world.now()), Ok(Turn::Settled));
+    assert!(exchange(&mut world, c, packet("10.0.0.3", "10.0.0.9", 64)).is_empty());
+    let (_, event) = world
+        .state_mut()
+        .network()
+        .fabric_event()
+        .expect("the idle wake was reported");
+    assert_eq!(event, FabricEvent::Idle(Node::Element(nag)));
+    assert_eq!(world.state_mut().network().fabric_event(), None);
+    assert!(exchange(&mut world, a, packet("10.0.0.1", "10.0.0.2", 64)).is_empty());
+    assert_eq!(std::iter::from_fn(|| world.egress(b)).count(), 1);
+}
+
+/// A broadcast on a LAN of more members than the fabric sends in one turn
+/// reaches every member, and the fabric lives on.
+#[test]
+fn a_broadcast_to_more_members_than_a_turn_reaches_them_all() {
+    let mut world = Wiring::new(Wired::default());
+    let mut net = Fabric::new();
+    let lan = net.add(Lan::new(prefix("10.0.0.0/16")));
+    let mut members = Vec::new();
+    for n in 1..=200u32 {
+        let (id, end) = attach(&mut world, &format!("m{n}"));
+        let addr = std::net::Ipv4Addr::from(0x0a00_0000 + n);
+        assert!(net.plug(lan, end, Role::Member(addr.into())));
+        members.push(id);
+    }
+    start(&mut world, net);
+    assert_eq!(world.step(world.now()), Ok(Turn::Settled));
+    send(
+        &mut world,
+        members[0],
+        packet("10.0.0.1", "10.0.255.255", 64),
+    );
+    for &member in &members[1..] {
+        assert_eq!(taken(&mut world, member).len(), 1);
+    }
+    send(&mut world, members[1], packet("10.0.0.2", "10.0.0.1", 64));
+    assert_eq!(taken(&mut world, members[0]).len(), 1);
 }

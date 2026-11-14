@@ -155,6 +155,39 @@ pub fn run(args: &[String]) -> Result {
     })
 }
 
+/// What `cargo kani list` writes: each source file with the harnesses
+/// Kani compiled from it, after every macro is expanded.
+#[derive(serde::Deserialize)]
+pub(crate) struct KaniList {
+    #[serde(rename = "standard-harnesses")]
+    pub(crate) harnesses: std::collections::BTreeMap<String, Vec<String>>,
+}
+
+/// The harnesses Kani compiles in `package`'s `target` (`lib` or
+/// `tests`), as `cargo kani list` gives them, built in the same scope as a
+/// harness's build. The list is written into `out`.
+pub(crate) fn kani_list(root: &Path, out: &Path, package: &str, target: &str) -> Result<KaniList> {
+    std::fs::create_dir_all(out)?;
+    let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
+    let mut list = scoped(&cargo, KANI_BUILD_MEMORY);
+    list.args(["kani", "--manifest-path"])
+        .arg(root.join("Cargo.toml"))
+        .args(["-p", package, "-Z", "stubbing", "-Z", "restrict-vtable"])
+        .arg(format!("--{target}"))
+        .args(["list", "--format", "json"])
+        .current_dir(out)
+        .env("CARGO_BUILD_JOBS", "8");
+    let status = {
+        let _slot = crate::kani_slot::take(root, KANI_BUILD_MEMORY)?;
+        list.status()?
+    };
+    if !status.success() {
+        return Err(format!("listing the Kani harnesses of {package} failed: {status}").into());
+    }
+    let text = std::fs::read_to_string(out.join("kani-list.json"))?;
+    Ok(serde_json::from_str(&text)?)
+}
+
 /// Batch explicitly selected passing harnesses in one compiler invocation.
 ///
 /// It runs in two scopes. The first builds the harnesses, with Kani's
