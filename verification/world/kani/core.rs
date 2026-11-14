@@ -5,7 +5,7 @@
 use std::time::Duration;
 
 use super::budget::Want;
-use super::core::{Core, SPAWNED};
+use super::core::{Core, Declared, SPAWNED};
 use super::*;
 use fictionet_buf::Fifo;
 
@@ -27,7 +27,15 @@ fn wake_at_refuses_a_time_not_after_now_and_keeps_the_earliest() {
     core.now = any_instant();
     let me = core.add_proc(None, None);
     let (mut state, mut spawned) = ((), Fifo::<(ProcId, ()), SPAWNED>::new());
-    let mut env = Env::new(&mut core, &mut state, &mut spawned, me, false);
+    let mut declared = Declared::default();
+    let mut env = Env::new(
+        &mut core,
+        &mut state,
+        &mut spawned,
+        &mut declared,
+        me,
+        false,
+    );
     let now = env.now();
     let (first, second) = (any_instant(), any_instant());
     wakes_at(&mut env, first);
@@ -38,7 +46,7 @@ fn wake_at_refuses_a_time_not_after_now_and_keeps_the_earliest() {
         (false, true) => Some(second),
         (false, false) => None,
     };
-    assert_eq!(env.finish().wake, kept);
+    assert_eq!(declared.wake, kept);
 }
 
 /// Asks `env` to wake at `at`: accepted exactly when `at` is later than

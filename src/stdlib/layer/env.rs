@@ -3,7 +3,7 @@ use std::task::Waker;
 use fictionet::Entropy;
 use fictionet::stdlib::layer::{Budget, Layer, MAX_DEPTH};
 use fictionet::time::Instant;
-use fictionet::world::NotAfterNow;
+use fictionet::world::{NotAfterNow, Room};
 
 use super::children::ChildWaker;
 use super::timers::{Nest, Nested, Refused, Sink, Timetable};
@@ -49,7 +49,8 @@ const OUTSIDE: &str = "a layer called outside a driver";
 
 /// What a layer may use during one call: the time, the entropy source, the
 /// connection's budget, somewhere to report, its timers, and a way to be
-/// called again.
+/// called again. And, when its stack runs in a proc of a world, that
+/// proc's budget node in the world's core ([`world`](Self::world)).
 ///
 /// Each value comes from the driver. A layer never reads a clock or the
 /// operating system's randomness itself, so the same inputs in the same
@@ -88,6 +89,8 @@ pub struct Env<'a, E, T: Ord + Copy = ()> {
     /// The type name of the layer this environment is for, which a timer
     /// it arms for a time not later than now is noted with.
     layer: &'static str,
+    /// The budget node of the proc the stack runs in, when it runs in one.
+    world: Option<Room<'a>>,
 }
 
 /// What gets a layer called again ([`Env::waker`]). Each waker is made
@@ -136,6 +139,16 @@ impl<'a, E, T: Ord + Copy> Env<'a, E, T> {
             alarms,
             refused,
             layer: OUTSIDE,
+            world: None,
+        }
+    }
+
+    /// This environment, for a stack that runs in a proc of a world whose
+    /// budget node is `room`.
+    pub fn reaching(self, room: Room<'a>) -> Env<'a, E, T> {
+        Env {
+            world: Some(room),
+            ..self
         }
     }
 
@@ -163,6 +176,7 @@ impl<'a, E, T: Ord + Copy> Env<'a, E, T> {
             alarms,
             refused,
             layer,
+            world: None,
         }
     }
 }
@@ -274,8 +288,23 @@ impl<'a, E, T: Ord + Copy> Env<'a, E, T> {
     }
 
     /// The connection's budget. Charge before allocating.
+    ///
+    /// This is the old path for a layer's charges. The new one is the
+    /// world's budget node of the proc the stack runs in
+    /// ([`world`](Self::world)). Each area of the stdlib moves its layers'
+    /// charges there, and once no layer charges this budget, it goes, and
+    /// with it the shared [`Budget`] type.
     pub fn budget(&self) -> &Budget {
         self.budget
+    }
+
+    /// The budget node in the world's core of the proc this stack runs
+    /// in, or `None` for a stack that runs in no proc, such as one called
+    /// with [`new`](Self::new) and not [`reaching`](Self::reaching) one.
+    /// A charge there that does not fit makes the proc wait for room, and
+    /// the stack is called again once it fits.
+    pub fn world(&mut self) -> Option<Room<'_>> {
+        self.world.as_mut().map(Room::reborrow)
     }
 
     /// Whether anything keeps this call's reports. A report that costs
@@ -328,6 +357,7 @@ impl<'a, E, T: Ord + Copy> Env<'a, E, T> {
             alarms: Sink::Part(self.alarms.alarms()),
             refused: &mut *self.refused,
             layer: self.layer,
+            world: self.world.as_mut().map(Room::reborrow),
         };
         body(&mut env)
     }
@@ -415,6 +445,7 @@ impl<'a, E, T: Ord + Copy> Env<'a, E, T> {
             alarms,
             refused: &mut *self.refused,
             layer: core::any::type_name::<L>(),
+            world: self.world.as_mut().map(Room::reborrow),
         };
         body(part, &mut env)
     }
@@ -450,6 +481,7 @@ impl<'a, E, T: Ord + Copy> Env<'a, E, T> {
             alarms: Sink::Part(&mut nested),
             refused: &mut *self.refused,
             layer: core::any::type_name::<L>(),
+            world: self.world.as_mut().map(Room::reborrow),
         };
         body(part, &mut env)
     }

@@ -9,6 +9,7 @@ use fictionet::stdlib::layer::{
 };
 use fictionet::sync::Mutex;
 use fictionet::time::Instant;
+use fictionet::world::Room;
 
 /// How many timers and internal steps one [`Driver::run`] takes at most.
 const STEPS: usize = 1024;
@@ -221,10 +222,11 @@ where
     }
 }
 
-/// An environment for one call to the driver's stack.
+/// An environment for one call to the driver's stack, reaching `room`
+/// if the driver runs in a proc of a world.
 macro_rules! env {
-    ($driver:ident) => {
-        Env::in_stack(
+    ($driver:ident, $room:expr) => {{
+        let env = Env::in_stack(
             $driver.now,
             &*$driver.entropy,
             &$driver.budget,
@@ -232,8 +234,12 @@ macro_rules! env {
             $driver.waiter.waker(),
             &mut $driver.timers,
             core::any::type_name::<L>(),
-        )
-    };
+        );
+        match $room {
+            Some(room) => env.reaching(room),
+            None => env,
+        }
+    }};
 }
 
 impl<L: Layer> Driver<L> {
@@ -346,7 +352,15 @@ impl<L: Layer> Driver<L> {
         &mut self,
         body: impl FnOnce(&mut L, &mut Env<'_, L::Report, L::Timer>) -> R,
     ) -> R {
-        let mut env = env!(self);
+        self.with_layer_in(None, body)
+    }
+
+    fn with_layer_in<R>(
+        &mut self,
+        room: Option<Room<'_>>,
+        body: impl FnOnce(&mut L, &mut Env<'_, L::Report, L::Timer>) -> R,
+    ) -> R {
+        let mut env = env!(self, room);
         body(&mut self.layer, &mut env)
     }
 
@@ -380,7 +394,15 @@ impl<L: Layer> Driver<L> {
         &mut self,
         event: EventOf<L::Lower>,
     ) -> Result<Admit<EventOf<L::Lower>>, L::Error> {
-        let mut env = env!(self);
+        self.deliver_in(None, event)
+    }
+
+    fn deliver_in(
+        &mut self,
+        room: Option<Room<'_>>,
+        event: EventOf<L::Lower>,
+    ) -> Result<Admit<EventOf<L::Lower>>, L::Error> {
+        let mut env = env!(self, room);
         self.layer.on_event(&mut env, event)
     }
 
@@ -389,13 +411,25 @@ impl<L: Layer> Driver<L> {
         &mut self,
         command: CommandOf<L::Upper>,
     ) -> Result<Admit<CommandOf<L::Upper>>, L::Error> {
-        let mut env = env!(self);
+        self.command_in(None, command)
+    }
+
+    fn command_in(
+        &mut self,
+        room: Option<Room<'_>>,
+        command: CommandOf<L::Upper>,
+    ) -> Result<Admit<CommandOf<L::Upper>>, L::Error> {
+        let mut env = env!(self, room);
         self.layer.on_command(&mut env, command)
     }
 
     /// Gives the stack the result of work it asked for.
     pub fn complete(&mut self, done: L::Done) -> Result<(), L::Error> {
-        let mut env = env!(self);
+        self.complete_in(None, done)
+    }
+
+    fn complete_in(&mut self, room: Option<Room<'_>>, done: L::Done) -> Result<(), L::Error> {
+        let mut env = env!(self, room);
         self.layer.on_done(&mut env, done)
     }
 
@@ -409,6 +443,10 @@ impl<L: Layer> Driver<L> {
     /// [`DriverError::Timer`], naming the layer. A stack that is terminal
     /// at the end of the run has its timers disarmed.
     pub fn run(&mut self) -> Result<bool, DriverError<L::Error>> {
+        self.run_in(None)
+    }
+
+    fn run_in(&mut self, room: Option<Room<'_>>) -> Result<bool, DriverError<L::Error>> {
         if let Some(refused) = self.timers.take_refused() {
             return Err(refused.into());
         }
@@ -423,7 +461,7 @@ impl<L: Layer> Driver<L> {
         let mut moved = false;
         // One environment for every step: the time stands still in a run,
         // so a timer armed during it is not due in it.
-        let mut env = env!(self);
+        let mut env = env!(self, room);
         for _ in 0..self.steps {
             let due = env.take_due();
             let step = due.is_some();
@@ -453,6 +491,14 @@ impl<L: Layer> Driver<L> {
         Ok(moved)
     }
 
+    /// The driver, running its stack in a proc of a world whose budget
+    /// node is `room`: each call's [`Env::world`] is `room`. A charge there
+    /// that does not fit makes the proc wait for room, and the proc's step
+    /// calls the stack again once it fits.
+    pub fn within<'d, 'r>(&'d mut self, room: Room<'r>) -> Within<'d, 'r, L> {
+        Within { driver: self, room }
+    }
+
     /// Whether the last run used its whole allowance and needs another visit.
     pub fn exhausted(&self) -> bool {
         self.exhausted
@@ -464,15 +510,27 @@ impl<L: Layer> Driver<L> {
         &mut self,
         sink: impl FnMut(CommandOf<L::Lower>) -> Admit<CommandOf<L::Lower>>,
     ) -> bool {
-        let mut env = env!(self);
+        self.send_below_in(None, sink)
+    }
+
+    fn send_below_in(
+        &mut self,
+        room: Option<Room<'_>>,
+        sink: impl FnMut(CommandOf<L::Lower>) -> Admit<CommandOf<L::Lower>>,
+    ) -> bool {
+        let mut env = env!(self, room);
         send(&mut self.below, || self.layer.take_command(&mut env), sink)
     }
 
     /// Takes the next command, transferring its ownership and reservation to
     /// the caller. A previously refused command is returned first.
     pub fn take_command(&mut self) -> Option<CommandOf<L::Lower>> {
+        self.take_command_in(None)
+    }
+
+    fn take_command_in(&mut self, room: Option<Room<'_>>) -> Option<CommandOf<L::Lower>> {
         self.below.take().or_else(|| {
-            let mut env = env!(self);
+            let mut env = env!(self, room);
             self.layer.take_command(&mut env)
         })
     }
@@ -576,12 +634,70 @@ fn send<T>(
     moved
 }
 
+/// A [`Driver`] running its stack in a proc of a world, made with
+/// [`Driver::within`]: its calls are the driver's, with the proc's budget
+/// node as each call's [`Env::world`].
+pub struct Within<'d, 'r, L: Layer> {
+    driver: &'d mut Driver<L>,
+    room: Room<'r>,
+}
+
+impl<L: Layer> Within<'_, '_, L> {
+    /// [`Driver::with_layer`], reaching the proc's room.
+    pub fn with_layer<R>(
+        &mut self,
+        body: impl FnOnce(&mut L, &mut Env<'_, L::Report, L::Timer>) -> R,
+    ) -> R {
+        self.driver.with_layer_in(Some(self.room.reborrow()), body)
+    }
+
+    /// [`Driver::deliver`], reaching the proc's room.
+    pub fn deliver(
+        &mut self,
+        event: EventOf<L::Lower>,
+    ) -> Result<Admit<EventOf<L::Lower>>, L::Error> {
+        self.driver.deliver_in(Some(self.room.reborrow()), event)
+    }
+
+    /// [`Driver::command`], reaching the proc's room.
+    pub fn command(
+        &mut self,
+        command: CommandOf<L::Upper>,
+    ) -> Result<Admit<CommandOf<L::Upper>>, L::Error> {
+        self.driver.command_in(Some(self.room.reborrow()), command)
+    }
+
+    /// [`Driver::complete`], reaching the proc's room.
+    pub fn complete(&mut self, done: L::Done) -> Result<(), L::Error> {
+        self.driver.complete_in(Some(self.room.reborrow()), done)
+    }
+
+    /// [`Driver::run`], reaching the proc's room.
+    pub fn run(&mut self) -> Result<bool, DriverError<L::Error>> {
+        self.driver.run_in(Some(self.room.reborrow()))
+    }
+
+    /// [`Driver::send_below`], reaching the proc's room.
+    pub fn send_below(
+        &mut self,
+        sink: impl FnMut(CommandOf<L::Lower>) -> Admit<CommandOf<L::Lower>>,
+    ) -> bool {
+        self.driver.send_below_in(Some(self.room.reborrow()), sink)
+    }
+
+    /// [`Driver::take_command`], reaching the proc's room.
+    pub fn take_command(&mut self) -> Option<CommandOf<L::Lower>> {
+        self.driver.take_command_in(Some(self.room.reborrow()))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::stdlib::layer::{Port, Top};
     use crate::{Seed, SeededEntropy};
     use std::convert::Infallible;
+    use std::task::Poll;
 
     struct Units;
     impl Port for Units {
@@ -1181,5 +1297,191 @@ mod tests {
         assert!(accepted > 0 && accepted <= STEPS);
         assert!(driver.run().unwrap());
         assert!(driver.layer().advances > 2 * STEPS);
+    }
+
+    /// Charges eight bytes to the world's node of its proc as soon as it
+    /// fits, and gives them back at `give_back_at`.
+    struct Holder {
+        held: Option<crate::world::Charge>,
+        charged_at: Option<Instant>,
+        give_back_at: Instant,
+    }
+
+    impl fictionet_buf::Audit for Holder {
+        fn audit(&self, _: &mut crate::stdlib::layer::Held) {}
+    }
+
+    impl Layer for Holder {
+        type Lower = Units;
+        type Upper = Top;
+        type Report = ();
+        type Timer = ();
+        type Work = ();
+        type Done = ();
+        type Error = Infallible;
+        fn on_event(&mut self, _: &mut Env<'_, ()>, _: ()) -> Result<Admit<()>, Infallible> {
+            Ok(Admit::Taken)
+        }
+        fn on_command(
+            &mut self,
+            _: &mut Env<'_, ()>,
+            c: Infallible,
+        ) -> Result<Admit<Infallible>, Infallible> {
+            match c {}
+        }
+        fn on_timer(&mut self, _: &mut Env<'_, ()>, _: ()) -> Result<(), Infallible> {
+            Ok(())
+        }
+        fn advance(&mut self, env: &mut Env<'_, ()>) -> Result<bool, Infallible> {
+            let now = env.now();
+            let mut room = env.world().expect("the stack runs in a proc");
+            Ok(match self.held.take() {
+                None if self.charged_at.is_none() => match room.charge(8) {
+                    Some(charge) => {
+                        self.held = Some(charge);
+                        self.charged_at = Some(now);
+                        true
+                    }
+                    None => false,
+                },
+                Some(charge) if now >= self.give_back_at => {
+                    room.release(charge);
+                    true
+                }
+                held => {
+                    self.held = held;
+                    false
+                }
+            })
+        }
+        fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<()> {
+            None
+        }
+        fn take_event(&mut self) -> Option<Infallible> {
+            None
+        }
+    }
+
+    /// The procs of a world whose stacks charge its core.
+    enum Part {
+        /// Makes a node of ten bytes and spawns two stacks into it.
+        Parent,
+        /// A stack, driven in its own proc.
+        Stack { id: u8, driver: Box<Driver<Holder>> },
+    }
+
+    impl Part {
+        fn stack(id: u8, give_back_at: Instant) -> Part {
+            let driver = Driver::new(
+                Holder {
+                    held: None,
+                    charged_at: None,
+                    give_back_at,
+                },
+                Arc::new(SeededEntropy::new(Seed::from_u64(0))),
+                Budget::new(64),
+                Instant::ZERO,
+            );
+            Part::Stack {
+                id,
+                driver: Box::new(driver),
+            }
+        }
+    }
+
+    /// When each stack's charge went through.
+    type Charged = Vec<(u8, Instant)>;
+
+    impl crate::world::Step<Charged, Part> for Part {
+        type Output = ();
+
+        fn step(&mut self, env: &mut crate::world::Env<'_, Charged, Part>) -> Poll<()> {
+            match self {
+                Part::Parent => {
+                    let node = env.child_budget(10);
+                    env.spawn_in(node, Part::stack(0, ms(5)));
+                    env.spawn_in(node, Part::stack(1, ms(10)));
+                    Poll::Pending
+                }
+                Part::Stack { id, driver } => {
+                    driver.set_now(env.now());
+                    let charged_before = driver.layer().charged_at.is_some();
+                    driver
+                        .within(env.room())
+                        .run()
+                        .expect("no timer is refused");
+                    let layer = driver.layer();
+                    if let (false, Some(at)) = (charged_before, layer.charged_at) {
+                        env.state().push((*id, at));
+                    }
+                    if layer.held.is_some() {
+                        env.wake_at(layer.give_back_at)
+                            .expect("the charge is given back later");
+                        return Poll::Pending;
+                    }
+                    if layer.charged_at.is_some() {
+                        return Poll::Ready(());
+                    }
+                    // Refused: the charge declared a wait for room.
+                    Poll::Pending
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_stack_in_a_proc_charges_its_node_and_parks_until_room_frees() {
+        let mut world: crate::world::World<Charged, Part> = crate::world::World::new(Vec::new());
+        world.spawn(None, Part::Parent);
+        world.step(ms(0)).unwrap();
+        assert_eq!(world.state(), &[(0, ms(0))], "the second does not fit");
+        world.step(ms(5)).unwrap();
+        assert_eq!(
+            world.state(),
+            &[(0, ms(0)), (1, ms(5))],
+            "the first's release readies the second"
+        );
+        world.step(ms(10)).unwrap();
+        assert_eq!(world.live(), 1, "both stacks gave back and ended");
+    }
+
+    #[test]
+    fn a_stack_outside_a_world_has_no_node() {
+        let mut driver = Driver::new(
+            Holder {
+                held: None,
+                charged_at: None,
+                give_back_at: ms(5),
+            },
+            Arc::new(SeededEntropy::new(Seed::from_u64(0))),
+            Budget::new(64),
+            Instant::ZERO,
+        );
+        let world = driver.with_layer(|_, env| env.world().is_some());
+        assert!(!world);
+    }
+
+    #[test]
+    fn a_stack_driven_in_a_task_of_a_run_charges_the_task_node() {
+        crate::block_on(crate::lab(Seed::from_u64(0), |fcx| async move {
+            let mut driver = Driver::new(
+                Holder {
+                    held: None,
+                    charged_at: None,
+                    give_back_at: ms(5),
+                },
+                Arc::new(SeededEntropy::new(Seed::from_u64(0))),
+                Budget::new(64),
+                fcx.now(),
+            );
+            fcx.room(|room| driver.within(room).run()).unwrap();
+            assert_eq!(driver.layer().charged_at, Some(ms(0)));
+            fcx.sleep(std::time::Duration::from_millis(5)).await?;
+            driver.set_now(fcx.now());
+            fcx.room(|room| driver.within(room).run()).unwrap();
+            assert!(driver.layer().held.is_none(), "it gave the charge back");
+            Ok(())
+        }))
+        .unwrap();
     }
 }
