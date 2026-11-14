@@ -141,3 +141,13 @@ limits remain the defaults outside exploration. Malformed encodings,
 Huffman coding and counter exhaustion are outside these finite domains;
 codec tests and allocator replays provide additional coverage. No new
 Kani harness or real-peer result is claimed.
+
+## Key audit baseline
+
+These baselines ran on 2026-11-14 under the 6 GiB cap, after the Layer
+contract and runner changes. The commit column names the merged source
+with this audit series applied. Other bounds retain their earlier strength.
+
+| Baseline | States | Transitions | Merges | Time | Verdict | Commit |
+| --- | ---: | ---: | ---: | --- | --- | --- |
+| QPACK server feedback | 307 | 462 | 156 | 2.96ms | Holds, key audited | 9fd7baa1f with these changes |

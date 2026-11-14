@@ -137,7 +137,7 @@ impl Layer for Transport {
         Ok(false)
     }
     fn take_command(&mut self, _: &mut Env<'_, (), Infallible>) -> Option<StreamCommand> {
-        if self.decided && self.fail && !self.reset {
+        if matches!(tls::Negotiation::handshake(self), Handshake::Failed) && !self.reset {
             self.reset = true;
             Some(StreamCommand::Reset)
         } else {
@@ -315,7 +315,13 @@ fn parse(mode: Mode, bytes: &[u8]) -> Seen {
     seen
 }
 
-fn episode(mode: Mode, adapter: Adapter, mutation: DnsMutation, case: Case) -> Seen {
+fn episode(
+    mode: Mode,
+    adapter: Adapter,
+    mutation: DnsMutation,
+    case: Case,
+    request: Vec<u8>,
+) -> Seen {
     let seen = Arc::new(Mutex::new(Seen::default()));
     let result = seen.clone();
     fictionet::block_on(fictionet::lab(Seed::from_u64(84), move |cx| async move {
@@ -397,7 +403,6 @@ fn episode(mode: Mode, adapter: Adapter, mutation: DnsMutation, case: Case) -> S
         let mut conn = client
             .connect(&cx, (Ipv4Addr::new(192, 0, 2, 10), port).into())
             .await?;
-        let request = requests(mode);
         let cut = if case.split { 1 } else { request.len() };
         let _ = cx.until_cancelled(conn.write_all(&request[..cut])).await;
         if cut < request.len() {
@@ -478,7 +483,13 @@ impl Model for Contract {
         }
     }
     fn apply(&self, state: &mut State, case: Case) {
-        state.seen = episode(self.mode, self.adapter, self.mutation, case);
+        state.seen = episode(
+            self.mode,
+            self.adapter,
+            self.mutation,
+            case,
+            requests(self.mode),
+        );
         state.case = Some(case);
     }
     fn check(&self, state: &State) -> Result<(), Violation> {
@@ -537,10 +548,225 @@ impl Model for Contract {
     }
 }
 
+/// The two independent queries in a DNS over TLS request stream.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Query {
+    First,
+    Second,
+}
+impl Query {
+    fn index(self) -> usize {
+        match self {
+            Self::First => 0,
+            Self::Second => 1,
+        }
+    }
+}
+
+/// Request construction precedes execution of the real connection.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DotChoice {
+    Choose(Case),
+    Encode(Query),
+    Run,
+}
+
+/// Pending encoded messages and observations are all part of state identity.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+pub struct DotState {
+    case: Option<Case>,
+    requests: [Option<Vec<u8>>; 2],
+    seen: Option<Seen>,
+}
+impl StateKey for DotState {
+    type Key = Self;
+    type Clock = u8;
+    fn key(&self) -> Self {
+        self.clone()
+    }
+    fn clock(&self) -> u8 {
+        0
+    }
+}
+
+/// Independent query encodings converge before the DNS over TLS episode.
+pub struct StagedDot {
+    pub adapter: Adapter,
+    pub mutation: DnsMutation,
+}
+impl StagedDot {
+    fn contract(&self) -> Contract {
+        Contract {
+            mode: Mode::Dot,
+            adapter: self.adapter,
+            mutation: self.mutation,
+        }
+    }
+}
+impl Model for StagedDot {
+    type State = DotState;
+    type Choice = DotChoice;
+    type Violation = Violation;
+    fn start(&self) -> DotState {
+        DotState::default()
+    }
+    fn choices(&self, state: &DotState, out: &mut Vec<DotChoice>) {
+        if state.seen.is_some() {
+            return;
+        }
+        if state.case.is_none() {
+            let mut cases = Vec::new();
+            self.contract().choices(&State::default(), &mut cases);
+            out.extend(cases.into_iter().map(DotChoice::Choose));
+        } else if state.requests.iter().all(Option::is_some) {
+            out.push(DotChoice::Run);
+        } else {
+            for query in [Query::First, Query::Second] {
+                if state.requests[query.index()].is_none() {
+                    out.push(DotChoice::Encode(query));
+                }
+            }
+        }
+    }
+    fn apply(&self, state: &mut DotState, choice: DotChoice) {
+        match choice {
+            DotChoice::Choose(case) => state.case = Some(case),
+            DotChoice::Encode(query) => {
+                let mut message = Message::query();
+                message.metadata.id = IDS[query.index()];
+                state.requests[query.index()] = Some(message.to_vec().unwrap());
+            }
+            DotChoice::Run => {
+                let mut request = Vec::new();
+                for pending in &mut state.requests {
+                    let bytes = pending.take().unwrap();
+                    request.extend_from_slice(&(bytes.len() as u16).to_be_bytes());
+                    request.extend(bytes);
+                }
+                state.seen = Some(episode(
+                    Mode::Dot,
+                    self.adapter,
+                    self.mutation,
+                    state.case.unwrap(),
+                    request,
+                ));
+            }
+        }
+    }
+    fn check(&self, state: &DotState) -> Result<(), Violation> {
+        let Some(seen) = &state.seen else {
+            return Ok(());
+        };
+        self.contract().check(&State {
+            case: state.case,
+            seen: seen.clone(),
+        })
+    }
+    fn settled(&self, state: &DotState) -> bool {
+        state.seen.is_some()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::{Bounds, Verdict, explore};
+
+    #[test]
+    fn prematurely_failed_negotiation_resets_once() {
+        let transport = Transport {
+            events: VecDeque::new(),
+            commands: VecDeque::new(),
+            mode: Mode::Dot,
+            fail: true,
+            decided: false,
+            reset: false,
+            premature: true,
+            seen: Arc::new(Mutex::new(Seen::default())),
+        };
+        assert_eq!(tls::Negotiation::handshake(&transport), Handshake::Failed);
+        let mut harness = fictionet::stdlib::layer::Harness::new(Seed::from_u64(84), transport);
+        harness.driver().with_layer(|transport, env| {
+            assert!(matches!(
+                transport.take_command(env),
+                Some(StreamCommand::Reset)
+            ));
+            assert!(transport.take_command(env).is_none());
+        });
+    }
+
+    #[test]
+    fn independent_query_encodings_merge_and_preserve_episode_verdicts() {
+        for (adapter, mutation) in [
+            (Adapter::Correct, DnsMutation::None),
+            (Adapter::WrongIdentity, DnsMutation::None),
+            (Adapter::ReverseAnswer, DnsMutation::None),
+            (Adapter::RequestOrder, DnsMutation::None),
+            (Adapter::PrematureEstablished, DnsMutation::None),
+            (Adapter::Correct, DnsMutation::KeepAsked),
+            (Adapter::Correct, DnsMutation::NewestFirst),
+        ] {
+            let staged = StagedDot { adapter, mutation };
+            let original = staged.contract();
+            let mut cases = Vec::new();
+            original.choices(&original.start(), &mut cases);
+            for case in cases {
+                let mut forward = staged.start();
+                staged.apply(&mut forward, DotChoice::Choose(case));
+                let mut backward = forward.clone();
+                staged.apply(&mut forward, DotChoice::Encode(Query::First));
+                staged.apply(&mut backward, DotChoice::Encode(Query::Second));
+                assert_ne!(forward.key(), backward.key());
+                staged.apply(&mut forward, DotChoice::Encode(Query::Second));
+                staged.apply(&mut backward, DotChoice::Encode(Query::First));
+                assert_eq!(forward.key(), backward.key());
+                for (pending, id) in forward.requests.iter().zip(IDS) {
+                    let query = Message::from_vec(pending.as_ref().unwrap()).unwrap();
+                    assert_eq!(query.metadata.message_type, MessageType::Query);
+                    assert_eq!(query.metadata.id, id);
+                }
+                let mut other_case = forward.clone();
+                other_case.case.as_mut().unwrap().split = !case.split;
+                assert_ne!(forward.key(), other_case.key());
+                let mut direct = original.start();
+                original.apply(&mut direct, case);
+                staged.apply(&mut forward, DotChoice::Run);
+                staged.apply(&mut backward, DotChoice::Run);
+                assert_eq!(forward.key(), backward.key());
+                assert_eq!(forward.seen.as_ref(), Some(&direct.seen));
+                assert_eq!(staged.check(&forward), original.check(&direct));
+                assert_eq!(staged.check(&backward), original.check(&direct));
+                assert!(staged.settled(&forward));
+            }
+        }
+    }
+
+    #[test]
+    fn staged_episode_consumes_the_pending_queries() {
+        let staged = StagedDot {
+            adapter: Adapter::Correct,
+            mutation: DnsMutation::None,
+        };
+        let mut state = staged.start();
+        staged.apply(
+            &mut state,
+            DotChoice::Choose(Case {
+                reverse: false,
+                split: false,
+                failed: false,
+            }),
+        );
+        staged.apply(&mut state, DotChoice::Encode(Query::First));
+        staged.apply(&mut state, DotChoice::Encode(Query::Second));
+        let ready = state.key();
+        state.requests.swap(0, 1);
+        assert_ne!(state.key(), ready);
+        staged.apply(&mut state, DotChoice::Run);
+        assert_eq!(state.seen.as_ref().unwrap().admitted, [IDS[1], IDS[0]]);
+        assert!(state.requests.iter().all(Option::is_none));
+        assert_eq!(staged.check(&state), Ok(()));
+    }
+
     #[test]
     fn encrypted_fronts_preserve_query_and_exchange_identity() {
         for mode in [Mode::Dot, Mode::HttpOne, Mode::HttpTwo] {
