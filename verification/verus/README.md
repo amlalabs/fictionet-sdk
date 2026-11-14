@@ -3,9 +3,12 @@
 ## Where it stands
 
 On the current core, the containers verify: the normal and array forms of
-`Seq`, `Fifo` and `Table`, the `Arena`, and the `IndexedArena`'s value
-contracts. The budget tree and the world do not verify on the current
-core. The world core was rebuilt on indexed containers and a room rule
+`Seq`, `Fifo` and `Table`, the `Arena`, and the scan form of
+`IndexedArena`, with what `matching` yields. The scan form is what Verus
+sees under its switch; the tree form ships, and is tied to the scan form
+by comparison tests, not yet by a proof (`../README.md`, "Where a prover
+sees other code than the build"). The budget tree and the world do not
+verify on the current core. The world core was rebuilt on indexed containers and a room rule
 kept in `Budgets` after the budget proofs below were written. Those proofs
 held on the arena-based tree, at commit `5375c5986`, and have not been
 carried over to the new `Budgets`. Until they are, nothing in this
@@ -64,8 +67,11 @@ The budget selection checks construction, queries, charging, refunds,
 retirement and their proof helpers together. The temporary narrower query
 selection was removed after the complete numeric update run passed.
 
-The verifier reads `buf/src/lib.rs` and the actual container implementations.
-There is no copied executable algorithm. Specifications and proof statements
+The verifier reads `buf/src/lib.rs` and the actual container implementations,
+with one exception: for `IndexedArena` and `IndexedTable` it reads their
+scan form, which a switch in `buf/src/store.rs` selects for the provers,
+while the tree form ships. No other algorithm is copied or swapped for
+Verus. Specifications and proof statements
 are erased from ordinary builds. `verus_store`, `verus_fixed`, and
 `verus_arena` select annotations; `fixed` compiles the existing array module
 alongside the normal module without selecting Kani. The SDK remains on
@@ -82,7 +88,7 @@ Verus selection, the way the Kani proofs are included:
 | `buf/src/store/grown.rs` | [`buf/store/grown.rs`](buf/store/grown.rs) |
 | `buf/src/store/fixed.rs` | [`buf/store/fixed.rs`](buf/store/fixed.rs) |
 | `buf/src/arena.rs` | [`buf/arena.rs`](buf/arena.rs) |
-| `buf/src/store/grown/indexed.rs` | [`buf/store/grown/indexed.rs`](buf/store/grown/indexed.rs) |
+| `buf/src/store/fixed/indexed.rs`, the scan form | [`buf/store/fixed/indexed.rs`](buf/store/fixed/indexed.rs) |
 | `src/time.rs` | [`time.rs`](time.rs) |
 | `src/packet.rs` | [`packet.rs`](packet.rs) |
 | `src/world/budget.rs` | [`world/budget.rs`](world/budget.rs), with the ledger in [`world/ledger.rs`](world/ledger.rs) |
@@ -116,14 +122,15 @@ Times are measured for complete module proof runs, not estimated per-method
 times. Runner wall time includes Cargo work and contention with other builds.
 The solver time is Verus's aggregate SMT time.
 
-The run of `cargo xtask verus` on the current core, after main's indexed
-core, room rule and core mutations were merged:
+The container selections as run at `828428f2d`, when Verus began to see the
+scan form of the indexed containers, and the budget and world selections
+as last run, at `5aa4fc2f5`:
 
 | Selection | Runner wall time | Result |
 | --- | ---: | --- |
-| `store` (normal containers) | 3.874 s | 32 verified, no errors. |
-| `fixed` (array containers) | 5.341 s | 45 verified, no errors; partial method coverage. |
-| `arena` (`Arena` and `IndexedArena`) | 4.347 s | 59 verified, no errors. |
+| `store` (normal containers, with `Keys` and `Places`) | 13.007 s | 34 verified, no errors. |
+| `fixed` (array containers) | 18.258 s | 45 verified, no errors; partial method coverage. |
+| `arena` (`Arena`, and the scan form of `IndexedArena`) | 3.765 s | 66 verified, no errors. |
 | `budget` | 23.175 s | Does not compile under Verus: open, see above. Its dependency pass verifies `fictionet-buf` (93 verified, no errors). |
 | `world` | 25.375 s | Does not compile under Verus: open, see above. |
 
@@ -255,17 +262,23 @@ trait implementations are outside the checked fixed-method coverage.
 
 ## Indexed arena
 
-`IndexedArena`'s `new`, `insert`, `get`, `replace`, `remove`, `iter` and
-`len` carry the `Arena`'s own contracts, restated over its values as an
-arena (`arena()`), and Verus checks them against the shipping code. The
-set of key and id pairs beside the values is checked to be free of panics
-in `add`, `remove` and `rekey`, which walk a value's keys through `Places`
-in plain loops. What the set answers by key (`matching`, `first`, `range`)
-has no contract yet: those calls are marked `verifier::external`, which
-gives them no contract and keeps them out of verified callers. A keyed
-value changes only through `replace`; the guard that changed it in place
-is gone, since Verus cannot follow a change through a guard whose `Drop`
-puts the index right.
+Verus sees the scan form of `IndexedArena` (`buf/src/store/fixed/indexed.rs`),
+which keeps the values in an `Arena` and nothing beside them. Its `new`,
+`insert`, `get`, `replace`, `remove`, `iter` and `len` carry the `Arena`'s
+own contracts, restated over its values as an arena (`arena()`). `matching`
+is proved to yield exactly the values whose keys name the key, in id
+order, for keys whose equality obeys its specification: one pass over the
+arena's values through `ArenaIter::advance`, whose contract holds from any
+position. `Keys` and `Places` state their results as specifications, and
+Verus checks each `keys` implementation in the world against its
+specification. `first` and `range` have no contract yet: they are marked
+`verifier::external`, which gives them no contract and keeps them out of
+verified callers.
+
+This is not the shipping form. The tree form, which keeps a set of key and
+id pairs beside the values, ships, and is tied to the scan form by the
+comparison tests in `buf/src/store/indexed/tests.rs`. A proof that the tree
+form returns what the scan form does is open.
 
 ## Instant
 
