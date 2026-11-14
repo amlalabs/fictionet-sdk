@@ -61,6 +61,7 @@ mod router;
 mod tests;
 
 use std::net::IpAddr;
+use std::ops::Bound::{Excluded, Included, Unbounded};
 use std::task::Poll;
 
 use fictionet::Packet;
@@ -434,15 +435,50 @@ fn close_unowned<S, P>(env: &mut Env<'_, S, P>, end: LinkEnd) {
     env.close(end);
 }
 
-/// Turns `items` to start at `*from`, wrapped to their number, and moves
-/// `*from` one place on, for the next step to start there.
-fn rotate<T>(items: &mut [T], from: &mut usize) {
-    if items.is_empty() {
-        return;
+/// One walk round the keys of a table, from a start key to the key before
+/// it, in key order. Each next key is looked up in the table as it is
+/// then, so the walk sees what the steps between changed: a key removed
+/// before its turn is not visited, and a key's place never shifts as an
+/// index's would.
+struct Round<K> {
+    /// The key the walk started at.
+    start: K,
+    /// The key last given, if any since the walk began or wrapped.
+    at: Option<K>,
+    /// The walk has passed the last key and goes on from the first.
+    wrapped: bool,
+}
+
+impl<K: Ord + Copy> Round<K> {
+    /// A walk round `table` that starts at the first key after `last`, or
+    /// at its first key when none comes after `last` or there is no
+    /// `last`. `None` for an empty table.
+    fn after<V>(table: &Table<K, V>, last: Option<K>) -> Option<Round<K>> {
+        let after = last.and_then(|last| table.range((Excluded(last), Unbounded)).next());
+        let (&start, _) = after.or_else(|| table.first())?;
+        Some(Round {
+            start,
+            at: None,
+            wrapped: false,
+        })
     }
-    let start = *from % items.len();
-    items.rotate_left(start);
-    *from = start + 1;
+
+    /// The next key of `table` in the walk.
+    fn next<V>(&mut self, table: &Table<K, V>) -> Option<K> {
+        if !self.wrapped {
+            let from = self.at.map_or(Included(self.start), Excluded);
+            if let Some((&key, _)) = table.range((from, Unbounded)).next() {
+                self.at = Some(key);
+                return Some(key);
+            }
+            self.wrapped = true;
+            self.at = None;
+        }
+        let from = self.at.map_or(Unbounded, Excluded);
+        let (&key, _) = table.range((from, Excluded(self.start))).next()?;
+        self.at = Some(key);
+        Some(key)
+    }
 }
 
 /// What a [`Fabric`] holds: elements, the table of where each plug leads, and
@@ -473,11 +509,12 @@ struct Graph<E, M> {
     inbox_of: Table<MachineId, LinkEnd>,
     /// Each open machine's inbox, by its read end.
     inboxes: Table<LinkEnd, MachineId>,
-    /// Where the next step starts its reading of the inboxes and of the
-    /// ends: one place on from where the last step started, so that, when
-    /// a link they lead to fills, no inbox or end always comes first.
-    inboxes_from: usize,
-    ends_from: usize,
+    /// The inbox and the end the last step started its reading at. The
+    /// next starts at the one after each, by key, so that, when a link
+    /// they lead to fills, no inbox or end always comes first. A key keeps
+    /// its place when others are attached or detached.
+    inboxes_from: Option<LinkEnd>,
+    ends_from: Option<LinkEnd>,
     /// The machines attached before the net ran, which it opens in its
     /// first step.
     unopened: Vec<MachineId>,
@@ -626,8 +663,8 @@ impl<E: Element, M> Graph<E, M> {
             wire_of: Table::default(),
             inbox_of: Table::default(),
             inboxes: Table::default(),
-            inboxes_from: 0,
-            ends_from: 0,
+            inboxes_from: None,
+            ends_from: None,
             unopened: Vec::new(),
             door: None,
             ask: None,
@@ -1093,10 +1130,14 @@ impl<E: Element, M> Graph<E, M> {
         let mut more = false;
         // What the machines' connections sent, each packet in through its
         // machine's wire.
-        let mut inboxes: Vec<(LinkEnd, MachineId)> =
-            self.inboxes.iter().map(|(&end, &m)| (end, m)).collect();
-        rotate(&mut inboxes, &mut self.inboxes_from);
-        for (inbox, machine) in inboxes {
+        let mut inboxes = Round::after(&self.inboxes, self.inboxes_from);
+        self.inboxes_from = inboxes.as_ref().map(|round| round.start);
+        while let Some(inbox) = inboxes.as_mut().and_then(|round| round.next(&self.inboxes)) {
+            let machine = self
+                .inboxes
+                .get(&inbox)
+                .copied()
+                .expect("the walk gives keys");
             let mut taken = 0;
             loop {
                 if taken == TURN {
@@ -1118,10 +1159,10 @@ impl<E: Element, M> Graph<E, M> {
                 }
             }
         }
-        let mut ends: Vec<(LinkEnd, (ElementId, Plug))> =
-            self.ends.iter().map(|(&end, &at)| (end, at)).collect();
-        rotate(&mut ends, &mut self.ends_from);
-        for (end, (element, plug)) in ends {
+        let mut ends = Round::after(&self.ends, self.ends_from);
+        self.ends_from = ends.as_ref().map(|round| round.start);
+        while let Some(end) = ends.as_mut().and_then(|round| round.next(&self.ends)) {
+            let (element, plug) = self.ends.get(&end).copied().expect("the walk gives keys");
             let mut taken = 0;
             loop {
                 if taken == TURN {

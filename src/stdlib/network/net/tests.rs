@@ -1115,3 +1115,57 @@ fn a_router_keeps_the_ttl_of_packets_to_and_from_its_own_address() {
     assert_eq!(to_a.len(), 1);
     assert_eq!(ttl(&to_a[0]), 64, "the router's own packet keeps its TTL");
 }
+
+/// The keys a walk round `table` gives, starting after `last`, with `between` run on the table before each next key is asked for.
+fn walked(
+    table: &mut Table<u32, ()>,
+    last: Option<u32>,
+    mut between: impl FnMut(&mut Table<u32, ()>, u32),
+) -> Vec<u32> {
+    let mut keys = Vec::new();
+    let Some(mut round) = Round::after(table, last) else {
+        return keys;
+    };
+    while let Some(key) = round.next(table) {
+        keys.push(key);
+        between(table, key);
+    }
+    keys
+}
+
+fn keys(keys: &[u32]) -> Table<u32, ()> {
+    let mut table = Table::default();
+    for &key in keys {
+        table.insert(key, ());
+    }
+    table
+}
+
+/// A walk starts at the key after the one the last walk started at, and
+/// goes round every key once: so each step, another end reads first.
+#[test]
+fn a_walk_starts_after_the_last_start_and_visits_each_key_once() {
+    let mut table = keys(&[2, 4, 6]);
+    assert_eq!(walked(&mut table, None, |_, _| {}), [2, 4, 6]);
+    assert_eq!(walked(&mut table, Some(2), |_, _| {}), [4, 6, 2]);
+    assert_eq!(walked(&mut table, Some(6), |_, _| {}), [2, 4, 6]);
+    // A start key that is gone leaves the next one after it first.
+    assert_eq!(walked(&mut table, Some(3), |_, _| {}), [4, 6, 2]);
+    assert!(walked(&mut keys(&[]), Some(3), |_, _| {}).is_empty());
+}
+
+/// Keys removed during a walk, the start key among them, are not visited
+/// after, and the walk still ends: keys keep their places where indexes
+/// into a copy would shift.
+#[test]
+fn a_walk_skips_keys_removed_during_it_and_ends() {
+    let mut table = keys(&[1, 2, 3, 4, 5]);
+    let seen = walked(&mut table, Some(2), |table, key| {
+        if key == 3 {
+            table.remove(&3);
+            table.remove(&5);
+            table.remove(&1);
+        }
+    });
+    assert_eq!(seen, [3, 4, 2]);
+}
