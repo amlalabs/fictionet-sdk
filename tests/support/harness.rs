@@ -153,7 +153,7 @@ pub struct Got {
 
 /// Sends one HTTP/1.1 request over `io`.
 #[allow(clippy::too_many_arguments)]
-pub async fn request<C: fictionet::stdlib::network::Connection>(
+pub async fn request<C: fictionet::RunConnection>(
     fcx: &Cx,
     mut io: C,
     method: &str,

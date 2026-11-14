@@ -12,14 +12,13 @@
 //! at its next scan.
 //!
 //! Nothing here reads a clock. [`Plant::advance`] takes the time to run to,
-//! and [`Clock`] is a step that passes the world's clock to it: [`drive`]
-//! runs one in a task of a run, and a world that forks runs one as a proc.
+//! and [`Clock`] is a step that passes the world's clock to it. A run runs
+//! one in a task, and a world that forks runs one as a proc.
 
 use std::sync::Arc;
 use std::task::Poll;
 use std::time::Duration;
 
-use fictionet::Cx;
 use fictionet::sync::Mutex;
 use fictionet::time::Instant;
 use fictionet::world::{Env, Step};
@@ -119,19 +118,6 @@ impl<P: Process> Plant<P> {
     }
 }
 
-/// Starts a task that keeps `plant` at the world's clock: it runs a
-/// [`Clock`] on the plant. The task ends when the caller's region is
-/// cancelled.
-pub fn drive<P: Process>(fcx: &Cx, plant: Shared<Plant<P>>) {
-    let every = plant.lock().step();
-    fcx.spawn(move |fcx| async move {
-        // A cancel does not end a step run in a task, and the clock never
-        // finishes, so the task races it with the cancel of its region.
-        let _ = fcx.race(None, fcx.run(Clock::new(plant, every))).await;
-        Ok(())
-    });
-}
-
 /// What a [`Clock`] keeps at the world's clock, found through the world's
 /// state `S` or held by the clock itself.
 pub trait Clocked<S> {
@@ -148,11 +134,33 @@ impl<S, P: Process> Clocked<S> for Shared<Plant<P>> {
 }
 
 /// A step that keeps a plant at the world's clock: when it is stepped it
-/// advances the plant to the world's time, then waits one period. It runs
-/// until it is cancelled, in any world: in a run's task with
-/// [`Cx::run`], as [`drive`] does, or as a proc of a world that forks,
-/// with the plant in the world's state and `H` a [`Clocked`] that finds
-/// it there.
+/// advances the plant to the world's time, then waits one period. It never
+/// finishes, and runs until it is cancelled, in any world: in a task of a
+/// run, with a [`Shared`] plant, or as a proc of a world that forks, with
+/// the plant in the world's state and `H` a [`Clocked`] that finds it
+/// there.
+///
+/// A run's task races the clock with the cancel of its region, since a
+/// step run in a task does not end on its own when the region is
+/// cancelled:
+///
+/// ```
+/// use fictionet::stdlib::devices::process::{Clock, Plant, Tank, shared};
+/// use fictionet::time::ms;
+///
+/// # fictionet::block_on(fictionet::lab(fictionet::Seed::from_u64(1), |fcx| async move {
+/// let plant = shared(Plant::new(Tank::default(), ms(10)));
+/// let clock = Clock::new(plant.clone(), plant.lock().step());
+/// fcx.spawn(move |fcx| async move {
+///     let _ = fcx.race(None, fcx.run(clock)).await;
+///     Ok(())
+/// });
+/// fcx.sleep(ms(25)).await?;
+/// assert_eq!(plant.lock().now().since_start(), ms(20));
+/// fcx.cancel();
+/// # Ok(()) }))?;
+/// # Ok::<(), fictionet::Error>(())
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Fork)]
 pub struct Clock<H> {
     plant: H,
@@ -284,7 +292,7 @@ mod tests {
     }
 
     #[test]
-    fn a_driven_plant_keeps_to_the_clock_of_a_run_until_it_is_cancelled() {
+    fn a_clock_keeps_a_shared_plant_to_the_clock_of_a_run_until_it_is_cancelled() {
         fictionet::block_on(fictionet::lab(
             fictionet::Seed::from_u64(1),
             |fcx| async move {
@@ -292,7 +300,11 @@ mod tests {
                 let plant = shared(
                     Plant::new(Tank::default(), ms(50)).device(shared(Scans(scans.clone()))),
                 );
-                drive(&fcx, plant.clone());
+                let clock = Clock::new(plant.clone(), ms(50));
+                fcx.spawn(move |fcx| async move {
+                    let _ = fcx.race(None, fcx.run(clock)).await;
+                    Ok(())
+                });
                 fcx.sleep(ms(125)).await?;
                 assert_eq!(plant.lock().now(), Instant::ZERO + ms(100));
                 assert_eq!(*scans.lock(), [Instant::ZERO, Instant::ZERO + ms(50)]);

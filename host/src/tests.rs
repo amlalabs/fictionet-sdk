@@ -891,7 +891,7 @@ impl Downstream {
     }
 }
 
-impl fictionet::stdlib::network::Connection for Downstream {
+impl fictionet::stdlib::network::Connection<AsyncState, RunProc> for Downstream {
     fn poll_gone(&self, env: &mut Env<'_, AsyncState, RunProc>) -> Poll<()> {
         self.poll_reset(env)
     }
