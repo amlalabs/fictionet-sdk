@@ -32,8 +32,11 @@ impl<T> Copy for IdType<T> {}
 #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_verify)]
 impl<T> IdType<T> {
     /// Constructs only the zero-sized marker, with no identifier semantics.
+    /// The marker has no size, so it has one value; the Verus proofs
+    /// trust that, and the assertion has the compiler check it.
     #[cfg_attr(all(verus_keep_ghost, verus_arena), verifier::external_body)]
     const fn new() -> Self {
+        const { assert!(std::mem::size_of::<Self>() == 0) };
         IdType(PhantomData)
     }
 }
@@ -119,14 +122,17 @@ impl<T> PartialEq for Id<T> {
     }
 }
 
+#[cfg_attr(all(verus_keep_ghost, verus_arena), verus_verify)]
 impl<T> Eq for Id<T> {}
 
+#[cfg_attr(all(verus_keep_ghost, verus_arena), verus_verify)]
 impl<T> PartialOrd for Id<T> {
     fn partial_cmp(&self, other: &Id<T>) -> Option<Ordering> {
         Some(self.cmp(other))
     }
 }
 
+#[cfg_attr(all(verus_keep_ghost, verus_arena), verus_verify)]
 impl<T> Ord for Id<T> {
     fn cmp(&self, other: &Id<T>) -> Ordering {
         (self.index, self.generation).cmp(&(other.index, other.generation))
