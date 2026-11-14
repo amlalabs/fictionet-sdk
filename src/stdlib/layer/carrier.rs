@@ -3,10 +3,11 @@
 use core::marker::PhantomData;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Weak};
-use std::task::Waker;
 
-use super::children::ChildWake;
-use fictionet::stdlib::layer::{Audit, Budget, Charge, Chunk, CommandOf, EventOf, Lease, Port};
+use super::children::ChildReach;
+use fictionet::stdlib::layer::{
+    Audit, Budget, Charge, Chunk, CommandOf, EventOf, Lease, Port, WakeTarget,
+};
 
 // ---------------------------------------------------------------------------
 // Credit
@@ -16,14 +17,14 @@ use fictionet::stdlib::layer::{Audit, Budget, Charge, Chunk, CommandOf, EventOf,
 /// with retained data makes its [`Chunk`] hold it ([`Chunk::hold`]), so
 /// the credit returns when the last piece of the payload is released.
 pub struct CreditLease {
-    child: Arc<ChildWake>,
+    child: Arc<ChildReach>,
     /// What the child runs in, woken when credit returns outside a call.
-    around: Waker,
+    around: Option<WakeTarget>,
     units: u64,
 }
 
 impl CreditLease {
-    pub(crate) fn new(child: Arc<ChildWake>, around: Waker, units: u64) -> Self {
+    pub(crate) fn new(child: Arc<ChildReach>, around: Option<WakeTarget>, units: u64) -> Self {
         Self {
             child,
             around,
@@ -43,7 +44,7 @@ impl CreditLease {
 impl Drop for CreditLease {
     fn drop(&mut self) {
         if self.units != 0 {
-            self.child.release(self.units, &self.around);
+            self.child.release(self.units, self.around.as_ref());
         }
     }
 }
