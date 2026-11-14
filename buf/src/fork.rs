@@ -5,6 +5,8 @@ use std::marker::PhantomData;
 use std::ops::{ControlFlow, Range, RangeInclusive};
 use std::task::Poll;
 
+use crate::Budget;
+
 /// A value that can be copied into a fork of the world it is part of. The
 /// fork and the original go on separately: nothing one of them does is
 /// seen by the other.
@@ -164,6 +166,21 @@ use std::task::Poll;
 pub trait Fork: Sized {
     /// A copy of this value for a fork of its world.
     fn fork(&self) -> Self;
+
+    /// A copy of this value for a fork of its world, as part of a holder
+    /// whose own budget in the fork is `budget`: a proc that pays for what
+    /// its stack keeps forks the stack this way, with the fork's budget.
+    /// A [`Chunk`](crate::Chunk) forks only this way, since what pays for
+    /// its copy is the holder's budget in the fork, which the chunk cannot
+    /// name itself. So any value that holds a chunk, directly or through a
+    /// field or a container, forwards `fork_into` with the same budget to
+    /// what it holds. The derive and the standard containers do; a hand
+    /// written `Fork` for a holder of chunks must write it too. A value
+    /// that holds no chunk forks as [`fork`](Self::fork) does.
+    fn fork_into(&self, budget: &Budget) -> Self {
+        let _ = budget;
+        self.fork()
+    }
 }
 
 /// What `#[fork(share)]` writes for a field: a clone of the pointer. It takes
@@ -195,15 +212,23 @@ impl Fork for &'static [u8] {
     }
 }
 
+/// The containers below fork their items with [`Fork::fork`], or with
+/// [`Fork::fork_into`] and the same budget when they are forked that way.
 impl<T: Fork> Fork for Box<T> {
     fn fork(&self) -> Box<T> {
         Box::new((**self).fork())
+    }
+    fn fork_into(&self, budget: &Budget) -> Box<T> {
+        Box::new((**self).fork_into(budget))
     }
 }
 
 impl<T: Fork> Fork for Option<T> {
     fn fork(&self) -> Option<T> {
         self.as_ref().map(Fork::fork)
+    }
+    fn fork_into(&self, budget: &Budget) -> Option<T> {
+        self.as_ref().map(|value| value.fork_into(budget))
     }
 }
 
@@ -212,6 +237,12 @@ impl<T: Fork, E: Fork> Fork for Result<T, E> {
         match self {
             Ok(value) => Ok(value.fork()),
             Err(error) => Err(error.fork()),
+        }
+    }
+    fn fork_into(&self, budget: &Budget) -> Result<T, E> {
+        match self {
+            Ok(value) => Ok(value.fork_into(budget)),
+            Err(error) => Err(error.fork_into(budget)),
         }
     }
 }
@@ -223,12 +254,24 @@ impl<B: Fork, C: Fork> Fork for ControlFlow<B, C> {
             ControlFlow::Break(value) => ControlFlow::Break(value.fork()),
         }
     }
+    fn fork_into(&self, budget: &Budget) -> ControlFlow<B, C> {
+        match self {
+            ControlFlow::Continue(value) => ControlFlow::Continue(value.fork_into(budget)),
+            ControlFlow::Break(value) => ControlFlow::Break(value.fork_into(budget)),
+        }
+    }
 }
 
 impl<T: Fork> Fork for Poll<T> {
     fn fork(&self) -> Poll<T> {
         match self {
             Poll::Ready(value) => Poll::Ready(value.fork()),
+            Poll::Pending => Poll::Pending,
+        }
+    }
+    fn fork_into(&self, budget: &Budget) -> Poll<T> {
+        match self {
+            Poll::Ready(value) => Poll::Ready(value.fork_into(budget)),
             Poll::Pending => Poll::Pending,
         }
     }
@@ -265,6 +308,9 @@ impl<T: Fork, const N: usize> Fork for [T; N] {
     fn fork(&self) -> [T; N] {
         std::array::from_fn(|i| self[i].fork())
     }
+    fn fork_into(&self, budget: &Budget) -> [T; N] {
+        std::array::from_fn(|i| self[i].fork_into(budget))
+    }
 }
 
 /// Containers whose items are forked one by one, in order.
@@ -273,6 +319,9 @@ macro_rules! items {
         $(impl<$($params)*> Fork for $ty {
             fn fork(&self) -> $ty {
                 self.iter().map(Fork::fork).collect()
+            }
+            fn fork_into(&self, budget: &Budget) -> $ty {
+                self.iter().map(|item| item.fork_into(budget)).collect()
             }
         })*
     };
@@ -293,6 +342,11 @@ macro_rules! with_room {
                 forked.extend(self.iter().map(Fork::fork));
                 forked
             }
+            fn fork_into(&self, budget: &Budget) -> $ty {
+                let mut forked = <$ty>::with_capacity(self.capacity());
+                forked.extend(self.iter().map(|item| item.fork_into(budget)));
+                forked
+            }
         })*
     };
 }
@@ -308,6 +362,11 @@ impl<K: Fork + Ord, V: Fork> Fork for BTreeMap<K, V> {
             .map(|(key, value)| (key.fork(), value.fork()))
             .collect()
     }
+    fn fork_into(&self, budget: &Budget) -> BTreeMap<K, V> {
+        self.iter()
+            .map(|(key, value)| (key.fork(), value.fork_into(budget)))
+            .collect()
+    }
 }
 
 /// Tuples fork each part.
@@ -318,6 +377,11 @@ macro_rules! tuples {
             fn fork(&self) -> ($($name,)+) {
                 let ($($name,)+) = self;
                 ($($name.fork(),)+)
+            }
+            #[allow(non_snake_case)]
+            fn fork_into(&self, budget: &Budget) -> ($($name,)+) {
+                let ($($name,)+) = self;
+                ($($name.fork_into(budget),)+)
             }
         })*
     };

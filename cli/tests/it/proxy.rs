@@ -212,7 +212,7 @@ impl World {
             fictionet::Seed::from_u64(1),
             move |fcx| async move {
                 fcx.spawn(move |fcx| async move {
-                    while let Ok(sandbox) = attachments.next(&fcx).await {
+                    while let Ok(sandbox) = attachments.next(&fcx, &fcx.unlimited_budget()).await {
                         let mut sandbox = fictionet::End::from(sandbox);
                         let seen = seen2.clone();
                         let answer = answer.clone();

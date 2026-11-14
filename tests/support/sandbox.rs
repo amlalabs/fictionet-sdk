@@ -449,7 +449,8 @@ pub fn watch_dns(
     let (attacher, destination) = fictionet::attachments();
     cx.spawn(move |cx| async move {
         loop {
-            let sandbox = attachments.next(&cx).await?;
+            let budget = cx.budget(fictionet::stdlib::world::net::Limits::default().sandbox_budget);
+            let sandbox = attachments.next(&cx, &budget).await?;
             let network = attacher.attach(sandbox.name())?;
             let question = question.clone();
             cx.spawn(move |cx| async move {

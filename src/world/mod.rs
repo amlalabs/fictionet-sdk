@@ -446,7 +446,7 @@ impl<S, P> World<S, P> {
     /// skip bound [`ROOM_SKIP_BOUND`].
     pub fn new(state: S) -> World<S, P> {
         World {
-            core: Core::new(),
+            core: Core::new(Instant::ZERO, ROOM_SKIP_BOUND),
             state,
             parts: Seq::new(),
             missteps: Fifo::new(),
@@ -585,6 +585,23 @@ impl<S, P> World<S, P> {
     /// and the frames behind it go on.
     pub fn dropped(&self, id: AttachId) -> Option<u64> {
         self.core.dropped(id)
+    }
+
+    /// Whether attachment `id`'s world end is open: false once world code
+    /// closed it, and for an attachment that is not there.
+    #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
+    pub(crate) fn attachment_open(&self, id: AttachId) -> bool {
+        self.core.end(id).is_some_and(|end| self.core.is_open(end))
+    }
+
+    /// Retires `node`, a node made under the root for an attachment, and
+    /// every node under it, as [`Env::retire`] does for a proc's own. A
+    /// node that has retired already is passed over.
+    #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
+    pub(crate) fn retire_budget(&mut self, node: BudgetId) {
+        if self.core.budgets.contains(node) {
+            self.core.retire_budget(node);
+        }
     }
 
     /// The asks whose answers have not come. A fork of the world has the

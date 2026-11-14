@@ -1934,6 +1934,39 @@ fn a_fork_and_its_original_go_their_own_ways() {
     assert_eq!(fork.state(), world.state());
 }
 
+/// A charge held across a fork is given back in the fork to the fork's
+/// tree alone: its original still counts it, and its proc gives it back
+/// there too, with no misstep in either world.
+#[test]
+fn a_charge_given_back_in_a_fork_stays_held_in_its_original() {
+    let mut world: World<Trace, Part> = World::new(Trace::default());
+    world.spawn(None, boss(100, &[(1, 60, 5)]));
+    let root = world.core.root;
+    while world.core.room(root) == usize::MAX {
+        let now = world
+            .deadline()
+            .expect("the hog charges before the world ends");
+        assert_eq!(world.step(now), Ok(Turn::Settled));
+    }
+    let held = world.core.room(root);
+    assert_eq!(held, usize::MAX - 60, "the hog holds its charge");
+    let mut fork = world.fork();
+    run_turns(&mut fork, 1000);
+    assert_eq!(
+        fork.core.room(root),
+        usize::MAX,
+        "the fork gave the charge back"
+    );
+    assert_eq!(world.core.room(root), held, "the original still holds it");
+    run_turns(&mut world, 1000);
+    assert_eq!(
+        world.core.room(root),
+        usize::MAX,
+        "the original gave it back"
+    );
+    assert_eq!(fork.state(), world.state());
+}
+
 // Room reservations, inboxes, and who pays for a link.
 
 #[test]

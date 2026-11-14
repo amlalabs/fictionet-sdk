@@ -20,12 +20,12 @@ use fictionet_buf::{
 #[cfg(all(verus_keep_ghost, any(verus_world, verus_budget)))]
 use vstd::prelude::*;
 
+use super::Misstep;
 use super::ask::{AskId, Asked};
 use super::attach::{AttachId, Attached, Input};
 use super::basis::{Basis, Lives};
 use super::budget::{BudgetId, Budgets, Promised, Wait, Want};
 use super::link::{Ends, Link, LinkEnd, LinkKey, Queued, Side, cost};
-use super::{Misstep, ROOM_SKIP_BOUND};
 use crate::time::Instant;
 use crate::{AttachError, Packet};
 
@@ -63,7 +63,12 @@ pub(super) const WAITS: usize = PROCS;
 pub(super) const NODES: usize = 4;
 
 /// Charges not given back: the room harnesses' two procs hold at most one
-/// each at a time.
+/// each at a time. In each, the waiter holds at most one charge, its three
+/// bytes or the room it waited for, and the other proc charges once, or
+/// a second time only after it gave its first charge back. The step and
+/// `wake_at` harnesses
+/// charge nothing. The explorer runs the grown form, where this number
+/// means nothing.
 #[cfg_attr(
     all(verus_keep_ghost, any(verus_world, verus_budget)),
     vstd::prelude::verus_verify
@@ -572,11 +577,17 @@ fn fits_under(held: usize, need: usize, limit: usize) -> bool {
     held.checked_add(need).is_some_and(|both| both <= limit)
 }
 
+#[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
 impl Core {
-    pub(super) fn new() -> Core {
-        let (budgets, root) = Budgets::new(ROOM_SKIP_BOUND);
-        Core {
-            now: Instant::ZERO,
+    /// A core at `now` with no procs, links, attachments or asks, and a
+    /// budget tree of its root alone, with `skips` as its room skip bound.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(result =>
+        ensures result.kept(), result.now == now,
+    ))]
+    pub(super) fn new(now: Instant, skips: usize) -> Core {
+        let (budgets, root) = Budgets::new(skips);
+        let made = Core {
+            now,
             arming: 0,
             procs: PairedArena::new(),
             ready: Fifo::new(),
@@ -586,9 +597,14 @@ impl Core {
             attachments: Arena::new(),
             asks: IndexedArena::new(),
             posts: IndexedTable::new(),
-        }
+        };
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! { verus_proofs::new_kept(made); }
+        made
     }
+}
 
+impl Core {
     /// The rule the explorer has taken out, if any, which the budget tree
     /// keeps.
     #[cfg(feature = "explore")]
