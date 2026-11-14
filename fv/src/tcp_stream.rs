@@ -210,7 +210,7 @@ fn read_world(p: &[u8]) -> Option<Seen> {
     // Every segment the world sends is well formed: an IPv4 header of its
     // length, with its total length, from the world to the peer, whose
     // checksum checks (RFC 791).
-    // mutant: src/stdlib/network/tcp/engine.rs:emit `stamp.apply(bytes);` -> `stamp.apply(bytes); bytes[10] ^= 1;`
+    // mutant: src/stdlib/network/tcp/engine.rs:emit_with `stamp.apply(bytes);` -> `stamp.apply(bytes); bytes[10] ^= 1;`
     // input: seed-1
     assert!(
         p.len() >= 20

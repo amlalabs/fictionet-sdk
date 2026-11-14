@@ -62,9 +62,13 @@ impl PartialEq for Instant {
 impl Eq for Instant {}
 
 #[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_verify)]
+#[allow(
+    clippy::non_canonical_partial_ord_impl,
+    reason = "Verus checks `cmp` against its specification only if it reads the specification first, and a call of `cmp` here led it to read `cmp` first"
+)]
 impl PartialOrd for Instant {
     fn partial_cmp(&self, other: &Instant) -> Option<Ordering> {
-        Some(self.cmp(other))
+        Some(self.since_start.cmp(&other.since_start))
     }
 }
 

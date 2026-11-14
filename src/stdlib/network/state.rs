@@ -5,9 +5,9 @@ use std::net::{IpAddr, SocketAddr};
 use std::task::Poll;
 
 use fictionet::world::{Closed, Env, LinkEnd, ProcId, Step};
-use fictionet_buf::{Fork, Table};
+use fictionet_buf::{Fifo, Fork, Table};
 
-use super::net::{Door, FabricId};
+use super::net::{Door, FabricEvent, FabricId};
 
 /// The stdlib's part of a world's state: what its network procs share.
 /// A world keeps one in its state and says where with [`Network`].
@@ -40,6 +40,11 @@ pub struct NetState {
     /// What each net that has not ended keeps here: the changes waiting
     /// for it and its doors.
     doors: Table<FabricId, Door>,
+    /// What the fabrics reported, oldest first, until the world's owner
+    /// takes it.
+    fabric_events: Fifo<(FabricId, FabricEvent)>,
+    /// How many packets the fabrics dropped for going around a loop.
+    looped: u64,
 }
 
 impl NetState {
@@ -159,6 +164,25 @@ impl NetState {
             .remove(&net)
             .map(Door::into_ends)
             .unwrap_or_default()
+    }
+
+    /// Notes what fabric `fabric` reports.
+    pub(super) fn report(&mut self, fabric: FabricId, event: FabricEvent) {
+        if let FabricEvent::Looped(_) = event {
+            self.looped += 1;
+        }
+        self.fabric_events.push_back((fabric, event));
+    }
+
+    /// The oldest report of a fabric the world's owner has not taken, and
+    /// the fabric that made it.
+    pub fn fabric_event(&mut self) -> Option<(FabricId, FabricEvent)> {
+        self.fabric_events.pop_front()
+    }
+
+    /// How many packets the fabrics dropped for going around a loop.
+    pub fn looped(&self) -> u64 {
+        self.looped
     }
 }
 
