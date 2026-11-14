@@ -433,6 +433,17 @@ fn close_unowned<S, P>(env: &mut Env<'_, S, P>, end: LinkEnd) {
     env.close(end);
 }
 
+/// Turns `items` to start at `*from`, wrapped to their number, and moves
+/// `*from` one place on, for the next step to start there.
+fn rotate<T>(items: &mut [T], from: &mut usize) {
+    if items.is_empty() {
+        return;
+    }
+    let start = *from % items.len();
+    items.rotate_left(start);
+    *from = start + 1;
+}
+
 /// What a [`Fabric`] holds: elements, the table of where each plug leads, and
 /// the link ends it holds.
 #[derive(Fork)]
@@ -461,6 +472,11 @@ struct Graph<E, M> {
     inbox_of: Table<MachineId, LinkEnd>,
     /// Each open machine's inbox, by its read end.
     inboxes: Table<LinkEnd, MachineId>,
+    /// Where the next step starts its reading of the inboxes and of the
+    /// ends: one place on from where the last step started, so that, when
+    /// a link they lead to fills, no inbox or end always comes first.
+    inboxes_from: usize,
+    ends_from: usize,
     /// The machines attached before the net ran, which it opens in its
     /// first step.
     unopened: Vec<MachineId>,
@@ -609,6 +625,8 @@ impl<E: Element, M> Graph<E, M> {
             wire_of: Table::default(),
             inbox_of: Table::default(),
             inboxes: Table::default(),
+            inboxes_from: 0,
+            ends_from: 0,
             unopened: Vec::new(),
             door: None,
             ask: None,
@@ -785,7 +803,7 @@ impl<E: Element, M> Graph<E, M> {
     /// What `element` sent and asked for in its last call, which took a
     /// packet that had passed `hops` nodes: the packets go on, the plugs it
     /// gave up are unplugged, and its wake is kept.
-    fn take_out<S, P>(
+    fn take_out<S: Network, P>(
         &mut self,
         env: &mut Env<'_, S, P>,
         element: ElementId,
@@ -806,7 +824,7 @@ impl<E: Element, M> Graph<E, M> {
     /// What `machine` sent and asked for in its last call, as
     /// [`take_out`](Self::take_out) does: the packets go in through its
     /// wire.
-    fn take_machine_out<S, P>(
+    fn take_machine_out<S: Network, P>(
         &mut self,
         env: &mut Env<'_, S, P>,
         machine: MachineId,
@@ -824,14 +842,23 @@ impl<E: Element, M> Graph<E, M> {
 
     /// Sends `packet`, which has passed `hops` nodes, to `hop`: on the work
     /// list for a node, or on its link for an end.
-    fn send<S, P>(&mut self, env: &mut Env<'_, S, P>, hop: Hop, packet: Packet, hops: u32) {
+    fn send<S: Network, P>(
+        &mut self,
+        env: &mut Env<'_, S, P>,
+        hop: Hop,
+        packet: Packet,
+        hops: u32,
+    ) {
         match hop {
             Hop::Element(next, at) => self.work.push_back(Work::Element(next, at, packet, hops)),
             Hop::Machine(machine) => self.work.push_back(Work::Machine(machine, packet, hops)),
             Hop::End(end) => {
                 // A packet the end's link has no room for is dropped, as a
-                // full queue drops it, and the peer sends it again.
-                let _ = env.send(end, packet);
+                // full queue drops it, and the peer sends it again. The
+                // world's state counts it.
+                if env.send(end, packet).is_err() {
+                    env.state().network().count_full();
+                }
             }
         }
     }
@@ -1065,8 +1092,9 @@ impl<E: Element, M> Graph<E, M> {
         let mut more = false;
         // What the machines' connections sent, each packet in through its
         // machine's wire.
-        let inboxes: Vec<(LinkEnd, MachineId)> =
+        let mut inboxes: Vec<(LinkEnd, MachineId)> =
             self.inboxes.iter().map(|(&end, &m)| (end, m)).collect();
+        rotate(&mut inboxes, &mut self.inboxes_from);
         for (inbox, machine) in inboxes {
             let mut taken = 0;
             loop {
@@ -1089,8 +1117,9 @@ impl<E: Element, M> Graph<E, M> {
                 }
             }
         }
-        let ends: Vec<(LinkEnd, (ElementId, Plug))> =
+        let mut ends: Vec<(LinkEnd, (ElementId, Plug))> =
             self.ends.iter().map(|(&end, &at)| (end, at)).collect();
+        rotate(&mut ends, &mut self.ends_from);
         for (end, (element, plug)) in ends {
             let mut taken = 0;
             loop {
