@@ -330,6 +330,15 @@ impl<T: Keys, const N: usize> IndexedArena<T, N> {
         self.values.len()
     }
 
+    /// Whether [`insert`](Self::insert) has nowhere to put a value, as
+    /// [`Arena::is_full`] says.
+    #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(result =>
+        ensures result == !self.arena().has_room()
+    ))]
+    pub fn is_full(&self) -> bool {
+        self.values.is_full()
+    }
+
     /// Whether no value is here.
     #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(result =>
         ensures result == (self.arena().stored_live() == 0)
