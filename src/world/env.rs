@@ -111,6 +111,26 @@ impl Room<'_> {
         }
     }
 
+    /// A charge of `bytes` to the proc's budget node, as
+    /// [`charge`](Self::charge) makes it, by the same rule for room, but
+    /// one that does not fit declares no wait: `None`, and the proc is
+    /// not readied when room comes. For code that drops what it has no
+    /// room for, such as a link's queue, rather than waiting for room.
+    ///
+    /// # Missteps
+    ///
+    /// [`Misstep::ArenaFull`] if the world holds the most charges it
+    /// can: `None`.
+    pub fn try_charge(&mut self, bytes: usize) -> Option<Charge> {
+        if self.core.budgets.charges_full() {
+            self.declared.misstep(Misstep::ArenaFull(Arena::Charges));
+            return None;
+        }
+        let charge = self.core.charge(self.me, bytes)?;
+        self.declared.worked |= bytes > 0;
+        Some(charge)
+    }
+
     /// Gives back a charge, as [`Env::release`].
     ///
     /// # Missteps

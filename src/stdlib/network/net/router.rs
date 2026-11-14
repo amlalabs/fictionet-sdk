@@ -11,7 +11,7 @@ use fictionet::time::Instant;
 use fictionet_buf::{Fork, Table};
 
 use super::super::route::Prefix;
-use super::{Element, Out, Plug, Role};
+use super::{Element, Ending, Out, Plug, Role, Room};
 
 /// A router: an element that sends each packet out of the plug whose
 /// route's prefix best matches the packet's destination, or out of its
@@ -175,7 +175,14 @@ impl Router {
 }
 
 impl Element for Router {
-    fn forward(&mut self, _: Instant, _: Plug, mut packet: Packet, out: &mut Out) {
+    fn forward(
+        &mut self,
+        _: Instant,
+        _: Plug,
+        mut packet: Packet,
+        _: &mut Room<'_>,
+        out: &mut Out,
+    ) {
         let Some(dst) = ip::destination(&packet) else {
             return;
         };
@@ -221,7 +228,7 @@ impl Element for Router {
         }
     }
 
-    fn closed(&mut self, _: Instant, plug: Plug) {
+    fn closed(&mut self, _: Instant, plug: Plug, _: &Ending) {
         if let Some(prefixes) = self.by_plug.get(&plug).cloned() {
             for prefix in prefixes {
                 self.unroute(prefix);
