@@ -34,7 +34,7 @@ use fictionet::stdlib::protocols::dns::rr::{LowerName, Name};
 use fictionet::stdlib::services::dns::Event;
 use fictionet::stdlib::services::dns::resolver::{BlockedNames, Config, LocalZone};
 use fictionet::stdlib::services::dns::zone::ZoneData;
-use fictionet::stdlib::services::tls::CertifiedKey;
+use fictionet::stdlib::services::tls::{CertifiedKey, Pick};
 use fictionet::stdlib::web;
 use fictionet::stdlib::world::net::dns::{Recursive, placing};
 use fictionet::stdlib::world::net::{Host, Net};
@@ -215,17 +215,25 @@ impl Sites {
                     upstream.clone(),
                 );
                 let (config, refused) = (config.clone(), refused.clone());
-                async move {
-                    let verdict = match pages.source().is_live() {
-                        true => upstream.verdict(&name).await,
-                        false => tls::Verdict::Verifies,
-                    };
-                    // A real host that gives no handshake, such as a name
-                    // server with nothing on port 443, gets none here
-                    // either: the handshake runs out its time.
-                    if verdict == tls::Verdict::NoHandshake {
-                        std::future::pending::<()>().await;
+                let verdict = match pages.source().is_live() {
+                    // The real host's check is outside work, on the run's
+                    // side. A real host that gives no handshake, such as a
+                    // name server with nothing on port 443, gets none here
+                    // either: its check never answers, and the handshake
+                    // runs out its time.
+                    true => {
+                        let (upstream, name) = (upstream.clone(), name.clone());
+                        Pick::Step(fictionet::outside(async move {
+                            let verdict = upstream.verdict(&name).await;
+                            if verdict == tls::Verdict::NoHandshake {
+                                std::future::pending::<()>().await;
+                            }
+                            verdict
+                        }))
                     }
+                    false => Pick::Now(tls::Verdict::Verifies),
+                };
+                verdict.map(move |verdict| {
                     if let tls::Verdict::Refused(refusal) = verdict {
                         if let Ok(host) = name.parse() {
                             pages.report(
@@ -256,7 +264,7 @@ impl Sites {
                             config
                         })
                         .clone()
-                }
+                })
             })
             .into_host(&host)
     }

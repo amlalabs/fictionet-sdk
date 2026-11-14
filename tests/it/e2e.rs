@@ -86,9 +86,11 @@ fn https_through_a_router(
         let served = fcx.spawn(move |fcx| async move {
             let conn = listener.accept(&fcx).await?;
             assert_eq!(conn.peer_addr().ip(), client_ip);
-            let hello = tls::server(&fcx, start, conn).await?;
+            let hello = fcx
+                .until_cancelled(crate::tls::tls_server(&fcx, start, conn))
+                .await?;
             assert_eq!(hello.server_name(), Some(NAME));
-            let mut conn = hello.finish(&fcx, config).await?;
+            let mut conn = fcx.until_cancelled(hello.finish(config)).await?;
             assert_eq!(conn.alpn(), Some(&b"http/1.1"[..]));
             assert_eq!(conn.inner().local_addr(), SocketAddr::new(server_ip, 443));
             // Read the whole upload, up to the client's close_notify.

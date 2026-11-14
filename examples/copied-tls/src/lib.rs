@@ -1,9 +1,7 @@
 //! An independently owned TLS layer with small outgoing records.
 //! Copied from the stdlib layer and built using only public SDK contracts.
 
-use std::future::Future;
 use std::io::{self, BufRead, Write};
-use std::pin::Pin;
 use std::sync::Arc;
 use std::task::Poll;
 
@@ -15,11 +13,12 @@ use fictionet::stdlib::layer::{
     StreamEvent,
 };
 use fictionet::stdlib::services::tls::{
-    Handshake, HandshakeError, Lent, Negotiation, RunClock, SelectedConfig, SessionStore, TlsBudget,
+    Handshake, HandshakeError, Lent, Negotiation, Pick, RunClock, SelectedConfig, SessionStore,
+    TlsBudget,
 };
 use fictionet::time::Instant;
 use fictionet::world::{Env as WorldEnv, Step};
-use fictionet::{Cx, Spawn, Spawned};
+use fictionet::{AsyncState, RunPickStep, RunProc};
 use fictionet_buf::Audit;
 
 const CHUNK: usize = 16 * 1024;
@@ -44,71 +43,80 @@ impl Hello {
         self.alpn.iter().map(Vec::as_slice).collect()
     }
 }
+/// What picks the config for a client's hello: the config, or `None` to
+/// refuse the name the client asked for.
+type Selector = dyn Fn(&Hello) -> Picked + Send + Sync;
 
-/// A config on its way, picked for a client's hello.
-pub type Picking = Pin<Box<dyn Future<Output = Option<SelectedConfig>> + Send>>;
+/// The config a selection picks for a hello, at once or after a step of
+/// the run's world.
+pub type Picked = Pick<Option<SelectedConfig>, RunPickStep<Option<SelectedConfig>>>;
 
 /// How a [`TlsLayer`] gets its config once it has read the client's hello.
 #[derive(Audit, Clone)]
 enum Select {
     /// Always this one.
     Config(#[audit(skip)] Arc<ServerConfig>),
-    /// What this picks for the hello, with the world's context.
-    With(#[audit(skip)] Arc<dyn Fn(Cx, Arc<Hello>) -> Picking + Send + Sync>),
+    /// What this picks for the hello.
+    With(#[audit(skip)] Arc<Selector>),
 }
 
-/// The work of a [`TlsLayer`]: picking the config for the client's
+/// The work of a [`TlsLayer`]: choosing the config for the client's
 /// [`Hello`]. Its result is the config, or `None` to refuse the name the
 /// client asked for with `unrecognized_name`.
 ///
-/// A layer with one config has it at once. One that picks with the world's
-/// context runs its code as a task of the run ([`Spawned`]). In a
+/// A layer with one config has it at once, and so does one whose
+/// selection picks at once ([`Pick::Now`]). One whose selection gives a
+/// step ([`Pick::Step`]) waits for it. In a
 /// [`Harness`](fictionet::stdlib::layer::Harness) with no worker, the test
 /// reads the hello here and completes the work itself.
 #[derive(Audit)]
-pub struct Pick {
+pub struct Choosing {
     hello: Arc<Hello>,
+    /// What gives the config, until it is given.
     #[audit(skip)]
-    way: Way,
+    pick: Option<Picked>,
 }
 
-/// How a [`Pick`] gets its config.
-enum Way {
-    Config(Arc<ServerConfig>),
-    With(Spawned<Option<SelectedConfig>>),
-}
-
-impl Pick {
+impl Choosing {
     /// What the client asked for.
     pub fn hello(&self) -> &Hello {
         &self.hello
     }
 }
 
-impl<S: Spawn, P> Step<S, P> for Pick {
+impl Step<AsyncState, RunProc> for Choosing {
     type Output = Option<SelectedConfig>;
 
-    fn step(&mut self, env: &mut WorldEnv<'_, S, P>) -> Poll<Option<SelectedConfig>> {
-        match &mut self.way {
-            Way::Config(config) => Poll::Ready(Some(config.clone().into())),
-            // A pick that ended without a config refuses the name.
-            Way::With(picking) => picking.step(env).map(Result::ok).map(Option::flatten),
+    fn step(
+        &mut self,
+        env: &mut WorldEnv<'_, AsyncState, RunProc>,
+    ) -> Poll<Option<SelectedConfig>> {
+        match self.pick.take() {
+            Some(Pick::Now(config)) => Poll::Ready(config),
+            Some(Pick::Step(mut later)) => {
+                let picked = later.step(env);
+                if picked.is_pending() {
+                    self.pick = Some(Pick::Step(later));
+                }
+                picked
+            }
+            None => panic!("a choice is not stepped after its config"),
         }
     }
 
-    fn cancel(self, env: &mut WorldEnv<'_, S, P>) {
-        if let Way::With(picking) = self.way {
-            picking.cancel(env);
+    fn cancel(self, env: &mut WorldEnv<'_, AsyncState, RunProc>) {
+        if let Some(Pick::Step(later)) = self.pick {
+            later.cancel(env);
         }
     }
 }
 
-impl<S: Spawn, P> LayerWork<S, P> for Pick {}
+impl LayerWork<AsyncState, RunProc> for Choosing {}
 
 /// Server TLS over an ordered stream, exposing a decrypted ordered stream.
 ///
 /// Once it has read the client's [`Hello`] it asks for its config as work
-/// ([`Pick`]): always the same one ([`new`](Self::new)), or one the world
+/// ([`Choosing`]): always the same one ([`new`](Self::new)), or one the world
 /// picks for the hello ([`selecting`](Self::selecting)). No config refuses
 /// the name with `unrecognized_name`. A handshake that has not finished by
 /// its deadline ([`handshake_by`](Self::handshake_by)) fails with
@@ -202,22 +210,14 @@ impl TlsLayer {
         Self::with(Select::Config(config), shared)
     }
 
-    /// Serves the config `select` picks for the client's hello, with the
-    /// world's context. It may take time: only this handshake waits for it.
-    /// `None` refuses the name the client asked for.
-    pub fn selecting<F>(
-        select: impl Fn(Cx, Arc<Hello>) -> F + Send + Sync + 'static,
+    /// Serves the config `select` picks for the client's hello, at once or
+    /// after a step: only this handshake waits for the step. `None`
+    /// refuses the name the client asked for.
+    pub fn selecting(
+        select: impl Fn(&Hello) -> Picked + Send + Sync + 'static,
         shared: rustls::RunState,
-    ) -> Self
-    where
-        F: Future<Output = Option<SelectedConfig>> + Send + 'static,
-    {
-        Self::with(
-            Select::With(Arc::new(move |fcx, hello| {
-                Box::pin(select(fcx, hello)) as Picking
-            })),
-            shared,
-        )
+    ) -> Self {
+        Self::with(Select::With(Arc::new(select)), shared)
     }
 
     /// Fails the handshake if it has not finished at `at`, picking
@@ -849,7 +849,7 @@ impl Layer for TlsLayer {
     type Report = ();
     /// The handshake's deadline, the one timer.
     type Timer = ();
-    type Work = Pick;
+    type Work = Choosing;
     type Done = Option<SelectedConfig>;
     type Error = HandshakeError;
 
@@ -910,19 +910,19 @@ impl Layer for TlsLayer {
         (self.credit != 0).then(|| StreamEvent::Written(std::mem::take(&mut self.credit)))
     }
 
-    fn take_work(&mut self) -> Option<Pick> {
+    fn take_work(&mut self) -> Option<Choosing> {
         if !std::mem::take(&mut self.work) {
             return None;
         }
         let hello = self.hello.clone()?;
-        let way = match &self.select {
-            Select::Config(config) => Way::Config(config.clone()),
-            Select::With(select) => {
-                let (select, asked) = (select.clone(), hello.clone());
-                Way::With(Spawned::new(move |fcx| select(fcx, asked)))
-            }
+        let pick = match &self.select {
+            Select::Config(config) => Pick::Now(Some(config.clone().into())),
+            Select::With(select) => select(&hello),
         };
-        Some(Pick { hello, way })
+        Some(Choosing {
+            hello,
+            pick: Some(pick),
+        })
     }
 }
 

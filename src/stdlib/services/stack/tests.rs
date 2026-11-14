@@ -2255,7 +2255,8 @@ mod flush {
                 taken: Vec::new(),
                 flushed: flushed.clone(),
             };
-            let mut opened = Opened::new(&fcx, conn, Pass::default(), Budget::unlimited());
+            let entropy = Arc::new(fcx.clone());
+            let mut opened = Opened::new(entropy, conn, Pass::default(), Budget::unlimited());
             let mut cx = Context::from_waker(Waker::noop());
             assert_eq!(
                 fcx.poll_unless_cancelled(&mut cx, |env| opened.poll_write(env, b"first")),

@@ -9,7 +9,7 @@ use fictionet::stdlib::layer::{
 use fictionet::stdlib::network::{ConnError, Connection, Read};
 use fictionet::time::Instant;
 use fictionet::world::{AskId, Env};
-use fictionet::{Entropy, Waking};
+use fictionet::{Entropy, KeptAsk, Waking};
 
 use super::lifetime::{Expiry, Lifetime, Outstanding};
 use super::{StackError, StreamEnd, StreamLimits};
@@ -21,6 +21,9 @@ use super::{StackError, StreamEnd, StreamLimits};
 pub(super) struct Wake {
     ask: Option<AskId>,
     waker: Option<Waker>,
+    /// The hold that has the world forget the ask if the runner is dropped
+    /// with it, as a connection a task holds can be.
+    kept: Option<KeptAsk>,
 }
 
 impl Wake {
@@ -37,12 +40,17 @@ impl Wake {
         {
             return;
         }
+        // The core keeps the old ask no longer.
+        if let Some(kept) = self.kept.take() {
+            kept.let_go();
+        }
         let ask = env.ask();
         let _ = env.ask_again(ask);
         let waker = env.state().answering(ask);
         driver.set_waker(&waker);
         self.ask = Some(ask);
         self.waker = Some(waker);
+        self.kept = Some(env.state().keep_ask(ask));
     }
 
     /// Has the runner stepped again at the world's next turn, as a wake
@@ -59,6 +67,9 @@ impl Wake {
     pub(super) fn forget<S, P>(&mut self, env: &mut Env<'_, S, P>) {
         if let Some(ask) = self.ask.take() {
             env.forget(ask);
+            if let Some(kept) = self.kept.take() {
+                kept.let_go();
+            }
         }
         self.waker = None;
     }

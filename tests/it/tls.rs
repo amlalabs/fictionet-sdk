@@ -241,6 +241,13 @@ pub(crate) fn start() -> SystemTime {
     date(2030, 1, 1)
 }
 
+/// The server side of a TLS handshake on `conn`, up to the client's
+/// hello, with the run's randomness and no limit on its memory: the step
+/// [`tls::server`] makes, for a task of `fcx`'s run.
+pub(crate) fn tls_server<C>(fcx: &Cx, start: SystemTime, conn: C) -> tls::Server<C> {
+    tls::server(Arc::new(fcx.clone()), start, conn, fcx.unlimited_budget())
+}
+
 /// A connection's run state in these tests: the run's randomness and the
 /// world's date from [`start`].
 pub(crate) fn run_state(fcx: &Cx) -> rustls::RunState {
@@ -362,10 +369,12 @@ fn handshake_with_sni_and_alpn() {
             let (server_side, client_side) = mem_pair();
 
             let server = fcx.spawn(move |fcx| async move {
-                let hello = tls::server(&fcx, start(), server_side).await?;
+                let hello = fcx
+                    .until_cancelled(tls_server(&fcx, start(), server_side))
+                    .await?;
                 assert_eq!(hello.server_name(), Some("example.test"));
                 assert_eq!(hello.alpn(), vec![&b"h2"[..], &b"http/1.1"[..]]);
-                let mut conn = hello.finish(&fcx, config).await?;
+                let mut conn = fcx.until_cancelled(hello.finish(config)).await?;
                 assert_eq!(conn.alpn(), Some(&b"h2"[..]));
                 let mut buf = [0; 4];
                 let mut got = 0;
@@ -416,13 +425,15 @@ fn the_world_picks_a_config_per_handshake() {
                 let (server_side, client_side) = mem_pair();
                 let (a, b) = (a.clone(), b.clone());
                 let server = fcx.spawn(move |fcx| async move {
-                    let hello = tls::server(&fcx, start(), server_side).await?;
+                    let hello = fcx
+                        .until_cancelled(tls_server(&fcx, start(), server_side))
+                        .await?;
                     let config = if hello.server_name() == Some("a.test") {
                         a
                     } else {
                         b
                     };
-                    let mut conn = hello.finish(&fcx, config).await?;
+                    let mut conn = fcx.until_cancelled(hello.finish(config)).await?;
                     fcx.until_cancelled(conn.write_all(b"hi")).await?;
                     fcx.until_cancelled(conn.shutdown()).await?;
                     Ok(())
@@ -451,9 +462,17 @@ fn the_world_picks_a_config_per_handshake() {
             let (server_side, client_side) = mem_pair();
             let a2 = a.clone();
             let server = fcx.spawn(move |fcx| async move {
-                let hello = tls::server(&fcx, start(), server_side).await?;
+                let hello = fcx
+                    .until_cancelled(tls_server(&fcx, start(), server_side))
+                    .await?;
                 assert_eq!(hello.server_name(), Some("b.test"));
-                assert_eq!(hello.finish(&fcx, a2).await.err(), Some(ConnError::Broken));
+                assert_eq!(
+                    fcx.until_cancelled(hello.finish(a2))
+                        .await
+                        .map_err(ConnError::from)
+                        .err(),
+                    Some(ConnError::Broken)
+                );
                 Ok(())
             });
             let err = Client::connect(&fcx, client_side, client_config, "b.test", run_state(&fcx))
@@ -470,6 +489,130 @@ fn the_world_picks_a_config_per_handshake() {
     .unwrap();
 }
 
+/// How many asks the task that steps it keeps, as a step for that task.
+struct AsksKept;
+
+impl fictionet::world::Step<AsyncState, RunProc> for AsksKept {
+    type Output = usize;
+
+    fn step(&mut self, env: &mut Env<'_, AsyncState, RunProc>) -> Poll<usize> {
+        Poll::Ready(env.asks())
+    }
+}
+
+/// One task serves connection after connection: finished, then read and
+/// dropped; refused; and failed on a first message that is not TLS. Each
+/// way a handshake ends gives back what it held: the task keeps no more
+/// asks than before it served any, and the budget it paid from holds
+/// nothing.
+#[test]
+fn handshakes_that_end_any_way_leave_their_task_as_they_found_it() {
+    lab_world(
+        Seed::from_u64(1),
+        Duration::from_secs(30),
+        |fcx| async move {
+            let ca = Ca::new(&fcx, "Test CA").unwrap();
+            let config = server_config(&fcx, &ca, "example.test", &[]);
+            let client_config = client_config(&ca, &[]);
+            let budget = fcx.budget(1 << 20);
+            let before = fcx.run(AsksKept).await;
+            for _ in 0..3 {
+                // Finished: the server reads the client's bytes and drops
+                // the connection.
+                let (server_side, client_side) = mem_pair();
+                let asking = client_config.clone();
+                let client = fcx.spawn(move |fcx| async move {
+                    let mut client =
+                        Client::connect(&fcx, client_side, asking, "example.test", run_state(&fcx))
+                            .await
+                            .unwrap();
+                    client.write_all(&fcx, b"ping").await.unwrap();
+                    // Stays until the server drops the connection.
+                    let _ = client.read(&fcx, &mut [0; 1]).await;
+                    Ok(())
+                });
+                let entropy = Arc::new(fcx.clone());
+                let serving = tls::server(entropy, start(), server_side, budget.clone());
+                let hello = fcx
+                    .until_cancelled(serving)
+                    .await
+                    .expect("the finished hello");
+                let mut conn = fcx
+                    .until_cancelled(hello.finish(config.clone()))
+                    .await
+                    .expect("the finished handshake");
+                let mut buf = [0; 4];
+                let mut got = 0;
+                while got < 4 {
+                    got += fcx.until_cancelled(conn.read(&mut buf[got..])).await?;
+                }
+                // A read the client never answers leaves the connection
+                // waiting, and a connection dropped outside a step has the
+                // world forget its wake at the run's next turn.
+                let waited = fcx
+                    .run(fictionet::world::timeout(
+                        Duration::from_millis(5),
+                        conn.read(&mut buf),
+                    ))
+                    .await;
+                assert!(waited.is_err(), "the client sent nothing more");
+                drop(conn);
+                fcx.yield_now().await?;
+                client.join(&fcx).await?;
+                assert_eq!(
+                    fcx.run(AsksKept).await,
+                    before,
+                    "after a finished connection"
+                );
+                assert_eq!(budget.used(), 0, "after a finished connection");
+
+                // Refused.
+                let (server_side, client_side) = mem_pair();
+                let asking = client_config.clone();
+                let client = fcx.spawn(move |fcx| async move {
+                    let refused =
+                        Client::connect(&fcx, client_side, asking, "unknown.test", run_state(&fcx))
+                            .await;
+                    assert!(refused.is_err(), "the name was refused");
+                    Ok(())
+                });
+                let entropy = Arc::new(fcx.clone());
+                let serving = tls::server(entropy, start(), server_side, budget.clone());
+                let hello = fcx
+                    .until_cancelled(serving)
+                    .await
+                    .expect("the refused hello");
+                fcx.until_cancelled(hello.reject())
+                    .await
+                    .expect("the refusal");
+                client.join(&fcx).await?;
+                assert_eq!(
+                    fcx.run(AsksKept).await,
+                    before,
+                    "after a refused connection"
+                );
+                assert_eq!(budget.used(), 0, "after a refused connection");
+
+                // Failed: the first message is not TLS.
+                let (server_side, mut client_side) = mem_pair();
+                let client = fcx.spawn(move |fcx| async move {
+                    fcx.until_cancelled(client_side.write_all(b"GET / HTTP/1.1\r\n\r\n"))
+                        .await?;
+                    Ok(())
+                });
+                let entropy = Arc::new(fcx.clone());
+                let serving = tls::server(entropy, start(), server_side, budget.clone());
+                assert!(fcx.until_cancelled(serving).await.is_err());
+                client.join(&fcx).await?;
+                assert_eq!(fcx.run(AsksKept).await, before, "after a failed connection");
+                assert_eq!(budget.used(), 0, "after a failed connection");
+            }
+            Ok(())
+        },
+    )
+    .unwrap();
+}
+
 #[test]
 fn reject_sends_unrecognized_name() {
     lab_world(
@@ -480,9 +623,11 @@ fn reject_sends_unrecognized_name() {
             let client_config = client_config(&ca, &[]);
             let (server_side, client_side) = mem_pair();
             let server = fcx.spawn(move |fcx| async move {
-                let hello = tls::server(&fcx, start(), server_side).await?;
+                let hello = fcx
+                    .until_cancelled(tls_server(&fcx, start(), server_side))
+                    .await?;
                 assert_eq!(hello.server_name(), Some("unknown.test"));
-                hello.reject(&fcx).await?;
+                fcx.until_cancelled(hello.reject()).await?;
                 Ok(())
             });
             let err = Client::connect(
@@ -520,7 +665,10 @@ fn a_dropped_hello_closes_with_no_alert() {
             let client_config = client_config(&ca, &[]);
             let (server_side, client_side) = mem_pair();
             let server = fcx.spawn(move |fcx| async move {
-                drop(tls::server(&fcx, start(), server_side).await?);
+                drop(
+                    fcx.until_cancelled(tls_server(&fcx, start(), server_side))
+                        .await?,
+                );
                 Ok(())
             });
             let err = Client::connect(&fcx, client_side, client_config, "x.test", run_state(&fcx))
@@ -544,7 +692,10 @@ fn a_malformed_hello_gets_a_decode_error_alert() {
             let (server_side, mut client_side) = mem_pair();
             let server = fcx.spawn(move |fcx| async move {
                 assert_eq!(
-                    tls::server(&fcx, start(), server_side).await.err(),
+                    fcx.until_cancelled(tls_server(&fcx, start(), server_side))
+                        .await
+                        .map_err(ConnError::from)
+                        .err(),
                     Some(ConnError::Broken)
                 );
                 Ok(())
@@ -577,7 +728,10 @@ fn a_first_message_that_is_not_a_hello_is_broken() {
             let (server_side, mut client_side) = mem_pair();
             let server = fcx.spawn(move |fcx| async move {
                 assert_eq!(
-                    tls::server(&fcx, start(), server_side).await.err(),
+                    fcx.until_cancelled(tls_server(&fcx, start(), server_side))
+                        .await
+                        .map_err(ConnError::from)
+                        .err(),
                     Some(ConnError::Broken)
                 );
                 Ok(())
@@ -593,7 +747,10 @@ fn a_first_message_that_is_not_a_hello_is_broken() {
             let (server_side, mut client_side) = mem_pair();
             let server = fcx.spawn(move |fcx| async move {
                 assert_eq!(
-                    tls::server(&fcx, start(), server_side).await.err(),
+                    fcx.until_cancelled(tls_server(&fcx, start(), server_side))
+                        .await
+                        .map_err(ConnError::from)
+                        .err(),
                     Some(ConnError::Broken)
                 );
                 Ok(())
@@ -649,8 +806,10 @@ fn client_auth_at(start: SystemTime) -> (Result<(), ConnError>, Result<(), Strin
 
             let (server_side, client_side) = mem_pair();
             let server = fcx.spawn(move |fcx| async move {
-                let hello = tls::server(&fcx, start, server_side).await?;
-                let finished = hello.finish(&fcx, config).await;
+                let hello = fcx
+                    .until_cancelled(tls_server(&fcx, start, server_side))
+                    .await?;
+                let finished = fcx.until_cancelled(hello.finish(config)).await;
                 let ok = finished.is_ok();
                 if let Ok(mut conn) = finished {
                     fcx.until_cancelled(conn.write_all(b"ok")).await?;
@@ -722,10 +881,10 @@ fn close_notify_both_ways() {
             let (server_side, client_side) = mem_pair();
 
             let server = fcx.spawn(move |fcx| async move {
-                let mut conn = tls::server(&fcx, start(), server_side)
-                    .await?
-                    .finish(&fcx, config)
+                let hello = fcx
+                    .until_cancelled(tls_server(&fcx, start(), server_side))
                     .await?;
+                let mut conn = fcx.until_cancelled(hello.finish(config)).await?;
                 fcx.until_cancelled(conn.write_all(b"bye")).await?;
                 fcx.until_cancelled(conn.shutdown()).await?;
                 // Writing after shutdown fails.
@@ -792,10 +951,10 @@ fn five_megabytes_each_way() {
 
             let d = data.clone();
             let server = fcx.spawn(move |fcx| async move {
-                let mut conn = tls::server(&fcx, start(), server_side)
-                    .await?
-                    .finish(&fcx, config)
+                let hello = fcx
+                    .until_cancelled(tls_server(&fcx, start(), server_side))
                     .await?;
+                let mut conn = fcx.until_cancelled(hello.finish(config)).await?;
                 // Odd-sized writes, so records do not line up with them.
                 for chunk in d.chunks(70_001) {
                     fcx.until_cancelled(conn.write_all(chunk)).await?;
@@ -861,10 +1020,10 @@ fn tls12_clients_work_too() {
             client_config.alpn_protocols = vec![b"http/1.1".to_vec()];
             let (server_side, client_side) = mem_pair();
             let server = fcx.spawn(move |fcx| async move {
-                let mut conn = tls::server(&fcx, start(), server_side)
-                    .await?
-                    .finish(&fcx, config)
+                let hello = fcx
+                    .until_cancelled(tls_server(&fcx, start(), server_side))
                     .await?;
+                let mut conn = fcx.until_cancelled(hello.finish(config)).await?;
                 assert_eq!(conn.alpn(), Some(&b"http/1.1"[..]));
                 fcx.until_cancelled(conn.write_all(b"twelve")).await?;
                 fcx.until_cancelled(conn.shutdown()).await?;
@@ -916,10 +1075,10 @@ fn a_cancel_comes_first_and_is_never_a_broken_handshake() {
             let server = fcx.spawn(move |fcx| async move {
                 let _ = fcx
                     .region(|region_fcx| async move {
-                        let mut conn = tls::server(&region_fcx, start(), server_side)
-                            .await?
-                            .finish(&region_fcx, config)
+                        let hello = region_fcx
+                            .until_cancelled(tls_server(&region_fcx, start(), server_side))
                             .await?;
+                        let mut conn = region_fcx.until_cancelled(hello.finish(config)).await?;
                         // One byte now: rustls holds the rest, decrypted.
                         let mut one = [0; 1];
                         assert_eq!(region_fcx.until_cancelled(conn.read(&mut one)).await?, 1);
@@ -960,7 +1119,9 @@ fn a_cancel_comes_first_and_is_never_a_broken_handshake() {
                     Ok(())
                 });
                 // The client never says hello.
-                let res = tls::server_detailed(&region_fcx, start(), server_side).await;
+                let res = region_fcx
+                    .until_cancelled(tls_server(&region_fcx, start(), server_side))
+                    .await;
                 assert!(
                     matches!(res, Err(tls::HandshakeError::Cancelled)),
                     "{:?}",
@@ -1031,10 +1192,10 @@ fn a_lab_tls_handshake_uses_the_worlds_key_log() {
         client_config.key_log = client_log;
         let (server_side, client_side) = mem_pair();
         let server = cx.spawn(move |cx| async move {
-            let mut conn = tls::server(&cx, start(), server_side)
-                .await?
-                .finish(&cx, config)
+            let hello = cx
+                .until_cancelled(tls_server(&cx, start(), server_side))
                 .await?;
+            let mut conn = cx.until_cancelled(hello.finish(config)).await?;
             cx.until_cancelled(conn.write_all(b"ok")).await?;
             cx.until_cancelled(conn.shutdown()).await?;
             Ok(())

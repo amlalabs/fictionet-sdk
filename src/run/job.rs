@@ -121,6 +121,34 @@ pub trait Waking {
     /// for as long as its owner wants it, such as a stack's runner, ends
     /// with a cancel then.
     fn stopping(&mut self) -> bool;
+
+    /// A hold on `ask` for a value that keeps it and may be dropped where
+    /// no `Env` is at hand, such as a connection a task holds: dropped,
+    /// the hold has the world forget the ask ([`World::forget`]).
+    ///
+    /// [`World::forget`]: crate::world::World::forget
+    fn keep_ask(&mut self, ask: AskId) -> KeptAsk;
+}
+
+/// A hold on an ask kept outside the steps of the proc that made it
+/// ([`Waking::keep_ask`]): dropped, it has the world forget the ask at the
+/// run's next turn. [`let_go`](Self::let_go) lets go of it without that,
+/// for an ask its holder forgot itself.
+pub struct KeptAsk(Option<(AskId, Arc<Inbox>)>);
+
+impl KeptAsk {
+    /// Lets go of the hold: the ask was forgotten through an `Env`.
+    pub fn let_go(mut self) {
+        self.0 = None;
+    }
+}
+
+impl Drop for KeptAsk {
+    fn drop(&mut self) {
+        if let Some((ask, queue)) = self.0.take() {
+            queue.push(|q| q.released.push(super::Release::Ask(ask)));
+        }
+    }
 }
 
 impl Waking for AsyncState {
@@ -153,6 +181,10 @@ impl Waking for AsyncState {
                 .map(|entry| entry.region),
         };
         region.is_some_and(|region| self.regions.is_cancelled(region))
+    }
+
+    fn keep_ask(&mut self, ask: AskId) -> KeptAsk {
+        KeptAsk(self.run.upgrade().map(|run| (ask, run.queue.clone())))
     }
 }
 
@@ -438,6 +470,11 @@ impl<T: LayerWork<AsyncState, RunProc> + Send> RunWork for T {}
 /// picks at run time, such as a host's port: see
 /// [`Boxed`](crate::stdlib::services::stack::Boxed).
 pub type RunBoxedWork = ErasedWork<AsyncState, RunProc>;
+
+/// A step of the run's world that gives a `T`, behind one type, for a TLS
+/// choice the world's author makes at run time, such as a host's
+/// certificate: see [`Pick`](crate::stdlib::services::tls::Pick).
+pub type RunPickStep<T> = crate::stdlib::services::tls::BoxedStep<AsyncState, RunProc, T>;
 
 /// Any stack between ports `Lo` and `Up` behind one type, whose work runs
 /// in the run's tasks: a [`Boxed`] stack with [`RunBoxedWork`].

@@ -10,7 +10,7 @@ use fictionet::stdlib::world::net::{
     Application, Arrival, Host, Net, Opening, Pools, Port, PortStack, Sni,
 };
 use fictionet::world::{self, Step};
-use fictionet::{Cx, Seed, Spawn, Spawned};
+use fictionet::{AsyncState, Cx, RunPickStep, RunProc, Seed};
 use fictionet_buf::Audit;
 use std::convert::Infallible;
 use std::future::Future;
@@ -86,7 +86,7 @@ struct Built {
 #[derive(Audit)]
 struct Selecting {
     #[audit(skip)]
-    selection: Spawned<Option<tls::Selected>>,
+    selection: Option<tls::Pick<Option<tls::Selected>, RunPickStep<Option<tls::Selected>>>>,
     #[audit(skip)]
     certificates: Vec<Arc<tls::CertifiedKey>>,
     #[audit(skip)]
@@ -95,12 +95,19 @@ struct Selecting {
     adapter: Adapter,
 }
 
-impl<S: Spawn, P> Step<S, P> for Selecting {
+impl Step<AsyncState, RunProc> for Selecting {
     type Output = Option<tls::Selected>;
-    fn step(&mut self, env: &mut world::Env<'_, S, P>) -> Poll<Self::Output> {
-        // A selection that ended without an answer refuses the name.
-        let Poll::Ready(mut selected) = self.selection.step(env).map(|s| s.ok().flatten()) else {
-            return Poll::Pending;
+    fn step(&mut self, env: &mut world::Env<'_, AsyncState, RunProc>) -> Poll<Self::Output> {
+        let mut selected = match self.selection.take() {
+            Some(tls::Pick::Now(selected)) => selected,
+            Some(tls::Pick::Step(mut later)) => match later.step(env) {
+                Poll::Ready(selected) => selected,
+                Poll::Pending => {
+                    self.selection = Some(tls::Pick::Step(later));
+                    return Poll::Pending;
+                }
+            },
+            None => panic!("a selection is not stepped after its answer"),
         };
         if let Some(selected) = &mut selected {
             if self.adapter == Adapter::WrongCertificate {
@@ -123,12 +130,14 @@ impl<S: Spawn, P> Step<S, P> for Selecting {
         }
         Poll::Ready(selected)
     }
-    fn cancel(self, env: &mut world::Env<'_, S, P>) {
-        self.selection.cancel(env);
+    fn cancel(self, env: &mut world::Env<'_, AsyncState, RunProc>) {
+        if let Some(tls::Pick::Step(later)) = self.selection {
+            later.cancel(env);
+        }
     }
 }
 
-impl<S: Spawn, P> LayerWork<S, P> for Selecting {}
+impl LayerWork<AsyncState, RunProc> for Selecting {}
 
 #[derive(Audit)]
 struct Transport {
@@ -312,9 +321,7 @@ fn episode(case: Case, adapter: Adapter) -> Seen {
                         .push((listener, site));
                     let select = opening.select;
                     let work = Selecting {
-                        selection: Spawned::new(move |fcx| {
-                            select(fcx, Some(case.requested.text().into()))
-                        }),
+                        selection: Some(select(Some(case.requested.text()))),
                         certificates: factory_certificates.clone(),
                         seen: factory_seen.clone(),
                         adapter,

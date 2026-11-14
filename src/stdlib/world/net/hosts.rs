@@ -20,7 +20,7 @@ use fictionet::stdlib::services::stack::{self, StreamEnd, StreamLimits};
 use fictionet::stdlib::services::tls::{self, CertifiedKey, HandshakeError};
 use fictionet::sync::Mutex;
 use fictionet::{BoxedConnection, Cx, End};
-use fictionet::{RunBoxed, RunWork};
+use fictionet::{RunBoxed, RunPickStep, RunStep, RunWork};
 use std::any::Any;
 use std::collections::{BTreeMap, HashMap, HashSet, hash_map::Entry};
 use std::future::Future;
@@ -47,13 +47,12 @@ enum Family {
     V6,
 }
 
-/// The certificate for one handshake, once it is picked.
-pub type CertificateFuture = Pin<Box<dyn Future<Output = Arc<CertifiedKey>> + Send>>;
-
-/// Picks the certificate for one handshake, with randomness from the `Cx`.
-/// Picking may take time (a check of the real host, say): only that
-/// handshake waits, up to its deadline, while the world goes on.
-pub type CertificateFor = Arc<dyn Fn(&Cx) -> CertificateFuture + Send + Sync>;
+/// Picks the certificate for one handshake, with randomness from the `Cx`,
+/// at once or after a step ([`tls::Pick`]). A step may take time (a check of
+/// the real host, say): only that handshake waits, up to its deadline,
+/// while the world goes on.
+pub type CertificateFor =
+    Arc<dyn Fn(&Cx) -> tls::Pick<Arc<CertifiedKey>, RunPickStep<Arc<CertifiedKey>>> + Send + Sync>;
 
 /// One connection, accepted on a port of a machine, as a [`Port`] gets
 /// it.
@@ -735,31 +734,49 @@ impl Host {
         certificate_for: impl Fn(&Cx) -> Arc<CertifiedKey> + Send + Sync + 'static,
         accept: impl Into<Port>,
     ) -> Host {
-        self.tls_accept_when(
+        self.tls_for(
             port,
             sni,
-            move |fcx| std::future::ready(certificate_for(fcx)),
+            Arc::new(move |fcx| tls::Pick::Now(certificate_for(fcx))),
             accept,
         )
     }
 
-    /// [`tls_accept`](Self::tls_accept) with a certificate that may take time
-    /// to pick: each handshake waits for its own, up to its deadline.
+    /// [`tls_accept`](Self::tls_accept) with a certificate picked at once or
+    /// after a step of type `W` ([`tls::Pick`]): each handshake waits for
+    /// its own, up to its deadline.
     /// Uses the same `Chain<TlsLayer, Later<RunBoxed>>` default composition
     /// and listener-level factory rule as [`tls_accept`](Self::tls_accept).
-    pub fn tls_accept_when<F>(
-        mut self,
+    pub fn tls_accept_when<W>(
+        self,
         port: u16,
         sni: impl Into<Sni>,
-        certificate_for: impl Fn(&Cx) -> F + Send + Sync + 'static,
+        certificate_for: impl Fn(&Cx) -> tls::Pick<Arc<CertifiedKey>, W> + Send + Sync + 'static,
         accept: impl Into<Port>,
     ) -> Host
     where
-        F: Future<Output = Arc<CertifiedKey>> + Send + 'static,
+        W: RunStep<Output = Arc<CertifiedKey>> + Send + 'static,
     {
+        self.tls_for(
+            port,
+            sni,
+            Arc::new(move |fcx| certificate_for(fcx).boxed()),
+            accept,
+        )
+    }
+
+    /// Serves TCP `port` with TLS for the names `sni` gives, with the
+    /// certificate `config` picks for each handshake, then `accept`.
+    pub(crate) fn tls_for(
+        mut self,
+        port: u16,
+        sni: impl Into<Sni>,
+        config: CertificateFor,
+        accept: impl Into<Port>,
+    ) -> Host {
         let spec = PortSpec::Tls {
             sni: sni.into(),
-            config: Arc::new(move |fcx| Box::pin(certificate_for(fcx)) as CertificateFuture),
+            config,
             accept: Arc::new(accept.into()),
         };
         self.ports.push((port, spec));
@@ -1715,11 +1732,12 @@ struct TlsName {
 }
 
 impl TlsName {
-    async fn select(&self, fcx: &Cx) -> tls::Selected {
-        tls::Selected {
-            certificate: (self.config)(fcx).await,
-            alpn: self.alpn.clone(),
-        }
+    fn select(
+        &self,
+        fcx: &Cx,
+    ) -> tls::Pick<tls::Selected, impl RunStep<Output = tls::Selected> + Send + use<>> {
+        let alpn = self.alpn.clone();
+        (self.config)(fcx).map(move |certificate| tls::Selected { certificate, alpn })
     }
 }
 
@@ -2294,11 +2312,10 @@ fn secure(fcx: &Cx, opening: Opening, port: Arc<BoundPort>, hooks: Arc<Hooks>) -
     // The name the client asked for, as the port knows its names.
     let requested: Arc<Mutex<Option<Arc<str>>>> = Arc::default();
     let select = {
-        let (names, requested) = (port.clone(), requested.clone());
-        move |fcx: Cx, server_name: Option<String>| {
-            let sni = server_name
-                .as_deref()
-                .map(|n| Arc::<str>::from(n.trim_end_matches('.').to_ascii_lowercase()));
+        let (names, requested, fcx) = (port.clone(), requested.clone(), fcx.clone());
+        move |server_name: Option<&str>| {
+            let sni =
+                server_name.map(|n| Arc::<str>::from(n.trim_end_matches('.').to_ascii_lowercase()));
             let name = {
                 let tls = names.tls.read().unwrap_or_else(|e| e.into_inner());
                 sni.as_deref()
@@ -2307,10 +2324,10 @@ fn secure(fcx: &Cx, opening: Opening, port: Arc<BoundPort>, hooks: Arc<Hooks>) -
                     .cloned()
             };
             *requested.lock() = sni;
-            Box::pin(async move {
-                let name = name?;
-                Some(name.select(&fcx).await)
-            }) as tls::Selecting
+            match name {
+                Some(name) => name.select(&fcx).map(Some).boxed(),
+                None => tls::Pick::Now(None),
+            }
         }
     };
     let handshook = Arc::new(std::sync::atomic::AtomicBool::new(false));
