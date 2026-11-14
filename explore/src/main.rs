@@ -397,9 +397,24 @@ impl Exploration {
                         ("Layer_base", Setup::BASE),
                         ("Layer_repeat_base", Setup::REPEAT),
                     ] {
+                        let handshake = TlsLayerModel::new(version, setup).handshake();
                         failures += usize::from(!check_within(
-                            &format!("TLS layer {:?}, {name}", version.version),
-                            &TlsLayerModel::new(version, setup),
+                            &format!(
+                                "TLS layer {:?}, {name}, to the established layer",
+                                version.version
+                            ),
+                            &handshake,
+                            Expect::Holds,
+                            LARGE,
+                        ));
+                        let established = handshake.established();
+                        failures += usize::from(!check_within(
+                            &format!(
+                                "TLS layer {:?}, {name}, from the {} established layers",
+                                version.version,
+                                established.starts()
+                            ),
+                            &established,
                             Expect::Holds,
                             LARGE,
                         ));
