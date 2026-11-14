@@ -162,6 +162,14 @@ impl RxStore {
         }
     }
 
+    /// Each chunk retained, ready and then waiting, for an exploration to
+    /// read what pays for it.
+    #[cfg(feature = "explore")]
+    pub(crate) fn chunks(&self) -> impl Iterator<Item = &Chunk> {
+        let waiting = self.waiting.iter().map(|(_, chunk)| chunk);
+        self.ready.iter().chain(waiting)
+    }
+
     /// The chunks retained, ready and waiting.
     pub(crate) fn descriptors(&self) -> usize {
         self.ready.len() + self.waiting.len()
