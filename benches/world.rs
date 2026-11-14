@@ -6,7 +6,8 @@
 //! dispatcher opens a new connection in its place. Another puts every
 //! connection under one shared node with room for half of them, where
 //! charges of one to three packets' worth wait for each other's room. A
-//! last bench runs procs that do nothing but sleep and wake.
+//! last bench runs procs that do nothing but sleep and wake. Before the
+//! benches it prints the size of a run's proc slot.
 
 use std::collections::VecDeque;
 use std::task::Poll;
@@ -18,6 +19,13 @@ use fictionet::time::{Instant, ms};
 use fictionet::world::{BudgetId, Charge, Edge, Env, LinkEnd, Step, World, lab};
 
 fn main() {
+    // Every proc slot of a run is as large as the largest arm of its proc
+    // enum, and a run has one slot per task.
+    println!(
+        "a run's proc slot: {} bytes, of which an async task is {}",
+        size_of::<fictionet::stdlib::Proc<fictionet::AsyncProcs>>(),
+        size_of::<fictionet::Async>()
+    );
     divan::main();
 }
 
