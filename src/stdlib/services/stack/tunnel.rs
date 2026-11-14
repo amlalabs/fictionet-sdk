@@ -667,7 +667,7 @@ mod tests {
                 Seed::from_u64(1),
                 Http1::new(Connects(outcome.clone())).upgradable(),
             )
-            .with_worker(Polling::in_world(fcx.clone()));
+            .with_worker(TaskWorks::new(&fcx));
             h.withhold();
             h.push(b"CONNECT a.test:443 HTTP/1.1\r\nHost: a.test:443\r\n\r\n")
                 .unwrap();
@@ -679,11 +679,16 @@ mod tests {
             }
             assert!(h.layer().then().is_some(), "handed over to the tunnel");
             let answer = h.output().len();
+            // The tunnel's code runs, and its write waits for the stack.
+            fcx.idle().await?;
+            h.settle().unwrap();
             assert!(
                 outcome.lock().is_none(),
                 "the tunnel's bytes are held, so its flush waits"
             );
             h.allow_all().unwrap();
+            fcx.idle().await?;
+            h.settle().unwrap();
             assert_eq!(&h.output()[answer..], b"tunnel");
             assert_eq!(*outcome.lock(), Some(Ok(())));
             fcx.cancel();

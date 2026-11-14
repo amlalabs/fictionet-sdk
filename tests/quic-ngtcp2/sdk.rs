@@ -10,7 +10,6 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use fictionet::stdlib::layer::ScopeSource;
 use fictionet::stdlib::layer::*;
 use fictionet::stdlib::services::quic::*;
-use fictionet::stdlib::services::stack::Polling;
 use fictionet::stdlib::services::tls;
 use fictionet::stdlib::web::{self, httpd};
 use fictionet::time::Instant;
@@ -482,7 +481,6 @@ impl httpd::Handler for Files {
 /// an HTTP/3 profile
 pub struct SdkH3 {
     sdk: Sdk<httpd::Http3Listener>,
-    worker: Polling<<httpd::Http3Listener as Layer>::Work>,
     /// The versions of the connections it has held
     versions: std::collections::BTreeSet<u32>,
 }
@@ -534,7 +532,6 @@ impl SdkH3 {
                 ),
                 remote: CLIENT.parse().unwrap(),
             },
-            worker: Polling::new(),
             versions: Default::default(),
         }
     }
@@ -548,8 +545,7 @@ impl Endpoint for SdkH3 {
     fn transmit(&mut self, now: Duration) -> Option<Vec<u8>> {
         self.sdk.driver.set_now(Instant::from_since_start(now));
         loop {
-            let mut moved = self.sdk.driver.run().unwrap();
-            moved |= self.worker.work(&mut self.sdk.driver).unwrap();
+            let moved = self.sdk.driver.run().unwrap();
             self.versions
                 .extend(self.sdk.driver.layer().lower().versions());
             if let Some(datagram) = self.sdk.take() {

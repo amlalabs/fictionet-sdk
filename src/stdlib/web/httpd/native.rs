@@ -1855,8 +1855,8 @@ mod router_tests {
     use super::*;
 
     use fictionet::stdlib::layer::{Budget, Harness};
-    use fictionet::stdlib::services::stack::Polling;
     use fictionet::sync::Mutex;
+    use fictionet::{Seed, TaskWorks, block_on, lab};
 
     #[test]
     fn observing_keep_alive_preserves_service_capacity() {
@@ -2039,26 +2039,28 @@ mod router_tests {
 
     #[test]
     fn completed_body_work_keeps_its_reservation_until_delivery() {
-        let budget = Budget::new(2 * PIECE);
-        let owner = WorkOwner::new();
-        let mut work = Work {
-            generation: 0,
-            lease: owner.own(()),
-            budget: budget.clone(),
-            op: Op::Frame(Some(Body::from(vec![b'x'; PIECE + 1]))),
-        };
-        let mut cx = Context::from_waker(std::task::Waker::noop());
-        let Poll::Ready(done) = work.poll(None, &mut cx) else {
-            panic!("full body is ready")
-        };
-        drop(work);
-        assert_eq!(budget.used(), PIECE + 1);
-        let Answer::Frame(_, Some(Ok(frame))) = &done.answer else {
-            panic!("a frame")
-        };
-        assert_eq!(frame.len(), PIECE + 1);
-        drop(done);
-        assert_eq!(budget.used(), 0);
+        block_on(lab(Seed::from_u64(13), |fcx| async move {
+            let budget = Budget::new(2 * PIECE);
+            let owner = WorkOwner::new();
+            let work = Work {
+                generation: 0,
+                lease: owner.own(()),
+                op: Answering::frame(
+                    Body::from(vec![b'x'; PIECE + 1]),
+                    Some(budget.clone()),
+                ),
+            };
+            let done = fcx.run(work).await;
+            assert_eq!(budget.used(), PIECE + 1);
+            let Answer::Frame(_, Some(Ok(frame))) = &done.answer else {
+                panic!("a frame")
+            };
+            assert_eq!(frame.len(), PIECE + 1);
+            drop(done);
+            assert_eq!(budget.used(), 0);
+            Ok(())
+        }))
+        .unwrap();
     }
 
     #[test]
@@ -2166,8 +2168,7 @@ mod router_tests {
                     move |observation| collect.lock().push(observation),
                     |_| panic!("unexpected observation loss"),
                 )),
-            )
-            .with_worker(Polling::new());
+            );
             let mut request = format!(
                 "POST / HTTP/1.1\r\nHost: example.test\r\nContent-Length: {length}\r\n\r\n"
             )
@@ -2217,20 +2218,27 @@ mod router_tests {
                 Reply::Now(Response::new(Body::Stream(Box::pin(Waiting))))
             }
         }
-        let mut harness = Harness::new(
-            fictionet::Seed::from_u64(1),
-            Http1::new(Wait).observe(super::super::Observe::new(
-                256 * 1024,
-                move |observation| collect.lock().push(observation),
-                |_| panic!("unexpected observation loss"),
-            )),
-        )
-        .with_worker(Polling::new());
-        harness
-            .push(b"GET /slow HTTP/1.1\r\nHost: example.test\r\n\r\n")
-            .unwrap();
-        assert!(seen.lock().is_empty());
-        drop(harness);
+        let watched = seen.clone();
+        block_on(lab(Seed::from_u64(1), |fcx| async move {
+            let mut harness = Harness::new(
+                fictionet::Seed::from_u64(1),
+                Http1::new(Wait).observe(super::super::Observe::new(
+                    256 * 1024,
+                    move |observation| collect.lock().push(observation),
+                    |_| panic!("unexpected observation loss"),
+                )),
+            )
+            .with_worker(TaskWorks::new(&fcx));
+            harness
+                .push(b"GET /slow HTTP/1.1\r\nHost: example.test\r\n\r\n")
+                .unwrap();
+            fcx.idle().await?;
+            harness.settle().unwrap();
+            assert!(watched.lock().is_empty());
+            drop(harness);
+            Ok(())
+        }))
+        .unwrap();
         let seen = seen.lock();
         let [observation] = seen.as_slice() else {
             panic!("one cancellation per request");
@@ -2254,8 +2262,7 @@ mod router_tests {
             fictionet::Seed::from_u64(0),
             Http1::new(Big),
             budget.clone(),
-        )
-        .with_worker(Polling::new());
+        );
         h.settle().unwrap();
         let base = budget.used();
         h.withhold();
@@ -2284,7 +2291,6 @@ mod tests {
     use std::time::Duration;
 
     use fictionet::stdlib::layer::Harness;
-    use fictionet::stdlib::services::stack::Polling;
     use fictionet::sync::Mutex;
 
     /// Records the data frames of each request body until it ends or fails.
@@ -2316,8 +2322,7 @@ mod tests {
             let mut h = Harness::new(
                 fictionet::Seed::from_u64(0),
                 Http1::new(Frames(seen.clone())),
-            )
-            .with_worker(Polling::new());
+            );
             let mut request =
                 b"POST /u HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n".to_vec();
             request.extend_from_slice(rest);
@@ -2388,8 +2393,7 @@ mod tests {
                 let mut h = Harness::new(
                     fictionet::Seed::from_u64(0),
                     Http1::new(Paths(seen.clone())),
-                )
-                .with_worker(Polling::new());
+                );
                 h.push(&wire[..cut]).unwrap();
                 h.push(&wire[cut..]).unwrap();
                 let (responses, error) =
@@ -2410,16 +2414,33 @@ mod tests {
         }
     }
 
-    /// A body that waits until `open` is set, then sends `done`.
+    /// A gate a body waits at, with the waker of what waits.
+    #[derive(Default)]
+    struct Opened {
+        open: AtomicBool,
+        waiting: Mutex<Option<std::task::Waker>>,
+    }
+
+    impl Opened {
+        fn open(&self) {
+            self.open.store(true, Ordering::Relaxed);
+            if let Some(waker) = self.waiting.lock().take() {
+                waker.wake();
+            }
+        }
+    }
+
+    /// A body that waits until its gate opens, then sends `done`.
     #[derive(fictionet_buf::Audit)]
-    struct Gate(Arc<AtomicBool>, bool);
+    struct Gate(#[audit(skip)] Arc<Opened>, bool);
 
     impl super::super::BodyStream for Gate {
         fn poll_next(
             mut self: Pin<&mut Self>,
-            _: &mut Context<'_>,
+            cx: &mut Context<'_>,
         ) -> Poll<Option<Result<Chunk, Error>>> {
-            if !self.0.load(Ordering::Relaxed) {
+            if !self.0.open.load(Ordering::Relaxed) {
+                *self.0.waiting.lock() = Some(cx.waker().clone());
                 return Poll::Pending;
             }
             if self.1 {
@@ -2430,7 +2451,7 @@ mod tests {
         }
     }
 
-    struct Slow(Arc<AtomicBool>);
+    struct Slow(Arc<Opened>);
 
     impl Handler for Slow {
         fn call(&self, request: fictionet::stdlib::web::Request, _: &mut Exchange<'_>) -> Reply {
@@ -2445,20 +2466,28 @@ mod tests {
 
     #[test]
     fn a_pipelined_request_survives_a_response_slower_than_the_head_timeout() {
-        let open = Arc::new(AtomicBool::new(false));
-        let mut h = Harness::new(fictionet::Seed::from_u64(0), Http1::new(Slow(open.clone())))
-            .with_worker(Polling::new());
-        h.push(b"GET /slow HTTP/1.1\r\nHost: a\r\n\r\nGET /next HTTP/1.1\r\nHost: a\r\n\r\n")
-            .unwrap();
-        // The first response takes longer than the 30-second head timeout,
-        // while the second request already waits in the buffer.
-        h.advance(Duration::from_secs(31)).unwrap();
-        open.store(true, Ordering::Relaxed);
-        h.settle().unwrap();
-        let out = String::from_utf8_lossy(h.output()).into_owned();
-        assert_eq!(out.matches("HTTP/1.1 200 OK\r\n").count(), 2, "{out:?}");
-        assert!(out.ends_with("\r\n\r\nnext"), "{out:?}");
-        assert!(!h.ended());
+        fictionet::block_on(fictionet::lab(fictionet::Seed::from_u64(0), |fcx| async move {
+            let open = Arc::new(Opened::default());
+            let mut h = Harness::new(fictionet::Seed::from_u64(0), Http1::new(Slow(open.clone())))
+                .with_worker(fictionet::TaskWorks::new(&fcx));
+            h.push(b"GET /slow HTTP/1.1\r\nHost: a\r\n\r\nGET /next HTTP/1.1\r\nHost: a\r\n\r\n")
+                .unwrap();
+            // The first response takes longer than the 30-second head
+            // timeout, while the second request already waits in the
+            // buffer.
+            fcx.sleep(Duration::from_secs(31)).await?;
+            h.settle().unwrap();
+            open.open();
+            fcx.idle().await?;
+            h.settle().unwrap();
+            let out = String::from_utf8_lossy(h.output()).into_owned();
+            assert_eq!(out.matches("HTTP/1.1 200 OK\r\n").count(), 2, "{out:?}");
+            assert!(out.ends_with("\r\n\r\nnext"), "{out:?}");
+            assert!(!h.ended());
+            fcx.cancel();
+            Ok(())
+        }))
+        .unwrap();
     }
 
     struct Hello;
@@ -2544,8 +2573,7 @@ mod tests {
 
     #[test]
     fn a_successful_connect_answer_has_no_body_framing() {
-        let mut h = Harness::new(fictionet::Seed::from_u64(0), Http1::new(Hello))
-            .with_worker(Polling::new());
+        let mut h = Harness::new(fictionet::Seed::from_u64(0), Http1::new(Hello));
         h.push(b"CONNECT a.test:443 HTTP/1.1\r\nHost: a.test:443\r\n\r\n")
             .unwrap();
         // After a 2xx to CONNECT every byte is tunnel data, so the answer
@@ -2576,8 +2604,7 @@ mod tests {
     /// `verification/http/tla/Pipeline.tla` (`NoHttpAfter101`).
     #[test]
     fn a_101_without_an_upgrade_handler_closes() {
-        let mut h = Harness::new(fictionet::Seed::from_u64(0), Http1::new(Bare101))
-            .with_worker(Polling::new());
+        let mut h = Harness::new(fictionet::Seed::from_u64(0), Http1::new(Bare101));
         h.push(
             b"GET /a HTTP/1.1\r\nHost: a\r\nConnection: upgrade\r\nUpgrade: websocket\r\n\r\n\
               GET /b HTTP/1.1\r\nHost: a\r\n\r\n",
@@ -2609,8 +2636,7 @@ mod tests {
         let input = b"GET /a HTTP/1.1\r\nHost: a\r\n\r\nGET /b HTTP/1.1\r\nHost: a\r\n\r\n";
         let whole = {
             let calls = Arc::new(AtomicUsize::new(0));
-            let mut h = Harness::new(fictionet::Seed::from_u64(0), Http1::new(Count(calls)))
-                .with_worker(Polling::new());
+            let mut h = Harness::new(fictionet::Seed::from_u64(0), Http1::new(Count(calls)));
             h.push(input).unwrap();
             h.output().to_vec()
         };
@@ -2619,8 +2645,7 @@ mod tests {
             let mut h = Harness::new(
                 fictionet::Seed::from_u64(0),
                 Http1::new(Count(calls.clone())),
-            )
-            .with_worker(Polling::new());
+            );
             h.withhold();
             h.push(input).unwrap();
             assert_eq!(calls.load(Ordering::Relaxed), 1);
