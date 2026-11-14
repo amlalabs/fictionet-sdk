@@ -446,7 +446,7 @@ impl<S, P> World<S, P> {
     /// skip bound [`ROOM_SKIP_BOUND`].
     pub fn new(state: S) -> World<S, P> {
         World {
-            core: Core::new(),
+            core: Core::new(Instant::ZERO, ROOM_SKIP_BOUND),
             state,
             parts: Seq::new(),
             missteps: Fifo::new(),
