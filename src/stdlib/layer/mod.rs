@@ -159,7 +159,8 @@
 //!    charged containers ([`ChargedBytes`], [`ChargedDeque`],
 //!    [`ChargedVec`], [`BoundedMap`]) grow no other way.
 //! 6. **Progress is bounded and fair.** [`Layer::advance`] moves a bounded
-//!    amount of work per call, and children are visited in a stable,
+//!    amount of work per call, and reports a change only when it took
+//!    input or made output. Children are visited in a stable,
 //!    rotating order. A stalled child holds only its own credit. A
 //!    refused event never holds up a write completion behind it
 //!    ([`Layer::take_urgent`]).
@@ -494,6 +495,24 @@ pub trait Layer: Sized {
 
     /// Does a bounded amount of internal work. Returns whether anything
     /// changed; the driver calls it again while something does.
+    ///
+    /// A change is input taken or output made in this call: input the
+    /// layer held, such as bytes it had not yet read, used up or handed to
+    /// a part ([`Env::took_input`]), or a command, an event or work made
+    /// for a `take_` call or for a part ([`Env::made_output`]). A timer
+    /// firing is the third kind of change, and the driver counts it
+    /// itself. Arming a timer, reporting, charging the budget, or noting
+    /// a wait is not a change: a layer that returns `true` for one of
+    /// those alone is called again at the same time, does the same, and
+    /// keeps the clock still. A layer notes its input and output in the
+    /// `Env` where they move, and a part's notes count for the layer that
+    /// called it. In debug builds the driver checks this after each call,
+    /// as the world checks a step's `again`: a change reported with
+    /// nothing noted fails an assertion that names the stack's type.
+    ///
+    /// So each reported change uses up something the stack holds or adds
+    /// output, which the budget bounds, and at one time the driver's
+    /// visits are bounded by the bytes there.
     fn advance(
         &mut self,
         _env: &mut Env<'_, Self::Report, Self::Timer>,

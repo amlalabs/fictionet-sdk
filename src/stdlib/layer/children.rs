@@ -1314,6 +1314,7 @@ where
             // Closing is bounded by the mux's own limit on children: the
             // mux keeps the slot until it takes this command.
             self.places.down.push_back(handle.close(Closing::Failed));
+            env.made_output();
             env.report(why);
         }
     }
@@ -1323,6 +1324,7 @@ where
     fn refuse(&mut self, env: &mut RouterEnv<'_, B>, id: ChildId, why: Closing) {
         if let Some(handle) = self.close(env, id) {
             self.places.down.push_back(handle.close(why));
+            env.made_output();
             env.report(ChildReport::Refused(id, why));
         }
     }
@@ -1400,7 +1402,10 @@ where
                 Named::new(id, &mut kid.timers),
                 |layer, env| layer.on_event(env, event),
             ) {
-                Ok(Admit::Taken | Admit::Closed(_)) => moved = true,
+                Ok(Admit::Taken | Admit::Closed(_)) => {
+                    env.took_input();
+                    moved = true;
+                }
                 Ok(Admit::Blocked(event) | Admit::Partial(event)) => kid.urgent = Some(event),
                 Err(e) => {
                     self.fail(env, id, ChildReport::Failed(id, e));
@@ -1422,6 +1427,7 @@ where
                     if !retained {
                         kid.owed += cost;
                     }
+                    env.took_input();
                     moved = true;
                 }
                 Ok(Admit::Partial(rest)) => {
@@ -1429,6 +1435,7 @@ where
                         kid.owed += cost - rest.credit().min(cost);
                     }
                     assert!(kid.inbox.push_front((rest, retained)).is_ok());
+                    env.took_input();
                     moved = true;
                 }
                 Ok(Admit::Blocked(event)) => {
@@ -1449,7 +1456,10 @@ where
                 Named::new(id, &mut kid.timers),
                 |layer, env| layer.take_command(env),
             );
-            moved |= kid.outbox.is_some();
+            if kid.outbox.is_some() {
+                env.took_input();
+                moved = true;
+            }
         }
         let output_idle = kid.outbox.is_none();
         let mut waiting = false;
@@ -1474,6 +1484,7 @@ where
                         );
                         self.places.down.push_back(kid.handle.send(prefix));
                         kid.outbox = rest;
+                        env.made_output();
                         moved = true;
                     }
                     // Credit from the mux gets the child visited again.
@@ -1499,6 +1510,7 @@ where
                 self.places.down.push_back(grant);
                 kid.granted += kid.owed;
                 kid.owed = 0;
+                env.made_output();
                 moved = true;
             } else {
                 waiting = true;
@@ -1508,6 +1520,7 @@ where
             if self.places.down.len() < QUEUE {
                 let handle = self.close(env, id).expect("visited child");
                 self.places.down.push_back(handle.close(Closing::Done));
+                env.made_output();
                 return None;
             }
             waiting = true;
@@ -1856,19 +1869,22 @@ where
             return Ok(false);
         }
         self.collect_wakes();
-        // The children ready now, in list order, at most QUEUE of them. One
-        // that stays ready goes to the end and waits for the next advance.
-        let mut moved = false;
-        for visits in 0..self.ready.len {
-            if visits == QUEUE {
-                self.places.release();
-                return Ok(true);
+        // The children ready now, in list order, each once, until QUEUE of
+        // them have moved. One that stays ready goes to the end and waits
+        // for the next advance, which comes since this one moved. A child
+        // that moved nothing does not count, so the advance reports a
+        // change only when one moved.
+        let mut moved = 0;
+        for _ in 0..self.ready.len {
+            if moved == QUEUE {
+                break;
             }
             let Some(key) = self.ready.head else {
                 break;
             };
-            moved |= self.visit(env, key);
+            moved += usize::from(self.visit(env, key));
         }
+        let moved = moved > 0;
         self.places.release();
         Ok(moved)
     }
