@@ -7,14 +7,14 @@ use std::task::{Context, Poll, Waker};
 
 use super::Job;
 use fictionet::run::RunProc;
-use fictionet::world::Env as WorldEnv;
-use fictionet::{AsyncState, Cx};
 use fictionet::stdlib::layer::{
     Admit, Budget, ByteStream, ChargedBytes, Chunk, CommandOf, Env, EventOf, Layer, StreamCommand,
     StreamEvent, Successor, Top,
 };
 use fictionet::stdlib::network::{ConnError, Connection};
 use fictionet::sync::Mutex;
+use fictionet::world::Env as WorldEnv;
+use fictionet::{AsyncState, Cx};
 use fictionet_buf::Audit;
 
 /// The most bytes each way a tunnel holds before it stops taking more.
@@ -284,7 +284,6 @@ struct TunnelConn {
     shared: Arc<Mutex<Shared>>,
 }
 
-
 impl Connection for TunnelConn {
     fn poll_read(
         &mut self,
@@ -353,7 +352,10 @@ impl Connection for TunnelConn {
 
     /// Ready once the stream below has reported every byte written:
     /// leaving the queue is not enough, as the bytes may still wait below.
-    fn poll_flush(&mut self, env: &mut WorldEnv<'_, AsyncState, RunProc>) -> Poll<Result<(), ConnError>> {
+    fn poll_flush(
+        &mut self,
+        env: &mut WorldEnv<'_, AsyncState, RunProc>,
+    ) -> Poll<Result<(), ConnError>> {
         let mut shared = self.shared.lock();
         if shared.unwritten == 0 {
             return Poll::Ready(Ok(()));
@@ -368,7 +370,10 @@ impl Connection for TunnelConn {
 
     /// Ends the code's writes, and is ready once everything queued before
     /// went down and was reported written, and the end went down after it.
-    fn poll_shutdown(&mut self, env: &mut WorldEnv<'_, AsyncState, RunProc>) -> Poll<Result<(), ConnError>> {
+    fn poll_shutdown(
+        &mut self,
+        env: &mut WorldEnv<'_, AsyncState, RunProc>,
+    ) -> Poll<Result<(), ConnError>> {
         let mut shared = self.shared.lock();
         if !shared.finished {
             shared.finished = true;
