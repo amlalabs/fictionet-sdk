@@ -99,7 +99,11 @@
 //! most, kept in its slot, and a retired proc has no slot. `step` asserts
 //! it before it returns, in every build. A step that never lets the
 //! ready queue empty, such as two procs that send each other packets with
-//! no delay, never returns: that is a program that does not halt.
+//! no delay, never returns: that is a program that does not halt. A proc
+//! that calls [`Env::again`] in a step that did no work, which would keep
+//! the clock still for good, is ended instead, as [`World::cancel`] ends
+//! it, and [`World::take_misstep`] reports it as a [`Misstep`]. Before, a
+//! debug build panicked there and a release build stepped it for good.
 //!
 //! [`World::advance`] and [`World::step_one`] are the two halves of
 //! `step`, for a checker that looks at the world between one proc's step
@@ -254,6 +258,30 @@ impl std::fmt::Display for WorldError {
 }
 
 impl std::error::Error for WorldError {}
+
+/// Why the world ended a proc that broke a rule of its steps, which
+/// [`World::take_misstep`] reports.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Fork)]
+#[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
+pub enum Misstep {
+    /// It called [`Env::again`] in a step that did no work: it took no
+    /// packet, queued none, made nothing, handed on or closed no end, and
+    /// took or gave back no charge. Stepped again at once, it would do
+    /// the same for good, and keep the clock still.
+    AgainWithoutWork,
+}
+
+impl std::fmt::Display for Misstep {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Misstep::AgainWithoutWork => {
+                f.write_str("a proc called again() in a step that did no work")
+            }
+        }
+    }
+}
+
+impl std::error::Error for Misstep {}
 
 /// The room skip bound a world has unless it is built with another, by
 /// [`World::with_room_skip_bound`].
@@ -569,13 +597,10 @@ impl<S, P: Step<S, P, Output = ()>> World<S, P> {
             false,
         );
         let poll = part.step(&mut env);
-        debug_assert!(
-            !declared.again || declared.worked,
-            "a {} called again() in a step in which it took no packet, queued \
-             none, made nothing, handed on or closed no end, and took or gave \
-             back no charge",
-            std::any::type_name::<P>()
-        );
+        // A proc that goes again having done no work would be stepped again
+        // at once, do the same, and keep the clock still for good: the world
+        // ends it, and reports why.
+        let spun = declared.again && !declared.worked && !without!(self.core, AgainUnchecked);
         for _ in 0..spawned.len() {
             let (child, part) = spawned.pop_front().expect("within the length");
             self.place(child, part);
@@ -590,10 +615,25 @@ impl<S, P: Step<S, P, Output = ()>> World<S, P> {
             self.cancel_children(id);
         }
         match poll {
+            Poll::Pending if spun => {
+                self.core
+                    .missteps
+                    .push_back((id, Misstep::AgainWithoutWork));
+                self.cancel(id);
+            }
             Poll::Pending => self.core.install(id, declared),
             Poll::Ready(()) => self.retire(id),
         }
         Some(id)
+    }
+
+    /// The oldest proc the world ended for a [`Misstep`], with why, taking
+    /// it out. A proc that calls [`Env::again`] in a step that did no work
+    /// is ended as [`cancel`](Self::cancel) ends it, its children first,
+    /// and reported here; before, a debug build panicked and a release
+    /// build stepped it for good.
+    pub fn take_misstep(&mut self) -> Option<(ProcId, Misstep)> {
+        self.core.missteps.pop_front()
     }
 
     /// Puts `part` in `id`'s slot, ready.
