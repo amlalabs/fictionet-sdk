@@ -939,6 +939,7 @@ Reply::Now(fictionet::stdlib::web::Response::from_http(http::Response::builder()
 
     #[test]
     fn curl_and_chromium_use_tls_http2() {
+        // A real-time world: curl and Chromium reach it over host sockets.
         fictionet_test_support::within(Duration::from_secs(60), || {
             let world = World::start();
             let url = format!("https://localhost:{}", world.address.port());

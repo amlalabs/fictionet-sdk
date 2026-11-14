@@ -114,8 +114,10 @@ fn dates_come_from_the_world() {
     // 2019-06-01T00:00:00Z.
     let june_2019 = SystemTime::UNIX_EPOCH + Duration::from_secs(1_559_347_200);
     for date in [Some(june_2019), None] {
-        let result = within(Duration::from_secs(60), move || {
-            block_on(lab(Seed::from_u64(1), move |fcx| async move {
+        let result = lab_world(
+            Seed::from_u64(1),
+            Duration::from_secs(60),
+            move |fcx| async move {
                 let (attacher, attachments) = fictionet::attachments();
                 let site = axum::Router::new()
                     .route(
@@ -139,8 +141,8 @@ fn dates_come_from_the_world() {
                 let addr = lookup(&fcx, &m, "dated.test").await;
                 assert_date_responses(&fcx, &m, addr, date).await;
                 Err(fictionet::Error::from(Done))
-            }))
-        });
+            },
+        );
         assert!(result.is_err_and(|e| e.downcast_ref::<Done>().is_some()));
     }
 }
@@ -1050,8 +1052,10 @@ fn eager_sites_send_the_world_date_without_a_lookup() {
     // 2019-06-01T00:00:00Z.
     let june_2019 = SystemTime::UNIX_EPOCH + Duration::from_secs(1_559_347_200);
     for date in [Some(june_2019), None] {
-        let result = within(Duration::from_secs(60), move || {
-            block_on(lab(Seed::from_u64(1), move |fcx| async move {
+        let result = lab_world(
+            Seed::from_u64(1),
+            Duration::from_secs(60),
+            move |fcx| async move {
                 let (attacher, attachments) = fictionet::attachments();
                 let site = axum::Router::new()
                     .route(
@@ -1073,8 +1077,8 @@ fn eager_sites_send_the_world_date_without_a_lookup() {
                 let m = default_machine(&fcx, &attacher);
                 assert_date_responses(&fcx, &m, addr, date).await;
                 Err(fictionet::Error::from(Done))
-            }))
-        });
+            },
+        );
         assert!(result.is_err_and(|e| e.downcast_ref::<Done>().is_some()));
     }
 }
