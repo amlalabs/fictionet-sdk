@@ -38,7 +38,6 @@
 use std::collections::{BTreeSet, VecDeque};
 
 use crate::http2_goaway_rules::{Cause, Emitted, Ending, Rule};
-use crate::http2_layer_children::Prefixed;
 use crate::{Model, StateKey};
 use fictionet::stdlib::layer::{
     Admit, Budget, Charge, Child, ChildId, Chunk, Env, Layer, MuxEvent, ScopeSource, StreamCommand,
@@ -78,11 +77,6 @@ pub struct Refusal {
     pub squeeze: usize,
     /// The rule of the connection broken, if any.
     pub control: Http2Control,
-    /// The first moves, when the exploration is split by them: each other
-    /// exploration of the split starts with others. What a move breaks
-    /// stays broken in the state, so the states the moves pass are judged
-    /// too.
-    pub prefix: Vec<Choice>,
     /// The property checked: every one, or a control's one, as each of
     /// the configurations it replaces checked.
     pub only: Option<Violation>,
@@ -92,19 +86,6 @@ impl Refusal {
     /// Whether this exploration checks `violation`.
     fn checks(&self, violation: Violation) -> bool {
         self.only.is_none_or(|only| only == violation)
-    }
-}
-
-impl Prefixed for Refusal {
-    fn prefix(&self) -> &[Choice] {
-        &self.prefix
-    }
-
-    fn with_prefix(&self, prefix: Vec<Choice>) -> Refusal {
-        Refusal {
-            prefix,
-            ..self.clone()
-        }
     }
 }
 
@@ -483,9 +464,6 @@ impl Model for Refusal {
         state
             .squeezed
             .push(budget.charge(left - self.room).expect("within the budget"));
-        for &choice in &self.prefix {
-            self.apply(&mut state, choice);
-        }
         state
     }
 

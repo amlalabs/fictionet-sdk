@@ -42,8 +42,8 @@ use fictionet::time::Instant;
 use fictionet::{Seed, SeededEntropy};
 use fictionet_buf::{BudgetKey, Exploration, StorageKey};
 
-/// The bytes of a child's response body: one piece, as much as the
-/// connection lets a child send before any of it is framed.
+/// The most bytes a child's response body may be: one piece, as much as
+/// the connection lets a child send before any of it is framed.
 pub const RESPONSE: usize = 1 << 14;
 
 /// Which stream a client frame names.
@@ -164,11 +164,16 @@ pub struct Connection {
     pub frames: u8,
     /// Every stream a frame may name.
     pub streams: &'static [u32],
+    /// Who takes the events that come up: a driver hands them to the
+    /// children in the same run (src/stdlib/layer/chain.rs, `advance`), so
+    /// only an exploration that stands for something else leaves it free.
+    pub up: Acting,
+    /// Who reads for each child, returning its credit.
     pub children: Acting,
     pub transport: Acting,
-    /// The children answer, each with a head, [`RESPONSE`] bytes and its
-    /// end, as the explorer chooses.
-    pub answers: bool,
+    /// The children answer, each with a head, a body piece of these bytes
+    /// (at most [`RESPONSE`]) and its end, as the explorer chooses; or not.
+    pub answers: Option<usize>,
     /// Time may move to the connection's next deadline.
     pub time: bool,
     /// A client that never acknowledges must lose the connection.
@@ -301,16 +306,12 @@ impl StateKey for State {
     }
 }
 
-/// What a step read and wrote, as the harness saw it.
+/// What one run of the connection reported and wrote, as the harness saw it.
 #[derive(Default)]
 struct Seen {
     reports: Vec<Http2Report>,
-    /// Bytes the connection queued in the step, whole frames.
+    /// Bytes the connection queued in one run, whole frames.
     out: Vec<u8>,
-    /// How many of the reports and of the bytes came while the connection
-    /// ran on the choice itself, before the children or the transport
-    /// acted on what it did: its reaction to a client frame.
-    reaction: Option<(usize, usize)>,
 }
 
 /// A frame the connection wrote.
@@ -688,7 +689,7 @@ impl Connection {
                 .find(|child| child.id() == id)
                 .expect("each child has its handle");
             let mut commands = Vec::new();
-            if self.answers {
+            if self.answers.is_some() {
                 commands.push(handle.send(ExchangeCommand::Head(Box::new(ResponseHead {
                     status: http::StatusCode::OK,
                     headers: http::HeaderMap::new(),
@@ -726,17 +727,39 @@ impl Connection {
 
     /// Runs the connection until nothing moves, with the eager parts
     /// acting, and reads what it queued.
-    fn settle(&self, state: &mut State, seen: &mut Seen) {
+    /// Runs the connection until nothing moves, as a driver's `run` does
+    /// (src/stdlib/layer/driver.rs, `run_in`), with the parts that act at
+    /// once acting after it, again until nothing moves. With `judged`, the
+    /// frames of each run are judged as soon as it ends, against the state
+    /// it ended in: `client` and `tick` are what the first run answered.
+    fn settle(
+        &self,
+        state: &mut State,
+        seen: &mut Seen,
+        judged: Option<(Http2Flow, Option<&Send>, bool)>,
+    ) {
+        let mut judged = judged;
         loop {
             Self::call(state, &mut seen.reports, |connection, env| {
                 while matches!(connection.advance(env), Ok(true)) {}
             });
             Self::look(state, seen);
-            seen.reaction
-                .get_or_insert((seen.reports.len(), seen.out.len()));
+            if let Some((before, client, tick)) = judged.as_mut() {
+                // A timer asked for at a time already past ends the stack,
+                // as it ends a driver's.
+                state.stopped |= state.timers.take_refused().is_some();
+                let run = Seen {
+                    reports: std::mem::take(&mut seen.reports),
+                    out: std::mem::take(&mut seen.out),
+                };
+                self.judge(state, before, client.take(), run, std::mem::take(tick));
+                *before = state.connection.exploration_flow();
+            }
             let mut moved = false;
-            if self.children == Acting::Eager {
+            if self.up == Acting::Eager {
                 moved |= self.up(state, seen);
+            }
+            if self.children == Acting::Eager {
                 let reads: Vec<u32> = state
                     .kids
                     .iter()
@@ -751,6 +774,22 @@ impl Connection {
             // A free transport still takes every frame at once but the
             // completion of one that ends a stream, which waits for the
             // explorer: nothing else a completion does bears on these rules.
+            // What the children's commands queued is seen before the
+            // transport takes it.
+            Self::look(state, seen);
+            // The transport completes every write at once but one that
+            // ends a stream, whose completion is a choice. A completion
+            // otherwise changes only what the connection keeps of its
+            // output and the counts it tells the children, none of which
+            // the connection reads again, unless the output not yet
+            // written reaches the backlog at which it stops reading. That
+            // is checked here, on every run: were it reached, completion
+            // times would bear on what follows and would have to be
+            // choices.
+            assert!(
+                !state.connection.exploration_flow().output_backlogged,
+                "the output reached the connection's backlog: completion times matter"
+            );
             moved |= Self::write(state, seen, self.transport == Acting::Free, false);
             if !moved {
                 return;
@@ -783,24 +822,19 @@ impl Connection {
         tick: bool,
     ) {
         let after = state.connection.exploration_flow();
+        // A client frame is judged by the run that read it, before the
+        // children or the transport acted on what it did.
         let frames = wrote(&seen.out);
-        // What the connection did about the choice itself, before the
-        // children or the transport acted on it.
-        let (reports, bytes) = seen
-            .reaction
-            .unwrap_or((seen.reports.len(), seen.out.len()));
-        let reaction = wrote(&seen.out[..bytes]);
+        let reaction = &frames;
         let acks = reaction.iter().filter(|f| matches!(f, Wrote::Ack)).count();
         let goaway = reaction.iter().find_map(|f| match f {
             Wrote::Goaway { code: c } => Some(code(*c)),
             _ => None,
         });
-        let failed = seen.reports[..reports]
-            .iter()
-            .find_map(|report| match report {
-                Http2Report::Failed(error) => Some(error.code),
-                _ => None,
-            });
+        let failed = seen.reports.iter().find_map(|report| match report {
+            Http2Report::Failed(error) => Some(error.code),
+            _ => None,
+        });
         let mut inbound = Vec::new();
         let mut outbound = Vec::new();
         if let Some(send) = client {
@@ -986,7 +1020,7 @@ impl Model for Connection {
             )
         });
         assert!(matches!(taken, Ok(Admit::Taken)));
-        self.settle(&mut state, &mut seen);
+        self.settle(&mut state, &mut seen, None);
         let flow = state.connection.exploration_flow();
         state.inbound = Flow::new(&self.inbound(&flow));
         state.outbound = Flow::new(&self.outbound(&flow));
@@ -1007,7 +1041,7 @@ impl Model for Connection {
                     .map(Choice::Client),
             );
         }
-        if self.children == Acting::Free && flow.events > 0 {
+        if self.up == Acting::Free && flow.events > 0 {
             out.push(Choice::Up);
         }
         for kid in &state.kids {
@@ -1017,8 +1051,8 @@ impl Model for Connection {
             if self.children == Acting::Free && kid.unread > 0 {
                 out.push(Choice::Read(kid.stream));
             }
-            if self.answers && !kid.ended {
-                if !kid.made && kid.credit >= RESPONSE as u64 {
+            if let Some(body) = self.answers.filter(|_| !kid.ended) {
+                if !kid.made && kid.credit >= body as u64 {
                     out.push(Choice::Answer(kid.stream));
                 }
                 out.push(Choice::End(kid.stream));
@@ -1060,16 +1094,16 @@ impl Model for Connection {
                     .iter()
                     .position(|k| k.stream == stream)
                     .expect("a child");
+                let body = self.answers.expect("children answer");
                 state.kids[at].made = true;
-                state.kids[at].credit -= RESPONSE as u64;
+                state.kids[at].credit -= body as u64;
                 let id = state.kids[at].id;
                 let handle = state
                     .handles
                     .iter()
                     .find(|c| c.id() == id)
                     .expect("a handle");
-                let command =
-                    handle.send(ExchangeCommand::Data(Chunk::unpaid(vec![b'r'; RESPONSE])));
+                let command = handle.send(ExchangeCommand::Data(Chunk::unpaid(vec![b'r'; body])));
                 Self::command(state, &mut seen, command);
             }
             Choice::End(stream) => {
@@ -1103,11 +1137,7 @@ impl Model for Connection {
                 }
             }
         }
-        self.settle(state, &mut seen);
-        // A timer asked for at a time already past ends the stack, as it
-        // ends a driver's.
-        state.stopped |= state.timers.take_refused().is_some();
-        self.judge(state, &before, client, seen, tick);
+        self.settle(state, &mut seen, Some((before, client, tick)));
     }
 
     fn check(&self, state: &State) -> Result<(), Violation> {
@@ -1150,39 +1180,6 @@ pub mod rfc {
         &[],
     ];
 
-    /// The SETTINGS frames that, sent first, open the connection: those
-    /// whose values every endpoint may announce. Every other first frame
-    /// ends it.
-    pub const OPENING: [&[(u16, u32)]; 5] = [
-        SETTINGS[0],
-        SETTINGS[1],
-        SETTINGS[2],
-        SETTINGS[4],
-        SETTINGS[7],
-    ];
-
-    /// The paths of the first two choices of `connection`, and the shorter
-    /// ones that end, as [`crate::http2_session::prefixes`] gives them:
-    /// with `first`, those that begin with SETTINGS of those values; with
-    /// none, those that begin with any frame but one of [`OPENING`]. The
-    /// explorations from all of them together explore the connection.
-    pub fn prefixes(
-        connection: &Connection,
-        first: Option<&'static [(u16, u32)]>,
-    ) -> Vec<Vec<Choice>> {
-        let opens = |choice: &Choice| match *choice {
-            Choice::Client(&Send::Settings(values)) => match first {
-                Some(first) => values == first,
-                None => OPENING.contains(&values),
-            },
-            _ => false,
-        };
-        crate::http2_session::prefixes(connection, 2)
-            .into_iter()
-            .filter(|prefix| prefix.first().is_some_and(opens) == first.is_some())
-            .collect()
-    }
-
     /// The increments: 0, 1, what takes a window of 65,535 to 2^31 - 1
     /// exactly, and 2^31 - 1, which takes any open window past it.
     pub const INCREMENTS: [u32; 4] = [0, 1, TOP - 65_535, TOP];
@@ -1198,8 +1195,20 @@ pub mod rfc {
     pub const STREAMS: [u32; 2] = [1, 3];
 
     /// Every frame of `Http2Rfc_base`'s client.
-    pub static ALPHABET: LazyLock<Vec<Send>> = LazyLock::new(|| {
-        let mut sends: Vec<Send> = SETTINGS
+    pub static ALPHABET: LazyLock<Vec<Send>> =
+        LazyLock::new(|| alphabet(&SETTINGS, &PAYLOADS, &INCREMENTS));
+
+    /// `Http2Rfc_base`'s frames with these SETTINGS, DATA payloads and
+    /// WINDOW_UPDATE increments: the SETTINGS, the three malformed ones, an
+    /// ACK, HEADERS opening 1 or 3, DATA of each payload unpadded or padded
+    /// with 0 or 1 byte on 1 or 3, and WINDOW_UPDATE of each increment on
+    /// 0, 1 or 3; every frame that ends a stream with and without it.
+    fn alphabet(
+        settings: &[&'static [(u16, u32)]],
+        payloads: &[u16],
+        increments: &[u32],
+    ) -> Vec<Send> {
+        let mut sends: Vec<Send> = settings
             .iter()
             .map(|values| Send::Settings(values))
             .collect();
@@ -1216,7 +1225,7 @@ pub mod rfc {
             }
         }
         for stream in STREAMS {
-            for payload in PAYLOADS {
+            for &payload in payloads {
                 for pad in PADS {
                     for end in [false, true] {
                         sends.push(Send::Data {
@@ -1230,12 +1239,12 @@ pub mod rfc {
             }
         }
         for on in [On::Connection, On::Stream(1), On::Stream(3)] {
-            for increment in INCREMENTS {
+            for &increment in increments {
                 sends.push(Send::Update { on, increment });
             }
         }
         sends
-    });
+    }
 
     /// The frames that bring the server's receive windows to their edges:
     /// a window of 65,535 takes four DATA frames of the largest size to
@@ -1266,7 +1275,14 @@ pub mod rfc {
         Connection {
             alphabet: WINDOWS.as_slice(),
             frames: 6,
-            answers: false,
+            answers: None,
+            // The children may wait to take their events. A driver hands
+            // them up in the run that made them, but the transport may
+            // deliver several client frames in one piece, read in one run
+            // with no release of credit between them: with children that
+            // never answer, frames delivered apart while the events wait
+            // reach the same states as frames delivered together.
+            up: Acting::Free,
             ..base(6, control, rules)
         }
     }
@@ -1279,15 +1295,63 @@ pub mod rfc {
             alphabet: ALPHABET.as_slice(),
             frames,
             streams: &STREAMS,
+            up: Acting::Eager,
             children: Acting::Free,
             transport: Acting::Free,
-            answers: true,
+            answers: Some(RESPONSE),
             time: false,
             liveness: false,
             control,
             rules,
             settings: &[],
             only: None,
+        }
+    }
+
+    /// The SETTINGS frames of the small alphabet: `Http2Rfc_base`'s, with
+    /// the initial windows the peer may as well choose small: 2 and 4
+    /// (the model's `Default` and `Max` as values, not as limits), 0, 1
+    /// then 2^31 - 1 (on a fresh stream exactly the most, on one that got
+    /// credit one past it), one past the most, the largest frame size
+    /// with an unknown identifier, a frame size and an ENABLE_PUSH no
+    /// endpoint may announce, and an empty frame.
+    pub const SMALL_SETTINGS: [&[(u16, u32)]; 9] = [
+        &[(4, 2)],
+        &[(4, 4)],
+        &[(4, 0)],
+        &[(4, 1), (4, TOP)],
+        &[(4, TOP + 1)],
+        &[(5, (1 << 24) - 1), (9, 7)],
+        &[(5, 0)],
+        &[(2, 2)],
+        &[],
+    ];
+
+    /// The small alphabet's increments, as the model's 0, 1, 2 and 4: a
+    /// window of 0 takes 2^31 - 1 to exactly the most, and any other one
+    /// past it.
+    pub const SMALL_INCREMENTS: [u32; 4] = [0, 1, 2, TOP];
+
+    /// The small alphabet's DATA payloads, as the model's: 0, 1 and 2
+    /// bytes.
+    pub const SMALL_PAYLOADS: [u16; 3] = [0, 1, 2];
+
+    /// The bytes of a child's response in the small alphabet, as the
+    /// model's: 2.
+    pub const SMALL_RESPONSE: usize = 2;
+
+    /// `Http2Rfc_base`'s client with the values the peer chooses small,
+    /// as TLC's run had them: the same frames and as many of each.
+    pub static SMALL: LazyLock<Vec<Send>> =
+        LazyLock::new(|| alphabet(&SMALL_SETTINGS, &SMALL_PAYLOADS, &SMALL_INCREMENTS));
+
+    /// `Http2Rfc_base` on the small alphabet, with `frames` client frames
+    /// and responses of [`SMALL_RESPONSE`] bytes.
+    pub fn small(frames: u8, control: Http2Control, rules: &'static [Rule]) -> Connection {
+        Connection {
+            alphabet: SMALL.as_slice(),
+            answers: Some(SMALL_RESPONSE),
+            ..base(frames, control, rules)
         }
     }
 }
@@ -1337,9 +1401,10 @@ pub mod settings {
             alphabet: ALPHABET.as_slice(),
             frames: 7,
             streams: &STREAMS,
+            up: Acting::Eager,
             children: Acting::Eager,
             transport: Acting::Eager,
-            answers: false,
+            answers: None,
             time: true,
             liveness: true,
             control,
@@ -1376,7 +1441,6 @@ mod tests {
                 on: On::Stream(1),
                 end: true,
             }),
-            Choice::Up,
             Choice::Answer(1),
             Choice::End(1),
             Choice::Write,
@@ -1409,7 +1473,12 @@ mod tests {
             }),
         ];
         path.extend([send(big); 4]);
-        let model = Connection { frames: 6, ..model };
+        // The four frames come in one delivery: no credit returns between them.
+        let model = Connection {
+            frames: 6,
+            up: Acting::Free,
+            ..model
+        };
         let state = replay(&model, &path);
         assert_eq!(model.check(&state), Ok(()));
         assert!(state.connection.exploration_closing());
