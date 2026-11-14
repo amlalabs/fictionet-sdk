@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::task::Waker;
 
 use crate::sync::Mutex;
-use crate::wake::WakeTarget;
+use crate::wake::{TaskHold, WakeTarget};
 
 /// Bytes that connections may hold, shared by everything charged to it:
 /// one sandbox's connections in a world, or one stack's.
@@ -90,6 +90,9 @@ struct View {
 /// the last registration.
 pub struct Waiter {
     inner: Arc<Node>,
+    /// A task's waiter's hold on the task's waker: the waiter owns the
+    /// waker, and the budget's list only reaches it.
+    task: Option<TaskHold>,
 }
 
 /// A waiter's shared part: what waking it wakes, and whether its owner
@@ -120,11 +123,24 @@ impl Node {
 impl Waiter {
     /// A waiter that wakes `target`.
     pub fn new(target: WakeTarget) -> Waiter {
+        Waiter::with(target, None)
+    }
+
+    /// The waiter of a task that waits on a budget itself, which wakes
+    /// `task`. It keeps the task's waker for as long as it lives.
+    pub fn task(task: &Waker) -> Waiter {
+        let mut hold = TaskHold::new();
+        hold.set(task);
+        Waiter::with(WakeTarget::Task(hold.wake().clone()), Some(hold))
+    }
+
+    fn with(target: WakeTarget, task: Option<TaskHold>) -> Waiter {
         Waiter {
             inner: Arc::new(Node {
                 target,
                 gone: AtomicBool::new(false),
             }),
+            task,
         }
     }
 
@@ -136,7 +152,7 @@ impl Waiter {
     /// Whether it is a task's waiter that wakes `task`: a task that waits
     /// again with a different waker makes a new waiter.
     pub fn wakes_task(&self, task: &Waker) -> bool {
-        matches!(self.target(), WakeTarget::Task(own) if own.will_wake(task))
+        self.task.as_ref().is_some_and(|own| own.holds(task))
     }
 }
 
@@ -1065,7 +1081,7 @@ mod tests {
 
     /// A waiter whose wakes `count` counts.
     fn waiter(count: &Arc<Count>) -> Waiter {
-        Waiter::new(WakeTarget::Task(Waker::from(count.clone())))
+        Waiter::task(&Waker::from(count.clone()))
     }
 
     #[test]
