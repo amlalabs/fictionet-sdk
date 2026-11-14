@@ -29,7 +29,7 @@ use fictionet::stdlib::network::{
 use fictionet::{Cx, End, Error, Packet};
 
 /// An address prefix, such as `104.18.32.7/32` or `::/0`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, fictionet_buf::Fork)]
 pub struct Prefix {
     /// The network address.
     pub addr: IpAddr,

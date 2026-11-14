@@ -956,6 +956,7 @@ mod tests {
         type Stack = NoStack<ByteStream>;
         type Segments = NoSegments;
         type Socket = Peer;
+        type Element = fictionet::stdlib::network::net::Elem;
     }
 
     /// A client that talks to an echo server.
