@@ -470,6 +470,10 @@ struct RunState {
     /// through.
     #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
     sockets: Vec<crate::listen::Socket>,
+    /// The world ends of detached attachments under which the run left a
+    /// note of how they ended, until each end has closed.
+    #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
+    noted: Vec<LinkEnd>,
     /// How many tasks the last idle point woke, until a turn steps more
     /// tasks than that: a turn that steps only those tasks, which then wait
     /// for the run to go idle again, found no work, and their new idle
@@ -504,6 +508,8 @@ impl RunState {
             edge: Edge::new(),
             #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
             sockets: Vec::new(),
+            #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
+            noted: Vec::new(),
             idle_woken: None,
             taken: Queue::default(),
         }
@@ -727,18 +733,48 @@ impl RunState {
     /// sent has been offered. Its attachment is detached, so world code
     /// reads what came in before and then `Closed`, and its node is
     /// retired.
+    ///
+    /// When the sandbox has gone, the run first leaves a note of the frames
+    /// it sent that were dropped before world code could read them, under
+    /// the attachment's world end, for the fabric that reads that end
+    /// ([`NetState::end_with`](crate::stdlib::network::NetState::end_with)).
+    /// A note no fabric took is forgotten once that end has closed.
     #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
     fn write_sockets(&mut self) {
-        let (world, edge) = (&mut self.world, &mut self.edge);
+        use crate::stdlib::network::Network;
+        use crate::stdlib::network::net::{Dropped, Ending};
+        let (world, edge, noted) = (&mut self.world, &mut self.edge, &mut self.noted);
         self.sockets.retain_mut(|socket| {
             socket.write();
-            let over = !world.attachment_open(socket.id) || socket.done();
+            let open = world.attachment_open(socket.id);
+            let over = !open || socket.done();
             if over {
+                let dropped = Dropped {
+                    oversized: world.dropped(socket.id).unwrap_or(0),
+                    unpaid: socket.unpaid(),
+                };
+                if let Some(end) = world.end(socket.id)
+                    && open
+                    && dropped != Dropped::default()
+                {
+                    world
+                        .state_mut()
+                        .network()
+                        .end_with(end, Ending { dropped });
+                    noted.push(end);
+                }
                 edge.remove(socket.id);
                 world.detach(socket.id);
                 world.retire_budget(socket.node);
             }
             !over
+        });
+        noted.retain(|&end| {
+            let open = world.end_open(end);
+            if !open {
+                world.state_mut().network().ended(end);
+            }
+            open
         });
     }
 

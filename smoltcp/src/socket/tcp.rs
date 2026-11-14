@@ -707,6 +707,13 @@ impl<O: SegmentOptions> Socket<O> {
         }
     }
 
+    /// Each chunk its stores retain: the bytes received, ready and out of
+    /// order, then the bytes sent and not yet acknowledged. An exploration
+    /// reads what pays for each.
+    pub fn stored(&self) -> impl Iterator<Item = &Chunk> {
+        self.rx.chunks().chain(self.tx.chunks())
+    }
+
     /// Reads the retained passive listener independently of the active tuple.
     pub fn listener_endpoint(&self) -> Option<IpListenEndpoint> {
         self.listen_endpoint

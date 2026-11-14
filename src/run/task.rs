@@ -17,7 +17,7 @@ use crate::stdlib::layer::{ByteStream, Datagrams, Top};
 use crate::stdlib::network::net::{EndHost, Programs};
 use crate::stdlib::network::tcp::NoSegments;
 use crate::stdlib::network::{
-    ConnectionWake, Flow, Listened, Listeners, MachineId, NetState, Network, Port,
+    Accepted, ConnectionWake, Listened, Listeners, MachineId, NetState, Network, Port,
 };
 use crate::stdlib::proc::Procs;
 use crate::stdlib::services::stack::Boxed;
@@ -179,9 +179,9 @@ impl<P> ConnectionWake<AsyncState, P> for RunWake {
         }
     }
 
-    fn established(&mut self, env: &mut Env<'_, AsyncState, P>, flow: &Flow) {
+    fn established(&mut self, env: &mut Env<'_, AsyncState, P>, accepted: &Accepted) {
         if let Some(handover) = self.handover.take() {
-            handover.hand(env.state(), flow);
+            handover.hand(env.state(), accepted);
         }
     }
 }

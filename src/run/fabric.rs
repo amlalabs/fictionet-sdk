@@ -29,7 +29,7 @@ use crate::stdlib::network::{
 use crate::stdlib::proc::Procs;
 use crate::stdlib::services::stack::Tunnel;
 use crate::stdlib::world::net::WorldElem;
-use crate::world::{BudgetId, Env, LinkEnd, Step};
+use crate::world::{BudgetId, Env, LinkEnd, ProcId, Step};
 use crate::{BoxedConnection, Cx, End, Seed};
 
 /// The fabric of a run: the world's elements, and the run's machines.
@@ -186,9 +186,10 @@ pub struct RunListener {
     make: Box<MakeStack>,
     post: LinkEnd,
     /// The task's end of each connection whose handshake is done, by its
-    /// flow, until the task takes it with the flow the network's accepted
-    /// queue gives. So it holds no more than that queue does.
-    handed: BTreeMap<Flow, BoxedConnection>,
+    /// proc, until the task takes it with the [`Accepted`] the network's
+    /// queue gives. A proc's id is never given again, so a flow reused
+    /// before the accept names a connection of its own.
+    handed: BTreeMap<ProcId, BoxedConnection>,
 }
 
 impl Listener for RunListener {
@@ -231,14 +232,15 @@ pub(super) struct Handover {
 }
 
 impl Handover {
-    /// Queues the connection on `flow` for the task, with the listener
-    /// that accepted it, if that listener still holds the port. Otherwise
-    /// it is dropped, and the stack under it ends the connection.
-    pub(super) fn hand(self, state: &mut AsyncState, flow: &Flow) {
-        if let Some(listener) = state.listening(&flow.port)
+    /// Keeps the connection the network queued as `accepted` for the task,
+    /// with the listener that accepted it, if that listener still holds the
+    /// port. Otherwise it is dropped, and the stack under it ends the
+    /// connection.
+    pub(super) fn hand(self, state: &mut AsyncState, accepted: &Accepted) {
+        if let Some(listener) = state.listening(&accepted.flow.port)
             && listener.post == self.listener
         {
-            listener.handed.insert(*flow, self.conn);
+            listener.handed.insert(accepted.proc, self.conn);
         }
     }
 }
@@ -452,7 +454,7 @@ impl Accepting {
                 let listener = state
                     .listening(&accepted.flow.port)
                     .filter(|listener| listener.post == post)?;
-                listener.handed.remove(&accepted.flow)
+                listener.handed.remove(&accepted.proc)
             });
             if let Some(conn) = conn {
                 return Ok((accepted.flow, conn));
