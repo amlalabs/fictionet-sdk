@@ -680,7 +680,7 @@ fn time_exceeded(first: &[u8]) -> Result<(), Why> {
 fn push(r: &mut Reassembly, spec: &mut Rfc, packet: Vec<u8>, now: u64) -> Result<(), Why> {
     let want = spec.push(&packet, now);
     let got = out(r.push(Chunk::unpaid(packet), instant(now)))?;
-    // mutant: src/stdlib/network/ip.rs:879 `if let Some((o, d)) = partial.pieces.range(..=frag.offset).next_back()` -> `if let Some((o, d)) = partial.pieces.range(..frag.offset).next_back()`
+    // mutant: src/stdlib/network/ip.rs:push_fragment `&& *o == frag.offset` -> `&& *o == frag.offset && false`
     // input: seed-3
     // mutant: src/stdlib/network/ip.rs:push_fragment `} else if partial.total.is_some_and(|t| end >= t) {` -> `} else if partial.total.is_some_and(|t| end > t) {`
     // input: seed-7
@@ -770,7 +770,7 @@ fn flood(n: usize, len: usize) -> Result<(), Why> {
         // mutant: src/stdlib/network/ip.rs:push_fragment `if frag.offset == 0 && !frag.more {` -> `if frag.offset == 0 {`
         // input: seed-9
         ensure_eq!(got, Out::Waiting, "a first fragment waits");
-        // mutant: src/stdlib/network/ip.rs:532 `const MAX_WAITING: usize = 4 << 20;` -> `const MAX_WAITING: usize = 8 << 20;`
+        // mutant: src/stdlib/network/ip.rs:Reassembly::default `limit: MAX_WAITING,` -> `limit: MAX_WAITING * 2,`
         // input: seed-9
         ensure!(r.counted() <= LIMIT, "at most 4 MiB of fragments wait");
     }
