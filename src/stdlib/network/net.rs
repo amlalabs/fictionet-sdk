@@ -70,7 +70,7 @@ use std::task::Poll;
 
 use fictionet::Packet;
 use fictionet::time::Instant;
-use fictionet::world::{AskId, Env, LinkEnd, Step, World};
+use fictionet::world::{AskId, Env, LinkEnd, Room, Step, World};
 use fictionet_buf::{Fifo, Fork, Table};
 
 use super::route::Prefix;
@@ -213,14 +213,26 @@ impl MachineOut {
 
 /// A part of a net that forwards packets: given each packet that comes in
 /// at one of its plugs, it sends what it lets through out of its plugs.
+///
+/// `room` is the fabric's budget node, as the fabric's step reaches it.
+/// An element that keeps packets past the call, such as a delay's queue,
+/// charges what it keeps there and gives it back when it lets them go;
+/// one that keeps nothing ignores it.
 pub trait Element {
     /// Takes `packet`, which came in at `from`, at time `now`.
-    fn forward(&mut self, now: Instant, from: Plug, packet: Packet, out: &mut Out);
+    fn forward(
+        &mut self,
+        now: Instant,
+        from: Plug,
+        packet: Packet,
+        room: &mut Room<'_>,
+        out: &mut Out,
+    );
 
     /// Called at the time the element last asked for with
     /// [`Out::wake_at`], for an element that holds packets.
-    fn on_wake(&mut self, now: Instant, out: &mut Out) {
-        let _ = (now, out);
+    fn on_wake(&mut self, now: Instant, room: &mut Room<'_>, out: &mut Out) {
+        let _ = (now, room, out);
     }
 
     /// Wires `plug` to the element in `role`. False, and the plug is
@@ -289,8 +301,10 @@ pub struct Dropped {
 /// attached to: what it sends ([`MachineOut::send`]) goes in there. The
 /// fabric makes each machine an inbox as it opens it, and gives the
 /// machine its post end. Its connections post the packets they send
-/// there, and the fabric reads it and sends each packet in through the
-/// machine's wire, as it does a packet the machine sends itself. A machine
+/// there, and the fabric reads it and hands each packet to the machine
+/// ([`Machine::depart`]), so the machine's own IP layer sees what leaves
+/// as well as what arrives. What the machine sends then goes in through
+/// its wire. A machine
 /// that is detached ([`Change::Detach`]), or whose plug its element gives
 /// up, is dropped, and its inbox closes.
 pub trait Machine<S, P>: Sized {
@@ -302,6 +316,14 @@ pub trait Machine<S, P>: Sized {
 
     /// Takes `packet`, which the fabric sent to the machine.
     fn arrive(&mut self, env: &mut Env<'_, S, P>, packet: Packet, out: &mut MachineOut);
+
+    /// Takes `packet`, which one of the machine's connections posted to its
+    /// inbox, on its way out: what the machine sends goes in through its
+    /// wire. The default sends it as it is.
+    fn depart(&mut self, env: &mut Env<'_, S, P>, packet: Packet, out: &mut MachineOut) {
+        let _ = env;
+        out.send(packet);
+    }
 
     /// Called at the time the machine last asked for with
     /// [`MachineOut::wake_at`].
@@ -351,17 +373,24 @@ pub enum Elem {
 }
 
 impl Element for Elem {
-    fn forward(&mut self, now: Instant, from: Plug, packet: Packet, out: &mut Out) {
+    fn forward(
+        &mut self,
+        now: Instant,
+        from: Plug,
+        packet: Packet,
+        room: &mut Room<'_>,
+        out: &mut Out,
+    ) {
         match self {
-            Elem::Router(router) => router.forward(now, from, packet, out),
-            Elem::Lan(lan) => lan.forward(now, from, packet, out),
+            Elem::Router(router) => router.forward(now, from, packet, room, out),
+            Elem::Lan(lan) => lan.forward(now, from, packet, room, out),
         }
     }
 
-    fn on_wake(&mut self, now: Instant, out: &mut Out) {
+    fn on_wake(&mut self, now: Instant, room: &mut Room<'_>, out: &mut Out) {
         match self {
-            Elem::Router(router) => router.on_wake(now, out),
-            Elem::Lan(lan) => lan.on_wake(now, out),
+            Elem::Router(router) => router.on_wake(now, room, out),
+            Elem::Lan(lan) => lan.on_wake(now, room, out),
         }
     }
 
@@ -1045,9 +1074,33 @@ impl<E: Element, M> Graph<E, M> {
         }
     }
 
-    /// Takes `packet`, read from an end or an inbox, to `hop` and follows
-    /// it through the net. Returns how many packets it led the net to hand
-    /// on.
+    /// Hands `packet`, which `machine`'s connections posted to its inbox,
+    /// to the machine on its way out ([`Machine::depart`]), and follows what
+    /// the machine sends in through its wire. Returns how many packets it
+    /// led the net to hand on.
+    fn depart<S: Network, P>(
+        &mut self,
+        env: &mut Env<'_, S, P>,
+        machine: MachineId,
+        packet: Packet,
+        out: &mut Out,
+    ) -> usize
+    where
+        M: Machine<S, P>,
+    {
+        let before = self.sent;
+        let Some(m) = self.machines.get_mut(&machine) else {
+            return 0;
+        };
+        let mut machine_out = MachineOut::default();
+        m.depart(env, packet, &mut machine_out);
+        self.take_machine_out(env, machine, &mut machine_out, 0);
+        self.follow(env, out);
+        self.sent - before
+    }
+
+    /// Takes `packet`, read from an end, to `hop` and follows it through
+    /// the net. Returns how many packets it led the net to hand on.
     fn take<S: Network, P>(
         &mut self,
         env: &mut Env<'_, S, P>,
@@ -1096,7 +1149,7 @@ impl<E: Element, M> Graph<E, M> {
                 }
                 Work::Element(element, plug, packet, hops) => {
                     if let Some(e) = self.elements.get_mut(&element) {
-                        e.forward(now, plug, packet, out);
+                        e.forward(now, plug, packet, &mut env.room(), out);
                         self.take_out(env, element, out, hops + 1);
                     }
                 }
@@ -1350,7 +1403,7 @@ impl<E: Element, M> Graph<E, M> {
             match node {
                 Node::Element(element) => {
                     if let Some(e) = self.elements.get_mut(&element) {
-                        e.on_wake(now, &mut out);
+                        e.on_wake(now, &mut env.room(), &mut out);
                         self.take_out(env, element, &mut out, 0);
                     }
                 }
@@ -1375,8 +1428,9 @@ impl<E: Element, M> Graph<E, M> {
         self.sent = 0;
         let mut widest = 0;
         let mut full = false;
-        // What the machines' connections sent, each packet in through its
-        // machine's wire.
+        // What the machines' connections sent, each packet handed to its
+        // machine on its way out, and what the machine sends in through its
+        // wire.
         let mut inboxes = Round::at(&self.inboxes, self.inboxes_from);
         self.inboxes_from = inboxes
             .as_ref()
@@ -1408,9 +1462,7 @@ impl<E: Element, M> Graph<E, M> {
                     break;
                 };
                 taken += 1;
-                if let Some(hop) = self.wire_of.get(&machine).copied() {
-                    widest = widest.max(self.take(env, hop, packet, &mut out));
-                }
+                widest = widest.max(self.depart(env, machine, packet, &mut out));
             }
             if full {
                 break;
