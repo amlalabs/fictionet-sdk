@@ -226,18 +226,19 @@ impl Context {
             .sandbox(fcx, sandbox.into(), router, Role::Route(prefixes), filter);
     }
 
-    /// A member sandbox attached: its filter, an element the fabric opens,
-    /// joins its LAN at its address and passes everything
-    /// ([`Kind::Member`]).
+    /// A member sandbox attached, taken with `budget`: its filter, an
+    /// element the fabric opens, joins its LAN at its address and passes
+    /// everything ([`Kind::Member`]).
     pub(super) fn attach_member(
         self: &Arc<Self>,
         fcx: &Cx,
         name: &str,
         segment: ElementId,
         addr: IpAddr,
-        mut sandbox: Attachment,
+        sandbox: Attachment,
+        budget: Budget,
     ) {
-        let owner = attached(self, fcx, &mut sandbox, Some(addr));
+        let owner = attached(self, fcx, &sandbox, budget, Some(addr));
         let me = Sandbox {
             id: owner,
             name: Arc::from(name),
@@ -264,11 +265,12 @@ impl Context {
             .sandbox(fcx, sandbox.into(), segment, Role::Member(addr), filter);
     }
 
-    /// A sandbox on the sandboxes' subnet: its filter, an element the
-    /// fabric opens, joins the router in a route with no prefix yet, and
-    /// asks for each address the sandbox binds ([`Kind::Subnet`]).
-    pub(super) fn attach_subnet(self: &Arc<Self>, fcx: &Cx, mut sandbox: Attachment) {
-        let owner = attached(self, fcx, &mut sandbox, None);
+    /// A sandbox on the sandboxes' subnet, taken with `budget`: its
+    /// filter, an element the fabric opens, joins the router in a route
+    /// with no prefix yet, and asks for each address the sandbox binds
+    /// ([`Kind::Subnet`]).
+    pub(super) fn attach_subnet(self: &Arc<Self>, fcx: &Cx, sandbox: Attachment, budget: Budget) {
+        let owner = attached(self, fcx, &sandbox, budget, None);
         let name: Arc<str> = Arc::from(sandbox.name());
         let filter = SandboxFilter::new(
             self,
@@ -356,22 +358,18 @@ fn to_dhcp_server(packet: &[u8], h: &Header, gateway: Ipv4Addr) -> Option<Option
     Some(dhcp::Message::parse(u.payload()).ok())
 }
 
-/// `sandbox` attached, behind a filter or as a LAN member: it gets an id
-/// and its budget, which pays for its packets from now on, and
-/// `net.attached` is recorded. Returns its id.
+/// `sandbox` attached, behind a filter or as a LAN member: it gets an id,
+/// and `budget`, which it was taken with and which pays for its packets,
+/// goes with it, and `net.attached` is recorded. Returns its id.
 fn attached(
     context: &Arc<Context>,
     fcx: &Cx,
-    sandbox: &mut Attachment,
+    sandbox: &Attachment,
+    budget: Budget,
     fixed: Option<IpAddr>,
 ) -> u64 {
     let name: Arc<str> = Arc::from(sandbox.name());
     let owner = context.bindings.new_owner();
-    let budget = fcx.budget(context.sandbox_budget);
-    // Only a connection from attach reads packets into blocks it pays
-    // for, and a build without `listen`, such as the browser's, has none.
-    #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
-    sandbox.pay_from(&budget);
     context.hooks.attached.lock().insert(owner, Some(budget));
     context.hooks.attachment(
         fcx.now(),

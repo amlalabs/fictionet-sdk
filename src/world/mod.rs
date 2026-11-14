@@ -587,6 +587,23 @@ impl<S, P> World<S, P> {
         self.core.dropped(id)
     }
 
+    /// Whether attachment `id`'s world end is open: false once world code
+    /// closed it, and for an attachment that is not there.
+    #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
+    pub(crate) fn attachment_open(&self, id: AttachId) -> bool {
+        self.core.end(id).is_some_and(|end| self.core.is_open(end))
+    }
+
+    /// Retires `node`, a node made under the root for an attachment, and
+    /// every node under it, as [`Env::retire`] does for a proc's own. A
+    /// node that has retired already is passed over.
+    #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
+    pub(crate) fn retire_budget(&mut self, node: BudgetId) {
+        if self.core.budgets.contains(node) {
+            self.core.retire_budget(node);
+        }
+    }
+
     /// The asks whose answers have not come. A fork of the world has the
     /// same asks in flight, and its owner answers each in each world that
     /// goes on: a proc whose ask is never answered waits for good.
