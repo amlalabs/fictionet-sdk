@@ -151,7 +151,8 @@ systemd reports it when the scope ends.
 Run the area with `cargo xtask verify buf`; `cargo xtask verify buf kani`
 runs the same production harnesses. The command discovers both crates
 from their module inclusions and checks each harness separately. Run one
-with `cargo xtask kani fictionet-buf lib arena::proofs::<harness>`. Run the
+with `cargo xtask kani --timeout-secs 300 fictionet-buf lib arena::proofs::<harness>`
+(the removed-id ordering harness passed in 155 s, past the 60 s default). Run the
 arena exploration with `cargo xtask explore arena`.
 
 The command fails overall. The empty-view harness and the five arena
