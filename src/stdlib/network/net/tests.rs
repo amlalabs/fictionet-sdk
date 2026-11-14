@@ -128,8 +128,14 @@ fn a_router_sends_each_packet_by_its_best_prefix_and_lowers_its_ttl() {
     assert_eq!(to_b.len(), 1);
     assert_eq!(ip::destination(&to_b[0]), Some("10.0.0.9".parse().unwrap()));
     assert_eq!(ttl(&to_b[0]), 63);
-    assert_eq!(destinations(&mut world, a), ["10.0.0.1".parse::<std::net::IpAddr>().unwrap()]);
-    assert_eq!(destinations(&mut world, c), ["198.51.100.7".parse::<std::net::IpAddr>().unwrap()]);
+    assert_eq!(
+        destinations(&mut world, a),
+        ["10.0.0.1".parse::<std::net::IpAddr>().unwrap()]
+    );
+    assert_eq!(
+        destinations(&mut world, c),
+        ["198.51.100.7".parse::<std::net::IpAddr>().unwrap()]
+    );
     // A packet whose TTL runs out goes nowhere, and a router with no
     // address answers nothing.
     send(&mut world, a, packet("10.0.0.1", "10.0.0.9", 1));
@@ -269,18 +275,33 @@ fn lan() -> (Wiring, [AttachId; 4]) {
 #[test]
 fn a_lan_floods_broadcasts_to_its_other_members_and_sends_the_rest_where_it_belongs() {
     let (mut world, [m30, m10, m20, gateway]) = lan();
-    send(&mut world, m10, packet("192.168.56.10", "192.168.56.255", 64));
+    send(
+        &mut world,
+        m10,
+        packet("192.168.56.10", "192.168.56.255", 64),
+    );
     assert_eq!(taken(&mut world, m30).len(), 1);
     assert_eq!(taken(&mut world, m20).len(), 1);
     assert!(taken(&mut world, m10).is_empty(), "not back to the sender");
-    assert!(taken(&mut world, gateway).is_empty(), "not out of the subnet");
-    send(&mut world, m10, packet("192.168.56.10", "192.168.56.20", 64));
+    assert!(
+        taken(&mut world, gateway).is_empty(),
+        "not out of the subnet"
+    );
+    send(
+        &mut world,
+        m10,
+        packet("192.168.56.10", "192.168.56.20", 64),
+    );
     let to_m20 = taken(&mut world, m20);
     assert_eq!(to_m20.len(), 1);
     assert_eq!(ttl(&to_m20[0]), 64, "a LAN changes no packet");
     send(&mut world, m10, packet("192.168.56.10", "203.0.113.1", 64));
     assert_eq!(taken(&mut world, gateway).len(), 1);
-    send(&mut world, gateway, packet("203.0.113.1", "192.168.56.30", 64));
+    send(
+        &mut world,
+        gateway,
+        packet("203.0.113.1", "192.168.56.30", 64),
+    );
     assert_eq!(taken(&mut world, m30).len(), 1);
 }
 
