@@ -11,10 +11,11 @@ use fictionet::stdlib::network::ports::{Event, Ports};
 use fictionet::stdlib::protocols::dns::op::{Message, Query};
 use fictionet::stdlib::protocols::dns::rr::{Name, RecordType};
 use fictionet::stdlib::{
-    network::{ConnError, Connection, ConnectionExt, ip, tcp, udp},
+    network::{ConnError, Connection, ConnectionExt, DatagramSocketExt, ip, tcp, udp},
     protocols::{dns, http1},
     services::tls,
 };
+use fictionet::world::{Env, Step};
 use fictionet::{Cx, End, Error};
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
@@ -23,11 +24,11 @@ use rustls::{
     SignatureScheme,
 };
 use simulated_rustls as rustls;
-use std::future::poll_fn;
+
 use std::io::{ErrorKind, Read, Write};
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
-use std::task::{Context, Poll};
+use std::task::Poll;
 use std::time::SystemTime;
 
 /// TCP, UDP, and ICMP on one sandbox cable.
@@ -69,7 +70,7 @@ impl Machine {
         let to = SocketAddr::new(server, 53);
         socket.send_to(&query.to_vec()?, to);
         loop {
-            let (bytes, from) = socket.recv(fcx).await?;
+            let (bytes, from) = fcx.until_cancelled(socket.recv()).await?;
             if from != to {
                 continue;
             }
@@ -167,15 +168,25 @@ impl<C: Connection + Unpin> TlsClient<C> {
         }
     }
 
+    /// Completes the TLS handshake.
+    pub async fn handshake(&mut self, fcx: &Cx) -> Result<(), TlsError> {
+        fcx.until_cancelled(Handshaking { client: self }).await
+    }
+}
+
+impl<C> TlsClient<C> {
     /// Reads from the connection into rustls once. `Ok(false)` at the end
     /// of the stream.
-    fn poll_fill(&mut self, fcx: &Cx, cx: &mut Context<'_>) -> Poll<Result<bool, TlsError>> {
+    fn poll_fill<S, P>(&mut self, env: &mut Env<'_, S, P>) -> Poll<Result<bool, TlsError>>
+    where
+        C: Connection<S, P>,
+    {
         let fresh;
         let mut data: &[u8] = if !self.pending.is_empty() {
             fresh = std::mem::take(&mut self.pending);
             &fresh
         } else {
-            let n = match self.conn.poll_read(fcx, cx, &mut self.inbuf) {
+            let n = match self.conn.poll_read(env, &mut self.inbuf) {
                 Poll::Ready(Ok(n)) => n,
                 Poll::Ready(Err(e)) => return Poll::Ready(Err(TlsError::Conn(e))),
                 Poll::Pending => return Poll::Pending,
@@ -193,11 +204,12 @@ impl<C: Connection + Unpin> TlsClient<C> {
                 self.pending = data.to_vec();
                 return Poll::Ready(Ok(true));
             }
-            self.clock.tick(&mut self.shared, fcx.now());
+            self.clock.tick(&mut self.shared, env.now());
             let r = self.tls.process_new_packets(&mut self.shared);
             if let Err(e) = r {
                 // Send our alert, best effort.
-                let _ = self.poll_flush(fcx, cx);
+                let _ = self.output.take_output(&mut self.tls);
+                let _ = self.output.poll_flush(&mut self.conn, env);
                 return Poll::Ready(Err(TlsError::Tls(e)));
             }
             if data.is_empty() {
@@ -205,38 +217,44 @@ impl<C: Connection + Unpin> TlsClient<C> {
             }
         }
     }
+}
 
-    /// Completes the TLS handshake.
-    pub async fn handshake(&mut self, fcx: &Cx) -> Result<(), TlsError> {
-        poll_fn(|cx| {
-            loop {
-                match self.poll_flush(fcx, cx) {
-                    Poll::Ready(Ok(())) => {}
-                    Poll::Ready(Err(e)) => return Poll::Ready(Err(TlsError::Conn(e))),
-                    Poll::Pending => return Poll::Pending,
-                }
-                if !self.tls.is_handshaking() {
-                    return Poll::Ready(Ok(()));
-                }
-                match self.poll_fill(fcx, cx) {
-                    Poll::Ready(Ok(true)) => {}
-                    Poll::Ready(Ok(false)) => {
-                        return Poll::Ready(Err(TlsError::Conn(ConnError::Closed)));
-                    }
-                    Poll::Ready(Err(e)) => return Poll::Ready(Err(e)),
-                    Poll::Pending => return Poll::Pending,
-                }
+/// The step behind [`TlsClient::handshake`].
+struct Handshaking<'a, C> {
+    client: &'a mut TlsClient<C>,
+}
+
+impl<S: 'static, P: 'static, C: Connection<S, P> + Unpin> Step<S, P> for Handshaking<'_, C> {
+    type Output = Result<(), TlsError>;
+
+    fn step(&mut self, env: &mut Env<'_, S, P>) -> Poll<Self::Output> {
+        let client = &mut *self.client;
+        loop {
+            match client.poll_flush(env) {
+                Poll::Ready(Ok(())) => {}
+                Poll::Ready(Err(e)) => return Poll::Ready(Err(TlsError::Conn(e))),
+                Poll::Pending => return Poll::Pending,
             }
-        })
-        .await
+            if !client.tls.is_handshaking() {
+                return Poll::Ready(Ok(()));
+            }
+            match client.poll_fill(env) {
+                Poll::Ready(Ok(true)) => {}
+                Poll::Ready(Ok(false)) => {
+                    return Poll::Ready(Err(TlsError::Conn(ConnError::Closed)));
+                }
+                Poll::Ready(Err(e)) => return Poll::Ready(Err(e)),
+                Poll::Pending => return Poll::Pending,
+            }
+        }
     }
 }
 
-impl<C: Connection + Unpin> Connection for TlsClient<C> {
+/// A TLS client over any connection, in any world.
+impl<S: 'static, P: 'static, C: Connection<S, P> + Unpin> Connection<S, P> for TlsClient<C> {
     fn poll_read(
         &mut self,
-        fcx: &Cx,
-        cx: &mut Context<'_>,
+        env: &mut Env<'_, S, P>,
         buf: &mut [u8],
     ) -> Poll<Result<usize, ConnError>> {
         loop {
@@ -247,8 +265,8 @@ impl<C: Connection + Unpin> Connection for TlsClient<C> {
                 Err(_) => return Poll::Ready(Err(ConnError::Broken)),
             }
             self.output.take_output(&mut self.tls)?;
-            self.output.flush_for_read(&mut self.conn, fcx, cx)?;
-            match self.poll_fill(fcx, cx) {
+            self.output.flush_for_read(&mut self.conn, env)?;
+            match self.poll_fill(env) {
                 Poll::Ready(Ok(true)) => {}
                 Poll::Ready(Ok(false)) => {
                     return match self.tls.reader().read(buf) {
@@ -264,12 +282,11 @@ impl<C: Connection + Unpin> Connection for TlsClient<C> {
 
     fn poll_write(
         &mut self,
-        fcx: &Cx,
-        cx: &mut Context<'_>,
+        env: &mut Env<'_, S, P>,
         data: &[u8],
     ) -> Poll<Result<usize, ConnError>> {
         // One write at a time: the ciphertext before goes out first.
-        match self.poll_flush(fcx, cx) {
+        match self.poll_flush(env) {
             Poll::Ready(Ok(())) => {}
             Poll::Ready(Err(e)) => return Poll::Ready(Err(e)),
             Poll::Pending => return Poll::Pending,
@@ -283,18 +300,18 @@ impl<C: Connection + Unpin> Connection for TlsClient<C> {
         Poll::Ready(Ok(n))
     }
 
-    fn poll_flush(&mut self, fcx: &Cx, cx: &mut Context<'_>) -> Poll<Result<(), ConnError>> {
+    fn poll_flush(&mut self, env: &mut Env<'_, S, P>) -> Poll<Result<(), ConnError>> {
         self.output.take_output(&mut self.tls)?;
-        self.output.poll_flush(&mut self.conn, fcx, cx)
+        self.output.poll_flush(&mut self.conn, env)
     }
 
-    fn poll_shutdown(&mut self, fcx: &Cx, cx: &mut Context<'_>) -> Poll<Result<(), ConnError>> {
+    fn poll_shutdown(&mut self, env: &mut Env<'_, S, P>) -> Poll<Result<(), ConnError>> {
         assert!(
             self.tls.send_close_notify(),
             "a client without a budget always queues its close_notify"
         );
-        match self.poll_flush(fcx, cx) {
-            Poll::Ready(Ok(())) => self.conn.poll_shutdown(fcx, cx),
+        match self.poll_flush(env) {
+            Poll::Ready(Ok(())) => self.conn.poll_shutdown(env),
             other => other,
         }
     }
@@ -313,6 +330,14 @@ fictionet::error_display!(TlsError, f, {
     Self::Conn(e) => e.fmt(f),
     Self::Tls(e) => e.fmt(f),
 });
+
+/// A handshake whose region was cancelled failed as its connection's
+/// wait did.
+impl From<fictionet::Cancelled> for TlsError {
+    fn from(_: fictionet::Cancelled) -> Self {
+        TlsError::Conn(ConnError::Cancelled)
+    }
+}
 
 /// The client's TLS: verify against `roots`, or not at all.
 pub fn client_config(
@@ -343,7 +368,8 @@ pub async fn request(
     let mut decoder = http1::Responses::new();
     decoder.expect_method(request.head.method())?;
     let mut stream = Stream::new(decoder);
-    conn.write_all(fcx, &request.to_bytes()?).await?;
+    fcx.until_cancelled(conn.write_all(&request.to_bytes()?))
+        .await?;
     let mut buf = [0; 4096];
     loop {
         while let Some(response) = stream.next() {
@@ -355,7 +381,7 @@ pub async fn request(
         if stream.is_done() {
             return Err(Error::msg("connection ended before an HTTP response"));
         }
-        let n = conn.read(fcx, &mut buf).await?;
+        let n = fcx.until_cancelled(conn.read(&mut buf)).await?;
         if n == 0 {
             stream.end();
         } else if stream.push(&buf[..n]) != n {

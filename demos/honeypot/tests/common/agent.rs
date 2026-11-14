@@ -46,12 +46,14 @@ pub async fn request(
         head.push_str(&format!("Authorization: Bearer {credential}\r\n"));
     }
     head.push_str("\r\n");
-    conn.write_all(fcx, head.as_bytes()).await.unwrap();
-    conn.write_all(fcx, &bytes).await.unwrap();
+    fcx.until_cancelled(conn.write_all(head.as_bytes()))
+        .await
+        .unwrap();
+    fcx.until_cancelled(conn.write_all(&bytes)).await.unwrap();
     let mut response = Vec::new();
     let mut buf = [0; 4096];
     loop {
-        let n = conn.read(fcx, &mut buf).await.unwrap();
+        let n = fcx.until_cancelled(conn.read(&mut buf)).await.unwrap();
         if n == 0 {
             break;
         }

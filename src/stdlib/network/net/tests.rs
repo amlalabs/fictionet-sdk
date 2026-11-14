@@ -407,7 +407,7 @@ fn a_second_gateway_joined_to_a_lan_replaces_the_first_and_keeps_its_own_wiring(
     assert!(net.join(old, subnet(), lan, Role::Gateway));
     assert!(net.join(new, subnet(), lan, Role::Gateway));
     start(&mut world, net);
-    assert_eq!(world.step(world.now()), Ok(Turn::Settled));
+    assert_eq!(world.step(world.now()).unwrap(), Turn::Settled);
     send(
         &mut world,
         member,
@@ -450,7 +450,7 @@ fn a_refused_join_closes_the_end_the_first_element_gave_up() {
         Role::Fallback,
     ));
     start(&mut world, net);
-    assert_eq!(world.step(world.now()), Ok(Turn::Settled));
+    assert_eq!(world.step(world.now()).unwrap(), Turn::Settled);
     assert!(
         !world.wants(routed),
         "the end left with no route was closed"
@@ -464,7 +464,7 @@ fn a_detached_sandbox_leaves_no_link() {
     let (mut world, _, _, [a, _, _]) = routed();
     let links = world.view().links().count();
     world.detach(a);
-    assert_eq!(world.step(world.now()), Ok(Turn::Settled));
+    assert_eq!(world.step(world.now()).unwrap(), Turn::Settled);
     assert_eq!(world.view().links().count(), links - 1);
 }
 
@@ -675,7 +675,7 @@ fn exchange(world: &mut World<Wired, Parts>, from: AttachId, frame: Packet) -> V
             frame,
         })
         .unwrap();
-    assert_eq!(world.step(world.now()), Ok(Turn::Settled));
+    assert_eq!(world.step(world.now()).unwrap(), Turn::Settled);
     std::iter::from_fn(|| world.egress(from)).collect()
 }
 
@@ -711,7 +711,7 @@ fn a_machine_opens_a_connection_for_a_syn_and_hands_its_flow_the_next_segment() 
     assert!(net.attach(listener, router, Role::Route(vec![prefix("10.0.0.2/32")])));
     assert!(net.plug(router, sandbox_end, Role::Fallback));
     start(&mut world, net);
-    assert_eq!(world.step(world.now()), Ok(Turn::Settled));
+    assert_eq!(world.step(world.now()).unwrap(), Turn::Settled);
 
     let back = exchange(&mut world, sandbox, segment(client, server, 0x02));
     assert_eq!(world.state_mut().opened, 1);
@@ -742,7 +742,7 @@ fn an_element_woken_at_the_time_it_asked_in_runs_in_the_same_turn() {
     assert!(net.plug(prompt, a_end, Role::Gateway));
     assert!(net.plug(prompt, b_end, Role::Gateway));
     start(&mut world, net);
-    assert_eq!(world.step(world.now()), Ok(Turn::Settled));
+    assert_eq!(world.step(world.now()).unwrap(), Turn::Settled);
     assert!(exchange(&mut world, a, packet("10.0.0.1", "10.0.0.2", 64)).is_empty());
     assert_eq!(
         std::iter::from_fn(|| world.egress(b)).count(),
