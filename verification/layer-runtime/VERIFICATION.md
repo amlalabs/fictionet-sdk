@@ -628,31 +628,37 @@ complete; only the completed vector-backed run is counted here.
 ### The PLC server: `kani/plc.rs`
 
 Included from `demos/nuclear/world/src/plc.rs`. The harnesses drive the
-real `PlcServer` through a `Driver`, over a real `Plant` (built with
-`Config::default()`), offering whole frames as `Framed` hands them up.
+real `PlcServer` through a `Driver`, offering whole frames as `Framed`
+hands them up. Its plant is `Untouched`, a `Process` that fails the
+proof if it is read or written.
 Two requests each, with any data byte, transaction and unit, and one
 function code per harness: 0x00, 0x03 (a read the controller serves),
 0x07 (one it does not), 0x10 (a write it serves), 0x2B (device
 identification) and 0x83 (exception flag). No read or write fits in a
 PDU of one or two bytes, so each request is answered from
-`Request::parse`, an exception or the device identification, and the
-plant's physics never run under the solver.
+`Request::parse`, an exception or the device identification, and none
+reaches the plant.
 
 | Harness | Proves | Result |
 | --- | --- | --- |
 | `each_request_gets_one_answer_in_order_<function>_pdu_<1,2>`, 12 harnesses | each request gets exactly one answer, in order, with its own transaction and unit and its function (or the exception of it); the server keeps its side open while frames may come, ends it once the client's frames are over, sends nothing after its end, and ends once | all 12 verified, 45 to 66 s each |
 | `a_pipelined_request_waits_for_the_answer_before_it_<function>`, 6 harnesses | the same, with the second request offered before the first answer was taken: it is refused as `Blocked` and handed back unchanged | all 6 verified, 48 to 65 s each |
 
-Building the plant runs loops of up to 32 iterations (one per sensor), so
-these run with a global unwinding bound of 8 and the plant's four loops
-unwound to 40 by `--unwindset`, from [`kani/plant.unwindset`](kani/plant.unwindset).
-The loop ids carry the crate's hash; if a rebuild changes it, an
-unwinding failure names the loop, and its id is in the harness's
-`*.pretty_name_map.json` under `target/kani`.
+The results above are from when the harnesses built a real `Plant`.
+Building one runs loops of up to 32 iterations, one per sensor, past
+the harnesses' unwinding bound of 8, so those runs unwound them to 40
+by an `--unwindset` of loop ids that carried the crate's hash. Once a
+rebuild changed the hash, the harnesses failed their unwinding checks.
+Building the plant alone took 27 s under Kani. So the server now takes
+its plant as a parameter, and the harnesses give it `Untouched`.
 
-On the merged foundation all 18 were rerun with the command in the
-README, the same `plant.unwindset` (the crate's hash had not changed)
-and a 12 GB memory cap, and all verified, in 45 to 57 s each.
+On November 13, 2026, `each_request_gets_one_answer_in_order_zero_pdu_1`
+ran this way (`cargo xtask kani --memory-gib 4`) and was stopped after
+12 minutes, still unwinding, at 1.7 GB. Most of its unwinding is in the
+budget: `Budget::release`'s retry loop, the futex lock under it, and
+the drops of its `Arc<dyn Waits>`. The single-pass form the budget
+takes under `cfg(kani)` replaces these. Until it lands, these harnesses
+do not finish within 60 s, and the other 17 were not rerun.
 
 What it leaves out: Modbus bytes. Driving `Chain<Framed, PlcServer>` from
 bytes in one harness ran out of 10 GiB, as did one symbolic function code
