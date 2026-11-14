@@ -1349,6 +1349,14 @@ impl Exploration {
                     true,
                     |violation| matches!(violation, TcpConnectionViolation::Uncovered { .. }),
                 ),
+                breaks(
+                    "TCP connection proc that leaves segments paid by the network (control)",
+                    &ConnectionCharges {
+                        mutation: Some(ConnectionMutation::NoRepay),
+                    },
+                    true,
+                    |violation| matches!(violation, TcpConnectionViolation::Unpaid { .. }),
+                ),
             ]),
             Exploration::TcpPortZero => failed([
                 check("TCP port allocation", &Allocation, Expect::Holds),
