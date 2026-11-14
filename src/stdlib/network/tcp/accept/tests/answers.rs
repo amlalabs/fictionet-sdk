@@ -430,6 +430,26 @@ fn a_handshake_whose_listener_stopped_is_reset_and_never_taken() {
 }
 
 #[test]
+fn a_handshake_whose_listener_stopped_and_whose_peer_never_acks_ends_by_its_timer() {
+    let (mut world, _, before) = syn_acked(Says::takes(), 50_108);
+    stop_listening(&mut world);
+    let flow = scanned(&world, 50_108);
+    assert!(world.state().network.connection(&flow).is_some());
+    // The scanner never answers the SYN-ACK, and its resends run out well
+    // within ten minutes.
+    let until = world.now() + Duration::from_secs(600);
+    run_until(&mut world, until);
+    assert_eq!(world.state().network.connection(&flow), None);
+    assert_eq!(
+        world.state_mut().network.established(&flow),
+        None,
+        "the handshake left the table of those that wait"
+    );
+    assert!(world.state().accepted.is_empty());
+    assert!(world.live() <= before, "the connection's proc ended");
+}
+
+#[test]
 fn another_listener_on_the_port_never_answers_a_handshake_it_did_not_start() {
     let (mut world, iss, _) = syn_acked(Says::takes(), 50_107);
     stop_listening(&mut world);

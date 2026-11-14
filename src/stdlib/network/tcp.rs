@@ -640,10 +640,47 @@ pub struct Answered(Box<dyn Segments>);
 /// asks it at a SYN, and each connection's proc at its SYN-ACKs sent again
 /// and at the ACK that completes its handshake, so every question reaches
 /// the one answer, which keeps what its handshakes share.
+///
+/// The state names the type of its listeners' answers. A world that forks
+/// names its own answer, a type it can fork with the rest of its state; a
+/// run, whose answers are made by each port's
+/// [`AnswerFor`](fictionet::stdlib::world::net::AnswerFor), names
+/// `Box<dyn Answer>`.
 pub trait Answers {
+    /// The answer a listener of the world owns.
+    type Answer: Answer;
+
     /// The answer of the listener on `port`, while it listens there, if it
     /// has one.
-    fn answer(&mut self, port: &fictionet::stdlib::network::Port) -> Option<&mut dyn Answer>;
+    fn answer(&mut self, port: &fictionet::stdlib::network::Port) -> Option<&mut Self::Answer>;
+}
+
+/// A boxed answer answers as the answer in it does: the answer a world
+/// whose answers are made at run time names.
+impl Answer for Box<dyn Answer> {
+    fn syn(&mut self, syn: &Syn<'_>) -> SynAnswer {
+        (**self).syn(syn)
+    }
+
+    fn ipv4_options(&mut self, syn: &Syn<'_>) -> Option<Ipv4Reply> {
+        (**self).ipv4_options(syn)
+    }
+
+    fn retransmit_ipv4_options(&mut self, handshake: &Handshake) -> Option<Vec<Ipv4Option>> {
+        (**self).retransmit_ipv4_options(handshake)
+    }
+
+    fn cookie(&mut self, from: SocketAddr, handshake: &Handshake) -> Option<Kept> {
+        (**self).cookie(from, handshake)
+    }
+
+    fn ack(&mut self, handshake: &Handshake) -> AckAnswer {
+        (**self).ack(handshake)
+    }
+
+    fn segments(&mut self, handshake: &Handshake) -> Option<Box<dyn Segments>> {
+        (**self).segments(handshake)
+    }
 }
 
 /// The options a connection's segments carry in a world whose state is
@@ -691,7 +728,7 @@ impl<S: Answers> SegmentsIn<S> for Answered {
         state: &'s mut S,
         port: &fictionet::stdlib::network::Port,
     ) -> Option<&'s mut dyn Answer> {
-        state.answer(port)
+        Some(state.answer(port)?)
     }
 
     fn segments(
