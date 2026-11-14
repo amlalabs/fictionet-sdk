@@ -815,6 +815,12 @@ impl<'w, S, P> Env<'w, S, P> {
         self.core.ask(self.me)
     }
 
+    /// How many asks this proc keeps, answered or not: those it has not
+    /// read the answer to, forgotten, or let the outside forget.
+    pub fn asks(&self) -> usize {
+        self.core.asks_of(self.me)
+    }
+
     /// Whether the answer to `id` has come. False while it has not, which
     /// declares a wait for it. Once it has, the core forgets the ask, and
     /// asking again is true with nothing to wait for.
