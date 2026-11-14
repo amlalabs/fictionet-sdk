@@ -1044,33 +1044,48 @@ impl Exploration {
                 failed
             }
             Exploration::Codec => {
-                use fictionet_explore::codec::{CALLS, Control, Violation, run};
-                [
-                    (Control::Correct, None),
-                    (Control::AdmitUnchargedFactory, Some(Violation::BudgetKept)),
-                    (Control::ForgetExcess, Some(Violation::BudgetKept)),
-                    (Control::BlameUnchanged, Some(Violation::BudgetKept)),
-                ]
-                .into_iter()
-                .filter(|&(control, expected)| {
+                use fictionet_explore::codec::{CALLS, Control, Violation, audit, run};
+                // The baseline's key audited, over the same states.
+                let audited = {
                     let began = Instant::now();
-                    let report = run(control);
-                    let met = match (&report.verdict, expected) {
-                        (Verdict::HoldsToDepth { depth }, None) => *depth == CALLS,
-                        (Verdict::Violated { violation, .. }, Some(expected)) => {
-                            *violation == expected
-                        }
-                        _ => false,
-                    };
+                    let report = audit(Control::Correct);
+                    let met =
+                        matches!(report.verdict, Verdict::HoldsToDepth { depth } if depth == CALLS);
                     let mark = if met { "ok" } else { "FAILED" };
                     println!(
                         "{mark}: demultiplexer through every order of {CALLS} owner calls, \
-                         {control:?}, expected {expected:?}, in {:.2?}, {report}",
+                         key audited, in {:.2?}, {report}",
                         began.elapsed()
                     );
-                    !met
-                })
-                .count()
+                    usize::from(!met)
+                };
+                audited
+                    + [
+                        (Control::Correct, None),
+                        (Control::AdmitUnchargedFactory, Some(Violation::BudgetKept)),
+                        (Control::ForgetExcess, Some(Violation::BudgetKept)),
+                        (Control::BlameUnchanged, Some(Violation::BudgetKept)),
+                    ]
+                    .into_iter()
+                    .filter(|&(control, expected)| {
+                        let began = Instant::now();
+                        let report = run(control);
+                        let met = match (&report.verdict, expected) {
+                            (Verdict::HoldsToDepth { depth }, None) => *depth == CALLS,
+                            (Verdict::Violated { violation, .. }, Some(expected)) => {
+                                *violation == expected
+                            }
+                            _ => false,
+                        };
+                        let mark = if met { "ok" } else { "FAILED" };
+                        println!(
+                            "{mark}: demultiplexer through every order of {CALLS} owner calls, \
+                         {control:?}, expected {expected:?}, in {:.2?}, {report}",
+                            began.elapsed()
+                        );
+                        !met
+                    })
+                    .count()
             }
             Exploration::Qpack => {
                 let mut failures = failed([

@@ -249,8 +249,8 @@ pub use fictionet_http2_rules::{
 };
 pub use search::{
     After, Begun, Bounds, Ceiling, FromStates, Pieces, Report, Then, Verdict, audit,
-    audit_in_pieces, copies_step_alike, explore, explore_in_pieces, explore_set, explore_to_depth,
-    prefixes, replay,
+    audit_in_pieces, audit_to_depth, copies_step_alike, explore, explore_in_pieces, explore_set,
+    explore_to_depth, prefixes, replay,
 };
 
 use std::fmt::Debug;
