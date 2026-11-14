@@ -283,12 +283,14 @@ pub struct Http2 {
     #[audit(skip)]
     reset_expiry: std::collections::VecDeque<Instant>,
     /// Every byte the connection took from below, in order, for an
-    /// exploration to compare with what the peer sent. It is history, not
+    /// exploration to compare with what the peer sent, once the exploration
+    /// asked for it ([`Http2::exploration_record`]). It is history, not
     /// state: [`Http2Key`] leaves it out, and an exploration that judges
-    /// it keys it itself.
+    /// it keys it itself. Until asked for it is `None`, so a connection
+    /// built with the feature allocates for it no more than one without.
     #[cfg(feature = "explore")]
     #[audit(skip)]
-    received: Vec<u8>,
+    received: Option<Vec<u8>>,
 }
 
 /// The request an HTTP/1 `Upgrade: h2c` brought, waiting to open stream 1.
@@ -686,15 +688,31 @@ impl Http2 {
             #[cfg(feature = "explore")]
             reset_expiry: std::collections::VecDeque::new(),
             #[cfg(feature = "explore")]
-            received: Vec::new(),
+            received: None,
         }
     }
 
-    /// Every byte the connection took from below, in order, and whether the
-    /// peer's end came after them.
+    /// Keeps every byte the connection takes from below from now on, for
+    /// [`exploration_received`](Self::exploration_received).
+    #[cfg(feature = "explore")]
+    pub fn exploration_record(&mut self) {
+        self.received.get_or_insert_with(Vec::new);
+    }
+
+    /// Every byte the connection took from below since
+    /// [`exploration_record`](Self::exploration_record), in order, and
+    /// whether the peer's end came after them.
+    ///
+    /// # Panics
+    ///
+    /// If the exploration never asked for the bytes to be kept.
     #[cfg(feature = "explore")]
     pub fn exploration_received(&self) -> (&[u8], bool) {
-        (&self.received, self.peer_ended)
+        let received = self
+            .received
+            .as_deref()
+            .expect("an exploration reads the bytes it asked to keep");
+        (received, self.peer_ended)
     }
 
     /// Breaks one rule of the connection, for an exploration that must
@@ -2906,7 +2924,9 @@ impl Layer for Http2 {
                     return Ok(Admit::Blocked(StreamEvent::Data(chunk)));
                 }
                 #[cfg(feature = "explore")]
-                self.received.extend_from_slice(&chunk);
+                if let Some(received) = &mut self.received {
+                    received.extend_from_slice(&chunk);
+                }
                 self.input = Some(chunk);
                 Ok(Admit::Taken)
             }
