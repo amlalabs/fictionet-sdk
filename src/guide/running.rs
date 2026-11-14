@@ -79,17 +79,20 @@
 //! reach the internet or a database. There is no central daemon: each world
 //! is its own process.
 //!
-//! Inside the world, [`attachments.get(&fcx, "agent")`](crate::Attachments::get)
+//! Inside the world, [`attachments.get(&fcx, "agent", &budget)`](crate::Attachments::get)
 //! `.await` waits until the
-//! sandbox named `agent` attaches, and returns its `Attachment`. A world can
-//! also take every sandbox as it arrives:
+//! sandbox named `agent` attaches, and returns its `Attachment`. The
+//! budget is the sandbox's own: what its packets may hold in the world.
+//! While it has no room, the world reads no more from the sandbox. A world
+//! can also take every sandbox as it arrives:
 //!
 //! ```
 //! # use fictionet::{Attachment, Attachments, Cx, Result};
 //! # async fn serve(_fcx: Cx, _sandbox: Attachment) -> Result { Ok(()) }
 //! # async fn world(fcx: Cx, mut attachments: Attachments) -> Result {
 //! loop {
-//!     let sandbox = attachments.next(&fcx).await?;
+//!     let budget = fcx.budget(256 << 20);
+//!     let sandbox = attachments.next(&fcx, &budget).await?;
 //!     fcx.spawn(move |fcx| serve(fcx, sandbox));
 //! }
 //! # }
@@ -277,7 +280,8 @@
 //!
 //! /// The world under test: it sends every packet from "agent" straight back.
 //! async fn world(fcx: Cx, mut attachments: Attachments) -> Result {
-//!     let mut agent = End::from(attachments.get(&fcx, "agent").await?);
+//!     let budget = fcx.budget(256 << 20);
+//!     let mut agent = End::from(attachments.get(&fcx, "agent", &budget).await?);
 //!     while let Ok(packet) = fcx.recv(&mut agent).await {
 //!         agent.send(packet);
 //!     }
