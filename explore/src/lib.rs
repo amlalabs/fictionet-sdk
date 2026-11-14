@@ -242,7 +242,10 @@ pub mod world_edge;
 pub use fictionet_http2_rules::{
     flow as http2_flow_rules, goaway as http2_goaway_rules, streams as http2_stream_rules,
 };
-pub use search::{Bounds, Ceiling, Report, Verdict, audit, explore, explore_to_depth, replay};
+pub use search::{
+    After, Begun, Bounds, Ceiling, FromStates, Pieces, Report, Then, Verdict, audit, explore,
+    explore_in_pieces, explore_to_depth, prefixes, replay,
+};
 
 use std::fmt::Debug;
 use std::hash::Hash;
