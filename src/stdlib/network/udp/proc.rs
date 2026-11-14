@@ -37,7 +37,11 @@ use super::wire;
 /// stack, the packets it has not posted, and what its stack keeps, all
 /// drawn on a budget of its own with no limit that the node's charges
 /// stand for. A datagram the node has no room for is dropped, as a full
-/// socket buffer drops one, and so is one the stack sends.
+/// socket buffer drops one, and so is one the stack sends. What a step
+/// comes to hold without asking first, such as what its stack makes, is
+/// charged at its end; when the node has no room for it, the next step
+/// takes no datagram and runs no stack until it does, so the proc holds
+/// past its charges at most what one step made.
 ///
 /// `C` is a stack that asks the world for no work, whose
 /// [`Work`](Layer::Work) is [`Infallible`](std::convert::Infallible),
@@ -198,7 +202,12 @@ where
 
     fn step(&mut self, env: &mut Env<'_, S, P>) -> Poll<()> {
         let s = &mut *self.0;
-        if !s.broken && s.drive(env).is_err() {
+        // What the last step came to hold and could not charge for is
+        // charged first. Until it is, the proc runs no stack and takes no
+        // datagram, so it holds past its charges at most what one step made
+        // without asking first.
+        let covered = s.charges.cover(env, s.budget.used());
+        if covered && !s.broken && s.drive(env).is_err() {
             s.broken = true;
         }
         s.post(env);
