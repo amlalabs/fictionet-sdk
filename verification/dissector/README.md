@@ -302,5 +302,5 @@ with this audit series applied. Other bounds retain their earlier strength.
 
 | Baseline | States | Transitions | Merges | Time | Verdict | Commit |
 | --- | ---: | ---: | ---: | --- | --- | --- |
-| HTTP pairing methods 0000, a queue of 64, prefill 0 | 163 | 473 | 311 | 4.75ms | Holds, key audited | 9fd7baa1f with these changes |
-| TLS records through two key updates | 10,274 | 19,864 | 9,591 | 1.62s | Holds, key audited | 9fd7baa1f with these changes |
+| HTTP pairing methods 0000, a queue of 64, prefill 0 | 163 | 473 | 311 | 4.75ms | Holds, key audited | 3353fe6f3 |
+| TLS records through two key updates | 10,274 | 19,864 | 9,591 | 1.62s | Holds, key audited | 3353fe6f3 |
