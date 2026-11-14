@@ -240,10 +240,13 @@ impl Wake for StackWake {
 pub struct ChildWake {
     /// Its visit, then those of the children around it, innermost first:
     /// one for each router it runs inside, at most [`MAX_DEPTH`]. A
-    /// [`Seq`] of that proof size, so a proof sees the bound.
-    visits: Seq<Arc<Visit>, MAX_DEPTH>,
+    /// [`Seq`] of [`VISIT_PLACES`] places under Kani.
+    visits: Seq<Arc<Visit>, VISIT_PLACES>,
     stack: Option<Arc<StackWake>>,
 }
+
+/// A child's wake's proof size: no harness builds children, so one place, the child's own visit; a harness that nests children fails loudly on a full sequence and raises this to the depth it builds.
+pub(crate) const VISIT_PLACES: usize = 1;
 
 impl ChildWake {
     /// The wake of a child at `visit` whose router is the top of a stack

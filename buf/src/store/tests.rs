@@ -130,15 +130,20 @@ fn sequences_retain_alike<const N: usize>() {
     }
 }
 
-/// A child's wake keeps its visits in a sequence of [`MAX_DEPTH`] places,
-/// built as `ChildWake::within` builds it: its own first, then those of
-/// the wake around it. Built so to every depth up to that, the array
-/// sequence holds the same items in the same order as a `Vec`.
+/// A child's wake keeps its visits in a sequence, built as
+/// `ChildWake::within` builds it: its own first, then those of the wake
+/// around it. Built so to every depth up to the places, the array sequence
+/// holds the same items in the same order as a `Vec`: at the wake's own
+/// proof size, and at [`MAX_DEPTH`], the deepest a composition goes.
 ///
 /// [`MAX_DEPTH`]: crate::MAX_DEPTH
 #[test]
 fn a_child_wakes_visits_are_the_same_in_both_forms_to_its_full_depth() {
-    const N: usize = crate::MAX_DEPTH;
+    child_visits_agree::<{ crate::wake::VISIT_PLACES }>();
+    child_visits_agree::<{ crate::MAX_DEPTH }>();
+}
+
+fn child_visits_agree<const N: usize>() {
     let mut std = grown::Seq::<usize, N>::with_capacity(1);
     let mut fixed = fixed::Seq::<usize, N>::with_capacity(1);
     std.push(0);
