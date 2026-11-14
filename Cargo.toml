@@ -169,6 +169,10 @@ harness = false
 name = "decoders"
 harness = false
 
+[[bench]]
+name = "world"
+harness = false
+
 # Keep development and test artifacts compatible, including dependency debug info.
 # Backtraces retain file names and line numbers without full variable metadata.
 [profile.dev]
