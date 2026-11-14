@@ -11,7 +11,7 @@
 use fictionet::stdlib::network::ip::{checksum, transport_checksum};
 use fictionet_buf::{Budget, Chunk, Pool};
 use smoltcp::iface::{Config, Context};
-use smoltcp::socket::tcp::{DispatchMode, EmptySocketState, Socket, State};
+use smoltcp::socket::tcp::{DispatchMode, Socket, SocketState, State};
 use smoltcp::time::Instant;
 use smoltcp::wire::{IpAddress, IpEndpoint, IpListenEndpoint, IpRepr, TcpPacket, TcpRepr};
 use std::hash::{Hash, Hasher};
@@ -90,7 +90,7 @@ pub struct Connection {
 /// absolute time is retained.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Key {
-    socket: EmptySocketState,
+    socket: SocketState,
     origin: Origin,
     local: IpEndpoint,
     remote: IpEndpoint,
@@ -207,7 +207,7 @@ impl StateKey for Connection {
     type Clock = Instant;
     fn key(&self) -> Self::Key {
         Key {
-            socket: self.socket.empty_state(self.now),
+            socket: self.socket.explore_state(self.now),
             origin: self.origin,
             local: self.local,
             remote: self.remote,

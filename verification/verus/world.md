@@ -19,6 +19,14 @@ of the same shape.
    fact about the proc's code, which Verus does not check, so it cannot be
    proved for every proc.
 
+Both are settled now. The first by a decision: `Step::step` and
+`Step::cancel` carry a trusted contract that a step keeps the env's
+core as every call keeps it and leaves the env where it was made (see
+"Trust boundary" in [README.md](README.md)). The second by a change in
+the world: a proc that calls `again()` in a step that did no work is
+ended with a `Misstep`, which `step_one` returns, so there is no
+assertion about the proc's code left to prove.
+
 ## The original trial
 
 The requested World theorem was not proved. The trial reaches Verus's
