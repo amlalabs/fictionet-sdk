@@ -63,6 +63,7 @@ mod router;
 mod tests;
 
 use std::net::IpAddr;
+use std::ops::Bound::{Excluded, Included, Unbounded};
 use std::task::Poll;
 
 use fictionet::Packet;
@@ -437,17 +438,59 @@ fn close_unowned<S, P>(env: &mut Env<'_, S, P>, end: LinkEnd) {
     env.close(end);
 }
 
-/// Turns `items` to start at `*from`, wrapped to their number, and moves
-/// `*from` one place on, for the next step to start there. Returns where
-/// they start now.
-fn rotate<T>(items: &mut [T], from: &mut usize) -> usize {
-    if items.is_empty() {
-        return 0;
+/// One walk round the keys of a table, from a start key to the key before
+/// it, in key order. Each next key is looked up in the table as it is
+/// then, so the walk sees what the steps between changed: a key removed
+/// before its turn is not visited, and a key's place never shifts as an
+/// index's would.
+struct Round<K> {
+    /// The key the walk started at.
+    start: K,
+    /// The key last given, if any since the walk began or wrapped.
+    at: Option<K>,
+    /// The walk has passed the last key and goes on from the first.
+    wrapped: bool,
+}
+
+impl<K: Ord + Copy> Round<K> {
+    /// A walk round `table` that starts at `from`, or at the first key after
+    /// it when `from` is gone, wrapping to the first key; at the first key
+    /// when there is no `from`. `None` for an empty table.
+    fn at<V>(table: &Table<K, V>, from: Option<K>) -> Option<Round<K>> {
+        let found = from.and_then(|from| table.range((Included(from), Unbounded)).next());
+        let (&start, _) = found.or_else(|| table.first())?;
+        Some(Round {
+            start,
+            at: None,
+            wrapped: false,
+        })
     }
-    let start = *from % items.len();
-    items.rotate_left(start);
-    *from = start + 1;
-    start
+
+    /// The key after this walk's start in `table`, where the next walk
+    /// starts when this one is not cut short; `None` wraps to the first.
+    fn following<V>(&self, table: &Table<K, V>) -> Option<K> {
+        table
+            .range((Excluded(self.start), Unbounded))
+            .next()
+            .map(|(&key, _)| key)
+    }
+
+    /// The next key of `table` in the walk.
+    fn next<V>(&mut self, table: &Table<K, V>) -> Option<K> {
+        if !self.wrapped {
+            let from = self.at.map_or(Included(self.start), Excluded);
+            if let Some((&key, _)) = table.range((from, Unbounded)).next() {
+                self.at = Some(key);
+                return Some(key);
+            }
+            self.wrapped = true;
+            self.at = None;
+        }
+        let from = self.at.map_or(Unbounded, Excluded);
+        let (&key, _) = table.range((from, Excluded(self.start))).next()?;
+        self.at = Some(key);
+        Some(key)
+    }
 }
 
 /// What a [`Fabric`] holds: elements, the table of where each plug leads, and
@@ -478,11 +521,13 @@ struct Graph<E, M> {
     inbox_of: Table<MachineId, LinkEnd>,
     /// Each open machine's inbox, by its read end.
     inboxes: Table<LinkEnd, MachineId>,
-    /// Where the next step starts its reading of the inboxes and of the
-    /// ends: one place on from where the last step started, so that, when
-    /// a link they lead to fills, no inbox or end always comes first.
-    inboxes_from: usize,
-    ends_from: usize,
+    /// The inbox and the end the next step starts its reading at, by key:
+    /// the one after where the last step started, so that, when a link
+    /// they lead to fills, no inbox or end always comes first, or the one
+    /// a step cut short left a packet waiting at. A key keeps its place
+    /// when others are attached or detached. `None` starts at the first.
+    inboxes_from: Option<LinkEnd>,
+    ends_from: Option<LinkEnd>,
     /// The packets this step has handed on, out of the net on an end or
     /// to a machine, since it began to read: once one more packet could
     /// take it past [`TURN`], the step takes no more.
@@ -635,8 +680,8 @@ impl<E: Element, M> Graph<E, M> {
             wire_of: Table::default(),
             inbox_of: Table::default(),
             inboxes: Table::default(),
-            inboxes_from: 0,
-            ends_from: 0,
+            inboxes_from: None,
+            ends_from: None,
             sent: 0,
             unopened: Vec::new(),
             door: None,
@@ -1135,10 +1180,16 @@ impl<E: Element, M> Graph<E, M> {
         let mut full = false;
         // What the machines' connections sent, each packet in through its
         // machine's wire.
-        let mut inboxes: Vec<(LinkEnd, MachineId)> =
-            self.inboxes.iter().map(|(&end, &m)| (end, m)).collect();
-        let start = rotate(&mut inboxes, &mut self.inboxes_from);
-        for (at, (inbox, machine)) in inboxes.into_iter().enumerate() {
+        let mut inboxes = Round::at(&self.inboxes, self.inboxes_from);
+        self.inboxes_from = inboxes
+            .as_ref()
+            .and_then(|round| round.following(&self.inboxes));
+        while let Some(inbox) = inboxes.as_mut().and_then(|round| round.next(&self.inboxes)) {
+            let machine = self
+                .inboxes
+                .get(&inbox)
+                .copied()
+                .expect("the walk gives keys");
             let mut taken = 0;
             loop {
                 if taken == TURN {
@@ -1146,7 +1197,7 @@ impl<E: Element, M> Graph<E, M> {
                     break;
                 }
                 if self.sent + widest > TURN && env.queued(inbox) > 0 {
-                    self.inboxes_from = start + at;
+                    self.inboxes_from = Some(inbox);
                     more = true;
                     full = true;
                     break;
@@ -1168,13 +1219,18 @@ impl<E: Element, M> Graph<E, M> {
                 break;
             }
         }
-        let mut ends: Vec<(LinkEnd, (ElementId, Plug))> = if full {
-            Vec::new()
+        // A step cut short at an inbox reads no end: the next starts where
+        // the ends left off.
+        let mut ends = if full {
+            None
         } else {
-            self.ends.iter().map(|(&end, &at)| (end, at)).collect()
+            Round::at(&self.ends, self.ends_from)
         };
-        let start = rotate(&mut ends, &mut self.ends_from);
-        for (at, (end, (element, plug))) in ends.into_iter().enumerate() {
+        if let Some(round) = &ends {
+            self.ends_from = round.following(&self.ends);
+        }
+        while let Some(end) = ends.as_mut().and_then(|round| round.next(&self.ends)) {
+            let (element, plug) = self.ends.get(&end).copied().expect("the walk gives keys");
             let mut taken = 0;
             loop {
                 if taken == TURN {
@@ -1182,7 +1238,7 @@ impl<E: Element, M> Graph<E, M> {
                     break;
                 }
                 if self.sent + widest > TURN && env.queued(end) > 0 {
-                    self.ends_from = start + at;
+                    self.ends_from = Some(end);
                     more = true;
                     full = true;
                     break;
