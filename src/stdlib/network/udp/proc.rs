@@ -639,6 +639,8 @@ impl<C: Layer + Rebase> Rebase for SocketProc<C> {
 }
 #[cfg(test)]
 mod tests {
+    use crate::world::Turn;
+
     use std::convert::Infallible;
     use std::net::Ipv4Addr;
 
@@ -1015,7 +1017,7 @@ mod tests {
     fn lan(sockets: Vec<Opening>, twice: bool) -> World<Lan, Proc<OnCable>> {
         let mut world: World<Lan, Proc<OnCable>> = World::new(Lan::new());
         world.spawn(None, Proc::Own(Host::Cable(None)));
-        world.step(world.now()).unwrap();
+        assert_eq!(world.step(world.now()), Ok(Turn::Settled));
         world.spawn(None, Proc::Own(Host::Open { sockets, twice }));
         world
     }
@@ -1041,7 +1043,8 @@ mod tests {
         // since a cable with no delay finishes the talk in one world step.
         world.advance(world.now()).unwrap();
         while world.state().from_server != echoed(1) {
-            world.step_one().expect("a proc moves the talk on");
+            let stepped = world.step_one().expect("a proc moves the talk on");
+            assert_eq!(stepped.misstep, None);
         }
         let mut fork = world.fork();
 
@@ -1066,7 +1069,7 @@ mod tests {
     #[test]
     fn a_second_socket_on_a_held_port_is_refused_and_the_first_still_answers() {
         let mut world = lan(talk(), true);
-        world.step(world.now()).unwrap();
+        assert_eq!(world.step(world.now()), Ok(Turn::Settled));
         assert_eq!(world.state().refused.len(), 2);
         assert_eq!(world.state().from_server, echoed(2));
     }
@@ -1091,7 +1094,7 @@ mod tests {
             ],
             false,
         );
-        world.step(world.now()).unwrap();
+        assert_eq!(world.step(world.now()), Ok(Turn::Settled));
         let keeper = socket(&world, SERVER_PORT).expect("the keeper lives");
         let kept = keeper.stack().kept.len();
         assert!(kept > 0 && kept < 64, "it kept {kept} of 64");
