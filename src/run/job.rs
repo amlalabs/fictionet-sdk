@@ -13,7 +13,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::task::{Context, Poll, Wake, Waker};
 
-use super::region::{RegionId, RegionKey};
+use super::region::RegionKey;
 use super::task::BoxFuture;
 use super::{AsyncState, Inbox, OUTSIDE, RunProc};
 use crate::{Cancelled, Cx};

@@ -48,7 +48,8 @@ pub fn run(args: &[String]) -> Result {
         let sources = files(&dir.join("kani"), "rs")?;
         if !sources.is_empty() {
             attempted = true;
-            match discover(root, &sources) {
+            let limit = KaniArea::of(area)?.limit();
+            match discover(root, &out, &sources) {
                 Ok(proofs) => {
                     for proof in proofs {
                         let name = format!(
@@ -57,14 +58,21 @@ pub fn run(args: &[String]) -> Result {
                             proof.target.argument(),
                             proof.name
                         );
+                        let open = OPEN.iter().find(|open| open.holds(&proof));
                         let result = crate::gate::kani(&[
                             "--timeout-secs".into(),
-                            kani_limit(area).to_string(),
+                            limit.to_string(),
                             proof.package,
                             proof.target.argument().into(),
                             proof.name,
                         ]);
-                        verdict(&mut report, &name, result);
+                        match (open, result) {
+                            (Some(open), Err(error)) => {
+                                println!("OPEN {name}: {error}");
+                                report.open(format!("{name}: {}; this run: {error}", open.why));
+                            }
+                            (_, result) => verdict(&mut report, &name, result),
+                        }
                     }
                 }
                 Err(error) => verdict(&mut report, "Kani discovery", Err(error)),
@@ -154,25 +162,139 @@ impl Step {
     }
 }
 
-/// Seconds for each of an area's Kani harnesses in CBMC: a little above
-/// the longest pass its README records, or the 60 s default where every
-/// recorded pass is shorter.
-fn kani_limit(area: &str) -> u64 {
-    match area {
-        // The removed-id arena ordering harness passed in 155 s.
-        "buf" => 300,
-        // `charges_split_and_drop_within_the_limit` passed in 562.0 s.
-        "layer" => 900,
-        // The symbolic decoder failure harness verified in 277 s.
-        "layer-runtime" => 600,
-        // A body harness passed in 120.8 s.
-        "http" => 300,
-        // `a_second_datagram_is_paid_before_it_is_kept` passed in 90.0 s.
-        "packet-udp" => 300,
-        // `encoding_into_a_table_of_four_stays_within_its_charge` passed
-        // in 716 s.
-        "hpack-grpc" => 1200,
-        _ => crate::gate::KANI_TIMEOUT_SECS,
+/// Kani harnesses known not to finish, each module with why. One that
+/// does not pass is reported as open and is neither a pass nor a failure;
+/// one that passes counts as any other.
+struct OpenHarnesses {
+    package: &'static str,
+    /// The module that holds the harnesses, with its trailing `::`.
+    module: &'static str,
+    why: &'static str,
+}
+
+impl OpenHarnesses {
+    fn holds(&self, proof: &Proof) -> bool {
+        proof.package == self.package && proof.name.starts_with(self.module)
+    }
+}
+
+/// Kani 0.68 with CBMC 6.11 drops variants of a joined enum value that
+/// neither path built, and the phantom chunk's drop reaches the retry in
+/// its pool link's `Weak::upgrade` (`verification/tls/VERIFICATION.md`,
+/// "Open since November 13, 2026"): the TLS layer's three harnesses and
+/// the PLC's 18. They move to the core's integer budgets in M7.
+const OPEN: [OpenHarnesses; 2] = [
+    OpenHarnesses {
+        package: "fictionet",
+        module: "stdlib::services::tls::layer::proofs::",
+        why: "open: Kani's phantom chunk drops, until M7's integer budgets",
+    },
+    OpenHarnesses {
+        package: "nuclear-world",
+        module: "plc::proofs::",
+        why: "open: Kani's phantom chunk drops, until M7's integer budgets",
+    },
+];
+
+/// The areas under `verification` that have Kani harnesses, one each. An
+/// area that gains harnesses gets a variant here and a limit of its own.
+#[derive(Clone, Copy)]
+enum KaniArea {
+    Buf,
+    Codec,
+    Dissector,
+    HpackGrpc,
+    Http2Layer,
+    Http,
+    Layer,
+    LayerRuntime,
+    Observer,
+    Ot,
+    PacketUdp,
+    Quic,
+    Resources,
+    S7,
+    SshLayer,
+    TcpStore,
+    TlsContract,
+    Tls,
+    Websocket,
+    World,
+    WorldLayers,
+    WorldNet,
+}
+
+impl KaniArea {
+    /// The area named by its directory under `verification`, or an error
+    /// for a directory with no entry here.
+    fn of(area: &str) -> Result<KaniArea> {
+        Ok(match area {
+            "buf" => KaniArea::Buf,
+            "codec" => KaniArea::Codec,
+            "dissector" => KaniArea::Dissector,
+            "hpack-grpc" => KaniArea::HpackGrpc,
+            "http2-layer" => KaniArea::Http2Layer,
+            "http" => KaniArea::Http,
+            "layer" => KaniArea::Layer,
+            "layer-runtime" => KaniArea::LayerRuntime,
+            "observer" => KaniArea::Observer,
+            "ot" => KaniArea::Ot,
+            "packet-udp" => KaniArea::PacketUdp,
+            "quic" => KaniArea::Quic,
+            "resources" => KaniArea::Resources,
+            "s7" => KaniArea::S7,
+            "ssh-layer" => KaniArea::SshLayer,
+            "tcp-store" => KaniArea::TcpStore,
+            "tls-contract" => KaniArea::TlsContract,
+            "tls" => KaniArea::Tls,
+            "websocket" => KaniArea::Websocket,
+            "world" => KaniArea::World,
+            "world-layers" => KaniArea::WorldLayers,
+            "world-net" => KaniArea::WorldNet,
+            _ => {
+                return Err(format!(
+                    "{area} has Kani harnesses but no time limit: add it to KaniArea"
+                )
+                .into());
+            }
+        })
+    }
+
+    /// Seconds for each of the area's Kani harnesses in CBMC: a little
+    /// above the longest pass its README records, or the 60 s default
+    /// where every recorded pass is shorter.
+    fn limit(self) -> u64 {
+        match self {
+            // The removed-id arena ordering harness passed in 155 s.
+            KaniArea::Buf => 300,
+            // `charges_split_and_drop_within_the_limit` passed in 562.0 s.
+            KaniArea::Layer => 900,
+            // The symbolic decoder failure harness verified in 277 s.
+            KaniArea::LayerRuntime => 600,
+            // A body harness passed in 120.8 s.
+            KaniArea::Http => 300,
+            // `a_second_datagram_is_paid_before_it_is_kept` passed in 90.0 s.
+            KaniArea::PacketUdp => 300,
+            // `encoding_into_a_table_of_four_stays_within_its_charge`
+            // passed in 716 s.
+            KaniArea::HpackGrpc => 1200,
+            KaniArea::Codec
+            | KaniArea::Dissector
+            | KaniArea::Http2Layer
+            | KaniArea::Observer
+            | KaniArea::Ot
+            | KaniArea::Quic
+            | KaniArea::Resources
+            | KaniArea::S7
+            | KaniArea::SshLayer
+            | KaniArea::TcpStore
+            | KaniArea::TlsContract
+            | KaniArea::Tls
+            | KaniArea::Websocket
+            | KaniArea::World
+            | KaniArea::WorldLayers
+            | KaniArea::WorldNet => crate::gate::KANI_TIMEOUT_SECS,
+        }
     }
 }
 
@@ -364,6 +486,7 @@ struct Metadata {
 struct Package {
     name: String,
     targets: Vec<CargoTarget>,
+    manifest_path: PathBuf,
 }
 #[derive(serde::Deserialize)]
 struct CargoTarget {
@@ -371,7 +494,12 @@ struct CargoTarget {
     src_path: PathBuf,
 }
 
-fn discover(root: &Path, sources: &[PathBuf]) -> Result<Vec<Proof>> {
+/// The harnesses in `sources`, as Kani lists them after expanding every
+/// macro, for each package and target that compiles one of them. Fails
+/// when a harness written as a plain function is not in Kani's list, and
+/// when a source with a `#[kani::proof]` has no harness in it: a harness
+/// that exists but never runs.
+fn discover(root: &Path, out: &Path, sources: &[PathBuf]) -> Result<Vec<Proof>> {
     let output = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
         .args(["metadata", "--no-deps", "--format-version=1"])
         .current_dir(root)
@@ -383,9 +511,14 @@ fn discover(root: &Path, sources: &[PathBuf]) -> Result<Vec<Proof>> {
     let mut discovery = Discovery {
         sources,
         found: BTreeSet::new(),
-        proofs: Vec::new(),
+        declared: Vec::new(),
+        included: BTreeSet::new(),
     };
+    let mut dirs = std::collections::BTreeMap::new();
     for package in metadata.packages {
+        if let Some(dir) = package.manifest_path.parent() {
+            dirs.insert(package.name.clone(), dir.to_path_buf());
+        }
         for target in package.targets {
             let kind = if target.kind.iter().any(|k| k == "lib") {
                 Target::Lib
@@ -402,16 +535,70 @@ fn discover(root: &Path, sources: &[PathBuf]) -> Result<Vec<Proof>> {
             return Err(format!("no compiling target found for {}", source.display()).into());
         }
     }
-    if discovery.proofs.is_empty() {
+    let mut proofs = Vec::new();
+    let mut listed_in = BTreeSet::new();
+    for (package, target) in &discovery.included {
+        let into = out.join("kani-list").join(package).join(target.argument());
+        let listed = crate::gate::kani_list(root, &into, package, target.argument())?;
+        let dir = dirs
+            .get(package)
+            .ok_or("a listed package has a directory")?;
+        for (file, names) in listed.harnesses {
+            let path = [root.join(&file), dir.join(&file)]
+                .into_iter()
+                .find_map(|path| path.canonicalize().ok());
+            let Some(path) = path.filter(|path| sources.contains(path)) else {
+                continue;
+            };
+            listed_in.insert(path);
+            for name in names {
+                proofs.push(Proof {
+                    package: package.clone(),
+                    target: *target,
+                    name,
+                });
+            }
+        }
+    }
+    for declared in &discovery.declared {
+        let listed = proofs.iter().any(|proof| {
+            proof.package == declared.package
+                && proof.target == declared.target
+                && proof.name == declared.name
+        });
+        if !listed {
+            return Err(format!(
+                "{} {} {} is a #[kani::proof] that Kani does not list",
+                declared.package,
+                declared.target.argument(),
+                declared.name
+            )
+            .into());
+        }
+    }
+    for source in sources {
+        if std::fs::read_to_string(source)?.contains("kani::proof]") && !listed_in.contains(source)
+        {
+            return Err(format!(
+                "{} holds a #[kani::proof] but Kani lists no harness from it",
+                source.display()
+            )
+            .into());
+        }
+    }
+    if proofs.is_empty() {
         return Err("no Kani harnesses discovered".into());
     }
-    Ok(discovery.proofs)
+    Ok(proofs)
 }
 
 struct Discovery<'a> {
     sources: &'a [PathBuf],
     found: BTreeSet<PathBuf>,
-    proofs: Vec<Proof>,
+    /// The harnesses written as plain functions in the sources.
+    declared: Vec<Proof>,
+    /// Each package and target that compiles one of the sources.
+    included: BTreeSet<(String, Target)>,
 }
 
 impl Discovery<'_> {
@@ -419,9 +606,10 @@ impl Discovery<'_> {
         let source = std::fs::read_to_string(file)?;
         let canonical = file.canonicalize()?;
         if self.sources.contains(&canonical) && self.found.insert(canonical) {
+            self.included.insert((package.into(), target));
             let names = harnesses(&source)?;
             for name in names {
-                self.proofs.push(Proof {
+                self.declared.push(Proof {
                     package: package.into(),
                     target,
                     name: qualified(prefix, &name),
@@ -555,7 +743,7 @@ fn harnesses(source: &str) -> Result<Vec<String>> {
     Ok(names)
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Target {
     Lib,
     Tests,

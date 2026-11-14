@@ -7,6 +7,7 @@
 use super::*;
 use std::net::IpAddr;
 
+use fictionet::stdlib::network::DatagramSocketExt;
 use fictionet::stdlib::services::ca::Ca;
 use fictionet::stdlib::web::{self, httpd};
 use fictionet::stdlib::world::net::{Host, Net, Pools};
@@ -202,7 +203,10 @@ async fn fetch(
             .min()
             .unwrap_or(Duration::from_millis(100));
         match fcx
-            .race(Some((fcx.now() + timeout).min(finish_by)), fcx.run(socket.recv()))
+            .race(
+                Some((fcx.now() + timeout).min(finish_by)),
+                fcx.until_cancelled(socket.recv()),
+            )
             .await
         {
             Ok(packet) => {

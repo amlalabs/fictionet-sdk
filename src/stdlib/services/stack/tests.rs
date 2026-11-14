@@ -13,8 +13,9 @@ use super::*;
 use fictionet::stdlib::layer::framed_echo::{frames, read, stack, wire};
 use fictionet::stdlib::layer::{Env, ScopeSource, StreamCommand, StreamEvent};
 use fictionet::stdlib::network::ConnError;
-use fictionet::stdlib::network::poll_unless_cancelled;
-use fictionet::stdlib::network::{ConnectionExt, DatagramSocketExt, ip, tcp, udp};
+use fictionet::stdlib::network::{
+    Connection, ConnectionExt, DatagramSocket, DatagramSocketExt, ip, tcp, udp,
+};
 use fictionet::time::Instant;
 use fictionet::world::Env as WorldEnv;
 use fictionet::{Seed, block_on, lab, pair};
@@ -148,7 +149,7 @@ fn tcp_hands_received_chunks_over_and_sends_pieces_of_chunks() {
         let mut buf = vec![0u8; 1024];
         loop {
             match poll_fn(|cx| {
-                poll_unless_cancelled(&fcx, cx, |env| conn.poll_read_owned(env, &mut buf))
+                fcx.poll_unless_cancelled(cx, |env| conn.poll_read_owned(env, &mut buf))
             })
             .await?
             {
@@ -166,7 +167,7 @@ fn tcp_hands_received_chunks_over_and_sends_pieces_of_chunks() {
         let mut reply = Chunk::unpaid(reply);
         while !reply.is_empty() {
             let n = poll_fn(|cx| {
-                poll_unless_cancelled(&fcx, cx, |env| conn.poll_write_chunk(env, &reply))
+                fcx.poll_unless_cancelled(cx, |env| conn.poll_write_chunk(env, &reply))
             })
             .await?;
             reply.advance(n);
@@ -2133,7 +2134,6 @@ mod flush {
     use fictionet::stdlib::layer::{
         Admit, Budget, ByteStream, Chunk, Env, Layer, StreamCommand, StreamEvent, Top,
     };
-    use fictionet::stdlib::network::poll_unless_cancelled;
     use fictionet::stdlib::network::{ConnError, ConnInfo, Connection};
     use fictionet::world::Env as WorldEnv;
     use fictionet::{Seed, block_on, lab};
@@ -2234,28 +2234,29 @@ mod flush {
             let mut opened = Opened::new(&fcx, conn, Pass::default(), Budget::unlimited());
             let mut cx = Context::from_waker(Waker::noop());
             assert_eq!(
-                poll_unless_cancelled(&fcx, &mut cx, |env| opened.poll_write(env, b"first")),
+                fcx.poll_unless_cancelled(&mut cx, |env| opened.poll_write(env, b"first")),
                 Poll::Ready(Ok(5))
             );
             assert!(
-                poll_unless_cancelled(&fcx, &mut cx, |env| opened.poll_flush(env)).is_pending()
+                fcx.poll_unless_cancelled(&mut cx, |env| opened.poll_flush(env))
+                    .is_pending()
             );
             assert_eq!(opened.conn().taken, b"first");
             assert!(
-                poll_unless_cancelled(&fcx, &mut cx, |env| opened.poll_write(env, b"second"))
+                fcx.poll_unless_cancelled(&mut cx, |env| opened.poll_write(env, b"second"))
                     .is_pending()
             );
             flushed.store(true, Ordering::Relaxed);
             assert_eq!(
-                poll_unless_cancelled(&fcx, &mut cx, |env| opened.poll_flush(env)),
+                fcx.poll_unless_cancelled(&mut cx, |env| opened.poll_flush(env)),
                 Poll::Ready(Ok(()))
             );
             assert_eq!(
-                poll_unless_cancelled(&fcx, &mut cx, |env| opened.poll_write(env, b"second")),
+                fcx.poll_unless_cancelled(&mut cx, |env| opened.poll_write(env, b"second")),
                 Poll::Ready(Ok(6))
             );
             assert_eq!(
-                poll_unless_cancelled(&fcx, &mut cx, |env| opened.poll_flush(env)),
+                fcx.poll_unless_cancelled(&mut cx, |env| opened.poll_flush(env)),
                 Poll::Ready(Ok(()))
             );
             assert_eq!(opened.conn().taken, b"firstsecond");

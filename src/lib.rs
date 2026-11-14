@@ -400,7 +400,10 @@ pub use listen::{Listening, ParseWorldSocketError, WorldSocket, listen};
 pub use packet::{Checksums, Packet};
 pub use run::lab;
 pub use run::run;
-pub use run::{Async, AsyncProcs, AsyncState, RunMode, RunProc};
+pub use run::{
+    Async, AsyncProcs, AsyncState, BoxedConnection, RunConnection, RunDatagramSocket, RunMode,
+    RunProc,
+};
 pub use run::{JobRegion, JobStart, RunBoxed, RunBoxedWork, RunWork, Spawn, Spawned, TaskWorks};
 pub use sys::random_bytes;
 

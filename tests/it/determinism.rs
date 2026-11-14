@@ -1,5 +1,6 @@
 //! The same closed world repeats its event bytes and every agent packet.
 
+use fictionet::RunConnection;
 use fictionet_extras::hyper_io::Io;
 
 use std::convert::Infallible;
@@ -20,7 +21,7 @@ use fictionet::stdlib::services::stack::StreamLimits;
 use fictionet::stdlib::world::net::DEFAULT_MAX_CONNS;
 use fictionet::stdlib::world::net::Net;
 use fictionet::stdlib::{
-    network::{Connection, delay, filter},
+    network::{delay, filter},
     services::tls,
     web::httpd,
 };
@@ -118,7 +119,7 @@ impl httpd::Handler for Http {
     }
 }
 
-async fn read_until(cx: &Cx, conn: &mut impl Connection, needle: &[u8]) -> Vec<u8> {
+async fn read_until(cx: &Cx, conn: &mut impl RunConnection, needle: &[u8]) -> Vec<u8> {
     let mut result = Vec::new();
     while !result.ends_with(needle) {
         let mut bytes = [0; 4096];

@@ -23,7 +23,7 @@ verus! {
     impl<S, P> World<S, P> {
         /// What every call on the world keeps.
         pub open(super) spec fn kept(&self) -> bool {
-            self.core.procs.paired()
+            self.core.kept()
         }
 
         /// When the world next has work, as `deadline` gives it: now if a

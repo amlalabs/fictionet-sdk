@@ -22,6 +22,14 @@ longer pass (`buf`, `layer`, `layer-runtime`, `http`, `packet-udp`,
 A harness stopped before it finishes has no verdict and is never a
 proof.
 
+The Kani harnesses are the ones `cargo kani list` gives for the area's
+files, after every macro is expanded, so a harness a macro makes runs
+like any other. The command fails when a `#[kani::proof]` written in the
+area is not in Kani's list, or a file of the area holds one and Kani
+lists no harness from it. Harnesses known to be open (the TLS layer's
+three and the PLC's 18, see Known gaps) are reported as open when they
+do not pass, and neither pass nor fail the command.
+
 To check one harness, use
 `cargo xtask kani <package> lib|tests <harness>`,
 one harness at a time. It builds the harness first, in a scope of its
@@ -98,7 +106,7 @@ does not prove it.
 | [`tls-contract`](tls-contract/README.md) | deferred construction, ordered plaintext, sticky failure, negotiated metadata, STARTTLS, listener isolation and encrypted DNS response order | production Secure, Switch and shared mail session; complete listener and DNS world episodes; wrong public components with exact expected violations; API-excluded controls documented | `cargo xtask explore tls-contract tls-starttls tls-dns`; existing Kani |
 | [`ssh-layer`](ssh-layer/README.md) | transport and authentication order, key changes, completion ownership, channel lifecycle, windows and honeypot policy; window lemmas in Lean; production channel and transport arithmetic in Kani | `ssh-adjust` explores all receive, release and advertisement schedules for a full 64 KiB window on the real channel, keyed on every channel field; the per-release control breaks the count bound and coverage reaches it. Ten TLA+ models remain: complete transport and whole-service explorations are still open. Encrypted transport traces and existing regression tests remain; Lean and real-peer tests are unchanged. | `cargo xtask explore ssh-adjust`; TLC per retained config; existing Kani harnesses; `lean lean/Adjust.lean` |
 | [`http`](http/README.md) | HTTP/1 pipelining and the switch to a tunnel (`Pipeline.tla`), HTTP/2 flow control and stream states (`Flow.tla`, `Streams.tla`), the tunnel's room and charges (`Tunnel.tla`); framing in Lean; no request smuggling between the HTTP/1 decoder and any RFC 9112 recipient (`request_agrees`, Lean); body decoding and request smuggling in Kani | `Gen.lean` vectors replayed by `tests/http1_vectors.rs` against `RequestEvents` and `ResponseEvents`, and `Request.lean` tied by `wire_framing_is_request` and `framing.json`; models named to `web/httpd/native.rs`, `http2.rs`, `stack/tunnel.rs`; Kani on the production decoder and `Reader` (memchr stubbed) | `cargo xtask http-verify lean` and `diff`; TLC per config; `cargo kani` |
-| [`http2-layer`](http2-layer/README.md) | explorations of the production code: the switch to HTTP/2 (prior knowledge, `h2c`, HTTP/1), RFC 9113's stream rules and its flow control and SETTINGS as Rust specs judging both `Http2` and `Session`, and `Http2` under `Children` (flow control, lifecycle, refusals); TLA+ models kept for `Http2` flow control at five client frames (`Http2Rfc`, `RfcFlow`), lifecycle (`Lifecycle`) and refusal (`Http2Refusal`, `RfcGoaway`) until their explorations reach a verdict there; existing Kani arithmetic and parser harnesses | standing controls break each production rule under the `explore` feature; deleted: `H2cSwitch`, `StreamRules`, `H2Streams`, `SessionStreams`, `Settings`, `SessionRfc`, `Flow`; four controls have no standing form because the production code cannot reach the broken rule or cannot tell it apart (the README says why) | `cargo xtask explore http2-switch http2-streams http2-flow-rules http2-composition http2-layer`; TLC for the kept models; existing Kani harnesses |
+| [`http2-layer`](http2-layer/README.md) | explorations of the production code: the switch to HTTP/2 (prior knowledge, `h2c`, HTTP/1), RFC 9113's stream rules and its flow control and SETTINGS as Rust specs judging both `Http2` and `Session`, and `Http2` under `Children` (flow control, lifecycle, refusals); TLA+ models kept for `Http2` flow control at five client frames (`Http2Rfc`, `RfcFlow`) until its exploration reaches a verdict there; existing Kani arithmetic and parser harnesses | standing controls break each production rule under the `explore` feature; deleted: `H2cSwitch`, `StreamRules`, `H2Streams`, `SessionStreams`, `Settings`, `SessionRfc`, `Flow`, `Lifecycle`, `Http2Refusal`, `RfcGoaway`; four controls have no standing form because the production code cannot reach the broken rule or cannot tell it apart (the README says why) | `cargo xtask explore http2-switch http2-streams http2-flow-rules http2-composition http2-layer`; TLC for the kept models; existing Kani harnesses |
 | [`hpack-grpc`](hpack-grpc/README.md) | Lean: RFC 7541 integers, Huffman with its padding and EOS rules, the dynamic table, size updates, and encoder-decoder round trips (34 theorems, standard axioms only); TLA+: encoder and decoder table sizes stay in step through SETTINGS and size updates (`HpackSync.tla`); resources: neither table holds more than its charge at any moment, in TLA+, in counted Kani harnesses on the production insertion, and on every replayed block, whose copying stays linear | `Gen.lean` vectors replayed by `tests/hpack_vectors.rs`; `cargo xtask hpack-verify lean|vectors|diff`; model named to `hpack.rs` and `http2.rs` | `cargo xtask hpack-verify lean`, `diff` and `resources`; TLC per config |
 | [`websocket`](websocket/README.md) | message ordering, control frames, measured assembly allocation and close; existing parser and writer Kani harnesses | exploration on the production decoder and the actual test echo handlers, with public caller, decoder and handler controls; Kani on production functions | `cargo xtask explore websocket`; existing Kani harnesses retained, not rerun under this lane's resource bound |
 | [`codec`](codec/README.md) | demultiplexer accounting, scheduling and excess ownership under bounded owner calls; codec stream, buffers and limits in existing Kani harnesses | exploration of production `Demux` with complete typed snapshots; private owner mutations cannot be supplied through its public API | `cargo xtask explore codec`; existing Kani harnesses |
@@ -471,6 +479,18 @@ fixed with a test that fails before its fix:
   (`ssh-layer`); `native.rs`'s `after` buffer is dead code. (HEADERS on a
   stream the client itself reset ends the connection; RFC 9113 allows that,
   and the stream error once listed here is RFC 7540's rule, `http2-layer`.)
+- **The TLS layer's three Kani harnesses and the 18 PLC harnesses are
+  open.** Each reaches CBMC and runs out its 60 s without a verdict. Kani
+  0.68 with CBMC 6.11 drops variants of a joined enum value that neither
+  path built, so a harness drops a `Chunk` that does not exist. Its drop
+  reaches `Chunk::drop`'s `Weak::upgrade` of the pool link, whose
+  compare-and-swap retry CBMC unrolls without bound on unknown values.
+  The reproductions are in the CRM at
+  `crm/upstream-bugs/kani-empty-vec-drop-in-arc-20261113.md`, and the runs
+  in `tls/VERIFICATION.md`. The harnesses move to the core's integer
+  budgets in M7. The pool's `waiter: Option<Waker>` (`buf/src/pool.rs`) is
+  the same fan-out through a waker's function table that the budget's
+  waiters no longer have; M7 drops it.
 - **Most of TCP and below's counted Kani harnesses do not fit.** Of
   the resource harnesses for reassembly, UDP and the TCP stores
   (`packet-udp/README.md`, "Kani"), two UDP ones and the counter's check
