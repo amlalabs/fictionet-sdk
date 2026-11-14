@@ -395,7 +395,7 @@ impl Model {
             // The SYN-ACK acknowledges a SYN the peer sent, with a right
             // checksum: the receiver checks it and drops the segment when
             // it is wrong (RFC 9293 section 3.1, MUST-3).
-            // mutant: smoltcp/src/socket/tcp.rs:2256 `self.remote_seq_no = repr.seq_number + 1;` -> `self.remote_seq_no = repr.seq_number + 2;`
+            // mutant: smoltcp/src/socket/tcp.rs:process `self.local_seq_max = self.local_seq_no;` -> `self.local_seq_max = self.local_seq_no; self.remote_seq_no = repr.seq_number + 2;`
             // input: seed-1
             // mutant: smoltcp/src/wire/tcp.rs:945 `if sum == Sum::Check && !packet.verify_checksum(src_addr, dst_addr) {` -> `if false {`
             // input: findings/tcp_stream/syn-with-bad-checksum-answered
@@ -450,11 +450,11 @@ impl Model {
         }
         if w.flags & FIN != 0 {
             // A FIN only after a shutdown, after the last byte written.
-            // mutant: smoltcp/src/socket/tcp.rs:2993 `State::FinWait1 | State::LastAck | State::Closing` -> `s if matches!(s, State::FinWait1 | State::LastAck | State::Closing) || (s == State::Established && !repr.payload.is_empty())`
+            // mutant: smoltcp/src/socket/tcp.rs:dispatch `State::FinWait1 | State::LastAck | State::Closing` -> `State::FinWait1 | State::LastAck | State::Closing | State::Established`
             // input: seed-1
             assert!(
                 self.shut && end == self.written as i64,
-                "a FIN at {end} with {} written, shut down: {}",
+                "a FIN comes only after a shutdown and the last byte written: at {end} with {} written, shut down: {}",
                 self.written,
                 self.shut
             );
@@ -507,7 +507,7 @@ impl Model {
             // order, once, and only from a segment in the window.
             // mutant: src/stdlib/network/tcp.rs:1572 `buf[n..n + take].copy_from_slice(&chunk[..take]);` -> `buf[n..n + take].copy_from_slice(&chunk[..take]); if take > 1 { buf[n] ^= 1; }`
             // input: seed-1
-            // mutant: smoltcp/src/socket/tcp.rs:1291 `.min(self.remote_seq_no + self.rx.capacity())` -> `.max(self.remote_seq_no + self.rx.capacity() + 1000)`
+            // mutant: smoltcp/src/socket/tcp.rs:receive_window_end `.min(self.remote_seq_no + self.rx.capacity())` -> `.max(self.remote_seq_no + self.rx.capacity() + 1000)`
             // input: seed-3
             assert!(
                 self.stream
@@ -744,12 +744,12 @@ async fn world(fcx: Cx, ops: Vec<Op>, isn: u32) {
     if dead {
         return;
     }
+    let missing = (0..model.written)
+        .find(|&at| at >= model.acked && model.got.get(at as usize) != Some(&true));
     // What the application wrote reaches the peer, in order, as
     // acknowledged: every byte the peer did not acknowledge itself.
     // mutant: smoltcp/src/socket/tcp.rs:2097 `ack_number.partial_cmp(&self.local_seq_max),` -> `ack_number.partial_cmp(&(self.local_seq_max + 1000)),`
     // input: seed-4
-    let missing = (0..model.written)
-        .find(|&at| at >= model.acked && model.got.get(at as usize) != Some(&true));
     assert_eq!(
         missing, None,
         "a byte written never reached the peer, of {} written; it acknowledged {}",

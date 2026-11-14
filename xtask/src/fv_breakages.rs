@@ -95,8 +95,14 @@ fn place(e: &Edit, lines: &[&str]) -> std::result::Result<(usize, bool), String>
                 .iter()
                 .position(|l| {
                     let l = l.trim_start();
-                    let l = l.strip_prefix("pub ").unwrap_or(l);
-                    let l = l.strip_prefix("pub(crate) ").unwrap_or(l);
+                    // Any visibility: `pub`, `pub(crate)`, `pub(super)`.
+                    let l = match l.strip_prefix("pub") {
+                        Some(r) if r.starts_with(' ') => r.trim_start(),
+                        Some(r) if r.starts_with('(') => {
+                            r.split_once(')').map_or(l, |(_, r)| r.trim_start())
+                        }
+                        _ => l,
+                    };
                     l.strip_prefix("fn ")
                         .and_then(|r| r.strip_prefix(name.as_str()))
                         .is_some_and(|r| r.starts_with('(') || r.starts_with('<'))
