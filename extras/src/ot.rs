@@ -62,22 +62,12 @@
 //! | [`automationdirect`] | C-more EA9 |
 //! | [`redlion`] | Crimson 3 devices |
 
-pub mod abb;
 pub mod automationdirect;
 pub mod hitachi;
 pub mod mitsubishi;
-pub mod moxa;
-pub mod omron;
 pub mod redlion;
-pub mod rockwell;
-pub mod schneider;
 pub mod sel;
-pub mod serve;
-pub mod siemens;
-pub mod stack;
-pub mod tridium;
 pub mod unitronics;
-pub mod wago;
 
 use fictionet::stdlib::devices::identity::Version;
 

@@ -140,7 +140,7 @@
 #![warn(missing_docs)]
 #![deny(unsafe_code, unsafe_op_in_unsafe_fn)]
 #![cfg_attr(
-    not(all(feature = "tokio", feature = "web-proxy", feature = "listen")),
+    not(feature = "listen"),
     allow(rustdoc::broken_intra_doc_links, rustdoc::private_intra_doc_links)
 )]
 #![cfg_attr(docsrs, feature(doc_cfg))]
@@ -201,45 +201,3 @@ pub type Result<T = (), E = Error> = std::result::Result<T, E>;
 #[doc(hidden)]
 #[doc = include_str!("../README.md")]
 mod readme {}
-
-/// Includes tokens when the SDK's `tokio` feature is enabled.
-///
-/// An optional `else` block supplies the tokens for builds without the
-/// feature. Prefix the branches with `items` to select item definitions.
-#[cfg(feature = "tokio")]
-#[macro_export]
-macro_rules! cfg_tokio {
-    (items { $($enabled:tt)* } else { $($disabled:tt)* }) => { $($enabled)* };
-    ({ $($enabled:tt)* } else { $($disabled:tt)* }) => {{ $($enabled)* }};
-    ($($enabled:tt)*) => { $($enabled)* };
-}
-
-/// Includes tokens selected by the SDK's `tokio` feature.
-#[cfg(not(feature = "tokio"))]
-#[macro_export]
-macro_rules! cfg_tokio {
-    (items { $($enabled:tt)* } else { $($disabled:tt)* }) => { $($disabled)* };
-    ({ $($enabled:tt)* } else { $($disabled:tt)* }) => {{ $($disabled)* }};
-    ($($enabled:tt)*) => {};
-}
-
-/// Includes tokens when the SDK's `web-proxy` feature is enabled.
-///
-/// An optional `else` block supplies the tokens for builds without the
-/// feature. Prefix the branches with `items` to select item definitions.
-#[cfg(feature = "web-proxy")]
-#[macro_export]
-macro_rules! cfg_web_proxy {
-    (items { $($enabled:tt)* } else { $($disabled:tt)* }) => { $($enabled)* };
-    ({ $($enabled:tt)* } else { $($disabled:tt)* }) => {{ $($enabled)* }};
-    ($($enabled:tt)*) => { $($enabled)* };
-}
-
-/// Includes tokens selected by the SDK's `web-proxy` feature.
-#[cfg(not(feature = "web-proxy"))]
-#[macro_export]
-macro_rules! cfg_web_proxy {
-    (items { $($enabled:tt)* } else { $($disabled:tt)* }) => { $($disabled)* };
-    ({ $($enabled:tt)* } else { $($disabled:tt)* }) => {{ $($disabled)* }};
-    ($($enabled:tt)*) => {};
-}

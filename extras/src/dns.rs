@@ -11,8 +11,4 @@
 
 pub mod bind;
 pub mod chaos;
-pub mod doh;
-pub mod place;
-pub mod public;
-pub mod roots;
 pub mod unbound;
