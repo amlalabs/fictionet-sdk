@@ -550,12 +550,14 @@ mod tests {
         let mut discard = Discard;
         let mut timers = crate::stdlib::layer::Timetable::new();
         let mut env = Env::new(now, &entropy, &budget, &mut discard, &mut timers);
-        connection
-            .on_event(
-                &mut env,
-                StreamEvent::Data(Chunk::unpaid(wire::PREFACE.to_vec())),
-            )
-            .unwrap();
+        let preface = connection.on_event(
+            &mut env,
+            StreamEvent::Data(Chunk::unpaid(wire::PREFACE.to_vec())),
+        );
+        assert!(
+            matches!(preface, Ok(crate::stdlib::layer::Admit::Taken)),
+            "an opened connection takes the client's preface"
+        );
         while connection.advance(&mut env).unwrap() {}
         let mut storage = Exploration::default();
         let key = connection.exploration_key(&mut storage, now);
