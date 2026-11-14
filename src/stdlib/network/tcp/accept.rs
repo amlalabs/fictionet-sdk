@@ -88,6 +88,9 @@ pub(crate) struct Accept<C, W> {
     /// What gets its proc stepped when a layer of the stack is woken, and
     /// what it hands the program once its handshake is done.
     pub(crate) wake: W,
+    /// The lease that holds the listened port: the handshake asks only
+    /// the answer of the listener it names.
+    pub(crate) lease: ProcId,
     /// Its TCP settings, and what its segments show of the stack.
     pub(crate) settings: Settings,
     pub(crate) wire: Wire,
@@ -135,6 +138,7 @@ where
         room,
         stack,
         wake,
+        lease,
         settings,
         wire,
         mut entropy,
@@ -190,7 +194,17 @@ where
     let mut handshaking = None;
     if let Some(answer) = O::answer(env.state(), &flow.port) {
         let syn = u32::from_be_bytes([t[4], t[5], t[6], t[7]]);
-        match syn_answer(answer, &packet, &ip, t, local, flow.remote, syn, wire) {
+        match syn_answer(
+            answer,
+            &packet,
+            &ip,
+            t,
+            local,
+            flow.remote,
+            syn,
+            wire,
+            lease,
+        ) {
             SynSaid::Accept(said) => handshaking = Some(said),
             SynSaid::Reset(options) => {
                 let machine = flow.port.machine;
@@ -270,6 +284,7 @@ fn syn_answer(
     remote: SocketAddr,
     seq: u32,
     wire: Wire,
+    lease: ProcId,
 ) -> SynSaid {
     let syn: Arc<[TcpOption]> = segment_options(t)
         .iter()
@@ -326,6 +341,7 @@ fn syn_answer(
     };
     let handshaking = Handshaking {
         handshake,
+        lease,
         sent: false,
         done: false,
     };
@@ -339,6 +355,9 @@ fn syn_answer(
 #[derive(Clone)]
 pub(super) struct Handshaking {
     handshake: Handshake,
+    /// The lease that held the listened port when the SYN came: the
+    /// listener whose answer the handshake is.
+    lease: ProcId,
     /// A SYN-ACK went out: the next is one sent again.
     sent: bool,
     /// The ACK that completes it came.
@@ -363,16 +382,24 @@ impl Handshaking {
         &self.handshake
     }
 
-    /// Sees `packet`, a segment the connection sends, until its handshake
-    /// is done: a SYN-ACK gives the handshake its initial sequence number,
-    /// and one sent again, over IPv4, carries the IPv4 options `refresh`
-    /// gives for the handshake, the listener's
-    /// [`Answer::retransmit_ipv4_options`], in place of the first one's,
-    /// when it gives some that can be sent.
-    pub(super) fn sent(
+    /// Whether the listener the handshake was accepted under still listens
+    /// on `port`: whether its lease still holds the port in `state`.
+    fn listens<S: Network>(&self, state: &mut S, port: &Port) -> bool {
+        state.network().holder(port) == Some(self.lease)
+    }
+
+    /// Sees `packet`, a segment the connection on `port` sends, until its
+    /// handshake is done: a SYN-ACK gives the handshake its initial
+    /// sequence number, and one sent again, over IPv4, carries the IPv4
+    /// options of the listener's
+    /// [`Answer::retransmit_ipv4_options`], which `state` hands out, in
+    /// place of the first one's, when it gives some that can be sent, and
+    /// while that listener still listens.
+    pub(super) fn sent<S: Network, O: SegmentsIn<S>>(
         &mut self,
         packet: &mut Packet,
-        refresh: impl FnOnce(&Handshake) -> Option<Vec<Ipv4Option>>,
+        state: &mut S,
+        port: &Port,
     ) {
         if self.done {
             return;
@@ -388,7 +415,9 @@ impl Handshaking {
         let again = std::mem::replace(&mut self.sent, true);
         if again
             && ip.src.is_ipv4()
-            && let Some(options) = refresh(&self.handshake)
+            && self.listens(state, port)
+            && let Some(options) =
+                O::answer(state, port).and_then(|a| a.retransmit_ipv4_options(&self.handshake))
         {
             with_ipv4_options(packet, ip.payload.start, &options);
         }
@@ -398,10 +427,11 @@ impl Handshaking {
     /// `options` and `payload` bytes of data: what the answer of the
     /// listener on `port`, which `state` hands out, says of it. A
     /// handshake answered with a SYN cookie takes what the answer kept of
-    /// its SYN first ([`Answer::cookie`]). A listener that has no answer by
-    /// then, as one that stopped listening, takes it as a listener with no
-    /// say does.
-    pub(super) fn completed<S, O: SegmentsIn<S>>(
+    /// its SYN first ([`Answer::cookie`]). Only the listener the handshake
+    /// was accepted under is asked: once its lease no longer holds the
+    /// port, the ACK gets a plain RST, as a closed port answers, and no
+    /// other listener's answer sees the handshake.
+    pub(super) fn completed<S: Network, O: SegmentsIn<S>>(
         &mut self,
         state: &mut S,
         port: &Port,
@@ -410,6 +440,9 @@ impl Handshaking {
         payload: usize,
     ) -> AckSaid<O> {
         self.done = true;
+        if !self.listens(state, port) {
+            return AckSaid::Reset(Vec::new());
+        }
         let handshake = &mut self.handshake;
         handshake.ack = options;
         handshake.ack_payload = payload;
