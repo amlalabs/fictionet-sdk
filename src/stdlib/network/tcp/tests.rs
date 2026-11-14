@@ -4500,6 +4500,11 @@ fn a_handshake_reset_in_one_batch_does_not_lend_its_socket_to_another_peer() {
             Packet::new(segment(second, local, 500, 0, 0x02).into_vec()),
         );
         let isn = syn_ack_to(&egress(&mut st, now), second);
+        // The second peer's handshake is under way until its ACK, and
+        // counts against that peer, not the first.
+        let l = &st.listeners[&80];
+        assert_eq!(l.per_peer.get(&second.ip()), Some(&1));
+        assert_eq!(l.per_peer.get(&first.ip()), None);
         st.ingress(
             &fcx,
             &Budget::unlimited(),
@@ -4523,8 +4528,9 @@ fn a_handshake_reset_in_one_batch_does_not_lend_its_socket_to_another_peer() {
             .expect("the second peer's connection is ready");
         assert_eq!(st.conn(h).remote, second);
         assert_eq!(st.by_tuple.get(&(local, second)), Some(&h));
-        assert_eq!(l.per_peer.get(&second.ip()), Some(&1));
-        assert_eq!(l.per_peer.get(&first.ip()), None);
+        // Done with its handshake, it waits for accept and counts against
+        // no peer.
+        assert!(l.per_peer.is_empty());
         drop(st);
         fcx.cancel();
         Ok(())
