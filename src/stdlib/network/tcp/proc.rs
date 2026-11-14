@@ -9,7 +9,7 @@ use fictionet::stdlib::layer::{
 };
 use fictionet::stdlib::network::charges::{Charges, Draws};
 use fictionet::stdlib::network::ip::Header;
-use fictionet::stdlib::network::{Flow, InUse, Network};
+use fictionet::stdlib::network::{ConnectionWake, Flow, InUse, Network};
 use fictionet::time::{Duration, Instant};
 use fictionet::world::{BudgetId, Closed, Env, LinkEnd, ProcId, Step};
 use fictionet::{Packet, Stream};
@@ -50,10 +50,10 @@ pub mod exploration;
 /// It gives back what it no longer holds at the end of each step. Its
 /// socket's stores draw their blocks from a budget and a pool of its own
 /// with no limit, which its node's charges stand for, and a fork makes its
-/// own of both. The segments it writes are paid by nothing: once posted
-/// they are the network's, so what it counts never moves outside its own
-/// step, and it counts those it has not posted by their capacity. What a
-/// step comes to hold without asking
+/// own of both. The segments it writes are in blocks of the network's,
+/// paid by the network: once posted they are the network's, so what it
+/// counts never moves outside its own step, and it counts those it has not
+/// posted by their capacity. What a step comes to hold without asking
 /// first, such as the replies its socket writes and what its stack makes,
 /// is charged at its end; when the node has no room for it, the next step
 /// takes no bytes and runs no stack until it does, so the proc holds past
@@ -67,10 +67,10 @@ pub mod exploration;
 ///
 /// What it holds is about a kilobyte, so it keeps it behind one `Box`, and
 /// the proc slot stays the size of a pointer for this arm.
-pub struct ConnectionProc<C: Layer, O>(Box<Connection<C, O>>);
+pub struct ConnectionProc<C: Layer, O, W = ()>(Box<Connection<C, O, W>>);
 
 /// What a connection proc holds.
-struct Connection<C: Layer, O> {
+struct Connection<C: Layer, O, W> {
     socket: stcp::Socket<O>,
     /// The socket's clock and MTU, and the initial sequence numbers it no
     /// longer draws once its handshake is done.
@@ -135,6 +135,8 @@ struct Connection<C: Layer, O> {
     /// charge is given back whole, so the node may stand for up to one
     /// charge more than it holds, until the next step that gives back.
     charges: Charges,
+    /// What a layer of its stack wakes, to have the proc step it again.
+    wake: W,
     /// The rule of the proc an exploration takes out, to show its check
     /// finds it.
     #[cfg(feature = "explore")]
@@ -201,7 +203,7 @@ pub(super) struct Parts<C, O> {
 /// it, and what waits for it counts against its node.
 ///
 /// Refused, with nothing made, when another connection holds the flow.
-pub(super) fn open<S, P, C, O>(
+pub(super) fn open<S, P, C, O, W: Default>(
     env: &mut Env<'_, S, P>,
     node: BudgetId,
     room: usize,
@@ -209,7 +211,7 @@ pub(super) fn open<S, P, C, O>(
 ) -> Result<ProcId, InUse>
 where
     S: Network,
-    P: From<ConnectionProc<C, O>>,
+    P: From<ConnectionProc<C, O, W>>,
     C: Layer,
 {
     let flow = parts.flow;
@@ -220,16 +222,16 @@ where
 
 /// Opens a connection proc on `flow` as [`open`] does, made by `make` from
 /// the read end of its inbox, the post end its flow holds, and the time.
-fn open_with<S, P, C, O>(
+fn open_with<S, P, C, O, W>(
     env: &mut Env<'_, S, P>,
     node: BudgetId,
     room: usize,
     flow: Flow,
-    make: impl FnOnce(LinkEnd, LinkEnd, Instant) -> ConnectionProc<C, O>,
+    make: impl FnOnce(LinkEnd, LinkEnd, Instant) -> ConnectionProc<C, O, W>,
 ) -> Result<ProcId, InUse>
 where
     S: Network,
-    P: From<ConnectionProc<C, O>>,
+    P: From<ConnectionProc<C, O, W>>,
     C: Layer,
 {
     let (read, post) = env.inbox_in(node, Some(room));
@@ -243,10 +245,13 @@ where
     Ok(id)
 }
 
-impl<C: Layer, O> ConnectionProc<C, O> {
+impl<C: Layer, O, W> ConnectionProc<C, O, W> {
     /// The connection proc of `parts`, reading its inbox at `from_net`,
     /// whose post end `post` holds its flow, made at `now`.
-    fn new(parts: Parts<C, O>, from_net: LinkEnd, post: LinkEnd, now: Instant) -> Self {
+    fn new(parts: Parts<C, O>, from_net: LinkEnd, post: LinkEnd, now: Instant) -> Self
+    where
+        W: Default,
+    {
         let Parts {
             socket,
             sequences,
@@ -293,6 +298,7 @@ impl<C: Layer, O> ConnectionProc<C, O> {
             entropy,
             budget,
             charges: Charges::default(),
+            wake: W::default(),
             #[cfg(feature = "explore")]
             mutation: None,
         }))
@@ -309,19 +315,20 @@ impl<C: Layer, O> ConnectionProc<C, O> {
     }
 }
 
-impl<C: Layer, O: stcp::SegmentOptions> ConnectionProc<C, O> {
+impl<C: Layer, O: stcp::SegmentOptions, W> ConnectionProc<C, O, W> {
     /// Where the connection is among TCP's states.
     pub fn state(&self) -> TcpState {
         self.0.socket.state()
     }
 }
 
-impl<S, P, C, O> Step<S, P> for ConnectionProc<C, O>
+impl<S, P, C, O, W> Step<S, P> for ConnectionProc<C, O, W>
 where
     S: Network,
     C: Layer<Lower = ByteStream, Upper = Top>,
     C::Work: LayerWork<S, P, Output = C::Done>,
     O: stcp::SegmentOptions,
+    W: ConnectionWake<S, P>,
 {
     type Output = ();
 
@@ -329,6 +336,12 @@ where
         let c = &mut *self.0;
         let now = env.now();
         c.cx.set_now(smol(now));
+        // The stack runs in every step, so this step serves every wake
+        // before it, and the next wake readies the proc again.
+        if let Some(stack) = c.wake.stack() {
+            stack.clear();
+        }
+        c.wake.arm(env);
         // What the last step came to hold and could not charge for is
         // charged first. Until it is, the proc runs no stack and takes no
         // bytes, so it holds past its charges at most what one step made
@@ -376,6 +389,7 @@ where
         }
         c.post(env);
         if c.over() {
+            c.wake.forget(env);
             c.charges.release(env, 0);
             env.state().network().give_back(&c.flow, c.post);
             return Poll::Ready(());
@@ -398,6 +412,7 @@ where
     fn cancel(self, env: &mut Env<'_, S, P>) {
         let mut c = self.0;
         c.works.cancel(env);
+        c.wake.forget(env);
         c.cx.set_now(smol(env.now()));
         c.socket.abort();
         c.egress(env);
@@ -407,20 +422,28 @@ where
     }
 }
 
-impl<C: Layer, O> Connection<C, O> {
+impl<C: Layer, O, W> Connection<C, O, W> {
     /// Calls the stack with an environment for the step of `world`, which
     /// reaches the proc's node: what a layer charges there is the
-    /// connection's, and waits as the proc does.
+    /// connection's, and waits as the proc does. A layer's waker wakes the
+    /// proc's wake, if it has one.
     fn call<S, P, R>(
         &mut self,
         world: &mut Env<'_, S, P>,
         body: impl FnOnce(&mut C, &mut LayerEnv<'_, C::Report, C::Timer>) -> R,
-    ) -> R {
+    ) -> R
+    where
+        W: ConnectionWake<S, P>,
+    {
         let draws = Draws::new(&mut self.entropy);
         let mut discard = Discard;
         let now = world.now();
-        let mut env = LayerEnv::new(now, &draws, &self.budget, &mut discard, &mut self.timers)
+        let env = LayerEnv::new(now, &draws, &self.budget, &mut discard, &mut self.timers)
             .reaching(world.room());
+        let mut env = match self.wake.stack() {
+            Some(stack) => env.waking(stack),
+            None => env,
+        };
         body(&mut self.stack, &mut env)
     }
 
@@ -437,7 +460,7 @@ impl<C: Layer, O> Connection<C, O> {
     }
 }
 
-impl<C, O> Connection<C, O>
+impl<C, O, W> Connection<C, O, W>
 where
     C: Layer<Lower = ByteStream, Upper = Top>,
     O: stcp::SegmentOptions,
@@ -488,10 +511,24 @@ where
             false => TcpSum::Check,
         };
         let size = packet.chunk().capacity();
-        let packet = packet.into_chunk();
+        let mut packet = packet.into_chunk();
         let Some(ip) = Header::parse_whole(&packet) else {
             return;
         };
+        let offset = (packet.get(ip.payload.start + 12)).map(|&byte| usize::from(byte >> 4) * 4);
+        if offset.is_some_and(|offset| ip.payload.len() > offset)
+            && self.charges_first()
+            && !self.charges.cover(env, self.holds() + size)
+        {
+            return;
+        }
+        // The segment is the connection's from here, and what its socket
+        // keeps of it counts on the connection's own budget, not on the
+        // network's that wrote it. A block the segment alone holds moves
+        // its payment in place.
+        if !packet.repay(&self.budget) {
+            return;
+        }
         let Ok(ip_repr) = IpRepr::parse(&packet) else {
             return;
         };
@@ -505,12 +542,6 @@ where
         ) else {
             return;
         };
-        if !repr.payload.is_empty()
-            && self.charges_first()
-            && !self.charges.cover(env, self.holds() + size)
-        {
-            return;
-        }
         let wire = self.output.wire();
         repr.ignore_extensions(wire.window_scale, wire.sack);
         let flags = t[13];
@@ -528,11 +559,14 @@ where
             }
         }
         let machine = self.flow.port.machine;
+        let blocks = env.state().network().blocks().clone();
         let mut ids = || env.state().network().next_ipv4_id(machine);
         if !self.socket.accepts(&mut self.cx, &ip_repr, &repr) {
             if self.closed_port == ClosedPort::Reset && flags & 4 == 0 {
                 let (ip, tcp) = stcp::Socket::rst_reply(&ip_repr, &repr);
-                let _ = self.output.emit_with(ip, tcp, None, &mut ids);
+                let _ = self
+                    .output
+                    .emit_with(ip, tcp, None, &mut ids, Some(&blocks));
             }
             return;
         }
@@ -544,7 +578,9 @@ where
             .socket
             .process(&mut self.cx, &ip_repr, &repr, tcp.options(), &payload);
         if let Some((ip, tcp)) = reply {
-            let _ = self.output.emit_with(ip, tcp, None, &mut ids);
+            let _ = self
+                .output
+                .emit_with(ip, tcp, None, &mut ids, Some(&blocks));
         }
         // A RST in SYN-RECEIVED sends a socket that listened back to
         // LISTEN. This socket is one accepted connection's, so the
@@ -603,7 +639,10 @@ where
     }
 
     /// Offers the stack what came up. Returns whether anything moved.
-    fn feed<S, P>(&mut self, env: &mut Env<'_, S, P>) -> Result<bool, Broken> {
+    fn feed<S, P>(&mut self, env: &mut Env<'_, S, P>) -> Result<bool, Broken>
+    where
+        W: ConnectionWake<S, P>,
+    {
         let mut moved = false;
         while let Some(event) = self.next_event() {
             match self.call(env, |stack, env| stack.on_event(env, event)) {
@@ -624,7 +663,10 @@ where
 
     /// Fires the stack's timers that are due and advances it until nothing
     /// moves. Returns whether anything moved.
-    fn run<S, P>(&mut self, env: &mut Env<'_, S, P>) -> Result<bool, Broken> {
+    fn run<S, P>(&mut self, env: &mut Env<'_, S, P>) -> Result<bool, Broken>
+    where
+        W: ConnectionWake<S, P>,
+    {
         let now = env.now();
         let mut moved = false;
         for _ in 0..STEPS {
@@ -654,7 +696,10 @@ where
     /// Hands the stack's commands to the socket: as much of each write as
     /// the send buffer has room for, charged to the node first, then its
     /// end or its reset. Returns whether anything moved.
-    fn drain<S, P>(&mut self, env: &mut Env<'_, S, P>) -> bool {
+    fn drain<S, P>(&mut self, env: &mut Env<'_, S, P>) -> bool
+    where
+        W: ConnectionWake<S, P>,
+    {
         let mut moved = false;
         loop {
             let command = match self.down.take() {
@@ -744,6 +789,7 @@ where
     fn drive<S, P>(&mut self, env: &mut Env<'_, S, P>) -> Result<bool, Broken>
     where
         C::Work: LayerWork<S, P, Output = C::Done>,
+        W: ConnectionWake<S, P>,
     {
         for _ in 0..ROUNDS {
             let mut moved = self.feed(env)?;
@@ -762,6 +808,7 @@ where
     fn work<S, P>(&mut self, env: &mut Env<'_, S, P>) -> Result<bool, Broken>
     where
         C::Work: LayerWork<S, P, Output = C::Done>,
+        W: ConnectionWake<S, P>,
     {
         if self.stack.is_terminal() {
             return Ok(false);
@@ -817,13 +864,14 @@ where
         env: &mut Env<'_, S, P>,
     ) -> (Result<(), ()>, bool) {
         let machine = self.flow.port.machine;
+        let blocks = env.state().network().blocks().clone();
         let mut ids = || env.state().network().next_ipv4_id(machine);
         let mut emitted = false;
         let output = &mut self.output;
         let sent = self
             .socket
             .dispatch(&mut self.cx, mode, |_, (ip, tcp, piece)| {
-                output.emit_with(ip, tcp, piece, &mut ids)?;
+                output.emit_with(ip, tcp, piece, &mut ids, Some(&blocks))?;
                 emitted = true;
                 Ok(())
             });
@@ -922,14 +970,15 @@ fn copy(
 /// of its own, and its random stream draws what the original's would
 /// next. Its charges are the fork's, made with the forked world's counts,
 /// so nothing it does changes the room the original has.
-impl<C, O> Fork for ConnectionProc<C, O>
+impl<C, O, W> Fork for ConnectionProc<C, O, W>
 where
     C: Layer + Fork,
     C::Timer: Fork,
     C::Work: Fork,
     O: Fork,
+    W: Fork,
 {
-    fn fork(&self) -> ConnectionProc<C, O> {
+    fn fork(&self) -> ConnectionProc<C, O, W> {
         let c = &*self.0;
         let (budget, pool) = own_blocks();
         // The context reads the original's clock exactly, before the start
@@ -968,6 +1017,7 @@ where
             entropy: c.entropy.fork(),
             budget,
             charges: c.charges.fork(),
+            wake: c.wake.fork(),
             #[cfg(feature = "explore")]
             mutation: c.mutation,
         }))
@@ -999,8 +1049,16 @@ fn command_key(command: &Option<StreamCommand>) -> Option<(u8, &[u8])> {
     })
 }
 
+/// The world's now in a rebased proc's socket count, where the rebase puts
+/// it at zero.
+#[cfg(feature = "explore")]
+fn key_now() -> smoltcp::time::Instant {
+    smoltcp::time::Instant::from_micros(0)
+}
+
 /// Two connection procs are equal when they go on the same: the same
-/// socket, read relative to the time of their last step, and that time;
+/// socket, read relative to the world's now, so they compare as read from
+/// a rebased world (see the [`Rebase`](fictionet::world::Rebase) below);
 /// the same ends, flow and settings; the same segments unposted; the same
 /// stack, timers, work and what waits between the stack and the socket;
 /// the same flags, random stream, bytes drawn on their own budget, and
@@ -1011,16 +1069,15 @@ fn command_key(command: &Option<StreamCommand>) -> Option<(u8, &[u8])> {
 /// A socket with a timestamp clock has no state relative to a time, so
 /// this panics on one: see [`stcp::Socket::explore_state`].
 #[cfg(feature = "explore")]
-impl<C, O> PartialEq for ConnectionProc<C, O>
+impl<C, O, W> PartialEq for ConnectionProc<C, O, W>
 where
     C: Layer + PartialEq,
     C::Work: PartialEq,
     O: stcp::SegmentOptions,
 {
-    fn eq(&self, other: &ConnectionProc<C, O>) -> bool {
+    fn eq(&self, other: &ConnectionProc<C, O, W>) -> bool {
         let (a, b) = (&*self.0, &*other.0);
-        a.cx.now() == b.cx.now()
-            && a.socket.explore_state(a.cx.now()) == b.socket.explore_state(b.cx.now())
+        a.socket.explore_state(key_now()) == b.socket.explore_state(key_now())
             && a.local == b.local
             && a.remote == b.remote
             && a.flow == b.flow
@@ -1054,7 +1111,7 @@ where
 }
 
 #[cfg(feature = "explore")]
-impl<C, O> Eq for ConnectionProc<C, O>
+impl<C, O, W> Eq for ConnectionProc<C, O, W>
 where
     C: Layer + Eq,
     C::Work: Eq,
@@ -1063,7 +1120,7 @@ where
 }
 
 #[cfg(feature = "explore")]
-impl<C, O> std::hash::Hash for ConnectionProc<C, O>
+impl<C, O, W> std::hash::Hash for ConnectionProc<C, O, W>
 where
     C: Layer + std::hash::Hash,
     C::Timer: std::hash::Hash,
@@ -1072,8 +1129,7 @@ where
 {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
         let c = &*self.0;
-        c.cx.now().total_micros().hash(state);
-        c.socket.explore_state(c.cx.now()).hash(state);
+        c.socket.explore_state(key_now()).hash(state);
         c.flow.hash(state);
         c.from_net.hash(state);
         c.post.hash(state);
@@ -1104,7 +1160,7 @@ where
 /// world's now reads as zero there, as it reads as the origin in the
 /// world's.
 #[cfg(feature = "explore")]
-impl<C, O> fictionet::world::Rebase for ConnectionProc<C, O>
+impl<C, O, W> fictionet::world::Rebase for ConnectionProc<C, O, W>
 where
     C: Layer + fictionet::world::Rebase,
     C::Work: fictionet::world::Rebase,
@@ -1145,7 +1201,6 @@ mod tests {
     use fictionet::stdlib::layer::{Audit, Chunk};
     use fictionet::stdlib::network::tcp::{NoSegments, Wire};
     use fictionet::stdlib::network::{MachineId, NetState, Port, Protocol};
-    use fictionet::stdlib::services::stack::Boxed;
     use fictionet::stdlib::{Proc, Procs};
     use fictionet::world::World;
     use fictionet::{Seed, SeededEntropy};
@@ -1664,6 +1719,7 @@ mod tests {
         type Own = Host;
         type Stack = Peer;
         type Segments = NoSegments;
+        type Wake = ();
         type Socket = fictionet::stdlib::NoStack<fictionet::stdlib::layer::Datagrams<SocketAddr>>;
         type Element = fictionet::stdlib::network::net::Elem;
         type Machine = fictionet::stdlib::network::net::NoMachine;
@@ -1973,12 +2029,13 @@ mod tests {
         }
     }
 
-    /// Opens a connection proc of its parts in a node of its own.
-    struct Start<C>(Option<Parts<C, NoSegments>>);
+    /// Opens a connection proc of its parts in a node of its own, woken by
+    /// `W`.
+    struct Start<C, W>(Option<Parts<C, NoSegments>>, std::marker::PhantomData<W>);
 
-    impl<S: Network, P, C: Layer> Step<S, P> for Start<C>
+    impl<S: Network, P, C: Layer, W: Default> Step<S, P> for Start<C, W>
     where
-        P: From<ConnectionProc<C, NoSegments>>,
+        P: From<ConnectionProc<C, NoSegments, W>>,
     {
         type Output = Result<ProcId, InUse>;
 
@@ -2048,14 +2105,18 @@ mod tests {
             let (c, s) = established(&sequences, client, server, fcx.now());
             let [client_machine, server_machine] = fcx.run(Machines).await;
             let (read, to_net) = fcx.run(Inbox).await;
-            let stack =
-                |role| -> Boxed<ByteStream, Top, Infallible> { Boxed::new(Peer::new(role)) };
+            let stack = |role| -> fictionet::RunBoxed { fictionet::RunBoxed::new(Peer::new(role)) };
             for (side, ends, machine, role) in [
                 (c, (client, server), client_machine, Role::Talk),
                 (s, (server, client), server_machine, Role::Echo),
             ] {
                 let parts = parts(side, ends, machine, to_net, &sequences, stack(role));
-                fcx.run(Start(Some(parts))).await.expect("the flow is free");
+                fcx.run(Start::<_, fictionet::RunWake>(
+                    Some(parts),
+                    std::marker::PhantomData,
+                ))
+                .await
+                .expect("the flow is free");
             }
             let machines = [(CLIENT, client_machine), (SERVER, server_machine)];
             let from_echo = fcx
@@ -2072,6 +2133,122 @@ mod tests {
                 flow(server_machine, server, client),
             ];
             assert_eq!(fcx.run(Held(flows)).await, 0);
+            Ok(())
+        }))
+        .unwrap();
+    }
+
+    /// What a [`Poked`] stack shares with a task: the bytes the task has
+    /// it write, and the waker it got from its environment.
+    #[derive(Default)]
+    struct Poke {
+        write: Vec<u8>,
+        waker: Option<std::task::Waker>,
+    }
+
+    /// A stack that writes only what a task outside the proc hands it, as
+    /// a stack whose other side is async code does, and keeps its waker.
+    struct Poked(std::sync::Arc<std::sync::Mutex<Poke>>);
+
+    impl Audit for Poked {
+        fn audit(&self, _: &mut fictionet_buf::Held) {}
+    }
+
+    impl Layer for Poked {
+        type Lower = ByteStream;
+        type Upper = Top;
+        type Report = Infallible;
+        type Timer = ();
+        type Work = Infallible;
+        type Done = ();
+        type Error = Infallible;
+
+        fn on_event(
+            &mut self,
+            _: &mut LayerEnv<'_, Infallible>,
+            _: StreamEvent,
+        ) -> Result<fictionet::stdlib::layer::Admit<StreamEvent>, Infallible> {
+            Ok(fictionet::stdlib::layer::Admit::Taken)
+        }
+
+        fn on_command(
+            &mut self,
+            _: &mut LayerEnv<'_, Infallible>,
+            command: Infallible,
+        ) -> Result<fictionet::stdlib::layer::Admit<Infallible>, Infallible> {
+            match command {}
+        }
+
+        fn advance(&mut self, env: &mut LayerEnv<'_, Infallible>) -> Result<bool, Infallible> {
+            let mut poke = self.0.lock().unwrap();
+            poke.waker.get_or_insert_with(|| env.waker());
+            Ok(false)
+        }
+
+        fn take_command(&mut self, _: &mut LayerEnv<'_, Infallible>) -> Option<StreamCommand> {
+            let bytes = std::mem::take(&mut self.0.lock().unwrap().write);
+            (!bytes.is_empty()).then(|| StreamCommand::Write(Chunk::unpaid(bytes)))
+        }
+
+        fn take_event(&mut self) -> Option<Infallible> {
+            None
+        }
+
+        fn is_terminal(&self) -> bool {
+            false
+        }
+    }
+
+    /// A task outside a run's connection proc hands its stack bytes and
+    /// wakes the waker the stack got. The wake alone steps the proc: the
+    /// connection is idle, with no timer due for far longer than the bytes
+    /// take to go out, be echoed and come back.
+    #[test]
+    fn a_layers_waker_steps_its_connection_proc_in_a_run() {
+        fictionet::block_on(fictionet::lab(Seed::from_u64(4), |fcx| async move {
+            let sequences = Sequences::new(&SeededEntropy::new(Seed::from_u64(8)));
+            let client = SocketAddr::new(CLIENT, Pair::ECHO.client_port);
+            let server = SocketAddr::new(SERVER, ECHO_PORT);
+            let (c, s) = established(&sequences, client, server, fcx.now());
+            let [client_machine, server_machine] = fcx.run(Machines).await;
+            let (read, to_net) = fcx.run(Inbox).await;
+            let poke = std::sync::Arc::new(std::sync::Mutex::new(Poke::default()));
+            let stacks: [fictionet::RunBoxed; 2] = [
+                fictionet::RunBoxed::new(Poked(poke.clone())),
+                fictionet::RunBoxed::new(Peer::new(Role::Echo)),
+            ];
+            for ((side, ends, machine), stack) in [
+                (c, (client, server), client_machine),
+                (s, (server, client), server_machine),
+            ]
+            .into_iter()
+            .zip(stacks)
+            {
+                let parts = parts(side, ends, machine, to_net, &sequences, stack);
+                fcx.run(Start::<_, fictionet::RunWake>(
+                    Some(parts),
+                    std::marker::PhantomData,
+                ))
+                .await
+                .expect("the flow is free");
+            }
+            fcx.sleep(Duration::from_millis(1)).await?;
+            let waker = {
+                let mut poke = poke.lock().unwrap();
+                poke.write = b"poke".to_vec();
+                poke.waker.clone().expect("the stack kept its waker")
+            };
+            waker.wake();
+            let machines = [(CLIENT, client_machine), (SERVER, server_machine)];
+            let from_echo = fcx
+                .run(Carry {
+                    read,
+                    machines,
+                    until: fcx.now() + Duration::from_millis(5),
+                    from_echo: Vec::new(),
+                })
+                .await;
+            assert_eq!(from_echo, b"poke");
             Ok(())
         }))
         .unwrap();

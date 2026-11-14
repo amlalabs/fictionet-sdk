@@ -170,3 +170,13 @@ sequences cannot: hundreds of calls over two budgets and a pool, checking
 after each that every budget holds exactly one charge per backing it pays
 for, that every view shows the bytes the model says, and that a refused
 take changes nothing.
+
+## Key audit baseline
+
+These baselines ran on 2026-11-14 under the 6 GiB cap, after the Layer
+contract and runner changes. The commit column names the merged source
+with this audit series applied. Other bounds retain their earlier strength.
+
+| Baseline | States | Transitions | Merges | Time | Verdict | Commit |
+| --- | ---: | ---: | ---: | --- | --- | --- |
+| arena through every order of seven calls | 356 | 609 | 254 | 3.86ms | Holds, key audited | 3353fe6f3 |

@@ -694,6 +694,19 @@ impl core::hash::Hash for SocketState {
 
 #[cfg(feature = "explore")]
 impl<O: SegmentOptions> Socket<O> {
+    /// When the socket's timer next fires, whether or not it could send
+    /// then: the retransmission, zero window probe, close or keep-alive
+    /// time. `None` for a timer that waits for nothing.
+    pub fn timer_at(&self) -> Option<Instant> {
+        match self.timer {
+            Timer::Idle { keep_alive_at } => keep_alive_at,
+            Timer::Retransmit { expires_at }
+            | Timer::ZeroWindowProbe { expires_at, .. }
+            | Timer::Close { expires_at } => Some(expires_at),
+            Timer::FastRetransmit => None,
+        }
+    }
+
     /// Reads the retained passive listener independently of the active tuple.
     pub fn listener_endpoint(&self) -> Option<IpListenEndpoint> {
         self.listen_endpoint
@@ -779,7 +792,13 @@ impl<O: SegmentOptions> Socket<O> {
             remote_win_scale: self.remote_win_scale,
             remote_has_sack: self.remote_has_sack,
             remote_mss: self.remote_mss,
-            remote_last_ts: self.remote_last_ts.map(shift),
+            // When the peer was last heard from matters only to the
+            // timeout: with none, only whether it was heard from; with one,
+            // a time at or before the timeout's reach reads as that reach.
+            remote_last_ts: self.remote_last_ts.map(|at| match self.timeout {
+                None => Instant::from_micros(0),
+                Some(timeout) => shift(at.max(now - timeout)),
+            }),
             local_rx_last_seq: self.local_rx_last_seq,
             local_rx_last_ack: self.local_rx_last_ack,
             local_rx_dup_acks: self.local_rx_dup_acks,

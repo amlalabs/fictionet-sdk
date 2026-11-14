@@ -391,6 +391,8 @@ pub enum Arena {
     Asks,
     /// The budget nodes, one of which each proc has.
     BudgetNodes,
+    /// The charges not given back.
+    Charges,
 }
 
 impl std::fmt::Display for Misstep {

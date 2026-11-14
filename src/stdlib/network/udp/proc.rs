@@ -8,6 +8,7 @@ use fictionet::stdlib::layer::{
     Admit, Budget, Chunk, Datagram, DatagramCommand, DatagramEvent, Datagrams, Discard,
     Env as LayerEnv, Layer, LayerWork, Timetable, Top, Works,
 };
+use fictionet::stdlib::network::blocks::PacketBlocks;
 use fictionet::stdlib::network::charges::{Charges, Draws};
 use fictionet::stdlib::network::ip::{self, Fields, Header, protocol};
 use fictionet::stdlib::network::{InUse, Network, Port};
@@ -38,9 +39,11 @@ pub mod exploration;
 /// # Memory
 ///
 /// What it holds is charged to its own node: the datagrams waiting for its
-/// stack, the packets it has not posted, and what its stack keeps, all
-/// drawn on a budget of its own with no limit that the node's charges
-/// stand for. A datagram the node has no room for is dropped, as a full
+/// stack and what its stack keeps, drawn on a budget of its own with no
+/// limit that the node's charges stand for, and the packets it has not
+/// posted, by their capacity. It writes its packets in blocks of the
+/// network's, paid by the network, since once posted they are the
+/// network's: a drop elsewhere never changes what it counts. A datagram the node has no room for is dropped, as a full
 /// socket buffer drops one, and so is one the stack sends. What a step
 /// comes to hold without asking first, such as what its stack makes, is
 /// charged at its end; when the node has no room for it, the next step
@@ -260,9 +263,16 @@ where
         }
         let holds = s.holds();
         s.charges.release(env, holds);
-        let _ = s.charges.cover(env, holds);
-        if let Some(at) = s.timers.next() {
-            env.wake_at(at).expect("a stack's timer is later than now");
+        let covers = s.charges.cover(env, holds);
+        match s.timers.next() {
+            Some(at) if at > env.now() => {
+                env.wake_at(at).expect("the timer is later than now");
+            }
+            // A timer that came due while the step ran no stack waits with
+            // the stack. Covered now, by the charge just taken, the proc
+            // goes again; if not, the room it waits for readies it.
+            Some(_) if covers => env.again(),
+            _ => {}
         }
         Poll::Pending
     }
@@ -400,10 +410,12 @@ where
         let (payload, to) = datagram.into_parts();
         let from = SocketAddr::new(self.addr, self.port.number);
         if let Ok(len) = wire::encoded_len(self.addr, to.ip(), payload.len())
-            && (!self.charges_first() || self.charges.cover(env, self.holds() + len + 40))
+            && (!self.charges_first()
+                || (self.charges).cover(
+                    env,
+                    self.holds() + PacketBlocks::capacity(ip::header_len(self.addr) + len),
+                ))
         {
-            let mut udp = vec![0; len];
-            wire::encode(from, to, &payload, &mut udp).expect("a checked UDP length fits");
             let id = match env.state().network().next_ipv4_id(self.port.machine) {
                 Some(id) => id,
                 None => {
@@ -415,11 +427,18 @@ where
                 id,
                 ..Fields::default()
             };
-            // Its bytes are the network's once it is posted, so it is not
-            // paid on the socket's own budget: the socket counts it by its
-            // capacity until then.
-            let packet = ip::packet_with(self.addr, to.ip(), protocol::UDP, fields, &udp);
-            self.out.push_back(packet);
+            // Its bytes are the network's once it is posted, so it is
+            // written in a block of the network's, not on the socket's own
+            // budget: the socket counts it by its capacity until then.
+            let header = ip::header_len(self.addr);
+            let (src, dst) = (self.addr, to.ip());
+            let network = env.state().network();
+            let packet = network.blocks().write(header + len, |bytes| {
+                let (head, udp) = bytes.split_at_mut(header);
+                ip::write_header(src, dst, protocol::UDP, fields, len, head);
+                wire::encode(from, to, &payload, udp).expect("a checked UDP length fits");
+            });
+            self.out.push_back(Packet::from_chunk(packet));
         }
         if completion {
             self.sent += 1;
@@ -690,7 +709,15 @@ mod tests {
         Flood(usize),
         /// Keeps every datagram it gets.
         Keep,
+        /// Makes [`HOARD`] bytes of its own once, and arms its timer
+        /// [`HOARD_TIMER`] later, which does nothing when it fires.
+        Hoard,
     }
+
+    /// What a hoarder makes: more than its node holds.
+    const HOARD: usize = 4096;
+    /// How long after it hoards a hoarder's timer comes due.
+    const HOARD_TIMER: Duration = Duration::from_millis(1);
 
     /// The stack above a test socket.
     #[derive(Audit)]
@@ -792,10 +819,18 @@ mod tests {
 
         fn take_command(
             &mut self,
-            _: &mut LayerEnv<'_, Infallible>,
+            env: &mut LayerEnv<'_, Infallible>,
         ) -> Option<DatagramCommand<SocketAddr>> {
             let server = SocketAddr::new(SERVER, SERVER_PORT);
             match self.role {
+                Role::Hoard if !self.ended => {
+                    self.ended = true;
+                    let hoard = Chunk::copy_of(env.budget(), &[0; HOARD])
+                        .expect("a socket's own budget has no limit");
+                    self.kept.push(hoard);
+                    let at = env.now() + HOARD_TIMER;
+                    env.arm((), at).expect("a timer later than now");
+                }
                 Role::Talk if !self.waiting && self.next < SAID.len() => {
                     self.waiting = true;
                     self.out.push((SAID[self.next].to_vec(), server, true));
@@ -1002,6 +1037,7 @@ mod tests {
         type Own = Host;
         type Stack = NoStack<ByteStream>;
         type Segments = NoSegments;
+        type Wake = ();
         type Socket = Peer;
         type Element = fictionet::stdlib::network::net::Elem;
         type Machine = fictionet::stdlib::network::net::NoMachine;
@@ -1193,6 +1229,34 @@ mod tests {
 
         fn step(&mut self, env: &mut Env<'_, S, P>) -> Poll<bool> {
             Poll::Ready(env.state().network().receiver(&self.0).is_some())
+        }
+    }
+
+    /// A socket whose stack made more than its node holds runs no stack
+    /// until the node has room, so a timer that comes due meanwhile waits
+    /// with it: the socket waits for room, and its step neither asks for a
+    /// time that has passed nor fires the timer.
+    #[test]
+    fn a_timer_that_comes_due_while_a_socket_waits_for_room_waits_with_it() {
+        const PORT: u16 = 9;
+        let mut world = lan(
+            vec![Opening {
+                addr: SERVER,
+                number: PORT,
+                role: Role::Hoard,
+                limit: 1024,
+            }],
+            false,
+        );
+        let start = world.now();
+        assert_eq!(world.step(start), Ok(Turn::Settled));
+        let hoarder = socket(&world, PORT).expect("the hoarder is open");
+        assert!(hoarder.0.holds() > hoarder.0.charges.bytes());
+        // Past the timer, and long after.
+        for later in [HOARD_TIMER * 2, Duration::from_secs(1)] {
+            assert_eq!(world.step(start + later), Ok(Turn::Settled));
+            let hoarder = socket(&world, PORT).expect("the hoarder waits for room");
+            assert!(hoarder.0.timers.next().is_some(), "its timer has not fired");
         }
     }
 

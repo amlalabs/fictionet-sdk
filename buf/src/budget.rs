@@ -36,10 +36,10 @@ use std::sync::MutexGuard;
 /// stack, or one child of a stack, asks through a [`view`](Budget::view)
 /// of the budget, and clones of a view share its record. The record says
 /// whether the asker's charge was refused since a round began
-/// ([`refused_since`](Budget::refused_since)), and whether it needed more
-/// than the whole limit, which no release can ever meet
-/// ([`starved_since`](Budget::starved_since)). A refusal through one view
-/// is invisible to another.
+/// ([`refused_since`](Budget::refused_since)). A refusal through one view
+/// is invisible to another. A charge that needs more than the whole limit
+/// is refused like any other and simply waits: no release meets its need,
+/// so its runner stays asleep until something else ends the connection.
 #[derive(Clone)]
 pub struct Budget {
     inner: Arc<BudgetInner>,
@@ -55,8 +55,8 @@ struct BudgetInner {
     /// that much room, which wakes the runners. A release that came before
     /// the need was noted left its room to that last try. So room freed
     /// after a refusal wakes someone once it is enough for the smallest
-    /// refused charge, and not before. A charge past the limit never lowers it:
-    /// no room is ever enough for that one.
+    /// refused charge, and not before. A charge past the limit notes its
+    /// need too, and no release meets it while it is the least.
     wanted: AtomicUsize,
     /// How many times a release woke the runners. Changed only with
     /// `waiters` locked, so a runner that asks with a mark taken before a
@@ -90,11 +90,6 @@ struct View {
     /// before the last try, so a runner that compares it across its round
     /// never misses a refusal of its own.
     refused: AtomicU64,
-    /// `refused` as of the last refusal whose need was more than the
-    /// limit, or 0 if there was none.
-    starved: AtomicU64,
-    /// What that refusal needed.
-    need: AtomicUsize,
 }
 
 /// What a budget wakes when memory frees after a refusal: a stack, one
@@ -187,22 +182,11 @@ impl Drop for Waiter {
 
 /// Where an asker's refusals and the budget's wakes stood. A runner takes
 /// one before a round ([`Budget::refusals`]) and, after it, asks whether
-/// its view was refused or starved since and hands it to
-/// [`Budget::wake_when_freed`].
+/// its view was refused since and hands it to [`Budget::wake_when_freed`].
 #[derive(Clone, Copy, Debug)]
 pub struct Refusals {
     refused: u64,
     wakes: u64,
-}
-
-/// A need no release can ever meet: a charge through a view needed more
-/// than the budget's whole limit.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Starved {
-    /// The bytes the refused charge needed at least.
-    pub need: usize,
-    /// The budget's limit.
-    pub limit: usize,
 }
 
 /// Sets `cell` to what `change` makes of its value, if it makes anything,
@@ -305,19 +289,10 @@ impl Shared for BudgetInner {
 }
 
 impl Record for View {
-    type Count = AtomicUsize;
     type Tally = AtomicU64;
 
     fn refused(&self) -> &AtomicU64 {
         &self.refused
-    }
-
-    fn starved(&self) -> &AtomicU64 {
-        &self.starved
-    }
-
-    fn need(&self) -> &AtomicUsize {
-        &self.need
     }
 }
 
@@ -344,8 +319,6 @@ impl Budget {
             wanted: self.inner.wanted.load(Ordering::Acquire),
             wakes: self.inner.wakes.load(Ordering::Acquire),
             refused: self.view.refused.load(Ordering::Acquire),
-            starved: self.view.starved.load(Ordering::Acquire),
-            need: self.view.need.load(Ordering::Acquire),
             owners: Arc::strong_count(&self.inner),
             viewers: Arc::strong_count(&self.view),
         }
@@ -465,13 +438,6 @@ impl Budget {
         protocol::refused_since(&*self.view, since)
     }
 
-    /// The need of the last charge through this view that needed more
-    /// than the limit since `since`, if one did. No release can ever make
-    /// room for it.
-    pub fn starved_since(&self, since: Refusals) -> Option<Starved> {
-        protocol::starved_since(&*self.inner, &*self.view, since)
-    }
-
     /// Wakes `waiter` once memory frees after a charge through this view
     /// refused since `since`: once a release leaves room for the least
     /// that a charge refused since the last wake needed. A runner calls
@@ -481,8 +447,6 @@ impl Budget {
     /// When nothing was refused through this view since, it does nothing,
     /// whatever other views were refused. When a release woke the runners
     /// since `since`, or no refused need is noted, it wakes `waiter` at once.
-    /// When the view was [starved](Self::starved_since) since, it does
-    /// nothing: no release can help, and the runner ends instead.
     pub fn wake_when_freed(&self, waiter: &Waiter, since: Refusals) {
         protocol::wake_when_freed(&*self.inner, &*self.view, &waiter.inner, since);
     }
@@ -496,31 +460,25 @@ impl Budget {
         if *want.end() == 0 {
             return (*want.start() == 0).then_some(0);
         }
-        self.take_with(*want.start(), 0, changes::within(want))
+        self.take_with(*want.start(), changes::within(want))
     }
 
     /// Takes as many whole `unit`s of bytes as fit within `units`, or
     /// nothing. Returns how many units it took.
-    fn take_units(&self, units: RangeInclusive<usize>, unit: usize, held: usize) -> Option<usize> {
+    fn take_units(&self, units: RangeInclusive<usize>, unit: usize) -> Option<usize> {
         if unit == 0 || *units.end() == 0 {
             // No bytes at all: always fits.
             return Some(*units.end());
         }
         let need = units.start().saturating_mul(unit);
-        let taken = self.take_with(need, held, changes::units(units, unit))?;
+        let taken = self.take_with(need, changes::units(units, unit))?;
         Some(taken / unit)
     }
 
     /// Takes what `fits` says of the room left, or nothing when it says
     /// nothing fits, which happens only while less than `need` bytes fit.
-    /// The caller keeps `held` bytes throughout the attempt and any retry.
-    fn take_with(
-        &self,
-        need: usize,
-        held: usize,
-        fits: impl Fn(usize) -> Option<usize>,
-    ) -> Option<usize> {
-        protocol::take_with(&*self.inner, &*self.view, need, held, fits)
+    fn take_with(&self, need: usize, fits: impl Fn(usize) -> Option<usize>) -> Option<usize> {
+        protocol::take_with(&*self.inner, &*self.view, need, fits)
     }
 
     /// One pass over the count: what `fits` says of the room left, if
@@ -549,8 +507,6 @@ pub struct BudgetSnapshot {
     wanted: usize,
     wakes: u64,
     refused: u64,
-    starved: u64,
-    need: usize,
     owners: usize,
     viewers: usize,
 }
@@ -586,8 +542,6 @@ impl crate::Exploration {
         if fresh {
             self.key.views.push(crate::explore::View {
                 refused: budget.view.refused.load(Ordering::Acquire),
-                starved: budget.view.starved.load(Ordering::Acquire),
-                need: budget.view.need.load(Ordering::Acquire),
                 owners: Arc::strong_count(&budget.view),
             });
         }
@@ -647,7 +601,7 @@ impl Charge {
             return true;
         }
         let more = to - self.now;
-        if self.budget.take_units(more..=more, 1, self.now).is_none() {
+        if self.budget.take_units(more..=more, 1).is_none() {
             return false;
         }
         self.now = to;
@@ -661,7 +615,7 @@ impl Charge {
     /// start fits.
     #[must_use = "a refused growth must not be followed by the growth"]
     pub fn grow_by_units(&mut self, units: RangeInclusive<usize>, unit: usize) -> Option<usize> {
-        let more = self.budget.take_units(units, unit, self.now)?;
+        let more = self.budget.take_units(units, unit)?;
         self.now += more * unit;
         Some(more)
     }
@@ -669,8 +623,8 @@ impl Charge {
     /// As [`grow_by_units`](Self::grow_by_units), for a container that
     /// grows by reallocating: its old allocation, of `moving` bytes, stays
     /// live beside the new one until what it holds is moved, so those
-    /// bytes are charged too, taken with the growth in one step, and
-    /// starvation names their sum with the held charge as its need.
+    /// bytes are charged too, taken with the growth in one step, and a
+    /// refusal notes both as its need.
     /// Returns the units grown by and a charge of the `moving` bytes,
     /// which the caller drops once the move is done.
     #[must_use = "a refused growth must not be followed by the growth"]
@@ -682,7 +636,7 @@ impl Charge {
     ) -> Option<(usize, Charge)> {
         let (least, most) = (*units.start(), *units.end());
         let need = least.checked_mul(unit)?.checked_add(moving)?;
-        let taken = self.budget.take_with(need, self.now, |room| {
+        let taken = self.budget.take_with(need, |room| {
             let room = room.checked_sub(moving)?;
             // Units of no bytes always fit, all of them.
             let take = room.checked_div(unit).map_or(most, |fit| most.min(fit));
@@ -945,46 +899,43 @@ mod tests {
         assert!(budget.refused_since(mark));
         assert_eq!((budget.used(), charge.bytes()), (used, 48));
         assert_eq!(
-            budget.starved_since(mark).map(|s| s.need),
-            Some(104),
-            "the held allocation must fit beside the growth and move"
+            budget.inner.wanted.load(Ordering::SeqCst),
+            unit + 48,
+            "the growth and the move must both fit beside the held allocation"
         );
-        assert!(charge.grow_by_units_moving(3..=3, unit, 48).is_none());
-        assert_eq!(budget.starved_since(mark).map(|s| s.need), Some(120));
         let moving = charge.grow_to_moving(56, 0).unwrap();
         assert_eq!((charge.bytes(), moving.bytes()), (56, 0));
         drop((charge, moving));
         assert_eq!(budget.used(), 0);
     }
 
+    /// A growth that cannot fit beside the held bytes is refused, changing
+    /// nothing, and waits: its runner goes on the list, and a release of
+    /// every other byte does not wake it.
     #[test]
-    fn impossible_growth_counts_the_held_bytes_and_never_waits() {
+    fn impossible_growth_is_refused_and_waits() {
         let budget = Budget::new(100);
         let mut charge = budget.charge(60).unwrap();
+        let other = budget.charge(20).unwrap();
         let count = Arc::new(Count::default());
         let waiter = waiter(&count);
         let mark = budget.refusals();
         assert!(charge.grow_to_moving(80, 60).is_none());
-        assert_eq!(
-            budget.starved_since(mark),
-            Some(Starved {
-                need: 140,
-                limit: 100
-            })
-        );
-        assert_eq!(budget.inner.wanted.load(Ordering::SeqCst), 0);
+        assert!(budget.refused_since(mark));
+        assert_eq!((charge.bytes(), budget.used()), (60, 80));
         budget.wake_when_freed(&waiter, mark);
-        assert!(budget.inner.waiters.lock().is_empty());
-        assert_eq!((charge.bytes(), budget.used()), (60, 60));
+        assert!(!budget.inner.waiters.lock().is_empty(), "it waits");
+        drop(other);
+        assert_eq!(count.woken(), 0, "no release can meet it");
 
         let mark = budget.refusals();
         assert!(!charge.grow_to(120));
-        assert_eq!(budget.starved_since(mark).map(|s| s.need), Some(120));
+        assert!(budget.refused_since(mark));
         let mark = budget.refusals();
         assert_eq!(charge.grow_by_units(7..=8, 10), None);
-        assert_eq!(budget.starved_since(mark).map(|s| s.need), Some(130));
+        assert!(budget.refused_since(mark));
+        assert_eq!((charge.bytes(), budget.used()), (60, 60));
         drop(charge);
-        assert_eq!(count.woken(), 0);
         assert_eq!(budget.used(), 0);
     }
 
@@ -999,7 +950,6 @@ mod tests {
             let mark = budget.refusals();
             assert!(charge.grow_to_moving(80, moving).is_none());
             assert!(budget.refused_since(mark));
-            assert_eq!(budget.starved_since(mark), None);
             assert_eq!(budget.inner.wanted.load(Ordering::SeqCst), 20 + moving);
             budget.wake_when_freed(&waiter, mark);
             assert_eq!(count.woken(), 0);
@@ -1250,51 +1200,31 @@ mod tests {
         assert_eq!((count_a.woken(), count_b.woken()), (0, 1));
     }
 
-    /// A need past the whole limit is starved: the view says so with the
-    /// need and the limit, a need that may still fit is not, a mark taken
-    /// after it no longer sees it, and no release wakes its runner.
+    /// A need past the whole limit is refused like any other and waits:
+    /// its runner goes on the list, and no release wakes it, even one that
+    /// empties the budget. A later refusal within the limit is woken as
+    /// usual.
     #[test]
-    fn a_need_past_the_limit_is_starved_and_never_wakes() {
+    fn a_need_past_the_limit_waits_and_no_release_wakes_it() {
         let budget = Budget::new(16);
         let view = budget.view();
         let mut held = view.charge(10).unwrap();
-        let mark = view.refusals();
-        assert!(view.charge(8).is_none());
-        assert!(view.refused_since(mark));
-        assert_eq!(view.starved_since(mark), None, "room may still free for it");
-        let need = budget.limit() + 1;
-        assert!(view.charge(need).is_none());
-        let starved = Starved {
-            need,
-            limit: budget.limit(),
-        };
-        assert_eq!(view.starved_since(mark), Some(starved));
-        assert_eq!(budget.starved_since(budget.refusals()), None);
-        let later = view.refusals();
-        assert_eq!(
-            view.starved_since(later),
-            None,
-            "a later mark does not see it"
-        );
-        // A growth by whole units needs its start beside the held bytes.
-        assert_eq!(held.grow_by_units(3..=5, 8), None);
-        let starved = Starved {
-            need: 34,
-            ..starved
-        };
-        assert_eq!(view.starved_since(later), Some(starved));
-
         let count = Arc::new(Count::default());
         let waker = waiter(&count);
         let mark = view.refusals();
-        assert!(view.charge(need + 4).is_none());
+        assert!(view.charge(budget.limit() + 1).is_none());
+        assert!(view.refused_since(mark));
+        // A growth by whole units whose start alone passes the limit is
+        // refused the same way.
+        assert_eq!(held.grow_by_units(3..=5, 8), None);
+        assert_eq!(held.bytes(), 10);
         view.wake_when_freed(&waker, mark);
+        assert!(!budget.inner.waiters.lock().is_empty(), "it waits");
         held.shrink_to(0);
         assert_eq!(budget.used(), 0);
         view.wake_when_freed(&waker, mark);
         assert_eq!(count.woken(), 0, "no release can meet it");
-        // A mark taken after it is free of it: a refusal within the limit
-        // waits and is woken as usual.
+        // A refusal within the limit waits and is woken as usual.
         let hog = budget.charge(budget.limit()).unwrap();
         let since = view.refusals();
         assert!(view.charge(4).is_none());
