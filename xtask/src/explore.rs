@@ -55,7 +55,8 @@
 //! Their public adapters include wrong parts with named expected failures.
 //!
 //! `tls-layer` runs the real TLS layer against a rustls client: handshake,
-//! accounting, close, failure and cancellation. `tls-write` checks write
+//! accounting, close, failure and cancellation, and `tls-layer-baselines`
+//! its large baselines in two parts. `tls-write` checks write
 //! cancellation and flush completion on the opened stream, `tls-contract`
 //! deferred secure application construction and listener selection,
 //! `tls-starttls` the mail session's STARTTLS handoff, and `tls-dns`
