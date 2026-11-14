@@ -106,12 +106,47 @@ const ENDS: usize = 2 * LINKS;
 
 /// The name of a proc: a part a world runs, spawned with
 /// [`World::spawn`](super::World::spawn) or [`Env::spawn`](super::Env::spawn).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Audit, Fork)]
+#[derive(Clone, Copy, Debug, Eq, Audit, Fork)]
 #[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_verify)]
 pub struct ProcId(pub(super) Id<ProcKeyed>);
 
+// Proc ids compare, order and hash as their arena ids do. The comparisons
+// are written out, as the derive wrote them, so that Verus checks them
+// against their specification (`verification/verus/world/core.rs`).
+#[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_verify)]
+impl PartialEq for ProcId {
+    fn eq(&self, other: &Self) -> bool {
+        self.0 == other.0
+    }
+}
+
+#[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_verify)]
+impl Ord for ProcId {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        self.0.cmp(&other.0)
+    }
+}
+
+#[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_verify)]
+#[allow(
+    clippy::non_canonical_partial_ord_impl,
+    reason = "Verus checks `cmp` against its specification only if it reads the specification first, and a call of `cmp` here led it to read `cmp` first"
+)]
+impl PartialOrd for ProcId {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.0.cmp(&other.0))
+    }
+}
+
+impl std::hash::Hash for ProcId {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        std::hash::Hash::hash(&self.0, state);
+    }
+}
+
 impl ProcId {
     /// The slot the proc sits in, where the world keeps its part.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
     pub(super) fn index(self) -> usize {
         self.0.index()
     }
@@ -135,6 +170,26 @@ pub(super) struct Poster {
     pub(super) need: usize,
 }
 
+/// Where a wait to post sits in the posts table: under the inbox it
+/// posts to, and then the arming that orders it among that inbox's
+/// waits, oldest first.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Fork)]
+#[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
+pub(super) struct PostKey {
+    pub(super) link: Id<Link>,
+    pub(super) armed: u64,
+}
+
+impl PostKey {
+    /// Every key under the inbox `link`.
+    fn all_of(link: Id<Link>) -> std::ops::RangeInclusive<PostKey> {
+        PostKey { link, armed: 0 }..=PostKey {
+            link,
+            armed: u64::MAX,
+        }
+    }
+}
+
 /// A wait to post is found by the proc that waits.
 #[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_verify)]
 impl Keys for Poster {
@@ -156,11 +211,68 @@ impl Keys for Poster {
 /// What a proc is found by: its wake, so that the procs' arena lists the
 /// wakes in time and then arming order ahead of every parent, or its
 /// parent.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Eq)]
 #[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_verify)]
 pub(super) enum ProcKey {
     Wake(Instant, u64),
     Parent(ProcId),
+}
+
+// Keys compare and order as the derive did: every wake before every
+// parent, wakes by time and then arming, parents by proc id. They are
+// written out so that Verus checks them against their specification.
+#[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_verify)]
+impl PartialEq for ProcKey {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (ProcKey::Wake(at, arming), ProcKey::Wake(other_at, other_arming)) => {
+                at == other_at && arming == other_arming
+            }
+            (ProcKey::Parent(parent), ProcKey::Parent(other_parent)) => parent == other_parent,
+            _ => false,
+        }
+    }
+}
+
+#[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_verify)]
+impl ProcKey {
+    /// The order of two keys, which `cmp` and `partial_cmp` both give.
+    #[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_spec(result =>
+        ensures result == verus_proofs::key_order(*self, *other)
+    ))]
+    fn order(&self, other: &Self) -> std::cmp::Ordering {
+        match (self, other) {
+            (ProcKey::Wake(at, arming), ProcKey::Wake(other_at, other_arming)) => {
+                match at.cmp(other_at) {
+                    std::cmp::Ordering::Equal => arming.cmp(other_arming),
+                    order => order,
+                }
+            }
+            (ProcKey::Wake(..), ProcKey::Parent(_)) => std::cmp::Ordering::Less,
+            (ProcKey::Parent(_), ProcKey::Wake(..)) => std::cmp::Ordering::Greater,
+            (ProcKey::Parent(parent), ProcKey::Parent(other_parent)) => {
+                parent.0.cmp(&other_parent.0)
+            }
+        }
+    }
+}
+
+#[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_verify)]
+impl Ord for ProcKey {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        self.order(other)
+    }
+}
+
+#[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_verify)]
+#[allow(
+    clippy::non_canonical_partial_ord_impl,
+    reason = "Verus checks `cmp` against its specification only if it reads the specification first, and a call of `cmp` here led it to read `cmp` first"
+)]
+impl PartialOrd for ProcKey {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.order(other))
+    }
 }
 
 /// A proc is found by its [`ProcKeyed::wake`] and its parent, which stay
@@ -315,7 +427,7 @@ pub(super) struct Core {
     pub(super) now: Instant,
     /// Counts the waits armed, to order wakes at one time and waits for
     /// room.
-    arming: u64,
+    pub(super) arming: u64,
     /// The procs, found by wake and by parent.
     pub(super) procs: PairedArena<ProcKeyed, ProcRest, PROCS>,
     /// Procs to step, each at most once.
@@ -324,28 +436,35 @@ pub(super) struct Core {
     pub(super) links: PairedArena<Link, Ends, LINKS>,
     pub(super) budgets: Budgets,
     /// The root of the budget tree, whose limit is `usize::MAX`.
-    root: BudgetId,
+    pub(super) root: BudgetId,
     pub(super) attachments: Arena<Attached, ATTACHMENTS>,
     /// The asks, found by the proc that asked.
     pub(super) asks: IndexedArena<Asked, ASKS>,
     /// The procs waiting to post to each inbox the inbox has no room for,
     /// by inbox and then age, with what each one's packet needs, found
     /// also by the proc that waits.
-    pub(super) posts: IndexedTable<(Id<Link>, u64), Poster, PROCS>,
+    pub(super) posts: IndexedTable<PostKey, Poster, PROCS>,
 }
 
 /// Puts `id` on the ready queue, unless it is there already or gone.
-#[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
+#[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(
+    ensures old(procs).paired() ==> final(procs).paired(),
+        final(procs).keyed_arena() == old(procs).keyed_arena(),
+))]
+#[allow(
+    clippy::collapsible_if,
+    reason = "Verus reads no `let` in a chain of conditions"
+)]
 fn ready_in(
     procs: &mut PairedArena<ProcKeyed, ProcRest, PROCS>,
     ready: &mut Fifo<ProcId, PROCS>,
     id: ProcId,
 ) {
-    if let Some(rest) = procs.rest_mut(id.0)
-        && !rest.queued
-    {
-        rest.queued = true;
-        ready.push_back(id);
+    if let Some(rest) = procs.rest_mut(id.0) {
+        if !rest.queued {
+            rest.queued = true;
+            ready.push_back(id);
+        }
     }
 }
 
@@ -373,6 +492,11 @@ impl Core {
         self.budgets.mutation()
     }
 
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(result =>
+        requires old(self).arming < u64::MAX,
+        ensures result == old(self).arming,
+            *final(self) == (Core { arming: (old(self).arming + 1) as u64, ..*old(self) }),
+    ))]
     fn next_arming(&mut self) -> u64 {
         let arming = self.arming;
         self.arming += 1;
@@ -414,11 +538,13 @@ impl Core {
     }
 
     /// Whether `id` names a proc that has not retired.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
     pub(super) fn is_live(&self, id: ProcId) -> bool {
         self.procs.get(id.0).is_some()
     }
 
     /// The budget node `id` charges, if it has not retired.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
     pub(super) fn budget_of(&self, id: ProcId) -> Option<BudgetId> {
         Some(self.procs.rest(id.0)?.budget)
     }
@@ -438,6 +564,10 @@ impl Core {
         children
     }
 
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(
+        ensures old(self).procs.paired() ==> final(self).procs.paired(),
+            final(self).now == old(self).now,
+    ))]
     pub(super) fn ready(&mut self, id: ProcId) {
         ready_in(&mut self.procs, &mut self.ready, id);
     }
@@ -461,8 +591,17 @@ impl Core {
 
     /// Readies every proc whose wake time is at or before `now`, in time
     /// and then arming order, taking each wake out.
-    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(
+        requires old(self).procs.paired(),
+        ensures final(self).procs.paired(),
+    ))]
     pub(super) fn fire(&mut self, now: Instant) {
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! { ProcKey::ordered(); ProcKeyed::keys_compare(); }
+        #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(
+            invariant self.procs.paired(), fictionet_buf::indexed_specs::ordered::<ProcKey>(),
+                vstd::laws_eq::obeys_concrete_eq::<[Option<ProcKey>; 2]>(),
+        ))]
         for _ in 0..self.procs.len() {
             let Some((ProcKey::Wake(at, _), id, &proc)) = self.procs.first() else {
                 break;
@@ -478,8 +617,13 @@ impl Core {
     }
 
     /// The earliest wake time of any proc.
-    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(result =>
+        requires self.procs.paired(),
+        ensures result == self.first_wake_spec(),
+    ))]
     pub(super) fn first_wake(&self) -> Option<Instant> {
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! { ProcKey::ordered(); }
         match self.procs.first() {
             Some((ProcKey::Wake(at, _), _, _)) => Some(at),
             _ => None,
@@ -706,7 +850,7 @@ impl Core {
     /// wake: it is about to be stepped, or retired. Its waits for room it
     /// keeps, each with its age and any reservation, until its bytes go
     /// through or a step of it ends without asking for that room again.
-    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verifier::external)]
     pub(super) fn clear_waits(&mut self, id: ProcId) {
         let keeps_arming = without!(self, KeepsArming);
         let Some((&keyed, rest)) = self.procs.parts_mut(id.0) else {
@@ -734,7 +878,7 @@ impl Core {
             self.posts.remove(&at);
             // It may have been readied for room it will not use: the
             // posters behind it get their turn at that room.
-            self.ready_posters(at.0);
+            self.ready_posters(at.link);
         }
         if on_links {
             let mine = self.owned(id);
@@ -790,22 +934,31 @@ impl Core {
     /// Registers what `id` declared in a step that returned `Pending`,
     /// and readies it at once if it asked to go again. Of its waits for
     /// room, those the step did not ask for again end.
-    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verifier::external)]
+    #[allow(
+        clippy::manual_map,
+        reason = "Verus reads a match, and not a closure passed to map"
+    )]
     pub(super) fn install(&mut self, id: ProcId, declared: Declared) {
         if !self.is_live(id) {
             return;
         }
         // Without its rule, a wake armed again keeps the number of the wake
         // the step began with, which `clear_waits` left in place.
-        let kept = self
-            .procs
-            .get(id.0)
-            .and_then(|proc| proc.wake)
-            .filter(|_| without!(self, KeepsArming));
-        let wake = declared.wake.map(|at| Wake {
-            at,
-            arming: kept.map_or_else(|| self.next_arming(), |kept| kept.arming),
-        });
+        let kept = match self.procs.get(id.0) {
+            Some(proc) if without!(self, KeepsArming) => proc.wake,
+            _ => None,
+        };
+        let wake = match declared.wake {
+            Some(at) => Some(Wake {
+                at,
+                arming: match kept {
+                    Some(kept) => kept.arming,
+                    None => self.next_arming(),
+                },
+            }),
+            None => None,
+        };
         if wake.is_some() || kept.is_some() {
             let keyed = *self.procs.get(id.0).expect("checked above");
             self.procs.replace(id.0, ProcKeyed { wake, ..keyed });
@@ -861,8 +1014,13 @@ impl Core {
     pub(super) fn wait_post(&mut self, id: ProcId, end: LinkEnd, need: usize) {
         let armed = self.next_arming();
         if self.links.get(end.link).is_some() {
-            self.posts
-                .insert((end.link, armed), Poster { by: id, need });
+            self.posts.insert(
+                PostKey {
+                    link: end.link,
+                    armed,
+                },
+                Poster { by: id, need },
+            );
         }
     }
 
@@ -879,7 +1037,7 @@ impl Core {
             .limit
             .map_or(usize::MAX, |limit| limit.saturating_sub(held));
         let mut fit: Seq<ProcId, PROCS> = Seq::new();
-        for (_, poster) in self.posts.range((link, 0)..=(link, u64::MAX)) {
+        for (_, poster) in self.posts.range(PostKey::all_of(link)) {
             if poster.need > left {
                 break;
             }
@@ -984,7 +1142,7 @@ impl Core {
                 note(&mut order, wake.arming);
             }
         }
-        for (&(_, armed), _) in self.posts.iter() {
+        for (&PostKey { armed, .. }, _) in self.posts.iter() {
             note(&mut order, armed);
         }
         for (armed, _) in self.budgets.waits() {
@@ -1062,15 +1220,22 @@ impl Core {
             self.asks.replace(id, ask);
         }
 
-        let mut posts: Seq<((Id<Link>, u64), Poster), PROCS> = Seq::new();
+        let mut posts: Seq<(PostKey, Poster), PROCS> = Seq::new();
         while let Some(post) = self.posts.pop_first() {
             posts.push(post);
         }
         for at in 0..posts.len() {
-            let ((mut link, armed), mut poster) = *posts.get(at).expect("within the length");
+            let (PostKey { mut link, armed }, mut poster) =
+                *posts.get(at).expect("within the length");
             basis.link(&mut link);
             basis.proc(&mut poster.by);
-            self.posts.insert((link, rank(armed)), poster);
+            self.posts.insert(
+                PostKey {
+                    link,
+                    armed: rank(armed),
+                },
+                poster,
+            );
         }
     }
 
@@ -1580,12 +1745,12 @@ impl Core {
             self.unwait_at(end);
         }
         let mut posters: Seq<(u64, ProcId), PROCS> = Seq::new();
-        for (&(_, armed), poster) in self.posts.range((link, 0)..=(link, u64::MAX)) {
+        for (&PostKey { armed, .. }, poster) in self.posts.range(PostKey::all_of(link)) {
             posters.push((armed, poster.by));
         }
         for at in 0..posters.len() {
             let (armed, who) = *posters.get(at).expect("within the length");
-            self.posts.remove(&(link, armed));
+            self.posts.remove(&PostKey { link, armed });
             waiting.push(who);
         }
     }
@@ -1792,6 +1957,13 @@ impl Core {
         }
     }
 
+    /// Takes ask `id` out, answered or not, if `by` made it.
+    pub(super) fn forget(&mut self, by: ProcId, id: AskId) {
+        if self.asks.get(id.0).is_some_and(|ask| ask.by == by) {
+            self.asks.remove(id.0);
+        }
+    }
+
     /// Whether ask `id` was answered, taking it out if it was. `None` if
     /// the core keeps no such ask.
     pub(super) fn answered(&mut self, id: AskId) -> Option<bool> {
@@ -1830,3 +2002,7 @@ impl Core {
         self.budgets.room(node)
     }
 }
+
+#[cfg(all(verus_keep_ghost, any(verus_world, verus_budget)))]
+#[path = "../../verification/verus/world/core.rs"]
+mod verus_proofs;

@@ -254,7 +254,10 @@ impl<K: Keys, R, const N: usize> PairedArena<K, R, N> {
 
     /// The least key any keyed part names, with the value of least id
     /// that names it, as [`IndexedArena::first`] gives it.
-    #[cfg_attr(all(verus_keep_ghost, verus_arena), verifier::external)]
+    #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(result =>
+        requires self.paired(), super::indexed::verus_proofs::ordered::<K::Key>(),
+        ensures super::indexed::verus_proofs::first_found(self.keyed_arena(), result)
+    ))]
     pub fn first(&self) -> Option<(K::Key, Id<K>, &K)> {
         self.keyed.first()
     }

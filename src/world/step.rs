@@ -51,6 +51,7 @@ use super::Env;
 /// - [`cancel`](Step::cancel) gives back every charge the step holds.
 ///   The world calls it on a proc whose parent retires, and combinators
 ///   call it on the side that lost.
+#[cfg_attr(all(verus_keep_ghost, verus_world), vstd::prelude::verus_verify)]
 pub trait Step<S, P> {
     /// What the step gives when it is done.
     type Output;
