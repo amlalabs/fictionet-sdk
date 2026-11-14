@@ -57,7 +57,7 @@ use fictionet::stdlib::layer::{
 };
 use fictionet::stdlib::network::ConnError;
 use fictionet::stdlib::network::packet::Scope;
-use fictionet::stdlib::network::tcp::{Answer, Handshake};
+use fictionet::stdlib::network::tcp::{DynAnswer, Handshake};
 use fictionet::time::Duration;
 
 /// The port a TCP layer offers: one [`ByteStream`] child per connection,
@@ -140,7 +140,7 @@ pub enum TcpControl {
         backlog: Option<usize>,
         /// How the listener answers SYNs and final ACKs. `None` takes
         /// every one with the endpoint's defaults.
-        answer: Option<Box<dyn Answer>>,
+        answer: Option<Box<DynAnswer>>,
     },
     /// Stop listening on `port` and free it. Connections it already
     /// accepted go on.
@@ -186,7 +186,7 @@ pub enum TcpControl {
         /// The listening port.
         port: u16,
         /// How it answers.
-        answer: Box<dyn Answer>,
+        answer: Box<DynAnswer>,
     },
     /// Reset the connection of this child at once, whether the child is
     /// open or was closed and its connection is still closing. Nothing once

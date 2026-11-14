@@ -18,8 +18,9 @@ use smoltcp::socket::PollAt;
 use smoltcp::socket::tcp::{self as stcp, State as TcpState};
 use smoltcp::wire::{IpRepr, TcpPacket, TcpRepr, TcpSum};
 
+use super::accept::{AckSaid, Handshaking};
 use super::engine::{DATA_MAX, Output, PACKET_SLOT, Sequences, echo_congestion, smol, unsmol};
-use super::{ClosedPort, EGRESS_PACKETS, Settings};
+use super::{ClosedPort, EGRESS_PACKETS, Handshake, SegmentsIn, Settings, segment_options};
 
 #[cfg(feature = "explore")]
 pub mod exploration;
@@ -139,6 +140,8 @@ struct Connection<C: Layer, O, W> {
     charges: Charges,
     /// What a layer of its stack wakes, to have the proc step it again.
     wake: W,
+    /// Its handshake and its listener's answer, when the listener has one.
+    handshaking: Option<Box<Handshaking>>,
     /// The rule of the proc an exploration takes out, to show its check
     /// finds it.
     #[cfg(feature = "explore")]
@@ -198,6 +201,8 @@ pub(super) struct Parts<C, O> {
     pub(super) entropy: Stream,
     /// The connection's own budget, with no limit.
     pub(super) budget: Budget,
+    /// Its handshake and its listener's answer, when the listener has one.
+    pub(super) handshaking: Option<Box<Handshaking>>,
 }
 
 /// Opens the connection proc of `parts`, in the step of `env`'s proc, which
@@ -207,12 +212,15 @@ pub(super) struct Parts<C, O> {
 /// end. So a segment for the connection that comes after this step finds
 /// it, and what waits for it counts against its node.
 ///
+/// The proc is woken by `wake` ([`ConnectionWake`]).
+///
 /// Refused, with nothing made, when another connection holds the flow.
-pub(super) fn open<S, P, C, O, W: Default>(
+pub(super) fn open<S, P, C, O, W>(
     env: &mut Env<'_, S, P>,
     node: BudgetId,
     room: usize,
     parts: Parts<C, O>,
+    wake: W,
 ) -> Result<ProcId, InUse>
 where
     S: Network,
@@ -221,7 +229,7 @@ where
 {
     let flow = parts.flow;
     open_with(env, node, room, flow, |from_net, post, now| {
-        ConnectionProc::new(parts, from_net, post, now)
+        ConnectionProc::new(parts, wake, from_net, post, now)
     })
 }
 
@@ -251,12 +259,9 @@ where
 }
 
 impl<C: Layer, O, W> ConnectionProc<C, O, W> {
-    /// The connection proc of `parts`, reading its inbox at `from_net`,
-    /// whose post end `post` holds its flow, made at `now`.
-    fn new(parts: Parts<C, O>, from_net: LinkEnd, post: LinkEnd, now: Instant) -> Self
-    where
-        W: Default,
-    {
+    /// The connection proc of `parts`, woken by `wake`, reading its inbox
+    /// at `from_net`, whose post end `post` holds its flow, made at `now`.
+    fn new(parts: Parts<C, O>, wake: W, from_net: LinkEnd, post: LinkEnd, now: Instant) -> Self {
         let Parts {
             socket,
             sequences,
@@ -270,6 +275,7 @@ impl<C: Layer, O, W> ConnectionProc<C, O, W> {
             stack,
             entropy,
             budget,
+            handshaking,
         } = parts;
         ConnectionProc(Box::new(Connection {
             socket,
@@ -303,7 +309,8 @@ impl<C: Layer, O, W> ConnectionProc<C, O, W> {
             entropy,
             budget,
             charges: Charges::default(),
-            wake: W::default(),
+            wake,
+            handshaking,
             #[cfg(feature = "explore")]
             mutation: None,
         }))
@@ -312,6 +319,12 @@ impl<C: Layer, O, W> ConnectionProc<C, O, W> {
     /// The stack above the connection.
     pub fn stack(&self) -> &C {
         &self.0.stack
+    }
+
+    /// The connection's handshake, as its listener's answer saw it, when
+    /// the listener has one.
+    pub fn handshake(&self) -> Option<&Handshake> {
+        self.0.handshaking.as_deref().map(Handshaking::handshake)
     }
 
     /// The connection's local and remote ends.
@@ -332,7 +345,7 @@ where
     S: Network,
     C: Layer<Lower = ByteStream, Upper = Top>,
     C::Work: LayerWork<S, P, Output = C::Done>,
-    O: stcp::SegmentOptions,
+    O: SegmentsIn<S>,
     W: ConnectionWake<S, P>,
 {
     type Output = ();
@@ -518,7 +531,11 @@ where
     /// Takes one segment the network sent this connection. One that
     /// carries bytes is charged for first: refused, it is dropped, and the
     /// peer sends it again.
-    fn ingress<S: Network, P>(&mut self, packet: Packet, env: &mut Env<'_, S, P>) {
+    fn ingress<S: Network, P>(&mut self, packet: Packet, env: &mut Env<'_, S, P>)
+    where
+        O: SegmentsIn<S>,
+        W: ConnectionWake<S, P>,
+    {
         // With the output allowance used up the segment is dropped, as no
         // reply to it could leave: the peer sends it again.
         if self.output.full() {
@@ -592,14 +609,12 @@ where
         let tcp = TcpPacket::new_unchecked(t);
         let start = ip.payload.start + usize::from(tcp.header_len());
         let payload = packet.slice(start..start + repr.payload.len());
-        let reply = self
+        // The socket's reply waits for the listener's answer, when the
+        // segment completes a handshake it has a say in: a connection it
+        // refuses or drops sends nothing of its own.
+        let mut reply = self
             .socket
             .process(&mut self.cx, &ip_repr, &repr, tcp.options(), &payload);
-        if let Some((ip, tcp)) = reply {
-            let _ = self
-                .output
-                .emit_with(ip, tcp, None, &mut ids, Some(&blocks));
-        }
         // A RST in SYN-RECEIVED sends a socket that listened back to
         // LISTEN. This socket is one accepted connection's, so the
         // connection is over.
@@ -607,12 +622,63 @@ where
             self.socket.abort();
         }
         let after = self.socket.state();
+        let completed = before == TcpState::SynReceived
+            && !matches!(after, TcpState::SynReceived | TcpState::Closed);
+        // The listener's answer says whether it takes the connection whose
+        // handshake this ACK completed. One it refuses or drops is
+        // forgotten without a word of its own, and its stack never runs
+        // again: the program never hears of it.
+        if completed && let Some(handshaking) = self.handshaking.as_mut() {
+            let said = handshaking.completed::<S, O>(
+                env.state(),
+                &self.flow.port,
+                self.remote,
+                segment_options(t),
+                repr.payload.len(),
+            );
+            match said {
+                AckSaid::Take(None) => {}
+                AckSaid::Take(Some(options)) => {
+                    // The reply was written before the options, so it
+                    // goes before them.
+                    if let Some((ip, tcp)) = reply.take() {
+                        let mut ids = || env.state().network().next_ipv4_id(machine);
+                        let _ = self
+                            .output
+                            .emit_with(ip, tcp, None, &mut ids, Some(&blocks));
+                    }
+                    let irs = handshaking.handshake().irs;
+                    self.socket.set_segment_options(options);
+                    self.socket
+                        .process_handshake_data(irs.wrapping_add(1), tcp.options());
+                }
+                refused => {
+                    if let AckSaid::Reset(options) = refused {
+                        let (ip, tcp) = stcp::Socket::rst_reply_with(&ip_repr, &repr, &options);
+                        let mut ids = || env.state().network().next_ipv4_id(machine);
+                        let _ = self
+                            .output
+                            .emit_with(ip, tcp, None, &mut ids, Some(&blocks));
+                    }
+                    self.socket.forget();
+                    self.closed = true;
+                    self.broken = true;
+                    return;
+                }
+            }
+        }
+        if let Some((ip, tcp)) = reply {
+            let mut ids = || env.state().network().next_ipv4_id(machine);
+            let _ = self
+                .output
+                .emit_with(ip, tcp, None, &mut ids, Some(&blocks));
+        }
         // The handshake of a connection a machine accepted is done: the
         // program that listens hears of it now.
-        if before == TcpState::SynReceived
-            && !matches!(after, TcpState::SynReceived | TcpState::Closed)
-            && let Some(ring) = env.state().network().established(&self.flow)
-        {
+        if completed && let Some((accepted, ring)) = env.state().network().established(&self.flow) {
+            // What the program takes the connection through, if anything,
+            // goes to it before the ring that tells it.
+            self.wake.established(env, &accepted);
             // The ring is only a wake: one the inbox has no room for is
             // dropped, and the connection waits in the queue all the same.
             let _ = env.send(ring, Packet::new(Vec::new()));
@@ -905,7 +971,10 @@ where
     /// Writes every segment the socket has to send, while the output has
     /// room, with IPv4 identifications from the machine's counter when it
     /// shares one, marking congestion for the peer while it is echoed.
-    fn egress<S: Network, P>(&mut self, env: &mut Env<'_, S, P>) {
+    fn egress<S: Network, P>(&mut self, env: &mut Env<'_, S, P>)
+    where
+        O: SegmentsIn<S>,
+    {
         loop {
             let (sent, mut emitted) = self.dispatch(stcp::DispatchMode::All, env);
             // Data may wait for memory while an ACK or a probe still leaves.
@@ -917,6 +986,7 @@ where
             }
         }
         let (echo, local, remote) = (self.ecn && self.congestion_echo, self.local, self.remote);
+        let (handshaking, port) = (&mut self.handshaking, self.flow.port);
         self.output.ready_sent(|packet| {
             // Every segment but a RST echoes the congestion.
             if echo
@@ -924,6 +994,10 @@ where
                 && packet[ip.payload.start + 13] & 0x04 == 0
             {
                 echo_congestion(packet, ip.payload, local.ip(), remote.ip());
+            }
+            // The listener's answer sees each SYN-ACK sent again.
+            if let Some(handshaking) = handshaking {
+                handshaking.sent::<S, O>(packet, env.state(), &port);
             }
         });
     }
@@ -1042,6 +1116,7 @@ where
             budget,
             charges: c.charges.fork(),
             wake: c.wake.fork(),
+            handshaking: c.handshaking.fork(),
             #[cfg(feature = "explore")]
             mutation: c.mutation,
         }))
@@ -1508,6 +1583,7 @@ mod tests {
             stack,
             entropy: Stream::new(Seed::from_u64(u64::from(local.port()))),
             budget: side.budget,
+            handshaking: None,
         }
     }
 
@@ -1668,7 +1744,7 @@ mod tests {
                             Peer::new(pair.client),
                         );
                         let node = env.child_budget(UNLIMITED);
-                        open(env, node, BUFFER, c).expect("the client's flow is free");
+                        open(env, node, BUFFER, c, ()).expect("the client's flow is free");
                         let ends = (server, client);
                         let s = parts(
                             s,
@@ -1679,7 +1755,7 @@ mod tests {
                             Peer::new(pair.server),
                         );
                         let node = env.child_budget(*each);
-                        let id = open(env, node, BUFFER, s).expect("the server's flow is free");
+                        let id = open(env, node, BUFFER, s, ()).expect("the server's flow is free");
                         env.state().servers.push((pair.server_port, id));
                         if *twice {
                             let (_, again) = established(&sequences, client, server, env.now());
@@ -1693,7 +1769,7 @@ mod tests {
                             );
                             let node = env.child_budget(*each);
                             let refused =
-                                open(env, node, BUFFER, again).expect_err("the flow is taken");
+                                open(env, node, BUFFER, again, ()).expect_err("the flow is taken");
                             env.state().refused.push(refused);
                         }
                     }
@@ -2117,7 +2193,7 @@ mod tests {
         fn step(&mut self, env: &mut Env<'_, S, P>) -> Poll<Result<ProcId, InUse>> {
             let parts = self.0.take().expect("a start is stepped once");
             let node = env.child_budget(UNLIMITED);
-            Poll::Ready(open(env, node, BUFFER, parts))
+            Poll::Ready(open(env, node, BUFFER, parts, W::default()))
         }
     }
 
