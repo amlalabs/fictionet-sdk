@@ -947,7 +947,7 @@ mod tests {
     /// The packet waiting on `end`, if any, without waiting.
     fn ready(fcx: &Cx, end: &mut End) -> Option<Packet> {
         let mut cx = std::task::Context::from_waker(Waker::noop());
-        match std::future::Future::poll(std::pin::Pin::new(&mut fcx.recv(end)), &mut cx) {
+        match fcx.poll_recv(end, &mut cx) {
             Poll::Ready(Ok(p)) => Some(p),
             _ => None,
         }

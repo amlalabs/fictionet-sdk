@@ -210,6 +210,47 @@ impl AsyncState {
         if env.holds(end) {
             return env.state().tasks.current.is_some();
         }
+        AsyncState::take_over(env, end)
+    }
+
+    /// Holds `end` as [`hold`](Self::hold) does, to receive or send on it.
+    ///
+    /// # Panics
+    ///
+    /// If another task waits to receive at `end`: an [`End`](crate::End)
+    /// shared between two tasks would take the end from the one that waits,
+    /// which would then never be woken.
+    pub(crate) fn hold_to_use(env: &mut Env<'_, AsyncState, RunProc>, end: LinkEnd) -> bool {
+        if env.holds(end) {
+            return env.state().tasks.current.is_some();
+        }
+        if let Some(waiter) = env.recv_waiter(end) {
+            let tasks = &env.state().tasks;
+            let waiting = tasks
+                .live
+                .iter()
+                .find(|(_, entry)| entry.proc == Some(waiter))
+                .map(|(&seq, _)| seq);
+            // Tasks are named by their place in spawn order.
+            let name = |seq: Option<u64>| {
+                seq.map_or_else(
+                    || "code outside a task".to_owned(),
+                    |seq| format!("task {seq}"),
+                )
+            };
+            panic!(
+                "an End is used by {} while {} waits to receive on it: an End belongs \
+                 to one task at a time, so give it to one task and pass packets to it \
+                 instead of sharing the End",
+                name(tasks.current),
+                name(waiting),
+            );
+        }
+        AsyncState::take_over(env, end)
+    }
+
+    /// Takes `end` over for the stepped task, if one is.
+    fn take_over(env: &mut Env<'_, AsyncState, RunProc>, end: LinkEnd) -> bool {
         env.take_over(end);
         match env.state().stepped() {
             Some(entry) => {
@@ -431,6 +472,9 @@ impl Step<AsyncState, RunProc> for Async {
             // already, at the send, and this wake finds it queued. The core
             // forgot its waits when it readied it, so it lets go its ends.
             let held = std::mem::take(&mut entry.held);
+            if std::env::var_os("M5_IDLE_DEBUG").is_some() {
+                eprintln!("M5DBG deferred task {seq}");
+            }
             self.waker.wake_by_ref();
             for end in held {
                 AsyncState::let_go_if_held(env, end);

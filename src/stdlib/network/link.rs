@@ -352,7 +352,6 @@ mod tests {
     use super::*;
     use fictionet::{block_on, pair, run};
     use std::future::poll_fn;
-    use std::pin::Pin;
 
     /// How many 1,500-byte packets fit in 32 MiB, at [`PACKET_COST`] more
     /// each.
@@ -379,9 +378,7 @@ mod tests {
     /// Takes every packet that is ready on `end` now.
     async fn drain(fcx: &Cx, end: &mut End) -> usize {
         let mut n = 0;
-        while let Poll::Ready(Ok(_)) =
-            poll_fn(|t| Poll::Ready(Future::poll(Pin::new(&mut fcx.recv(end)), t))).await
-        {
+        while let Poll::Ready(Ok(_)) = poll_fn(|t| Poll::Ready(fcx.poll_recv(end, t))).await {
             n += 1;
         }
         n

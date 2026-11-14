@@ -2,7 +2,6 @@
 
 use std::future::poll_fn;
 use std::net::IpAddr;
-use std::pin::Pin;
 use std::sync::Arc;
 use std::task::Poll;
 
@@ -159,7 +158,7 @@ pub(crate) async fn drive(
             if drained {
                 transport = true;
             } else if held.is_none() && raw.is_none() && !closed {
-                match Future::poll(Pin::new(&mut fcx.recv(&mut below)), cx) {
+                match fcx.poll_recv(&mut below, cx) {
                     Poll::Ready(Ok(packet)) => {
                         moved = true;
                         raw = Some(PacketEvent::Packet(packet));

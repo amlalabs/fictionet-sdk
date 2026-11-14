@@ -699,7 +699,7 @@ pub(crate) async fn carry(
         }
         // What the world sent goes out first; a send never waits.
         loop {
-            match std::future::Future::poll(std::pin::Pin::new(&mut fcx.recv(&mut end)), cx) {
+            match fcx.poll_recv(&mut end, cx) {
                 Poll::Ready(Ok(packet)) => link.send(packet),
                 Poll::Ready(Err(_)) => return Poll::Ready(()),
                 Poll::Pending => break,
