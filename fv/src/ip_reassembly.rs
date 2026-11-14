@@ -102,7 +102,7 @@ fn headers(b: &[u8]) -> Result<(), Why> {
     let parsed = Header::parse(b);
     let reference = read_v4(b, false);
     // mutant: src/stdlib/network/ip.rs:v4 `if ihl < 20 || bytes.len() < ihl || total < ihl || (!truncated && total > bytes.len()) {` -> `if ihl < 20 || bytes.len() < ihl || (!truncated && total > bytes.len()) {`
-    // input: seed-0
+    // input: seed-8
     ensure_eq!(
         parsed.is_some(),
         reference.is_some(),
@@ -110,7 +110,7 @@ fn headers(b: &[u8]) -> Result<(), Why> {
     );
     if let (Some(h), Some(r)) = (&parsed, &reference) {
         // mutant: src/stdlib/network/ip.rs:v4 `let fragment = (flags & 0x3fff != 0).then(|| Fragment {` -> `let fragment = (flags & 0xbfff != 0).then(|| Fragment {`
-        // input: seed-0
+        // input: seed-1
         ensure!(same(h, r), "RFC 791 3.1: the header's fields");
         let port = (r.fragment.is_none_or(|f| f.1 == 0)
             && matches!(r.protocol, 6 | 17)
@@ -137,15 +137,15 @@ fn headers(b: &[u8]) -> Result<(), Why> {
     );
     let checked = Header::check(b);
     let reference = check_v4(b);
-    // mutant: src/stdlib/network/ip.rs:v4_checked `(checksum(&bytes[..h.payload.start]) == 0 && !src.is_broadcast() && !src.is_multicast())` -> `(checksum(&bytes[..h.payload.start]) == 0 && !src.is_broadcast())`
-    // input: seed-0
     match (&checked, &reference) {
         (Ok(h), Some(r)) => ensure!(same(h, r), "RFC 1122 3.2.1: a checked header"),
         (Err(Reject::Discard), None) => {}
+        // mutant: src/stdlib/network/ip.rs:v4_checked `(checksum(&bytes[..h.payload.start]) == 0 && !src.is_broadcast() && !src.is_multicast())` -> `(checksum(&bytes[..h.payload.start]) == 0 && !src.is_broadcast())`
+        // input: seed-0
         _ => fail!("RFC 1122 3.2.1.2, 3.2.1.3: {checked:?}, where the RFC says {reference:?}"),
     }
     // mutant: src/stdlib/network/ip.rs:parse_whole `Header::check(packet).ok().filter(|h| h.fragment.is_none())` -> `Header::check(packet).ok()`
-    // input: seed-0
+    // input: seed-10
     ensure_eq!(
         Header::parse_whole(b).is_some(),
         reference.is_some_and(|r| r.fragment.is_none()),
@@ -681,9 +681,9 @@ fn push(r: &mut Reassembly, spec: &mut Rfc, packet: Vec<u8>, now: u64) -> Result
     let want = spec.push(&packet, now);
     let got = out(r.push(Chunk::unpaid(packet), instant(now)))?;
     // mutant: src/stdlib/network/ip.rs:push_fragment `&& *o == frag.offset` -> `&& *o == frag.offset && false`
-    // input: seed-3
+    // input: seed-0
     // mutant: src/stdlib/network/ip.rs:push_fragment `} else if partial.total.is_some_and(|t| end >= t) {` -> `} else if partial.total.is_some_and(|t| end > t) {`
-    // input: seed-7
+    // input: seed-11
     // mutant: src/stdlib/network/ip.rs:expire `if t > now {` -> `if t >= now {`
     // input: seed-6
     // mutant: src/stdlib/network/ip.rs:finish `header[6] &= 0x40;` -> `header[6] &= 0x60;`
@@ -737,9 +737,11 @@ fn after(r: &mut Reassembly, spec: &mut Rfc, now: u64) -> Result<(), Why> {
         soonest.map(instant),
         "RFC 8200 4.5: the timeout runs from the first-arriving fragment"
     );
-    // mutant: src/stdlib/network/ip.rs:take `self.size -= p.size;` -> `self.size -= p.size - 1;`
+    // mutant: src/stdlib/network/ip.rs:push_fragment `self.size += added;` -> `self.size += added << 14;`
     // input: seed-0
     ensure!(r.counted() <= LIMIT, "at most 4 MiB of fragments wait");
+    // mutant: src/stdlib/network/ip.rs:take `self.size -= p.size;` -> `self.size -= p.size - 1;`
+    // input: seed-0
     ensure_eq!(
         r.counted() == 0,
         spec.buffers.is_empty(),
@@ -987,6 +989,20 @@ pub fn seeds() -> Vec<Vec<u8>> {
     // seed-9: more than 4 MiB of first fragments.
     header(&mut s, &[], 0, 0, 1, 0, 0x0a00_0001, 0, 0);
     s.u8(3).u16(99).u16(24_000);
+    seeds.push(s.take());
+
+    // seed-10: a built header that checks and is a fragment, so it is not
+    // a whole datagram.
+    header(&mut s, &[], 0, 8, 1, 0x2001, 0x0a00_0003, 0, 0);
+    seeds.push(s.take());
+
+    // seed-11: an empty last fragment sets the length; a fragment with
+    // "more fragments" ends there, overlapping nothing.
+    header(&mut s, &[], 0, 0, 1, 0, 0x0a00_0001, 0, 0);
+    s.u8(1).u16(0);
+    datagram(&mut s, false, 1, 1, 0, 200, &[]);
+    rogue(&mut s, 0, 25, 0, false, None);
+    rogue(&mut s, 0, 0, 200, true, None);
     seeds.push(s.take());
     seeds
 }
