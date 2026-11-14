@@ -40,7 +40,6 @@ use fictionet::stdlib::network::{ConnInfo, tcp};
 use fictionet::stdlib::protocols::{fields, hpack, http2};
 use fictionet::stdlib::services::ca::Ca;
 use fictionet::stdlib::services::stack::Polling;
-use fictionet::stdlib::services::tls;
 use fictionet::stdlib::web::httpd::{Http1, Responder};
 use fictionet::time::Instant;
 use fictionet::{Seed, SeededEntropy, block_on, lab};
@@ -424,11 +423,8 @@ fn tls_bulk_holds_no_heap_its_budget_does_not_cover() {
     block_on(lab(Seed::from_u64(12), |fcx| async move {
         let ca = Ca::new(&fcx, "Test CA")?;
         let config = crate::tls::server_config(&fcx, &ca, "example.test", &[b"http/1.1"]);
-        let client_config = crate::tls::client_config(&fcx, &ca, &[b"http/1.1"]);
-        let mut client = rustls::ClientConnection::new(
-            client_config,
-            rustls::pki_types::ServerName::try_from("example.test").unwrap(),
-        )?;
+        let client_config = crate::tls::client_config(&ca, &[b"http/1.1"]);
+        let mut client = crate::tls::RustlsClient::new(client_config, "example.test")?;
         let client_output = |client: &mut rustls::ClientConnection| {
             let mut bytes = Vec::new();
             while client.wants_write() {
@@ -436,7 +432,7 @@ fn tls_bulk_holds_no_heap_its_budget_does_not_cover() {
             }
             bytes
         };
-        let receive = |client: &mut rustls::ClientConnection, bytes: &[u8]| {
+        let receive = |client: &mut crate::tls::RustlsClient, bytes: &[u8]| {
             let mut rest = bytes;
             while !rest.is_empty() {
                 assert!(client.read_tls(&mut rest).unwrap() > 0);
@@ -447,19 +443,16 @@ fn tls_bulk_holds_no_heap_its_budget_does_not_cover() {
         // rustls's own buffers are charged to the same budget: nothing
         // the connection holds is allowed for.
         let mut oracle = Oracle::new("TLS", &budget).slack(TLS_SLACK).nothing_left();
-        let mut h = oracle.step(|| {
-            Harness::with_budget(
-                Seed::from_u64(12),
-                tls::TlsLayer::new(config.clone()),
-                budget.clone(),
-            )
-        });
+        // The connection's run state is made before it, by whatever makes
+        // the layer, as a listener does.
+        let layer = crate::tls::serving(&config);
+        let mut h = oracle.step(|| Harness::with_budget(Seed::from_u64(12), layer, budget.clone()));
         let hello = client_output(&mut client);
         oracle.step(|| {
             h.push(&hello).unwrap();
             let selection = h.work().unwrap();
             drop(selection);
-            h.complete(Some(config.clone())).unwrap();
+            h.complete(crate::tls::picked(&config)).unwrap();
         });
         for _ in 0..32 {
             let out = oracle.step(|| written(&mut h));

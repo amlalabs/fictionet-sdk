@@ -377,12 +377,90 @@ fn home_files_are_written_after_user_creation() {
 }
 
 #[tokio::test]
+async fn host_connections_and_guest_frames_cross_the_world_boundary() {
+    use fictionet::stdlib::network::{ethernet::frame, ip, tcp};
+    use fictionet::tokio::ConnectionTokioExt;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    let guest = Guest::ubuntu("station", "analyst");
+    let gateway = guest.gateway;
+    let (mut run, mut prepared) = prepare("connections", vec![guest]).unwrap();
+    let (frames, _) = prepared.backends.remove(0);
+    let (observed, received) = oneshot::channel();
+    let address = Ipv4Addr::new(10, 10, 5, 30);
+    run.start_world(
+        move |fcx, mut world| async move {
+            let jump = world.attachments.get(&fcx, JUMP).await?;
+            let endpoint = tcp::endpoint(&fcx, jump, address.into());
+            let mut listener = endpoint.listen(22)?;
+            fcx.spawn(move |fcx| async move {
+                let mut connection = listener.accept(&fcx).await?.into_tokio(&fcx);
+                let value = connection.read_u32().await?;
+                connection.write_u32(value + 1).await?;
+                connection.shutdown().await?;
+                Ok(())
+            });
+            let mut station = world.attachments.get(&fcx, "station").await?;
+            fcx.spawn(move |fcx| async move {
+                let packet = fcx.recv(station.end()).await?;
+                let header = ip::Header::parse(&packet).unwrap();
+                let _ = observed.send(header.src);
+                Ok(())
+            });
+            Ok(())
+        },
+        prepared,
+    )
+    .await
+    .unwrap();
+    let (_, guest) = watch::channel(Some(address));
+    let jump = run.jump.as_ref().unwrap().clone();
+    let mut connection = jump
+        .connect_addr(guest, 22, Duration::from_secs(5))
+        .await
+        .unwrap();
+    connection.write_u32(41).await.unwrap();
+    assert_eq!(connection.read_u32().await.unwrap(), 42);
+    let packet = ip::packet(address.into(), jump::JUMP_ADDR.into(), 253, &[1]);
+    frames
+        .send(frame::frame(
+            gateway,
+            [2, 0, 0, 0, 0, 1],
+            frame::IPV4,
+            &packet,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(
+        tokio::time::timeout(Duration::from_secs(5), received)
+            .await
+            .unwrap()
+            .unwrap(),
+        std::net::IpAddr::V4(address)
+    );
+    run.shutdown().await.unwrap();
+    drop((connection, jump));
+}
+
+#[tokio::test]
 async fn shutdown_reports_world_failure_after_cleanup() {
     let (mut run, _) = prepare("cleanup", vec![Guest::ubuntu("station", "analyst")]).unwrap();
     let path = run.path().to_owned();
-    run.world = Some(tokio::spawn(async {
-        Err(fictionet::Error::msg("world stopped unexpectedly"))
-    }));
+    let (ended, failed) = std::sync::mpsc::channel::<()>();
+    run.world = Some(
+        WorldThread::spawn(Seed::from_u64(1), |fcx| async move {
+            // The world's failure cancels this task, so its end tells the
+            // test that the world failed before shutdown began.
+            fcx.spawn(move |fcx| async move {
+                let _ = fcx.sleep(Duration::from_secs(3600)).await;
+                drop(ended);
+                Ok(())
+            });
+            Err(fictionet::Error::msg("world stopped unexpectedly"))
+        })
+        .unwrap(),
+    );
+    assert!(failed.recv().is_err());
     let error = run.shutdown().await.unwrap_err();
     assert!(error.to_string().contains("world stopped unexpectedly"));
     assert!(!path.exists());

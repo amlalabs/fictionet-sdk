@@ -1,33 +1,32 @@
 //! Dynamic table capacity, retained storage and allocation peaks through
-//! production calls. Reservations belong to the caller, so omitting the
-//! reservation or its deque slots gives a caller control. Eviction, entry
-//! size checks and maximum capacity checks cannot be disabled through the
-//! public API; their rejected calls are explored with the valid calls.
+//! production calls, with standing mutations of the production rules.
+//! The lifetime reservation is taken by the HTTP/3 server's own
+//! `reserve_table`, once, before the table allocates.
 
-use fictionet::stdlib::protocols::qpack::{ENTRY_OVERHEAD, Error, Table, TableSnapshot};
+pub use fictionet::stdlib::protocols::qpack::TableMutation;
+use fictionet::stdlib::protocols::qpack::{Error, Table};
+use fictionet::stdlib::web::httpd::http3_explore;
+use fictionet_buf::Budget;
 
 use crate::{Model, StateKey, alloc};
 
-const MAX_CAPACITY: u64 = 6 * 32;
+pub(crate) const MAX_CAPACITY: u64 = 6 * 32;
 
-/// The reservation the caller makes before using the table.
-#[derive(Clone, Copy, Debug)]
-pub enum Reservation {
-    /// Reserve the table's published lifetime bound.
-    Full,
-    /// Use the table without making its reservation.
-    None,
-    /// Reserve wire capacity but omit deque storage.
-    PayloadOnly,
-}
-
-/// Every ordering of capacity calls and a bounded number of successful inserts.
+/// Every ordering of capacity and insertion calls over the finite table domain.
 pub struct TableCalls {
-    /// The number of successful insertions in a path.
-    pub inserts: u8,
-    /// How the caller reserves memory.
-    pub reservation: Reservation,
+    /// The production rule disabled for a standing control.
+    pub mutation: TableMutation,
 }
+
+/// The standing controls: each disables one production rule, and the
+/// exploration must find a state that breaks the property beside it.
+pub const CONTROLS: [(TableMutation, Violation); 5] = [
+    (TableMutation::Unreserved, Violation::TablePaid),
+    (TableMutation::SlotTerm, Violation::TablePaid),
+    (TableMutation::EvictFirst, Violation::WireBound),
+    (TableMutation::SizeCheck, Violation::WireBound),
+    (TableMutation::CapacityCheck, Violation::WireBound),
+];
 
 /// A public table call.
 #[derive(Clone, Copy, Debug)]
@@ -57,20 +56,25 @@ pub enum Violation {
 
 /// A table and the caller's allocation accounting.
 pub struct State {
-    table: Table,
+    pub(crate) table: Table,
     owner: alloc::Owner,
-    live: i128,
-    peak: usize,
-    scratch: usize,
-    reservation: usize,
+    pub(crate) live: i128,
+    pub(crate) peak: usize,
+    pub(crate) scratch: usize,
+    pub(crate) reservation: usize,
     made: u64,
-    fault: Option<Violation>,
+    pub(crate) fault: Option<Violation>,
 }
 
-/// Complete production state and caller accounting, without allocator tags.
+/// Retained production storage and caller accounting, without allocator tags.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Key {
-    table: TableSnapshot,
+    mutation: TableMutation,
+    entries: Vec<(Vec<u8>, Vec<u8>)>,
+    entries_capacity: usize,
+    size: u64,
+    capacity: u64,
+    max_capacity: u64,
     live: i128,
     peak: usize,
     scratch: usize,
@@ -83,8 +87,17 @@ impl StateKey for State {
     type Clock = u64;
 
     fn key(&self) -> Key {
+        // Capacity and insertion never look up absolute indices. Quotient out
+        // insertion history, as in the finite storage domain; integer counter
+        // exhaustion is outside this domain. Retained bytes and slots remain.
+        let table = self.table.snapshot();
         Key {
-            table: self.table.snapshot(),
+            mutation: table.mutation,
+            entries: table.entries,
+            entries_capacity: table.entries_capacity,
+            size: table.size,
+            capacity: table.capacity,
+            max_capacity: table.max_capacity,
             live: self.live,
             peak: self.peak,
             scratch: self.scratch,
@@ -104,12 +117,14 @@ impl Model for TableCalls {
     type Violation = Violation;
 
     fn start(&self) -> State {
-        let table = Table::new(MAX_CAPACITY);
-        let reservation = match self.reservation {
-            Reservation::Full => table.most_held(),
-            Reservation::None => 0,
-            Reservation::PayloadOnly => MAX_CAPACITY as usize,
-        };
+        let mut table = Table::new(MAX_CAPACITY);
+        table.set_mutation(self.mutation);
+        // The server reserves before the table holds anything; nothing else
+        // charges the budget, so the charge is the whole reservation.
+        let budget = Budget::new(usize::MAX);
+        let reservation = http3_explore::reserve_table(&budget, &table)
+            .expect("an unlimited budget")
+            .bytes();
         State {
             table,
             owner: alloc::Owner::new(),
@@ -125,7 +140,7 @@ impl Model for TableCalls {
     fn choices(&self, state: &State, out: &mut Vec<Call>) {
         out.extend((0..=7).map(|units| Call::Capacity(units * 32)));
         out.push(Call::Capacity(MAX_CAPACITY + 1));
-        if state.table.insert_count() < u64::from(self.inserts) {
+        if state.table.len() < 8 {
             out.extend([0, 32, 64].map(Call::Insert));
         }
     }
@@ -170,28 +185,7 @@ impl Model for TableCalls {
     }
 
     fn check(&self, state: &State) -> Result<(), Violation> {
-        if let Some(fault) = &state.fault {
-            return Err(fault.clone());
-        }
-        if state.peak > state.reservation + state.scratch {
-            return Err(Violation::TablePaid);
-        }
-        if state.live != state.table.held() as i128 {
-            return Err(Violation::TableTracked);
-        }
-        if state.table.held() > state.table.most_held() {
-            return Err(Violation::HeldBound);
-        }
-        let table = state.table.snapshot();
-        let wire_size = table
-            .entries
-            .iter()
-            .map(|(name, value)| (name.len() + value.len()) as u64 + ENTRY_OVERHEAD)
-            .sum::<u64>();
-        if wire_size != table.size || wire_size > table.capacity || table.capacity > MAX_CAPACITY {
-            return Err(Violation::WireBound);
-        }
-        Ok(())
+        crate::qpack::table(state)
     }
 
     fn settled(&self, _: &State) -> bool {
@@ -221,8 +215,7 @@ mod tests {
     fn table_calls_preserve_capacity_and_storage_bounds() {
         let report = explore(
             &TableCalls {
-                inserts: 6,
-                reservation: Reservation::Full,
+                mutation: TableMutation::None,
             },
             Bounds {
                 states: 500_000,
@@ -233,12 +226,9 @@ mod tests {
     }
 
     #[test]
-    fn omitted_reservations_fail_and_replay() {
-        for reservation in [Reservation::None, Reservation::PayloadOnly] {
-            let model = TableCalls {
-                inserts: 6,
-                reservation,
-            };
+    fn disabled_rules_fail_and_replay() {
+        for (mutation, expected) in CONTROLS {
+            let model = TableCalls { mutation };
             let report = explore(
                 &model,
                 Bounds {
@@ -246,15 +236,12 @@ mod tests {
                     depth: 1024,
                 },
             );
-            let Verdict::Violated {
-                path,
-                violation: Violation::TablePaid,
-            } = report.verdict
-            else {
+            let Verdict::Violated { path, violation } = report.verdict else {
                 panic!("{report}");
             };
+            assert_eq!(violation, expected);
             let state = replay(&model, &path);
-            assert_eq!(model.check(&state), Err(Violation::TablePaid));
+            assert_eq!(model.check(&state), Err(expected));
         }
     }
 }

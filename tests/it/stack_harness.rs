@@ -47,7 +47,7 @@ fn the_harness_runs_a_stack_with_no_runtime() {
 fn the_harness_moves_its_clock_and_ticks() {
     let mut h = Harness::new(Seed::from_u64(0), Lined::new(Ticker::default()));
     h.settle().unwrap();
-    assert!(h.layer().timer(&()).is_some());
+    assert!(h.driver().timers().get(&()).is_some());
     h.advance(Duration::from_millis(10)).unwrap();
     assert_eq!(h.take_output(), b"");
     h.advance(Duration::from_millis(25)).unwrap();

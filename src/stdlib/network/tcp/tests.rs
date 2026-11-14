@@ -2,10 +2,12 @@ use super::super::*;
 use super::*;
 use fictionet::stdlib::layer::Closing;
 use fictionet::stdlib::layer::ScopeSource;
+use fictionet::stdlib::layer::Timetable;
 use fictionet::stdlib::network::ConnectionExt;
 use fictionet::stdlib::network::ip::{set_header_checksum, transport_checksum};
+use fictionet::stdlib::network::ports::{Event, Ports};
 use fictionet::stdlib::test_support::rounds;
-use fictionet::{InterfaceExt, Packet, Seed, block_on, lab, pair, run};
+use fictionet::{Packet, Seed, block_on, lab, pair, run};
 
 fn pool() -> Pool {
     Pool::new(&Budget::unlimited(), PACKET_SLOT, EGRESS_PACKETS)
@@ -20,7 +22,7 @@ trait Bytes {
     fn recv_slice(&mut self, data: &mut [u8]) -> Result<usize, stcp::RecvError>;
 }
 
-impl Bytes for stcp::Socket {
+impl Bytes for EngineSocket {
     fn send_slice(&mut self, data: &[u8]) -> Result<usize, stcp::SendError> {
         let n = data.len().min(self.send_capacity() - self.send_queue());
         let chunk = Chunk::unpaid(data[..n].to_vec());
@@ -166,7 +168,7 @@ fn closed_port_observations_follow_validation_and_release_the_lock() {
         invalid.make_mut(&fictionet::Budget::unlimited()).unwrap()[36] ^= 1;
         raw.send(invalid);
         raw.send(valid);
-        raw.recv(&fcx).await?;
+        fcx.recv(&mut raw).await?;
         assert_eq!(observed.load(std::sync::atomic::Ordering::Relaxed), 1);
         fcx.cancel();
         Ok(())
@@ -408,7 +410,8 @@ fn receive_credit_survives_a_full_event_queue() {
         st.work = false;
         let budget = Budget::unlimited();
         let mut observations = fictionet::stdlib::layer::Observations::new(0);
-        let mut env = Env::new(fcx.now(), &fcx, &budget, &mut observations);
+        let mut timers: Timetable<()> = Timetable::new();
+        let mut env = Env::new(fcx.now(), &fcx, &budget, &mut observations, &mut timers);
         assert!(matches!(
             st.on_command(&mut env, child_handle.grant(100)),
             Ok(Admit::Taken)
@@ -430,7 +433,7 @@ fn receive_credit_survives_a_full_event_queue() {
 }
 
 #[test]
-fn a_declined_timer_recomputes_the_remaining_deadline() {
+fn a_timer_whose_connection_went_steps_and_arms_nothing() {
     block_on(run(Seed::from_u64(1), |fcx| async move {
         let (_raw, side) = pair();
         let local: SocketAddr = "10.0.0.1:80".parse()?;
@@ -449,14 +452,21 @@ fn a_declined_timer_recomputes_the_remaining_deadline() {
         );
         let budget = Budget::unlimited();
         let mut observations = fictionet::stdlib::layer::Observations::new(0);
-        let mut env = Env::new(fcx.now(), &fcx, &budget, &mut observations);
-        st.step(&env);
-        assert!(st.deadline().is_some());
+        let mut timers: Timetable<()> = Timetable::new();
+        let mut env = Env::new(fcx.now(), &fcx, &budget, &mut observations, &mut timers);
+        st.step(&mut env);
+        let at = timers.next().expect("the keepalive is armed");
+        assert!(at > fcx.now());
         st.remove_conn(h);
-        assert!(!st.on_timer(&mut env, ()).unwrap());
+        // Its time comes: the driver takes the timer out and hands it over.
+        assert_eq!(timers.take_due(at), Some(()));
+        let mut env = Env::new(at, &fcx, &budget, &mut observations, &mut timers);
+        st.on_timer(&mut env, ()).unwrap();
+        assert!(st.advance(&mut env).unwrap());
         assert!(st.sockets.len() == 0);
         assert!(st.next_expiry().is_none());
-        assert!(st.deadline().is_none());
+        assert!(timers.is_empty());
+        assert!(timers.take_refused().is_none());
         drop(st);
         fcx.cancel();
         Ok(())
@@ -496,7 +506,8 @@ fn a_write_is_taken_while_the_event_queue_is_full() {
         }
         let budget = Budget::unlimited();
         let mut observations = fictionet::stdlib::layer::Observations::new(0);
-        let mut env = Env::new(fcx.now(), &fcx, &budget, &mut observations);
+        let mut timers: Timetable<()> = Timetable::new();
+        let mut env = Env::new(fcx.now(), &fcx, &budget, &mut observations, &mut timers);
         let write = |n: usize| handle.send(StreamCommand::Write(Chunk::unpaid(vec![5; n])));
         assert!(matches!(
             st.on_command(&mut env, write(8)),
@@ -549,7 +560,8 @@ fn a_write_with_headroom_is_sent_in_place() {
         st.up.clear();
         let budget = Budget::unlimited();
         let mut observations = fictionet::stdlib::layer::Observations::new(0);
-        let mut env = Env::new(fcx.now(), &fcx, &budget, &mut observations);
+        let mut timers: Timetable<()> = Timetable::new();
+        let mut env = Env::new(fcx.now(), &fcx, &budget, &mut observations, &mut timers);
         // The peer named no MSS, so a segment carries up to 536 bytes.
         let payload = vec![9; 400];
         let mut chunk = Chunk::block(&budget, stcp::HEADROOM, stcp::HEADROOM + 400).unwrap();
@@ -627,7 +639,8 @@ fn bytes_come_up_in_the_chunk_they_arrived_in() {
         let reader = Budget::new(64);
         let _full = reader.charge(64).unwrap();
         let mut observations = fictionet::stdlib::layer::Observations::new(0);
-        let mut env = Env::new(fcx.now(), &fcx, &reader, &mut observations);
+        let mut timers: Timetable<()> = Timetable::new();
+        let mut env = Env::new(fcx.now(), &fcx, &reader, &mut observations, &mut timers);
         let grant = handle.grant(payload.len() as u64);
         assert!(matches!(st.on_command(&mut env, grant), Ok(Admit::Taken)));
         let chunk = st
@@ -697,7 +710,8 @@ fn bytes_come_up_in_the_window_their_receiver_lent() {
         let window = Arc::new(sandbox.charge(payload.len()).unwrap());
         let (engine_before, sandbox_before) = (engine.used(), sandbox.used());
         let mut observations = fictionet::stdlib::layer::Observations::new(0);
-        let mut env = Env::new(fcx.now(), &fcx, &engine, &mut observations);
+        let mut timers: Timetable<()> = Timetable::new();
+        let mut env = Env::new(fcx.now(), &fcx, &engine, &mut observations, &mut timers);
         let lend = handle.lend_window(payload.len() as u64, &window);
         assert!(matches!(st.on_command(&mut env, lend), Ok(Admit::Taken)));
         let chunk = data(&mut st);
@@ -738,6 +752,7 @@ fn engine_storage_belongs_to_the_first_environment_until_drop() {
     let first = Budget::unlimited();
     let second = Budget::unlimited();
     let mut observed = Observations::new(0);
+    let mut timers: Timetable<()> = Timetable::new();
     let mut tcp = TcpLayer::new(
         &ScopeSource::default(),
         "10.0.0.1".parse().unwrap(),
@@ -751,6 +766,7 @@ fn engine_storage_belongs_to_the_first_environment_until_drop() {
         &entropy,
         &first,
         &mut observed,
+        &mut timers,
     ))
     .unwrap();
     let paid = first.used();
@@ -760,6 +776,7 @@ fn engine_storage_belongs_to_the_first_environment_until_drop() {
         &entropy,
         &second,
         &mut observed,
+        &mut timers,
     ))
     .unwrap();
     assert_eq!(first.used(), paid);
@@ -798,6 +815,7 @@ fn control_notices_stop_admission_until_the_event_queue_drains() {
     let entropy = SeededEntropy::new(Seed::from_u64(1));
     let budget = Budget::unlimited();
     let mut observed = Observations::new(0);
+    let mut timers: Timetable<()> = Timetable::new();
     let mut tcp = TcpLayer::new(
         &ScopeSource::default(),
         "10.0.0.1".parse().unwrap(),
@@ -805,7 +823,7 @@ fn control_notices_stop_admission_until_the_event_queue_drains() {
         &entropy,
         Instant::ZERO,
     );
-    let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut observed);
+    let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut observed, &mut timers);
     let listen = || {
         MuxCommand::control(MessageCommand::Send(TcpControl::Listen {
             port: 80,
@@ -841,6 +859,7 @@ fn refused_engine_storage_keeps_the_first_budget_and_allocates_nothing() {
     let second = Budget::unlimited();
     let held = first.charge(1).unwrap();
     let mut observed = Observations::new(0);
+    let mut timers: Timetable<()> = Timetable::new();
     let mut tcp = TcpLayer::new(
         &ScopeSource::default(),
         "10.0.0.1".parse().unwrap(),
@@ -855,7 +874,7 @@ fn refused_engine_storage_keeps_the_first_budget_and_allocates_nothing() {
     }));
     let command = match tcp
         .on_command(
-            &mut Env::new(Instant::ZERO, &entropy, &first, &mut observed),
+            &mut Env::new(Instant::ZERO, &entropy, &first, &mut observed, &mut timers),
             command,
         )
         .unwrap()
@@ -877,6 +896,7 @@ fn refused_engine_storage_keeps_the_first_budget_and_allocates_nothing() {
         &entropy,
         &second,
         &mut observed,
+        &mut timers,
     ))
     .unwrap();
     assert_eq!(second.used(), 0);
@@ -884,7 +904,7 @@ fn refused_engine_storage_keeps_the_first_budget_and_allocates_nothing() {
     drop(held);
     assert!(matches!(
         tcp.on_command(
-            &mut Env::new(Instant::ZERO, &entropy, &second, &mut observed),
+            &mut Env::new(Instant::ZERO, &entropy, &second, &mut observed, &mut timers),
             command
         ),
         Ok(Admit::Taken)
@@ -902,6 +922,7 @@ fn routing_capacity_grows_on_its_original_budget_and_survives_removal() {
     let first = Budget::unlimited();
     let second = Budget::unlimited();
     let mut observed = Observations::new(0);
+    let mut timers: Timetable<()> = Timetable::new();
     let mut tcp = TcpLayer::new(
         &ScopeSource::default(),
         "10.0.0.1".parse().unwrap(),
@@ -914,12 +935,13 @@ fn routing_capacity_grows_on_its_original_budget_and_survives_removal() {
         &entropy,
         &first,
         &mut observed,
+        &mut timers,
     ))
     .unwrap();
     let places = tcp.storage_places;
     assert!(places > 0);
     let initial = first.used();
-    let mut env = Env::new(Instant::ZERO, &entropy, &second, &mut observed);
+    let mut env = Env::new(Instant::ZERO, &entropy, &second, &mut observed, &mut timers);
     for port in 1..=places as u16 {
         tcp.control(
             &env,
@@ -1091,6 +1113,7 @@ fn a_reserved_ack_leaves_while_the_data_budget_is_full() {
     let entropy = SeededEntropy::new(Seed::from_u64(1));
     let budget = Budget::new(1024 * 1024);
     let mut observed = Observations::new(0);
+    let mut timers: Timetable<()> = Timetable::new();
     let local: SocketAddr = "10.0.0.1:80".parse().unwrap();
     let peer = "10.0.0.2:1234".parse().unwrap();
     let mut layer = TcpLayer::new(
@@ -1108,7 +1131,7 @@ fn a_reserved_ack_leaves_while_the_data_budget_is_full() {
     let tcp = TcpRepr::parse(&wire, &ip.src_addr(), &ip.dst_addr()).unwrap();
     layer.output.emit(ip, tcp, None).unwrap();
     layer.flush_transmit();
-    let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut observed);
+    let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut observed, &mut timers);
     let Some(PacketCommand::Send(ack)) = layer.take_command(&mut env) else {
         panic!("a reserved ACK must not wait for more data memory");
     };
@@ -1195,6 +1218,7 @@ fn a_pending_ack_passes_data_waiting_for_packet_memory() {
     let entropy = SeededEntropy::new(Seed::from_u64(1));
     let budget = Budget::new(1024 * 1024);
     let mut observed = Observations::new(0);
+    let mut timers: Timetable<()> = Timetable::new();
     let local: SocketAddr = "10.0.0.1:80".parse().unwrap();
     let peer = "10.0.0.2:1234".parse().unwrap();
     let mut layer = TcpLayer::new(
@@ -1204,7 +1228,7 @@ fn a_pending_ack_passes_data_waiting_for_packet_memory() {
         &entropy,
         Instant::ZERO,
     );
-    let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut observed);
+    let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut observed, &mut timers);
     assert!(matches!(
         layer.on_command(
             &mut env,
@@ -1247,7 +1271,10 @@ fn a_pending_ack_passes_data_waiting_for_packet_memory() {
     assert!(ack.payload.is_empty());
     assert_eq!(acknowledged, 101 + incoming.len() as u32);
     assert_eq!(layer.get(h).send_queue(), outgoing.len());
-    assert!(layer.deadline().is_none_or(|(at, _)| at > Instant::ZERO));
+    // The data waiting for memory keeps no time that has come.
+    assert!(timers.take_refused().is_none());
+    assert!(timers.next().is_none_or(|at| at > Instant::ZERO));
+    let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut observed, &mut timers);
     drop(held);
     layer.advance(&mut env).unwrap();
     let Some(PacketCommand::Send(data)) = layer.take_command(&mut env) else {
@@ -1892,29 +1919,15 @@ enum Seeing {
     Read(bool, u16, Result<usize, ConnError>),
 }
 
-/// Logs every packet an endpoint sends.
-struct Tap<I> {
-    inner: I,
-    server: bool,
-    seen: Arc<Mutex<Seen>>,
-}
-
-impl<I: fictionet::Interface> fictionet::Interface for Tap<I> {
-    fn poll_recv(
-        &mut self,
-        fcx: &Cx,
-        cx: &mut std::task::Context<'_>,
-    ) -> std::task::Poll<Result<Packet, fictionet::RecvError>> {
-        self.inner.poll_recv(fcx, cx)
-    }
-
-    fn send(&mut self, packet: Packet) {
-        self.seen
-            .lock()
-            .packets
-            .push((self.server, packet.to_vec()));
-        self.inner.send(packet);
-    }
+/// Logs every packet an endpoint sends into the returned end on its way
+/// to `inner`, from a filter between them.
+fn tap(fcx: &Cx, inner: fictionet::End, server: bool, seen: Arc<Mutex<Seen>>) -> fictionet::End {
+    fictionet::stdlib::network::filter(fcx, inner, move |_, direction, packet| {
+        if direction == fictionet::stdlib::network::Direction::ToInner {
+            seen.lock().packets.push((server, packet.to_vec()));
+        }
+        true
+    })
 }
 
 /// A world that churns connections: waves of connects, most of them
@@ -1925,14 +1938,17 @@ fn churn(seed: u64) -> Seen {
     let seen = Arc::new(Mutex::new(Seen::default()));
     let log = seen.clone();
     block_on(lab(Seed::from_u64(seed), move |fcx| async move {
-        let tap = |inner, server| Tap {
-            inner,
-            server,
-            seen: log.clone(),
-        };
         let (a, b) = pair();
-        let server = endpoint(&fcx, tap(a, true), "10.0.0.1".parse().unwrap());
-        let client = endpoint(&fcx, tap(b, false), "10.0.0.2".parse().unwrap());
+        let server = endpoint(
+            &fcx,
+            tap(&fcx, a, true, log.clone()),
+            "10.0.0.1".parse().unwrap(),
+        );
+        let client = endpoint(
+            &fcx,
+            tap(&fcx, b, false, log.clone()),
+            "10.0.0.2".parse().unwrap(),
+        );
         let mut listener = server.listen(80)?;
         let mut kept = Vec::new();
         let mut opened = 0;
@@ -3392,7 +3408,7 @@ fn syns_past_the_backlog_get_cookies_until_accept_falls_behind() {
         }
         let mut iss = BTreeMap::new();
         while iss.len() < 10 {
-            let p = raw.recv(&fcx).await?;
+            let p = fcx.recv(&mut raw).await?;
             let t = Header::parse_whole(&p[..])
                 .unwrap()
                 .payload(&p[..])
@@ -3407,7 +3423,7 @@ fn syns_past_the_backlog_get_cookies_until_accept_falls_behind() {
         /// Whether a second passes with nothing from the endpoint.
         async fn quiet(fcx: &Cx, raw: &mut crate::End) -> bool {
             let deadline = fcx.now() + Duration::from_secs(1);
-            fcx.race(Some(deadline), raw.recv(fcx)).await.is_err()
+            fcx.race(Some(deadline), fcx.recv(raw)).await.is_err()
         }
         assert!(
             quiet(&fcx, &mut raw).await,
@@ -3605,7 +3621,7 @@ fn a_burst_of_reset_handshakes_leaves_no_pool_of_sockets() {
         }
         let mut acks = 0;
         while acks < 250 {
-            let p = raw.recv(&fcx).await?;
+            let p = fcx.recv(&mut raw).await?;
             let ip = Header::parse_whole(&p[..]).unwrap();
             let t = ip.payload(&p[..]);
             assert_eq!(t[13], 0x12, "a SYN-ACK");
@@ -3648,7 +3664,7 @@ fn unanswered_syns_from_many_addresses_leave_nothing_behind() {
         }
         let mut syn_acks = 0;
         while syn_acks < sources {
-            let p = raw.recv(&fcx).await?;
+            let p = fcx.recv(&mut raw).await?;
             let t = Header::parse_whole(&p[..])
                 .unwrap()
                 .payload(&p[..])
@@ -3664,7 +3680,7 @@ fn unanswered_syns_from_many_addresses_leave_nothing_behind() {
         }
         // The SYN-ACKs are sent again, unanswered, until the timeout.
         fcx.spawn(move |fcx| async move {
-            while raw.recv(&fcx).await.is_ok() {}
+            while fcx.recv(&mut raw).await.is_ok() {}
             Ok(())
         });
         fcx.sleep(TIMEOUT + Duration::from_secs(5)).await?;
@@ -3707,7 +3723,7 @@ fn handshakes_wait_and_expire_in_the_order_they_came() {
                 raw.send(segment(from(batch * 100 + n), to, 7, 0, 0x02));
             }
             while isn.len() < (batch as usize + 1) * 100 {
-                let p = raw.recv(&fcx).await?;
+                let p = fcx.recv(&mut raw).await?;
                 let ip = Header::parse_whole(&p[..]).unwrap();
                 let t = ip.payload(&p[..]);
                 if t[13] == 0x12 {
@@ -3736,7 +3752,7 @@ fn handshakes_wait_and_expire_in_the_order_they_came() {
         let conn = listener.accept(&fcx).await?;
         assert_eq!(conn.peer_addr(), late);
         fcx.spawn(move |fcx| async move {
-            while raw.recv(&fcx).await.is_ok() {}
+            while fcx.recv(&mut raw).await.is_ok() {}
             Ok(())
         });
         // Each batch expires at the configured handshake deadline, the second
@@ -3788,7 +3804,7 @@ fn syns_from_no_host_s_address_get_nothing() {
             0,
             0x02,
         ));
-        let p = raw.recv(&fcx).await?;
+        let p = fcx.recv(&mut raw).await?;
         assert_eq!(
             Header::parse_whole(&p[..]).unwrap().payload(&p[..])[13],
             0x12
@@ -3802,14 +3818,17 @@ fn syns_from_no_host_s_address_get_nothing() {
         }
         // Shorter than the second before the first SYN-ACK is sent again.
         let quiet = fcx
-            .race(Some(fcx.now() + Duration::from_millis(500)), raw.recv(&fcx))
+            .race(
+                Some(fcx.now() + Duration::from_millis(500)),
+                fcx.recv(&mut raw),
+            )
             .await;
         assert!(quiet.is_err(), "an answer: {quiet:?}");
         // A host's address gets the RST and the SYN cookie.
         for port in [80, 81] {
             let to = SocketAddr::new("10.0.0.1".parse().unwrap(), port);
             raw.send(segment("10.0.0.8:4000".parse().unwrap(), to, 7, 0, 0x02));
-            let p = raw.recv(&fcx).await?;
+            let p = fcx.recv(&mut raw).await?;
             let flags = Header::parse_whole(&p[..]).unwrap().payload(&p[..])[13];
             assert_eq!(flags, if port == 80 { 0x14 } else { 0x12 });
         }
@@ -3949,7 +3968,7 @@ fn an_orphan_in_fin_wait_2_expires_despite_peer_acks() {
         let conn = listener.accept(&fcx).await?;
         drop(conn);
         loop {
-            let p = raw.recv(&fcx).await?;
+            let p = fcx.recv(&mut raw).await?;
             let t = Header::parse_whole(&p[..])
                 .unwrap()
                 .payload(&p[..])
@@ -3975,7 +3994,7 @@ fn an_orphan_in_fin_wait_2_expires_despite_peer_acks() {
         assert!(!open(&server), "forgotten at the orphan deadline");
         // Data now gets a RST: there is no connection.
         raw.send(data_segment(peer, to, 8, acked, 0x18, b"x"));
-        let p = raw.recv(&fcx).await?;
+        let p = fcx.recv(&mut raw).await?;
         let t = Header::parse_whole(&p[..])
             .unwrap()
             .payload(&p[..])
@@ -4087,23 +4106,21 @@ fn relayed(data: Vec<u8>, edit: fn(&mut Packet, &Budget)) -> Relayed {
     let slot = Arc::new(Mutex::new(Vec::new()));
     let read = slot.clone();
     let result = block_on(lab(Seed::from_u64(3), move |fcx| async move {
-        let (a, mut to_server) = pair();
-        let (mut to_client, b) = pair();
+        let (a, to_server) = pair();
+        let (to_client, b) = pair();
         let server = endpoint(&fcx, a, "10.0.0.1".parse().unwrap());
         let client = endpoint(&fcx, b, "10.0.0.2".parse().unwrap());
         let budget = Budget::unlimited();
         let relay = fcx.spawn(move |fcx| async move {
             let mut edited = false;
+            // Port 0 is the client's link, port 1 the server's.
+            let mut ports = Ports::new(vec![to_client, to_server]);
             loop {
-                let next = std::future::poll_fn(|cx| {
-                    if let Poll::Ready(got) = to_client.poll_recv(&fcx, cx) {
-                        return Poll::Ready((true, got));
-                    }
-                    to_server.poll_recv(&fcx, cx).map(|got| (false, got))
-                })
-                .await;
-                match next {
-                    (true, Ok(mut packet)) => {
+                let Ok(event) = ports.next(&fcx, None, |_| Poll::Pending).await else {
+                    return Ok(());
+                };
+                match event {
+                    Event::Packet(0, mut packet) => {
                         let data = Header::parse_whole(&packet).is_some_and(|ip| {
                             let t = ip.payload(&packet);
                             ip.protocol == TCP && t.len() > usize::from(t[12] >> 4) * 4
@@ -4121,10 +4138,11 @@ fn relayed(data: Vec<u8>, edit: fn(&mut Packet, &Budget)) -> Relayed {
                             }
                             seen.2 += usize::from(packet.checksums().transport);
                         }
-                        to_server.send(packet);
+                        ports.send(1, packet);
                     }
-                    (false, Ok(packet)) => to_client.send(packet),
-                    (_, Err(_)) => return Ok(()),
+                    Event::Packet(_, packet) => ports.send(0, packet),
+                    Event::Closed(_) | Event::Extra => return Ok(()),
+                    Event::Timer => {}
                 }
             }
         });
@@ -4314,7 +4332,7 @@ fn quiet_connections_hold_no_buffers() {
 
 async fn syn_ack_isn(raw: &mut fictionet::End, fcx: &Cx, port: u16) -> u32 {
     loop {
-        let p = raw.recv(fcx).await.unwrap();
+        let p = fcx.recv(raw).await.unwrap();
         let t = Header::parse_whole(&p[..])
             .unwrap()
             .payload(&p[..])
@@ -4780,7 +4798,7 @@ mod layer {
 
     /// The packets `stack` sends.
     fn sent(stack: &mut Stack) -> Vec<Vec<u8>> {
-        let _ = stack.run();
+        stack.run().unwrap();
         let mut out = Vec::new();
         stack.send_below(|command| {
             if let PacketCommand::Send(packet) = command {
@@ -4801,9 +4819,9 @@ mod layer {
                     Ok(_) => break,
                     Err(never) => match never {},
                 }
-                let _ = stack.run();
+                stack.run().unwrap();
             }
-            let _ = stack.run();
+            stack.run().unwrap();
         }
     }
 
@@ -4936,7 +4954,7 @@ mod layer {
                     remote,
                 },
             );
-            let _ = client.run();
+            client.run().unwrap();
             let mut syns = Vec::new();
             client.send_below(|command| {
                 if let PacketCommand::Send(packet) = command {
@@ -5211,7 +5229,8 @@ mod layer {
             Instant::ZERO,
         );
         let mut observed = fictionet::stdlib::layer::Observations::new(0);
-        let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut observed);
+        let mut timers: Timetable<()> = Timetable::new();
+        let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut observed, &mut timers);
         assert!(tcp.reserve_storage(&budget));
         tcp.control(
             &env,
@@ -5247,7 +5266,7 @@ mod layer {
         for packet in acknowledgments {
             tcp.ingress(&entropy, &budget, now, packet);
         }
-        tcp.step(&env);
+        tcp.step(&mut env);
         let mut opened = Vec::new();
         loop {
             while let Some(event) = tcp.take_event() {

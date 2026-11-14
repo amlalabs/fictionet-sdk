@@ -185,7 +185,7 @@ impl Responder {
             .bytes()
             .filter(|bytes| !bytes.is_empty())
             .map(|bytes| Chunk::unpaid(bytes.to_vec()));
-        Some(self.server(Http2::upgraded(scopes, self.limits, settings, head, body)))
+        Some(self.server(Http2::upgraded(scopes, self.limits, settings, head, body).ok()?))
     }
 
     fn server(&self, mut connection: Http2) -> Http2Server {
@@ -235,7 +235,9 @@ pub struct Respond {
     body: ChargedSegments,
     /// The body's length, when `content-length` gave it.
     length: Option<usize>,
-    deadline: Option<Instant>,
+    /// When the request's body is due, from when its stream opened, until
+    /// the first call arms it.
+    body_due: Option<Instant>,
     /// The request ended before it was answered.
     ended: bool,
     stage: Stage,
@@ -272,14 +274,102 @@ enum Stage {
     Done,
 }
 
+/// Synchronous exchange state, with opaque handler state supplied by its owner.
+#[cfg(feature = "explore")]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct RespondKey<H> {
+    handler: H,
+    handler_owners: usize,
+    responder_owners: usize,
+    limits: Limits,
+    date: Option<SystemTime>,
+    conn: ConnInfo,
+    site: crate::stdlib::web::Site,
+    head: Option<crate::stdlib::web::request::HeadKey>,
+    charge: Option<fictionet_buf::ChargeKey>,
+    body: crate::stdlib::layer::ChargedSegmentsKey,
+    length: Option<usize>,
+    body_due: Option<i128>,
+    ended: bool,
+    stage: RespondStageKey,
+    wants: Asked,
+    alt_svc: Option<AltSvc>,
+    next: Option<super::exchange::ExchangeCommandKey>,
+    rest: fictionet_buf::ChunkKey,
+    generation: u64,
+}
+
+#[cfg(feature = "explore")]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+enum RespondStageKey {
+    Collecting,
+    Made(crate::stdlib::web::response::ResponseKey),
+    Body(Option<fictionet_buf::ChunkKey>),
+    Ending(Option<super::exchange::HeaderMapKey>),
+    Done,
+}
+
 impl Respond {
+    /// Captures synchronous HTTP exchange state. Observers and pending async
+    /// work require keys from the environment and are rejected here. The
+    /// responder's HTTP/3 factory profile is never consulted by an exchange.
+    #[cfg(feature = "explore")]
+    pub fn exploration_key<H>(
+        &self,
+        now: Instant,
+        storage: &mut fictionet_buf::Exploration,
+        handler: impl FnOnce(&dyn Handler) -> H,
+    ) -> RespondKey<H> {
+        assert!(
+            self.responder.observe.is_none() && self.delivery.is_none(),
+            "observers need an environment key"
+        );
+        assert!(self.work.is_none(), "pending work needs a runner key");
+        RespondKey {
+            handler: handler(self.responder.handler.as_ref()),
+            handler_owners: Arc::strong_count(&self.responder.handler),
+            responder_owners: Arc::strong_count(&self.responder),
+            limits: self.responder.limits,
+            date: self.responder.date,
+            conn: self.responder.conn.clone(),
+            site: self.responder.site.clone(),
+            head: self.head.as_ref().map(|head| head.exploration_key(storage)),
+            charge: self.charge.as_ref().map(|charge| storage.charge(charge)),
+            body: self.body.exploration_key(storage),
+            length: self.length,
+            body_due: self.body_due.map(|at| {
+                at.since_start().as_nanos() as i128 - now.since_start().as_nanos() as i128
+            }),
+            ended: self.ended,
+            stage: match &self.stage {
+                Stage::Collecting => RespondStageKey::Collecting,
+                Stage::Made(response) => RespondStageKey::Made(response.exploration_key(storage)),
+                Stage::Body(body) => {
+                    RespondStageKey::Body(body.as_ref().map(|body| body.exploration_key(storage)))
+                }
+                Stage::Ending(headers) => RespondStageKey::Ending(
+                    headers
+                        .as_ref()
+                        .map(|headers| super::exchange::HeaderMapKey::capture(headers)),
+                ),
+                Stage::Done => RespondStageKey::Done,
+                Stage::Making | Stage::Polling => panic!("pending work needs a runner key"),
+            },
+            wants: self.wants,
+            alt_svc: self.alt_svc,
+            next: self.next.as_ref().map(|next| next.exploration_key(storage)),
+            rest: storage.chunk(&self.rest),
+            generation: self.generation,
+        }
+    }
+
     /// The exchange `opening` starts, its head the block the connection
     /// decoded it into, with the room to answer `503` charged to `budget`
     /// first. `None`, with nothing charged, when the budget has no room for
     /// it: the stream is refused before its handler runs.
     fn new(responder: Arc<Responder>, opening: Opening, budget: &Budget) -> Option<Respond> {
         let reserve = budget.charge(answer_reserve())?;
-        let deadline = (!opening.ended).then(|| opening.at + responder.limits.body_timeout);
+        let body_due = (!opening.ended).then(|| opening.at + responder.limits.body_timeout);
         let version = opening.head.version();
         let length = opening
             .head
@@ -301,7 +391,7 @@ impl Respond {
             head,
             charge: Some(reserve),
             length,
-            deadline: deadline.filter(|_| next.is_none()),
+            body_due: body_due.filter(|_| next.is_none()),
             ended: opening.ended,
             stage,
             wants: Asked::Body,
@@ -312,6 +402,19 @@ impl Respond {
             generation: 0,
             work: None,
         })
+    }
+
+    /// Arms the body deadline in the first call. One that has come
+    /// already, as it can have for a stream whose exchange was made late,
+    /// or with no time at all, answers `408` at once.
+    fn arm_body(&mut self, env: &mut Env<'_, Infallible>) {
+        if let Some(at) = self.body_due.take() {
+            if at > env.now() {
+                let _ = env.arm((), at);
+            } else {
+                self.dispatch(env, Received::Timeout);
+            }
+        }
     }
 
     /// Charges `bytes` in place of what is charged now. Returns whether it
@@ -356,7 +459,7 @@ impl Respond {
         let Some(head) = self.head.take() else {
             return;
         };
-        self.deadline = None;
+        env.disarm(&());
         let responder = self.responder.clone();
         let collected = std::mem::replace(&mut self.body, ChargedSegments::new(env.budget(), 0));
         // A body not received whole is never read: its storage goes now,
@@ -614,6 +717,7 @@ impl Layer for Respond {
         env: &mut Env<'_, Infallible>,
         event: ExchangeEvent,
     ) -> Result<fictionet::stdlib::layer::Admit<ExchangeEvent>, Infallible> {
+        self.arm_body(env);
         let collecting = matches!(self.stage, Stage::Collecting) && !self.ended;
         match event {
             ExchangeEvent::Data(chunk) if collecting => self.collect(env, chunk),
@@ -647,6 +751,7 @@ impl Layer for Respond {
                 self.stage = Stage::Done;
                 self.work = None;
                 self.next = None;
+                env.disarm(&());
             }
         }
         Ok(fictionet::stdlib::layer::Admit::Taken)
@@ -660,15 +765,12 @@ impl Layer for Respond {
         match command {}
     }
 
-    fn on_timer(&mut self, env: &mut Env<'_, Infallible>, _: ()) -> Result<bool, Infallible> {
-        if self.deadline.is_none_or(|at| at > env.now()) {
-            return Ok(false);
-        }
-        self.deadline = None;
-        if matches!(self.stage, Stage::Collecting) {
-            self.dispatch(env, Received::Timeout);
-        }
-        Ok(true)
+    /// The body deadline: the body did not come in time, and the request
+    /// is answered `408`. It is disarmed once the request is answered or
+    /// the exchange closes, so when it fires the body is still awaited.
+    fn on_timer(&mut self, env: &mut Env<'_, Infallible>, _: ()) -> Result<(), Infallible> {
+        self.dispatch(env, Received::Timeout);
+        Ok(())
     }
 
     fn on_done(&mut self, env: &mut Env<'_, Infallible>, done: Done) -> Result<(), Infallible> {
@@ -713,6 +815,7 @@ impl Layer for Respond {
     }
 
     fn advance(&mut self, env: &mut Env<'_, Infallible>) -> Result<bool, Infallible> {
+        self.arm_body(env);
         if matches!(self.stage, Stage::Collecting) && self.ended && self.head.is_some() {
             self.dispatch(env, Received::Complete);
             return Ok(true);
@@ -730,10 +833,6 @@ impl Layer for Respond {
 
     fn take_work(&mut self) -> Option<Work> {
         self.work.take()
-    }
-
-    fn deadline(&self) -> Option<(Instant, ())> {
-        self.deadline.map(|at| (at, ()))
     }
 }
 

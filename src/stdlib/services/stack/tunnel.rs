@@ -6,13 +6,13 @@ use std::sync::Arc;
 use std::task::{Context, Poll, Waker};
 
 use super::Job;
+use fictionet::Cx;
 use fictionet::stdlib::layer::{
     Admit, Budget, ByteStream, ChargedBytes, Chunk, CommandOf, Env, EventOf, Layer, StreamCommand,
     StreamEvent, Successor, Top,
 };
 use fictionet::stdlib::network::{ConnError, Connection};
 use fictionet::sync::Mutex;
-use fictionet::{CancelWait, Cx};
 use fictionet_buf::Audit;
 
 /// The most bytes each way a tunnel holds before it stops taking more.
@@ -262,9 +262,6 @@ impl Job for Takeover {
             };
             let conn = Box::new(TunnelConn {
                 shared: self.shared.clone(),
-                read_wait: CancelWait::default(),
-                write_wait: CancelWait::default(),
-                flush_wait: CancelWait::default(),
             });
             self.running = Some(takeover(fcx.clone(), conn));
         }
@@ -282,19 +279,14 @@ impl Job for Takeover {
 /// The stream as the code sees it.
 struct TunnelConn {
     shared: Arc<Mutex<Shared>>,
-    /// Each wait's registration with the region it waits in, so a cancel
-    /// of that region wakes it.
-    read_wait: CancelWait,
-    write_wait: CancelWait,
-    /// For a flush or a shutdown, never both at once.
-    flush_wait: CancelWait,
 }
 
-/// Waits for `waker` to be woken, or for the region of `fcx` to be
+/// Waits for the waker to be woken, or for the region of `fcx` to be
 /// cancelled: then it stops with [`ConnError::Cancelled`]. The waker is
-/// registered for whatever it waits on before this is called.
-fn wait(fcx: &Cx, cx: &Context<'_>, registration: &mut CancelWait) -> Poll<Result<(), ConnError>> {
-    if fcx.register_cancel(cx.waker(), registration) {
+/// left with whatever it waits on before this is called; a cancel polls
+/// every task of the run once more.
+fn wait(fcx: &Cx) -> Poll<Result<(), ConnError>> {
+    if fcx.is_cancelled() {
         return Poll::Ready(Err(ConnError::Cancelled));
     }
     Poll::Pending
@@ -328,7 +320,7 @@ impl Connection for TunnelConn {
         }
         shared.reader = Some(cx.waker().clone());
         drop(shared);
-        wait(fcx, cx, &mut self.read_wait).map_ok(|()| 0)
+        wait(fcx).map_ok(|()| 0)
     }
 
     fn poll_write(
@@ -352,7 +344,7 @@ impl Connection for TunnelConn {
         if room == 0 {
             shared.writer = Some(cx.waker().clone());
             drop(shared);
-            return wait(fcx, cx, &mut self.write_wait).map_ok(|()| 0);
+            return wait(fcx).map_ok(|()| 0);
         }
         let n = room.min(data.len());
         let chunk = match &shared.budget {
@@ -380,7 +372,7 @@ impl Connection for TunnelConn {
         }
         shared.flusher = Some(cx.waker().clone());
         drop(shared);
-        wait(fcx, cx, &mut self.flush_wait)
+        wait(fcx)
     }
 
     /// Ends the code's writes, and is ready once everything queued before
@@ -399,7 +391,7 @@ impl Connection for TunnelConn {
         }
         shared.flusher = Some(cx.waker().clone());
         drop(shared);
-        wait(fcx, cx, &mut self.flush_wait)
+        wait(fcx)
     }
 
     fn poll_gone(&self, cx: &mut Context<'_>) -> Poll<()> {

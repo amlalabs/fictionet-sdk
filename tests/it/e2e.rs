@@ -12,13 +12,12 @@ use world::world;
 
 use std::net::{IpAddr, SocketAddr};
 use std::sync::{Arc, Mutex};
-use std::task::{Context, Poll};
 use std::time::{Duration, SystemTime};
 
 use fictionet::prelude::*;
-use fictionet::stdlib::network::{delay, ip, route, tcp};
+use fictionet::stdlib::network::{Direction, delay, filter, ip, route, tcp};
 use fictionet::stdlib::services::tls::{self, ServerConfig};
-use fictionet::{Cx, Interface, Packet, RecvError, pair};
+use fictionet::{Cx, End, pair};
 use rustls::ClientConfig;
 
 // ---------------------------------------------------------------------------
@@ -38,7 +37,7 @@ const DOWN: usize = 2 * 1024 * 1024;
 
 /// One machine: its cable split by protocol, and a TCP endpoint on the TCP
 /// end. Pings and UDP are left unanswered.
-fn machine(fcx: &Cx, cable: impl Interface, addr: IpAddr) -> tcp::Endpoint {
+fn machine(fcx: &Cx, cable: End, addr: IpAddr) -> tcp::Endpoint {
     let (tcp, _udp, _icmp, _other) = ip::split_protocols(fcx, cable);
     tcp::endpoint(fcx, tcp, addr)
 }
@@ -64,17 +63,15 @@ fn https_through_a_router(
         let _router = route::router(
             &fcx,
             vec![
-                (
-                    server_prefix,
-                    Box::new(router_to_server) as Box<dyn Interface>,
-                ),
-                (client_prefix, Box::new(router_to_client)),
+                (server_prefix, router_to_server),
+                (client_prefix, router_to_client),
             ],
         );
         let server = machine(&fcx, server_cable, server_ip);
         let client = machine(&fcx, client_cable, client_ip);
 
-        let mut config = tls::config_builder(&fcx, SystemTime::now())
+        let start = SystemTime::now();
+        let mut config = tls::config_builder()
             .with_safe_default_protocol_versions()?
             .with_no_client_auth()
             .with_single_cert(certs.chain, certs.key)?;
@@ -85,7 +82,7 @@ fn https_through_a_router(
         let served = fcx.spawn(move |fcx| async move {
             let conn = listener.accept(&fcx).await?;
             assert_eq!(conn.peer_addr().ip(), client_ip);
-            let hello = tls::server(&fcx, conn).await?;
+            let hello = tls::server(&fcx, start, conn).await?;
             assert_eq!(hello.server_name(), Some(NAME));
             let mut conn = hello.finish(&fcx, config).await?;
             assert_eq!(conn.alpn(), Some(&b"http/1.1"[..]));
@@ -120,7 +117,12 @@ fn https_through_a_router(
             .connect(&fcx, SocketAddr::new(server_ip, 443))
             .await?;
         assert_eq!(conn.local_addr().ip(), client_ip);
-        let mut tls = Client::connect(&fcx, conn, Arc::new(client_config), NAME).await?;
+        // A stock rustls client: the system's randomness and clock.
+        let shared = rustls::RunState::new(
+            Box::new(rustls::crypto::ring::Ring),
+            rustls::pki_types::UnixTime::now(),
+        );
+        let mut tls = Client::connect(&fcx, conn, Arc::new(client_config), NAME, shared).await?;
         assert_eq!(tls.tls.alpn_protocol(), Some(&b"http/1.1"[..]));
         tls.write_all(&fcx, &pattern(UP, 1)).await?;
         tls.close(&fcx).await?;
@@ -157,31 +159,24 @@ fn https_through_a_router_v6() {
 // ACK pacing.
 
 /// Counts the TCP segments that cross a cable, by direction, and whether
-/// they carry data.
-struct Count<I> {
-    inner: I,
-    counts: Arc<Mutex<[usize; 4]>>,
+/// they carry data, into `counts`: received without data, received with
+/// data, sent without, sent with. Returns the end to use in place of
+/// `inner`.
+fn count(fcx: &Cx, inner: End, counts: Arc<Mutex<[usize; 4]>>) -> End {
+    filter(fcx, inner, move |_, direction, p| {
+        let sent = match direction {
+            Direction::FromInner => 0,
+            Direction::ToInner => 2,
+        };
+        counts.lock().unwrap()[sent + carries_data(&p[..]) as usize] += 1;
+        true
+    })
 }
 
 fn carries_data(p: &[u8]) -> bool {
     let ihl = ((p[0] & 0x0f) as usize) * 4;
     let total = u16::from_be_bytes([p[2], p[3]]) as usize;
     total > ihl + ((p[ihl + 12] >> 4) as usize) * 4
-}
-
-impl<I: Interface> Interface for Count<I> {
-    fn poll_recv(&mut self, fcx: &Cx, cx: &mut Context<'_>) -> Poll<Result<Packet, RecvError>> {
-        let r = self.inner.poll_recv(fcx, cx);
-        if let Poll::Ready(Ok(p)) = &r {
-            self.counts.lock().unwrap()[carries_data(&p[..]) as usize] += 1;
-        }
-        r
-    }
-
-    fn send(&mut self, p: Packet) {
-        self.counts.lock().unwrap()[2 + carries_data(&p[..]) as usize] += 1;
-        self.inner.send(p)
-    }
 }
 
 /// A receiver that gets a window of data in one go still ACKs about every
@@ -195,10 +190,7 @@ fn a_receiver_acks_every_second_segment() {
     world(Duration::from_secs(60), move |fcx| async move {
         let (a, b) = pair();
         let b = delay(&fcx, Duration::from_millis(5), b);
-        let b = Count {
-            inner: b,
-            counts: seen,
-        };
+        let b = count(&fcx, b, seen);
         let sender = tcp::endpoint(&fcx, a, "10.0.0.1".parse().unwrap());
         let receiver = tcp::endpoint(&fcx, b, "10.0.0.2".parse().unwrap());
         let mut listener = sender.listen(80)?;

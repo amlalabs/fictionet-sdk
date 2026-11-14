@@ -7,10 +7,10 @@ use super::{FIXED_PLACES, fixed, grown};
 use crate::{Audit, Budget, Charge, Fork, Held};
 
 /// The smaller proof size the comparisons also run at.
-const SMALL: usize = 2;
+pub(super) const SMALL: usize = 2;
 
 /// Calls `run` with every sequence of `steps` numbers below `kinds`.
-fn every_sequence(kinds: u32, steps: u32, mut run: impl FnMut(&[u32])) -> u32 {
+pub(super) fn every_sequence(kinds: u32, steps: u32, mut run: impl FnMut(&[u32])) -> u32 {
     let mut calls = vec![0; steps as usize];
     let mut count = 0;
     for code in 0..kinds.pow(steps) {
@@ -92,6 +92,37 @@ fn sequences_agree<const N: usize>() {
         }
     });
     assert_eq!(runs, kinds.pow(6));
+}
+
+/// A child's wake keeps its visits in a sequence of [`MAX_DEPTH`] places,
+/// built as `ChildWake::within` builds it: its own first, then those of
+/// the wake around it. Built so to every depth up to that, the array
+/// sequence holds the same items in the same order as a `Vec`.
+///
+/// [`MAX_DEPTH`]: crate::MAX_DEPTH
+#[test]
+fn a_child_wakes_visits_are_the_same_in_both_forms_to_its_full_depth() {
+    const N: usize = crate::MAX_DEPTH;
+    let mut std = grown::Seq::<usize, N>::with_capacity(1);
+    let mut fixed = fixed::Seq::<usize, N>::with_capacity(1);
+    std.push(0);
+    fixed.push(0);
+    for depth in 1..N {
+        let mut std_within = grown::Seq::<usize, N>::with_capacity(std.len() + 1);
+        let mut fixed_within = fixed::Seq::<usize, N>::with_capacity(fixed.len() + 1);
+        std_within.push(depth);
+        fixed_within.push(depth);
+        for &outer in std.iter() {
+            std_within.push(outer);
+        }
+        for &outer in fixed.iter() {
+            fixed_within.push(outer);
+        }
+        (std, fixed) = (std_within, fixed_within);
+        assert_eq!(std.len(), depth + 1);
+        assert_eq!(fixed.len(), std.len());
+        assert!(std.iter().eq(fixed.iter()));
+    }
 }
 
 /// Every sequence of twelve calls of push and pop gives the same answers
@@ -183,7 +214,8 @@ fn queues_compare<const N: usize>() {
 /// that is never there, taking the first entry, empty or not, or a change
 /// through `get_mut` under every key. The answers are what each call
 /// returns, and after it the length, the value under every key, the first
-/// entry and the entries in key order.
+/// entry and the entries in key order, and after the last call the entries in
+/// every range of keys.
 #[test]
 fn the_array_table_answers_as_a_btree_map_does() {
     tables_agree::<FIXED_PLACES>();
@@ -260,6 +292,14 @@ fn tables_agree<const N: usize>() {
             }
             assert_eq!(std.first(), fixed.first());
             assert!(std.iter().eq(fixed.iter()));
+        }
+        // After the last call, every range of keys, empty ones included.
+        for low in 0..=KEYS + 1 {
+            for high in low..=KEYS + 1 {
+                assert!(std.range(low..high).eq(fixed.range(low..high)));
+                assert!(std.range(low..=high).eq(fixed.range(low..=high)));
+            }
+            assert!(std.range(low..).eq(fixed.range(low..)));
         }
     });
     assert_eq!(runs, KINDS.pow(5));

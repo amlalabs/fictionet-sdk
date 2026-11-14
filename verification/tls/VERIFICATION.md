@@ -20,9 +20,10 @@ application data each way, close_notify and the peer's close, reset, write
 completion and backpressure from the stream below), the live adapter in
 `src/stdlib/services/tls.rs` (`TlsConnection`, backed by `Opened` in
 `src/stdlib/services/stack/open.rs`, with write cancellation and retry), and the crypto provider in
-`src/stdlib/services/tls/provider.rs`, which now carries the run's entropy
-in the `Arc` fields of the vendored rustls `CryptoProvider`
-(`rustls/src/crypto/mod.rs`). The write accounting that used to live in
+`src/stdlib/services/tls/provider.rs`, which holds no randomness of its
+own: each connection draws from the random stream of the
+`rustls::RunState` it is handed (`rustls/src/run_state.rs`), which
+`provider::run_state` seeds from the run's entropy. The write accounting that used to live in
 `tls/output.rs` is now `TlsLayer`'s `produced`, `delivered`,
 `pending_plaintext`, `fence` and `credit`, and `Opened`'s
 `credited` and `pending_write`; both are covered here. The file itself
@@ -332,7 +333,8 @@ the code reaches after a write was accepted and sealed. Kani does not run
 sealing is rustls's, and it allocates the record's buffer. Where the fence
 goes is checked in `Layer.tla` and by the existing test
 `ciphertext_completion_is_not_admission_and_close_follows_data`. The layer
-is given an `Entropy` that panics on any draw.
+is given an `Entropy` that panics on any draw, and a run state whose random
+stream panics on any draw.
 
 On 2026-11-10 the layer moved to rustls's unbuffered API (stage S3 of the
 buffers design) and the harnesses were rewritten to its fields: the old
@@ -408,28 +410,32 @@ wake path instead. The cause is the one recorded in
 
 ## Entropy: `entropy.rs`
 
-The provider's randomness reaches rustls in three places: the
-`SecureRandom`, each key exchange group, and the signing key (RSA
-blinding and PSS salts; ECDSA is RFC 6979 and draws nothing). The tests
-build rustls client and server configs on `crypto_provider` with counting
-seeded entropy and run whole connections in memory (handshake, a request
-and a reply, close_notify both ways) for the CA's ECDSA key and an
-RSA-2048 key from the rustls test CA, for each group (X25519, P-256,
-P-384), over TLS 1.2 and 1.3:
+A connection's randomness comes from the random stream of its
+`rustls::RunState` and reaches rustls in three places: the stream itself
+(hello randoms, session IDs, tickets), each key exchange group, and the
+signing key (RSA blinding and PSS salts; ECDSA is RFC 6979 and draws
+nothing), both of which are handed the stream. The tests build rustls
+client and server configs on `crypto_provider`, give each side a run
+state with a counting seeded stream, and run whole connections in memory
+(handshake, a request and a reply, close_notify both ways) for the CA's
+ECDSA key and an RSA-2048 key from the rustls test CA, for each group
+(X25519, P-256, P-384), over TLS 1.2 and 1.3:
 
-- `the_provider_draws_only_from_its_own_entropy`: the same seeds send the
+- `a_connection_draws_only_from_its_run_state`: the same seeds send the
   same bytes each way and draw the same amounts; each side's bytes change
-  when, and because, its own seed changes; each provider draws.
-- `each_part_of_the_provider_draws_from_its_entropy`: a server provider
-  whose `SecureRandom`, groups or key provider alone come from other
-  entropy sends different bytes (the key provider only for RSA).
+  when, and because, its own seed changes; each side's stream gives bytes.
+- `the_provider_draws_nothing_of_its_own`: a server whose groups or key
+  provider come from another provider sends the same bytes, and one whose
+  run state is seeded otherwise sends different bytes.
 - `connections_stepped_in_turn_send_what_each_sends_alone`: two
-  connections with different providers, stepped alternately on one thread,
-  send exactly what each sends alone: no state is shared between
-  providers, and nothing depends on a thread-local.
+  connections with different run states, stepped alternately on one
+  thread, send exactly what each sends alone: no state is shared between
+  connections, and nothing depends on a thread-local.
 
-All three pass. Each was run against a deliberately broken provider and
-the change reverted:
+All three pass. The tests took this form when the randomness moved from
+the provider into the run state (2026-11-13). The mutation runs below were
+made against the earlier provider, which held the entropy itself, and
+have not been repeated since:
 
 | Mutation of `provider.rs` | Result |
 | --- | --- |

@@ -1,6 +1,5 @@
 [workspace]
 members = [
-    ".",
     "cli",
     "extras",
     "host",
@@ -27,7 +26,11 @@ members = [
     "xtask",
 ]
 default-members = [".", "buf", "cli", "explore", "codegen", "codegen/tests/golden", "codegen/tests/layouts", "xtask"]
-exclude = ["fuzz"]
+# fv/ is its own workspace, on its own toolchain. The explorer's fv example
+# depends on it by path, so it must stay excluded: that is why `members`
+# does not list ".", which would name every path under the root and
+# override `exclude`. The root package is a member without it.
+exclude = ["fuzz", "fv"]
 resolver = "3"
 
 # The SDK and the command share one version, which `fictionet --version`
@@ -60,7 +63,11 @@ rustdoc-args = ["--cfg", "docsrs"]
 verify = true
 
 [features]
-explore = ["fictionet-buf/explore"]
+default = ["listen"]
+# `fictionet::listen`: worlds that `fictionet attach` reaches over a Unix
+# socket. Without it no socket system call is linked in.
+listen = []
+explore = ["fictionet-buf/explore", "rustls/explore", "smoltcp/explore"]
 tokio = ["dep:tokio"]
 web-proxy = []
 page = ["tokio", "dep:axum", "dep:serde", "dep:tokio-stream"]
@@ -163,6 +170,10 @@ harness = false
 
 [[bench]]
 name = "decoders"
+harness = false
+
+[[bench]]
+name = "world"
 harness = false
 
 # Keep development and test artifacts compatible, including dependency debug info.

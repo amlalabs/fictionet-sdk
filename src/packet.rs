@@ -3,6 +3,9 @@ use std::ops::Deref;
 use crate::{Budget, Chunk};
 use fictionet_buf::{Audit, Fork};
 
+#[cfg(all(verus_keep_ghost, any(verus_world, verus_budget)))]
+use vstd::prelude::*;
+
 /// One IPv4 or IPv6 packet, exactly the bytes on the wire.
 ///
 /// The core never parses a packet, so a program can send a broken one on
@@ -279,3 +282,7 @@ mod tests {
 #[cfg(kani)]
 #[path = "../verification/buf/kani/packet.rs"]
 mod proofs;
+
+#[cfg(all(verus_keep_ghost, any(verus_world, verus_budget)))]
+#[path = "../verification/verus/packet.rs"]
+mod verus_proofs;

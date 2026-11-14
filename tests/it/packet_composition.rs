@@ -419,48 +419,37 @@ fn inner_fragments_with_the_outer_keys_stay_in_their_network() {
 /// fragments its TCP packets, directly or through a packet tunnel whose
 /// echo is at `inner_server`.
 fn live_echo(tunnel: bool, inner_server: IpAddr) {
+    use fictionet::stdlib::network::ports::{Event, Ports};
     use fictionet::stdlib::network::{ConnInfo, ConnectionExt};
     use fictionet::stdlib::services::stack::{self, StreamLimits};
     use fictionet::stdlib::world::net::Net;
-    use fictionet::{Cx, Interface, Packet, RecvError};
-    use std::task::{Context, Poll};
+    use fictionet::{Cx, End, Packet};
+    use std::task::Poll;
 
-    struct Link {
-        inner: fictionet::End,
-        pending: VecDeque<Packet>,
-        serial: u16,
-    }
-    impl Link {
-        fn packets(&mut self, packet: Packet) -> Vec<Packet> {
-            if packet.len() >= 40 && packet[0] >> 4 == 4 && packet[9] == 6 {
-                fragments(&packet[..], &mut self.serial)
-                    .into_iter()
-                    .map(Packet::new)
-                    .collect()
-            } else {
-                vec![packet]
-            }
-        }
-    }
-    impl Interface for Link {
-        fn send(&mut self, packet: Packet) {
-            for packet in self.packets(packet) {
-                self.inner.send(packet);
-            }
-        }
-        fn poll_recv(&mut self, fcx: &Cx, cx: &mut Context<'_>) -> Poll<Result<Packet, RecvError>> {
-            if let Some(packet) = self.pending.pop_front() {
-                return Poll::Ready(Ok(packet));
-            }
-            match self.inner.poll_recv(fcx, cx) {
-                Poll::Ready(Ok(packet)) => {
-                    let packets = self.packets(packet);
-                    self.pending.extend(packets);
-                    Poll::Ready(Ok(self.pending.pop_front().expect("nonempty packet batch")))
+    /// The end to use in place of `inner`, from a task that fragments the
+    /// IPv4 TCP packets that pass it, both ways.
+    fn fragmenting(fcx: &Cx, inner: End) -> End {
+        let (outer, mine) = fictionet::pair();
+        fcx.spawn(move |fcx| async move {
+            let mut ports = Ports::new(vec![inner, mine]);
+            let mut serial = 0u16;
+            loop {
+                match ports.next(&fcx, None, |_| Poll::Pending).await? {
+                    Event::Packet(i, packet) => {
+                        if packet.len() >= 40 && packet[0] >> 4 == 4 && packet[9] == 6 {
+                            for fragment in fragments(&packet[..], &mut serial) {
+                                ports.send(1 - i, Packet::new(fragment));
+                            }
+                        } else {
+                            ports.send(1 - i, packet);
+                        }
+                    }
+                    Event::Timer => {}
+                    Event::Closed(_) | Event::Extra => return Ok(()),
                 }
-                other => other,
             }
-        }
+        });
+        outer
     }
 
     fictionet_test_support::world::world(Duration::from_secs(30), move |fcx| async move {
@@ -490,11 +479,7 @@ fn live_echo(tunnel: bool, inner_server: IpAddr) {
             .start(&fcx, attachments)?;
         let machine = fictionet_test_support::sandbox::machine(
             &fcx,
-            Link {
-                inner: attacher.attach("client")?,
-                pending: VecDeque::new(),
-                serial: 0,
-            },
+            fragmenting(&fcx, attacher.attach("client")?),
             "10.0.0.2".parse::<IpAddr>().unwrap(),
         );
         let conn = machine
@@ -555,7 +540,6 @@ fn live_echo(tunnel: bool, inner_server: IpAddr) {
 
 #[test]
 fn a_custom_ip_stack_can_wait_for_a_timer_with_output_backpressured() {
-    use fictionet::Interface;
     use fictionet::stdlib::network::ConnectionExt;
     use fictionet::stdlib::world::net::Net;
     use std::net::{Ipv4Addr, SocketAddr};
@@ -565,6 +549,7 @@ fn a_custom_ip_stack_can_wait_for_a_timer_with_output_backpressured() {
     struct TimedDatagrams {
         at: Instant,
         fired: Arc<Mutex<Option<Instant>>>,
+        armed: bool,
     }
     impl Layer for TimedDatagrams {
         type Lower = Datagrams<SocketAddr>;
@@ -588,16 +573,15 @@ fn a_custom_ip_stack_can_wait_for_a_timer_with_output_backpressured() {
         ) -> Result<Admit<Infallible>, Infallible> {
             match command {}
         }
-        fn on_timer(&mut self, env: &mut Env<'_, Infallible>, _: ()) -> Result<bool, Infallible> {
+        fn on_timer(&mut self, env: &mut Env<'_, Infallible>, _: ()) -> Result<(), Infallible> {
             *self.fired.lock().unwrap() = Some(env.now());
-            Ok(true)
+            Ok(())
         }
-        fn deadline(&self) -> Option<(Instant, ())> {
-            self.fired
-                .lock()
-                .unwrap()
-                .is_none()
-                .then_some((self.at, ()))
+        fn advance(&mut self, env: &mut Env<'_, Infallible>) -> Result<bool, Infallible> {
+            if !std::mem::replace(&mut self.armed, true) {
+                env.arm((), self.at).expect("the timer is for later");
+            }
+            Ok(false)
         }
         fn take_event(&mut self) -> Option<Infallible> {
             None
@@ -613,6 +597,7 @@ fn a_custom_ip_stack_can_wait_for_a_timer_with_output_backpressured() {
     #[derive(fictionet_buf::Audit)]
     struct Gate {
         at: Instant,
+        armed: bool,
         ready: bool,
         blocked: Arc<AtomicBool>,
         up: Option<PacketEvent<packet::CheckedIpPacket>>,
@@ -652,12 +637,15 @@ fn a_custom_ip_stack_can_wait_for_a_timer_with_output_backpressured() {
             self.down = Some(command);
             Ok(Admit::Taken)
         }
-        fn on_timer(&mut self, _: &mut Env<'_, Infallible>, _: ()) -> Result<bool, Infallible> {
+        fn on_timer(&mut self, _: &mut Env<'_, Infallible>, _: ()) -> Result<(), Infallible> {
             self.ready = true;
-            Ok(true)
+            Ok(())
         }
-        fn deadline(&self) -> Option<(Instant, ())> {
-            (!self.ready).then_some((self.at, ()))
+        fn advance(&mut self, env: &mut Env<'_, Infallible>) -> Result<bool, Infallible> {
+            if !std::mem::replace(&mut self.armed, true) {
+                env.arm((), self.at).expect("the gate opens later");
+            }
+            Ok(false)
         }
         fn take_event(&mut self) -> Option<PacketEvent<packet::CheckedIpPacket>> {
             self.up.take()
@@ -677,6 +665,7 @@ fn a_custom_ip_stack_can_wait_for_a_timer_with_output_backpressured() {
                 Gate {
                     at: opening.cx.now() + delay,
                     ready: false,
+                    armed: false,
                     blocked: observed.clone(),
                     up: None,
                     down: None,
@@ -702,6 +691,7 @@ fn a_custom_ip_stack_can_wait_for_a_timer_with_output_backpressured() {
                             move |_| TimedDatagrams {
                                 at: application_at,
                                 fired: fired.clone(),
+                                armed: false,
                             }
                         },
                     )

@@ -13,9 +13,9 @@ use http::{HeaderMap, HeaderValue, Request};
 
 use fictionet::stdlib::codec::Wire;
 use fictionet::stdlib::layer::{
-    Admit, Budget, ByteStream, Charge, ChargedBytes, ChargedDeque, ChargedSegments, ChargedVec,
-    ChildId, Chunk, Closing, Env, Layer, Mux, MuxCommand, MuxEvent, MuxOp, Pool, ScopeSource,
-    Slots, StreamCommand, StreamEvent, Top,
+    Admit, Armed, Budget, ByteStream, Charge, ChargedBytes, ChargedDeque, ChargedSegments,
+    ChargedVec, ChildId, Chunk, Closing, Env, Layer, Mux, MuxCommand, MuxEvent, MuxOp, Pool,
+    ScopeSource, Slots, StreamCommand, StreamEvent, Top,
 };
 use fictionet::stdlib::protocols::fields::Fields;
 use fictionet::stdlib::protocols::hpack;
@@ -28,25 +28,53 @@ use super::Limits;
 use super::response::Dates;
 use fictionet_buf::Audit;
 
+#[cfg(feature = "explore")]
+mod control;
 mod exchange;
+#[cfg(feature = "explore")]
+mod exploration;
+#[cfg(feature = "explore")]
+pub use control::Http2Control;
 mod grpc;
 mod respond;
+#[cfg(feature = "explore")]
+mod server_key;
+#[cfg(feature = "explore")]
+pub use exchange::{
+    ExchangeCommandKey, ExchangeEventKey, HeaderMapKey, OpeningKey, RequestHeadKey,
+};
+#[cfg(feature = "explore")]
+pub use exploration::{Http2Flow, Http2StreamFlow};
+#[cfg(feature = "explore")]
+pub use exploration::{Http2Key, UpKey};
+#[cfg(feature = "explore")]
+pub use server_key::{
+    DownKey, Http2ServerKey, LayersKey, RouterKey, exploration_layers_key, exploration_server_key,
+};
 
 pub use exchange::{
     Ending, ExchangeCommand, ExchangeEvent, HttpExchange, Opening, RequestHead, RequestTrailers,
     ResponseHead,
 };
 pub use grpc::{Grpc, GrpcCommand, GrpcEvent};
+#[cfg(feature = "explore")]
+pub use respond::RespondKey;
 pub use respond::{Http2Server, Respond, Responder, Work as RespondWork};
 
 /// HTTP/2 connection deadlines.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[cfg_attr(feature = "explore", derive(Hash))]
 pub enum Timer {
     /// The SETTINGS acknowledgment deadline.
     Deadline,
-    /// A stream's response has waited the write timeout for the client's
-    /// window with nothing sent.
+    /// The first of the responses that wait for the client's window with
+    /// nothing sent has waited the write timeout.
     Stalled,
+    /// The oldest stream in the reset list is forgotten, as the code did
+    /// before it kept RFC 9113 section 5.1's rule. Only an exploration's
+    /// control arms it.
+    #[cfg(feature = "explore")]
+    ResetExpiry,
 }
 
 /// What [`Http2`] reports about its connection.
@@ -157,6 +185,8 @@ pub struct Http2 {
     #[audit(skip)]
     limits: Limits,
     phase: Phase,
+    /// The stall timer.
+    stall: Armed,
     /// The chunk of input being read, all of one delivery.
     input: Option<Chunk>,
     /// A step read from the input whose handling waits for memory: it is
@@ -205,7 +235,6 @@ pub struct Http2 {
     last_stream: u32,
     received_settings: bool,
     awaiting_ack: bool,
-    settings_deadline: Option<Instant>,
     continuations: usize,
     error_resets: usize,
     pending_resets: usize,
@@ -244,6 +273,22 @@ pub struct Http2 {
     /// world's clock serves every stream framed in that second.
     #[audit(skip)]
     dates: Dates,
+    /// The rule an exploration broke, if any.
+    #[cfg(feature = "explore")]
+    #[audit(skip)]
+    control: Http2Control,
+    /// When each stream in the reset list is forgotten, oldest first: kept
+    /// only under [`Http2Control::ForgetsResetsAfterASecond`].
+    #[cfg(feature = "explore")]
+    #[audit(skip)]
+    reset_expiry: std::collections::VecDeque<Instant>,
+    /// Every byte the connection took from below, in order, for an
+    /// exploration to compare with what the peer sent. It is history, not
+    /// state: [`Http2Key`] leaves it out, and an exploration that judges
+    /// it keys it itself.
+    #[cfg(feature = "explore")]
+    #[audit(skip)]
+    received: Vec<u8>,
 }
 
 /// The request an HTTP/1 `Upgrade: h2c` brought, waiting to open stream 1.
@@ -257,6 +302,7 @@ struct Upgrade {
 }
 
 #[derive(Audit, Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "explore", derive(Hash))]
 enum Phase {
     Opening,
     Open,
@@ -314,6 +360,7 @@ impl InputState {
 /// The frame being read, between its [`Read::Begin`] and its
 /// [`Read::End`].
 #[derive(Audit, Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "explore", derive(Hash))]
 enum Reading {
     /// No frame, or one whose content nothing takes.
     Idle,
@@ -348,6 +395,45 @@ struct Stream {
     receive: Receive,
     delivery: Delivery,
     response: Response,
+}
+
+impl Stream {
+    /// A stream with nothing in it, holding nothing of `budget`'s: what
+    /// keeps an ended stream's slot under
+    /// [`Http2Control::KeepsEndedStreamsSlot`].
+    #[cfg(feature = "explore")]
+    fn exploration_husk(id: u32, budget: &Budget) -> Stream {
+        Stream {
+            id,
+            accepted: true,
+            receive: Receive {
+                content_remaining: None,
+                closed: true,
+                window: 0,
+                credit_due: false,
+            },
+            delivery: Delivery {
+                pending: ChargedDeque::new(budget, 0),
+                windowed_bytes: 0,
+                unwindowed_bytes: 0,
+                credit_bytes: 0,
+                peak_credit_bytes: 0,
+                credited: true,
+                overflow: Overflow::None,
+                end: RequestEnd::Told,
+            },
+            response: Response {
+                window: 0,
+                credit_bytes: 0,
+                queue: ChargedDeque::new(budget, 0),
+                queued_bytes: 0,
+                written_bytes: 0,
+                stalled_since: None,
+                reply: Reply::Ended,
+                turn: Turn::Idle,
+            },
+        }
+    }
 }
 
 /// The request as it comes off the wire, within the stream's receive
@@ -406,6 +492,7 @@ struct Delivery {
 
 /// Whether the connection could hold a request's body.
 #[derive(Audit)]
+#[cfg_attr(feature = "explore", derive(Clone, Debug, PartialEq, Eq, Hash))]
 enum Overflow {
     /// All of it so far.
     None,
@@ -453,12 +540,14 @@ struct Response {
 
 impl Response {
     /// Whether the stream has a frame its own window lets it send: body
-    /// bytes, or its end once they are all out.
-    fn has_frame(&self) -> bool {
+    /// bytes, or its end once they are all out. Without `windowed`, as
+    /// only an exploration that breaks the rule has it, the window does
+    /// not count.
+    fn has_frame(&self, windowed: bool) -> bool {
         if self.queue.is_empty() {
             matches!(self.reply, Reply::Ending(_))
         } else {
-            self.window > 0
+            self.window > 0 || !windowed
         }
     }
 
@@ -484,6 +573,7 @@ enum Reply {
 
 /// Where a stream waits to send.
 #[derive(Audit, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "explore", derive(Debug, Hash))]
 enum Turn {
     /// Nowhere: it has no frame it can send.
     Idle,
@@ -547,6 +637,7 @@ impl Http2 {
             limits,
             phase: Phase::Opening,
             input: None,
+            stall: Armed::default(),
             peer_ended: false,
             codec: InputState::new(limits, &none),
             held: None,
@@ -569,7 +660,6 @@ impl Http2 {
             last_stream: 0,
             received_settings: false,
             awaiting_ack: true,
-            settings_deadline: None,
             continuations: 0,
             error_resets: 0,
             pending_resets: 0,
@@ -591,7 +681,37 @@ impl Http2 {
             upgrade: None,
             dates: Dates::new(None),
             nothing: none,
+            #[cfg(feature = "explore")]
+            control: Http2Control::Correct,
+            #[cfg(feature = "explore")]
+            reset_expiry: std::collections::VecDeque::new(),
+            #[cfg(feature = "explore")]
+            received: Vec::new(),
         }
+    }
+
+    /// Every byte the connection took from below, in order, and whether the
+    /// peer's end came after them.
+    #[cfg(feature = "explore")]
+    pub fn exploration_received(&self) -> (&[u8], bool) {
+        (&self.received, self.peer_ended)
+    }
+
+    /// Breaks one rule of the connection, for an exploration that must
+    /// then find the property it keeps broken.
+    #[cfg(feature = "explore")]
+    pub fn exploration_control(&mut self, control: Http2Control) {
+        self.control = control;
+        if let Http2Control::HeaderBlocks(blocks) = control {
+            self.codec.headers.exploration_control(blocks);
+        }
+        self.codec.reader.exploration_control(control.reader());
+    }
+
+    /// The HPACK table the client's header blocks are decoded with.
+    #[cfg(feature = "explore")]
+    pub fn exploration_table(&self) -> &hpack::Table {
+        self.codec.headers.exploration_table()
     }
 
     /// Dates each response head that has no `Date` as it is framed:
@@ -607,21 +727,22 @@ impl Http2 {
     /// `HTTP2-Settings` already apply, and `request` is stream 1, with
     /// `body`, the whole body that came with it. The client's preface
     /// comes next.
-    pub(super) fn upgraded(
+    /// Returns the protocol error for a SETTINGS value a peer may not announce.
+    pub fn upgraded(
         scopes: &ScopeSource,
         limits: Limits,
         settings: &[wire::Setting],
         request: Request<()>,
         body: Option<Chunk>,
-    ) -> Self {
+    ) -> Result<Self, wire::Error> {
         let mut h2 = Self::new(scopes, limits);
         for setting in settings {
-            // HTTP/1 checked them; none can fail here.
-            let _ = h2.peer_setting(*setting);
+            wire::setting_valid(*setting)?;
+            h2.peer_setting(*setting)?;
         }
         h2.last_stream = 1;
         h2.upgrade = Some(Upgrade { request, body });
-        h2
+        Ok(h2)
     }
 
     /// The child credit each exchange should grant: a stream's whole
@@ -647,6 +768,12 @@ impl Http2 {
         // The server never raises its input frame size, and its encoder's
         // table stays empty.
         self.codec = InputState::open(self.limits, budget)?;
+        #[cfg(feature = "explore")]
+        if let Http2Control::HeaderBlocks(blocks) = self.control {
+            self.codec.headers.exploration_control(blocks);
+        }
+        #[cfg(feature = "explore")]
+        self.codec.reader.exploration_control(self.control.reader());
         self.dates_storage = Some(budget.charge(self.dates.held())?);
         // The list of recent resets is small and bounded, so it is paid
         // for at its bound: recording a reset never needs memory.
@@ -683,16 +810,21 @@ impl Http2 {
         Some(())
     }
 
-    fn open(&mut self, env: &mut Env<'_, Report>) {
+    fn open(&mut self, env: &mut Env<'_, Report, Timer>) {
         self.phase = Phase::Open;
         if self.hold(env.budget()).is_none() {
             // Nothing is queued: the connection ends without a word.
             self.phase = Phase::Closing;
             return;
         }
-        self.last_words = env.budget().charge(LAST_WORDS);
-        if self.last_words.is_none() {
-            return self.over_budget(env);
+        let last_words = true;
+        #[cfg(feature = "explore")]
+        let last_words = last_words && self.control != Http2Control::PaysNoLastWords;
+        if last_words {
+            self.last_words = env.budget().charge(LAST_WORDS);
+            if self.last_words.is_none() {
+                return self.over_budget(env);
+            }
         }
         // SETTINGS_MAX_CONCURRENT_STREAMS and SETTINGS_MAX_HEADER_LIST_SIZE.
         let mut settings = [0; 12];
@@ -702,10 +834,62 @@ impl Http2 {
         if !self.control(env, 4, 0, &settings) {
             return;
         }
-        self.settings_deadline = Some(env.now() + self.limits.header_timeout);
+        // The acknowledgment is due within the head timeout. With no time
+        // at all, it is late already.
+        let at = env.now() + self.limits.header_timeout;
+        if at <= env.now() {
+            return self.settings_timeout(env);
+        }
+        #[cfg(feature = "explore")]
+        if self.control == Http2Control::SetsNoDeadline {
+            return;
+        }
+        let _ = env.arm(Timer::Deadline, at);
         if let Some(Upgrade { request, body }) = self.upgrade.take() {
             self.open_upgraded(env, &request, body);
         }
+    }
+
+    /// The client did not acknowledge the server's SETTINGS in time.
+    fn settings_timeout(&mut self, env: &mut Env<'_, Report, Timer>) {
+        self.fail(
+            env,
+            problem(
+                ErrorCode::SettingsTimeout,
+                "SETTINGS acknowledgment timed out",
+            ),
+        );
+    }
+
+    /// Resets each stream whose response has waited the write timeout for
+    /// the client's window with nothing sent, and arms [`Timer::Stalled`]
+    /// for the next such wait to run out, if one is under way. Returns
+    /// whether a stream was reset.
+    fn settle_stalls(&mut self, env: &mut Env<'_, Report, Timer>) -> bool {
+        let now = env.now();
+        let mut reset = false;
+        // The client's other streams go on.
+        while let Some(id) = self.stalled(now) {
+            self.write_reset(env, id, ErrorCode::Cancel);
+            reset = true;
+        }
+        // Every wait still under way runs out later than now.
+        let next = self
+            .ids
+            .iter()
+            .filter_map(|&(_, child)| self.streams.get(child)?.response.stalled_since)
+            .min()
+            .map(|since| since + self.limits.write_timeout);
+        // The stall timer has only to fire no later than the next stall
+        // ([`Armed`]): when it fires early, the stall it was armed for has
+        // moved later or gone, and this arms the next.
+        match next {
+            Some(at) => {
+                let _ = self.stall.by(env, Timer::Stalled, at);
+            }
+            None => self.stall.disarm(env, &Timer::Stalled),
+        }
+        reset
     }
 
     /// Opens stream 1 for the request an HTTP/1 `Upgrade: h2c` brought,
@@ -714,7 +898,7 @@ impl Http2 {
     /// client's side (RFC 7540 section 3.2).
     fn open_upgraded(
         &mut self,
-        env: &mut Env<'_, Report>,
+        env: &mut Env<'_, Report, Timer>,
         request: &Request<()>,
         body: Option<Chunk>,
     ) {
@@ -761,7 +945,11 @@ impl Http2 {
                 return;
             }
             if chunk.repay(env.budget()) {
-                self.deliver_body(env, 1, chunk, false);
+                // The body came over HTTP/1, outside the receive windows.
+                let windowed = false;
+                #[cfg(feature = "explore")]
+                let windowed = windowed || self.control == Http2Control::HoldsUpgradeBody;
+                self.deliver_body(env, 1, chunk, windowed);
             } else {
                 self.overflow(env, 1, chunk.len() as u64);
             }
@@ -779,7 +967,7 @@ impl Http2 {
     /// ends. Returns whether they were queued.
     fn queue(
         &mut self,
-        env: &mut Env<'_, Report>,
+        env: &mut Env<'_, Report, Timer>,
         chunk: Chunk,
         stream: u32,
         body: u64,
@@ -792,7 +980,7 @@ impl Http2 {
     /// behind its header.
     fn queue_continuation(
         &mut self,
-        env: &mut Env<'_, Report>,
+        env: &mut Env<'_, Report, Timer>,
         chunk: Chunk,
         stream: u32,
         body: u64,
@@ -800,15 +988,25 @@ impl Http2 {
         self.push_piece(env, piece(chunk, stream, body, false, true))
     }
 
-    fn push_piece(&mut self, env: &mut Env<'_, Report>, piece: Piece) -> bool {
+    fn push_piece(&mut self, env: &mut Env<'_, Report, Timer>, piece: Piece) -> bool {
         // Once the connection is closing, its last frame is queued: a
         // GOAWAY for an error ends the connection (RFC 9113 section 5.4.1).
-        if self.phase != Phase::Open {
+        let closing = self.phase != Phase::Open;
+        #[cfg(feature = "explore")]
+        let closing = closing && self.control != Http2Control::QueuesWhileClosing;
+        if closing {
             return false;
         }
         let bytes = piece.bytes as usize;
         // A place stays free behind every piece for the last GOAWAY.
-        if !self.sent.reserve(2) || self.sent.push_back(piece).is_err() {
+        let places = 2;
+        #[cfg(feature = "explore")]
+        let places = if self.control == Http2Control::KeepsNoPlaceForGoaway {
+            1
+        } else {
+            places
+        };
+        if !self.sent.reserve(places) || self.sent.push_back(piece).is_err() {
             self.over_budget(env);
             return false;
         }
@@ -844,7 +1042,7 @@ impl Http2 {
     /// ends. Returns whether it was queued.
     fn frame(
         &mut self,
-        env: &mut Env<'_, Report>,
+        env: &mut Env<'_, Report, Timer>,
         header: FrameHeader,
         payload: &[u8],
         body: u64,
@@ -878,14 +1076,20 @@ impl Http2 {
     /// A frame of the connection's own, of `kind` and `flags`, with
     /// `payload`: one that goes out whatever the budget says while the
     /// control reserve lasts.
-    fn control(&mut self, env: &mut Env<'_, Report>, kind: u8, flags: u8, payload: &[u8]) -> bool {
+    fn control(
+        &mut self,
+        env: &mut Env<'_, Report, Timer>,
+        kind: u8,
+        flags: u8,
+        payload: &[u8],
+    ) -> bool {
         self.stream_control(env, kind, flags, 0, payload)
     }
 
     /// A control frame on `stream`.
     fn stream_control(
         &mut self,
-        env: &mut Env<'_, Report>,
+        env: &mut Env<'_, Report, Timer>,
         kind: u8,
         flags: u8,
         stream: u32,
@@ -900,30 +1104,53 @@ impl Http2 {
         self.frame(env, header, payload, 0, false, true)
     }
 
-    fn goaway(&mut self, env: &mut Env<'_, Report>, code: ErrorCode, last: u32) {
-        let last = last.min(self.goaway_last.unwrap_or(wire::MAX_WINDOW));
+    fn goaway(&mut self, env: &mut Env<'_, Report, Timer>, code: ErrorCode, last: u32) {
+        let kept = last.min(self.goaway_last.unwrap_or(wire::MAX_WINDOW));
+        #[cfg(feature = "explore")]
+        let kept = if self.control == Http2Control::GoawayGrows {
+            last
+        } else {
+            kept
+        };
+        let last = kept;
         self.goaway_last = Some(last);
         self.control(env, 7, 0, &goaway_payload(last, code));
     }
 
     /// Ends the connection for `error`: GOAWAY, then the end.
-    fn fail(&mut self, env: &mut Env<'_, Report>, error: wire::Error) {
+    fn fail(&mut self, env: &mut Env<'_, Report, Timer>, error: wire::Error) {
         env.report(Report::Failed(error));
-        self.finish(error.code);
+        #[cfg(feature = "explore")]
+        if self.control == Http2Control::FailsWithoutGoaway {
+            return self.close(env);
+        }
+        self.finish(env, error.code);
     }
 
     /// Ends the connection once what is queued is written. Every exchange
-    /// still open is told the connection is gone.
-    fn close(&mut self) {
+    /// still open is told the connection is gone, and its timers go.
+    fn close(&mut self, env: &mut Env<'_, Report, Timer>) {
         if matches!(self.phase, Phase::Closing | Phase::Closed) {
             return;
         }
-        self.end_all();
+        self.stall.disarm(env, &Timer::Stalled);
+        env.disarm_where(|_| true);
+        let end_all = true;
+        #[cfg(feature = "explore")]
+        let end_all = end_all && self.control != Http2Control::LeavesStreamsOnClose;
+        if end_all {
+            self.end_all();
+        }
         self.resets.clear();
         self.resets.shrink_to(0);
-        self.input = None;
-        self.held = None;
-        self.block = None;
+        let stop_reading = true;
+        #[cfg(feature = "explore")]
+        let stop_reading = stop_reading && self.control != Http2Control::ReadsWhileClosing;
+        if stop_reading {
+            self.input = None;
+            self.held = None;
+            self.block = None;
+        }
         // The end goes behind what is queued (see `take_command`).
         self.phase = Phase::Closing;
     }
@@ -942,7 +1169,7 @@ impl Http2 {
     /// The connection holds more than its budget allows: nothing more is
     /// written but GOAWAY with `ENHANCE_YOUR_CALM`, which was paid for at
     /// the start, and it ends.
-    fn over_budget(&mut self, env: &mut Env<'_, Report>) {
+    fn over_budget(&mut self, env: &mut Env<'_, Report, Timer>) {
         if matches!(self.phase, Phase::Closing | Phase::Closed) {
             return;
         }
@@ -953,21 +1180,42 @@ impl Http2 {
         // completions still to come count against them.
         let first = self.taken;
         let keep = usize::from(self.sent.get(first).is_some_and(|piece| piece.continues));
+        #[cfg(feature = "explore")]
+        let keep = if self.control == Http2Control::DropsTakenFramesPayload {
+            0
+        } else {
+            keep
+        };
         for piece in self.sent.drain(first + keep..) {
             self.unwritten_bytes -= piece.bytes as usize;
         }
-        self.finish(ErrorCode::EnhanceYourCalm);
+        self.finish(env, ErrorCode::EnhanceYourCalm);
     }
 
     /// Terminal errors use the reserved final frame, so a refusal already
     /// queued for a stream does not lose its place to another allocation.
-    fn finish(&mut self, code: ErrorCode) {
+    fn finish(&mut self, env: &mut Env<'_, Report, Timer>, code: ErrorCode) {
+        let recorded = self.last_stream;
+        // As the code was: a stream counted as the last once its header
+        // block began, read whole or not.
+        #[cfg(feature = "explore")]
+        let recorded = match &self.block {
+            Some(block) if self.control == Http2Control::RecordsLastAtBegin => {
+                recorded.max(block.stream)
+            }
+            _ => recorded,
+        };
+        let last_stream = recorded.min(self.goaway_last.unwrap_or(wire::MAX_WINDOW));
+        #[cfg(feature = "explore")]
+        let last_stream = if self.control == Http2Control::EndingGoawayGrows {
+            recorded
+        } else {
+            last_stream
+        };
         if let Some(charge) = self.last_words.take() {
             let goaway = wire::GoAway {
                 flags: 0,
-                last_stream: self
-                    .last_stream
-                    .min(self.goaway_last.unwrap_or(wire::MAX_WINDOW)),
+                last_stream,
                 code: code as u32,
                 debug: Vec::new(),
             };
@@ -981,30 +1229,53 @@ impl Http2 {
                 }
             }
         }
-        self.close();
+        self.close(env);
     }
 
     /// Resets stream `id`, open or new, and ignores its late frames. Not an
     /// error of the client's: it does not count toward the reset limit.
-    fn write_reset(&mut self, env: &mut Env<'_, Report>, id: u32, code: ErrorCode) {
+    fn write_reset(&mut self, env: &mut Env<'_, Report, Timer>, id: u32, code: ErrorCode) {
         self.end_stream(id, Ending::Reset(code));
         self.write_rst(env, id, code);
-        // The client may have sent frames on the stream before it saw the
-        // reset; they are discarded however late they come (RFC 9113
-        // section 5.1, which advises against a timer for this). A closed
-        // connection reads no more frames to ignore. The list has places
-        // for its most, paid for at the start: once full, it forgets its
-        // oldest stream for this one.
-        if self.phase == Phase::Open && !self.ignored(id) {
-            if self.resets.len() == RESET_MAX {
-                self.resets.pop_front();
+        self.remember(env, id);
+    }
+
+    /// Puts stream `id` in the reset list. The client may have sent frames
+    /// on the stream before it saw the reset; they are discarded however
+    /// late they come (RFC 9113 section 5.1, which advises against a timer
+    /// for this). A closed connection reads no more frames to ignore. The
+    /// list has places for its most, paid for at the start: once full, it
+    /// forgets its oldest stream for this one.
+    #[cfg_attr(not(feature = "explore"), allow(unused_variables))]
+    fn remember(&mut self, env: &mut Env<'_, Report, Timer>, id: u32) {
+        if self.phase != Phase::Open || self.listed(id) {
+            return;
+        }
+        let most = RESET_MAX;
+        #[cfg(feature = "explore")]
+        let most = if self.control == Http2Control::ResetListOfOne {
+            1
+        } else {
+            most
+        };
+        if self.resets.len() >= most {
+            self.resets.pop_front();
+            #[cfg(feature = "explore")]
+            self.reset_expiry.pop_front();
+        }
+        let _ = self.resets.push_back(id);
+        #[cfg(feature = "explore")]
+        if self.control == Http2Control::ForgetsResetsAfterASecond {
+            let at = env.now() + std::time::Duration::from_secs(1);
+            if self.reset_expiry.is_empty() {
+                let _ = env.arm(Timer::ResetExpiry, at);
             }
-            let _ = self.resets.push_back(id);
+            self.reset_expiry.push_back(at);
         }
     }
 
     /// Queues RST_STREAM for stream `id`.
-    fn write_rst(&mut self, env: &mut Env<'_, Report>, id: u32, code: ErrorCode) {
+    fn write_rst(&mut self, env: &mut Env<'_, Report, Timer>, id: u32, code: ErrorCode) {
         self.stream_control(env, 3, 0, id, &(code as u32).to_be_bytes());
     }
 
@@ -1012,7 +1283,7 @@ impl Http2 {
     /// the connection.
     fn reset(
         &mut self,
-        env: &mut Env<'_, Report>,
+        env: &mut Env<'_, Report, Timer>,
         id: u32,
         code: ErrorCode,
     ) -> Result<(), wire::Error> {
@@ -1027,11 +1298,15 @@ impl Http2 {
     /// closed as it was (section 5.1).
     fn reset_closed(
         &mut self,
-        env: &mut Env<'_, Report>,
+        env: &mut Env<'_, Report, Timer>,
         id: u32,
         code: ErrorCode,
     ) -> Result<(), wire::Error> {
         self.write_rst(env, id, code);
+        #[cfg(feature = "explore")]
+        if self.control == Http2Control::RemembersClosedResets {
+            self.remember(env, id);
+        }
         self.client_error()
     }
 
@@ -1047,7 +1322,17 @@ impl Http2 {
         Ok(())
     }
 
+    /// Whether the server reset stream `id` and ignores its late frames.
     fn ignored(&self, id: u32) -> bool {
+        #[cfg(feature = "explore")]
+        if self.control == Http2Control::JudgesResetStreams {
+            return false;
+        }
+        self.listed(id)
+    }
+
+    /// Whether stream `id` is in the reset list.
+    fn listed(&self, id: u32) -> bool {
         self.resets.iter().any(|&s| s == id)
     }
 
@@ -1063,7 +1348,7 @@ impl Http2 {
     /// when its state does not fit the budget.
     fn admit(
         &mut self,
-        env: &mut Env<'_, Report>,
+        env: &mut Env<'_, Report, Timer>,
         id: u32,
         mut opening: Opening,
         ended: bool,
@@ -1165,7 +1450,7 @@ impl Http2 {
     /// it was queued.
     fn push_up(
         &mut self,
-        env: &mut Env<'_, Report>,
+        env: &mut Env<'_, Report, Timer>,
         event: MuxEvent<HttpExchange, Top, Opening>,
     ) -> bool {
         if !self.up.reserve(1 + self.streams.len()) || self.up.push_back(event).is_err() {
@@ -1185,16 +1470,33 @@ impl Http2 {
     /// Puts stream `id` in line to send, if it has a frame its window lets
     /// it send and is not in line already.
     fn schedule(&mut self, id: u32) {
+        let windowed = self.windowed();
         if let Some((_, stream)) = find(&self.ids, &mut self.streams, id) {
-            schedule(&mut self.runnable, id, &mut stream.response);
+            schedule(&mut self.runnable, id, &mut stream.response, windowed);
         }
+    }
+
+    /// Whether a stream's own send window holds back its DATA: always,
+    /// but where an exploration breaks the rule.
+    fn windowed(&self) -> bool {
+        #[cfg(feature = "explore")]
+        if self.control == Http2Control::SendsPastStreamWindow {
+            return false;
+        }
+        true
     }
 
     /// Sends stream `id`'s child body bytes, in order behind what waits for
     /// its credit. `windowed` bytes came in DATA frames, within the receive
     /// windows; the others are the body an `Upgrade: h2c` request brought
     /// over HTTP/1. Bytes the stream's queue cannot hold overflow.
-    fn deliver_body(&mut self, env: &mut Env<'_, Report>, id: u32, chunk: Chunk, windowed: bool) {
+    fn deliver_body(
+        &mut self,
+        env: &mut Env<'_, Report, Timer>,
+        id: u32,
+        chunk: Chunk,
+        windowed: bool,
+    ) {
         let Some((_, stream)) = find(&self.ids, &mut self.streams, id) else {
             return;
         };
@@ -1214,7 +1516,7 @@ impl Http2 {
     /// The connection cannot hold the next `dropped` bytes of stream
     /// `id`'s body: it drops them and the rest of the body, and the child
     /// hears so.
-    fn overflow(&mut self, env: &mut Env<'_, Report>, id: u32, dropped: u64) {
+    fn overflow(&mut self, env: &mut Env<'_, Report, Timer>, id: u32, dropped: u64) {
         if let Some((_, stream)) = find(&self.ids, &mut self.streams, id)
             && matches!(stream.delivery.overflow, Overflow::None)
         {
@@ -1226,7 +1528,7 @@ impl Http2 {
     /// Stream `id`'s request ended, with `trailers` if it had them.
     fn end_request(
         &mut self,
-        env: &mut Env<'_, Report>,
+        env: &mut Env<'_, Report, Timer>,
         id: u32,
         trailers: Option<RequestTrailers>,
     ) -> Result<(), wire::Error> {
@@ -1244,7 +1546,7 @@ impl Http2 {
     /// body piece larger than the credit goes up in part: the child's
     /// credit may never cover it whole. The overflow and the end follow
     /// the body, and need no credit. Past the budget, the connection ends.
-    fn forward(&mut self, env: &mut Env<'_, Report>, id: u32) {
+    fn forward(&mut self, env: &mut Env<'_, Report, Timer>, id: u32) {
         let open = self.streams.len();
         let Some((child, stream)) = find(&self.ids, &mut self.streams, id) else {
             return;
@@ -1261,6 +1563,10 @@ impl Http2 {
                 break;
             }
             let n = (front.len() as u64).min(delivery.credit_bytes);
+            #[cfg(feature = "explore")]
+            if self.control == Http2Control::MovesWholeEvents && n < front.len() as u64 {
+                break;
+            }
             let chunk = if n == front.len() as u64 {
                 delivery.pending.pop_front().expect("a pending chunk")
             } else {
@@ -1322,8 +1628,18 @@ impl Http2 {
         let Some(stream) = self.streams.remove(child) else {
             return;
         };
+        // As the code would be with the slot kept: an empty stream holds
+        // it, which no identifier finds.
+        #[cfg(feature = "explore")]
+        if self.control == Http2Control::KeepsEndedStreamsSlot {
+            let kept = Stream::exploration_husk(id, &self.nothing);
+            let _ = self.streams.insert(kept);
+        }
         // What it held is dropped: its credit may be due.
-        self.batch |= stream.delivery.windowed_bytes > 0;
+        let due = stream.delivery.windowed_bytes > 0;
+        #[cfg(feature = "explore")]
+        let due = due && self.control != Http2Control::NoReleaseOnEnd;
+        self.batch |= due;
         self.windowed_bytes -= u64::from(stream.delivery.windowed_bytes);
         self.uncredited -= usize::from(!stream.delivery.credited);
         if stream.receive.credit_due {
@@ -1375,7 +1691,10 @@ impl Http2 {
     /// even stream, a stream that ended, or one below an identifier already
     /// used ends the connection.
     fn headers_on(&self, id: u32) -> Result<HeadersOn, wire::Error> {
-        if id & 1 == 0 {
+        let even = id & 1 == 0;
+        #[cfg(feature = "explore")]
+        let even = even && self.control != Http2Control::OpensEvenStreams;
+        if even {
             return Err(problem(
                 ErrorCode::ProtocolError,
                 "client opened an even stream",
@@ -1387,7 +1706,10 @@ impl Http2 {
         if self.is_open(id) {
             return Ok(HeadersOn::Open);
         }
-        if id <= self.last_stream {
+        let used = id <= self.last_stream;
+        #[cfg(feature = "explore")]
+        let used = used && self.control != Http2Control::OpensBelowLastStream;
+        if used {
             // A stream that ended, or one below an identifier already used
             // (RFC 9113 sections 5.1 and 5.1.1): either is a connection
             // error, and, as in h2, the two are not told apart.
@@ -1401,7 +1723,11 @@ impl Http2 {
 
     /// Handles one step of input. A step that waits for memory comes back,
     /// to be handled again before anything after it.
-    fn step(&mut self, env: &mut Env<'_, Report>, read: Read) -> Result<Option<Read>, wire::Error> {
+    fn step(
+        &mut self,
+        env: &mut Env<'_, Report, Timer>,
+        read: Read,
+    ) -> Result<Option<Read>, wire::Error> {
         match read {
             Read::Preface => {}
             Read::Refused {
@@ -1425,7 +1751,7 @@ impl Http2 {
     /// A frame the reader refused.
     fn refused(
         &mut self,
-        env: &mut Env<'_, Report>,
+        env: &mut Env<'_, Report, Timer>,
         header: FrameHeader,
         error: wire::Error,
         scope: wire::ErrorScope,
@@ -1439,11 +1765,20 @@ impl Http2 {
         // instead, as section 5.4.1 allows.
         let priority = header.kind == 2;
         let idle = header.stream > self.last_stream || header.stream & 1 == 0;
+        #[cfg(feature = "explore")]
+        let ignore = priority && self.control == Http2Control::IgnoresMalformedPriority;
+        #[cfg(not(feature = "explore"))]
+        let ignore = false;
+        #[cfg(feature = "explore")]
+        let ignore =
+            ignore || (header.kind == 8 && self.control == Http2Control::IgnoresZeroIncrement);
         if !self.received_settings || self.codec.headers.pending() || (!priority && idle) {
             Err(problem(
                 ErrorCode::ProtocolError,
                 "invalid frame on an idle stream or inside headers",
             ))
+        } else if ignore {
+            Ok(())
         } else if idle {
             Err(error)
         } else if self.ignored(header.stream) {
@@ -1461,11 +1796,13 @@ impl Http2 {
 
     /// A frame begins: what it says is checked and acted on, and its
     /// content, if any, has somewhere to go.
-    fn begin(&mut self, env: &mut Env<'_, Report>, begin: Begin) -> Result<(), wire::Error> {
+    fn begin(&mut self, env: &mut Env<'_, Report, Timer>, begin: Begin) -> Result<(), wire::Error> {
         self.reading = Reading::Idle;
-        if !self.received_settings
-            && !matches!(&begin, Begin::Settings { header } if header.flags & 1 == 0)
-        {
+        let early = !self.received_settings
+            && !matches!(&begin, Begin::Settings { header } if header.flags & 1 == 0);
+        #[cfg(feature = "explore")]
+        let early = early && self.control != Http2Control::ActsBeforeSettings;
+        if early {
             return Err(problem(
                 ErrorCode::ProtocolError,
                 "first frame is not SETTINGS",
@@ -1484,7 +1821,12 @@ impl Http2 {
             self.continuations = 0;
             // A header block admits nothing but its own CONTINUATION
             // until it ends (RFC 9113 section 6.10).
-            if self.codec.headers.pending() {
+            let interleaved = self.codec.headers.pending();
+            #[cfg(feature = "explore")]
+            let interleaved = interleaved
+                && self.control
+                    != Http2Control::HeaderBlocks(wire::HeaderBlocksControl::TakesInterleaved);
+            if interleaved {
                 return Err(problem(
                     ErrorCode::ProtocolError,
                     "interleaved header block",
@@ -1499,10 +1841,14 @@ impl Http2 {
                 len,
             } => {
                 let read = self.codec.headers.begin(header, None, len)?;
+                let self_dependent = priority.is_some_and(|p| p.stream == header.stream);
+                #[cfg(feature = "explore")]
+                let self_dependent =
+                    self_dependent && self.control != Http2Control::TakesSelfDependentHeaders;
                 self.block = Some(Block {
                     stream: read.stream,
                     end: read.end,
-                    self_dependent: priority.is_some_and(|p| p.stream == header.stream),
+                    self_dependent,
                     whole: None,
                 });
                 self.reading = Reading::Block;
@@ -1511,6 +1857,8 @@ impl Http2 {
                 self.codec.headers.begin(header, None, header.length)?;
                 self.reading = Reading::Block;
             }
+            #[cfg(feature = "explore")]
+            Begin::PushPromise { .. } if self.control == Http2Control::IgnoresPushPromise => {}
             Begin::PushPromise { .. } => {
                 return Err(problem(
                     ErrorCode::ProtocolError,
@@ -1518,18 +1866,33 @@ impl Http2 {
                 ));
             }
             Begin::Settings { header } if header.flags & 1 != 0 => {
-                if !self.awaiting_ack {
+                #[cfg(feature = "explore")]
+                if !self.awaiting_ack && self.control == Http2Control::IgnoresUnexpectedAck {
+                    return Ok(());
+                }
+                let unexpected = !self.awaiting_ack;
+                #[cfg(feature = "explore")]
+                let unexpected = unexpected || self.control == Http2Control::RefusesAwaitedAck;
+                if unexpected {
                     return Err(problem(
                         ErrorCode::ProtocolError,
                         "unexpected SETTINGS acknowledgment",
                     ));
                 }
                 self.awaiting_ack = false;
-                self.settings_deadline = None;
+                #[cfg(feature = "explore")]
+                if self.control == Http2Control::KeepsDeadlineAfterAck {
+                    return Ok(());
+                }
+                env.disarm(&Timer::Deadline);
             }
             Begin::Settings { .. } => {
                 self.received_settings = true;
                 self.reading = Reading::Settings;
+                #[cfg(feature = "explore")]
+                if self.control == Http2Control::AcksBeforeApplying {
+                    self.control(env, 4, 1, &[]);
+                }
             }
             Begin::Control { control, .. } => self.on_control(env, control)?,
         }
@@ -1539,16 +1902,22 @@ impl Http2 {
     /// A frame of fixed fields only.
     fn on_control(
         &mut self,
-        env: &mut Env<'_, Report>,
+        env: &mut Env<'_, Report, Timer>,
         control: Control,
     ) -> Result<(), wire::Error> {
         match control {
             Control::WindowUpdate(update) => {
+                let windowed = self.windowed();
                 if update.stream == 0 {
-                    self.send_window =
-                        grown(self.send_window, update.increment).ok_or_else(|| {
-                            problem(ErrorCode::FlowControlError, "connection window overflow")
-                        })?;
+                    let window = grown(self.send_window, update.increment);
+                    #[cfg(feature = "explore")]
+                    let window = window.or_else(|| {
+                        (self.control == Http2Control::TakesConnectionCreditPastMaximum)
+                            .then(|| self.send_window.wrapping_add(update.increment as i32))
+                    });
+                    self.send_window = window.ok_or_else(|| {
+                        problem(ErrorCode::FlowControlError, "connection window overflow")
+                    })?;
                     if self.send_window > 0 {
                         // The streams that waited for it take their turns again.
                         while let Some(id) = self.awaiting_window.pop_front() {
@@ -1564,22 +1933,49 @@ impl Http2 {
                     }
                 } else if let Some((_, stream)) = find(&self.ids, &mut self.streams, update.stream)
                 {
-                    if let Some(n) = grown(stream.response.window, update.increment) {
+                    let window = grown(stream.response.window, update.increment);
+                    #[cfg(feature = "explore")]
+                    let window = window.or_else(|| {
+                        (self.control == Http2Control::TakesStreamCreditPastMaximum)
+                            .then(|| stream.response.window.wrapping_add(update.increment as i32))
+                    });
+                    if let Some(n) = window {
                         stream.response.window = n;
-                        schedule(&mut self.runnable, update.stream, &mut stream.response);
+                        schedule(
+                            &mut self.runnable,
+                            update.stream,
+                            &mut stream.response,
+                            windowed,
+                        );
                     } else {
                         self.reset(env, update.stream, ErrorCode::FlowControlError)?;
                     }
-                } else if update.stream > self.last_stream || update.stream & 1 == 0 {
+                } else if self.idle(update.stream) {
                     return Err(problem(
                         ErrorCode::ProtocolError,
                         "window update on idle stream",
                     ));
+                } else {
+                    #[cfg(feature = "explore")]
+                    if self.control == Http2Control::FailsUpdatesOnClosedStreams
+                        && !self.listed(update.stream)
+                    {
+                        return Err(problem(
+                            ErrorCode::StreamClosed,
+                            "window update on a closed stream",
+                        ));
+                    }
                 }
             }
             Control::Reset(reset) => {
-                if reset.stream > self.last_stream || reset.stream & 1 == 0 {
+                if self.idle(reset.stream) {
                     return Err(problem(ErrorCode::ProtocolError, "reset on idle stream"));
+                }
+                #[cfg(feature = "explore")]
+                if self.control == Http2Control::AnswersResetWithReset && self.is_open(reset.stream)
+                {
+                    self.write_reset(env, reset.stream, ErrorCode::StreamClosed);
+                    return Ok(());
                 }
                 if find(&self.ids, &mut self.streams, reset.stream)
                     .is_some_and(|(_, s)| !s.accepted)
@@ -1593,6 +1989,10 @@ impl Http2 {
                     }
                 }
                 let code = code_of(reset.code);
+                #[cfg(feature = "explore")]
+                if self.control == Http2Control::KeepsClientResetStreams {
+                    return Ok(());
+                }
                 self.end_stream(reset.stream, Ending::Reset(code));
             }
             Control::Ping(ping) if ping.flags & 1 == 0 => {
@@ -1609,9 +2009,31 @@ impl Http2 {
                 self.draining = true;
                 self.goaway(env, ErrorCode::NoError, self.last_stream);
             }
+            #[cfg(feature = "explore")]
+            Control::Priority(priority)
+                if self.control == Http2Control::FailsPriorityOnIdleStreams
+                    && (priority.stream > self.last_stream || priority.stream & 1 == 0) =>
+            {
+                return Err(problem(
+                    ErrorCode::ProtocolError,
+                    "priority on an idle stream",
+                ));
+            }
             Control::Priority(_) | Control::Unknown => {}
         }
         Ok(())
+    }
+
+    /// Whether stream `id`, which is not open, is idle: even, which a
+    /// client never opens, or above every stream the client opened. A
+    /// DATA, WINDOW_UPDATE or RST_STREAM on it ends the connection (RFC
+    /// 9113 sections 5.1 and 6.4).
+    fn idle(&self, id: u32) -> bool {
+        #[cfg(feature = "explore")]
+        if self.control == Http2Control::TakesIdleFrames {
+            return false;
+        }
+        id > self.last_stream || id & 1 == 0
     }
 
     /// A DATA frame begins: it counts against both
@@ -1619,14 +2041,23 @@ impl Http2 {
     /// stream if the stream takes it.
     fn data(
         &mut self,
-        env: &mut Env<'_, Report>,
+        env: &mut Env<'_, Report, Timer>,
         header: FrameHeader,
         len: usize,
     ) -> Result<(), wire::Error> {
         let id = header.stream;
         let size = header.length;
+        #[cfg(feature = "explore")]
+        let size = if self.control == Http2Control::CountsPayloadOnly {
+            len
+        } else {
+            size
+        };
         self.recv_window -= size as i32;
-        if self.recv_window < 0 {
+        let over = self.recv_window < 0;
+        #[cfg(feature = "explore")]
+        let over = over && self.control != Http2Control::TakesPastConnectionWindow;
+        if over {
             return Err(problem(
                 ErrorCode::FlowControlError,
                 "connection receive window exceeded",
@@ -1640,18 +2071,30 @@ impl Http2 {
             return Ok(());
         }
         let Some((_, stream)) = find(&self.ids, &mut self.streams, id) else {
-            if id > self.last_stream || id & 1 == 0 {
+            if self.idle(id) {
                 return Err(problem(ErrorCode::ProtocolError, "data on an idle stream"));
             }
             return self.reset_closed(env, id, ErrorCode::StreamClosed);
         };
+        #[cfg(feature = "explore")]
+        let send_window = stream.response.window;
         let receive = &mut stream.receive;
-        if receive.closed {
+        let closed = receive.closed;
+        #[cfg(feature = "explore")]
+        let closed = closed && self.control != Http2Control::TakesAfterRemoteEnd;
+        if closed {
             return self.reset(env, id, ErrorCode::StreamClosed);
         }
         receive.window -= size as i32;
         due(&mut self.credit_due, id, receive);
-        if receive.window < 0 {
+        let over = receive.window < 0;
+        #[cfg(feature = "explore")]
+        let over = match self.control {
+            Http2Control::TakesPastStreamWindow => false,
+            Http2Control::JudgesDataBySendWindow => send_window < size as i32,
+            _ => over,
+        };
+        if over {
             return self.reset(env, id, ErrorCode::FlowControlError);
         }
         let end = header.flags & 1 != 0;
@@ -1668,7 +2111,7 @@ impl Http2 {
     /// A piece that cannot be joined for want of memory comes back.
     fn content(
         &mut self,
-        env: &mut Env<'_, Report>,
+        env: &mut Env<'_, Report, Timer>,
         piece: Chunk,
     ) -> Result<Option<Chunk>, wire::Error> {
         match self.reading {
@@ -1706,7 +2149,7 @@ impl Http2 {
     /// and acted on; one without the memory it needs comes back.
     fn end(
         &mut self,
-        env: &mut Env<'_, Report>,
+        env: &mut Env<'_, Report, Timer>,
         header: FrameHeader,
     ) -> Result<Option<Read>, wire::Error> {
         match std::mem::replace(&mut self.reading, Reading::Idle) {
@@ -1714,7 +2157,19 @@ impl Http2 {
             Reading::Settings => {
                 // Every value is applied: now the acknowledgment (RFC 9113
                 // section 6.5.3).
-                self.control(env, 4, 1, &[]);
+                #[cfg(feature = "explore")]
+                let ack = match &mut self.control {
+                    Http2Control::AcksBeforeApplying => false,
+                    Http2Control::AcksFirstSettingsOnly { acknowledged } => {
+                        !std::mem::replace(acknowledged, true)
+                    }
+                    _ => true,
+                };
+                #[cfg(not(feature = "explore"))]
+                let ack = true;
+                if ack {
+                    self.control(env, 4, 1, &[]);
+                }
             }
             Reading::Block if self.codec.headers.end_frame() => {
                 if !self.complete_block(env)? {
@@ -1732,7 +2187,7 @@ impl Http2 {
     /// block of the connection's, trailers into a block charged at their
     /// bound first, and a block on a stream that takes none into nothing.
     /// `false`, with nothing decoded, when trailers wait for memory.
-    fn complete_block(&mut self, env: &mut Env<'_, Report>) -> Result<bool, wire::Error> {
+    fn complete_block(&mut self, env: &mut Env<'_, Report, Timer>) -> Result<bool, wire::Error> {
         let Some(mut block) = self.block.take() else {
             return Ok(true);
         };
@@ -1761,6 +2216,8 @@ impl Http2 {
         };
         let whole = block.whole.take();
         let budget = if kept { env.budget() } else { &self.nothing };
+        #[cfg(feature = "explore")]
+        self.codec.headers.exploration_discarding(self.ignored(id));
         self.codec
             .headers
             .decode(whole.as_deref(), &mut fields, budget)?;
@@ -1779,7 +2236,7 @@ impl Http2 {
     /// trailers.
     fn on_block(
         &mut self,
-        env: &mut Env<'_, Report>,
+        env: &mut Env<'_, Report, Timer>,
         block: Block,
         fields: Fields,
     ) -> Result<(), wire::Error> {
@@ -1801,9 +2258,22 @@ impl Http2 {
         match on {
             HeadersOn::Reset => return Ok(()),
             HeadersOn::Open => return self.on_trailers(env, block, fields),
-            HeadersOn::New => self.last_stream = id,
+            HeadersOn::New => {
+                let record = true;
+                #[cfg(feature = "explore")]
+                let record = record && self.control != Http2Control::LeavesLastStream;
+                if record {
+                    self.last_stream = id;
+                }
+            }
         }
-        if self.draining || self.streams.len() >= self.limits.streams as usize {
+        let draining = self.draining;
+        #[cfg(feature = "explore")]
+        let draining = draining && self.control != Http2Control::AdmitsWhileDraining;
+        let full = self.streams.len() >= self.limits.streams as usize;
+        #[cfg(feature = "explore")]
+        let full = full && self.control != Http2Control::AdmitsPastTheLimit;
+        if draining || full {
             // A client can open streams before it reads our SETTINGS or GOAWAY,
             // so, as in h2, these refusals do not count as errors.
             self.write_reset(env, id, ErrorCode::RefusedStream);
@@ -1827,7 +2297,10 @@ impl Http2 {
             // request that ended, the stream is closed, and nothing but
             // PRIORITY may follow on it (RFC 9113 section 5.1); a request
             // still open is reset, so its body stops.
-            if block.end {
+            let ended = block.end;
+            #[cfg(feature = "explore")]
+            let ended = ended && self.control != Http2Control::ResetsAfterEvery431;
+            if ended {
                 return self.client_error();
             }
             return self.reset(env, id, ErrorCode::RefusedStream);
@@ -1853,7 +2326,7 @@ impl Http2 {
     /// A header block on open stream `id`: its request's trailers.
     fn on_trailers(
         &mut self,
-        env: &mut Env<'_, Report>,
+        env: &mut Env<'_, Report, Timer>,
         block: Block,
         fields: Fields,
     ) -> Result<(), wire::Error> {
@@ -1861,10 +2334,16 @@ impl Http2 {
         let Some((_, stream)) = find(&self.ids, &mut self.streams, id) else {
             return Ok(());
         };
-        if stream.receive.closed {
+        let closed = stream.receive.closed;
+        #[cfg(feature = "explore")]
+        let closed = closed && self.control != Http2Control::TakesAfterRemoteEnd;
+        if closed {
             return self.reset(env, id, ErrorCode::StreamClosed);
         }
-        if !block.end || !valid_trailers(&fields) {
+        let end = block.end;
+        #[cfg(feature = "explore")]
+        let end = end || self.control == Http2Control::TakesTrailersWithoutEnd;
+        if !end || !valid_trailers(&fields) {
             return self.reset(env, id, ErrorCode::ProtocolError);
         }
         stream.receive.closed = true;
@@ -1877,22 +2356,28 @@ impl Http2 {
             1 => self.encoder.set_settings_limit(setting.value as usize),
             4 => {
                 let initial = setting.value as i32;
+                let windowed = self.windowed();
                 for &(id, child) in self.ids.iter() {
                     // The change moves the windows of streams that may still
                     // send (RFC 9113 section 6.9.2). One whose END_STREAM is
                     // framed sends no more DATA, and its window is left alone.
-                    let Some(stream) = self
-                        .streams
-                        .get_mut(child)
-                        .filter(|stream| !matches!(stream.response.reply, Reply::Ended))
-                    else {
+                    let Some(stream) = self.streams.get_mut(child).filter(|stream| {
+                        let ended = matches!(stream.response.reply, Reply::Ended);
+                        #[cfg(feature = "explore")]
+                        let ended = ended && self.control != Http2Control::MovesEndedResponses;
+                        !ended
+                    }) else {
                         continue;
                     };
+                    #[cfg(feature = "explore")]
+                    if self.control == Http2Control::KeepsWindowsOnInitialChange {
+                        continue;
+                    }
                     stream.response.window = shifted(stream.response.window, self.initial, initial)
                         .ok_or_else(|| {
                             problem(ErrorCode::FlowControlError, "initial window overflow")
                         })?;
-                    schedule(&mut self.runnable, id, &mut stream.response);
+                    schedule(&mut self.runnable, id, &mut stream.response, windowed);
                 }
                 self.initial = initial;
             }
@@ -1906,13 +2391,14 @@ impl Http2 {
     /// or the transport fall behind, a step waits for memory, or the input
     /// is used up. Returns whether anything moved, and whether all the
     /// input is read.
-    fn read(&mut self, env: &mut Env<'_, Report>) -> (bool, bool) {
+    fn read(&mut self, env: &mut Env<'_, Report, Timer>) -> (bool, bool) {
         let mut moved = false;
+        let reads = self.phase == Phase::Open;
+        #[cfg(feature = "explore")]
+        let reads = reads
+            || (self.phase == Phase::Closing && self.control == Http2Control::ReadsWhileClosing);
         for _ in 0..STEPS {
-            if self.phase != Phase::Open
-                || self.up.len() >= UP_LIMIT
-                || self.unwritten_bytes >= OUT_LIMIT
-            {
+            if !reads || self.up.len() >= UP_LIMIT || self.unwritten_bytes >= OUT_LIMIT {
                 return (moved, false);
             }
             let (read, again) = match self.held.take() {
@@ -1935,7 +2421,10 @@ impl Http2 {
                         }
                         None => {
                             // All of it is read: what went up shares it.
+                            // The connection takes the next delivery now,
+                            // even when the bytes read finished no frame.
                             self.input = None;
+                            moved = true;
                             continue;
                         }
                     }
@@ -1962,8 +2451,14 @@ impl Http2 {
     /// child can still take, once it is at least half of what the client
     /// has left, as h2 does, so many small frames share one WINDOW_UPDATE.
     /// Streams opened in the batch are taken in.
-    fn release(&mut self, env: &mut Env<'_, Report>) -> bool {
+    fn release(&mut self, env: &mut Env<'_, Report, Timer>) -> bool {
         let held = self.windowed_bytes as i64;
+        #[cfg(feature = "explore")]
+        let held = if self.control == Http2Control::ReleasesHeldCredit {
+            0
+        } else {
+            held
+        };
         if let Some(back) = credit_back(self.recv_window, i64::from(WINDOW) - held) {
             if !self.window_update(env, 0, back) {
                 return true;
@@ -1987,11 +2482,19 @@ impl Http2 {
             // child that stops reading stops its stream, and only its
             // stream.
             let delivery = &stream.delivery;
-            if delivery.credit_bytes < delivery.peak_credit_bytes {
+            let follows = true;
+            #[cfg(feature = "explore")]
+            let follows = follows && self.control != Http2Control::ReleasesUnreadCredit;
+            if follows && delivery.credit_bytes < delivery.peak_credit_bytes {
                 continue;
             }
-            let room = (delivery.credit_bytes.min(WINDOW as u64) as i64)
-                - i64::from(delivery.windowed_bytes);
+            let can_take = if follows {
+                delivery.credit_bytes.min(WINDOW as u64) as i64
+            } else {
+                // As the code was: a whole window, whatever the child read.
+                i64::from(WINDOW)
+            };
+            let room = can_take - i64::from(delivery.windowed_bytes);
             if let Some(back) = credit_back(stream.receive.window, room) {
                 if !self.window_update(env, id, back) {
                     // The connection is over: every stream has ended.
@@ -2008,7 +2511,12 @@ impl Http2 {
         true
     }
 
-    fn window_update(&mut self, env: &mut Env<'_, Report>, stream: u32, increment: u32) -> bool {
+    fn window_update(
+        &mut self,
+        env: &mut Env<'_, Report, Timer>,
+        stream: u32,
+        increment: u32,
+    ) -> bool {
         let increment = increment & wire::MAX_WINDOW;
         self.stream_control(env, 8, 0, stream, &increment.to_be_bytes())
     }
@@ -2016,7 +2524,12 @@ impl Http2 {
     // -----------------------------------------------------------------------
     // Responses
 
-    fn on_child(&mut self, env: &mut Env<'_, Report>, child: ChildId, command: ExchangeCommand) {
+    fn on_child(
+        &mut self,
+        env: &mut Env<'_, Report, Timer>,
+        child: ChildId,
+        command: ExchangeCommand,
+    ) {
         let Some(stream) = self.streams.get_mut(child) else {
             return;
         };
@@ -2053,7 +2566,7 @@ impl Http2 {
     /// Encodes a response head as HEADERS and CONTINUATION frames, which go
     /// out together. A head without a `Date` is dated as it is framed, when
     /// the world has a date.
-    fn response_head(&mut self, env: &mut Env<'_, Report>, id: u32, head: ResponseHead) {
+    fn response_head(&mut self, env: &mut Env<'_, Report, Timer>, id: u32, head: ResponseHead) {
         let date = if head.headers.contains_key(http::header::DATE) {
             None
         } else {
@@ -2079,7 +2592,7 @@ impl Http2 {
     /// the stream.
     fn header_block(
         &mut self,
-        env: &mut Env<'_, Report>,
+        env: &mut Env<'_, Report, Timer>,
         id: u32,
         fields: HeadFields<'_>,
         end: bool,
@@ -2119,7 +2632,7 @@ impl Http2 {
 
     /// Frames response bodies within both windows, a frame per stream in
     /// turn, and the ends of bodies whose bytes are all out.
-    fn send(&mut self, env: &mut Env<'_, Report>) -> bool {
+    fn send(&mut self, env: &mut Env<'_, Report, Timer>) -> bool {
         let mut moved = false;
         // Streams take turns a frame at a time: one that sent goes to the
         // back of the line if it has more it can send.
@@ -2151,15 +2664,16 @@ impl Http2 {
     }
 
     /// One frame of stream `id`'s response, if it can go.
-    fn send_one(&mut self, env: &mut Env<'_, Report>, id: u32) -> Sent {
+    fn send_one(&mut self, env: &mut Env<'_, Report, Timer>, id: u32) -> Sent {
         let frame = self.frame.min(wire::DEFAULT_FRAME_SIZE);
         let window = self.send_window;
+        let windowed = self.windowed();
         let Some((_, stream)) = find(&self.ids, &mut self.streams, id) else {
             return Sent::Nothing;
         };
         let response = &mut stream.response;
         if let Some(front) = response.queue.front_mut() {
-            if response.window <= 0 {
+            if response.window <= 0 && windowed {
                 // A stream window that opens schedules the stream again.
                 return Sent::Nothing;
             }
@@ -2168,7 +2682,8 @@ impl Http2 {
             }
             // Both windows are open and the front has bytes (empty data is
             // never queued), so the frame carries at least one.
-            let n = sendable(front.len(), window, response.window, frame);
+            let stream_window = if windowed { response.window } else { i32::MAX };
+            let n = sendable(front.len(), window, stream_window, frame);
             let payload = front.split_to(n);
             if front.is_empty() {
                 response.queue.pop_front();
@@ -2246,21 +2761,34 @@ impl Http2 {
 
     /// Gives stream `id`'s child more credit for its body, as the bytes it
     /// sent go out.
-    fn grant(&mut self, env: &mut Env<'_, Report>, id: u32) {
+    fn grant(&mut self, env: &mut Env<'_, Report, Timer>, id: u32) {
         let Some((child, stream)) = find(&self.ids, &mut self.streams, id) else {
             return;
         };
         let response = &mut stream.response;
-        let more = more_credit(response.credit_bytes, response.queued_bytes);
+        let queued = response.queued_bytes;
+        #[cfg(feature = "explore")]
+        let queued = if self.control == Http2Control::GrantsPastQueued {
+            0
+        } else {
+            queued
+        };
+        let more = more_credit(response.credit_bytes, queued);
         if more > 0 && matches!(response.reply, Reply::Body) {
-            response.credit_bytes += more;
+            #[cfg(feature = "explore")]
+            let recorded = self.control != Http2Control::GrantsUnrecorded;
+            #[cfg(not(feature = "explore"))]
+            let recorded = true;
+            if recorded {
+                response.credit_bytes += more;
+            }
             self.push_up(env, MuxEvent::Credit(child, more));
         }
     }
 
     /// The transport took `n` more bytes: the frames they finish count for
     /// their streams, and a stream whose response's end went out is over.
-    fn written(&mut self, env: &mut Env<'_, Report>, mut n: u64) {
+    fn written(&mut self, env: &mut Env<'_, Report, Timer>, mut n: u64) {
         while n > 0 {
             let Some(piece) = self.sent.front_mut() else {
                 break;
@@ -2311,6 +2839,10 @@ impl Http2 {
             let id = self.finished[at];
             let open =
                 find(&self.ids, &mut self.streams, id).is_some_and(|(_, s)| !s.receive.closed);
+            #[cfg(feature = "explore")]
+            if self.control == Http2Control::KeepsWrittenStreams {
+                continue;
+            }
             self.end_stream(id, Ending::Done);
             if open {
                 // The response is complete but the request is not: ask the
@@ -2339,7 +2871,7 @@ impl Layer for Http2 {
 
     fn on_event(
         &mut self,
-        env: &mut Env<'_, Report>,
+        env: &mut Env<'_, Report, Timer>,
         event: StreamEvent,
     ) -> Result<Admit<StreamEvent>, Infallible> {
         if self.phase == Phase::Opening {
@@ -2347,7 +2879,12 @@ impl Layer for Http2 {
         }
         match event {
             StreamEvent::Data(chunk) => {
-                if matches!(self.phase, Phase::Closing | Phase::Closed) || self.peer_ended {
+                let closing = matches!(self.phase, Phase::Closing | Phase::Closed);
+                #[cfg(feature = "explore")]
+                let closing = closing
+                    && !(self.phase == Phase::Closing
+                        && self.control == Http2Control::ReadsWhileClosing);
+                if closing || self.peer_ended {
                     return Ok(Admit::Closed(StreamEvent::Data(chunk)));
                 }
                 if chunk.is_empty() {
@@ -2360,6 +2897,8 @@ impl Layer for Http2 {
                 if self.input.is_some() || self.unwritten_bytes >= OUT_LIMIT {
                     return Ok(Admit::Blocked(StreamEvent::Data(chunk)));
                 }
+                #[cfg(feature = "explore")]
+                self.received.extend_from_slice(&chunk);
                 self.input = Some(chunk);
                 Ok(Admit::Taken)
             }
@@ -2372,6 +2911,8 @@ impl Layer for Http2 {
                 Ok(Admit::Taken)
             }
             StreamEvent::Reset => {
+                self.stall.disarm(env, &Timer::Stalled);
+                env.disarm_where(|_| true);
                 self.end_all();
                 self.sent.clear();
                 self.taken = 0;
@@ -2389,7 +2930,7 @@ impl Layer for Http2 {
 
     fn on_command(
         &mut self,
-        env: &mut Env<'_, Report>,
+        env: &mut Env<'_, Report, Timer>,
         command: MuxCommand<HttpExchange, Top>,
     ) -> Result<Admit<MuxCommand<HttpExchange, Top>>, Infallible> {
         if self.phase == Phase::Opening {
@@ -2422,7 +2963,10 @@ impl Layer for Http2 {
                     self.credit_may_be_due(id);
                     self.forward(env, id);
                     // The child read: credit for its stream may be due.
-                    self.batch = true;
+                    let due = true;
+                    #[cfg(feature = "explore")]
+                    let due = due && self.control != Http2Control::NoReleaseOnGrant;
+                    self.batch |= due;
                 }
                 Ok(Admit::Taken)
             }
@@ -2452,37 +2996,50 @@ impl Layer for Http2 {
         }
     }
 
-    fn on_timer(&mut self, env: &mut Env<'_, Report>, _: Timer) -> Result<bool, Infallible> {
-        let now = env.now();
-        if self.phase != Phase::Open {
-            return Ok(false);
+    /// Both timers are disarmed when the connection closes or is reset,
+    /// and the SETTINGS deadline when the acknowledgment comes, so the one
+    /// that fires is on an open connection still waiting for it.
+    fn on_timer(
+        &mut self,
+        env: &mut Env<'_, Report, Timer>,
+        timer: Timer,
+    ) -> Result<(), Infallible> {
+        match timer {
+            Timer::Deadline => self.settings_timeout(env),
+            // A response the client let wait the write timeout for its
+            // window ends with its stream alone.
+            Timer::Stalled => {
+                // The driver took the timer out to fire it.
+                self.stall.fired();
+                self.settle_stalls(env);
+            }
+            // The reset list's timer, as the code had it before it kept
+            // RFC 9113 section 5.1's rule.
+            #[cfg(feature = "explore")]
+            Timer::ResetExpiry => {
+                let now = env.now();
+                while self.reset_expiry.front().is_some_and(|&at| at <= now) {
+                    self.reset_expiry.pop_front();
+                    self.resets.pop_front();
+                }
+                if let Some(&at) = self.reset_expiry.front() {
+                    let _ = env.arm(Timer::ResetExpiry, at);
+                }
+            }
         }
-        if self.settings_deadline.is_some_and(|at| at <= now) {
-            self.settings_deadline = None;
-            self.fail(
-                env,
-                problem(
-                    ErrorCode::SettingsTimeout,
-                    "SETTINGS acknowledgment timed out",
-                ),
-            );
-            return Ok(true);
-        }
-        // A response the client let wait the write timeout for its window
-        // ends with its stream alone; the client's other streams go on.
-        let mut moved = false;
-        while let Some(id) = self.stalled(now) {
-            self.write_reset(env, id, ErrorCode::Cancel);
-            moved = true;
-        }
-        Ok(moved)
+        Ok(())
     }
 
-    fn advance(&mut self, env: &mut Env<'_, Report>) -> Result<bool, Infallible> {
+
+    fn advance(&mut self, env: &mut Env<'_, Report, Timer>) -> Result<bool, Infallible> {
         let mut moved = false;
         if self.phase == Phase::Opening {
             self.open(env);
             moved = true;
+        }
+        #[cfg(feature = "explore")]
+        if self.phase == Phase::Closing && self.control == Http2Control::ReadsWhileClosing {
+            return Ok(self.read(env).0 || moved);
         }
         if self.phase != Phase::Open {
             return Ok(moved);
@@ -2517,15 +3074,19 @@ impl Layer for Http2 {
                     stream.response.note_stall(self.send_window, now);
                 }
             }
+            moved |= self.settle_stalls(env);
         }
-        if self.phase == Phase::Open && self.draining && self.streams.is_empty() {
-            self.close();
+        let drained = self.streams.is_empty();
+        #[cfg(feature = "explore")]
+        let drained = drained || self.control == Http2Control::ClosesDrainingAtOnce;
+        if self.phase == Phase::Open && self.draining && drained {
+            self.close(env);
             moved = true;
         }
         if self.phase == Phase::Open && drained && self.peer_ended && self.input.is_none() {
             // The client sent everything: what is queued goes out, and the
             // connection ends with no GOAWAY.
-            self.close();
+            self.close(env);
             moved = true;
         }
         if self.streams.is_empty() {
@@ -2539,7 +3100,10 @@ impl Layer for Http2 {
         Ok(moved)
     }
 
-    fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<StreamCommand> {
+    fn take_command(
+        &mut self,
+        _: &mut Env<'_, Self::Report, Self::Timer>,
+    ) -> Option<StreamCommand> {
         // The piece stays until its completion comes.
         if let Some(piece) = self.sent.get_mut(self.taken) {
             self.taken += 1;
@@ -2566,23 +3130,6 @@ impl Layer for Http2 {
 
     fn is_terminal(&self) -> bool {
         self.phase == Phase::Closed
-    }
-
-    fn deadline(&self) -> Option<(Instant, Timer)> {
-        if self.phase != Phase::Open {
-            return None;
-        }
-        let settings = self.settings_deadline.map(|at| (at, Timer::Deadline));
-        let stalled = self
-            .ids
-            .iter()
-            .filter_map(|&(_, child)| self.streams.get(child)?.response.stalled_since)
-            .min()
-            .map(|since| (since + self.limits.write_timeout, Timer::Stalled));
-        settings
-            .into_iter()
-            .chain(stalled)
-            .min_by_key(|&(at, _)| at)
     }
 }
 
@@ -2626,9 +3173,11 @@ fn piece(chunk: Chunk, stream: u32, body: u64, end: bool, continues: bool) -> Pi
 
 /// Puts stream `id`, with `response`, at the back of `runnable` if it has
 /// a frame its window lets it send and waits nowhere yet. `runnable` has
-/// a place for every open stream, which it holds at most once.
-fn schedule(runnable: &mut ChargedDeque<u32>, id: u32, response: &mut Response) {
-    if response.turn == Turn::Idle && response.has_frame() && runnable.push_back(id).is_ok() {
+/// a place for every open stream, which it holds at most once. `windowed`
+/// is [`Http2::windowed`].
+fn schedule(runnable: &mut ChargedDeque<u32>, id: u32, response: &mut Response, windowed: bool) {
+    if response.turn == Turn::Idle && response.has_frame(windowed) && runnable.push_back(id).is_ok()
+    {
         response.turn = Turn::Runnable;
     }
 }
@@ -2865,11 +3414,15 @@ fn valid_name(name: &[u8]) -> bool {
         && !connection_specific(name)
 }
 
-/// A field value with no control characters but horizontal tab.
+/// A field value with no control characters but horizontal tab, which
+/// neither starts nor ends with a space or tab (RFC 9113 section 8.2.1).
 fn valid_value(value: &[u8]) -> bool {
-    value
-        .iter()
-        .all(|&b| (b >= 0x20 && b != 0x7f) || b == b'\t')
+    let whitespace = |b: &u8| matches!(b, b' ' | b'\t');
+    !value.first().is_some_and(whitespace)
+        && !value.last().is_some_and(whitespace)
+        && value
+            .iter()
+            .all(|&b| (b >= 0x20 && b != 0x7f) || b == b'\t')
 }
 
 /// A scheme's characters (RFC 3986 section 3.1), at most 64 of them.
@@ -3012,6 +3565,37 @@ mod tests {
         fn poll_shutdown(&mut self, _: &Cx, _: &mut Context<'_>) -> Poll<Result<(), ConnError>> {
             Poll::Ready(Ok(()))
         }
+    }
+
+    /// A delivery that ends inside a frame is read whole with no frame to
+    /// show for it. The connection can then take the next delivery, so
+    /// `advance` must say something changed, or a driver that offers
+    /// refused input again only after a change never offers it.
+    #[test]
+    fn reading_a_delivery_that_finishes_no_frame_is_a_change() {
+        let mut connection = Http2::new(&ScopeSource::default(), Limits::default());
+        let budget = Budget::unlimited();
+        let entropy = fictionet::SeededEntropy::new(fictionet::Seed::from_u64(0));
+        let mut discard = fictionet::stdlib::layer::Discard;
+        let mut timers = fictionet::stdlib::layer::Timetable::new();
+        let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut discard, &mut timers);
+        let first = Chunk::unpaid(wire::PREFACE[..4].to_vec());
+        let rest = Chunk::unpaid(wire::PREFACE[4..].to_vec());
+        assert!(matches!(
+            connection.on_event(&mut env, StreamEvent::Data(first)),
+            Ok(Admit::Taken)
+        ));
+        // The first delivery waits to be read, so the next is refused.
+        let Ok(Admit::Blocked(rest)) = connection.on_event(&mut env, StreamEvent::Data(rest))
+        else {
+            panic!("a second delivery waits for the first to be read");
+        };
+        while connection.take_command(&mut env).is_some() {}
+        assert_eq!(connection.advance(&mut env), Ok(true));
+        assert!(matches!(
+            connection.on_event(&mut env, rest),
+            Ok(Admit::Taken)
+        ));
     }
 
     #[test]
@@ -3285,6 +3869,7 @@ mod tests {
     #[derive(fictionet_buf::Audit)]
     struct Sink {
         reads: bool,
+        /// When it starts to read, until its first call arms it.
         from: Option<Instant>,
     }
 
@@ -3297,6 +3882,12 @@ mod tests {
             Sink {
                 reads: false,
                 from: Some(at),
+            }
+        }
+
+        fn arm(&mut self, env: &mut Env<'_, Infallible>) {
+            if let Some(at) = self.from.take() {
+                let _ = env.arm((), at);
             }
         }
     }
@@ -3312,22 +3903,24 @@ mod tests {
 
         fn on_event(
             &mut self,
-            _: &mut Env<'_, Infallible>,
+            env: &mut Env<'_, Infallible>,
             event: ExchangeEvent,
         ) -> Result<Admit<ExchangeEvent>, Infallible> {
+            self.arm(env);
             if !self.reads && matches!(event, ExchangeEvent::Data(_)) {
                 return Ok(Admit::Blocked(event));
             }
             Ok(Admit::Taken)
         }
 
-        fn deadline(&self) -> Option<(Instant, ())> {
-            self.from.filter(|_| !self.reads).map(|at| (at, ()))
+        fn advance(&mut self, env: &mut Env<'_, Infallible>) -> Result<bool, Infallible> {
+            self.arm(env);
+            Ok(false)
         }
 
-        fn on_timer(&mut self, _: &mut Env<'_, Infallible>, (): ()) -> Result<bool, Infallible> {
+        fn on_timer(&mut self, _: &mut Env<'_, Infallible>, (): ()) -> Result<(), Infallible> {
             self.reads = true;
-            Ok(true)
+            Ok(())
         }
 
         fn on_command(
@@ -3585,7 +4178,8 @@ mod tests {
                 &[],
                 request,
                 Some(body),
-            ),
+            )
+            .unwrap(),
             Children::new(8, Http2::WINDOW, |_, opening: Opening, _| {
                 Some(Sink::reading(opening.head.path() != Some(b"/stall")))
             }),
@@ -3628,7 +4222,8 @@ mod tests {
                 &[],
                 request,
                 None,
-            ),
+            )
+            .unwrap(),
             Children::new(8, Http2::WINDOW, move |_, opening: Opening, _| {
                 noted.lock().unwrap().push((
                     String::from_utf8_lossy(opening.head.path().unwrap_or_default()).into_owned(),
@@ -4184,6 +4779,63 @@ mod tests {
         assert!(output.iter().any(|f| matches!(f, Frame::Reset(r)
             if r.stream == 1 && r.code == ErrorCode::ProtocolError as u32)));
         assert!(!harness.ended());
+    }
+
+    /// RFC 9113 section 8.2.1: a field value must not start or end with a
+    /// space or tab, and a request with one is malformed: its stream is
+    /// reset with PROTOCOL_ERROR (section 8.1.1). Whitespace inside a value
+    /// is fine.
+    #[test]
+    fn a_value_with_whitespace_at_either_end_is_malformed() {
+        for (value, valid) in [
+            (" v", false),
+            ("v ", false),
+            ("\tv", false),
+            ("v\t", false),
+            ("a b\tc", true),
+            ("", true),
+        ] {
+            let server = fictionet::stdlib::layer::Chain::new(
+                Http2::new(&ScopeSource::default(), Limits::default()),
+                fictionet::stdlib::layer::Children::new(16, Http2::WINDOW, |_, opening, _| {
+                    Some(Picky::new(opening))
+                }),
+            );
+            let mut harness = Harness::new(fictionet::Seed::from_u64(2), server);
+            harness.push(&client_preface()).unwrap();
+            harness.take_output();
+            let mut fragment = Vec::new();
+            hpack::Encoder::default()
+                .encode_block(
+                    &[
+                        hpack::Field::new(":method", "GET"),
+                        hpack::Field::new(":scheme", "http"),
+                        hpack::Field::new(":path", "/"),
+                        hpack::Field::new("x-field", value),
+                    ],
+                    &mut fragment,
+                )
+                .unwrap();
+            let mut input = Vec::new();
+            write(
+                &wire::Headers {
+                    stream: 1,
+                    flags: 5,
+                    fragment,
+                    priority: None,
+                    padding: None,
+                },
+                &mut input,
+            );
+            harness.push(&input).unwrap();
+            let output = frames(&harness.take_output());
+            assert_eq!(
+                output.iter().any(|f| matches!(f, Frame::Reset(r)
+                if r.stream == 1 && r.code == ErrorCode::ProtocolError as u32)),
+                !valid,
+                "value {value:?}"
+            );
+        }
     }
 
     #[test]

@@ -4,25 +4,64 @@
 //! allocator. tests/it uses it, and the replays' cost bounds
 //! (cost.rs beside it) read it.
 //!
-//! Every block carries the [`Owner`] of the measurement it was allocated
-//! in, in a header before it. A measurement counts only its owner's
-//! blocks: what it allocates, what it frees of that, and how those grow.
-//! Freeing a fixture made outside it, or by another owner, changes
+//! The allocator keeps the [`Owner`] of each block allocated inside a
+//! measurement, by the block's address. A measurement counts only its
+//! owner's blocks: what it allocates, what it frees of that, and how those
+//! grow. Freeing a fixture made outside it, or by another owner, changes
 //! nothing it counts, so it cannot hide what it holds behind what it
 //! freed.
+//!
+//! The owners live in a table beside the blocks, not in a header inside
+//! them: the pointer a caller hands back may reach only the bytes it was
+//! given (a `Box` claims no more than its value), so a header before them
+//! could be neither read nor freed through it.
 
 // Each binary that includes it uses only part of it.
 #![allow(dead_code)]
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
+use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, PoisonError};
 
 struct RefusingAllocator;
 
 std::thread_local! {
     static REFUSE_LARGE: Cell<bool> = const { Cell::new(false) };
     pub(crate) static MEASUREMENT: Cell<Option<Measurement>> = const { Cell::new(None) };
+    /// This thread is changing the owner table, and what the table
+    /// allocates for itself goes to the system allocator uncounted.
+    static IN_TABLE: Cell<bool> = const { Cell::new(false) };
+}
+
+/// The owner of each live block allocated inside a measurement, by its
+/// address. A block allocated outside every measurement has no entry.
+static OWNERS: Mutex<BTreeMap<usize, u64>> = Mutex::new(BTreeMap::new());
+
+/// Runs `change` on the owner table.
+fn owners<T>(change: impl FnOnce(&mut BTreeMap<usize, u64>) -> T) -> T {
+    struct Leave;
+    impl Drop for Leave {
+        fn drop(&mut self) {
+            IN_TABLE.set(false);
+        }
+    }
+    IN_TABLE.set(true);
+    let _leave = Leave;
+    change(&mut OWNERS.lock().unwrap_or_else(PoisonError::into_inner))
+}
+
+/// The owner of the block at `ptr`, which leaves the table with it.
+fn take_owner(ptr: *mut u8) -> u64 {
+    owners(|table| table.remove(&ptr.addr())).unwrap_or(Owner::NONE)
+}
+
+/// Gives the block at `ptr` to `owner`, unless that is no owner.
+fn give(ptr: *mut u8, owner: u64) {
+    if owner != Owner::NONE {
+        owners(|table| table.insert(ptr.addr(), owner));
+    }
 }
 
 /// Whose blocks a measurement counts. Each one made is new, so blocks
@@ -97,48 +136,26 @@ fn refuses(size: usize) -> bool {
     size >= 1024 && REFUSE_LARGE.try_with(Cell::get).unwrap_or(false)
 }
 
-/// Where the block the caller sees starts in the system's block, whose
-/// last eight bytes before it hold the owner's tag; and the system
-/// block's layout for `size` bytes. The offset is a multiple of the
-/// caller's alignment, so the caller's block keeps it.
-fn framed(layout: Layout, size: usize) -> (usize, Layout) {
-    let offset = layout.align().max(size_of::<u64>());
-    let framed = Layout::from_size_align(size + offset, offset).expect("a block's layout");
-    (offset, framed)
-}
-
-/// The tag in the header before the caller's block at `ptr`.
-///
-/// # Safety
-///
-/// `ptr` is a block this allocator handed out.
-unsafe fn tag_of(ptr: *mut u8) -> *mut u64 {
-    // SAFETY: every block handed out has its tag in the eight bytes before
-    // it, aligned to eight (`framed`).
-    unsafe { ptr.sub(size_of::<u64>()).cast::<u64>() }
-}
-
-// SAFETY: Accepted requests and all deallocations use System with the
-// framed layout of the original request. Refused requests return null, as
-// the allocator contract permits. The block handed out lies inside the
-// system block, at an offset that keeps its alignment.
+// SAFETY: Every request goes to System unchanged, and every deallocation
+// and reallocation gets back the caller's pointer and layout unchanged.
+// Refused requests return null, as the allocator contract permits.
 unsafe impl GlobalAlloc for RefusingAllocator {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        if IN_TABLE.get() {
+            // SAFETY: the caller's layout is nonzero and valid.
+            return unsafe { System.alloc(layout) };
+        }
         record(Some(layout.size()), 0);
         if refuses(layout.size()) {
             return std::ptr::null_mut();
         }
-        let (offset, framed) = framed(layout, layout.size());
-        // SAFETY: the framed layout is nonzero and valid.
-        let base = unsafe { System.alloc(framed) };
-        if base.is_null() {
-            return base;
+        // SAFETY: the caller's layout is nonzero and valid.
+        let ptr = unsafe { System.alloc(layout) };
+        if ptr.is_null() {
+            return ptr;
         }
         let owner = current_owner();
-        // SAFETY: the offset is within the system block, past its tag.
-        let ptr = unsafe { base.add(offset) };
-        // SAFETY: the tag lies in the header of the block just allocated.
-        unsafe { tag_of(ptr).write(owner) };
+        give(ptr, owner);
         if owner != Owner::NONE {
             record(None, layout.size() as i128);
         }
@@ -146,34 +163,37 @@ unsafe impl GlobalAlloc for RefusingAllocator {
     }
 
     unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
-        // SAFETY: ptr is a live block of this allocator.
-        let owner = unsafe { tag_of(ptr).read() };
-        if owner != Owner::NONE && owner == current_owner() {
-            record(None, -(layout.size() as i128));
+        if !IN_TABLE.get() {
+            let owner = take_owner(ptr);
+            if owner != Owner::NONE && owner == current_owner() {
+                record(None, -(layout.size() as i128));
+            }
         }
-        let (offset, framed) = framed(layout, layout.size());
-        // SAFETY: ptr lies `offset` into the system block allocated with
-        // `framed`.
-        unsafe { System.dealloc(ptr.sub(offset), framed) }
+        // SAFETY: the caller guarantees a live block of System with this
+        // layout.
+        unsafe { System.dealloc(ptr, layout) }
     }
 
     unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, size: usize) -> *mut u8 {
+        if IN_TABLE.get() {
+            // SAFETY: the caller guarantees a live block, its layout and a
+            // valid new size.
+            return unsafe { System.realloc(ptr, layout, size) };
+        }
         record(Some(size), 0);
         if refuses(size) {
             return std::ptr::null_mut();
         }
-        // SAFETY: ptr is a live block of this allocator.
-        let was = unsafe { tag_of(ptr).read() };
-        let (offset, framed) = framed(layout, layout.size());
-        // SAFETY: the caller guarantees a live allocation, matching layout
-        // and valid new size; the system block is `offset` before it, with
-        // the framed layout, and grows to the framed new size.
-        let base = unsafe { System.realloc(ptr.sub(offset), framed, size + offset) };
-        if base.is_null() {
-            return base;
+        // The block leaves the table at its old address. If it cannot
+        // move, it goes back.
+        let was = take_owner(ptr);
+        // SAFETY: the caller guarantees a live block, its layout and a
+        // valid new size.
+        let next = unsafe { System.realloc(ptr, layout, size) };
+        if next.is_null() {
+            give(ptr, was);
+            return next;
         }
-        // SAFETY: the offset is within the system block, past its tag.
-        let next = unsafe { base.add(offset) };
         let owner = current_owner();
         // Outside a measurement the block keeps its owner. Inside one, a
         // block it owns grows or shrinks by the difference, and any other
@@ -194,8 +214,9 @@ unsafe impl GlobalAlloc for RefusingAllocator {
                 };
                 record(None, change);
             }
-            // SAFETY: the tag lies in the header of the block just moved.
-            unsafe { tag_of(next).write(owner) };
+            give(next, owner);
+        } else {
+            give(next, was);
         }
         next
     }

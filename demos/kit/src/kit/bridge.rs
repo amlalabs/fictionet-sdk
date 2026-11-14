@@ -3,7 +3,7 @@
 use super::net::RxQueue;
 use fictionet::stdlib::network::ethernet::frame::Mac;
 use fictionet::stdlib::network::ethernet::{Family, FromVm, Link};
-use fictionet::{Cx, End, Interface, InterfaceExt, Packet, RecvError};
+use fictionet::{Cx, End, Packet, RecvError};
 use tokio::sync::mpsc::Receiver;
 
 /// Moves frames between the guest (through the backend) and the world,
@@ -30,7 +30,7 @@ pub async fn run(
                     FromVm::Drop(_) => {}
                 }
             }
-            packet = sandbox.recv(&fcx) => {
+            packet = fcx.recv(&mut sandbox) => {
                 match packet {
                     Ok(packet) => {
                         if let Some(addr) = lease_address(&packet) { address.send_replace(Some(addr)); }

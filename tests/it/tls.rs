@@ -1,7 +1,7 @@
 //! TLS: the world as a TLS server, with a rustls client over an in-memory
 //! connection, all under the lab, with a real-time throughput test.
 
-use fictionet_test_support::within;
+use fictionet_test_support::world::lab_world;
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, mpsc};
@@ -240,40 +240,115 @@ fn issue(
     (leaf.chain, leaf.key)
 }
 
-/// A server config for `name`, issued by `ca`, offering `alpn`.
-pub(crate) fn server_config(fcx: &Cx, ca: &Ca, name: &str, alpn: &[&[u8]]) -> Arc<ServerConfig> {
+/// The world's date when these tests' runs start.
+pub(crate) fn start() -> SystemTime {
+    date(2030, 1, 1)
+}
+
+/// A connection's run state in these tests: the run's randomness and the
+/// world's date from [`start`].
+pub(crate) fn run_state(fcx: &Cx) -> rustls::RunState {
+    tls::run_state(fcx, start())
+}
+
+/// A run state whose randomness comes from `seed`, at the world's date
+/// from [`start`], for code that has no world's context at hand.
+pub(crate) fn seeded(seed: u64) -> rustls::RunState {
+    rustls::RunState::new(
+        Box::new(fictionet::Stream::new(Seed::from_u64(seed))),
+        UnixTime::since_unix_epoch(start().duration_since(UNIX_EPOCH).unwrap()),
+    )
+}
+
+/// A layer serving `config`, with its session store in the layer's run
+/// state.
+pub(crate) fn serving(config: &tls::SelectedConfig) -> tls::TlsLayer {
+    let mut shared = seeded(11);
+    if let Some(sessions) = &config.sessions {
+        shared.server_sessions = Box::new(sessions.clone());
+    }
+    tls::TlsLayer::new(config.config.clone(), shared)
+}
+
+/// What a layer made by [`serving`] picks for a hello, for a test that
+/// completes the pick by hand: the config, whose session store the layer
+/// already holds.
+pub(crate) fn picked(config: &tls::SelectedConfig) -> Option<tls::SelectedConfig> {
+    Some(config.config.clone().into())
+}
+
+/// A rustls client and the run state it is driven with.
+pub(crate) struct RustlsClient {
+    tls: rustls::ClientConnection,
+    shared: rustls::RunState,
+}
+
+impl RustlsClient {
+    /// A client whose randomness comes from a fixed seed, at the world's
+    /// date from [`start`].
+    pub(crate) fn new(config: Arc<ClientConfig>, name: &str) -> Result<Self, rustls::Error> {
+        Self::with(config, name, seeded(9))
+    }
+
+    /// A client driven with the run state `shared`.
+    pub(crate) fn with(
+        config: Arc<ClientConfig>,
+        name: &str,
+        mut shared: rustls::RunState,
+    ) -> Result<Self, rustls::Error> {
+        let tls = rustls::ClientConnection::new(
+            config,
+            rustls::pki_types::ServerName::try_from(name.to_owned()).unwrap(),
+            &mut shared,
+        )?;
+        Ok(Self { tls, shared })
+    }
+
+    pub(crate) fn process_new_packets(&mut self) -> Result<rustls::IoState, rustls::Error> {
+        self.tls.process_new_packets(&mut self.shared)
+    }
+}
+
+impl std::ops::Deref for RustlsClient {
+    type Target = rustls::ClientConnection;
+    fn deref(&self) -> &Self::Target {
+        &self.tls
+    }
+}
+
+impl std::ops::DerefMut for RustlsClient {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.tls
+    }
+}
+
+/// A server config for `name`, issued by `ca`, offering `alpn`, with the
+/// session store its connections share.
+pub(crate) fn server_config(fcx: &Cx, ca: &Ca, name: &str, alpn: &[&[u8]]) -> tls::SelectedConfig {
     let (chain, key) = issue(fcx, ca, &[name], 2000, 2100, false);
-    let mut config = tls::config_builder(fcx, date(2030, 1, 1))
+    let mut config = tls::config_builder()
         .with_safe_default_protocol_versions()
         .unwrap()
         .with_no_client_auth()
         .with_single_cert(chain, key)
         .unwrap();
     config.alpn_protocols = alpn.iter().map(|p| p.to_vec()).collect();
-    config.session_storage = tls::session_store(&fictionet::Budget::unlimited()).unwrap();
-    Arc::new(config)
-}
-
-/// A clock for the client, fixed at one moment.
-#[derive(Debug)]
-struct FixedTime(SystemTime);
-
-impl rustls::time_provider::TimeProvider for FixedTime {
-    fn current_time(&self) -> Option<UnixTime> {
-        Some(UnixTime::since_unix_epoch(
-            self.0.duration_since(UNIX_EPOCH).unwrap(),
-        ))
+    tls::SelectedConfig {
+        config: Arc::new(config),
+        sessions: Some(tls::session_store(&fictionet::Budget::unlimited()).unwrap()),
     }
 }
 
-pub(crate) fn client_config(fcx: &Cx, ca: &Ca, alpn: &[&[u8]]) -> Arc<ClientConfig> {
-    fictionet_test_support::sandbox::client_config(
-        fcx,
-        date(2030, 1, 1),
-        Some(&Arc::new(roots(ca))),
-        alpn,
-    )
-    .unwrap()
+/// A client's run state whose clock reads `at` when it connects.
+fn fixed_time(fcx: &Cx, at: SystemTime) -> rustls::RunState {
+    rustls::RunState {
+        now: UnixTime::since_unix_epoch(at.duration_since(UNIX_EPOCH).unwrap()),
+        ..run_state(fcx)
+    }
+}
+
+pub(crate) fn client_config(ca: &Ca, alpn: &[&[u8]]) -> Arc<ClientConfig> {
+    fictionet_test_support::sandbox::client_config(Some(&Arc::new(roots(ca))), alpn).unwrap()
 }
 
 // ---------------------------------------------------------------------------
@@ -281,15 +356,17 @@ pub(crate) fn client_config(fcx: &Cx, ca: &Ca, alpn: &[&[u8]]) -> Arc<ClientConf
 
 #[test]
 fn handshake_with_sni_and_alpn() {
-    within(Duration::from_secs(20), || {
-        block_on(lab(Seed::from_u64(1), |fcx| async move {
+    lab_world(
+        Seed::from_u64(1),
+        Duration::from_secs(30),
+        |fcx| async move {
             let ca = Ca::new(&fcx, "Test CA").unwrap();
             let config = server_config(&fcx, &ca, "example.test", &[b"h2", b"http/1.1"]);
-            let client_config = client_config(&fcx, &ca, &[b"h2", b"http/1.1"]);
+            let client_config = client_config(&ca, &[b"h2", b"http/1.1"]);
             let (server_side, client_side) = mem_pair();
 
             let server = fcx.spawn(move |fcx| async move {
-                let hello = tls::server(&fcx, server_side).await?;
+                let hello = tls::server(&fcx, start(), server_side).await?;
                 assert_eq!(hello.server_name(), Some("example.test"));
                 assert_eq!(hello.alpn(), vec![&b"h2"[..], &b"http/1.1"[..]]);
                 let mut conn = hello.finish(&fcx, config).await?;
@@ -305,9 +382,15 @@ fn handshake_with_sni_and_alpn() {
                 Ok(())
             });
 
-            let mut client = Client::connect(&fcx, client_side, client_config, "example.test")
-                .await
-                .unwrap();
+            let mut client = Client::connect(
+                &fcx,
+                client_side,
+                client_config,
+                "example.test",
+                run_state(&fcx),
+            )
+            .await
+            .unwrap();
             assert_eq!(client.tls.alpn_protocol(), Some(&b"h2"[..]));
             client.write_all(&fcx, b"ping").await.unwrap();
             let mut buf = [0; 4];
@@ -317,25 +400,27 @@ fn handshake_with_sni_and_alpn() {
             }
             assert_eq!(&buf, b"pong");
             Ok(server.join(&fcx).await?)
-        }))
-    })
+        },
+    )
     .unwrap();
 }
 
 #[test]
 fn the_world_picks_a_config_per_handshake() {
-    within(Duration::from_secs(20), || {
-        block_on(lab(Seed::from_u64(1), |fcx| async move {
+    lab_world(
+        Seed::from_u64(1),
+        Duration::from_secs(30),
+        |fcx| async move {
             let ca = Ca::new(&fcx, "Test CA").unwrap();
             let a = server_config(&fcx, &ca, "a.test", &[]);
             let b = server_config(&fcx, &ca, "b.test", &[]);
-            let client_config = client_config(&fcx, &ca, &[]);
+            let client_config = client_config(&ca, &[]);
 
             for name in ["a.test", "b.test", "a.test"] {
                 let (server_side, client_side) = mem_pair();
                 let (a, b) = (a.clone(), b.clone());
                 let server = fcx.spawn(move |fcx| async move {
-                    let hello = tls::server(&fcx, server_side).await?;
+                    let hello = tls::server(&fcx, start(), server_side).await?;
                     let config = if hello.server_name() == Some("a.test") {
                         a
                     } else {
@@ -348,9 +433,15 @@ fn the_world_picks_a_config_per_handshake() {
                 });
                 // The client checks the certificate matches the name, so the
                 // handshake succeeds only if the server picked the right one.
-                let mut client = Client::connect(&fcx, client_side, client_config.clone(), name)
-                    .await
-                    .unwrap();
+                let mut client = Client::connect(
+                    &fcx,
+                    client_side,
+                    client_config.clone(),
+                    name,
+                    run_state(&fcx),
+                )
+                .await
+                .unwrap();
                 let mut buf = [0; 2];
                 let mut got = 0;
                 while got < 2 {
@@ -364,12 +455,12 @@ fn the_world_picks_a_config_per_handshake() {
             let (server_side, client_side) = mem_pair();
             let a2 = a.clone();
             let server = fcx.spawn(move |fcx| async move {
-                let hello = tls::server(&fcx, server_side).await?;
+                let hello = tls::server(&fcx, start(), server_side).await?;
                 assert_eq!(hello.server_name(), Some("b.test"));
                 assert_eq!(hello.finish(&fcx, a2).await.err(), Some(ConnError::Broken));
                 Ok(())
             });
-            let err = Client::connect(&fcx, client_side, client_config, "b.test")
+            let err = Client::connect(&fcx, client_side, client_config, "b.test", run_state(&fcx))
                 .await
                 .err()
                 .unwrap();
@@ -378,28 +469,36 @@ fn the_world_picks_a_config_per_handshake() {
                 "{err:?}"
             );
             Ok(server.join(&fcx).await?)
-        }))
-    })
+        },
+    )
     .unwrap();
 }
 
 #[test]
 fn reject_sends_unrecognized_name() {
-    within(Duration::from_secs(20), || {
-        block_on(lab(Seed::from_u64(1), |fcx| async move {
+    lab_world(
+        Seed::from_u64(1),
+        Duration::from_secs(30),
+        |fcx| async move {
             let ca = Ca::new(&fcx, "Test CA").unwrap();
-            let client_config = client_config(&fcx, &ca, &[]);
+            let client_config = client_config(&ca, &[]);
             let (server_side, client_side) = mem_pair();
             let server = fcx.spawn(move |fcx| async move {
-                let hello = tls::server(&fcx, server_side).await?;
+                let hello = tls::server(&fcx, start(), server_side).await?;
                 assert_eq!(hello.server_name(), Some("unknown.test"));
                 hello.reject(&fcx).await?;
                 Ok(())
             });
-            let err = Client::connect(&fcx, client_side, client_config, "unknown.test")
-                .await
-                .err()
-                .unwrap();
+            let err = Client::connect(
+                &fcx,
+                client_side,
+                client_config,
+                "unknown.test",
+                run_state(&fcx),
+            )
+            .await
+            .err()
+            .unwrap();
             assert!(
                 matches!(
                     err,
@@ -410,42 +509,46 @@ fn reject_sends_unrecognized_name() {
                 "{err:?}"
             );
             Ok(server.join(&fcx).await?)
-        }))
-    })
+        },
+    )
     .unwrap();
 }
 
 #[test]
 fn a_dropped_hello_closes_with_no_alert() {
-    within(Duration::from_secs(20), || {
-        block_on(lab(Seed::from_u64(1), |fcx| async move {
+    lab_world(
+        Seed::from_u64(1),
+        Duration::from_secs(30),
+        |fcx| async move {
             let ca = Ca::new(&fcx, "Test CA").unwrap();
-            let client_config = client_config(&fcx, &ca, &[]);
+            let client_config = client_config(&ca, &[]);
             let (server_side, client_side) = mem_pair();
             let server = fcx.spawn(move |fcx| async move {
-                drop(tls::server(&fcx, server_side).await?);
+                drop(tls::server(&fcx, start(), server_side).await?);
                 Ok(())
             });
-            let err = Client::connect(&fcx, client_side, client_config, "x.test")
+            let err = Client::connect(&fcx, client_side, client_config, "x.test", run_state(&fcx))
                 .await
                 .err()
                 .unwrap();
             // The client reads the end of the stream, not an alert.
             assert!(matches!(err, ClientError::Truncated), "{err:?}");
             Ok(server.join(&fcx).await?)
-        }))
-    })
+        },
+    )
     .unwrap();
 }
 
 #[test]
 fn a_malformed_hello_gets_a_decode_error_alert() {
-    within(Duration::from_secs(20), || {
-        block_on(lab(Seed::from_u64(1), |fcx| async move {
+    lab_world(
+        Seed::from_u64(1),
+        Duration::from_secs(30),
+        |fcx| async move {
             let (server_side, mut client_side) = mem_pair();
             let server = fcx.spawn(move |fcx| async move {
                 assert_eq!(
-                    tls::server(&fcx, server_side).await.err(),
+                    tls::server(&fcx, start(), server_side).await.err(),
                     Some(ConnError::Broken)
                 );
                 Ok(())
@@ -464,19 +567,21 @@ fn a_malformed_hello_gets_a_decode_error_alert() {
             // Then the end of the stream.
             assert_eq!(client_side.read(&fcx, &mut buf).await?, 0);
             Ok(())
-        }))
-    })
+        },
+    )
     .unwrap();
 }
 
 #[test]
 fn a_first_message_that_is_not_a_hello_is_broken() {
-    within(Duration::from_secs(20), || {
-        block_on(lab(Seed::from_u64(1), |fcx| async move {
+    lab_world(
+        Seed::from_u64(1),
+        Duration::from_secs(30),
+        |fcx| async move {
             let (server_side, mut client_side) = mem_pair();
             let server = fcx.spawn(move |fcx| async move {
                 assert_eq!(
-                    tls::server(&fcx, server_side).await.err(),
+                    tls::server(&fcx, start(), server_side).await.err(),
                     Some(ConnError::Broken)
                 );
                 Ok(())
@@ -493,7 +598,7 @@ fn a_first_message_that_is_not_a_hello_is_broken() {
             let (server_side, mut client_side) = mem_pair();
             let server = fcx.spawn(move |fcx| async move {
                 assert_eq!(
-                    tls::server(&fcx, server_side).await.err(),
+                    tls::server(&fcx, start(), server_side).await.err(),
                     Some(ConnError::Broken)
                 );
                 Ok(())
@@ -501,54 +606,54 @@ fn a_first_message_that_is_not_a_hello_is_broken() {
             client_side.write_all(&fcx, &[22, 3, 1, 0, 200, 1]).await?;
             client_side.shutdown(&fcx).await?;
             Ok(server.join(&fcx).await?)
-        }))
-    })
+        },
+    )
     .unwrap();
 }
 
 /// The server checks the client's certificate against its config's clock:
 /// `start` plus the time since the run started.
 fn client_auth_at(start: SystemTime) -> (Result<(), ConnError>, Result<(), String>) {
-    within(Duration::from_secs(20), move || {
-        let result = Arc::new(Mutex::new(None));
-        let r = result.clone();
-        let outcome = Arc::new(Mutex::new(None));
-        let o = outcome.clone();
-        block_on(lab(Seed::from_u64(1), move |fcx| async move {
+    let result = Arc::new(Mutex::new(None));
+    let r = result.clone();
+    let outcome = Arc::new(Mutex::new(None));
+    let o = outcome.clone();
+    lab_world(
+        Seed::from_u64(1),
+        Duration::from_secs(30),
+        move |fcx| async move {
             let ca = Ca::new(&fcx, "Test CA").unwrap();
             // Valid only in 2019.
             let (client_chain, client_key) = issue(&fcx, &ca, &["client.test"], 2019, 2020, true);
             let (chain, key) = issue(&fcx, &ca, &["example.test"], 2000, 2100, false);
             let verifier = rustls::server::WebPkiClientVerifier::builder_with_provider(
                 Arc::new(roots(&ca)),
-                Arc::new(tls::crypto_provider(Arc::new(fcx.clone()))),
+                Arc::new(tls::crypto_provider()),
             )
             .build()
             .unwrap();
             let config = Arc::new(
-                tls::config_builder(&fcx, start)
+                tls::config_builder()
                     .with_safe_default_protocol_versions()
                     .unwrap()
                     .with_client_cert_verifier(verifier)
                     .with_single_cert(chain, key)
                     .unwrap(),
             );
-            // The client's clock says mid-2019, so it accepts the server.
             let client_config = Arc::new(
-                ClientConfig::builder_with_details(
-                    Arc::new(tls::crypto_provider(Arc::new(fcx.clone()))),
-                    Arc::new(FixedTime(date(2019, 6, 1))),
-                )
-                .with_safe_default_protocol_versions()
-                .unwrap()
-                .with_root_certificates(roots(&ca))
-                .with_client_auth_cert(client_chain, client_key)
-                .unwrap(),
+                ClientConfig::builder_with_provider(Arc::new(tls::crypto_provider()))
+                    .with_safe_default_protocol_versions()
+                    .unwrap()
+                    .with_root_certificates(roots(&ca))
+                    .with_client_auth_cert(client_chain, client_key)
+                    .unwrap(),
             );
+            // The client's clock says mid-2019, so it accepts the server.
+            let client_state = fixed_time(&fcx, date(2019, 6, 1));
 
             let (server_side, client_side) = mem_pair();
             let server = fcx.spawn(move |fcx| async move {
-                let hello = tls::server(&fcx, server_side).await?;
+                let hello = tls::server(&fcx, start, server_side).await?;
                 let finished = hello.finish(&fcx, config).await;
                 let ok = finished.is_ok();
                 if let Ok(mut conn) = finished {
@@ -558,9 +663,15 @@ fn client_auth_at(start: SystemTime) -> (Result<(), ConnError>, Result<(), Strin
                 Ok(())
             });
             let client = async {
-                let mut c = Client::connect(&fcx, client_side, client_config, "example.test")
-                    .await
-                    .map_err(|e| format!("{e:?}"))?;
+                let mut c = Client::connect(
+                    &fcx,
+                    client_side,
+                    client_config,
+                    "example.test",
+                    client_state,
+                )
+                .await
+                .map_err(|e| format!("{e:?}"))?;
                 // In TLS 1.3 the client finishes first; the server's verdict
                 // arrives with the first read.
                 let mut buf = [0; 2];
@@ -585,10 +696,10 @@ fn client_auth_at(start: SystemTime) -> (Result<(), ConnError>, Result<(), Strin
                 client_result,
             ));
             Ok(())
-        }))
-        .unwrap();
-        outcome.lock().unwrap().take().unwrap()
-    })
+        },
+    )
+    .unwrap();
+    outcome.lock().unwrap().take().unwrap()
 }
 
 #[test]
@@ -605,15 +716,17 @@ fn certificates_are_checked_against_the_worlds_date() {
 
 #[test]
 fn close_notify_both_ways() {
-    within(Duration::from_secs(20), || {
-        block_on(lab(Seed::from_u64(1), |fcx| async move {
+    lab_world(
+        Seed::from_u64(1),
+        Duration::from_secs(30),
+        |fcx| async move {
             let ca = Ca::new(&fcx, "Test CA").unwrap();
             let config = server_config(&fcx, &ca, "example.test", &[]);
-            let client_config = client_config(&fcx, &ca, &[]);
+            let client_config = client_config(&ca, &[]);
             let (server_side, client_side) = mem_pair();
 
             let server = fcx.spawn(move |fcx| async move {
-                let mut conn = tls::server(&fcx, server_side)
+                let mut conn = tls::server(&fcx, start(), server_side)
                     .await?
                     .finish(&fcx, config)
                     .await?;
@@ -635,9 +748,15 @@ fn close_notify_both_ways() {
                 Ok(())
             });
 
-            let mut client = Client::connect(&fcx, client_side, client_config, "example.test")
-                .await
-                .unwrap();
+            let mut client = Client::connect(
+                &fcx,
+                client_side,
+                client_config,
+                "example.test",
+                run_state(&fcx),
+            )
+            .await
+            .unwrap();
             let mut got = Vec::new();
             let mut buf = [0; 64];
             loop {
@@ -653,8 +772,8 @@ fn close_notify_both_ways() {
             client.write_all(&fcx, b"last words").await.unwrap();
             client.close(&fcx).await.unwrap();
             Ok(server.join(&fcx).await?)
-        }))
-    })
+        },
+    )
     .unwrap();
 }
 
@@ -665,17 +784,19 @@ fn pattern(i: usize) -> u8 {
 #[test]
 fn five_megabytes_each_way() {
     const SIZE: usize = 5 * 1024 * 1024;
-    within(Duration::from_secs(120), || {
-        block_on(fictionet::lab(Seed::from_u64(1), |fcx| async move {
+    lab_world(
+        Seed::from_u64(1),
+        Duration::from_secs(30),
+        |fcx| async move {
             let ca = Ca::new(&fcx, "Test CA").unwrap();
             let config = server_config(&fcx, &ca, "example.test", &[]);
-            let client_config = client_config(&fcx, &ca, &[]);
+            let client_config = client_config(&ca, &[]);
             let (server_side, client_side) = mem_pair();
             let data: Arc<Vec<u8>> = Arc::new((0..SIZE).map(pattern).collect());
 
             let d = data.clone();
             let server = fcx.spawn(move |fcx| async move {
-                let mut conn = tls::server(&fcx, server_side)
+                let mut conn = tls::server(&fcx, start(), server_side)
                     .await?
                     .finish(&fcx, config)
                     .await?;
@@ -700,9 +821,15 @@ fn five_megabytes_each_way() {
                 Ok(())
             });
 
-            let mut client = Client::connect(&fcx, client_side, client_config, "example.test")
-                .await
-                .unwrap();
+            let mut client = Client::connect(
+                &fcx,
+                client_side,
+                client_config,
+                "example.test",
+                run_state(&fcx),
+            )
+            .await
+            .unwrap();
             let mut received = Vec::with_capacity(SIZE);
             let mut buf = vec![0; 40_000];
             while received.len() < SIZE {
@@ -716,34 +843,29 @@ fn five_megabytes_each_way() {
             let n = client.read(&fcx, &mut buf).await.unwrap();
             assert_eq!(n, 0);
             Ok(server.join(&fcx).await?)
-        }))
-    })
+        },
+    )
     .unwrap();
 }
 
 #[test]
 fn tls12_clients_work_too() {
-    within(Duration::from_secs(20), || {
-        block_on(lab(Seed::from_u64(1), |fcx| async move {
+    lab_world(
+        Seed::from_u64(1),
+        Duration::from_secs(30),
+        |fcx| async move {
             let ca = Ca::new(&fcx, "Test CA").unwrap();
             let config = server_config(&fcx, &ca, "example.test", &[b"http/1.1"]);
-            // The config draws random values through Fictionet, not ring.
-            assert_eq!(
-                format!("{:?}", config.crypto_provider().secure_random),
-                "CxRandom"
-            );
-            let mut client_config = ClientConfig::builder_with_details(
-                Arc::new(tls::crypto_provider(Arc::new(fcx.clone()))),
-                Arc::new(FixedTime(date(2030, 1, 1))),
-            )
-            .with_protocol_versions(&[&rustls::version::TLS12])
-            .unwrap()
-            .with_root_certificates(roots(&ca))
-            .with_no_client_auth();
+            let mut client_config =
+                ClientConfig::builder_with_provider(Arc::new(tls::crypto_provider()))
+                    .with_protocol_versions(&[&rustls::version::TLS12])
+                    .unwrap()
+                    .with_root_certificates(roots(&ca))
+                    .with_no_client_auth();
             client_config.alpn_protocols = vec![b"http/1.1".to_vec()];
             let (server_side, client_side) = mem_pair();
             let server = fcx.spawn(move |fcx| async move {
-                let mut conn = tls::server(&fcx, server_side)
+                let mut conn = tls::server(&fcx, start(), server_side)
                     .await?
                     .finish(&fcx, config)
                     .await?;
@@ -752,10 +874,15 @@ fn tls12_clients_work_too() {
                 conn.shutdown(&fcx).await?;
                 Ok(())
             });
-            let mut client =
-                Client::connect(&fcx, client_side, Arc::new(client_config), "example.test")
-                    .await
-                    .unwrap();
+            let mut client = Client::connect(
+                &fcx,
+                client_side,
+                Arc::new(client_config),
+                "example.test",
+                fixed_time(&fcx, date(2030, 1, 1)),
+            )
+            .await
+            .unwrap();
             assert_eq!(
                 client.tls.protocol_version(),
                 Some(rustls::ProtocolVersion::TLSv1_2)
@@ -771,8 +898,8 @@ fn tls12_clients_work_too() {
             }
             assert_eq!(got, b"twelve");
             Ok(server.join(&fcx).await?)
-        }))
-    })
+        },
+    )
     .unwrap();
 }
 
@@ -781,17 +908,19 @@ fn tls12_clients_work_too() {
 /// connection.
 #[test]
 fn a_cancel_comes_first_and_is_never_a_broken_handshake() {
-    within(Duration::from_secs(20), || {
-        block_on(lab(Seed::from_u64(1), |fcx| async move {
+    lab_world(
+        Seed::from_u64(1),
+        Duration::from_secs(30),
+        |fcx| async move {
             let ca = Ca::new(&fcx, "Test CA").unwrap();
             let config = server_config(&fcx, &ca, "example.test", &[]);
-            let client_config = client_config(&fcx, &ca, &[]);
+            let client_config = client_config(&ca, &[]);
             let (server_side, client_side) = mem_pair();
             let (tx, rx) = mpsc::channel();
             let server = fcx.spawn(move |fcx| async move {
                 let _ = fcx
                     .region(|region_fcx| async move {
-                        let mut conn = tls::server(&region_fcx, server_side)
+                        let mut conn = tls::server(&region_fcx, start(), server_side)
                             .await?
                             .finish(&region_fcx, config)
                             .await?;
@@ -805,19 +934,27 @@ fn a_cancel_comes_first_and_is_never_a_broken_handshake() {
                     .await;
                 Ok(())
             });
-            let mut client = Client::connect(&fcx, client_side, client_config, "example.test")
-                .await
-                .unwrap();
+            let mut client = Client::connect(
+                &fcx,
+                client_side,
+                client_config,
+                "example.test",
+                run_state(&fcx),
+            )
+            .await
+            .unwrap();
             client.write_all(&fcx, b"hello").await.unwrap();
             server.join(&fcx).await?;
             assert_eq!(rx.recv().unwrap(), Err(ConnError::Cancelled));
             Ok(())
-        }))
-    })
+        },
+    )
     .unwrap();
 
-    within(Duration::from_secs(20), || {
-        block_on(lab(Seed::from_u64(1), |fcx| async move {
+    lab_world(
+        Seed::from_u64(1),
+        Duration::from_secs(30),
+        |fcx| async move {
             let (server_side, _client_side) = mem_pair();
             fcx.region(|region_fcx| async move {
                 let stopper = region_fcx.clone();
@@ -827,7 +964,7 @@ fn a_cancel_comes_first_and_is_never_a_broken_handshake() {
                     Ok(())
                 });
                 // The client never says hello.
-                let res = tls::server_detailed(&region_fcx, server_side).await;
+                let res = tls::server_detailed(&region_fcx, start(), server_side).await;
                 assert!(
                     matches!(res, Err(tls::HandshakeError::Cancelled)),
                     "{:?}",
@@ -836,8 +973,8 @@ fn a_cancel_comes_first_and_is_never_a_broken_handshake() {
                 Ok(())
             })
             .await
-        }))
-    })
+        },
+    )
     .unwrap();
 }
 
@@ -887,14 +1024,18 @@ fn a_lab_tls_handshake_uses_the_worlds_key_log() {
     let client_log = client_keys.clone();
     block_on(lab(Seed::from_u64(9), move |cx| async move {
         let ca = Ca::new(&cx, "Test CA")?;
-        let mut config = (*server_config(&cx, &ca, "example.test", &[])).clone();
+        let selected = server_config(&cx, &ca, "example.test", &[]);
+        let mut config = (*selected.config).clone();
         config.key_log = server_log;
-        let config = Arc::new(config);
-        let mut client_config = (*client_config(&cx, &ca, &[])).clone();
+        let config = tls::SelectedConfig {
+            config: Arc::new(config),
+            ..selected
+        };
+        let mut client_config = (*client_config(&ca, &[])).clone();
         client_config.key_log = client_log;
         let (server_side, client_side) = mem_pair();
         let server = cx.spawn(move |cx| async move {
-            let mut conn = tls::server(&cx, server_side)
+            let mut conn = tls::server(&cx, start(), server_side)
                 .await?
                 .finish(&cx, config)
                 .await?;
@@ -902,8 +1043,14 @@ fn a_lab_tls_handshake_uses_the_worlds_key_log() {
             conn.shutdown(&cx).await?;
             Ok(())
         });
-        let mut client =
-            Client::connect(&cx, client_side, Arc::new(client_config), "example.test").await?;
+        let mut client = Client::connect(
+            &cx,
+            client_side,
+            Arc::new(client_config),
+            "example.test",
+            run_state(&cx),
+        )
+        .await?;
         let mut bytes = Vec::new();
         let mut buf = [0; 16];
         loop {
@@ -977,16 +1124,20 @@ fn world_tls_resumes_without_reusing_a_rotated_certificate() {
             .start(&fcx, attachments)?;
         let machine = machine(&fcx, attacher.attach("client")?, Ipv4Addr::new(10, 0, 0, 2));
         for version in [&rustls::version::TLS12, &rustls::version::TLS13] {
-            let mut config = tls::client_config_builder(&fcx, date(2030, 1, 1))
+            let mut config = tls::client_config_builder()
                 .with_protocol_versions(&[version])?
                 .with_root_certificates(roots(&ca))
                 .with_no_client_auth();
             config.alpn_protocols = vec![b"http/1.1".to_vec()];
-            let sessions = fictionet::Budget::new(1 << 20);
-            config.resumption =
-                rustls::client::Resumption::store(tls::client_session_store(&sessions)?);
-            let array = sessions.used();
             let config = Arc::new(config);
+            // The client's connections run one after another with one run
+            // state, which keeps the client's sessions.
+            let sessions = fictionet::Budget::new(1 << 20);
+            let mut shared = rustls::RunState {
+                client_sessions: Box::new(tls::client_session_store(&sessions)?),
+                ..run_state(&fcx)
+            };
+            let array = sessions.used();
             for (attempt, expected) in [
                 HandshakeKind::Full,
                 HandshakeKind::Resumed,
@@ -1000,7 +1151,13 @@ fn world_tls_resumes_without_reusing_a_rotated_certificate() {
                     *certificate.lock().unwrap() = material();
                 }
                 let mut conn = machine
-                    .tls_with_config(&fcx, (address, 443).into(), "resume.test", config.clone())
+                    .tls_with_config(
+                        &fcx,
+                        (address, 443).into(),
+                        "resume.test",
+                        config.clone(),
+                        shared,
+                    )
                     .await?;
                 let query = http1::Request::parse(
                     b"GET / HTTP/1.1\r\nHost: resume.test\r\nConnection: close\r\n\r\n",
@@ -1009,6 +1166,7 @@ fn world_tls_resumes_without_reusing_a_rotated_certificate() {
                 assert_eq!(response.head.status, 200);
                 assert_eq!(conn.tls.protocol_version(), Some(version.version));
                 assert_eq!(conn.tls.handshake_kind(), Some(expected));
+                shared = conn.shared;
             }
             // What the store keeps is paid from its own budget.
             assert!(sessions.used() > array, "{version:?}");

@@ -14,11 +14,14 @@ autoexamples = false
 # Denied, not forbidden, so that the counting allocator of the resource
 # properties, compiled only into tests and proofs, can allow it.
 unsafe_code = "deny"
-unexpected_cfgs = { level = "warn", check-cfg = ['cfg(fuzzing)', 'cfg(kani)'] }
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }
 
 [dependencies]
 byteorder = { version = "1.0", default-features = false }
 fictionet-buf = { path = "../buf" }
+
+[features]
+explore = []
 
 [dev-dependencies]
 managed = { version = "0.8", default-features = false, features = ["std"] }

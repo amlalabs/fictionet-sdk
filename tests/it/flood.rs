@@ -22,7 +22,7 @@ use fictionet::prelude::*;
 use fictionet::stdlib::protocols::dns::op::{Message, Query};
 use fictionet::stdlib::protocols::dns::rr::{Name, RData, RecordType};
 use fictionet::stdlib::{network::ip, web};
-use fictionet::{Cx, End, Interface, Packet, block_on, lab, run};
+use fictionet::{Cx, End, Packet, block_on, lab, run};
 use http::{Request, Response};
 use http_body_util::Full;
 
@@ -119,7 +119,7 @@ fn query(name: &str, id: u16) -> Vec<u8> {
 /// Every packet that arrives on `raw` until it stays quiet for `quiet`.
 async fn drain(fcx: &Cx, raw: &mut End, quiet: Duration) -> Vec<Packet> {
     let mut got = Vec::new();
-    while let Some(Ok(p)) = timeout(fcx, quiet, raw.recv(fcx)).await {
+    while let Some(Ok(p)) = timeout(fcx, quiet, fcx.recv(raw)).await {
         got.push(p);
     }
     got

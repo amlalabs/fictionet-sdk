@@ -2,9 +2,14 @@
 //! proof size `N`, which only the array form uses, and ignores it.
 
 use std::collections::{BTreeMap, VecDeque};
+use std::ops::RangeBounds;
 
 use super::FIXED_PLACES;
 use crate::{Audit, Fork};
+
+pub(super) mod indexed;
+
+pub use indexed::{IndexedArena, IndexedTable};
 
 #[cfg(all(verus_keep_ghost, verus_store))]
 use vstd::prelude::*;
@@ -215,7 +220,7 @@ impl<T, const N: usize> Default for Fifo<T, N> {
 }
 
 /// Values by key, kept in key order.
-#[derive(Fork, Audit)]
+#[derive(Fork, Audit, PartialEq, Eq, Hash)]
 #[cfg_attr(all(verus_keep_ghost, verus_store), verus_verify)]
 pub struct Table<K, V, const N: usize = FIXED_PLACES>(BTreeMap<K, V>);
 
@@ -259,8 +264,8 @@ impl<K: Ord, V, const N: usize> Table<K, V, N> {
 
     /// The value under `key`.
     #[cfg_attr(all(verus_keep_ghost, verus_store), verus_spec(result =>
-        requires vstd::laws_cmp::obeys_cmp::<K>(), vstd::laws_eq::obeys_concrete_eq::<K>(),
-        ensures result == if self@.contains_key(*key) { Some(&self@[*key]) } else { None }
+        ensures vstd::laws_cmp::obeys_cmp::<K>() && vstd::laws_eq::obeys_concrete_eq::<K>() ==>
+            result == if self@.contains_key(*key) { Some(&self@[*key]) } else { None }
     ))]
     pub fn get(&self, key: &K) -> Option<&V> {
         self.0.get(key)
@@ -324,6 +329,15 @@ impl<K: Ord, V, const N: usize> Table<K, V, N> {
     #[cfg_attr(all(verus_keep_ghost, verus_store), verus_spec(result =>
         requires vstd::laws_cmp::obeys_cmp::<K>(), vstd::laws_eq::obeys_concrete_eq::<K>(),
         ensures
+            vstd::std_specs::iter::IteratorSpec::obeys_prophetic_iter_laws(&result),
+            vstd::std_specs::iter::IteratorSpec::decrease(&result) is Some,
+            vstd::std_specs::iter::IteratorSpec::remaining(&result).len() == self@.len(),
+            forall|i: int| 0 <= i < vstd::std_specs::iter::IteratorSpec::remaining(&result).len() ==>
+                self@.contains_key(*(#[trigger] vstd::std_specs::iter::IteratorSpec::remaining(&result)[i]).0)
+                && self@[*vstd::std_specs::iter::IteratorSpec::remaining(&result)[i].0]
+                    == *vstd::std_specs::iter::IteratorSpec::remaining(&result)[i].1,
+            forall|key: K| #[trigger] self@.contains_key(key) ==>
+                vstd::std_specs::iter::IteratorSpec::remaining(&result).contains((&key, &self@[key])),
             vstd::std_specs::iter::IteratorSpec::remaining(&result).unref().to_set() == self@.kv_pairs(),
             vstd::std_specs::iter::IteratorSpec::remaining(&result).no_duplicates(),
             vstd::std_specs::btree::increasing_seq(
@@ -331,6 +345,16 @@ impl<K: Ord, V, const N: usize> Table<K, V, N> {
     ))]
     pub fn iter(&self) -> impl Iterator<Item = (&K, &V)> {
         self.0.iter()
+    }
+
+    /// Every key in `range` and its value, lowest key first.
+    ///
+    /// # Panics
+    ///
+    /// If `range` starts after it ends.
+    #[cfg_attr(all(verus_keep_ghost, verus_store), verifier::external)]
+    pub fn range(&self, range: impl RangeBounds<K>) -> impl Iterator<Item = (&K, &V)> {
+        self.0.range(range)
     }
 }
 

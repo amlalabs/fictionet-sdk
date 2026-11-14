@@ -7,6 +7,7 @@ mod output;
 use output::Output;
 
 use fictionet::stdlib::codec::{Stream, Wire};
+use fictionet::stdlib::network::ports::{Event, Ports};
 use fictionet::stdlib::protocols::dns::op::{Message, Query};
 use fictionet::stdlib::protocols::dns::rr::{Name, RecordType};
 use fictionet::stdlib::{
@@ -14,7 +15,7 @@ use fictionet::stdlib::{
     protocols::{dns, http1},
     services::tls,
 };
-use fictionet::{Cx, End, Error, Interface};
+use fictionet::{Cx, End, Error};
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
 use rustls::{
@@ -40,7 +41,7 @@ pub struct Machine {
 }
 
 /// Builds a machine at `addr` on a cable.
-pub fn machine(fcx: &Cx, end: impl Interface, addr: impl Into<IpAddr>) -> Machine {
+pub fn machine(fcx: &Cx, end: impl Into<End>, addr: impl Into<IpAddr>) -> Machine {
     let addr = addr.into();
     let (t, u, icmp, _) = ip::split_protocols(fcx, end);
     Machine {
@@ -91,22 +92,25 @@ impl Machine {
         roots: Option<&Arc<RootCertStore>>,
         start: SystemTime,
     ) -> Result<TlsClient<tcp::TcpConnection>, Error> {
-        let config = client_config(fcx, start, roots, &[b"http/1.1"])?;
-        self.tls_with_config(fcx, to, name, config).await
+        let config = client_config(roots, &[b"http/1.1"])?;
+        self.tls_with_config(fcx, to, name, config, tls::run_state(fcx, start))
+            .await
     }
 
-    /// Connects with a client configuration, including its ALPN preferences.
+    /// Connects with a client configuration, including its ALPN preferences,
+    /// and the connection's run state.
     pub async fn tls_with_config(
         &self,
         fcx: &Cx,
         to: SocketAddr,
         name: &str,
         config: Arc<ClientConfig>,
+        mut shared: rustls::RunState,
     ) -> Result<TlsClient<tcp::TcpConnection>, Error> {
         let conn = self.tcp.connect(fcx, to).await?;
         let name = ServerName::try_from(name.to_owned())?;
-        let session = ClientConnection::new(config, name)?;
-        let mut client = TlsClient::with(conn, session);
+        let session = ClientConnection::new(config, name, &mut shared)?;
+        let mut client = TlsClient::with(conn, session, shared);
         client.handshake(fcx).await?;
         Ok(client)
     }
@@ -123,6 +127,9 @@ pub struct TlsClient<C> {
     pub conn: C,
     /// The TLS session.
     pub tls: ClientConnection,
+    /// The randomness, time and sessions rustls reads and changes.
+    pub shared: rustls::RunState,
+    clock: tls::RunClock,
     output: Output,
     inbuf: Box<[u8]>,
     /// Bytes read from `conn` that rustls could not take yet, because its
@@ -140,17 +147,20 @@ impl<C: Connection + Unpin> TlsClient<C> {
         alpn: &[&[u8]],
         start: SystemTime,
     ) -> Result<Self, Error> {
-        let config = client_config(fcx, start, Some(roots), alpn)?;
+        let config = client_config(Some(roots), alpn)?;
         let name = ServerName::try_from(name.to_owned())?;
-        let tls = ClientConnection::new(config, name)?;
-        Ok(TlsClient::with(conn, tls))
+        let mut shared = tls::run_state(fcx, start);
+        let tls = ClientConnection::new(config, name, &mut shared)?;
+        Ok(TlsClient::with(conn, tls, shared))
     }
 
-    /// Wraps an existing TLS session.
-    pub fn with(conn: C, tls: ClientConnection) -> Self {
+    /// Wraps an existing TLS session and the run state it was made with.
+    pub fn with(conn: C, tls: ClientConnection, shared: rustls::RunState) -> Self {
         TlsClient {
             conn,
             tls,
+            shared,
+            clock: tls::RunClock::default(),
             output: Output::default(),
             inbuf: vec![0; 4096].into_boxed_slice(),
             pending: Vec::new(),
@@ -183,7 +193,8 @@ impl<C: Connection + Unpin> TlsClient<C> {
                 self.pending = data.to_vec();
                 return Poll::Ready(Ok(true));
             }
-            let r = self.tls.process_new_packets();
+            self.clock.tick(&mut self.shared, fcx.now());
+            let r = self.tls.process_new_packets(&mut self.shared);
             if let Err(e) = r {
                 // Send our alert, best effort.
                 let _ = self.poll_flush(fcx, cx);
@@ -305,12 +316,10 @@ fictionet::error_display!(TlsError, f, {
 
 /// The client's TLS: verify against `roots`, or not at all.
 pub fn client_config(
-    fcx: &Cx,
-    start: SystemTime,
     roots: Option<&Arc<RootCertStore>>,
     alpn: &[&[u8]],
 ) -> Result<Arc<ClientConfig>, Error> {
-    let builder = tls::client_config_builder(fcx, start).with_safe_default_protocol_versions()?;
+    let builder = tls::client_config_builder().with_safe_default_protocol_versions()?;
     let mut config = match roots {
         Some(roots) => builder
             .with_root_certificates(roots.clone())
@@ -414,36 +423,33 @@ pub fn watch_dns(
     let (attacher, destination) = fictionet::attachments();
     cx.spawn(move |cx| async move {
         loop {
-            let mut sandbox = attachments.next(&cx).await?;
-            let mut network = attacher.attach(sandbox.name())?;
+            let sandbox = attachments.next(&cx).await?;
+            let network = attacher.attach(sandbox.name())?;
             let question = question.clone();
             cx.spawn(move |cx| async move {
+                // Port 0 is the sandbox, port 1 the network.
+                let mut ports = Ports::new(vec![sandbox.into(), network]);
                 loop {
-                    let (from_sandbox, packet) = poll_fn(|task| {
-                        if let Poll::Ready(packet) = sandbox.poll_recv(&cx, task) {
-                            return Poll::Ready((true, packet));
-                        }
-                        network.poll_recv(&cx, task).map(|packet| (false, packet))
-                    })
-                    .await;
-                    let Ok(packet) = packet else {
+                    let Ok(event) = ports.next(&cx, None, |_| Poll::Pending).await else {
                         break;
                     };
-                    if from_sandbox {
-                        if let Some(header) = ip::Header::parse(&packet)
-                            && header.protocol == ip::protocol::UDP
-                            && let Some(datagram) = udp::Datagram::parse(header.payload(&packet))
-                            && datagram.destination_port() == 53
-                            && let Ok(message) = Message::from_vec(datagram.payload())
-                        {
-                            for query in message.queries {
-                                question(query.name().clone(), query.query_type());
-                            }
+                    let (from, packet) = match event {
+                        Event::Packet(from, packet) => (from, packet),
+                        Event::Closed(_) | Event::Extra => break,
+                        Event::Timer => continue,
+                    };
+                    if from == 0
+                        && let Some(header) = ip::Header::parse(&packet)
+                        && header.protocol == ip::protocol::UDP
+                        && let Some(datagram) = udp::Datagram::parse(header.payload(&packet))
+                        && datagram.destination_port() == 53
+                        && let Ok(message) = Message::from_vec(datagram.payload())
+                    {
+                        for query in message.queries {
+                            question(query.name().clone(), query.query_type());
                         }
-                        network.send(packet);
-                    } else {
-                        sandbox.send(packet);
                     }
+                    ports.send(1 - from, packet);
                 }
                 Ok(())
             });

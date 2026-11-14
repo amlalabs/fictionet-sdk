@@ -9,9 +9,8 @@ use std::os::fd::{AsRawFd, OwnedFd};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-use fictionet::prelude::*;
 use fictionet::relay::{self, Hello, Message, unix};
-use fictionet::{Interface, RecvError, attachments, block_on, listen, pair, run};
+use fictionet::{End, RecvError, attachments, block_on, listen, pair, run};
 
 fn connect(path: &str, name: &str) -> OwnedFd {
     let fd = unix::connect(path).unwrap();
@@ -80,10 +79,10 @@ fn many_attachments_lose_nothing_and_idle_costs_nothing() {
                     Ok(())
                 });
                 for _ in 0..CLIENTS {
-                    let mut a = attachments.next(&fcx).await?;
+                    let mut a = End::from(attachments.next(&fcx).await?);
                     fcx.spawn(move |fcx| async move {
                         loop {
-                            match a.recv(&fcx).await {
+                            match fcx.recv(&mut a).await {
                                 Ok(p) => a.send(p),
                                 Err(RecvError::Closed) => return Ok(()),
                                 Err(e) => return Err(e.into()),
@@ -94,7 +93,7 @@ fn many_attachments_lose_nothing_and_idle_costs_nothing() {
                 ready_tx.send(()).unwrap();
                 // Wait for the test to say stop, then fail the region to
                 // cancel the timer.
-                let _ = stopped.recv(&fcx).await;
+                let _ = fcx.recv(&mut stopped).await;
                 Err(fictionet::Error::msg("stop"))
             }))
             .map_err(|e| e.to_string())
@@ -105,18 +104,19 @@ fn many_attachments_lose_nothing_and_idle_costs_nothing() {
         .map(|i| connect(&path, &format!("s{i}")))
         .collect();
     ready_rx.recv_timeout(Duration::from_secs(10)).unwrap();
-    // A new thread sets its own name, so it may not have one yet.
+    // The world's thread and the listener's. A new thread sets its own
+    // name, so it may not have one yet.
     let mut stats = threads::stats(&["world", "fictionet-"]);
     poll::until(
         Duration::from_secs(10),
         "listener and world thread CPU state",
         || {
             stats = threads::stats(&["world", "fictionet-"]);
-            stats.len() >= 3
+            stats.len() >= 2
         },
     );
     assert!(
-        stats.len() >= 3,
+        stats.len() >= 2,
         "{:?}",
         stats.iter().map(|s| &s.0).collect::<Vec<_>>()
     );

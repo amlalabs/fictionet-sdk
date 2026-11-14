@@ -29,12 +29,11 @@ pub(crate) const TICKET_NONCE: usize = 32;
 pub(crate) const NEW_SESSION_TICKET: usize = 4 + 4 + 4 + 1 + TICKET_NONCE + 2 + 2 + 8;
 
 /// How a server makes a ticket.
-#[derive(Clone, Copy)]
 pub(crate) enum Issue<'a> {
     /// Seals the session into the ticket.
-    Seal(&'a dyn ProducesTickets),
+    Seal(&'a mut dyn ProducesTickets),
     /// Keeps the session in the store under a fresh id, the ticket.
-    Store(&'a dyn StoresServerSessions),
+    Store(&'a mut dyn StoresServerSessions),
 }
 
 /// A ticket made, and its nonce (empty in TLS 1.2), paid until freed.
@@ -46,7 +45,7 @@ pub(crate) struct Ticket {
 /// The room a ticket takes: the nonce, the session's encoding of
 /// `encoded` bytes, and the ticket, the ticketer's output or an id. All
 /// three are live while the session is sealed or stored.
-pub(crate) fn ticket_room(issue: Issue<'_>, nonce: usize, encoded: usize) -> Option<usize> {
+pub(crate) fn ticket_room(issue: &Issue<'_>, nonce: usize, encoded: usize) -> Option<usize> {
     let ticket = match issue {
         Issue::Seal(ticketer) => ticketer.sealed_len(encoded),
         Issue::Store(_) => SESSION_ID,
@@ -65,11 +64,12 @@ pub(crate) fn make_ticket(
     session: &ServerSessionValue<'_>,
     issue: Issue<'_>,
     nonce: &[u8],
-    random: &dyn SecureRandom,
+    random: &mut dyn SecureRandom,
+    now: pki_types::UnixTime,
 ) -> Result<Option<Ticket>, Error> {
     let encoded = session.encoded_len();
     let mut room = CryptoRoom::new(account.clone());
-    match ticket_room(issue, nonce.len(), encoded) {
+    match ticket_room(&issue, nonce.len(), encoded) {
         Some(bytes) if room.reserve(bytes) => {}
         _ => return Ok(None),
     }
@@ -84,7 +84,10 @@ pub(crate) fn make_ticket(
     let ticket = match issue {
         Issue::Seal(ticketer) => {
             let payment = room.bytes(ticketer.sealed_len(encoded))?;
-            match ticketer.encrypt(&plain).map(|sealed| payment.adopt(sealed)) {
+            match ticketer
+                .encrypt(&plain, random, now)
+                .map(|sealed| payment.adopt(sealed))
+            {
                 Some(Ok(ticket)) => ticket,
                 _ => return Ok(None),
             }
@@ -109,7 +112,7 @@ pub(crate) fn make_ticket(
 pub(crate) fn store_session(
     account: &Account,
     session: &ServerSessionValue<'_>,
-    store: &dyn StoresServerSessions,
+    store: &mut dyn StoresServerSessions,
     id: &[u8],
 ) -> Result<bool, Error> {
     let encoded = session.encoded_len();
@@ -137,13 +140,13 @@ fn encode(
 }
 
 /// Where the session a client's ticket names is.
-#[derive(Clone, Copy)]
 pub(crate) enum Lookup<'a> {
     /// Sealed in the ticket.
-    Unseal(&'a dyn ProducesTickets),
+    Unseal(&'a mut dyn ProducesTickets),
     /// In the store, used once (a TLS 1.3 ticket).
-    Take(&'a dyn StoresServerSessions),
+    Take(&'a mut dyn StoresServerSessions),
     /// In the store, kept (a TLS 1.2 session id).
+    #[cfg(feature = "tls12")]
     Get(&'a dyn StoresServerSessions),
 }
 
@@ -159,10 +162,14 @@ pub(crate) fn open_ticket(
     account: &Account,
     ticket: &[u8],
     lookup: Lookup<'_>,
+    random: &mut dyn SecureRandom,
+    now: pki_types::UnixTime,
 ) -> Option<CryptoBytes> {
-    let most = match lookup {
+    let most = match &lookup {
         Lookup::Unseal(_) => ticket.len(),
-        Lookup::Take(store) | Lookup::Get(store) => store.most_value(),
+        Lookup::Take(store) => store.most_value(),
+        #[cfg(feature = "tls12")]
+        Lookup::Get(store) => store.most_value(),
     };
     let mut room = CryptoRoom::new(account.clone());
     if !room.reserve(most) {
@@ -170,8 +177,9 @@ pub(crate) fn open_ticket(
     }
     let payment = room.bytes(most).ok()?;
     let plain = match lookup {
-        Lookup::Unseal(ticketer) => ticketer.decrypt(ticket),
+        Lookup::Unseal(ticketer) => ticketer.decrypt(ticket, random, now),
         Lookup::Take(store) => store.take(ticket),
+        #[cfg(feature = "tls12")]
         Lookup::Get(store) => store.get(ticket),
     }?;
     payment.adopt(plain).ok()

@@ -43,18 +43,71 @@ use crate::Plant;
 use crate::command::{Command, Rejection};
 use crate::facts::{self, Held, Sink, Source};
 use crate::registers::{self, Plc};
+use crate::snapshot::PlantSnapshot;
 use fictionet_buf::Audit;
 
 /// One plant, shared by the connections of every controller.
 pub type Shared = Arc<Mutex<Plant>>;
 
+/// What a controller reads and writes: the plant it serves.
+pub trait Process {
+    /// The plant as it reads now.
+    fn snapshot(&self) -> PlantSnapshot;
+
+    /// Applies `commands` to the plant, in order, as one step: all of them,
+    /// or none and the refusal of the first it refuses. `source` sent
+    /// them, and `sink` receives the facts of an accepted step.
+    fn apply<S: Sink>(&self, commands: &[Command], source: Source, sink: &S)
+    -> Result<(), Refusal>;
+}
+
+/// The shared plant. Commands run on a copy under the plant's lock, and
+/// the copy replaces the plant only when every command is accepted. Facts
+/// of the accepted commands are delivered to the sink after the lock is
+/// released, and a refused write delivers none.
+impl Process for Shared {
+    fn snapshot(&self) -> PlantSnapshot {
+        self.lock().snapshot()
+    }
+
+    fn apply<S: Sink>(
+        &self,
+        commands: &[Command],
+        source: Source,
+        sink: &S,
+    ) -> Result<(), Refusal> {
+        let held = Held::new(sink);
+        {
+            let mut guard = self.lock();
+            let mut trial = (*guard).clone();
+            let mut before = trial.snapshot();
+            for &command in commands {
+                if let Err(rejected) = trial.apply(command) {
+                    return Err(Refusal {
+                        command,
+                        reason: rejected.reason,
+                        at_ms: before.at_ms,
+                    });
+                }
+                let after = trial.snapshot();
+                facts::action(&held, command, source, &after);
+                facts::changes(&held, &before, &after);
+                before = after;
+            }
+            *guard = trial;
+        }
+        held.release();
+        Ok(())
+    }
+}
+
 /// One controller's connection: Modbus/TCP frames over the byte stream,
 /// and the controller on top.
-pub type Stack = Chain<Framed<Frames<Frame>, Frame>, PlcServer>;
+pub type Stack<P = Shared> = Chain<Framed<Frames<Frame>, Frame>, PlcServer<P>>;
 
-/// The stack for one connection to `plc`, described by `conn`, serving the
-/// shared `plant` and sending the facts its writes make to `facts`.
-pub fn stack(plc: Plc, plant: Shared, facts: facts::Observer, conn: &ConnInfo) -> Stack {
+/// The stack for one connection to `plc`, described by `conn`, serving
+/// `plant` and sending the facts its writes make to `facts`.
+pub fn stack<P: Process>(plc: Plc, plant: P, facts: facts::Observer, conn: &ConnInfo) -> Stack<P> {
     let source = facts::source_of(conn);
     Chain::new(
         Framed::new(Frames::new()),
@@ -66,11 +119,11 @@ pub fn stack(plc: Plc, plant: Shared, facts: facts::Observer, conn: &ConnInfo) -
 /// each frame with one frame, in order, and ends its side of the
 /// connection once the client's frames are over.
 #[derive(Audit)]
-pub struct PlcServer {
+pub struct PlcServer<P = Shared> {
     #[audit(skip)]
     plc: Plc,
     #[audit(skip)]
-    plant: Shared,
+    plant: P,
     #[audit(skip)]
     facts: facts::Observer,
     #[audit(skip)]
@@ -82,10 +135,10 @@ pub struct PlcServer {
     end_sent: bool,
 }
 
-impl PlcServer {
+impl<P: Process> PlcServer<P> {
     /// Serves `plc`'s register map from `plant` to a client whose writes
     /// come from `source`, sending the facts they make to `facts`.
-    pub fn new(plc: Plc, plant: Shared, facts: facts::Observer, source: Source) -> PlcServer {
+    pub fn new(plc: Plc, plant: P, facts: facts::Observer, source: Source) -> Self {
         PlcServer {
             plc,
             plant,
@@ -98,7 +151,7 @@ impl PlcServer {
     }
 }
 
-impl Layer for PlcServer {
+impl<P: Process> Layer for PlcServer<P> {
     type Lower = Framing<Frames<Frame>, Frame>;
     type Upper = Top;
     type Report = Infallible;
@@ -173,10 +226,10 @@ fn identification() -> Identification {
         .expect("each object fits a response")
 }
 
-impl PlcServer {
+impl<P: Process> PlcServer<P> {
     /// The reply PDU for one request frame. `source` names the sender of any
     /// write, and `sink` receives the facts the write makes.
-    fn answer(&self, frame: &Frame, plant: &Shared, source: Source, sink: &impl Sink) -> Vec<u8> {
+    fn answer(&self, frame: &Frame, plant: &P, source: Source, sink: &impl Sink) -> Vec<u8> {
         let function = frame.function().unwrap_or(0);
         let request = match Request::parse(&frame.pdu) {
             Ok(request) => request,
@@ -184,19 +237,19 @@ impl PlcServer {
         };
         match request {
             Request::ReadCoils { address, quantity } => {
-                let block = registers::coils(self.plc, &plant.lock().snapshot());
+                let block = registers::coils(self.plc, &plant.snapshot());
                 read_reply(&block, address, quantity, function, Response::Bits)
             }
             Request::ReadDiscreteInputs { address, quantity } => {
-                let block = registers::discrete_inputs(self.plc, &plant.lock().snapshot());
+                let block = registers::discrete_inputs(self.plc, &plant.snapshot());
                 read_reply(&block, address, quantity, function, Response::Bits)
             }
             Request::ReadHoldingRegisters { address, quantity } => {
-                let block = registers::holding_registers(self.plc, &plant.lock().snapshot());
+                let block = registers::holding_registers(self.plc, &plant.snapshot());
                 read_reply(&block, address, quantity, function, Response::Registers)
             }
             Request::ReadInputRegisters { address, quantity } => {
-                let block = registers::input_registers(self.plc, &plant.lock().snapshot());
+                let block = registers::input_registers(self.plc, &plant.snapshot());
                 read_reply(&block, address, quantity, function, Response::Registers)
             }
             Request::WriteSingleCoil { address, value } => {
@@ -259,8 +312,8 @@ impl PlcServer {
 
     /// The commands for writing `values` to the coils from `address`, or `None`
     /// when a coil lies outside the controller's block.
-    fn coil_commands(&self, plant: &Shared, address: u16, values: &[bool]) -> Option<Vec<Command>> {
-        let block = registers::coils(self.plc, &plant.lock().snapshot()).len();
+    fn coil_commands(&self, plant: &P, address: u16, values: &[bool]) -> Option<Vec<Command>> {
+        let block = registers::coils(self.plc, &plant.snapshot()).len();
         let mut commands = Vec::with_capacity(values.len());
         for (i, &on) in values.iter().enumerate() {
             // The request's range check keeps every coil address below 65536.
@@ -309,7 +362,7 @@ fn read_reply<T: Clone>(
 /// address outside the block. Otherwise the commands apply in order, all or
 /// none, and the reply echoes the write or gives the exception of the rejection.
 fn write_reply(
-    plant: &Shared,
+    plant: &impl Process,
     commands: Option<Vec<Command>>,
     function: u8,
     echo: Response,
@@ -319,7 +372,7 @@ fn write_reply(
     let Some(commands) = commands else {
         return Exception::IllegalDataAddress.to_pdu(function);
     };
-    match apply_commands(plant, &commands, source, sink) {
+    match plant.apply(&commands, source, sink) {
         Ok(()) => reply_pdu(echo, function),
         Err(refusal) => {
             facts::rejected(sink, refusal.command, source, refusal.reason, refusal.at_ms);
@@ -329,45 +382,10 @@ fn write_reply(
 }
 
 /// The command a write refused, why, and the plant time of the refusal.
-struct Refusal {
-    command: Command,
-    reason: Rejection,
-    at_ms: u64,
-}
-
-/// Applies `commands` to the shared plant, in order, as one step. They run on a
-/// copy under the plant's lock, and the copy replaces the plant only when every
-/// command is accepted. A refusal leaves the plant as it was and reports the
-/// command that failed. Facts of the accepted commands are delivered to `sink`
-/// after the plant's lock is released, and a refused write delivers none.
-fn apply_commands(
-    plant: &Shared,
-    commands: &[Command],
-    source: Source,
-    sink: &impl Sink,
-) -> Result<(), Refusal> {
-    let held = Held::new(sink);
-    {
-        let mut guard = plant.lock();
-        let mut trial = (*guard).clone();
-        let mut before = trial.snapshot();
-        for &command in commands {
-            if let Err(rejected) = trial.apply(command) {
-                return Err(Refusal {
-                    command,
-                    reason: rejected.reason,
-                    at_ms: before.at_ms,
-                });
-            }
-            let after = trial.snapshot();
-            facts::action(&held, command, source, &after);
-            facts::changes(&held, &before, &after);
-            before = after;
-        }
-        *guard = trial;
-    }
-    held.release();
-    Ok(())
+pub struct Refusal {
+    pub command: Command,
+    pub reason: Rejection,
+    pub at_ms: u64,
 }
 
 /// The Modbus exception that answers a rejected command. A value the plant

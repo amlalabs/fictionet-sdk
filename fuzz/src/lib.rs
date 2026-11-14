@@ -302,17 +302,12 @@ mod tests {
                     )
                     .unwrap();
             }
-            world(move |fcx| async move {
-                fictionet::stdlib::services::tls::config_builder(
-                    &fcx,
-                    std::time::UNIX_EPOCH + Duration::from_secs(time),
-                )
-                .with_safe_default_protocol_versions()
-                .unwrap()
-                .with_no_client_auth()
-                .with_single_cert(cert.chain.clone(), cert.key.clone_key())
-                .unwrap();
-            });
         }
+        fictionet::stdlib::services::tls::config_builder()
+            .with_safe_default_protocol_versions()
+            .unwrap()
+            .with_no_client_auth()
+            .with_single_cert(cert.chain.clone(), cert.key.clone_key())
+            .unwrap();
     }
 }

@@ -1,7 +1,7 @@
 //! TCP: listeners and connections for a machine on the simulated network.
 //!
 //! Use this module to give a machine TCP, so that a sandbox can connect to
-//! it, or so that it can connect out. [`endpoint`] takes an [`Interface`]
+//! it, or so that it can connect out. [`endpoint`] takes an [`End`]
 //! that carries the machine's TCP packets, and the machine's address. It
 //! returns an [`Endpoint`], one machine's TCP. From it you
 //! [`listen`](Endpoint::listen) on a port and [`accept`](Listener::accept)
@@ -19,7 +19,7 @@
 //! stack with no I/O of its own. An endpoint is one background task that
 //! feeds it packets and sends what it gives back, and its listeners and
 //! connections send it commands and read the events it gives up. The
-//! interface an endpoint takes comes from
+//! end an endpoint takes comes from
 //! [`ip::split_protocols`](fictionet::stdlib::network::ip::split_protocols), which
 //! splits a machine's packets so that only TCP, and ICMP errors about it,
 //! reach this layer.
@@ -66,7 +66,6 @@ use smoltcp::iface::{Config, Context as TcpContext, SocketHandle, SocketSet};
 use smoltcp::socket::tcp::{self as stcp, State as TcpState};
 use smoltcp::wire::{Ipv4Packet, TcpOption as WireOption, TcpPacket, TcpRepr, TcpSum};
 
-use fictionet::CancelWait;
 use fictionet::stdlib::layer::{
     Admit, Budget, ByteStream, Child, ChildId, Chunk, Closing, Driver, DriverError, MessageCommand,
     MessageEvent, Messages, MuxCommand, MuxEvent, MuxOp, PacketCommand, PacketEvent, StreamCommand,
@@ -83,15 +82,17 @@ use fictionet::stdlib::network::transport::{
 };
 use fictionet::stdlib::network::{ConnError, Connection, Read};
 use fictionet::time::{Duration, Instant};
-use fictionet::{Cx, Entropy, Error, Interface, Packet};
+use fictionet::{Cx, End, Entropy, Error, Packet};
 
 mod applications;
 mod engine;
 mod factory;
+mod proc;
 
 pub(crate) use applications::Application;
 pub use engine::{Bindings, TcpLayer, Verdict};
 pub use factory::{EndpointState, Factory, Opening, Stack};
+pub use proc::ConnectionProc;
 
 /// The MTU the endpoint assumes. Segments it sends are at most the smaller
 /// of this and what the peer's MSS option allows.
@@ -614,6 +615,19 @@ pub const SEGMENT_OPTIONS_ROOM: usize = stcp::SEGMENT_OPTIONS_ROOM;
 /// A [`Segments`] as smoltcp asks for it.
 struct SegmentsOnWire(Box<dyn Segments>);
 
+/// The options print as their room: what they are is the listener's.
+impl std::fmt::Debug for SegmentsOnWire {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Segments")
+            .field("room", &self.0.room())
+            .finish()
+    }
+}
+
+/// A socket of the engine: its connections' segment options are a
+/// listener's [`Segments`], whatever they are.
+type EngineSocket = stcp::Socket<SegmentsOnWire>;
+
 impl stcp::SegmentOptions for SegmentsOnWire {
     fn room(&self) -> usize {
         self.0.room()
@@ -829,7 +843,9 @@ impl Default for Settings {
 }
 
 /// TCP socket settings and option layout, independent of an operating system.
-pub use smoltcp::socket::tcp::{KeepAlivePayload, Settings as SocketSettings, SynMss as Mss};
+pub use smoltcp::socket::tcp::{
+    KeepAlivePayload, NoSegments, SegmentOptions, Settings as SocketSettings, SynMss as Mss,
+};
 
 /// What a stack's segments show of it beyond the socket settings: the
 /// IPv4 header fields of what it sends, the MSS it advertises, and the
@@ -949,7 +965,7 @@ pub use smoltcp::wire::{OptionLayout, OptionOrder};
 /// RSTs. Live handles and sockets still closing are not evicted. A socket
 /// in TIME-WAIT has nothing to read or send, so it holds no buffer.
 #[track_caller]
-pub fn endpoint(fcx: &Cx, inner: impl Interface, addr: IpAddr) -> Endpoint {
+pub fn endpoint(fcx: &Cx, inner: impl Into<End>, addr: IpAddr) -> Endpoint {
     endpoint_with(fcx, inner, addr, Options::default())
 }
 
@@ -1006,7 +1022,7 @@ impl Options {
     /// suite, described in `CONTRIBUTING.md`.
     ///
     /// Larger buffers cost memory only as data passes through them, but they
-    /// let each connection put more packets in flight at once. Interfaces
+    /// let each connection put more packets in flight at once. Links
     /// with a size limit on the way, such as those of
     /// [`split_protocols`](fictionet::stdlib::network::ip::split_protocols), drop what
     /// does not fit, and TCP then sends it again.
@@ -1062,7 +1078,7 @@ impl Options {
 /// # }
 /// ```
 #[track_caller]
-pub fn endpoint_with(fcx: &Cx, inner: impl Interface, addr: IpAddr, options: Options) -> Endpoint {
+pub fn endpoint_with(fcx: &Cx, inner: impl Into<End>, addr: IpAddr, options: Options) -> Endpoint {
     let (endpoint, task) = prepare_endpoint(fcx, inner, addr, options);
     task.start(fcx);
     endpoint
@@ -1088,7 +1104,7 @@ impl<F: Future<Output = fictionet::Result> + Send + 'static> Prepared<F> {
 /// discard the preparation. Uses `fcx` for the clock and randomness.
 pub fn prepare_endpoint(
     fcx: &Cx,
-    inner: impl Interface,
+    inner: impl Into<End>,
     addr: IpAddr,
     options: Options,
 ) -> (
@@ -1103,7 +1119,7 @@ pub fn prepare_endpoint(
         addr,
         budget: fcx.unlimited_budget(),
     });
-    let task = super::endpoint::drive(fcx, inner, Some(tcp), None, None, ip);
+    let task = super::endpoint::drive(fcx, inner.into(), Some(tcp), None, None, ip);
     (endpoint, Prepared { task })
 }
 
@@ -1721,8 +1737,8 @@ impl Host {
     }
 
     /// Steps the transport and drains its output before yielding. A
-    /// transport that breaks the deadline rule ends with an error that
-    /// names it.
+    /// transport that arms a timer for a time not later than now ends
+    /// with an error that names it.
     fn visit(
         &mut self,
         out: &mut Vec<Packet>,
@@ -1794,8 +1810,6 @@ impl Host {
             remote: link.remote,
             handshake: link.handshake.clone(),
             abort: false,
-            read_wait: CancelWait::default(),
-            write_wait: CancelWait::default(),
         })
     }
 }
@@ -1947,7 +1961,6 @@ impl Endpoint {
         Ok(Listener {
             shared: self.shared.clone(),
             port,
-            wait: CancelWait::default(),
         })
     }
 
@@ -1999,7 +2012,6 @@ impl Endpoint {
             request,
             done: false,
         };
-        let mut wait = CancelWait::default();
         poll_fn(|cx| {
             if fcx.is_cancelled() {
                 return Poll::Ready(Err(ConnError::Cancelled));
@@ -2026,9 +2038,6 @@ impl Endpoint {
                 }
             };
             drop(old);
-            if fcx.register_cancel(cx.waker(), &mut wait) {
-                return Poll::Ready(Err(ConnError::Cancelled));
-            }
             Poll::Pending
         })
         .await?;
@@ -2041,8 +2050,6 @@ impl Endpoint {
             remote: to,
             handshake: None,
             abort: false,
-            read_wait: CancelWait::default(),
-            write_wait: CancelWait::default(),
         })
     }
 }
@@ -2051,7 +2058,6 @@ impl Endpoint {
 pub struct Listener {
     shared: Arc<Shared>,
     port: u16,
-    wait: CancelWait,
 }
 
 impl Listener {
@@ -2124,7 +2130,6 @@ impl Listener {
     pub async fn accept(&mut self, fcx: &Cx) -> Result<TcpConnection, ConnError> {
         let port = self.port;
         let shared = &self.shared;
-        let wait = &mut self.wait;
         poll_fn(|cx| {
             if fcx.is_cancelled() {
                 return Poll::Ready(Err(ConnError::Cancelled));
@@ -2160,9 +2165,6 @@ impl Listener {
                 }
             };
             drop(old);
-            if fcx.register_cancel(cx.waker(), wait) {
-                return Poll::Ready(Err(ConnError::Cancelled));
-            }
             Poll::Pending
         })
         .await
@@ -2202,8 +2204,6 @@ pub struct TcpConnection {
     handshake: Option<Handshake>,
     /// Reset rather than close it when dropped.
     abort: bool,
-    read_wait: CancelWait,
-    write_wait: CancelWait,
 }
 
 impl TcpConnection {
@@ -2407,9 +2407,6 @@ impl TcpConnection {
             }
         };
         drop(old);
-        if fcx.register_cancel(cx.waker(), &mut self.read_wait) {
-            return Poll::Ready(Err(ConnError::Cancelled));
-        }
         Poll::Pending
     }
 
@@ -2458,9 +2455,6 @@ impl TcpConnection {
             }
         };
         drop(old);
-        if fcx.register_cancel(cx.waker(), &mut self.write_wait) {
-            return Poll::Ready(Err(ConnError::Cancelled));
-        }
         Poll::Pending
     }
 }
