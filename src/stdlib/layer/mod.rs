@@ -246,7 +246,7 @@ pub use fictionet_buf::{
     Audit, Budget, Budgets, Charge, Chunk, Held, Lease, MAX_DEPTH, Pool, Refusals, Starved, Waiter,
     WakeTarget,
 };
-pub use work::{OwnedWork, WorkOwner};
+pub use work::{LayerWork, OwnedWork, WorkOwner, Works};
 pub use carrier::{
     ByteStream, Child, ChildId, Closing, CreditLease, Credited, Datagram, DatagramCommand,
     DatagramEvent, Datagrams, MessageCommand, MessageEvent, Messages, Mux, MuxCommand, MuxEvent,
