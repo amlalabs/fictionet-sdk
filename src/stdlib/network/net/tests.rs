@@ -832,6 +832,7 @@ fn an_element_opened_while_the_fabric_runs_carries_its_sandbox_both_ways() {
         Change::Open {
             key,
             join: router,
+            join_role: Role::Route(Vec::new()),
             end: tapped_end,
         },
     );
@@ -844,6 +845,12 @@ fn an_element_opened_while_the_fabric_runs_carries_its_sandbox_both_ways() {
     assert!(back.is_empty(), "not back to the sender");
     let reached: Vec<Packet> = std::iter::from_fn(|| world.egress(tapped)).collect();
     assert_eq!(reached.len(), 1, "the answer reached the tapped sandbox");
+    // When the sandbox's end closes, the element goes with its route: what
+    // was routed to it falls back.
+    world.detach(tapped);
+    assert_eq!(world.step(world.now()).unwrap(), Turn::Settled);
+    let back = exchange(&mut world, sandbox, packet("198.51.100.1", "192.0.2.7", 64));
+    assert_eq!(back.len(), 1, "with its route gone, it takes the fallback");
     // A key the world keeps nothing under.
     let (_, stray_end) = attach_part(&mut world, "stray");
     let nothing = world.state_mut().network().add_element();
@@ -853,6 +860,7 @@ fn an_element_opened_while_the_fabric_runs_carries_its_sandbox_both_ways() {
         Change::Open {
             key: nothing,
             join: router,
+            join_role: Role::Route(Vec::new()),
             end: stray_end,
         },
     );
