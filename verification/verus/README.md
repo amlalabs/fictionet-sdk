@@ -80,10 +80,16 @@ Open on the current core, each with what it needs:
   `src/stdlib/network/charges.rs` start empty in the proc that keeps
   them and fill only from that proc's own `Env::charge`, and the stack
   in the test at `src/stdlib/layer/driver.rs` gives back the charge it
-  made through its own proc's `Room`. Still open: a charge copied from
-  a forked world names the same place as its twin in the fork, and
-  nothing tells the two apart, so giving it back in the fork gives the
-  twin back.
+  made through its own proc's `Room`. A fork of a world forks the
+  tree's held charges with the charges its procs hold, so a charge
+  given back in the fork is given back to the fork's tree alone, and
+  its original still holds it
+  (`a_charge_given_back_in_a_fork_stays_held_in_its_original`, in
+  `src/world/tests.rs`). A charge forked in place, inside one world, is
+  a copy of a charge the tree holds once: the second giving back finds
+  nothing and is the proc's misstep
+  (`a_proc_that_gives_back_a_charge_twice_is_ended`, in
+  `src/world/tests/missteps.rs`).
 
 Earlier negative adoption trials are described in [budget.md](budget.md)
 and [world.md](world.md).
