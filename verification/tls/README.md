@@ -1,6 +1,6 @@
 # TLS layer
 
-Run `cargo xtask explore tls-layer tls-write`. The explorations run the
+Run `cargo xtask explore tls-layer tls-layer-baselines tls-write`. The explorations run the
 production `TlsLayer` under the `Driver`, with a real rustls client as the
 peer, and the production `Opened` for writes. Baselines must finish with
 `Holds`. Every control breaks one rule of the production code, behind the
