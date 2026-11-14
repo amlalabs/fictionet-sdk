@@ -34,7 +34,10 @@ bytes = "1"
 fictionet-buf = { path = "../buf" }
 
 [features]
-libfuzzer = ["libfuzzer-sys/link_libfuzzer"]
+libfuzzer = ["libfuzzer-sys/link_libfuzzer", "reasons"]
+# Failure reasons formatted with the values they name, for the explorer
+# and libFuzzer. The proved binaries format nothing.
+reasons = []
 
 # Not part of the SDK's workspace.
 [workspace]
