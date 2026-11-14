@@ -105,8 +105,6 @@ pub enum Ending {
     Idle,
     /// `StreamEnd::Reset`.
     Reset,
-    /// `DatagramEnd::Budget` or `StreamEnd::Budget`.
-    Budget,
     /// `StreamEnd::Conn`.
     Conn,
     /// `StackError::Cancelled`.
@@ -121,6 +119,8 @@ impl Ending {
             Err(StackError::Layer(never)) => match never {},
             Err(StackError::Timer { .. }) => Ending::Timer,
             Err(StackError::Unmoved { .. }) => Ending::Unmoved,
+            // A panic of the explored stack is a failure of the exploration.
+            Err(StackError::Panicked(note)) => std::panic::resume_unwind(note),
         }
     }
 
@@ -130,12 +130,9 @@ impl Ending {
         match self {
             Ending::Finished => !refused,
             Ending::Timer => refused,
-            Ending::Unmoved
-            | Ending::Idle
-            | Ending::Reset
-            | Ending::Budget
-            | Ending::Conn
-            | Ending::Cancelled => false,
+            Ending::Unmoved | Ending::Idle | Ending::Reset | Ending::Conn | Ending::Cancelled => {
+                false
+            }
         }
     }
 }
@@ -218,7 +215,6 @@ impl Carrier for DatagramRunner {
             stack::datagrams(&fcx, socket, LOCAL, layer, Budget::unlimited(), |_| {}).await;
         Ending::of(result, |end| match end {
             DatagramEnd::Finished => Ending::Finished,
-            DatagramEnd::Budget(_) => Ending::Budget,
         })
     }
 }
@@ -266,7 +262,6 @@ impl Carrier for StreamRunner {
             StreamEnd::Finished => Ending::Finished,
             StreamEnd::Idle => Ending::Idle,
             StreamEnd::Reset => Ending::Reset,
-            StreamEnd::Budget(_) => Ending::Budget,
             StreamEnd::Conn(_) => Ending::Conn,
         })
     }

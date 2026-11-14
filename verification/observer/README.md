@@ -113,3 +113,13 @@ Run exploration and replay regressions with
 `cargo test -p fictionet-explore --lib observer::`, and production tests with
 `cargo test -p fictionet --lib network::observer::`. Proofs use
 `cargo xtask kani fictionet lib <harness path>`, one harness at a time.
+
+## Key audit baseline
+
+This baseline ran on 2026-11-14 under the 6 GiB cap, after the Layer
+contract and runner changes. The commit names the merged source with
+this audit series applied.
+
+| Baseline | States | Transitions | Merges | Time | Verdict | Commit |
+| --- | ---: | ---: | ---: | --- | --- | --- |
+| observer, three bytes, one held segment, waiting limit zero | 114,946 | 1,172,494 | 1,057,549 | 627.36s | Holds, key audited | 3353fe6f3 |

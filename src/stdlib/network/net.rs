@@ -72,7 +72,7 @@ use fictionet::world::{AskId, Env, LinkEnd, Step, World};
 use fictionet_buf::{Fifo, Fork, Table};
 
 use super::route::Prefix;
-use super::state::{MachineId, NetState, Network};
+use super::state::{ElementKey, MachineId, NetState, Network};
 
 pub use host::{EndHost, Listener, Programs};
 pub use lan::Lan;
@@ -136,6 +136,10 @@ pub enum Role {
     Member(IpAddr),
     /// A LAN's way out of its subnet.
     Gateway,
+    /// The end of one attached sandbox, which an element of the
+    /// author's own serves, such as a sandbox's filter. The stdlib's
+    /// router and LAN refuse it.
+    Attachment,
 }
 
 /// What an element sends in one call, and what it asks of the net.
@@ -147,6 +151,9 @@ pub struct Out {
     unplugged: Vec<Plug>,
     /// When the element asks to be woken, the earliest asked.
     wake: Option<Instant>,
+    /// The routes the element asks of the element at the other side of a
+    /// plug, by its plug.
+    routes: Vec<(Plug, Vec<Prefix>)>,
 }
 
 impl Out {
@@ -166,6 +173,14 @@ impl Out {
     pub fn wake_at(&mut self, at: Instant) {
         let wake = self.wake.get_or_insert(at);
         *wake = (*wake).min(at);
+    }
+
+    /// Asks the element joined at `plug` to route `prefixes` to this
+    /// element, as a [`Role::Route`] for its side of the join: a router
+    /// then sends packets for them in at `plug`. Nothing happens when
+    /// `plug` is not joined to an element, or that element refuses.
+    pub fn route(&mut self, plug: Plug, prefixes: Vec<Prefix>) {
+        self.routes.push((plug, prefixes));
     }
 }
 
@@ -213,7 +228,7 @@ pub trait Element {
     fn plug(&mut self, plug: Plug, role: Role, out: &mut Out) -> bool;
 
     /// What was wired at `plug` closed: the element forgets the plug.
-    fn closed(&mut self, plug: Plug);
+    fn closed(&mut self, now: Instant, plug: Plug);
 }
 
 /// A machine in a fabric: where packets for its addresses end, and where
@@ -278,6 +293,15 @@ impl Fork for NoMachine {
     }
 }
 
+/// How a fabric makes an element while it runs, from what the world keeps
+/// under an [`ElementKey`] ([`Change::Open`]), as a machine is made from
+/// the world's state ([`Machine::open`]).
+pub trait Open<S, P>: Sized {
+    /// The element the world keeps under `key`, or `None` when it keeps
+    /// none of this type there: the open is refused.
+    fn open(env: &mut Env<'_, S, P>, key: ElementKey) -> Option<Self>;
+}
+
 /// The stdlib's elements, as one enum: the element type a [`Fabric`] takes
 /// by default.
 #[derive(Fork)]
@@ -310,11 +334,19 @@ impl Element for Elem {
         }
     }
 
-    fn closed(&mut self, plug: Plug) {
+    fn closed(&mut self, now: Instant, plug: Plug) {
         match self {
-            Elem::Router(router) => router.closed(plug),
-            Elem::Lan(lan) => lan.closed(plug),
+            Elem::Router(router) => router.closed(now, plug),
+            Elem::Lan(lan) => lan.closed(now, plug),
         }
+    }
+}
+
+/// The stdlib's elements are made before a fabric runs: it opens none
+/// while it runs.
+impl<S, P> Open<S, P> for Elem {
+    fn open(_: &mut Env<'_, S, P>, _: ElementKey) -> Option<Elem> {
+        None
     }
 }
 
@@ -355,6 +387,21 @@ pub enum Change {
         /// What the machine is to the element.
         role: Role,
     },
+    /// Make an element from what the world keeps under `key` ([`Open`]),
+    /// join it to `join`, its side in [`Role::Gateway`] and `join`'s in a
+    /// [`Role::Route`] with no prefix yet, and wire `end`, which belongs to
+    /// no proc, to it in [`Role::Attachment`]. The element asks for its
+    /// routes later ([`Out::route`]). Nothing is made, and `end` closes,
+    /// when the fabric has no element `join`, the world keeps no element
+    /// there, or an element refuses its role.
+    Open {
+        /// What the element is made from, as the world's state names it.
+        key: ElementKey,
+        /// The element it joins.
+        join: ElementId,
+        /// The end, which the net takes.
+        end: LinkEnd,
+    },
     /// Drop machine `machine`: its plug is unwired, and its inbox closes,
     /// so what its connections send from then on goes nowhere.
     Detach {
@@ -381,11 +428,23 @@ pub enum AttachRefused {
     NoMachine,
 }
 
+/// Why a fabric refused to open an element ([`NetState::refused_opens`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Fork)]
+pub enum OpenRefused {
+    /// The fabric has no element to join it to.
+    NoJoin,
+    /// The world keeps no element of the fabric's element type under the
+    /// key ([`Open::open`] gave `None`).
+    NoElement,
+    /// The new element, or the one it joins, refused its role.
+    Role,
+}
+
 impl Change {
     /// The end the change hands the net, if any.
     fn into_end(self) -> Option<LinkEnd> {
         match self {
-            Change::Plug { end, .. } => Some(end),
+            Change::Plug { end, .. } | Change::Open { end, .. } => Some(end),
             Change::Attach { .. } | Change::Detach { .. } | Change::Stop => None,
         }
     }
@@ -650,7 +709,7 @@ impl<E: Element, M> Fabric<E, M> {
     }
 }
 
-impl<S: Network, P, E: Element, M: Machine<S, P>> Step<S, P> for Fabric<E, M> {
+impl<S: Network, P, E: Element + Open<S, P>, M: Machine<S, P>> Step<S, P> for Fabric<E, M> {
     type Output = ();
 
     fn step(&mut self, env: &mut Env<'_, S, P>) -> Poll<()> {
@@ -745,7 +804,7 @@ impl<E: Element, M> Graph<E, M> {
         }
         if !self.element_mut(b).plug(b_plug, b_role, &mut b_out) {
             // What `a` gave up to take the plug is gone from it either way.
-            self.element_mut(a).closed(a_plug);
+            self.element_mut(a).closed(Instant::ZERO, a_plug);
             self.unplug_before_run(a, a_out);
             return false;
         }
@@ -787,10 +846,12 @@ impl<E: Element, M> Graph<E, M> {
 
     /// Unplugs, before the net runs, the plugs `element` gave up: their
     /// ends belong to no proc, so the net closes them in its first step.
+    /// An element told of a closed plug before the net runs is told at
+    /// [`Instant::ZERO`]: the net has no time of its own yet.
     fn unplug_before_run(&mut self, element: ElementId, out: Out) {
         for plug in out.unplugged {
             if let Some(hop) = self.graph.remove(&(element, plug))
-                && let Some(end) = self.forget(hop)
+                && let Some(end) = self.forget(hop, Instant::ZERO)
             {
                 self.unplugged.push(end);
             }
@@ -800,7 +861,7 @@ impl<E: Element, M> Graph<E, M> {
     /// Forgets the far side of a plug that was unwired: an end, or the
     /// element plug wired to it, which is told its plug closed. What it
     /// gives up in turn is unwired too.
-    fn forget(&mut self, hop: Hop) -> Option<LinkEnd> {
+    fn forget(&mut self, hop: Hop, now: Instant) -> Option<LinkEnd> {
         match hop {
             Hop::End(end) => {
                 self.ends.remove(&end);
@@ -810,7 +871,7 @@ impl<E: Element, M> Graph<E, M> {
             Hop::Element(element, plug) => {
                 self.graph.remove(&(element, plug));
                 if let Some(e) = self.elements.get_mut(&element) {
-                    e.closed(plug);
+                    e.closed(now, plug);
                 }
                 None
             }
@@ -838,7 +899,7 @@ impl<E: Element, M> Graph<E, M> {
         if let Some(Hop::Element(element, plug)) = self.wire_of.get(&machine).copied() {
             self.graph.remove(&(element, plug));
             if let Some(e) = self.elements.get_mut(&element) {
-                e.closed(plug);
+                e.closed(env.now(), plug);
             }
         }
         if let Some(inbox) = self.drop_machine(machine) {
@@ -850,7 +911,7 @@ impl<E: Element, M> Graph<E, M> {
     /// wired there, or tells the element wired there.
     fn unplug<S, P>(&mut self, env: &mut Env<'_, S, P>, element: ElementId, plug: Plug) {
         if let Some(hop) = self.graph.remove(&(element, plug))
-            && let Some(end) = self.forget(hop)
+            && let Some(end) = self.forget(hop, env.now())
         {
             env.close(end);
         }
@@ -874,7 +935,33 @@ impl<E: Element, M> Graph<E, M> {
         for plug in std::mem::take(&mut out.unplugged) {
             self.unplug(env, element, plug);
         }
+        for (plug, prefixes) in std::mem::take(&mut out.routes) {
+            self.route(env, element, plug, prefixes);
+        }
         self.keep_wake(Node::Element(element), out.wake.take());
+    }
+
+    /// Asks the element joined at `element`'s `plug` to route `prefixes`
+    /// to `element`, as [`Out::route`] asks: its side of the join takes
+    /// them in [`Role::Route`]. What it gives up in turn is unwired.
+    fn route<S: Network, P>(
+        &mut self,
+        env: &mut Env<'_, S, P>,
+        element: ElementId,
+        plug: Plug,
+        prefixes: Vec<Prefix>,
+    ) {
+        let Some(Hop::Element(peer, peer_plug)) = self.graph.get(&(element, plug)).copied() else {
+            return;
+        };
+        let mut out = Out::default();
+        let Some(e) = self.elements.get_mut(&peer) else {
+            return;
+        };
+        e.plug(peer_plug, Role::Route(prefixes), &mut out);
+        for given_up in std::mem::take(&mut out.unplugged) {
+            self.unplug(env, peer, given_up);
+        }
     }
 
     /// What `machine` sent and asked for in its last call, as
@@ -1041,11 +1128,60 @@ impl<E: Element, M> Graph<E, M> {
         }
     }
 
+    /// Makes the element the world keeps under `key`, joins it to `join`
+    /// and wires `end` to it, as [`Change::Open`] says. A refusal is
+    /// counted, and `end` closes.
+    fn open_element<S: Network, P>(
+        &mut self,
+        env: &mut Env<'_, S, P>,
+        key: ElementKey,
+        join: ElementId,
+        end: LinkEnd,
+        out: &mut Out,
+    ) where
+        E: Open<S, P>,
+    {
+        let refuse = |env: &mut Env<'_, S, P>, why: OpenRefused| {
+            env.state().network().count_refused_open(why);
+            close_unowned(env, end);
+        };
+        if self.elements.get(&join).is_none() {
+            return refuse(env, OpenRefused::NoJoin);
+        }
+        let Some(element) = E::open(env, key) else {
+            return refuse(env, OpenRefused::NoElement);
+        };
+        let id = self.add(element);
+        // Its way to `join`, its sandbox's end, and `join`'s plug for it.
+        let (mine, at, theirs) = (self.next_plug(id), self.next_plug(id), self.next_plug(join));
+        // Each element's unplugs are its own plugs, so each gets an `Out`.
+        let mut joined = Out::default();
+        let accepted = self.element_mut(id).plug(mine, Role::Gateway, out)
+            && self.element_mut(id).plug(at, Role::Attachment, out)
+            && self
+                .element_mut(join)
+                .plug(theirs, Role::Route(Vec::new()), &mut joined);
+        if !accepted {
+            // An empty route gives nothing up, and the new element goes.
+            self.elements.remove(&id);
+            self.plugs.remove(&id);
+            return refuse(env, OpenRefused::Role);
+        }
+        self.graph.insert((id, mine), Hop::Element(join, theirs));
+        self.graph.insert((join, theirs), Hop::Element(id, mine));
+        self.graph.insert((id, at), Hop::End(end));
+        env.take(end);
+        self.ends.insert(end, (id, at));
+        self.take_out(env, join, &mut joined, 0);
+        self.take_out(env, id, out, 0);
+    }
+
     /// Empties the door inbox, notes an answer to the ask, and applies the
     /// changes queued for the net. True when one of them stops it.
     fn apply<S: Network, P>(&mut self, env: &mut Env<'_, S, P>, out: &mut Out) -> bool
     where
         M: Machine<S, P>,
+        E: Open<S, P>,
     {
         if let Some(door) = self.door {
             while let Ok(Some(ring)) = env.recv(door) {
@@ -1102,6 +1238,7 @@ impl<E: Element, M> Graph<E, M> {
                     }
                     self.take_out(env, element, out, 0);
                 }
+                Change::Open { key, join, end } => self.open_element(env, key, join, end, out),
                 Change::Detach { machine } => self.detach(env, machine),
                 Change::Stop => return true,
             }
@@ -1127,6 +1264,7 @@ impl<E: Element, M> Graph<E, M> {
     fn step<S: Network, P>(&mut self, env: &mut Env<'_, S, P>) -> Poll<()>
     where
         M: Machine<S, P>,
+        E: Open<S, P>,
     {
         let mut out = Out::default();
         if self.door.is_none() {
@@ -1261,7 +1399,7 @@ impl<E: Element, M> Graph<E, M> {
                         self.ends.remove(&end);
                         self.graph.remove(&(element, plug));
                         if let Some(e) = self.elements.get_mut(&element) {
-                            e.closed(plug);
+                            e.closed(now, plug);
                         }
                         break;
                     }

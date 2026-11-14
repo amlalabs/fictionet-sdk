@@ -169,6 +169,7 @@ struct Site {
 impl Listener for Site {
     type Stack = Http;
     type Segments = NoSegments;
+    type Wake = ();
 
     fn stack(&self) -> Http {
         Http::new(None)
@@ -471,6 +472,7 @@ impl Procs for Kinds {
     type Own = Own;
     type Stack = Http;
     type Segments = NoSegments;
+    type Wake = ();
     type Socket = NoStack<Datagrams<SocketAddr>>;
     type Element = fictionet::stdlib::network::net::Elem;
     type Machine = EndHost<Site>;

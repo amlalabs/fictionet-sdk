@@ -127,7 +127,7 @@ impl Protocol for Recorder {
 
 /// An environment move: the next genuine record, one old record in either
 /// direction, or a FIN at a boundary or inside the next record.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Choice {
     Send(usize),
     Inject {

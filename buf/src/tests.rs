@@ -871,7 +871,7 @@ fn a_view_made_in_a_spare_sees_only_its_own_refusals() {
     let spare = first.view();
     let mark = spare.refusals();
     assert!(spare.charge(65).is_none());
-    assert!(spare.starved_since(mark).is_some());
+    assert!(spare.refused_since(mark));
     let view = second.view_in(spare);
     let mark = view.refusals();
     let charge = view.charge(16).expect("room in the second budget");
@@ -892,7 +892,6 @@ fn a_view_made_in_a_spare_sees_only_its_own_refusals() {
         !view.refused_since(mark),
         "the charge's refusal is not the new view's"
     );
-    assert!(view.starved_since(mark).is_none());
     let held = view.charge(8).expect("room in the first budget");
     assert_eq!((first.used(), second.used()), (8, 16));
     drop((held, charge));
