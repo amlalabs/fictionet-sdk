@@ -250,7 +250,9 @@ impl<H: Handler> Layer for SessionLayer<H> {
             }
             _ => false,
         };
+        // The channel is accepted or refused: the answer is output.
         self.pending = Some(ChannelCommand::Accept(accepted));
+        env.made_output();
         self.shutdown();
         self.account(env.budget())?;
         Ok(true)

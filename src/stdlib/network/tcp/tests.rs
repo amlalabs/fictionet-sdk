@@ -465,7 +465,8 @@ fn a_timer_whose_connection_went_steps_and_arms_nothing() {
         assert_eq!(timers.take_due(at), Some(()));
         let mut env = Env::new(at, &fcx, &budget, &mut observations, &mut timers);
         st.on_timer(&mut env, ()).unwrap();
-        assert!(st.advance(&mut env).unwrap());
+        // The step it asks for has nothing left to move: no change.
+        assert!(!st.advance(&mut env).unwrap());
         assert!(st.sockets.len() == 0);
         assert!(st.next_expiry().is_none());
         assert!(timers.is_empty());
