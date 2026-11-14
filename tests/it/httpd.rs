@@ -9,7 +9,6 @@ use fictionet::stdlib::codec::Fail;
 use fictionet::stdlib::layer::Harness;
 use fictionet::stdlib::network::ConnInfo;
 use fictionet::stdlib::protocols::http1::{RejectedRequest, RequestError};
-use fictionet::stdlib::services::stack::Polling;
 use fictionet::stdlib::web::httpd::{self, Closing, Http1, Http1Report};
 
 use fictionet_test_support::world;
@@ -46,14 +45,25 @@ fn sharing_charged_bytes_keeps_only_nonempty_storage() {
 
 pub(crate) type H = Harness<Http1>;
 
-/// Serves with `http1`, polling its work with no world.
+/// Serves with `http1`, with no world: for handlers that answer at once.
 pub(crate) fn serve(http1: Http1) -> H {
-    Harness::new(fictionet::Seed::from_u64(0), http1).with_worker(Polling::new())
+    Harness::new(fictionet::Seed::from_u64(0), http1)
 }
 
-/// Serves with `http1`, polling its work in the world of `fcx`.
-pub(crate) fn serve_in(fcx: fictionet::Cx, http1: Http1) -> H {
-    Harness::new(fictionet::Seed::from_u64(0), http1).with_worker(Polling::in_world(fcx))
+/// Serves with `http1`, its work done as tasks of the run of `fcx`.
+pub(crate) fn serve_in(fcx: &fictionet::Cx, http1: Http1) -> H {
+    Harness::new(fictionet::Seed::from_u64(0), http1).with_worker(fictionet::TaskWorks::new(fcx))
+}
+
+/// Lets the run move until the work the harness holds is done, and gives
+/// what the client got meanwhile.
+pub(crate) async fn finish(fcx: &fictionet::Cx, h: &mut H) -> Vec<u8> {
+    let before = h.output().len();
+    while h.jobs() > 0 {
+        fcx.idle().await.unwrap();
+        h.settle().unwrap();
+    }
+    h.output()[before..].to_vec()
 }
 
 /// What the client gets after sending `bytes`.
@@ -63,9 +73,11 @@ pub(crate) fn send(h: &mut H, bytes: &[u8]) -> Vec<u8> {
     h.output()[before..].to_vec()
 }
 
-/// What the client gets once the work that is ready has run.
-pub(crate) fn poll(h: &mut H) -> Vec<u8> {
+/// What the client gets once the run has moved and the harness has
+/// collected the work that finished.
+pub(crate) async fn poll(fcx: &fictionet::Cx, h: &mut H) -> Vec<u8> {
     let before = h.output().len();
+    fcx.idle().await.unwrap();
     h.settle().unwrap();
     h.output()[before..].to_vec()
 }
@@ -156,22 +168,31 @@ impl httpd::Handler for StreamHandler {
 #[test]
 fn http1_streams_chunks_once_and_keeps_alive() {
     let answer = "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n6\r\n world\r\n0\r\n\r\n";
-    for path in ["/", "/empty-frame", "/empty"] {
-        let expected = if path == "/empty" {
-            "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n"
-        } else {
-            answer
-        };
+    fictionet::block_on(fictionet::lab(
+        fictionet::Seed::from_u64(0),
+        |fcx| async move {
+            for path in ["/", "/empty-frame", "/empty"] {
+                let expected = if path == "/empty" {
+                    "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n"
+                } else {
+                    answer
+                };
 
-        let mut h = serve(Http1::new(StreamHandler));
-        let request = format!("GET {path} HTTP/1.1\r\nHost: a.test\r\n\r\n");
-        h.push(request.as_bytes()).unwrap();
-        assert_eq!(http_text(&h), expected);
-        assert!(!h.ended());
-        h.push(request.as_bytes()).unwrap();
-        assert_eq!(http_text(&h), expected.repeat(2));
-        assert!(!h.ended());
-    }
+                let mut h = serve_in(&fcx, Http1::new(StreamHandler));
+                let request = format!("GET {path} HTTP/1.1\r\nHost: a.test\r\n\r\n");
+                h.push(request.as_bytes())?;
+                finish(&fcx, &mut h).await;
+                assert_eq!(http_text(&h), expected);
+                assert!(!h.ended());
+                h.push(request.as_bytes())?;
+                finish(&fcx, &mut h).await;
+                assert_eq!(http_text(&h), expected.repeat(2));
+                assert!(!h.ended());
+            }
+            Ok(())
+        },
+    ))
+    .unwrap();
 }
 
 #[test]
@@ -350,13 +371,14 @@ pub(crate) fn framing_case(
 /// wrote, or none.
 #[test]
 fn http1_framing_follows_the_rfcs_for_every_case() {
+    fictionet::block_on(fictionet::lab(fictionet::Seed::from_u64(0), |fcx| async move {
     let mut lengths = std::collections::HashMap::new();
     for version in ["1.0", "1.1"] {
         for status in [103u16, 200, 204, 304, 404] {
             for supplied in [None, Some("7"), Some("x")] {
                 for known in [true, false] {
                     for method in ["GET", "HEAD", "CONNECT"] {
-                        let mut h = serve(Http1::new(framing_case(status, supplied, known)));
+                        let mut h = serve_in(&fcx, Http1::new(framing_case(status, supplied, known)));
                         let target = if method == "CONNECT" {
                             "a.test:443"
                         } else {
@@ -364,7 +386,8 @@ fn http1_framing_follows_the_rfcs_for_every_case() {
                         };
                         let request =
                             format!("{method} {target} HTTP/{version}\r\nHost: a.test\r\n\r\n");
-                        let reply = send(&mut h, request.as_bytes());
+                        let mut reply = send(&mut h, request.as_bytes());
+                        reply.extend(finish(&fcx, &mut h).await);
                         let text = String::from_utf8_lossy(&reply).into_owned();
                         let case = format!(
                             "HTTP/{version} {method} answered {status} with content-length \
@@ -433,6 +456,9 @@ fn http1_framing_follows_the_rfcs_for_every_case() {
             );
         }
     }
+    Ok(())
+    }))
+    .unwrap();
 }
 
 /// Whether `status` never has a body (RFC 9110 sections 15.2, 15.3.5 and
@@ -500,30 +526,39 @@ fn an_http11_body_of_unknown_length_ends_only_at_eof() {
         }
     }
 
-    let mut h = serve(Http1::new(Paced));
-    let mut reply = send(&mut h, b"GET / HTTP/1.1\r\nHost: a.test\r\n\r\n");
-    let text = std::str::from_utf8(&reply).unwrap();
-    let (head, body) = text.split_once("\r\n\r\n").unwrap();
-    assert!(head.contains("Transfer-Encoding: chunked"), "{head}");
-    assert_eq!(
-        body, "6\r\nstream\r\n3\r\ned\n\r\n0\r\n\r\n",
-        "wire: {text:?}"
-    );
-    assert_eq!(closing(&mut h), None);
+    fictionet::block_on(fictionet::lab(
+        fictionet::Seed::from_u64(0),
+        |fcx| async move {
+            let mut h = serve_in(&fcx, Http1::new(Paced));
+            let mut reply = send(&mut h, b"GET / HTTP/1.1\r\nHost: a.test\r\n\r\n");
+            reply.extend(finish(&fcx, &mut h).await);
+            let text = std::str::from_utf8(&reply).unwrap();
+            let (head, body) = text.split_once("\r\n\r\n").unwrap();
+            assert!(head.contains("Transfer-Encoding: chunked"), "{head}");
+            assert_eq!(
+                body, "6\r\nstream\r\n3\r\ned\n\r\n0\r\n\r\n",
+                "wire: {text:?}"
+            );
+            assert_eq!(closing(&mut h), None);
 
-    reply.extend(send(&mut h, b"GET /next HTTP/1.1\r\nHost: a.test\r\n\r\n"));
-    let mut responses = fictionet::stdlib::codec::Stream::new(
-        fictionet::stdlib::protocols::http1::Responses::default(),
-    );
-    assert_eq!(responses.push(&reply), reply.len());
-    let first = responses.next().unwrap().unwrap();
-    assert_eq!(first.head.status, 200);
-    assert_eq!(first.body, b"streamed\n");
-    let second = responses.next().unwrap().unwrap();
-    assert_eq!(second.head.status, 200);
-    assert_eq!(second.body, b"next\n");
-    assert!(responses.next().is_none());
-    assert_eq!(closing(&mut h), None);
+            reply.extend(send(&mut h, b"GET /next HTTP/1.1\r\nHost: a.test\r\n\r\n"));
+            reply.extend(finish(&fcx, &mut h).await);
+            let mut responses = fictionet::stdlib::codec::Stream::new(
+                fictionet::stdlib::protocols::http1::Responses::default(),
+            );
+            assert_eq!(responses.push(&reply), reply.len());
+            let first = responses.next().unwrap().unwrap();
+            assert_eq!(first.head.status, 200);
+            assert_eq!(first.body, b"streamed\n");
+            let second = responses.next().unwrap().unwrap();
+            assert_eq!(second.head.status, 200);
+            assert_eq!(second.body, b"next\n");
+            assert!(responses.next().is_none());
+            assert_eq!(closing(&mut h), None);
+            Ok(())
+        },
+    ))
+    .unwrap();
 }
 
 #[test]
@@ -924,7 +959,7 @@ fn a_held_answer_learns_when_the_client_ends_its_side() {
         };
 
         // A client that waits gets the answer when it is due.
-        let mut h = serve_in(fcx.clone(), Http1::new(Holding(watched.clone())));
+        let mut h = serve_in(&fcx, Http1::new(Holding(watched.clone())));
         h.push(request).unwrap();
         fcx.sleep(Duration::from_secs(30)).await?;
         h.settle().unwrap();
@@ -935,7 +970,7 @@ fn a_held_answer_learns_when_the_client_ends_its_side() {
         assert!(http_text(&h).ends_with("held"), "{}", http_text(&h));
 
         // A client that ends its side is noticed at once.
-        let mut h = serve_in(fcx.clone(), Http1::new(Holding(watched.clone())));
+        let mut h = serve_in(&fcx, Http1::new(Holding(watched.clone())));
         h.push(request).unwrap();
         let start = fcx.now();
         h.end().unwrap();
@@ -946,7 +981,7 @@ fn a_held_answer_learns_when_the_client_ends_its_side() {
         assert!(fcx.now() < start + Duration::from_secs(1));
 
         // A reset is noted before the work is dropped.
-        let mut h = serve_in(fcx.clone(), Http1::new(Holding(watched.clone())));
+        let mut h = serve_in(&fcx, Http1::new(Holding(watched.clone())));
         h.push(request).unwrap();
         assert_eq!(h.jobs(), 1);
         let reset = h
@@ -971,9 +1006,10 @@ fn http1_handler_connection_close_async() {
                     .unwrap()
             },
         );
-        let mut h = serve_in(fcx, Http1::new(router));
+        let mut h = serve_in(&fcx, Http1::new(router));
         h.push(b"GET / HTTP/1.1\r\nHost: a\r\n\r\nGET / HTTP/1.1\r\nHost: a\r\n\r\n")
             .unwrap();
+        finish(&fcx, &mut h).await;
         assert!(http_text(&h).contains("Connection: close\r\n"));
         assert_eq!(http_text(&h).matches("HTTP/1.1 200 OK").count(), 1);
         assert!(http_text(&h).ends_with("\r\n\r\nfirst"));

@@ -158,7 +158,7 @@ impl Layer for Silence {
     type Report = std::convert::Infallible;
     type Timer = ();
     type Work = std::convert::Infallible;
-    type Done = std::convert::Infallible;
+    type Done = ();
     type Error = std::convert::Infallible;
 
     fn on_event(

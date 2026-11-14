@@ -16,10 +16,11 @@ use fictionet::stdlib::services::dns::resolver::{Config, LocalZone};
 use fictionet::stdlib::services::dns::zone::{
     Denied, EmptyApex, Fact, Node, Revision, Transparent, View, ZoneData, additional_targets,
 };
-use fictionet::stdlib::services::stack::{self, Boxed, Job, StreamEnd, StreamLimits};
+use fictionet::stdlib::services::stack::{self, StreamEnd, StreamLimits};
 use fictionet::stdlib::services::tls::{self, CertifiedKey, HandshakeError};
 use fictionet::sync::Mutex;
 use fictionet::{BoxedConnection, Cx, End};
+use fictionet::{RunBoxed, RunWork};
 use std::any::Any;
 use std::collections::{BTreeMap, HashMap, HashSet, hash_map::Entry};
 use std::future::Future;
@@ -257,7 +258,7 @@ impl Port {
 /// How a port serves one accepted stream.
 pub enum PortStack {
     /// Attach this application directly to the stream.
-    Stack(Boxed),
+    Stack(RunBoxed),
     /// Refuse the stream and close its transport child.
     Refused,
     /// Call [`Application::serve_connection`] through a connection adapter.
@@ -445,7 +446,7 @@ impl<L, M, O> Application for StackAccept<M, O>
 where
     L: Layer<Lower = ByteStream, Upper = Top> + Send + 'static,
     L: Audit,
-    L::Work: Job<Done = L::Done> + Audit,
+    L::Work: RunWork<Output = L::Done> + Audit,
     L::Done: Send,
     L::Error: Into<stack::BoxError> + Send + Sync,
     M: Fn(&ConnInfo) -> L + Send + Sync + 'static,
@@ -456,7 +457,7 @@ where
             return PortStack::Refused;
         };
         opening.socket.hold_until_gone(Box::new(guard));
-        PortStack::Stack(Boxed::new(stack::Session::new(
+        PortStack::Stack(RunBoxed::new(stack::Session::new(
             Observing {
                 layer: (self.make)(&opening.info),
                 observer: self.observer.clone(),
@@ -509,7 +510,7 @@ pub trait DatagramServer: Any + Send + Sync {
     /// address, which says the port the endpoint chose for port zero, and
     /// [`Transport::Udp`]. Also the budget the socket's retained datagrams
     /// and the stack's storage are charged to.
-    fn stack(&self, fcx: &Cx, info: &ConnInfo) -> (Boxed<Datagrams<SocketAddr>>, Budget);
+    fn stack(&self, fcx: &Cx, info: &ConnInfo) -> (RunBoxed<Datagrams<SocketAddr>>, Budget);
 
     /// Prepares to serve `other`'s DNS `names` at the local endpoint, as
     /// [`Port::prepare_share`] does for a TCP port: this must not
@@ -541,15 +542,15 @@ impl<L, M, O> DatagramServer for StackDatagrams<M, O>
 where
     L: Layer<Lower = Datagrams<SocketAddr>, Upper = Top> + Send + 'static,
     L: Audit,
-    L::Work: Job<Done = L::Done> + Audit,
+    L::Work: RunWork<Output = L::Done> + Audit,
     L::Done: Send,
     L::Error: core::error::Error + Send + Sync + 'static,
     M: Fn(&ConnInfo) -> L + Send + Sync + 'static,
     O: Observe<L::Report> + Send + 'static,
 {
-    fn stack(&self, _: &Cx, info: &ConnInfo) -> (Boxed<Datagrams<SocketAddr>>, Budget) {
+    fn stack(&self, _: &Cx, info: &ConnInfo) -> (RunBoxed<Datagrams<SocketAddr>>, Budget) {
         (
-            Boxed::new(Observing {
+            RunBoxed::new(Observing {
                 layer: (self.make)(info),
                 observer: self.observer.clone(),
             }),
@@ -727,7 +728,7 @@ impl Host {
 
     /// Serves TCP `port` with TLS for the names `sni` gives, with the
     /// certificate `certificate_for` returns for each handshake, then `accept`.
-    /// The default composition is `Chain<TlsLayer, Later<Boxed>>` through
+    /// The default composition is `Chain<TlsLayer, Later<RunBoxed>>` through
     /// `Secure`; `accept.stack` constructs the application in the box.
     /// The first TLS server at an address and port supplies the listener's
     /// [`Port::tls_factory`], including for names installed later.
@@ -748,7 +749,7 @@ impl Host {
 
     /// [`tls_accept`](Self::tls_accept) with a certificate that may take time
     /// to pick: each handshake waits for its own, up to its deadline.
-    /// Uses the same `Chain<TlsLayer, Later<Boxed>>` default composition
+    /// Uses the same `Chain<TlsLayer, Later<RunBoxed>>` default composition
     /// and listener-level factory rule as [`tls_accept`](Self::tls_accept).
     pub fn tls_accept_when<F>(
         mut self,
@@ -789,7 +790,7 @@ impl Host {
     where
         L: Layer<Lower = ByteStream, Upper = Top> + Send + 'static,
         L: Audit,
-        L::Work: Job<Done = L::Done> + Audit,
+        L::Work: RunWork<Output = L::Done> + Audit,
         L::Done: Send,
         L::Error: Into<stack::BoxError> + Send + Sync,
         M: Fn(&ConnInfo) -> L + Send + Sync + 'static,
@@ -818,7 +819,7 @@ impl Host {
     where
         L: Layer<Lower = ByteStream, Upper = Top> + Send + 'static,
         L: Audit,
-        L::Work: Job<Done = L::Done> + Audit,
+        L::Work: RunWork<Output = L::Done> + Audit,
         L::Done: Send,
         L::Error: Into<stack::BoxError> + Send + Sync,
         M: Fn(&ConnInfo) -> L + Send + Sync + 'static,
@@ -854,7 +855,7 @@ impl Host {
     where
         L: Layer<Lower = ByteStream, Upper = Top> + Send + 'static,
         L: Audit,
-        L::Work: Job<Done = L::Done> + Audit,
+        L::Work: RunWork<Output = L::Done> + Audit,
         L::Done: Send,
         L::Error: Into<stack::BoxError> + Send + Sync,
         M: Fn(&ConnInfo) -> L + Send + Sync + 'static,
@@ -886,7 +887,7 @@ impl Host {
     where
         L: Layer<Lower = Datagrams<SocketAddr>, Upper = Top> + Send + 'static,
         L: Audit,
-        L::Work: Job<Done = L::Done> + Audit,
+        L::Work: RunWork<Output = L::Done> + Audit,
         L::Done: Send,
         L::Error: core::error::Error + Send + Sync + 'static,
         M: Fn(&ConnInfo) -> L + Send + Sync + 'static,
@@ -2224,7 +2225,7 @@ impl Machine {
                                 } else {
                                     secure(&fcx, opening, port, admission.hooks.clone())
                                 };
-                                Some(Boxed::new(stack::Session::new(
+                                Some(RunBoxed::new(stack::Session::new(
                                     application,
                                     StreamLimits {
                                         idle: None,
@@ -2269,14 +2270,14 @@ pub(super) fn host_prefix(addr: IpAddr) -> Prefix {
     }
 }
 
-fn application(fcx: &Cx, opening: Opening, accept: Arc<Port>) -> Option<Boxed> {
+fn application(fcx: &Cx, opening: Opening, accept: Arc<Port>) -> Option<RunBoxed> {
     match accept.application.stack(fcx, &opening) {
         PortStack::Stack(stack) => Some(stack),
         PortStack::Refused => {
             opening.socket.reset();
             None
         }
-        PortStack::UseConnection => Some(Boxed::new(stack::Tunnel::new(move |fcx, conn| {
+        PortStack::UseConnection => Some(RunBoxed::new(stack::Tunnel::new(move |fcx, conn| {
             accept
                 .application
                 .serve_connection(fcx, opening.arrive(conn))
@@ -2285,7 +2286,7 @@ fn application(fcx: &Cx, opening: Opening, accept: Arc<Port>) -> Option<Boxed> {
 }
 
 /// Builds TLS and its selected application directly on the transport child.
-fn secure(fcx: &Cx, opening: Opening, port: Arc<BoundPort>, hooks: Arc<Hooks>) -> Boxed {
+fn secure(fcx: &Cx, opening: Opening, port: Arc<BoundPort>, hooks: Arc<Hooks>) -> RunBoxed {
     let Opening {
         info,
         socket,
@@ -2322,7 +2323,7 @@ fn secure(fcx: &Cx, opening: Opening, port: Arc<BoundPort>, hooks: Arc<Hooks>) -
         let handshook = handshook.clone();
         let names = port.clone();
         let tls_observe = hooks.tls_observe.clone();
-        move |state: tls::Handshake<'_>| -> Option<Boxed> {
+        move |state: tls::Handshake<'_>| -> Option<RunBoxed> {
             handshook.store(true, std::sync::atomic::Ordering::Relaxed);
             let tls::Handshake::Established { server_name, alpn } = state else {
                 unreachable!("Secure constructs applications only after negotiation")
@@ -2373,7 +2374,7 @@ fn secure(fcx: &Cx, opening: Opening, port: Arc<BoundPort>, hooks: Arc<Hooks>) -
         },
         serve,
     );
-    Boxed::new(ObservedTls {
+    RunBoxed::new(ObservedTls {
         stack: secure,
         factory,
         fcx: fcx.clone(),
@@ -2388,7 +2389,7 @@ fn secure(fcx: &Cx, opening: Opening, port: Arc<BoundPort>, hooks: Arc<Hooks>) -
 /// Keeps failed handshakes observable even when their child is cancelled.
 #[derive(Audit)]
 struct ObservedTls {
-    stack: Boxed,
+    stack: RunBoxed,
     #[audit(skip)]
     factory: tls::Factory,
     fcx: Cx,
@@ -2442,13 +2443,13 @@ impl Drop for ObservedTls {
 impl Layer for ObservedTls {
     type Lower = ByteStream;
     type Upper = Top;
-    type Report = <Boxed as Layer>::Report;
-    type Timer = <Boxed as Layer>::Timer;
-    type Work = <Boxed as Layer>::Work;
-    type Done = <Boxed as Layer>::Done;
+    type Report = <RunBoxed as Layer>::Report;
+    type Timer = <RunBoxed as Layer>::Timer;
+    type Work = <RunBoxed as Layer>::Work;
+    type Done = <RunBoxed as Layer>::Done;
     type Error = stack::BoxError;
     fn report_bytes(report: &Self::Report) -> Option<usize> {
-        <Boxed as Layer>::report_bytes(report)
+        <RunBoxed as Layer>::report_bytes(report)
     }
     fn depth(&self) -> usize {
         1 + self.stack.depth()
@@ -2603,7 +2604,7 @@ mod tests {
         type Report = ApplicationReport;
         type Timer = ();
         type Work = std::convert::Infallible;
-        type Done = std::convert::Infallible;
+        type Done = ();
         type Error = std::convert::Infallible;
 
         fn is_terminal(&self) -> bool {
@@ -2893,13 +2894,8 @@ mod tests {
                 driver.set_now(driver.deadline().expect("the probe's timer"));
                 driver.run().unwrap();
                 assert!(driver.take_command().is_none());
+                // The probe's work is done at once.
                 driver.take_work().expect("the probe's work");
-                let std::task::Poll::Ready(()) = ().poll(
-                    Some(&cx),
-                    &mut std::task::Context::from_waker(std::task::Waker::noop()),
-                ) else {
-                    panic!("the probe's work is done at once");
-                };
                 driver.complete(()).unwrap();
                 notes.assert_lent(
                     &[
@@ -2931,7 +2927,7 @@ mod tests {
                 let local: SocketAddr = "10.0.0.1:443".parse()?;
                 let peer: SocketAddr = "10.0.0.2:5000".parse()?;
                 let observed = ObservedTls {
-                    stack: Boxed::new(probe),
+                    stack: RunBoxed::new(probe),
                     factory: tls::Factory::default(),
                     fcx: fcx.clone(),
                     info: ConnInfo::new(1, local, peer),
@@ -2961,13 +2957,8 @@ mod tests {
                     .run()
                     .map_err(|e| fictionet::Error::msg(e.to_string()))?;
                 assert!(driver.take_command().is_none());
-                let mut work = driver.take_work().expect("the probe's work");
-                let std::task::Poll::Ready(done) = work.poll(
-                    Some(&fcx),
-                    &mut std::task::Context::from_waker(std::task::Waker::noop()),
-                ) else {
-                    panic!("the probe's work is done at once");
-                };
+                let work = driver.take_work().expect("the probe's work");
+                let done = fcx.run(work).await;
                 driver.complete(done).map_err(fictionet::Error::boxed)?;
                 // The probe sits below the observer and the box it is in.
                 let room = MAX_DEPTH - (driver.layer().depth() - 1);
