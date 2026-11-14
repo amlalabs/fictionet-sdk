@@ -1,19 +1,19 @@
 //! What starting a job costs a stack that is already running: the job's
-//! own value, and nothing in the table that runs it or in the context it
-//! runs in, whether jobs come one after another or many at once. And what
+//! own value, and nothing in the table that runs it, whether jobs come one
+//! after another or many at once. And what
 //! opening a child of a multiplexed connection costs: nothing, once
 //! children have come and gone.
 
 use std::convert::Infallible;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::task::{Context, Poll};
+use std::task::Poll;
 
 use fictionet::stdlib::layer::{
-    Admit, ByteStream, Env, Harness, Layer, StreamCommand, StreamEvent, Top,
+    Admit, ByteStream, Env, Harness, Layer, LayerWork, StreamCommand, StreamEvent, Top,
 };
-use fictionet::stdlib::services::stack::{Job, Polling};
-use fictionet::{Cx, Seed, block_on, lab};
+use fictionet::world::{Env as WorldEnv, Step};
+use fictionet::{Seed, TaskWorks, block_on, lab};
 
 use crate::common::alloc::allocations;
 
@@ -32,11 +32,10 @@ struct Numbered {
     counts: Arc<Counts>,
 }
 
-impl Job for Numbered {
-    type Done = ();
+impl<S, P> Step<S, P> for Numbered {
+    type Output = ();
 
-    fn poll(&mut self, fcx: Option<&Cx>, _: &mut Context<'_>) -> Poll<()> {
-        assert!(fcx.is_some_and(|fcx| !fcx.is_cancelled()));
+    fn step(&mut self, _: &mut WorldEnv<'_, S, P>) -> Poll<()> {
         if self.index < self.counts.allowed.load(Ordering::Relaxed) {
             Poll::Ready(())
         } else {
@@ -44,6 +43,8 @@ impl Job for Numbered {
         }
     }
 }
+
+impl<S, P> LayerWork<S, P> for Numbered {}
 
 /// Hands over jobs as the test wants them, and counts those done.
 #[derive(fictionet_buf::Audit)]
@@ -119,7 +120,7 @@ fn steady(running: usize, steps: usize) -> usize {
             done: 0,
         };
         let mut harness =
-            Harness::new(Seed::from_u64(41), stack).with_worker(Polling::in_world(fcx.clone()));
+            Harness::new(Seed::from_u64(41), stack).with_worker(TaskWorks::new(&fcx));
         let step = |harness: &mut Harness<Jobs>| {
             counts.allowed.fetch_add(1, Ordering::Relaxed);
             counts.wanted.fetch_add(1, Ordering::Relaxed);

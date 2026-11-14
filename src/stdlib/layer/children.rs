@@ -1915,8 +1915,10 @@ mod tests {
     };
     use bytes::Bytes;
     use fictionet::stdlib::layer::ScopeSource;
+    use fictionet::sync::Mutex;
     use fictionet::time::Instant;
     use std::convert::Infallible;
+    use std::task::Waker;
 
     #[derive(Default)]
     struct Reader {
@@ -2509,19 +2511,11 @@ mod tests {
         let chunk = driver.layer_mut().places.kids[0].layer.held.take().unwrap();
         driver.run().unwrap();
         assert!(driver.take_command().is_none());
-        let task = Arc::new(Task::default());
-        let _work_waker = driver.layer().places.kids[0]
-            .wake
-            .waker(&Waker::from(task.clone()));
         let before = runner.0.load(Ordering::Acquire);
         std::thread::spawn(move || drop(chunk)).join().unwrap();
         assert!(
             runner.0.load(Ordering::Acquire) > before,
             "returned credit must wake the runner"
-        );
-        assert!(
-            task.0.load(Ordering::Acquire) > 0,
-            "returned credit must wake the work task"
         );
         assert!(driver.woken());
         driver.run().unwrap();
@@ -2551,9 +2545,6 @@ mod tests {
         let _ = driver.deliver(MuxEvent::Opened(child, (), 8)).unwrap();
         driver.run().unwrap();
         while driver.take_command().is_some() {}
-        let task = Arc::new(Task::default());
-        let wake = driver.layer().places.kids[0].wake.clone();
-        let _work_waker = wake.waker(&Waker::from(task.clone()));
         let before = runner.0.load(Ordering::Acquire);
         let _ = driver
             .deliver(MuxEvent::Child(
@@ -2563,7 +2554,6 @@ mod tests {
             .unwrap();
         driver.run().unwrap();
         assert_eq!(runner.0.load(Ordering::Acquire), before);
-        assert_eq!(task.0.load(Ordering::Acquire), 0);
         assert!(!driver.woken());
         assert!(driver.layer().child(id).unwrap().taken > 0);
         assert!(matches!(
@@ -4451,7 +4441,7 @@ mod http_children {
         Chunk, Driver, MessageEvent, Messages, MuxOp, ScopeSource, Slots, StreamCommand,
         StreamEvent, Worker,
     };
-    use crate::stdlib::services::stack::Polling;
+    use crate::TaskWorks;
     use crate::stdlib::web::httpd::{Body, Exchange, Handler, Http1, Reply};
     use crate::{Seed, block_on, lab};
     use std::sync::atomic::AtomicBool;
@@ -4500,7 +4490,7 @@ mod http_children {
                 Budget::new(8 << 20),
                 fcx.now(),
             );
-            let mut worker = Polling::in_world(fcx.clone());
+            let mut worker = TaskWorks::new(&fcx);
             let mut slots = Slots::new(&ScopeSource::default(), 3);
             let mut ids = Vec::new();
             for name in ["stalled", "reset", "ready"] {
@@ -4525,6 +4515,7 @@ mod http_children {
             for _ in 0..32 {
                 driver.run().unwrap();
                 worker.work(&mut driver).unwrap();
+                fcx.idle().await?;
                 while let Some(command) = driver.take_command() {
                     if let MuxOp::Child(id, StreamCommand::Write(bytes)) = command.into_op() {
                         assert_eq!(id, ids[2]);
@@ -4549,6 +4540,7 @@ mod http_children {
             for _ in 0..8 {
                 driver.run().unwrap();
                 worker.work(&mut driver).unwrap();
+                fcx.idle().await?;
             }
             assert!(dropped.load(Ordering::Relaxed));
             assert!(matches!(

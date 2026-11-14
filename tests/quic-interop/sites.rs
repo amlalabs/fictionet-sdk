@@ -10,6 +10,7 @@ use std::net::IpAddr;
 use fictionet::stdlib::services::ca::Ca;
 use fictionet::stdlib::web::{self, httpd};
 use fictionet::stdlib::world::net::{Host, Net, Pools};
+use fictionet::prelude::DatagramSocketExt;
 use fictionet_test_support::{Done, certs::issue, ended_with_done, sandbox::machine, within};
 use quiche::h3::NameValue;
 
@@ -201,7 +202,7 @@ async fn fetch(
             .min()
             .unwrap_or(Duration::from_millis(100));
         match fcx
-            .race(Some((fcx.now() + timeout).min(finish_by)), socket.recv(fcx))
+            .race(Some((fcx.now() + timeout).min(finish_by)), fcx.run(socket.recv()))
             .await
         {
             Ok(packet) => {

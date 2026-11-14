@@ -5,16 +5,17 @@ use std::future::Future;
 use std::io::{self, BufRead, Write};
 use std::pin::Pin;
 use std::sync::Arc;
-use std::task::{Context, Poll};
+use std::task::Poll;
 
 use rustls::ServerConfig;
 use rustls::server::{Accepted, AcceptedAlert, Acceptor, IntoConnectionError, ServerConnection};
 
-use fictionet::Cx;
 use fictionet::stdlib::layer::{
-    Admit, Budget, ByteStream, Charge, ChargedBytes, Chunk, Env, Layer, StreamCommand, StreamEvent,
+    Admit, Budget, ByteStream, Charge, ChargedBytes, Chunk, Env, Layer, LayerWork, StreamCommand,
+    StreamEvent,
 };
-use fictionet::stdlib::services::stack::Job;
+use fictionet::world::{Env as WorldEnv, Step};
+use fictionet::{Cx, Spawn, Spawned};
 use fictionet::stdlib::services::tls::{
     Handshake, HandshakeError, Lent, Negotiation, RunClock, SelectedConfig, SessionStore, TlsBudget,
 };
@@ -60,15 +61,21 @@ enum Select {
 /// [`Hello`]. Its result is the config, or `None` to refuse the name the
 /// client asked for with `unrecognized_name`.
 ///
-/// Whatever runs the layer polls it as a [`Job`], or, in a
-/// [`Harness`](fictionet::stdlib::layer::Harness) that does not, the test
+/// A layer with one config has it at once. One that picks with the world's
+/// context runs its code as a task of the run ([`Spawned`]). In a
+/// [`Harness`](fictionet::stdlib::layer::Harness) with no worker, the test
 /// reads the hello here and completes the work itself.
 #[derive(Audit)]
 pub struct Pick {
     hello: Arc<Hello>,
-    select: Select,
     #[audit(skip)]
-    picking: Option<Picking>,
+    way: Way,
+}
+
+/// How a [`Pick`] gets its config.
+enum Way {
+    Config(Arc<ServerConfig>),
+    With(Spawned<Option<SelectedConfig>>),
 }
 
 impl Pick {
@@ -78,27 +85,25 @@ impl Pick {
     }
 }
 
-impl Job for Pick {
-    type Done = Option<SelectedConfig>;
+impl<S: Spawn, P> Step<S, P> for Pick {
+    type Output = Option<SelectedConfig>;
 
-    /// A layer that picks with the world's context refuses the name when
-    /// there is no world to pick in.
-    fn poll(&mut self, fcx: Option<&Cx>, cx: &mut Context<'_>) -> Poll<Self::Done> {
-        let picking = match (&self.select, &mut self.picking, fcx) {
-            (Select::Config(config), _, _) => return Poll::Ready(Some(config.clone().into())),
-            (Select::With(_), Some(picking), _) => picking,
-            (Select::With(select), picking @ None, Some(fcx)) => {
-                picking.insert(select(fcx.clone(), self.hello.clone()))
-            }
-            (Select::With(_), None, None) => return Poll::Ready(None),
-        };
-        let result = picking.as_mut().poll(cx);
-        if result.is_ready() {
-            self.picking = None;
+    fn step(&mut self, env: &mut WorldEnv<'_, S, P>) -> Poll<Option<SelectedConfig>> {
+        match &mut self.way {
+            Way::Config(config) => Poll::Ready(Some(config.clone().into())),
+            // A pick that ended without a config refuses the name.
+            Way::With(picking) => picking.step(env).map(Result::ok).map(Option::flatten),
         }
-        result
+    }
+
+    fn cancel(self, env: &mut WorldEnv<'_, S, P>) {
+        if let Way::With(picking) = self.way {
+            picking.cancel(env);
+        }
     }
 }
+
+impl<S: Spawn, P> LayerWork<S, P> for Pick {}
 
 /// Server TLS over an ordered stream, exposing a decrypted ordered stream.
 ///
@@ -884,11 +889,15 @@ impl Layer for TlsLayer {
         if !std::mem::take(&mut self.work) {
             return None;
         }
-        Some(Pick {
-            hello: self.hello.clone()?,
-            select: self.select.clone(),
-            picking: None,
-        })
+        let hello = self.hello.clone()?;
+        let way = match &self.select {
+            Select::Config(config) => Way::Config(config.clone()),
+            Select::With(select) => {
+                let (select, asked) = (select.clone(), hello.clone());
+                Way::With(Spawned::new(move |fcx| select(fcx, asked)))
+            }
+        };
+        Some(Pick { hello, way })
     }
 }
 

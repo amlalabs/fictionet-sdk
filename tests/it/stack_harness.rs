@@ -7,23 +7,25 @@ use crate::common::line_stack::{LineApp, LineOut, Lined};
 use std::convert::Infallible;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::{Arc, Mutex};
-use std::task::{Context, Poll, Waker};
+use std::future::poll_fn;
+use std::task::{Poll, Waker};
 use std::time::Duration;
 
 use fictionet::prelude::*;
 use fictionet::stdlib::codec::{Fail, Frames, LineError, Wire};
 use fictionet::stdlib::layer::{
     Admit, Budget, Chain, Decoded, Env, Framed, Framing, Harness, Layer, MessageCommand,
-    MessageEvent, Owned, Top,
+    LayerWork, MessageEvent, Owned, Top,
 };
 use fictionet::stdlib::network::{ConnInfo, ip, tcp};
 use fictionet::stdlib::protocols::modbus::{self, Exception, Frame};
-use fictionet::stdlib::services::stack::{self, Job, Polling, StreamEnd, StreamLimits};
-use fictionet::{Cx, Seed};
+use fictionet::stdlib::services::stack::{self, StreamEnd, StreamLimits};
+use fictionet::world::{Env as WorldEnv, Step};
+use fictionet::{Cancelled, Seed, Spawn, Spawned};
 
 #[test]
 fn the_harness_runs_a_stack_with_no_runtime() {
-    let mut h = Harness::new(Seed::from_u64(0), Echo::stack()).with_worker(Polling::new());
+    let mut h = Harness::new(Seed::from_u64(0), Echo::stack());
     h.settle().unwrap();
     assert_eq!(h.take_output(), b"hello\n");
     h.push(b"one\ntw").unwrap();
@@ -61,7 +63,7 @@ fn the_harness_moves_its_clock_and_ticks() {
 
 #[test]
 fn a_half_close_ends_with_the_last_reply() {
-    let mut h = Harness::new(Seed::from_u64(0), Echo::stack()).with_worker(Polling::new());
+    let mut h = Harness::new(Seed::from_u64(0), Echo::stack());
     h.push(b"a\nb").unwrap();
     assert_eq!(h.take_output(), b"hello\na\n");
     // The unterminated line is an error item at the end, then the end.
@@ -161,26 +163,42 @@ fn a_framing_failure_is_handed_to_the_stack_which_answers_it() {
     assert!(h.ended(), "nothing can be read after a framing failure");
 }
 
-/// Work that ends once its gate opens.
-struct Gated(Arc<Mutex<Gate>>);
+/// Work that ends once its gate opens, waiting in a task of the run.
+struct Gated(Spawned<()>);
+
+impl Gated {
+    fn new(gate: Arc<Mutex<Gate>>) -> Gated {
+        Gated(Spawned::new(move |_| {
+            poll_fn(move |cx| {
+                let mut gate = gate.lock().unwrap();
+                if gate.open {
+                    return Poll::Ready(());
+                }
+                gate.waker = Some(cx.waker().clone());
+                Poll::Pending
+            })
+        }))
+    }
+}
+
+impl<S: Spawn, P> Step<S, P> for Gated {
+    type Output = Result<(), Cancelled>;
+
+    fn step(&mut self, env: &mut WorldEnv<'_, S, P>) -> Poll<Result<(), Cancelled>> {
+        self.0.step(env)
+    }
+
+    fn cancel(self, env: &mut WorldEnv<'_, S, P>) {
+        self.0.cancel(env);
+    }
+}
+
+impl<S: Spawn, P> LayerWork<S, P> for Gated {}
 
 #[derive(Default)]
 struct Gate {
     open: bool,
     waker: Option<Waker>,
-}
-
-impl Job for Gated {
-    type Done = ();
-
-    fn poll(&mut self, _: Option<&Cx>, cx: &mut Context<'_>) -> Poll<()> {
-        let mut gate = self.0.lock().unwrap();
-        if gate.open {
-            return Poll::Ready(());
-        }
-        gate.waker = Some(cx.waker().clone());
-        Poll::Pending
-    }
 }
 
 /// Starts gated work for each line, and reads on once it is done.
@@ -189,7 +207,7 @@ struct Deferring(Arc<Mutex<Gate>>);
 impl LineApp for Deferring {
     type Timer = ();
     type Work = Gated;
-    type Done = ();
+    type Done = Result<(), Cancelled>;
     type Next = Infallible;
     type Error = Infallible;
 
@@ -198,7 +216,19 @@ impl LineApp for Deferring {
         _: Result<Vec<u8>, LineError>,
         out: &mut LineOut<'_, Self>,
     ) -> Result<(), Infallible> {
-        out.start_in_order(Gated(self.0.clone()));
+        out.start_in_order(Gated::new(self.0.clone()));
+        Ok(())
+    }
+
+    fn done(
+        &mut self,
+        done: Result<(), Cancelled>,
+        out: &mut LineOut<'_, Self>,
+    ) -> Result<(), Infallible> {
+        // Work that never finished closes the connection.
+        if done.is_err() {
+            out.close();
+        }
         Ok(())
     }
 }

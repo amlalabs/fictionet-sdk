@@ -82,7 +82,7 @@ impl Layer for Plain {
     type Report = Infallible;
     type Timer = ();
     type Work = <Mail as Layer>::Work;
-    type Done = String;
+    type Done = Option<String>;
     type Error = Infallible;
 
     fn on_event(
@@ -117,7 +117,7 @@ impl Layer for Plain {
     fn take_work(&mut self) -> Option<Self::Work> {
         self.mail.take_work()
     }
-    fn on_done(&mut self, env: &mut Env<'_, Infallible>, done: String) -> Result<(), Infallible> {
+    fn on_done(&mut self, env: &mut Env<'_, Infallible>, done: Option<String>) -> Result<(), Infallible> {
         self.mail.on_done(env, done)
     }
     fn is_terminal(&self) -> bool {

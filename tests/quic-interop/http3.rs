@@ -114,7 +114,22 @@ pub(super) fn sees_settings(profile: &dyn httpd::Http3Profile, received: &[(u64,
 
 /// Forty echo exchanges between quiche's HTTP/3 client and a server with
 /// `profile`, whose peer allows `uni` server unidirectional streams.
-fn exchange<P: httpd::Http3Profile + Copy + 'static>(streamed: bool, uni: u64, profile: P) {
+fn exchange<P: httpd::Http3Profile + Copy + Send + 'static>(streamed: bool, uni: u64, profile: P) {
+    fictionet::block_on(fictionet::lab(Seed::from_u64(71), move |fcx| async move {
+        exchange_in(&fcx, streamed, uni, profile).await;
+        Ok(())
+    }))
+    .unwrap();
+}
+
+/// The exchange, in a task of the run whose tasks make the streamed
+/// bodies' frames.
+async fn exchange_in<P: httpd::Http3Profile + Copy + 'static>(
+    fcx: &fictionet::Cx,
+    streamed: bool,
+    uni: u64,
+    profile: P,
+) {
     let child_scopes = ScopeSource::default();
     let entropy: Arc<dyn Entropy> = Arc::new(SeededEntropy::new(Seed::from_u64(71)));
     let (_, server, endpoint) = configs_with_protocol(false, b"h3");
@@ -161,7 +176,7 @@ fn exchange<P: httpd::Http3Profile + Copy + 'static>(streamed: bool, uni: u64, p
         budget,
         Instant::ZERO,
     );
-    let mut worker = stdlib::services::stack::Polling::new();
+    let mut worker = fictionet::TaskWorks::new(fcx);
     let mut trailers = std::collections::BTreeSet::new();
     let local = "127.0.0.1:4433".parse().unwrap();
     let remote = "127.0.0.1:4444".parse().unwrap();
@@ -181,6 +196,8 @@ fn exchange<P: httpd::Http3Profile + Copy + 'static>(streamed: bool, uni: u64, p
     for _ in 0..20000 {
         sdk.run().unwrap();
         worker.work(&mut sdk).unwrap();
+        // The frames of the streamed bodies are made in the run's tasks.
+        fcx.idle().await.unwrap();
         sdk.run().unwrap();
         if let Some(command) = sdk.take_command() {
             let DatagramCommand::Send(datagram) = command else {
@@ -450,7 +467,6 @@ fn dynamic_request(case: DynamicRequest) {
         budget,
         Instant::ZERO,
     );
-    let mut worker = stdlib::services::stack::Polling::new();
     let local = "127.0.0.1:4433".parse().unwrap();
     let remote = "127.0.0.1:4444".parse().unwrap();
     let mut config = super::interop::configuration();
@@ -463,8 +479,6 @@ fn dynamic_request(case: DynamicRequest) {
     let mut finished = std::collections::BTreeSet::new();
     let mut buffer = [0; 65535];
     for _ in 0..20000 {
-        sdk.run().unwrap();
-        worker.work(&mut sdk).unwrap();
         sdk.run().unwrap();
         while let Some(command) = sdk.take_command() {
             let DatagramCommand::Send(datagram) = command else {
