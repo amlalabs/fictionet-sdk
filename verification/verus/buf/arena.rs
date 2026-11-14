@@ -116,6 +116,61 @@ verus! {
                 == entries(start.arena.slots@.as_ref(), start.at as int, start.marker)
         }
 
+        /// The entries the iteration has still to give, read from its
+        /// position: what `remaining` is, for a container that keeps one.
+        pub(crate) open(super) spec fn entries_left(&self) -> vstd::seq::Seq<(Id<T>, &'a T)> {
+            entries(self.arena.slots@.as_ref(), self.at as int, self.marker)
+        }
+
+        /// The iteration's laws hold, read from its position.
+        pub(crate) open(super) spec fn in_bounds(&self) -> bool {
+            self.at <= self.arena.slots@.len() && self.arena.slots@.len() <= u32::MAX
+        }
+
+        /// From `before`, one step gave `result`: the front entry, with the
+        /// rest left, or nothing when none was left. The position stays in
+        /// bounds exactly when it was.
+        pub(crate) open spec fn moved_on(&self, before: Self, result: Option<(Id<T>, &'a T)>) -> bool {
+            &&& self.in_bounds() == before.in_bounds()
+            &&& match result {
+                Some(item) => before.entries_left().len() > 0 && item == before.entries_left()[0]
+                    && self.entries_left() == before.entries_left().drop_first(),
+                None => before.entries_left().len() == 0 && self.entries_left().len() == 0,
+            }
+        }
+
+        /// The step found a value in slot `index`, the first occupied slot
+        /// from where it began, and moved past it.
+        pub(super) proof fn took(&self, after: Self, index: int)
+            requires after.arena == self.arena, after.marker == self.marker,
+                self.at <= index < self.arena.slots@.len(), after.at == index + 1,
+                entries(self.arena.slots@.as_ref(), index, self.marker) == self.entries_left(),
+                self.arena.slots@[index].value.is_some(),
+            ensures after.moved_on(*self, Some((
+                Id { index: index as u32, generation: self.arena.slots@[index].generation, _of: self.marker },
+                &self.arena.slots@[index].value.unwrap(),
+            ))),
+        {
+            let slots = self.arena.slots@.as_ref();
+            assert(entries(slots, index, self.marker).drop_first() =~= entries(slots, index + 1, self.marker));
+        }
+
+        /// The step found no value from where it began to the last slot.
+        pub(super) proof fn ran_out(&self, after: Self)
+            requires after.scanned_from(*self), after.at >= after.arena.slots@.len(),
+            ensures after.moved_on(*self, None),
+        {
+        }
+
+        /// The entries left, the laws and the decrease are those the
+        /// iterator specification gives.
+        pub(crate) proof fn entries_are_remaining(&self)
+            ensures self.entries_left() == vstd::std_specs::iter::IteratorSpec::remaining(self),
+                self.in_bounds() == vstd::std_specs::iter::IteratorSpec::obeys_prophetic_iter_laws(self),
+                vstd::std_specs::iter::IteratorSpec::decrease(self) == Some(self.entries_left().len()),
+        {
+        }
+
         /// The entries left are no more than the slots left.
         pub(super) proof fn remaining_fit(&self)
             ensures self.at <= self.arena.slots@.len() && self.arena.slots@.len() <= u32::MAX ==>

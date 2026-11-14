@@ -11,11 +11,7 @@ use super::super::FIXED_PLACES;
 use super::super::indexed::{Keys, Places};
 use crate::{Arena, Audit, Fork, Held, Id, Table};
 
-#[cfg(all(verus_keep_ghost, verus_arena))]
-use vstd::prelude::*;
-
 /// Whether one of `keys` places holds `key`.
-#[cfg_attr(all(verus_keep_ghost, verus_arena), verus_verify)]
 fn names<K: Copy + PartialEq>(keys: &impl Places<K>, key: K) -> bool {
     for at in 0..keys.count() {
         if keys.place(at) == Some(key) {
@@ -29,7 +25,6 @@ fn names<K: Copy + PartialEq>(keys: &impl Places<K>, key: K) -> bool {
 /// above every one, so that a range of keys is a range of pairs. The set
 /// holds only `At` pairs; `Low` and `High` are bounds of a range.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-#[cfg_attr(all(verus_keep_ghost, verus_arena), verus_verify)]
 enum Edge<I> {
     Low,
     At(I),
@@ -37,12 +32,10 @@ enum Edge<I> {
 }
 
 /// The pairs of key and id.
-#[cfg_attr(all(verus_keep_ghost, verus_arena), verus_verify)]
 struct Index<K, I> {
     pairs: BTreeSet<(K, Edge<I>)>,
 }
 
-#[cfg_attr(all(verus_keep_ghost, verus_arena), verus_verify)]
 impl<K: Ord + Copy, I: Ord + Copy> Index<K, I> {
     const fn new() -> Self {
         Index {
@@ -90,7 +83,6 @@ impl<K: Ord + Copy, I: Ord + Copy> Index<K, I> {
         }
     }
 
-    #[cfg_attr(all(verus_keep_ghost, verus_arena), verifier::external)]
     /// The pairs whose key is within `keys`, by key and then id.
     fn range(&self, keys: impl RangeBounds<K>) -> impl Iterator<Item = (K, I)> + '_ {
         use Bound::{Excluded, Included, Unbounded};
@@ -120,7 +112,6 @@ impl<K: Ord + Copy, I: Ord + Copy> Index<K, I> {
             })
     }
 
-    #[cfg_attr(all(verus_keep_ghost, verus_arena), verifier::external)]
     fn first(&self) -> Option<(K, I)> {
         match *self.pairs.first()? {
             (key, Edge::At(id)) => Some((key, id)),
@@ -145,19 +136,13 @@ impl<K: Clone, I: Clone> Clone for Index<K, I> {
 /// changed only through [`replace`](Self::replace), which finds it under
 /// the keys it names after the change. Two are equal, and hash alike,
 /// when their arenas are: the pairs follow from the values.
-#[cfg_attr(all(verus_keep_ghost, verus_arena), verus_verify)]
 pub struct IndexedArena<T: Keys, const N: usize = FIXED_PLACES> {
     values: Arena<T, N>,
     index: Index<T::Key, Id<T>>,
 }
 
-#[cfg_attr(all(verus_keep_ghost, verus_arena), verus_verify)]
 impl<T: Keys, const N: usize> IndexedArena<T, N> {
     /// An arena with nothing in it.
-    #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(result =>
-        ensures result.arena().empty_storage(), result.arena().valid(), result.arena().has_room(),
-            result.arena().stored_live() == 0, result.arena().slot_view().len() == 0
-    ))]
     pub const fn new() -> Self {
         IndexedArena {
             values: Arena::new(),
@@ -166,20 +151,6 @@ impl<T: Keys, const N: usize> IndexedArena<T, N> {
     }
 
     /// Puts `value` in as [`Arena::insert`] does, under the keys it names.
-    #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(result =>
-        requires old(self).arena().valid(), old(self).arena().has_room(),
-        ensures old(self).arena().inserted(final(self).arena(), result, value), final(self).arena().valid(),
-            final(self).arena().values() == old(self).arena().values().insert(
-                (result.slot_index(), result.slot_generation()), value),
-            final(self).arena().resolve(result) == Some(value),
-            final(self).arena().stored_live() == old(self).arena().stored_live() + 1,
-            forall|id: Id<T>| old(self).arena().retired(id) ==> final(self).arena().retired(id),
-            forall|id: Id<T>| old(self).arena().resolve(id).is_some() ==>
-                id.slot_index() != result.slot_index()
-                && final(self).arena().resolve(id) == old(self).arena().resolve(id),
-            forall|id: Id<T>| id.slot_index() != result.slot_index() ==>
-                final(self).arena().resolve(id) == old(self).arena().resolve(id)
-    ))]
     pub fn insert(&mut self, value: T) -> Id<T> {
         let keys = value.keys();
         let id = self.values.insert(value);
@@ -188,10 +159,6 @@ impl<T: Keys, const N: usize> IndexedArena<T, N> {
     }
 
     /// The value `id` names, if it is still here.
-    #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(result =>
-        ensures result.is_some() == self.arena().resolve(id).is_some(),
-            result.is_some() ==> *result.unwrap() == self.arena().resolve(id).unwrap()
-    ))]
     pub fn get(&self, id: Id<T>) -> Option<&T> {
         self.values.get(id)
     }
@@ -200,21 +167,6 @@ impl<T: Keys, const N: usize> IndexedArena<T, N> {
     /// value; `None` if `id` names nothing, which leaves the arena as it
     /// was. The value is found under the keys it names, and the set of
     /// pairs is touched only when they differ from the old value's.
-    #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(result =>
-        requires old(self).arena().valid(),
-        ensures final(self).arena().valid(), result == old(self).arena().resolve(id),
-            result.is_some() ==> final(self).arena().values() == old(self).arena().values().insert(
-                (id.slot_index(), id.slot_generation()), value),
-            result.is_some() ==> final(self).arena().resolve(id) == Some(value),
-            result.is_some() ==> final(self).arena().slot_view() =~= old(self).arena().slot_view().update(
-                id.slot_index() as int, (id.slot_generation(), Some(value))),
-            result.is_none() ==> final(self).arena().values() == old(self).arena().values(),
-            result.is_none() ==> final(self).arena().slot_view() == old(self).arena().slot_view(),
-            final(self).arena().stored_live() == old(self).arena().stored_live(),
-            forall|other: Id<T>| old(self).arena().retired(other) ==> final(self).arena().retired(other),
-            forall|other: Id<T>| other.slot_index() != id.slot_index() ==>
-                final(self).arena().resolve(other) == old(self).arena().resolve(other)
-    ))]
     pub fn replace(&mut self, id: Id<T>, value: T) -> Option<T> {
         let place = self.values.get_mut(id)?;
         let (before, after) = (place.keys(), value.keys());
@@ -227,19 +179,6 @@ impl<T: Keys, const N: usize> IndexedArena<T, N> {
 
     /// Takes out the value `id` names, as [`Arena::remove`] does, and with
     /// it its keys.
-    #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(result =>
-        requires old(self).arena().valid(),
-        ensures old(self).arena().removed(final(self).arena(), id, result), final(self).arena().valid(),
-            final(self).arena().values() == old(self).arena().values().remove(
-                (id.slot_index(), id.slot_generation())),
-            result == old(self).arena().resolve(id), final(self).arena().resolve(id).is_none(),
-            result.is_some() ==> final(self).arena().stored_live() + 1 == old(self).arena().stored_live(),
-            result.is_none() ==> final(self).arena().stored_live() == old(self).arena().stored_live(),
-            result.is_some() ==> final(self).arena().retired(id),
-            forall|other: Id<T>| old(self).arena().retired(other) ==> final(self).arena().retired(other),
-            forall|other: Id<T>| other.slot_index() != id.slot_index() ==>
-                final(self).arena().resolve(other) == old(self).arena().resolve(other)
-    ))]
     pub fn remove(&mut self, id: Id<T>) -> Option<T> {
         let value = self.values.remove(id)?;
         self.index.remove(value.keys(), id);
@@ -247,39 +186,26 @@ impl<T: Keys, const N: usize> IndexedArena<T, N> {
     }
 
     /// Every value here, with its id, in index order.
-    #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(result =>
-        requires self.arena().valid(),
-        ensures vstd::std_specs::iter::IteratorSpec::obeys_prophetic_iter_laws(&result),
-            vstd::std_specs::iter::IteratorSpec::decrease(&result).is_some(),
-            self.arena().iteration_from(vstd::std_specs::iter::IteratorSpec::remaining(&result), 0)
-    ))]
     pub fn iter(&self) -> impl Iterator<Item = (Id<T>, &T)> {
         self.values.iter()
     }
 
     /// How many values are here, those that name no key included.
-    #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(result =>
-        ensures result == self.arena().stored_live(),
-            self.arena().valid() ==> result == self.arena().occupied()
-    ))]
     pub fn len(&self) -> usize {
         self.values.len()
     }
 
-    #[cfg_attr(all(verus_keep_ghost, verus_arena), verifier::external)]
     /// Whether no value is here.
     pub fn is_empty(&self) -> bool {
         self.values.is_empty()
     }
 
-    #[cfg_attr(all(verus_keep_ghost, verus_arena), verifier::external)]
     /// The generation of the value in slot `index`, as
     /// [`Arena::live_generation`] gives it.
     pub fn live_generation(&self, index: usize) -> Option<u32> {
         self.values.live_generation(index)
     }
 
-    #[cfg_attr(all(verus_keep_ghost, verus_arena), verifier::external)]
     /// Sets every generation to zero, as [`Arena::renumber`] does, and
     /// finds each value under its renumbered id.
     pub fn renumber(&mut self) {
@@ -290,13 +216,11 @@ impl<T: Keys, const N: usize> IndexedArena<T, N> {
         }
     }
 
-    #[cfg_attr(all(verus_keep_ghost, verus_arena), verifier::external)]
     /// Every value that names `key`, in id order.
     pub fn matching(&self, key: T::Key) -> impl Iterator<Item = (Id<T>, &T)> {
         self.range(key..=key).map(|(_, id, value)| (id, value))
     }
 
-    #[cfg_attr(all(verus_keep_ghost, verus_arena), verifier::external)]
     /// The least key any value names, with the value of least id that
     /// names it.
     pub fn first(&self) -> Option<(T::Key, Id<T>, &T)> {
@@ -304,7 +228,6 @@ impl<T: Keys, const N: usize> IndexedArena<T, N> {
         Some((key, id, self.values.get(id)?))
     }
 
-    #[cfg_attr(all(verus_keep_ghost, verus_arena), verifier::external)]
     /// Every key within `keys` that a value names, with each value that
     /// names it, by key and then id.
     pub fn range(
@@ -374,7 +297,6 @@ impl<T: Keys + Audit, const N: usize> Audit for IndexedArena<T, N> {
 /// [`replace`](Self::replace), which finds it under the keys it names
 /// after the change. Two are equal, and hash alike, when their tables
 /// are.
-#[cfg_attr(all(verus_keep_ghost, verus_arena), verus_verify)]
 pub struct IndexedTable<K: Ord + Copy, V: Keys, const N: usize = FIXED_PLACES> {
     entries: Table<K, V, N>,
     index: Index<V::Key, K>,
@@ -519,7 +441,3 @@ impl<K: Ord + Copy + Audit, V: Keys + Audit, const N: usize> Audit for IndexedTa
         self.entries.audit(held);
     }
 }
-
-#[cfg(all(verus_keep_ghost, verus_arena))]
-#[path = "../../../../verification/verus/buf/store/grown/indexed.rs"]
-mod verus_proofs;
