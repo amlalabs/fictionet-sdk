@@ -365,7 +365,7 @@ verus! {
         }
 
         pub(in crate::world) open(super) spec fn node_is(&self, id: BudgetId, limit: usize, used: usize, parent: Option<BudgetId>) -> bool {
-            self.lookup(id) == Some(Node { limit, used, parent, held_by: 0, watch: Watch::Clear, waits: 0 })
+            self.lookup(id) == Some(Node { limit, used, parent, held_by: 0, watch: Watch::Clear })
         }
 
         pub(in crate::world) open(super) spec fn node_map(&self) -> Map<NodeKey, Node> {
@@ -939,7 +939,7 @@ verus! {
             &self, before: Self, id: BudgetId, limit: usize, parent: Option<BudgetId>,
         ) -> bool {
             &&& !before.node_map().contains_key(id.identity())
-            &&& self.node_map() == before.node_map().insert(id.identity(), Node { limit, used: 0, parent, held_by: 0, watch: Watch::Clear, waits: 0 })
+            &&& self.node_map() == before.node_map().insert(id.identity(), Node { limit, used: 0, parent, held_by: 0, watch: Watch::Clear })
         }
 
         /// An arena with no slots has no node.
