@@ -21,8 +21,10 @@ harness stopped before it finishes has no verdict and is never a proof.
 For a replacement lane with a short proof budget, use
 `cargo xtask kani --memory-gib 4 --timeout-secs 60 <package> lib|tests <harness>`,
 one harness at a time. It builds the harness first, in a scope of its
-own capped by `--build-memory-gib` (16 by default), and then limits the
-proof to sixty seconds and four GiB. The codec, observer and dissector replacements use
+own capped by `--build-memory-gib` (16 by default), and then checks it
+in four GiB, with sixty seconds for the solver. Kani's work before the
+solver has no time limit; xtask prints its time beside the solver's, so a
+slow one shows. The codec, observer and dissector replacements use
 these limits and record timeouts as open proofs. Their Rust exploration
 commands are in the area table below.
 
