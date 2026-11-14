@@ -71,7 +71,7 @@ fn hash(value: &impl Hash) -> u64 {
 /// Every sequence of five calls gives the same answers from both forms of
 /// the arena. A call puts in a value with each kind of names, takes out
 /// the first or last value put in, replaces every value put in with one
-/// that names other keys or none, renumbers, or forks. After each call: the length,
+/// that names other keys or none, renumbers, or forks. After each call: the length, whether it is full,
 /// every value and generation, the values in order, the first pair, every
 /// key's values, and every range of keys.
 #[test]
@@ -128,7 +128,10 @@ fn arenas_agree<const N: usize>() {
                     scan = scan_fork;
                 }
             }
-            assert_eq!((tree.len(), tree.is_empty()), (scan.len(), scan.is_empty()));
+            assert_eq!(
+                (tree.len(), tree.is_empty(), tree.is_full()),
+                (scan.len(), scan.is_empty(), scan.is_full())
+            );
             assert!(tree.iter().eq(scan.iter()));
             assert_eq!(tree.first(), scan.first());
             assert_eq!(hash(&tree), hash(&scan));

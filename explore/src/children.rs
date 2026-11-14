@@ -1457,6 +1457,9 @@ impl Connection {
                 Err(DriverError::Timer { layer, refused }) => {
                     panic!("no child has a timer, yet {layer} armed {refused}")
                 }
+                Err(DriverError::Unmoved { layer }) => {
+                    panic!("{layer} reported a change with nothing moved")
+                }
             }
             if !self.driver.exhausted() {
                 self.collect();

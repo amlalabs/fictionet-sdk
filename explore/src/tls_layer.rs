@@ -1278,6 +1278,9 @@ impl Model for TlsLayerModel {
                 Ok(_) => {}
                 Err(DriverError::Layer(_)) => state.world.stopped = true,
                 Err(DriverError::Timer { .. }) => state.violate(Property::DeadlineRule),
+                Err(DriverError::Unmoved { layer }) => {
+                    panic!("{layer} reported a change with nothing moved")
+                }
             },
             Choice::Deliver => state.deliver(false),
             Choice::DeliverFirst => state.deliver(true),
