@@ -714,7 +714,7 @@ impl Flat {
                 };
                 if charge.is_none() {
                     // A refused charge changes nothing.
-                    // mutant: buf/src/budget/protocol.rs:take_with `let refused = record.refused().fetch_add_one() + 1;` -> `let refused = record.refused().fetch_add_one() + 1; shared.used().fetch_sub(usize::MAX);`
+                    // mutant: buf/src/budget/protocol.rs:take_with `record.refused().fetch_add_one();` -> `record.refused().fetch_add_one(); shared.used().fetch_sub(usize::MAX);`
                     // input: seed-11
                     assert_eq!(self.counts(), before, "a refused charge changed a count");
                 }
@@ -751,7 +751,7 @@ impl Flat {
                 };
                 if made.is_none() {
                     // A refused container changes nothing.
-                    // mutant: buf/src/budget/protocol.rs:take_with `let refused = record.refused().fetch_add_one() + 1;` -> `let refused = record.refused().fetch_add_one() + 1; shared.used().fetch_sub(usize::MAX);`
+                    // mutant: buf/src/budget/protocol.rs:take_with `record.refused().fetch_add_one();` -> `record.refused().fetch_add_one(); shared.used().fetch_sub(usize::MAX);`
                     // input: seed-8
                     assert_eq!(self.counts(), before, "a refused container changed a count");
                 }
@@ -809,7 +809,7 @@ impl Flat {
                         "a refused growth changed its holder"
                     );
                     // and not a count.
-                    // mutant: buf/src/budget/protocol.rs:take_with `let refused = record.refused().fetch_add_one() + 1;` -> `let refused = record.refused().fetch_add_one() + 1; shared.used().fetch_sub(usize::MAX);`
+                    // mutant: buf/src/budget/protocol.rs:take_with `record.refused().fetch_add_one();` -> `record.refused().fetch_add_one(); shared.used().fetch_sub(usize::MAX);`
                     // input: seed-9
                     assert_eq!(self.counts(), before, "a refused growth changed a count");
                 }
@@ -929,7 +929,7 @@ impl Flat {
                 };
                 if moved.is_none() {
                     // A refused transfer changes nothing.
-                    // mutant: buf/src/budget/protocol.rs:take_with `let refused = record.refused().fetch_add_one() + 1;` -> `let refused = record.refused().fetch_add_one() + 1; shared.used().fetch_sub(usize::MAX);`
+                    // mutant: buf/src/budget/protocol.rs:take_with `record.refused().fetch_add_one();` -> `record.refused().fetch_add_one(); shared.used().fetch_sub(usize::MAX);`
                     // input: seed-7
                     assert_eq!(self.counts(), before, "a refused transfer changed a count");
                 }
