@@ -26,8 +26,9 @@ use crate::world::{AskId, Env, Step};
 /// [`AsyncState`]. A step that runs async code bounds the state by this.
 pub trait Spawn {
     /// Starts `start` as a task, with a region made for its job inside
-    /// `parent`, or inside the region of the task stepped now when `parent`
-    /// is `None`. The task's waker answers `ask`. Returns the job's region,
+    /// `parent`. When `parent` is `None`, it goes inside the region of the
+    /// runner whose work is stepped now ([`TaskWorks`]), or else of the task
+    /// stepped now. The task's waker answers `ask`. Returns the job's region,
     /// or `None` when the job never runs: the run has gone, no region was
     /// given outside a task, or the region takes no more tasks. The task's
     /// waker answers `ask` then too.
@@ -73,11 +74,14 @@ impl Spawn for AsyncState {
         let run = self.run.upgrade()?;
         let parent = match parent {
             Some(parent) => parent.0.id,
-            None => self
-                .tasks
-                .current
-                .and_then(|seq| self.tasks.live.get(&seq))
-                .map(|entry| entry.region)?,
+            None => match &self.job_parent {
+                Some(parent) => parent.0.id,
+                None => self
+                    .tasks
+                    .current
+                    .and_then(|seq| self.tasks.live.get(&seq))
+                    .map(|entry| entry.region)?,
+            },
         };
         let id = self.regions.add(Some(parent));
         let key = RegionKey::new(id, &self.regions, &run);
@@ -328,8 +332,15 @@ impl<W: RunWork> TaskWorks<W> {
         mut done: impl FnMut(W::Output) -> Result<(), E>,
     ) -> Result<bool, E> {
         let works = &mut self.works;
+        let region = self.fcx.job_region();
         let stepped = self.fcx.run.step_in(cx, |env| {
-            match works.step(env, |_, output| done(output)) {
+            // The jobs the work starts are the runner's, wherever the task
+            // that polls it is: they end with the runner's region, and fail
+            // it, not the task's.
+            let around = env.state().job_parent.replace(region);
+            let stepped = works.step(env, |_, output| done(output));
+            env.state().job_parent = around;
+            match stepped {
                 Ok(false) => Poll::Pending,
                 finished => Poll::Ready(finished),
             }
