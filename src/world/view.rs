@@ -161,11 +161,11 @@ impl<'w> View<'w> {
 
     /// Every proc that has not retired, in the order of their slots.
     pub fn procs(&self) -> impl Iterator<Item = ProcView> + 'w {
-        self.core.procs.iter().map(|(id, proc)| ProcView {
+        self.core.procs.iter().map(|(id, keyed, rest)| ProcView {
             id: ProcId(id),
-            budget: proc.budget,
-            queued: proc.queued,
-            wake: proc.wake.map(|wake| wake.at),
+            budget: rest.budget,
+            queued: rest.queued,
+            wake: keyed.wake.map(|wake| wake.at),
             room: self.core.charge_wait(ProcId(id)),
         })
     }
