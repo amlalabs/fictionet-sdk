@@ -38,8 +38,6 @@ mod explore;
 mod fork;
 mod plain;
 mod pool;
-// Proofs run `update` in one pass and step the retry only in its test.
-#[cfg(any(not(kani), test))]
 mod retry;
 mod store;
 mod sync;
@@ -52,6 +50,9 @@ pub use budget::BudgetSnapshot;
 /// The changes a budget makes to its counts, for the explorer to step.
 #[cfg(feature = "explore")]
 pub use budget::changes as budget_changes;
+/// The wake protocol over its shared counts, for the explorer to step.
+#[cfg(feature = "explore")]
+pub use budget::protocol as budget_protocol;
 pub use budget::{Budget, Charge, Refusals, Starved, Waiter};
 pub use budgets::{Budgets, Counting, StillCharged};
 pub use chunk::{Chunk, Lease};
