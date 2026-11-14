@@ -229,7 +229,6 @@ struct KidKey<B, T, E, C> {
     outbox: Option<C>,
     memory: bool,
 }
-
 #[cfg(feature = "explore")]
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 struct WakeKey {
@@ -237,7 +236,10 @@ struct WakeKey {
     calling: bool,
     woken: bool,
     closed: bool,
+    /// Who holds the wake and its visit: a spare is renewed only when
+    /// nothing else does.
     owners: usize,
+    visit_owners: usize,
     /// A task polls the child's work. Its waker is the runner's, which the
     /// runner keys.
     task: bool,
@@ -252,18 +254,17 @@ struct SpareKey {
     window: Option<(fictionet_buf::ChargeKey, usize, usize)>,
 }
 
+/// `wake`, of the child at `place` in `queue`, or of a spare with none.
 #[cfg(feature = "explore")]
-fn wake_key(wake: &Arc<ChildWake>, queue: &Arc<Woken>) -> WakeKey {
-    assert!(
-        Arc::ptr_eq(&wake.queue, queue),
-        "child wake belongs to this router"
-    );
+fn wake_key(wake: &Arc<ChildReach>, queue: &Arc<Visits>, place: Option<usize>) -> WakeKey {
+    let (woken, closed) = wake.visit.exploration_key(queue, place);
     WakeKey {
         released: wake.released.load(Ordering::Acquire),
         calling: wake.calling.load(Ordering::Acquire),
-        woken: wake.woken.load(Ordering::Acquire),
-        closed: wake.closed.load(Ordering::Acquire),
+        woken,
+        closed,
         owners: Arc::strong_count(wake),
+        visit_owners: Arc::strong_count(&wake.visit),
         task: wake.task.lock().is_some(),
     }
 }
@@ -308,7 +309,7 @@ where
             assert_eq!(result.last().copied(), list.tail.map(id));
             result
         };
-        let keys = places.woken.keys.lock();
+        let (woken_any, woken, woken_room) = places.woken.exploration_key();
         let mut kids: Vec<_> = places.kids.iter().collect();
         kids.sort_by_key(|(_, kid)| kid.id);
         ChildrenKey {
@@ -322,7 +323,6 @@ where
             kids: kids
                 .into_iter()
                 .map(|(key, kid)| {
-                    assert_eq!(kid.wake.key, key);
                     assert!(Arc::ptr_eq(&kid.waiter.child, &kid.wake));
                     KidKey {
                         waiter: kid.waiter.made.get().is_some(),
@@ -337,7 +337,7 @@ where
                             .exploration_key(storage, |(value, credit), storage| {
                                 (event(value, storage), *credit)
                             }),
-                        wake: wake_key(&kid.wake, &places.woken),
+                        wake: wake_key(&kid.wake, &places.woken, Some(key)),
                         timers: kid.timers.iter().map(&mut timer).collect(),
                         window: storage.charge(&kid.window),
                         window_owners: Arc::strong_count(&kid.window),
@@ -353,8 +353,8 @@ where
                 })
                 .collect(),
             order: places.order.iter().map(|(id, _)| *id).collect(),
-            woken_any: places.woken.any.load(Ordering::Acquire),
-            woken: keys.iter().copied().map(id).collect(),
+            woken_any,
+            woken: woken.into_iter().map(id).collect(),
             down: places
                 .down
                 .iter()
@@ -365,7 +365,7 @@ where
                 .spares
                 .iter()
                 .map(|spare| SpareKey {
-                    wake: wake_key(&spare.wake, &places.woken),
+                    wake: wake_key(&spare.wake, &places.woken, None),
                     budget: storage.budget(&spare.budget),
                     owner: spare.owner.exploration_lifetime(),
                     window: spare.window.as_ref().map(|window| {
@@ -381,7 +381,7 @@ where
             capacities: [
                 places.kids.capacity(),
                 places.order.capacity(),
-                keys.capacity(),
+                woken_room,
                 places.down.capacity(),
                 places.up.capacity(),
                 places.spares.capacity(),
