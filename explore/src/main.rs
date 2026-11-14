@@ -414,7 +414,7 @@ impl Exploration {
                     (TlsMutation::KeepCredit, Setup::BASE, Property::ExactlyOnce),
                     (
                         TlsMutation::WriteWhileHandshaking,
-                        Setup::BASE,
+                        Setup::EARLY,
                         Property::NoWriteBeforeHandshake,
                     ),
                     (
@@ -464,7 +464,9 @@ impl Exploration {
                 ] {
                     failures += usize::from(!owes(
                         &format!("TLS layer {mutation:?} (control)"),
-                        &TlsLayerModel::new(tls13, Setup::LIVE).mutated(mutation),
+                        &TlsLayerModel::new(tls13, Setup::LIVE)
+                            .mutated(mutation)
+                            .liveness_only(),
                         owed,
                         tls_layer::owed,
                     ));
@@ -1406,6 +1408,7 @@ impl Exploration {
                     variant,
                     bound: match variant {
                         Variant::Holds => Bound::HOLDS,
+                        Variant::Without(_) => Bound::MUTATIONS,
                         _ => Bound::CONTROLS,
                     },
                 };

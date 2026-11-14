@@ -43,4 +43,15 @@ pub enum Mutation {
     /// A receive that finds its end empty does not note that the proc
     /// waits there.
     RecvForgetsWait,
+    /// A send to a queue full to its link's limit drops the packet and
+    /// says it went, instead of handing it back.
+    FullLinkDrops,
+    /// A take from a queue does not ready the proc waiting to send to it,
+    /// whose packet now fits.
+    TakeSkipsSender,
+    /// A proc that ends a proc under it ends that proc's siblings too.
+    CancelsSiblings,
+    /// A charge counts against its own node only, and not the nodes above
+    /// it.
+    CountsOwnOnly,
 }

@@ -121,9 +121,17 @@ impl Watch {
 /// A node is found by its parent: `parent` is the one copy of where it
 /// sits, and a retire finds the nodes under a node by it, without a look
 /// at every node.
+#[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_verify)]
 impl Keys for Node {
     type Key = BudgetId;
     type Keys = [Option<BudgetId>; 1];
+
+    #[cfg(verus_keep_ghost)]
+    verus! {
+        open spec fn spec_keys(&self) -> Self::Keys {
+            [self.parent]
+        }
+    }
 
     fn keys(&self) -> Self::Keys {
         [self.parent]
@@ -189,9 +197,26 @@ pub(super) enum WaitKey {
 
 /// A wait for room is found by its proc, by its proc and what it wants,
 /// by its node and by its link, each read from the wait itself.
+#[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_verify)]
 impl Keys for Wait {
     type Key = WaitKey;
     type Keys = [Option<WaitKey>; 4];
+
+    #[cfg(verus_keep_ghost)]
+    verus! {
+        open spec fn spec_keys(&self) -> Self::Keys {
+            [
+                Some(WaitKey::By(self.by)),
+                Some(WaitKey::For(self.by, self.want)),
+                Some(WaitKey::Through(self.through)),
+                match self.want {
+                    Want::Charge => None,
+                    Want::Send(end) => Some(WaitKey::On(end.link)),
+                    Want::Post(link) => Some(WaitKey::On(link)),
+                },
+            ]
+        }
+    }
 
     fn keys(&self) -> Self::Keys {
         [
@@ -238,6 +263,10 @@ pub(super) struct Budgets {
     /// oldest wait it has no room for before that wait holds its
     /// reservation. See [`World::with_room_skip_bound`](super::World::with_room_skip_bound).
     skips: usize,
+    /// The rule the explorer has taken out, if any: the same as the
+    /// core's.
+    #[cfg(feature = "explore")]
+    pub(super) mutation: super::Mutation,
 }
 
 /// A charge names the node it counts against.
@@ -251,6 +280,16 @@ impl Budgets {
     /// The slots of the nodes' arena, for a [`Basis`](super::Basis).
     pub(super) fn lives(&self) -> super::basis::Lives {
         super::basis::Lives::of(self.nodes.iter().map(|(id, _)| id))
+    }
+
+    /// Every node that has not retired: its id, its parent, its limit and
+    /// what it holds.
+    pub(super) fn nodes(
+        &self,
+    ) -> impl Iterator<Item = (BudgetId, Option<BudgetId>, usize, usize)> + '_ {
+        self.nodes
+            .iter()
+            .map(|(id, node)| (BudgetId(id), node.parent, node.limit, node.used))
     }
 
     /// Renumbers every id in the nodes and the waits as `basis` reads ids,
@@ -324,6 +363,8 @@ impl Budgets {
             waits: IndexedTable::new(),
             under: Table::new(),
             skips,
+            #[cfg(feature = "explore")]
+            mutation: super::Mutation::None,
         };
         #[cfg(all(verus_keep_ghost, verus_budget))]
         proof! { budgets.empty_fits(); budgets.empty_map(); }
@@ -489,6 +530,8 @@ impl Budgets {
         #[cfg(all(verus_keep_ghost, verus_budget))]
         proof! { self.charge_walk(id, bytes); }
         let mut at = Some(id);
+        #[cfg(feature = "explore")]
+        let own_only = without!(self, CountsOwnOnly);
         #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_spec(progress =>
             invariant self.walking(*old(self), id, bytes as int, progress.index@, progress.seq().len() as int),
             invariant_except_break self.follows(at, old(self).path(id), progress.index@ as nat),
@@ -509,6 +552,11 @@ impl Budgets {
             #[cfg(all(verus_keep_ghost, verus_budget))]
             let changed = verus_exec_expr!(Ghost(node));
             at = node.parent;
+            // Without its rule, a charge stops at its own node.
+            #[cfg(feature = "explore")]
+            if own_only {
+                at = None;
+            }
             #[cfg(all(verus_keep_ghost, verus_budget))]
             proof! { Self::walk_stepped(current@, *self, *old(self), id, bytes as int, progress.index@, changed@, at); }
         }
@@ -550,6 +598,8 @@ impl Budgets {
         #[cfg(all(verus_keep_ghost, verus_budget))]
         proof! { self.refund_walk(id, bytes); }
         let mut at = Some(id);
+        #[cfg(feature = "explore")]
+        let own_only = without!(self, CountsOwnOnly);
         #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_spec(progress =>
             invariant self.walking(*old(self), id, -(bytes as int), progress.index@, progress.seq().len() as int),
             invariant_except_break self.follows(at, old(self).path(id), progress.index@ as nat),
@@ -573,6 +623,11 @@ impl Budgets {
             #[cfg(all(verus_keep_ghost, verus_budget))]
             let changed = verus_exec_expr!(Ghost(node));
             at = node.parent;
+            // Without its rule, a charge stops at its own node.
+            #[cfg(feature = "explore")]
+            if own_only {
+                at = None;
+            }
             #[cfg(all(verus_keep_ghost, verus_budget))]
             proof! { Self::walk_stepped(current@, *self, *old(self), id, -(bytes as int), progress.index@, changed@, at); }
         }

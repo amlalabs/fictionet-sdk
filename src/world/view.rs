@@ -17,6 +17,19 @@ pub struct View<'w> {
     core: &'w Core,
 }
 
+/// A budget node, as the core keeps it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NodeView {
+    /// The node.
+    pub id: BudgetId,
+    /// The node above it, if it is not the root.
+    pub parent: Option<BudgetId>,
+    /// The most it holds.
+    pub limit: usize,
+    /// What it holds: what was charged to it and to the nodes under it.
+    pub used: usize,
+}
+
 /// What the core keeps of one proc that has not retired.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ProcView {
@@ -230,6 +243,19 @@ impl<'w> View<'w> {
             answered: ask.answered,
             waited: ask.waited,
         })
+    }
+
+    /// Every budget node that has not retired.
+    pub fn nodes(&self) -> impl Iterator<Item = NodeView> + 'w {
+        self.core
+            .budgets
+            .nodes()
+            .map(|(id, parent, limit, used)| NodeView {
+                id,
+                parent,
+                limit,
+                used,
+            })
     }
 
     /// The bytes a charge to `node` may take now: the least room of the
