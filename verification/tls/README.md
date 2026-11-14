@@ -208,15 +208,17 @@ The baselines, one line for each deleted base config:
 
 | Deleted config | Rust run | Verdict | States | Transitions | Depth | Time |
 | --- | --- | --- | ---: | ---: | ---: | ---: |
-| `Layer_live_base.cfg` | TLS 1.3, `Setup::LIVE`, key audited | no verdict | | | | |
+| `Layer_live_base.cfg` | TLS 1.3, `Setup::LIVE`, key audited | no verdict (the split walk reaches 320,947 states and checks no property) | | | | |
 | `Layer_live_base.cfg` | TLS 1.2, `Setup::LIVE`, key audited | holds | 160,189 | 622,423 | 28 | 562 s |
-| `Layer_base.cfg` | TLS 1.3, `Setup::BASE`, to the established layer and from it | no verdict | | | | |
+| `Layer_base.cfg` | TLS 1.3, `Setup::BASE`, to the established layer | holds | 210,649 | 842,499 | 26 | 245 s |
+| | TLS 1.3, `Setup::BASE`, from its 160 established layers | holds | 2,235,827 | 9,191,184 | 25 | 1,018 s |
 | `Layer_base.cfg` | TLS 1.2, `Setup::BASE`, to the established layer | holds | 149,592 | 611,659 | 26 | 62 s |
 | | TLS 1.2, `Setup::BASE`, from its 80 established layers | holds | 412,574 | 1,657,625 | 24 | 68 s |
-| `Layer_repeat_base.cfg` | TLS 1.3, `Setup::REPEAT`, to the established layer and from it | no verdict | | | | |
+| `Layer_repeat_base.cfg` | TLS 1.3, `Setup::REPEAT`, to the established layer | holds | 395,003 | 1,630,403 | 27 | 496 s |
+| | TLS 1.3, `Setup::REPEAT`, from its 160 established layers | holds | 4,423,305 | 18,740,750 | 26 | 2,188 s |
 | `Layer_repeat_base.cfg` | TLS 1.2, `Setup::REPEAT`, to the established layer | holds | 280,398 | 1,181,561 | 27 | 113 s |
 | | TLS 1.2, `Setup::REPEAT`, from its 80 established layers | holds | 814,794 | 3,381,144 | 25 | 212 s |
-| (none: `RustlsHoldsEarlyData` was a flag) | TLS 1.3, `Setup::EARLY` | no verdict | | | | |
+| (none: `RustlsHoldsEarlyData` was a flag) | TLS 1.3, `Setup::EARLY`, whole: the layer refuses the early data and never establishes | holds | 238,569 | 945,852 | 26 | 1,129 s |
 | `Write_base.cfg` | `Setup` of five calls, a stack that takes two bytes a write | holds | 935 | 11,820 | 9 | 680 ms |
 
 `Layer_base` and `Layer_repeat_base` run in two parts. The first covers
