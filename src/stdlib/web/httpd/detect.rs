@@ -115,6 +115,25 @@ pub struct Detect<S = Servers> {
     peer_ended: bool,
     out: Option<StreamCommand>,
     closed: bool,
+    /// The rule an exploration broke, if any.
+    #[cfg(feature = "explore")]
+    #[audit(skip)]
+    control: DetectControl,
+}
+
+/// One rule of [`Detect`] broken, or none. Only builds with the `explore`
+/// feature have it; every other build runs the rules as they are.
+#[cfg(feature = "explore")]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum DetectControl {
+    /// Every rule as it is.
+    #[default]
+    Correct,
+    /// The byte that decides is read into the first bytes but left in the
+    /// rest of the delivery too, so it is read twice.
+    LeaveDecidingByte,
+    /// The handover drops the first bytes it read.
+    DropFirstBytes,
 }
 
 /// The complete detector state for finite exploration. The factory is
@@ -123,20 +142,21 @@ pub struct Detect<S = Servers> {
 #[cfg(feature = "explore")]
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct DetectKey<S> {
-    first: Option<(Vec<u8>, usize, usize)>,
+    first: Option<crate::stdlib::layer::ChargedBytesKey>,
     timeout: Option<Duration>,
     servers: Option<S>,
     chosen: Option<bool>,
     peer_ended: bool,
     end_pending: bool,
     closed: bool,
+    control: DetectControl,
 }
 
 #[cfg(feature = "explore")]
 impl<S: Clone> Detect<S> {
     /// Captures every field, including storage and its charge. Detect only
     /// queues an end; a new kind of output must extend this key first.
-    pub fn exploration_key(&self) -> DetectKey<S> {
+    pub fn exploration_key(&self, storage: &mut fictionet_buf::Exploration) -> DetectKey<S> {
         let end_pending = match &self.out {
             None => false,
             Some(StreamCommand::End) => true,
@@ -146,14 +166,21 @@ impl<S: Clone> Detect<S> {
             first: self
                 .first
                 .as_ref()
-                .map(|first| (first.to_vec(), first.capacity(), first.charged())),
+                .map(|first| first.exploration_key(storage)),
             timeout: self.timeout,
             servers: self.servers.clone(),
             chosen: self.chosen,
             peer_ended: self.peer_ended,
             end_pending,
             closed: self.closed,
+            control: self.control,
         }
+    }
+
+    /// Breaks one rule of the detector, for an exploration that must then
+    /// find the property it keeps broken.
+    pub fn exploration_control(&mut self, control: DetectControl) {
+        self.control = control;
     }
 }
 
@@ -182,6 +209,8 @@ impl<S: MakeVersion> Detect<S> {
             peer_ended: false,
             out: None,
             closed: false,
+            #[cfg(feature = "explore")]
+            control: DetectControl::Correct,
         }
     }
 
@@ -233,6 +262,13 @@ impl<S: MakeVersion> Detect<S> {
                     return Admit::Closed(StreamEvent::Data(chunk));
                 };
                 self.chosen = chosen;
+                #[cfg(feature = "explore")]
+                let taken = if self.control == DetectControl::LeaveDecidingByte && chosen.is_some()
+                {
+                    taken - 1
+                } else {
+                    taken
+                };
                 chunk.advance(taken);
                 if chunk.is_empty() {
                     Admit::Taken
@@ -346,7 +382,10 @@ impl<S: MakeVersion> Handoff for Detect<S> {
         }
         let servers = self.servers.take()?;
         let mut below = Vec::new();
-        if let Some(first) = self.first.take_if(|first| !first.is_empty()) {
+        let first = self.first.take_if(|first| !first.is_empty());
+        #[cfg(feature = "explore")]
+        let first = first.filter(|_| self.control != DetectControl::DropFirstBytes);
+        if let Some(first) = first {
             below.push(StreamEvent::Data(Chunk::from(first)));
         }
         if self.peer_ended {

@@ -58,6 +58,10 @@ pub enum Action {
         /// Into the node of [`ROOM`] bytes that its children share.
         in_node: bool,
     },
+    /// Spawns a child into the node its children share, with an inbox the
+    /// child reads, made in that node and handed to the child in the same
+    /// step: what waits in it counts against the node from then on.
+    SpawnReading,
     /// Spawns a proc under no proc, which outlives it.
     SpawnFree,
     /// Asks the outside.
@@ -66,6 +70,9 @@ pub enum Action {
     Await,
     /// Ends, which cancels its children.
     Done,
+    /// Calls `again` having done nothing: the misstep the world ends a
+    /// proc for. Only in the world the core's mutations run in.
+    Spin,
 }
 
 /// A proc whose steps the explorer chooses, while the world's allowance
@@ -142,6 +149,9 @@ impl Free {
     /// step left, it may only end.
     pub fn choices(&self, seen: &Seen, out: &mut Vec<Action>) {
         out.push(Action::Done);
+        if seen.accounts {
+            out.push(Action::Spin);
+        }
         if seen.steps_left == 0 {
             return;
         }
@@ -165,6 +175,9 @@ impl Free {
                 Action::Spawn { in_node: true },
                 Action::SpawnFree,
             ]);
+            if seen.spawn_reading {
+                out.push(Action::SpawnReading);
+            }
         }
         out.push(match self.ask {
             Some(_) => Action::Await,
@@ -216,6 +229,15 @@ impl Free {
                     env.spawn(Part::Free(child));
                 }
             }
+            Action::SpawnReading => {
+                env.state().spawns_left -= 1;
+                let node = *self.node.get_or_insert_with(|| env.child_budget(ROOM));
+                let (read, post) = env.inbox_in(node, Some(one_packet()));
+                let mut child = Free::new(None);
+                child.inbox = Some((read, post));
+                let id = env.spawn_in(node, Part::Free(child));
+                env.give(read, id);
+            }
             Action::SpawnFree => {
                 env.state().spawns_left -= 1;
                 let mut child = Free::new(None);
@@ -234,6 +256,7 @@ impl Free {
                 self.ask = None;
             }
             Action::Done => unreachable!("a proc that is done takes no step"),
+            Action::Spin => unreachable!("a spin is taken in the step"),
         }
         Waits::Not
     }
@@ -275,6 +298,13 @@ impl Step<Seen, Part> for Free {
         self.reading = None;
         if action == Action::Done {
             return Poll::Ready(());
+        }
+        // A spin breaks the rule for `again`, and costs no step of the
+        // world's allowance: a proc that keeps spinning keeps the clock
+        // still unless the world ends it.
+        if action == Action::Spin {
+            env.again();
+            return Poll::Pending;
         }
         env.state().steps_left -= 1;
         let now = env.now();

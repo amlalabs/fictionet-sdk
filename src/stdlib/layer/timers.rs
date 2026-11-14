@@ -1,6 +1,6 @@
 use fictionet::time::Instant;
 use fictionet::world::NotAfterNow;
-use fictionet_buf::{FIXED_PLACES, IndexedTable, Keys, Seq};
+use fictionet_buf::{FIXED_PLACES, Fork, IndexedTable, Keys, Seq};
 
 /// A stack's armed timers: the table a [`Driver`](super::Driver) keeps,
 /// with one entry per timer, each due at one time.
@@ -69,6 +69,26 @@ impl<T: Ord + Copy, const N: usize> fictionet_buf::Audit for Timetable<T, N> {
     fn audit(&self, _: &mut fictionet_buf::Held) {}
 }
 
+/// A fork has the same timers, due at the same times and in the same
+/// order, and the same refusal waiting to be taken.
+impl<T: Ord + Copy + Fork, const N: usize> Fork for Timetable<T, N> {
+    fn fork(&self) -> Timetable<T, N> {
+        Timetable {
+            entries: Entries {
+                by_time: self.entries.by_time.fork(),
+                armed: self.entries.armed,
+            },
+            refused: self.refused,
+        }
+    }
+}
+
+impl<T: Fork> Fork for Named<T> {
+    fn fork(&self) -> Named<T> {
+        Named(self.0.fork())
+    }
+}
+
 impl<T: Ord + Copy, const N: usize> Default for Timetable<T, N> {
     fn default() -> Self {
         Timetable::new()
@@ -134,6 +154,36 @@ impl<T: Ord + Copy, const N: usize> Timetable<T, N> {
     /// Whether none are armed.
     pub fn is_empty(&self) -> bool {
         self.entries.by_time.is_empty()
+    }
+
+    /// The armed timers in the order they fire, each with its time as
+    /// nanoseconds from `now`, and the refusal not yet taken: what decides
+    /// the table's future, for an exploration's key. The arming numbers are
+    /// left out, since only their order decides anything, and the order is
+    /// the list's.
+    #[cfg(feature = "explore")]
+    #[allow(clippy::type_complexity)]
+    pub fn exploration_key(
+        &self,
+        now: Instant,
+    ) -> (Vec<(i128, T)>, Option<(&'static str, i128, i128)>) {
+        let relative = |at: Instant| {
+            at.since_start().as_nanos() as i128 - now.since_start().as_nanos() as i128
+        };
+        let armed = self
+            .entries
+            .by_time
+            .iter()
+            .map(|(&(at, _), timer)| (relative(at), timer.0))
+            .collect();
+        let refused = self.refused.map(|refused| {
+            (
+                refused.layer,
+                relative(refused.refused.at),
+                relative(refused.refused.now),
+            )
+        });
+        (armed, refused)
     }
 
     /// The first timer refused since this was last called, if any, with
@@ -278,6 +328,14 @@ impl<T: Ord + Copy, const N: usize> Alarms<T> for Entries<T, N> {
 pub struct Armed(Option<Instant>);
 
 impl Armed {
+    /// The time it is armed for, as nanoseconds from `now`, for an
+    /// exploration's key.
+    #[cfg(feature = "explore")]
+    pub fn exploration_key(self, now: Instant) -> Option<i128> {
+        self.0
+            .map(|at| at.since_start().as_nanos() as i128 - now.since_start().as_nanos() as i128)
+    }
+
     /// Has `timer` fire no later than `at`: arms it for `at` unless it is
     /// armed for that time or an earlier one. A time not later than now
     /// is refused as [`Env::arm`](super::Env::arm) refuses it.

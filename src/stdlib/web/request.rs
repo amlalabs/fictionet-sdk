@@ -19,7 +19,7 @@ pub struct Request {
 }
 
 /// Routing and connection metadata, independent of client headers.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Site {
     /// The registered site name, or requested host for a fallback; empty before routing.
     pub name: std::sync::Arc<str>,
@@ -68,7 +68,27 @@ pub struct Head {
     pub(crate) version: Version,
 }
 
+/// The complete head and its retained field storage.
+#[cfg(feature = "explore")]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct HeadKey {
+    fields: fields::FieldsKey,
+    pseudo: usize,
+    target_form: Target,
+    version: Version,
+}
+
 impl Head {
+    #[cfg(feature = "explore")]
+    pub(crate) fn exploration_key(&self, storage: &mut fictionet_buf::Exploration) -> HeadKey {
+        HeadKey {
+            fields: self.fields.exploration_key(storage),
+            pseudo: self.pseudo,
+            target_form: self.target_form.clone(),
+            version: self.version,
+        }
+    }
+
     /// The block size [`in_block`](Self::in_block) needs for `method` and
     /// `target`, before the fields. `None` past what a record can hold.
     pub(crate) fn start_size(method: usize, target: usize) -> Option<usize> {

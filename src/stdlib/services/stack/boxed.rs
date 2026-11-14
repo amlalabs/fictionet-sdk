@@ -1,4 +1,5 @@
 use std::any::Any;
+use std::convert::Infallible;
 use std::task::{Context, Poll};
 
 use fictionet::Cx;
@@ -137,6 +138,56 @@ where
     }
 }
 
+/// What the work of a [`Boxed`] stack is: [`BoxWork`], the job of a stack
+/// with work, erased, or [`Infallible`] for a box that takes only stacks
+/// with none.
+pub trait BoxedWork: Sized {
+    /// What the box hears when the work is done.
+    type Done;
+}
+
+impl BoxedWork for BoxWork {
+    type Done = BoxDone;
+}
+
+impl BoxedWork for Infallible {
+    type Done = ();
+}
+
+/// How the work of stack `L` goes into a box whose work is this, and its
+/// result comes back out.
+pub trait Erases<L: Layer>: BoxedWork {
+    /// The stack's work, as the box's.
+    fn erase(work: L::Work) -> Self;
+    /// The stack's result, from the box's, or `None` when it is another
+    /// stack's.
+    fn claim(done: Self::Done) -> Option<L::Done>;
+}
+
+impl<L: Layer> Erases<L> for BoxWork
+where
+    L::Work: Job<Done = L::Done> + Audit,
+    L::Done: Send + 'static,
+{
+    fn erase(work: L::Work) -> BoxWork {
+        work.erase()
+    }
+
+    fn claim(done: BoxDone) -> Option<L::Done> {
+        <L::Work as Job>::claim(done).ok()
+    }
+}
+
+impl<L: Layer<Work = Infallible>> Erases<L> for Infallible {
+    fn erase(work: Infallible) -> Infallible {
+        work
+    }
+
+    fn claim((): ()) -> Option<L::Done> {
+        None
+    }
+}
+
 /// Any stack between ports `Lo` and `Up` behind one type: for whatever
 /// picks a stack at run time from an open set, such as the server that
 /// answers a name on a shared TLS port.
@@ -147,25 +198,29 @@ where
 /// stack's timers that is due goes off, in order. A stack chosen from a
 /// closed set needs no box: a [`Side`](fictionet::stdlib::layer::Side) of
 /// the choices is a layer.
-pub struct Boxed<Lo: Port = ByteStream, Up: Port = Top> {
-    inner: Box<dyn Erased<Lo, Up>>,
+///
+/// `W` is what its work is ([`BoxedWork`]). A box whose `W` is
+/// [`Infallible`] takes only stacks that ask the world for no work, and
+/// asks for none itself, so it runs where no job can be polled, such as a
+/// TCP connection's own proc.
+pub struct Boxed<Lo: Port = ByteStream, Up: Port = Top, W: BoxedWork = BoxWork> {
+    inner: Box<dyn Erased<Lo, Up, W>>,
 }
 
 /// A boxed stack holds what the stack in it holds.
-impl<Lo: Port, Up: Port> Audit for Boxed<Lo, Up> {
+impl<Lo: Port, Up: Port, W: BoxedWork> Audit for Boxed<Lo, Up, W> {
     fn audit(&self, held: &mut fictionet::stdlib::layer::Held) {
         self.inner.audit(held);
     }
 }
 
-impl<Lo: Port, Up: Port> Boxed<Lo, Up> {
+impl<Lo: Port, Up: Port, W: BoxedWork> Boxed<Lo, Up, W> {
     /// `stack`, boxed.
-    pub fn new<L>(stack: L) -> Boxed<Lo, Up>
+    pub fn new<L>(stack: L) -> Boxed<Lo, Up, W>
     where
         L: Layer<Lower = Lo, Upper = Up> + Audit + Send + 'static,
         L::Report: core::fmt::Debug + Send + 'static,
-        L::Work: Job<Done = L::Done> + Audit,
-        L::Done: Send + 'static,
+        W: Erases<L>,
         L::Error: Into<BoxError> + Send + Sync + 'static,
     {
         assert!(
@@ -201,7 +256,7 @@ impl<L: Layer + Audit> Audit for Kept<L> {
 type BoxEnv<'e> = Env<'e, BoxReport>;
 
 /// What [`Boxed`] needs of a stack, with its types boxed.
-trait Erased<Lo: Port, Up: Port>: Send + Audit {
+trait Erased<Lo: Port, Up: Port, W: BoxedWork>: Send + Audit {
     fn depth(&self) -> usize;
     fn is_terminal(&self) -> bool;
     fn waits_for_memory(&self) -> bool;
@@ -216,12 +271,12 @@ trait Erased<Lo: Port, Up: Port>: Send + Audit {
         command: CommandOf<Up>,
     ) -> Result<Admit<CommandOf<Up>>, BoxError>;
     fn on_timer(&mut self, env: &mut BoxEnv<'_>) -> Result<(), BoxError>;
-    fn on_done(&mut self, env: &mut BoxEnv<'_>, done: BoxDone) -> Result<(), BoxError>;
+    fn on_done(&mut self, env: &mut BoxEnv<'_>, done: W::Done) -> Result<(), BoxError>;
     fn advance(&mut self, env: &mut BoxEnv<'_>) -> Result<bool, BoxError>;
     fn take_command(&mut self, env: &mut BoxEnv<'_>) -> Option<CommandOf<Lo>>;
     fn take_event(&mut self) -> Option<EventOf<Up>>;
     fn take_urgent(&mut self) -> Option<EventOf<Up>>;
-    fn take_work(&mut self) -> Option<BoxWork>;
+    fn take_work(&mut self) -> Option<W>;
 }
 
 fn boxed<L: Layer>(report: L::Report) -> BoxReport
@@ -275,12 +330,10 @@ where
     }
 }
 
-impl<L, Lo: Port, Up: Port> Erased<Lo, Up> for Kept<L>
+impl<L, Lo: Port, Up: Port, W: Erases<L>> Erased<Lo, Up, W> for Kept<L>
 where
     L: Layer<Lower = Lo, Upper = Up> + Audit + Send,
     L::Report: core::fmt::Debug + Send + 'static,
-    L::Work: Job<Done = L::Done> + Audit,
-    L::Done: Send + 'static,
     L::Error: Into<BoxError> + Send + Sync + 'static,
 {
     fn depth(&self) -> usize {
@@ -324,9 +377,9 @@ where
         Ok(())
     }
 
-    fn on_done(&mut self, env: &mut BoxEnv<'_>, done: BoxDone) -> Result<(), BoxError> {
+    fn on_done(&mut self, env: &mut BoxEnv<'_>, done: W::Done) -> Result<(), BoxError> {
         // Only this stack's own work comes back here.
-        let Ok(done) = <L::Work as Job>::claim(done) else {
+        let Some(done) = W::claim(done) else {
             return Ok(());
         };
         self.call(env, |layer, env| layer.on_done(env, done))
@@ -350,8 +403,8 @@ where
         Layer::take_urgent(&mut self.layer)
     }
 
-    fn take_work(&mut self) -> Option<BoxWork> {
-        Layer::take_work(&mut self.layer).map(Job::erase)
+    fn take_work(&mut self) -> Option<W> {
+        Layer::take_work(&mut self.layer).map(W::erase)
     }
 }
 
@@ -367,7 +420,7 @@ impl<J: Job + ?Sized> Job for Box<J> {
     }
 }
 
-impl<Lo: Port, Up: Port> Layer for Boxed<Lo, Up> {
+impl<Lo: Port, Up: Port, W: BoxedWork> Layer for Boxed<Lo, Up, W> {
     type Lower = Lo;
     type Upper = Up;
     type Report = BoxReport;
@@ -376,8 +429,8 @@ impl<Lo: Port, Up: Port> Layer for Boxed<Lo, Up> {
     }
     /// The box's one timer, armed for the boxed stack's earliest.
     type Timer = ();
-    type Work = BoxWork;
-    type Done = BoxDone;
+    type Work = W;
+    type Done = W::Done;
     type Error = BoxError;
 
     fn depth(&self) -> usize {
@@ -410,7 +463,7 @@ impl<Lo: Port, Up: Port> Layer for Boxed<Lo, Up> {
         self.inner.on_timer(env)
     }
 
-    fn on_done(&mut self, env: &mut BoxEnv<'_>, done: BoxDone) -> Result<(), BoxError> {
+    fn on_done(&mut self, env: &mut BoxEnv<'_>, done: W::Done) -> Result<(), BoxError> {
         self.inner.on_done(env, done)
     }
 
@@ -430,7 +483,7 @@ impl<Lo: Port, Up: Port> Layer for Boxed<Lo, Up> {
         self.inner.take_urgent()
     }
 
-    fn take_work(&mut self) -> Option<BoxWork> {
+    fn take_work(&mut self) -> Option<W> {
         self.inner.take_work()
     }
 }

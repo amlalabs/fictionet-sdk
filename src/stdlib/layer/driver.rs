@@ -1,15 +1,14 @@
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::task::{Wake, Waker};
+use std::task::Waker;
 
 use fictionet::Entropy;
 use fictionet::stdlib::layer::{
     Admit, Audit, Budget, Charge, ChargedDeque, CommandOf, Env, EventOf, Held, Layer, NotAfterNow,
-    Observe, Refusals, Refused, Timetable, Waiter,
+    Observe, Refusals, Refused, Timetable, Waiter, WakeTarget,
 };
-use fictionet::sync::Mutex;
 use fictionet::time::Instant;
 use fictionet::world::Room;
+use fictionet_buf::{StackWake, TaskHold};
 
 /// How many timers and internal steps one [`Driver::run`] takes at most.
 const STEPS: usize = 1024;
@@ -173,36 +172,17 @@ pub struct Driver<L: Layer> {
     urgent: Option<EventOf<L::Upper>>,
     steps: usize,
     exhausted: bool,
+    /// What a layer's [`Env::waker`] wakes in the end, and what the budget
+    /// wakes when memory frees after a refused charge: it notes that the
+    /// stack should run ([`woken`](Self::woken)), and wakes the task that
+    /// runs it. Cleared when a [`run`](Self::run) begins.
     wake: Arc<StackWake>,
-    /// `wake` as a waker: what the stack's layers get as their
-    /// [`Env::waker`], and what the budget wakes when memory frees.
+    /// The budget's waiter for `wake`.
     waiter: Waiter,
-    /// The task `wake` wakes, as last set: the same as `wake.task`.
-    task: Option<Waker>,
-}
-
-/// What a layer's [`Env::waker`] wakes in the end, and what the budget
-/// wakes when memory frees after a refused charge: it notes that the stack
-/// should run, and wakes the task that runs it.
-struct StackWake {
-    /// Woken since the last [`Driver::run`] began.
-    woken: AtomicBool,
-    /// The task that runs the stack, as its runner last said.
-    task: Mutex<Option<Waker>>,
-}
-
-impl Wake for StackWake {
-    fn wake(self: Arc<Self>) {
-        self.wake_by_ref();
-    }
-
-    fn wake_by_ref(self: &Arc<Self>) {
-        self.woken.store(true, Ordering::Release);
-        let task = self.task.lock().clone();
-        if let Some(task) = task {
-            task.wake();
-        }
-    }
+    /// The waker of the task that `wake` wakes, as last set. The driver
+    /// owns it here, and `wake`, which the budget's list may keep after
+    /// the driver is gone, only reaches it.
+    task: TaskHold,
 }
 
 /// A driver holds its stack, the output each way the carrier has not
@@ -231,7 +211,7 @@ macro_rules! env {
             &*$driver.entropy,
             &$driver.budget,
             &mut $driver.observed,
-            $driver.waiter.waker(),
+            &$driver.wake,
             &mut $driver.timers,
             core::any::type_name::<L>(),
         );
@@ -254,10 +234,8 @@ impl<L: Layer> Driver<L> {
     /// hands over and when a child is made. No call walks the stack for it.
     pub fn new(layer: L, entropy: Arc<dyn Entropy>, budget: Budget, now: Instant) -> Driver<L> {
         assert!(layer.depth() <= super::MAX_DEPTH, "composition is too deep");
-        let wake = Arc::new(StackWake {
-            woken: AtomicBool::new(false),
-            task: Mutex::new(None),
-        });
+        let task = TaskHold::new();
+        let wake = Arc::new(StackWake::new(&task));
         Driver {
             layer,
             entropy,
@@ -273,9 +251,9 @@ impl<L: Layer> Driver<L> {
             urgent: None,
             steps: STEPS,
             exhausted: false,
-            waiter: Waiter::new(Waker::from(wake.clone())),
+            waiter: Waiter::new(WakeTarget::Stack(wake.clone())),
             wake,
-            task: None,
+            task,
         }
     }
 
@@ -305,20 +283,14 @@ impl<L: Layer> Driver<L> {
     /// is polled. Until a runner says, a wake is only noted
     /// ([`woken`](Self::woken)).
     pub fn set_waker(&mut self, task: &Waker) {
-        // Runners say so on every poll, nearly always with the same task:
-        // compare with the driver's own copy, and lock only to change it.
-        if self.task.as_ref().is_some_and(|w| w.will_wake(task)) {
-            return;
-        }
-        self.task = Some(task.clone());
-        *self.wake.task.lock() = Some(task.clone());
+        self.task.set(task);
     }
 
     /// Whether a layer woke its [`Env::waker`] since the last
     /// [`run`](Self::run) began: the stack has something to do although
     /// no input, output or timer says so.
     pub fn woken(&self) -> bool {
-        self.wake.woken.load(Ordering::Acquire)
+        self.wake.woken()
     }
 
     /// Draws from `entropy` and reads `now` from here on, as a harness that
@@ -451,12 +423,8 @@ impl<L: Layer> Driver<L> {
             return Err(refused.into());
         }
         // This run serves every wake before it, and sees what each woke
-        // for; one during it is noted again. Most runs follow no wake, and
-        // reading the flag is cheaper than clearing it; a wake that the
-        // read misses leaves the flag set, and the runner runs again.
-        if self.wake.woken.load(Ordering::Relaxed) {
-            self.wake.woken.swap(false, Ordering::AcqRel);
-        }
+        // for; one during it is noted again.
+        self.wake.clear();
         self.exhausted = true;
         let mut moved = false;
         // One environment for every step: the time stands still in a run,
@@ -697,7 +665,8 @@ mod tests {
     use crate::stdlib::layer::{Port, Top};
     use crate::{Seed, SeededEntropy};
     use std::convert::Infallible;
-    use std::task::Poll;
+    use std::sync::atomic::Ordering;
+    use std::task::{Poll, Wake};
 
     struct Units;
     impl Port for Units {
@@ -1253,7 +1222,7 @@ mod tests {
     #[test]
     fn erased_composition_cannot_hide_unbounded_depth() {
         use crate::stdlib::services::stack::Boxed;
-        let mut stack = Boxed::new(Productive {
+        let mut stack: Boxed<_, _> = Boxed::new(Productive {
             timers: 0,
             advances: 0,
             armed: false,
@@ -1262,7 +1231,10 @@ mod tests {
             stack = Boxed::new(stack);
         }
         assert!(
-            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| Boxed::new(stack))).is_err()
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> Boxed<_, _> {
+                Boxed::new(stack)
+            }))
+            .is_err()
         );
     }
 

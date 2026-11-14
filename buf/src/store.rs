@@ -25,12 +25,11 @@
 //! answers from the two.
 //!
 //! Two more, [`IndexedArena`] and [`IndexedTable`], also find values by
-//! keys the values name ([`Keys`]). In a normal build each keeps a tree of
-//! key and id beside its values. For the provers, Kani and Verus alike,
-//! each keeps the values alone and scans them, with no tree: under Kani
-//! over the array containers, and under Verus over the standard ones,
-//! whose contracts Verus proves. Their comparison test runs the two forms
-//! side by side.
+//! keys the values name ([`Keys`]). In a normal build, and for Verus, each
+//! keeps a tree of key and id beside its values. Under Kani each keeps the
+//! values alone and scans them, over the array containers, with no tree.
+//! Verus proves both forms against the same contracts, and their
+//! comparison test runs the two side by side.
 //!
 //! What only the standard form has is room: [`Seq::capacity`] is the
 //! `Vec`'s, and a fork keeps it. Claims about when storage grows are about
@@ -40,16 +39,10 @@
 use vstd::prelude::*;
 
 #[cfg(not(kani))]
-pub use grown::{Fifo, Seq, Table};
+pub use grown::{Fifo, IndexedArena, IndexedTable, Seq, Table};
 
 #[cfg(kani)]
-pub use fixed::{Fifo, Seq, Table};
-
-#[cfg(not(any(kani, verus_keep_ghost)))]
-pub use grown::{IndexedArena, IndexedTable};
-
-#[cfg(any(kani, verus_keep_ghost))]
-pub use fixed::{IndexedArena, IndexedTable};
+pub use fixed::{Fifo, IndexedArena, IndexedTable, Seq, Table};
 
 pub use indexed::{Keys, Places};
 pub use paired::PairedArena;

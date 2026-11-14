@@ -67,4 +67,7 @@ pub enum Mutation {
     /// A proc that finishes retires, with its budget node and the nodes
     /// under it, without cancelling its children first.
     RetireLeavesChildren,
+    /// A proc that calls `again()` in a step that did no work is stepped
+    /// again instead of ended.
+    AgainUnchecked,
 }

@@ -772,6 +772,54 @@ fn ends_a_proc_makes_are_its_own_until_it_hands_them_on() {
     assert!(!world.core.is_open(kept));
 }
 
+/// A world in which a proc handed one end of a link retires, leaving the
+/// closed end named for it while the other end stays open, and then a
+/// new proc is spawned: the retired proc's end, the new proc, and the
+/// end still open.
+fn retired_owner_then_spawn(world: &mut World<Log, Proc<Log>>) -> (ProcId, ProcId, LinkEnd) {
+    let (handed, open) = world.link(None);
+    let retired = world.spawn(None, script(|_| Poll::Ready(())));
+    world.give(handed, retired);
+    world.step(at(0)).unwrap();
+    assert!(!world.view().is_live(retired));
+    let spawned = world.spawn(None, sleep(ms(5)));
+    (retired, spawned, open)
+}
+
+/// Whether an end of some link still names `id` as its owner.
+fn names_owner(world: &World<Log, Proc<Log>>, id: ProcId) -> bool {
+    world
+        .view()
+        .links()
+        .flat_map(|link| link.ends)
+        .any(|end| end.owner == Some(id))
+}
+
+#[test]
+fn the_ends_of_a_retired_proc_belong_to_no_proc() {
+    let mut world = logged();
+    let (retired, spawned, open) = retired_owner_then_spawn(&mut world);
+    assert_ne!(retired, spawned, "a new proc has an id of its own");
+    assert!(!names_owner(&world, retired));
+    assert!(world.core.owners_hold());
+    // The link goes with both its ends closed.
+    world.close(open);
+    assert!(world.core.owners_hold());
+}
+
+#[cfg(feature = "explore")]
+#[test]
+fn a_reused_id_meets_no_end_of_the_proc_that_had_it() {
+    let mut world = logged();
+    world.set_mutation(super::Mutation::ReusesIds);
+    let (retired, spawned, open) = retired_owner_then_spawn(&mut world);
+    assert_eq!(retired, spawned, "the new proc has the retired one's id");
+    assert!(!names_owner(&world, spawned));
+    assert!(world.core.owners_hold());
+    world.close(open);
+    assert!(world.core.owners_hold());
+}
+
 #[test]
 #[should_panic(expected = "an end that belongs to it")]
 fn a_proc_hands_on_only_its_own_ends() {
@@ -1327,12 +1375,23 @@ fn a_fork_whose_owner_answers_its_asks_in_flight_goes_on() {
     }
 }
 
-#[cfg(debug_assertions)]
+/// Steps `world` at zero, and checks that it ended proc `id`, and only it,
+/// for calling `again` in a step that did no work, and that the step
+/// returned.
+fn ended_for_again_without_work<S, P: Step<S, P, Output = ()>>(
+    world: &mut World<S, P>,
+    id: ProcId,
+) {
+    world.step(at(0)).unwrap();
+    assert!(!world.view().is_live(id), "the proc was ended");
+    assert_eq!(world.take_misstep(), Some((id, Misstep::AgainWithoutWork)));
+    assert_eq!(world.take_misstep(), None);
+}
+
 #[test]
-#[should_panic(expected = "called again()")]
 fn a_charge_of_nothing_and_its_release_are_not_work() {
     let mut world = logged();
-    world.spawn(
+    let id = world.spawn(
         None,
         script(|env| {
             let charge = env.charge(0).unwrap();
@@ -1341,7 +1400,7 @@ fn a_charge_of_nothing_and_its_release_are_not_work() {
             Poll::Pending
         }),
     );
-    let _ = world.step(at(0));
+    ended_for_again_without_work(&mut world, id);
 }
 
 #[test]
@@ -1410,13 +1469,11 @@ impl Step<(), Idle> for Idle {
     }
 }
 
-#[cfg(debug_assertions)]
 #[test]
-#[should_panic(expected = "Idle")]
-fn again_with_no_work_fails_naming_the_step() {
+fn again_with_no_work_ends_the_proc() {
     let mut world: World<(), Idle> = World::new(());
-    world.spawn(None, Idle);
-    let _ = world.step(at(0));
+    let id = world.spawn(None, Idle);
+    ended_for_again_without_work(&mut world, id);
 }
 
 /// Closes an end that is closed already, and calls `again`.
@@ -1432,15 +1489,13 @@ impl Step<(), ClosesTwice> for ClosesTwice {
     }
 }
 
-#[cfg(debug_assertions)]
 #[test]
-#[should_panic(expected = "ClosesTwice")]
 fn closing_a_closed_end_is_not_work() {
     let mut world: World<(), ClosesTwice> = World::new(());
     let (end, _peer) = world.link(None);
-    spawn_with(&mut world, &[end], ClosesTwice(end));
+    let id = spawn_with(&mut world, &[end], ClosesTwice(end));
     // The first step closes it and goes again; the second does nothing.
-    let _ = world.step(at(0));
+    ended_for_again_without_work(&mut world, id);
 }
 
 /// Sends into a closed link, and calls `again`.
@@ -1456,15 +1511,13 @@ impl Step<(), SendsIntoClosed> for SendsIntoClosed {
     }
 }
 
-#[cfg(debug_assertions)]
 #[test]
-#[should_panic(expected = "SendsIntoClosed")]
 fn sending_into_a_closed_link_is_not_work() {
     let mut world: World<(), SendsIntoClosed> = World::new(());
     let (end, peer) = world.link(None);
     world.core.close(peer);
-    spawn_with(&mut world, &[end], SendsIntoClosed(end));
-    let _ = world.step(at(0));
+    let id = spawn_with(&mut world, &[end], SendsIntoClosed(end));
+    ended_for_again_without_work(&mut world, id);
 }
 
 #[test]
@@ -1828,6 +1881,7 @@ fn in_step<T>(
         core.budgets.waits_hold(),
         "the waits for room are indexed right"
     );
+    assert!(core.owners_hold(), "each proc counts the ends it owns");
     out
 }
 
@@ -1852,6 +1906,7 @@ fn readied(core: &mut super::core::Core) -> Vec<ProcId> {
         core.budgets.waits_hold(),
         "the waits for room are indexed right"
     );
+    assert!(core.owners_hold(), "each proc counts the ends it owns");
     std::iter::from_fn(|| core.next_ready()).collect()
 }
 

@@ -108,7 +108,7 @@ const ENDS: usize = 2 * LINKS;
 /// [`World::spawn`](super::World::spawn) or [`Env::spawn`](super::Env::spawn).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Audit, Fork)]
 #[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_verify)]
-pub struct ProcId(pub(super) Id<Proc>);
+pub struct ProcId(pub(super) Id<ProcKeyed>);
 
 impl ProcId {
     /// The slot the proc sits in, where the world keeps its part.
@@ -161,10 +161,10 @@ pub(super) enum ProcKey {
     Parent(ProcId),
 }
 
-/// A proc is found by its [`Proc::wake`] and its parent, which stay the
-/// one copy of each: a proc has one wake at most, as it has one slot.
+/// A proc is found by its [`ProcKeyed::wake`] and its parent, which stay
+/// the one copy of each: a proc has one wake at most, as it has one slot.
 #[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_verify)]
-impl Keys for Proc {
+impl Keys for ProcKeyed {
     type Key = ProcKey;
     type Keys = [Option<ProcKey>; 2];
 
@@ -192,23 +192,40 @@ impl Keys for Proc {
     }
 }
 
-/// What the core keeps of a proc: everything that belongs to it but its
-/// part, which the world keeps at the same index, and its link ends, each
-/// of which names it as its owner. Nothing in it is a list.
+/// What the core keeps of a proc, in two parts at one id: everything that
+/// belongs to it but its part, which the world keeps at the same index,
+/// and its link ends, each of which names it as its owner. Nothing in it
+/// is a list.
+///
+/// The keyed part is what the procs are found by, its parent and its
+/// wake, and changes only by replacing it, which finds it anew under its
+/// keys when its wake is armed, fires or is cleared. The rest changes in
+/// place, with no index work: whether it is queued and what it waits on
+/// change on every step of a proc that waits.
 #[derive(Clone, Copy, Fork, PartialEq, Eq, Hash)]
 #[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_verify)]
-pub(super) struct Proc {
+pub(super) struct ProcKeyed {
     parent: Option<ProcId>,
+    /// Its one wake time, if it armed one.
+    pub(super) wake: Option<Wake>,
+}
+
+/// The rest of a proc, which names no key: see [`ProcKeyed`].
+#[derive(Clone, Copy, Fork, PartialEq, Eq, Hash)]
+#[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_verify)]
+pub(super) struct ProcRest {
     /// The budget node it charges, its own. It charges no other.
     pub(super) budget: BudgetId,
     /// Whether it is in the ready queue.
     pub(super) queued: bool,
-    /// Its one wake time, if it armed one.
-    pub(super) wake: Option<Wake>,
     /// Whether it waits at one of its link ends, which say what for.
     on_links: bool,
     /// Whether it waits for the answer to one of its asks, which say so.
     on_asks: bool,
+    /// How many link ends name it as their owner: the length of its range
+    /// in the links' owner index, kept by `hand_over` and `remove_link`,
+    /// so that a proc that owns none is not looked up there.
+    ends: usize,
 }
 
 /// What a step declared, collected by its [`Env`](super::Env) and handed
@@ -271,7 +288,7 @@ pub(super) struct Core {
     /// room.
     arming: u64,
     /// The procs, found by wake and by parent.
-    pub(super) procs: IndexedArena<Proc, PROCS>,
+    pub(super) procs: PairedArena<ProcKeyed, ProcRest, PROCS>,
     /// Procs to step, each at most once.
     pub(super) ready: Fifo<ProcId, PROCS>,
     /// The links, found by the owners of their ends and by paying node.
@@ -290,17 +307,15 @@ pub(super) struct Core {
 
 /// Puts `id` on the ready queue, unless it is there already or gone.
 #[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
-fn ready_in(procs: &mut IndexedArena<Proc, PROCS>, ready: &mut Fifo<ProcId, PROCS>, id: ProcId) {
-    if let Some(&proc) = procs.get(id.0)
-        && !proc.queued
+fn ready_in(
+    procs: &mut PairedArena<ProcKeyed, ProcRest, PROCS>,
+    ready: &mut Fifo<ProcId, PROCS>,
+    id: ProcId,
+) {
+    if let Some(rest) = procs.rest_mut(id.0)
+        && !rest.queued
     {
-        procs.replace(
-            id.0,
-            Proc {
-                queued: true,
-                ..proc
-            },
-        );
+        rest.queued = true;
         ready.push_back(id);
     }
 }
@@ -311,7 +326,7 @@ impl Core {
         Core {
             now: Instant::ZERO,
             arming: 0,
-            procs: IndexedArena::new(),
+            procs: PairedArena::new(),
             ready: Fifo::new(),
             links: PairedArena::new(),
             budgets,
@@ -349,7 +364,7 @@ impl Core {
             (Some(node), _) => node,
             (None, Some(parent)) => {
                 self.procs
-                    .get(parent.0)
+                    .rest(parent.0)
                     .expect("the parent of a new proc has not retired")
                     .budget
             }
@@ -357,14 +372,16 @@ impl Core {
         };
         let budget = self.budgets.add(Some(above), usize::MAX);
         self.budgets.hold(budget, true);
-        ProcId(self.procs.insert(Proc {
-            parent,
-            budget,
-            queued: false,
-            wake: None,
-            on_links: false,
-            on_asks: false,
-        }))
+        ProcId(self.procs.insert(
+            ProcKeyed { parent, wake: None },
+            ProcRest {
+                budget,
+                queued: false,
+                on_links: false,
+                on_asks: false,
+                ends: 0,
+            },
+        ))
     }
 
     /// Whether `id` names a proc that has not retired.
@@ -374,7 +391,7 @@ impl Core {
 
     /// The budget node `id` charges, if it has not retired.
     pub(super) fn budget_of(&self, id: ProcId) -> Option<BudgetId> {
-        Some(self.procs.get(id.0)?.budget)
+        Some(self.procs.rest(id.0)?.budget)
     }
 
     /// Whether a proc that has not retired charges `node` or a node under
@@ -403,15 +420,9 @@ impl Core {
         let unqueue = !without!(self, KeepsQueued);
         for _ in 0..self.ready.len() {
             let id = self.ready.pop_front()?;
-            if let Some(&proc) = self.procs.get(id.0) {
+            if let Some(rest) = self.procs.rest_mut(id.0) {
                 if unqueue {
-                    self.procs.replace(
-                        id.0,
-                        Proc {
-                            queued: false,
-                            ..proc
-                        },
-                    );
+                    rest.queued = false;
                 }
                 return Some(id);
             }
@@ -430,7 +441,7 @@ impl Core {
             if at > now {
                 break;
             }
-            self.procs.replace(id, Proc { wake: None, ..proc });
+            self.procs.replace(id, ProcKeyed { wake: None, ..proc });
             if !without!(self, FireSkipsReady) {
                 self.ready(ProcId(id));
             }
@@ -476,7 +487,7 @@ impl Core {
     /// rule [`charge`](Self::charge) applies. False for a retired proc.
     pub(super) fn room_fits(&self, id: ProcId, bytes: usize) -> bool {
         self.procs
-            .get(id.0)
+            .rest(id.0)
             .is_some_and(|proc| self.budgets.admits(Some(id), proc.budget, bytes))
     }
 
@@ -489,7 +500,7 @@ impl Core {
     /// A charge of `bytes` to `id`'s own node, if it goes through by the
     /// rule for room. A proc that waited to charge waits no more.
     pub(super) fn charge(&mut self, id: ProcId, bytes: usize) -> Option<super::Charge> {
-        let node = self.procs.get(id.0)?.budget;
+        let node = self.procs.rest(id.0)?.budget;
         if !self.budgets.admits(Some(id), node, bytes) {
             #[cfg(feature = "explore")]
             if without!(self, RefusalKeepsCount) {
@@ -612,19 +623,20 @@ impl Core {
     /// through or a step of it ends without asking for that room again.
     #[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
     pub(super) fn clear_waits(&mut self, id: ProcId) {
-        let Some(&proc) = self.procs.get(id.0) else {
+        let keeps_arming = without!(self, KeepsArming);
+        let Some((&keyed, rest)) = self.procs.parts_mut(id.0) else {
             return;
         };
-        let (on_links, on_asks) = (proc.on_links, proc.on_asks);
-        let keeps_arming = without!(self, KeepsArming);
-        if proc.wake.is_some() || on_links || on_asks {
+        let (on_links, on_asks) = (rest.on_links, rest.on_asks);
+        rest.on_links = false;
+        rest.on_asks = false;
+        // The wake is a key: it is put back only when there is one to take.
+        if keyed.wake.is_some() && !keeps_arming {
             self.procs.replace(
                 id.0,
-                Proc {
-                    wake: if keeps_arming { proc.wake } else { None },
-                    on_links: false,
-                    on_asks: false,
-                    ..proc
+                ProcKeyed {
+                    wake: None,
+                    ..keyed
                 },
             );
         }
@@ -663,9 +675,14 @@ impl Core {
         }
     }
 
-    /// The link ends `id` owns, found by each end's owner.
+    /// The link ends `id` owns, found by each end's owner. A live proc
+    /// that owns none, by its count, is not looked up; a proc being
+    /// retired, which has left its slot, is.
     fn owned(&self, id: ProcId) -> Seq<LinkEnd, ENDS> {
         let mut owned = Seq::new();
+        if self.procs.rest(id.0).is_some_and(|rest| rest.ends == 0) {
+            return owned;
+        }
         for (link, of) in self.links.matching(LinkKey::Owner(id)) {
             for side in [Side::Inside, Side::Outside] {
                 if of.owner(side) == Some(id) {
@@ -705,8 +722,8 @@ impl Core {
             arming: kept.map_or_else(|| self.next_arming(), |kept| kept.arming),
         });
         if wake.is_some() || kept.is_some() {
-            let proc = *self.procs.get(id.0).expect("checked above");
-            self.procs.replace(id.0, Proc { wake, ..proc });
+            let keyed = *self.procs.get(id.0).expect("checked above");
+            self.procs.replace(id.0, ProcKeyed { wake, ..keyed });
         }
         let freed = self.budgets.settle(id);
         self.reservations_freed(&freed);
@@ -720,14 +737,8 @@ impl Core {
         if let Some(ends) = self.links.rest_mut(end.link) {
             ends.end_mut(end.side).recv_wait = true;
         }
-        if let Some(&proc) = self.procs.get(id.0) {
-            self.procs.replace(
-                id.0,
-                Proc {
-                    on_links: true,
-                    ..proc
-                },
-            );
+        if let Some(rest) = self.procs.rest_mut(id.0) {
+            rest.on_links = true;
         }
     }
 
@@ -739,14 +750,8 @@ impl Core {
         if let Some(ends) = self.links.rest_mut(end.link) {
             ends.end_mut(end.side).send_wait = Some(need);
         }
-        if let Some(&proc) = self.procs.get(id.0) {
-            self.procs.replace(
-                id.0,
-                Proc {
-                    on_links: true,
-                    ..proc
-                },
-            );
+        if let Some(rest) = self.procs.rest_mut(id.0) {
+            rest.on_links = true;
         }
     }
 
@@ -798,14 +803,8 @@ impl Core {
                 },
             );
         }
-        if let Some(&proc) = self.procs.get(id.0) {
-            self.procs.replace(
-                id.0,
-                Proc {
-                    on_asks: true,
-                    ..proc
-                },
-            );
+        if let Some(rest) = self.procs.rest_mut(id.0) {
+            rest.on_asks = true;
         }
     }
 
@@ -816,7 +815,7 @@ impl Core {
     pub(super) fn retire_proc(&mut self, id: ProcId) {
         self.clear_waits(id);
         self.end_waits(id);
-        let Some(proc) = self.procs.remove(id.0) else {
+        let Some((_, proc)) = self.procs.remove(id.0) else {
             return;
         };
         // Without its rule, the slot keeps its generation, so the next proc
@@ -826,10 +825,14 @@ impl Core {
         if without!(self, ReusesIds) {
             self.procs.renumber();
         }
+        // Its ends close and belong to no proc, so that no end names an id
+        // that is gone.
         if !without!(self, EndsLeftOpen) {
             let owned = self.owned(id);
             for at in 0..owned.len() {
-                self.close(*owned.get(at).expect("within the length"));
+                let end = *owned.get(at).expect("within the length");
+                self.close(end);
+                self.hand_over(end, None);
             }
         }
         self.budgets.hold(proc.budget, false);
@@ -854,7 +857,7 @@ impl Core {
     pub(super) fn basis(&self) -> Basis {
         Basis::new(
             self.now,
-            Lives::of(self.procs.iter().map(|(id, _)| id)),
+            Lives::of(self.procs.iter().map(|(id, _, _)| id)),
             Lives::of(self.links.iter().map(|(id, ..)| id)),
             self.budgets.lives(),
             Lives::of(self.attachments.iter().map(|(id, _)| id)),
@@ -877,7 +880,7 @@ impl Core {
                 order.insert(at, arming);
             }
         };
-        for (_, proc) in self.procs.iter() {
+        for (_, proc, _) in self.procs.iter() {
             if let Some(wake) = proc.wake {
                 note(&mut order, wake.arming);
             }
@@ -891,8 +894,8 @@ impl Core {
         let rank = |arming: u64| order.partition_point(|&before| before < arming) as u64;
         self.arming = order.len() as u64;
 
-        let mut procs: Seq<Id<Proc>, PROCS> = Seq::new();
-        for (id, _) in self.procs.iter() {
+        let mut procs: Seq<Id<ProcKeyed>, PROCS> = Seq::new();
+        for (id, _, _) in self.procs.iter() {
             procs.push(id);
         }
         for at in 0..procs.len() {
@@ -901,12 +904,14 @@ impl Core {
             if let Some(parent) = &mut proc.parent {
                 basis.proc(parent);
             }
-            basis.budget(&mut proc.budget);
             if let Some(wake) = &mut proc.wake {
                 basis.time(&mut wake.at);
                 wake.arming = rank(wake.arming);
             }
             self.procs.replace(id, proc);
+            if let Some(rest) = self.procs.rest_mut(id) {
+                basis.budget(&mut rest.budget);
+            }
         }
         for _ in 0..self.ready.len() {
             let mut id = self.ready.pop_front().expect("within the length");
@@ -1065,6 +1070,40 @@ impl Core {
         }
         if let Some(&link) = self.links.get(end.link) {
             self.links.replace(end.link, link.owned_by(end.side, to));
+            self.count_end(owner, false);
+            self.count_end(to, true);
+        }
+    }
+
+    /// Whether each live proc's count of the ends it owns is the number
+    /// of ends the links' owner index finds for it, so the two cannot
+    /// drift apart unseen.
+    #[cfg(any(test, kani))]
+    pub(super) fn owners_hold(&self) -> bool {
+        for (id, _, rest) in self.procs.iter() {
+            let mut found = 0;
+            for (_, of) in self.links.matching(LinkKey::Owner(ProcId(id))) {
+                for side in [Side::Inside, Side::Outside] {
+                    if of.owner(side) == Some(ProcId(id)) {
+                        found += 1;
+                    }
+                }
+            }
+            if found != rest.ends {
+                return false;
+            }
+        }
+        true
+    }
+
+    /// Counts an end that `owner`, if any, now owns, or no longer owns.
+    fn count_end(&mut self, owner: Option<ProcId>, owns: bool) {
+        if let Some(rest) = owner.and_then(|owner| self.procs.rest_mut(owner.0)) {
+            if owns {
+                rest.ends += 1;
+            } else {
+                rest.ends -= 1;
+            }
         }
     }
 
@@ -1347,7 +1386,11 @@ impl Core {
         // is readied, to find it gone.
         let mut waiting: Seq<ProcId, { ENDS + PROCS }> = Seq::new();
         self.forget_sends(id, &mut waiting);
-        self.links.remove(id);
+        if let Some((link, _)) = self.links.remove(id) {
+            for side in [Side::Inside, Side::Outside] {
+                self.count_end(link.owner(side), false);
+            }
+        }
         for at in 0..waiting.len() {
             self.ready(*waiting.get(at).expect("within the length"));
         }
@@ -1657,7 +1700,8 @@ impl Core {
     /// Whether the answer had come; `None` if the core keeps no such ask.
     pub(super) fn ask_again(&mut self, by: ProcId, id: AskId) -> Option<bool> {
         let asked = *self.asks.get(id.0)?;
-        // Each is written only when a field of it changes.
+        // The ask is written only when a field of it changes; the proc's
+        // flag is in its rest, changed in place.
         if asked.answered || !asked.waited {
             self.asks.replace(
                 id.0,
@@ -1668,16 +1712,8 @@ impl Core {
                 },
             );
         }
-        if let Some(&proc) = self.procs.get(by.0)
-            && !proc.on_asks
-        {
-            self.procs.replace(
-                by.0,
-                Proc {
-                    on_asks: true,
-                    ..proc
-                },
-            );
+        if let Some(rest) = self.procs.rest_mut(by.0) {
+            rest.on_asks = true;
         }
         Some(asked.answered)
     }

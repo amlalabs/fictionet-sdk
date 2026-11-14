@@ -12,11 +12,15 @@ use super::region::{Join, RegionId, Regions};
 use super::{Inbox, RunProc, RunShared};
 use crate::JoinError;
 use crate::cx::is_cancel;
+use crate::stdlib::layer::{ByteStream, Datagrams, Top};
+use crate::stdlib::network::tcp::NoSegments;
 use crate::stdlib::network::{NetState, Network};
 use crate::stdlib::proc::Procs;
 use crate::stdlib::services::stack::Boxed;
 use crate::time::Instant;
 use crate::world::{AskId, Env, LinkEnd, ProcId, Step};
+use std::convert::Infallible;
+use std::net::SocketAddr;
 
 /// The future of a task.
 pub(crate) type BoxFuture = Pin<Box<dyn Future<Output = crate::Result> + Send>>;
@@ -478,7 +482,14 @@ pub struct AsyncProcs;
 
 impl Procs for AsyncProcs {
     type Own = Async;
-    type Stack = Boxed;
+    /// A run's connections run any stack that asks the world for no work:
+    /// one whose work is a job stays under its endpoint until jobs become
+    /// steps.
+    type Stack = Boxed<ByteStream, Top, Infallible>;
+    type Segments = NoSegments;
+    /// A run's sockets run any stack that asks the world for no work, as
+    /// its connections do.
+    type Socket = Boxed<Datagrams<SocketAddr>, Top, Infallible>;
 }
 
 impl From<Async> for RunProc {
