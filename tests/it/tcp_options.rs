@@ -599,7 +599,7 @@ struct Closes;
 impl LineApp for Closes {
     type Timer = ();
     type Work = std::convert::Infallible;
-    type Done = std::convert::Infallible;
+    type Done = ();
     type Next = std::convert::Infallible;
     type Error = std::convert::Infallible;
 

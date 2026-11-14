@@ -1116,8 +1116,14 @@ multiplies the states of every case with such a runner. Four runners
 once each went from 116,783 states to 5,566,315, so the cases of four
 runners and of three runners twice each take the set walk, and the
 largest three do not finish under the explorer's 6 GB. The graph walk's
-cycle check, which carries `NoSpin`, now covers cases up to three
-runners once each and a runner past the limit beside two others.
+cycle check, which carries `NoSpin`, covers cases up to three runners
+once each and a runner past the limit beside two others. The set walk
+has a cycle check too: a choice that leads back to a state on its path
+closes a cycle, and here the clock, the number of releases, follows
+from the key, so every cycle keeps the clock still and the check
+carries `NoSpin`. The set-walk counts below were taken before it had
+that check, so they hold for safety and deadlock only, and liveness at
+those bounds is open until they are run again.
 
 | Case or control | States | Result |
 | --- | ---: | --- |

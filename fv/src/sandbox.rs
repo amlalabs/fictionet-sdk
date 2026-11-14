@@ -1691,17 +1691,24 @@ where
 ///   itself, and the spin fixed by 314d9a728 was exactly a take and a
 ///   release in each turn.
 /// - A layer driver that used its steps re-wakes itself (`exhausted`,
-///   src/stdlib/layer/driver.rs:428-455). The `Layer` contract asks only
-///   that `advance` do "a bounded amount of internal work" and return
-///   "whether anything changed" (src/stdlib/layer/mod.rs:495-497): no
-///   quantity in the code goes down with each such step, so a layer whose
-///   state changes for ever at one instant meets the contract. The
-///   `lab-clock` exploration's `Task::Spins` control shows the lab cannot
-///   stop such a task.
+///   src/stdlib/layer/driver.rs). The `Layer` contract
+///   (src/stdlib/layer/mod.rs:496-518) counts as a change only input taken,
+///   output made or a timer fired, each noted in the `Env`; arming a timer,
+///   reporting, charging the budget or noting a wait is not one. The
+///   driver checks this after each call and ends a stack that reports a
+///   change with nothing noted with `DriverError::Unmoved`
+///   (src/stdlib/layer/driver.rs:120, :428-434). So what goes down is the
+///   bytes and items the stack holds and is offered, and the timers due:
+///   each step uses one up, and output it adds is bounded by the budget.
+///   The `lab-clock` exploration's `Task::Spins` control shows the lab
+///   itself cannot stop a task that breaks this.
 ///
-/// `plain_halts` on the proved form requires those to end. The first has
-/// its measure; the other three do not, in the code as it is: that is the
-/// open obligation of this target. The check here does not discharge it:
+/// `plain_halts` on the proved form requires those to end. Timers and
+/// layer drivers have their measure in the code. Stdlib tasks and children
+/// woken for memory rest on the others: their queued packets and their
+/// wakes go down only while the charges and packets made at the instant
+/// do, and the code has no quantity that bounds those by itself. That is
+/// the open obligation of this target. The check here does not discharge it:
 /// [`MAX_TURNS`] is a test-run limit, measured, not proved.
 #[cfg(not(feature = "proved"))]
 fn settles<F, Fut>(seed: Seed, world: F) -> fictionet::Result

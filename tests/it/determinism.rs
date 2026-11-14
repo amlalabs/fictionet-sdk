@@ -48,7 +48,7 @@ struct Echo;
 impl LineApp for Echo {
     type Timer = ();
     type Work = Infallible;
-    type Done = Infallible;
+    type Done = ();
     type Next = Infallible;
     type Error = Infallible;
 

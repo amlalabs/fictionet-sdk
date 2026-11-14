@@ -4,12 +4,13 @@ use std::sync::Arc;
 
 use fictionet::Cx;
 use fictionet::stdlib::layer::{Audit, Budget, Layer, Packets};
-use fictionet::stdlib::services::stack::{BoxError, Boxed, Job};
+use fictionet::stdlib::services::stack::{BoxError, Boxed};
+use fictionet::{RunBoxedWork, RunWork};
 
 use super::{CheckedIpPacket, IpLayer};
 
 /// An IP implementation between a machine's interface and its transports.
-pub type Stack = Boxed<Packets<Packet, Packet>, Packets<CheckedIpPacket, Packet>>;
+pub type Stack = Boxed<Packets<Packet, Packet>, Packets<CheckedIpPacket, Packet>, RunBoxedWork>;
 
 /// Construction context for one machine's IP layer, before its route or
 /// services are published. A factory must not start protocol progress.
@@ -39,7 +40,7 @@ impl Factory {
             + Send
             + 'static,
         L::Report: core::fmt::Debug + Send + 'static,
-        L::Work: Job<Done = L::Done> + Audit,
+        L::Work: RunWork<Output = L::Done> + Audit,
         L::Done: Send + 'static,
         L::Error: Into<BoxError> + Send + Sync + 'static,
     {

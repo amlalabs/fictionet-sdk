@@ -6,22 +6,37 @@ use crate::common::echo_stack::{Echo, Then};
 use crate::common::line_stack::{DatagramApp, Datagrammed, LineApp, LineOut, Lined, Sends};
 
 use std::convert::Infallible;
-use std::future::{Future, poll_fn};
+use std::future::{Future, pending, poll_fn};
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::task::{Context, Poll};
+use std::task::Poll;
 use std::time::Duration;
 
 use fictionet::prelude::*;
 use fictionet::stdlib::codec::LineError;
-use fictionet::stdlib::layer::{Budget, Harness, Switch};
+use fictionet::stdlib::layer::{Budget, Harness, LayerWork, Switch};
 use fictionet::stdlib::network::{ConnError, ConnInfo, Connection, tcp};
-use fictionet::stdlib::services::stack::{
-    self, Job, Polling, StackError, StreamEnd, StreamLimits, Tunnel,
-};
-use fictionet::world::Env;
-use fictionet::{Cx, Seed};
+use fictionet::stdlib::services::stack::{self, StackError, StreamEnd, StreamLimits, Tunnel};
+use fictionet::world::{Env, Step};
+use fictionet::{Cancelled, Cx, Seed, Spawn, Spawned, TaskWorks};
+
+/// A stack's work that runs async code as a task of the run.
+struct Code(Spawned<()>);
+
+impl<S: Spawn, P> Step<S, P> for Code {
+    type Output = Result<(), Cancelled>;
+
+    fn step(&mut self, env: &mut Env<'_, S, P>) -> Poll<Result<(), Cancelled>> {
+        self.0.step(env)
+    }
+
+    fn cancel(self, env: &mut Env<'_, S, P>) {
+        self.0.cancel(env);
+    }
+}
+
+impl<S: Spawn, P> LayerWork<S, P> for Code {}
 
 /// Counts the work and stacks dropped.
 #[derive(fictionet_buf::Audit, Default)]
@@ -34,13 +49,15 @@ struct Lifetime {
 #[derive(fictionet_buf::Audit)]
 struct RetainedWork(Arc<Lifetime>);
 
-impl Job for RetainedWork {
-    type Done = ();
+impl<S, P> Step<S, P> for RetainedWork {
+    type Output = ();
 
-    fn poll(&mut self, _: Option<&Cx>, _: &mut Context<'_>) -> Poll<()> {
+    fn step(&mut self, _: &mut Env<'_, S, P>) -> Poll<()> {
         Poll::Pending
     }
 }
+
+impl<S, P> LayerWork<S, P> for RetainedWork {}
 
 impl Drop for RetainedWork {
     fn drop(&mut self) {
@@ -82,15 +99,19 @@ impl Drop for Retaining {
 
 #[test]
 fn dropping_a_harness_drops_the_stack_and_its_work() {
-    let lifetime = Arc::new(Lifetime::default());
-    let mut harness = Harness::new(Seed::from_u64(0), Lined::new(Retaining(lifetime.clone())))
-        .with_worker(Polling::new());
-    harness.settle().unwrap();
-    assert_eq!(harness.jobs(), 2);
-    assert_eq!(lifetime.work_dropped.load(Ordering::SeqCst), 0);
-    drop(harness);
-    assert_eq!(lifetime.work_dropped.load(Ordering::SeqCst), 2);
-    assert_eq!(lifetime.stacks_dropped.load(Ordering::SeqCst), 1);
+    fictionet::block_on(fictionet::lab(Seed::from_u64(0), |fcx| async move {
+        let lifetime = Arc::new(Lifetime::default());
+        let mut harness = Harness::new(Seed::from_u64(0), Lined::new(Retaining(lifetime.clone())))
+            .with_worker(TaskWorks::new(&fcx));
+        harness.settle()?;
+        assert_eq!(harness.jobs(), 2);
+        assert_eq!(lifetime.work_dropped.load(Ordering::SeqCst), 0);
+        drop(harness);
+        assert_eq!(lifetime.work_dropped.load(Ordering::SeqCst), 2);
+        assert_eq!(lifetime.stacks_dropped.load(Ordering::SeqCst), 1);
+        Ok(())
+    }))
+    .unwrap();
 }
 
 /// A connection that never sends and takes every write.
@@ -190,22 +211,13 @@ fn dropping_a_datagram_run_drops_the_stack() {
     .unwrap();
 }
 
-/// Work that never finishes and cancels its own region the first time it
-/// is polled, as a stdlib timeout inside work may.
-struct CancelsItself(bool);
-
-impl Job for CancelsItself {
-    type Done = ();
-
-    fn poll(&mut self, fcx: Option<&Cx>, _: &mut Context<'_>) -> Poll<()> {
-        if self.0 {
-            if let Some(fcx) = fcx {
-                fcx.cancel();
-            }
-            self.0 = false;
-        }
-        Poll::Pending
-    }
+/// Work that never finishes and cancels its own region as it starts, as a
+/// stdlib timeout inside work may.
+fn cancels_itself() -> Code {
+    Code(Spawned::new(|job: Cx| async move {
+        job.cancel();
+        pending::<()>().await
+    }))
 }
 
 /// Closes on its first line, and starts work that writes a goodbye
@@ -214,8 +226,8 @@ struct Goodbye;
 
 impl LineApp for Goodbye {
     type Timer = ();
-    type Work = CancelsItself;
-    type Done = ();
+    type Work = Code;
+    type Done = Result<(), Cancelled>;
     type Next = Infallible;
     type Error = Infallible;
 
@@ -224,7 +236,7 @@ impl LineApp for Goodbye {
         _: Result<Vec<u8>, LineError>,
         out: &mut LineOut<'_, Self>,
     ) -> Result<(), Infallible> {
-        out.start(CancelsItself(true));
+        out.start(cancels_itself());
         out.close();
         Ok(())
     }
@@ -258,20 +270,14 @@ fn work_that_cancels_its_own_region_keeps_the_world_running() {
 }
 
 /// Work that spawns a task waiting for its cancel, and finishes at once.
-struct SpawnWork(Arc<AtomicBool>);
-
-impl Job for SpawnWork {
-    type Done = ();
-
-    fn poll(&mut self, fcx: Option<&Cx>, _: &mut Context<'_>) -> Poll<()> {
-        let stopped = self.0.clone();
-        fcx.expect("a world").spawn(move |fcx| async move {
+fn spawn_work(stopped: Arc<AtomicBool>) -> Code {
+    Code(Spawned::new(move |job: Cx| async move {
+        job.spawn(move |fcx| async move {
             fcx.cancelled().await;
             stopped.store(true, Ordering::SeqCst);
             Ok(())
         });
-        Poll::Ready(())
-    }
+    }))
 }
 
 /// Starts work that spawns a task on its first line, and closes.
@@ -279,8 +285,8 @@ struct Spawning(Arc<AtomicBool>);
 
 impl LineApp for Spawning {
     type Timer = ();
-    type Work = SpawnWork;
-    type Done = ();
+    type Work = Code;
+    type Done = Result<(), Cancelled>;
     type Next = Infallible;
     type Error = Infallible;
 
@@ -289,7 +295,7 @@ impl LineApp for Spawning {
         _: Result<Vec<u8>, LineError>,
         out: &mut LineOut<'_, Self>,
     ) -> Result<(), Infallible> {
-        out.start(SpawnWork(self.0.clone()));
+        out.start(spawn_work(self.0.clone()));
         out.close();
         Ok(())
     }
@@ -324,19 +330,11 @@ fn finishing_a_run_cancels_and_joins_its_spawned_work() {
 }
 
 /// Work that spawns a task that fails, and never finishes itself.
-struct BackgroundFailure(bool);
-
-impl Job for BackgroundFailure {
-    type Done = ();
-
-    fn poll(&mut self, fcx: Option<&Cx>, _: &mut Context<'_>) -> Poll<()> {
-        if !self.0 {
-            fcx.expect("a world")
-                .spawn(|_| async { Err(fictionet::Error::msg("boom")) });
-            self.0 = true;
-        }
-        Poll::Pending
-    }
+fn background_failure() -> Code {
+    Code(Spawned::new(|job: Cx| async move {
+        job.spawn(|_| async { Err(fictionet::Error::msg("boom")) });
+        pending::<()>().await
+    }))
 }
 
 /// A stack over a connection with nothing to read: it may fail as it
@@ -350,14 +348,14 @@ struct Terminal {
 
 impl LineApp for Terminal {
     type Timer = ();
-    type Work = BackgroundFailure;
-    type Done = ();
+    type Work = Code;
+    type Done = Result<(), Cancelled>;
     type Next = Infallible;
     type Error = std::io::Error;
 
     fn open(&mut self, out: &mut LineOut<'_, Self>) -> Result<(), std::io::Error> {
         if self.background {
-            out.start(BackgroundFailure(false));
+            out.start(background_failure());
         }
         if self.fail {
             return Err(std::io::Error::other("the stack failed first"));
