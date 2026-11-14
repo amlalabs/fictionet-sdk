@@ -14,8 +14,9 @@ use vstd::std_specs::cmp::{OrdSpec, PartialEqSpec, PartialOrdSpec};
 use super::super::super::indexed::Keys;
 use super::super::super::indexed::Places;
 use super::super::super::indexed::verus_proofs::{
-    below, crossed, first_of, increasing, keyed_contains, keyed_within, least_is_least, named_next,
-    nothing_within, order_laws, ordered, owned, pairs_of_contains, sorted, sorted_unique, within,
+    below, crossed, first_of, found_keys, increasing, kept, kept_all, kept_front, keyed_contains,
+    keyed_within, least_is_least, named_keys, named_next, naming, nothing_within, order_laws,
+    ordered, owned, pairs_of_contains, sorted, sorted_lists, sorted_unique, stored, within,
 };
 pub(super) use super::super::super::indexed::verus_proofs::{
     compares, first_found, first_listed, found_ids, found_pairs, here, here_all, here_front, keyed,
@@ -23,7 +24,7 @@ pub(super) use super::super::super::indexed::verus_proofs::{
 };
 use super::super::verus_proofs::bounds_cross;
 pub(super) use super::super::verus_proofs::range_left;
-use super::{Edge, Found, Index, IndexedArena, Matching, Pairs};
+use super::{Edge, Found, Index, IndexedArena, IndexedTable, Matched, Matching, Pairs};
 use crate::arena::{id_of, id_of_names, ids_concrete, ids_ordered};
 use crate::{Arena, Id};
 
@@ -808,6 +809,267 @@ verus! {
         broadcast use held_and_keyed;
         least_is_least(pairs_of(arena));
         pairs_of_contains(arena, (key, id));
+    }
+
+    /// The pairs of a key a value names and its table key, for the entry
+    /// under `at`, if the table holds one.
+    pub open spec fn entry_pairs<K, V: Keys>(map: Map<K, V>, at: K) -> Set<(V::Key, K)> {
+        if map.contains_key(at) {
+            keyed(map[at].spec_keys(), at, map[at].spec_keys().spec_count() as int)
+        } else {
+            Set::empty()
+        }
+    }
+
+    /// The pairs of a key a value names and its table key, over every
+    /// entry of a table.
+    pub open spec fn table_pairs<K, V: Keys>(map: Map<K, V>) -> Set<(V::Key, K)> {
+        map.dom().map(|at: K| entry_pairs(map, at)).flatten()
+    }
+
+    /// A pair is named exactly when the table holds its table key and the
+    /// value there names its key.
+    pub(super) proof fn table_pairs_contains<K, V: Keys>(map: Map<K, V>, pair: (V::Key, K))
+        ensures table_pairs(map).contains(pair) <==> entry_pairs(map, pair.1).contains(pair),
+    {
+        broadcast use keyed_contains;
+        let keys = map.dom();
+        let sets = |at: K| entry_pairs(map, at);
+        keys.map(sets).lemma_flatten_contains(pair);
+        keys.lemma_map_contains(sets, entry_pairs(map, pair.1));
+        if table_pairs(map).contains(pair) {
+            let part = choose|part: Set<(V::Key, K)>| keys.map(sets).contains(part) && part.contains(pair);
+            let from = choose|from: K| keys.contains(from) && part == sets(from);
+            assert(map.contains_key(from));
+            assert(pair.1 == from);
+        }
+        if entry_pairs(map, pair.1).contains(pair) {
+            assert(keys.contains(pair.1));
+            assert(keys.map(sets).contains(sets(pair.1)));
+        }
+    }
+
+    /// An empty table names no pair.
+    pub(super) proof fn empty_table<K, V: Keys>()
+        ensures table_pairs(Map::<K, V>::empty()) == Set::<(V::Key, K)>::empty(),
+    {
+        assert forall|pair: (V::Key, K)| !table_pairs(Map::<K, V>::empty()).contains(pair) by {
+            table_pairs_contains(Map::<K, V>::empty(), pair);
+        }
+        assert(table_pairs(Map::<K, V>::empty()) =~= Set::empty());
+    }
+
+    /// Two tables that differ only under `at` name the same pairs, but for
+    /// those of the entry under `at`.
+    pub(super) proof fn table_moved<K, V: Keys>(before: Map<K, V>, after: Map<K, V>, at: K)
+        requires forall|other: K| other != at ==> (#[trigger] after.contains_key(other)) == before.contains_key(other)
+            && (before.contains_key(other) ==> after[other] == before[other]),
+        ensures table_pairs(after) == table_pairs(before) - entry_pairs(before, at) + entry_pairs(after, at),
+            entry_pairs(before, at).subset_of(table_pairs(before)),
+    {
+        broadcast use keyed_contains;
+        let moved = table_pairs(before) - entry_pairs(before, at) + entry_pairs(after, at);
+        assert forall|pair: (V::Key, K)| table_pairs(after).contains(pair) <==> moved.contains(pair) by {
+            table_pairs_contains(before, pair);
+            table_pairs_contains(after, pair);
+            if pair.1 != at {
+                assert(entry_pairs(after, pair.1) == entry_pairs(before, pair.1));
+            }
+        }
+        assert(table_pairs(after) =~= moved);
+        assert forall|pair: (V::Key, K)| entry_pairs(before, at).contains(pair)
+            implies table_pairs(before).contains(pair) by {
+            table_pairs_contains(before, pair);
+        }
+    }
+
+    /// What `insert` leaves: the old value's pairs out, the new one's in.
+    pub(super) proof fn table_inserted<K, V: Keys>(map: Map<K, V>, at: K, value: V)
+        ensures table_pairs(map.insert(at, value)) == (if map.contains_key(at) {
+                table_pairs(map) - keyed(map[at].spec_keys(), at, map[at].spec_keys().spec_count() as int)
+            } else {
+                table_pairs(map)
+            }) + keyed(value.spec_keys(), at, value.spec_keys().spec_count() as int),
+    {
+        table_moved(map, map.insert(at, value), at);
+        if !map.contains_key(at) {
+            assert(table_pairs(map) - entry_pairs(map, at) =~= table_pairs(map));
+        }
+    }
+
+    /// What `replace` leaves when the table held `old` under `at`.
+    pub(super) proof fn table_replaced<K, V: Keys>(map: Map<K, V>, at: K, old: V, value: V)
+        requires map.contains_key(at), map[at] == old, vstd::laws_eq::obeys_concrete_eq::<V::Keys>(),
+        ensures table_pairs(map.insert(at, value)) == table_pairs(map)
+                - keyed(old.spec_keys(), at, old.spec_keys().spec_count() as int)
+                + keyed(value.spec_keys(), at, value.spec_keys().spec_count() as int),
+            keyed(old.spec_keys(), at, old.spec_keys().spec_count() as int).subset_of(table_pairs(map)),
+            old.spec_keys() == value.spec_keys() ==> table_pairs(map.insert(at, value)) == table_pairs(map),
+            <V::Keys as PartialEqSpec>::obeys_eq_spec(),
+            forall|x: V::Keys, y: V::Keys| #[trigger] x.eq_spec(&y) <==> x == y,
+    {
+        reveal(vstd::laws_eq::obeys_concrete_eq);
+        table_moved(map, map.insert(at, value), at);
+        if old.spec_keys() == value.spec_keys() {
+            assert(table_pairs(map.insert(at, value)) =~= table_pairs(map));
+        }
+    }
+
+    /// What `remove` leaves: the pairs of the entry under `at` go.
+    pub(super) proof fn table_removed<K, V: Keys>(map: Map<K, V>, at: K)
+        ensures map.contains_key(at) ==> table_pairs(map.remove(at)) == table_pairs(map)
+                - keyed(map[at].spec_keys(), at, map[at].spec_keys().spec_count() as int),
+            !map.contains_key(at) ==> table_pairs(map.remove(at)) == table_pairs(map),
+    {
+        table_moved(map, map.remove(at), at);
+        assert(table_pairs(map) - entry_pairs(map, at) + entry_pairs(map.remove(at), at)
+            =~= table_pairs(map) - entry_pairs(map, at));
+        if !map.contains_key(at) {
+            assert(table_pairs(map) - entry_pairs(map, at) =~= table_pairs(map));
+        }
+    }
+
+    impl<K: Ord + Copy, V: Keys, const N: usize> IndexedTable<K, V, N> {
+        /// The entries, as a map from key to value.
+        pub open(super) spec fn table(&self) -> Map<K, V> {
+            self.entries@
+        }
+
+        /// The index holds exactly the pairs of key and table key the
+        /// values name, and no bound.
+        pub open(super) spec fn indexed(&self) -> bool {
+            &&& self.index.only_at()
+            &&& self.index.held() == table_pairs(self.entries@)
+        }
+    }
+
+    /// The second of each pair: the table keys of a walk of pairs.
+    pub open spec fn table_keys<A, B>(pairs: Seq<(A, B)>) -> Seq<B> {
+        pairs.map_values(|pair: (A, B)| pair.1)
+    }
+
+    impl<'a, K: Ord + Copy, V: Keys, const N: usize> Matched<'a, K, V, N> {
+        /// What the walk has still to give: each pair left whose table key
+        /// the table holds, with the value under it.
+        pub(super) open spec fn left(&self) -> Seq<(K, &'a V)> {
+            kept(self.entries, table_keys(ats(self.pairs.left())))
+        }
+    }
+
+    impl<'a, K: Ord + Copy, V: Keys, const N: usize> vstd::std_specs::iter::IteratorSpecImpl for Matched<'a, K, V, N> {
+        open(super) spec fn obeys_prophetic_iter_laws(&self) -> bool {
+            ordered::<K>()
+        }
+
+        open(super) spec fn remaining(&self) -> Seq<(K, &'a V)> {
+            self.left()
+        }
+
+        open(super) spec fn produces(&self) -> Seq<bool> {
+            Seq::new(self.left().len(), |i: int| true)
+        }
+
+        open(super) spec fn decrease(&self) -> Option<nat> {
+            Some(self.pairs.left().len())
+        }
+
+        open(super) spec fn peek(&self, index: int) -> Option<(K, &'a V)> {
+            if 0 <= index < self.left().len() { Some(self.left()[index]) } else { None }
+        }
+    }
+
+    /// One step of the walk of pairs: the walk of entries moves one on when
+    /// the table holds the pair's table key, and stays where it was when
+    /// not.
+    pub(super) proof fn matched_step<'a, K: Ord + Copy, V: Keys, const N: usize>(
+        before: Matched<'a, K, V, N>, after: Matched<'a, K, V, N>,
+    )
+        requires after.entries == before.entries,
+            ats(before.pairs.left()).len() > 0,
+            ats(after.pairs.left()) == ats(before.pairs.left()).drop_first(),
+        ensures ({
+            let at = ats(before.pairs.left())[0].1;
+            if (*before.entries)@.contains_key(at) {
+                &&& before.left().len() > 0
+                &&& before.left()[0] == (at, &(*before.entries)@[at])
+                &&& after.left() == before.left().drop_first()
+            } else {
+                after.left() == before.left()
+            }
+        }),
+    {
+        let keys = table_keys(ats(before.pairs.left()));
+        assert(table_keys(ats(after.pairs.left())) =~= keys.drop_first());
+        kept_front(before.entries, keys);
+        if (*before.entries)@.contains_key(keys[0]) {
+            assert(after.left() =~= before.left().drop_first());
+        }
+    }
+
+    /// Under one key, the table keys of the pairs a table names, in order,
+    /// are the keys of the entries whose value names that key, in order,
+    /// and the table holds each.
+    pub(super) proof fn table_named<K: Ord, V: Keys>(map: Map<K, V>, key: V::Key)
+        requires ordered::<K>(), ordered::<V::Key>(), ordered::<(V::Key, K)>(),
+        ensures table_keys(sorted(keyed_within(table_pairs(map), Bound::Included(key), Bound::Included(key))))
+                == sorted(naming(map, key)),
+            forall|k: int| 0 <= k < sorted(naming(map, key)).len() ==>
+                map.contains_key(#[trigger] sorted(naming(map, key))[k]),
+    {
+        broadcast use keyed_contains;
+        order_laws::<V::Key>();
+        order_laws::<K>();
+        let within_key = keyed_within(table_pairs(map), Bound::Included(key), Bound::Included(key));
+        let pairs = sorted(within_key);
+        let keys = table_keys(pairs);
+        sorted_lists(within_key);
+        sorted_lists(naming(map, key));
+        assert forall|k: int| 0 <= k < pairs.len() implies (#[trigger] pairs[k]).0 == key by {
+            assert(pairs.to_set().contains(pairs[k]));
+            assert(within_key.contains(pairs[k]));
+        }
+        assert(key.cmp_spec(&key) == Ordering::Equal);
+        assert forall|i: int, j: int| 0 <= i < j < keys.len() implies below(keys[i], keys[j]) by {
+            assert(below(pairs[i], pairs[j]));
+            assert(pairs[i].0 == key && pairs[j].0 == key);
+        }
+        assert forall|at: K| keys.to_set().contains(at) <==> naming(map, key).contains(at) by {
+            table_pairs_contains(map, (key, at));
+            if keys.to_set().contains(at) {
+                assert(keys.contains(at));
+                let k = choose|k: int| 0 <= k < keys.len() && keys[k] == at;
+                assert(pairs[k] == (key, at));
+                assert(pairs.to_set().contains(pairs[k]));
+            }
+            if naming(map, key).contains(at) {
+                assert(within_key.contains((key, at)));
+                assert(pairs.to_set().contains((key, at)));
+                assert(pairs.contains((key, at)));
+                let k = choose|k: int| 0 <= k < pairs.len() && pairs[k] == (key, at);
+                assert(keys[k] == at);
+                assert(keys.contains(at));
+            }
+        }
+        assert(keys.to_set() =~= naming(map, key));
+        sorted_unique(naming(map, key), keys);
+        assert forall|k: int| 0 <= k < sorted(naming(map, key)).len() implies
+            map.contains_key(#[trigger] sorted(naming(map, key))[k]) by {
+            assert(sorted(naming(map, key)).to_set().contains(sorted(naming(map, key))[k]));
+        }
+    }
+
+    /// The walk `matching` returns gives the keys of the entries whose
+    /// value names the key, in order, each with its value.
+    pub(super) proof fn matched_named<'a, K: Ord + Copy, V: Keys, const N: usize>(
+        map: Map<K, V>, key: V::Key, found: Matched<'a, K, V, N>,
+    )
+        requires ordered::<K>(), ordered::<V::Key>(), ordered::<(V::Key, K)>(), (*found.entries)@ == map,
+            ats(found.pairs.left())
+                == sorted(keyed_within(table_pairs(map), Bound::Included(key), Bound::Included(key))),
+        ensures found_keys(found.left()) == named_keys(map, key), stored(map, found.left()),
+    {
+        table_named(map, key);
+        kept_all(found.entries, table_keys(ats(found.pairs.left())));
     }
 
     /// The pairs of key and id the entries' values name.

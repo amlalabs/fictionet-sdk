@@ -192,6 +192,11 @@ impl Scan<'_> {
                             self.record(&pending, Kind::Axiom, shown, line, name);
                             pending.clear();
                         }
+                        "assume_specification" => {
+                            let name = specified(&tokens, at + 1);
+                            self.record(&pending, Kind::StdContract, shown, line, name);
+                            pending.clear();
+                        }
                         "assume" | "admit" if ghost && is_paren(tokens.get(at + 1)) => {
                             let kind = if word == "assume" {
                                 Kind::Assume
@@ -382,6 +387,24 @@ fn is_ident(token: Option<&TokenTree>, word: &str) -> bool {
     matches!(token, Some(TokenTree::Ident(ident)) if ident == word)
 }
 
+/// The function an `assume_specification` gives a contract to: the path
+/// in the brackets after its generics, written without spaces.
+fn specified(tokens: &[TokenTree], from: usize) -> String {
+    tokens[from.min(tokens.len())..]
+        .iter()
+        .find_map(|token| match token {
+            TokenTree::Group(group) if group.delimiter() == Delimiter::Bracket => Some(
+                group
+                    .stream()
+                    .to_string()
+                    .split_whitespace()
+                    .collect::<String>(),
+            ),
+            _ => None,
+        })
+        .unwrap_or_default()
+}
+
 fn is_paren(token: Option<&TokenTree>) -> bool {
     matches!(token, Some(TokenTree::Group(group)) if group.delimiter() == Delimiter::Parenthesis)
 }
@@ -543,8 +566,10 @@ mod tests {
                 "#[cfg_attr(all(verus_keep_ghost, verus_fixed), verifier::external)] \
                  pub fn new() {} \
                  verus! { #[verifier::external_fn_specification] pub fn replace_value() {} \
-                 pub axiom fn one_marker(); } \
-                 #[cfg(kani)] mod proofs { #[verifier::external_body] fn hidden() {} } \
+                 pub axiom fn one_marker(); \
+                 pub assume_specification<K, V>[ BTreeMap::<K, V>::len ](m: &BTreeMap<K, V>) -> usize; } \
+                 #[cfg(kani)] mod proofs { #[verifier::external_body] fn hidden() {} \
+                 verus! { pub assume_specification[ Vec::len ](v: &Vec<u8>) -> usize; } } \
                  fn admits(peer: u8) { admit(peer);\n proof! { admit(); } }",
             )
             .expect("source lexes");
@@ -567,6 +592,8 @@ mod tests {
         assert!(!arena.iter().any(|(kind, _)| *kind == Kind::LeftOut));
         assert!(arena.contains(&(Kind::StdContract, "replace_value".to_owned())));
         assert!(arena.contains(&(Kind::Axiom, "one_marker".to_owned())));
+        assert!(arena.contains(&(Kind::StdContract, "BTreeMap::<K,V>::len".to_owned())));
+        assert!(!arena.iter().any(|(_, name)| name == "Vec::len"));
         assert!(!arena.iter().any(|(_, name)| name == "hidden"));
         let admits = arena
             .iter()

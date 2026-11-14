@@ -20,6 +20,7 @@ use fictionet::stdlib::codec::Side;
 use fictionet::stdlib::protocols::qpack::{SyncMutation, TableMutation};
 use fictionet::world::Mutation;
 use fictionet_explore::arena::ArenaCalls;
+use fictionet_explore::budget_retry::{self, BudgetRetry, Case, Swap};
 use fictionet_explore::children::{self, ChildrenOverMux};
 
 use fictionet_explore::datagrams::{self, DatagramRun};
@@ -67,6 +68,10 @@ enum Exploration {
     /// The real arena from empty through every order of seven inserts
     /// and removes, which must hold.
     Arena,
+    /// Two of a budget's compare-and-swap retries on one count in every
+    /// order of their steps, which must hold in each case, and a count
+    /// whose compare-exchange is a plain store, which must lose an update.
+    BudgetRetry,
     /// Both runners over the whole family of layers, every one of which
     /// must hold, the one that does nothing for its timer included, and
     /// over the layer that never arms its timer, which must be a deadlock.
@@ -1421,6 +1426,30 @@ impl Exploration {
                 );
                 usize::from(!met)
             }
+            Exploration::BudgetRetry => {
+                let cases = Case::ALL.into_iter().map(|case| {
+                    check(
+                        &format!("two budget retries on one count, {case:?}"),
+                        &BudgetRetry {
+                            case,
+                            swap: Swap::CompareExchange,
+                        },
+                        Expect::Holds,
+                    )
+                });
+                let controls = [Case::BothFit, Case::OneFits].map(|case| {
+                    breaks(
+                        &format!("two budget retries over a blind store, {case:?} (control)"),
+                        &BudgetRetry {
+                            case,
+                            swap: Swap::BlindStore,
+                        },
+                        budget_retry::Property::NoLostUpdate,
+                        budget_retry::Violation::property,
+                    )
+                });
+                cases.chain(controls).filter(|met| !met).count()
+            }
             Exploration::Runners => {
                 let family: usize = Kind::ALL
                     .into_iter()
@@ -2594,7 +2623,12 @@ fn http2_layer_children() -> usize {
         only,
         prefix: Vec::new(),
     };
-    for setup in [FlowSetup::Base, FlowSetup::Stalled, FlowSetup::Sibling, FlowSetup::Reset] {
+    for setup in [
+        FlowSetup::Base,
+        FlowSetup::Stalled,
+        FlowSetup::Sibling,
+        FlowSetup::Reset,
+    ] {
         failures += usize::from(!check(
             &format!("Http2 flow across children {setup:?}"),
             &flow(setup, Control::Correct, None),
@@ -2602,12 +2636,36 @@ fn http2_layer_children() -> usize {
         ));
     }
     for (control, setup, property) in [
-        (Control::ReleasesHeldCredit, FlowSetup::Reset, Property::ReleasedOnlyFreed),
-        (Control::ReleasesUnreadCredit, FlowSetup::Base, Property::NothingHeld),
-        (Control::TakesConnectionCreditPastMaximum, FlowSetup::Base, Property::SendWindowsBounded),
-        (Control::SendsPastStreamWindow, FlowSetup::Base, Property::ServerSpendsWithinWindows),
-        (Control::GrantsPastQueued, FlowSetup::Base, Property::ChildWithinGrant),
-        (Control::GrantsUnrecorded, FlowSetup::Base, Property::CreditAgrees),
+        (
+            Control::ReleasesHeldCredit,
+            FlowSetup::Reset,
+            Property::ReleasedOnlyFreed,
+        ),
+        (
+            Control::ReleasesUnreadCredit,
+            FlowSetup::Base,
+            Property::NothingHeld,
+        ),
+        (
+            Control::TakesConnectionCreditPastMaximum,
+            FlowSetup::Base,
+            Property::SendWindowsBounded,
+        ),
+        (
+            Control::SendsPastStreamWindow,
+            FlowSetup::Base,
+            Property::ServerSpendsWithinWindows,
+        ),
+        (
+            Control::GrantsPastQueued,
+            FlowSetup::Base,
+            Property::ChildWithinGrant,
+        ),
+        (
+            Control::GrantsUnrecorded,
+            FlowSetup::Base,
+            Property::CreditAgrees,
+        ),
     ] {
         failures += usize::from(!breaks(
             &format!("Http2 flow across children {control:?}, {setup:?} (control)"),
@@ -2617,11 +2675,31 @@ fn http2_layer_children() -> usize {
         ));
     }
     for (control, setup, liveness) in [
-        (Control::MovesWholeEvents, FlowSetup::Base, Liveness::BodyReachesChild),
-        (Control::HoldsUpgradeBody, FlowSetup::Stalled, Liveness::RequestsEnd),
-        (Control::ReleasesUnreadCredit, FlowSetup::Sibling, Liveness::RequestsEnd),
-        (Control::NoReleaseOnGrant, FlowSetup::Base, Liveness::RequestsEnd),
-        (Control::NoReleaseOnEnd, FlowSetup::Reset, Liveness::RequestsEnd),
+        (
+            Control::MovesWholeEvents,
+            FlowSetup::Base,
+            Liveness::BodyReachesChild,
+        ),
+        (
+            Control::HoldsUpgradeBody,
+            FlowSetup::Stalled,
+            Liveness::RequestsEnd,
+        ),
+        (
+            Control::ReleasesUnreadCredit,
+            FlowSetup::Sibling,
+            Liveness::RequestsEnd,
+        ),
+        (
+            Control::NoReleaseOnGrant,
+            FlowSetup::Base,
+            Liveness::RequestsEnd,
+        ),
+        (
+            Control::NoReleaseOnEnd,
+            FlowSetup::Reset,
+            Liveness::RequestsEnd,
+        ),
     ] {
         let model = flow(setup, control, Some(Check::Liveness(liveness)));
         failures += usize::from(!stalls(
@@ -2653,16 +2731,60 @@ fn http2_layer_children() -> usize {
     // A GOAWAY grows only after a drain that leaves a stream open, a
     // refused stream, and the answer to the shutdown's PING: the control
     // explores from a stream open and the PING written.
-    let pinged = vec![LifeChoice::Headers(1, false), LifeChoice::Shutdown, LifeChoice::Flush];
+    let pinged = vec![
+        LifeChoice::Headers(1, false),
+        LifeChoice::Shutdown,
+        LifeChoice::Flush,
+    ];
     for (control, children, property, prefix) in [
-        (Control::LeavesLastStream, ChildrenControl::Correct, Property::LegalTransitions, vec![]),
-        (Control::AdmitsWhileDraining, ChildrenControl::Correct, Property::NoStreamPastGoaway, vec![]),
-        (Control::GoawayGrows, ChildrenControl::Correct, Property::GoawayNeverGrows, pinged),
-        (Control::ClosesDrainingAtOnce, ChildrenControl::Correct, Property::InFlightFinish, vec![]),
-        (Control::KeepsClientResetStreams, ChildrenControl::Correct, Property::NoFrameAfterReset, vec![]),
-        (Control::KeepsEndedStreamsSlot, ChildrenControl::Correct, Property::SlotsMatchStreams, vec![]),
-        (Control::Correct, ChildrenControl::HandsClosedOn, Property::ChildRetiresWithStream, vec![]),
-        (Control::Correct, ChildrenControl::KeepsWorkOfClosed, Property::NoWorkAfterRetire, vec![]),
+        (
+            Control::LeavesLastStream,
+            ChildrenControl::Correct,
+            Property::LegalTransitions,
+            vec![],
+        ),
+        (
+            Control::AdmitsWhileDraining,
+            ChildrenControl::Correct,
+            Property::NoStreamPastGoaway,
+            vec![],
+        ),
+        (
+            Control::GoawayGrows,
+            ChildrenControl::Correct,
+            Property::GoawayNeverGrows,
+            pinged,
+        ),
+        (
+            Control::ClosesDrainingAtOnce,
+            ChildrenControl::Correct,
+            Property::InFlightFinish,
+            vec![],
+        ),
+        (
+            Control::KeepsClientResetStreams,
+            ChildrenControl::Correct,
+            Property::NoFrameAfterReset,
+            vec![],
+        ),
+        (
+            Control::KeepsEndedStreamsSlot,
+            ChildrenControl::Correct,
+            Property::SlotsMatchStreams,
+            vec![],
+        ),
+        (
+            Control::Correct,
+            ChildrenControl::HandsClosedOn,
+            Property::ChildRetiresWithStream,
+            vec![],
+        ),
+        (
+            Control::Correct,
+            ChildrenControl::KeepsWorkOfClosed,
+            Property::NoWorkAfterRetire,
+            vec![],
+        ),
     ] {
         failures += usize::from(!breaks(
             &format!("Http2 stream lifecycle {control:?} {children:?}, first {prefix:?} (control)"),
