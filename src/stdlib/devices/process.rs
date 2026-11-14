@@ -323,6 +323,7 @@ mod tests {
         type Stack = crate::stdlib::NoStack<crate::stdlib::layer::ByteStream>;
         type Segments = crate::stdlib::network::tcp::NoSegments;
         type Socket = crate::stdlib::NoStack<crate::stdlib::layer::Datagrams<std::net::SocketAddr>>;
+        type Element = crate::stdlib::network::net::Elem;
     }
 
     /// Finds the plant in a [`Line`].

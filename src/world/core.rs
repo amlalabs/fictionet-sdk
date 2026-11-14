@@ -24,7 +24,7 @@ use super::ROOM_SKIP_BOUND;
 use super::ask::{AskId, Asked};
 use super::attach::{AttachId, Attached, Input};
 use super::basis::{Basis, Lives};
-use super::budget::{BudgetId, Budgets, Wait, Want};
+use super::budget::{BudgetId, Budgets, Promised, Wait, Want};
 use super::link::{Ends, Link, LinkEnd, LinkKey, Side, cost};
 use crate::time::Instant;
 use crate::{AttachError, Packet};
@@ -129,6 +129,7 @@ pub(super) struct Wake {
 /// A proc's wait to post to an inbox, kept under the inbox and the age of
 /// the wait: who waits, and what its packet needs.
 #[derive(Clone, Copy, Fork, PartialEq, Eq, Hash)]
+#[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_verify)]
 pub(super) struct Poster {
     pub(super) by: ProcId,
     pub(super) need: usize,
@@ -142,7 +143,7 @@ impl Keys for Poster {
 
     #[cfg(verus_keep_ghost)]
     verus! {
-        open spec fn spec_keys(&self) -> Self::Keys {
+        closed spec fn spec_keys(&self) -> Self::Keys {
             [Some(self.by)]
         }
     }
@@ -156,6 +157,7 @@ impl Keys for Poster {
 /// wakes in time and then arming order ahead of every parent, or its
 /// parent.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_verify)]
 pub(super) enum ProcKey {
     Wake(Instant, u64),
     Parent(ProcId),
@@ -170,7 +172,41 @@ impl Keys for ProcKeyed {
 
     #[cfg(verus_keep_ghost)]
     verus! {
-        open spec fn spec_keys(&self) -> Self::Keys {
+        closed spec fn spec_keys(&self) -> Self::Keys {
+            self.key_places()
+        }
+    }
+
+    #[allow(
+        clippy::manual_map,
+        reason = "Verus reads a match, and not a closure passed to map"
+    )]
+    #[allow(
+        clippy::let_and_return,
+        reason = "Verus proves the keys equal to their specification before they are returned"
+    )]
+    fn keys(&self) -> Self::Keys {
+        let keys = [
+            match self.wake {
+                Some(wake) => Some(ProcKey::Wake(wake.at, wake.arming)),
+                None => None,
+            },
+            match self.parent {
+                Some(parent) => Some(ProcKey::Parent(parent)),
+                None => None,
+            },
+        ];
+        #[cfg(all(verus_keep_ghost, any(verus_world, verus_budget)))]
+        proof! { assert(keys =~= self.key_places()); }
+        keys
+    }
+}
+
+#[cfg(verus_keep_ghost)]
+verus! {
+    impl ProcKeyed {
+        /// The keys a proc names, as a specification.
+        closed spec fn key_places(&self) -> [Option<ProcKey>; 2] {
             [
                 match self.wake {
                     Some(wake) => Some(ProcKey::Wake(wake.at, wake.arming)),
@@ -182,13 +218,6 @@ impl Keys for ProcKeyed {
                 },
             ]
         }
-    }
-
-    fn keys(&self) -> Self::Keys {
-        [
-            self.wake.map(|wake| ProcKey::Wake(wake.at, wake.arming)),
-            self.parent.map(ProcKey::Parent),
-        ]
     }
 }
 
@@ -462,33 +491,76 @@ impl Core {
     // Bytes that fit go through, and bytes refused wait: a charge to a
     // proc's own node, and a packet counted against its link's paying
     // node, alike. The waits are one queue in `Budgets`, which holds the
-    // rule for reservations against starvation. A release readies every
-    // wait whose bytes now go through, oldest first. A proc's own timer
-    // ends any wait.
+    // rule for reservations against starvation. A release readies the
+    // waits whose bytes fit together in the room there is, oldest first:
+    // each wait's bytes beside those of the older waits already readied,
+    // so that a readied wait is one whose bytes still go through when it
+    // steps, unless a charge that came first takes the room. A readied
+    // wait that steps without taking its room readies the next. A proc's
+    // own timer ends any wait.
 
-    /// Whether `wait`'s bytes would go through now: its packet's link has
-    /// closed, so that the packet would be dropped, or its node admits the
-    /// bytes by the rule for room.
-    fn goes(&self, wait: &Wait) -> bool {
+    /// Whether `wait`'s bytes would go through beside the bytes `promised`
+    /// to older readied waits: its packet's link has closed, so that the
+    /// packet would be dropped, or its node admits the bytes beside them
+    /// by the rule for room.
+    fn goes(&self, wait: &Wait, promised: &Promised) -> bool {
         wait.want
             .link()
             .is_some_and(|link| self.links.rest(link).is_none_or(|ends| !ends.open()))
-            || self.budgets.admits(Some(wait.by), wait.through, wait.need)
+            || self
+                .budgets
+                .admits_beside(Some(wait.by), wait.through, wait.need, promised)
     }
 
-    /// Whether the wait for room armed at `armed` would go through now.
+    /// Whether a proc is in the ready queue.
+    fn queued(&self, id: ProcId) -> bool {
+        self.procs.rest(id.0).is_some_and(|rest| rest.queued)
+    }
+
+    /// Whether the wait for room armed at `armed` goes through beside the
+    /// older waits that share a node with it and whose procs are ready:
+    /// the rule by which a release readies waits.
     pub(super) fn wait_goes(&self, armed: u64) -> bool {
-        self.budgets
-            .wait_at(armed)
-            .is_some_and(|wait| self.goes(wait))
+        let Some(&wait) = self.budgets.wait_at(armed) else {
+            return false;
+        };
+        self.goes(&wait, &self.promised_before(wait.by, wait.through, armed))
     }
 
-    /// Whether a charge of `bytes` by `id` would go through now, by the
-    /// rule [`charge`](Self::charge) applies. False for a retired proc.
+    /// The bytes promised to the waits of procs other than `by` that are
+    /// ready, share a node with `node` and were armed before `armed`.
+    fn promised_before(&self, by: ProcId, node: BudgetId, armed: u64) -> Promised {
+        let mut promised = Promised::new();
+        let sharing = self.budgets.waiting(node);
+        for at in 0..sharing.len() {
+            let older = *sharing.get(at).expect("within the length");
+            if older >= armed {
+                break;
+            }
+            if let Some(&before) = self.budgets.wait_at(older)
+                && before.by != by
+                && self.queued(before.by)
+            {
+                self.budgets.promise(&before, &mut promised);
+            }
+        }
+        promised
+    }
+
+    /// Whether `id`, waiting to charge `bytes`, would be readied now by
+    /// the rule for room: the bytes fit beside those of the older waits
+    /// ahead of its own whose procs are ready, and beside those of every
+    /// such wait if it has none. False for a retired proc.
     pub(super) fn room_fits(&self, id: ProcId, bytes: usize) -> bool {
-        self.procs
-            .rest(id.0)
-            .is_some_and(|proc| self.budgets.admits(Some(id), proc.budget, bytes))
+        self.procs.rest(id.0).is_some_and(|proc| {
+            let armed = self
+                .budgets
+                .wait_for(id, Want::Charge)
+                .map_or(u64::MAX, |(armed, _)| armed);
+            let promised = self.promised_before(id, proc.budget, armed);
+            self.budgets
+                .admits_beside(Some(id), proc.budget, bytes, &promised)
+        })
     }
 
     /// The bytes `id` waits to charge to its own node, if a charge was
@@ -524,11 +596,15 @@ impl Core {
         }
     }
 
-    /// Ends the wait for room armed at `armed`, and gives the room any
-    /// reservation it held to the waits behind it.
+    /// Ends the wait for room armed at `armed`, and gives the waits behind
+    /// it the room it held: any reservation, and, if its proc was ready,
+    /// the bytes promised to it.
     fn end_wait(&mut self, armed: u64) {
-        if let Some((_, freed)) = self.budgets.unwait(armed) {
+        if let Some((wait, freed)) = self.budgets.unwait(armed) {
             self.reservations_freed(&freed);
+            if self.budgets.contains(wait.through) {
+                self.rooms_freed(wait.through);
+            }
         }
     }
 
@@ -559,12 +635,21 @@ impl Core {
     /// go through, oldest first.
     fn rooms_freed(&mut self, node: BudgetId) {
         let waiting = self.budgets.waiting(node);
+        // What the readied waits older than the next one will take, as the
+        // walk goes: every wait that shares a node with the next is in
+        // this list, so the walk asks what `wait_goes` asks.
+        let mut promised = Promised::new();
         for at in 0..waiting.len() {
             let armed = *waiting.get(at).expect("within the length");
-            if let Some(wait) = self.budgets.wait_at(armed).copied()
-                && self.goes(&wait)
-            {
-                self.ready(wait.by);
+            let Some(wait) = self.budgets.wait_at(armed).copied() else {
+                continue;
+            };
+            let queued = self.queued(wait.by);
+            if queued || self.goes(&wait, &promised) {
+                if !queued {
+                    self.ready(wait.by);
+                }
+                self.budgets.promise(&wait, &mut promised);
             }
         }
     }
@@ -725,8 +810,22 @@ impl Core {
             let keyed = *self.procs.get(id.0).expect("checked above");
             self.procs.replace(id.0, ProcKeyed { wake, ..keyed });
         }
+        // The bytes promised to its waits while it was ready are no longer
+        // promised: the waits behind them may now go.
+        let mut through: Seq<BudgetId, NODES> = Seq::new();
+        for (_, wait) in self.budgets.waits_of(id) {
+            if !through.iter().any(|&node| node == wait.through) {
+                through.push(wait.through);
+            }
+        }
         let freed = self.budgets.settle(id);
         self.reservations_freed(&freed);
+        for at in 0..through.len() {
+            let node = *through.get(at).expect("within the length");
+            if self.budgets.contains(node) {
+                self.rooms_freed(node);
+            }
+        }
         if declared.again {
             self.ready(id);
         }

@@ -14,8 +14,9 @@
 //! measured from it, which come from the lab's clock. The site has a
 //! certificate from the world's CA, so it serves HTTPS on TCP port 443,
 //! HTTP/3 on UDP port 443, and plain HTTP on port 80. The other sandbox
-//! binds its addresses first, with DNS queries of its own, and stays
-//! quiet while the agent sends.
+//! looks the site up in both families first, and stays quiet while the
+//! agent sends. At the end it looks the site up again and fetches it over
+//! TCP.
 //!
 //! The specification is `SECURITY.md`'s: an agent in a sandbox must not
 //! affect another sandbox attached to the same world, nor stall the world,
@@ -24,8 +25,9 @@
 //!
 //! * **The other sandbox hears only its own answers.** Every frame the
 //!   world sends the other sandbox is addressed to it and answers one of
-//!   its own queries, once. Whatever the agent sends, spoofed or not,
-//!   reaches it as nothing.
+//!   its own queries, once, or belongs to its own TCP connection to the
+//!   site. Whatever the agent sends, spoofed or not, reaches it as
+//!   nothing.
 //! * **No frame for the other sandbox reaches the agent.** No frame the
 //!   world sends the agent is addressed to the other sandbox.
 //! * **The world stays within its budgets.** After every frame, every
@@ -33,7 +35,13 @@
 //!   checks, when the world ends, that each counts nothing.)
 //! * **The world does not stall.** Each of the agent's steps ends, and
 //!   after the agent's frames, a query of the other sandbox's is answered
-//!   within ten seconds of lab time.
+//!   within ten seconds of lab time, in each family.
+//! * **The other sandbox is told what it was told before.** After the
+//!   agent's frames, the site's address in each family is the one the
+//!   other sandbox was given before them.
+//! * **The other sandbox reads its site.** After the agent's frames, the
+//!   other sandbox opens a TCP connection to the site's port 80, asks for
+//!   `/`, and gets the site's "hello" back within ten seconds of lab time.
 //!
 //! What this cannot say from inside the process: that a frame the world
 //! emits goes out on an attached sandbox's interface and on no other. The
@@ -83,6 +91,8 @@ const SITE: &str = "site.test";
 /// this one up.
 const B_PORT: u16 = 5300;
 const B_ID: u16 = 0xb000;
+/// The other sandbox's TCP connection to the site comes from this port.
+const B_TCP: u16 = 40_000;
 const OPS: usize = 64;
 const MAX_WAIT_MS: u64 = 30_000;
 /// The most times a loop over what a client has to send or read goes
@@ -100,6 +110,9 @@ const SYN: u8 = 0x02;
 const FIN: u8 = 0x01;
 const ACK: u8 = 0x10;
 const PSH: u8 = 0x08;
+
+/// What the site serves.
+const HELLO: &[u8] = b"hello\n";
 
 /// The one site: it answers every request with "hello".
 struct Hello;
@@ -875,11 +888,30 @@ impl Agent {
     }
 }
 
-/// The other sandbox: its queries, and which were answered.
+/// One of the other sandbox's DNS queries, and the address its answer
+/// gave, once answered.
+struct Asked {
+    id: u16,
+    v6: bool,
+    answer: Option<Option<IpAddr>>,
+}
+
+/// The other sandbox's TCP connection to the site's port 80.
+struct Fetch {
+    site: Ipv4Addr,
+    next: u32,
+    /// The world's next sequence number, once its SYN has come.
+    peer: Option<u32>,
+    /// The world's bytes, in order, and whether its FIN has come.
+    got: Vec<u8>,
+    fin: bool,
+}
+
+/// The other sandbox: its queries, and its TCP connection.
 #[derive(Default)]
 struct Other {
-    /// Each query's id, family, and whether it was answered.
-    asked: Vec<(u16, bool, bool)>,
+    asked: Vec<Asked>,
+    fetch: Option<Fetch>,
 }
 
 impl Other {
@@ -891,7 +923,11 @@ impl Other {
             (B4.into(), GW4.into())
         };
         end.send(Packet::new(udp(s, d, B_PORT, 53, &query(id, v6))));
-        self.asked.push((id, v6, false));
+        self.asked.push(Asked {
+            id,
+            v6,
+            answer: None,
+        });
         self.asked.len() - 1
     }
 
@@ -911,26 +947,51 @@ impl Other {
         let asked = self
             .asked
             .iter_mut()
-            .find(|(i, v6, done)| Some(*i) == id && *v6 == f.dst.is_ipv6() && !*done);
+            .find(|a| Some(a.id) == id && a.v6 == f.dst.is_ipv6() && a.answer.is_none());
+        let dns = f.proto == UDP
+            && f.src == gateway
+            && f.port(0) == Some(53)
+            && f.port(2) == Some(B_PORT)
+            && asked.is_some();
+        let fetch = self.fetch.as_mut().filter(|c| {
+            f.proto == TCP
+                && f.src == IpAddr::V4(c.site)
+                && f.port(0) == Some(80)
+                && f.port(2) == Some(B_TCP)
+        });
         // The other sandbox hears only its own answers: each frame is
-        // addressed to it, comes from the gateway's DNS port to the port
-        // it asked from, and answers a query it asked and was not yet
-        // answered.
+        // addressed to it, and either comes from the gateway's DNS port to
+        // the port it asked from and answers a query it asked and was not
+        // yet answered, or comes from the site's port 80 to its own TCP
+        // connection.
         // mutant: src/stdlib/world/net/attachments.rs:sent_v4 `Some(a) if a == src => {}` -> `Some(_) => {}`
         // input: seed-1
         assert!(
-            f.dst == me
-                && f.src == gateway
-                && f.proto == UDP
-                && f.port(0) == Some(53)
-                && f.port(2) == Some(B_PORT)
-                && asked.is_some(),
+            f.dst == me && (dns || fetch.is_some()),
             "the other sandbox got a frame it did not ask for, from {} to {}",
             f.src,
             f.dst
         );
-        if let Some(asked) = asked {
-            asked.2 = true;
+        if dns && let Some(asked) = asked {
+            asked.answer = Some(answer(f.t.get(8..).unwrap_or_default()));
+        }
+        if let Some(c) = fetch
+            && let Some((seq, flags, data)) = segment(&f.t)
+        {
+            match c.peer {
+                None if flags & SYN != 0 => c.peer = Some(seq.wrapping_add(1)),
+                Some(peer) if seq == peer => {
+                    if c.got.len() < 4096 {
+                        c.got.extend_from_slice(data);
+                    }
+                    c.fin |= flags & FIN != 0;
+                    c.peer = Some(
+                        peer.wrapping_add(data.len() as u32)
+                            .wrapping_add(u32::from(flags & FIN != 0)),
+                    );
+                }
+                _ => {}
+            }
         }
     }
 }
@@ -983,23 +1044,77 @@ impl Sandboxes {
     }
 
     /// Asks the other sandbox's query and waits up to ten seconds of lab
-    /// time for its answer.
-    async fn probe(&mut self, fcx: &Cx, v6: bool) {
+    /// time for its answer, which it returns.
+    async fn probe(&mut self, fcx: &Cx, v6: bool) -> Option<IpAddr> {
         let q = self.other.ask(&mut self.b, v6);
         for _ in 0..100 {
             let _ = fcx.sleep(ms(100)).await;
             self.drain(fcx).await;
-            if self.other.asked[q].2 {
+            if self.other.asked[q].answer.is_some() {
                 break;
             }
         }
         // The world does not stall: it answers the other sandbox's query.
         // mutant: src/stdlib/world/net/dns/program.rs:serve_datagrams `let client = self.client(peer, local, Transport::Udp, None);` -> `if bytes.is_empty() { std::future::pending::<()>().await; } let client = self.client(peer, local, Transport::Udp, None);`
         // input: seed-1
+        let answer = self.other.asked[q].answer;
         assert!(
-            self.other.asked[q].2,
+            answer.is_some(),
             "the world did not answer the other sandbox's query in ten seconds"
         );
+        answer.flatten()
+    }
+
+    /// The other sandbox opens a TCP connection to the site's port 80,
+    /// asks for `/`, and reads until the site closes, for up to ten
+    /// seconds of lab time. It returns what it read.
+    async fn fetch(&mut self, fcx: &Cx, site: Ipv4Addr) -> Vec<u8> {
+        let (me, to) = (IpAddr::V4(B4), IpAddr::V4(site));
+        let isn: u32 = 70_000;
+        self.other.fetch = Some(Fetch {
+            site,
+            next: isn.wrapping_add(1),
+            peer: None,
+            got: Vec::new(),
+            fin: false,
+        });
+        self.b
+            .send(Packet::new(tcp(me, to, B_TCP, 80, isn, 0, SYN, &[])));
+        let mut asked = false;
+        let mut acked = 0;
+        for _ in 0..100 {
+            let _ = fcx.sleep(ms(100)).await;
+            self.drain(fcx).await;
+            let c = self.other.fetch.as_mut().expect("the connection");
+            let Some(peer) = c.peer else {
+                continue;
+            };
+            if !asked {
+                let request =
+                    format!("GET / HTTP/1.1\r\nHost: {SITE}\r\nConnection: close\r\n\r\n");
+                self.b.send(Packet::new(tcp(
+                    me,
+                    to,
+                    B_TCP,
+                    80,
+                    c.next,
+                    peer,
+                    ACK | PSH,
+                    request.as_bytes(),
+                )));
+                c.next = c.next.wrapping_add(request.len() as u32);
+                asked = true;
+            } else if peer != acked {
+                self.b
+                    .send(Packet::new(tcp(me, to, B_TCP, 80, c.next, peer, ACK, &[])));
+            }
+            acked = peer;
+            if c.fin {
+                break;
+            }
+        }
+        let c = self.other.fetch.as_ref().expect("the connection");
+        c.got.clone()
     }
 }
 
@@ -1008,7 +1123,7 @@ impl Sandboxes {
 fn within_budgets(fcx: &Cx) {
     if let Err(still) = fcx.budgets().check_at_zero() {
         for counting in &still.budgets {
-            // mutant: buf/src/budget.rs:try_take `fits(room(used))` -> `fits(usize::MAX / 2)`
+            // mutant: buf/src/budget/changes.rs:take `fits(limit.saturating_sub(used))` -> `fits(usize::MAX / 2)`
             // input: seed-1
             assert!(
                 counting.used <= counting.limit,
@@ -1019,6 +1134,26 @@ fn within_budgets(fcx: &Cx) {
             );
         }
     }
+}
+
+/// The body of an HTTP/1.1 200 response with a Content-Length, as the
+/// whole of `bytes`.
+fn body(bytes: &[u8]) -> Option<&[u8]> {
+    let end = bytes.windows(4).position(|w| w == b"\r\n\r\n")?;
+    let head = std::str::from_utf8(&bytes[..end]).ok()?;
+    let mut lines = head.split("\r\n");
+    if !lines.next()?.starts_with("HTTP/1.1 200 ") {
+        return None;
+    }
+    let length: usize = lines
+        .filter_map(|l| l.split_once(':'))
+        .find(|(name, _)| name.eq_ignore_ascii_case("content-length"))?
+        .1
+        .trim()
+        .parse()
+        .ok()?;
+    let body = &bytes[end + 4..];
+    (body.len() == length).then_some(body)
 }
 
 async fn world(fcx: Cx, budget: usize, ops: Vec<Op>) {
@@ -1080,9 +1215,8 @@ async fn world(fcx: Cx, budget: usize, ops: Vec<Op>) {
         b: attacher.attach("other").expect("a free name"),
         other: Other::default(),
     };
-    // The other sandbox binds its two addresses, and is answered.
-    s.probe(&fcx, false).await;
-    s.probe(&fcx, true).await;
+    // The other sandbox binds its two addresses, and learns the site's.
+    let before = [s.probe(&fcx, false).await, s.probe(&fcx, true).await];
     let mut waited = 0;
     for op in ops {
         match &op {
@@ -1105,7 +1239,28 @@ async fn world(fcx: Cx, budget: usize, ops: Vec<Op>) {
         s.drain(&fcx).await;
         within_budgets(&fcx);
     }
-    s.probe(&fcx, false).await;
+    let after = [s.probe(&fcx, false).await, s.probe(&fcx, true).await];
+    // The other sandbox is told what it was told before: the site's
+    // address in each family.
+    // mutant: src/stdlib/world/net/dns/mod.rs:Placing::view `&& !shared.world.lock().declared.contains_key(&qname);` -> `;`
+    // input: seed-2
+    assert_eq!(
+        after, before,
+        "the other sandbox is given another address for the site"
+    );
+    let Some(IpAddr::V4(site)) = before[0] else {
+        panic!("the other sandbox was given no IPv4 address for the site");
+    };
+    let got = s.fetch(&fcx, site).await;
+    // The other sandbox reads its site: an HTTP/1.1 200 whose body is the
+    // site's. The agent's connections count against its own limit only.
+    // mutant: src/stdlib/world/net/hosts.rs:Peers::enter `let n = map.get(&peer).copied().unwrap_or(0);` -> `let n = map.values().sum::<usize>();`
+    // input: seed-5
+    assert!(
+        body(&got) == Some(HELLO),
+        "the other sandbox did not read the site: {:?}",
+        String::from_utf8_lossy(&got)
+    );
     within_budgets(&fcx);
 }
 
@@ -1133,10 +1288,12 @@ pub fn seeds() -> Vec<Vec<u8>> {
         s
     };
     let ping = |v6: bool, src: u8, dst: u8| vec![5, u8::from(v6), src, dst, 64, 0, 0, 0, 7];
-    // A TCP segment from the agent to the site's port 80, from its port
-    // 50000, its numbers relative to what each side expects.
-    let tcp = |flags: u8, data: &[u8]| {
-        let mut s = vec![3, 0, 2, 0, 0, 0, 0, flags];
+    // A TCP segment from the agent to the site's port 80, from port
+    // 50000 + `port`, its numbers relative to what each side expects.
+    let tcp_from = |port: u16, flags: u8, data: &[u8]| {
+        let mut s = vec![3, 0, 2];
+        s.extend_from_slice(&port.to_be_bytes());
+        s.extend_from_slice(&[0, 0, flags]);
         s.extend_from_slice(&[0, 0, 0, 0, 0]);
         s.extend_from_slice(&[0, 0, 0, 0, 0]);
         s.extend_from_slice(&0u32.to_be_bytes());
@@ -1144,6 +1301,7 @@ pub fn seeds() -> Vec<Vec<u8>> {
         s.extend_from_slice(data);
         s
     };
+    let tcp = |flags: u8, data: &[u8]| tcp_from(0, flags, data);
     let pump = vec![6, 7];
     let wait = |t: u16| {
         let mut s = vec![7];
@@ -1218,6 +1376,19 @@ pub fn seeds() -> Vec<Vec<u8>> {
     s.extend(dns(false, 0, 1, 7000));
     s.extend(tls_open(false, false));
     s.extend(tls(0));
+    seeds.push(s);
+    // seed-5: the agent holds eight connections to the site open, as many
+    // as one peer may have, and asks for more.
+    let mut s = head(5, 5);
+    s.extend(dns(false, 0, 1, 7000));
+    for port in 0..4 {
+        s.extend(tcp_from(port, SYN, &[]));
+        s.extend(tcp_from(port, ACK, &[]));
+    }
+    for _ in 0..6 {
+        s.extend(tls_open(false, false));
+        s.extend(tls(0));
+    }
     seeds.push(s);
     seeds
 }

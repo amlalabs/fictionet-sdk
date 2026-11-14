@@ -23,6 +23,8 @@ use fictionet_explore::arena::ArenaCalls;
 use fictionet_explore::budget_retry::{self, BudgetRetry, Case, Swap};
 use fictionet_explore::children::{self, ChildrenOverMux};
 
+use fictionet::stdlib::network::udp::SocketMutation;
+use fictionet::stdlib::network::udp::exploration::Violation as UdpSocketViolation;
 use fictionet_explore::datagrams::{self, DatagramRun};
 use fictionet_explore::http2_flow;
 use fictionet_explore::lab_clock::{LabClock, Task};
@@ -40,6 +42,7 @@ use fictionet_explore::tcp_port_zero_binding::{
     Allocation, Exhaustion, INSTALLATIONS, Preparation,
 };
 use fictionet_explore::tcp_port_zero_socket::{SocketLifecycle, Violation as SocketViolation};
+use fictionet_explore::udp_socket::SocketCharges;
 use fictionet_explore::websocket_assembly::{self, Assembly, Implementation};
 use fictionet_explore::websocket_echo::{self, Echo, Style};
 use fictionet_explore::websocket_messages::{self, Caller, Receive};
@@ -88,6 +91,10 @@ enum Exploration {
     /// Two attachments' frames through the lanes, the edge and a world
     /// that may refuse, which must hold, and its two controls.
     WorldEdge,
+    /// The UDP socket proc's charges under every fate of its datagrams, of
+    /// its node's room and of forks, which must hold with its key audited,
+    /// and a proc that charges after it holds, which must not.
+    UdpSocket,
     /// TCP port identity, admission, resets, allocation and preparation.
     TcpPortZero,
     /// Receive credit and adjustments on the production SSH channel.
@@ -1196,6 +1203,21 @@ impl Exploration {
                     .sum();
                 messages + assembly + controls + echo + echo_controls
             }
+            Exploration::UdpSocket => failed([
+                audited(
+                    "UDP socket proc charges",
+                    &SocketCharges { mutation: None },
+                    Expect::Holds,
+                ),
+                breaks(
+                    "UDP socket proc that charges after it holds (control)",
+                    &SocketCharges {
+                        mutation: Some(SocketMutation::ChargesAfter),
+                    },
+                    true,
+                    |violation| matches!(violation, UdpSocketViolation::Uncovered { .. }),
+                ),
+            ]),
             Exploration::TcpPortZero => failed([
                 check("TCP port allocation", &Allocation, Expect::Holds),
                 check("TCP ephemeral range exhaustion", &Exhaustion, Expect::Holds),

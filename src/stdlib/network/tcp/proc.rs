@@ -1433,6 +1433,7 @@ mod tests {
         type Stack = Peer;
         type Segments = NoSegments;
         type Socket = fictionet::stdlib::NoStack<fictionet::stdlib::layer::Datagrams<SocketAddr>>;
+        type Element = fictionet::stdlib::network::net::Elem;
     }
 
     /// A world with its cable, then the opener `opener`, each stepped once.
