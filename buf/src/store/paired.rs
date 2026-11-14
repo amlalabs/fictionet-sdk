@@ -198,6 +198,7 @@ impl<K: Keys, R, const N: usize> PairedArena<K, R, N> {
             result.is_some() ==> *result.unwrap().0 == old(self).keyed_arena().resolve(id).unwrap()
                 && *result.unwrap().1 == old(self).rest_at(id).unwrap()
                 && final(self).rest_at(id) == Some(*final(result.unwrap().1)),
+            result.is_none() ==> final(self).rest_at(id) == old(self).rest_at(id),
             final(self).keyed_arena() == old(self).keyed_arena(),
             old(self).paired() ==> final(self).paired(),
             forall|other: Id<K>| other != id ==>

@@ -1052,4 +1052,169 @@ verus! {
             ledger_nodes(nodes, second, top);
         }
     }
+
+    /// Two maps of holdings that agree but at `key`, where both hold
+    /// against one node and `big` holds `more` bytes more, count the same
+    /// under any node once the smaller is given a holding of `more`.
+    pub(in crate::world) proof fn recounted<K>(
+        nodes: Map<NodeKey, Node>, pre: Seq<(NodeKey, nat)>, big: Map<K, (NodeKey, nat)>,
+        small: Map<K, (NodeKey, nat)>, post: Seq<(NodeKey, nat)>, key: K, more: nat, id: NodeKey,
+    )
+        requires big.dom().contains(key), small.dom().contains(key), big.remove(key) == small.remove(key),
+            big[key] == (small[key].0, small[key].1 + more),
+        ensures held_under(nodes, pre + listed(big) + post, id)
+            == held_under(nodes, (pre + listed(small) + post).push((small[key].0, more)), id),
+    {
+        listed_apart(nodes, big, small, key, id);
+        held_joined(nodes, pre, listed(big), id);
+        held_joined(nodes, pre + listed(big), post, id);
+        held_joined(nodes, pre, listed(small), id);
+        held_joined(nodes, pre + listed(small), post, id);
+        held_push(nodes, pre + listed(small) + post, (small[key].0, more), id);
+    }
+
+    /// If every holding of a list around one map names a live node, so
+    /// does every holding of the list around a map that names the same
+    /// nodes.
+    pub(in crate::world) proof fn recounted_live<K>(
+        nodes: Map<NodeKey, Node>, pre: Seq<(NodeKey, nat)>, first: Map<K, (NodeKey, nat)>,
+        second: Map<K, (NodeKey, nat)>, post: Seq<(NodeKey, nat)>,
+    )
+        requires first.dom() == second.dom(),
+            forall|key: K| #[trigger] first.dom().contains(key) ==> first[key].0 == second[key].0,
+            forall|i: int| 0 <= i < (pre + listed(first) + post).len() ==>
+                nodes.contains_key(#[trigger] (pre + listed(first) + post)[i].0),
+        ensures forall|i: int| 0 <= i < (pre + listed(second) + post).len() ==>
+                nodes.contains_key(#[trigger] (pre + listed(second) + post)[i].0),
+            forall|key: K| #[trigger] second.dom().contains(key) ==> nodes.contains_key(second[key].0),
+    {
+        let was = pre + listed(first) + post;
+        let now = pre + listed(second) + post;
+        assert forall|i: int| 0 <= i < listed(first).len() implies
+            nodes.contains_key(#[trigger] listed(first)[i].0) by {
+            assert(listed(first)[i] == was[pre.len() + i]);
+        }
+        assert forall|key: K| #[trigger] second.dom().contains(key) implies nodes.contains_key(second[key].0) by {
+            listed_names(first, nodes, key);
+        }
+        listed_live(second, nodes);
+        assert forall|i: int| 0 <= i < now.len() implies nodes.contains_key(#[trigger] now[i].0) by {
+            if i < pre.len() {
+                assert(now[i] == was[i]);
+            } else if i < pre.len() + listed(second).len() {
+                assert(now[i] == listed(second)[i - pre.len()]);
+            } else {
+                assert(now[i] == post[i - pre.len() - listed(second).len()]);
+                assert(was[i - listed(second).len() + listed(first).len()] == post[i - pre.len() - listed(second).len()]);
+            }
+        }
+    }
+
+    impl Budgets {
+        /// Part of what a map's holding counts can be given back: every
+        /// node above its node counts at least that much.
+        pub(in crate::world) proof fn held_refundable<K>(
+            &self, pre: Seq<(NodeKey, nat)>, held: Map<K, (NodeKey, nat)>, post: Seq<(NodeKey, nat)>,
+            root: BudgetId, key: K, id: BudgetId, bytes: usize,
+        )
+            requires self.tracks(pre + listed(held) + post, root), held.dom().contains(key),
+                held[key].0 == id.identity(), bytes <= held[key].1,
+            ensures self.refundable(id, bytes),
+        {
+            let nodes = self.node_map();
+            let less = held.insert(key, (id.identity(), (held[key].1 - bytes) as nat));
+            let split = (pre + listed(less) + post).push((id.identity(), bytes as nat));
+            assert(held.remove(key) =~= less.remove(key));
+            assert forall|at: NodeKey| held_under(nodes, split, at)
+                == held_under(nodes, pre + listed(held) + post, at) by {
+                recounted(nodes, pre, held, less, post, key, bytes as nat, at);
+            }
+            recounted_live(nodes, pre, held, less, post);
+            assert(less.dom().contains(key));
+            assert forall|i: int| 0 <= i < split.len() implies nodes.contains_key(#[trigger] split[i].0) by {
+                if i < split.len() - 1 {
+                    assert(split[i] == (pre + listed(less) + post)[i]);
+                }
+            }
+            self.tracks_alike(pre + listed(held) + post, split, root);
+            self.owned_refundable(split, root, split.len() - 1, id, bytes);
+        }
+
+        /// Bytes counted at a live node that counts `held` already fit a
+        /// count beside them.
+        pub(in crate::world) proof fn counted_fits(before: Self, after: Self, id: BudgetId, held: usize, bytes: usize)
+            requires before.refundable(id, held), before.charged(after, id, bytes),
+                before.node_map().contains_key(id.identity()),
+            ensures held + bytes <= usize::MAX,
+        {
+            let nodes = before.node_map();
+            assert(ancestor(nodes, id.identity(), id.identity(), nodes.dom().len()));
+        }
+
+        /// Bytes a map's holding no longer counts, given back along its
+        /// node's line, keep the ledger with the holding that much less.
+        pub(in crate::world) proof fn uncount_tracks<K>(
+            before: Self, after: Self, pre: Seq<(NodeKey, nat)>, big: Map<K, (NodeKey, nat)>,
+            small: Map<K, (NodeKey, nat)>, post: Seq<(NodeKey, nat)>, root: BudgetId, key: K, id: BudgetId,
+            bytes: usize,
+        )
+            requires before.tracks(pre + listed(big) + post, root),
+                big.dom().contains(key), big.dom() == small.dom(),
+                forall|other: K| #[trigger] big.dom().contains(other) && other != key ==> big[other] == small[other],
+                small[key].0 == id.identity(), big[key] == (id.identity(), small[key].1 + bytes as nat),
+                before.released(after, id, bytes), after.valid_tree(),
+            ensures after.tracks(pre + listed(small) + post, root),
+                after.node_map().dom() == before.node_map().dom(),
+        {
+            let nodes = before.node_map();
+            let rest = pre + listed(small) + post;
+            let split = rest.push((id.identity(), bytes as nat));
+            assert(big.remove(key) =~= small.remove(key));
+            assert forall|at: NodeKey| held_under(nodes, split, at)
+                == held_under(nodes, pre + listed(big) + post, at) by {
+                recounted(nodes, pre, big, small, post, key, bytes as nat, at);
+            }
+            recounted_live(nodes, pre, big, small, post);
+            assert forall|i: int| 0 <= i < split.len() implies nodes.contains_key(#[trigger] split[i].0) by {
+                if i < split.len() - 1 {
+                    assert(split[i] == rest[i]);
+                }
+            }
+            before.tracks_alike(pre + listed(big) + post, split, root);
+            Self::release_tracks(before, after, split, root, split.len() - 1, id, bytes);
+            assert(split.remove(split.len() - 1) =~= rest);
+        }
+
+        /// Bytes a map's holding counts anew, counted along its live
+        /// node's line, keep the ledger with the holding that much more.
+        pub(in crate::world) proof fn count_tracks<K>(
+            before: Self, after: Self, pre: Seq<(NodeKey, nat)>, small: Map<K, (NodeKey, nat)>,
+            big: Map<K, (NodeKey, nat)>, post: Seq<(NodeKey, nat)>, root: BudgetId, key: K, id: BudgetId,
+            bytes: usize,
+        )
+            requires before.tracks(pre + listed(small) + post, root),
+                big.dom().contains(key), big.dom() == small.dom(),
+                forall|other: K| #[trigger] big.dom().contains(other) && other != key ==> big[other] == small[other],
+                small[key].0 == id.identity(), big[key] == (id.identity(), small[key].1 + bytes as nat),
+                before.node_map().contains_key(id.identity()),
+                before.charged(after, id, bytes), after.valid_tree(),
+            ensures after.tracks(pre + listed(big) + post, root),
+                after.node_map().dom() == before.node_map().dom(),
+        {
+            let nodes = after.node_map();
+            let rest = pre + listed(small) + post;
+            let split = rest.push((id.identity(), bytes as nat));
+            Self::charge_tracks(before, after, rest, root, id, bytes);
+            assert(big.remove(key) =~= small.remove(key));
+            assert forall|at: NodeKey| held_under(nodes, pre + listed(big) + post, at)
+                == held_under(nodes, split, at) by {
+                recounted(nodes, pre, big, small, post, key, bytes as nat, at);
+            }
+            assert forall|i: int| 0 <= i < rest.len() implies nodes.contains_key(#[trigger] rest[i].0) by {
+                assert(split[i] == rest[i]);
+            }
+            recounted_live(nodes, pre, small, big, post);
+            after.tracks_alike(split, pre + listed(big) + post, root);
+        }
+    }
 }

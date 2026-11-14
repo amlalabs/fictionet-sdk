@@ -25,7 +25,7 @@ use super::super::Arena as WorldArena;
 use super::super::budget::verus_proofs::held_under;
 #[cfg(verus_world)]
 use super::super::budget::verus_proofs::ledger::{
-    held_joined, listed, listed_nothing_added, nothing_listed,
+    held_joined, listed, listed_nothing_added, nothing_listed, recounted_live,
 };
 #[cfg(verus_world)]
 use super::super::link::End;
@@ -441,6 +441,14 @@ verus! {
             assert(queued_bytes(rest) == 0);
             assert(queue.last() == queue[0]);
         }
+    }
+
+    /// A packet put at the back adds its count to the queue's.
+    #[cfg(verus_world)]
+    pub(super) proof fn queued_pushed(queue: Seq<Queued>, last: Queued)
+        ensures queued_bytes(queue.push(last)) == queued_bytes(queue) + last.counted as nat,
+    {
+        assert(queue.push(last).drop_last() =~= queue);
     }
 
     /// An end's count is what its queued packets counted, and on a link
@@ -1101,6 +1109,246 @@ verus! {
             assert forall|id: Id<ProcKeyed>| #[trigger] after.procs.rest_at(id) is Some implies
                 after.procs.rest_at(id)->0.budget == self.procs.rest_at(id)->0.budget by {
                 assert(between.procs.rest_at(id) is Some);
+            }
+        }
+
+        /// One end of one link counts what it counted but for `bytes`, with
+        /// the links themselves, every other link's ends and the other
+        /// end's queue as they were.
+        pub open(in crate::world) spec fn recounted(&self, after: Core, at: LinkEnd, bytes: usize, fewer: bool) -> bool {
+            let (was, now) = (self.links.rest_at(at.link), after.links.rest_at(at.link));
+            &&& after == (Core { links: after.links, budgets: after.budgets, ..*self })
+            &&& after.links.paired()
+            &&& after.links.keyed_arena() == self.links.keyed_arena()
+            &&& forall|other: Id<Link>| other != at.link ==>
+                #[trigger] after.links.rest_at(other) == self.links.rest_at(other)
+            &&& self.links.keyed_arena().resolve(at.link) is Some
+            &&& was is Some
+            &&& now is Some
+            &&& forall|side: Side| side != at.side ==>
+                same_queue(#[trigger] was->0.end_at(side), now->0.end_at(side))
+            &&& end_kept(self.links.keyed_arena().resolve(at.link)->0, now->0.end_at(at.side))
+            &&& if fewer {
+                now->0.end_at(at.side).held + bytes == was->0.end_at(at.side).held
+            } else {
+                now->0.end_at(at.side).held == was->0.end_at(at.side).held + bytes
+            }
+            &&& self.budgets.nodes_only(after.budgets)
+            &&& after.budgets.valid_tree()
+        }
+
+        /// Whether `bytes` more fit at `at` under its link's limit: the
+        /// link has none, or is gone, or the end's count with them is
+        /// within it.
+        pub open(in crate::world) spec fn fits_limit(&self, at: LinkEnd, bytes: usize) -> bool {
+            match (self.links.keyed_arena().resolve(at.link), self.links.rest_at(at.link)) {
+                (Some(link), Some(ends)) => match link.limit {
+                    Some(limit) => ends.end_at(at.side).held + bytes <= limit,
+                    None => true,
+                },
+                _ => true,
+            }
+        }
+
+        /// What a take at `at` leaves: the links themselves as they were,
+        /// and either the front packet taken, with the packets behind it
+        /// still queued in their order and the end counting what it
+        /// counted less what that packet counted, or no packet and both
+        /// of the link's queues as they were.
+        pub open(in crate::world) spec fn took(&self, after: Core, at: LinkEnd, taken: super::Taken) -> bool {
+            let (was, now) = (self.links.rest_at(at.link), after.links.rest_at(at.link));
+            &&& after.links.keyed_arena() == self.links.keyed_arena()
+            &&& match taken {
+                super::Taken::Packet(packet) => {
+                    let queue = was->0.end_at(at.side).inbox@;
+                    &&& was is Some
+                    &&& now is Some
+                    &&& queue.len() > 0
+                    &&& packet == queue[0].packet
+                    &&& now->0.end_at(at.side).inbox@ == queue.subrange(1, queue.len() as int)
+                    &&& now->0.end_at(at.side).held + queue[0].counted == was->0.end_at(at.side).held
+                },
+                _ => (now is Some) == (was is Some) && (now is Some ==> forall|side: Side|
+                    same_queue(#[trigger] was->0.end_at(side), now->0.end_at(side))),
+            }
+        }
+
+        /// The place a link's holdings are kept under in each side's map.
+        pub open(in crate::world) spec fn link_place(at: LinkEnd) -> (usize, u32) {
+            (at.link.slot_index(), at.link.slot_generation())
+        }
+
+        /// A live link's end has its holding in its side's map: its count,
+        /// against the link's paying node.
+        pub(super) proof fn end_held(&self, at: LinkEnd)
+            requires self.links.paired(), self.links.keyed_arena().resolve(at.link) is Some,
+            ensures self.links.rest_at(at.link) is Some,
+                end_holdings(self.links, at.side).dom().contains(Self::link_place(at)),
+                end_holdings(self.links, at.side)[Self::link_place(at)] == (
+                    self.links.keyed_arena().resolve(at.link)->0.payer.identity(),
+                    self.links.rest_at(at.link)->0.end_at(at.side).held as nat),
+        {
+            self.links.both_parts(at.link);
+            self.links.paired_valid();
+            self.links.keyed_arena().values_facts(at.link);
+            broadcast use fictionet_buf::indexed_specs::id_of_names;
+            assert(id_of::<Link>(Self::link_place(at)) == at.link);
+        }
+
+        /// Part of what a live link's end counts can be given back to the
+        /// link's paying node.
+        pub(super) proof fn end_refundable(&self, at: LinkEnd, bytes: usize)
+            requires self.kept(), self.links.keyed_arena().resolve(at.link) is Some,
+                self.links.rest_at(at.link) is Some,
+                bytes <= self.links.rest_at(at.link)->0.end_at(at.side).held,
+            ensures self.budgets.valid_tree(),
+                self.budgets.refundable(self.links.keyed_arena().resolve(at.link)->0.payer, bytes),
+        {
+            let charges = listed(self.budgets.charge_holdings());
+            let (inside, outside) = (end_holdings(self.links, Side::Inside), end_holdings(self.links, Side::Outside));
+            let payer = self.links.keyed_arena().resolve(at.link)->0.payer;
+            self.end_held(at);
+            self.budgets.tracks_kept(self.holdings(), self.root);
+            self.budgets.kept_parts();
+            match at.side {
+                Side::Inside => {
+                    self.budgets.held_refundable(
+                        charges, inside, listed(outside), self.root, Self::link_place(at), payer, bytes);
+                }
+                Side::Outside => {
+                    assert(self.holdings() =~= charges + listed(inside) + listed(outside) + Seq::empty());
+                    self.budgets.held_refundable(
+                        charges + listed(inside), outside, Seq::empty(), self.root, Self::link_place(at), payer, bytes);
+                }
+            }
+        }
+
+        /// The node that pays for a live link is there.
+        pub(super) proof fn payer_live(&self, at: LinkEnd)
+            requires self.kept(), self.links.keyed_arena().resolve(at.link) is Some,
+            ensures self.budgets.node_map().contains_key(
+                self.links.keyed_arena().resolve(at.link)->0.payer.identity()),
+        {
+            let charges = listed(self.budgets.charge_holdings());
+            let (inside, outside) = (end_holdings(self.links, Side::Inside), end_holdings(self.links, Side::Outside));
+            let at = LinkEnd { link: at.link, side: Side::Inside };
+            self.end_held(at);
+            self.budgets.tracks_live(self.holdings(), self.root);
+            recounted_live(self.budgets.node_map(), charges, inside, inside, listed(outside));
+        }
+
+        /// Bytes counted at a live link's paying node fit beside what an
+        /// end of the link counts already.
+        pub(super) proof fn end_countable(&self, counted: super::super::budget::Budgets, at: LinkEnd, bytes: usize)
+            requires self.kept(), self.links.keyed_arena().resolve(at.link) is Some,
+                self.links.rest_at(at.link) is Some,
+                self.budgets.charged(counted, self.links.keyed_arena().resolve(at.link)->0.payer, bytes),
+            ensures self.links.rest_at(at.link)->0.end_at(at.side).held + bytes <= usize::MAX,
+        {
+            let payer = self.links.keyed_arena().resolve(at.link)->0.payer;
+            let held = self.links.rest_at(at.link)->0.end_at(at.side).held;
+            self.end_refundable(at, held);
+            self.payer_live(at);
+            super::super::budget::Budgets::counted_fits(self.budgets, counted, payer, held, bytes);
+        }
+
+        /// One side's map of holdings after one end is counted again: as
+        /// it was but at the link's place, on the end's side, and as it
+        /// was on the other.
+        pub(super) proof fn recounted_holdings(&self, after: Core, at: LinkEnd, bytes: usize, fewer: bool, side: Side)
+            requires self.links.paired(), self.recounted(after, at, bytes, fewer),
+            ensures end_holdings(after.links, side).dom() == end_holdings(self.links, side).dom(),
+                forall|other: (usize, u32)| #[trigger] end_holdings(self.links, side).dom().contains(other)
+                    && (other != Self::link_place(at) || side != at.side) ==>
+                    end_holdings(after.links, side)[other] == end_holdings(self.links, side)[other],
+        {
+            let (was, now) = (end_holdings(self.links, side), end_holdings(after.links, side));
+            self.links.paired_valid();
+            arena_fits(self.links.keyed_arena());
+            broadcast use fictionet_buf::indexed_specs::id_of_names;
+            assert forall|other: (usize, u32)| was.dom().contains(other) == now.dom().contains(other) by {
+                if id_of::<Link>(other) != at.link {
+                    assert(after.links.rest_at(id_of::<Link>(other)) == self.links.rest_at(id_of::<Link>(other)));
+                }
+            }
+            assert(was.dom() =~= now.dom());
+            assert forall|other: (usize, u32)| #[trigger] was.dom().contains(other)
+                && (other != Self::link_place(at) || side != at.side) implies now[other] == was[other] by {
+                if id_of::<Link>(other) != at.link {
+                    assert(after.links.rest_at(id_of::<Link>(other)) == self.links.rest_at(id_of::<Link>(other)));
+                } else {
+                    self.links.keyed_arena().values_id(other);
+                    assert(other == Self::link_place(at));
+                    assert(same_queue(
+                        self.links.rest_at(at.link)->0.end_at(side), after.links.rest_at(at.link)->0.end_at(side)));
+                }
+            }
+        }
+
+        /// An end that counts `bytes` fewer or more, with those bytes given
+        /// back to its link's paying node or counted there, keeps what
+        /// every call on the core keeps.
+        pub(super) proof fn recounted_kept(&self, after: Core, at: LinkEnd, bytes: usize, fewer: bool)
+            requires self.kept(), self.recounted(after, at, bytes, fewer),
+                fewer ==> self.budgets.released(
+                    after.budgets, self.links.keyed_arena().resolve(at.link)->0.payer, bytes),
+                !fewer ==> self.budgets.charged(
+                    after.budgets, self.links.keyed_arena().resolve(at.link)->0.payer, bytes),
+            ensures after.kept(),
+        {
+            let payer = self.links.keyed_arena().resolve(at.link)->0.payer;
+            let place = Self::link_place(at);
+            let charges = listed(self.budgets.charge_holdings());
+            let (inside, outside) = (end_holdings(self.links, Side::Inside), end_holdings(self.links, Side::Outside));
+            let (inside_now, outside_now) =
+                (end_holdings(after.links, Side::Inside), end_holdings(after.links, Side::Outside));
+            self.budgets.nodes_only_frame(after.budgets);
+            self.end_held(at);
+            after.end_held(at);
+            self.recounted_holdings(after, at, bytes, fewer, Side::Inside);
+            self.recounted_holdings(after, at, bytes, fewer, Side::Outside);
+            self.budgets.tracks_live(self.holdings(), self.root);
+            match at.side {
+                Side::Inside => {
+                    assert(outside_now =~= outside);
+                    assert(after.holdings() == charges + listed(inside_now) + listed(outside));
+                    if fewer {
+                        super::super::budget::Budgets::uncount_tracks(
+                            self.budgets, after.budgets, charges, inside, inside_now, listed(outside),
+                            self.root, place, payer, bytes);
+                    } else {
+                        recounted_live(self.budgets.node_map(), charges, inside, inside, listed(outside));
+                        super::super::budget::Budgets::count_tracks(
+                            self.budgets, after.budgets, charges, inside, inside_now, listed(outside),
+                            self.root, place, payer, bytes);
+                    }
+                }
+                Side::Outside => {
+                    assert(inside_now =~= inside);
+                    assert(self.holdings() =~= charges + listed(inside) + listed(outside) + Seq::empty());
+                    assert(after.holdings() =~= charges + listed(inside) + listed(outside_now) + Seq::empty());
+                    if fewer {
+                        super::super::budget::Budgets::uncount_tracks(
+                            self.budgets, after.budgets, charges + listed(inside), outside, outside_now,
+                            Seq::empty(), self.root, place, payer, bytes);
+                    } else {
+                        recounted_live(self.budgets.node_map(), charges + listed(inside), outside, outside, Seq::empty());
+                        super::super::budget::Budgets::count_tracks(
+                            self.budgets, after.budgets, charges + listed(inside), outside, outside_now,
+                            Seq::empty(), self.root, place, payer, bytes);
+                    }
+                }
+            }
+            assert forall|id: Id<Link>| #[trigger] after.links.rest_at(id) is Some
+                && after.links.keyed_arena().resolve(id) is Some
+                implies link_kept(after.links.keyed_arena().resolve(id)->0, after.links.rest_at(id)->0) by {
+                if id != at.link {
+                    assert(self.links.rest_at(id) is Some);
+                } else {
+                    assert(forall|side: Side| side != at.side ==> same_queue(
+                        #[trigger] self.links.rest_at(at.link)->0.end_at(side),
+                        after.links.rest_at(at.link)->0.end_at(side)));
+                }
             }
         }
 

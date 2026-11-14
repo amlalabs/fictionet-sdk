@@ -74,7 +74,11 @@ pub(super) enum Side {
     Outside,
 }
 
+#[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_verify)]
 impl Side {
+    #[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_spec(result =>
+        ensures result != self
+    ))]
     pub(super) fn other(self) -> Side {
         match self {
             Side::Inside => Side::Outside,
