@@ -302,6 +302,11 @@ impl Chunk {
             return;
         }
         if let Some(backing) = self.sole_whole() {
+            // The window pays for the bytes alone, so the allocation keeps
+            // no room past them. A boxed slice's capacity is its length.
+            backing.bytes = std::mem::take(&mut backing.bytes)
+                .into_boxed_slice()
+                .into_vec();
             backing.reservation = Some(Reservation::Shared(window));
             backing.lease = None;
             return;
