@@ -54,9 +54,9 @@
 //! and implements [`Element`] for it, so the net calls each element with
 //! no erasure.
 
+mod host;
 mod lan;
 mod router;
-pub use crate::run::fabric as run;
 #[cfg(test)]
 mod tests;
 
@@ -71,6 +71,7 @@ use fictionet_buf::{Fifo, Fork, Table};
 use super::route::Prefix;
 use super::state::{MachineId, NetState, Network};
 
+pub use host::{EndHost, Listener, Programs};
 pub use lan::Lan;
 pub use router::Router;
 /// The most packets the net takes from one end in one step before it
@@ -117,20 +118,6 @@ pub enum Node {
     Element(ElementId),
     /// A machine.
     Machine(MachineId),
-}
-
-/// What a fabric reports in the world's state
-/// ([`NetState::fabric_event`]): something it dropped that a correct
-/// world does not make it drop.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Fork)]
-pub enum FabricEvent {
-    /// A packet on its way to this node had passed more nodes than the
-    /// fabric has wires, so it was going around a loop, and was dropped.
-    Looped(Node),
-    /// This node asked to be woken at a time that had come, and when it
-    /// was woken the fabric did no work in that step: its wake was
-    /// dropped, since waking it again would hold the clock still.
-    Idle(Node),
 }
 
 /// What a plug is to the element it joins.
@@ -375,6 +362,21 @@ pub enum Change {
     Stop,
 }
 
+/// Why a fabric refused to attach a machine
+/// ([`NetState::refused_attaches`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Fork)]
+pub enum AttachRefused {
+    /// The fabric has no such element.
+    NoElement,
+    /// The machine is attached already.
+    Attached,
+    /// The element refused the role.
+    Role,
+    /// The world has no such machine of the fabric's machine type
+    /// ([`Machine::open`] gave `None`).
+    NoMachine,
+}
+
 impl Change {
     /// The end the change hands the net, if any.
     fn into_end(self) -> Option<LinkEnd> {
@@ -432,6 +434,17 @@ fn close_unowned<S, P>(env: &mut Env<'_, S, P>, end: LinkEnd) {
     env.close(end);
 }
 
+/// Turns `items` to start at `*from`, wrapped to their number, and moves
+/// `*from` one place on, for the next step to start there.
+fn rotate<T>(items: &mut [T], from: &mut usize) {
+    if items.is_empty() {
+        return;
+    }
+    let start = *from % items.len();
+    items.rotate_left(start);
+    *from = start + 1;
+}
+
 /// What a [`Fabric`] holds: elements, the table of where each plug leads, and
 /// the link ends it holds.
 #[derive(Fork)]
@@ -460,6 +473,11 @@ struct Graph<E, M> {
     inbox_of: Table<MachineId, LinkEnd>,
     /// Each open machine's inbox, by its read end.
     inboxes: Table<LinkEnd, MachineId>,
+    /// Where the next step starts its reading of the inboxes and of the
+    /// ends: one place on from where the last step started, so that, when
+    /// a link they lead to fills, no inbox or end always comes first.
+    inboxes_from: usize,
+    ends_from: usize,
     /// The machines attached before the net ran, which it opens in its
     /// first step.
     unopened: Vec<MachineId>,
@@ -608,6 +626,8 @@ impl<E: Element, M> Graph<E, M> {
             wire_of: Table::default(),
             inbox_of: Table::default(),
             inboxes: Table::default(),
+            inboxes_from: 0,
+            ends_from: 0,
             unopened: Vec::new(),
             door: None,
             ask: None,
@@ -784,7 +804,7 @@ impl<E: Element, M> Graph<E, M> {
     /// What `element` sent and asked for in its last call, which took a
     /// packet that had passed `hops` nodes: the packets go on, the plugs it
     /// gave up are unplugged, and its wake is kept.
-    fn take_out<S, P>(
+    fn take_out<S: Network, P>(
         &mut self,
         env: &mut Env<'_, S, P>,
         element: ElementId,
@@ -805,7 +825,7 @@ impl<E: Element, M> Graph<E, M> {
     /// What `machine` sent and asked for in its last call, as
     /// [`take_out`](Self::take_out) does: the packets go in through its
     /// wire.
-    fn take_machine_out<S, P>(
+    fn take_machine_out<S: Network, P>(
         &mut self,
         env: &mut Env<'_, S, P>,
         machine: MachineId,
@@ -823,14 +843,23 @@ impl<E: Element, M> Graph<E, M> {
 
     /// Sends `packet`, which has passed `hops` nodes, to `hop`: on the work
     /// list for a node, or on its link for an end.
-    fn send<S, P>(&mut self, env: &mut Env<'_, S, P>, hop: Hop, packet: Packet, hops: u32) {
+    fn send<S: Network, P>(
+        &mut self,
+        env: &mut Env<'_, S, P>,
+        hop: Hop,
+        packet: Packet,
+        hops: u32,
+    ) {
         match hop {
             Hop::Element(next, at) => self.work.push_back(Work::Element(next, at, packet, hops)),
             Hop::Machine(machine) => self.work.push_back(Work::Machine(machine, packet, hops)),
             Hop::End(end) => {
                 // A packet the end's link has no room for is dropped, as a
-                // full queue drops it, and the peer sends it again.
-                let _ = env.send(end, packet);
+                // full queue drops it, and the peer sends it again. The
+                // world's state counts it.
+                if env.send(end, packet).is_err() {
+                    env.state().network().count_full();
+                }
             }
         }
     }
@@ -849,8 +878,8 @@ impl<E: Element, M> Graph<E, M> {
     /// Follows the packets on the work list through the nodes until none
     /// is left. A packet that has passed more nodes than the net has wires
     /// went around a loop, such as of routes that keep its TTL: it is
-    /// dropped and reported ([`FabricEvent::Looped`]), so it ends in the
-    /// step it started in.
+    /// dropped and counted ([`NetState::looped`]), so it ends in the step
+    /// it started in.
     fn follow<S: Network, P>(&mut self, env: &mut Env<'_, S, P>, out: &mut Out)
     where
         M: Machine<S, P>,
@@ -860,11 +889,10 @@ impl<E: Element, M> Graph<E, M> {
         while let Some(work) = self.work.pop_front() {
             let wires = self.graph.len() + self.wire_of.len();
             match work {
-                Work::Element(element, _, _, hops) if hops as usize > wires => {
-                    self.report(env, FabricEvent::Looped(Node::Element(element)));
-                }
-                Work::Machine(machine, _, hops) if hops as usize > wires => {
-                    self.report(env, FabricEvent::Looped(Node::Machine(machine)));
+                Work::Element(_, _, _, hops) | Work::Machine(_, _, hops)
+                    if hops as usize > wires =>
+                {
+                    env.state().network().count_looped();
                 }
                 Work::Element(element, plug, packet, hops) => {
                     if let Some(e) = self.elements.get_mut(&element) {
@@ -880,12 +908,6 @@ impl<E: Element, M> Graph<E, M> {
                 }
             }
         }
-    }
-
-    /// Reports `event` in the world's state, under the net's name.
-    fn report<S: Network, P>(&self, env: &mut Env<'_, S, P>, event: FabricEvent) {
-        let fabric = self.id.expect("a net runs once started");
-        env.state().network().report(fabric, event);
     }
 
     /// Takes the ends wired before the net ran, opens the machines
@@ -919,8 +941,8 @@ impl<E: Element, M> Graph<E, M> {
 
     /// Makes machine `machine`, which is wired already, from the world's
     /// state, with an inbox for its connections. A machine the world does
-    /// not have is unwired.
-    fn open_machine<S, P>(&mut self, env: &mut Env<'_, S, P>, machine: MachineId)
+    /// not have is unwired, and its attach is counted as refused.
+    fn open_machine<S: Network, P>(&mut self, env: &mut Env<'_, S, P>, machine: MachineId)
     where
         M: Machine<S, P>,
     {
@@ -934,6 +956,9 @@ impl<E: Element, M> Graph<E, M> {
             None => {
                 env.close(read);
                 self.detach(env, machine);
+                env.state()
+                    .network()
+                    .count_refused_attach(AttachRefused::NoMachine);
             }
         }
     }
@@ -978,13 +1003,24 @@ impl<E: Element, M> Graph<E, M> {
                     element,
                     role,
                 } => {
-                    if self.elements.get(&element).is_none() || self.wire_of.get(&machine).is_some()
-                    {
+                    let network = env.state().network();
+                    if self.elements.get(&element).is_none() {
+                        network.count_refused_attach(AttachRefused::NoElement);
                         continue;
                     }
-                    if let Some(plug) = self.wire(element, Hop::Machine(machine), role, out) {
-                        self.wire_of.insert(machine, Hop::Element(element, plug));
-                        self.open_machine(env, machine);
+                    if self.wire_of.get(&machine).is_some() {
+                        network.count_refused_attach(AttachRefused::Attached);
+                        continue;
+                    }
+                    match self.wire(element, Hop::Machine(machine), role, out) {
+                        Some(plug) => {
+                            self.wire_of.insert(machine, Hop::Element(element, plug));
+                            self.open_machine(env, machine);
+                        }
+                        None => env
+                            .state()
+                            .network()
+                            .count_refused_attach(AttachRefused::Role),
                     }
                     self.take_out(env, element, out, 0);
                 }
@@ -1057,8 +1093,9 @@ impl<E: Element, M> Graph<E, M> {
         let mut more = false;
         // What the machines' connections sent, each packet in through its
         // machine's wire.
-        let inboxes: Vec<(LinkEnd, MachineId)> =
+        let mut inboxes: Vec<(LinkEnd, MachineId)> =
             self.inboxes.iter().map(|(&end, &m)| (end, m)).collect();
+        rotate(&mut inboxes, &mut self.inboxes_from);
         for (inbox, machine) in inboxes {
             let mut taken = 0;
             loop {
@@ -1081,8 +1118,9 @@ impl<E: Element, M> Graph<E, M> {
                 }
             }
         }
-        let ends: Vec<(LinkEnd, (ElementId, Plug))> =
+        let mut ends: Vec<(LinkEnd, (ElementId, Plug))> =
             self.ends.iter().map(|(&end, &at)| (end, at)).collect();
+        rotate(&mut ends, &mut self.ends_from);
         for (end, (element, plug)) in ends {
             let mut taken = 0;
             loop {
@@ -1118,7 +1156,7 @@ impl<E: Element, M> Graph<E, M> {
         // A node asked, in this step, to be woken at a time that has come.
         // After work the net steps again in this turn. A step that did no
         // work would only ask again, holding the clock still: those wakes
-        // are dropped and reported, as the world reports a misstep.
+        // are dropped and counted ([`NetState::idle`]).
         while let Some((&(at, node), _)) = self.wakes.first() {
             if at > now {
                 env.wake_at(at).expect("a time after now");
@@ -1130,7 +1168,7 @@ impl<E: Element, M> Graph<E, M> {
             }
             self.wakes.remove(&(at, node));
             self.wake_of.remove(&node);
-            self.report(env, FabricEvent::Idle(node));
+            env.state().network().count_idle();
         }
         if more && env.worked() {
             env.again();

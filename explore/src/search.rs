@@ -1039,6 +1039,325 @@ where
     }
 }
 
+// ---------------------------------------------------------------------------
+// Exploring from other starts
+
+/// `model` explored from the state `prefix` reaches from its start: the
+/// same model, its states and choices, with that state for its start.
+pub struct After<'a, M: Model> {
+    /// The model.
+    pub model: &'a M,
+    /// The choices made before the exploration starts.
+    pub prefix: Vec<M::Choice>,
+}
+
+impl<M: Model> Model for After<'_, M> {
+    type State = M::State;
+    type Choice = M::Choice;
+    type Violation = M::Violation;
+
+    fn start(&self) -> M::State {
+        replay(self.model, &self.prefix)
+    }
+    fn choices(&self, state: &M::State, out: &mut Vec<M::Choice>) {
+        self.model.choices(state, out);
+    }
+    fn apply(&self, state: &mut M::State, choice: M::Choice) {
+        self.model.apply(state, choice);
+    }
+    fn check(&self, state: &M::State) -> Result<(), M::Violation> {
+        self.model.check(state)
+    }
+    fn settled(&self, state: &M::State) -> bool {
+        self.model.settled(state)
+    }
+    fn copy(&self, state: &M::State) -> Option<M::State> {
+        self.model.copy(state)
+    }
+    fn eventually(&self, state: &M::State) -> bool {
+        self.model.eventually(state)
+    }
+    fn recurring(&self, state: &M::State) -> bool {
+        self.model.recurring(state)
+    }
+    fn fair_choice(&self, state: &M::State, choice: &M::Choice) -> bool {
+        self.model.fair_choice(state, choice)
+    }
+    fn fair_pending(&self, state: &M::State) -> bool {
+        self.model.fair_pending(state)
+    }
+}
+
+/// `model` explored from several states at once, as one exploration: a
+/// root before them, whose choices each begin from a copy of one start,
+/// so a state two starts both reach is explored once. A start is a state
+/// the model holds already, such as one another exploration reached, and
+/// `copy` makes a state that goes on as it would; nothing runs the choices
+/// that led to it again.
+pub struct FromStates<M: Model, F> {
+    /// The model.
+    pub model: M,
+    /// The states it starts from.
+    pub starts: Vec<M::State>,
+    /// A state that goes on as the given one would.
+    pub copy: F,
+}
+
+/// A state of [`FromStates`]: the root, or a state of the model.
+pub enum Begun<S> {
+    /// Before any start.
+    Root,
+    /// A state of the model.
+    At(S),
+}
+
+/// A choice of [`FromStates`]: which start to begin from, at the root, or
+/// one of the model's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Then<C> {
+    /// Begins from the start of this index.
+    Begin(usize),
+    /// A choice of the model.
+    Step(C),
+}
+
+impl<S: StateKey> StateKey for Begun<S> {
+    type Key = Option<S::Key>;
+    type Clock = Option<S::Clock>;
+
+    fn key(&self) -> Option<S::Key> {
+        match self {
+            Begun::Root => None,
+            Begun::At(state) => Some(state.key()),
+        }
+    }
+    fn clock(&self) -> Option<S::Clock> {
+        match self {
+            Begun::Root => None,
+            Begun::At(state) => Some(state.clock()),
+        }
+    }
+}
+
+impl<M: Model, F: Fn(&M::State) -> M::State> Model for FromStates<M, F> {
+    type State = Begun<M::State>;
+    type Choice = Then<M::Choice>;
+    type Violation = M::Violation;
+
+    fn start(&self) -> Begun<M::State> {
+        Begun::Root
+    }
+    fn choices(&self, state: &Begun<M::State>, out: &mut Vec<Then<M::Choice>>) {
+        match state {
+            Begun::Root => out.extend((0..self.starts.len()).map(Then::Begin)),
+            Begun::At(state) => {
+                let mut choices = Vec::new();
+                self.model.choices(state, &mut choices);
+                out.extend(choices.into_iter().map(Then::Step));
+            }
+        }
+    }
+    fn apply(&self, state: &mut Begun<M::State>, choice: Then<M::Choice>) {
+        match (state, choice) {
+            (state @ Begun::Root, Then::Begin(start)) => {
+                *state = Begun::At((self.copy)(&self.starts[start]));
+            }
+            (Begun::At(state), Then::Step(choice)) => self.model.apply(state, choice),
+            _ => unreachable!("the root begins, and a model's state steps"),
+        }
+    }
+    fn check(&self, state: &Begun<M::State>) -> Result<(), M::Violation> {
+        match state {
+            Begun::Root => Ok(()),
+            Begun::At(state) => self.model.check(state),
+        }
+    }
+    fn settled(&self, state: &Begun<M::State>) -> bool {
+        match state {
+            Begun::Root => true,
+            Begun::At(state) => self.model.settled(state),
+        }
+    }
+    fn copy(&self, state: &Begun<M::State>) -> Option<Begun<M::State>> {
+        match state {
+            Begun::Root => Some(Begun::Root),
+            Begun::At(state) => self.model.copy(state).map(Begun::At),
+        }
+    }
+    fn eventually(&self, state: &Begun<M::State>) -> bool {
+        match state {
+            Begun::Root => true,
+            Begun::At(state) => self.model.eventually(state),
+        }
+    }
+    fn recurring(&self, state: &Begun<M::State>) -> bool {
+        match state {
+            Begun::Root => true,
+            Begun::At(state) => self.model.recurring(state),
+        }
+    }
+    fn fair_choice(&self, state: &Begun<M::State>, choice: &Then<M::Choice>) -> bool {
+        match (state, choice) {
+            (Begun::At(state), Then::Step(choice)) => self.model.fair_choice(state, choice),
+            _ => false,
+        }
+    }
+    fn fair_pending(&self, state: &Begun<M::State>) -> bool {
+        match state {
+            Begun::Root => false,
+            Begun::At(state) => self.model.fair_pending(state),
+        }
+    }
+}
+
+/// Every path of `depth` choices from `model`'s start, and every shorter
+/// one that ends where there is no choice: explorations from each of them
+/// ([`After`]) reach every state the model reaches `depth` choices or more
+/// from its start, and with the states on the way to them
+/// ([`explore_in_pieces`] checks those) every state.
+pub fn prefixes<M: Model>(model: &M, depth: usize) -> Vec<Vec<M::Choice>> {
+    let mut done = Vec::new();
+    let mut paths = vec![Vec::new()];
+    for _ in 0..depth {
+        let mut longer = Vec::new();
+        for path in paths {
+            let mut choices = Vec::new();
+            model.choices(&replay(model, &path), &mut choices);
+            if choices.is_empty() {
+                done.push(path);
+                continue;
+            }
+            for choice in choices {
+                let mut next = path.clone();
+                next.push(choice);
+                longer.push(next);
+            }
+        }
+        paths = longer;
+    }
+    done.extend(paths);
+    done
+}
+
+/// What exploring a model in pieces found.
+#[derive(Debug)]
+pub struct Pieces<C, V> {
+    /// How many explorations ran.
+    pub runs: usize,
+    /// Their distinct states, added up: a state two pieces both reach
+    /// counts twice.
+    pub states: usize,
+    /// Their transitions, added up.
+    pub transitions: usize,
+    /// The states on the way to the pieces' starts, checked before them.
+    pub on_the_way: usize,
+    /// The longest prefix explored from.
+    pub deepest: usize,
+    /// The first piece whose verdict was not that every property holds,
+    /// with the prefix it started after: a broken property, a liveness
+    /// failure, or a ceiling reached by a piece that cannot be split.
+    pub found: Option<(Vec<C>, Report<C, V>)>,
+}
+
+impl<C: fmt::Debug, V: fmt::Debug> fmt::Display for Pieces<C, V> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "{} pieces, prefixes of up to {} choices, {} states and {} transitions \
+             added up, {} states on the way to them",
+            self.runs, self.deepest, self.states, self.transitions, self.on_the_way
+        )?;
+        match &self.found {
+            None => writeln!(f, ", holds"),
+            Some((prefix, report)) => write!(f, ", after {prefix:?}: {report}"),
+        }
+    }
+}
+
+/// Explores `model` once from after each of `starts`, in order, each
+/// exploration within `bounds`, and together covering every state the
+/// model reaches from them. Every state on the way to a start is checked
+/// first. A piece that reaches the states ceiling is explored again from
+/// after each choice its prefix offers next, one choice longer, so each
+/// piece finishes with a verdict. Stops at the first piece with another
+/// verdict than that every property holds.
+///
+/// From the starts `[[]]`, the pieces cover the whole model. From
+/// [`prefixes`], they do too, and each is explored only as far as it
+/// needs. Each piece is its own graph: liveness is read in each, and a
+/// cycle that leaves a piece's states is not in it.
+pub fn explore_in_pieces<M: Model>(
+    model: &M,
+    starts: Vec<Vec<M::Choice>>,
+    bounds: Bounds,
+) -> Pieces<M::Choice, M::Violation> {
+    let mut pieces = Pieces {
+        runs: 0,
+        states: 0,
+        transitions: 0,
+        on_the_way: 0,
+        deepest: 0,
+        found: None,
+    };
+    let mut checked = std::collections::HashSet::new();
+    let mut todo: Vec<Vec<M::Choice>> = starts.into_iter().rev().collect();
+    while let Some(prefix) = todo.pop() {
+        // The states on the way to the start, each once.
+        let mut state = model.start();
+        for at in 0..prefix.len() {
+            if checked.insert(fingerprint(&state.key())) {
+                pieces.on_the_way += 1;
+                if let Err(violation) = model.check(&state) {
+                    let path = prefix[..at].to_vec();
+                    pieces.found = Some((
+                        path.clone(),
+                        Report {
+                            states: 0,
+                            transitions: 0,
+                            depth: 0,
+                            verdict: Verdict::Violated { path, violation },
+                        },
+                    ));
+                    return pieces;
+                }
+            }
+            model.apply(&mut state, prefix[at].clone());
+        }
+        let piece = After {
+            model,
+            prefix: prefix.clone(),
+        };
+        let report = explore(&piece, bounds);
+        pieces.runs += 1;
+        pieces.states += report.states;
+        pieces.transitions += report.transitions;
+        pieces.deepest = pieces.deepest.max(prefix.len());
+        match report.verdict {
+            Verdict::Holds => {}
+            Verdict::Unfinished {
+                ceiling: Ceiling::States,
+            } => {
+                let mut next = Vec::new();
+                piece.choices(&piece.start(), &mut next);
+                if next.is_empty() {
+                    pieces.found = Some((prefix, report));
+                    return pieces;
+                }
+                // In reverse, so the first choice is explored first.
+                for choice in next.into_iter().rev() {
+                    let mut longer = prefix.clone();
+                    longer.push(choice);
+                    todo.push(longer);
+                }
+            }
+            _ => {
+                pieces.found = Some((prefix, report));
+                return pieces;
+            }
+        }
+    }
+    pieces
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1766,5 +2085,62 @@ mod tests {
     fn the_audit_passes_a_key_that_holds_the_state() {
         let report = audit(&Forgetful { keyed: true }, WIDE);
         assert!(matches!(report.verdict, Verdict::Holds), "{report}");
+    }
+
+    /// A chain 0 → 1 → 2 → 3 with a branch 1 → 4: pieces with a ceiling of
+    /// one state split down to single states and still reach all five, and
+    /// a bad state on the way to a fixed-depth start is found.
+    #[test]
+    fn pieces_cover_the_model_and_check_the_way_to_their_starts() {
+        let rows = [(0, 1, 1), (1, 2, 1), (2, 3, 1), (1, 4, 1)];
+        let model = table(&rows, &[3, 4]);
+        let whole = explore(&model, WIDE);
+        assert!(matches!(whole.verdict, Verdict::Holds), "{whole}");
+        let one = Bounds {
+            states: 1,
+            depth: 1000,
+        };
+        let pieces = explore_in_pieces(&model, vec![Vec::new()], one);
+        assert!(pieces.found.is_none(), "{pieces}");
+        assert!(pieces.runs > 1, "{pieces}");
+        // Every state but the start is some piece's start, the start
+        // being on the way.
+        let mut bad = table(&rows, &[3, 4]);
+        bad.bad = vec![1];
+        let pieces = explore_in_pieces(&bad, prefixes(&bad, 2), WIDE);
+        match pieces.found {
+            Some((path, report)) => {
+                assert_eq!(path, vec![0]);
+                assert!(matches!(
+                    report.verdict,
+                    Verdict::Violated {
+                        violation: Bad(1),
+                        ..
+                    }
+                ));
+            }
+            None => panic!("the bad state on the way was missed: {pieces}"),
+        }
+    }
+
+    /// Two starts held as states, explored as one graph from a root: the
+    /// states both reach are explored once.
+    #[test]
+    fn several_starts_are_one_graph() {
+        let rows = [(0, 1, 1), (0, 2, 1), (1, 3, 1), (2, 3, 1)];
+        let model = table(&rows, &[3]);
+        let starts = vec![replay(&model, &[0]), replay(&model, &[1])];
+        let from = FromStates {
+            model,
+            starts,
+            copy: |at: &At| At {
+                node: at.node,
+                clock: at.clock,
+            },
+        };
+        let report = explore(&from, WIDE);
+        assert!(matches!(report.verdict, Verdict::Holds), "{report}");
+        // The root, 1, 2 and 3.
+        assert_eq!(report.states, 4);
     }
 }

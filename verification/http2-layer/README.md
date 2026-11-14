@@ -402,13 +402,51 @@ DATA, the client's WINDOW_UPDATE and SETTINGS). The client sends any frame
 of an alphabet, encoded on the wire and delivered with `Layer::on_event`.
 Above the connection, one child per stream takes the events that come up,
 grants a whole window when it opens (as `Children` does for `Respond`),
-returns credit for what it read, and answers with a head, a body piece of
-16,384 bytes and its end. Below, the transport takes every frame at once;
-the completion of a frame that ends a stream waits for the explorer, as
-`Http2Rfc`'s `Written` did: nothing else a completion does bears on these
-rules. With `Acting::Free`, the children taking their events, each child
-reading, answering and ending, and that completion are choices; time moves
-to the next deadline as a choice where an exploration asks for it.
+returns credit for what it read, and answers with a head, a body piece (of
+16,384 bytes at full scale, 2 in the small alphabet) and its end.
+
+The server is stepped as the production driver steps it, and no finer.
+`Driver::run` (`src/stdlib/layer/driver.rs`, `run_in`) fires due timers and
+calls `advance` until nothing moves before it returns; input, commands and
+write completions come between runs. `Chain::advance`
+(`src/stdlib/layer/chain.rs`) hands each event the lower layer has up to
+the upper one in the same run, so `Children` takes `Http2`'s events, and
+grants a new child its window, before the run ends. The harness does the
+same: after every choice it runs the connection until nothing moves, the
+children take every event, and it runs again until nothing moves. The
+orders this rules out are a client frame read while the events of the one
+before still wait for the children, and an `advance` stopped part way. The
+choices are only what the environment chooses: a client frame, a child
+reading, answering or ending, a completion, and time.
+
+The window-edge exploration keeps the children's taking of events as a
+choice. It stands for an order the driver does produce: the transport may
+deliver several client frames in one piece, which one run reads with no
+credit returned between them. Its children never answer, so frames
+delivered apart while the events wait reach the states frames delivered
+together reach.
+
+Completions. The transport takes every frame at once and completes every
+write at once but one that ends a stream (DATA with END_STREAM), whose
+completion is a choice, as `Http2Rfc`'s `Written` was. Any other order of
+completions the transport can produce, later, in parts, between any two
+inputs, reaches the states this covers, because `Http2::written` changes
+only what the connection keeps of its output (`sent`, `taken`,
+`unwritten_bytes`), the bytes it counts as written per stream and the
+`Written` events it tells the children, and of those the connection reads
+again only `unwritten_bytes`, against `OUT_LIMIT`: at that backlog it stops
+reading input (`read`), refuses deliveries (`on_event`), framing (`send`)
+and response heads (`on_command`). The harness checks on every run that the
+output not yet written stays below that backlog (`output_backlogged` in
+`Http2::exploration_flow`); were it reached, the run stops with a message
+and completion times would have to become choices. A stream's end comes
+only with the completion of its END_STREAM frame, which stays a choice, and
+a partial completion of that 9-byte frame is the same as its completion
+coming later. The budget is unlimited, so `over_budget`, which also reads
+`sent` and `taken`, never runs.
+
+Time moves to the next deadline as a choice where an exploration asks for
+it.
 
 The verdict of a client frame is what the connection did while reading it,
 before the children or transport acted: a connection error it reported,
@@ -490,9 +528,9 @@ feature run the rule as before. Each is registered with `breaks` (or
 | `Http2Rfc_without_takeack` | `RefusesAwaitedAck` (`begin`, SETTINGS ACK), two | breaks `AckHandling`: 13 states |
 | `Http2Rfc_without_checkfirst` | `ActsBeforeSettings` (`begin`), one | breaks `FirstFrameSettings`, client to server: 12 states |
 | `Http2Rfc_without_checkfirst_update` | the same variant, server to client only | breaks `FirstFrameSettings`, server to client: 98 states |
-| `Http2Rfc_without_framecap` | none | open: see below |
+| `Http2Rfc_without_framecap` | Kani: `a_frame_fits_both_windows_and_the_frame_size` (`kani/flow.rs`) proves `sendable`, which `send_one` frames with, never exceeds the frame size (`n <= frame`) for every input | proved; its run on `sendable` without the frame term is to follow |
 | `Http2Rfc_without_sendcheck` | `SendsPastStreamWindow` (`send_one`, `sendable`'s stream window, `has_frame`), three | breaks `SendWithinWindows`: 123 states |
-| `Http2Rfc_without_positivecredit` | none | open: see below |
+| `Http2Rfc_without_positivecredit` | Kani: `credit_back_tops_the_window_up_to_the_room` (`kani/flow.rs`) proves the credit `release` writes is positive (`back > 0`) for every window and room | proved; its run on `credit_back` without `back > 0` is to follow |
 | `Http2Rfc_without_zeroreset` | `IgnoresZeroIncrement` (`refused`'s stream arm, one line), three | breaks `WindowUpdateZero`: 1,751 states |
 | `Http2Rfc_without_checkidle` | `TakesIdleFrames`, the stream-rules part's variant, which breaks the same idle check in `idle()` | breaks `WindowUpdateIdle`: 103 states |
 | `Http2Rfc_without_checkconnoverflow` | `TakesConnectionCreditPastMaximum` (WINDOW_UPDATE arm), two | breaks `ConnWindowUpdate`: 101 states |
@@ -557,13 +595,13 @@ whose signatures are unchanged.
   frames on a narrow alphabet. `Http2Rfc.tla`, its configs, and
   `RfcFlow.tla`, which it instances, are kept until five client frames are
   run to a verdict.
-- **`Http2Rfc_without_framecap` has no control.** `send_one` caps a DATA
+- **`Http2Rfc_without_framecap` has no exploration control; the Kani harness in its row checks the rule.** Why no exploration can: `send_one` caps a DATA
   frame at the client's frame size, but a child's queued piece is at most
   `SEND_CREDIT`, 16,384 bytes, the least frame size any client may set:
   with the cap removed no frame can pass it, so a mutation of the cap
   cannot be found by any exploration. The variant was written, found
   unobservable by this reasoning, and removed.
-- **`Http2Rfc_without_positivecredit` has no control.** `release` returns
+- **`Http2Rfc_without_positivecredit` has no exploration control; the Kani harness in its row checks the rule.** Why no exploration can: `release` returns
   credit only where `credit_back` finds it positive and at least half the
   window. On the connection the room is 65,535 less the bytes held for
   children that have no credit, and children grant a whole window when they

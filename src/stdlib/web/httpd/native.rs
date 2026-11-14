@@ -767,6 +767,7 @@ impl Http1 {
         self.next = None;
         self.phase = Phase::Closing;
         self.out.push_back(StreamCommand::End);
+        env.made_output();
     }
 
     /// The connection holds more than its budget allows: nothing more is
@@ -1507,14 +1508,32 @@ impl Layer for Http1 {
     }
 
     fn advance(&mut self, env: &mut Env<'_, Report, Timer>) -> Result<bool, Self::Error> {
-        let moved = match self.phase {
-            Phase::Opening => {
-                self.open(env);
-                true
+        let mut moved = false;
+        if self.phase == Phase::Opening {
+            self.open(env);
+            // Opening pays for the connection and arms the head's
+            // deadline, which is no change. One that found no room closed,
+            // which is, and one that opened reads at once.
+            moved = self.phase == Phase::Closing;
+        }
+        moved |= match self.phase {
+            Phase::Reading => {
+                // An item of the request read, or the end of the input.
+                let read = self.read(env);
+                if read {
+                    env.took_input();
+                }
+                read
             }
-            Phase::Reading => self.read(env),
-            Phase::Answering => self.respond(env),
-            Phase::Switching | Phase::Closing | Phase::Closed => false,
+            Phase::Answering => {
+                // A piece of the response, or work to make the next one.
+                let responded = self.respond(env);
+                if responded {
+                    env.made_output();
+                }
+                responded
+            }
+            Phase::Opening | Phase::Switching | Phase::Closing | Phase::Closed => false,
         };
         Ok(moved)
     }

@@ -537,12 +537,19 @@ impl Direction {
 }
 
 /// The padding for a payload of `len` bytes (RFC 4253 section 6): at
-/// least four bytes and fewer than four more than a block, so that the
-/// padding length byte, the payload and the padding, with the length
-/// field unless it is kept apart, fill whole blocks.
+/// least four bytes, so that the padding length byte, the payload and the
+/// padding, with the length field unless it is kept apart, fill whole
+/// blocks, and the packet with its length field is at least 16 bytes. A
+/// length kept apart under an 8-byte block would otherwise leave a
+/// one-byte message in 12, so it takes one more block.
 pub(super) fn padding(length_apart: bool, len: usize, block: usize) -> usize {
     let offset = if length_apart { 1 } else { 5 };
-    4 + (block - (offset + len + 4) % block) % block
+    let padding = 4 + (block - (offset + len + 4) % block) % block;
+    if 5 + len + padding < 16 {
+        padding + block
+    } else {
+        padding
+    }
 }
 
 /// The payload of an opened packet whose body (padding length, payload,
