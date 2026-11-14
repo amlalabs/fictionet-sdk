@@ -547,6 +547,12 @@ impl<'w, S, P> Env<'w, S, P> {
     /// outside the world, so an attachment still here under that name is
     /// one whose sandbox has gone: it is detached first, and its node is
     /// left for whoever made it to retire.
+    ///
+    /// # Missteps
+    ///
+    /// [`Misstep::ArenaFull`] if the budget nodes', the links' or the
+    /// attachments' arena is full, the last unless a stale attachment
+    /// gives up its place: nothing changes, and the error names the arena.
     #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
     pub(crate) fn attach_outside(
         &mut self,
@@ -554,17 +560,16 @@ impl<'w, S, P> Env<'w, S, P> {
         mtu: u16,
         limit: usize,
     ) -> Result<(super::AttachId, BudgetId, LinkEnd), crate::AttachError> {
-        if !self.room_in(self.core.nodes_full()) {
-            // The step has misstepped, which ends it: the error is never
-            // read as a name taken.
-            return Err(crate::AttachError::Taken);
-        }
         let stale = self
             .core
             .attachments
             .iter()
             .find(|(_, attached)| attached.name == name)
             .map(|(id, _)| super::AttachId(id));
+        if let Some(arena) = self.core.outside_full(stale.is_some()) {
+            self.declared.misstep(Misstep::ArenaFull(arena));
+            return Err(crate::AttachError::ArenaFull(arena));
+        }
         if let Some(stale) = stale {
             self.core.detach(stale);
         }
