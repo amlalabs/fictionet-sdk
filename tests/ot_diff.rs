@@ -19,7 +19,6 @@
 use std::net::{Ipv4Addr, SocketAddr};
 use std::process::Command;
 
-use fictionet::InterfaceExt;
 use fictionet::stdlib::layer::Discard;
 use fictionet::stdlib::network::tcp;
 use fictionet::stdlib::protocols::fins;
