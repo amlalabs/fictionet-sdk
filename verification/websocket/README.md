@@ -152,4 +152,4 @@ with this audit series applied. Other bounds retain their earlier strength.
 
 | Baseline | States | Transitions | Merges | Time | Verdict | Commit |
 | --- | ---: | ---: | ---: | --- | --- | --- |
-| websocket assembly | 77 | 176 | 100 | 448.47µs | Holds, key audited | 9fd7baa1f with these changes |
+| websocket assembly | 77 | 176 | 100 | 448.47µs | Holds, key audited | 3353fe6f3 |

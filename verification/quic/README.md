@@ -807,18 +807,18 @@ with this audit series applied. Other bounds retain their earlier strength.
 
 | Baseline | States | Transitions | Merges | Time | Verdict | Commit |
 | --- | ---: | ---: | ---: | --- | --- | --- |
-| QUIC UDP completions | 616 | 1,317 | 702 | 12.12ms | Holds, key audited | 9fd7baa1f with these changes |
-| HTTP/3 guards | 68 | 308 | 241 | 368.27µs | Holds, key audited | 9fd7baa1f with these changes |
-| QUIC version decisions | 8,449 | 8,448 | 0 | 11.36s | Holds, key audited, no merges | 9fd7baa1f with these changes |
-| QUIC version decisions with independent list construction | 42,241 | 50,688 | 8,448 | 23.84s | Holds, key audited | 9fd7baa1f with these changes |
-| QUIC final sizes | 115 | 1,280 | 1,166 | 32.84ms | Holds, key audited | 9fd7baa1f with these changes |
-| QUIC address tokens | 605 | 1,512 | 908 | 33.27ms | Holds, key audited | 9fd7baa1f with these changes |
-| QUIC version information | 2,017 | 2,016 | 0 | 302.53ms | Holds, key audited, no merges | 9fd7baa1f with these changes |
-| QUIC version information across transport fragments | 30,961 | 55,872 | 24,912 | 691.34ms | Holds, key audited | 9fd7baa1f with these changes |
-| QUIC datagram receive | 893 | 6,443 | 5,551 | 118.25ms | Holds, key audited | 9fd7baa1f with these changes |
-| QUIC send storage with 0 descriptor units | 36 | 84 | 49 | 302.65µs | Holds, key audited | 9fd7baa1f with these changes |
-| QUIC layer flight | 29 | 40 | 12 | 80.73µs | Holds, key audited | 9fd7baa1f with these changes |
-| QUIC amplification reservations | 2,185 | 34,851 | 32,667 | 1.12s | Holds, key audited | 9fd7baa1f with these changes |
+| QUIC UDP completions | 616 | 1,317 | 702 | 12.12ms | Holds, key audited | 3353fe6f3 |
+| HTTP/3 guards | 68 | 308 | 241 | 368.27µs | Holds, key audited | 3353fe6f3 |
+| QUIC version decisions | 8,449 | 8,448 | 0 | 11.36s | Holds, key audited, no merges | 3353fe6f3 |
+| QUIC version decisions with independent list construction | 42,241 | 50,688 | 8,448 | 23.84s | Holds, key audited | 3353fe6f3 |
+| QUIC final sizes | 115 | 1,280 | 1,166 | 32.84ms | Holds, key audited | 3353fe6f3 |
+| QUIC address tokens | 605 | 1,512 | 908 | 33.27ms | Holds, key audited | 3353fe6f3 |
+| QUIC version information | 2,017 | 2,016 | 0 | 302.53ms | Holds, key audited, no merges | 3353fe6f3 |
+| QUIC version information across transport fragments | 30,961 | 55,872 | 24,912 | 691.34ms | Holds, key audited | 3353fe6f3 |
+| QUIC datagram receive | 893 | 6,443 | 5,551 | 118.25ms | Holds, key audited | 3353fe6f3 |
+| QUIC send storage with 0 descriptor units | 36 | 84 | 49 | 302.65µs | Holds, key audited | 3353fe6f3 |
+| QUIC layer flight | 29 | 40 | 12 | 80.73µs | Holds, key audited | 3353fe6f3 |
+| QUIC amplification reservations | 2,185 | 34,851 | 32,667 | 1.12s | Holds, key audited | 3353fe6f3 |
 
 The original version graphs have no merges, so their audits compare no
 merged states. The additional baselines merge independent list preparation

@@ -122,4 +122,4 @@ this audit series applied.
 
 | Baseline | States | Transitions | Merges | Time | Verdict | Commit |
 | --- | ---: | ---: | ---: | --- | --- | --- |
-| observer, three bytes, one held segment, waiting limit zero | 114,946 | 1,172,494 | 1,057,549 | 627.36s | Holds, key audited | 9fd7baa1f with these changes |
+| observer, three bytes, one held segment, waiting limit zero | 114,946 | 1,172,494 | 1,057,549 | 627.36s | Holds, key audited | 3353fe6f3 |

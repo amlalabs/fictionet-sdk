@@ -179,4 +179,4 @@ with this audit series applied. Other bounds retain their earlier strength.
 
 | Baseline | States | Transitions | Merges | Time | Verdict | Commit |
 | --- | ---: | ---: | ---: | --- | --- | --- |
-| arena through every order of seven calls | 356 | 609 | 254 | 3.86ms | Holds, key audited | 9fd7baa1f with these changes |
+| arena through every order of seven calls | 356 | 609 | 254 | 3.86ms | Holds, key audited | 3353fe6f3 |
