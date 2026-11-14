@@ -291,10 +291,10 @@ fn close_unowned<S, P>(env: &mut Env<'_, S, P>, end: LinkEnd) {
     env.close(end);
 }
 
-/// The network proc: elements, the table of where each plug leads, and
-/// the link ends it holds. See the [module](self).
+/// What a [`Net`] holds: elements, the table of where each plug leads, and
+/// the link ends it holds.
 #[derive(Fork)]
-pub struct Net<E = Elem> {
+struct Graph<E> {
     /// Its name in the world's state, from [`NetState::add_net`], once it
     /// is started.
     id: Option<NetId>,
@@ -325,6 +325,14 @@ pub struct Net<E = Elem> {
     unplugged: Vec<LinkEnd>,
 }
 
+/// The network proc: elements, the table of where each plug leads, and
+/// the link ends it holds. See the [module](self).
+///
+/// What it holds is behind one `Box`, so the proc slot stays the size of
+/// a pointer for this arm.
+#[derive(Fork)]
+pub struct Net<E = Elem>(Box<Graph<E>>);
+
 impl<E: Element> Default for Net<E> {
     fn default() -> Net<E> {
         Net::new()
@@ -336,7 +344,65 @@ impl<E: Element> Net<E> {
     /// own: with [`Start`] from a proc, or with [`start`] by the world's
     /// owner.
     pub fn new() -> Net<E> {
-        Net {
+        Net(Box::new(Graph::new()))
+    }
+
+    /// Its name in the world's state, once it is started.
+    pub fn id(&self) -> Option<NetId> {
+        self.0.id
+    }
+
+    /// Adds `element`, with no plugs.
+    pub fn add(&mut self, element: impl Into<E>) -> ElementId {
+        self.0.add(element)
+    }
+
+    /// The element `id`, if the net has it.
+    pub fn element(&self, id: ElementId) -> Option<&E> {
+        self.0.elements.get(&id)
+    }
+
+    /// Wires `end`, which belongs to no proc, to `element` in `role`. The
+    /// net takes the end in its first step. False, and the end is not
+    /// wired, when the element refuses the role; the caller still has the
+    /// end.
+    ///
+    /// # Panics
+    ///
+    /// If the net has no element `element`.
+    pub fn plug(&mut self, element: ElementId, end: LinkEnd, role: Role) -> bool {
+        self.0.plug(element, end, role)
+    }
+
+    /// Wires elements `a` and `b` to each other, each in its role. False,
+    /// and nothing is wired, when either refuses.
+    ///
+    /// # Panics
+    ///
+    /// If the net has no element `a` or `b`.
+    pub fn join(&mut self, a: ElementId, a_role: Role, b: ElementId, b_role: Role) -> bool {
+        self.0.join(a, a_role, b, b_role)
+    }
+}
+
+impl<S: Network, P, E: Element> Step<S, P> for Net<E> {
+    type Output = ();
+
+    fn step(&mut self, env: &mut Env<'_, S, P>) -> Poll<()> {
+        self.0.step(env)
+    }
+
+    /// Forgets the net in the world's state, and closes the ends of the
+    /// changes it did not apply. The ends it holds close as it retires.
+    fn cancel(self, env: &mut Env<'_, S, P>) {
+        self.0.cancel(env);
+    }
+}
+
+impl<E: Element> Graph<E> {
+    /// What a net starts with: no elements.
+    fn new() -> Graph<E> {
+        Graph {
             id: None,
             elements: Table::default(),
             next: 0,
@@ -351,11 +417,6 @@ impl<E: Element> Net<E> {
             unowned: Vec::new(),
             unplugged: Vec::new(),
         }
-    }
-
-    /// Its name in the world's state, once it is started.
-    pub fn id(&self) -> Option<NetId> {
-        self.id
     }
 
     /// Names the net in `network`, and returns its name.
@@ -375,11 +436,6 @@ impl<E: Element> Net<E> {
             .expect("a net has fewer than 2^32 elements");
         self.elements.insert(id, element.into());
         id
-    }
-
-    /// The element `id`, if the net has it.
-    pub fn element(&self, id: ElementId) -> Option<&E> {
-        self.elements.get(&id)
     }
 
     /// Wires `end`, which belongs to no proc, to `element` in `role`. The
@@ -600,10 +656,9 @@ impl<E: Element> Net<E> {
     }
 }
 
-impl<S: Network, P, E: Element> Step<S, P> for Net<E> {
-    type Output = ();
-
-    fn step(&mut self, env: &mut Env<'_, S, P>) -> Poll<()> {
+impl<E: Element> Graph<E> {
+    /// One step of the net: see the [module](self).
+    fn step<S: Network, P>(&mut self, env: &mut Env<'_, S, P>) -> Poll<()> {
         let mut out = Out::default();
         if self.door.is_none() {
             self.open(env);
@@ -660,8 +715,12 @@ impl<S: Network, P, E: Element> Step<S, P> for Net<E> {
 
     /// Forgets the net in the world's state, and closes the ends of the
     /// changes it did not apply. The ends it holds close as it retires.
-    fn cancel(self, env: &mut Env<'_, S, P>) {
-        for end in env.state().network().close_door(self.id.expect("a net runs once started")) {
+    fn cancel<S: Network, P>(self, env: &mut Env<'_, S, P>) {
+        for end in env
+            .state()
+            .network()
+            .close_door(self.id.expect("a net runs once started"))
+        {
             close_unowned(env, end);
         }
     }
@@ -729,7 +788,7 @@ impl<S: Network, P: From<Net<E>>, E: Element> Step<S, P> for Start<E> {
 
     fn step(&mut self, env: &mut Env<'_, S, P>) -> Poll<NetId> {
         let mut net = self.net.take().expect("a start is stepped once");
-        let id = net.name(env.state().network());
+        let id = net.0.name(env.state().network());
         env.spawn_free(net);
         Poll::Ready(id)
     }
@@ -742,7 +801,7 @@ pub fn start<S: Network, P, E: Element>(world: &mut World<S, P>, mut net: Net<E>
 where
     P: Step<S, P, Output = ()> + From<Net<E>>,
 {
-    let id = net.name(world.state_mut().network());
+    let id = net.0.name(world.state_mut().network());
     world.spawn(None, net);
     id
 }
