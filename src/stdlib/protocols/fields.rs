@@ -62,7 +62,29 @@ pub struct Fields {
     refused: usize,
 }
 
+/// Retained field bytes and every decoder accounting counter.
+#[cfg(feature = "explore")]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct FieldsKey {
+    block: Option<fictionet_buf::ChunkKey>,
+    count: usize,
+    octets: usize,
+    over: usize,
+    refused: usize,
+}
+
 impl Fields {
+    /// Captures the fields in the enclosing storage graph.
+    #[cfg(feature = "explore")]
+    pub fn exploration_key(&self, storage: &mut fictionet_buf::Exploration) -> FieldsKey {
+        FieldsKey {
+            block: self.block.as_ref().map(|block| storage.chunk(block)),
+            count: self.count,
+            octets: self.octets,
+            over: self.over,
+            refused: self.refused,
+        }
+    }
     /// No fields, and no block yet: the first write charges one.
     pub fn new() -> Fields {
         Fields::default()

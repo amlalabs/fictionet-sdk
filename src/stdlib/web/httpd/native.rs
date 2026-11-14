@@ -51,7 +51,7 @@ const SMALL_SLOT: usize = 2048;
 const LARGE_SLOT: usize = 16384 + HEADROOM;
 
 /// HTTP/1 request deadlines.
-#[derive(Audit, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Audit, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Timer {
     /// Waiting for the request head.
     Head,
@@ -89,7 +89,7 @@ pub enum Report {
 }
 
 /// Why an HTTP/1 connection closed.
-#[derive(Audit, Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Audit, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Closing {
     /// An exchange said so: the request's or the handler's
     /// `Connection: close`, HTTP/1.0, a body that ends with the
@@ -139,7 +139,7 @@ impl Successor<Next> for Upgraded {
 }
 
 /// Where a connection is.
-#[derive(Audit, Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Audit, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Phase {
     /// Nothing has happened yet: the connection is not yet charged.
     Opening,
@@ -156,7 +156,7 @@ enum Phase {
 }
 
 /// How HTTP/1 field names are written.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum FieldCase {
     /// Capitalize each word in the field name.
     #[default]
@@ -166,7 +166,7 @@ pub enum FieldCase {
 }
 
 /// Where a generated field appears relative to application fields.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum FieldPosition {
     /// Before application fields. Date precedes length when both come first.
     First,
@@ -180,7 +180,7 @@ pub enum FieldPosition {
 /// Presentation of an HTTP/1 response head, independent of its semantics.
 /// Application fields keep their order, except for a date moved to the front.
 /// Framing fields are still calculated by the server from the body.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct HeadFormat {
     /// Case of all field names, including generated fields.
     pub names: FieldCase,
@@ -266,9 +266,258 @@ pub struct Http1 {
     leftover: Vec<StreamEvent>,
     charge: Option<Charge>,
     output_pools: Option<(fictionet::Pool, fictionet::Pool)>,
+    /// The rule an exploration broke, if any.
+    #[cfg(feature = "explore")]
+    #[audit(skip)]
+    control: Http1Control,
+    /// Every byte the connection took from below, in order, for an
+    /// exploration to compare with what the peer sent. It is history, not
+    /// state: [`Http1Key`] leaves it out, and an exploration that judges it
+    /// keys it itself.
+    #[cfg(feature = "explore")]
+    #[audit(skip)]
+    received: Vec<u8>,
+}
+
+/// One rule of [`Http1`]'s handoff to its successor broken, or none. Only
+/// builds with the `explore` feature have it; every other build runs the
+/// rules as they are.
+#[cfg(feature = "explore")]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Http1Control {
+    /// Every rule as it is.
+    #[default]
+    Correct,
+    /// `hand_on` drops the bytes the decoder has not read.
+    DropUnread,
+    /// `hand_on` puts the client's end before the bytes.
+    EndBeforeBytes,
+    /// `hand_on` leaves out the client's end.
+    DropEnd,
+    /// Input that comes while the staging for the successor is full is
+    /// dropped, not refused.
+    DropWhenStagingFull,
+}
+
+/// `at` as nanoseconds from `now`, as exploration keys take every time.
+#[cfg(feature = "explore")]
+fn relative(at: Instant, now: Instant) -> i128 {
+    at.since_start().as_nanos() as i128 - now.since_start().as_nanos() as i128
+}
+
+/// Every HTTP/1 field in the synchronous, unobserved handler domain.
+/// The caller supplies keys for the handler and any negotiated successor.
+#[cfg(feature = "explore")]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct Http1Key<H, N> {
+    handler: H,
+    handler_owners: usize,
+    opts: Limits,
+    dates: super::response::DatesKey,
+    head_format: HeadFormat,
+    conn: ConnInfo,
+    site: Site,
+    h2c: Option<fictionet_buf::CounterKey>,
+    first_head_deadline: Option<i128>,
+    stream: http1::RequestStreamKey,
+    after: crate::stdlib::layer::ChargedBytesKey,
+    phase: Phase,
+    /// The head and body deadlines and their timers, relative to now.
+    due: [Option<i128>; 2],
+    armed: [Option<i128>; 2],
+    head: Option<crate::stdlib::web::request::HeadKey>,
+    body: fictionet_buf::ChunkKey,
+    too_big: bool,
+    responding: Option<RespondingKey>,
+    out: Vec<CommandKey>,
+    out_capacity: usize,
+    queued: u64,
+    handed: u64,
+    written: u64,
+    work_owner: bool,
+    generation: u64,
+    peer_ended: bool,
+    client_end: Option<(bool, usize)>,
+    next: Option<N>,
+    leftover: Vec<EventKey>,
+    leftover_capacity: usize,
+    charge: Option<fictionet_buf::ChargeKey>,
+    output_pools: Option<(fictionet_buf::PoolKey, fictionet_buf::PoolKey)>,
+    control: Http1Control,
+}
+
+#[cfg(feature = "explore")]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+/// A retained byte-stream event and its storage identity.
+pub enum EventKey {
+    /// A range of a retained backing.
+    Data(fictionet_buf::ChunkKey),
+    /// Bytes completed by the transport.
+    Written(u64),
+    /// The peer ended its send direction.
+    Ended,
+    /// The connection was reset.
+    Reset,
+}
+
+#[cfg(feature = "explore")]
+impl EventKey {
+    /// Captures the event using the enclosing storage graph.
+    pub fn capture(event: &StreamEvent, storage: &mut fictionet_buf::Exploration) -> Self {
+        match event {
+            StreamEvent::Data(chunk) => Self::Data(storage.chunk(chunk)),
+            StreamEvent::Written(bytes) => Self::Written(*bytes),
+            StreamEvent::Ended => Self::Ended,
+            StreamEvent::Reset => Self::Reset,
+            StreamEvent::ReceiveReset(never) | StreamEvent::SendStopped(never) => match *never {},
+        }
+    }
+}
+
+#[cfg(feature = "explore")]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+/// A retained byte-stream command and its storage identity.
+pub enum CommandKey {
+    /// Bytes waiting for the transport.
+    Write(fictionet_buf::ChunkKey),
+    /// The local sender has ended.
+    End,
+    /// Reset the connection.
+    Reset,
+}
+
+#[cfg(feature = "explore")]
+impl CommandKey {
+    /// Captures the command using the enclosing storage graph.
+    pub fn capture(command: &StreamCommand, storage: &mut fictionet_buf::Exploration) -> Self {
+        match command {
+            StreamCommand::Write(chunk) => Self::Write(storage.chunk(chunk)),
+            StreamCommand::End => Self::End,
+            StreamCommand::Reset => Self::Reset,
+            StreamCommand::ResetSend(never) | StreamCommand::StopReceive(never) => match *never {},
+        }
+    }
+}
+
+#[cfg(feature = "explore")]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+struct RespondingKey {
+    version: Version,
+    wants: Asked,
+    alt_svc: Option<AltSvc>,
+    close: bool,
+    then: Closing,
+    chunked: bool,
+    stage: StageKey,
+    rest: fictionet_buf::ChunkKey,
+    base: u64,
+}
+
+#[cfg(feature = "explore")]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+enum StageKey {
+    Made(crate::stdlib::web::response::ResponseKey),
+    Body(Option<fictionet_buf::ChunkKey>),
 }
 
 impl Http1 {
+    /// Captures synchronous HTTP/1 state. `handler` must describe the actual
+    /// handler's state and `next` must capture every negotiated successor.
+    /// Opaque observations, futures and streamed bodies are rejected.
+    #[cfg(feature = "explore")]
+    pub fn exploration_key<H, N>(
+        &self,
+        now: Instant,
+        storage: &mut fictionet_buf::Exploration,
+        handler: impl FnOnce(&dyn Handler) -> H,
+        next: impl FnOnce(&Next, &mut fictionet_buf::Exploration) -> N,
+    ) -> Http1Key<H, N> {
+        assert!(
+            self.observe.is_none(),
+            "opaque observers need an exploration key"
+        );
+        assert!(
+            self.work.is_none(),
+            "opaque HTTP work needs an exploration key"
+        );
+        let responding = self.responding.as_ref().map(|response| {
+            assert!(
+                response.delivery.is_none(),
+                "delivery observers need an exploration key"
+            );
+            RespondingKey {
+                version: response.version,
+                wants: response.wants,
+                alt_svc: response.alt_svc,
+                close: response.close,
+                then: response.then,
+                chunked: response.chunked,
+                stage: match &response.stage {
+                    Stage::Made(response) => StageKey::Made(response.exploration_key(storage)),
+                    Stage::Body(body) => {
+                        StageKey::Body(body.as_ref().map(|body| body.exploration_key(storage)))
+                    }
+                    Stage::Making | Stage::Polling => {
+                        panic!("pending HTTP work needs an exploration key")
+                    }
+                },
+                rest: storage.chunk(&response.rest),
+                base: response.base,
+            }
+        });
+        Http1Key {
+            handler: handler(self.handler.as_ref()),
+            handler_owners: Arc::strong_count(&self.handler),
+            opts: self.opts,
+            dates: self.dates.exploration_key(now),
+            head_format: self.head_format,
+            conn: self.conn.clone(),
+            site: self.site.clone(),
+            h2c: self
+                .h2c
+                .as_ref()
+                .map(|scopes| scopes.exploration_key(storage)),
+            first_head_deadline: self.first_head_deadline.map(|at| {
+                at.since_start().as_nanos() as i128 - now.since_start().as_nanos() as i128
+            }),
+            stream: self.stream.exploration_key(storage),
+            after: self.after.exploration_key(storage),
+            phase: self.phase,
+            due: [self.due.head, self.due.body].map(|at| at.map(|at| relative(at, now))),
+            armed: [self.head_timer, self.body_timer].map(|timer| timer.exploration_key(now)),
+            head: self.head.as_ref().map(|head| head.exploration_key(storage)),
+            body: storage.chunk(&self.body),
+            too_big: self.too_big,
+            responding,
+            out: self
+                .out
+                .iter()
+                .map(|command| CommandKey::capture(command, storage))
+                .collect(),
+            out_capacity: self.out.capacity(),
+            queued: self.queued,
+            handed: self.handed,
+            written: self.written,
+            work_owner: self.work_owner.exploration_key(),
+            generation: self.generation,
+            peer_ended: self.peer_ended,
+            client_end: self.client_end.exploration_key(),
+            next: self.next.as_ref().map(|value| next(value, storage)),
+            leftover: self
+                .leftover
+                .iter()
+                .map(|event| EventKey::capture(event, storage))
+                .collect(),
+            leftover_capacity: self.leftover.capacity(),
+            charge: self.charge.as_ref().map(|charge| storage.charge(charge)),
+            output_pools: self
+                .output_pools
+                .as_ref()
+                .map(|(small, large)| (storage.pool(small), storage.pool(large))),
+            control: self.control,
+        }
+    }
+
     /// Answers with `handler`, with default options.
     pub fn new(handler: impl Handler) -> Http1 {
         Http1::with(Arc::new(handler), Limits::default())
@@ -309,7 +558,24 @@ impl Http1 {
             client_end: ClientEnd::watched(),
             next: None,
             leftover: Vec::new(),
+            #[cfg(feature = "explore")]
+            control: Http1Control::Correct,
+            #[cfg(feature = "explore")]
+            received: Vec::new(),
         }
+    }
+
+    /// Breaks one rule of the connection, for an exploration that must then
+    /// find the property it keeps broken.
+    #[cfg(feature = "explore")]
+    pub fn exploration_control(&mut self, control: Http1Control) {
+        self.control = control;
+    }
+
+    /// Every byte the connection took from below, in order.
+    #[cfg(feature = "explore")]
+    pub fn exploration_received(&self) -> &[u8] {
+        &self.received
     }
 
     /// Sends a `Date` header with each response: `start`, the world's date
@@ -912,19 +1178,31 @@ impl Http1 {
     /// with their charge, and the client's end if it came.
     fn hand_on(&mut self, env: &mut Env<'_, Report, Timer>) {
         self.disarm_all(env);
+        let keep_unread = true;
+        #[cfg(feature = "explore")]
+        let keep_unread = keep_unread && self.control != Http1Control::DropUnread;
+        let end_last = true;
+        #[cfg(feature = "explore")]
+        let end_last = end_last && self.control != Http1Control::EndBeforeBytes;
+        if self.peer_ended && !end_last {
+            self.leftover.push(StreamEvent::Ended);
+        }
         let unread = self.stream.unread();
-        if !unread.is_empty() {
+        if !unread.is_empty() && keep_unread {
             let Some(bytes) = ChargedBytes::copy_of(env.budget(), unread) else {
                 return self.over_budget(env);
             };
             self.leftover.push(StreamEvent::Data(Chunk::from(bytes)));
         }
-        if !self.after.is_empty() {
+        if !self.after.is_empty() && keep_unread {
             let mut bytes = std::mem::replace(&mut self.after, ChargedBytes::new(env.budget()));
             bytes.trim();
             self.leftover.push(StreamEvent::Data(Chunk::from(bytes)));
         }
-        if self.peer_ended {
+        let hand_end = true;
+        #[cfg(feature = "explore")]
+        let hand_end = hand_end && self.control != Http1Control::DropEnd;
+        if self.peer_ended && end_last && hand_end {
             self.leftover.push(StreamEvent::Ended);
         }
         self.phase = Phase::Switching;
@@ -1029,12 +1307,18 @@ impl Layer for Http1 {
                     // Keep bounded staging room until Switch advances; EOF
                     // has its own final slot after preceding data.
                     if self.leftover.len() >= 4 {
+                        #[cfg(feature = "explore")]
+                        if self.control == Http1Control::DropWhenStagingFull {
+                            return Ok(Admit::Taken);
+                        }
                         return Ok(Admit::Blocked(StreamEvent::Data(chunk)));
                     }
                     if !chunk.repay(env.budget()) {
                         self.over_budget(env);
                         return Ok(Admit::Closed(StreamEvent::Data(chunk)));
                     }
+                    #[cfg(feature = "explore")]
+                    self.received.extend_from_slice(&chunk);
                     self.leftover.push(StreamEvent::Data(chunk));
                     return Ok(Admit::Taken);
                 }
@@ -1057,6 +1341,8 @@ impl Layer for Http1 {
                     self.after
                         .extend_within(&chunk[..n])
                         .expect("handoff growth reserved room");
+                    #[cfg(feature = "explore")]
+                    self.received.extend_from_slice(&chunk[..n]);
                     chunk.advance(n);
                     return Ok(if chunk.is_empty() {
                         Admit::Taken
@@ -1064,7 +1350,11 @@ impl Layer for Http1 {
                         Admit::Partial(StreamEvent::Data(chunk))
                     });
                 }
+                #[cfg(feature = "explore")]
+                let offered = chunk.to_vec();
                 let n = self.stream.push(&mut chunk);
+                #[cfg(feature = "explore")]
+                self.received.extend_from_slice(&offered[..n]);
                 Ok(if n == 0 {
                     Admit::Blocked(StreamEvent::Data(chunk))
                 } else if !chunk.is_empty() {

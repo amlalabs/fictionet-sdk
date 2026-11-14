@@ -103,6 +103,44 @@ where
     /// refused and `B` does not inherit. It offers that event again before
     /// any newer one.
     owed: bool,
+    /// The rule an exploration broke, if any.
+    #[cfg(feature = "explore")]
+    #[audit(skip)]
+    control: SwitchControl,
+}
+
+/// One rule of [`Switch`] broken, or none. Only builds with the `explore`
+/// feature have it; every other build runs the rules as they are.
+#[cfg(feature = "explore")]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum SwitchControl {
+    /// Every rule as it is.
+    #[default]
+    Correct,
+    /// Newer input from below passes the leftovers the first layer handed
+    /// over.
+    NewerFirst,
+}
+
+/// The active phase, retained queues, ownership and refused-input marker.
+#[cfg(feature = "explore")]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct SwitchKey<A, B, E, C> {
+    phase: SwitchPhaseKey<A, B>,
+    owner: bool,
+    below: Vec<E>,
+    below_capacity: usize,
+    above: Vec<C>,
+    above_capacity: usize,
+    owed: bool,
+    control: SwitchControl,
+}
+
+#[cfg(feature = "explore")]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+enum SwitchPhaseKey<A, B> {
+    First(A),
+    Then(B),
 }
 
 impl<A, B> Switch<A, B>
@@ -110,6 +148,37 @@ where
     A: Handoff,
     B: Successor<A::Next, Lower = A::Lower, Upper = A::Upper>,
 {
+    /// Captures the composition using complete keys supplied for each layer
+    /// and port item. Outstanding work leases require a runner key and are
+    /// rejected here. All storage projections share the caller's context.
+    #[cfg(feature = "explore")]
+    pub fn exploration_key<AK, BK, EK, CK>(
+        &self,
+        storage: &mut fictionet_buf::Exploration,
+        first: impl FnOnce(&A, &mut fictionet_buf::Exploration) -> AK,
+        then: impl FnOnce(&B, &mut fictionet_buf::Exploration) -> BK,
+        mut event: impl FnMut(&EventOf<A::Lower>, &mut fictionet_buf::Exploration) -> EK,
+        mut command: impl FnMut(&CommandOf<A::Upper>, &mut fictionet_buf::Exploration) -> CK,
+    ) -> SwitchKey<AK, BK, EK, CK> {
+        SwitchKey {
+            phase: match &self.phase {
+                Phase::First(layer) => SwitchPhaseKey::First(first(layer, storage)),
+                Phase::Then(layer) => SwitchPhaseKey::Then(then(layer, storage)),
+            },
+            owner: self.owner.exploration_key(),
+            below: self.below.iter().map(|item| event(item, storage)).collect(),
+            below_capacity: self.below.capacity(),
+            above: self
+                .above
+                .iter()
+                .map(|item| command(item, storage))
+                .collect(),
+            above_capacity: self.above.capacity(),
+            owed: self.owed,
+            control: self.control,
+        }
+    }
+
     /// Starts with `first`.
     pub fn new(first: A) -> Switch<A, B> {
         assert!(first.depth() < super::MAX_DEPTH, "composition is too deep");
@@ -119,7 +188,16 @@ where
             below: VecDeque::new(),
             above: VecDeque::new(),
             owed: false,
+            #[cfg(feature = "explore")]
+            control: SwitchControl::Correct,
         }
+    }
+
+    /// Breaks one rule of the switch, for an exploration that must then
+    /// find the property it keeps broken.
+    #[cfg(feature = "explore")]
+    pub fn exploration_control(&mut self, control: SwitchControl) {
+        self.control = control;
     }
 
     /// The first layer, while it runs.
@@ -188,6 +266,9 @@ where
         env: &mut Env<'_, Self::Report, Self::Timer>,
         event: EventOf<A::Lower>,
     ) -> Result<Admit<EventOf<A::Lower>>, Self::Error> {
+        let leftovers_first = true;
+        #[cfg(feature = "explore")]
+        let leftovers_first = leftovers_first && self.control != SwitchControl::NewerFirst;
         match &mut self.phase {
             Phase::First(a) => {
                 let declined = !B::inherits(&event);
@@ -207,7 +288,9 @@ where
             }
             // The old layer's leftovers go first; a completion or a reset
             // passes them, as it passes refused input anywhere.
-            Phase::Then(_) if !self.below.is_empty() && !A::Lower::urgent(&event) => {
+            Phase::Then(_)
+                if !self.below.is_empty() && !A::Lower::urgent(&event) && leftovers_first =>
+            {
                 Ok(Admit::Blocked(event))
             }
             Phase::Then(b) => env

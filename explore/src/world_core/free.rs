@@ -66,6 +66,9 @@ pub enum Action {
     Await,
     /// Ends, which cancels its children.
     Done,
+    /// Calls `again` having done nothing: the misstep the world ends a
+    /// proc for. Only in the world the core's mutations run in.
+    Spin,
 }
 
 /// A proc whose steps the explorer chooses, while the world's allowance
@@ -142,6 +145,9 @@ impl Free {
     /// step left, it may only end.
     pub fn choices(&self, seen: &Seen, out: &mut Vec<Action>) {
         out.push(Action::Done);
+        if seen.accounts {
+            out.push(Action::Spin);
+        }
         if seen.steps_left == 0 {
             return;
         }
@@ -234,6 +240,7 @@ impl Free {
                 self.ask = None;
             }
             Action::Done => unreachable!("a proc that is done takes no step"),
+            Action::Spin => unreachable!("a spin is taken in the step"),
         }
         Waits::Not
     }
@@ -275,6 +282,13 @@ impl Step<Seen, Part> for Free {
         self.reading = None;
         if action == Action::Done {
             return Poll::Ready(());
+        }
+        // A spin breaks the rule for `again`, and costs no step of the
+        // world's allowance: a proc that keeps spinning keeps the clock
+        // still unless the world ends it.
+        if action == Action::Spin {
+            env.again();
+            return Poll::Pending;
         }
         env.state().steps_left -= 1;
         let now = env.now();

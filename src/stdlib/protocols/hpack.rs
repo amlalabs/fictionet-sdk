@@ -1011,6 +1011,7 @@ fn shared(text: Text<'_>) -> Result<Arc<[u8]>, Error> {
 /// Encodes complete blocks, using static matches and incremental dynamic entries.
 /// Never-indexed fields always remain literals. Huffman is used when shorter.
 #[derive(Clone, Debug)]
+#[cfg_attr(feature = "explore", derive(PartialEq, Eq, Hash))]
 pub struct Encoder {
     table: Table,
     pending_min: Option<usize>,

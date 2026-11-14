@@ -1,440 +1,305 @@
-//! Every transport partition of bounded stream-rule witnesses on Session.
+//! RFC 9113's stream rules on the production sans-I/O `Session`, reading
+//! the client's direction.
 //!
-//! These witnesses cover the named reactions and compression continuity. They
-//! do not exhaust all four-frame permutations of the retained stream model.
+//! The client sends any frame of an alphabet (DATA, HEADERS, CONTINUATION,
+//! PRIORITY, RST_STREAM, WINDOW_UPDATE and PUSH_PROMISE, with END_STREAM
+//! and END_HEADERS on or off, and with what may be wrong with each),
+//! encoded on the wire and delivered through [`Session::push`]. The caller's
+//! moves are choices too: the server resets a stream and tells the
+//! direction ([`Session::peer_reset`]), the server's END_STREAM, which only
+//! the other direction reads, and [`Session::retire`] on a stream that is
+//! over. The reaction is read from the events and errors `Session` gives,
+//! with the caller acting on a stream error as the server's connection
+//! does, and judged by the same [`Streams::receive`] the server is.
+//!
+//! `Session` leaves part of the rules to its caller, as its documentation
+//! says ("Idle-stream checks and stream ownership belong to the caller",
+//! "The caller coordinates request IDs", and GOAWAY), so it is judged on
+//! the rules a direction owns, [`Rule::DIRECTION`].
 
+use crate::http2_layer_streams::{Reference, encode, framed};
+use crate::http2_stream_rules::{
+    Broken, Code, Flaw, Frame, Kind, Reaction, Rule, State as Rfc, Streams,
+};
 use crate::{Model, StateKey};
-use fictionet::stdlib::protocols::http2::{self as h2, ErrorCode, Event, Session, SessionKey};
+use fictionet::stdlib::protocols::http2::{self as h2, Event, Session, SessionControl, SessionKey};
 
-/// A caller's treatment of events from the other direction.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Routing {
-    Correct,
-    OmitReset,
-    OmitRemoteEnd,
-    SkipDiscardedBlock,
+/// The client's streams; PRIORITY also goes on the even stream.
+const ODD: [u32; 2] = [1, 3];
+const EVEN: u32 = 2;
+/// How many frames the client sends.
+const FRAMES: u8 = 4;
+
+/// RFC 9113's stream rules on the production `Session`, with one of its
+/// rules broken or none.
+pub struct SessionStreams {
+    /// The rule of the direction broken, if any.
+    pub control: SessionControl,
+    /// The client sends no block HPACK cannot decode.
+    pub decodable_only: bool,
 }
 
-/// Independent protocol witnesses, selected before transport fragmentation.
+/// One thing the client or the caller does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Case {
-    EndedData,
-    EndedHeaders,
-    ResetData,
-    ResetHeaders,
-    ResetCompression,
-    ResetDynamic,
-    RetiredHeaders,
-    RetiredResetData,
-    ResetWatermark,
-    InterleavedData,
-    InterleavedHeaders,
-    WrongContinuation,
-    ContinuationAlone,
-    ContinuationCompletes,
-    Compression,
-    PriorityIdle,
-    PriorityEven,
-    PriorityEnded,
-    PriorityLength,
-    PrioritySelf,
-    PriorityInsideBlock,
-    HeadersSelf,
-    Push,
-    PushIncomplete,
-    PushReset,
-    TrailersWithoutEnd,
-    TrailersEnd,
+pub enum Choice {
+    /// The client sends a frame.
+    Send(Frame),
+    /// The server resets stream `id`, and the caller tells the direction.
+    PeerReset(u32),
+    /// The server ends its half of stream `id`.
+    ServerEnd(u32),
+    /// The caller retires stream `id`, which is over.
+    Retire(u32),
 }
 
-const CASES: [Case; 27] = [
-    Case::EndedData,
-    Case::EndedHeaders,
-    Case::ResetData,
-    Case::ResetHeaders,
-    Case::ResetCompression,
-    Case::ResetDynamic,
-    Case::RetiredHeaders,
-    Case::RetiredResetData,
-    Case::ResetWatermark,
-    Case::InterleavedData,
-    Case::InterleavedHeaders,
-    Case::WrongContinuation,
-    Case::ContinuationAlone,
-    Case::ContinuationCompletes,
-    Case::Compression,
-    Case::PriorityIdle,
-    Case::PriorityEven,
-    Case::PriorityEnded,
-    Case::PriorityLength,
-    Case::PrioritySelf,
-    Case::PriorityInsideBlock,
-    Case::HeadersSelf,
-    Case::Push,
-    Case::PushIncomplete,
-    Case::PushReset,
-    Case::TrailersWithoutEnd,
-    Case::TrailersEnd,
-];
-
-/// The production session, pending transport input and protocol observations.
+/// The production direction, the RFC's streams beside it, and the client.
 pub struct State {
     session: Session,
-    case: Option<Case>,
-    input: Vec<u8>,
-    offset: usize,
-    observed: Vec<Reaction>,
+    rules: Streams,
+    reference: Reference,
+    remaining: u8,
+    /// Streams the caller retired.
+    retired: Vec<u32>,
+    broken: Option<Broken>,
 }
 
+/// Everything in [`State`] that changes what may come next.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Key {
     session: SessionKey,
-    case: Option<Case>,
-    input: Vec<u8>,
-    offset: usize,
-    observed: Vec<Reaction>,
+    rules: Streams,
+    reference: Reference,
+    remaining: u8,
+    retired: Vec<u32>,
+    broken: Option<Broken>,
 }
 
 impl StateKey for State {
     type Key = Key;
     type Clock = u8;
+
     fn key(&self) -> Key {
         Key {
             session: self.session.exploration_key(),
-            case: self.case,
-            input: self.input.clone(),
-            offset: self.offset,
-            observed: self.observed.clone(),
+            rules: self.rules.clone(),
+            reference: self.reference.clone(),
+            remaining: self.remaining,
+            retired: self.retired.clone(),
+            broken: self.broken.clone(),
         }
     }
+
     fn clock(&self) -> u8 {
         0
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-enum Reaction {
-    Headers {
-        stream: u32,
-        end: bool,
-        dynamic: bool,
-    },
-    Data,
-    Trailers,
-    Priority,
-    StreamError(ErrorCode),
-    Error(ErrorCode),
-    Other,
-}
-
-impl Reaction {
-    fn from(event: Result<Event, h2::Error>) -> Self {
-        match event {
-            Err(error) => Self::Error(error.code),
-            Ok(Event::Headers {
-                stream,
-                fields,
-                end,
-            }) => Self::Headers {
-                stream,
-                end,
-                dynamic: fields.iter().any(|(n, v)| n == b"x" && v == b"y"),
-            },
-            Ok(Event::Data { .. }) => Self::Data,
-            Ok(Event::Trailers { .. }) => Self::Trailers,
-            Ok(Event::Priority(_)) => Self::Priority,
-            Ok(Event::StreamError { error, .. }) => Self::StreamError(error.code),
-            Ok(_) => Self::Other,
-        }
-    }
-}
-
-/// One fragment of a selected witness.
-#[derive(Clone, Copy, Debug)]
-pub enum Choice {
-    Select(Case),
-    Deliver(usize),
-}
-
-/// The particular stream obligation that failed.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Violation {
-    HalfClosedRemote,
-    ServerResetDiscarded,
-    BlocksDecoded,
-    RetiredStream,
-    Interleave,
-    ContWithoutBlock,
-    Compression,
-    PriorityAnyState,
-    PriorityMalformed,
-    SelfDependentHeaders,
-    PushRefused,
-    TrailersEnd,
-    CompletedBlock,
-}
-
-/// The real parser driven by a correct or faulty caller.
-pub struct Streams {
-    pub routing: Routing,
-}
-
-fn frame(kind: u8, flags: u8, stream: u32, payload: &[u8]) -> Vec<u8> {
-    let n = payload.len();
-    let mut bytes = vec![(n >> 16) as u8, (n >> 8) as u8, n as u8, kind, flags];
-    bytes.extend_from_slice(&stream.to_be_bytes());
-    bytes.extend_from_slice(payload);
-    bytes
-}
-
-fn feed(session: &mut Session, bytes: &[u8]) -> Vec<Reaction> {
-    assert_eq!(session.push(bytes), bytes.len());
+/// Pushes `bytes` and drains every event and error they give.
+fn feed(session: &mut Session, bytes: &[u8]) -> Vec<Result<Event, h2::Error>> {
+    assert_eq!(
+        session.push(bytes),
+        bytes.len(),
+        "the direction takes a frame"
+    );
     let mut out = Vec::new();
     while let Some(event) = session.next() {
-        out.push(Reaction::from(event));
+        out.push(event);
     }
     out
 }
 
-impl Case {
-    fn prepare(self, session: &mut Session, routing: Routing) -> Vec<u8> {
-        use Case::*;
-        let ended = matches!(
-            self,
-            EndedData | EndedHeaders | RetiredHeaders | PriorityEnded
-        );
-        let reset = matches!(
-            self,
-            ResetData
-                | ResetHeaders
-                | ResetCompression
-                | ResetDynamic
-                | RetiredResetData
-                | ResetWatermark
-                | PushReset
-        );
-        let open = ended || reset || matches!(self, TrailersWithoutEnd | TrailersEnd);
-        if open {
-            let flags = 4 | u8::from(ended && routing != Routing::OmitRemoteEnd);
-            let reactions = feed(session, &frame(1, flags, 1, &[0x82]));
-            assert!(matches!(reactions.as_slice(), [Reaction::Headers { .. }]));
-        }
-        if reset && routing != Routing::OmitReset {
-            session.peer_reset(1);
-        }
-        if matches!(
-            self,
-            RetiredHeaders | RetiredResetData | ResetWatermark | ResetDynamic
-        ) {
-            session.retire(1);
-        }
-        if self == ResetWatermark && routing != Routing::OmitReset {
-            session.peer_reset(3);
-            session.peer_reset(5);
-        }
-        if matches!(
-            self,
-            InterleavedData
-                | InterleavedHeaders
-                | WrongContinuation
-                | ContinuationCompletes
-                | PriorityInsideBlock
-        ) {
-            assert!(feed(session, &frame(1, 0, 1, &[0x82])).is_empty());
-        }
-        match self {
-            EndedData | ResetData | RetiredResetData | ResetWatermark | InterleavedData => {
-                frame(0, 0, 1, &[42])
+impl SessionStreams {
+    /// The frames the client may send.
+    fn alphabet(&self, out: &mut Vec<Frame>) {
+        let frame = |kind, stream, end_stream, end_headers, flaw| Frame {
+            kind,
+            stream,
+            end_stream,
+            end_headers,
+            flaw,
+        };
+        let keep = |flaw: &Flaw| !(self.decodable_only && *flaw == Flaw::Undecodable);
+        for id in ODD {
+            for end in [false, true] {
+                out.push(frame(Kind::Data, id, end, false, Flaw::None));
+                for done in [false, true] {
+                    for flaw in [
+                        Flaw::None,
+                        Flaw::SelfDependent,
+                        Flaw::OverList,
+                        Flaw::Undecodable,
+                    ]
+                    .into_iter()
+                    .filter(keep)
+                    {
+                        out.push(frame(Kind::Headers, id, end, done, flaw));
+                    }
+                }
             }
-            EndedHeaders | ResetHeaders | RetiredHeaders | InterleavedHeaders
-            | TrailersWithoutEnd => frame(1, 4, 1, &[]),
-            ResetCompression | Compression => frame(1, 4, 1, &[0x80]),
-            ResetDynamic => {
-                // Incremental indexing inserts x:y even though stream one is reset.
-                let mut bytes = if routing == Routing::SkipDiscardedBlock {
-                    Vec::new()
-                } else {
-                    frame(1, 4, 1, &[0x40, 1, b'x', 1, b'y'])
-                };
-                bytes.extend(frame(1, 4, 3, &[0xbe]));
-                bytes
+            for done in [false, true] {
+                for flaw in [Flaw::None, Flaw::Undecodable].into_iter().filter(keep) {
+                    out.push(frame(Kind::Continuation, id, false, done, flaw));
+                }
+                out.push(frame(Kind::PushPromise, id, false, done, Flaw::None));
             }
-            WrongContinuation => frame(9, 4, 3, &[]),
-            ContinuationAlone | ContinuationCompletes => frame(9, 4, 1, &[]),
-            PriorityIdle | PriorityEnded => frame(2, 0, 1, &[0; 5]),
-            PriorityEven => frame(2, 0, 2, &[0; 5]),
-            PriorityLength | PriorityInsideBlock => frame(2, 0, 1, &[0; 4]),
-            PrioritySelf => frame(2, 0, 1, &[0, 0, 0, 1, 0]),
-            HeadersSelf => frame(1, 0x24, 1, &[0, 0, 0, 1, 0, 0x82]),
-            Push | PushReset => frame(5, 4, 1, &[0, 0, 0, 2]),
-            PushIncomplete => frame(5, 0, 1, &[0, 0, 0, 2]),
-            TrailersEnd => frame(1, 5, 1, &[]),
+            out.push(frame(Kind::Reset, id, false, false, Flaw::None));
+            out.push(frame(Kind::WindowUpdate, id, false, false, Flaw::None));
+        }
+        for id in [ODD[0], EVEN, ODD[1]] {
+            for flaw in [Flaw::None, Flaw::Length, Flaw::SelfDependent] {
+                out.push(frame(Kind::Priority, id, false, false, flaw));
+            }
         }
     }
 
-    fn expected(self) -> (Vec<Reaction>, Violation) {
-        use Case::*;
-        use ErrorCode::*;
-        let (reaction, property) = match self {
-            EndedData | EndedHeaders => (
-                Some(Reaction::Error(StreamClosed)),
-                Violation::HalfClosedRemote,
-            ),
-            ResetData | ResetHeaders | RetiredResetData | ResetWatermark => {
-                (None, Violation::ServerResetDiscarded)
+    /// The reaction the direction's events show to frame `f`, with the
+    /// caller acting on a stream error as the server's connection does: a
+    /// reset on an open or closed stream, which it tells the direction,
+    /// nothing on a stream it reset, and a connection error on an idle one.
+    /// `None` if what the direction did is no one reaction.
+    fn reaction(
+        s: &mut State,
+        f: &Frame,
+        events: Vec<Result<Event, h2::Error>>,
+    ) -> Option<Reaction> {
+        let mut events = events.into_iter();
+        let event = events.next();
+        if events.next().is_some() {
+            return None;
+        }
+        Some(match event {
+            None if matches!(
+                f.kind,
+                Kind::Headers | Kind::Continuation | Kind::PushPromise
+            ) && !f.end_headers =>
+            {
+                Reaction::Wait
             }
-            ResetCompression | Compression => (
-                Some(Reaction::Error(CompressionError)),
-                Violation::Compression,
-            ),
-            ResetDynamic => (
-                Some(Reaction::Headers {
-                    stream: 3,
-                    end: false,
-                    dynamic: true,
-                }),
-                Violation::BlocksDecoded,
-            ),
-            RetiredHeaders => (
-                Some(Reaction::Error(StreamClosed)),
-                Violation::RetiredStream,
-            ),
-            InterleavedData | InterleavedHeaders | WrongContinuation => {
-                (Some(Reaction::Error(ProtocolError)), Violation::Interleave)
+            None => Reaction::Drop,
+            Some(Err(error)) => Reaction::Connection(Code::of(error.code as u32)),
+            Some(Ok(Event::StreamError { stream, error })) => {
+                let code = Code::of(error.code as u32);
+                if s.rules.state(stream) == Rfc::Idle {
+                    Reaction::Connection(code)
+                } else if s.rules.must_discard(stream) {
+                    Reaction::Drop
+                } else {
+                    s.session.peer_reset(stream);
+                    Reaction::Reset(code)
+                }
             }
-            ContinuationAlone => (
-                Some(Reaction::Error(ProtocolError)),
-                Violation::ContWithoutBlock,
-            ),
-            ContinuationCompletes => (
-                Some(Reaction::Headers {
-                    stream: 1,
-                    end: false,
-                    dynamic: false,
-                }),
-                Violation::CompletedBlock,
-            ),
-            PriorityIdle | PriorityEven | PriorityEnded => {
-                (Some(Reaction::Priority), Violation::PriorityAnyState)
+            Some(Ok(Event::Headers { .. } | Event::Trailers { .. } | Event::Data { .. })) => {
+                Reaction::Take
             }
-            PriorityLength => (
-                Some(Reaction::StreamError(FrameSizeError)),
-                Violation::PriorityMalformed,
-            ),
-            PrioritySelf => (
-                Some(Reaction::StreamError(ProtocolError)),
-                Violation::PriorityMalformed,
-            ),
-            PriorityInsideBlock => (
-                Some(Reaction::Error(FrameSizeError)),
-                Violation::PriorityMalformed,
-            ),
-            HeadersSelf => (
-                Some(Reaction::Error(ProtocolError)),
-                Violation::SelfDependentHeaders,
-            ),
-            Push | PushIncomplete | PushReset => {
-                (Some(Reaction::Error(ProtocolError)), Violation::PushRefused)
+            Some(Ok(
+                Event::Reset { stream, .. } | Event::WindowUpdate(h2::WindowUpdate { stream, .. }),
+            )) => {
+                if s.rules.active(stream) {
+                    Reaction::Take
+                } else {
+                    Reaction::Drop
+                }
             }
-            TrailersWithoutEnd => (Some(Reaction::Error(ProtocolError)), Violation::TrailersEnd),
-            TrailersEnd => (Some(Reaction::Trailers), Violation::TrailersEnd),
-        };
-        (reaction.into_iter().collect(), property)
+            Some(Ok(Event::Priority(_))) => Reaction::Drop,
+            Some(Ok(_)) => return None,
+        })
+    }
+
+    fn step(&self, s: &mut State, choice: Choice) -> Result<(), Broken> {
+        match choice {
+            Choice::Send(frame) => {
+                s.remaining -= 1;
+                let request = s.rules.state(frame.stream) == Rfc::Idle;
+                let (bytes, fragment) = encode(&frame, request, [0; 8]);
+                let completes = s.reference.send(&s.rules, &frame, fragment.as_deref());
+                let events = feed(&mut s.session, &bytes);
+                let decoded = completes && s.reference.decoded(s.session.exploration_table());
+                let Some(reaction) = Self::reaction(s, &frame, events) else {
+                    return Err(Broken {
+                        rules: vec![Rule::Refines],
+                    });
+                };
+                s.rules
+                    .receive(&frame, reaction, decoded, None, &Rule::DIRECTION)
+            }
+            Choice::PeerReset(id) => {
+                s.session.peer_reset(id);
+                s.rules.reset(id)
+            }
+            Choice::ServerEnd(id) => s.rules.finish(id, false),
+            Choice::Retire(id) => {
+                s.session.retire(id);
+                s.retired.push(id);
+                Ok(())
+            }
+        }
     }
 }
 
-impl Model for Streams {
+impl Model for SessionStreams {
     type State = State;
     type Choice = Choice;
-    type Violation = Violation;
+    type Violation = Broken;
+
     fn start(&self) -> State {
         let mut session = Session::client_side(h2::Limits {
             streams: 1,
+            header_list: crate::http2_layer_streams::LIST_LIMIT,
             ..h2::Limits::default()
         });
-        feed(&mut session, h2::PREFACE);
-        feed(&mut session, &frame(4, 0, 0, &[]));
+        session.exploration_control(self.control);
+        let mut opening = h2::PREFACE.to_vec();
+        opening.extend(framed(4, 0, 0, &[]));
+        let events = feed(&mut session, &opening);
+        assert!(events.iter().all(Result::is_ok), "the direction opens");
         State {
             session,
-            case: None,
-            input: Vec::new(),
-            offset: 0,
-            observed: Vec::new(),
+            rules: Streams::new(&[ODD[0], EVEN, ODD[1]], usize::MAX, false),
+            reference: Reference::default(),
+            remaining: FRAMES,
+            retired: Vec::new(),
+            broken: None,
         }
     }
-    fn choices(&self, state: &State, out: &mut Vec<Choice>) {
-        if state.case.is_none() {
-            out.extend(CASES.map(Choice::Select));
-        } else if !state.session.is_done() {
-            out.extend((1..=state.input.len() - state.offset).map(Choice::Deliver));
+
+    fn choices(&self, s: &State, out: &mut Vec<Choice>) {
+        if s.broken.is_some() || !s.rules.up() || s.session.is_done() {
+            return;
         }
-    }
-    fn apply(&self, state: &mut State, choice: Choice) {
-        match choice {
-            Choice::Select(case) => {
-                state.case = Some(case);
-                state.input = case.prepare(&mut state.session, self.routing);
+        if s.remaining > 0 {
+            let mut frames = Vec::new();
+            self.alphabet(&mut frames);
+            out.extend(frames.into_iter().map(Choice::Send));
+        }
+        for id in ODD {
+            let state = s.rules.state(id);
+            if s.rules.active(id) {
+                out.push(Choice::PeerReset(id));
             }
-            Choice::Deliver(n) => {
-                state.observed.extend(feed(
-                    &mut state.session,
-                    &state.input[state.offset..state.offset + n],
-                ));
-                state.offset += n;
+            if matches!(state, Rfc::Open | Rfc::HalfClosedRemote) {
+                out.push(Choice::ServerEnd(id));
+            }
+            if state == Rfc::Closed && !s.retired.contains(&id) {
+                out.push(Choice::Retire(id));
             }
         }
     }
-    fn check(&self, state: &State) -> Result<(), Violation> {
-        let Some(case) = state.case else {
-            return Ok(());
-        };
-        let (expected, property) = case.expected();
-        let done = state.offset == state.input.len() || state.session.is_done();
-        if !expected.starts_with(&state.observed) || (done && expected != state.observed) {
-            return Err(property);
+
+    fn apply(&self, s: &mut State, choice: Choice) {
+        if let Err(broken) = self.step(s, choice) {
+            s.broken = Some(broken);
         }
-        Ok(())
-    }
-    fn settled(&self, state: &State) -> bool {
-        state.case.is_some() && (state.offset == state.input.len() || state.session.is_done())
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::{Bounds, Verdict, explore, replay};
-
-    const BOUNDS: Bounds = Bounds {
-        states: 200_000,
-        depth: 64,
-    };
-
-    #[test]
-    fn stream_reactions_survive_every_transport_partition() {
-        let report = explore(
-            &Streams {
-                routing: Routing::Correct,
-            },
-            BOUNDS,
-        );
-        assert!(matches!(report.verdict, Verdict::Holds), "{report}");
     }
 
-    #[test]
-    fn caller_omissions_fail_the_named_stream_obligation() {
-        for (routing, expected) in [
-            (Routing::OmitReset, Violation::ServerResetDiscarded),
-            (Routing::OmitRemoteEnd, Violation::HalfClosedRemote),
-            (Routing::SkipDiscardedBlock, Violation::BlocksDecoded),
-        ] {
-            let model = Streams { routing };
-            let report = explore(&model, BOUNDS);
-            let Verdict::Violated { path, violation } = report.verdict else {
-                panic!("{report}");
-            };
-            assert_eq!(violation, expected);
-            assert_eq!(model.check(&replay(&model, &path)), Err(expected));
+    fn check(&self, s: &State) -> Result<(), Broken> {
+        match &s.broken {
+            Some(broken) => Err(broken.clone()),
+            None => Ok(()),
         }
+    }
+
+    fn settled(&self, _: &State) -> bool {
+        // The stream rules state no liveness: any state may be the last.
+        true
     }
 }
