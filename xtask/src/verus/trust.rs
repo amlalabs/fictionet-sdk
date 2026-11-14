@@ -63,8 +63,14 @@ impl Kind {
 
 /// The `verifier::` attributes that change how Verus checks an item and
 /// leave nothing unproved: which recursive types it accepts, what a loop
-/// sees of the code before it, and which solver process checks a function.
-const CHECKED: &[&str] = &["accept_recursive_types", "loop_isolation", "spinoff_prover"];
+/// sees of the code before it, which solver process checks a function, and
+/// which property a type keeps, which Verus checks wherever one is made.
+const CHECKED: &[&str] = &[
+    "accept_recursive_types",
+    "loop_isolation",
+    "spinoff_prover",
+    "type_invariant",
+];
 
 impl fmt::Display for Kind {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
