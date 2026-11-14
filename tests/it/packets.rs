@@ -12,9 +12,7 @@ use std::time::Duration;
 
 use etherparse::PacketBuilder;
 use fictionet::stdlib::network::Network;
-use fictionet::stdlib::network::net::{
-    ElementId, Fabric, FabricEvent, FabricId, Lan, Role, Router, run,
-};
+use fictionet::stdlib::network::net::{ElementId, Fabric, FabricId, Lan, Role, Router, run};
 use fictionet::stdlib::network::route::Prefix;
 use fictionet::stdlib::network::{bottleneck, delay, icmp, ip, udp};
 use fictionet::time::ms;
@@ -1274,25 +1272,29 @@ fn logged(fcx: &Cx, mut from: End, log: Arc<Mutex<Vec<char>>>, mark: char) -> En
     out
 }
 
-/// What the run's fabrics reported in its state, taken in one step.
-struct FabricReports;
+/// What the run's fabrics dropped, as the run's state counts it: packets
+/// that went around a loop, and wakes of steps that did no work.
+struct FabricDrops;
 
-impl Step<AsyncState, RunProc> for FabricReports {
-    type Output = Vec<(FabricId, FabricEvent)>;
+impl Step<AsyncState, RunProc> for FabricDrops {
+    type Output = (u64, u64);
 
     fn step(&mut self, env: &mut Env<'_, AsyncState, RunProc>) -> Poll<Self::Output> {
         let network = env.state().network();
-        Poll::Ready(std::iter::from_fn(|| network.fabric_event()).collect())
+        Poll::Ready((network.looped(), network.idle()))
     }
 }
 
 /// Waits until the run has nothing to do now, which it reaches only when
-/// its fabrics stop stepping, then requires that no fabric reported a
-/// packet that went around a loop or a step it took with no work.
+/// its fabrics stop stepping, then requires that no fabric dropped a
+/// packet that went around a loop or the wake of a step with no work.
 async fn settles(fcx: &Cx) -> fictionet::Result {
     fcx.sleep(ms(1)).await?;
-    let reports = fcx.run(FabricReports).await;
-    assert!(reports.is_empty(), "the fabric reported {reports:?}");
+    let (looped, idle) = fcx.run(FabricDrops).await;
+    assert!(
+        looped == 0 && idle == 0,
+        "the fabric dropped {looped} looping packets and {idle} idle wakes"
+    );
     Ok(())
 }
 
