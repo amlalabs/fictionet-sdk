@@ -110,6 +110,13 @@ fn main() {
             &only,
         ),
         run("mptcp", fictionet_fv::mptcp::Mptcp, bounds, &only),
+        run("dns", fictionet_fv::dns::Dns, bounds, &only),
+        run(
+            "websocket",
+            fictionet_fv::websocket::WebSocket,
+            bounds,
+            &only,
+        ),
         run(
             "http1_framing",
             fictionet_fv::http1_framing::Framing,
