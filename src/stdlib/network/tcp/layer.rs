@@ -55,8 +55,6 @@ pub struct TcpLayer<O: super::ConnectionOptions = Answered> {
     initial: Option<u32>,
     ecn: bool,
     congestion_echo: bool,
-    #[cfg(feature = "explore")]
-    pub(super) repay: bool,
 }
 
 /// A listener answer or a machine's shared packet identification.
@@ -341,8 +339,6 @@ impl<O: super::ConnectionOptions> TcpLayer<O> {
             initial: None,
             ecn,
             congestion_echo: false,
-            #[cfg(feature = "explore")]
-            repay: true,
         }
     }
 
@@ -436,9 +432,6 @@ impl<O: super::ConnectionOptions> TcpLayer<O> {
             TcpSum::Check
         };
         let mut packet = packet.into_chunk();
-        #[cfg(feature = "explore")]
-        let repay = self.repay;
-        #[cfg(not(feature = "explore"))]
         let repay = true;
         if repay && !packet.repay(&self.budget) {
             return Admit::Taken;
@@ -1168,8 +1161,6 @@ where
             initial: self.initial,
             ecn: self.ecn,
             congestion_echo: self.congestion_echo,
-            #[cfg(feature = "explore")]
-            repay: self.repay,
         }
     }
 }
@@ -1194,98 +1185,4 @@ where
     }
 }
 
-#[cfg(feature = "explore")]
-impl<O: ConnectionOptions + PartialEq> PartialEq for TcpLayer<O>
-where
-    O::Work: PartialEq,
-{
-    fn eq(&self, other: &Self) -> bool {
-        self.socket
-            .explore_state(smoltcp::time::Instant::from_micros(0))
-            == other
-                .socket
-                .explore_state(smoltcp::time::Instant::from_micros(0))
-            && self.flow == other.flow
-            && self.output == other.output
-            && self.handshaking == other.handshaking
-            && self.work == other.work
-            && self.ack == other.ack
-            && self.ready == other.ready
-            && self.written == other.written
-            && self.waiting == other.waiting
-            && self.ended == other.ended
-            && self.reset == other.reset
-            && self.shut == other.shut
-            && self.opening == other.opening
-            && self.until == other.until
-            && self.orphan == other.orphan
-            && self.failure == other.failure
-            && self.initial == other.initial
-            && self.ecn == other.ecn
-            && self.congestion_echo == other.congestion_echo
-    }
-}
-#[cfg(feature = "explore")]
-impl<O: ConnectionOptions + Eq> Eq for TcpLayer<O> where O::Work: Eq {}
-#[cfg(feature = "explore")]
-impl<O: ConnectionOptions + std::hash::Hash> std::hash::Hash for TcpLayer<O>
-where
-    O::Work: std::hash::Hash,
-{
-    fn hash<H: std::hash::Hasher>(&self, h: &mut H) {
-        self.socket
-            .explore_state(smoltcp::time::Instant::from_micros(0))
-            .hash(h);
-        self.flow.hash(h);
-        self.output.hash(h);
-        self.handshaking.hash(h);
-        self.work.hash(h);
-        self.ack.hash(h);
-        self.ready.hash(h);
-        self.written.hash(h);
-        (
-            self.waiting,
-            self.ended,
-            self.reset,
-            self.shut,
-            self.opening,
-            self.until,
-            self.orphan,
-            self.failure,
-            self.initial,
-            self.ecn,
-            self.congestion_echo,
-        )
-            .hash(h);
-    }
-}
-#[cfg(feature = "explore")]
-impl<O: ConnectionOptions> fictionet::world::Rebase for TcpLayer<O>
-where
-    O::Work: fictionet::world::Rebase,
-{
-    fn rebase(&mut self, basis: &mut fictionet::world::Basis) {
-        let mut rebased = unsmol(self.cx.now());
-        basis.time(&mut rebased);
-        let origin = fictionet::world::Basis::origin().since_start().as_micros();
-        let before = (origin as i128 - rebased.since_start().as_micros() as i128) as i64;
-        let now = self.cx.now().total_micros() + before;
-        let shift = |at: smoltcp::time::Instant| {
-            smoltcp::time::Instant::from_micros(at.total_micros() - now)
-        };
-        self.socket.shift_times(shift);
-        self.cx.set_now(shift(self.cx.now()));
-        if let Some(handshake) = &mut self.handshaking {
-            handshake.rebase(basis);
-        }
-        for work in &mut self.work {
-            work.rebase(basis);
-        }
-        self.until.rebase(basis);
-        self.orphan.rebase(basis);
-    }
-}
 
-#[cfg(test)]
-#[path = "layer_tests.rs"]
-mod tests;

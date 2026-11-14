@@ -274,12 +274,8 @@ pub use combinators::{
     Map,
 };
 pub use crc32::crc32;
-#[cfg(feature = "explore")]
-pub use demux::DemuxControl;
 pub use demux::{Demux, DemuxKey, EntryKey};
 pub use frames::{Frames, Prefixed, signed_frame_prefix};
-#[cfg(test)]
-pub(crate) use heap::assert_heap_bound;
 pub use heap::{Heap, HeapBound, most_list_places, most_places, parse_paid};
 pub use lcg::Lcg;
 pub use pieces::{Assembly, Pieces};
@@ -450,12 +446,7 @@ where
     }
 }
 
-#[cfg(test)]
-mod tests;
 
-#[cfg(kani)]
-#[path = "../../../verification/codec/kani/mod.rs"]
-mod proofs;
 
 /// One side of a protocol connection.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

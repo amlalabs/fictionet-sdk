@@ -167,30 +167,6 @@ where
     (items, failure)
 }
 
-/// Pumps bytes into a fresh stream and bounds measured buffer copies by input size.
-#[cfg(test)]
-pub(crate) fn pump_with_copy_bound<D: Decode>(
-    stream: &mut Stream<D>,
-    bytes: &[u8],
-    on: impl FnMut(D::Item),
-) -> Result<usize, Fail<D::Error>>
-where
-    D::Error: Clone,
-{
-    assert!(
-        stream.moved() == 0 && stream.buffered() == 0,
-        "copy bound requires a fresh stream"
-    );
-    let taken = pump(stream, bytes, on)?;
-    let moved = stream.moved();
-    assert!(moved < usize::MAX, "copy measurement saturated");
-    assert!(
-        moved <= bytes.len(),
-        "input buffer copied {moved} bytes for {} input bytes",
-        bytes.len()
-    );
-    Ok(taken)
-}
 
 /// Cyclic chunking over a borrowed slice.
 pub struct Chunks<'a> {

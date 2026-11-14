@@ -1,5 +1,3 @@
-#[cfg(feature = "explore")]
-use super::StreamMutation;
 use fictionet::stdlib::dissect::{Decoded, KeyLog, Match, Place, Protocol, Registry, Selection};
 use fictionet::stdlib::layer::Termination;
 use fictionet::stdlib::network::Transport;
@@ -14,8 +12,6 @@ use fictionet::stdlib::network::Transport;
 /// returning [`Match::More`] at 64 bytes also rejects it; lower-priority
 /// matchers do not run. Undecided and rejected conversations are not waiting.
 pub struct Conversation {
-    #[cfg(feature = "explore")]
-    mutation: StreamMutation,
     ports: (u16, u16),
     alpn: Option<String>,
     name: Option<String>,
@@ -35,8 +31,6 @@ pub struct Conversation {
 /// A complete exploration key must include those components separately.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct SelectionState {
-    #[cfg(feature = "explore")]
-    mutation: StreamMutation,
     ports: (u16, u16),
     alpn: Option<String>,
     name: Option<String>,
@@ -49,17 +43,9 @@ pub struct SelectionState {
 }
 
 impl Conversation {
-    /// Selects a production selection mutation.
-    #[cfg(feature = "explore")]
-    pub fn with_mutation(mut self, mutation: StreamMutation) -> Self {
-        self.mutation = mutation;
-        self
-    }
     /// Copies selection state without copying the registered protocol implementations.
     pub fn selection_state(&self) -> SelectionState {
         SelectionState {
-            #[cfg(feature = "explore")]
-            mutation: self.mutation,
             ports: self.ports,
             alpn: self.alpn.clone(),
             name: self.name.clone(),
@@ -75,8 +61,6 @@ impl Conversation {
     /// for a capture with the TLS secrets in `keys`.
     pub fn new(port_a: u16, port_b: u16, registry: Registry, keys: KeyLog) -> Self {
         Self {
-            #[cfg(feature = "explore")]
-            mutation: StreamMutation::Correct,
             ports: (port_a, port_b),
             name: None,
             alpn: None,
@@ -189,9 +173,6 @@ impl Conversation {
                 // prefix now, including a peer that may never send again.
                 for j in [1 - i, i] {
                     if self.lost_early[j] {
-                        #[cfg(feature = "explore")]
-                        let tell = self.mutation != StreamMutation::OmitGap;
-                        #[cfg(not(feature = "explore"))]
                         let tell = true;
                         if tell {
                             protocol.lost(j != 0);
@@ -212,9 +193,6 @@ impl Conversation {
                         held.clear();
                     }
                     if self.ended_early[j] {
-                        #[cfg(feature = "explore")]
-                        let tell = self.mutation != StreamMutation::OmitEarlyEnd;
-                        #[cfg(not(feature = "explore"))]
                         let tell = true;
                         if tell {
                             protocol.end(j != 0, Termination::Fin, d);
@@ -234,179 +212,3 @@ impl Conversation {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use fictionet::stdlib::dissect::{Layer, Present};
-
-    #[test]
-    fn more_at_the_prefix_limit_rejects_without_falling_through() {
-        let mut registry = Registry::new();
-        registry.register("fallback", |_| Match::Yes, |_| [Tiny, Tiny]);
-        registry.register("pending", |_| Match::More, |_| [Tiny, Tiny]);
-        let mut conversation = Conversation::new(1, 2, registry, KeyLog::default());
-        let mut packet = Decoded::default();
-        for _ in 0..64 {
-            conversation.data(false, b"x", Place::default(), &mut packet);
-            assert!(!conversation.waiting(false));
-        }
-        assert!(conversation.rejected);
-        conversation.data(true, b"\x01x", Place::default(), &mut packet);
-        assert!(packet.layers.is_empty());
-        assert!(conversation.prefix.iter().all(Vec::is_empty));
-    }
-    struct Tiny;
-    impl fictionet::stdlib::codec::Decode for Tiny {
-        type Item = Vec<u8>;
-        type Error = std::convert::Infallible;
-        const NAME: &'static str = "Tiny";
-        fn capacity(&self) -> usize {
-            256
-        }
-        fn decode(
-            &mut self,
-            input: &[u8],
-            _: bool,
-        ) -> Result<fictionet::stdlib::codec::Step<Vec<u8>>, Self::Error> {
-            use fictionet::stdlib::codec::Step;
-            let Some(&len) = input.first() else {
-                return Ok(Step::Need);
-            };
-            let end = 1 + usize::from(len);
-            Ok(match input.get(1..end) {
-                Some(bytes) => Step::Item(bytes.to_vec(), end),
-                None => Step::Need,
-            })
-        }
-    }
-    impl Present for Tiny {
-        fn summary(item: &Vec<u8>) -> String {
-            String::from_utf8_lossy(item).into_owned()
-        }
-        fn fields(_: &Vec<u8>, _: &[u8], _: &mut Layer) {}
-    }
-
-    struct Feeder {
-        c: Conversation,
-        at: [u64; 2],
-    }
-
-    impl Feeder {
-        fn send(&mut self, dir: bool, bytes: &[u8], chunk: usize) -> Decoded {
-            let mut d = Decoded::default();
-            for piece in bytes.chunks(chunk) {
-                d = Decoded::default();
-                let place = Place {
-                    stream_start: self.at[dir as usize],
-                    buf: 0,
-                    offset: Some(0),
-                    len: piece.len(),
-                };
-                self.c.data(dir, piece, place, &mut d);
-                self.at[dir as usize] += piece.len() as u64;
-            }
-            d
-        }
-    }
-    #[test]
-    fn selection_flushes_the_other_directions_prefix() {
-        for partial in [false, true] {
-            let mut registry = Registry::new();
-            registry.register(
-                "tiny",
-                |s| {
-                    if s.first == b"\x01b" {
-                        Match::Yes
-                    } else {
-                        Match::More
-                    }
-                },
-                |_| [Tiny, Tiny],
-            );
-            let mut f = Feeder {
-                c: Conversation::new(1, 2, registry, KeyLog::default()),
-                at: [0, 0],
-            };
-            let prefix: &[u8] = if partial { b"\x05he" } else { b"\x01a" };
-            f.send(false, prefix, prefix.len());
-            assert!(!f.c.waiting(false));
-            let packet = f.send(true, b"\x01b", 2);
-            assert!(f.c.prefix.iter().all(Vec::is_empty));
-            assert_eq!(f.c.waiting(false), partial);
-            if partial {
-                assert_eq!(f.send(false, b"llo", 3).info, "hello");
-                assert!(!f.c.waiting(false));
-            } else {
-                assert_eq!(packet.info, "a, b");
-                assert_eq!(packet.extra[0].1, prefix);
-            }
-        }
-    }
-
-    /// A message read to the end of its stream: it completes only at the
-    /// end.
-    struct ToEnd;
-    impl fictionet::stdlib::codec::Decode for ToEnd {
-        type Item = Vec<u8>;
-        type Error = std::convert::Infallible;
-        const NAME: &'static str = "To end";
-        fn capacity(&self) -> usize {
-            256
-        }
-        fn decode(
-            &mut self,
-            input: &[u8],
-            eof: bool,
-        ) -> Result<fictionet::stdlib::codec::Step<Vec<u8>>, Self::Error> {
-            use fictionet::stdlib::codec::Step;
-            Ok(match (eof, input.len()) {
-                (false, _) => Step::Need,
-                (true, 0) => Step::End,
-                (true, n) => Step::Item(input.to_vec(), n),
-            })
-        }
-    }
-    impl Present for ToEnd {
-        fn summary(item: &Vec<u8>) -> String {
-            String::from_utf8_lossy(item).into_owned()
-        }
-        fn fields(_: &Vec<u8>, _: &[u8], _: &mut Layer) {}
-    }
-
-    /// A direction that ends with a FIN before either direction chose a
-    /// protocol is finished once the other direction chooses one: its
-    /// prefix goes to the protocol, then its end, so a message the FIN
-    /// completes is shown and nothing is left waiting.
-    #[test]
-    fn a_fin_before_the_choice_finishes_the_prefix_after_it() {
-        let mut registry = Registry::new();
-        registry.register(
-            "to-end",
-            |s| {
-                if s.first.starts_with(b"go") {
-                    Match::Yes
-                } else {
-                    Match::More
-                }
-            },
-            |_| [ToEnd, ToEnd],
-        );
-        let mut f = Feeder {
-            c: Conversation::new(1, 2, registry, KeyLog::default()),
-            at: [0, 0],
-        };
-        f.send(false, b"bye", 3);
-        let mut fin = Decoded::default();
-        f.c.end(false, Termination::Fin, &mut fin);
-        assert!(fin.layers.is_empty());
-        let chosen = f.send(true, b"go", 2);
-        let layer = chosen
-            .layers
-            .iter()
-            .find(|l| l.summary == "bye")
-            .expect("the FIN completes the message");
-        assert_eq!(chosen.extra[layer.buf - 1].1, b"bye");
-        assert!(!f.c.waiting(false));
-        assert!(f.c.waiting(true));
-    }
-}

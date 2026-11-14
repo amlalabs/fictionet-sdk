@@ -1,9 +1,0 @@
-**/.lake/
-**/target/
-**/Cargo.lock
-**/lake-manifest.json
-**/*.olean
-**/*.ilean
-**/*.trace
-**/*_Template.lean
-/.aeneas-lean

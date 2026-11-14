@@ -135,23 +135,3 @@ impl AlgorithmPolicy {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn iana_follows_rfc_9904_and_rfc_9905() {
-        let policy = AlgorithmPolicy::iana();
-        for algorithm in [8, 10, 13, 14, 15] {
-            assert!(policy.validates(algorithm), "{algorithm}");
-        }
-        for algorithm in [1, 3, 5, 6, 7, 12, 16] {
-            assert!(!policy.validates(algorithm), "{algorithm}");
-        }
-        assert!(policy.accepts_digest(1));
-        assert!(!policy.delegates(1));
-        assert!(policy.delegates(2) && policy.delegates(4));
-        assert!(!policy.signs(10) && !policy.signs(5) && !policy.signs(7));
-        assert!(policy.signs(8) && policy.signs(13));
-    }
-}

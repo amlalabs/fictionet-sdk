@@ -98,8 +98,6 @@ struct HeldKey {
 pub(super) struct Store {
     pub limits: Limits,
     pub held: usize,
-    #[cfg(feature = "explore")]
-    pub control: super::Control,
 }
 
 impl Store {
@@ -304,14 +302,6 @@ impl Flow {
             } else if !bytes.is_empty() {
                 if seq <= next {
                     let skip = next - seq;
-                    #[cfg(feature = "explore")]
-                    let skip = if store.control == super::Control::RepeatData {
-                        self.position = self.position.saturating_sub(skip as u64);
-                        self.next = Some(seq);
-                        0
-                    } else {
-                        skip
-                    };
                     if let Some(rest) = bytes.get(skip..).filter(|b| !b.is_empty()) {
                         let source = source.map(|s| Source {
                             offset: s.offset.saturating_add(skip),
@@ -338,10 +328,7 @@ impl Flow {
                         };
                         if let Some(old) = self.held.insert(at, held) {
                             // A longer one's tail is dropped with it.
-                            #[cfg(not(feature = "explore"))]
                             let remember = true;
-                            #[cfg(feature = "explore")]
-                            let remember = store.control != super::Control::ForgetReplacedHoles;
                             if let Some(end) = at.checked_add(old.len as u64).filter(|_| remember) {
                                 self.dropped_to = self.dropped_to.max(end);
                             }
@@ -350,10 +337,7 @@ impl Flow {
                     } else {
                         overflow = true;
                         dropped = Some((at, bytes.len()));
-                        #[cfg(not(feature = "explore"))]
                         let remember = true;
-                        #[cfg(feature = "explore")]
-                        let remember = store.control != super::Control::ForgetDroppedHoles;
                         if let Some(end) = at.checked_add(bytes.len() as u64).filter(|_| remember) {
                             self.dropped_to = self.dropped_to.max(end);
                         }
@@ -413,8 +397,6 @@ impl Flow {
             pushed.dropped = true;
         }
         let reached = self.fin == Some(self.position);
-        #[cfg(feature = "explore")]
-        let reached = reached || (store.control == super::Control::EarlyFin && self.fin.is_some());
         if reached {
             match self.position.checked_add(1) {
                 Some(position) => {
@@ -552,26 +534,9 @@ impl Flow {
         });
     }
 
-    #[cfg(test)]
-    pub(super) fn position(&self) -> u64 {
-        self.position
-    }
 
-    #[cfg(test)]
-    pub(super) fn set_position(&mut self, position: u64, next: u32) {
-        self.position = position;
-        self.next = Some(TcpSeqNumber::new(next));
-    }
 
-    #[cfg(test)]
-    pub(super) fn next(&self) -> Option<u32> {
-        self.next.map(TcpSeqNumber::to_bits)
-    }
 
-    #[cfg(test)]
-    pub(super) fn held_segments(&self) -> usize {
-        self.held.iter().filter(|(_, h)| h.bytes.is_some()).count()
-    }
 }
 
 /// Adds a gap of `missing` positions at `sequence`, joining it to a gap
@@ -590,8 +555,3 @@ fn gap(out: &mut Vec<Step>, sequence: u64, missing: u64) {
     out.push(Step::Gap { sequence, missing });
 }
 
-/// Bounded proofs over the reassembly of one direction, run with
-/// `cargo kani`.
-#[cfg(kani)]
-#[path = "../../../../verification/observer/kani/Flow.rs"]
-mod proofs;

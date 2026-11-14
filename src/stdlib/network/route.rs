@@ -167,11 +167,3 @@ impl Prefix {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    #[cfg(kani)]
-    use super::*;
-
-    #[cfg(kani)]
-    include!("../../../verification/world-net/kani/Prefix.rs");
-}

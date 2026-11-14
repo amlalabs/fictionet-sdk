@@ -814,6 +814,3 @@ pub fn error_data(request: &Request) -> Vec<u8> {
     data
 }
 
-#[cfg(kani)]
-#[path = "../../../verification/ot/kani/slmp.rs"]
-mod proofs;

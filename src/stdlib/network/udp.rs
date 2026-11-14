@@ -6,8 +6,6 @@ mod wire;
 
 pub use proc::SocketProc;
 pub use proc::{Parts, open};
-#[cfg(feature = "explore")]
-pub use proc::{SocketMutation, exploration};
 pub use queue::Dropped;
 pub use wire::{Datagram, Error, encode, encoded_len};
 
