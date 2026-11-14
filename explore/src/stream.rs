@@ -31,16 +31,17 @@
 //!   byte the stack wrote.
 //! - **IdleNeedsQuiet.** The idle limit ends the stack's input only after
 //!   no byte moved either way for the whole limit while the runner waited
-//!   with nothing to write, nothing held, and no wait for memory by the
-//!   runner, the stack or its child.
+//!   with nothing to write and nothing held. A wait for memory, the
+//!   runner's, the stack's or its child's, is quiet: a charge that never
+//!   fits ends with the idle limit.
 //! - **StallNeedsNoProgress.** The write limit gives up only after the
 //!   connection took nothing of the held output for the whole limit.
 //! - **ResetHeardOnBreak.** A run that ends because the connection broke
 //!   offers the stack a reset once; a run that ends any other way offers
 //!   none.
 //! - **EndsAreEarned.** A finished run has the stack's direction shut; an
-//!   idle end came from the idle limit; a reset end from the stack's own
-//!   reset; a budget end from a need past the whole limit.
+//!   idle end came from the idle limit; and a reset end from the stack's
+//!   own reset.
 //! - **FinishNeedsInput.** A run finishes only once both directions are
 //!   over.
 //! - **CancelEnds.** A run whose region is cancelled ends, with
@@ -61,7 +62,7 @@
 //! production runner leaves in a [`StreamProbe`] after each poll behind the
 //! `explore` feature: the input and output it holds, its read buffer, what
 //! it has not flushed or reported, its idle and write clocks, the ends of
-//! both directions, its memory flag, its work, how it stopped and the
+//! both directions, its work, how it stopped and the
 //! instant its timer is registered to wake it. The runner changes only
 //! while it is polled, so the last snapshot is its state.
 //!
@@ -123,7 +124,7 @@ pub struct Memory {
     /// How many times the others may fill the budget.
     pub fills: u8,
     /// The stack may ask for more than the budget's whole limit.
-    pub starve: bool,
+    pub past_limit: bool,
     /// A child of the stack may wait for memory on a view of its own.
     pub child: bool,
 }
@@ -166,7 +167,7 @@ impl Setup {
             cancel: false,
             memory: Some(Memory {
                 fills: 1,
-                starve: true,
+                past_limit: true,
                 child: true,
             }),
             ..Setup::base()
@@ -206,9 +207,6 @@ pub enum Wrong {
     /// The stack hands its End down before the bytes it still has to
     /// write: EndAfterWrites.
     EndBeforeWrites,
-    /// The stack's child waits for memory and the stack does not say so
-    /// (`Layer::waits_for_memory`): IdleNeedsQuiet.
-    HidesChildWait,
     /// The stack's child waits for memory with no waiter, so the release
     /// that makes room wakes nothing: the run never ends, a deadlock.
     ChildNeverWakes,
@@ -232,7 +230,7 @@ impl Wrong {
             Wrong::EndBeforeWrites | Wrong::TerminalWhileReading | Wrong::RearmsForever => {
                 Setup::base()
             }
-            Wrong::HidesChildWait | Wrong::ChildNeverWakes => Setup::memory(),
+            Wrong::ChildNeverWakes => Setup::memory(),
             Wrong::NoWriteLimit => Setup {
                 limits: StreamLimits {
                     write_timeout: None,
@@ -241,8 +239,6 @@ impl Wrong {
                 ..Setup::base()
             },
             Wrong::Runner(mutation) => match mutation {
-                stack::StreamMutation::IgnoreStarvation
-                | stack::StreamMutation::IdleWhileMemory => Setup::memory(),
                 stack::StreamMutation::KeepIdleOnWrite => Setup::speaks(),
                 _ => Setup::base(),
             },
@@ -288,7 +284,7 @@ pub enum Property {
     /// The connection is shut only after it took every byte written.
     EndAfterWrites,
     /// The idle limit ends input only after the whole limit with nothing
-    /// moving, nothing held and no wait for memory.
+    /// moving and nothing held.
     IdleNeedsQuiet,
     /// The write limit gives up only after the whole limit with output
     /// held and none of it taken.
@@ -314,8 +310,6 @@ pub enum Ending {
     Idle,
     /// `StreamEnd::Reset`.
     Reset,
-    /// `StreamEnd::Budget`.
-    Budget,
     /// `StreamEnd::Conn`, timed out or not.
     Conn {
         /// The write limit ran out (`ConnError::TimedOut`).
@@ -354,8 +348,9 @@ pub enum Choice {
     StackReset,
     /// The stack refuses input until its timer fires.
     Pause,
-    /// The stack asks for more than the budget's whole limit.
-    Starve,
+    /// The stack asks for more than the budget's whole limit, which it
+    /// never gets.
+    PastLimit,
     /// A child of the stack starts to wait for memory.
     ChildWaits,
     /// The others charge the budget full.
@@ -491,11 +486,9 @@ struct EchoState {
     /// It was asked to reset the connection.
     reset_wanted: bool,
     /// It was asked to need more than the whole limit.
-    starve_wanted: bool,
-    /// It needed more than the whole limit.
-    starving: bool,
-    /// A charge of its own was refused, and it waits for memory.
-    waits: bool,
+    past_limit_wanted: bool,
+    /// It needs more than the whole limit, and asks on every advance.
+    past_limit: bool,
     child: Child,
     /// What wakes it when the explorer asks something of it.
     waker: Option<Waker>,
@@ -562,23 +555,13 @@ impl Shared {
         usize::from(self.conn.read) - echo.took.len() - usize::from(echo.refused)
     }
 
-    /// Output the stack wrote that the connection has not taken, or an
-    /// End it handed down that has not gone out.
+    /// Output the stack handed down that the connection has not taken, or
+    /// an End it handed down that has not gone out. Bytes the stack queued
+    /// and has not yet paid a copy of to hand down are not held: it waits
+    /// for memory for them.
     fn output_held(&self) -> bool {
-        self.echo.wrote.len() > self.conn.took.len()
+        self.echo.wrote.len() - self.echo.out.len() > self.conn.took.len()
             || (self.echo.end == Handing::Given && !self.conn.shut)
-    }
-
-    /// Whether the run waits for memory: the stack or its child, or the
-    /// runner, which has no read buffer and no room to pay for one.
-    fn memory_wait(&self) -> bool {
-        let echo = &self.echo;
-        let runner = self.memory.as_ref().is_some_and(|memory| {
-            let held = echo.held.as_ref().map_or(0, |(_, c)| c.bytes());
-            let others = memory.others.as_ref().map_or(0, Charge::bytes);
-            memory.others.is_some() && memory.budget.used() - others - held == 0
-        });
-        echo.waits || echo.child.waiting || (runner && !echo.over && self.input_held() == 0)
     }
 
     /// The truth at a point where every task waits, as of now.
@@ -590,8 +573,7 @@ impl Shared {
         let busy = holding
             || self.echo.over
             || self.input_held() > 0
-            || (self.conn.eof_read && !self.echo.heard_end)
-            || self.memory_wait();
+            || (self.conn.eof_read && !self.echo.heard_end);
         let truth = &mut self.truth;
         if moved_in || moved_out || busy {
             truth.quiet_from = None;
@@ -654,10 +636,6 @@ impl Layer for Echo {
         self.terminal(&lock(&self.shared).echo)
     }
 
-    fn waits_for_memory(&self) -> bool {
-        lock(&self.shared).echo.child.waiting && self.wrong != Some(Wrong::HidesChildWait)
-    }
-
     fn on_event(
         &mut self,
         env: &mut Env<'_, ()>,
@@ -679,11 +657,9 @@ impl Layer for Echo {
                     .then(|| env.budget().charge(1))
                     .flatten();
                 let Some(charge) = charge else {
-                    echo.waits = echo.timer.is_none() && room > 0;
                     echo.blocked = true;
                     return Ok(Admit::Blocked(StreamEvent::Data(chunk)));
                 };
-                echo.waits = false;
                 echo.blocked = false;
                 let byte = chunk[0];
                 echo.took.push(byte);
@@ -773,11 +749,11 @@ impl Layer for Echo {
             env.made_output();
             moved = true;
         }
-        if echo.starve_wanted || echo.starving {
+        if echo.past_limit_wanted || echo.past_limit {
             // More than the whole limit: no release can make room.
             let limit = env.budget().limit();
-            echo.starving |= env.budget().charge(limit + 1).is_none();
-            echo.starve_wanted = false;
+            echo.past_limit |= env.budget().charge(limit + 1).is_none();
+            echo.past_limit_wanted = false;
         }
         // The child's start, which input asked for, is taken.
         if child(&mut echo.child, env, self.wrong) {
@@ -809,11 +785,7 @@ impl Layer for Echo {
         }
         let end_first = self.wrong == Some(Wrong::EndBeforeWrites);
         if !echo.out.is_empty() && !(end_first && echo.end == Handing::Wanted) {
-            let Some(chunk) = Chunk::copy_of(env.budget(), &echo.out) else {
-                echo.waits = true;
-                return None;
-            };
-            echo.waits = false;
+            let chunk = Chunk::copy_of(env.budget(), &echo.out)?;
             echo.out.clear();
             return Some(StreamCommand::Write(chunk));
         }
@@ -965,7 +937,6 @@ async fn run(fcx: Cx, shared: Arc<Mutex<Shared>>, echo: Echo, setup: Setup, prob
         Ok(StreamEnd::Finished) => Ending::Finished,
         Ok(StreamEnd::Idle) => Ending::Idle,
         Ok(StreamEnd::Reset) => Ending::Reset,
-        Ok(StreamEnd::Budget(_)) => Ending::Budget,
         Ok(StreamEnd::Conn(e)) => Ending::Conn {
             timed_out: e == ConnError::TimedOut,
         },
@@ -1058,7 +1029,7 @@ struct EchoKey {
     wrote: Vec<u8>,
     end: Handing,
     reset: Handing,
-    flags: [bool; 14],
+    flags: [bool; 13],
     resets: u8,
     reported: u64,
     timer: Option<Duration>,
@@ -1124,9 +1095,8 @@ impl StateKey for World {
                     echo.heard_reset,
                     echo.end_early,
                     echo.reset_wanted,
-                    echo.starve_wanted,
-                    echo.starving,
-                    echo.waits,
+                    echo.past_limit_wanted,
+                    echo.past_limit,
                     echo.child.begin,
                     echo.child.waiting,
                     echo.pause_wanted,
@@ -1294,8 +1264,8 @@ impl Model for Stream {
             out.push(Choice::Pause);
         }
         if let (Some(memory), Some(state)) = (setup.memory, &shared.memory) {
-            if memory.starve && !echo.starving && !echo.starve_wanted {
-                out.push(Choice::Starve);
+            if memory.past_limit && !echo.past_limit && !echo.past_limit_wanted {
+                out.push(Choice::PastLimit);
             }
             if memory.child
                 && state.others.is_some()
@@ -1386,9 +1356,7 @@ impl Model for Stream {
         if let Some(ending) = shared.run.ending {
             let offered = match ending {
                 Ending::Conn { .. } => echo.resets == 1,
-                Ending::Finished | Ending::Idle | Ending::Reset | Ending::Budget => {
-                    echo.resets == 0
-                }
+                Ending::Finished | Ending::Idle | Ending::Reset => echo.resets == 0,
                 Ending::Cancelled | Ending::Timer | Ending::Unmoved => true,
             };
             if !offered {
@@ -1398,7 +1366,6 @@ impl Model for Stream {
                 Ending::Finished => conn.shut && !echo.idled,
                 Ending::Idle => conn.shut && echo.idled,
                 Ending::Reset => echo.reset == Handing::Given,
-                Ending::Budget => echo.starving,
                 Ending::Conn { .. } | Ending::Cancelled => true,
                 Ending::Timer | Ending::Unmoved => false,
             };
@@ -1493,7 +1460,7 @@ fn peer(shared: &Mutex<Shared>, choice: Choice) {
             echo.pause_wanted = true;
             echo.pauses -= 1;
         }
-        Choice::Starve => echo.starve_wanted = true,
+        Choice::PastLimit => echo.past_limit_wanted = true,
         Choice::ChildWaits => echo.child.begin = true,
         Choice::Fill => fill(shared.memory.as_mut().expect("memory to fill")),
         Choice::Free => {
@@ -1511,7 +1478,11 @@ fn peer(shared: &Mutex<Shared>, choice: Choice) {
     // calls. The peer's moves and the budget's wake only what waits on them.
     let asked = matches!(
         choice,
-        Choice::EndEarly | Choice::StackReset | Choice::Pause | Choice::Starve | Choice::ChildWaits
+        Choice::EndEarly
+            | Choice::StackReset
+            | Choice::Pause
+            | Choice::PastLimit
+            | Choice::ChildWaits
     );
     if let (true, Some(waker)) = (asked, &shared.echo.waker) {
         waker.wake_by_ref();

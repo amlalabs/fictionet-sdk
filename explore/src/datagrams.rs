@@ -156,8 +156,6 @@ pub enum Property {
 pub enum Ending {
     /// `DatagramEnd::Finished`.
     Finished,
-    /// `DatagramEnd::Budget`, which the stack here never calls for.
-    Budget,
     /// `StackError::Cancelled`.
     Cancelled,
     /// `StackError::Timer`, which the stack here never calls for.
@@ -547,7 +545,6 @@ async fn run(fcx: Cx, shared: Arc<Mutex<Shared>>, server: Server, wrong: Option<
     };
     let ending = match result {
         Ok(DatagramEnd::Finished) => Ending::Finished,
-        Ok(DatagramEnd::Budget(_)) => Ending::Budget,
         Err(StackError::Cancelled) => Ending::Cancelled,
         Err(StackError::Timer { .. }) => Ending::Timer,
         Err(StackError::Unmoved { .. }) => Ending::Unmoved,
@@ -850,7 +847,7 @@ impl Model for DatagramRun {
             let reason = match ending {
                 Ending::Finished => server.heard_end || server.ended,
                 Ending::Cancelled => shared.run.cancelled,
-                Ending::Budget | Ending::Timer | Ending::Unmoved => false,
+                Ending::Timer | Ending::Unmoved => false,
             };
             if !reason {
                 return Err(Property::ReturnHasReason);
