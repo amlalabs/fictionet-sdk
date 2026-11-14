@@ -402,6 +402,28 @@ where
     search(model, bounds, Walk::Audited, |search| search.audit())
 }
 
+/// As [`explore_to_depth`], breadth first within `depth` choices of the
+/// start and at most `states` states, with the key audited as [`audit`]
+/// audits it: every merge within the depth must step alike with the state
+/// it merged with. A step from a state at the depth reaches no kept state
+/// and is not compared. For a model explored to a depth because its state
+/// has no end, so that its audit covers the same states as its baseline.
+pub fn audit_to_depth<M: Model>(
+    model: &M,
+    states: usize,
+    depth: usize,
+) -> Report<M::Choice, M::Violation>
+where
+    M::Choice: PartialEq,
+{
+    search(
+        model,
+        Bounds { states, depth },
+        Walk::AuditedBreadth,
+        |search| search.audit(),
+    )
+}
+
 /// Checks that `model`'s copies ([`Model::copy`]) step as the states they
 /// were copied from, on its first `states` distinct states: for each one,
 /// reached again from the start, the copy has the same key, the same
@@ -470,6 +492,9 @@ enum Walk {
     Breadth,
     /// Depth first, keeping every transition and every merge for the audit.
     Audited,
+    /// Breadth first to a depth, keeping every transition and every merge
+    /// for the audit.
+    AuditedBreadth,
 }
 
 /// Builds the graph, then looks with `more` before reading it for liveness.
@@ -487,18 +512,18 @@ fn search<M: Model>(
         merges: Vec::new(),
         transitions: 0,
         ceiling: None,
-        every_edge: walk == Walk::Audited,
-        arrows: (walk != Walk::Breadth).then(Vec::new),
+        every_edge: matches!(walk, Walk::Audited | Walk::AuditedBreadth),
+        arrows: matches!(walk, Walk::Depth | Walk::Audited).then(Vec::new),
     };
     let walked = match walk {
-        Walk::Breadth => search.walk_breadth(bounds),
+        Walk::Breadth | Walk::AuditedBreadth => search.walk_breadth(bounds),
         Walk::Depth | Walk::Audited => search.walk(bounds),
     };
     let verdict = match walked {
         Ok(()) => match more(&search).unwrap_or_else(|| search.liveness()) {
             Verdict::Unfinished {
                 ceiling: Ceiling::Depth,
-            } if walk == Walk::Breadth => Verdict::HoldsToDepth {
+            } if matches!(walk, Walk::Breadth | Walk::AuditedBreadth) => Verdict::HoldsToDepth {
                 depth: bounds.depth,
             },
             verdict => verdict,
@@ -1717,6 +1742,23 @@ mod tests {
         let mut choices = Vec::new();
         model.choices(&state, &mut choices);
         assert!(choices.is_empty() && !model.settled(&state));
+    }
+
+    /// The audit to a depth stops at the depth it is given: a chain longer
+    /// than the depth holds to that depth, and no kept state lies past it.
+    #[test]
+    fn the_audit_to_a_depth_stops_at_that_depth() {
+        let rows: Vec<(u8, u8, u32)> = (0..9).map(|n| (n, n + 1, 1)).collect();
+        let model = table(&rows, &(0..10).collect::<Vec<u8>>());
+        for depth in [2, 5] {
+            let report = audit_to_depth(&model, 1000, depth);
+            assert!(
+                matches!(report.verdict, Verdict::HoldsToDepth { depth: reached } if reached == depth),
+                "{report}"
+            );
+            assert_eq!(report.depth, depth, "{report}");
+            assert_eq!(report.states, explore_to_depth(&model, 1000, depth).states);
+        }
     }
 
     /// A table's copies step as its states replayed, and the audit goes on
