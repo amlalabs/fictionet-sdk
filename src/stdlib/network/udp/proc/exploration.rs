@@ -29,7 +29,9 @@ use fictionet::stdlib::layer::{
 use fictionet::stdlib::network::ip::Header;
 use fictionet::stdlib::network::{MachineId, NetState, Network, Port, Protocol};
 use fictionet::time::Duration;
-use fictionet::world::{Basis, BudgetId, Charge, Env, LinkEnd, ProcId, Rebase, Step, World};
+use fictionet::world::{
+    Basis, BudgetId, Charge, Env, LinkEnd, ProcId, Rebase, Step, Turn, World,
+};
 use fictionet_buf::Fork;
 
 use super::super::wire;
@@ -489,9 +491,10 @@ impl Lab {
             sockets: Vec::new(),
         });
         world.spawn(None, Part::Wire(None));
-        world
+        let turn = world
             .step(world.now())
             .expect("the clock stands at its start");
+        assert_eq!(turn, Turn::Settled, "no proc missteps");
         LabState { world }
     }
 
@@ -527,7 +530,8 @@ impl Lab {
             Move::Ease => net.squeezed = false,
         }
         let tick = state.world.now() + TICK;
-        state.world.step(tick).expect("time moves on");
+        let turn = state.world.step(tick).expect("time moves on");
+        assert_eq!(turn, Turn::Settled, "no proc missteps");
     }
 
     /// Whether `state` keeps the rules: each socket's node counts what its
