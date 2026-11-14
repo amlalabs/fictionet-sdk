@@ -1631,10 +1631,10 @@ impl Exploration {
                     &LabClock { task: Task::Sleeps },
                     Expect::Holds,
                 );
-                // Without the driver's check this is a cycle with the
+                // Without the driver ending the stack this is a cycle with the
                 // clock still.
                 let claims = check(
-                    "lab clock beside a stack whose layer claims a change for nothing, which the driver stops (control)",
+                    "lab clock beside a stack whose layer claims a change for nothing, which the driver ends (control)",
                     &LabClock { task: Task::Claims },
                     Expect::Holds,
                 );
