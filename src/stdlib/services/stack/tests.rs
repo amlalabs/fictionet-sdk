@@ -2385,6 +2385,106 @@ mod memory {
         }
     }
 
+    /// A connection that has one byte to read, then nothing, and never
+    /// takes a write.
+    struct OneByte {
+        sent: bool,
+    }
+
+    impl<S: 'static, P: 'static> Connection<S, P> for OneByte {
+        fn poll_read(
+            &mut self,
+            _: &mut WorldEnv<'_, S, P>,
+            buf: &mut [u8],
+        ) -> Poll<Result<usize, ConnError>> {
+            if self.sent || buf.is_empty() {
+                return Poll::Pending;
+            }
+            self.sent = true;
+            buf[0] = b'x';
+            Poll::Ready(Ok(1))
+        }
+
+        fn poll_write(
+            &mut self,
+            _: &mut WorldEnv<'_, S, P>,
+            _: &[u8],
+        ) -> Poll<Result<usize, ConnError>> {
+            Poll::Pending
+        }
+
+        fn poll_shutdown(&mut self, _: &mut WorldEnv<'_, S, P>) -> Poll<Result<(), ConnError>> {
+            Poll::Ready(Ok(()))
+        }
+    }
+
+    /// Hands back every byte it is offered. With `pays`, it first charges
+    /// more than the budget's whole limit for it, as a parser whose frame
+    /// can never fit does, so each hand-back is a refusal for memory;
+    /// without, it refuses with no charge. Ends its direction once its
+    /// input ends.
+    struct HandsBack {
+        pays: bool,
+        over: bool,
+        ended: bool,
+    }
+
+    impl Layer for HandsBack {
+        type Lower = ByteStream;
+        type Upper = Top;
+        type Report = Infallible;
+        type Timer = ();
+        type Work = Infallible;
+        type Done = Infallible;
+        type Error = Infallible;
+
+        fn is_terminal(&self) -> bool {
+            self.over
+        }
+
+        fn on_event(
+            &mut self,
+            env: &mut Env<'_, Infallible>,
+            event: StreamEvent,
+        ) -> Result<Admit<StreamEvent>, Infallible> {
+            match event {
+                StreamEvent::Data(bytes) => {
+                    if self.pays {
+                        let need = env.budget().limit() + 1;
+                        assert!(env.budget().charge(need).is_none(), "it never fits");
+                    }
+                    Ok(Admit::Blocked(StreamEvent::Data(bytes)))
+                }
+                StreamEvent::Ended | StreamEvent::Reset => {
+                    self.over = true;
+                    Ok(Admit::Taken)
+                }
+                StreamEvent::Written(_) => Ok(Admit::Taken),
+                StreamEvent::ReceiveReset(never) | StreamEvent::SendStopped(never) => {
+                    match never {}
+                }
+            }
+        }
+
+        fn on_command(
+            &mut self,
+            _: &mut Env<'_, Infallible>,
+            command: Infallible,
+        ) -> Result<Admit<Infallible>, Infallible> {
+            match command {}
+        }
+
+        fn take_command(&mut self, _: &mut Env<'_, Infallible>) -> Option<StreamCommand> {
+            let end = self.over && !self.ended;
+            self.ended |= end;
+            end.then_some(StreamCommand::End)
+        }
+
+        fn take_event(&mut self) -> Option<Infallible> {
+            None
+        }
+    }
+
     /// A socket that never receives.
     struct Quiet;
 
@@ -2702,6 +2802,66 @@ mod memory {
             Ok(())
         }))
         .unwrap();
+    }
+
+    /// Runs `HandsBack` over one byte for a second, under an idle limit
+    /// of 100 ms. Returns when the run started, and when and how it ended,
+    /// if it did within that second.
+    fn run_handing_back(pays: bool) -> (Instant, Option<(Instant, Option<StreamEnd>)>) {
+        let result = Arc::new(Mutex::new(None));
+        let out = result.clone();
+        block_on(lab(Seed::from_u64(11), move |fcx| async move {
+            let ended: Ended<Option<StreamEnd>> = Arc::default();
+            let slot = ended.clone();
+            let started = fcx.now();
+            let _run = fcx.spawn(move |fcx| async move {
+                let limits = StreamLimits {
+                    idle: Some(Duration::from_millis(100)),
+                    write_timeout: None,
+                };
+                let stack = HandsBack {
+                    pays,
+                    over: false,
+                    ended: false,
+                };
+                let conn = OneByte { sent: false };
+                let budget = Budget::new(4 * WANT);
+                let info = ConnInfo::default();
+                let end = stream(&fcx, conn, &info, stack, budget, limits, |_| {}).await;
+                *slot.lock() = Some((fcx.now(), end.ok()));
+                Ok(())
+            });
+            fcx.sleep(Duration::from_secs(1)).await?;
+            *out.lock() = Some((started, ended.lock().take()));
+            // A run still waiting is stopped, so it does not hold the lab.
+            fcx.cancel();
+            Ok(())
+        }))
+        .unwrap();
+        let ran = result.lock().take();
+        ran.expect("the lab ran")
+    }
+
+    /// A frame that can never fit: the stack hands its input back because
+    /// its charge for it was refused. The input waits for memory, which is
+    /// idle, so the idle limit ends the run.
+    #[test]
+    fn a_frame_that_can_never_fit_ends_at_the_idle_limit() {
+        let (started, ended) = run_handing_back(true);
+        let (at, end) = ended.expect("the run ended within a second");
+        assert_eq!(end, Some(StreamEnd::Idle));
+        assert!(
+            at >= started + Duration::from_millis(100),
+            "the run ended at {at:?}, within the idle limit"
+        );
+    }
+
+    /// Input the stack hands back with no refusal is input it has yet to
+    /// take, not a wait for memory: the idle limit does not end the run.
+    #[test]
+    fn input_handed_back_without_a_refusal_is_not_idle() {
+        let (_, ended) = run_handing_back(false);
+        assert!(ended.is_none(), "the run ended: {ended:?}");
     }
 
     /// When a run ended, and how.
