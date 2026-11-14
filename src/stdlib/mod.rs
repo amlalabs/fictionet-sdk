@@ -1,7 +1,7 @@
 //! The standard library: everything in Fictionet that knows about
 //! networking.
 //!
-//! The core of Fictionet only moves packets between [`Interface`](fictionet::Interface)s. It
+//! The core of Fictionet only moves packets between [`End`](fictionet::End)s. It
 //! never reads them. This module adds everything that does: IP addresses,
 //! routing, TCP and UDP, TLS, DNS, services, and the protocols they
 //! speak. Read it once you have a world running and want to give the
@@ -10,11 +10,11 @@
 //!
 //! # What you build with it
 //!
-//! A world is a network of small pieces joined by interfaces. The pieces
+//! A world is a network of small pieces joined by links. The pieces
 //! you use most are:
 //!
 //! - **Machines.** A machine is one IP address on the simulated network. You
-//!   build one from an interface:
+//!   build one from an end:
 //!   [`ip::split_protocols`](network::ip::split_protocols) splits its packets
 //!   by protocol, and [`tcp::endpoint`](network::tcp::endpoint) and
 //!   [`udp::endpoint`](network::udp::endpoint) give the TCP and UDP parts
@@ -24,7 +24,7 @@
 //!   joins machines on one IP subnet, floods broadcast and multicast traffic to
 //!   its members, and hands packets for other subnets to a gateway.
 //! - **Links.** [`delay`](network::delay) and
-//!   [`bottleneck`](network::bottleneck) sit on an interface and change how its
+//!   [`bottleneck`](network::bottleneck) sit on an end and change how its
 //!   packets travel, as a slow or distant link would.
 //!   [`filter`](network::filter) shows each packet to your code, which can drop
 //!   it.
@@ -46,7 +46,7 @@
 //! Every piece is ordinary code built from the same public items, so you
 //! can wire a network by hand when `Net` does not fit. To put a link in
 //! front of a sandbox, take it with
-//! [`Attachments::next`](fictionet::Attachments::next), then wrap its interface.
+//! [`Attachments::next`](fictionet::Attachments::next), then wrap its end.
 //!
 //! # Three kinds of functions
 //!
@@ -55,39 +55,39 @@
 //! keeps running after it returns.
 //!
 //! **Functions that start a task.** These take a [`&Cx`](fictionet::Cx) and one or more
-//! [`Interface`](fictionet::Interface)s. They start a background task that keeps moving packets,
-//! and return immediately, usually with new interfaces or a handle. You do
+//! [`End`](fictionet::End)s. They start a background task that keeps moving packets,
+//! and return immediately, usually with new ends or a handle. You do
 //! not `.await` them. The task belongs to the caller's
 //! [region](fictionet::Cx#regions), so it stops when the region is cancelled. It also
 //! stops when it has nothing left to do, which depends on the function:
 //!
 //! - [`delay`](network::delay), [`bottleneck`](network::bottleneck) and
-//!   [`filter`](network::filter) stop when either of their interfaces closes.
-//! - The splits in [`ip`](network::ip) stop when the interface they split
-//!   closes, or when all of the interfaces they returned have closed.
+//!   [`filter`](network::filter) stop when either of their sides closes.
+//! - The splits in [`ip`](network::ip) stop when the end they split
+//!   closes, or when all of the ends they returned have closed.
 //! - [`route::router`](network::route::router) stops when the last of its
-//!   interfaces has closed and no [`Router`](network::route::Router) handle is
+//!   ends has closed and no [`Router`](network::route::Router) handle is
 //!   left to add more.
 //! - [`route::lan`](network::route::lan) stops when its members and gateway
 //!   have all closed and no [`Lan`](network::route::Lan) handle is left to add
 //!   more.
 //! - [`tcp::endpoint`](network::tcp::endpoint) and
-//!   [`udp::endpoint`](network::udp::endpoint) stop when their interface
+//!   [`udp::endpoint`](network::udp::endpoint) stop when their end
 //!   closes.
 //!
 //! [`net::Net::start`](world::net::Net::start) and [`web::Sites::start`] start
 //! many tasks: one for each part of the network they build. Each task yields
-//! after at most 64 packets in a row, so a busy interface cannot starve the
+//! after at most 64 packets in a row, so a busy end cannot starve the
 //! rest of the run (see [`Cx::yield_now`](fictionet::Cx::yield_now)).
 //!
 //! | Function | Takes | Gives back |
 //! |---|---|---|
-//! | [`delay`](network::delay) | an interface | the same packets, later |
-//! | [`bottleneck`](network::bottleneck) | an interface | the same packets, at most a given rate, with a queue that drops when full |
-//! | [`filter`](network::filter) | an interface, and a callback | the packets the callback keeps |
-//! | [`ip::split_versions`](network::ip::split_versions) | an interface | IPv4, IPv6 and other packets, split apart |
-//! | [`ip::split_protocols`](network::ip::split_protocols) | an interface | TCP, UDP, ICMP and other packets, split apart |
-//! | [`route::router`](network::route::router) | many interfaces with prefixes | a handle for adding routes later; it forwards between them |
+//! | [`delay`](network::delay) | an end | the same packets, later |
+//! | [`bottleneck`](network::bottleneck) | an end | the same packets, at most a given rate, with a queue that drops when full |
+//! | [`filter`](network::filter) | an end, and a callback | the packets the callback keeps |
+//! | [`ip::split_versions`](network::ip::split_versions) | an end | IPv4, IPv6 and other packets, split apart |
+//! | [`ip::split_protocols`](network::ip::split_protocols) | an end | TCP, UDP, ICMP and other packets, split apart |
+//! | [`route::router`](network::route::router) | many ends with prefixes | a handle for adding routes later; it forwards between them |
 //! | [`route::lan`](network::route::lan) | one IP subnet | a handle for adding members and a gateway; it forwards unicast and floods broadcast and multicast |
 //! | [`tcp::endpoint`](network::tcp::endpoint) | TCP packets and an address | listeners and connections |
 //! | [`udp::endpoint`](network::udp::endpoint) | UDP packets and an address | sockets |
@@ -237,7 +237,7 @@
 //! | [`network::ip`] | IP packets, checksums, fragment reassembly and protocol splitting. |
 //! | [`network::observer`] | The passive TCP observer: captured packets in, one observed stream per connection out, with gaps and typed ends. |
 //! | [`network::packet`] | The IP layer: whole packets taken in as a host takes them, checked, reassembled and sorted for their transports. |
-//! | [`network::ports`] | Ready-slot polling for packet interfaces. |
+//! | [`network::ports`] | Waiting on many link ends at once. |
 //! | [`network::route`] | Packet routing and LAN forwarding. |
 //! | [`network::tcp`] | Simulated TCP listeners and connections using smoltcp. |
 //! | [`network::transport`] | What the TCP, UDP and passive TCP observer layers offer above the IP layer: their ports, opening contexts and control messages. |

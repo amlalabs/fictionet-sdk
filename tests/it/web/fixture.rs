@@ -514,7 +514,7 @@ pub(super) fn parse(p: &Packet) -> (Ipv4Addr, Ipv4Addr, u8, Vec<u8>) {
 }
 
 pub(super) async fn recv_within(fcx: &Cx, end: &mut End, d: Duration) -> Option<Packet> {
-    timeout(fcx, d, end.recv(fcx)).await.map(|r| r.unwrap())
+    timeout(fcx, d, fcx.recv(end)).await.map(|r| r.unwrap())
 }
 
 /// Wait for an echo reply to establish the binding, keeping other packets

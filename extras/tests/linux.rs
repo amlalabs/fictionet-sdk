@@ -2,7 +2,7 @@ use fictionet::stdlib::network::ip::{self, Header, transport_checksum};
 use fictionet::stdlib::network::tcp::{self, CookieInput, SynCookies, TcpOption};
 use fictionet::stdlib::network::udp;
 use fictionet::stdlib::world::net::{Application, Arrival, Host, Net, Port};
-use fictionet::{Cx, End, Interface, InterfaceExt, Packet, Seed, block_on, lab, pair};
+use fictionet::{Cx, End, Packet, Seed, block_on, lab, pair};
 use fictionet_extras::linux::{self, Cookies};
 use std::future::Future;
 use std::net::{Ipv4Addr, SocketAddr};
@@ -219,7 +219,7 @@ fn packet(
 
 async fn receive(raw: &mut End, cx: &Cx) -> Vec<u8> {
     let p = cx
-        .race(Some(cx.now() + Duration::from_secs(1)), raw.recv(cx))
+        .race(Some(cx.now() + Duration::from_secs(1)), cx.recv(raw))
         .await
         .unwrap()
         .unwrap();
@@ -500,7 +500,7 @@ fn time_wait_expires_after_sixty_seconds() {
         assert_eq!(fin[13] & 1, 1);
         let fin = packet(peer, local, 101, next.wrapping_add(1), 17, &[]);
         raw.send(fin.clone());
-        let ack = raw.recv(&cx).await?;
+        let ack = cx.recv(&mut raw).await?;
         assert_eq!(
             Header::parse_whole(&ack[..]).unwrap().payload(&ack[..])[13],
             16
@@ -600,7 +600,7 @@ fn a_linux_host_treats_port_zero_as_measured() {
         let datagram = udp_packet(from, zero, b"anyone?");
         raw.send(datagram.clone());
         let reply = cx
-            .race(Some(cx.now() + Duration::from_secs(1)), raw.recv(&cx))
+            .race(Some(cx.now() + Duration::from_secs(1)), cx.recv(&mut raw))
             .await
             .unwrap()?;
         assert_eq!(reply[9], 1, "ICMP");
@@ -713,7 +713,7 @@ fn ipv4_wrapper_keeps_custom_http_application_and_syn_options() {
             &options,
             segment,
         )?);
-        let reply = probe.recv(&cx).await?;
+        let reply = cx.recv(&mut probe).await?;
         let stamped = ip::ipv4_options(&reply)?.iter().any(|option| {
             matches!(
                 option,
