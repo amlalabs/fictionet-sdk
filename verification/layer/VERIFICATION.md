@@ -1118,7 +1118,7 @@ owed wake stopped cannot happen.
 | three runners, needing 3, 1 and 2 | 35,369 | holds |
 | four runners, needing 3, 1, 2 and 4 | 116,783 | holds |
 | three runners, needing 3, 1 and 2, each charging twice | 14,555,530 | holds |
-| four runners, each charging twice, as the model ran them, on the set walk | | walking; safety and deadlock only, liveness open |
+| four runners, each charging twice, as the model ran them, on the set walk | 76,293,347 | holds for safety and deadlock only; liveness open (the graph walk carries it at four runners once each, with and without the failure) |
 | the first five, a weak compare-exchange failing spuriously once | 3,054; 3,493; 862; 189,039; 618,561 | hold |
 | three runners twice each, a weak compare-exchange failing spuriously once, on the set walk | 109,172,142 | holds for safety and deadlock only; liveness open (the graph walk carries it at three runners twice each without the failure, and four runners once each with it) |
 | three runners, the places a run stops, every operation a step and with the reduction | 17 and 17 | the same |

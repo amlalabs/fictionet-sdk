@@ -235,8 +235,8 @@ states), and four runners once each with one (618,561 states).
 
 - Three runners twice each with a spurious failure: holds on the set
   walk, safety and deadlock only, at 109,172,142 states. Liveness open.
-- Four runners twice each, as the model ran them: walking on the set
-  walk. Liveness open.
+- Four runners twice each, as the model ran them: holds on the set walk,
+  safety and deadlock only, at 76,293,347 states. Liveness open.
 
 The next step for liveness at those bounds: the set walk's depth-first
 search can find every cycle by also keeping the fingerprints of the path
