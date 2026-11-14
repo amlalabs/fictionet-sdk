@@ -19,10 +19,14 @@ use clap::{Parser, ValueEnum};
 use fictionet::stdlib::codec::Side;
 use fictionet::stdlib::protocols::qpack::{SyncMutation, TableMutation};
 use fictionet::world::Mutation;
+use fictionet_buf::budget_protocol::WakeMutation;
 use fictionet_explore::arena::ArenaCalls;
 use fictionet_explore::budget_retry::{self, BudgetRetry, Case, Swap};
+use fictionet_explore::budget_wake::{BudgetWake, Case as WakeCase, Owed};
 use fictionet_explore::children::{self, ChildrenOverMux};
 
+use fictionet::stdlib::network::udp::SocketMutation;
+use fictionet::stdlib::network::udp::exploration::Violation as UdpSocketViolation;
 use fictionet_explore::datagrams::{self, DatagramRun};
 use fictionet_explore::http2_flow;
 use fictionet_explore::lab_clock::{LabClock, Task};
@@ -40,6 +44,7 @@ use fictionet_explore::tcp_port_zero_binding::{
     Allocation, Exhaustion, INSTALLATIONS, Preparation,
 };
 use fictionet_explore::tcp_port_zero_socket::{SocketLifecycle, Violation as SocketViolation};
+use fictionet_explore::udp_socket::SocketCharges;
 use fictionet_explore::websocket_assembly::{self, Assembly, Implementation};
 use fictionet_explore::websocket_echo::{self, Echo, Style};
 use fictionet_explore::websocket_messages::{self, Caller, Receive};
@@ -72,6 +77,10 @@ enum Exploration {
     /// order of their steps, which must hold in each case, and a count
     /// whose compare-exchange is a plain store, which must lose an update.
     BudgetRetry,
+    /// The budget's wake protocol with runners on real threads, one atomic
+    /// operation at a time in every order, which must hold in each case
+    /// and with a spurious compare-exchange failure, and its controls.
+    BudgetWake,
     /// Both runners over the whole family of layers, every one of which
     /// must hold, the one that does nothing for its timer included, and
     /// over the layer that never arms its timer, which must be a deadlock.
@@ -88,6 +97,10 @@ enum Exploration {
     /// Two attachments' frames through the lanes, the edge and a world
     /// that may refuse, which must hold, and its two controls.
     WorldEdge,
+    /// The UDP socket proc's charges under every fate of its datagrams, of
+    /// its node's room and of forks, which must hold with its key audited,
+    /// and a proc that charges after it holds, which must not.
+    UdpSocket,
     /// TCP port identity, admission, resets, allocation and preparation.
     TcpPortZero,
     /// Receive credit and adjustments on the production SSH channel.
@@ -390,14 +403,10 @@ impl Exploration {
                 use fictionet_explore::tls_layer::{self, LeadsTo, Property, Setup, TlsLayerModel};
                 let tls13 = &rustls::version::TLS13;
                 let mut failures = 0;
-                // The live bounds run with the key audited; the larger ones,
-                // of the same key, run past the usual ceiling without it.
+                // The large baselines first, in their two parts, past the
+                // usual ceiling; then the live bounds, with the key audited
+                // and the split checked state by state.
                 for version in [&rustls::version::TLS12, tls13] {
-                    failures += usize::from(!audited(
-                        &format!("TLS layer {:?}, Layer_live_base", version.version),
-                        &TlsLayerModel::new(version, Setup::LIVE),
-                        Expect::Holds,
-                    ));
                     for (name, setup) in [
                         ("Layer_base", Setup::BASE),
                         ("Layer_repeat_base", Setup::REPEAT),
@@ -431,6 +440,24 @@ impl Exploration {
                     Expect::Holds,
                     LARGE,
                 ));
+                for version in [&rustls::version::TLS12, tls13] {
+                    failures += usize::from(!audited(
+                        &format!("TLS layer {:?}, Layer_live_base", version.version),
+                        &TlsLayerModel::new(version, Setup::LIVE),
+                        Expect::Holds,
+                    ));
+                    // The split the large baselines run in, checked state by
+                    // state at the bounds whose whole graph closes.
+                    let began = Instant::now();
+                    let split = tls_layer::split(version, Setup::LIVE);
+                    let mark = if split.exact { "ok" } else { "FAILED" };
+                    println!(
+                        "{mark}: TLS layer {:?}, Layer_live_base, the whole graph's states are the parts' together, in {:.2?}: {split:?}",
+                        version.version,
+                        began.elapsed()
+                    );
+                    failures += usize::from(!split.exact);
+                }
                 for (mutation, setup, property) in [
                     (
                         TlsMutation::LoudAfterClose,
@@ -469,11 +496,6 @@ impl Exploration {
                         Property::NoReadBeforeHandshake,
                     ),
                     (
-                        TlsMutation::WriteWhileClosing,
-                        Setup::BASE,
-                        Property::NoPlaintextAfterClose,
-                    ),
-                    (
                         TlsMutation::EndBeforeDrain,
                         Setup::BASE,
                         Property::EndAfterDrain,
@@ -497,6 +519,24 @@ impl Exploration {
                         |v| *v,
                     ));
                 }
+                // A write after the end happens once the connection is
+                // established, so this control runs through the two parts
+                // and must break the rule in the established one.
+                let handshake = TlsLayerModel::new(tls13, Setup::BASE)
+                    .mutated(TlsMutation::WriteWhileClosing)
+                    .handshake();
+                failures += usize::from(!check_within(
+                    "TLS layer WriteWhileClosing, to the established layer (control)",
+                    &handshake,
+                    Expect::Holds,
+                    LARGE,
+                ));
+                failures += usize::from(!breaks(
+                    "TLS layer WriteWhileClosing, from the established layers (control)",
+                    &handshake.established(),
+                    Property::NoPlaintextAfterClose,
+                    |v| *v,
+                ));
                 for (mutation, owed) in [
                     (TlsMutation::IgnoreWritten, &[LeadsTo::PendingResolves][..]),
                     (
@@ -1196,6 +1236,21 @@ impl Exploration {
                     .sum();
                 messages + assembly + controls + echo + echo_controls
             }
+            Exploration::UdpSocket => failed([
+                audited(
+                    "UDP socket proc charges",
+                    &SocketCharges { mutation: None },
+                    Expect::Holds,
+                ),
+                breaks(
+                    "UDP socket proc that charges after it holds (control)",
+                    &SocketCharges {
+                        mutation: Some(SocketMutation::ChargesAfter),
+                    },
+                    true,
+                    |violation| matches!(violation, UdpSocketViolation::Uncovered { .. }),
+                ),
+            ]),
             Exploration::TcpPortZero => failed([
                 check("TCP port allocation", &Allocation, Expect::Holds),
                 check("TCP ephemeral range exhaustion", &Exhaustion, Expect::Holds),
@@ -1427,15 +1482,14 @@ impl Exploration {
                 usize::from(!met)
             }
             Exploration::BudgetRetry => {
-                let cases = Case::ALL.into_iter().map(|case| {
-                    check(
-                        &format!("two budget retries on one count, {case:?}"),
-                        &BudgetRetry {
-                            case,
-                            swap: Swap::CompareExchange,
-                        },
-                        Expect::Holds,
-                    )
+                let cases = Case::ALL.into_iter().flat_map(|case| {
+                    [Swap::CompareExchange, Swap::SpuriousOnce].map(|swap| {
+                        check(
+                            &format!("two budget retries on one count, {case:?}, {swap:?}"),
+                            &BudgetRetry { case, swap },
+                            Expect::Holds,
+                        )
+                    })
                 });
                 let controls = [Case::BothFit, Case::OneFits].map(|case| {
                     breaks(
@@ -1448,6 +1502,57 @@ impl Exploration {
                         budget_retry::Violation::property,
                     )
                 });
+                cases.chain(controls).filter(|met| !met).count()
+            }
+            Exploration::BudgetWake => {
+                let wake = |case, mutation, spurious| BudgetWake {
+                    case,
+                    mutation,
+                    spurious,
+                };
+                // The protocol as it ships, on a count whose weak
+                // compare-exchange never fails spuriously and on one where
+                // it fails once. FourRunners has over four million states,
+                // and a spurious failure would take it past the 6 GB the
+                // explorer runs in, so it runs once (an open case).
+                let cases = WakeCase::ALL.into_iter().flat_map(|case| {
+                    let spurious: &[bool] = if case == WakeCase::FourRunners {
+                        &[false]
+                    } else {
+                        &[false, true]
+                    };
+                    spurious.iter().map(move |&spurious| {
+                        check_within(
+                            &format!("the budget's wake, {case:?}, a spurious failure {spurious}"),
+                            &wake(case, WakeMutation::None, spurious),
+                            Expect::Holds,
+                            LARGE,
+                        )
+                    })
+                });
+                let lost_wake = |name: &str, case, mutation| {
+                    let model = wake(case, mutation, false);
+                    stalls(name, &model, Expect::Deadlock, Owed::LostWake, |state| {
+                        model.owed(state)
+                    })
+                };
+                let controls = [
+                    lost_wake(
+                        "the budget's wake without the last try, TakerAndReleaser (control)",
+                        WakeCase::TakerAndReleaser,
+                        WakeMutation::NoLastTry,
+                    ),
+                    lost_wake(
+                        "the budget's wake ignoring a wake since the mark, ThreeRunners (control)",
+                        WakeCase::ThreeRunners,
+                        WakeMutation::NoWokenMark,
+                    ),
+                    check(
+                        "the budget's wake waking an asker at once, TwoRunners (control)",
+                        &wake(WakeCase::TwoRunners, WakeMutation::WakesAtOnce, false),
+                        Expect::ClockStill,
+                    ),
+                ];
                 cases.chain(controls).filter(|met| !met).count()
             }
             Exploration::Runners => {

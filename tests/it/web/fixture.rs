@@ -576,11 +576,11 @@ pub(super) async fn raw_http(
         .connect(fcx, SocketAddr::new(addr.into(), 80))
         .await
         .unwrap();
-    conn.write_all(fcx, request).await.unwrap();
+    fcx.until_cancelled(conn.write_all(request)).await.unwrap();
     let mut output = Vec::new();
     let mut bytes = [0; 4096];
     loop {
-        let n = conn.read(fcx, &mut bytes).await?;
+        let n = fcx.until_cancelled(conn.read(&mut bytes)).await?;
         if n == 0 {
             return Ok(output);
         }

@@ -11,6 +11,7 @@ pub mod ethernet;
 pub mod icmp;
 pub mod ip;
 mod link;
+pub mod net;
 pub mod observer;
 pub mod packet;
 pub mod ports;
@@ -21,7 +22,9 @@ pub mod transport;
 pub mod udp;
 
 pub use connection::{
-    ConnError, ConnInfo, Connection, ConnectionExt, DatagramSocket, Read, Transport,
+    ConnError, ConnInfo, Connection, ConnectionExt, DatagramSocket, DatagramSocketExt, Flushing, Read,
+    Reading, Receiving, ShuttingDown, Transport, Writing, WritingAll,
 };
+pub(crate) use connection::poll_unless_cancelled;
 pub use link::{Direction, bottleneck, delay, filter, tap};
 pub use state::{Bind, Flow, InUse, Lease, MachineId, NetState, Network, Port, Protocol};

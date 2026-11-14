@@ -122,7 +122,7 @@ mod tests {
     #[test]
     fn bandwidth_tracks_a_slower_path_after_the_window_expires() {
         let mut estimator = BandwidthEstimation::default();
-        let now = Instant::now();
+        let now = crate::time::TEST_START;
         estimator.on_sent(now, 1000);
         estimator.on_ack(now, now, 1000, 0, false);
         sample(&mut estimator, 1, 1000, false);
@@ -136,7 +136,7 @@ mod tests {
     #[test]
     fn application_limited_samples_can_raise_but_not_lower_the_estimate() {
         let mut estimator = BandwidthEstimation::default();
-        let now = Instant::now();
+        let now = crate::time::TEST_START;
         estimator.on_sent(now, 1000);
         estimator.on_ack(now, now, 1000, 0, false);
         sample(&mut estimator, 1, 1000, false);

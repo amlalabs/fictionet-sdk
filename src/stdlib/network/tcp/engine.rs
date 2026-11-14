@@ -248,10 +248,27 @@ pub(super) struct Output {
     waiting_data: bool,
     /// Gets the engine visited when an outstanding control block returns.
     task: Option<Waker>,
+    /// What its packets are written in.
+    blocks: Blocks,
     /// The IPv4 header fields of what the endpoint sends.
     wire: Wire,
     /// The next identification, when the endpoint shares one counter.
     next_id: u16,
+}
+
+/// What an [`Output`] writes its packets in.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Blocks {
+    /// Blocks of the engine's pool, paid by its budget; a piece of a chunk
+    /// the socket alone holds goes out in place.
+    #[default]
+    Pooled,
+    /// Allocations of their own that nothing pays for. A connection proc's
+    /// segments are the network's once posted, so a drop elsewhere never
+    /// changes what the proc counts, and a fork's copy of one, which is
+    /// unpaid too, counts the same. The proc counts the ones it has not
+    /// posted by their capacity.
+    Unpaid,
 }
 
 /// The bytes of one of the engine's packet blocks: room for a header in
@@ -343,17 +360,20 @@ impl Output {
                 &ip.dst_addr(),
             );
         };
-        let packet = match piece {
-            Some(mut piece) => match piece.in_place(header, headers) {
-                Some(packet) => packet,
-                None => self
-                    .block(len, piece.is_probe(), |bytes| {
-                        bytes[header..].copy_from_slice(piece.bytes());
-                        headers(bytes);
-                    })
-                    .ok_or(())?,
-            },
-            None => self.block(len, true, headers).ok_or(())?,
+        let mut piece = piece;
+        let in_place = match piece.as_mut() {
+            Some(piece) if self.blocks == Blocks::Pooled => piece.in_place(header, headers),
+            _ => None,
+        };
+        let packet = match (in_place, piece) {
+            (Some(packet), _) => packet,
+            (None, Some(piece)) => self
+                .block(len, piece.is_probe(), |bytes| {
+                    bytes[header..].copy_from_slice(piece.bytes());
+                    headers(bytes);
+                })
+                .ok_or(())?,
+            (None, None) => self.block(len, true, headers).ok_or(())?,
         };
         let checksums = Checksums {
             ip_header: true,
@@ -399,10 +419,10 @@ impl Output {
     }
 
     /// The output of one connection's proc, with the wire's header fields:
-    /// its blocks come from the machine's `pool`, and data blocks are
-    /// charged to `budget`. Its IPv4 identifications come from the
-    /// machine's counter when the wire shares one, and from the socket
-    /// otherwise.
+    /// each segment is written in an allocation of its own that nothing
+    /// pays for, since it is the network's once posted. Its IPv4
+    /// identifications come from the machine's counter when the wire
+    /// shares one, and from the socket otherwise.
     #[cfg_attr(
         not(test),
         expect(
@@ -410,13 +430,20 @@ impl Output {
             reason = "until the network proc's listener opens connection procs, only tests do"
         )
     )]
-    pub(super) fn for_connection(wire: Wire, pool: Pool, budget: Budget) -> Output {
+    pub(super) fn for_connection(wire: Wire) -> Output {
         Output {
             wire,
-            pool: Some(pool),
-            budget: Some(budget),
+            blocks: Blocks::Unpaid,
             ..Output::default()
         }
+    }
+
+    /// The bytes of the packets it holds that have not left, by their
+    /// capacity.
+    pub(super) fn unposted(&self) -> usize {
+        (self.tx.iter().chain(&self.out))
+            .map(|packet| packet.chunk().capacity())
+            .sum()
     }
 
     /// The wire's header fields and choices.
@@ -455,17 +482,15 @@ impl Output {
         !self.tx.is_empty() || !self.out.is_empty()
     }
 
-    /// A copy of this output, as a fork of a connection's proc holds it:
-    /// copies of the packets that have not left, which the fork sends on
-    /// its own, its blocks from `pool` and its data charged to `budget`,
-    /// the fork's own, and no block set aside, since the fork takes its
-    /// own when it next writes. It shares nothing with this one.
-    pub(super) fn fork_in(&self, pool: Pool, budget: Budget) -> Output {
+    /// A copy of a connection's output, as a fork of its proc holds it:
+    /// unpaid copies of the packets that have not left, which the fork
+    /// sends on its own. It shares nothing with this one.
+    pub(super) fn fork_for_connection(&self) -> Output {
+        debug_assert_eq!(self.blocks, Blocks::Unpaid, "a connection's output");
         Output {
             tx: self.tx.iter().map(fictionet_buf::Fork::fork).collect(),
             out: self.out.iter().map(fictionet_buf::Fork::fork).collect(),
-            pool: Some(pool),
-            budget: Some(budget),
+            blocks: Blocks::Unpaid,
             wire: self.wire,
             next_id: self.next_id,
             ..Output::default()
@@ -504,7 +529,14 @@ impl Output {
 
     /// A paid packet, with every byte written before it is exposed. Data
     /// never spends the reserve needed for replies and window updates.
+    /// An output whose packets nothing pays for writes each in its own
+    /// allocation.
     fn block(&mut self, len: usize, control: bool, write: impl FnOnce(&mut [u8])) -> Option<Chunk> {
+        if self.blocks == Blocks::Unpaid {
+            let mut bytes = vec![0; len];
+            write(&mut bytes);
+            return Some(Chunk::unpaid(bytes));
+        }
         let mut block = if control {
             if !self.reserve_reply() {
                 return None;

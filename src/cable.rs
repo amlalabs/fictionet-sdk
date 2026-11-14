@@ -75,11 +75,13 @@ fn make(guard: Option<Box<dyn Send>>, limit: Option<usize>) -> (End, End) {
             pair: pair.clone(),
             side: 0,
             bound: None,
+            handed: false,
         },
         End {
             pair,
             side: 1,
             bound: None,
+            handed: false,
         },
     )
 }
@@ -154,6 +156,9 @@ pub struct End {
     side: usize,
     /// Its run and its end of the link, once the link is made.
     bound: Option<(Arc<RunShared>, LinkEnd)>,
+    /// Its link end was handed to the world with [`into_link`](End::into_link):
+    /// dropping it closes nothing.
+    handed: bool,
 }
 
 impl End {
@@ -313,10 +318,49 @@ impl End {
             panic!("{OUTSIDE}");
         }
     }
+
+    /// Hands this end's link end to the world, as a step of the task
+    /// being polled in `fcx`'s run: the step makes the link if no run has,
+    /// and its output is the link end, which then belongs to no proc, for
+    /// a proc of the world such as the network to take. The `End` is used
+    /// up, and the link lives on in the world: it closes when the proc
+    /// that takes the end closes it or retires.
+    ///
+    /// # Panics
+    ///
+    /// When another task waits to receive at this end (see [`End`]).
+    pub fn into_link(self, fcx: &Cx) -> IntoLink {
+        IntoLink {
+            run: fcx.run.clone(),
+            end: Some(self),
+        }
+    }
+}
+
+/// The step of [`End::into_link`].
+pub struct IntoLink {
+    run: Arc<RunShared>,
+    end: Option<End>,
+}
+
+impl Step<AsyncState, RunProc> for IntoLink {
+    type Output = LinkEnd;
+
+    fn step(&mut self, env: &mut Env<'_, AsyncState, RunProc>) -> Poll<LinkEnd> {
+        let mut end = self.end.take().expect("the hand-over is stepped once");
+        let link = end.bind(&self.run, env);
+        AsyncState::hold_to_use(env, link);
+        AsyncState::let_go(env, link);
+        end.handed = true;
+        Poll::Ready(link)
+    }
 }
 
 impl Drop for End {
     fn drop(&mut self) {
+        if self.handed {
+            return;
+        }
         self.pair.dropped[self.side].store(true, Ordering::Release);
         let guard = self.pair.guard.lock().take();
         drop(guard);

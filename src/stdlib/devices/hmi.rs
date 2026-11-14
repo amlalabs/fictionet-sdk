@@ -302,8 +302,7 @@ impl Session {
         let bytes = frame
             .to_bytes()
             .map_err(|e| Failure::Reply(ClientError::Request(e)))?;
-        self.conn
-            .write_all(fcx, &bytes)
+        fcx.until_cancelled(self.conn.write_all(&bytes))
             .await
             .map_err(Failure::Connection)?;
         loop {
@@ -316,9 +315,8 @@ impl Session {
                 Err(e) => return Err(Failure::Reply(ClientError::Reply(e))),
             }
             let mut buf = [0u8; 512];
-            let n = self
-                .conn
-                .read(fcx, &mut buf)
+            let n = fcx
+                .until_cancelled(self.conn.read(&mut buf))
                 .await
                 .map_err(Failure::Connection)?;
             if n == 0 {

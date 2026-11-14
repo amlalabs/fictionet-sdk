@@ -161,7 +161,7 @@ fn a_client_hello_past_the_sandbox_budget_does_not_stall_the_world() {
             .connect(&fcx, SocketAddr::new(address.into(), 443))
             .await?;
         let sent = fcx.now();
-        conn.write_all(&fcx, &hello).await?;
+        fcx.until_cancelled(conn.write_all(&hello)).await?;
         // The world answers, refuses, or waits; whichever, its clock moves
         // on, and the handshake timer ends the connection.
         let mut answer = Vec::new();
@@ -169,7 +169,7 @@ fn a_client_hello_past_the_sandbox_budget_does_not_stall_the_world() {
             .race(Some(sent + 10 * handshake), async {
                 let mut buf = [0; 4096];
                 loop {
-                    match conn.read(&fcx, &mut buf).await {
+                    match fcx.until_cancelled(conn.read(&mut buf)).await {
                         Ok(0) | Err(_) => break,
                         Ok(n) => answer.write_all(&buf[..n]).expect("a Vec takes bytes"),
                     }

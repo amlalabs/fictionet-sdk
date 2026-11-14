@@ -19,12 +19,14 @@ mod pump;
 mod socks5;
 mod stack;
 
-use std::sync::{Arc, Mutex};
+use std::pin::Pin;
+use std::sync::Arc;
+use std::task::Poll;
 use std::time::Duration;
 
+use fictionet::Cx;
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::Semaphore;
-use tokio::task::JoinHandle;
+use tokio::sync::{Semaphore, oneshot};
 
 use crate::config::{ProxyArgs, ProxyKind};
 use crate::lifecycle;
@@ -80,10 +82,10 @@ where
 pub(crate) fn run(args: ProxyArgs) -> Result<(), Failure> {
     lifecycle::clear_ready_file(args.ready_file.as_deref());
     let token = Token::from_file(&args.token_file).map_err(Failure::Error)?;
-    // Client connections run on two worker threads, and the stack on a
-    // thread of its own (see `run_world`). With one thread for all of it,
-    // 50 downloads of 16 MiB at once took 2.8 to 3.1 s; with two workers,
-    // 1.6 to 2.0 s.
+    // The stack and the clients it serves run on the world's thread (see
+    // `run_world`), since the world's connections work only in tasks of
+    // the run. The two worker threads run the writer to the world's
+    // socket and the answers to clients turned away.
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
         .enable_io()
@@ -123,29 +125,37 @@ pub(crate) fn run(args: ProxyArgs) -> Result<(), Failure> {
         let link = Link::new(sock).map_err(err("watching the world's socket"))?;
         let shared = link.shared();
         let (ip, dns, kind) = (args.ip_addr, args.dns, args.kind);
-        let limit = Arc::new(Semaphore::new(MAX_CLIENTS));
-        let accepting: Arc<Mutex<Option<JoinHandle<()>>>> = Arc::default();
-        let (limit2, accepting2) = (limit.clone(), accepting.clone());
         let ran = run_world(fictionet::Seed::random(), move |fcx| async move {
-            let stack = Stack::new(&fcx, link, ip, dns);
-            *accepting2.lock().unwrap() =
-                Some(tokio::spawn(accept(listener, stack, token, kind, limit2)));
-            Ok(())
+            // The world's connections and sockets work only in tasks of
+            // the run, so the clients are served in tasks of the run too.
+            // The stack runs in a region of its own, which ends once the
+            // world closes the connection and the stack's tasks have
+            // stopped. Then no new connection can open, and the task that
+            // takes clients is told to stop.
+            let (stack_stopped, stopped) = oneshot::channel();
+            let mut clients = None;
+            let stack_ended = fcx
+                .region(|scx| {
+                    let stack = Stack::new(&scx, link, ip, dns);
+                    clients = Some(
+                        fcx.spawn(move |fcx| accept(fcx, listener, stack, token, kind, stopped)),
+                    );
+                    async { Ok(()) }
+                })
+                .await;
+            drop(stack_stopped);
+            // The clients' task ends only after its clients have, so the
+            // run does not end, and drop a pending 503, before they finish.
+            if let Some(clients) = clients {
+                #[expect(
+                    clippy::let_underscore_must_use,
+                    reason = "taking clients never fails, and the stack's region decides the result"
+                )]
+                let _ = clients.join(&fcx).await;
+            }
+            stack_ended
         })
         .await;
-        // The stack has stopped, so no new connection can open. Stop
-        // taking clients, which closes the port, and let the clients
-        // already here finish. Each one holds a permit until it is done.
-        // Returning sooner would drop the runtime, and with it a pending
-        // 503 before it is written.
-        if let Some(accepting) = accepting.lock().unwrap().take() {
-            accepting.abort();
-        }
-        #[expect(
-            clippy::let_underscore_must_use,
-            reason = "the stack has stopped and `ran` decides the result; the grace only bounds how long clients may finish"
-        )]
-        let _ = tokio::time::timeout(SHUTDOWN_GRACE, limit.acquire_many(MAX_CLIENTS as u32)).await;
         ran.map_err(|e| Failure::Error(format!("the stack stopped: {e}")))?;
         Ok::<_, Failure>(shared)
     });
@@ -166,44 +176,81 @@ pub(crate) fn run(args: ProxyArgs) -> Result<(), Failure> {
     }
 }
 
-/// Takes client connections until it is aborted. Each client holds a
-/// permit from `limit` while it is served.
+/// Takes client connections until `stopped` says the stack has stopped,
+/// serving each in a task of a region of the clients. Then closes the
+/// port, gives the clients still being served [`SHUTDOWN_GRACE`] to
+/// finish, cancels the ones left, and returns once they have ended. Each
+/// client holds a permit while it is served, at most [`MAX_CLIENTS`].
 async fn accept(
+    fcx: Cx,
     listener: TcpListener,
     stack: Stack,
     token: Token,
     kind: ProxyKind,
-    limit: Arc<Semaphore>,
-) {
-    loop {
-        let client = match listener.accept().await {
-            Ok((client, _)) => client,
-            Err(e) => {
-                // Out of file descriptors, most likely. Wait a moment
-                // rather than spin.
-                log(&format!("accepting a client: {e}"));
-                tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    mut stopped: oneshot::Receiver<()>,
+) -> fictionet::Result {
+    let limit = Arc::new(Semaphore::new(MAX_CLIENTS));
+    fcx.region(|ccx| async move {
+        loop {
+            let accepted = std::future::poll_fn(|cx| {
+                if Pin::new(&mut stopped).poll(cx).is_ready() {
+                    return Poll::Ready(None);
+                }
+                listener.poll_accept(cx).map(Some)
+            })
+            .await;
+            let client = match accepted {
+                None => break,
+                Some(Ok((client, _))) => client,
+                Some(Err(e)) => {
+                    // Out of file descriptors, most likely. Wait a moment
+                    // rather than spin.
+                    log(&format!("accepting a client: {e}"));
+                    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+                    continue;
+                }
+            };
+            let Ok(permit) = limit.clone().try_acquire_owned() else {
+                tokio::spawn(busy(client, kind));
                 continue;
-            }
-        };
-        let Ok(permit) = limit.clone().try_acquire_owned() else {
-            tokio::spawn(busy(client, kind));
-            continue;
-        };
+            };
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "TCP_NODELAY only lowers latency; the client's reads and writes report their own errors"
+            )]
+            let _ = client.set_nodelay(true);
+            let (stack, token) = (stack.clone(), token.clone());
+            ccx.spawn(move |ccx| async move {
+                let serve = async {
+                    match kind {
+                        ProxyKind::Http => http::serve(client, stack, token).await,
+                        ProxyKind::Socks5 => socks5::serve(client, stack, token).await,
+                    }
+                };
+                #[expect(
+                    clippy::let_underscore_must_use,
+                    reason = "a client cancelled after the grace is the only other end, and it needs no answer"
+                )]
+                let _ = ccx.race(None, serve).await;
+                drop(permit);
+                Ok(())
+            });
+        }
+        // The stack has stopped, so no new connection can open. Closing
+        // the listener closes the port. The clients already here may
+        // finish, and a client waiting for a connection hears why it
+        // failed.
+        drop(listener);
+        let all_done = limit.acquire_many(MAX_CLIENTS as u32);
         #[expect(
             clippy::let_underscore_must_use,
-            reason = "TCP_NODELAY only lowers latency; the client's reads and writes report their own errors"
+            reason = "the grace only bounds how long clients may finish; the ones left are cancelled next"
         )]
-        let _ = client.set_nodelay(true);
-        let (stack, token) = (stack.clone(), token.clone());
-        tokio::spawn(async move {
-            match kind {
-                ProxyKind::Http => http::serve(client, stack, token).await,
-                ProxyKind::Socks5 => socks5::serve(client, stack, token).await,
-            }
-            drop(permit);
-        });
-    }
+        let _ = ccx.race(Some(ccx.now() + SHUTDOWN_GRACE), all_done).await;
+        ccx.cancel();
+        Ok(())
+    })
+    .await
 }
 
 /// Answers a client past [`MAX_CLIENTS`], then closes.

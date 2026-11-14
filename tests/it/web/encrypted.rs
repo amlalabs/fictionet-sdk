@@ -13,7 +13,7 @@ use fictionet::Cx;
 use fictionet::stdlib::codec::Wire;
 use fictionet::stdlib::codec::base64;
 use fictionet::stdlib::network::Transport;
-use fictionet::stdlib::network::{ConnectionExt, tcp};
+use fictionet::stdlib::network::{ConnectionExt, DatagramSocketExt, tcp};
 use fictionet::stdlib::protocols::dns::dnssec::{
     Algorithm, AlgorithmPolicy, Anchors, DigestType, KeyFlags, KeySet, Sign, Validation, Window,
     ZoneKey,
@@ -323,10 +323,14 @@ fn at(addr: Ipv4Addr, port: u16) -> SocketAddr {
 async fn udp(fcx: &Cx, m: &Machine, server: Ipv4Addr, query: &Message) -> Message {
     let mut socket = m.udp.bind(0).unwrap();
     socket.send_to(&query.to_vec().unwrap(), at(server, 53));
-    let (bytes, _) = timeout(fcx, Duration::from_secs(5), socket.recv(fcx))
-        .await
-        .expect("an answer over UDP")
-        .unwrap();
+    let (bytes, _) = timeout(
+        fcx,
+        Duration::from_secs(5),
+        fcx.until_cancelled(socket.recv()),
+    )
+    .await
+    .expect("an answer over UDP")
+    .unwrap();
     Message::from_vec(&bytes).unwrap()
 }
 
@@ -351,7 +355,7 @@ async fn send_framed(fcx: &Cx, conn: &mut TlsClient<tcp::TcpConnection>, message
     let bytes = message.to_vec().unwrap();
     let mut framed = (bytes.len() as u16).to_be_bytes().to_vec();
     framed.extend_from_slice(&bytes);
-    conn.write_all(fcx, &framed).await.unwrap();
+    fcx.until_cancelled(conn.write_all(&framed)).await.unwrap();
 }
 
 /// Reads one message after its two-octet length.
@@ -365,10 +369,14 @@ async fn read_framed(fcx: &Cx, conn: &mut TlsClient<tcp::TcpConnection>) -> Mess
                 return Message::from_vec(&read[2..len]).unwrap();
             }
         }
-        let n = timeout(fcx, Duration::from_secs(5), conn.read(fcx, &mut buf))
-            .await
-            .expect("an answer over TLS")
-            .unwrap();
+        let n = timeout(
+            fcx,
+            Duration::from_secs(5),
+            fcx.until_cancelled(conn.read(&mut buf)),
+        )
+        .await
+        .expect("an answer over TLS")
+        .unwrap();
         assert!(n > 0, "the connection closed before the answer");
         read.extend_from_slice(&buf[..n]);
     }
@@ -1255,9 +1263,13 @@ fn corporate_egress_keeps_gateway_recursion_and_drops_direct_dns() {
                     at(server, port),
                 );
                 assert!(
-                    timeout(&fcx, Duration::from_secs(1), socket.recv(&fcx))
-                        .await
-                        .is_none()
+                    timeout(
+                        &fcx,
+                        Duration::from_secs(1),
+                        fcx.until_cancelled(socket.recv())
+                    )
+                    .await
+                    .is_none()
                 );
             }
         }
@@ -1273,9 +1285,13 @@ fn corporate_egress_keeps_gateway_recursion_and_drops_direct_dns() {
         let mut socket = m.udp.bind(0)?;
         socket.send_to(b"encrypted DNS", at(resolver_ip, 443));
         assert!(
-            timeout(&fcx, Duration::from_secs(1), socket.recv(&fcx))
-                .await
-                .is_none()
+            timeout(
+                &fcx,
+                Duration::from_secs(1),
+                fcx.until_cancelled(socket.recv())
+            )
+            .await
+            .is_none()
         );
         Ok(())
     });
