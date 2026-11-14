@@ -24,6 +24,10 @@ pub trait Listener {
     type Stack: Layer;
     /// The options each connection puts on its segments.
     type Segments;
+    /// What gets each connection's proc stepped again when a layer of its
+    /// stack is woken: `()` in a world that forks, the run's
+    /// [`RunWake`](fictionet::RunWake) in a run.
+    type Wake: Default;
 
     /// The stack for a new connection. A run's listener puts its
     /// program's job region in it, so the connection's work runs in the
@@ -141,7 +145,7 @@ impl<L> Fork for EndHost<L> {
 impl<S, P, L> Machine<S, P> for EndHost<L>
 where
     S: Listeners<L> + Programs<P>,
-    P: From<ConnectionProc<L::Stack, L::Segments>>,
+    P: From<ConnectionProc<L::Stack, L::Segments, L::Wake>>,
     L: Listener,
     L::Segments: SegmentOptions,
 {
@@ -184,7 +188,7 @@ impl<L: Listener> EndHost<L> {
         out: &mut MachineOut,
     ) where
         S: Listeners<L>,
-        P: From<ConnectionProc<L::Stack, L::Segments>>,
+        P: From<ConnectionProc<L::Stack, L::Segments, L::Wake>>,
         L::Segments: SegmentOptions,
     {
         let Some((number, remote, flags)) = ports(header, &packet) else {
