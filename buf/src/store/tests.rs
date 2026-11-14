@@ -94,6 +94,42 @@ fn sequences_agree<const N: usize>() {
     assert_eq!(runs, kinds.pow(6));
 }
 
+/// Retaining gives the same sequence from both forms: at every length up
+/// to the places, for every choice of items to keep, the kept items in
+/// their order, the length, every index, and room to push again where the
+/// array has it.
+#[test]
+fn the_array_sequence_retains_as_a_vec_does() {
+    sequences_retain_alike::<FIXED_PLACES>();
+    sequences_retain_alike::<SMALL>();
+}
+
+fn sequences_retain_alike<const N: usize>() {
+    for len in 0..=N {
+        for kept in 0..1u32 << len {
+            let mut std = grown::Seq::<usize, N>::new();
+            let mut fixed = fixed::Seq::<usize, N>::new();
+            for item in 0..len {
+                std.push(item);
+                fixed.push(item);
+            }
+            let keep = |&item: &usize| kept & (1 << item) != 0;
+            std.retain(keep);
+            fixed.retain(keep);
+            assert_eq!(std.len(), fixed.len());
+            for index in 0..=N {
+                assert_eq!(std.get(index), fixed.get(index));
+            }
+            assert!(std.iter().eq(fixed.iter()));
+            if fixed.len() < N {
+                std.push(N);
+                fixed.push(N);
+                assert!(std.iter().eq(fixed.iter()));
+            }
+        }
+    }
+}
+
 /// A child's wake keeps its visits in a sequence of [`MAX_DEPTH`] places,
 /// built as `ChildWake::within` builds it: its own first, then those of
 /// the wake around it. Built so to every depth up to that, the array
