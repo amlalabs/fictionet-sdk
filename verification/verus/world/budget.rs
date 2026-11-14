@@ -957,6 +957,12 @@ verus! {
             &&& self.node_map() == before.node_map().insert(id.identity(), Node { limit, used: 0, parent, held_by: 0, watch: Watch::Clear })
         }
 
+        /// The node added is live.
+        pub(in crate::world) proof fn added_live(&self, before: Self, id: BudgetId, limit: usize, parent: Option<BudgetId>)
+            requires self.added_node(before, id, limit, parent),
+            ensures self.node_map().contains_key(id.identity()),
+        {}
+
         /// An arena with no slots has no node.
         pub(super) proof fn empty_map(&self)
             requires self.storage_valid(), self.nodes.arena().slot_view().len() == 0,

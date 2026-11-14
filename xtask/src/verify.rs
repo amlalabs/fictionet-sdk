@@ -3,7 +3,6 @@
 use crate::Result;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 pub fn run(args: &[String]) -> Result {
     let (area, kind) = match args {
@@ -500,14 +499,7 @@ struct CargoTarget {
 /// when a source with a `#[kani::proof]` has no harness in it: a harness
 /// that exists but never runs.
 fn discover(root: &Path, out: &Path, sources: &[PathBuf]) -> Result<Vec<Proof>> {
-    let output = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
-        .args(["metadata", "--no-deps", "--format-version=1"])
-        .current_dir(root)
-        .output()?;
-    if !output.status.success() {
-        return Err("cargo metadata failed".into());
-    }
-    let metadata: Metadata = serde_json::from_slice(&output.stdout)?;
+    let metadata: Metadata = crate::workspace_metadata(root)?;
     let mut discovery = Discovery {
         sources,
         found: BTreeSet::new(),

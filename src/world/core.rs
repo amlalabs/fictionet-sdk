@@ -659,6 +659,9 @@ impl Core {
     /// a place in each, but it takes the attachments' place of a stale one
     /// it `replaces`.
     #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(result =>
+        ensures result == verus_proofs::outside_full(*self, replaces),
+    ))]
     pub(super) fn outside_full(&self, replaces: bool) -> Option<super::Arena> {
         if self.budgets.is_full() {
             Some(super::Arena::BudgetNodes)
@@ -1991,8 +1994,32 @@ impl Core {
 
     /// A new budget node of at most `limit` bytes under `parent`, or under
     /// the root.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(result =>
+        requires old(self).kept(), old(self).budgets.can_add(),
+            match parent {
+                Some(parent) => old(self).budgets.node_map().contains_key(parent.identity()),
+                None => true,
+            },
+        ensures final(self).kept(),
+            *final(self) == (Core { budgets: final(self).budgets, ..*old(self) }),
+            final(self).budgets.added_node(old(self).budgets, result, limit,
+                Some(match parent { Some(parent) => parent, None => old(self).root })),
+            final(self).budgets.node_map().contains_key(result.identity()),
+    ))]
     pub(super) fn add_budget(&mut self, parent: Option<BudgetId>, limit: usize) -> BudgetId {
-        self.budgets.add(Some(parent.unwrap_or(self.root)), limit)
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        let before = verus_exec_expr!(Ghost(*self));
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! { self.budgets.tracks_live(self.holdings(), self.root); }
+        let parent = parent.unwrap_or(self.root);
+        let node = self.budgets.add(Some(parent), limit);
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! {
+            assert(self.holdings() == before@.holdings());
+            self.budgets.added_live(before@.budgets, node, limit, Some(parent));
+            Budgets::add_tracks(before@.budgets, self.budgets, self.holdings(), self.root, node, limit, parent);
+        }
+        node
     }
 
     /// Retires `node` and every node under it. A link paid for by one of
@@ -2000,6 +2027,10 @@ impl Core {
     /// root from now on, which takes on what its queues hold. A wait for
     /// room that names one of them ends, with any reservation it held, and
     /// its proc is readied: a packet's next try counts against the root.
+    ///
+    /// Verus leaves it out until the contract on `Budgets::end_waits`
+    /// lands (group 3 in `verification/verus/README.md`).
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verifier::external)]
     pub(super) fn retire_budget(&mut self, node: BudgetId) {
         let parent = self.budgets.parent(node);
         let mut moved: Seq<Id<Link>, LINKS> = Seq::new();
@@ -2154,6 +2185,12 @@ impl Core {
         Ok(id)
     }
 
+    /// Detaches attachment `id`, as [`World::detach`](super::World::detach)
+    /// says.
+    ///
+    /// Verus leaves it out until the contract on `Core::close` lands
+    /// (group 2 in `verification/verus/README.md`).
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verifier::external)]
     pub(super) fn detach(&mut self, id: AttachId) {
         let Some(attached) = self.attachments.get(id.0) else {
             return;
@@ -2179,6 +2216,12 @@ impl Core {
     }
 
     /// The world's end of an attachment's link.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(result =>
+        ensures result == match self.attachments.resolve(id.0) {
+            Some(attached) => Some(LinkEnd { link: attached.link, side: Side::Inside }),
+            None => None,
+        },
+    ))]
     pub(super) fn end(&self, id: AttachId) -> Option<LinkEnd> {
         let attached = self.attachments.get(id.0)?;
         Some(LinkEnd {
@@ -2388,4 +2431,4 @@ impl Core {
 
 #[cfg(all(verus_keep_ghost, any(verus_world, verus_budget)))]
 #[path = "../../verification/verus/world/core.rs"]
-mod verus_proofs;
+pub(super) mod verus_proofs;

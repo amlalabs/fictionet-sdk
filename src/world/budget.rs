@@ -860,6 +860,9 @@ impl Budgets {
     }
 
     /// Whether the nodes' arena has no place for another node.
+    #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_spec(result =>
+        ensures result == !self.can_add()
+    ))]
     pub(super) fn is_full(&self) -> bool {
         self.nodes.is_full()
     }

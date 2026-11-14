@@ -108,7 +108,8 @@ pub struct Item {
 }
 
 /// The items outside the proof in the crates rooted at `roots`, as a
-/// build with the cfg names `cfgs` set compiles them.
+/// build with the cfgs `cfgs` set compiles them: names, and keys with
+/// values written as `key="value"`.
 pub fn scan(root: &Path, roots: &[PathBuf], cfgs: &[&str]) -> Result<Vec<Item>> {
     let mut scan = Scan {
         root: std::fs::canonicalize(root)?,
@@ -424,6 +425,14 @@ impl Scan<'_> {
                 .any(|part| self.holds(part)),
             ("not", Some(TokenTree::Group(group))) => !self.holds(group.stream()),
             (_, None) => self.cfgs.contains(&head.as_str()),
+            // A key and value, such as `feature = "listen"`, held when the
+            // cfgs set name it as `feature="listen"`.
+            (_, Some(TokenTree::Punct(equals))) if equals.as_char() == '=' => match tokens.get(2) {
+                Some(TokenTree::Literal(value)) if tokens.len() == 3 => {
+                    self.cfgs.contains(&format!("{head}={value}").as_str())
+                }
+                _ => false,
+            },
             _ => false,
         }
     }
@@ -710,13 +719,25 @@ mod tests {
 
     #[test]
     fn predicates_follow_the_cfgs_set() {
-        let scan = scan_with(&["verus_keep_ghost", "verus_arena"]);
+        let scan = scan_with(&[
+            "verus_keep_ghost",
+            "verus_arena",
+            "feature=\"listen\"",
+            "target_arch=\"x86_64\"",
+        ]);
         let holds = |source: &str| scan.holds(group(source).stream());
         assert!(holds("(all(verus_keep_ghost, verus_arena))"));
         assert!(!holds("(all(verus_keep_ghost, verus_fixed))"));
         assert!(holds("(any(verus_world, verus_arena))"));
         assert!(!holds("(not(verus_arena))"));
         assert!(!holds("(feature = \"verus\")"));
+        assert!(holds("(feature = \"listen\")"));
+        assert!(holds(
+            "(all(feature = \"listen\", not(target_arch = \"wasm32\")))"
+        ));
+        assert!(!holds(
+            "(all(feature = \"listen\", not(target_arch = \"x86_64\")))"
+        ));
     }
 
     #[test]
