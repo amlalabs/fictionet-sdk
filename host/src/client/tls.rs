@@ -11,7 +11,7 @@ use std::io::{self, BufRead, Read, Write};
 use std::sync::Arc;
 use std::task::{Context, Poll, ready};
 
-use fictionet::stdlib::layer::{Budget, Refusals, Waiter, WakeTarget};
+use fictionet::stdlib::layer::{Budget, Refusals, Waiter};
 use fictionet::stdlib::services::tls::TlsBudget;
 use fictionet::sync::Mutex;
 use hyper_util::rt::TokioIo;
@@ -313,7 +313,7 @@ fn wait<T>(
             "the TLS connection stopped without a refused charge",
         )));
     }
-    let waiting = waiter.insert(Waiter::new(WakeTarget::Task(cx.waker().clone())));
+    let waiting = waiter.insert(Waiter::task(cx.waker()));
     budget.wake_when_freed(waiting, since);
     Poll::Pending
 }

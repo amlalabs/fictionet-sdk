@@ -8,7 +8,7 @@ use fictionet::stdlib::layer::{
 };
 use fictionet::time::Instant;
 use fictionet::world::Room;
-use fictionet_buf::StackWake;
+use fictionet_buf::{StackWake, TaskHold};
 
 /// How many timers and internal steps one [`Driver::run`] takes at most.
 const STEPS: usize = 1024;
@@ -179,8 +179,10 @@ pub struct Driver<L: Layer> {
     wake: Arc<StackWake>,
     /// The budget's waiter for `wake`.
     waiter: Waiter,
-    /// The task `wake` wakes, as last set: the same as `wake`'s own.
-    task: Option<Waker>,
+    /// The waker of the task that `wake` wakes, as last set. The driver
+    /// owns it here, and `wake`, which the budget's list may keep after
+    /// the driver is gone, only reaches it.
+    task: TaskHold,
 }
 
 /// A driver holds its stack, the output each way the carrier has not
@@ -232,7 +234,8 @@ impl<L: Layer> Driver<L> {
     /// hands over and when a child is made. No call walks the stack for it.
     pub fn new(layer: L, entropy: Arc<dyn Entropy>, budget: Budget, now: Instant) -> Driver<L> {
         assert!(layer.depth() <= super::MAX_DEPTH, "composition is too deep");
-        let wake = Arc::new(StackWake::new());
+        let task = TaskHold::new();
+        let wake = Arc::new(StackWake::new(&task));
         Driver {
             layer,
             entropy,
@@ -250,7 +253,7 @@ impl<L: Layer> Driver<L> {
             exhausted: false,
             waiter: Waiter::new(WakeTarget::Stack(wake.clone())),
             wake,
-            task: None,
+            task,
         }
     }
 
@@ -280,13 +283,7 @@ impl<L: Layer> Driver<L> {
     /// is polled. Until a runner says, a wake is only noted
     /// ([`woken`](Self::woken)).
     pub fn set_waker(&mut self, task: &Waker) {
-        // Runners say so on every poll, nearly always with the same task:
-        // compare with the driver's own copy, and lock only to change it.
-        if self.task.as_ref().is_some_and(|w| w.will_wake(task)) {
-            return;
-        }
-        self.task = Some(task.clone());
-        self.wake.set_task(task);
+        self.task.set(task);
     }
 
     /// Whether a layer woke its [`Env::waker`] since the last
