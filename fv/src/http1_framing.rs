@@ -697,7 +697,7 @@ fn check_whole(input: &[u8], seen: &Seen, end: usize) -> Result<(), Why> {
         // mutant: src/stdlib/protocols/http1.rs:begin `Framing::Length(n) => State::Length(n),` -> `Framing::Length(n) => State::Length(n + 1),`
         // input: seed-2
         ensure_eq!(request.body, seen.body, "the whole body, for {c:?}");
-        // mutant: src/stdlib/protocols/http1.rs:1331 `return Ok(Step::Item((head, body), used));` -> `return Ok(Step::Item((head, body), used + 1));`
+        // mutant: src/stdlib/protocols/http1.rs:Message::decode `return Ok(Step::Item((head, body), used));` -> `return Ok(Step::Item((head, body), used + 1));`
         // input: seed-1
         ensure_eq!(
             seen.start + request.end,
@@ -881,11 +881,11 @@ fn check_complete(events: &[Seen], whole: &[Seen]) -> Result<(), Why> {
             break;
         };
         if whole.next().is_none() {
-            // mutant: src/stdlib/protocols/http1.rs:1306 `self.head_bytes = Some(n);` -> `self.head_bytes = Some(n.saturating_sub(2));`
+            // mutant: src/stdlib/protocols/http1.rs:Message::decode `self.head_bytes = Some(n);` -> `self.head_bytes = Some(n.saturating_sub(2));`
             // input: seed-1
             // mutant: src/stdlib/protocols/http1.rs:collect_body `body.extend_from_slice(data);` -> `body.extend_from_slice(&data[1..]);`
             // input: seed-2
-            // mutant: src/stdlib/protocols/http1.rs:1297 `let window = &input[..input.len().min(self.wire_limit)];` -> `let window = &input[..input.len().min(64)];`
+            // mutant: src/stdlib/protocols/http1.rs:Message::decode `let window = &input[..input.len().min(self.wire_limit)];` -> `let window = &input[..input.len().min(64)];`
             // input: seed-2
             ensure!(
                 seen.body.len() > l.body || end - seen.head_start > l.message,

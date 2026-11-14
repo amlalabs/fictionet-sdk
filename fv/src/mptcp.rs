@@ -770,7 +770,7 @@ impl Connection {
         // the connection ends there.
         if data.len() + usize::from(fin) > usize::from(u16::MAX) {
             c.ended = true;
-            // mutant: src/stdlib/protocols/mptcp.rs:1070 `.ok_or(DataError::Length)?;` -> `.unwrap_or(0);`
+            // mutant: src/stdlib/protocols/mptcp.rs:Sender::mapping `.ok_or(DataError::Length)?;` -> `.unwrap_or(0);`
             // input: findings/mptcp/no-dss-for-65535-bytes-and-data-fin
             ensure!(
                 dss.is_none() && c.a.error() == Some(DataError::Length),
@@ -785,9 +785,9 @@ impl Connection {
         let Some(dss) = dss else {
             fail!("RFC 8684 3.3.1: a segment with data or DATA_FIN has a DSS");
         };
-        // mutant: src/stdlib/protocols/mptcp.rs:1094 `let subflow_sequence_number = if payload.is_empty() { 0 } else { offset };` -> `let subflow_sequence_number = offset;`
+        // mutant: src/stdlib/protocols/mptcp.rs:Sender::mapping `let subflow_sequence_number = if payload.is_empty() { 0 } else { offset };` -> `let subflow_sequence_number = offset;`
         // input: seed-9
-        // mutant: src/stdlib/protocols/mptcp.rs:1075 `let start = self.state.next().expand(Sequence::Short(low));` -> `let start = DataSequence::new(low as u64);`
+        // mutant: src/stdlib/protocols/mptcp.rs:Sender::mapping `let start = self.state.next().expand(Sequence::Short(low));` -> `let start = DataSequence::new(low as u64);`
         // input: seed-7
         ensure_eq!(
             dss.mapping,
@@ -810,7 +810,7 @@ impl Connection {
         let mut chunk = Chunk::unpaid(data.to_vec());
         c.b.arrived(seq, &mut chunk, 1 << 20, &c.budget);
         c.received.extend_from_slice(&chunk);
-        // mutant: src/stdlib/protocols/mptcp.rs:1315 `if length == 0 {` -> `if length == 1 {`
+        // mutant: src/stdlib/protocols/mptcp.rs:Receiver::received `if length == 0 {` -> `if length == 1 {`
         // input: seed-9
         ensure!(
             c.b.error().is_none() && !c.b.fallen_back(),
@@ -820,7 +820,7 @@ impl Connection {
         // mutant: src/stdlib/protocols/mptcp.rs:deliver `next = next.advance(count as u64);` -> `next = next.advance(count as u64 + 1);`
         // input: seed-8
         ensure_eq!(c.received, want, "RFC 8684 3.3: the stream in order, whole");
-        // mutant: src/stdlib/protocols/mptcp.rs:1367 `answer |= fin;` -> `answer |= !fin;`
+        // mutant: src/stdlib/protocols/mptcp.rs:Receiver::received `answer |= fin;` -> `answer |= !fin;`
         // input: seed-8
         ensure_eq!(asked, fin, "RFC 8684 3.3.3: a DATA_FIN asks for an ACK");
         let ack =
@@ -831,7 +831,7 @@ impl Connection {
             .wrapping_add(1)
             .wrapping_add(c.sent)
             .wrapping_add(u64::from(c.finished));
-        // mutant: src/stdlib/protocols/mptcp.rs:1227 `self.next.advance(u64::from(self.fin == Some(self.next)))` -> `self.next`
+        // mutant: src/stdlib/protocols/mptcp.rs:DataStream::ack `self.next.advance(u64::from(self.fin == Some(self.next)))` -> `self.next`
         // input: seed-8
         ensure_eq!(
             ack,
@@ -856,7 +856,7 @@ impl Connection {
             )
             .and_then(|d| d.data_ack);
         if c.a.error().is_none() {
-            // mutant: src/stdlib/protocols/mptcp.rs:1501 `next: remote.advance(1),` -> `next: remote,`
+            // mutant: src/stdlib/protocols/mptcp.rs:DataLevel::new `next: remote.advance(1),` -> `next: remote,`
             // input: seed-8
             ensure_eq!(
                 ack,

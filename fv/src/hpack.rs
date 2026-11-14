@@ -996,14 +996,14 @@ fn strings(bytes: &[u8], value: &[u8]) -> Result<(), Why> {
     field.never_index = bytes.len() % 2 == 1;
     let expected = (value.to_vec(), bytes.to_vec(), field.never_index);
     let mut out = Vec::new();
-    // mutant: src/stdlib/protocols/hpack.rs:392 `out.push(if self.never_index { 0x10 } else { 0 });` -> `out.push(if self.never_index { 0x10 } else { 0x10 });`
+    // mutant: src/stdlib/protocols/hpack.rs:Field::write `out.push(if self.never_index { 0x10 } else { 0 });` -> `out.push(if self.never_index { 0x10 } else { 0x10 });`
     // input: seed-15
     ensure!(
         field.write(&mut out).is_ok()
             && rfc::Decoder::new(4096).block(&out) == Some(vec![expected]),
         "a written field, read as RFC 7541 reads it"
     );
-    // mutant: src/stdlib/protocols/hpack.rs:381 `never_index: first == 0x10,` -> `never_index: first == 0x11,`
+    // mutant: src/stdlib/protocols/hpack.rs:Field::parse `never_index: first == 0x10,` -> `never_index: first == 0x11,`
     // input: seed-9
     ensure_eq!(
         hpack::Field::parse(&out),
