@@ -242,7 +242,7 @@ fn tcp_bulk(
                 let mut left = per_flow;
                 while left > 0 {
                     let n = left.min(buf.len());
-                    s.write_all(&fcx, &buf[..n]).await?;
+                    fcx.until_cancelled(s.write_all(&buf[..n])).await?;
                     left -= n;
                 }
                 // Wait for the reader's one-byte "done", so the writer's
@@ -263,7 +263,7 @@ fn tcp_bulk(
                     );
                     left -= n;
                 }
-                c.write_all(&fcx, &[1]).await?;
+                fcx.until_cancelled(c.write_all(&[1])).await?;
                 Ok(())
             }));
         }
@@ -286,7 +286,7 @@ fn tcp_bulk(
 async fn c_read_exact(fcx: &Cx, c: &mut tcp::TcpConnection, buf: &mut [u8]) -> fictionet::Result {
     let mut at = 0;
     while at < buf.len() {
-        let n = c.read(fcx, &mut buf[at..]).await?;
+        let n = fcx.until_cancelled(c.read(&mut buf[at..])).await?;
         assert!(n > 0, "the connection ended early");
         at += n;
     }
@@ -332,14 +332,14 @@ fn tcp_exchanges(n: usize) -> World {
             let mut buf = [0; 64];
             for _ in 0..n {
                 c_read_exact(&fcx, &mut s, &mut buf).await?;
-                s.write_all(&fcx, &buf).await?;
+                fcx.until_cancelled(s.write_all(&buf)).await?;
             }
             Ok(())
         });
         let mut buf = [0; 64];
         checkpoint.wait().await;
         for _ in 0..n {
-            c.write_all(&fcx, &[0x5a; 64]).await?;
+            fcx.until_cancelled(c.write_all(&[0x5a; 64])).await?;
             c_read_exact(&fcx, &mut c, &mut buf).await?;
         }
         echo.join(&fcx).await?;

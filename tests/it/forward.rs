@@ -176,11 +176,12 @@ async fn a_chunked_upstream_answer_reaches_the_agent_chunked() {
             .await?;
         for path in ["/a", "/b"] {
             let request = format!("GET {path} HTTP/1.1\r\nHost: clone.test\r\n\r\n");
-            conn.write_all(&fcx, request.as_bytes()).await?;
+            fcx.until_cancelled(conn.write_all(request.as_bytes()))
+                .await?;
             let mut response = Vec::new();
             let mut buf = [0; 4096];
             let head_end = loop {
-                let n = conn.read(&fcx, &mut buf).await?;
+                let n = fcx.until_cancelled(conn.read(&mut buf)).await?;
                 assert_ne!(n, 0, "the world closed the connection");
                 response.extend_from_slice(&buf[..n]);
                 if let Some(at) = response.windows(4).position(|w| w == b"\r\n\r\n") {
@@ -194,7 +195,7 @@ async fn a_chunked_upstream_answer_reaches_the_agent_chunked() {
                 "{head}"
             );
             while !response[head_end..].ends_with(b"0\r\n\r\n") {
-                let n = conn.read(&fcx, &mut buf).await?;
+                let n = fcx.until_cancelled(conn.read(&mut buf)).await?;
                 assert_ne!(n, 0, "the world closed the connection");
                 response.extend_from_slice(&buf[..n]);
             }
