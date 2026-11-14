@@ -304,8 +304,9 @@ enum Item {
 /// one session per device. It never finishes, and runs until it is
 /// cancelled.
 ///
-/// Opening a session is still async code, run as a job the step holds,
-/// until the machine's TCP is a network of procs.
+/// Opening a session is still async code, run as a job the step holds:
+/// it waits on the old TCP engine's connect, and becomes the connect step
+/// once the world's hosts are on EndHost (M5.N).
 struct Poller {
     hmi: Shared<Hmi>,
     machine: Endpoints,
