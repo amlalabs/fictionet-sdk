@@ -7,7 +7,7 @@ use fictionet::stdlib::layer::{ByteStream, Datagrams};
 use fictionet::stdlib::network::tcp::NoSegments;
 use fictionet::stdlib::network::{Flow, MachineId, NetState, Network, Port, Protocol, ip};
 use fictionet::stdlib::{NoStack, Proc, Procs};
-use fictionet::world::{AttachId, Input, LinkEnd, Turn, World};
+use fictionet::world::{AttachId, Input, LinkEnd, LinkView, Turn, World};
 use fictionet::{Packet, Seed};
 use fictionet_buf::{Fork, Table};
 
@@ -26,6 +26,8 @@ struct Wired {
     segments: u32,
     /// The keys the world keeps a [`Tap`] under, for the fabric to open.
     taps: Table<ElementKey, ()>,
+    /// The keys the world keeps an [`Eager`] under, for the fabric to open.
+    eager: Table<ElementKey, ()>,
 }
 
 impl Network for Wired {
@@ -626,27 +628,103 @@ enum Parts {
     Conn(Conn),
 }
 
-/// The test's elements: the stdlib's, [`Prompt`], [`Nag`] and [`Tap`].
+/// The test's elements: the stdlib's, [`Prompt`], [`Nag`], [`Tap`],
+/// [`Eager`] and [`Announcer`].
 #[derive(Fork)]
 enum Owned {
     Std(Elem),
     Prompt(Prompt),
     Nag(Nag),
     Tap(Tap),
+    Eager(Eager),
+    Announcer(Announcer),
 }
 
-/// A [`Tap`] for a key the world keeps one under ([`Wired::taps`]).
+/// A [`Tap`] or an [`Eager`] for a key the world keeps one under
+/// ([`Wired::taps`], [`Wired::eager`]).
 impl Open<Wired, Parts> for Owned {
     fn open(env: &mut Env<'_, Wired, Parts>, key: ElementKey) -> Option<Owned> {
-        env.state().taps.get(&key)?;
-        Some(Owned::Tap(Tap::default()))
+        if env.state().taps.get(&key).is_some() {
+            return Some(Owned::Tap(Tap::default()));
+        }
+        env.state().eager.get(&key)?;
+        Some(Owned::Eager(Eager))
     }
+}
+
+/// An element that, as soon as it is given its way out, sends a packet
+/// out of it, and then refuses its sandbox's end: an open of it is
+/// refused after its first plug was accepted and it acted.
+#[derive(Fork)]
+struct Eager;
+
+impl Element for Eager {
+    fn forward(&mut self, _: Instant, _: Plug, _: Packet, _: &mut Out) {}
+
+    fn plug(&mut self, plug: Plug, role: Role, out: &mut Out) -> bool {
+        if role != Role::Gateway {
+            return false;
+        }
+        out.send(plug, packet("10.9.9.9", "10.9.9.10", 64));
+        true
+    }
+
+    fn closed(&mut self, _: Instant, _: Plug) {}
+}
+
+/// An element with one sandbox, its first plug, and an upstream, its
+/// second, that carries to the sandbox what comes in at its other plugs.
+/// When it is asked to route prefixes to one of them, it does three
+/// things: it tells the sandbox, with a packet to the first prefix's
+/// address from [`ANNOUNCER`]; it asks to be woken, and when woken tells
+/// the sandbox again, with a packet to [`WOKEN`]; and it asks its
+/// upstream to route the same prefixes to it.
+#[derive(Default, Fork)]
+struct Announcer {
+    /// It asked to be woken and has not been yet.
+    due: bool,
+}
+
+/// Where an [`Announcer`]'s packets come from.
+const ANNOUNCER: &str = "10.255.0.1";
+
+/// Where an [`Announcer`] sends a packet when it is woken.
+const WOKEN: &str = "10.255.0.2";
+
+impl Element for Announcer {
+    fn forward(&mut self, _: Instant, from: Plug, packet: Packet, out: &mut Out) {
+        if from != Plug(0) {
+            out.send(Plug(0), packet);
+        }
+    }
+
+    fn on_wake(&mut self, _: Instant, out: &mut Out) {
+        if std::mem::take(&mut self.due) {
+            out.send(Plug(0), packet(ANNOUNCER, WOKEN, 64));
+        }
+    }
+
+    fn plug(&mut self, _: Plug, role: Role, out: &mut Out) -> bool {
+        if let Role::Route(prefixes) = &role
+            && let Some(first) = prefixes.first()
+        {
+            let to = first.addr.to_string();
+            out.send(Plug(0), packet(ANNOUNCER, &to, 64));
+            self.due = true;
+            out.wake_at(Instant::ZERO);
+            out.route(Plug(1), prefixes.clone());
+        }
+        true
+    }
+
+    fn closed(&mut self, _: Instant, _: Plug) {}
 }
 
 /// An element opened for one sandbox while the fabric runs: it carries
 /// what the sandbox sends to its way out, and what comes back to the
 /// sandbox, and asks to be routed the address the sandbox first sends
-/// from.
+/// from, and to be woken a second later, as a filter waiting out a
+/// reassembly does.
 #[derive(Default, Fork)]
 struct Tap {
     way_out: Option<Plug>,
@@ -655,7 +733,7 @@ struct Tap {
 }
 
 impl Element for Tap {
-    fn forward(&mut self, _: Instant, from: Plug, packet: Packet, out: &mut Out) {
+    fn forward(&mut self, now: Instant, from: Plug, packet: Packet, out: &mut Out) {
         let (Some(way_out), Some(sandbox)) = (self.way_out, self.sandbox) else {
             return;
         };
@@ -666,6 +744,7 @@ impl Element for Tap {
                 self.routed = true;
                 let len = if src.is_ipv4() { 32 } else { 128 };
                 out.route(way_out, vec![Prefix { addr: src, len }]);
+                out.wake_at(now + std::time::Duration::from_secs(1));
             }
             out.send(way_out, packet);
         } else {
@@ -696,6 +775,8 @@ impl Element for Owned {
             Owned::Prompt(e) => e.forward(now, from, packet, out),
             Owned::Nag(e) => e.forward(now, from, packet, out),
             Owned::Tap(e) => e.forward(now, from, packet, out),
+            Owned::Eager(e) => e.forward(now, from, packet, out),
+            Owned::Announcer(e) => e.forward(now, from, packet, out),
         }
     }
 
@@ -705,6 +786,8 @@ impl Element for Owned {
             Owned::Prompt(e) => e.on_wake(now, out),
             Owned::Nag(e) => e.on_wake(now, out),
             Owned::Tap(e) => e.on_wake(now, out),
+            Owned::Eager(e) => e.on_wake(now, out),
+            Owned::Announcer(e) => e.on_wake(now, out),
         }
     }
 
@@ -714,6 +797,8 @@ impl Element for Owned {
             Owned::Prompt(e) => e.plug(plug, role, out),
             Owned::Nag(e) => e.plug(plug, role, out),
             Owned::Tap(e) => e.plug(plug, role, out),
+            Owned::Eager(e) => e.plug(plug, role, out),
+            Owned::Announcer(e) => e.plug(plug, role, out),
         }
     }
 
@@ -723,6 +808,8 @@ impl Element for Owned {
             Owned::Prompt(e) => e.closed(now, plug),
             Owned::Nag(e) => e.closed(now, plug),
             Owned::Tap(e) => e.closed(now, plug),
+            Owned::Eager(e) => e.closed(now, plug),
+            Owned::Announcer(e) => e.closed(now, plug),
         }
     }
 }
@@ -872,6 +959,178 @@ fn an_element_opened_while_the_fabric_runs_carries_its_sandbox_both_ways() {
             .iter()
             .any(|end| end.end == Some(stray_end) && end.open)
     }));
+}
+
+/// An open refused after its element took its first plug and sent a
+/// packet out of it leaves nothing behind: the change applied after it,
+/// in the same step, does not send that packet as its own element's.
+#[test]
+fn what_a_refused_element_sent_is_not_sent_as_another_elements() {
+    let mut world = World::<Wired, Parts>::new(Wired::default());
+    let (a, a_end) = attach_part(&mut world, "a");
+    let mut net = Fabric::new();
+    let router = net.add(Owned::Std(Router::new().into()));
+    assert!(net.plug(router, a_end, Role::Fallback));
+    let id = start(&mut world, net);
+    assert_eq!(world.step(world.now()).unwrap(), Turn::Settled);
+    let key = world.state_mut().network().add_element();
+    world.state_mut().eager.insert(key, ());
+    let (_, eager_end) = attach_part(&mut world, "eager");
+    let (_, b_end) = attach_part(&mut world, "b");
+    change(
+        &mut world,
+        id,
+        Change::Open {
+            key,
+            join: router,
+            join_role: Role::Route(Vec::new()),
+            end: eager_end,
+        },
+    );
+    change(
+        &mut world,
+        id,
+        Change::Plug {
+            element: router,
+            end: b_end,
+            role: Role::Route(vec![prefix("10.0.0.2/32")]),
+        },
+    );
+    assert_eq!(world.step(world.now()).unwrap(), Turn::Settled);
+    assert_eq!(
+        world.state_mut().network().refused_opens(OpenRefused::Role),
+        1
+    );
+    let reached: Vec<Packet> = std::iter::from_fn(|| world.egress(a)).collect();
+    assert!(
+        reached.is_empty(),
+        "the refused element's packet went out as the router's: {} packets",
+        reached.len()
+    );
+}
+
+/// An element asked to route prefixes to an element joined to it acts
+/// on what it does when it takes the route, as on anything else it does.
+/// An [`Announcer`] behind a router, asked by a tap for the tap's
+/// address, sends a packet, asks to be woken, and asks the router for
+/// the same route in turn: its packet reaches its sandbox, it is woken,
+/// and the router then sends packets for the address to it.
+#[test]
+fn what_an_element_does_as_it_takes_a_route_is_carried_out() {
+    let mut world = World::<Wired, Parts>::new(Wired::default());
+    let (s, s_end) = attach_part(&mut world, "s");
+    let (r, r_end) = attach_part(&mut world, "r");
+    let mut net = Fabric::new();
+    let announcer = net.add(Owned::Announcer(Announcer::default()));
+    assert!(net.plug(announcer, s_end, Role::Fallback));
+    let router = net.add(Owned::Std(Router::new().into()));
+    assert!(net.plug(router, r_end, Role::Fallback));
+    assert!(net.join(announcer, Role::Gateway, router, Role::Route(Vec::new())));
+    let id = start(&mut world, net);
+    assert_eq!(world.step(world.now()).unwrap(), Turn::Settled);
+    let key = world.state_mut().network().add_element();
+    world.state_mut().taps.insert(key, ());
+    let (tapped, tapped_end) = attach_part(&mut world, "tapped");
+    change(
+        &mut world,
+        id,
+        Change::Open {
+            key,
+            join: announcer,
+            join_role: Role::Route(Vec::new()),
+            end: tapped_end,
+        },
+    );
+    // The tap asks to be routed the address its sandbox sends from.
+    assert!(exchange(&mut world, tapped, packet("192.0.2.7", "198.51.100.1", 64)).is_empty());
+    let reached: Vec<Packet> = std::iter::from_fn(|| world.egress(s)).collect();
+    let announcer_addr: std::net::IpAddr = ANNOUNCER.parse().unwrap();
+    let tapped_addr: std::net::IpAddr = "192.0.2.7".parse().unwrap();
+    assert!(
+        reached
+            .iter()
+            .any(|p| ip::source(p) == Some(announcer_addr)
+                && ip::destination(p) == Some(tapped_addr)),
+        "the announcement of the route reached the sandbox"
+    );
+    let woken: std::net::IpAddr = WOKEN.parse().unwrap();
+    assert!(
+        reached
+            .iter()
+            .any(|p| ip::source(p) == Some(announcer_addr) && ip::destination(p) == Some(woken)),
+        "the announcer was woken"
+    );
+    assert!(
+        reached
+            .iter()
+            .any(|p| ip::destination(p) == Some("198.51.100.1".parse().unwrap())),
+        "the tapped sandbox's packet went on"
+    );
+    // The router took the route the announcer asked for: a packet for the
+    // tap's address goes to the announcer, not back out of the fallback.
+    let from: std::net::IpAddr = "198.51.100.9".parse().unwrap();
+    let back = exchange(&mut world, r, packet("198.51.100.9", "192.0.2.7", 64));
+    assert!(back.is_empty(), "the packet fell back to its sender");
+    let reached: Vec<Packet> = std::iter::from_fn(|| world.egress(s)).collect();
+    assert!(
+        reached
+            .iter()
+            .any(|p| ip::source(p) == Some(from) && ip::destination(p) == Some(tapped_addr)),
+        "the router sent the packet for the routed address to the announcer"
+    );
+}
+
+/// Sandboxes that attach through an opened element and leave, again and
+/// again, leave nothing behind. Each one's element joins the router,
+/// gets a route, asks to be woken, and has packets for its sandbox
+/// waiting unread when the sandbox leaves. Once it has left, its route
+/// is gone, no proc waits to be woken for it, and the world holds the
+/// links and the bytes it held before the first came.
+#[test]
+fn sandboxes_that_attach_and_leave_again_and_again_leave_nothing_behind() {
+    let (mut world, sandbox, id, router, _) = listening();
+    // What the world holds: its links, the packets and bytes waiting on
+    // them, and each proc's wake.
+    let held = |world: &World<Wired, Parts>| {
+        let view = world.view();
+        let links: Vec<LinkView> = view.links().collect();
+        let queued: usize = links.iter().flat_map(|l| &l.ends).map(|e| e.queued).sum();
+        let bytes: usize = links.iter().flat_map(|l| &l.ends).map(|e| e.held).sum();
+        let wakes: Vec<Option<Instant>> = view.procs().map(|p| p.wake).collect();
+        (links.len(), queued, bytes, wakes)
+    };
+    let before = held(&world);
+    for round in 0..8u8 {
+        let (tapped, tapped_end) = attach_part(&mut world, "tapped");
+        let key = world.state_mut().network().add_element();
+        world.state_mut().taps.insert(key, ());
+        change(
+            &mut world,
+            id,
+            Change::Open {
+                key,
+                join: router,
+                join_role: Role::Route(Vec::new()),
+                end: tapped_end,
+            },
+        );
+        let addr = format!("192.0.2.{}", 10 + round);
+        assert!(exchange(&mut world, tapped, packet(&addr, "198.51.100.1", 64)).is_empty());
+        assert_eq!(std::iter::from_fn(|| world.egress(sandbox)).count(), 1);
+        assert!(
+            world.view().procs().any(|p| p.wake.is_some()),
+            "the element asked to be woken"
+        );
+        for _ in 0..3 {
+            let back = exchange(&mut world, sandbox, packet("198.51.100.1", &addr, 64));
+            assert!(back.is_empty(), "routed to the tapped sandbox");
+        }
+        world.detach(tapped);
+        assert_eq!(world.step(world.now()).unwrap(), Turn::Settled);
+        let back = exchange(&mut world, sandbox, packet("198.51.100.1", &addr, 64));
+        assert_eq!(back.len(), 1, "with its route gone, it takes the fallback");
+        assert_eq!(held(&world), before, "round {round} left something behind");
+    }
 }
 
 /// A machine attached while the fabric runs is made from the world's

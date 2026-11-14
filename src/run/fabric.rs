@@ -28,10 +28,11 @@ use crate::stdlib::network::{
 };
 use crate::stdlib::proc::Procs;
 use crate::stdlib::services::stack::Tunnel;
+use crate::stdlib::world::net::WorldElem;
 use crate::world::{BudgetId, Env, LinkEnd, Step};
 use crate::{BoxedConnection, Cx, End, Seed};
 
-/// The fabric of a run: the stdlib's elements, and the run's machines.
+/// The fabric of a run: the world's elements, and the run's machines.
 pub type RunFabric = Fabric<<AsyncProcs as Procs>::Element, <AsyncProcs as Procs>::Machine>;
 
 /// Starts `fabric` in `fcx`'s run, as a step of the task being polled,
@@ -99,6 +100,66 @@ pub fn attach(fcx: &Cx, fabric: FabricId, machine: MachineId, element: ElementId
             },
         ),
     );
+}
+
+/// Wires `end`, a task's end in `fcx`'s run, to `element`, which fabric
+/// `fabric` opens as an element of its own ([`Change::Open`]), joined to
+/// `join` in `join_role`, as a step of the task being polled: the run's
+/// world keeps `element` under a new key until the fabric takes it. When
+/// `end`'s far end closes, the element goes. An element the fabric
+/// refuses, or that is opened in a fabric that has ended, goes, and `end`
+/// closes.
+///
+/// # Panics
+///
+/// Outside the tasks of `fcx`'s run, and when another task waits to
+/// receive at `end`.
+pub fn open(
+    fcx: &Cx,
+    fabric: FabricId,
+    join: ElementId,
+    join_role: Role,
+    end: End,
+    element: WorldElem,
+) {
+    let end = now(fcx, end.into_link(fcx));
+    now(
+        fcx,
+        Opening {
+            fabric,
+            join,
+            join_role: Some(join_role),
+            end,
+            element: Some(element),
+        },
+    );
+}
+
+/// The step of [`open`]: keeps the element under a new key, and rings the
+/// fabric with the change that opens it.
+struct Opening {
+    fabric: FabricId,
+    join: ElementId,
+    join_role: Option<Role>,
+    end: LinkEnd,
+    element: Option<WorldElem>,
+}
+
+impl Step<AsyncState, RunProc> for Opening {
+    type Output = ();
+
+    fn step(&mut self, env: &mut Env<'_, AsyncState, RunProc>) -> Poll<()> {
+        let key = env.state().network().add_element();
+        let element = self.element.take().expect("an opening is stepped once");
+        env.state().opening.insert(key, element);
+        let change = Change::Open {
+            key,
+            join: self.join,
+            join_role: self.join_role.take().expect("an opening is stepped once"),
+            end: self.end,
+        };
+        Ring::new(self.fabric, change).step(env)
+    }
 }
 
 /// Takes `step`, which is done in one step, as a step of the task being
