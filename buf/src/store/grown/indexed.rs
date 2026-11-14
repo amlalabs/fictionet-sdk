@@ -5,15 +5,20 @@
 use std::collections::BTreeSet;
 use std::fmt;
 use std::hash::{Hash, Hasher};
-use std::ops::{Bound, Deref, DerefMut, RangeBounds};
+use std::ops::{Bound, RangeBounds};
 
 use super::super::FIXED_PLACES;
-use super::super::indexed::Keys;
+use super::super::indexed::{Keys, Places};
 use crate::{Arena, Audit, Fork, Held, Id, Table};
 
-/// The keys `value` names, owned apart from it.
-fn named<V: Keys>(value: &V) -> impl Iterator<Item = V::Key> + use<V> {
-    value.keys().into_iter().flatten()
+/// Whether one of `keys` places holds `key`.
+fn names<K: Copy + PartialEq>(keys: &impl Places<K>, key: K) -> bool {
+    for at in 0..keys.count() {
+        if keys.place(at) == Some(key) {
+            return true;
+        }
+    }
+    false
 }
 
 /// A place in the set of pairs: below every id under a key, at one, or
@@ -38,15 +43,19 @@ impl<K: Ord + Copy, I: Ord + Copy> Index<K, I> {
         }
     }
 
-    fn add(&mut self, keys: impl Iterator<Item = K>, id: I) {
-        for key in keys {
-            self.pairs.insert((key, Edge::At(id)));
+    fn add(&mut self, keys: impl Places<K>, id: I) {
+        for at in 0..keys.count() {
+            if let Some(key) = keys.place(at) {
+                self.pairs.insert((key, Edge::At(id)));
+            }
         }
     }
 
-    fn remove(&mut self, keys: impl Iterator<Item = K>, id: I) {
-        for key in keys {
-            self.pairs.remove(&(key, Edge::At(id)));
+    fn remove(&mut self, keys: impl Places<K>, id: I) {
+        for at in 0..keys.count() {
+            if let Some(key) = keys.place(at) {
+                self.pairs.remove(&(key, Edge::At(id)));
+            }
         }
     }
 
@@ -55,15 +64,21 @@ impl<K: Ord + Copy, I: Ord + Copy> Index<K, I> {
     /// each it names anew. A value names few keys, so each is looked for
     /// in the other list by a walk of it. Only for keys that changed.
     #[cold]
-    fn rekey<J: Copy + IntoIterator<Item = Option<K>>>(&mut self, before: J, after: J, id: I) {
-        for key in before.into_iter().flatten() {
-            if !after.into_iter().flatten().any(|kept| kept == key) {
-                self.pairs.remove(&(key, Edge::At(id)));
+    fn rekey<J: Places<K>>(&mut self, before: J, after: J, id: I) {
+        for at in 0..before.count() {
+            match before.place(at) {
+                Some(key) if !names(&after, key) => {
+                    self.pairs.remove(&(key, Edge::At(id)));
+                }
+                _ => {}
             }
         }
-        for key in after.into_iter().flatten() {
-            if !before.into_iter().flatten().any(|had| had == key) {
-                self.pairs.insert((key, Edge::At(id)));
+        for at in 0..after.count() {
+            match after.place(at) {
+                Some(key) if !names(&before, key) => {
+                    self.pairs.insert((key, Edge::At(id)));
+                }
+                _ => {}
             }
         }
     }
@@ -113,61 +128,13 @@ impl<K: Clone, I: Clone> Clone for Index<K, I> {
     }
 }
 
-/// A value of an [`IndexedArena`] or an [`IndexedTable`], to change. When
-/// it is dropped, the unwinding of a panic included, the container finds
-/// the value under the keys it names then.
-pub struct Changing<'a, V: Keys, I: Ord + Copy> {
-    value: &'a mut V,
-    index: &'a mut Index<V::Key, I>,
-    id: I,
-    before: V::Keys,
-}
-
-impl<'a, V: Keys, I: Ord + Copy> Changing<'a, V, I> {
-    fn new(value: &'a mut V, index: &'a mut Index<V::Key, I>, id: I) -> Self {
-        let before = value.keys();
-        Changing {
-            value,
-            index,
-            id,
-            before,
-        }
-    }
-}
-
-impl<V: Keys, I: Ord + Copy> Deref for Changing<'_, V, I> {
-    type Target = V;
-
-    fn deref(&self) -> &V {
-        self.value
-    }
-}
-
-impl<V: Keys, I: Ord + Copy> DerefMut for Changing<'_, V, I> {
-    fn deref_mut(&mut self) -> &mut V {
-        self.value
-    }
-}
-
-impl<V: Keys, I: Ord + Copy> Drop for Changing<'_, V, I> {
-    fn drop(&mut self) {
-        // Most changes name the same keys as before: then the tree is not
-        // touched, and the keys taken when the guard opened are compared
-        // where they lie, not copied out first.
-        let after = self.value.keys();
-        if self.before != after {
-            self.index.rekey(self.before, after, self.id);
-        }
-    }
-}
-
 /// An [`Arena`] that also answers which of its values name a key, and
 /// which pair of key and value comes first, in key order and then id
 /// order. A value that names several keys is found under each.
 ///
 /// Its calls are the arena's, with the same ids, and these: a value is
-/// changed through [`get_mut`](Self::get_mut), whose guard puts the
-/// value's keys right when it is dropped. Two are equal, and hash alike,
+/// changed only through [`replace`](Self::replace), which finds it under
+/// the keys it names after the change. Two are equal, and hash alike,
 /// when their arenas are: the pairs follow from the values.
 pub struct IndexedArena<T: Keys, const N: usize = FIXED_PLACES> {
     values: Arena<T, N>,
@@ -185,7 +152,7 @@ impl<T: Keys, const N: usize> IndexedArena<T, N> {
 
     /// Puts `value` in as [`Arena::insert`] does, under the keys it names.
     pub fn insert(&mut self, value: T) -> Id<T> {
-        let keys = named(&value);
+        let keys = value.keys();
         let id = self.values.insert(value);
         self.index.add(keys, id);
         id
@@ -196,17 +163,25 @@ impl<T: Keys, const N: usize> IndexedArena<T, N> {
         self.values.get(id)
     }
 
-    /// The value `id` names, if it is still here, to change.
-    pub fn get_mut(&mut self, id: Id<T>) -> Option<Changing<'_, T, Id<T>>> {
-        let value = self.values.get_mut(id)?;
-        Some(Changing::new(value, &mut self.index, id))
+    /// Puts `value` in place of the value `id` names, and returns that
+    /// value; `None` if `id` names nothing, which leaves the arena as it
+    /// was. The value is found under the keys it names, and the set of
+    /// pairs is touched only when they differ from the old value's.
+    pub fn replace(&mut self, id: Id<T>, value: T) -> Option<T> {
+        let place = self.values.get_mut(id)?;
+        let (before, after) = (place.keys(), value.keys());
+        let old = std::mem::replace(place, value);
+        if before != after {
+            self.index.rekey(before, after, id);
+        }
+        Some(old)
     }
 
     /// Takes out the value `id` names, as [`Arena::remove`] does, and with
     /// it its keys.
     pub fn remove(&mut self, id: Id<T>) -> Option<T> {
         let value = self.values.remove(id)?;
-        self.index.remove(named(&value), id);
+        self.index.remove(value.keys(), id);
         Some(value)
     }
 
@@ -237,7 +212,7 @@ impl<T: Keys, const N: usize> IndexedArena<T, N> {
         self.values.renumber();
         self.index = Index::new();
         for (id, value) in self.values.iter() {
-            self.index.add(named(value), id);
+            self.index.add(value.keys(), id);
         }
     }
 
@@ -318,9 +293,9 @@ impl<T: Keys + Audit, const N: usize> Audit for IndexedArena<T, N> {
 /// and then by the table's own key. A value that names several keys is
 /// found under each.
 ///
-/// Its calls are the table's, and these: a value is changed through
-/// [`get_mut`](Self::get_mut), whose guard puts the value's keys right
-/// when it is dropped. Two are equal, and hash alike, when their tables
+/// Its calls are the table's, and these: a value is changed only through
+/// [`replace`](Self::replace), which finds it under the keys it names
+/// after the change. Two are equal, and hash alike, when their tables
 /// are.
 pub struct IndexedTable<K: Ord + Copy, V: Keys, const N: usize = FIXED_PLACES> {
     entries: Table<K, V, N>,
@@ -348,10 +323,10 @@ impl<K: Ord + Copy, V: Keys, const N: usize> IndexedTable<K, V, N> {
 
     /// Puts `value` under `key`, and returns the value that was there.
     pub fn insert(&mut self, key: K, value: V) -> Option<V> {
-        let keys = named(&value);
+        let keys = value.keys();
         let before = self.entries.insert(key, value);
         if let Some(before) = &before {
-            self.index.remove(named(before), key);
+            self.index.remove(before.keys(), key);
         }
         self.index.add(keys, key);
         before
@@ -362,16 +337,24 @@ impl<K: Ord + Copy, V: Keys, const N: usize> IndexedTable<K, V, N> {
         self.entries.get(key)
     }
 
-    /// The value under `key`, to change.
-    pub fn get_mut(&mut self, key: &K) -> Option<Changing<'_, V, K>> {
-        let value = self.entries.get_mut(key)?;
-        Some(Changing::new(value, &mut self.index, *key))
+    /// Puts `value` in place of the value under `key`, and returns that
+    /// value; `None` if `key` holds nothing, which leaves the table as it
+    /// was. The set of pairs is touched only when the keys `value` names
+    /// differ from the old value's.
+    pub fn replace(&mut self, key: &K, value: V) -> Option<V> {
+        let place = self.entries.get_mut(key)?;
+        let (before, after) = (place.keys(), value.keys());
+        let old = std::mem::replace(place, value);
+        if before != after {
+            self.index.rekey(before, after, *key);
+        }
+        Some(old)
     }
 
     /// Takes the value under `key` out.
     pub fn remove(&mut self, key: &K) -> Option<V> {
         let value = self.entries.remove(key)?;
-        self.index.remove(named(&value), *key);
+        self.index.remove(value.keys(), *key);
         Some(value)
     }
 
@@ -383,7 +366,7 @@ impl<K: Ord + Copy, V: Keys, const N: usize> IndexedTable<K, V, N> {
     /// Takes the lowest key and its value out.
     pub fn pop_first(&mut self) -> Option<(K, V)> {
         let (key, value) = self.entries.pop_first()?;
-        self.index.remove(named(&value), key);
+        self.index.remove(value.keys(), key);
         Some((key, value))
     }
 

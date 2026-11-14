@@ -714,7 +714,7 @@ fn opened(iss: u32, irs: u32, capacity: usize, passive: bool) -> (Run, Result<()
     };
     let budget = Budget::unlimited();
     let pool = Pool::new(&budget, 2048, 64);
-    let mut socket = Socket::new(capacity, 256, budget.clone(), &pool);
+    let mut socket: Socket = Socket::new(capacity, 256, budget.clone(), &pool);
     socket.set_nagle_enabled(false);
     socket.set_ack_delay(None);
     socket.set_settings(Settings {
