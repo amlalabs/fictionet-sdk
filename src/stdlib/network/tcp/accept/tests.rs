@@ -24,7 +24,7 @@ use fictionet_buf::Table;
 
 use super::super::engine::{Sequences, new_socket};
 use super::super::proc::{Parts, open, own_blocks};
-use super::super::{Answer, Answered, Answers, BUFFER, Settings, Wire};
+use super::super::{Answered, Answers, BUFFER, Settings, Wire};
 use super::ROOM;
 use fictionet::SeededEntropy;
 use fictionet::stdlib::network::ip::{self, Header, protocol};
@@ -232,8 +232,10 @@ impl Listeners<Site> for Web {
 
 /// Each listener's answer is its own.
 impl Answers for Web {
-    fn answer(&mut self, port: &Port) -> Option<&mut dyn Answer> {
-        Some(self.listening(port)?.answer.as_mut()?)
+    type Answer = Says;
+
+    fn answer(&mut self, port: &Port) -> Option<&mut Says> {
+        self.listening(port)?.answer.as_mut()
     }
 }
 
