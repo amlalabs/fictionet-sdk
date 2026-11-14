@@ -27,7 +27,6 @@ impl Lab {
         let scopes = ScopeSource::default();
         let entropy: Arc<dyn Entropy> = Arc::new(SeededEntropy::new(Seed::from_u64(85)));
         let (client_config, server, endpoint) = configs(true);
-        let epoch = EngineInstant::now();
         let listener = Listener::new(
             &scopes,
             &fictionet::stdlib::layer::Budgets::default(),
@@ -41,7 +40,6 @@ impl Lab {
                 validation: AddressValidation::Accept,
                 cancel: |_| 0u32.into(),
             },
-            epoch,
             None,
         );
         let listener = Driver::new(listener, entropy.clone(), budget.clone(), Instant::ZERO);
@@ -95,8 +93,7 @@ impl Lab {
     }
 }
 
-/// A client of `listener`, with the listener's endpoint configuration and
-/// epoch, in a budget of its own, that has started its connection.
+/// A client of `listener`, with the listener's endpoint configuration, in a budget of its own, that has started its connection.
 fn connecting(
     scopes: &ScopeSource,
     entropy: &Arc<dyn Entropy>,
@@ -120,7 +117,6 @@ fn connecting(
         &mut env,
         listener.config.endpoint.clone(),
         None,
-        listener.epoch,
         16,
         |_| 0u32.into(),
         shared,
@@ -256,14 +252,13 @@ fn recycled_engine_handle_routes_only_to_the_new_generation() {
     assert_eq!(listener.routed(old_handle), None);
     // The endpoint reuses its numeric handle while the old adapter still
     // owns a UDP send. Its generation remains different at the mux boundary.
-    let epoch = listener.epoch;
     let mut shared = run_state_at(lab.entropy.as_ref(), Instant::ZERO);
     let connection = listener
         .endpoint
         .as_mut()
         .unwrap()
         .connect(
-            epoch + deadline.since_start(),
+            EngineInstant::from_duration(deadline.since_start()),
             lab.client_config,
             "127.0.0.1:5555".parse().unwrap(),
             "localhost",
@@ -273,7 +268,6 @@ fn recycled_engine_handle_routes_only_to_the_new_generation() {
     assert_eq!(connection.0, old_handle);
     let mut layer = QuicLayer::with_channels(
         None,
-        epoch,
         Slots::with_budget(&lab.scopes, 16, &lab.budget).unwrap(),
         |_| 0u32.into(),
         shared,

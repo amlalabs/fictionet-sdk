@@ -696,5 +696,155 @@ verus! {
                 && self.slots@[i].generation < u32::MAX ==>
                 self.free@.contains(i as u32)
         }
+
+        /// This arena and `other` have the same shape: as many slots, each
+        /// at the same generation and full or empty alike, and the same
+        /// free list. Two arenas of the same shape put a value in at the same
+        /// id, which is what a paired arena rests on.
+        pub closed spec fn shaped_alike<U>(&self, other: Arena<U, N>) -> bool {
+            &&& self.free@ == other.free@
+            &&& self.slots@.len() == other.slots@.len()
+            &&& forall|i: int| 0 <= i < self.slots@.len() ==>
+                self.slots@[i].generation == other.slots@[i].generation
+                && self.slots@[i].value.is_some() == other.slots@[i].value.is_some()
+        }
+
+        /// Being shaped alike goes both ways.
+        pub proof fn alike_flip<U>(&self, other: Arena<U, N>)
+            ensures self.shaped_alike(other) == other.shaped_alike(*self),
+        {}
+
+        /// Two empty arenas are shaped alike.
+        pub proof fn empty_alike<U>(&self, other: Arena<U, N>)
+            requires self.empty_storage(), other.empty_storage(),
+            ensures self.shaped_alike(other),
+        {
+            assert(self.free@ =~= other.free@);
+        }
+
+        /// In arenas shaped alike, the ids of one slot and generation
+        /// resolve to a value in both or in neither.
+        pub proof fn resolves_alike<U>(&self, other: Arena<U, N>, id: Id<T>, at: Id<U>)
+            requires self.shaped_alike(other),
+                id.slot_index() == at.slot_index(), id.slot_generation() == at.slot_generation(),
+            ensures self.resolve(id).is_some() == other.resolve(at).is_some(),
+        {
+            self.resolve_slot(id);
+            other.resolve_slot(at);
+        }
+
+        /// Arenas shaped alike have room for a value alike.
+        pub proof fn room_alike<U>(&self, other: Arena<U, N>)
+            requires self.shaped_alike(other),
+            ensures self.has_room() == other.has_room(),
+        {}
+
+        /// An arena that takes out nothing stays shaped alike.
+        pub proof fn removed_nothing_alike<U>(&self, after: Self, id: Id<T>, other: Arena<U, N>)
+            requires self.shaped_alike(other), self.removed(after, id, None),
+            ensures after.shaped_alike(other),
+        {}
+
+        /// Arenas shaped alike put a value in at the same slot and
+        /// generation, and stay shaped alike.
+        pub proof fn inserted_alike<U>(
+            &self, after: Self, id: Id<T>, value: T,
+            other: Arena<U, N>, other_after: Arena<U, N>, other_id: Id<U>, other_value: U,
+        )
+            requires self.valid(), self.shaped_alike(other), self.inserted(after, id, value),
+                other.inserted(other_after, other_id, other_value),
+            ensures id.slot_index() == other_id.slot_index(),
+                id.slot_generation() == other_id.slot_generation(),
+                after.shaped_alike(other_after),
+        {
+            if self.free@.len() > 0 {
+                assert(self.free@.last() == self.free@[self.free@.len() - 1]);
+                assert(self.free@.last() < self.slots@.len());
+            }
+        }
+
+        /// Arenas shaped alike that each take out the value at one slot and
+        /// generation stay shaped alike: each puts the slot in the same
+        /// place in its descending free list.
+        pub proof fn removed_alike<U>(
+            &self, after: Self, id: Id<T>, value: T,
+            other: Arena<U, N>, other_after: Arena<U, N>, other_id: Id<U>, other_value: U,
+        )
+            requires self.shaped_alike(other),
+                id.slot_index() == other_id.slot_index(),
+                id.slot_generation() == other_id.slot_generation(),
+                self.removed(after, id, Some(value)),
+                other.removed(other_after, other_id, Some(other_value)),
+            ensures after.shaped_alike(other_after),
+        {
+            if id.generation < u32::MAX {
+                let a = choose|a: int| 0 <= a <= self.free@.len()
+                    && after.free@ == self.free@.insert(a, id.index);
+                let b = choose|b: int| 0 <= b <= other.free@.len()
+                    && other_after.free@ == other.free@.insert(b, other_id.index);
+                descending_insert_unique(self.free@, id.index, a, b);
+            }
+        }
+    }
+
+    /// An arena whose live value changes in place stays shaped alike with
+    /// any arena it was shaped alike with.
+    pub broadcast proof fn updated_alike<T, U, const N: usize>(
+        arena: Arena<T, N>, after: Arena<T, N>, id: Id<T>, value: T, other: Arena<U, N>,
+    )
+        requires #[trigger] arena.shaped_alike(other), #[trigger] arena.value_updated(after, id, value),
+            arena.resolve(id).is_some(),
+        ensures after.shaped_alike(other),
+    {
+        arena.resolve_slot(id);
+    }
+
+    /// An id's index is a 32-bit number.
+    pub broadcast proof fn id_fits<T>(id: Id<T>)
+        ensures (#[trigger] id.slot_index()) <= u32::MAX,
+    {}
+
+    /// An arena whose contents stay the same stays shaped alike.
+    pub broadcast proof fn same_alike<T, U, const N: usize>(
+        arena: Arena<T, N>, after: Arena<T, N>, other: Arena<U, N>,
+    )
+        requires #[trigger] arena.shaped_alike(other), #[trigger] arena.same_contents(after),
+        ensures after.shaped_alike(other),
+    {}
+
+    /// The same, with the arena that stays the same second.
+    pub broadcast proof fn same_alike_second<T, U, const N: usize>(
+        other: Arena<U, N>, arena: Arena<T, N>, after: Arena<T, N>,
+    )
+        requires #[trigger] other.shaped_alike(arena), #[trigger] arena.same_contents(after),
+        ensures other.shaped_alike(after),
+    {}
+
+    /// The same, with the changed arena second.
+    pub broadcast proof fn updated_alike_second<T, U, const N: usize>(
+        other: Arena<U, N>, arena: Arena<T, N>, after: Arena<T, N>, id: Id<T>, value: T,
+    )
+        requires #[trigger] other.shaped_alike(arena), #[trigger] arena.value_updated(after, id, value),
+            arena.resolve(id).is_some(),
+        ensures other.shaped_alike(after),
+    {
+        arena.resolve_slot(id);
+    }
+
+    /// A value put into a strictly descending list in two places gives the
+    /// same list, when both results are strictly descending.
+    pub(super) proof fn descending_insert_unique(s: vstd::seq::Seq<u32>, x: u32, a: int, b: int)
+        requires 0 <= a <= s.len(), 0 <= b <= s.len(),
+            forall|i: int, j: int| 0 <= i < j < s.len() + 1 ==> s.insert(a, x)[i] > s.insert(a, x)[j],
+            forall|i: int, j: int| 0 <= i < j < s.len() + 1 ==> s.insert(b, x)[i] > s.insert(b, x)[j],
+        ensures s.insert(a, x) == s.insert(b, x),
+    {
+        if a < b {
+            assert(s.insert(a, x)[a] > s.insert(a, x)[a + 1]);
+            assert(s.insert(b, x)[a] > s.insert(b, x)[b]);
+        } else if b < a {
+            assert(s.insert(b, x)[b] > s.insert(b, x)[b + 1]);
+            assert(s.insert(a, x)[b] > s.insert(a, x)[a]);
+        }
     }
 }

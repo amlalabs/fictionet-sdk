@@ -770,18 +770,14 @@ impl Budgets {
         self.nodes.get(id.0).is_some_and(|node| node.held_by > 0)
     }
 
-    /// Retires `id` and every node under it: every wait for room that names
-    /// one of them ends, what `id` held is given back to the nodes above
-    /// it, and the nodes are taken out. Returns the nodes taken out, and
-    /// what the waits that ended leave to do.
-    pub(super) fn retire(&mut self, id: BudgetId) -> (Seq<BudgetId, NODES>, Retired) {
-        let gone = self.under(id);
+    /// Ends every wait for room that names one of `gone`, the nodes about
+    /// to retire: they are still here, for the waits to find their places
+    /// in the index by. Returns what the waits that ended leave to do.
+    pub(super) fn end_waits(&mut self, gone: &Seq<BudgetId, NODES>) -> Retired {
         let mut retired = Retired {
             waiters: Seq::new(),
             freed: Seq::new(),
         };
-        // The waits end while their nodes are there to find their places
-        // in the index by.
         let mut ended: Seq<u64, WAITS> = Seq::new();
         if !self.waits.is_empty() {
             for at in 0..gone.len() {
@@ -802,17 +798,43 @@ impl Budgets {
                 }
             }
         }
+        retired
+    }
+
+    /// Retires `id` and the nodes under it, which `gone` lists as
+    /// [`under`](Self::under) gave them: what `id` held is given back to
+    /// the nodes above it, and the nodes are taken out. The waits for room
+    /// that name them end first, with [`end_waits`](Self::end_waits).
+    #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_spec(
+        requires old(self).valid_tree(), old(self).retirable(id), old(self).lists_subtree(id, *gone),
+        ensures final(self).valid_tree(), old(self).retired_result(*final(self), id, *gone)
+    ))]
+    pub(super) fn retire(&mut self, id: BudgetId, gone: &Seq<BudgetId, NODES>) {
         let Some(&Node { parent, used, .. }) = self.nodes.get(id.0) else {
-            return (gone, retired);
+            #[cfg(all(verus_keep_ghost, verus_budget))]
+            proof! { self.nothing_retired(id, *gone); }
+            return;
         };
         if let Some(parent) = parent {
+            #[cfg(all(verus_keep_ghost, verus_budget))]
+            proof! { self.parent_refundable(id); }
             self.uncount(parent, used);
         }
+        #[cfg(all(verus_keep_ghost, verus_budget))]
+        let refunded = verus_exec_expr!(Ghost(*self));
+        #[cfg(all(verus_keep_ghost, verus_budget))]
+        proof! { old(self).listed_after_refund(*self, id, *gone); self.remove_start(*self, id, gone@); }
+        #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_spec(removing =>
+            invariant self.removing(refunded@, id, gone@, removing.index@),
+        ))]
         for at in 0..gone.len() {
+            #[cfg(all(verus_keep_ghost, verus_budget))]
+            proof! { refunded@.remove_step(id, gone@, at as int); BudgetId::ordered(); }
             let node = *gone.get(at).expect("within the length");
             self.nodes.remove(node.0);
         }
-        (gone, retired)
+        #[cfg(all(verus_keep_ghost, verus_budget))]
+        proof! { old(self).retire_done(refunded@, *self, id, *gone); }
     }
 
     /// `id` and every node under it, found through each node's children:

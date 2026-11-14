@@ -214,7 +214,6 @@ impl Pair {
         validation: AddressValidation,
     ) -> Self {
         let child_scopes = ScopeSource::default();
-        let epoch = std::time::Instant::now();
         let address: SocketAddr = "127.0.0.1:4433".parse().unwrap();
         let make = |endpoint: Arc<EndpointConfig>, server, client: Option<ClientConfig>| {
             let budget = Budget::new(8 << 20);
@@ -233,7 +232,6 @@ impl Pair {
                 &mut env,
                 endpoint,
                 server,
-                epoch,
                 16,
                 |_| 0u32.into(),
                 shared,

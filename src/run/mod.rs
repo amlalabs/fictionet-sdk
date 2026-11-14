@@ -14,7 +14,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::task::{Context, Poll, Waker};
 
 use crate::time::{Duration, Instant};
-use crate::world::{Edge, Env, LinkEnd, World};
+use crate::world::{Edge, Env, LinkEnd, Turn, World};
 use crate::{Cx, Result, Seed};
 
 mod lend;
@@ -411,6 +411,12 @@ impl RunState {
     /// comes back for another turn, wakes the idle waits, or waits for the
     /// next deadline: a lab moves its clock there, and a real run reports
     /// it to the executor.
+    ///
+    /// # Panics
+    ///
+    /// If the world ends a task for a misstep: the run steps a task again
+    /// only when it has work, so a task cannot misstep, and one that does
+    /// marks a bug in the runtime.
     fn poll(&mut self, cx: &mut Context<'_>) -> Poll<Result> {
         self.wait.clear();
         let old = {
@@ -429,8 +435,10 @@ impl RunState {
         self.begin();
         let before = self.world.state().tasks.stepped;
         let now = self.shared.now().max(self.world.now());
-        crate::world::turn(&mut self.world, &mut self.edge, now)
-            .expect("a run's clock never moves back");
+        settled(
+            crate::world::turn(&mut self.world, &mut self.edge, now)
+                .expect("a run's clock never moves back"),
+        );
         let stepped = self.world.state().tasks.stepped - before;
         if self.shared.mode == RunMode::Lab {
             self.shared.lab_now.set(now.since_start());
@@ -609,6 +617,22 @@ impl LabNow {
             u64::try_from(now.as_nanos()).expect("lab time fits its nanosecond clock"),
             Ordering::Relaxed,
         );
+    }
+}
+
+/// Takes the turn a run's world took, which is settled: a task cannot
+/// misstep, since the run steps it again only when it has work.
+///
+/// # Panics
+///
+/// On a turn the world ended for a misstep, which marks a bug in the
+/// runtime.
+fn settled(turned: Turn) {
+    match turned {
+        Turn::Settled => {}
+        Turn::Ended(proc, misstep) => {
+            panic!("a run's task {proc:?} misstepped, a bug in the runtime: {misstep}")
+        }
     }
 }
 

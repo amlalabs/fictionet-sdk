@@ -1538,7 +1538,8 @@ impl Core {
                 moved.push(link);
             }
         }
-        let (_, retired) = self.budgets.retire(node);
+        let retired = self.budgets.end_waits(&gone);
+        self.budgets.retire(node, &gone);
         // Their procs try again, against the root.
         for at in 0..retired.waiters.len() {
             self.ready(*retired.waiters.get(at).expect("within the length"));
