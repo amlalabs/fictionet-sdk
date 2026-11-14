@@ -742,11 +742,10 @@ impl SocketLink {
                 }
                 // The packets wait in the socket until a block returns
                 // or memory frees for a new one.
-                let waiter = self
-                    .memory_waiter
-                    .get_or_insert_with(|| Waiter::new(cx.waker().clone()));
-                if !waiter.waker().will_wake(cx.waker()) {
-                    *waiter = Waiter::new(cx.waker().clone());
+                let task = || Waiter::task(cx.waker());
+                let waiter = self.memory_waiter.get_or_insert_with(task);
+                if !waiter.wakes_task(cx.waker()) {
+                    *waiter = task();
                 }
                 self.memory.wake_when_freed(waiter, since);
                 return Poll::Pending;

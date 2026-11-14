@@ -13,7 +13,7 @@ Run one with `cargo xtask kani fictionet lib world::proofs::<harness>`.
 | --- | --- | --- |
 | `wake_at_refuses_a_time_not_after_now_and_keeps_the_earliest` | for any time now and any two wake times asked for in one step, `Env::wake_at` refuses each that is not later than now, naming it and now, accepts each that is, and the step's wake is the earlier of those it accepted | Passed: 2.3 s, 161 MiB in the solver |
 | `one_step_of_one_proc_keeps_the_step_guarantee` | one proc, which asks for any wake time or none and is done or not, stepped once at any time: `World::step` returns `Ok`, nothing is ready, the deadline is none or later than the time of the step, a proc that was done has retired, and otherwise the deadline is the time it asked for if that was later | Passed: 39.7 s, 945 MiB in the solver |
-| `an_unreserved_wait_allows_every_charge_that_fits` | a proc that holds 3 bytes of a node of 4 and is refused 2 more waits there without the node's reservation, and any charge by a second proc whose own node is under that node goes through exactly when it fits beside the 3 bytes | Passed: 17.1 s, 428 MiB in the solver |
+| `an_unreserved_wait_allows_every_charge_that_fits` | a proc that holds 3 bytes of a node of 4 and is refused 2 more waits there without the node's reservation, and any charge by a second proc whose own node is under that node goes through exactly when it fits beside the 3 bytes | Open: passed (17.1 s, 428 MiB in the solver) before the room commit; since it, the reservation harnesses run past their limit, and the cause is not yet found |
 | `a_reservation_holds_back_exactly_the_charges_that_eat_into_its_room` | with the skip bound at 0, a proc refused 2 bytes in a node of 4 that a second proc holds 3 of holds the node's reservation at once; a byte more by the second proc is refused; once the 3 are given back, any charge by the second proc goes through exactly when it leaves the 2 free, and then the waiter gets its 2 | Passed: 18.6 s, 652 MiB in the solver |
 | `a_wait_for_room_holds_back_no_charge_through_other_nodes` | with the same unreserved wait, any charge by a second proc whose own node is under the root alone goes through exactly when it fits there | Passed: 9.3 s, 387 MiB in the solver |
 | `a_charge_that_could_never_fit_holds_back_nothing` | a proc refused 5 bytes in a node of 4, which could never fit, waits under no node and reserves nothing, and any charge by a second proc under that node goes through exactly when it fits beside the 3 bytes held | Passed: 13.5 s, 381 MiB in the solver |
@@ -119,7 +119,7 @@ without each rule in turn. That world is the free procs in
 tree, and a node of 10 bytes with two allocators that each charge 8, the
 second refused while the first holds. Each run must break the property
 `world_core::CONTROLS` names for its rule. The same world with every rule
-kept must hold: 1,269,510 states, 2,137,732 transitions, depth 28.
+kept must hold: 1,269,510 states, 2,483,878 transitions, depth 28.
 
 In that world alone, the lab also reads the clock once to use late,
 closes a waiting end from outside, and keeps the order wakes at one
@@ -154,17 +154,71 @@ found the break.
 | `RefusalKeepsCount`: a refused charge stays counted against the proc's node | Rollback | 8 | `RegionTree_without_rollback` |
 | `ReusesIds`: a proc spawned into a retired proc's slot gets its id | FreshIds | 1,136 | a retired proc's id reused |
 | `RetireLeavesChildren`: a proc that finishes retires before its children are cancelled | NodesHeld | 15 | a proc that finishes retires before its children |
+| `AgainUnchecked`: a proc that calls `again()` having done no work is stepped again | TimeMoves (a cycle with the clock still) | 102,899 (in the controls' bound) | `LabClock_without_idlewoken` |
 
 `JobContext_without_borrow` has no mutation: the rule it took out, that
 a job's context is not retired while it is lent, is held by the borrow
 of `Env`, which lends a step the core for the length of the step and no
 longer, so the compiler refuses a program that keeps it.
 
-`LabClock_without_idlewoken` has no row yet. The rule it took out, that a
-task waiting for idle in a loop does not keep the clock still, is
-`step_one`'s refusal of `again()` after a step that did no work. That
-refusal is a `debug_assert!`, whose panic ends the whole exploration
-rather than giving a verdict, and which a release build does not have.
+`LabClock_without_idlewoken` took out the rule that a task waiting for
+idle in a loop does not keep the clock still. On the new core that rule
+is `step_one`'s for `again()`: a proc that calls it in a step that did no
+work is ended, as `World::cancel` ends it, and `World::take_misstep`
+reports a `Misstep`. Before, it was a `debug_assert!`, whose panic ended
+the whole exploration, and a release build did not check it at all. The
+missteps a world reports are no part of its key: `World` compares and
+hashes its core, state and parts alone, and a rebased copy has none.
+No explored action calls `take_misstep`: the lab drains the queue after
+every step, outside the choices, so an action cannot hide a misstep
+from MisstepEnds by taking it first.
+
+Its control runs in the controls' bound (two procs, one spawn, two
+steps) with the tree and the allocator pair, where a free proc may spin,
+calling `again()` having done nothing. With the rule kept every spinning
+proc is ended (MisstepEnds), and the world holds: 25,724 states, depth
+25. Without it (`AgainUnchecked`), the explorer finds a cycle with the
+clock still at 102,899 states, a verdict well within the ceiling.
+
+### What Holds does not check
+
+The Holds run is the free procs alone. These properties are checked only
+in the world the core's mutations run in, so not in Holds:
+
+- WakesInOrder, Monotonic, Rollback, FreshIds, NodesHeld and
+  MisstepEnds: the lab's order of armings, its late clock reading, the
+  allocator pair, the tree and the spins exist only there.
+- NoLostWake by a free proc's own account of its read, and NoLostWake
+  for a waiting end the outside closes: the account and the close exist
+  only there. NoLostWake by the core's own account of a wait is checked
+  in Holds.
+- CancelSeen and CancelIsolated need the tree, which Holds does not
+  spawn: they are checked in the tree's variants and the mutations'
+  world.
+
+OuterIsWoken, EndsClose, Counts and Delivered are checked in Holds as
+well.
+
+### Why Holds grew from 1,168,793 to 1,764,195 states
+
+Each commit of main below was built in a worktree of its own and its
+`world-core` run, with the explorer's state ceiling raised to 10,000,000
+for the measurement only, under the 6 GiB cap.
+
+| Commit on main | What it changed for Holds | Holds states |
+| --- | --- | ---: |
+| `9b031db5e` | the baseline; its run kept whole keys, 12 GiB in all, and is killed at 6 GiB | 1,168,793 (by its own README) |
+| `af4318974` | 128-bit fingerprints: the same states in 0.55 GiB | 1,168,793 |
+| `40835c3a2` | the first core controls: the lab's late clock reading, its close of a waiting end, its order of armings, and the free procs' read account, all in every variant | 2,273,795 |
+| `821fbba2b` | nothing for Holds | 2,273,795 |
+| `681a355a0` | the carriers: free procs may also spawn a proc under no proc (`Action::SpawnFree`) | 3,217,710 |
+| `6728478eb` | the lab's extras and the read account only in the mutations' world; the order of armings only among wakes due at one instant | 1,764,195 |
+| `1591bb68f` | nothing for Holds | 1,764,195 |
+
+The tree of `1591bb68f` with `Action::SpawnFree` taken out of the free
+procs' choices gives 1,168,793 states: all the growth that is left is
+the carriers' new spawn, which the bound's two spawns may now take as a
+proc under no proc.
 
 ### Beside the runtime's TLC models
 

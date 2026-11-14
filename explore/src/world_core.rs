@@ -75,6 +75,10 @@
 //! - **FreshIds.** The id of a proc of the tree whose cancel was noted
 //!   names no live proc.
 //! - **NodesHeld.** Every live proc's budget node is there.
+//! - **MisstepEnds.** A proc the world reports it ended for a misstep,
+//!   such as a free proc that spins, calling `again` having done nothing,
+//!   has retired. Without the rule, a spinning proc keeps the clock still:
+//!   TimeMoves, as a cycle.
 //!
 //! "Ready" is read from the ready queue itself, never from the flag the
 //! core keeps of it. NoLostWake also takes a free proc's own account of
@@ -154,6 +158,15 @@ impl Bound {
         steps: 4,
     };
 
+    /// The bound the run with children that read an inbox goes in: two
+    /// procs on the link and two spawns, so a child that reads its inbox
+    /// can have a child of its own that posts to it, in four steps.
+    pub const READING: Bound = Bound {
+        procs: 2,
+        spawns: 2,
+        steps: 4,
+    };
+
     /// The bound the controls run in: enough for the free procs to arm
     /// wakes, wait and spawn around the wrong part.
     pub const CONTROLS: Bound = Bound {
@@ -228,6 +241,10 @@ pub enum Variant {
     /// byte back and sends. No wait is left on the end it let go: every
     /// property holds.
     LetsGo,
+    /// The free procs, which may also spawn a child that reads an inbox
+    /// made in their node and handed to it in the same step: every property
+    /// holds.
+    Reading,
     /// The free procs and the tree, run by a core with one rule taken out:
     /// they must break the property [`CONTROLS`] names for that rule. With
     /// [`Mutation::None`], every rule is kept, and every property holds.
@@ -374,6 +391,9 @@ pub struct WorldCore {
 pub struct Seen {
     /// The action of the next free proc's step, until it takes it.
     pub action: Option<Action>,
+    /// Whether the free procs may spawn a child that reads an inbox made in
+    /// their node ([`Action::SpawnReading`]).
+    pub spawn_reading: bool,
     /// The children the free procs may still spawn.
     pub spawns_left: u8,
     /// The steps the free procs may still take, all together.
@@ -1130,6 +1150,11 @@ pub enum Broken {
         /// The proc.
         proc: ProcId,
     },
+    /// The world reported a proc ended for a misstep, and it lives.
+    MisstepEnds {
+        /// The proc.
+        proc: ProcId,
+    },
 }
 
 /// The properties a state may break.
@@ -1173,6 +1198,8 @@ pub enum Property {
     FreshIds,
     /// See the module.
     NodesHeld,
+    /// See the module.
+    MisstepEnds,
 }
 
 impl Broken {
@@ -1198,6 +1225,7 @@ impl Broken {
             Broken::Rollback { .. } => Property::Rollback,
             Broken::FreshIds { .. } => Property::FreshIds,
             Broken::NodesHeld { .. } => Property::NodesHeld,
+            Broken::MisstepEnds { .. } => Property::MisstepEnds,
         }
     }
 }
@@ -1290,7 +1318,7 @@ impl WorldCore {
     /// The variant's fixed procs, beside the free ones.
     fn add_fixed(&self, world: &mut World<Seen, Part>) {
         match self.variant {
-            Variant::Holds | Variant::HastyLab => {}
+            Variant::Holds | Variant::HastyLab | Variant::Reading => {}
             Variant::Silent => {
                 world.spawn(None, Part::Silent);
             }
@@ -1373,6 +1401,7 @@ impl Model for WorldCore {
         let mut world = World::new(Seen {
             spawns_left: spawns,
             steps_left: steps,
+            spawn_reading: self.variant == Variant::Reading,
             accounts: self.extras(),
             ..Seen::default()
         })
@@ -1575,6 +1604,12 @@ impl WorldCore {
         // lab takes at once: it is never part of a state.
         let sent = lab.world.state_mut().sent.take();
         let refused = std::mem::take(&mut lab.world.state_mut().refused);
+        // A proc the world ended for a misstep has retired.
+        while let Some((proc, _)) = lab.world.take_misstep() {
+            if lab.world.view().is_live(proc) {
+                lab.broken.get_or_insert(Broken::MisstepEnds { proc });
+            }
+        }
         if let Some(id) = stepped
             && refused
             && self.extras()

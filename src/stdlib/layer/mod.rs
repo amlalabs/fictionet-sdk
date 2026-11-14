@@ -243,18 +243,22 @@ pub use charged::{
     Owned, Place,
 };
 pub use fictionet_buf::{
-    Audit, Budget, Budgets, Charge, Chunk, Held, Lease, Pool, Refusals, Starved, Waiter,
+    Audit, Budget, Budgets, Charge, Chunk, Held, Lease, MAX_DEPTH, Pool, Refusals, Starved, Waiter,
+    WakeTarget,
 };
 pub use work::{OwnedWork, WorkOwner};
-
-/// Maximum supported composition depth, including erased layers.
-pub const MAX_DEPTH: usize = 32;
 pub use carrier::{
     ByteStream, Child, ChildId, Closing, CreditLease, Credited, Datagram, DatagramCommand,
     DatagramEvent, Datagrams, MessageCommand, MessageEvent, Messages, Mux, MuxCommand, MuxEvent,
     MuxOp, ScopeSource, Slots, SlotsKey, StreamCommand, StreamEvent,
 };
 pub use chain::Chain;
+#[cfg(feature = "explore")]
+pub use chain::ChainKey;
+#[cfg(feature = "explore")]
+pub use charged::{ChargedBytesKey, ChargedDequeKey, ChargedSegmentsKey, ChargedVecKey};
+#[cfg(feature = "explore")]
+pub use children::{ChildrenControl, ChildrenKey};
 pub use children::{ChildReport, ChildWork, Children, Overrun};
 pub use choice::Later;
 pub use driver::{Driver, DriverError, Observations, Within};
@@ -266,6 +270,8 @@ pub use framed::{
 pub use harness::{Harness, Worker};
 pub use observed::{Direction, ObservedEvent, ObservedStream, Source, Termination};
 pub use packet::{PacketCommand, PacketEvent, Packets, Whole};
+#[cfg(feature = "explore")]
+pub use switch::{SwitchControl, SwitchKey};
 pub use switch::{Handoff, Handover, Successor, Switch};
 pub use timers::{Armed, Lower, Nest, Refused, Same, Timetable, Upper};
 

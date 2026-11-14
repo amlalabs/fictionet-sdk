@@ -313,7 +313,7 @@ fn wait<T>(
             "the TLS connection stopped without a refused charge",
         )));
     }
-    let waiting = waiter.insert(Waiter::new(cx.waker().clone()));
+    let waiting = waiter.insert(Waiter::task(cx.waker()));
     budget.wake_when_freed(waiting, since);
     Poll::Pending
 }

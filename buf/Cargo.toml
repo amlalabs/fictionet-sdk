@@ -25,6 +25,14 @@ unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)", "cfg(verus_keep_gh
 [dependencies]
 fictionet-derive = { path = "../derive" }
 
+# A budget's charge and release, measured.
+[dev-dependencies]
+divan = "0.1.21"
+
+[[bench]]
+name = "budget"
+harness = false
+
 # web-time has clocks of its own only on this target; elsewhere it
 # re-exports the standard ones, which the plain list already covers.
 [target.'cfg(all(target_family = "wasm", target_os = "unknown"))'.dependencies]

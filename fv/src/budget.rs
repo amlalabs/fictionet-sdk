@@ -648,7 +648,7 @@ impl Flat {
         for h in &self.holders {
             // Storage first: a container's allocation is no more than its
             // charge, and the charge no more than the allocation.
-            // mutant: src/stdlib/layer/charged.rs:742 `.shrink_to(self.items.capacity() * size_of::<T>());` -> `.shrink_to(self.items.capacity() * size_of::<T>() / 2);`
+            // mutant: src/stdlib/layer/charged.rs:ChargedVec::shrink_to `.shrink_to(self.items.capacity() * size_of::<T>());` -> `.shrink_to(self.items.capacity() * size_of::<T>() / 2);`
             // input: seed-4
             assert_eq!(
                 h.charged(),
@@ -674,7 +674,7 @@ impl Flat {
             // input: seed-3
             assert_eq!(budget.used(), self.model(b), "Tracks: budget {b}'s count");
             // Tracks, as the holders report it in an audit.
-            // mutant: buf/src/audit.rs:172 `held.charge(self);` -> `held.taken(self.budget(), self.bytes() + 1);`
+            // mutant: buf/src/audit.rs:Charge::audit `held.charge(self);` -> `held.taken(self.budget(), self.bytes() + 1);`
             // input: seed-3
             assert_eq!(
                 held.of(budget) + self.taken[b],
@@ -756,7 +756,7 @@ impl Flat {
                 }
                 // A container is made exactly when the room it asks for
                 // fits.
-                // mutant: src/stdlib/layer/charged.rs:653 `let places = places.min(most);` -> `let places = places.min(most).min(8);`
+                // mutant: src/stdlib/layer/charged.rs:ChargedVec::with_places `let places = places.min(most);` -> `let places = places.min(most).min(8);`
                 // input: seed-6
                 assert_eq!(
                     made.is_some(),
@@ -800,7 +800,7 @@ impl Flat {
                 };
                 if !grew {
                     // A refused growth changes nothing: not its holder,
-                    // mutant: src/stdlib/layer/charged.rs:455 `return false;` -> `self.items.reserve_exact(1); return false;`
+                    // mutant: src/stdlib/layer/charged.rs:ChargedDeque::reserve `        ) else {` -> `        ) else { self.items.reserve_exact(1);`
                     // input: seed-4
                     assert_eq!(
                         self.holders[at].shape(),
@@ -968,7 +968,7 @@ impl Flat {
         for (b, (budget, _)) in self.budgets.iter().enumerate() {
             budget.release(self.taken[b]);
             // Empty at the end.
-            // mutant: buf/src/budget.rs:678 `self.budget.release(self.now);` -> `self.budget.release(self.now.saturating_sub(1));`
+            // mutant: buf/src/budget.rs:Charge::drop `self.budget.release(self.now);` -> `self.budget.release(self.now.saturating_sub(1));`
             // input: seed-5
             assert_eq!(
                 budget.used(),

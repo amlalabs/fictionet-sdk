@@ -378,8 +378,8 @@ fn a_release_after_a_refusal_wakes_once() {
     let mut held = budget.charge(limit as usize).unwrap();
     let count = Arc::new(Count(AtomicUsize::new(0)));
     let bystander = Arc::new(Count(AtomicUsize::new(0)));
-    let waiter = Waiter::new(Waker::from(count.clone()));
-    let unrefused = Waiter::new(Waker::from(bystander.clone()));
+    let waiter = Waiter::task(&Waker::from(count.clone()));
+    let unrefused = Waiter::task(&Waker::from(bystander.clone()));
     let (mark, other_mark) = (view.refusals(), other.refusals());
     view.wake_when_freed(&waiter, mark);
     let more: u8 = kani::any();
@@ -454,7 +454,7 @@ fn starved_is_a_need_over_the_limit_and_never_wakes() {
     kani::assume(size <= limit);
     let held = budget.charge(size as usize).unwrap();
     let count = Arc::new(Count(AtomicUsize::new(0)));
-    let waiter = Waiter::new(Waker::from(count.clone()));
+    let waiter = Waiter::task(&Waker::from(count.clone()));
     let mark = view.refusals();
     let need: u16 = kani::any();
     kani::assume(usize::from(need) > usize::from(limit - size));

@@ -1,9 +1,12 @@
 use std::ops::RangeInclusive;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
-use std::sync::{Arc, Weak};
 use std::task::Waker;
 
 use crate::sync::Mutex;
+use crate::wake::{TaskHold, WakeTarget};
+
+pub mod changes;
 
 /// Bytes that connections may hold, shared by everything charged to it:
 /// one sandbox's connections in a world, or one stack's.
@@ -58,10 +61,11 @@ struct BudgetInner {
     /// release after it registered that leaves room for the least refused
     /// charge. One whose owner dropped it leaves at the next registration.
     ///
-    /// The list does not own its waiters: a waiter's wakers can reach the
-    /// stack that holds this budget, and an owned waiter would make the
-    /// budget's drop reach its own type again.
-    waiters: Mutex<Vec<Weak<Node>>>,
+    /// The list keeps each node it holds alive; a waiter whose owner
+    /// dropped it says so in its plain `gone` flag, which the list reads.
+    /// It holds no weak references: upgrading one retries a
+    /// compare-and-swap that a proof cannot bound.
+    waiters: Mutex<Vec<Arc<Node>>>,
 }
 
 /// One asker's record on a shared count: a stack's, or one child's.
@@ -78,8 +82,8 @@ struct View {
     need: AtomicUsize,
 }
 
-/// What a budget wakes when memory frees after a refusal: a stack, or one
-/// child of a stack, with the waker that gets it run again.
+/// What a budget wakes when memory frees after a refusal: a stack, one
+/// child of a stack, or a task, as its [`WakeTarget`] says.
 ///
 /// Its owner makes it once and keeps it, so asking again while it waits
 /// adds nothing to the budget's list. Dropping it takes it off: it is
@@ -88,33 +92,15 @@ struct View {
 /// the last registration.
 pub struct Waiter {
     inner: Arc<Node>,
-    waker: Waker,
+    /// A task's waiter's hold on the task's waker: the waiter owns the
+    /// waker, and the budget's list only reaches it.
+    task: Option<TaskHold>,
 }
 
-/// What waking a waiter wakes.
-enum Wakes {
-    /// One waker.
-    One(Waker),
-    /// A first waker, then a second.
-    Both(Waker, Waker),
-}
-
-impl Wakes {
-    fn wake(&self) {
-        match self {
-            Wakes::One(waker) => waker.wake_by_ref(),
-            Wakes::Both(first, then) => {
-                first.wake_by_ref();
-                then.wake_by_ref();
-            }
-        }
-    }
-}
-
-/// A waiter's shared part: what waking it does, and whether its owner
+/// A waiter's shared part: what waking it wakes, and whether its owner
 /// dropped it.
 struct Node {
-    wakes: Wakes,
+    target: WakeTarget,
     gone: AtomicBool,
 }
 
@@ -122,7 +108,7 @@ impl Node {
     /// Wakes it, unless its owner dropped it.
     fn wake(&self) {
         if !self.gone() {
-            self.wakes.wake();
+            self.target.wake();
         }
     }
 
@@ -136,54 +122,39 @@ impl Node {
     }
 }
 
-/// The waker of a waiter made by [`Waiter::chained`] is its node.
-impl std::task::Wake for Node {
-    fn wake(self: Arc<Self>) {
-        self.wakes.wake();
-    }
-
-    fn wake_by_ref(self: &Arc<Self>) {
-        self.wakes.wake();
-    }
-}
-
-/// A listed waiter, woken unless its owner dropped it, or it is gone
-/// altogether.
-fn wake_listed(waiter: &Weak<Node>) {
-    if let Some(node) = waiter.upgrade() {
-        node.wake();
-    }
-}
-
 impl Waiter {
-    /// A waiter that wakes `waker`.
-    pub fn new(waker: Waker) -> Waiter {
+    /// A waiter that wakes `target`.
+    pub fn new(target: WakeTarget) -> Waiter {
+        Waiter::with(target, None)
+    }
+
+    /// The waiter of a task that waits on a budget itself, which wakes
+    /// `task`. It keeps the task's waker for as long as it lives.
+    pub fn task(task: &Waker) -> Waiter {
+        let mut hold = TaskHold::new();
+        hold.set(task);
+        Waiter::with(WakeTarget::Task(hold.wake().clone()), Some(hold))
+    }
+
+    fn with(target: WakeTarget, task: Option<TaskHold>) -> Waiter {
         Waiter {
             inner: Arc::new(Node {
-                wakes: Wakes::One(waker.clone()),
+                target,
                 gone: AtomicBool::new(false),
             }),
-            waker,
-        }
-    }
-
-    /// A waiter that wakes `first`, then `then`, when woken, and whose
-    /// [`waker`](Self::waker) wakes both too: for an owner that makes the
-    /// waker only to wait with it, as a child of a multiplexing layer does.
-    pub fn chained(first: Waker, then: Waker) -> Waiter {
-        let node = Arc::new(Node {
-            wakes: Wakes::Both(first, then),
-            gone: AtomicBool::new(false),
-        });
-        Waiter {
-            waker: Waker::from(node.clone()),
-            inner: node,
+            task,
         }
     }
 
     /// What it wakes.
-    pub fn waker(&self) -> &Waker {
-        &self.waker
+    pub fn target(&self) -> &WakeTarget {
+        &self.inner.target
+    }
+
+    /// Whether it is a task's waiter that wakes `task`: a task that waits
+    /// again with a different waker makes a new waiter.
+    pub fn wakes_task(&self, task: &Waker) -> bool {
+        self.task.as_ref().is_some_and(|own| own.holds(task))
     }
 }
 
@@ -220,17 +191,19 @@ pub struct Starved {
 }
 
 /// Sets `cell` to what `change` makes of its value, if it makes anything,
-/// and returns the value it had: `Ok` if it changed, `Err` if not, as
-/// [`AtomicUsize::try_update`] does.
+/// and returns the value it had: `Ok` if it changed, `Err` if not. This is
+/// [`retry::update`](crate::retry::update), the compare-and-swap retry
+/// stepped to its end; the explorer steps two of them on one count in
+/// every order.
 ///
-/// A proof checks one thread, on which the first compare-and-swap of
-/// `try_update`'s loop always succeeds. Kani does not know that and
-/// unrolls the retry loop without bound, so under Kani this is
-/// [`update_in_one_pass`], the loop's first pass.
+/// A proof checks one thread, on which the retry's first compare-and-swap
+/// always succeeds. Kani does not know that and unrolls the retry loop
+/// without bound, so under Kani this is [`update_in_one_pass`], the
+/// retry's first pass.
 fn update(cell: &AtomicUsize, change: impl FnMut(usize) -> Option<usize>) -> Result<usize, usize> {
     #[cfg(not(kani))]
     {
-        cell.try_update(Ordering::SeqCst, Ordering::SeqCst, change)
+        crate::retry::update(cell, change)
     }
     #[cfg(kani)]
     {
@@ -240,7 +213,7 @@ fn update(cell: &AtomicUsize, change: impl FnMut(usize) -> Option<usize>) -> Res
 
 /// [`update`] on one thread: read the value, and write what `change` makes
 /// of it. With no other thread to change `cell` between the two, this is
-/// what `try_update` does.
+/// what the retry does.
 #[cfg(any(kani, test))]
 fn update_in_one_pass(
     cell: &AtomicUsize,
@@ -360,19 +333,6 @@ impl Budget {
         Arc::ptr_eq(&self.inner, &other.inner)
     }
 
-    /// A charge of exactly `bytes`, taken whether or not they fit: for
-    /// memory that exists already and has to be counted, such as the copy
-    /// a fork of a world makes of what the original holds, which cannot be
-    /// refused. The count may pass the limit. Until releases bring it back
-    /// under, a charge that needs room finds none.
-    pub fn charge_past_limit(&self, bytes: usize) -> Charge {
-        self.inner.used.fetch_add(bytes, Ordering::SeqCst);
-        Charge {
-            budget: self.clone(),
-            now: bytes,
-        }
-    }
-
     /// A charge of exactly `bytes`, or `None` if they do not fit.
     pub fn charge(&self, bytes: usize) -> Option<Charge> {
         self.charge_within(bytes..=bytes)
@@ -384,7 +344,7 @@ impl Budget {
     /// into a smaller allocation. A holder that must wait for room uses
     /// [`charge`](Self::charge).
     pub fn try_charge(&self, bytes: usize) -> Option<Charge> {
-        let now = self.try_take(&|room| (bytes <= room).then_some(bytes))?;
+        let now = self.try_take(&changes::exactly(bytes))?;
         Some(Charge {
             budget: self.clone(),
             now,
@@ -473,17 +433,14 @@ impl Budget {
             };
             drop(waiting);
             for other in &others {
-                wake_listed(other);
+                other.wake();
             }
             waiter.inner.wake();
             return;
         }
-        waiting.retain(|w| w.upgrade().is_some_and(|node| !node.gone()));
-        if !waiting
-            .iter()
-            .any(|w| std::ptr::eq(w.as_ptr(), Arc::as_ptr(&waiter.inner)))
-        {
-            waiting.push(Arc::downgrade(&waiter.inner));
+        waiting.retain(|w| !w.gone());
+        if !waiting.iter().any(|w| Arc::ptr_eq(w, &waiter.inner)) {
+            waiting.push(waiter.inner.clone());
         }
     }
 
@@ -501,10 +458,7 @@ impl Budget {
         if *want.end() == 0 {
             return (*want.start() == 0).then_some(0);
         }
-        self.take_with(*want.start(), 0, |room| {
-            let take = (*want.end()).min(room);
-            (take >= *want.start()).then_some(take)
-        })
+        self.take_with(*want.start(), 0, changes::within(want))
     }
 
     /// Takes as many whole `unit`s of bytes as fit within `units`, or
@@ -514,10 +468,8 @@ impl Budget {
             // No bytes at all: always fits.
             return Some(*units.end());
         }
-        let taken = self.take_with(units.start().saturating_mul(unit), held, |room| {
-            let take = (*units.end()).min(room / unit);
-            (take >= *units.start()).then_some(take * unit)
-        })?;
+        let need = units.start().saturating_mul(unit);
+        let taken = self.take_with(need, held, changes::units(units, unit))?;
         Some(taken / unit)
     }
 
@@ -547,21 +499,16 @@ impl Budget {
         // trying once more: a release that frees room after the first try
         // either comes before this try, which then takes the room, or sees
         // the need and wakes the runners once there is room for it.
-        let _ = update(&self.inner.wanted, |wanted| {
-            (wanted == 0 || need < wanted).then_some(need)
-        });
+        let _ = update(&self.inner.wanted, changes::note_need(need));
         self.try_take(&fits)
     }
 
     /// One pass over the count: what `fits` says of the room left, if
     /// anything.
     fn try_take(&self, fits: &impl Fn(usize) -> Option<usize>) -> Option<usize> {
-        let room = |used: usize| self.inner.limit.saturating_sub(used);
-        let before = update(&self.inner.used, |used| {
-            fits(room(used)).map(|take| used + take)
-        })
-        .ok()?;
-        fits(room(before))
+        let limit = self.inner.limit;
+        let before = update(&self.inner.used, changes::take(limit, fits)).ok()?;
+        fits(limit.saturating_sub(before))
     }
 
     /// Gives back `bytes` taken with [`take`](Self::take), waking the
@@ -574,9 +521,7 @@ impl Budget {
         }
         let used = self.inner.used.fetch_sub(bytes, Ordering::SeqCst) - bytes;
         let room = self.inner.limit.saturating_sub(used);
-        let enough = update(&self.inner.wanted, |wanted| {
-            (wanted != 0 && wanted <= room).then_some(0)
-        });
+        let enough = update(&self.inner.wanted, changes::meet_need(room));
         if enough.is_err() {
             return;
         }
@@ -586,7 +531,7 @@ impl Budget {
             std::mem::take(&mut *waiting)
         };
         for waiter in &waiting {
-            wake_listed(waiter);
+            waiter.wake();
         }
     }
 }
@@ -613,6 +558,47 @@ pub struct BudgetSnapshot {
 pub struct Charge {
     budget: Budget,
     now: usize,
+}
+
+#[cfg(feature = "explore")]
+impl crate::Exploration {
+    /// Read a budget and its view without losing their sharing identities.
+    pub fn budget(&mut self, budget: &Budget) -> crate::BudgetKey {
+        let waiters = budget.inner.waiters.lock();
+        assert!(
+            waiters.is_empty(),
+            "opaque budget waiters cannot be snapshotted"
+        );
+        let (count, fresh) = Self::identity(&mut self.counts, Arc::as_ptr(&budget.inner) as usize);
+        if fresh {
+            self.key.counts.push(crate::explore::Count {
+                used: budget.inner.used.load(Ordering::Acquire),
+                limit: budget.inner.limit,
+                wanted: budget.inner.wanted.load(Ordering::Acquire),
+                wakes: budget.inner.wakes.load(Ordering::Acquire),
+                owners: Arc::strong_count(&budget.inner),
+                waiter_capacity: waiters.capacity(),
+            });
+        }
+        let (view, fresh) = Self::identity(&mut self.views, Arc::as_ptr(&budget.view) as usize);
+        if fresh {
+            self.key.views.push(crate::explore::View {
+                refused: budget.view.refused.load(Ordering::Acquire),
+                starved: budget.view.starved.load(Ordering::Acquire),
+                need: budget.view.need.load(Ordering::Acquire),
+                owners: Arc::strong_count(&budget.view),
+            });
+        }
+        crate::BudgetKey { count, view }
+    }
+
+    /// Read both the reservation and the budget view that releases it.
+    pub fn charge(&mut self, charge: &Charge) -> crate::ChargeKey {
+        crate::ChargeKey {
+            budget: self.budget(charge.budget()),
+            bytes: charge.bytes(),
+        }
+    }
 }
 
 impl std::fmt::Debug for Charge {
@@ -787,39 +773,50 @@ mod tests {
     use super::*;
     use std::task::Wake;
 
-    /// The form proofs run, one read and one write, does on one thread
-    /// what `try_update` does: the same result, the same value left, and
+    /// On one thread, the form proofs run (one read and one write), the
+    /// stepped retry that production runs, and the standard library's
+    /// `try_update` do the same: the same result, the same value left, and
     /// `change` called once, for every change `Budget` makes (a new least
-    /// need, a take that fits, a need met by the room) at values around
-    /// their bounds.
+    /// need, a take of an exact size and of a range, a need met by the
+    /// room, and a change that makes nothing) at values around their
+    /// bounds.
     #[test]
-    fn one_pass_update_matches_try_update() {
-        let changes: [&dyn Fn(usize) -> Option<usize>; 4] = [
-            &|wanted| (wanted == 0 || 3 < wanted).then_some(3),
-            &|used| (8usize.saturating_sub(used) >= 2).then_some(used + 2),
-            &|wanted| (wanted != 0 && wanted <= 4).then_some(0),
-            &|_| None,
+    fn one_pass_update_matches_the_stepped_retry() {
+        let changes: [Box<dyn Fn(usize) -> Option<usize>>; 5] = [
+            Box::new(changes::note_need(3)),
+            Box::new(changes::take(8, changes::exactly(2))),
+            Box::new(changes::take(8, changes::within(2..=5))),
+            Box::new(changes::meet_need(4)),
+            Box::new(|_| None),
         ];
-        for change in changes {
+        /// `change`, counting its calls in `calls`.
+        fn counted<'a>(
+            calls: &'a mut usize,
+            change: &'a dyn Fn(usize) -> Option<usize>,
+        ) -> impl FnMut(usize) -> Option<usize> + 'a {
+            move |value| {
+                *calls += 1;
+                change(value)
+            }
+        }
+        for change in &changes {
             for value in 0..12 {
-                let (looped, passed) = (AtomicUsize::new(value), AtomicUsize::new(value));
-                let (mut looped_calls, mut passed_calls) = (0, 0);
-                let looped_result =
-                    looped.try_update(Ordering::SeqCst, Ordering::SeqCst, |value| {
-                        looped_calls += 1;
-                        change(value)
-                    });
-                let passed_result = update_in_one_pass(&passed, |value| {
-                    passed_calls += 1;
-                    change(value)
-                });
-                assert_eq!(passed_result, looped_result, "from {value}");
-                assert_eq!(
-                    passed.load(Ordering::SeqCst),
-                    looped.load(Ordering::SeqCst),
-                    "from {value}"
+                let cells = [value; 3].map(AtomicUsize::new);
+                let mut calls = [0; 3];
+                let counted = |calls| counted(calls, change.as_ref());
+                let [passed_calls, stepped_calls, looped_calls] = &mut calls;
+                let results = [
+                    update_in_one_pass(&cells[0], counted(passed_calls)),
+                    crate::retry::update(&cells[1], counted(stepped_calls)),
+                    cells[2].try_update(Ordering::SeqCst, Ordering::SeqCst, counted(looped_calls)),
+                ];
+                let left = cells.map(AtomicUsize::into_inner);
+                assert!(
+                    results.iter().all(|result| *result == results[0]),
+                    "from {value}: {results:?}"
                 );
-                assert_eq!((passed_calls, looped_calls), (1, 1), "from {value}");
+                assert!(left.iter().all(|v| *v == left[0]), "from {value}: {left:?}");
+                assert_eq!(calls, [1; 3], "from {value}");
             }
         }
     }
@@ -841,20 +838,6 @@ mod tests {
         fn woken(&self) -> usize {
             self.0.load(Ordering::Relaxed)
         }
-    }
-
-    #[test]
-    fn a_charge_past_the_limit_is_counted_and_holds_back_charges_until_released() {
-        let budget = Budget::new(10);
-        let held = budget.charge(8).unwrap();
-        let past = budget.charge_past_limit(5);
-        assert_eq!(budget.used(), 13);
-        assert!(budget.charge(1).is_none());
-        drop(held);
-        assert_eq!(budget.used(), 5);
-        assert!(budget.charge(5).is_some());
-        drop(past);
-        assert_eq!(budget.used(), 0);
     }
 
     #[test]
@@ -1074,7 +1057,7 @@ mod tests {
 
     /// A waiter whose wakes `count` counts.
     fn waiter(count: &Arc<Count>) -> Waiter {
-        Waiter::new(Waker::from(count.clone()))
+        Waiter::task(&Waker::from(count.clone()))
     }
 
     #[test]

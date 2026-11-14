@@ -185,7 +185,7 @@ impl Responder {
             .bytes()
             .filter(|bytes| !bytes.is_empty())
             .map(|bytes| Chunk::unpaid(bytes.to_vec()));
-        Some(self.server(Http2::upgraded(scopes, self.limits, settings, head, body)))
+        Some(self.server(Http2::upgraded(scopes, self.limits, settings, head, body).ok()?))
     }
 
     fn server(&self, mut connection: Http2) -> Http2Server {
@@ -274,7 +274,95 @@ enum Stage {
     Done,
 }
 
+/// Synchronous exchange state, with opaque handler state supplied by its owner.
+#[cfg(feature = "explore")]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct RespondKey<H> {
+    handler: H,
+    handler_owners: usize,
+    responder_owners: usize,
+    limits: Limits,
+    date: Option<SystemTime>,
+    conn: ConnInfo,
+    site: crate::stdlib::web::Site,
+    head: Option<crate::stdlib::web::request::HeadKey>,
+    charge: Option<fictionet_buf::ChargeKey>,
+    body: crate::stdlib::layer::ChargedSegmentsKey,
+    length: Option<usize>,
+    body_due: Option<i128>,
+    ended: bool,
+    stage: RespondStageKey,
+    wants: Asked,
+    alt_svc: Option<AltSvc>,
+    next: Option<super::exchange::ExchangeCommandKey>,
+    rest: fictionet_buf::ChunkKey,
+    generation: u64,
+}
+
+#[cfg(feature = "explore")]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+enum RespondStageKey {
+    Collecting,
+    Made(crate::stdlib::web::response::ResponseKey),
+    Body(Option<fictionet_buf::ChunkKey>),
+    Ending(Option<super::exchange::HeaderMapKey>),
+    Done,
+}
+
 impl Respond {
+    /// Captures synchronous HTTP exchange state. Observers and pending async
+    /// work require keys from the environment and are rejected here. The
+    /// responder's HTTP/3 factory profile is never consulted by an exchange.
+    #[cfg(feature = "explore")]
+    pub fn exploration_key<H>(
+        &self,
+        now: Instant,
+        storage: &mut fictionet_buf::Exploration,
+        handler: impl FnOnce(&dyn Handler) -> H,
+    ) -> RespondKey<H> {
+        assert!(
+            self.responder.observe.is_none() && self.delivery.is_none(),
+            "observers need an environment key"
+        );
+        assert!(self.work.is_none(), "pending work needs a runner key");
+        RespondKey {
+            handler: handler(self.responder.handler.as_ref()),
+            handler_owners: Arc::strong_count(&self.responder.handler),
+            responder_owners: Arc::strong_count(&self.responder),
+            limits: self.responder.limits,
+            date: self.responder.date,
+            conn: self.responder.conn.clone(),
+            site: self.responder.site.clone(),
+            head: self.head.as_ref().map(|head| head.exploration_key(storage)),
+            charge: self.charge.as_ref().map(|charge| storage.charge(charge)),
+            body: self.body.exploration_key(storage),
+            length: self.length,
+            body_due: self.body_due.map(|at| {
+                at.since_start().as_nanos() as i128 - now.since_start().as_nanos() as i128
+            }),
+            ended: self.ended,
+            stage: match &self.stage {
+                Stage::Collecting => RespondStageKey::Collecting,
+                Stage::Made(response) => RespondStageKey::Made(response.exploration_key(storage)),
+                Stage::Body(body) => {
+                    RespondStageKey::Body(body.as_ref().map(|body| body.exploration_key(storage)))
+                }
+                Stage::Ending(headers) => RespondStageKey::Ending(
+                    headers
+                        .as_ref()
+                        .map(|headers| super::exchange::HeaderMapKey::capture(headers)),
+                ),
+                Stage::Done => RespondStageKey::Done,
+                Stage::Making | Stage::Polling => panic!("pending work needs a runner key"),
+            },
+            wants: self.wants,
+            alt_svc: self.alt_svc,
+            next: self.next.as_ref().map(|next| next.exploration_key(storage)),
+            rest: storage.chunk(&self.rest),
+            generation: self.generation,
+        }
+    }
+
     /// The exchange `opening` starts, its head the block the connection
     /// decoded it into, with the room to answer `503` charged to `budget`
     /// first. `None`, with nothing charged, when the budget has no room for
