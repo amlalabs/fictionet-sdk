@@ -20,12 +20,12 @@ use fictionet_buf::{
 #[cfg(all(verus_keep_ghost, any(verus_world, verus_budget)))]
 use vstd::prelude::*;
 
-use super::ROOM_SKIP_BOUND;
 use super::ask::{AskId, Asked};
 use super::attach::{AttachId, Attached, Input};
 use super::basis::{Basis, Lives};
 use super::budget::{BudgetId, Budgets, Promised, Wait, Want};
 use super::link::{Ends, Link, LinkEnd, LinkKey, Side, cost};
+use super::{Misstep, ROOM_SKIP_BOUND};
 use crate::time::Instant;
 use crate::{AttachError, Packet};
 
@@ -149,6 +149,12 @@ impl ProcId {
     #[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
     pub(super) fn index(self) -> usize {
         self.0.index()
+    }
+
+    /// The id a spawn that made nothing returns: it names no proc, and
+    /// never will ([`Id::detached`]).
+    pub(super) fn detached() -> ProcId {
+        ProcId(Id::detached())
     }
 }
 
@@ -437,6 +443,18 @@ pub(super) struct Declared {
     /// Procs under this one the step ended, in the order it ended them,
     /// for the world to cancel once the step returns.
     pub(super) ended: Seq<ProcId, SPAWNED>,
+    /// The first rule of its calls the step broke, for which the world
+    /// ends the proc once the step returns.
+    pub(super) misstep: Option<Misstep>,
+}
+
+impl Declared {
+    /// Notes that the step broke a rule, unless it broke one before.
+    pub(super) fn misstep(&mut self, misstep: Misstep) {
+        if self.misstep.is_none() {
+            self.misstep = Some(misstep);
+        }
+    }
 }
 
 /// What became of a packet [`Core::put`] took.
@@ -566,6 +584,39 @@ impl Core {
         let arming = self.arming;
         self.arming += 1;
         arming
+    }
+
+    /// Whether the world may arm another wait: it numbers at most
+    /// `u64::MAX` of them.
+    pub(super) fn arming_left(&self) -> bool {
+        self.arming < u64::MAX
+    }
+
+    /// The links' arena, if it is full.
+    pub(super) fn links_full(&self) -> Option<super::Arena> {
+        self.links.is_full().then_some(super::Arena::Links)
+    }
+
+    /// The asks' arena, if it is full.
+    pub(super) fn asks_full(&self) -> Option<super::Arena> {
+        self.asks.is_full().then_some(super::Arena::Asks)
+    }
+
+    /// The budget nodes' arena, if it is full.
+    pub(super) fn nodes_full(&self) -> Option<super::Arena> {
+        self.budgets.is_full().then_some(super::Arena::BudgetNodes)
+    }
+
+    /// The arena among the procs' and the budget nodes' that is full, if
+    /// one is: a new proc needs a place in each.
+    pub(super) fn procs_full(&self) -> Option<super::Arena> {
+        if self.procs.is_full() {
+            Some(super::Arena::Procs)
+        } else if self.budgets.is_full() {
+            Some(super::Arena::BudgetNodes)
+        } else {
+            None
+        }
     }
 
     // Procs.
@@ -1026,15 +1077,13 @@ impl Core {
 
     /// Registers what `id` declared in a step that returned `Pending`,
     /// and readies it at once if it asked to go again. Of its waits for
-    /// room, those the step did not ask for again end.
+    /// room, those the step did not ask for again end. False if the step
+    /// asked for a wake once the world had armed the most it numbers: no
+    /// wake is armed then, and the rest is registered.
     #[cfg_attr(all(verus_keep_ghost, verus_world), verifier::external)]
-    #[allow(
-        clippy::manual_map,
-        reason = "Verus reads a match, and not a closure passed to map"
-    )]
-    pub(super) fn install(&mut self, id: ProcId, declared: Declared) {
+    pub(super) fn install(&mut self, id: ProcId, declared: Declared) -> bool {
         if !self.is_live(id) {
-            return;
+            return true;
         }
         // Without its rule, a wake armed again keeps the number of the wake
         // the step began with, which `clear_waits` left in place.
@@ -1042,15 +1091,21 @@ impl Core {
             Some(proc) if without!(self, KeepsArming) => proc.wake,
             _ => None,
         };
-        let wake = match declared.wake {
-            Some(at) => Some(Wake {
+        let mut armed = true;
+        let wake = match (declared.wake, kept) {
+            (Some(at), Some(kept)) => Some(Wake {
                 at,
-                arming: match kept {
-                    Some(kept) => kept.arming,
-                    None => self.next_arming(),
-                },
+                arming: kept.arming,
             }),
-            None => None,
+            (Some(at), None) if self.arming_left() => Some(Wake {
+                at,
+                arming: self.next_arming(),
+            }),
+            (Some(_), None) => {
+                armed = false;
+                None
+            }
+            (None, _) => None,
         };
         if wake.is_some() || kept.is_some() {
             let keyed = *self.procs.get(id.0).expect("checked above");
@@ -1075,6 +1130,7 @@ impl Core {
         if declared.again {
             self.ready(id);
         }
+        armed
     }
 
     /// Notes that `id`, which found `end` empty, waits for a packet there.
@@ -1449,7 +1505,7 @@ impl Core {
     /// waited for there, at the end and for room to send from it, is its
     /// own, and ends with the handing over: no wait and no reservation is
     /// left behind on an end its proc no longer holds.
-    fn hand_over(&mut self, end: LinkEnd, to: Option<ProcId>) {
+    pub(super) fn hand_over(&mut self, end: LinkEnd, to: Option<ProcId>) {
         self.unwait_at(end);
         let owner = self
             .links
@@ -1497,27 +1553,12 @@ impl Core {
         }
     }
 
-    /// Makes `end`, which belongs to no proc or to `to` already, belong to
-    /// `to`. What was waited for there is forgotten. A closed end stays
-    /// closed.
-    ///
-    /// # Panics
-    ///
-    /// On an end another proc owns, or an inbox's post end, which belongs
-    /// to no proc: only an end's owner uses it.
-    pub(super) fn adopt(&mut self, end: LinkEnd, to: ProcId) {
-        assert!(
-            !self.is_post(end),
-            "a proc takes only an end that belongs to no proc or to it, and no inbox's post end"
-        );
-        if let Some(link) = self.links.get(end.link) {
-            let owner = link.owner(end.side);
-            assert!(
-                owner.is_none() || owner == Some(to),
-                "a proc takes only an end that belongs to no proc or to it, and no inbox's post end"
-            );
-        }
-        self.hand_over(end, Some(to));
+    /// Whether `id` may take `end`: it belongs to no proc or to `id`
+    /// already, or its link is gone.
+    pub(super) fn may_take(&self, id: ProcId, end: LinkEnd) -> bool {
+        self.links
+            .get(end.link)
+            .is_none_or(|link| link.owner(end.side).is_none_or(|owner| owner == id))
     }
 
     /// Makes `end` belong to no proc, forgetting what its owner waited for

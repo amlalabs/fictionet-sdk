@@ -320,6 +320,8 @@ pub enum Ending {
     Cancelled,
     /// `StackError::Timer`, which the stack here never calls for.
     Timer,
+    /// `StackError::Unmoved`, which the stack here never calls for.
+    Unmoved,
 }
 
 /// One thing the environment may do.
@@ -761,6 +763,7 @@ impl Layer for Echo {
                 echo.out.push(byte);
                 echo.wrote.push(byte);
             }
+            env.made_output();
             moved = true;
         }
         if echo.past_limit_wanted || echo.past_limit {
@@ -769,9 +772,14 @@ impl Layer for Echo {
             echo.past_limit |= env.budget().charge(limit + 1).is_none();
             echo.past_limit_wanted = false;
         }
-        moved |= child(&mut echo.child, env, self.wrong);
+        // The child's start, which input asked for, is taken.
+        if child(&mut echo.child, env, self.wrong) {
+            env.took_input();
+            moved = true;
+        }
         if echo.reset_wanted && echo.reset == Handing::No && !echo.heard_reset {
             echo.reset = Handing::Wanted;
+            env.made_output();
             moved = true;
         }
         if (echo.heard_end || echo.end_early)
@@ -780,6 +788,7 @@ impl Layer for Echo {
             && !echo.child.waiting
         {
             echo.end = Handing::Wanted;
+            env.made_output();
             moved = true;
         }
         Ok(moved)
@@ -950,6 +959,7 @@ async fn run(fcx: Cx, shared: Arc<Mutex<Shared>>, echo: Echo, setup: Setup, prob
         },
         Err(StackError::Cancelled) => Ending::Cancelled,
         Err(StackError::Timer { .. }) => Ending::Timer,
+        Err(StackError::Unmoved { .. }) => Ending::Unmoved,
         Err(StackError::Layer(never)) => match never {},
     };
     let mut shared = lock(&shared);
@@ -1364,7 +1374,7 @@ impl Model for Stream {
             let offered = match ending {
                 Ending::Conn { .. } => echo.resets == 1,
                 Ending::Finished | Ending::Idle | Ending::Reset => echo.resets == 0,
-                Ending::Cancelled | Ending::Timer => true,
+                Ending::Cancelled | Ending::Timer | Ending::Unmoved => true,
             };
             if !offered {
                 return Err(Property::ResetHeardOnBreak);
@@ -1374,7 +1384,7 @@ impl Model for Stream {
                 Ending::Idle => conn.shut && echo.idled,
                 Ending::Reset => echo.reset == Handing::Given,
                 Ending::Conn { .. } | Ending::Cancelled => true,
-                Ending::Timer => false,
+                Ending::Timer | Ending::Unmoved => false,
             };
             if !earned {
                 return Err(Property::EndsAreEarned);

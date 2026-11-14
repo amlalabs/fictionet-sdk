@@ -208,6 +208,8 @@ pub enum Ending {
     Cancelled,
     /// `StackError::Timer`, which the stack here never calls for.
     Timer,
+    /// `StackError::Unmoved`, which the stack here never calls for.
+    Unmoved,
 }
 
 /// One thing the environment may do.
@@ -669,6 +671,7 @@ async fn run(
         Ok(DatagramEnd::Idle) => Ending::Idle,
         Err(StackError::Cancelled) => Ending::Cancelled,
         Err(StackError::Timer { .. }) => Ending::Timer,
+        Err(StackError::Unmoved { .. }) => Ending::Unmoved,
         Err(StackError::Layer(never)) => match never {},
     };
     let mut shared = lock(&shared);
@@ -1010,7 +1013,7 @@ impl Model for DatagramRun {
                 Ending::Finished => server.heard_end || server.ended,
                 Ending::Idle => !shared.truth.early_idle,
                 Ending::Cancelled => shared.run.cancelled,
-                Ending::Timer => false,
+                Ending::Timer | Ending::Unmoved => false,
             };
             if !reason {
                 return Err(Property::ReturnHasReason);
