@@ -109,7 +109,7 @@ pub enum Hop {
 }
 
 /// What a plug is to the element it joins.
-#[derive(Clone, Debug, PartialEq, Eq, Fork)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Fork)]
 pub enum Role {
     /// A router's route: packets for any of the prefixes go out of the
     /// plug. A prefix routed already moves to it.
@@ -229,7 +229,7 @@ impl From<Lan> for Elem {
 
 /// A change to a running net, queued in the world's [`NetState`] for the
 /// net to apply in its next step.
-#[derive(Debug, PartialEq, Eq, Fork)]
+#[derive(Debug, PartialEq, Eq, Hash, Fork)]
 pub enum Change {
     /// Wire `end`, which belongs to no proc, to `element` in `role`.
     Plug {
@@ -244,7 +244,7 @@ pub enum Change {
 
 /// What the world's state keeps for one net: the changes waiting for it,
 /// and its two doors.
-#[derive(Default, Fork)]
+#[derive(Default, PartialEq, Eq, Hash, Fork)]
 pub(super) struct Door {
     /// The changes the net has not applied.
     changes: Fifo<Change>,
