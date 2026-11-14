@@ -323,7 +323,7 @@ impl Writes {
             let mutation = self.mutation;
             move |cx: Cx| async move {
                 let mut opened = Opened::new(
-                    Arc::new(cx.clone()),
+                    cx.stream(fictionet::Label::Named("tls write")),
                     carrier,
                     layer,
                     Budget::new(1024 * 1024),

@@ -251,10 +251,10 @@ impl<F: FnMut(ChannelEvent) -> Option<ChannelCommand>> crate::stdlib::layer::Lay
         self.down = Some(ChannelCommand::Stream(command));
         Ok(Admit::Taken)
     }
-    fn take_event(&mut self) -> Option<StreamEvent> {
+    fn take_event(&mut self, _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<StreamEvent> {
         self.urgent.take().or_else(|| self.up.take())
     }
-    fn take_urgent(&mut self) -> Option<StreamEvent> {
+    fn take_urgent(&mut self, _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<StreamEvent> {
         self.urgent.take()
     }
     fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<ChannelCommand> {
@@ -302,7 +302,7 @@ mod tests {
         ) -> Result<Admit<Infallible>, Infallible> {
             match never {}
         }
-        fn take_event(&mut self) -> Option<Infallible> {
+        fn take_event(&mut self, _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<Infallible> {
             None
         }
         fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<StreamCommand> {
@@ -327,7 +327,7 @@ mod tests {
         });
         let mut driver = Driver::new(
             Chain::new(adapter, Echo(None)),
-            Arc::new(crate::SeededEntropy::new(crate::Seed::from_u64(2))),
+            crate::Stream::new(crate::Seed::from_u64(2)),
             Budget::new(1 << 20),
             Instant::ZERO,
         );

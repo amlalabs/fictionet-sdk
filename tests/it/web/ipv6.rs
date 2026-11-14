@@ -213,9 +213,9 @@ fn dns_answers_aaaa_for_each_family_a_site_has() {
             dns_at(&fcx, &m6, GATEWAY6.into(), "dual.test", RecordType::A).await,
             ok(&[DUAL_ADDR.into()])
         );
-        let mut conn = m6
+        let mut conn = fcx.run(m6
             .tcp
-            .connect(&fcx, SocketAddr::new(GATEWAY6.into(), 53))
+            .connect(&fcx, SocketAddr::new(GATEWAY6.into(), 53)))
             .await
             .unwrap();
         let mut q = Message::new(77, MessageType::Query, OpCode::Query);
@@ -330,7 +330,7 @@ fn endpoint_scoped_sites(shared_v6: bool, defaults: bool) {
                 for secure in [false, true] {
                     for h2 in [false, true] {
                         let (mut client, scheme) = if secure {
-                            let tcp = m.tcp.connect(&fcx, SocketAddr::new(addr, 443)).await?;
+                            let tcp = fcx.run(m.tcp.connect(&fcx, SocketAddr::new(addr, 443))).await?;
                             let sni = if addr == separate { "b.test" } else { "a.test" };
                             let alpn: &[&[u8]] = if h2 { &[b"h2"] } else { &[b"http/1.1"] };
                             let conn = TlsClient::new(&fcx, tcp, &roots, sni, alpn, date)?;
@@ -461,7 +461,7 @@ fn late_host_failure_keeps_http_defaults_names_and_tls_unchanged() {
         for (m, addr) in [(&m4, v4), (&m6, v6)] {
             for secure in [false, true] {
                 let (mut client, scheme) = if secure {
-                    let tcp = m.tcp.connect(&fcx, SocketAddr::new(addr, 443)).await?;
+                    let tcp = fcx.run(m.tcp.connect(&fcx, SocketAddr::new(addr, 443))).await?;
                     let conn =
                         TlsClient::new(&fcx, tcp, &roots, "first.test", &[b"http/1.1"], date)?;
                     (Client::new(&fcx, conn, false).await, "https")
@@ -476,7 +476,7 @@ fn late_host_failure_keeps_http_defaults_names_and_tls_unchanged() {
                     );
                 }
             }
-            let tcp = m.tcp.connect(&fcx, SocketAddr::new(addr, 443)).await?;
+            let tcp = fcx.run(m.tcp.connect(&fcx, SocketAddr::new(addr, 443))).await?;
             let mut conn = TlsClient::new(&fcx, tcp, &roots, "bad.test", &[b"http/1.1"], date)?;
             assert!(conn.handshake(&fcx).await.is_err());
         }
@@ -574,9 +574,9 @@ fn https_http2_and_plain_http_over_ipv6() {
         assert_eq!(got.status, StatusCode::MOVED_PERMANENTLY);
         assert_eq!(got.headers["location"], "https://dual.test/a?b");
         let (_, plain) = dns_at(&fcx, &m, GATEWAY6.into(), "plain.test", RecordType::AAAA).await;
-        let conn = m
+        let conn = fcx.run(m
             .tcp
-            .connect(&fcx, SocketAddr::new(plain[0], 80))
+            .connect(&fcx, SocketAddr::new(plain[0], 80)))
             .await
             .unwrap();
         let mut client = Client::new(&fcx, conn, false).await;
@@ -589,9 +589,9 @@ fn https_http2_and_plain_http_over_ipv6() {
 
         // A TLS handshake to the bare address carries no SNI, and is
         // rejected.
-        let tcp = m
+        let tcp = fcx.run(m
             .tcp
-            .connect(&fcx, SocketAddr::new(DUAL_ADDR6.into(), 443))
+            .connect(&fcx, SocketAddr::new(DUAL_ADDR6.into(), 443)))
             .await
             .unwrap();
         let mut bare = TlsClient::new(

@@ -405,7 +405,7 @@ impl<C: Controller> Layer for Udp<C> {
         self.reply.take().map(DatagramCommand::Send)
     }
 
-    fn take_event(&mut self) -> Option<Infallible> {
+    fn take_event(&mut self, _env: &mut fictionet::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<Infallible> {
         None
     }
 }

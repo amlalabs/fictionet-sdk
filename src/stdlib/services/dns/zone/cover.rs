@@ -616,7 +616,9 @@ mod tests {
                 3600,
                 1024,
                 provider,
-            );
+                fictionet::Budget::unlimited(),
+            )
+            .unwrap();
             let signed = Signed::new(lazy, keys(30), window(), denial.clone(), signature_store());
             let validator = Validator::new(&signed, apex, &keys(30));
 

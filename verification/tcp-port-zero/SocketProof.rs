@@ -66,6 +66,7 @@ fn handshake_reset_preserves_only_passive_listeners() {
 /// reset. Must fail on "a passive socket listens again after a handshake reset".
 #[kani::proof]
 #[kani::unwind(17)]
+#[kani::should_panic]
 fn handshake_reset_without_port_zero_listeners() {
     let local_port: u16 = kani::any();
     let remote_port: u16 = kani::any();

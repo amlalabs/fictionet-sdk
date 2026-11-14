@@ -149,3 +149,41 @@ fn a_job_cancelled_before_its_output_gives_a_cancel() {
     }))
     .unwrap();
 }
+
+
+/// Drops a started step directly, while its owning task remains live.
+struct DropPending<T>(Option<T>);
+
+impl<T: crate::RunStep> crate::world::Step<crate::AsyncState, crate::RunProc> for DropPending<T> {
+    type Output = ();
+
+    fn step(&mut self, env: &mut crate::world::Env<'_, crate::AsyncState, crate::RunProc>) -> std::task::Poll<()> {
+        let mut step = self.0.take().unwrap();
+        assert!(step.step(env).is_pending());
+        drop(step);
+        std::task::Poll::Ready(())
+    }
+}
+
+#[test]
+fn dropping_started_work_releases_jobs_without_ending_its_owner() {
+    let dropped = Arc::new(AtomicUsize::new(0));
+    let count = dropped.clone();
+    block_on(lab(Seed::from_u64(7), |fcx| async move {
+        let guard = Dropped(count.clone());
+        let spawned = Spawned::new(move |_| async move {
+            let _guard = guard;
+            std::future::pending::<()>().await
+        });
+        fcx.run(DropPending(Some(spawned))).await;
+        let guard = Dropped(count);
+        let outside = crate::outside(async move {
+            let _guard = guard;
+            std::future::pending::<()>().await
+        });
+        fcx.run(DropPending(Some(outside))).await;
+        fcx.idle().await?;
+        assert!(dropped.load(Ordering::Relaxed) > 1, "dropped work kept running");
+        Ok(())
+    })).unwrap();
+}

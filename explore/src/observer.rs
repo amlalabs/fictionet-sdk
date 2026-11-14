@@ -15,7 +15,7 @@ use fictionet::stdlib::network::{
     observer::{EventKey, Limits, Observer, ObserverKey},
     packet::{Ingress, ObservedIpPacket},
 };
-use fictionet::{Seed, SeededEntropy, time::Instant};
+use fictionet::{Seed, time::Instant};
 use std::collections::BTreeMap;
 
 pub use fictionet::stdlib::network::observer::Control;
@@ -73,6 +73,7 @@ struct Seen {
 
 /// Real observer and the independent capture and consumer history.
 pub struct State {
+    world: fictionet::stdlib::layer::LayerWorld,
     observer: Observer,
     handles: BTreeMap<ChildId, Child>,
     seen: BTreeMap<ChildId, Seen>,
@@ -86,6 +87,7 @@ pub struct State {
 /// No input trace is used as a substitute for the production state.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Key {
+    world: fictionet::stdlib::layer::LayerWorld,
     observer: ObserverKey,
     handles: Vec<ChildId>,
     seen: Vec<(ChildId, Seen)>,
@@ -100,6 +102,7 @@ impl StateKey for State {
     type Clock = u64;
     fn key(&self) -> Key {
         Key {
+            world: fictionet_buf::Fork::fork(&self.world),
             observer: self.observer.state_key(),
             handles: self.handles.keys().copied().collect(),
             seen: self
@@ -119,19 +122,23 @@ impl StateKey for State {
 }
 
 fn environment<T>(
+    world: &mut fictionet::stdlib::layer::LayerWorld,
     f: impl FnOnce(&mut Env<'_, fictionet::stdlib::network::observer::ObserverReport>) -> T,
 ) -> T {
-    let entropy = SeededEntropy::new(Seed::from_u64(3));
+    let mut entropy = fictionet::Stream::new(Seed::from_u64(3));
     let budget = Budget::unlimited();
     let mut discard = Discard;
     let mut timers = Timetable::new();
-    f(&mut Env::new(
-        Instant::ZERO,
-        &entropy,
-        &budget,
-        &mut discard,
-        &mut timers,
-    ))
+    world.enter(Instant::ZERO, |room| {
+        f(&mut Env::new(
+            Instant::ZERO,
+            &mut entropy,
+            &budget,
+            &mut discard,
+            &mut timers,
+            room,
+        ))
+    })
 }
 
 fn packet(
@@ -164,7 +171,7 @@ fn packet(
 
 impl State {
     fn feed(&mut self, packet: ObservedIpPacket) {
-        environment(|env| {
+        environment(&mut self.world, |env| {
             assert!(matches!(
                 self.observer.on_event(env, PacketEvent::Packet(packet)),
                 Ok(Admit::Taken)
@@ -174,7 +181,7 @@ impl State {
     }
 
     fn check_lower(&mut self) {
-        environment(|env| {
+        environment(&mut self.world, |env| {
             if self.observer.take_command(env).is_some() {
                 self.fault = Some(Violation::NeverSends);
             }
@@ -247,7 +254,7 @@ impl State {
     }
 
     fn take(&mut self, capture: &Capture) {
-        match self.observer.take_event() {
+        match environment(&mut self.world, |env| self.observer.take_event(env)) {
             Some(MuxEvent::Opened(handle, _, _)) => {
                 let id = handle.id();
                 let primary = self.primary.is_none();
@@ -267,7 +274,7 @@ impl State {
                         incomplete_at_finish: [false; 2],
                     },
                 );
-                environment(|env| {
+                environment(&mut self.world, |env| {
                     assert!(matches!(
                         self.observer.on_command(env, handle.grant(1000)),
                         Ok(Admit::Taken)
@@ -299,6 +306,7 @@ impl Model for Capture {
     type Violation = Violation;
     fn start(&self) -> State {
         let mut state = State {
+            world: fictionet::stdlib::layer::LayerWorld::new(1 << 20),
             observer: Observer::new(
                 &ScopeSource::default(),
                 Limits {
@@ -388,7 +396,7 @@ impl Model for Capture {
                     }
                 }
                 state.finished = true;
-                environment(|env| {
+                environment(&mut state.world, |env| {
                     assert!(matches!(
                         state.observer.on_event(env, PacketEvent::Ended),
                         Ok(Admit::Taken)
@@ -428,7 +436,7 @@ impl Model for Capture {
                 state.detached = true;
                 let id = state.primary.unwrap();
                 if let Some(handle) = state.handles.remove(&id) {
-                    environment(|env| {
+                    environment(&mut state.world, |env| {
                         assert!(matches!(
                             state.observer.on_command(env, handle.close(Closing::Done)),
                             Ok(Admit::Taken)

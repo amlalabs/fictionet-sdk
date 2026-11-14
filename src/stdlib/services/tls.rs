@@ -10,7 +10,7 @@
 //! `Chain<TlsLayer, Http1>` serves HTTPS, or with [`Secure`] when what runs
 //! on top depends on the name and protocol the handshake settles. Run the
 //! stack over a TCP connection with
-//! [`stack::stream`](fictionet::stdlib::services::stack::stream), or without
+//! [`fictionet::run::stream`](fictionet::run::stream), or without
 //! a runtime in a [`Harness`](fictionet::stdlib::layer::Harness).
 //!
 //! For code written against a [`Connection`], [`server`] runs the same
@@ -34,19 +34,18 @@
 //! a fake certificate on one connection in ten:
 //!
 //! ```
-//! # use std::sync::Arc;
-//! # use fictionet::Cx;
+//! # //! # use fictionet::Cx;
 //! # use fictionet::stdlib::{network::tcp, services::tls};
 //! # use rustls::ServerConfig;
 //! # async fn serve_stripe(_fcx: &Cx, _conn: impl fictionet::RunConnection) {}
 //! # async fn accept(fcx: Cx, start: std::time::SystemTime, mut listener: tcp::Listener, real: Arc<ServerConfig>, fake: Arc<ServerConfig>) {
-//! while let Ok(tcp) = listener.accept(&fcx).await {
+//! while let Ok(tcp) = fcx.run(listener.accept(&fcx)).await {
 //!     let (real, fake) = (real.clone(), fake.clone()); // Arc<ServerConfig>s
 //!     fcx.spawn(move |fcx| async move {
 //!         // Reads the client's hello. Nothing is sent to the client yet.
 //!         // One bad connection is not a failure of the world, so errors end
 //!         // this task with Ok(()).
-//!         let hello = tls::server(Arc::new(fcx.clone()), start, tcp, fcx.unlimited_budget());
+//!         let hello = tls::server(fcx.stream(fictionet::Label::Named("tls")), start, tcp, fcx.unlimited_budget());
 //!         let Ok(hello) = fcx.run(hello).await else { return Ok(()) };
 //!
 //!         // A fake certificate 10% of the time.
@@ -80,7 +79,7 @@ mod contract_buffers;
 
 pub use provider::{
     RunClock, SESSIONS, SessionStore, client_config_builder, client_session_store, config_builder,
-    crypto_provider, maximum_signing_size, run_state, run_state_from, session_store,
+    crypto_provider, maximum_signing_size, run_state_from, session_store,
 };
 
 pub use budget::{Lent, TlsBudget};
@@ -93,7 +92,6 @@ pub use secure::Secure;
 #[cfg(feature = "explore")]
 pub use secure::SecureSnapshot;
 
-use std::sync::Arc;
 use std::task::{Poll, ready};
 use std::time::SystemTime;
 
@@ -102,9 +100,9 @@ use fictionet::stdlib::services::stack::{Halt, Opened, StackError, StreamEnd};
 
 pub use rustls::ServerConfig;
 
+use fictionet::Keeping;
 use fictionet::stdlib::network::{ConnError, Connection};
 use fictionet::world::{Env, Step};
-use fictionet::{Entropy, Waking};
 
 /// The name of a TLS alert, or "unknown" for an unrecognized code.
 pub fn alert_name(code: u8) -> &'static str {
@@ -278,7 +276,7 @@ fn ended(end: StreamEnd) -> HandshakeError {
 
 /// Moves the handshake on until `done` says it has gone far enough, or it
 /// fails. A failure that sends an alert is returned once the alert is out.
-fn handshake<S: Waking, P, C: Connection<S, P>>(
+fn handshake<S: Keeping<P>, P, C: Connection<S, P>>(
     tls: &mut Opened<TlsLayer, C>,
     env: &mut Env<'_, S, P>,
     done: impl Fn(&TlsLayer) -> bool,
@@ -312,10 +310,10 @@ fn handshake<S: Waking, P, C: Connection<S, P>>(
 ///
 /// The connection draws its randomness from `entropy` and pays for what
 /// it holds from `budget`. `start` is the world's date when the run
-/// started: the connection's [`run_state`] reads its time from it and the
+/// started: the connection's [`tls_state`](fictionet::run::tls_state) reads its time from it and the
 /// world's clock.
 pub fn server<C>(
-    entropy: Arc<dyn Entropy>,
+    entropy: fictionet::Stream,
     start: SystemTime,
     conn: C,
     budget: Budget,
@@ -334,7 +332,7 @@ pub fn server<C>(
 /// What [`server`] needs before its first step, which reads the world's
 /// clock.
 struct Unopened<C> {
-    entropy: Arc<dyn Entropy>,
+    entropy: fictionet::Stream,
     start: SystemTime,
     conn: C,
     budget: Budget,
@@ -348,12 +346,12 @@ pub struct Server<C> {
     tls: Option<Opened<TlsLayer, C>>,
 }
 
-impl<S: Waking, P, C: Connection<S, P>> Step<S, P> for Server<C> {
+impl<S: Keeping<P>, P, C: Connection<S, P>> Step<S, P> for Server<C> {
     type Output = Result<ClientHello<C>, HandshakeError>;
 
     fn step(&mut self, env: &mut Env<'_, S, P>) -> Poll<Self::Output> {
-        if let Some(opening) = self.opening.take() {
-            let shared = run_state_from(&*opening.entropy, env.now(), opening.start);
+        if let Some(mut opening) = self.opening.take() {
+            let shared = run_state_from(&mut opening.entropy, env.now(), opening.start);
             let layer = TlsLayer::answered(shared);
             self.tls = Some(Opened::new(
                 opening.entropy,
@@ -418,9 +416,8 @@ impl<C> ClientHello<C> {
     /// Refuses the name the client asked for: a step that sends the
     /// `unrecognized_name` alert and is ready once it is out. Dropping the
     /// hello instead closes the connection with no alert.
-    pub fn reject(mut self) -> Reject<C> {
-        self.tls.stack_mut().answer(None);
-        Reject(Some(self.tls))
+    pub fn reject(self) -> Reject<C> {
+        Reject(Some(self.tls), false)
     }
 
     /// Finishes the handshake with `config`, an `Arc<ServerConfig>` or a
@@ -431,17 +428,16 @@ impl<C> ClientHello<C> {
     /// Fails with how the handshake went wrong, for example because the
     /// client rejected the certificate. An error of the connection
     /// underneath comes out as [`HandshakeError::Conn`].
-    pub fn finish(mut self, config: impl Into<SelectedConfig>) -> Finish<C> {
-        self.tls.stack_mut().answer(Some(config.into()));
-        Finish(Some(self.tls))
+    pub fn finish(self, config: impl Into<SelectedConfig>) -> Finish<C> {
+        Finish(Some(self.tls), Some(config.into()))
     }
 }
 
 /// The step [`ClientHello::reject`] makes. It lets go of what the
 /// connection holds in the world as it ends.
-pub struct Reject<C>(Option<Opened<TlsLayer, C>>);
+pub struct Reject<C>(Option<Opened<TlsLayer, C>>, bool);
 
-impl<S: Waking, P, C: Connection<S, P>> Step<S, P> for Reject<C> {
+impl<S: Keeping<P>, P, C: Connection<S, P>> Step<S, P> for Reject<C> {
     type Output = Result<(), ConnError>;
 
     fn step(&mut self, env: &mut Env<'_, S, P>) -> Poll<Self::Output> {
@@ -449,6 +445,11 @@ impl<S: Waking, P, C: Connection<S, P>> Step<S, P> for Reject<C> {
             .0
             .as_mut()
             .expect("a refusal is not stepped after it is out");
+        if !self.1 {
+            tls.with_stack(env, |tls, _| tls.answer(None))
+                .ok_or(ConnError::Cancelled)?;
+            self.1 = true;
+        }
         let refused = ready!(handshake(tls, env, |_| false));
         let mut tls = self.0.take().expect("the connection is opened");
         tls.cancel(env);
@@ -468,9 +469,9 @@ impl<S: Waking, P, C: Connection<S, P>> Step<S, P> for Reject<C> {
 /// The step [`ClientHello::finish`] makes. Failed, it lets go of what the
 /// connection holds in the world; finished, it hands the connection on
 /// holding no wake.
-pub struct Finish<C>(Option<Opened<TlsLayer, C>>);
+pub struct Finish<C>(Option<Opened<TlsLayer, C>>, Option<SelectedConfig>);
 
-impl<S: Waking, P, C: Connection<S, P>> Step<S, P> for Finish<C> {
+impl<S: Keeping<P>, P, C: Connection<S, P>> Step<S, P> for Finish<C> {
     type Output = Result<TlsConnection<C>, HandshakeError>;
 
     fn step(&mut self, env: &mut Env<'_, S, P>) -> Poll<Self::Output> {
@@ -478,6 +479,10 @@ impl<S: Waking, P, C: Connection<S, P>> Step<S, P> for Finish<C> {
             .0
             .as_mut()
             .expect("a handshake is not stepped after it finished");
+        if let Some(config) = self.1.take() {
+            tls.with_stack(env, |tls, _| tls.answer(Some(config)))
+                .ok_or(HandshakeError::Cancelled)?;
+        }
         let finished = ready!(handshake(tls, env, |tls| !tls.is_handshaking()));
         let mut tls = self.0.take().expect("the connection is opened");
         Poll::Ready(match finished {

@@ -4,9 +4,9 @@ How `Chain`, `Switch` and the `Driver` route items between layers, and how
 `Children` runs one layer on each child of a multiplexed connection whose
 children live in `Slots`, are checked by exploring the real code with
 `fictionet-explore`: `cargo xtask explore route` (`explore/src/route.rs`)
-and `cargo xtask explore children` (`explore/src/children.rs`). Here are
-the TLA+ models of the memory rules (`tla/ChildMemory.tla`,
-`tla/Growth.tla`) and the Kani proofs over `Slots`,
+and `cargo xtask explore children` (`explore/src/children.rs` and
+`explore/src/child_memory.rs`). Here are the remaining TLA+ growth model
+(`tla/Growth.tla`) and the Kani proofs over `Slots`,
 `Budget` and `Charge`, the driver's `Timetable` and `WorkOwner`
 (`kani/mod.rs`). The budget's wake, which runners rely on to be woken
 once memory frees, is explored on the real code by `cargo xtask explore
@@ -294,30 +294,31 @@ cycle check.
 Counts and the room check that went are in
 [VERIFICATION.md](VERIFICATION.md).
 
-## The memory models
+## Memory admission and waits
 
-Each `.tla` has `*_base.cfg` configs of the code as it is, which must
-pass, and `*_without_<flag>.cfg` configs that break one part of the code
-and name the property TLC must then violate.
+`cargo xtask explore children` also runs the real router through its memory
+boundaries. Initial admission checks count, factory, receive-window and router
+place refusals. Every refusal must emit the same cause in its close and report.
+Two admitted children then share a budget. A separate holder fills the remaining
+room, releases before or after either request, and the children finish or fail in
+either order after that release. Both inboxes stay alive through the pressure
+phase, so no unmodeled retirement frees space. Requests run during a visit or
+while an incoming event is admitted. Another case places a request beyond the
+whole limit beside a sibling whose request fits.
 
-| Config | Checks |
-| --- | --- |
-| `ChildMemory_base.cfg` | `Children`'s memory rules for three children on views of one budget (one needing more than the limit), with other connections charging and releasing: `CauseMatches`, `MemoryClosesNothing`, `StarvedClosesAlone`, `WaitTold`, `ChildWakes`, `TellEnds` |
-| `ChildMemory_without_waitonrefusal.cfg` | a refusal within the limit closes the child, as before the leftovers: violates `MemoryClosesNothing` |
-| `ChildMemory_without_ownview.cfg` | children charge the stack's view: a child's need past the limit ends the run: violates `StarvedClosesAlone` |
-| `ChildMemory_without_samecause.cfg` | `Refused` reports a memory refusal as prohibited: violates `CauseMatches` |
-| `ChildMemory_without_wakeonrelease.cfg` | the release does not wake a waiting child: violates `ChildWakes` |
-| `ChildMemory_without_tellevent.cfg` | a wait begun by an event's charge is not told to the runner: violates `WaitTold` |
+Live children never close for memory alone, their refusal records are isolated,
+and a release that makes room wakes the runner and lets each request complete
+exactly once. The impossible request remains waiting while its sibling completes.
+The complete choice path is the key; private router state is not approximated.
 
-Run one with TLC (JDK 11 or later):
-
-```sh
-cd verification/layer/tla
-systemd-run --user --scope -p MemoryMax=8G -p MemorySwapMax=0 ~/.cache/adorably-fv/jdk/bin/java -Xmx6g -cp ~/.cache/adorably-fv/tla2tools.jar tlc2.TLC -workers 4 -metadir ~/.cache/adorably-fv/child-states -config ChildMemory_base.cfg ChildMemory.tla
-```
-
-`CHECK_DEADLOCK FALSE` is set because a state where every runner has
-finished, or every child has closed, has nothing left to do.
+Four baselines pass: admission has 5 states, and each two-child case has 120.
+Five production-branch controls report the intended violations: a changed refusal
+cause, closing a live child on refusal, sharing its refusal view, and omitting
+either the visit or event release-wake registration. Each counterexample is also
+replayed by the unit tests. These finite cases replace the old child-memory TLA+
+model. `Starved` and the separate memory-wait counters no longer exist; their
+current obligations are no-close isolation and actual wake delivery. Arbitrary
+concurrent release schedules remain covered by `budget-wake`.
 
 The Kani harnesses are compiled into `src/stdlib/layer/mod.rs` under
 `cfg(kani)` and call the production code:

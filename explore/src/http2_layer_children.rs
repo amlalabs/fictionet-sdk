@@ -48,6 +48,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::task::Waker;
 use std::time::Duration;
 
+use fictionet::Seed;
 use fictionet::stdlib::layer::{
     Admit, Budget, Chain, ChainKey, ChildId, ChildReport, ChildWork, Children, ChildrenControl,
     Chunk, Env, Layer, ScopeSource, Side, StreamCommand, StreamEvent, Timetable, Top,
@@ -59,7 +60,6 @@ use fictionet::stdlib::web::httpd::{
     ResponseHead, http2_layers_key,
 };
 use fictionet::time::Instant;
-use fictionet::{Seed, SeededEntropy};
 use fictionet_buf::{Exploration, StorageKey};
 
 use crate::http2_refusal::frame;
@@ -958,12 +958,12 @@ impl State {
     /// composition until nothing moves; the transport, with `flush`, takes
     /// and completes what is written as it is written.
     fn step(&mut self, flush: bool, step: impl FnOnce(&mut State, &mut Env<'_, Report, Timer>)) {
-        let entropy = SeededEntropy::new(Seed::from_u64(0));
+        let mut entropy = fictionet::Stream::new(Seed::from_u64(0));
         let budget = Budget::unlimited();
         let mut reports: Vec<Report> = Vec::new();
         let mut observe = |report| reports.push(report);
         let mut timers = std::mem::take(&mut self.timers);
-        let mut env = Env::new(self.now, &entropy, &budget, &mut observe, &mut timers);
+        let mut env = Env::new(self.now, &mut entropy, &budget, &mut observe, &mut timers);
         step(self, &mut env);
         loop {
             let mut moved = self.server.advance(&mut env).expect("the composition runs");

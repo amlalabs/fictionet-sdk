@@ -324,6 +324,7 @@ mod tests {
     }
 
     impl Network for Line {
+    type Connection = ();
         fn network(&mut self) -> &mut NetState {
             &mut self.network
         }
@@ -335,6 +336,8 @@ mod tests {
     impl Procs for Clocks {
         type Own = Clock<InLine>;
         type Stack = crate::stdlib::NoStack<crate::stdlib::layer::ByteStream>;
+        type Transport = fictionet::stdlib::network::tcp::TcpLayer<Self::Segments>;
+        type Factory = fictionet::stdlib::network::tcp::Native;
         type Segments = crate::stdlib::network::tcp::NoSegments;
         type Wake = ();
         type Socket = crate::stdlib::NoStack<crate::stdlib::layer::Datagrams<std::net::SocketAddr>>;

@@ -199,9 +199,9 @@ fn cancellation_ends_every_wait() {
             let (port, _other) = pair();
             let r8 = r.clone();
             fcx.spawn(move |fcx| async move {
-                let mut ports = fictionet::stdlib::network::ports::Ports::new(vec![port]);
-                let res = ports.next(&fcx, None, |_| std::task::Poll::Pending).await;
-                r8.lock().unwrap().push(format!("ports {:?}", res.err()));
+                let mut ends = [port];
+                let res = fictionet_test_support::recv_any(&fcx, &mut ends, &mut 0).await;
+                r8.lock().unwrap().push(format!("ends {:?}", res.err()));
                 Ok(())
             });
             let r6 = r.clone();
@@ -225,10 +225,10 @@ fn cancellation_ends_every_wait() {
         results,
         [
             "cancelled",
+            "ends Some(Cancelled)",
             "get Some(Cancelled)",
             "join Err(Cancelled)",
             "next Some(Cancelled)",
-            "ports Some(Cancelled)",
             "race Err(Cancelled)",
             "recv Err(Cancelled)",
             "sleep Err(Cancelled)",

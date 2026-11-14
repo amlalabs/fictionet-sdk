@@ -1,7 +1,8 @@
 use super::*;
+use fictionet::run::RunTunnel as Tunnel;
 use fictionet::stdlib::layer::LayerWork;
 use fictionet::stdlib::layer::{Harness, Switch};
-use fictionet::stdlib::services::stack::{StackError, Tunnel};
+use fictionet::stdlib::services::stack::StackError;
 use fictionet::time::Instant;
 use fictionet::world::Step;
 use fictionet::{Seed, Spawn, Spawned, TaskWorks};
@@ -98,8 +99,8 @@ fn a_listener_serves_each_connection() {
             StreamLimits::default(),
             Echo::stack,
         );
-        let mut conn = client
-            .connect(&fcx, SocketAddr::new(SERVER.into(), 7))
+        let mut conn = fcx
+            .run(client.connect(&fcx, SocketAddr::new(SERVER.into(), 7)))
             .await?;
         assert_eq!(read_some(&fcx, &mut conn, 6).await, b"hello\n");
         fcx.until_cancelled(conn.write_all(b"one\nlater\ntwo\n"))
@@ -119,8 +120,8 @@ fn timers_tick_and_idle_connections_close() {
         line_stack::listen(&fcx, server.listen(1)?, StreamLimits::default(), || {
             Lined::new(Ticker::default())
         });
-        let mut conn = client
-            .connect(&fcx, SocketAddr::new(SERVER.into(), 1))
+        let mut conn = fcx
+            .run(client.connect(&fcx, SocketAddr::new(SERVER.into(), 1)))
             .await?;
         let started = fcx.now();
         assert_eq!(read_some(&fcx, &mut conn, 100).await, b"tick\ntick\ntick\n");
@@ -131,8 +132,8 @@ fn timers_tick_and_idle_connections_close() {
             ..StreamLimits::default()
         };
         line_stack::listen(&fcx, server.listen(2)?, limits, Echo::stack);
-        let mut conn = client
-            .connect(&fcx, SocketAddr::new(SERVER.into(), 2))
+        let mut conn = fcx
+            .run(client.connect(&fcx, SocketAddr::new(SERVER.into(), 2)))
             .await?;
         assert_eq!(read_some(&fcx, &mut conn, 6).await, b"hello\n");
         let started = fcx.now();
@@ -163,7 +164,7 @@ fn a_handover_gives_the_next_protocol_the_unread_bytes() {
         let tx = Arc::new(Mutex::new(tx));
         let then: echo_stack::Then = Arc::new(move || {
             let tx = tx.clone();
-            Tunnel::new(move |fcx, mut rest| async move {
+            fictionet::run::tunnel(move |fcx, mut rest| async move {
                 let mut unread = [0; 3];
                 let mut got = 0;
                 while got < unread.len() {
@@ -183,8 +184,8 @@ fn a_handover_gives_the_next_protocol_the_unread_bytes() {
             StreamLimits::default(),
             move || switching(then.clone()),
         );
-        let mut conn = client
-            .connect(&fcx, SocketAddr::new(SERVER.into(), 25))
+        let mut conn = fcx
+            .run(client.connect(&fcx, SocketAddr::new(SERVER.into(), 25)))
             .await?;
         fcx.until_cancelled(conn.write_all(b"handoff\n\x16\x03\x01"))
             .await?;
@@ -216,11 +217,11 @@ fn a_connection_cap_resets_connections_past_it() {
             .start(&fcx, attachments)?;
         let s = machine(&fcx, attacher.attach("agent")?, ME);
         let to = SocketAddr::new(addr.into(), 7);
-        let mut a = s.tcp.connect(&fcx, to).await?;
-        let mut b = s.tcp.connect(&fcx, to).await?;
+        let mut a = fcx.run(s.tcp.connect(&fcx, to)).await?;
+        let mut b = fcx.run(s.tcp.connect(&fcx, to)).await?;
         assert_eq!(read_some(&fcx, &mut a, 6).await, b"hello\n");
         assert_eq!(read_some(&fcx, &mut b, 6).await, b"hello\n");
-        let mut c = s.tcp.connect(&fcx, to).await?;
+        let mut c = fcx.run(s.tcp.connect(&fcx, to)).await?;
         let mut buf = [0u8; 16];
         let r = timeout(
             &fcx,
@@ -267,19 +268,20 @@ fn the_datagram_runner_answers_each_datagram() {
             };
             let stack = Datagrammed::new(count, Some(local));
             let budget = Budget::unlimited();
-            let _ = stack::datagrams(
-                &fcx,
-                socket,
-                local,
-                stack,
-                budget,
-                // Far past this test's run, so the limit never ends it.
-                stack::DatagramLimits {
-                    idle: Duration::from_secs(3600),
-                },
-                |_| {},
-            )
-            .await;
+            let _ = fcx
+                .run(fictionet::run::datagrams(
+                    &fcx,
+                    socket,
+                    local,
+                    stack,
+                    budget,
+                    // Far past this test's run, so the limit never ends it.
+                    stack::DatagramLimits {
+                        idle: Duration::from_secs(3600),
+                    },
+                    |_| {},
+                ))
+                .await;
             Ok(())
         });
         let mut s = client.bind(4000)?;
@@ -307,25 +309,26 @@ fn a_tower_service_runs_as_a_handler() {
         let (server, _su, client, _cu) = two_machines(&fcx);
         let mut listener = server.listen(80)?;
         fcx.spawn(move |fcx| async move {
-            while let Ok(conn) = listener.accept(&fcx).await {
+            while let Ok(conn) = fcx.run(listener.accept(&fcx)).await {
                 let handler: Arc<dyn httpd::Handler> =
                     Arc::new(fictionet_extras::httpd::tower(app.clone()));
                 let info = ConnInfo::new(1, conn.local_addr(), conn.peer_addr());
                 fcx.spawn(move |fcx| async move {
-                    Ok(httpd::serve_connection(
-                        &fcx,
-                        conn,
-                        info,
-                        handler,
-                        &httpd::HttpOptions::default(),
-                    )
-                    .await?)
+                    Ok(fcx
+                        .run(fictionet::run::serve_http(
+                            &fcx,
+                            conn,
+                            info,
+                            handler,
+                            &httpd::HttpOptions::default(),
+                        ))
+                        .await?)
                 });
             }
             Ok(())
         });
-        let mut conn = client
-            .connect(&fcx, SocketAddr::new(SERVER.into(), 80))
+        let mut conn = fcx
+            .run(client.connect(&fcx, SocketAddr::new(SERVER.into(), 80)))
             .await?;
         fcx.until_cancelled(conn.write_all(b"GET / HTTP/1.1\r\nHost: a\r\n\r\nPOST /len HTTP/1.1\r\nHost: a\r\nContent-Length: 5\r\nConnection: close\r\n\r\nhello")).await?;
         let text = String::from_utf8(read_some(&fcx, &mut conn, 1 << 16).await).unwrap();
@@ -380,8 +383,8 @@ fn a_reader_that_skips_a_long_line_keeps_the_connection_open() {
         line_stack::listen(&fcx, server.listen(7)?, StreamLimits::default(), || {
             Lined::new(Short)
         });
-        let mut conn = client
-            .connect(&fcx, SocketAddr::new(SERVER.into(), 7))
+        let mut conn = fcx
+            .run(client.connect(&fcx, SocketAddr::new(SERVER.into(), 7)))
             .await?;
         fcx.until_cancelled(conn.write_all(&input)).await?;
         assert_eq!(read_some(&fcx, &mut conn, 8).await, b"long\nok\n");
@@ -395,7 +398,7 @@ fn a_reader_that_skips_a_long_line_keeps_the_connection_open() {
 fn the_harness_runs_work_and_switches_protocols() {
     world(Duration::from_secs(60), |fcx| async move {
         let then: echo_stack::Then = Arc::new(|| {
-            Tunnel::new(|fcx, rest| async move {
+            fictionet::run::tunnel(|fcx, rest| async move {
                 // The next protocol keeps the connection.
                 let _ = fcx.cancelled().await;
                 drop(rest);
@@ -429,8 +432,13 @@ type Fills = tokio::sync::mpsc::UnboundedReceiver<String>;
 /// Waits for the next fill sent to one subscriber, as a task of the run,
 /// and gives it back with the receiver. `None` when no fill can come any
 /// more, or the work was cancelled first.
-#[derive(fictionet_buf::Audit)]
-struct NextFill(#[audit(skip)] Spawned<Option<(String, Fills)>>);
+struct NextFill(Spawned<Option<(String, Fills)>>);
+
+impl fictionet_buf::Audit for NextFill {
+    fn audit(&self, held: &mut fictionet_buf::Held) {
+        held.unseen::<Spawned<Option<(String, Fills)>>>();
+    }
+}
 
 impl NextFill {
     fn new(mut fills: Fills) -> NextFill {
@@ -520,10 +528,10 @@ fn another_connection_wakes_a_stack_to_push_a_fill() {
             move || Lined::new(Trader(book.clone())),
         );
         let to = SocketAddr::new(SERVER.into(), 9000);
-        let mut a = client.connect(&fcx, to).await?;
+        let mut a = fcx.run(client.connect(&fcx, to)).await?;
         fcx.until_cancelled(a.write_all(b"sub\n")).await?;
         assert_eq!(read_some(&fcx, &mut a, 11).await, b"subscribed\n");
-        let mut b = client.connect(&fcx, to).await?;
+        let mut b = fcx.run(client.connect(&fcx, to)).await?;
         fcx.until_cancelled(b.write_all(b"fill 5@99\n")).await?;
         assert_eq!(read_some(&fcx, &mut b, 3).await, b"ok\n");
         // A sent nothing: the fill comes because B's order woke it.
@@ -630,13 +638,13 @@ fn named_timers_run_side_by_side() {
     let mut h = Harness::new(Seed::from_u64(0), Session::stack());
     h.settle().unwrap();
     assert_eq!(
-        h.driver().timers().get(&SessionTimer::Logon),
+        h.view().timers().get(&SessionTimer::Logon),
         Some(Instant::ZERO + Duration::from_millis(25))
     );
     h.advance(Duration::from_millis(20)).unwrap();
     assert_eq!(h.layer().app().beats, 2);
     h.push(b"logon\n").unwrap();
-    assert_eq!(h.driver().timers().get(&SessionTimer::Logon), None);
+    assert_eq!(h.view().timers().get(&SessionTimer::Logon), None);
     h.advance(Duration::from_millis(30)).unwrap();
     assert!(!h.ended());
     assert_eq!(h.layer().app().beats, 5);
@@ -663,8 +671,8 @@ fn continuous_input_cannot_starve_a_timer() {
             StreamLimits::default(),
             Session::stack,
         );
-        let mut conn = client
-            .connect(&fcx, SocketAddr::new(SERVER.into(), 7))
+        let mut conn = fcx
+            .run(client.connect(&fcx, SocketAddr::new(SERVER.into(), 7)))
             .await?;
         fcx.until_cancelled(conn.write_all(b"logon\n")).await?;
         let start = fcx.now();
@@ -888,8 +896,8 @@ fn work_interleaves_two_responses_while_reads_go_on() {
                 })
             },
         );
-        let mut conn = client
-            .connect(&fcx, SocketAddr::new(SERVER.into(), 7))
+        let mut conn = fcx
+            .run(client.connect(&fcx, SocketAddr::new(SERVER.into(), 7)))
             .await?;
         fcx.until_cancelled(conn.write_all(b"get\nget\nping\n"))
             .await?;
@@ -1033,11 +1041,11 @@ fn an_error_closes_only_its_connection_and_a_panic_ends_the_run() {
             })
             .start(&fcx, attachments)?;
         let s = machine(&fcx, attacher.attach("agent")?, ME);
-        let mut b = s.tcp.connect(&fcx, to).await?;
+        let mut b = fcx.run(s.tcp.connect(&fcx, to)).await?;
         fcx.until_cancelled(b.write_all(b"hi\nfail\n")).await?;
         assert_eq!(read_some(&fcx, &mut b, 10).await, b"fine\n");
         // The world goes on: another connection is served.
-        let mut c = s.tcp.connect(&fcx, to).await?;
+        let mut c = fcx.run(s.tcp.connect(&fcx, to)).await?;
         fcx.until_cancelled(c.write_all(b"hi\n")).await?;
         assert_eq!(read_some(&fcx, &mut c, 5).await, b"fine\n");
         Ok(())
@@ -1056,7 +1064,7 @@ fn an_error_closes_only_its_connection_and_a_panic_ends_the_run() {
                 })
                 .start(&fcx, attachments)?;
             let s = machine(&fcx, attacher.attach("agent")?, ME);
-            let mut a = s.tcp.connect(&fcx, to).await?;
+            let mut a = fcx.run(s.tcp.connect(&fcx, to)).await?;
             fcx.until_cancelled(a.write_all(b"boom\n")).await?;
             fcx.idle().await?;
             Ok(())
@@ -1107,8 +1115,8 @@ fn a_seeded_run_repeats_its_randomness() {
             });
             let mut got = Vec::new();
             for _ in 0..2 {
-                let mut conn = client
-                    .connect(&fcx, SocketAddr::new(SERVER.into(), 7))
+                let mut conn = fcx
+                    .run(client.connect(&fcx, SocketAddr::new(SERVER.into(), 7)))
                     .await?;
                 got.push(String::from_utf8(read_some(&fcx, &mut conn, 64).await).unwrap());
             }
@@ -1146,11 +1154,11 @@ fn a_connection_counts_until_its_socket_is_gone() {
             .start(&fcx, attachments)?;
         let s = machine(&fcx, attacher.attach("agent")?, ME);
         let to = SocketAddr::new(addr.into(), 7);
-        let mut a = s.tcp.connect(&fcx, to).await?;
+        let mut a = fcx.run(s.tcp.connect(&fcx, to)).await?;
         fcx.until_cancelled(a.write_all(b"quit\n")).await?;
         assert_eq!(read_some(&fcx, &mut a, 10).await, b"hello\nbye\n");
         // The server closed its side; `a` keeps its own open.
-        let mut b = s.tcp.connect(&fcx, to).await?;
+        let mut b = fcx.run(s.tcp.connect(&fcx, to)).await?;
         let mut buf = [0u8; 16];
         let r = timeout(
             &fcx,
@@ -1200,7 +1208,7 @@ impl DatagramApp for Quiet {
 }
 
 /// Every wait of the serving stack reports a cancel the one way: an
-/// accept, the stream runner, `httpd::serve_connection`, the datagram
+/// accept, the stream runner, `fictionet::run::serve_http`, the datagram
 /// runner, and, with the `tokio` feature, a connection read through
 /// tokio's traits.
 #[test]
@@ -1211,7 +1219,10 @@ fn every_serving_wait_reports_a_cancel() {
 
         // Nothing connects: the accept is cancelled.
         let got = after_a_cancel(&fcx, |region_fcx| async move {
-            listener.accept(&region_fcx).await.map(|_| ())
+            region_fcx
+                .run(listener.accept(&region_fcx))
+                .await
+                .map(|_| ())
         })
         .await;
         assert_eq!(got, "Err(Cancelled)");
@@ -1219,36 +1230,37 @@ fn every_serving_wait_reports_a_cancel() {
         // A client that connects and sends nothing, served by the stream
         // runner.
         let mut listener = server.listen(8)?;
-        let _c1 = client
-            .connect(&fcx, SocketAddr::new(SERVER.into(), 8))
+        let _c1 = fcx
+            .run(client.connect(&fcx, SocketAddr::new(SERVER.into(), 8)))
             .await?;
-        let conn = listener.accept(&fcx).await?;
+        let conn = fcx.run(listener.accept(&fcx)).await?;
         let info = ConnInfo::new(1, conn.local_addr(), conn.peer_addr());
         let got = after_a_cancel(&fcx, |region_fcx| async move {
             let limits = StreamLimits::default();
             let budget = Budget::unlimited();
-            stack::stream(
-                &region_fcx,
-                conn,
-                &info,
-                Echo::stack(),
-                budget,
-                limits,
-                |_| {},
-            )
-            .await
-            .map(|_| ())
-            .map_err(|e| matches!(e, StackError::Cancelled).then_some(fictionet::Cancelled))
+            region_fcx
+                .run(fictionet::run::stream(
+                    &region_fcx,
+                    conn,
+                    &info,
+                    Echo::stack(),
+                    budget,
+                    limits,
+                    |_| {},
+                ))
+                .await
+                .map(|_| ())
+                .map_err(|e| matches!(e, StackError::Cancelled).then_some(fictionet::Cancelled))
         })
         .await;
         assert_eq!(got, "Err(Some(Cancelled))");
 
         // The same, by httpd.
         let mut listener = server.listen(80)?;
-        let _c2 = client
-            .connect(&fcx, SocketAddr::new(SERVER.into(), 80))
+        let _c2 = fcx
+            .run(client.connect(&fcx, SocketAddr::new(SERVER.into(), 80)))
             .await?;
-        let conn = listener.accept(&fcx).await?;
+        let conn = fcx.run(listener.accept(&fcx)).await?;
         let handler: Arc<dyn httpd::Handler> = Arc::new(fictionet_test_support::handler(|_, _| {
             http::Response::builder()
                 .status(404)
@@ -1257,14 +1269,15 @@ fn every_serving_wait_reports_a_cancel() {
         }));
         let info = ConnInfo::new(1, conn.local_addr(), conn.peer_addr());
         let got = after_a_cancel(&fcx, |region_fcx| async move {
-            httpd::serve_connection(
-                &region_fcx,
-                conn,
-                info,
-                handler,
-                &httpd::HttpOptions::default(),
-            )
-            .await
+            region_fcx
+                .run(fictionet::run::serve_http(
+                    &region_fcx,
+                    conn,
+                    info,
+                    handler,
+                    &httpd::HttpOptions::default(),
+                ))
+                .await
         })
         .await;
         assert_eq!(got, "Err(Cancelled)");
@@ -1275,20 +1288,21 @@ fn every_serving_wait_reports_a_cancel() {
         let local = SocketAddr::new(SERVER.into(), 9);
         let got = after_a_cancel(&fcx, |region_fcx| async move {
             let stack = Datagrammed::new(Quiet, Some(local));
-            stack::datagrams(
-                &region_fcx,
-                socket,
-                local,
-                stack,
-                Budget::unlimited(),
-                // Far past this test's run, so the limit never ends it.
-                stack::DatagramLimits {
-                    idle: Duration::from_secs(3600),
-                },
-                |_| {},
-            )
-            .await
-            .map_err(|e| matches!(e, StackError::Cancelled).then_some(fictionet::Cancelled))
+            region_fcx
+                .run(fictionet::run::datagrams(
+                    &region_fcx,
+                    socket,
+                    local,
+                    stack,
+                    Budget::unlimited(),
+                    // Far past this test's run, so the limit never ends it.
+                    stack::DatagramLimits {
+                        idle: Duration::from_secs(3600),
+                    },
+                    |_| {},
+                ))
+                .await
+                .map_err(|e| matches!(e, StackError::Cancelled).then_some(fictionet::Cancelled))
         })
         .await;
         assert_eq!(got, "Err(Some(Cancelled))");
@@ -1298,10 +1312,10 @@ fn every_serving_wait_reports_a_cancel() {
         #[cfg(feature = "tokio")]
         {
             let mut listener = server.listen(9)?;
-            let _c3 = client
-                .connect(&fcx, SocketAddr::new(SERVER.into(), 9))
+            let _c3 = fcx
+                .run(client.connect(&fcx, SocketAddr::new(SERVER.into(), 9)))
                 .await?;
-            let conn = listener.accept(&fcx).await?;
+            let conn = fcx.run(listener.accept(&fcx)).await?;
             let got = after_a_cancel(&fcx, |region_fcx| async move {
                 use tokio::io::AsyncReadExt;
                 let mut io = conn.into_tokio(&region_fcx);

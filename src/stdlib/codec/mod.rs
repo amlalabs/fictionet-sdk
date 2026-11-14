@@ -196,7 +196,7 @@
 //! [`http1`](super::protocols::http1) supplies wire values and decoders,
 //! including the body framing that serving, capture and archives share.
 //! `httpd::Http1` serves HTTP/1 as a layer, `httpd::Http2` serves HTTP/2 as
-//! one with a child per stream, and `httpd::serve_connection` runs them over
+//! one with a child per stream, and `fictionet::run::serve_http` runs them over
 //! a live connection. HTTP/1 hands the connection on after a `101` or a
 //! CONNECT with an `httpd::UpgradeHandler`, or to HTTP/2 after
 //! `Upgrade: h2c`; see the `httpd` module docs.

@@ -132,6 +132,7 @@ fn include_header(_: Header, bytes: &[u8]) -> Option<&[u8]> {
 #[kani::proof]
 #[kani::unwind(20)]
 #[kani::stub(Header::parse_exact, accept_trailing)]
+#[kani::should_panic]
 fn websocket_control_without_exact_end() {
     let mut bytes = [0; 18];
     bytes[0] = 0x82;
@@ -141,6 +142,7 @@ fn websocket_control_without_exact_end() {
 #[kani::proof]
 #[kani::unwind(20)]
 #[kani::stub(Header::payload, include_header)]
+#[kani::should_panic]
 fn websocket_control_without_payload_start() {
     let mut bytes = [0; 18];
     bytes[0] = 0x82;
@@ -366,6 +368,7 @@ fn check_size_only(messages: &Messages, input: &[u8]) -> Result<(), Error> {
 #[kani::proof]
 #[kani::unwind(8)]
 #[kani::stub(Messages::check_header, check_size_only)]
+#[kani::should_panic]
 fn websocket_control_without_fragment_order() {
     fragment_order(false, 0x80, 0);
 }
@@ -395,6 +398,7 @@ fn omit_payload_mask(b: &[u8], h: Header) -> Option<Frame> {
 #[kani::proof]
 #[kani::unwind(16)]
 #[kani::stub(Opcode::is_control, ignore_control_kind)]
+#[kani::should_panic]
 fn websocket_control_without_control_rules() {
     let mut bytes = [0; 14];
     bytes[0] = 0x09;
@@ -404,6 +408,7 @@ fn websocket_control_without_control_rules() {
 #[kani::proof]
 #[kani::unwind(16)]
 #[kani::stub(Opcode::is_control, ignore_control_kind)]
+#[kani::should_panic]
 fn websocket_control_without_control_size() {
     let mut bytes = [0; 14];
     bytes[..4].copy_from_slice(&[0x89, 126, 0, 126]);
@@ -413,6 +418,7 @@ fn websocket_control_without_control_size() {
 #[kani::proof]
 #[kani::unwind(16)]
 #[kani::stub(Frames::header, omit_direction)]
+#[kani::should_panic]
 fn websocket_control_without_mask_direction() {
     websocket_headers_follow_wire_grammar();
 }
@@ -420,6 +426,7 @@ fn websocket_control_without_mask_direction() {
 #[kani::proof]
 #[kani::unwind(10)]
 #[kani::stub(apply_mask, omit_mask)]
+#[kani::should_panic]
 fn websocket_control_without_masking() {
     websocket_mask_is_involution_and_composes();
 }
@@ -427,6 +434,7 @@ fn websocket_control_without_masking() {
 #[kani::proof]
 #[kani::unwind(12)]
 #[kani::stub(Frame::from_header, omit_payload_mask)]
+#[kani::should_panic]
 fn websocket_control_without_unmasking() {
     small_frames_read::<4, true>([1, 2, 3, 4], true, [1, 2, 3, 4]);
 }
@@ -434,6 +442,7 @@ fn websocket_control_without_unmasking() {
 #[kani::proof]
 #[kani::unwind(8)]
 #[kani::stub(close_code::is_sendable, allow_every_close)]
+#[kani::should_panic]
 fn websocket_control_without_close_ranges() {
     close_codes_follow_wire_ranges(1005);
 }
@@ -441,6 +450,7 @@ fn websocket_control_without_close_ranges() {
 #[kani::proof]
 #[kani::unwind(8)]
 #[kani::stub(Messages::assembled, omit_held)]
+#[kani::should_panic]
 fn websocket_control_without_held_charge() {
     message_limit_precedes_payload_copy(1, 1, 1);
 }
@@ -455,6 +465,7 @@ fn validate_fragment_alone(data: &[u8], checked: &mut usize, _: bool) -> Result<
 #[kani::proof]
 #[kani::unwind(8)]
 #[kani::stub(validate_text, validate_fragment_alone)]
+#[kani::should_panic]
 fn websocket_control_without_utf8_carry() {
     text_across_fragment_boundary([0xe2, 0x82, 0xac, b'a'], 1);
 }
@@ -507,6 +518,7 @@ fn write_truncated_length(
 #[kani::proof]
 #[kani::unwind(16)]
 #[kani::stub(write_header, write_truncated_length)]
+#[kani::should_panic]
 fn websocket_control_without_extended_length() {
     websocket_writer_uses_minimal_length();
 }
@@ -526,6 +538,7 @@ fn restart_mask(data: &mut [u8], key: [u8; 4], _: usize) {
 #[kani::proof]
 #[kani::unwind(10)]
 #[kani::stub(apply_mask, add_mask)]
+#[kani::should_panic]
 fn websocket_control_without_mask_involution() {
     mask_is_involution_and_composes([0; 8], [1, 2, 3, 4], 0, 1);
 }
@@ -533,6 +546,7 @@ fn websocket_control_without_mask_involution() {
 #[kani::proof]
 #[kani::unwind(10)]
 #[kani::stub(apply_mask, restart_mask)]
+#[kani::should_panic]
 fn websocket_control_without_mask_offset() {
     mask_is_involution_and_composes([0; 8], [1, 2, 3, 4], 0, 1);
 }
@@ -540,6 +554,7 @@ fn websocket_control_without_mask_offset() {
 #[kani::proof]
 #[kani::unwind(12)]
 #[kani::stub(apply_mask, omit_mask)]
+#[kani::should_panic]
 fn websocket_control_without_frame_masking() {
     small_frames_write::<4, true>([0; 4], true, [1, 2, 3, 4]);
 }
@@ -588,6 +603,7 @@ fn lossy_close(payload: &[u8]) -> Result<Close, Error> {
 #[kani::proof]
 #[kani::unwind(8)]
 #[kani::stub(Close::parse, lossy_close)]
+#[kani::should_panic]
 fn websocket_control_without_close_utf8() {
     close_payload([3, 232, 255, 0, 0, 0], 3);
 }
@@ -610,6 +626,7 @@ fn write_wide_length(
 #[kani::proof]
 #[kani::unwind(16)]
 #[kani::stub(write_header, write_wide_length)]
+#[kani::should_panic]
 fn websocket_control_without_minimal_length() {
     websocket_writer_uses_minimal_length();
 }
@@ -686,6 +703,7 @@ writer_case!(websocket_writer_rules_close_three, Opcode::Close, 3);
 #[kani::proof]
 #[kani::unwind(10)]
 #[kani::stub(Opcode::is_control, ignore_control_kind)]
+#[kani::should_panic]
 fn websocket_control_without_writer_control_rules() {
     writer_follows_frame_rules(Opcode::Ping, false, None, [0; 0]);
 }
@@ -707,6 +725,7 @@ fn write_reserved_bit(
 #[kani::proof]
 #[kani::unwind(10)]
 #[kani::stub(write_header, write_reserved_bit)]
+#[kani::should_panic]
 fn websocket_control_without_writer_reserved_bits() {
     writer_follows_frame_rules(Opcode::Binary, true, None, [0; 0]);
 }
@@ -749,6 +768,7 @@ fn websocket_writer_bounds_control_payload_close_126() {
 #[kani::proof]
 #[kani::unwind(130)]
 #[kani::stub(Opcode::is_control, ignore_control_kind)]
+#[kani::should_panic]
 fn websocket_control_without_writer_control_size() {
     writer_bounds_control_payload(Opcode::Ping, true, 126);
 }
@@ -891,6 +911,7 @@ fn frames_all_final(
 #[kani::proof]
 #[kani::unwind(8)]
 #[kani::stub(Message::to_frames, frames_all_final)]
+#[kani::should_panic]
 fn websocket_control_without_fragment_fin() {
     fragments_follow_rfc(Message::Binary(vec![1, 2]), &[1, 2], 1, None);
 }
@@ -920,6 +941,7 @@ fn frames_split_control(
 #[kani::proof]
 #[kani::unwind(8)]
 #[kani::stub(Message::to_frames, frames_split_control)]
+#[kani::should_panic]
 fn websocket_control_without_control_unsplit() {
     fragments_follow_rfc(Message::Ping(vec![1, 2]), &[1, 2], 1, None);
 }

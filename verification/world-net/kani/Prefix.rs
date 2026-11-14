@@ -218,6 +218,7 @@ fn ipv6_offsets_and_size_agree() {
 /// Must fail on "contains compares every prefix bit": `contains` asked
 /// with the length one short, as a mask that drops the last prefix bit.
 #[kani::proof]
+#[kani::should_panic]
 fn ipv4_contains_without_the_last_prefix_bit() {
     let (prefix, p, len) = any_v4_prefix();
     let short = Prefix {
@@ -233,6 +234,7 @@ fn ipv4_contains_without_the_last_prefix_bit() {
 
 /// Must fail on "contains compares every prefix bit", for IPv6.
 #[kani::proof]
+#[kani::should_panic]
 fn ipv6_contains_without_the_last_prefix_bit() {
     let (prefix, p, len) = any_v6_prefix();
     let short = Prefix {
@@ -249,6 +251,7 @@ fn ipv6_contains_without_the_last_prefix_bit() {
 /// Must fail on "the canonical address is the network address": a
 /// canonical form that clamps the length but keeps the host bits.
 #[kani::proof]
+#[kani::should_panic]
 fn canonical_without_clearing_host_bits() {
     let (prefix, _, len) = any_v4_prefix();
     let c = Prefix {
@@ -264,6 +267,7 @@ fn canonical_without_clearing_host_bits() {
 /// Must fail on "an address in both means overlap": an overlap test that
 /// asks only whether the first prefix holds the second's address.
 #[kani::proof]
+#[kani::should_panic]
 fn overlap_without_both_directions() {
     let (p, _, _) = any_v4_prefix();
     let (q, _, _) = any_v4_prefix();
@@ -278,6 +282,7 @@ fn overlap_without_both_directions() {
 /// Must fail on "the last offset is last": a size one too large, as
 /// arithmetic that counts the address past the prefix.
 #[kani::proof]
+#[kani::should_panic]
 fn ipv4_offsets_without_the_exact_size() {
     let (prefix, _, _) = any_v4_prefix();
     let size = prefix.size().expect("every IPv4 prefix has a size") + 1;
@@ -290,6 +295,7 @@ fn ipv4_offsets_without_the_exact_size() {
 /// Must fail on "the last offset is last", for IPv6 prefixes that have a
 /// size.
 #[kani::proof]
+#[kani::should_panic]
 fn ipv6_offsets_without_the_exact_size() {
     let (prefix, _, _) = any_v6_prefix();
     if let Some(size) = prefix.size() {

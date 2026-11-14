@@ -16,47 +16,58 @@ use std::time::Duration;
 
 use super::*;
 use fictionet::RunBoxed;
+use fictionet::Seed;
 use fictionet::stdlib::codec::{Ending, Lines, Stream};
 use fictionet::stdlib::layer::ScopeSource;
 use fictionet::stdlib::services::stack::{BoxError, Boxed, Erases};
 use fictionet::time::Instant;
-use fictionet::{Entropy, Seed, SeededEntropy};
 
 #[test]
 fn directional_stream_errors_preserve_the_child_lifetime() {
     use super::probe::Probe;
-    let entropy = SeededEntropy::new(Seed::from_u64(29));
+    let mut entropy = fictionet::Stream::new(Seed::from_u64(29));
     let budget = Budget::new(1 << 20);
     let mut reports = Observations::new(0);
     let mut timers = Timetable::new();
-    let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut reports, &mut timers);
-    let mut children =
-        Children::<Probe<ByteStream<u64>, Top>, Top>::new(1, 16, |_, _, _| Some(Probe::new().0));
-    let mut slots = Slots::new(&ScopeSource::default(), 1);
-    let child = slots.insert(()).unwrap();
-    let id = child.id();
-    assert!(matches!(
-        children.on_event(&mut env, MuxEvent::Opened(child, (), 16)),
-        Ok(Admit::Taken)
-    ));
-    for event in [
-        StreamEvent::ReceiveReset(0x10c),
-        StreamEvent::SendStopped(17),
-    ] {
-        assert!(!event.terminal_reset());
-        assert_eq!(event.credit(), 0);
+    let mut world = LayerWorld::new(budget.limit());
+    world.enter(Instant::ZERO, |room| {
+        let mut env = Env::new(
+            Instant::ZERO,
+            &mut entropy,
+            &budget,
+            &mut reports,
+            &mut timers,
+            room,
+        );
+        let mut children = Children::<Probe<ByteStream<u64>, Top>, Top>::new(1, 16, |_, _, _| {
+            Some(Probe::new().0)
+        });
+        let mut slots = Slots::new(&ScopeSource::default(), 1);
+        let child = slots.insert(()).unwrap();
+        let id = child.id();
         assert!(matches!(
-            children.on_event(&mut env, MuxEvent::Child(id, event)),
+            children.on_event(&mut env, MuxEvent::Opened(child, (), 16)),
             Ok(Admit::Taken)
         ));
-        children.advance(&mut env).unwrap();
-        assert!(children.child(id).is_some());
-    }
-    assert!(matches!(
-        children.on_event(&mut env, MuxEvent::Child(id, StreamEvent::Reset)),
-        Ok(Admit::Taken)
-    ));
-    assert!(children.child(id).is_none());
+        for event in [
+            StreamEvent::ReceiveReset(0x10c),
+            StreamEvent::SendStopped(17),
+        ] {
+            assert!(!event.terminal_reset());
+            assert_eq!(event.credit(), 0);
+            assert!(matches!(
+                children.on_event(&mut env, MuxEvent::Child(id, event)),
+                Ok(Admit::Taken)
+            ));
+            children.advance(&mut env).unwrap();
+            assert!(children.child(id).is_some());
+        }
+        assert!(matches!(
+            children.on_event(&mut env, MuxEvent::Child(id, StreamEvent::Reset)),
+            Ok(Admit::Taken)
+        ));
+        assert!(children.child(id).is_none());
+    });
 }
 
 #[test]
@@ -225,7 +236,10 @@ impl Layer for Mask {
         None
     }
 
-    fn take_event(&mut self) -> Option<StreamEvent> {
+    fn take_event(
+        &mut self,
+        _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+    ) -> Option<StreamEvent> {
         if self.written > 0 {
             return Some(StreamEvent::Written(std::mem::take(&mut self.written)));
         }
@@ -461,7 +475,10 @@ impl Layer for Echo {
         None
     }
 
-    fn take_event(&mut self) -> Option<Infallible> {
+    fn take_event(
+        &mut self,
+        _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+    ) -> Option<Infallible> {
         None
     }
 }
@@ -571,7 +588,10 @@ impl Layer for Tunnel {
         None
     }
 
-    fn take_event(&mut self) -> Option<Infallible> {
+    fn take_event(
+        &mut self,
+        _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+    ) -> Option<Infallible> {
         None
     }
 }
@@ -633,7 +653,10 @@ impl Layer for Beat {
             .then(|| StreamCommand::Write(Chunk::unpaid(std::mem::take(&mut self.out))))
     }
 
-    fn take_event(&mut self) -> Option<Infallible> {
+    fn take_event(
+        &mut self,
+        _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+    ) -> Option<Infallible> {
         None
     }
 }
@@ -954,7 +977,10 @@ impl Layer for Toy {
             .then(|| StreamCommand::Write(Chunk::unpaid(std::mem::take(&mut self.out))))
     }
 
-    fn take_event(&mut self) -> Option<MuxEvent<Exchange, Ctl>> {
+    fn take_event(
+        &mut self,
+        _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+    ) -> Option<MuxEvent<Exchange, Ctl>> {
         if let Some(event) = self.up.pop_front() {
             return Some(event);
         }
@@ -1049,11 +1075,17 @@ impl Layer for Answer {
         self.reply.pop_front()
     }
 
-    fn take_event(&mut self) -> Option<Infallible> {
+    fn take_event(
+        &mut self,
+        _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+    ) -> Option<Infallible> {
         None
     }
 
-    fn take_work(&mut self) -> Option<()> {
+    fn take_work(
+        &mut self,
+        _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+    ) -> Option<()> {
         std::mem::take(&mut self.ask).then_some(())
     }
 }
@@ -1100,7 +1132,10 @@ impl Layer for Pong {
         self.pongs.pop_front().map(MessageCommand::Send)
     }
 
-    fn take_event(&mut self) -> Option<Infallible> {
+    fn take_event(
+        &mut self,
+        _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+    ) -> Option<Infallible> {
         None
     }
 }
@@ -1150,7 +1185,7 @@ fn done_for(id: ChildId) -> Side<Side<(), (ChildId, ())>, ()> {
 
 /// Chunk sizes from 1 to 7 that add up to `len`, drawn from `seed`.
 fn cuts(len: usize, seed: u64) -> Vec<usize> {
-    let entropy = SeededEntropy::new(Seed::from_u64(seed));
+    let mut entropy = fictionet::Stream::new(Seed::from_u64(seed));
     let mut sizes = Vec::new();
     let mut left = len;
     while left > 0 {
@@ -1299,7 +1334,7 @@ fn charges_move_with_output_and_come_back() {
     h.withhold();
     h.push(b"one\ntwo\n").unwrap();
     // A reply the transport has not taken still holds its charge.
-    assert!(h.driver().holds_output());
+    assert!(h.view().holds_output());
     assert!(budget.used() > reservation);
     h.allow_all().unwrap();
     assert_eq!(budget.used(), reservation);
@@ -1329,7 +1364,7 @@ fn timers_fire_through_a_chain_each_at_its_own_time() {
     let beats = (elapsed.as_millis() / every.as_millis()) as usize;
     assert_eq!(Mask::apply(KEY, h.output()), vec![b'.'; beats]);
     // The next beat is due one period after the last, not after the advance.
-    let next = h.driver().deadline().unwrap();
+    let next = h.view().deadline().unwrap();
     assert_eq!(next, Instant::ZERO + every * (beats as u32 + 1));
 }
 
@@ -1372,13 +1407,21 @@ fn the_timetable_fires_in_time_then_arming_order_and_refuses_now() {
 #[test]
 fn an_armed_timer_fires_no_later_than_asked_and_is_armed_only_when_it_must_be() {
     let ms = |n: u64| Instant::ZERO + Duration::from_millis(n);
-    let entropy = SeededEntropy::new(Seed::from_u64(0));
+    let mut entropy = fictionet::Stream::new(Seed::from_u64(0));
     let budget = Budget::unlimited();
     let mut reports = Observations::<()>::new(0);
     let mut timers = Timetable::<()>::new();
     let mut armed = Armed::default();
-    {
-        let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut reports, &mut timers);
+    let mut world = LayerWorld::new(budget.limit());
+    world.enter(Instant::ZERO, |room| {
+        let mut env = Env::new(
+            Instant::ZERO,
+            &mut entropy,
+            &budget,
+            &mut reports,
+            &mut timers,
+            room,
+        );
         armed.by(&mut env, (), ms(10)).unwrap();
         // Later: the timer stays armed for the earlier time.
         armed.by(&mut env, (), ms(20)).unwrap();
@@ -1389,20 +1432,34 @@ fn an_armed_timer_fires_no_later_than_asked_and_is_armed_only_when_it_must_be() 
         // Not later than now: refused, and nothing changes.
         assert!(armed.by(&mut env, (), Instant::ZERO).is_err());
         assert_eq!(armed.at(), Some(ms(5)));
-    }
+    });
     assert_eq!(timers.get(&()), Some(ms(5)));
     // When the timer fires, the next time asked for is armed.
     assert_eq!(timers.take_due(ms(5)), Some(()));
     armed.fired();
-    {
-        let mut env = Env::new(ms(5), &entropy, &budget, &mut reports, &mut timers);
+    world.enter(ms(5), |room| {
+        let mut env = Env::new(
+            ms(5),
+            &mut entropy,
+            &budget,
+            &mut reports,
+            &mut timers,
+            room,
+        );
         armed.by(&mut env, (), ms(20)).unwrap();
-    }
+    });
     assert_eq!(timers.get(&()), Some(ms(20)));
-    {
-        let mut env = Env::new(ms(5), &entropy, &budget, &mut reports, &mut timers);
+    world.enter(ms(5), |room| {
+        let mut env = Env::new(
+            ms(5),
+            &mut entropy,
+            &budget,
+            &mut reports,
+            &mut timers,
+            room,
+        );
         armed.disarm(&mut env, &());
-    }
+    });
     assert!(timers.is_empty());
     assert_eq!(armed.at(), None);
 }
@@ -1411,16 +1468,16 @@ fn an_armed_timer_fires_no_later_than_asked_and_is_armed_only_when_it_must_be() 
 fn reports_are_bounded_and_never_hold_up_the_protocol() {
     let input = b"a\nbb\nccc\ndddd\neeeee\n";
     let mut h = Harness::new(Seed::from_u64(5), Echo::new(64));
-    h.driver().keep_observations(2);
+    h.driver(|driver, _| driver.keep_observations(2)).unwrap();
     h.push(input).unwrap();
     assert_eq!(h.output(), Echo::replies(input));
     let lines = input
         .split(|b| *b == b'\n')
         .filter(|l| !l.is_empty())
         .count();
-    let kept: Vec<usize> = h.driver().observations().drain().collect();
+    let kept: Vec<usize> = h.driver(|driver, _| driver.observations().drain().collect()).unwrap();
     assert_eq!(kept.len(), 2);
-    assert_eq!(h.driver().observations().omitted(), (lines - 2) as u64);
+    assert_eq!(h.driver(|driver, _| driver.observations().omitted()).unwrap(), (lines - 2) as u64);
 }
 
 // ---------------------------------------------------------------------------
@@ -1514,8 +1571,8 @@ fn a_child_waiting_on_work_holds_up_neither_siblings_nor_control() {
         "the slow child has not answered"
     );
 
-    let id = work_child(h.work().expect("the slow child asked for work"));
-    assert!(h.work().is_none());
+    let id = work_child(h.work().unwrap().expect("the slow child asked for work"));
+    assert!(h.work().unwrap().is_none());
     h.complete(done_for(id)).unwrap();
     let seen = Seen::of(h.output());
     assert_eq!(seen.bodies.get(&1), Some(&Answer::capitals(b"first child")));
@@ -1555,13 +1612,13 @@ fn work_for_a_closed_child_reaches_nothing() {
     let mut h = Harness::new(Seed::from_u64(10), muxed());
     h.push(&[exchange(1, b"slow", b"old"), credit(1, 100)].concat())
         .unwrap();
-    let old = work_child(h.work().unwrap());
+    let old = work_child(h.work().unwrap().unwrap());
     // The peer closes the child, then opens another under the same number,
     // which takes the same slot.
     h.push(&frame(CLOSE, 1, &[])).unwrap();
     h.push(&[exchange(1, b"slow", b"new"), credit(1, 100)].concat())
         .unwrap();
-    let new = work_child(h.work().unwrap());
+    let new = work_child(h.work().unwrap().unwrap());
     assert_ne!(old, new);
 
     h.complete(done_for(old)).unwrap();
@@ -1614,26 +1671,36 @@ fn a_mux_transcript_means_the_same_however_it_is_cut() {
 fn a_mux_refuses_commands_for_a_child_that_is_gone() {
     let mut driver = Driver::new(
         Toy::new(&ScopeSource::default(), 4),
-        std::sync::Arc::new(SeededEntropy::new(Seed::from_u64(12))),
+        fictionet::Stream::new(Seed::from_u64(12)),
         Budget::unlimited(),
         Instant::ZERO,
     );
+    let mut world = crate::stdlib::layer::LayerWorld::new(driver.budget().limit());
     let open = frame(OPEN, 5, b"head");
-    let _ = driver
-        .deliver(StreamEvent::Data(Chunk::unpaid(open)))
+    let _ = world
+        .enter(driver.now(), |room| {
+            driver.deliver(room, StreamEvent::Data(Chunk::unpaid(open)))
+        })
         .unwrap();
-    driver.run().unwrap();
-    let Some(MuxEvent::Opened(child, (), u64::MAX)) = driver.layer_mut().take_event() else {
+    world.enter(driver.now(), |room| driver.run(room)).unwrap();
+    let Some(MuxEvent::Opened(child, (), u64::MAX)) = world.enter(driver.now(), |room| {
+        driver.with_layer(room, |layer, env| layer.take_event(env))
+    }) else {
         panic!("the child opened");
     };
     let close = frame(CLOSE, 5, &[]);
-    let _ = driver
-        .deliver(StreamEvent::Data(Chunk::unpaid(close)))
+    let _ = world
+        .enter(driver.now(), |room| {
+            driver.deliver(room, StreamEvent::Data(Chunk::unpaid(close)))
+        })
         .unwrap();
-    driver.run().unwrap();
+    world.enter(driver.now(), |room| driver.run(room)).unwrap();
     // The peer closed it; the handle is still here, and goes nowhere.
     let command: MuxCommand<Exchange, Ctl> = child.send(Part::End);
-    assert!(matches!(driver.command(command), Ok(Admit::Closed(_))));
+    assert!(matches!(
+        world.enter(driver.now(), |room| driver.command(room, command)),
+        Ok(Admit::Closed(_))
+    ));
 }
 
 #[test]
@@ -1664,7 +1731,7 @@ fn repeated_runs_assign_the_same_child_ids() {
                         Observer::new(cx.child_scopes(), Limits::default()),
                         children,
                     ),
-                    Arc::new(cx.clone()),
+                    cx.stream(fictionet::Label::Named("stack test")),
                     Budget::new(1 << 20),
                     cx.now(),
                 )
@@ -1690,10 +1757,10 @@ fn repeated_runs_assign_the_same_child_ids() {
                         Ingress::default(),
                     );
                     assert!(matches!(
-                        driver.deliver(PacketEvent::Packet(packet)),
+                        cx.room(|room| driver.deliver(room, PacketEvent::Packet(packet))),
                         Ok(Admit::Taken)
                     ));
-                    driver.run().unwrap();
+                    cx.room(|room| driver.run(room)).unwrap();
                 }
             }
             let captured = captured.lock();
@@ -1747,7 +1814,7 @@ fn boxed_to<L, W>(layer: L, depth: usize) -> Boxed<L::Lower, L::Upper, W>
 where
     L: Layer + Audit + Send + 'static,
     L::Report: core::fmt::Debug + Send + 'static,
-    L::Done: Send + 'static,
+    L::Done: Audit + Send + 'static,
     L::Error: Into<BoxError> + Send + Sync + 'static,
     W: Erases<L> + Erases<Boxed<L::Lower, L::Upper, W>>,
     Boxed<L::Lower, L::Upper, W>: Send + 'static,
@@ -1789,7 +1856,10 @@ impl Layer for Hands {
     fn take_command(&mut self, _: &mut Env<'_, ()>) -> Option<StreamCommand> {
         None
     }
-    fn take_event(&mut self) -> Option<Infallible> {
+    fn take_event(
+        &mut self,
+        _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+    ) -> Option<Infallible> {
         None
     }
 }
@@ -1845,19 +1915,22 @@ fn a_successor_must_fit_where_its_switch_sits() {
     let drive = |stack| {
         Driver::new(
             stack,
-            std::sync::Arc::new(SeededEntropy::new(Seed::from_u64(3))),
+            fictionet::Stream::new(Seed::from_u64(3)),
             Budget::unlimited(),
             Instant::ZERO,
         )
     };
     let mut driver = drive(switching_to(fits));
+    let mut world = crate::stdlib::layer::LayerWorld::new(driver.budget().limit());
     let before = driver.layer().depth();
-    driver.run().unwrap();
+    world.enter(driver.now(), |room| driver.run(room)).unwrap();
     assert!(driver.layer().depth() > before, "the switch handed over");
     assert_eq!(driver.layer().depth(), MAX_DEPTH);
 
     let mut deeper = drive(switching_to(fits + 1));
-    let handed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| deeper.run()));
+    let handed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        world.enter(deeper.now(), |room| deeper.run(room))
+    }));
     assert!(handed.is_err(), "a successor one level too deep was kept");
 }
 
@@ -1891,25 +1964,37 @@ fn a_child_must_fit_where_its_router_sits() {
 
 #[test]
 fn a_later_layer_must_fit_where_its_later_sits() {
-    let entropy = SeededEntropy::new(Seed::from_u64(0));
+    let mut entropy = fictionet::Stream::new(Seed::from_u64(0));
     let budget = Budget::unlimited();
     let mut reports = Observations::new(0);
     let mut timers = Timetable::new();
-    let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut reports, &mut timers);
-    // A `Later` two levels down, as the upper part of a chain inside a
-    // chain, is a level itself: what it holds may be MAX_DEPTH - 3 deep.
-    let fits = MAX_DEPTH - 3;
-    let mut later = Later::new();
-    env.part(|env| env.part(|env| later.set(env, boxed_to::<_, Infallible>(Hands(None), fits))));
-    assert_eq!(later.depth() + 2, MAX_DEPTH);
-
-    let mut deeper = Later::new();
-    let set = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+    let mut world = LayerWorld::new(budget.limit());
+    world.enter(Instant::ZERO, |room| {
+        let mut env = Env::new(
+            Instant::ZERO,
+            &mut entropy,
+            &budget,
+            &mut reports,
+            &mut timers,
+            room,
+        );
+        // A `Later` two levels down, as the upper part of a chain inside a
+        // chain, is a level itself: what it holds may be MAX_DEPTH - 3 deep.
+        let fits = MAX_DEPTH - 3;
+        let mut later = Later::new();
         env.part(|env| {
-            env.part(|env| deeper.set(env, boxed_to::<_, Infallible>(Hands(None), fits + 1)))
+            env.part(|env| later.set(env, boxed_to::<_, Infallible>(Hands(None), fits)))
         });
-    }));
-    assert!(set.is_err(), "a layer one level too deep was set");
+        assert_eq!(later.depth() + 2, MAX_DEPTH);
+
+        let mut deeper = Later::new();
+        let set = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            env.part(|env| {
+                env.part(|env| deeper.set(env, boxed_to::<_, Infallible>(Hands(None), fits + 1)))
+            });
+        }));
+        assert!(set.is_err(), "a layer one level too deep was set");
+    });
 }
 
 #[test]
@@ -1918,35 +2003,55 @@ fn a_later_layer_is_lent_one_level_less_and_the_stacks_waker() {
     let (probe, notes) = Probe::<ByteStream, ByteStream>::new();
     let mut later = Later::new();
     {
-        let entropy = SeededEntropy::new(Seed::from_u64(0));
+        let mut entropy = fictionet::Stream::new(Seed::from_u64(0));
         let budget = Budget::unlimited();
         let mut reports = Observations::new(0);
         let mut timers = Timetable::new();
-        later.set(
-            &Env::new(Instant::ZERO, &entropy, &budget, &mut reports, &mut timers),
-            probe,
-        );
+        LayerWorld::new(budget.limit()).enter(Instant::ZERO, |room| {
+            later.set(
+                &Env::new(
+                    Instant::ZERO,
+                    &mut entropy,
+                    &budget,
+                    &mut reports,
+                    &mut timers,
+                    room,
+                ),
+                probe,
+            )
+        });
     }
     let mut driver = Driver::new(
         later,
-        std::sync::Arc::new(SeededEntropy::new(Seed::from_u64(1))),
+        fictionet::Stream::new(Seed::from_u64(1)),
         Budget::unlimited(),
         Instant::ZERO,
     );
+    let mut world = crate::stdlib::layer::LayerWorld::new(driver.budget().limit());
     let (task, waker) = Task::new();
     driver.set_waker(&waker);
-    let _ = driver
-        .deliver(StreamEvent::Data(Chunk::unpaid(b"in".to_vec())))
+    let _ = world
+        .enter(driver.now(), |room| {
+            driver.deliver(room, StreamEvent::Data(Chunk::unpaid(b"in".to_vec())))
+        })
         .unwrap();
-    let _ = driver
-        .command(StreamCommand::Write(Chunk::unpaid(b"out".to_vec())))
+    let _ = world
+        .enter(driver.now(), |room| {
+            driver.command(room, StreamCommand::Write(Chunk::unpaid(b"out".to_vec())))
+        })
         .unwrap();
-    driver.run().unwrap();
+    world.enter(driver.now(), |room| driver.run(room)).unwrap();
     // The probe's timer, armed in its first advance, fires once time reaches it.
     driver.set_now(driver.deadline().expect("the probe's timer"));
-    driver.run().unwrap();
-    assert!(driver.take_command().is_none());
-    driver.complete(()).unwrap();
+    world.enter(driver.now(), |room| driver.run(room)).unwrap();
+    assert!(
+        world
+            .enter(driver.now(), |room| driver.take_command(room))
+            .is_none()
+    );
+    world
+        .enter(driver.now(), |room| driver.complete(room, ()))
+        .unwrap();
     // The part sits one level below the `Later`, at the top of the stack.
     let room = MAX_DEPTH - (driver.layer().depth() - 1);
     notes.assert_lent(
@@ -2039,7 +2144,10 @@ impl Layer for Holding {
     fn take_command(&mut self, _: &mut Env<'_, ()>) -> Option<StreamCommand> {
         None
     }
-    fn take_event(&mut self) -> Option<Infallible> {
+    fn take_event(
+        &mut self,
+        _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+    ) -> Option<Infallible> {
         None
     }
 }
@@ -2102,7 +2210,7 @@ fn a_charge_lost_before_a_call_fails_it() {
         budget.clone(),
     );
     h.push(b"hello").unwrap();
-    std::mem::forget(h.driver().budget().charge(3).unwrap());
+    std::mem::forget(h.view().budget().charge(3).unwrap());
     let message = panic_of(|| {
         let _ = h.push(b"!");
     })

@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use fictionet::stdlib::layer::{
     Admit, ByteStream, ChargedBytes, Chunk, Env, Handoff, Handover, Layer, Side, StreamCommand,
-    StreamEvent, Successor, Switch, Top,
+    StreamEvent, Switch, Top,
 };
 use fictionet::stdlib::protocols::http2::PREFACE;
 
@@ -16,19 +16,13 @@ use fictionet_buf::Audit;
 
 /// What serves a connection once its version is known: HTTP/1, which may
 /// hand on to a tunnel or to HTTP/2, or HTTP/2 from the start.
-pub type Versions = Side<Switch<Http1, Upgraded>, Http2Server>;
+pub type Versions<H1 = Switch<Http1, Upgraded>, H2 = Http2Server> = Side<H1, H2>;
 
 /// HTTP for one connection, as [`http_for`](super::http_for) makes it: over
 /// TLS, the version ALPN chose; without TLS, [`Detect`] until the version
 /// is known, then that version's server.
-/// [`serve_connection`](super::serve_connection) runs it.
+/// [`serve_http`](crate::run::serve_http) runs it.
 pub type Http = Side<Versions, Switch<Detect, Versions>>;
-
-impl Successor<Versions> for Versions {
-    fn succeed(versions: Versions) -> Versions {
-        versions
-    }
-}
 
 /// Makes the server for the version [`Detect`] chose, once the client's
 /// first bytes chose it: a connection makes only the server it uses.
@@ -37,13 +31,17 @@ impl Successor<Versions> for Versions {
 /// them. [`Servers`] is the pair [`http_for`](super::http_for) uses, both
 /// made from one handler and one set of options.
 pub trait MakeVersion: Sized {
-    /// HTTP/1, which may hand on to a tunnel or to HTTP/2.
-    fn http1(self) -> Switch<Http1, Upgraded>;
-    /// HTTP/2 from the start.
-    fn http2(self) -> Http2Server;
+    /// The HTTP/1 stack, including any upgrade policy.
+    type Http1: Layer<Lower = ByteStream, Upper = Top>;
+    /// The HTTP/2 stack.
+    type Http2: Layer<Lower = ByteStream, Upper = Top>;
+    /// Makes the HTTP/1 stack.
+    fn http1(self) -> Self::Http1;
+    /// Makes the HTTP/2 stack.
+    fn http2(self) -> Self::Http2;
 
     /// The server for one version: HTTP/2 with `h2`, else HTTP/1.
-    fn version(self, h2: bool) -> Versions {
+    fn version(self, h2: bool) -> Versions<Self::Http1, Self::Http2> {
         if h2 {
             Side::Upper(self.http2())
         } else {
@@ -53,16 +51,20 @@ pub trait MakeVersion: Sized {
 }
 
 /// One factory per version: only the chosen one runs.
-impl<H1, H2> MakeVersion for (H1, H2)
+impl<H1, H2, L1, L2> MakeVersion for (H1, H2)
 where
-    H1: FnOnce() -> Switch<Http1, Upgraded>,
-    H2: FnOnce() -> Http2Server,
+    H1: FnOnce() -> L1,
+    H2: FnOnce() -> L2,
+    L1: Layer<Lower = ByteStream, Upper = Top>,
+    L2: Layer<Lower = ByteStream, Upper = Top>,
 {
-    fn http1(self) -> Switch<Http1, Upgraded> {
+    type Http1 = L1;
+    type Http2 = L2;
+    fn http1(self) -> L1 {
         (self.0)()
     }
 
-    fn http2(self) -> Http2Server {
+    fn http2(self) -> L2 {
         (self.1)()
     }
 }
@@ -184,10 +186,12 @@ impl<S: Clone> Detect<S> {
     }
 }
 
-impl<H1, H2> Detect<(H1, H2)>
+impl<H1, H2, L1, L2> Detect<(H1, H2)>
 where
-    H1: FnOnce() -> Switch<Http1, Upgraded>,
-    H2: FnOnce() -> Http2Server,
+    H1: FnOnce() -> L1,
+    H2: FnOnce() -> L2,
+    L1: Layer<Lower = ByteStream, Upper = Top>,
+    L2: Layer<Lower = ByteStream, Upper = Top>,
 {
     /// Reads the first bytes, for at most `timeout` from the first call,
     /// then makes the version they chose: HTTP/1 with `http1`, HTTP/2 with
@@ -344,7 +348,7 @@ impl<S: MakeVersion> Layer for Detect<S> {
         self.out.take()
     }
 
-    fn take_event(&mut self) -> Option<Infallible> {
+    fn take_event(&mut self, _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<Infallible> {
         None
     }
 
@@ -376,9 +380,9 @@ fn scan(first: &mut Vec<u8>, bytes: &[u8]) -> (usize, Option<bool>) {
 mod proofs;
 
 impl<S: MakeVersion> Handoff for Detect<S> {
-    type Next = Versions;
+    type Next = Versions<S::Http1, S::Http2>;
 
-    fn handover(&mut self) -> Option<Handover<Versions, ByteStream, Top>> {
+    fn handover(&mut self) -> Option<Handover<Self::Next, ByteStream, Top>> {
         let h2 = self.chosen?;
         if self.closed {
             return None;

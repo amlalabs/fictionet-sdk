@@ -1,12 +1,11 @@
 //! The same application directly on TCP and behind a stream packet tunnel.
 use crate::common::echo_stack::Echo;
-use fictionet::stdlib::layer::ScopeSource;
 use fictionet::stdlib::layer::*;
 use fictionet::stdlib::network::packet::{self, IpLayer};
 use fictionet::stdlib::network::tcp::{Options, TcpLayer};
-use fictionet::stdlib::network::transport::{Request, TcpControl, TcpNotice, TcpOpening};
+use fictionet::stdlib::network::{Flow, NetState, Port, Protocol};
 use fictionet::time::Instant;
-use fictionet::{Packet, Seed, SeededEntropy};
+use fictionet::{Packet, Seed, Stream};
 use fictionet::{RunBoxed, TaskWorks};
 use std::collections::VecDeque;
 use std::convert::Infallible;
@@ -15,43 +14,6 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 type Raw = Packets<Packet, Packet>;
-type ControlPort = Messages<TcpNotice, TcpControl>;
-
-#[derive(fictionet_buf::Audit)]
-struct Control(VecDeque<TcpControl>);
-impl Layer for Control {
-    type Lower = ControlPort;
-    type Upper = Top;
-    type Report = Infallible;
-    type Timer = ();
-    type Work = Infallible;
-    type Done = ();
-    type Error = Infallible;
-    fn on_event(
-        &mut self,
-        _: &mut Env<'_, Infallible>,
-        _: MessageEvent<TcpNotice>,
-    ) -> Result<Admit<MessageEvent<TcpNotice>>, Infallible> {
-        Ok(Admit::Taken)
-    }
-    fn on_command(
-        &mut self,
-        _: &mut Env<'_, Infallible>,
-        command: Infallible,
-    ) -> Result<Admit<Infallible>, Infallible> {
-        match command {}
-    }
-    fn take_command(
-        &mut self,
-        _: &mut Env<'_, Self::Report>,
-    ) -> Option<MessageCommand<TcpControl>> {
-        self.0.pop_front().map(MessageCommand::Send)
-    }
-    fn take_event(&mut self) -> Option<Infallible> {
-        None
-    }
-}
-
 fn endpoint(
     addr: IpAddr,
     server: bool,
@@ -68,38 +30,41 @@ fn endpoint_to(
     server: bool,
     make: impl Fn() -> RunBoxed + Send + 'static,
 ) -> RunBoxed<Raw> {
-    let entropy = SeededEntropy::new(Seed::from_u64(9));
-    let tcp = TcpLayer::new(
-        &ScopeSource::default(),
-        addr,
-        Options::default(),
-        &entropy,
-        Instant::ZERO,
-    );
-    let commands = if server {
-        vec![
-            TcpControl::Listen {
-                port: 1234,
-                backlog: None,
-                answer: None,
-            },
-            TcpControl::Accept {
-                port: 1234,
-                count: 1,
-            },
-        ]
-    } else {
-        vec![TcpControl::Connect {
-            request: Request(0),
-            remote: SocketAddr::new(server_addr, 1234),
-        }]
+    let mut entropy = Stream::new(Seed::from_u64(9));
+    let machine = NetState::<()>::default().add_machine();
+    let flow = Flow {
+        port: Port {
+            machine,
+            protocol: Protocol::Tcp,
+            number: if server { 1234 } else { 49152 },
+        },
+        local: addr,
+        remote: if server {
+            "10.0.0.2:49152".parse().unwrap()
+        } else {
+            SocketAddr::new(server_addr, 1234)
+        },
     };
-    let children =
-        Children::<_, ControlPort, TcpOpening>::new(4, 16 * 1024, move |_, _, _| Some(make()));
-    RunBoxed::new(Chain::new(
-        Chain::new(Chain::new(IpLayer::host(), tcp), children),
-        Control(commands.into()),
-    ))
+    let tcp: TcpLayer = if server {
+        TcpLayer::listen(
+            flow,
+            Options::default(),
+            &mut entropy,
+            Instant::ZERO,
+            Budget::unlimited(),
+        )
+        .unwrap()
+    } else {
+        TcpLayer::connect(
+            flow,
+            Options::default(),
+            &mut entropy,
+            Instant::ZERO,
+            Budget::unlimited(),
+        )
+        .unwrap()
+    };
+    RunBoxed::new(Chain::new(Chain::new(IpLayer::host(), tcp), make()))
 }
 
 #[derive(fictionet_buf::Audit)]
@@ -366,15 +331,33 @@ pub(super) fn exchange(
     client_app: impl Fn() -> RunBoxed + Send + 'static,
     done: impl Fn() -> bool,
 ) {
+    fn transition<L: Layer, R>(
+        worker: &mut impl Worker<L>,
+        driver: &mut Driver<L>,
+        call: impl FnOnce(&mut Driver<L>, fictionet::world::Room<'_>) -> R,
+    ) -> R
+    where
+        L::Error: std::fmt::Debug,
+    {
+        let mut call = Some(call);
+        let mut result = None;
+        worker
+            .drive(driver, &mut |driver, room| {
+                result = Some(call.take().expect("one layer transition")(driver, room));
+                Ok(false)
+            })
+            .expect("the fixture's work completes without error");
+        result.expect("the worker called the layer")
+    }
     let mut server = Driver::new(
         endpoint("10.0.0.1".parse().unwrap(), true, server_app),
-        Arc::new(SeededEntropy::new(Seed::from_u64(3))),
+        Stream::new(Seed::from_u64(3)),
         Budget::unlimited(),
         Instant::ZERO,
     );
     let mut client = Driver::new(
         endpoint("10.0.0.2".parse().unwrap(), false, client_app),
-        Arc::new(SeededEntropy::new(Seed::from_u64(4))),
+        Stream::new(Seed::from_u64(4)),
         Budget::unlimited(),
         Instant::ZERO,
     );
@@ -382,27 +365,29 @@ pub(super) fn exchange(
     let mut serial = 0;
     for tick in 0..10000 {
         for direction in [false, true] {
-            let (from, to, jobs) = if direction {
-                (&mut server, &mut client, &mut server_jobs)
+            let (from, to, jobs, target_jobs) = if direction {
+                (&mut server, &mut client, &mut server_jobs, &mut client_jobs)
             } else {
-                (&mut client, &mut server, &mut client_jobs)
+                (&mut client, &mut server, &mut client_jobs, &mut server_jobs)
             };
             from.set_now(Instant::ZERO + Duration::from_millis(tick));
-            from.run().unwrap();
-            jobs.work(from).unwrap();
-            from.run().unwrap();
+            transition(jobs, from, |from, room| from.run(room)).unwrap();
+            jobs.drive(from, &mut |_, _| Ok(false)).unwrap();
+            transition(jobs, from, |from, room| from.run(room)).unwrap();
             let mut packets = Vec::new();
-            from.send_below(|command| {
-                if let PacketCommand::Send(bytes) = command {
-                    packets.extend(fragments(&bytes, &mut serial));
-                }
-                Admit::Taken
+            transition(jobs, from, |from, room| {
+                from.send_below(room, |command| {
+                    if let PacketCommand::Send(bytes) = command {
+                        packets.extend(fragments(&bytes, &mut serial));
+                    }
+                    Admit::Taken
+                })
             });
             for packet in packets {
                 let mut event = PacketEvent::Packet(Packet::new(packet));
                 loop {
-                    to.run().unwrap();
-                    match to.deliver(event).unwrap() {
+                    transition(target_jobs, to, |to, room| to.run(room)).unwrap();
+                    match transition(target_jobs, to, |to, room| to.deliver(room, event)).unwrap() {
                         Admit::Blocked(back) => event = back,
                         _ => break,
                     }
@@ -437,7 +422,6 @@ fn inner_fragments_with_the_outer_keys_stay_in_their_network() {
 /// fragments its TCP packets, directly or through a packet tunnel whose
 /// echo is at `inner_server`.
 fn live_echo(tunnel: bool, inner_server: IpAddr) {
-    use fictionet::stdlib::network::ports::{Event, Ports};
     use fictionet::stdlib::network::{ConnInfo, ConnectionExt};
     use fictionet::stdlib::services::stack::{self, StreamLimits};
     use fictionet::stdlib::world::net::Net;
@@ -449,21 +433,23 @@ fn live_echo(tunnel: bool, inner_server: IpAddr) {
     fn fragmenting(fcx: &Cx, inner: End) -> End {
         let (outer, mine) = fictionet::pair();
         fcx.spawn(move |fcx| async move {
-            let mut ports = Ports::new(vec![inner, mine]);
+            let mut ports = vec![inner, mine];
+            let mut cursor = 0;
             let mut serial = 0u16;
             loop {
-                match ports.next(&fcx, None, |_| Poll::Pending).await? {
-                    Event::Packet(i, packet) => {
-                        if packet.len() >= 40 && packet[0] >> 4 == 4 && packet[9] == 6 {
-                            for fragment in fragments(&packet[..], &mut serial) {
-                                ports.send(1 - i, Packet::new(fragment));
-                            }
-                        } else {
-                            ports.send(1 - i, packet);
+                let Ok((i, packet)) =
+                    fictionet_test_support::recv_any(&fcx, &mut ports, &mut cursor).await
+                else {
+                    return Ok(());
+                };
+                {
+                    if packet.len() >= 40 && packet[0] >> 4 == 4 && packet[9] == 6 {
+                        for fragment in fragments(&packet[..], &mut serial) {
+                            ports[1 - i].send(Packet::new(fragment));
                         }
+                    } else {
+                        ports[1 - i].send(packet);
                     }
-                    Event::Timer => {}
-                    Event::Closed(_) | Event::Extra => return Ok(()),
                 }
             }
         });
@@ -500,16 +486,15 @@ fn live_echo(tunnel: bool, inner_server: IpAddr) {
             fragmenting(&fcx, attacher.attach("client")?),
             "10.0.0.2".parse::<IpAddr>().unwrap(),
         );
-        let conn = machine
-            .tcp
-            .connect(&fcx, "192.0.2.1:1234".parse().unwrap())
+        let conn = fcx
+            .run(machine.tcp.connect(&fcx, "192.0.2.1:1234".parse().unwrap()))
             .await?;
         let info = ConnInfo::new(1, conn.local_addr(), conn.peer_addr());
         let (sent, received) = tokio::sync::oneshot::channel();
         let sent = Arc::new(Mutex::new(Some(sent)));
         let client = move || {
             let sent = sent.clone();
-            RunBoxed::new(stack::Tunnel::new(move |fcx, mut conn| async move {
+            RunBoxed::new(fictionet::run::tunnel(move |fcx, mut conn| async move {
                 fcx.until_cancelled(conn.write_all(&b"one\n".repeat(1000)))
                     .await
                     .unwrap();
@@ -536,7 +521,7 @@ fn live_echo(tunnel: bool, inner_server: IpAddr) {
             client()
         };
         fcx.spawn(move |fcx| async move {
-            stack::stream(
+            fcx.run(fictionet::run::stream(
                 &fcx,
                 conn,
                 &info,
@@ -544,7 +529,7 @@ fn live_echo(tunnel: bool, inner_server: IpAddr) {
                 Budget::unlimited(),
                 StreamLimits::default(),
                 |_| {},
-            )
+            ))
             .await
             .map_err(|error| fictionet::Error::msg(error.to_string()))?;
             Ok(())
@@ -730,9 +715,8 @@ fn a_custom_ip_stack_can_wait_for_a_timer_with_output_backpressured() {
         let client =
             fictionet_test_support::sandbox::machine(&cx, wire, Ipv4Addr::new(10, 0, 0, 2));
         let began = cx.now();
-        let mut stream = client
-            .tcp
-            .connect(&cx, SocketAddr::from((address, 1234)))
+        let mut stream = cx
+            .run(client.tcp.connect(&cx, SocketAddr::from((address, 1234))))
             .await?;
         let mut greeting = [0; 6];
         let mut used = 0;

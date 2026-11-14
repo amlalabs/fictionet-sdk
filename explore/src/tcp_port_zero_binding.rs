@@ -8,7 +8,7 @@
 //! This exploration makes no fairness or liveness claim.
 //!
 //! Host preparation runs the public synchronous installation API in a real
-//! lab. A transparent TCP factory records actual retained listeners, the
+//! lab. The endpoint reads actual retained reservations, the
 //! network handle reads committed services, and sharing callbacks observe
 //! preparation and publication. The network lock makes installation atomic
 //! to handle queries; intermediate publication is observed through the
@@ -19,15 +19,10 @@
 //! before every later declaration.
 
 use std::collections::BTreeMap;
-use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 
-use fictionet::Entropy;
-use fictionet::stdlib::layer::{
-    Admit, Budget, Child, Closing, Driver, MessageCommand, MuxCommand, MuxEvent, ScopeSource,
-};
-use fictionet::stdlib::network::tcp::{Bindings, Options, TcpLayer};
-use fictionet::stdlib::network::transport::{Request, TcpControl};
+use fictionet::stdlib::network::tcp::{Bindings, Options};
 use fictionet::time::Instant;
 
 use crate::{Model, StateKey};
@@ -61,13 +56,12 @@ pub enum Choice {
     Remove(u16),
 }
 
-/// The live driver and independent observations of API requests.
+/// The live allocator and independent observations of API requests.
 pub struct AllocationState {
-    driver: Option<Driver<TcpLayer>>,
+    allocator: Option<Allocator>,
     commands: usize,
     high_entropy: bool,
     released: bool,
-    children: BTreeMap<u16, Child>,
     violation: Option<Violation>,
 }
 
@@ -97,7 +91,6 @@ pub struct AllocationKey {
     high_entropy: bool,
     released: bool,
     bindings: Option<Bindings>,
-    deadline: Option<Instant>,
     violation: Option<Violation>,
 }
 
@@ -109,8 +102,7 @@ impl StateKey for AllocationState {
             commands: self.commands,
             high_entropy: self.high_entropy,
             released: self.released,
-            bindings: self.driver.as_ref().map(|d| d.layer().bindings()),
-            deadline: self.driver.as_ref().and_then(Driver::deadline),
+            bindings: self.allocator.as_ref().map(Allocator::bindings),
             violation: self.violation,
         }
     }
@@ -119,41 +111,82 @@ impl StateKey for AllocationState {
     }
 }
 
-struct BoundaryEntropy(bool);
-impl Entropy for BoundaryEntropy {
-    fn fill_random(&self, out: &mut [u8]) {
-        out.fill(u8::from(self.0));
-    }
-    fn random_below(&self, bound: u64) -> u64 {
-        if self.0 { bound.saturating_sub(1) } else { 0 }
-    }
+#[derive(Default)]
+struct AllocatorInput {
+    command: Option<Choice>,
+    bindings: Option<Bindings>,
+    wake: Option<Waker>,
+    completed: usize,
 }
 
-fn command(driver: &mut Driver<TcpLayer>, command: TcpControl) {
-    assert!(matches!(
-        driver.command(MuxCommand::control(MessageCommand::Send(command))),
-        Ok(Admit::Taken)
-    ));
+struct Allocator {
+    run: LabRun,
+    input: Arc<Mutex<AllocatorInput>>,
 }
 
-fn drive(driver: &mut Driver<TcpLayer>, children: &mut BTreeMap<u16, Child>) {
-    loop {
-        driver.run().expect("the TCP driver progresses");
-        let mut moved = false;
-        driver.send_above(|event| {
-            moved = true;
-            if let MuxEvent::Opened(child, opening, _) = event {
-                children.insert(opening.local.port(), child);
+impl Allocator {
+    fn new(high: bool) -> Self {
+        let input = Arc::new(Mutex::new(AllocatorInput::default()));
+        let shared = input.clone();
+        let run = LabRun::new(Seed::from_u64(0), move |cx| async move {
+            let (wire, _peer) = fictionet::pair();
+            let (endpoint, _prepared) = tcp::prepare_endpoint(
+                &cx, wire, Ipv4Addr::new(192, 0, 2, 1).into(), Options::default().buffer(64),
+            );
+            endpoint.ephemeral_from(if high { u16::MAX } else { 49152 });
+            let mut listeners = BTreeMap::new();
+            let mut clients = BTreeMap::new();
+            shared.lock().unwrap().bindings = Some(endpoint.bindings());
+            loop {
+                let choice = poll_fn(|task| {
+                    let mut input = shared.lock().unwrap();
+                    input.wake = Some(task.waker().clone());
+                    input.command.take().map_or(Poll::Pending, Poll::Ready)
+                }).await;
+                match choice {
+                    Choice::Start(_) => unreachable!(),
+                    Choice::Fill => {
+                        for port in 49152..=u16::MAX {
+                            listeners.insert(port, endpoint.listen(port).expect("an unoccupied port"));
+                        }
+                    }
+                    Choice::Listen(port) => {
+                        if let Ok(listener) = endpoint.listen(port) { listeners.insert(port, listener); }
+                    }
+                    Choice::Unlisten(port) => { listeners.remove(&port); }
+                    Choice::Connect(port) => {
+                        let before = endpoint.bindings();
+                        let remote = SocketAddr::new(Ipv4Addr::new(192, 0, 2, 2).into(), port);
+                        let mut connecting = Box::pin(cx.run(endpoint.connect(&cx, remote)));
+                        poll_fn(|task| { let _ = connecting.as_mut().poll(task); Poll::Ready(()) }).await;
+                        if let Some((local, _)) = endpoint.bindings().clients.iter().find(|client| !before.clients.contains(client)) {
+                            clients.insert(local.port(), connecting);
+                        }
+                    }
+                    Choice::Remove(port) => { clients.remove(&port).expect("a live client"); }
+                }
+                let mut input = shared.lock().unwrap();
+                input.bindings = Some(endpoint.bindings());
+                input.completed += 1;
             }
-            Admit::Taken
         });
-        driver.send_below(|_| {
-            moved = true;
-            Admit::Taken
-        });
-        if !moved {
-            break;
-        }
+        let mut allocator = Self { run, input };
+        allocator.run.turn();
+        assert!(allocator.input.lock().unwrap().bindings.is_some(), "allocator started");
+        allocator
+    }
+
+    fn bindings(&self) -> Bindings { self.input.lock().unwrap().bindings.clone().unwrap() }
+
+    fn command(&mut self, choice: Choice) {
+        let target = {
+            let mut input = self.input.lock().unwrap();
+            input.command = Some(choice);
+            input.wake.as_ref().expect("waiting for input").wake_by_ref();
+            input.completed + 1
+        };
+        self.run.turn();
+        assert_eq!(self.input.lock().unwrap().completed, target, "allocator consumes each command");
     }
 }
 
@@ -163,16 +196,15 @@ impl Model for Allocation {
     type Violation = Violation;
     fn start(&self) -> AllocationState {
         AllocationState {
-            driver: None,
+            allocator: None,
             commands: 0,
             high_entropy: false,
             released: false,
-            children: BTreeMap::new(),
             violation: None,
         }
     }
     fn choices(&self, state: &AllocationState, out: &mut Vec<Choice>) {
-        let Some(driver) = &state.driver else {
+        let Some(allocator) = &state.allocator else {
             out.extend([Choice::Start(false), Choice::Start(true)]);
             return;
         };
@@ -183,79 +215,25 @@ impl Model for Allocation {
             out.extend([Choice::Listen(port), Choice::Connect(port)]);
         }
         out.extend(
-            driver
-                .layer()
-                .bindings()
+            allocator.bindings()
                 .listeners
                 .into_iter()
                 .map(Choice::Unlisten),
         );
-        out.extend(state.children.keys().copied().map(Choice::Remove));
+        out.extend(allocator.bindings().clients.iter().map(|(local, _)| Choice::Remove(local.port())));
     }
     fn apply(&self, state: &mut AllocationState, choice: Choice) {
         state.commands += 1;
         state.released = matches!(choice, Choice::Unlisten(_));
         if let Choice::Start(high) = choice {
             state.high_entropy = high;
-            let entropy = Arc::new(BoundaryEntropy(high));
-            let layer = TcpLayer::new(
-                &ScopeSource::default(),
-                IpAddr::V4(Ipv4Addr::new(192, 0, 2, 1)),
-                Options::default().buffer(64),
-                &*entropy,
-                Instant::ZERO,
-            );
-            state.driver = Some(Driver::new(
-                layer,
-                entropy,
-                Budget::unlimited(),
-                Instant::ZERO,
-            ));
+            state.allocator = Some(Allocator::new(high));
             return;
         }
-        let driver = state.driver.as_mut().expect("the allocator was started");
-        let before = driver.layer().bindings();
-        match choice {
-            Choice::Start(_) => unreachable!(),
-            Choice::Fill => {
-                for port in 49152..=65535 {
-                    command(
-                        driver,
-                        TcpControl::Listen {
-                            port,
-                            backlog: None,
-                            answer: None,
-                        },
-                    );
-                    driver.send_above(|_| Admit::Taken);
-                }
-            }
-            Choice::Listen(port) => command(
-                driver,
-                TcpControl::Listen {
-                    port,
-                    backlog: None,
-                    answer: None,
-                },
-            ),
-            Choice::Unlisten(port) => command(driver, TcpControl::Unlisten { port }),
-            Choice::Connect(port) => command(
-                driver,
-                TcpControl::Connect {
-                    request: Request(state.commands as u64),
-                    remote: SocketAddr::new(Ipv4Addr::new(192, 0, 2, 2).into(), port),
-                },
-            ),
-            Choice::Remove(port) => {
-                let child = state.children.remove(&port).expect("a live child");
-                assert!(matches!(
-                    driver.command(child.close(Closing::Failed)),
-                    Ok(Admit::Taken)
-                ));
-            }
-        }
-        drive(driver, &mut state.children);
-        let after = driver.layer().bindings();
+        let allocator = state.allocator.as_mut().expect("the allocator was started");
+        let before = allocator.bindings();
+        allocator.command(choice);
+        let after = allocator.bindings();
         if choice == Choice::Fill
             && (after.listeners != (49152..=65535).collect::<Vec<_>>()
                 || after.reservations != (49152..=65535).map(|port| (port, 1)).collect::<Vec<_>>()
@@ -303,10 +281,10 @@ impl Model for Allocation {
         if let Some(violation) = state.violation {
             return Err(violation);
         }
-        let Some(driver) = &state.driver else {
+        let Some(allocator) = &state.allocator else {
             return Ok(());
         };
-        let bindings = driver.layer().bindings();
+        let bindings = allocator.bindings();
         let mut owners = BTreeMap::new();
         for port in &bindings.listeners {
             *owners.entry(*port).or_insert(0usize) += 1;
@@ -364,17 +342,11 @@ impl Model for Exhaustion {
 }
 
 use crate::lab::{LabRun, LabState};
-use fictionet::stdlib::layer::{ChildId, CommandOf, Env, EventOf, Layer, Packets};
-use fictionet::stdlib::network::ConnError;
-use fictionet::stdlib::network::packet::CheckedIpPacket;
-use fictionet::stdlib::network::tcp::{self, EndpointState};
-use fictionet::stdlib::network::transport::Tcp;
+use fictionet::stdlib::network::tcp;
 use fictionet::stdlib::world::net::{Application, Arrival, Host, Net, Pools, Port, PreparedShare};
 use fictionet::{Cx, Seed};
 use std::collections::BTreeSet;
-use std::convert::Infallible;
 use std::future::{Future, poll_fn};
-use std::pin::Pin;
 use std::sync::Mutex;
 use std::task::{Poll, Waker};
 
@@ -464,108 +436,15 @@ impl StateKey for PreparationState {
     }
 }
 
-struct ObservedTcp {
-    inner: TcpLayer,
-    seen: Arc<Mutex<PreparationSeen>>,
-}
-
-impl Drop for ObservedTcp {
-    fn drop(&mut self) {
-        self.seen.lock().unwrap().held.clear();
-    }
-}
-
-impl Layer for ObservedTcp {
-    type Lower = Packets<CheckedIpPacket, fictionet::Packet>;
-    type Upper = Tcp;
-    type Report = ();
-    type Timer = ();
-    type Work = ();
-    type Done = ();
-    type Error = Infallible;
-    fn report_bytes(report: &()) -> Option<usize> {
-        TcpLayer::report_bytes(report)
-    }
-    fn is_terminal(&self) -> bool {
-        self.inner.is_terminal()
-    }
-    fn on_event(
-        &mut self,
-        env: &mut Env<'_, ()>,
-        event: EventOf<Self::Lower>,
-    ) -> Result<Admit<EventOf<Self::Lower>>, Infallible> {
-        self.inner.on_event(env, event)
-    }
-    fn on_command(
-        &mut self,
-        env: &mut Env<'_, ()>,
-        command: CommandOf<Self::Upper>,
-    ) -> Result<Admit<CommandOf<Self::Upper>>, Infallible> {
-        let result = self.inner.on_command(env, command);
-        self.seen.lock().unwrap().held = self.inner.bindings().listeners;
-        result
-    }
-    fn on_timer(&mut self, env: &mut Env<'_, ()>, timer: ()) -> Result<(), Infallible> {
-        self.inner.on_timer(env, timer)
-    }
-    fn on_done(&mut self, env: &mut Env<'_, ()>, done: ()) -> Result<(), Infallible> {
-        self.inner.on_done(env, done)
-    }
-    fn advance(&mut self, env: &mut Env<'_, ()>) -> Result<bool, Infallible> {
-        self.inner.advance(env)
-    }
-    fn take_command(&mut self, env: &mut Env<'_, ()>) -> Option<CommandOf<Self::Lower>> {
-        self.inner.take_command(env)
-    }
-    fn take_event(&mut self) -> Option<EventOf<Self::Upper>> {
-        self.inner.take_event()
-    }
-    fn take_urgent(&mut self) -> Option<EventOf<Self::Upper>> {
-        self.inner.take_urgent()
-    }
-    fn take_work(&mut self) -> Option<()> {
-        self.inner.take_work()
-    }
-}
-
-impl EndpointState for ObservedTcp {
-    fn read_verdict(&mut self, child: ChildId) -> tcp::Verdict {
-        self.inner.read_verdict(child)
-    }
-    fn write_verdict(&self, child: ChildId) -> tcp::Verdict {
-        self.inner.write_verdict(child)
-    }
-    fn connect_verdict(&self, child: ChildId) -> tcp::Verdict {
-        EndpointState::connect_verdict(&self.inner, child)
-    }
-    fn end_verdict(&self, child: ChildId) -> Option<ConnError> {
-        self.inner.end_verdict(child)
-    }
-    fn gone(&self, child: ChildId) -> bool {
-        EndpointState::gone(&self.inner, child)
-    }
-    fn peers(&self) -> BTreeSet<IpAddr> {
-        self.inner.peers()
-    }
-    fn child_ids(&self) -> Vec<ChildId> {
-        self.inner.child_ids()
-    }
-    fn busy(&self) -> bool {
-        self.inner.busy()
-    }
-    fn limit_isolated_peers(&mut self, isolated: Box<dyn Fn(IpAddr) -> bool + Send>) {
-        self.inner.limit_isolated_peers(isolated);
-    }
-}
-
 struct UnusedApplication;
 impl Application for UnusedApplication {
-    fn serve_connection(&self, _: Cx, _: Arrival) -> Pin<Box<dyn Future<Output = ()> + Send>> {
-        Box::pin(async {})
+    fn serve_connection(&self, _: Cx, _: Arrival) -> fictionet::RunPickStep<()> {
+        fictionet::RunPickStep::new(())
     }
 }
 
-fn declaration(port: u16, seen: &Arc<Mutex<PreparationSeen>>) -> Port {
+fn declaration(port: u16, seen: &Arc<Mutex<PreparationSeen>>, endpoint: &tcp::Endpoint) -> Port {
+    let endpoint = endpoint.clone();
     let mut service = Port::new(UnusedApplication);
     let seen = seen.clone();
     // This closure accepts its first preparation and refuses any attempt
@@ -580,6 +459,7 @@ fn declaration(port: u16, seen: &Arc<Mutex<PreparationSeen>>) -> Port {
             state.violation = Some(PreparationViolation::PrematurePublish);
         }
         state.prepared.insert(port);
+        state.held = endpoint.bindings().listeners;
         let owners: BTreeSet<_> = state.before.union(&state.prepared).copied().collect();
         if state.held.iter().copied().collect::<BTreeSet<_>>() != owners {
             state.violation = Some(PreparationViolation::Ownership);
@@ -609,20 +489,26 @@ impl Model for Preparation {
         let world_seen = seen.clone();
         let run = LabRun::new(Seed::from_u64(0), move |cx| async move {
             let (_attacher, attachments) = fictionet::attachments();
-            let net = Net::new(Pools::NONE).ipv4_only();
+            let endpoint = Arc::new(Mutex::new((None::<tcp::Endpoint>, None::<Waker>)));
+            let captured = endpoint.clone();
+            let net = Net::new(Pools::NONE).ipv4_only().hosts([
+                Host::new("literal").ipv4_only().at(Ipv4Addr::new(192, 0, 2, 10))
+                    .program(move |_: Cx, machine: fictionet::stdlib::world::net::Endpoints| {
+                        let mut captured = captured.lock().unwrap();
+                        captured.0 = Some(machine.tcp);
+                        if let Some(wake) = captured.1.take() { wake.wake(); }
+                        async { Ok(()) }
+                    }),
+            ]);
             let handle = net.handle();
             net.start(&cx, attachments)?;
-            let factory_seen = world_seen.clone();
-            let factory = tcp::Factory::new(move |opening| ObservedTcp {
-                inner: TcpLayer::new(
-                    opening.cx.child_scopes(),
-                    opening.addr,
-                    opening.options,
-                    &opening.cx,
-                    opening.cx.now(),
-                ),
-                seen: factory_seen.clone(),
-            });
+            let endpoint = poll_fn(|task| {
+                let mut endpoint = endpoint.lock().unwrap();
+                match endpoint.0.take() {
+                    Some(endpoint) => Poll::Ready(endpoint),
+                    None => { endpoint.1 = Some(task.waker().clone()); Poll::Pending }
+                }
+            }).await;
             loop {
                 let ports = poll_fn(|task| {
                     let mut input = world_input.lock().unwrap();
@@ -646,10 +532,9 @@ impl Model for Preparation {
                 }
                 let mut host = Host::new("literal")
                     .ipv4_only()
-                    .at(Ipv4Addr::new(192, 0, 2, 10))
-                    .tcp_factory(factory.clone());
+                    .at(Ipv4Addr::new(192, 0, 2, 10));
                 for port in &ports {
-                    host = host.port_server(*port, declaration(*port, &world_seen));
+                    host = host.port_server(*port, declaration(*port, &world_seen, &endpoint));
                 }
                 let result = handle.add_host(host);
                 let installed = PORTS
@@ -659,6 +544,7 @@ impl Model for Preparation {
                 {
                     let mut state = world_seen.lock().unwrap();
                     state.installed = installed;
+                    state.held = endpoint.bindings().listeners;
                     state.rejected = result.is_err();
                     let distinct: BTreeSet<_> = ports.iter().copied().collect();
                     let duplicate =
@@ -772,7 +658,7 @@ mod tests {
             assert_eq!(Allocation.check(state), Ok(()));
         }
         assert_eq!(first.key(), second.key());
-        let clients = first.driver.as_ref().unwrap().layer().bindings().clients;
+        let clients = first.allocator.as_ref().unwrap().bindings().clients;
         assert!(clients.iter().any(|(_, remote)| remote.port() == 0));
     }
 

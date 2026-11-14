@@ -7,7 +7,6 @@ mod output;
 use output::Output;
 
 use fictionet::stdlib::codec::{Stream, Wire};
-use fictionet::stdlib::network::ports::{Event, Ports};
 use fictionet::stdlib::protocols::dns::op::{Message, Query};
 use fictionet::stdlib::protocols::dns::rr::{Name, RecordType};
 use fictionet::stdlib::{
@@ -94,7 +93,7 @@ impl Machine {
         start: SystemTime,
     ) -> Result<TlsClient<tcp::TcpConnection>, Error> {
         let config = client_config(roots, &[b"http/1.1"])?;
-        self.tls_with_config(fcx, to, name, config, tls::run_state(fcx, start))
+        self.tls_with_config(fcx, to, name, config, fictionet::run::tls_state(fcx, start))
             .await
     }
 
@@ -108,7 +107,7 @@ impl Machine {
         config: Arc<ClientConfig>,
         mut shared: rustls::RunState,
     ) -> Result<TlsClient<tcp::TcpConnection>, Error> {
-        let conn = self.tcp.connect(fcx, to).await?;
+        let conn = fcx.run(self.tcp.connect(fcx, to)).await?;
         let name = ServerName::try_from(name.to_owned())?;
         let session = ClientConnection::new(config, name, &mut shared)?;
         let mut client = TlsClient::with(conn, session, shared);
@@ -150,7 +149,7 @@ impl<C: RunConnection + Unpin> TlsClient<C> {
     ) -> Result<Self, Error> {
         let config = client_config(Some(roots), alpn)?;
         let name = ServerName::try_from(name.to_owned())?;
-        let mut shared = tls::run_state(fcx, start);
+        let mut shared = fictionet::run::tls_state(fcx, start);
         let tls = ClientConnection::new(config, name, &mut shared)?;
         Ok(TlsClient::with(conn, tls, shared))
     }
@@ -455,16 +454,13 @@ pub fn watch_dns(
             let question = question.clone();
             cx.spawn(move |cx| async move {
                 // Port 0 is the sandbox, port 1 the network.
-                let mut ports = Ports::new(vec![sandbox.into(), network]);
+                let mut ports = vec![sandbox.into(), network];
+            let mut cursor = 0;
                 loop {
-                    let Ok(event) = ports.next(&cx, None, |_| Poll::Pending).await else {
+                    let Ok(event) = crate::recv_any(&cx, &mut ports, &mut cursor).await else {
                         break;
                     };
-                    let (from, packet) = match event {
-                        Event::Packet(from, packet) => (from, packet),
-                        Event::Closed(_) | Event::Extra => break,
-                        Event::Timer => continue,
-                    };
+                    let (from, packet) = event;
                     if from == 0
                         && let Some(header) = ip::Header::parse(&packet)
                         && header.protocol == ip::protocol::UDP
@@ -476,7 +472,7 @@ pub fn watch_dns(
                             question(query.name().clone(), query.query_type());
                         }
                     }
-                    ports.send(1 - from, packet);
+                    ports[1 - from].send(packet);
                 }
                 Ok(())
             });

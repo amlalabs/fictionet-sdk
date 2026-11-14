@@ -30,6 +30,7 @@ use crate::http2_stream_rules::{
     Broken, Code, Flaw, Frame, Kind, Reaction, Rule, State as Rfc, Streams,
 };
 use crate::{Model, StateKey};
+use fictionet::Seed;
 use fictionet::stdlib::layer::{
     Admit, Budget, Child, ChildId, Chunk, Closing, Discard, Env, Layer, MuxEvent, ScopeSource,
     StreamCommand, StreamEvent, Timetable,
@@ -40,7 +41,6 @@ use fictionet::stdlib::web::httpd::{
     ExchangeCommand, ExchangeEvent, Http2, Http2Control, Http2Key, Http2Timer, Limits, ResponseHead,
 };
 use fictionet::time::Instant;
-use fictionet::{Seed, SeededEntropy};
 use fictionet_buf::{BudgetKey, Exploration, StorageKey};
 
 /// The header list limit the server announces: the most decoded bytes a
@@ -572,11 +572,11 @@ impl H2Streams {
     /// children. A stream opened in this step is `opens`; with `refuse`,
     /// the children refuse it.
     fn pump(&self, s: &mut State, seen: &mut Seen, opens: u32, refuse: bool) {
-        let entropy = SeededEntropy::new(Seed::from_u64(0));
+        let mut entropy = fictionet::Stream::new(Seed::from_u64(0));
         let mut discard = Discard;
         loop {
             let mut moved = false;
-            let mut env = Env::new(s.now, &entropy, &s.budget, &mut discard, &mut s.timers);
+            let mut env = Env::new(s.now, &mut entropy, &s.budget, &mut discard, &mut s.timers);
             while s.connection.advance(&mut env).unwrap() {
                 moved = true;
             }
@@ -810,7 +810,7 @@ impl H2Streams {
     }
 
     fn step(&self, s: &mut State, choice: Choice) -> Result<(), Failure> {
-        let entropy = SeededEntropy::new(Seed::from_u64(0));
+        let mut entropy = fictionet::Stream::new(Seed::from_u64(0));
         let mut discard = Discard;
         let mut seen = Seen::default();
         match choice {
@@ -821,7 +821,8 @@ impl H2Streams {
                 let stream = s.rules.block().unwrap_or(frame.stream);
                 let completes = s.reference.send(&s.rules, &frame, fragment.as_deref());
                 {
-                    let mut env = Env::new(s.now, &entropy, &s.budget, &mut discard, &mut s.timers);
+                    let mut env =
+                        Env::new(s.now, &mut entropy, &s.budget, &mut discard, &mut s.timers);
                     let taken = s
                         .connection
                         .on_event(&mut env, StreamEvent::Data(Chunk::unpaid(bytes)))
@@ -871,7 +872,8 @@ impl H2Streams {
                     ExchangeCommand::Reset(wire::ErrorCode::Cancel)
                 };
                 {
-                    let mut env = Env::new(s.now, &entropy, &s.budget, &mut discard, &mut s.timers);
+                    let mut env =
+                        Env::new(s.now, &mut entropy, &s.budget, &mut discard, &mut s.timers);
                     let command = s.children[at].child.send(command);
                     let taken = s.connection.on_command(&mut env, command).unwrap();
                     assert!(matches!(taken, Admit::Taken));
@@ -903,7 +905,8 @@ impl H2Streams {
             Choice::Tick => {
                 s.now = s.timers.next().expect("a timer to reach");
                 while let Some(timer) = s.timers.take_due(s.now) {
-                    let mut env = Env::new(s.now, &entropy, &s.budget, &mut discard, &mut s.timers);
+                    let mut env =
+                        Env::new(s.now, &mut entropy, &s.budget, &mut discard, &mut s.timers);
                     s.connection.on_timer(&mut env, timer).unwrap();
                 }
                 self.pump(s, &mut seen, 0, false);
@@ -1007,10 +1010,10 @@ impl Model for H2Streams {
         let mut opening = wire::PREFACE.to_vec();
         opening.extend(framed(4, 0, 0, &[]));
         opening.extend(framed(4, 1, 0, &[]));
-        let entropy = SeededEntropy::new(Seed::from_u64(0));
+        let mut entropy = fictionet::Stream::new(Seed::from_u64(0));
         let mut discard = Discard;
         {
-            let mut env = Env::new(s.now, &entropy, &s.budget, &mut discard, &mut s.timers);
+            let mut env = Env::new(s.now, &mut entropy, &s.budget, &mut discard, &mut s.timers);
             let taken = s
                 .connection
                 .on_event(&mut env, StreamEvent::Data(Chunk::unpaid(opening)))

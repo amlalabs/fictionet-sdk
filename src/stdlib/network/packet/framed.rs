@@ -181,7 +181,10 @@ impl Layer for Framed {
     fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<StreamCommand> {
         self.output.take()
     }
-    fn take_event(&mut self) -> Option<PacketEvent<Packet>> {
+    fn take_event(
+        &mut self,
+        _env: &mut fictionet::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+    ) -> Option<PacketEvent<Packet>> {
         self.packet.take()
     }
 }
@@ -206,8 +209,10 @@ mod tests {
             let held = stack.hold(budget.charge(budget.limit() - paid).unwrap());
             let mut command = PacketCommand::Send(packet);
             for _ in 0..3 {
-                let Admit::Blocked(PacketCommand::Send(packet)) =
-                    stack.driver().command(command).unwrap()
+                let Admit::Blocked(PacketCommand::Send(packet)) = stack
+                    .driver(|driver, room| driver.command(room, command))
+                    .unwrap()
+                    .unwrap()
                 else {
                     panic!("a packet without room must wait");
                 };
@@ -221,7 +226,10 @@ mod tests {
             }
             drop(held);
             assert!(matches!(
-                stack.driver().command(command).unwrap(),
+                stack
+                    .driver(|driver, room| driver.command(room, command))
+                    .unwrap()
+                    .unwrap(),
                 Admit::Taken
             ));
             stack.settle().unwrap();
@@ -255,12 +263,16 @@ mod tests {
             drop(held);
             stack.settle().unwrap();
             let mut received = Vec::new();
-            stack.driver().send_above(|event| {
-                if let PacketEvent::Packet(packet) = event {
-                    received.push(packet.into_vec());
-                }
-                Admit::Taken
-            });
+            stack
+                .driver(|driver, room| {
+                    driver.send_above(room, |event| {
+                        if let PacketEvent::Packet(packet) = event {
+                            received.push(packet.into_vec());
+                        }
+                        Admit::Taken
+                    })
+                })
+                .unwrap();
             stack.settle().unwrap();
             assert_eq!(received, vec![expected.clone()]);
             assert!(stack.layer().packet.is_none());
@@ -275,14 +287,28 @@ mod tests {
         for reset in [false, true] {
             let mut stack = Harness::new(Seed::from_u64(1), Framed::new());
             if reset {
-                assert!(stack.driver().deliver(StreamEvent::Reset).unwrap().moved());
+                assert!(
+                    stack
+                        .driver(|driver, room| driver.deliver(room, StreamEvent::Reset))
+                        .unwrap()
+                        .unwrap()
+                        .moved()
+                );
             } else {
-                assert!(stack.driver().command(PacketCommand::End).unwrap().moved());
+                assert!(
+                    stack
+                        .driver(|driver, room| driver.command(room, PacketCommand::End))
+                        .unwrap()
+                        .unwrap()
+                        .moved()
+                );
             }
             stack.settle().unwrap();
             let Admit::Closed(PacketCommand::Send(packet)) = stack
-                .driver()
-                .command(PacketCommand::Send(Packet::new(b"late".to_vec())))
+                .driver(|driver, room| {
+                    driver.command(room, PacketCommand::Send(Packet::new(b"late".to_vec())))
+                })
+                .unwrap()
                 .unwrap()
             else {
                 panic!("output has ended");
@@ -298,12 +324,19 @@ mod tests {
         let mut stack = Harness::new(Seed::from_u64(1), Framed::new());
         let mut ends = 0;
         for event in [StreamEvent::Ended, StreamEvent::Reset] {
-            let _ = stack.driver().deliver(event).unwrap();
+            let _ = stack
+                .driver(|driver, room| driver.deliver(room, event))
+                .unwrap()
+                .unwrap();
             stack.settle().unwrap();
-            stack.driver().send_above(|event| {
-                ends += usize::from(matches!(event, PacketEvent::Ended));
-                Admit::Taken
-            });
+            stack
+                .driver(|driver, room| {
+                    driver.send_above(room, |event| {
+                        ends += usize::from(matches!(event, PacketEvent::Ended));
+                        Admit::Taken
+                    })
+                })
+                .unwrap();
         }
         assert_eq!(ends, 1);
     }
@@ -314,21 +347,27 @@ mod tests {
         stack.withhold();
         assert!(
             stack
-                .driver()
-                .command(PacketCommand::Send(Packet::new(b"first".to_vec())))
+                .driver(|driver, room| driver
+                    .command(room, PacketCommand::Send(Packet::new(b"first".to_vec()))))
+                .unwrap()
                 .unwrap()
                 .moved()
         );
         stack.settle().unwrap();
         assert!(
             stack
-                .driver()
-                .command(PacketCommand::Send(Packet::new(b"second".to_vec())))
+                .driver(|driver, room| driver
+                    .command(room, PacketCommand::Send(Packet::new(b"second".to_vec()))))
+                .unwrap()
                 .unwrap()
                 .moved()
         );
         let third = PacketCommand::Send(Packet::new(b"third".to_vec()));
-        let Admit::Blocked(third) = stack.driver().command(third).unwrap() else {
+        let Admit::Blocked(third) = stack
+            .driver(|driver, room| driver.command(room, third))
+            .unwrap()
+            .unwrap()
+        else {
             panic!("both output places are occupied");
         };
         assert!(stack.output().is_empty());
@@ -336,7 +375,13 @@ mod tests {
         assert_eq!(stack.take_output(), [0, 0]);
         stack.allow_all().unwrap();
         assert_eq!(stack.take_output(), b"\0\x05first\0\0\0\x06second");
-        assert!(stack.driver().command(third).unwrap().moved());
+        assert!(
+            stack
+                .driver(|driver, room| driver.command(room, third))
+                .unwrap()
+                .unwrap()
+                .moved()
+        );
         stack.settle().unwrap();
         assert_eq!(stack.take_output(), b"\0\0\0\x05third");
     }
@@ -360,12 +405,16 @@ mod tests {
             for bytes in [&wire[..cut], &wire[cut..]] {
                 stack.push(bytes).unwrap();
                 for _ in 0..4 {
-                    stack.driver().send_above(|event| {
-                        if let PacketEvent::Packet(packet) = event {
-                            received.push(packet.into_vec());
-                        }
-                        Admit::Taken
-                    });
+                    stack
+                        .driver(|driver, room| {
+                            driver.send_above(room, |event| {
+                                if let PacketEvent::Packet(packet) = event {
+                                    received.push(packet.into_vec());
+                                }
+                                Admit::Taken
+                            })
+                        })
+                        .unwrap();
                     stack.settle().unwrap();
                 }
             }
@@ -392,10 +441,12 @@ mod tests {
         let mut stack = Harness::with_budget(Seed::from_u64(1), Framed::new(), budget.clone());
         let prefix = ((budget.limit() + 1) as u32).to_be_bytes();
         // The stack charges through its driver's view of the budget.
-        let mark = stack.driver().refusals();
+        let mark = stack.view().refusals();
         let Admit::Blocked(StreamEvent::Data(bytes)) = stack
-            .driver()
-            .deliver(StreamEvent::Data(Chunk::unpaid(prefix.to_vec())))
+            .driver(|driver, room| {
+                driver.deliver(room, StreamEvent::Data(Chunk::unpaid(prefix.to_vec())))
+            })
+            .unwrap()
             .unwrap()
         else {
             panic!("memory refusal leaves the input with its sender");
@@ -406,6 +457,6 @@ mod tests {
         assert_eq!(budget.used(), 0);
         // A body larger than the whole limit is refused as any other
         // charge is, and its runner waits.
-        assert!(stack.driver().budget().refused_since(mark));
+        assert!(stack.view().budget().refused_since(mark));
     }
 }

@@ -5,16 +5,16 @@
 //! work between it and the world, and nothing else. There is one runner for
 //! byte streams and one for datagrams:
 //!
-//! - [`stream`] reads a [`Connection`](fictionet::stdlib::network::Connection) into a stack's [`ByteStream`] and
+//! - [`stream`](crate::run::stream) reads a [`Connection`](fictionet::stdlib::network::Connection) into a stack's [`ByteStream`] and
 //!   writes what the stack gives back, with the write completions, the ends
 //!   and the resets between them, until the stack is done. [`Opened`] is
 //!   the same runner for a stack with a byte stream above it, such as TLS:
 //!   it is a [`Connection`](fictionet::stdlib::network::Connection) that carries the stack's bytes from above.
-//! - [`datagrams`] runs a stack over [`Datagrams`] on a [`DatagramSocket`](fictionet::stdlib::network::DatagramSocket),
+//! - [`datagrams`](crate::run::datagrams) runs a stack over [`Datagrams`] on a [`DatagramSocket`](fictionet::stdlib::network::DatagramSocket),
 //!   one conversation for the socket's whole life.
 //!
 //! Each is a step, [`StreamRunner`] and [`DatagramRunner`], which the
-//! functions run in a region of their own ([`InRegion`]). Both drive the
+//! functions run in a region of their own ([`InRegion`](crate::InRegion)). Both drive the
 //! stack with a [`Driver`]: the world's time, the world's entropy, and
 //! timers when the stack names them. Both step the stack's
 //! [`Work`](Layer::Work) in a [`Works`] table with their own `Env` and give
@@ -67,13 +67,14 @@ mod session;
 mod tunnel;
 
 pub use boxed::{BoxError, BoxResults, Boxed, ErasedWork, Erases};
+pub(crate) use boxed::{Erased, Kept};
 #[cfg(feature = "explore")]
 pub use live::{StreamProbe, StreamSnapshot};
 pub use open::Opened;
 #[cfg(feature = "explore")]
 pub use open::{OpenedSnapshot, WriteMutation};
 pub use session::{Session, SessionTimer, SessionWork};
-pub use tunnel::{Takeover, Tunnel};
+pub use tunnel::{Takeover, Tunnel, TunnelConn};
 
 use std::net::SocketAddr;
 use std::panic::AssertUnwindSafe;
@@ -86,22 +87,16 @@ use fictionet::stdlib::layer::{
     Admit, Budget, ByteStream, Chunk, Datagram, DatagramCommand, DatagramEvent, Datagrams, Driver,
     DriverError, Layer, LayerWork, NotAfterNow, Top, Works,
 };
-use fictionet::stdlib::network::{ConnError, ConnInfo, Connection, DatagramSocket, Transport};
+use fictionet::stdlib::network::{ConnError, ConnInfo, Connection, DatagramSocket};
 use fictionet::sync::Mutex;
 use fictionet::time::Instant;
 use fictionet::world::{Env, Step};
-use fictionet::{
-    Cancelled, Cx, Entropy, InRegion, RecvError, RunConnection, RunDatagramSocket, RunWork, Waking,
-};
+use fictionet::{Cancelled, Keeping, RecvError, Waking};
 
 use fictionet_buf::Audit;
 use lifetime::{Expiry, Lifetime, Outstanding};
 pub(crate) use live::Halt;
 use live::{Live, Wake};
-
-/// How many rounds a runner makes before it lets the rest of the world
-/// run.
-const FAIR: u32 = 64;
 
 /// One deliberately broken stream rule, available only to explorations.
 #[cfg(feature = "explore")]
@@ -147,7 +142,7 @@ pub enum DatagramMutation {
     KeepIdleOnReceive,
 }
 
-/// The limits [`stream`] keeps on a connection.
+/// The limits [`stream`](crate::run::stream) keeps on a connection.
 #[derive(Audit, Clone, Copy, Debug)]
 pub struct StreamLimits {
     /// End the input of a connection on which no byte moves either way
@@ -217,6 +212,31 @@ pub enum StackError<E> {
     Panicked(Box<PanicNote>),
     /// The run's [region](fictionet::Cx#regions) was cancelled.
     Cancelled,
+}
+
+impl Audit for DatagramEnd {
+    fn audit(&self, _: &mut fictionet_buf::Held) {}
+}
+
+impl Audit for StreamEnd {
+    fn audit(&self, _: &mut fictionet_buf::Held) {}
+}
+
+impl<E> Audit for StackError<E> {
+    fn audit(&self, held: &mut fictionet_buf::Held) {
+        match self {
+            Self::Layer(_) => held.unseen::<E>(),
+            Self::Panicked(note) => note.audit(held),
+            Self::Timer { .. } | Self::Unmoved { .. } | Self::Cancelled => {}
+        }
+    }
+}
+
+impl Audit for PanicNote {
+    fn audit(&self, held: &mut fictionet_buf::Held) {
+        self.conn.audit(held);
+        held.unseen::<dyn std::any::Any + Send>();
+    }
 }
 
 impl<E: core::fmt::Display> core::fmt::Display for StackError<E> {
@@ -304,6 +324,7 @@ impl std::fmt::Debug for PanicNote {
 /// cancelled, so that it gives back what it holds, and a panic while it is
 /// cancelled is dropped. A stack that panics then ends its own connection,
 /// as one that gives up does, and the run goes on.
+#[derive(Audit)]
 pub struct Guarded<T> {
     step: Option<T>,
     service: &'static str,
@@ -350,19 +371,6 @@ impl<S, P, T: Step<S, P>> Step<S, P> for Guarded<T> {
     }
 }
 
-/// What a guarded runner gives: how it ended, or the note of its panic.
-type Guarding<T, E> = Result<Result<T, StackError<E>>, PanicNote>;
-
-/// How a guarded runner run in a region of its own ended, as the runners'
-/// functions give it.
-fn settle<T, E>(ran: Result<Guarding<T, E>, Cancelled>) -> Result<T, StackError<E>> {
-    match ran {
-        Ok(Ok(ended)) => ended,
-        Ok(Err(note)) => Err(StackError::Panicked(Box::new(note))),
-        Err(Cancelled) => Err(StackError::Cancelled),
-    }
-}
-
 /// Counts one open connection of a listener until dropped, so a listener
 /// can refuse connections past its cap. A port server keeps it with the
 /// accepted socket ([`TcpConnection::hold_until_gone`]), so a connection
@@ -388,126 +396,27 @@ impl Drop for Counted {
     }
 }
 
-/// Runs `stack` over `conn` until the stack is done with it, charging
-/// what it holds to `budget` and handing its reports to `report`.
-///
-/// The runner reads only while the stack has taken everything it read
-/// before, so a stack that stops taking input stops the peer, and it
-/// writes only what the connection takes, reporting each byte once as
-/// [`StreamEvent::Written`](fictionet::stdlib::layer::StreamEvent::Written)
-/// when the connection has flushed it.
-/// Due timers go off before more input is offered. The stack's work runs
-/// with the world's context in a [region](fictionet::Cx#regions) of its
-/// own: what it spawns is cancelled when the run ends. A task of the work
-/// that fails ends that work and cancels the run, never the caller's
-/// region. When `budget` refuses the stack a charge, the read buffer and
-/// the table of work included, the stack tries again once memory frees:
-/// the release wakes the run. A wait for memory with nothing else under
-/// way is idle, so a charge that never fits ends with the idle limit.
-///
-/// It returns once the stack has ended its direction with every byte
-/// written and no work left, and input has ended or the stack declares
-/// itself terminal, or when the connection fails, the stack
-/// resets it or gives up on it, or `limits` give up on it. A cancel of the
-/// run's region wins over any of these but the stack giving up
-/// ([`StackError::Cancelled`]). A panic of the stack ends the run
-/// with [`StackError::Panicked`], whose note has the stack type, `info`
-/// and the original payload. Dropping the run drops the stack and its work.
-pub async fn stream<L, C>(
-    fcx: &Cx,
-    conn: C,
-    info: &ConnInfo,
-    stack: L,
-    budget: Budget,
-    limits: StreamLimits,
-    report: impl FnMut(L::Report) + Send,
-) -> Result<StreamEnd, StackError<L::Error>>
-where
-    L: Layer<Lower = ByteStream, Upper = Top>,
-    L::Work: RunWork<Output = L::Done>,
-    C: RunConnection,
-{
-    run_stream(
-        fcx,
-        conn,
-        info,
-        stack,
-        budget,
-        limits,
-        report,
-        #[cfg(feature = "explore")]
-        (None, None),
-    )
-    .await
-}
-
-/// Runs [`stream`] for an exploration: it leaves the runner's state in the
-/// probe after each poll and, with a mutation, breaks that one rule.
-#[cfg(feature = "explore")]
-pub async fn stream_explored<L, C>(
-    fcx: &Cx,
-    conn: C,
-    info: &ConnInfo,
-    stack: L,
-    budget: Budget,
-    limits: (StreamLimits, Option<StreamMutation>, StreamProbe),
-    report: impl FnMut(L::Report) + Send,
-) -> Result<StreamEnd, StackError<L::Error>>
-where
-    L: Layer<Lower = ByteStream, Upper = Top>,
-    L::Work: RunWork<Output = L::Done>,
-    C: RunConnection,
-{
-    run_stream(
-        fcx,
-        conn,
-        info,
-        stack,
-        budget,
-        limits.0,
-        report,
-        (limits.1, Some(limits.2)),
-    )
-    .await
-}
-
-#[allow(clippy::too_many_arguments)]
-async fn run_stream<L, C>(
-    fcx: &Cx,
-    conn: C,
-    info: &ConnInfo,
-    stack: L,
-    budget: Budget,
-    limits: StreamLimits,
-    report: impl FnMut(L::Report) + Send,
-    #[cfg(feature = "explore")] explored: (Option<StreamMutation>, Option<StreamProbe>),
-) -> Result<StreamEnd, StackError<L::Error>>
-where
-    L: Layer<Lower = ByteStream, Upper = Top>,
-    L::Work: RunWork<Output = L::Done>,
-    C: RunConnection,
-{
-    let entropy = Arc::new(fcx.clone());
-    let stream = StreamRunner::new(entropy, conn, stack, budget, limits, report);
-    #[cfg(feature = "explore")]
-    let stream = stream.explored(explored.0, explored.1);
-    let guarded = Guarded::new(std::any::type_name::<L>(), info.clone(), stream);
-    let child: InRegion<_, Guarding<StreamEnd, L::Error>> =
-        InRegion::new(fcx.job_region(), guarded);
-    settle(fcx.run(child).await)
-}
-
-/// A stack running over a connection, as a step: what [`stream`] runs.
+/// A stack running over a connection, as a step: what [`stream`](crate::run::stream) runs.
 ///
 /// Each step moves the stack and the connection on as far as they go
 /// now, and waits, through the step's `Env`, for whatever can move them
 /// next: the connection, the stack's timers and limits, its work, room in
 /// its budget, or a layer that wakes it from outside its calls. It is
-/// ready once the run ended, as [`stream`] says. When the proc that steps
+/// ready once the run ended, as [`stream`](crate::run::stream) says. When the proc that steps
 /// it is stopped ([`Waking::stopping`]), it ends with
 /// [`StackError::Cancelled`], unless the stack gave up first. Cancelled,
 /// it cancels the stack's work, which gives back what it holds.
 pub struct StreamRunner<L: Layer<Lower = ByteStream>, C, R>(Box<Running<L, C, R>>);
+
+impl<L: Layer<Lower = ByteStream>, C, R> Audit for StreamRunner<L, C, R>
+where
+    Live<L, C>: Audit,
+{
+    fn audit(&self, held: &mut fictionet_buf::Held) {
+        self.0.live.audit(held);
+        held.unseen::<R>();
+    }
+}
 
 /// What a [`StreamRunner`] holds: the runner, the stack's reports' destination,
 /// and, for explorations, where it leaves its state.
@@ -527,7 +436,7 @@ where
     /// holds to `budget`, keeping `limits` and handing its reports to
     /// `report`.
     pub fn new(
-        entropy: Arc<dyn Entropy>,
+        entropy: fictionet::Stream,
         conn: C,
         stack: L,
         budget: Budget,
@@ -561,12 +470,13 @@ where
     L: Layer<Lower = ByteStream, Upper = Top>,
     R: FnMut(L::Report),
 {
-    fn poll<S: Waking, P>(
+    fn poll<S: Keeping<P>, P>(
         &mut self,
         env: &mut Env<'_, S, P>,
     ) -> Poll<Result<StreamEnd, StackError<L::Error>>>
     where
-        L::Work: LayerWork<S, P, Output = L::Done>,
+        L::Work: LayerWork<S, P, Output = L::Done> + Send + 'static,
+        L::Done: Send + 'static,
         C: Connection<S, P>,
     {
         if env.state().stopping() {
@@ -600,15 +510,16 @@ where
                 None => return Poll::Pending,
             },
         };
-        Poll::Ready(self.live.broken(failed, above, &mut self.report))
+        Poll::Ready(self.live.broken(env, failed, above, &mut self.report))
     }
 }
 
 impl<S, P, L, C, R> Step<S, P> for StreamRunner<L, C, R>
 where
-    S: Waking,
+    S: Keeping<P>,
     L: Layer<Lower = ByteStream, Upper = Top>,
-    L::Work: LayerWork<S, P, Output = L::Done>,
+    L::Work: LayerWork<S, P, Output = L::Done> + Send + 'static,
+    L::Done: Send + 'static,
     C: Connection<S, P>,
     R: FnMut(L::Report),
 {
@@ -709,197 +620,38 @@ impl DatagramProbe {
     }
 }
 
-/// What an exploration changes in a datagram run: one rule broken, a fresh
-/// stack for each datagram received, and where the runner leaves its state.
-#[cfg(feature = "explore")]
-struct DatagramExploration<L> {
-    mutation: Option<DatagramMutation>,
-    recreate: Option<fn(&L) -> L>,
-    probe: Option<DatagramProbe>,
-}
-
-#[cfg(feature = "explore")]
-impl<L> DatagramExploration<L> {
-    /// Nothing changed and nothing left behind, as in production.
-    fn none() -> DatagramExploration<L> {
-        DatagramExploration {
-            mutation: None,
-            recreate: None,
-            probe: None,
-        }
-    }
-}
-
-/// Runs `stack` over every datagram of `socket`, which is bound at
-/// `local`, until the socket closes or the stack ends it, handing its
-/// reports to `report`, charging retained input and layer state to `budget`.
-/// The socket owns its receive allocation until it returns; that transport
-/// storage is outside this budget. Before retaining a returned datagram the
-/// runner charges its full capacity, or drops that datagram and emits
-/// [`DatagramReport::Dropped`]. The conversation continues for every peer.
-///
-/// The stack is one conversation for the socket's whole life: it keeps
-/// whatever state it likes between datagrams, and its timers run between
-/// them. Each datagram comes up whole with its sender's address, and each
-/// one the stack sends goes to the address it names, at once. A datagram
-/// the stack has not taken holds up the next receive, so the socket queues
-/// them. When the socket closes the stack hears [`DatagramEvent::Ended`]
-/// and sends what it still has. The stack's work runs, and a refused
-/// charge is tried again, as in [`stream`]. `limits` may end a run that
-/// nothing moves, a wait for memory included. A panic of the stack ends the
-/// run with [`StackError::Panicked`], whose note has the stack type, the
-/// socket's address and the original payload.
-pub async fn datagrams<L, D>(
-    fcx: &Cx,
-    socket: D,
-    local: SocketAddr,
-    stack: L,
-    budget: Budget,
-    limits: DatagramLimits,
-    report: impl FnMut(DatagramReport<L::Report>) + Send,
-) -> Result<DatagramEnd, StackError<L::Error>>
-where
-    L: Layer<Lower = Datagrams<SocketAddr>, Upper = Top>,
-    L::Work: RunWork<Output = L::Done>,
-    D: RunDatagramSocket,
-{
-    datagrams_inner(
-        fcx,
-        socket,
-        local,
-        stack,
-        budget,
-        limits,
-        report,
-        #[cfg(feature = "explore")]
-        DatagramExploration::none(),
-    )
-    .await
-}
-
-/// Runs [`datagrams`] for an exploration: it leaves the runner's state in
-/// the probe after each step and, with a mutation, breaks that one rule.
-#[cfg(feature = "explore")]
-pub async fn datagrams_explored<L, D>(
-    fcx: &Cx,
-    socket: D,
-    local: SocketAddr,
-    stack: L,
-    budget: Budget,
-    limits: (DatagramLimits, Option<DatagramMutation>, DatagramProbe),
-    report: impl FnMut(DatagramReport<L::Report>) + Send,
-) -> Result<DatagramEnd, StackError<L::Error>>
-where
-    L: Layer<Lower = Datagrams<SocketAddr>, Upper = Top>,
-    L::Work: RunWork<Output = L::Done>,
-    D: RunDatagramSocket,
-{
-    let (limits, mutation, probe) = limits;
-    datagrams_inner(
-        fcx,
-        socket,
-        local,
-        stack,
-        budget,
-        limits,
-        report,
-        DatagramExploration {
-            mutation,
-            recreate: None,
-            probe: Some(probe),
-        },
-    )
-    .await
-}
-
-/// Deliberately starts a fresh conversation for each received datagram,
-/// leaving the runner's state in the probe after each step.
-#[cfg(feature = "explore")]
-pub async fn datagrams_recreated<L, D>(
-    fcx: &Cx,
-    socket: D,
-    local: SocketAddr,
-    stack: (L, fn(&L) -> L),
-    budget: Budget,
-    limits: (DatagramLimits, DatagramProbe),
-    report: impl FnMut(DatagramReport<L::Report>) + Send,
-) -> Result<DatagramEnd, StackError<L::Error>>
-where
-    L: Layer<Lower = Datagrams<SocketAddr>, Upper = Top>,
-    L::Work: RunWork<Output = L::Done>,
-    D: RunDatagramSocket,
-{
-    let (stack, recreate) = stack;
-    let (limits, probe) = limits;
-    datagrams_inner(
-        fcx,
-        socket,
-        local,
-        stack,
-        budget,
-        limits,
-        report,
-        DatagramExploration {
-            mutation: None,
-            recreate: Some(recreate),
-            probe: Some(probe),
-        },
-    )
-    .await
-}
-
 /// How an exploration starts a fresh conversation for each datagram: a
 /// stack made from the old one, drawing from this entropy.
 #[cfg(feature = "explore")]
-type Recreate<L> = (fn(&L) -> L, Arc<dyn Entropy>);
+type Recreate<L> = (fn(&L) -> L, fictionet::Stream);
 
-#[allow(clippy::too_many_arguments)]
-async fn datagrams_inner<L, D>(
-    fcx: &Cx,
-    socket: D,
-    local: SocketAddr,
-    stack: L,
-    budget: Budget,
-    limits: DatagramLimits,
-    report: impl FnMut(DatagramReport<L::Report>) + Send,
-    #[cfg(feature = "explore")] explored: DatagramExploration<L>,
-) -> Result<DatagramEnd, StackError<L::Error>>
-where
-    L: Layer<Lower = Datagrams<SocketAddr>, Upper = Top>,
-    L::Work: RunWork<Output = L::Done>,
-    D: RunDatagramSocket,
-{
-    let info = ConnInfo {
-        local: Some(local),
-        transport: Transport::Udp,
-        ..ConnInfo::default()
-    };
-    let entropy: Arc<dyn Entropy> = Arc::new(fcx.clone());
-    let runner = DatagramRunner::new(entropy.clone(), socket, stack, budget, limits, report);
-    #[cfg(feature = "explore")]
-    let runner = runner.explored(
-        explored.mutation,
-        explored.recreate.map(|fresh| (fresh, entropy)),
-        explored.probe,
-    );
-    let guarded = Guarded::new(std::any::type_name::<L>(), info, runner);
-    let child: InRegion<_, Guarding<DatagramEnd, L::Error>> =
-        InRegion::new(fcx.job_region(), guarded);
-    settle(fcx.run(child).await)
-}
-
-/// A stack running over a datagram socket, as a step: what [`datagrams`]
+/// A stack running over a datagram socket, as a step: what [`datagrams`](crate::run::datagrams)
 /// runs.
 ///
 /// Each step moves the stack and the socket on as far as they go now, and
 /// waits, through the step's `Env`, for whatever can move them next: a
 /// datagram, the stack's timers, its idle limit, its work, room in its
 /// budget, or a layer that wakes it from outside its calls. It is ready
-/// once the run ended, as [`datagrams`] says. When the proc that steps it
+/// once the run ended, as [`datagrams`](crate::run::datagrams) says. When the proc that steps it
 /// is stopped ([`Waking::stopping`]), it ends with
 /// [`StackError::Cancelled`]. Cancelled, it cancels the stack's work, which
 /// gives back what it holds.
 pub struct DatagramRunner<L: Layer<Lower = Datagrams<SocketAddr>>, D, R>(Box<Conversing<L, D, R>>);
+
+impl<L: Layer<Lower = Datagrams<SocketAddr>>, D, R> Audit for DatagramRunner<L, D, R>
+where
+    Driver<L>: Audit,
+    L::Work: Audit,
+{
+    fn audit(&self, held: &mut fictionet_buf::Held) {
+        self.0.driver.audit(held);
+        self.0.works.audit(held);
+        self.0.input.audit(held);
+        self.0.completion.audit(held);
+        held.unseen::<D>();
+        held.unseen::<R>();
+    }
+}
 
 /// What a [`DatagramRunner`] holds.
 struct Conversing<L: Layer<Lower = Datagrams<SocketAddr>>, D, R> {
@@ -935,7 +687,7 @@ where
     /// `entropy`, charging retained input and layer state to `budget`,
     /// keeping `limits` and handing its reports to `report`.
     pub fn new(
-        entropy: Arc<dyn Entropy>,
+        entropy: fictionet::Stream,
         socket: D,
         stack: L,
         budget: Budget,
@@ -1002,13 +754,13 @@ where
             return Poll::Ready(Err(StackError::Cancelled));
         }
         self.wake.wait(env, &mut self.driver);
-        for _ in 0..FAIR {
+        for _ in 0..fictionet::world::TURN {
             let now = env.now();
             self.driver.set_now(now);
             // Step work even while a productive layer keeps the runner busy.
             let driver = &mut self.driver;
             self.works
-                .step(env, |_, done| driver.complete(done))
+                .step(env, |env, done| driver.complete(env.room(), done))
                 .map_err(StackError::Layer)?;
             let mut ended = false;
             let mut settled = false;
@@ -1016,23 +768,31 @@ where
             // The stack handed the input back because a charge it made for
             // it was refused: the input waits for memory.
             let mut input_waits_for_memory = false;
-            for _ in 0..FAIR {
+            for _ in 0..fictionet::world::TURN {
                 // As in the stream runner: a charge refused in the round
                 // that settles is tried again when memory frees.
                 refusals = self.driver.refusals();
                 input_waits_for_memory = false;
                 let mut moved = false;
                 let driver = &mut self.driver;
-                moved |= self.works.take(env, || driver.take_work());
+                moved |= self.works.take(env, |env| driver.take_work(env.room()));
                 if let Some(event) = self.completion.take() {
-                    match self.driver.deliver(event).map_err(StackError::Layer)? {
+                    match self
+                        .driver
+                        .deliver(env.room(), event)
+                        .map_err(StackError::Layer)?
+                    {
                         Admit::Taken | Admit::Closed(_) => moved = true,
                         Admit::Partial(rest) | Admit::Blocked(rest) => self.completion = Some(rest),
                     }
                 }
                 if let Some(event) = self.input.take() {
                     let offered = self.driver.refusals();
-                    match self.driver.deliver(event).map_err(StackError::Layer)? {
+                    match self
+                        .driver
+                        .deliver(env.room(), event)
+                        .map_err(StackError::Layer)?
+                    {
                         Admit::Taken | Admit::Closed(_) => moved = true,
                         Admit::Partial(rest) | Admit::Blocked(rest) => {
                             input_waits_for_memory = self.driver.budget().refused_since(offered);
@@ -1040,31 +800,33 @@ where
                         }
                     }
                 }
-                moved |= self.driver.run()?;
+                moved |= self.driver.run(env.room())?;
                 let (socket, completion, lifetime) =
                     (&mut self.socket, &mut self.completion, &mut self.lifetime);
-                let sent = self.driver.send_below(|command| match command {
-                    _ if ended && !datagram_mutation!(mutation, SendAfterEnd) => {
-                        Admit::Closed(command)
-                    }
-                    _ if completion.is_some() => Admit::Blocked(command),
-                    DatagramCommand::Send(datagram) => {
-                        let tracked = datagram.wants_completion();
-                        let (payload, to) = datagram.into_parts();
-                        if !datagram_mutation!(mutation, DropSend) {
-                            socket.send_to(env, &payload, to);
+                let sent = self
+                    .driver
+                    .send_below_with(env, |env, command| match command {
+                        _ if ended && !datagram_mutation!(mutation, SendAfterEnd) => {
+                            Admit::Closed(command)
                         }
-                        if tracked {
-                            *completion = Some(DatagramEvent::Sent(1));
+                        _ if completion.is_some() => Admit::Blocked(command),
+                        DatagramCommand::Send(datagram) => {
+                            let tracked = datagram.wants_completion();
+                            let (payload, to) = datagram.into_parts();
+                            if !datagram_mutation!(mutation, DropSend) {
+                                socket.send_to(env, &payload, to);
+                            }
+                            if tracked {
+                                *completion = Some(DatagramEvent::Sent(1));
+                            }
+                            lifetime.wrote();
+                            Admit::Taken
                         }
-                        lifetime.wrote();
-                        Admit::Taken
-                    }
-                    DatagramCommand::End => {
-                        ended = true;
-                        Admit::Taken
-                    }
-                });
+                        DatagramCommand::End => {
+                            ended = true;
+                            Admit::Taken
+                        }
+                    });
                 let report = &mut self.report;
                 self.driver
                     .observations()
@@ -1133,7 +895,7 @@ where
             let driver = &mut self.driver;
             let done = self
                 .works
-                .step(env, |_, done| driver.complete(done))
+                .step(env, |env, done| driver.complete(env.room(), done))
                 .map_err(StackError::Layer)?;
             let receive = (self.input.is_none() || datagram_mutation!(mutation, ReceiveWhileHeld))
                 && !self.socket_closed;
@@ -1157,7 +919,12 @@ where
                         let budget = self.driver.budget().clone();
                         self.works.cancel(env);
                         self.wake.forget(env);
-                        self.driver = Driver::new(stack, entropy.clone(), budget, env.now());
+                        self.driver = Driver::new(
+                            stack,
+                            fictionet_buf::Fork::fork(&entropy),
+                            budget,
+                            env.now(),
+                        );
                         self.wake.wait(env, &mut self.driver);
                     }
                     // What the socket received is paid for as it is taken in.

@@ -592,11 +592,8 @@ mod tests {
     use super::super::hosts::{DatagramServer, PortSpec};
     use super::super::*;
     use super::*;
-    use fictionet::RunBoxed;
-    use fictionet::stdlib::layer::{Budget, Datagrams};
     use fictionet::stdlib::network::ConnInfo;
     use fictionet::stdlib::test_support::rounds;
-    use std::net::SocketAddr;
 
     fn pools(v4: &str, v6: &str) -> Pools {
         Pools {
@@ -753,7 +750,7 @@ mod tests {
     struct Uncommitted;
 
     impl DatagramServer for Uncommitted {
-        fn stack(&self, _: &Cx, _: &ConnInfo) -> (RunBoxed<Datagrams<SocketAddr>>, Budget) {
+        fn serve(&self, _: &Cx, _: &ConnInfo, _: crate::stdlib::network::udp::Socket) -> crate::RunPickStep<crate::Result> {
             panic!("not committed")
         }
     }
@@ -766,7 +763,7 @@ mod tests {
                 let shared = network(&fcx, "10.0.0.0/24", Some("2001:db8::/64"));
                 let bind = || {
                     let mut host = Host::new("bind.test").dns_name("bind.test");
-                    let server: Arc<dyn DatagramServer> = Arc::new(Uncommitted);
+                    let server = Arc::new(super::super::hosts::DatagramPort::from(Uncommitted));
                     host.ports.push((0, PortSpec::Udp(server.clone())));
                     host.ports.push((49152, PortSpec::Udp(server)));
                     host

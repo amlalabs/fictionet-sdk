@@ -27,12 +27,14 @@ verus! {
             self.ends[place(side)]
         }
 
-        /// Both ends hold nothing.
+        /// Both ends are open and hold nothing.
         pub open(in crate::world) spec fn hold_nothing(&self) -> bool {
             &&& self.end_at(Side::Inside).inbox@ == Seq::<Queued>::empty()
             &&& self.end_at(Side::Inside).held == 0
+            &&& self.end_at(Side::Inside).open
             &&& self.end_at(Side::Outside).inbox@ == Seq::<Queued>::empty()
             &&& self.end_at(Side::Outside).held == 0
+            &&& self.end_at(Side::Outside).open
         }
     }
 

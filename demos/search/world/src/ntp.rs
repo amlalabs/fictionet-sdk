@@ -140,7 +140,10 @@ impl<C: Fn() -> SystemTime> Layer for TimeServer<C> {
         self.reply.take().map(DatagramCommand::Send)
     }
 
-    fn take_event(&mut self) -> Option<Infallible> {
+    fn take_event(
+        &mut self,
+        _env: &mut fictionet::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+    ) -> Option<Infallible> {
         None
     }
 }
@@ -159,11 +162,11 @@ mod proofs;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use fictionet::Seed;
     use fictionet::stdlib::layer::{Budget, Driver};
     use fictionet::stdlib::network::DatagramSocketExt;
     use fictionet::stdlib::protocols::ntp::Mode;
     use fictionet::time::Instant;
-    use fictionet::{Seed, SeededEntropy};
     use std::time::Duration;
 
     /// The session's clock in these tests.
@@ -174,7 +177,7 @@ mod tests {
     type Server = TimeServer<fn() -> SystemTime>;
 
     fn server() -> Driver<Server> {
-        let entropy = Arc::new(SeededEntropy::new(Seed::from_u64(0)));
+        let entropy = fictionet::Stream::new(Seed::from_u64(0));
         Driver::new(
             TimeServer::new(session as fn() -> SystemTime),
             entropy,
@@ -186,23 +189,30 @@ mod tests {
     /// Hands the server one datagram from `from`, and returns what it
     /// sends, with where to.
     fn send(
+        world: &mut fictionet::stdlib::layer::LayerWorld,
         server: &mut Driver<Server>,
         from: SocketAddr,
         bytes: &[u8],
     ) -> Vec<(Vec<u8>, SocketAddr)> {
         let datagram = Datagram::new(Chunk::unpaid(bytes.to_vec()), from);
-        let admit = server
-            .deliver(DatagramEvent::Datagram(datagram))
+        let admit = world
+            .enter(server.now(), |room| {
+                server.deliver(room, DatagramEvent::Datagram(datagram))
+            })
             .expect("the server never fails");
         assert!(matches!(admit, Admit::Taken), "a datagram is taken whole");
-        server.run().expect("the server never fails");
+        world
+            .enter(server.now(), |room| server.run(room))
+            .expect("the server never fails");
         let mut sent = Vec::new();
-        server.send_below(|command| {
-            if let DatagramCommand::Send(d) = command {
-                let (payload, to) = d.into_parts();
-                sent.push((payload.to_vec(), to));
-            }
-            Admit::Taken
+        world.enter(server.now(), |room| {
+            server.send_below(room, |command| {
+                if let DatagramCommand::Send(d) = command {
+                    let (payload, to) = d.into_parts();
+                    sent.push((payload.to_vec(), to));
+                }
+                Admit::Taken
+            })
         });
         sent
     }
@@ -213,6 +223,7 @@ mod tests {
 
     #[test]
     fn reply_memory_is_reserved_before_parsing_and_encoding() {
+        let mut world = fictionet::stdlib::layer::LayerWorld::new(1 << 20);
         let mut request = Packet::client_request(Timestamp::from_unix(1_000, 7));
         request.trailer = vec![0; 4];
         let bytes = request.to_bytes().unwrap();
@@ -225,14 +236,19 @@ mod tests {
                     counted.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                     session()
                 }),
-                Arc::new(SeededEntropy::new(Seed::from_u64(0))),
+                fictionet::Stream::new(Seed::from_u64(0)),
                 budget.clone(),
                 Instant::ZERO,
             );
             let event =
                 DatagramEvent::Datagram(Datagram::new(Chunk::unpaid(bytes.clone()), client(1)));
-            assert!(matches!(driver.deliver(event).unwrap(), Admit::Taken));
-            let command = driver.take_command();
+            assert!(matches!(
+                world
+                    .enter(driver.now(), |room| driver.deliver(room, event))
+                    .unwrap(),
+                Admit::Taken
+            ));
+            let command = world.enter(driver.now(), |room| driver.take_command(room));
             assert_eq!(
                 calls.load(std::sync::atomic::Ordering::Relaxed),
                 usize::from(limit == 100)
@@ -254,10 +270,11 @@ mod tests {
 
     #[test]
     fn a_client_request_gets_the_session_time_back_to_its_sender() {
+        let mut world = fictionet::stdlib::layer::LayerWorld::new(1 << 20);
         let mut server = server();
         let asked = Timestamp::from_unix(1_000, 7);
         let request = Packet::client_request(asked).to_bytes().unwrap();
-        let sent = send(&mut server, client(40_000), &request);
+        let sent = send(&mut world, &mut server, client(40_000), &request);
         assert_eq!(sent.len(), 1, "one request, one answer");
         let (bytes, to) = &sent[0];
         assert_eq!(*to, client(40_000), "the answer goes to the client");
@@ -269,23 +286,34 @@ mod tests {
 
     #[test]
     fn one_conversation_answers_each_request_and_nothing_else() {
+        let mut world = fictionet::stdlib::layer::LayerWorld::new(1 << 20);
         let mut server = server();
         let request = Packet::client_request(Timestamp::from_unix(1_000, 0))
             .to_bytes()
             .unwrap();
-        let reply = Packet::parse(&send(&mut server, client(1), &request)[0].0).unwrap();
+        let reply =
+            Packet::parse(&send(&mut world, &mut server, client(1), &request)[0].0).unwrap();
         // A server's reply, an empty datagram and bytes that are not NTP
         // get no answer, and the conversation goes on after them.
-        assert!(send(&mut server, client(2), &reply.to_bytes().unwrap()).is_empty());
-        assert!(send(&mut server, client(2), b"").is_empty());
-        assert!(send(&mut server, client(2), b"hello").is_empty());
-        let sent = send(&mut server, client(2), &request);
+        assert!(
+            send(
+                &mut world,
+                &mut server,
+                client(2),
+                &reply.to_bytes().unwrap()
+            )
+            .is_empty()
+        );
+        assert!(send(&mut world, &mut server, client(2), b"").is_empty());
+        assert!(send(&mut world, &mut server, client(2), b"hello").is_empty());
+        let sent = send(&mut world, &mut server, client(2), &request);
         assert_eq!(sent.len(), 1);
         assert_eq!(sent[0].1, client(2));
     }
 
     #[test]
     fn a_sandbox_sets_its_clock_from_the_host_over_the_network() {
+        let mut world = fictionet::stdlib::layer::LayerWorld::new(1 << 20);
         use fictionet::stdlib::network::route::Prefix;
         use fictionet::stdlib::world::net::{Net, Pools};
         use fictionet_test_support::sandbox;

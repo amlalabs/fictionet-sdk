@@ -16,7 +16,6 @@ use fictionet::prelude::*;
 use fictionet::stdlib::network::ip::{
     Fields, checksum, destination, packet_with, source, transport_checksum,
 };
-use fictionet::stdlib::network::ports::{Event, Ports};
 use fictionet::stdlib::network::{ConnError, Connection, tcp, udp};
 use fictionet::world::{Env, Step};
 use fictionet::{AsyncState, Cx, End, Packet, RecvError, RunProc, pair};
@@ -137,7 +136,7 @@ fn connect_accept_echo_and_addresses() {
             let mut listener = eb.listen(80)?;
             assert!(eb.listen(80).is_err(), "a second listener on the same port");
             let server = fcx.spawn(move |fcx| async move {
-                let mut conn = listener.accept(&fcx).await?;
+                let mut conn = fcx.run(listener.accept(&fcx)).await?;
                 assert_eq!(conn.local_addr(), SocketAddr::new(ip(b), 80));
                 assert_eq!(conn.peer_addr().ip(), ip(a));
                 let data = read_to_end(&fcx, &mut conn).await?;
@@ -145,7 +144,7 @@ fn connect_accept_echo_and_addresses() {
                 fcx.until_cancelled(conn.shutdown()).await?;
                 Ok(())
             });
-            let mut conn = ea.connect(&fcx, SocketAddr::new(ip(b), 80)).await?;
+            let mut conn = fcx.run(ea.connect(&fcx, SocketAddr::new(ip(b), 80))).await?;
             assert_eq!(conn.peer_addr(), SocketAddr::new(ip(b), 80));
             assert_eq!(conn.local_addr().ip(), ip(a));
             assert!(conn.local_addr().port() >= 49152);
@@ -170,7 +169,7 @@ fn literal_ports_carry_streams_and_keep_their_identity() {
                 let payload = pattern(4097 + usize::from(port), u64::from(port));
                 let sent = payload.clone();
                 let accepted = fcx.spawn(move |fcx| async move {
-                    let mut stream = listener.accept(&fcx).await?;
+                    let mut stream = fcx.run(listener.accept(&fcx)).await?;
                     assert_eq!(stream.local_addr(), target);
                     let request = read_to_end(&fcx, &mut stream).await?;
                     assert_eq!(request, sent);
@@ -178,7 +177,7 @@ fn literal_ports_carry_streams_and_keep_their_identity() {
                     fcx.until_cancelled(stream.shutdown()).await?;
                     Ok(())
                 });
-                let mut stream = client.connect(&fcx, target).await?;
+                let mut stream = fcx.run(client.connect(&fcx, target)).await?;
                 assert_eq!(stream.peer_addr(), target);
                 fcx.until_cancelled(stream.write_all(&payload)).await?;
                 fcx.until_cancelled(stream.shutdown()).await?;
@@ -186,7 +185,7 @@ fn literal_ports_carry_streams_and_keep_their_identity() {
                 drop(stream);
                 accepted.join(&fcx).await?;
                 assert!(matches!(
-                    client.connect(&fcx, target).await,
+                    fcx.run(client.connect(&fcx, target)).await,
                     Err(ConnError::Refused)
                 ));
                 let _rebound = server.listen(port)?;
@@ -209,12 +208,12 @@ fn ten_megabytes_both_ways() {
         let (up2, down2) = (up.clone(), down.clone());
         let started = Instant::now();
         let server = fcx.spawn(move |fcx| async move {
-            let mut conn = listener.accept(&fcx).await?;
+            let mut conn = fcx.run(listener.accept(&fcx)).await?;
             let got = duplex(&fcx, &mut conn, &down2).await?;
             assert!(got == up2, "the server got different bytes");
             Ok(())
         });
-        let mut conn = ea.connect(&fcx, SocketAddr::new(ip(B), 9000)).await?;
+        let mut conn = fcx.run(ea.connect(&fcx, SocketAddr::new(ip(B), 9000))).await?;
         let got = duplex(&fcx, &mut conn, &up).await?;
         assert!(got == down, "the client got different bytes");
         server.join(&fcx).await?;
@@ -232,7 +231,7 @@ fn a_closed_port_refuses_at_once() {
         let (ea, eb) = two_tcp(&fcx, A, B);
         let _open = eb.listen(80)?;
         assert_eq!(
-            ea.connect(&fcx, SocketAddr::new(ip(B), 22)).await.err(),
+            fcx.run(ea.connect(&fcx, SocketAddr::new(ip(B), 22))).await.err(),
             Some(ConnError::Refused)
         );
         // Time the machine's answer alone: a SYN in, the RST out.
@@ -337,7 +336,7 @@ fn a_syn_from_source_port_zero_makes_a_connection_by_default() {
             let ack = seq_of(&t).wrapping_add(1);
             raw.send(tcp_segment(ip(a), 0, ip(b), 80, 1001, ack, ACK, &[]));
             // The listener gets a working connection whose peer is port 0.
-            let mut conn = listener.accept(&fcx).await?;
+            let mut conn = fcx.run(listener.accept(&fcx)).await?;
             assert_eq!(conn.peer_addr(), SocketAddr::new(ip(a), 0));
             fcx.until_cancelled(conn.write_all(b"hello")).await?;
             let t = next_tcp(&fcx, &mut raw).await?;
@@ -419,7 +418,7 @@ fn a_syn_from_source_port_zero_can_be_closed_after_the_handshake() {
                 }
                 // Nothing reached the listener.
                 {
-                    let mut accept = std::pin::pin!(listener.accept(&fcx));
+                    let mut accept = std::pin::pin!(fcx.run(listener.accept(&fcx)));
                     assert!(poll_fn(|cx| Poll::Ready(accept.as_mut().poll(cx).is_pending())).await);
                 }
                 // A SYN from any other port makes a connection as before.
@@ -428,7 +427,7 @@ fn a_syn_from_source_port_zero_can_be_closed_after_the_handshake() {
                 assert_eq!(t[13] & (SYN | ACK | RST), SYN | ACK);
                 let ack = seq_of(&t).wrapping_add(1);
                 raw.send(tcp_segment(ip(a), 45000, ip(b), 80, 3001, ack, ACK, &[]));
-                let conn = listener.accept(&fcx).await?;
+                let conn = fcx.run(listener.accept(&fcx)).await?;
                 assert_eq!(conn.peer_addr(), SocketAddr::new(ip(a), 45000));
                 Ok(())
             });
@@ -447,8 +446,8 @@ fn icmp_fails_only_the_quoted_connect() {
         let first_ep = ep.clone();
         let first = fcx.spawn(move |fcx| async move {
             assert_eq!(
-                first_ep
-                    .connect(&fcx, SocketAddr::new(ip(B), 80))
+                fcx.run(first_ep
+                    .connect(&fcx, SocketAddr::new(ip(B), 80)))
                     .await
                     .err(),
                 Some(ConnError::Unreachable(1)),
@@ -457,7 +456,7 @@ fn icmp_fails_only_the_quoted_connect() {
         });
         let syn1 = fcx.recv(&mut raw).await?;
         let second = fcx.spawn(move |fcx| async move {
-            let mut conn = ep.connect(&fcx, SocketAddr::new(ip(B), 80)).await?;
+            let mut conn = fcx.run(ep.connect(&fcx, SocketAddr::new(ip(B), 80))).await?;
             // The reply to our ACK below is another quote of this connection's SYN.
             let mut byte = [0];
             assert_eq!(fcx.until_cancelled(conn.read(&mut byte)).await?, 1);
@@ -535,13 +534,13 @@ fn five_hundred_closed_ports_are_refused() {
         let _open = eb.listen(80)?;
         let started = fcx.now();
         for port in 1000..1500 {
-            let r = ea.connect(&fcx, SocketAddr::new(ip(B), port)).await;
+            let r = fcx.run(ea.connect(&fcx, SocketAddr::new(ip(B), port))).await;
             assert_eq!(r.err(), Some(ConnError::Refused), "port {port}");
         }
         let t = fcx.now().since_start() - started.since_start();
         assert_eq!(t, Duration::ZERO);
         // The open port still works.
-        let conn = ea.connect(&fcx, SocketAddr::new(ip(B), 80)).await?;
+        let conn = fcx.run(ea.connect(&fcx, SocketAddr::new(ip(B), 80))).await?;
         drop(conn);
         Ok(())
     });
@@ -554,7 +553,7 @@ fn two_hundred_concurrent_connections() {
         let mut listener = eb.listen(7)?;
         fcx.spawn(move |fcx| async move {
             loop {
-                let mut conn = match listener.accept(&fcx).await {
+                let mut conn = match fcx.run(listener.accept(&fcx)).await {
                     Ok(c) => c,
                     Err(ConnError::Cancelled) => return Ok(()),
                     Err(e) => return Err(e.into()),
@@ -572,7 +571,7 @@ fn two_hundred_concurrent_connections() {
         for i in 0..200u64 {
             let ea = ea.clone();
             clients.push(fcx.spawn(move |fcx| async move {
-                let mut conn = ea.connect(&fcx, SocketAddr::new(ip(B), 7)).await?;
+                let mut conn = fcx.run(ea.connect(&fcx, SocketAddr::new(ip(B), 7))).await?;
                 let data = pattern(20_000 + i as usize * 100, i + 10);
                 let got = duplex(&fcx, &mut conn, &data).await?;
                 assert!(got == data, "connection {i} got different bytes");
@@ -596,7 +595,7 @@ fn shutdown_half_closes() {
         let (ea, eb) = two_tcp(&fcx, A, B);
         let mut listener = eb.listen(80)?;
         let server = fcx.spawn(move |fcx| async move {
-            let mut conn = listener.accept(&fcx).await?;
+            let mut conn = fcx.run(listener.accept(&fcx)).await?;
             // The client's FIN: everything, then EOF, and EOF again.
             assert_eq!(read_to_end(&fcx, &mut conn).await?, b"request");
             let mut buf = [0; 16];
@@ -611,7 +610,7 @@ fn shutdown_half_closes() {
             );
             Ok(())
         });
-        let mut conn = ea.connect(&fcx, SocketAddr::new(ip(B), 80)).await?;
+        let mut conn = fcx.run(ea.connect(&fcx, SocketAddr::new(ip(B), 80))).await?;
         // An empty write takes nothing and does not wait.
         assert_eq!(fcx.until_cancelled(conn.write(b"")).await?, 0);
         fcx.until_cancelled(conn.write_all(b"request")).await?;
@@ -634,8 +633,8 @@ fn write_waits_for_room_and_never_takes_zero() {
     world(Duration::from_secs(20), |fcx| async move {
         let (ea, eb) = two_tcp(&fcx, A, B);
         let mut listener = eb.listen(80)?;
-        let mut conn = ea.connect(&fcx, SocketAddr::new(ip(B), 80)).await?;
-        let mut server = listener.accept(&fcx).await?;
+        let mut conn = fcx.run(ea.connect(&fcx, SocketAddr::new(ip(B), 80))).await?;
+        let mut server = fcx.run(listener.accept(&fcx)).await?;
         // The server does not read, so the client fills the window and its
         // own buffer, then waits.
         let mut written = 0usize;
@@ -691,8 +690,8 @@ fn reset_reaches_reads_and_writes() {
     world(Duration::from_secs(10), |fcx| async move {
         let (ea, eb) = two_tcp(&fcx, A, B);
         let mut listener = eb.listen(80)?;
-        let mut conn = ea.connect(&fcx, SocketAddr::new(ip(B), 80)).await?;
-        let mut server = listener.accept(&fcx).await?;
+        let mut conn = fcx.run(ea.connect(&fcx, SocketAddr::new(ip(B), 80))).await?;
+        let mut server = fcx.run(listener.accept(&fcx)).await?;
         fcx.until_cancelled(conn.write_all(b"never read")).await?;
         let mut first = [0];
         assert_eq!(fcx.until_cancelled(server.read(&mut first)).await?, 1);
@@ -721,8 +720,8 @@ fn dropping_a_connection_sends_fin() {
     world(Duration::from_secs(10), |fcx| async move {
         let (ea, eb) = two_tcp(&fcx, A, B);
         let mut listener = eb.listen(80)?;
-        let mut conn = ea.connect(&fcx, SocketAddr::new(ip(B), 80)).await?;
-        let mut server = listener.accept(&fcx).await?;
+        let mut conn = fcx.run(ea.connect(&fcx, SocketAddr::new(ip(B), 80))).await?;
+        let mut server = fcx.run(listener.accept(&fcx)).await?;
         fcx.until_cancelled(server.write_all(b"bye")).await?;
         drop(server);
         assert_eq!(read_to_end(&fcx, &mut conn).await?, b"bye");
@@ -736,7 +735,7 @@ fn dropping_a_listener_frees_the_port_and_refuses() {
         let (ea, eb) = two_tcp(&fcx, A, B);
         let listener = eb.listen(80)?;
         drop(listener);
-        let r = ea.connect(&fcx, SocketAddr::new(ip(B), 80)).await;
+        let r = fcx.run(ea.connect(&fcx, SocketAddr::new(ip(B), 80))).await;
         assert_eq!(r.err(), Some(ConnError::Refused));
         let _again = eb.listen(80)?;
         Ok(())
@@ -748,13 +747,13 @@ fn connect_checks_its_target() {
     world(Duration::from_secs(10), |fcx| async move {
         let (ea, _eb) = two_tcp(&fcx, A, B);
         assert_eq!(
-            ea.connect(&fcx, "[fd00::2]:80".parse().unwrap())
+            fcx.run(ea.connect(&fcx, "[fd00::2]:80".parse().unwrap()))
                 .await
                 .err(),
             Some(ConnError::Refused)
         );
         assert_eq!(
-            ea.connect(&fcx, SocketAddr::new(ip(B), 0)).await.err(),
+            fcx.run(ea.connect(&fcx, SocketAddr::new(ip(B), 0))).await.err(),
             Some(ConnError::Refused)
         );
         Ok(())
@@ -770,13 +769,13 @@ fn cancellation_ends_accept_read_write_and_connect() {
         let mut listener = eb.listen(80)?;
         // One connection where nothing is sent, so the server's read waits,
         // and one where the server never reads, so the client's write waits.
-        let _quiet = ea.connect(&fcx, SocketAddr::new(ip(B), 80)).await?;
-        let mut server = listener.accept(&fcx).await?;
-        let mut conn = ea.connect(&fcx, SocketAddr::new(ip(B), 80)).await?;
-        let _not_reading = listener.accept(&fcx).await?;
+        let _quiet = fcx.run(ea.connect(&fcx, SocketAddr::new(ip(B), 80))).await?;
+        let mut server = fcx.run(listener.accept(&fcx)).await?;
+        let mut conn = fcx.run(ea.connect(&fcx, SocketAddr::new(ip(B), 80))).await?;
+        let _not_reading = fcx.run(listener.accept(&fcx)).await?;
         let r1 = r.clone();
         fcx.spawn(move |fcx| async move {
-            let res = listener.accept(&fcx).await.err();
+            let res = fcx.run(listener.accept(&fcx)).await.err();
             r1.lock().unwrap().push(("accept", res));
             Ok(())
         });
@@ -802,7 +801,7 @@ fn cancellation_ends_accept_read_write_and_connect() {
         let ec = tcp::endpoint(&fcx, silent, ip("10.0.0.3"));
         let r4 = r.clone();
         fcx.spawn(move |fcx| async move {
-            let res = ec.connect(&fcx, SocketAddr::new(ip(B), 80)).await.err();
+            let res = fcx.run(ec.connect(&fcx, SocketAddr::new(ip(B), 80))).await.err();
             r4.lock().unwrap().push(("connect", res));
             Ok(())
         });
@@ -835,12 +834,12 @@ fn a_closed_cable_stops_the_endpoint() {
         let ea = tcp::endpoint(&fcx, a, ip(A));
         // Relay b <-> c by hand, so the test can cut the cable.
         let relay = fcx.spawn(move |fcx| async move {
-            let mut ports = Ports::new(vec![b, c]);
+            let mut ports = vec![b, c];
+            let mut cursor = 0;
             loop {
-                match ports.next(&fcx, None, |_| Poll::Pending).await {
-                    Ok(Event::Packet(i, p)) => ports.send(1 - i, p),
-                    Ok(Event::Timer | Event::Extra) => {}
-                    Ok(Event::Closed(_)) | Err(_) => return Ok(()),
+                match fictionet_test_support::recv_any(&fcx, &mut ports, &mut cursor).await {
+                    Ok((i, p)) => { ports[1 - i].send(p); },
+                    Err(_) => return Ok(()),
                 }
                 if cut_now() {
                     return Ok(());
@@ -849,13 +848,13 @@ fn a_closed_cable_stops_the_endpoint() {
         });
         let eb = tcp::endpoint(&fcx, d, ip(B));
         let mut listener = eb.listen(80)?;
-        let mut conn = ea.connect(&fcx, SocketAddr::new(ip(B), 80)).await?;
-        let mut server = listener.accept(&fcx).await?;
+        let mut conn = fcx.run(ea.connect(&fcx, SocketAddr::new(ip(B), 80))).await?;
+        let mut server = fcx.run(listener.accept(&fcx)).await?;
         CUT.store(true, std::sync::atomic::Ordering::SeqCst);
         // One more packet makes the relay notice and drop both cables.
         fcx.until_cancelled(conn.write_all(b"x")).await?;
         relay.join(&fcx).await?;
-        assert_eq!(listener.accept(&fcx).await.err(), Some(ConnError::Closed));
+        assert_eq!(fcx.run(listener.accept(&fcx)).await.err(), Some(ConnError::Closed));
         let mut buf = [0; 8];
         assert_eq!(
             fcx.until_cancelled(server.read(&mut buf)).await.err(),
@@ -866,7 +865,7 @@ fn a_closed_cable_stops_the_endpoint() {
             Some(ConnError::Closed)
         );
         assert_eq!(
-            ea.connect(&fcx, SocketAddr::new(ip(B), 80)).await.err(),
+            fcx.run(ea.connect(&fcx, SocketAddr::new(ip(B), 80))).await.err(),
             Some(ConnError::Closed)
         );
         Ok(())
@@ -1232,13 +1231,13 @@ fn lossy_relay(
     mut drop_it: impl FnMut(&Packet) -> bool + Send + 'static,
 ) {
     fcx.spawn(move |fcx| async move {
-        let mut ports = Ports::new(vec![b, c]);
+        let mut ports = vec![b, c];
+            let mut cursor = 0;
         loop {
-            match ports.next(&fcx, None, |_| Poll::Pending).await {
-                Ok(Event::Packet(_, p)) if drop_it(&p) => {}
-                Ok(Event::Packet(i, p)) => ports.send(1 - i, p),
-                Ok(Event::Timer | Event::Extra) => {}
-                Ok(Event::Closed(_)) | Err(_) => return Ok(()),
+            match fictionet_test_support::recv_any(&fcx, &mut ports, &mut cursor).await {
+                Ok((_, p)) if drop_it(&p) => {}
+                Ok((i, p)) => { ports[1 - i].send(p); },
+                Err(_) => return Ok(()),
             }
         }
     });
@@ -1275,8 +1274,8 @@ fn fin_then_drop(gap: Duration) {
         let ea = tcp::endpoint(&fcx, a, ip(A));
         let eb = tcp::endpoint(&fcx, d, ip(B));
         let mut listener = eb.listen(80)?;
-        let mut conn = ea.connect(&fcx, SocketAddr::new(ip(B), 80)).await?;
-        let mut server = listener.accept(&fcx).await?;
+        let mut conn = fcx.run(ea.connect(&fcx, SocketAddr::new(ip(B), 80))).await?;
+        let mut server = fcx.run(listener.accept(&fcx)).await?;
         fcx.until_cancelled(conn.shutdown()).await?;
         assert_eq!(read_to_end(&fcx, &mut server).await?, b"");
         fcx.until_cancelled(server.write_all(b"bye")).await?;
@@ -1357,8 +1356,8 @@ fn lost_final_ack(simultaneous: bool) {
         let ea = tcp::endpoint_with(&fcx, a, ip(A), options);
         let eb = tcp::endpoint_with(&fcx, d, ip(B), options);
         let mut listener = eb.listen(80)?;
-        let mut client = ea.connect(&fcx, SocketAddr::new(ip(B), 80)).await?;
-        let mut server = listener.accept(&fcx).await?;
+        let mut client = fcx.run(ea.connect(&fcx, SocketAddr::new(ip(B), 80))).await?;
+        let mut server = fcx.run(listener.accept(&fcx)).await?;
         let watch = client.gone_watch();
         let port = client.local_addr().port();
         let held = Arc::new(());
@@ -1421,12 +1420,12 @@ fn transfers_survive_lost_packets() {
         let (up2, down2) = (up.clone(), down.clone());
         let started = fcx.now();
         let server = fcx.spawn(move |fcx| async move {
-            let mut conn = listener.accept(&fcx).await?;
+            let mut conn = fcx.run(listener.accept(&fcx)).await?;
             let got = duplex(&fcx, &mut conn, &down2).await?;
             assert!(got == up2, "the server got different bytes");
             Ok(())
         });
-        let mut conn = ea.connect(&fcx, SocketAddr::new(ip(B), 80)).await?;
+        let mut conn = fcx.run(ea.connect(&fcx, SocketAddr::new(ip(B), 80))).await?;
         let got = duplex(&fcx, &mut conn, &up).await?;
         assert!(got == down, "the client got different bytes");
         server.join(&fcx).await?;
@@ -1481,7 +1480,7 @@ fn dropping_a_listener_resets_connections_not_yet_accepted() {
     world(Duration::from_secs(10), |fcx| async move {
         let (ea, eb) = two_tcp(&fcx, A, B);
         let listener = eb.listen(80)?;
-        let mut conn = ea.connect(&fcx, SocketAddr::new(ip(B), 80)).await?;
+        let mut conn = fcx.run(ea.connect(&fcx, SocketAddr::new(ip(B), 80))).await?;
         drop(listener);
         let mut buf = [0; 8];
         assert_eq!(
@@ -1512,8 +1511,8 @@ fn boxed_connections_and_write_all() {
     world(Duration::from_secs(10), |fcx| async move {
         let (ea, eb) = two_tcp(&fcx, A, B);
         let mut listener = eb.listen(80)?;
-        let client: BoxedConnection = Box::new(ea.connect(&fcx, SocketAddr::new(ip(B), 80)).await?);
-        let server: BoxedConnection = Box::new(listener.accept(&fcx).await?);
+        let client: BoxedConnection = Box::new(fcx.run(ea.connect(&fcx, SocketAddr::new(ip(B), 80))).await?);
+        let server: BoxedConnection = Box::new(fcx.run(listener.accept(&fcx)).await?);
         let mut conns = [client, server];
         fcx.until_cancelled(conns[0].write_all(b"through a box"))
             .await?;
@@ -1557,8 +1556,8 @@ fn idle_endpoints_stay_idle() {
         // waiting in the accept queue.
         let mut keep = Vec::new();
         for i in 0..6 {
-            let mut c = ea.connect(&fcx, SocketAddr::new(ip(B), 80)).await?;
-            let mut s = listener.accept(&fcx).await?;
+            let mut c = fcx.run(ea.connect(&fcx, SocketAddr::new(ip(B), 80))).await?;
+            let mut s = fcx.run(listener.accept(&fcx)).await?;
             fcx.until_cancelled(c.write_all(b"hello")).await?;
             match i {
                 0 => {}
@@ -1584,7 +1583,7 @@ fn idle_endpoints_stay_idle() {
             keep.push(c);
             keep.push(s);
         }
-        let _waiting = ea.connect(&fcx, SocketAddr::new(ip(B), 80)).await?;
+        let _waiting = fcx.run(ea.connect(&fcx, SocketAddr::new(ip(B), 80))).await?;
         fcx.idle().await?;
         let before = packets.load(Ordering::Relaxed);
         for _ in 0..100 {

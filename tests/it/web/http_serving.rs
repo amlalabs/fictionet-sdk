@@ -181,8 +181,8 @@ fn port_80_redirects_tls_sites_and_serves_the_others() {
 
         // Port 443 is closed on a machine with no TLS site.
         assert_eq!(
-            m.tcp
-                .connect(&fcx, SocketAddr::new(plain.into(), 443))
+            fcx.run(m.tcp
+                .connect(&fcx, SocketAddr::new(plain.into(), 443)))
                 .await
                 .err(),
             Some(ConnError::Refused)
@@ -345,16 +345,14 @@ async fn the_proxy_uses_its_target_and_removes_connection_headers() {
         let vhosts = VirtualHosts::new();
         vhosts.insert(
             "127.0.0.1",
-            VHost::new(web::proxy(
-                &fcx,
-                std::sync::Arc::new(fictionet_host::Client::new(&fictionet::Budget::unlimited())?),
+            VHost::new(web::proxy(std::sync::Arc::new(fictionet_host::Client::new(&fictionet::Budget::unlimited())?),
             )?),
         );
         let conn = fictionet::stdlib::network::ConnInfo::new(1, address, "10.0.0.2:5000".parse()?);
-        let entropy = fictionet::SeededEntropy::new(fictionet::Seed::from_u64(1));
+        let mut entropy = fictionet::Stream::new(fictionet::Seed::from_u64(1));
         let mut ex = httpd::Exchange::new(
             fictionet::time::Instant::ZERO,
-            &entropy,
+            &mut entropy,
             &conn,
             fictionet::stdlib::web::httpd::Responses::new(&fictionet::Budget::unlimited()),
         );
@@ -413,9 +411,7 @@ async fn the_proxy_uses_its_target_and_removes_connection_headers() {
 async fn the_proxy_answers_502_when_the_real_site_cannot_be_reached() {
     let world = WorldThread::spawn(fictionet::Seed::random(), |fcx| async move {
         let (attacher, attachments) = fictionet::attachments();
-        let upstream = web::proxy(
-            &fcx,
-            std::sync::Arc::new(fictionet_host::Client::new(&fictionet::Budget::unlimited())?),
+        let upstream = web::proxy(std::sync::Arc::new(fictionet_host::Client::new(&fictionet::Budget::unlimited())?),
         )?;
         web::Sites::new(fictionet_extras::network::cdn_pools(), move |h| {
             (h == "nowhere.invalid").then(|| web::SiteConfig::handler(upstream.clone()))
@@ -494,9 +490,7 @@ async fn the_proxy_refuses_hosts_routed_by_default_host() {
     let server = tokio::spawn(test_upstream(listener, seen_tx));
     let world = WorldThread::spawn(fictionet::Seed::random(), move |fcx| async move {
         let (attacher, attachments) = fictionet::attachments();
-        let proxy = web::proxy(
-            &fcx,
-            std::sync::Arc::new(fictionet_host::Client::new(&fictionet::Budget::unlimited())?),
+        let proxy = web::proxy(std::sync::Arc::new(fictionet_host::Client::new(&fictionet::Budget::unlimited())?),
         )?;
         web::Sites::new(fictionet_extras::network::cdn_pools(), move |h| {
             (h == "allowed.test").then(|| {
@@ -625,9 +619,9 @@ async fn websockets_work_through_sites() {
         .start(&fcx, attachments)?;
         let m = default_machine(&fcx, &attacher);
         let addr = lookup(&fcx, &m, "ws.test").await;
-        let mut conn = m
+        let mut conn = fcx.run(m
             .tcp
-            .connect(&fcx, SocketAddr::new(addr.into(), 80))
+            .connect(&fcx, SocketAddr::new(addr.into(), 80)))
             .await
             .unwrap();
         let reply = websocket_echo(&fcx, &mut conn, "ws.test", "hello").await;
@@ -727,9 +721,9 @@ fn a_known_length_is_sent_as_content_length() {
         let m = default_machine(&fcx, &attacher);
         let plain = lookup(&fcx, &m, "plain.test").await;
         let events = lookup(&fcx, &m, "events.test").await;
-        let mut conn = m
+        let mut conn = fcx.run(m
             .tcp
-            .connect(&fcx, SocketAddr::new(plain.into(), 80))
+            .connect(&fcx, SocketAddr::new(plain.into(), 80)))
             .await
             .unwrap();
         fcx.until_cancelled(
@@ -895,9 +889,9 @@ fn a_client_that_half_closes_after_its_request_gets_the_response() {
             ),
         ];
         for (request, version, body) in requests {
-            let mut conn = m
+            let mut conn = fcx.run(m
                 .tcp
-                .connect(&fcx, SocketAddr::new(plain.into(), 80))
+                .connect(&fcx, SocketAddr::new(plain.into(), 80)))
                 .await
                 .unwrap();
             fcx.until_cancelled(conn.write_all(request)).await.unwrap();
@@ -1009,7 +1003,7 @@ fn half_close_truncated_body_rejected() {
                 let (sent, received) = tokio::sync::oneshot::channel();
                 let bytes = partial.clone();
                 fcx.spawn(move |fcx| async move {
-                    let mut peer = listener.accept(&fcx).await?;
+                    let mut peer = fcx.run(listener.accept(&fcx)).await?;
                     assert_eq!(
                         read_all(&fcx, &mut peer).await?,
                         b"GET / HTTP/1.1\r\nHost: a.test\r\n\r\n"
@@ -1024,9 +1018,9 @@ fn half_close_truncated_body_rejected() {
                     }
                     Ok(())
                 });
-                let mut conn = client
+                let mut conn = fcx.run(client
                     .tcp
-                    .connect(&fcx, SocketAddr::new(Ipv4Addr::new(10, 0, 0, 1).into(), 80))
+                    .connect(&fcx, SocketAddr::new(Ipv4Addr::new(10, 0, 0, 1).into(), 80)))
                     .await?;
                 fcx.until_cancelled(conn.write_all(b"GET / HTTP/1.1\r\nHost: a.test\r\n\r\n"))
                     .await?;
@@ -1106,9 +1100,7 @@ async fn forwarding_bypasses_a_world_host_at_the_upstream_address() {
     let server = tokio::spawn(test_upstream(listener, seen_tx));
     let world = WorldThread::spawn(fictionet::Seed::random(), move |fcx| async move {
         let (attacher, attachments) = fictionet::attachments();
-        let forward = web::forward(
-            &fcx,
-            upstream,
+        let forward = web::forward(upstream,
             Arc::new(fictionet_host::Client::new(&fictionet::Budget::unlimited())?),
         )?;
         web::Sites::new(
@@ -1213,7 +1205,7 @@ fn https_responses_advertise_http3_when_the_site_serves_it() {
             (later, "later.test", false),
         ] {
             for h2 in [false, true] {
-                let tcp = m.tcp.connect(&fcx, SocketAddr::new(addr, 443)).await?;
+                let tcp = fcx.run(m.tcp.connect(&fcx, SocketAddr::new(addr, 443))).await?;
                 let alpn: &[&[u8]] = if h2 { &[b"h2"] } else { &[b"http/1.1"] };
                 let conn = TlsClient::new(&fcx, tcp, &roots, name, alpn, date)?;
                 let mut client = Client::new(&fcx, conn, h2).await;

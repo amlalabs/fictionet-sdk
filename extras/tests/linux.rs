@@ -4,9 +4,7 @@ use fictionet::stdlib::network::udp;
 use fictionet::stdlib::world::net::{Application, Arrival, Host, Net, Port};
 use fictionet::{Cx, End, Packet, Seed, block_on, lab, pair};
 use fictionet_extras::linux::{self, Cookies};
-use std::future::Future;
 use std::net::{Ipv4Addr, SocketAddr};
-use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
@@ -295,7 +293,7 @@ fn syn_ack_bytes_offsets_and_repeated_syn() {
         echo.extend_from_slice(&ts.to_be_bytes());
         let next = sequence(&first).wrapping_add(1);
         raw.send(packet(peer, local, 101, next, 16, &echo));
-        let _connection = listener.accept(&cx).await?;
+        let _connection = cx.run(listener.accept(&cx)).await?;
         let out_of_order = packet(peer, local, 102, next, 16, &echo);
         let mut tcp = Header::parse_whole(&out_of_order[..])
             .unwrap()
@@ -420,7 +418,7 @@ fn cookie_connection_restores_timestamp_and_window_scale() {
             16,
             &options,
         ));
-        let mut connection = listener.accept(&cx).await?;
+        let mut connection = cx.run(listener.accept(&cx)).await?;
         assert_eq!(
             connection.handshake().unwrap().origin,
             tcp::HandshakeOrigin::Cookie
@@ -495,7 +493,7 @@ fn time_wait_expires_after_sixty_seconds() {
         let syn_ack = receive(&mut raw, &cx).await;
         let next = sequence(&syn_ack).wrapping_add(1);
         raw.send(packet(peer, local, 101, next, 16, &[]));
-        drop(listener.accept(&cx).await?);
+        drop(cx.run(listener.accept(&cx)).await?);
         let fin = receive(&mut raw, &cx).await;
         assert_eq!(fin[13] & 1, 1);
         let fin = packet(peer, local, 101, next.wrapping_add(1), 17, &[]);
@@ -527,9 +525,9 @@ fn time_wait_expires_after_sixty_seconds() {
 struct Counted(Arc<AtomicUsize>);
 
 impl Application for Counted {
-    fn serve_connection(&self, _: Cx, _: Arrival) -> Pin<Box<dyn Future<Output = ()> + Send>> {
+    fn serve_connection(&self, _: Cx, _: Arrival) -> fictionet::RunPickStep<()> {
         self.0.fetch_add(1, Ordering::SeqCst);
-        Box::pin(async {})
+        fictionet::RunPickStep::new(())
     }
 }
 
@@ -727,7 +725,7 @@ fn ipv4_wrapper_keeps_custom_http_application_and_syn_options() {
         assert!(stamped, "the SYN-ACK carries the Linux timestamp option");
         let (tcp, _, _, _) = ip::split_protocols(&cx, probe);
         let endpoint = tcp::endpoint(&cx, tcp, client.into());
-        let mut connection = endpoint.connect(&cx, to).await?;
+        let mut connection = cx.run(endpoint.connect(&cx, to)).await?;
         let response = request_site(&cx, &mut connection, "one.test").await;
         assert_eq!(calls.load(Ordering::SeqCst), 1);
         let status = response.split_whitespace().nth(1).unwrap();
@@ -768,7 +766,7 @@ fn ipv4_wrapper_keeps_shared_virtual_hosts() {
             ("one.test", http::StatusCode::CREATED),
             ("two.test", http::StatusCode::ACCEPTED),
         ] {
-            let mut connection = endpoint.connect(&cx, "203.0.113.8:80".parse()?).await?;
+            let mut connection = cx.run(endpoint.connect(&cx, "203.0.113.8:80".parse()?)).await?;
             let response = request_site(&cx, &mut connection, name).await;
             assert_eq!(
                 http::StatusCode::from_bytes(
@@ -794,7 +792,7 @@ fn mptcp_wrapper_keeps_custom_tls_and_application() {
         let configured = negotiations.clone();
         let site = wrapped_site(http::StatusCode::CREATED, applications.clone())
             .https()
-            .tls_layer(tls::Factory::rustls(
+            .tls_layer(fictionet::run::TlsFactory::rustls(
                 start,
                 Budget::unlimited(),
                 move |_| {
@@ -824,7 +822,7 @@ fn mptcp_wrapper_keeps_custom_tls_and_application() {
             .start(&cx, attachments)?;
         let (tcp, _, _, _) = ip::split_protocols(&cx, attacher.attach("client")?);
         let endpoint = tcp::endpoint(&cx, tcp, Ipv4Addr::new(10, 0, 0, 2).into());
-        let connection = endpoint.connect(&cx, "203.0.113.8:443".parse()?).await?;
+        let connection = cx.run(endpoint.connect(&cx, "203.0.113.8:443".parse()?)).await?;
         let mut client = fictionet_test_support::sandbox::TlsClient::new(
             &cx,
             connection,
@@ -869,7 +867,7 @@ fn ipv4_wrapper_keeps_each_tls_application_and_shared_request_policy() {
             &self,
             cx: Cx,
             arrival: Arrival,
-        ) -> Pin<Box<dyn Future<Output = ()> + Send>> {
+        ) -> fictionet::RunPickStep<()> {
             self.inner.serve_connection(cx, arrival)
         }
     }
@@ -924,7 +922,7 @@ fn ipv4_wrapper_keeps_each_tls_application_and_shared_request_policy() {
                 },
                 |_| panic!("unexpected observation loss"),
             ))
-            .tls_layer(tls::Factory::rustls(
+            .tls_layer(fictionet::run::TlsFactory::rustls(
                 start,
                 Budget::unlimited(),
                 move |_| {
@@ -954,7 +952,7 @@ fn ipv4_wrapper_keeps_each_tls_application_and_shared_request_policy() {
         let (tcp, _, _, _) = ip::split_protocols(&cx, attacher.attach("client")?);
         let endpoint = tcp::endpoint(&cx, tcp, Ipv4Addr::new(10, 0, 0, 2).into());
         for index in 0..2 {
-            let connection = endpoint.connect(&cx, "203.0.113.8:443".parse()?).await?;
+            let connection = cx.run(endpoint.connect(&cx, "203.0.113.8:443".parse()?)).await?;
             let mut client = fictionet_test_support::sandbox::TlsClient::new(
                 &cx,
                 connection,

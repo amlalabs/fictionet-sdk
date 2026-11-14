@@ -1330,7 +1330,7 @@ pub fn run(data: &[u8]) {
     with_log(|log| *log = Log::default());
     let mut input = Input::new(data);
     // The SDK's stream, which rustls draws through the provider's
-    // SecureRandom for it.
+    // SecureRandom implementation.
     let mut shared = RunState::new(
         Box::new(fictionet::Stream::new(fictionet::Seed::from_u64(
             input.u64(),
@@ -1397,7 +1397,7 @@ pub fn run(data: &[u8]) {
     }
     // A key share is drawn from the stream its connection is handed, and
     // from nothing else.
-    // mutant: src/stdlib/services/tls/provider.rs:Stream::fill `Stream::fill(self, buf);` -> `{ static SHARED: std::sync::Mutex<Option<Stream>> = std::sync::Mutex::new(None); SHARED.lock().unwrap().get_or_insert_with(|| Stream::new(Seed::from_u64(0))).fill(buf); }`
+    // mutant: rustls/src/crypto/mod.rs:fill `fictionet_buf::Stream::fill(self, buf);` -> `{ static SHARED: std::sync::Mutex<Option<fictionet_buf::Stream>> = std::sync::Mutex::new(None); SHARED.lock().unwrap().get_or_insert_with(|| fictionet_buf::Stream::new([0; 32])).fill(buf); }`
     // input: seed-0
     assert_eq!(
         key_shares(&twin_hello),

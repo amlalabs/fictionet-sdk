@@ -327,8 +327,8 @@ fn bridge(
             let (mut host, _) = accepted?;
             let tcp = tcp.clone();
             fcx.spawn(move |fcx| async move {
-                if let Ok(conn) = tcp
-                    .connect(&fcx, SocketAddr::new(SITE.into(), s7comm::PORT))
+                if let Ok(conn) = fcx.run(tcp
+                    .connect(&fcx, SocketAddr::new(SITE.into(), s7comm::PORT)))
                     .await
                 {
                     let mut world = conn.into_tokio(&fcx);

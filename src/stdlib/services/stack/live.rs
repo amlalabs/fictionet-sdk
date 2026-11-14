@@ -1,15 +1,16 @@
 use std::convert::Infallible;
+#[cfg(feature = "explore")]
 use std::sync::Arc;
 use std::task::{Poll, Waker};
 
 use fictionet::stdlib::layer::{
     Admit, Budget, ByteStream, ChargedBytes, Chunk, Driver, EventOf, Layer, LayerWork,
-    StreamCommand, StreamEvent, Works,
+    StreamCommand, StreamEvent,
 };
 use fictionet::stdlib::network::{ConnError, Connection, Read};
 use fictionet::time::Instant;
-use fictionet::world::{AskId, Env};
-use fictionet::{Entropy, KeptAsk, Waking};
+use fictionet::world::Env;
+use fictionet::{Keeping, KeptAsk, KeptWorks, Waking};
 
 use super::lifetime::{Expiry, Lifetime, Outstanding};
 use super::{StackError, StreamEnd, StreamLimits};
@@ -19,11 +20,8 @@ use super::{StackError, StreamEnd, StreamLimits};
 /// memory freed after a refused charge. Its waker is the driver's.
 #[derive(Default)]
 pub(super) struct Wake {
-    ask: Option<AskId>,
+    ask: Option<KeptAsk>,
     waker: Option<Waker>,
-    /// The hold that has the world forget the ask if the runner is dropped
-    /// with it, as a connection a task holds can be.
-    kept: Option<KeptAsk>,
 }
 
 impl Wake {
@@ -35,22 +33,20 @@ impl Wake {
         env: &mut Env<'_, S, P>,
         driver: &mut Driver<L>,
     ) {
-        if let Some(ask) = self.ask
-            && env.ask_again(ask).is_some()
+        if let Some(ask) = &self.ask
+            && env.ask_again(ask.id()).is_some()
         {
             return;
         }
-        // The core keeps the old ask no longer.
-        if let Some(kept) = self.kept.take() {
-            kept.let_go();
-        }
+        // A moved runner may leave its old ask in another proc. Its
+        // handle returns that ask through the run's release queue.
+        self.ask = None;
         let ask = env.ask();
         let _ = env.ask_again(ask);
         let waker = env.state().answering(ask);
         driver.set_waker(&waker);
-        self.ask = Some(ask);
+        self.ask = Some(env.state().keep_ask(ask));
         self.waker = Some(waker);
-        self.kept = Some(env.state().keep_ask(ask));
     }
 
     /// Has the runner stepped again at the world's next turn, as a wake
@@ -66,10 +62,7 @@ impl Wake {
     /// whatever proc steps the runner then.
     pub(super) fn forget<S, P>(&mut self, env: &mut Env<'_, S, P>) {
         if let Some(ask) = self.ask.take() {
-            env.forget(ask);
-            if let Some(kept) = self.kept.take() {
-                kept.let_go();
-            }
+            env.forget(ask.id());
         }
         self.waker = None;
     }
@@ -90,10 +83,6 @@ fn unless_stopping<S: Waking, P, T>(
 /// How big each read is. The buffer is charged to the connection's budget
 /// before anything is read into it, and kept from read to read.
 pub(super) const READ: usize = 16 * 1024;
-
-/// How many rounds one poll makes before it lets the rest of the world
-/// run.
-const ROUNDS: usize = 64;
 
 /// The stream runner's own state as its last poll left it, read for
 /// explorations. Every instant is microseconds from the time the snapshot
@@ -222,7 +211,7 @@ pub(super) struct Live<L: Layer<Lower = ByteStream>, C> {
     conn: C,
     driver: Driver<L>,
     /// The stack's work, stepped with the runner's `Env`.
-    works: Works<L::Work>,
+    works: KeptWorks<L::Work>,
     /// What wakes the runner from outside the core.
     wake: Wake,
     /// The read buffer, [`READ`] bytes paid for: `None` before the first
@@ -243,6 +232,20 @@ pub(super) struct Live<L: Layer<Lower = ByteStream>, C> {
     stopped: Option<StreamEnd>,
     #[cfg(feature = "explore")]
     mutation: Option<super::StreamMutation>,
+}
+
+impl<L: Layer<Lower = ByteStream>, C> fictionet_buf::Audit for Live<L, C>
+where
+    Driver<L>: fictionet_buf::Audit,
+    L::Work: fictionet_buf::Audit,
+{
+    fn audit(&self, held: &mut fictionet_buf::Held) {
+        self.driver.audit(held);
+        self.works.audit(held);
+        self.buf.audit(held);
+        self.input.audit(held);
+        held.unseen::<C>();
+    }
 }
 
 impl<L: Layer<Lower = ByteStream>, C> Live<L, C> {
@@ -285,7 +288,7 @@ impl<L: Layer<Lower = ByteStream>, C> Live<L, C> {
     /// `budget`. Nothing is charged yet: the first step pays for the read
     /// buffer, or waits for memory to, as every later step does.
     pub(super) fn new(
-        entropy: Arc<dyn Entropy>,
+        entropy: fictionet::Stream,
         conn: C,
         stack: L,
         budget: Budget,
@@ -297,7 +300,7 @@ impl<L: Layer<Lower = ByteStream>, C> Live<L, C> {
         let driver = Driver::new(stack, entropy, budget, Instant::ZERO);
         Live {
             conn,
-            works: Works::new(),
+            works: KeptWorks::default(),
             wake: Wake::default(),
             driver,
             stopped: None,
@@ -318,15 +321,27 @@ impl<L: Layer<Lower = ByteStream>, C> Live<L, C> {
     where
         L::Work: LayerWork<S, P>,
     {
+        let (driver, wake) = (&mut self.driver, &mut self.wake);
+        self.works.enter_existing(env, |env| {
+            driver.cancel(env.room());
+            wake.forget(env);
+        });
         self.works.cancel(env);
-        self.wake.forget(env);
     }
 
     /// Forgets the runner's wake, so the next step waits for wakes in
     /// whatever proc takes it: for a runner that moves between procs with
     /// the connection it is under.
     pub(super) fn rebind<S, P>(&mut self, env: &mut Env<'_, S, P>) {
-        self.wake.forget(env);
+        let wake = &mut self.wake;
+        self.works.enter_existing(env, |env| wake.forget(env));
+    }
+
+    pub(super) fn rest<S, P>(&mut self, env: &mut Env<'_, S, P>)
+    where
+        L::Work: LayerWork<S, P>,
+    {
+        self.rebind(env);
     }
 
     #[cfg(feature = "explore")]
@@ -339,8 +354,33 @@ impl<L: Layer<Lower = ByteStream>, C> Live<L, C> {
         &self.conn
     }
 
-    pub(super) fn driver(&mut self) -> &mut Driver<L> {
-        &mut self.driver
+    pub(super) fn driver(&self) -> &Driver<L> {
+        &self.driver
+    }
+
+    pub(super) fn owner<S: Keeping<P>, P>(
+        &mut self,
+        env: &mut Env<'_, S, P>,
+    ) -> Option<(crate::world::ProcId, Option<crate::run::JobRegion>)>
+    where
+        L::Work: LayerWork<S, P> + Send + 'static,
+    {
+        Some((self.works.owner(env)?, self.works.region()))
+    }
+
+    pub(super) fn with_driver<S: Keeping<P>, P, R>(
+        &mut self,
+        env: &mut Env<'_, S, P>,
+        call: impl FnOnce(&mut Driver<L>, &mut Env<'_, S, P>) -> R,
+    ) -> Option<R>
+    where
+        L::Work: LayerWork<S, P> + Send + 'static,
+    {
+        let owner = self.works.owner(env)?;
+        let region = self.works.region();
+        S::enter_works(env, owner, region.as_ref(), |env| {
+            call(&mut self.driver, env)
+        })
     }
 
     pub(super) fn stack(&self) -> &L {
@@ -390,26 +430,36 @@ impl<L: Layer<Lower = ByteStream>, C> Live<L, C> {
     ///
     /// `above` takes the stack's events for what is above it, and `report`
     /// its reports.
-    pub(super) fn poll<S: Waking, P>(
+    pub(super) fn poll<S: Keeping<P>, P>(
         &mut self,
         env: &mut Env<'_, S, P>,
         above: &mut dyn FnMut(EventOf<L::Upper>) -> Admit<EventOf<L::Upper>>,
         report: &mut dyn FnMut(L::Report),
     ) -> Poll<Result<Halt, StackError<L::Error>>>
     where
-        L::Work: LayerWork<S, P, Output = L::Done>,
+        L::Work: LayerWork<S, P, Output = L::Done> + Send + 'static,
+        L::Done: Send + 'static,
         C: Connection<S, P>,
     {
+        if !self.works.is_live() {
+            return Poll::Ready(Err(StackError::Cancelled));
+        }
         if let Some(end) = self.stopped {
             return Poll::Ready(Ok(Halt::End(end)));
         }
-        self.wake.wait(env, &mut self.driver);
-        let polled = self.step(env, above, report);
-        if let Poll::Ready(Err(StackError::Layer(_) | StackError::Timer { .. })) = &polled {
-            // A stack that gave up has nothing more to say.
-            self.stopped = Some(StreamEnd::Conn(ConnError::Broken));
-        }
-        polled
+        let Some(owner) = self.works.owner(env) else {
+            return Poll::Ready(Err(StackError::Cancelled));
+        };
+        let region = self.works.region();
+        S::enter_works(env, owner, region.as_ref(), |env| {
+            self.wake.wait(env, &mut self.driver);
+            let polled = self.step(env, above, report);
+            if let Poll::Ready(Err(StackError::Layer(_) | StackError::Timer { .. })) = &polled {
+                self.stopped = Some(StreamEnd::Conn(ConnError::Broken));
+            }
+            polled
+        })
+        .unwrap_or(Poll::Ready(Err(StackError::Cancelled)))
     }
 
     fn stop(&mut self, end: StreamEnd) -> StreamEnd {
@@ -417,21 +467,22 @@ impl<L: Layer<Lower = ByteStream>, C> Live<L, C> {
         end
     }
 
-    fn step<S: Waking, P>(
+    fn step<S: Keeping<P>, P>(
         &mut self,
         env: &mut Env<'_, S, P>,
         above: &mut dyn FnMut(EventOf<L::Upper>) -> Admit<EventOf<L::Upper>>,
         report: &mut dyn FnMut(L::Report),
     ) -> Poll<Result<Halt, StackError<L::Error>>>
     where
-        L::Work: LayerWork<S, P, Output = L::Done>,
+        L::Work: LayerWork<S, P, Output = L::Done> + Send + 'static,
+        L::Done: Send + 'static,
         C: Connection<S, P>,
     {
         // The step's time: a timer that comes due while it runs is seen in
         // the next.
         let now = env.now();
         self.driver.set_now(now);
-        for _ in 0..ROUNDS {
+        for _ in 0..fictionet::world::TURN {
             // A charge refused in a round that moved something is tried
             // again in the next; one refused in the round that waits is
             // tried again when memory frees.
@@ -473,16 +524,16 @@ impl<L: Layer<Lower = ByteStream>, C> Live<L, C> {
                 moved |= self.input.is_some() && !stream_mutation!(self.mutation, ReadWhileHeld);
             }
             let driver = &mut self.driver;
+            moved |= self.works.take(env, |env| driver.take_work(env.room()));
+            let driver = &mut self.driver;
             moved |= self
                 .works
-                .step(env, |_, done| driver.complete(done))
+                .step(env, |env, done| driver.complete(env.room(), done))
                 .map_err(StackError::Layer)?;
-            let driver = &mut self.driver;
-            moved |= self.works.take(env, || driver.take_work());
             if self.unreported > 0
                 && !matches!(
                     self.driver
-                        .deliver(StreamEvent::Written(self.unreported))
+                        .deliver(env.room(), StreamEvent::Written(self.unreported))
                         .map_err(StackError::Layer)?,
                     Admit::Blocked(_)
                 )
@@ -495,7 +546,11 @@ impl<L: Layer<Lower = ByteStream>, C> Live<L, C> {
             if let Some(event) = self.input.take() {
                 let ended = matches!(event, StreamEvent::Ended);
                 let offered = self.driver.refusals();
-                match self.driver.deliver(event).map_err(StackError::Layer)? {
+                match self
+                    .driver
+                    .deliver(env.room(), event)
+                    .map_err(StackError::Layer)?
+                {
                     Admit::Taken => {
                         if ended {
                             self.lifetime.end_input();
@@ -518,58 +573,60 @@ impl<L: Layer<Lower = ByteStream>, C> Live<L, C> {
                     }
                 }
             }
-            moved |= self.driver.run()?;
-            moved |= self.driver.send_above(&mut *above);
+            moved |= self.driver.run(env.room())?;
+            moved |= self.driver.send_above(env.room(), &mut *above);
 
             let (mut wrote, mut failed, mut reset) = (0u64, None, false);
             let (conn, lifetime) = (&mut self.conn, &mut self.lifetime);
-            let sent = self.driver.send_below(|command| match command {
-                command if lifetime.output_over() || reset || failed.is_some() => {
-                    Admit::Closed(command)
-                }
-                StreamCommand::Write(mut chunk) => {
-                    if chunk.is_empty() {
-                        return Admit::Taken;
+            let sent = self
+                .driver
+                .send_below_with(env, |env, command| match command {
+                    command if lifetime.output_over() || reset || failed.is_some() => {
+                        Admit::Closed(command)
                     }
-                    match unless_stopping(env, |env| conn.poll_write_chunk(env, &chunk)) {
-                        // A connection that takes nothing of a write is closed.
-                        Poll::Ready(Ok(0)) => {
-                            failed = Some(ConnError::Closed);
-                            Admit::Blocked(StreamCommand::Write(chunk))
+                    StreamCommand::Write(mut chunk) => {
+                        if chunk.is_empty() {
+                            return Admit::Taken;
                         }
-                        Poll::Ready(Ok(n)) => {
-                            let n = n.min(chunk.len());
-                            chunk.advance(n);
-                            wrote += n as u64;
-                            if chunk.is_empty() {
-                                Admit::Taken
-                            } else {
-                                Admit::Partial(StreamCommand::Write(chunk))
+                        match unless_stopping(env, |env| conn.poll_write_chunk(env, &chunk)) {
+                            // A connection that takes nothing of a write is closed.
+                            Poll::Ready(Ok(0)) => {
+                                failed = Some(ConnError::Closed);
+                                Admit::Blocked(StreamCommand::Write(chunk))
                             }
+                            Poll::Ready(Ok(n)) => {
+                                let n = n.min(chunk.len());
+                                chunk.advance(n);
+                                wrote += n as u64;
+                                if chunk.is_empty() {
+                                    Admit::Taken
+                                } else {
+                                    Admit::Partial(StreamCommand::Write(chunk))
+                                }
+                            }
+                            Poll::Ready(Err(e)) => {
+                                failed = Some(e);
+                                Admit::Blocked(StreamCommand::Write(chunk))
+                            }
+                            Poll::Pending => Admit::Blocked(StreamCommand::Write(chunk)),
+                        }
+                    }
+                    StreamCommand::End => match conn.poll_shutdown(env) {
+                        Poll::Ready(Ok(())) => {
+                            lifetime.end_output();
+                            Admit::Taken
                         }
                         Poll::Ready(Err(e)) => {
                             failed = Some(e);
-                            Admit::Blocked(StreamCommand::Write(chunk))
+                            Admit::Blocked(StreamCommand::End)
                         }
-                        Poll::Pending => Admit::Blocked(StreamCommand::Write(chunk)),
-                    }
-                }
-                StreamCommand::End => match conn.poll_shutdown(env) {
-                    Poll::Ready(Ok(())) => {
-                        lifetime.end_output();
+                        Poll::Pending => Admit::Blocked(StreamCommand::End),
+                    },
+                    StreamCommand::Reset => {
+                        reset = true;
                         Admit::Taken
                     }
-                    Poll::Ready(Err(e)) => {
-                        failed = Some(e);
-                        Admit::Blocked(StreamCommand::End)
-                    }
-                    Poll::Pending => Admit::Blocked(StreamCommand::End),
-                },
-                StreamCommand::Reset => {
-                    reset = true;
-                    Admit::Taken
-                }
-            });
+                });
             self.driver.observations().drain().for_each(&mut *report);
             moved |= sent;
             if reset {
@@ -614,7 +671,7 @@ impl<L: Layer<Lower = ByteStream>, C> Live<L, C> {
             match self.lifetime.due(now) {
                 Some(Expiry::Stalled) => {
                     self.lifetime.expire(Expiry::Stalled);
-                    let end = self.broken(ConnError::TimedOut, above, report)?;
+                    let end = self.broken(env, ConnError::TimedOut, above, report)?;
                     return Poll::Ready(Ok(Halt::End(end)));
                 }
                 Some(Expiry::Idle) => {
@@ -691,8 +748,27 @@ impl<L: Layer<Lower = ByteStream>, C> Live<L, C> {
     /// Gives up on the connection, which failed with `e`: the stack hears
     /// that it is gone and says what it still has to say above, and the run
     /// ends with [`StreamEnd::Conn`].
-    pub(super) fn broken(
+    pub(super) fn broken<S: Keeping<P>, P>(
         &mut self,
+        env: &mut Env<'_, S, P>,
+        e: ConnError,
+        above: &mut dyn FnMut(EventOf<L::Upper>) -> Admit<EventOf<L::Upper>>,
+        report: &mut dyn FnMut(L::Report),
+    ) -> Result<StreamEnd, StackError<L::Error>>
+    where
+        L::Work: LayerWork<S, P> + Send + 'static,
+    {
+        let owner = self.works.owner(env).ok_or(StackError::Cancelled)?;
+        let region = self.works.region();
+        S::enter_works(env, owner, region.as_ref(), |env| {
+            self.broken_owned(env, e, above, report)
+        })
+        .unwrap_or(Err(StackError::Cancelled))
+    }
+
+    fn broken_owned<S, P>(
+        &mut self,
+        env: &mut Env<'_, S, P>,
         e: ConnError,
         above: &mut dyn FnMut(EventOf<L::Upper>) -> Admit<EventOf<L::Upper>>,
         report: &mut dyn FnMut(L::Report),
@@ -707,13 +783,13 @@ impl<L: Layer<Lower = ByteStream>, C> Live<L, C> {
         if !stream_mutation!(self.mutation, OmitReset) {
             let _ = self
                 .driver
-                .deliver(StreamEvent::Reset)
+                .deliver(env.room(), StreamEvent::Reset)
                 .map_err(StackError::Layer)?;
         }
-        for _ in 0..ROUNDS {
-            let moved = self.driver.run()?;
+        for _ in 0..fictionet::world::TURN {
+            let moved = self.driver.run(env.room())?;
             self.driver.observations().drain().for_each(&mut *report);
-            if !(self.driver.send_above(&mut *above) || moved) {
+            if !(self.driver.send_above(env.room(), &mut *above) || moved) {
                 break;
             }
         }

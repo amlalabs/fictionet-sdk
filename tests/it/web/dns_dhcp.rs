@@ -51,9 +51,9 @@ fn dns_answers_sites_nodata_and_nxdomain() {
         assert_eq!(env.calls.load(Ordering::SeqCst), 3 + 3);
 
         // DNS over TCP, two queries on one connection.
-        let mut conn = m
+        let mut conn = fcx.run(m
             .tcp
-            .connect(&fcx, SocketAddr::new(GATEWAY.into(), 53))
+            .connect(&fcx, SocketAddr::new(GATEWAY.into(), 53)))
             .await
             .unwrap();
         for (name, id) in [("secure.test", 7u16), ("nope.test", 8)] {
@@ -363,9 +363,9 @@ fn the_gateway_answers_pings_and_counts_toward_the_peer_limit() {
         // Two DNS connections to the gateway, each answering a query.
         let mut connections = Vec::new();
         for id in [1u16, 2] {
-            let mut conn = m
+            let mut conn = fcx.run(m
                 .tcp
-                .connect(&fcx, SocketAddr::new(GATEWAY.into(), 53))
+                .connect(&fcx, SocketAddr::new(GATEWAY.into(), 53)))
                 .await?;
             let mut q = Message::new(id, MessageType::Query, OpCode::Query);
             q.add_query(Query::query(Name::from_ascii("a.test")?, RecordType::A));
@@ -382,9 +382,9 @@ fn the_gateway_answers_pings_and_counts_toward_the_peer_limit() {
         }
         // They are the peer's two: a third connection, to the site, is
         // reset.
-        let mut third = m
+        let mut third = fcx.run(m
             .tcp
-            .connect(&fcx, SocketAddr::new(site.into(), 80))
+            .connect(&fcx, SocketAddr::new(site.into(), 80)))
             .await?;
         let read = timeout(
             &fcx,

@@ -130,6 +130,7 @@ fn ipv6_datagrams_roundtrip_and_one_bit_fails_the_checksum() {
 /// Must fail on "a datagram is every byte present".
 #[kani::proof]
 #[kani::unwind(13)]
+#[kani::should_panic]
 fn parse_without_the_declared_length() {
     let bytes: [u8; MAX] = kani::any();
     let n: usize = kani::any();
@@ -144,6 +145,7 @@ fn parse_without_the_declared_length() {
 /// bits is refused, leaving out the IPv4 header. Must fail on "only a
 /// datagram past 16 bits is refused".
 #[kani::proof]
+#[kani::should_panic]
 fn encoded_len_without_the_ipv4_header() {
     let len: usize = kani::any();
     let v4: IpAddr = Ipv4Addr::new(192, 0, 2, 1).into();
@@ -170,6 +172,7 @@ fn encoded(src: IpAddr, dst: IpAddr) -> ([u8; 11], usize) {
 /// flipped bit fails the checksum".
 #[kani::proof]
 #[kani::unwind(12)]
+#[kani::should_panic]
 fn ipv4_datagrams_without_the_zero_checksum_exception() {
     let (src, dst): (IpAddr, IpAddr) = (
         Ipv4Addr::new(192, 0, 2, 1).into(),
@@ -193,6 +196,7 @@ fn ipv4_datagrams_without_the_zero_checksum_exception() {
 /// bits fail the checksum".
 #[kani::proof]
 #[kani::unwind(12)]
+#[kani::should_panic]
 fn ipv6_datagrams_with_two_flipped_bits() {
     let (src, dst): (IpAddr, IpAddr) = (
         Ipv6Addr::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, 1).into(),

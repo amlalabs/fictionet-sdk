@@ -7,7 +7,7 @@ use std::time::Duration;
 use fictionet::stdlib::codec::LineError;
 use fictionet::stdlib::layer::LayerWork;
 use fictionet::stdlib::network::ConnInfo;
-use fictionet::stdlib::services::stack::Tunnel;
+use fictionet::run::RunTunnel as Tunnel;
 use fictionet::world::{Env, Step};
 use fictionet::{Spawn, Spawned};
 

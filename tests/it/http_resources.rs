@@ -17,7 +17,7 @@ use fictionet::stdlib::layer::{
 use fictionet::stdlib::protocols::{hpack, http2};
 use fictionet::stdlib::web::httpd::{Http1, Responder};
 use fictionet::time::Instant;
-use fictionet::{Seed, SeededEntropy};
+use fictionet::{Seed, Stream};
 
 use crate::common::alloc::measuring;
 
@@ -71,7 +71,7 @@ fn a_head_trickled_into_a_tight_budget_is_copied_linearly() {
     let budget = Budget::new(1 << 20);
     let mut driver = Driver::new(
         Http1::with(answer(), Default::default()),
-        Arc::new(SeededEntropy::new(Seed::from_u64(1))),
+        Stream::new(Seed::from_u64(1)),
         budget.clone(),
         Instant::ZERO,
     );

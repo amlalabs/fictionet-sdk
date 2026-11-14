@@ -3,7 +3,6 @@
 //!
 //! The [module table](super#network-modules) lists the modules.
 
-mod applications;
 pub(crate) mod blocks;
 pub(crate) mod charges;
 mod connection;
@@ -15,7 +14,6 @@ mod link;
 pub mod net;
 pub mod observer;
 pub mod packet;
-pub mod ports;
 pub mod route;
 mod state;
 pub mod tcp;
@@ -25,9 +23,9 @@ mod wake;
 
 pub use connection::{
     ConnError, ConnInfo, Connection, ConnectionExt, DatagramSocket, DatagramSocketExt, Flushing,
-    Read, Reading, Receiving, ShuttingDown, Transport, Writing, WritingAll,
+    Read, Reading, Receiving, ShuttingDown, TaskWaker, Transport, Writing, WritingAll,
 };
-pub use link::{Direction, LINK_OUTPUT, Shaper, filter, tap};
+pub use link::{Direction, Filter, LINK_OUTPUT, Shaper, filter, tap};
 pub use state::{
     Accepted, Bind, ElementKey, Flow, InUse, Lease, Listen, Listened, Listeners, MachineId,
     NetState, Network, Port, Protocol, TakeAccepted,

@@ -369,6 +369,7 @@ where
                 let next = B::succeed(handover.next);
                 assert!(env.fits_below(&next), "composition is too deep");
                 self.owner = WorkOwner::new();
+                env.scoped(a, Side::Lower, Lower, |layer, env| layer.cancel(env));
                 self.phase = Phase::Then(next);
                 // What `A` handed over is input the switch took.
                 env.took_input();
@@ -415,24 +416,34 @@ where
         }
     }
 
-    fn take_event(&mut self) -> Option<EventOf<A::Upper>> {
+    fn cancel(&mut self, env: &mut Env<'_, Self::Report, Self::Timer>) {
         match &mut self.phase {
-            Phase::First(a) => a.take_event(),
-            Phase::Then(b) => b.take_event(),
+            Phase::First(layer) => env.scoped(layer, Side::Lower, Lower, |layer, env| layer.cancel(env)),
+            Phase::Then(layer) => env.scoped(layer, Side::Upper, Upper, |layer, env| layer.cancel(env)),
+        }
+        self.below.clear();
+        self.above.clear();
+        self.owner = WorkOwner::new();
+    }
+
+    fn take_event(&mut self, _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<EventOf<A::Upper>> {
+        match &mut self.phase {
+            Phase::First(a) => _env.scoped(a, Side::Lower, Lower, |layer, env| layer.take_event(env)),
+            Phase::Then(b) => _env.scoped(b, Side::Upper, Upper, |layer, env| layer.take_event(env)),
         }
     }
 
-    fn take_urgent(&mut self) -> Option<EventOf<A::Upper>> {
+    fn take_urgent(&mut self, _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<EventOf<A::Upper>> {
         match &mut self.phase {
-            Phase::First(a) => a.take_urgent(),
-            Phase::Then(b) => b.take_urgent(),
+            Phase::First(a) => _env.scoped(a, Side::Lower, Lower, |layer, env| layer.take_urgent(env)),
+            Phase::Then(b) => _env.scoped(b, Side::Upper, Upper, |layer, env| layer.take_urgent(env)),
         }
     }
 
-    fn take_work(&mut self) -> Option<Self::Work> {
+    fn take_work(&mut self, _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<Self::Work> {
         let work = match &mut self.phase {
-            Phase::First(a) => a.take_work().map(Side::Lower),
-            Phase::Then(b) => b.take_work().map(Side::Upper),
+            Phase::First(a) => _env.scoped(a, Side::Lower, Lower, |layer, env| layer.take_work(env)).map(Side::Lower),
+            Phase::Then(b) => _env.scoped(b, Side::Upper, Upper, |layer, env| layer.take_work(env)).map(Side::Upper),
         }?;
         Some(self.owner.own(work))
     }
@@ -463,10 +474,9 @@ where
 mod tests {
     use super::*;
     use crate::stdlib::layer::{Budget, ByteStream, Chunk, Driver, StreamCommand, StreamEvent};
-    use crate::{Seed, SeededEntropy};
+    use crate::{Seed};
     use fictionet::time::Instant;
     use std::convert::Infallible;
-    use std::sync::Arc;
 
     /// A layer past its boundary from the start, with two chunks of input
     /// it read past it to hand over.
@@ -499,7 +509,7 @@ mod tests {
         fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<StreamCommand> {
             None
         }
-        fn take_event(&mut self) -> Option<StreamEvent> {
+        fn take_event(&mut self, _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<StreamEvent> {
             None
         }
     }
@@ -566,7 +576,7 @@ mod tests {
         fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<StreamCommand> {
             None
         }
-        fn take_event(&mut self) -> Option<StreamEvent> {
+        fn take_event(&mut self, _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<StreamEvent> {
             None
         }
     }
@@ -581,7 +591,7 @@ mod tests {
         };
         let mut driver: Driver<Switch<Finished, Waiting>> = Driver::new(
             Switch::new(first),
-            Arc::new(SeededEntropy::new(Seed::from_u64(7))),
+            fictionet::Stream::new(Seed::from_u64(7)),
             Budget::unlimited(),
             Instant::ZERO,
         );

@@ -88,7 +88,7 @@ fn https_through_a_router(
 
         let mut listener = server.listen(443)?;
         let served = fcx.spawn(move |fcx| async move {
-            let conn = listener.accept(&fcx).await?;
+            let conn = fcx.run(listener.accept(&fcx)).await?;
             assert_eq!(conn.peer_addr().ip(), client_ip);
             let hello = fcx
                 .until_cancelled(crate::tls::tls_server(&fcx, start, conn))
@@ -124,8 +124,8 @@ fn https_through_a_router(
                 .with_root_certificates(certs.roots)
                 .with_no_client_auth();
         client_config.alpn_protocols = vec![b"http/1.1".to_vec()];
-        let conn = client
-            .connect(&fcx, SocketAddr::new(server_ip, 443))
+        let conn = fcx.run(client
+            .connect(&fcx, SocketAddr::new(server_ip, 443)))
             .await?;
         assert_eq!(conn.local_addr().ip(), client_ip);
         // A stock rustls client: the system's randomness and clock.
@@ -206,7 +206,7 @@ fn a_receiver_acks_every_second_segment() {
         let receiver = tcp::endpoint(&fcx, b, "10.0.0.2".parse().unwrap());
         let mut listener = sender.listen(80)?;
         let sent = fcx.spawn(move |fcx| async move {
-            let mut conn = listener.accept(&fcx).await?;
+            let mut conn = fcx.run(listener.accept(&fcx)).await?;
             fcx.until_cancelled(conn.write_all(&pattern(DOWN, 3)))
                 .await?;
             fcx.until_cancelled(conn.shutdown()).await?;
@@ -214,8 +214,8 @@ fn a_receiver_acks_every_second_segment() {
             let _ = fcx.until_cancelled(conn.read(&mut buf)).await;
             Ok(())
         });
-        let mut conn = receiver
-            .connect(&fcx, "10.0.0.1:80".parse().unwrap())
+        let mut conn = fcx.run(receiver
+            .connect(&fcx, "10.0.0.1:80".parse().unwrap()))
             .await?;
         let mut got = 0;
         let mut buf = vec![0; 64 * 1024];

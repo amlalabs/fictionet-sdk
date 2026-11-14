@@ -10,7 +10,7 @@ use super::*;
 use fictionet::stdlib::layer::{Budget, Harness};
 use fictionet::stdlib::protocols::x509;
 use fictionet::stdlib::services::ca::Ca;
-use fictionet::{Cx, Seed, SeededEntropy};
+use fictionet::{Cx, Seed};
 
 /// What the client sends, written out.
 fn from_client(client: &mut rustls::ClientConnection) -> Vec<u8> {
@@ -42,12 +42,12 @@ fn to_client(
 /// The plaintext the layer handed up, chunk by chunk.
 fn taken_up(h: &mut Harness<TlsLayer>) -> Vec<Chunk> {
     let mut up = Vec::new();
-    h.driver().send_above(|event| {
+    h.driver(|driver, room| driver.send_above(room, |event| {
         if let StreamEvent::Data(chunk) = event {
             up.push(chunk);
         }
         Admit::Taken
-    });
+    })).unwrap();
     up
 }
 
@@ -130,7 +130,7 @@ fn picking(
         .with_no_client_auth();
     // Tests seal records rustls itself would not send with its keys.
     client_config.enable_secret_extraction = true;
-    let mut shared = super::super::run_state(cx, start);
+    let mut shared = fictionet::run::tls_state(cx, start);
     let mut client = rustls::ClientConnection::new(
         Arc::new(client_config),
         "layer.example".try_into().unwrap(),
@@ -139,11 +139,11 @@ fn picking(
     .unwrap();
     let mut h = Harness::with_budget(
         Seed::from_u64(7),
-        layer(config.config.clone(), super::super::run_state(cx, start)),
+        layer(config.config.clone(), fictionet::run::tls_state(cx, start)),
         budget.clone(),
     );
     h.push(&from_client(&mut client)).unwrap();
-    drop(h.work());
+    drop(h.work().unwrap());
     (client, shared, h, config)
 }
 
@@ -261,10 +261,10 @@ fn records_in_one_chunk_go_up_as_one_slice_of_it() {
             let chunk = Chunk::copy_of(&budget, &wire).unwrap();
             let arrived = chunk.as_ptr_range();
             assert!(matches!(
-                h.driver().deliver(StreamEvent::Data(chunk)),
+                h.driver(|driver, room| driver.deliver(room, StreamEvent::Data(chunk))).unwrap(),
                 Ok(Admit::Taken)
             ));
-            h.driver().run().unwrap();
+            h.driver(|driver, room| driver.run(room)).unwrap().unwrap();
             let up = taken_up(&mut h);
             assert_eq!(up.len(), 1, "{version:?}: one chunk for the records of one");
             assert!(up[0][..] == messages.concat(), "{version:?}");
@@ -290,7 +290,7 @@ fn records_in_one_chunk_go_up_as_one_slice_of_it() {
 #[test]
 fn records_cut_anywhere_are_joined_and_go_up_in_order() {
     lab_test(2, |cx| {
-        let entropy = SeededEntropy::new(Seed::from_u64(3));
+        let mut entropy = fictionet::Stream::new(Seed::from_u64(3));
         for version in [&rustls::version::TLS12, &rustls::version::TLS13] {
             let budget = Budget::new(1 << 20);
             let (mut client, _shared, mut h) = connected(&cx, version, &budget);
@@ -310,7 +310,7 @@ fn records_cut_anywhere_are_joined_and_go_up_in_order() {
                 let mut rest = &wire[..];
                 while !rest.is_empty() {
                     let mut cut = [0u8; 2];
-                    fictionet::Entropy::fill_random(&entropy, &mut cut);
+                    entropy.fill(&mut cut);
                     let most = [1, 3, 5, 6, 64, 1500, 20_000][usize::from(cut[0]) % 7];
                     let take = (1 + usize::from(u16::from_le_bytes(cut)) % most).min(rest.len());
                     h.push(&rest[..take]).unwrap();
@@ -352,14 +352,14 @@ fn a_write_is_sealed_into_one_buffer_of_its_record() {
             let mut read = Vec::new();
             let mut records = 0;
             while let Some(command) = write.take() {
-                match h.driver().command(command).unwrap() {
+                match h.driver(|driver, room| driver.command(room, command)).unwrap().unwrap() {
                     Admit::Taken => {}
                     Admit::Partial(rest) | Admit::Blocked(rest) => write = Some(rest),
                     Admit::Closed(_) => panic!("{version:?}: the write was refused"),
                 }
-                h.driver().run().unwrap();
+                h.driver(|driver, room| driver.run(room)).unwrap().unwrap();
                 let mut sent = 0;
-                h.driver().send_below(|command| {
+                h.driver(|driver, room| driver.send_below(room, |command| {
                     let StreamCommand::Write(bytes) = command else {
                         panic!("{version:?}: expected ciphertext")
                     };
@@ -369,11 +369,11 @@ fn a_write_is_sealed_into_one_buffer_of_its_record() {
                     sent += bytes.len() as u64;
                     read.extend(to_client(&mut client, &mut shared, &bytes));
                     Admit::Taken
-                });
+                })).unwrap();
                 // The carrier below completes what it took.
                 if sent != 0 {
                     assert!(matches!(
-                        h.driver().deliver(StreamEvent::Written(sent)),
+                        h.driver(|driver, room| driver.deliver(room, StreamEvent::Written(sent))).unwrap(),
                         Ok(Admit::Taken)
                     ));
                 }
@@ -406,7 +406,7 @@ fn a_close_notify_goes_out_with_the_budget_full() {
             let (mut client, mut shared, mut h) = connected(&cx, version, &budget);
             let _full = h.hold(budget.charge(budget.limit() - budget.used()).unwrap());
             assert!(matches!(
-                h.driver().command(StreamCommand::End),
+                h.driver(|driver, room| driver.command(room, StreamCommand::End)).unwrap(),
                 Ok(Admit::Taken)
             ));
             h.settle().unwrap();
@@ -469,7 +469,7 @@ fn a_refusal_goes_out_with_the_budget_full() {
                 .with_root_certificates(roots)
                 .with_no_client_auth(),
         );
-        let mut shared = super::super::run_state(&cx, start);
+        let mut shared = fictionet::run::tls_state(&cx, start);
         let mut client = rustls::ClientConnection::new(
             client_config,
             "nobody.example".try_into().unwrap(),
@@ -479,11 +479,11 @@ fn a_refusal_goes_out_with_the_budget_full() {
         let budget = Budget::new(1 << 20);
         let layer = TlsLayer::selecting(
             |_| Pick::<_, AtOnce<Option<SelectedConfig>>>::Now(None),
-            super::super::run_state(&cx, start),
+            fictionet::run::tls_state(&cx, start),
         );
         let mut h = Harness::with_budget(Seed::from_u64(8), layer, budget.clone());
         h.push(&from_client(&mut client)).unwrap();
-        assert!(h.work().is_some());
+        assert!(h.work().unwrap().is_some());
         let _full = h.hold(budget.charge(budget.limit() - budget.used()).unwrap());
         let failure = h.complete(None).unwrap_err();
         assert!(matches!(failure, HandshakeError::Rejected), "{failure:?}");
@@ -588,7 +588,7 @@ fn the_handshake_deadline_fails_only_an_unfinished_handshake() {
         let timed = |config, shared| TlsLayer::new(config, shared).handshake_by(by);
 
         let (_client, _, mut h) = answered_by(&cx, version, &Budget::unlimited(), timed);
-        assert_eq!(h.driver().deadline(), Some(by));
+        assert_eq!(h.view().deadline(), Some(by));
         let late = h.advance(grace);
         assert!(matches!(late, Err(HandshakeError::TimedOut)), "{late:?}");
 
@@ -596,18 +596,18 @@ fn the_handshake_deadline_fails_only_an_unfinished_handshake() {
             answered_by(&cx, version, &Budget::unlimited(), timed),
             version,
         );
-        assert_eq!(h.driver().deadline(), None);
+        assert_eq!(h.view().deadline(), None);
         h.advance(grace).unwrap();
         assert!(h.layer().failure().is_none());
 
         let passed = TlsLayer::selecting(
             |_| Pick::<_, AtOnce<Option<SelectedConfig>>>::Now(None),
-            super::super::run_state(&cx, UNIX_EPOCH),
+            fictionet::run::tls_state(&cx, UNIX_EPOCH),
         )
         .handshake_by(Instant::ZERO);
         let mut h = Harness::new(Seed::from_u64(7), passed);
         let late = h.settle();
         assert!(matches!(late, Err(HandshakeError::TimedOut)), "{late:?}");
-        assert_eq!(h.driver().deadline(), None);
+        assert_eq!(h.view().deadline(), None);
     });
 }

@@ -39,6 +39,7 @@ use std::collections::{BTreeSet, VecDeque};
 
 use crate::http2_goaway_rules::{Cause, Emitted, Ending, Rule};
 use crate::{Model, StateKey};
+use fictionet::Seed;
 use fictionet::stdlib::layer::{
     Admit, Budget, Charge, Child, ChildId, Chunk, Env, Layer, MuxEvent, ScopeSource, StreamCommand,
     StreamEvent, Timetable,
@@ -49,7 +50,6 @@ use fictionet::stdlib::web::httpd::{
     ResponseHead,
 };
 use fictionet::time::Instant;
-use fictionet::{Seed, SeededEntropy};
 use fictionet_buf::{BudgetKey, ChargeKey, ChunkKey, Exploration, StorageKey};
 
 /// The client's streams.
@@ -438,12 +438,18 @@ impl Model for Refusal {
         };
         // The client's preface, its SETTINGS and the acknowledgment of
         // the server's; the server's SETTINGS and acknowledgment written.
-        let entropy = SeededEntropy::new(Seed::from_u64(0));
+        let mut entropy = fictionet::Stream::new(Seed::from_u64(0));
         let budget = state.budget.clone();
         let mut reports = Vec::new();
         let mut observe = |report| reports.push(report);
         let mut timers = std::mem::take(&mut state.timers);
-        let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut observe, &mut timers);
+        let mut env = Env::new(
+            Instant::ZERO,
+            &mut entropy,
+            &budget,
+            &mut observe,
+            &mut timers,
+        );
         let mut input = wire::PREFACE.to_vec();
         input.extend(frame(4, 0, 0, &[]));
         input.extend(frame(4, 1, 0, &[]));
@@ -527,12 +533,18 @@ impl Model for Refusal {
         if !matches!(choice, Choice::Offer | Choice::Take | Choice::Written) {
             state.steps += 1;
         }
-        let entropy = SeededEntropy::new(Seed::from_u64(0));
+        let mut entropy = fictionet::Stream::new(Seed::from_u64(0));
         let budget = state.budget.clone();
         let mut reports = Vec::new();
         let mut observe = |report| reports.push(report);
         let mut timers = std::mem::take(&mut state.timers);
-        let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut observe, &mut timers);
+        let mut env = Env::new(
+            Instant::ZERO,
+            &mut entropy,
+            &budget,
+            &mut observe,
+            &mut timers,
+        );
         match choice {
             Choice::Headers { stream, begun } => {
                 let flags = if begun { 0 } else { END_HEADERS };

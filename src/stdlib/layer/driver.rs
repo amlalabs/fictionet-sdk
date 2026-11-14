@@ -1,17 +1,15 @@
 use std::sync::Arc;
 use std::task::Waker;
 
-use fictionet::Entropy;
+use fictionet::Stream;
 use fictionet::stdlib::layer::{
     Admit, Audit, Budget, Charge, ChargedDeque, CommandOf, Env, EventOf, Held, Layer, NotAfterNow,
     Observe, Refusals, Refused, Timetable, Waiter, WakeTarget,
 };
 use fictionet::time::Instant;
-use fictionet::world::Room;
+use fictionet::world::{Room, TURN};
 use fictionet_buf::{StackWake, TaskHold};
 
-/// How many timers and internal steps one [`Driver::run`] takes at most.
-const STEPS: usize = 1024;
 /// How many reports a driver keeps before it counts instead.
 const KEPT: usize = 1024;
 
@@ -170,7 +168,7 @@ impl<E> From<Refused> for DriverError<E> {
 /// this.
 pub struct Driver<L: Layer> {
     layer: L,
-    entropy: Arc<dyn Entropy>,
+    entropy: Stream,
     budget: Budget,
     now: Instant,
     observed: Observations<L::Report>,
@@ -212,23 +210,19 @@ where
     }
 }
 
-/// An environment for one call to the driver's stack, reaching `room`
-/// if the driver runs in a proc of a world.
+/// An environment for one call to the driver's stack under its owner.
 macro_rules! env {
     ($driver:ident, $room:expr) => {{
-        let env = Env::in_stack(
+        Env::in_stack(
             $driver.now,
-            &*$driver.entropy,
+            &mut $driver.entropy,
             &$driver.budget,
             &mut $driver.observed,
             &$driver.wake,
             &mut $driver.timers,
             core::any::type_name::<L>(),
-        );
-        match $room {
-            Some(room) => env.reaching(room),
-            None => env,
-        }
+            $room,
+        )
     }};
 }
 
@@ -242,7 +236,7 @@ impl<L: Layer> Driver<L> {
     /// a stack is boxed, and, against the depth left where the new part
     /// sits ([`Env::fits_below`]), when a later layer is set, when a switch
     /// hands over and when a child is made. No call walks the stack for it.
-    pub fn new(layer: L, entropy: Arc<dyn Entropy>, budget: Budget, now: Instant) -> Driver<L> {
+    pub fn new(layer: L, entropy: Stream, budget: Budget, now: Instant) -> Driver<L> {
         assert!(layer.depth() <= super::MAX_DEPTH, "composition is too deep");
         let task = TaskHold::new();
         let wake = Arc::new(StackWake::new(&task));
@@ -259,7 +253,7 @@ impl<L: Layer> Driver<L> {
             below: None,
             above: None,
             urgent: None,
-            steps: STEPS,
+            steps: TURN,
             exhausted: false,
             waiter: Waiter::new(WakeTarget::Stack(wake.clone())),
             wake,
@@ -305,7 +299,7 @@ impl<L: Layer> Driver<L> {
 
     /// Draws from `entropy` and reads `now` from here on, as a harness that
     /// joins a world does before anything runs.
-    pub(super) fn rebind(&mut self, entropy: Arc<dyn Entropy>, now: Instant) {
+    pub(super) fn rebind(&mut self, entropy: Stream, now: Instant) {
         self.entropy = entropy;
         self.now = now;
     }
@@ -321,25 +315,14 @@ impl<L: Layer> Driver<L> {
         &self.layer
     }
 
-    /// The stack, to change from outside, as a test does.
-    pub fn layer_mut(&mut self) -> &mut L {
-        &mut self.layer
-    }
-
     /// Calls `body` on the stack with an environment for it, as the
     /// driver's own entry points do: for a test, or a runner, that calls a
     /// layer's own methods that take one. A timer the call refuses ends
     /// the stack at the next [`run`](Self::run).
+
     pub fn with_layer<R>(
         &mut self,
-        body: impl FnOnce(&mut L, &mut Env<'_, L::Report, L::Timer>) -> R,
-    ) -> R {
-        self.with_layer_in(None, body)
-    }
-
-    fn with_layer_in<R>(
-        &mut self,
-        room: Option<Room<'_>>,
+        room: Room<'_>,
         body: impl FnOnce(&mut L, &mut Env<'_, L::Report, L::Timer>) -> R,
     ) -> R {
         let mut env = env!(self, room);
@@ -372,16 +355,10 @@ impl<L: Layer> Driver<L> {
     }
 
     /// Offers the stack an event from the carrier below.
+
     pub fn deliver(
         &mut self,
-        event: EventOf<L::Lower>,
-    ) -> Result<Admit<EventOf<L::Lower>>, L::Error> {
-        self.deliver_in(None, event)
-    }
-
-    fn deliver_in(
-        &mut self,
-        room: Option<Room<'_>>,
+        room: Room<'_>,
         event: EventOf<L::Lower>,
     ) -> Result<Admit<EventOf<L::Lower>>, L::Error> {
         let mut env = env!(self, room);
@@ -389,16 +366,10 @@ impl<L: Layer> Driver<L> {
     }
 
     /// Offers the stack a command from above.
+
     pub fn command(
         &mut self,
-        command: CommandOf<L::Upper>,
-    ) -> Result<Admit<CommandOf<L::Upper>>, L::Error> {
-        self.command_in(None, command)
-    }
-
-    fn command_in(
-        &mut self,
-        room: Option<Room<'_>>,
+        room: Room<'_>,
         command: CommandOf<L::Upper>,
     ) -> Result<Admit<CommandOf<L::Upper>>, L::Error> {
         let mut env = env!(self, room);
@@ -406,11 +377,8 @@ impl<L: Layer> Driver<L> {
     }
 
     /// Gives the stack the result of work it asked for.
-    pub fn complete(&mut self, done: L::Done) -> Result<(), L::Error> {
-        self.complete_in(None, done)
-    }
 
-    fn complete_in(&mut self, room: Option<Room<'_>>, done: L::Done) -> Result<(), L::Error> {
+    pub fn complete(&mut self, room: Room<'_>, done: L::Done) -> Result<(), L::Error> {
         let mut env = env!(self, room);
         self.layer.on_done(&mut env, done)
     }
@@ -431,11 +399,8 @@ impl<L: Layer> Driver<L> {
     /// moves a byte or an item or fires a timer, so at one time the steps,
     /// and the runs after an exhausted one, are bounded by what the stack
     /// holds and is offered and the timers due.
-    pub fn run(&mut self) -> Result<bool, DriverError<L::Error>> {
-        self.run_in(None)
-    }
 
-    fn run_in(&mut self, room: Option<Room<'_>>) -> Result<bool, DriverError<L::Error>> {
+    pub fn run(&mut self, room: Room<'_>) -> Result<bool, DriverError<L::Error>> {
         if let Some(refused) = self.timers.take_refused() {
             return Err(refused.into());
         }
@@ -489,14 +454,6 @@ impl<L: Layer> Driver<L> {
         Ok(moved)
     }
 
-    /// The driver, running its stack in a proc of a world whose budget
-    /// node is `room`: each call's [`Env::world`] is `room`. A charge there
-    /// that does not fit makes the proc wait for room, and the proc's step
-    /// calls the stack again once it fits.
-    pub fn within<'d, 'r>(&'d mut self, room: Room<'r>) -> Within<'d, 'r, L> {
-        Within { driver: self, room }
-    }
-
     /// Whether the last run used its whole allowance and needs another visit.
     pub fn exhausted(&self) -> bool {
         self.exhausted
@@ -504,29 +461,50 @@ impl<L: Layer> Driver<L> {
 
     /// Offers the stack's output for the carrier below to `sink`, which
     /// takes what it can. Returns whether anything moved.
+
     pub fn send_below(
         &mut self,
-        sink: impl FnMut(CommandOf<L::Lower>) -> Admit<CommandOf<L::Lower>>,
-    ) -> bool {
-        self.send_below_in(None, sink)
-    }
-
-    fn send_below_in(
-        &mut self,
-        room: Option<Room<'_>>,
+        room: Room<'_>,
         sink: impl FnMut(CommandOf<L::Lower>) -> Admit<CommandOf<L::Lower>>,
     ) -> bool {
         let mut env = env!(self, room);
-        send(&mut self.below, || self.layer.take_command(&mut env), sink)
+        let mut sink = sink;
+        send(
+            &mut self.below,
+            &mut (),
+            |_| self.layer.take_command(&mut env),
+            |_, item| Ok::<_, core::convert::Infallible>(sink(item)),
+        )
+        .unwrap_or_else(|never| match never {})
+    }
+
+    /// Moves output while both the layer and its carrier reach the same
+    /// world step. Their calls borrow the environment in turn.
+    pub fn send_below_with<S, P>(
+        &mut self,
+        world: &mut crate::world::Env<'_, S, P>,
+        sink: impl FnMut(
+            &mut crate::world::Env<'_, S, P>,
+            CommandOf<L::Lower>,
+        ) -> Admit<CommandOf<L::Lower>>,
+    ) -> bool {
+        let mut held = self.below.take();
+        let mut sink = sink;
+        let moved = send(
+            &mut held,
+            world,
+            |world| self.take_command(world.room()),
+            |context, item| Ok::<_, core::convert::Infallible>(sink(context, item)),
+        )
+        .unwrap_or_else(|never| match never {});
+        self.below = held;
+        moved
     }
 
     /// Takes the next command, transferring its ownership and reservation to
     /// the caller. A previously refused command is returned first.
-    pub fn take_command(&mut self) -> Option<CommandOf<L::Lower>> {
-        self.take_command_in(None)
-    }
 
-    fn take_command_in(&mut self, room: Option<Room<'_>>) -> Option<CommandOf<L::Lower>> {
+    pub fn take_command(&mut self, room: Room<'_>) -> Option<CommandOf<L::Lower>> {
         self.below.take().or_else(|| {
             let mut env = env!(self, room);
             self.layer.take_command(&mut env)
@@ -539,33 +517,19 @@ impl<L: Layer> Driver<L> {
     /// moved.
     pub fn send_above(
         &mut self,
+        room: Room<'_>,
         mut sink: impl FnMut(EventOf<L::Upper>) -> Admit<EventOf<L::Upper>>,
     ) -> bool {
-        let mut moved = false;
-        if let Some(event) = self.urgent.take() {
-            match sink(event) {
-                Admit::Taken | Admit::Closed(_) => moved = true,
-                Admit::Partial(event) | Admit::Blocked(event) => {
-                    self.urgent = Some(event);
-                    return false;
-                }
-            }
-        }
-        moved |= send(&mut self.above, || self.layer.take_event(), &mut sink);
-        for _ in 0..STEPS {
-            if self.above.is_none() {
-                break;
-            }
-            let Some(event) = self.layer.take_urgent() else {
-                break;
-            };
-            moved = true;
-            if let Admit::Partial(event) | Admit::Blocked(event) = sink(event) {
-                self.urgent = Some(event);
-                break;
-            }
-        }
-        moved
+        let env = env!(self, room);
+        send_events(
+            &mut self.above,
+            &mut self.urgent,
+            &mut (&mut self.layer, env),
+            |(layer, env)| layer.take_event(env),
+            |(layer, env)| layer.take_urgent(env),
+            |_, item| Ok::<_, core::convert::Infallible>(sink(item)),
+        )
+        .unwrap_or_else(|never| match never {})
     }
 
     /// Whether the driver holds output the carrier below has not taken.
@@ -580,8 +544,16 @@ impl<L: Layer> Driver<L> {
     }
 
     /// The next piece of work the stack asks for.
-    pub fn take_work(&mut self) -> Option<L::Work> {
-        self.layer.take_work()
+    pub fn take_work(&mut self, room: Room<'_>) -> Option<L::Work> {
+        let mut env = env!(self, room);
+        self.layer.take_work(&mut env)
+    }
+
+    /// Cancels retained layer work before its owner retires or replaces it.
+    pub fn cancel(&mut self, room: Room<'_>) {
+        let mut env = env!(self, room);
+        self.layer.cancel(&mut env);
+        self.timers.clear();
     }
 
     /// When the stack next needs time: its earliest armed timer.
@@ -599,94 +571,79 @@ pub(super) fn settle<L: Layer, const N: usize>(layer: &L, timers: &mut Timetable
 
 /// Moves output from `next` through `held` into `sink` until the sink
 /// stops taking or there is no more. What the sink hands back stays held.
-fn send<T>(
+fn send<T, C, E>(
     held: &mut Option<T>,
-    mut next: impl FnMut() -> Option<T>,
-    mut sink: impl FnMut(T) -> Admit<T>,
-) -> bool {
+    context: &mut C,
+    mut next: impl FnMut(&mut C) -> Option<T>,
+    mut sink: impl FnMut(&mut C, T) -> Result<Admit<T>, E>,
+) -> Result<bool, E> {
     let mut moved = false;
-    for _ in 0..STEPS {
+    for _ in 0..TURN {
         let item = match held.take() {
             Some(item) => item,
-            None => match next() {
+            None => match next(context) {
                 Some(item) => {
                     moved = true;
                     item
                 }
-                None => return moved,
+                None => return Ok(moved),
             },
         };
-        match sink(item) {
+        match sink(context, item)? {
             // A closed carrier will never take it.
             Admit::Taken | Admit::Closed(_) => moved = true,
             Admit::Partial(rest) => {
                 *held = Some(rest);
-                return true;
+                return Ok(true);
             }
             Admit::Blocked(item) => {
                 *held = Some(item);
-                return moved;
+                return Ok(moved);
             }
         }
     }
-    moved
+    Ok(moved)
 }
 
-/// A [`Driver`] running its stack in a proc of a world, made with
-/// [`Driver::within`]: its calls are the driver's, with the proc's budget
-/// node as each call's [`Env::world`].
-pub struct Within<'d, 'r, L: Layer> {
-    driver: &'d mut Driver<L>,
-    room: Room<'r>,
-}
-
-impl<L: Layer> Within<'_, '_, L> {
-    /// [`Driver::with_layer`], reaching the proc's room.
-    pub fn with_layer<R>(
-        &mut self,
-        body: impl FnOnce(&mut L, &mut Env<'_, L::Report, L::Timer>) -> R,
-    ) -> R {
-        self.driver.with_layer_in(Some(self.room.reborrow()), body)
+/// Moves ordered events while allowing urgent events past refused input.
+/// Each held slot is retried before taking another event of its kind.
+pub(crate) fn send_events<T, C, E>(
+    held: &mut Option<T>,
+    urgent: &mut Option<T>,
+    context: &mut C,
+    next: impl FnMut(&mut C) -> Option<T>,
+    mut next_urgent: impl FnMut(&mut C) -> Option<T>,
+    mut sink: impl FnMut(&mut C, T) -> Result<Admit<T>, E>,
+) -> Result<bool, E> {
+    let mut moved = false;
+    if let Some(event) = urgent.take() {
+        match sink(context, event)? {
+            Admit::Taken | Admit::Closed(_) => moved = true,
+            Admit::Partial(event) => {
+                *urgent = Some(event);
+                return Ok(true);
+            }
+            Admit::Blocked(event) => {
+                *urgent = Some(event);
+                return Ok(false);
+            }
+        }
     }
-
-    /// [`Driver::deliver`], reaching the proc's room.
-    pub fn deliver(
-        &mut self,
-        event: EventOf<L::Lower>,
-    ) -> Result<Admit<EventOf<L::Lower>>, L::Error> {
-        self.driver.deliver_in(Some(self.room.reborrow()), event)
+    moved |= send(held, context, next, &mut sink)?;
+    for _ in 0..TURN {
+        if held.is_none() {
+            break;
+        }
+        let Some(event) = next_urgent(context) else {
+            break;
+        };
+        moved = true;
+        if let Admit::Partial(event) | Admit::Blocked(event) = sink(context, event)? {
+            *urgent = Some(event);
+            break;
+        }
     }
-
-    /// [`Driver::command`], reaching the proc's room.
-    pub fn command(
-        &mut self,
-        command: CommandOf<L::Upper>,
-    ) -> Result<Admit<CommandOf<L::Upper>>, L::Error> {
-        self.driver.command_in(Some(self.room.reborrow()), command)
-    }
-
-    /// [`Driver::complete`], reaching the proc's room.
-    pub fn complete(&mut self, done: L::Done) -> Result<(), L::Error> {
-        self.driver.complete_in(Some(self.room.reborrow()), done)
-    }
-
-    /// [`Driver::run`], reaching the proc's room.
-    pub fn run(&mut self) -> Result<bool, DriverError<L::Error>> {
-        self.driver.run_in(Some(self.room.reborrow()))
-    }
-
-    /// [`Driver::send_below`], reaching the proc's room.
-    pub fn send_below(
-        &mut self,
-        sink: impl FnMut(CommandOf<L::Lower>) -> Admit<CommandOf<L::Lower>>,
-    ) -> bool {
-        self.driver.send_below_in(Some(self.room.reborrow()), sink)
-    }
-
-    /// [`Driver::take_command`], reaching the proc's room.
-    pub fn take_command(&mut self) -> Option<CommandOf<L::Lower>> {
-        self.driver.take_command_in(Some(self.room.reborrow()))
-    }
+    Ok(moved)
 }
 
 #[cfg(test)]
@@ -694,8 +651,8 @@ mod tests {
     use crate::world::Turn;
 
     use super::*;
+    use crate::Seed;
     use crate::stdlib::layer::{Port, Top};
-    use crate::{Seed, SeededEntropy};
     use std::convert::Infallible;
     use std::sync::atomic::Ordering;
     use std::task::{Poll, Wake};
@@ -755,7 +712,7 @@ mod tests {
         fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<()> {
             Some(())
         }
-        fn take_event(&mut self) -> Option<Infallible> {
+        fn take_event(&mut self, _: &mut Env<'_, Self::Report, Self::Timer>) -> Option<Infallible> {
             None
         }
     }
@@ -837,7 +794,7 @@ mod tests {
         fn take_command(&mut self, _: &mut Env<'_, (), Which>) -> Option<()> {
             None
         }
-        fn take_event(&mut self) -> Option<Infallible> {
+        fn take_event(&mut self, _: &mut Env<'_, Self::Report, Self::Timer>) -> Option<Infallible> {
             None
         }
     }
@@ -879,7 +836,7 @@ mod tests {
         fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<()> {
             None
         }
-        fn take_event(&mut self) -> Option<Infallible> {
+        fn take_event(&mut self, _: &mut Env<'_, Self::Report, Self::Timer>) -> Option<Infallible> {
             None
         }
     }
@@ -906,7 +863,7 @@ mod tests {
                 held: None,
                 tries: 0,
             },
-            Arc::new(SeededEntropy::new(Seed::from_u64(0))),
+            fictionet::Stream::new(Seed::from_u64(0)),
             budget.clone(),
             Instant::ZERO,
         );
@@ -918,7 +875,11 @@ mod tests {
         let quiet = driver.refusals();
         driver.wake_when_freed(quiet);
         let mark = driver.refusals();
-        assert!(!driver.run().unwrap(), "the charge is refused");
+        let mut world = crate::stdlib::layer::LayerWorld::new(driver.budget().limit());
+        assert!(
+            !world.enter(driver.now(), |room| driver.run(room)).unwrap(),
+            "the charge is refused"
+        );
         driver.wake_when_freed(mark);
         assert!(!driver.woken());
         assert_eq!(woken(), 0, "no memory freed yet");
@@ -928,7 +889,7 @@ mod tests {
         assert!(driver.woken(), "the release marks the stack");
         assert_eq!(woken(), 1, "and wakes its task once");
         // The layer tries again and fits: a charge alone is no change.
-        assert!(!driver.run().unwrap());
+        assert!(!world.enter(driver.now(), |room| driver.run(room)).unwrap());
         assert!(driver.layer().tries > tries);
         assert!(driver.layer().held.is_some());
         assert!(!driver.woken(), "the run served the wake");
@@ -948,7 +909,7 @@ mod tests {
                     held: None,
                     tries: 0,
                 },
-                Arc::new(SeededEntropy::new(Seed::from_u64(0))),
+                fictionet::Stream::new(Seed::from_u64(0)),
                 budget.clone(),
                 Instant::ZERO,
             )
@@ -956,10 +917,17 @@ mod tests {
         let (mut fits, mut waits, mut past) = (stack(48), stack(32), stack(budget.limit() + 1));
         let marks = [fits.refusals(), waits.refusals(), past.refusals()];
         // A charge alone is no change.
-        assert!(!fits.run().unwrap());
+        let mut world = crate::stdlib::layer::LayerWorld::new(budget.limit());
+        assert!(!world.enter(fits.now(), |room| fits.run(room)).unwrap());
         assert_eq!(budget.used(), 48, "a stack charges the shared count");
-        assert!(!waits.run().unwrap(), "no room is left for the second");
-        assert!(!past.run().unwrap(), "nothing is ever room for the third");
+        assert!(
+            !world.enter(waits.now(), |room| waits.run(room)).unwrap(),
+            "no room is left for the second"
+        );
+        assert!(
+            !world.enter(past.now(), |room| past.run(room)).unwrap(),
+            "nothing is ever room for the third"
+        );
 
         assert!(!fits.budget().refused_since(marks[0]));
         assert!(waits.budget().refused_since(marks[1]));
@@ -1006,7 +974,7 @@ mod tests {
         fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<()> {
             None
         }
-        fn take_event(&mut self) -> Option<Infallible> {
+        fn take_event(&mut self, _: &mut Env<'_, Self::Report, Self::Timer>) -> Option<Infallible> {
             None
         }
     }
@@ -1026,16 +994,20 @@ mod tests {
                 want: 32,
                 held: None,
             },
-            Arc::new(SeededEntropy::new(Seed::from_u64(0))),
+            fictionet::Stream::new(Seed::from_u64(0)),
             budget.clone(),
             Instant::ZERO,
         );
         let task = Arc::new(Task::default());
         driver.set_waker(&Waker::from(task.clone()));
         let woken = || task.0.load(Ordering::Relaxed);
+        let mut world = crate::stdlib::layer::LayerWorld::new(driver.budget().limit());
         for _ in 0..16 {
             let since = driver.refusals();
-            assert!(!driver.run().unwrap(), "the charge is refused");
+            assert!(
+                !world.enter(driver.now(), |room| driver.run(room)).unwrap(),
+                "the charge is refused"
+            );
             driver.wake_when_freed(since);
         }
         assert!(driver.layer().held.is_none());
@@ -1044,14 +1016,14 @@ mod tests {
         drop(hog);
         assert_eq!(woken(), 1);
         // The layer tries again and fits: a charge alone is no change.
-        assert!(!driver.run().unwrap());
+        assert!(!world.enter(driver.now(), |room| driver.run(room)).unwrap());
         assert!(driver.layer().held.is_some());
     }
 
     fn timed(layer: Timed) -> Driver<Timed> {
         Driver::new(
             layer,
-            Arc::new(SeededEntropy::new(Seed::from_u64(0))),
+            fictionet::Stream::new(Seed::from_u64(0)),
             Budget::unlimited(),
             Instant::ZERO,
         )
@@ -1063,15 +1035,22 @@ mod tests {
     #[test]
     fn each_timer_fires_once_at_its_time() {
         let mut driver = timed(Timed::new(ms(3), ms(1)));
-        assert!(!driver.run().unwrap(), "arming is not a step");
+        let mut world = crate::stdlib::layer::LayerWorld::new(driver.budget().limit());
+        assert!(
+            !world.enter(driver.now(), |room| driver.run(room)).unwrap(),
+            "arming is not a step"
+        );
         assert_eq!(driver.deadline(), Some(ms(1)));
         driver.set_now(ms(1));
-        assert!(driver.run().unwrap());
+        assert!(world.enter(driver.now(), |room| driver.run(room)).unwrap());
         assert_eq!(driver.layer().fired, [(Which::Second, ms(1))]);
-        assert!(!driver.run().unwrap(), "nothing is due again at this time");
+        assert!(
+            !world.enter(driver.now(), |room| driver.run(room)).unwrap(),
+            "nothing is due again at this time"
+        );
         assert_eq!(driver.deadline(), Some(ms(3)));
         driver.set_now(ms(5));
-        assert!(driver.run().unwrap());
+        assert!(world.enter(driver.now(), |room| driver.run(room)).unwrap());
         assert_eq!(
             driver.layer().fired,
             [(Which::Second, ms(1)), (Which::First, ms(5))]
@@ -1085,9 +1064,10 @@ mod tests {
     #[test]
     fn timers_due_together_fire_in_arming_order() {
         let mut driver = timed(Timed::new(ms(2), ms(2)));
-        driver.run().unwrap();
+        let mut world = crate::stdlib::layer::LayerWorld::new(driver.budget().limit());
+        world.enter(driver.now(), |room| driver.run(room)).unwrap();
         driver.set_now(ms(2));
-        driver.run().unwrap();
+        world.enter(driver.now(), |room| driver.run(room)).unwrap();
         assert_eq!(
             driver.layer().fired,
             [(Which::First, ms(2)), (Which::Second, ms(2))]
@@ -1101,10 +1081,11 @@ mod tests {
         let mut layer = Timed::new(ms(1), ms(50));
         layer.then = Some(std::time::Duration::from_millis(1));
         let mut driver = timed(layer);
-        driver.run().unwrap();
+        let mut world = crate::stdlib::layer::LayerWorld::new(driver.budget().limit());
+        world.enter(driver.now(), |room| driver.run(room)).unwrap();
         for now in 1..=3 {
             driver.set_now(ms(now));
-            assert!(driver.run().unwrap());
+            assert!(world.enter(driver.now(), |room| driver.run(room)).unwrap());
             assert!(!driver.exhausted(), "the run ends once nothing is due");
             assert_eq!(driver.deadline(), Some(ms(now + 1)));
         }
@@ -1127,9 +1108,12 @@ mod tests {
         let mut layer = Timed::new(ms(1), ms(50));
         layer.then = Some(std::time::Duration::ZERO);
         let mut driver = timed(layer);
-        driver.run().unwrap();
+        let mut world = crate::stdlib::layer::LayerWorld::new(driver.budget().limit());
+        world.enter(driver.now(), |room| driver.run(room)).unwrap();
         driver.set_now(ms(1));
-        let error = driver.run().unwrap_err();
+        let error = world
+            .enter(driver.now(), |room| driver.run(room))
+            .unwrap_err();
         let DriverError::Timer { layer, refused } = error else {
             panic!("the stack ended for another reason: {error:?}");
         };
@@ -1140,8 +1124,13 @@ mod tests {
         // From an input, before any run: the next run ends the stack.
         let mut driver = timed(Timed::new(ms(1), ms(2)));
         driver.set_now(ms(1));
-        assert!(matches!(driver.deliver(()), Ok(Admit::Taken)));
-        let error = driver.run().unwrap_err();
+        assert!(matches!(
+            world.enter(driver.now(), |room| driver.deliver(room, ())),
+            Ok(Admit::Taken)
+        ));
+        let error = world
+            .enter(driver.now(), |room| driver.run(room))
+            .unwrap_err();
         let DriverError::Timer { refused, .. } = error else {
             panic!("the stack ended for another reason: {error:?}");
         };
@@ -1152,10 +1141,11 @@ mod tests {
     #[test]
     fn a_terminal_stack_has_no_timers() {
         let mut driver = timed(Timed::new(ms(1), ms(2)));
-        driver.run().unwrap();
+        let mut world = crate::stdlib::layer::LayerWorld::new(driver.budget().limit());
+        world.enter(driver.now(), |room| driver.run(room)).unwrap();
         assert_eq!(driver.timers().len(), 2);
         driver.layer_mut().terminal = true;
-        driver.run().unwrap();
+        world.enter(driver.now(), |room| driver.run(room)).unwrap();
         assert_eq!(driver.deadline(), None);
         assert!(driver.timers().is_empty());
     }
@@ -1201,36 +1191,60 @@ mod tests {
             fn take_command(&mut self, _: &mut Env<'_, u8>) -> Option<()> {
                 None
             }
-            fn take_event(&mut self) -> Option<Infallible> {
+            fn take_event(
+                &mut self,
+                _: &mut Env<'_, Self::Report, Self::Timer>,
+            ) -> Option<Infallible> {
                 None
             }
         }
-        let entropy = SeededEntropy::new(Seed::from_u64(0));
+        let mut entropy = fictionet::Stream::new(Seed::from_u64(0));
         let budget = Budget::unlimited();
         let mut timers = Timetable::<()>::new();
         let mut wrapped = 0;
         let mut none = Observations::bounded(0, 1024, |_: &u32| Some(0));
-        Env::new(Instant::ZERO, &entropy, &budget, &mut none, &mut timers).scoped(
-            &mut Part,
-            |report: u8| {
-                wrapped += 1;
-                u32::from(report)
-            },
-            crate::stdlib::layer::Same,
-            |_, env| env.report(1),
-        );
+        let mut world = crate::stdlib::layer::LayerWorld::new(budget.limit());
+        world.enter(Instant::ZERO, |room| {
+            Env::new(
+                Instant::ZERO,
+                &mut entropy,
+                &budget,
+                &mut none,
+                &mut timers,
+                room,
+            )
+            .scoped(
+                &mut Part,
+                |report: u8| {
+                    wrapped += 1;
+                    u32::from(report)
+                },
+                crate::stdlib::layer::Same,
+                |_, env| env.report(1),
+            )
+        });
         assert_eq!(wrapped, 0);
         assert_eq!((none.iter().count(), none.omitted()), (0, 0));
         let mut one = Observations::bounded(1, 1024, |_: &u32| Some(0));
-        Env::new(Instant::ZERO, &entropy, &budget, &mut one, &mut timers).scoped(
-            &mut Part,
-            |report: u8| {
-                wrapped += 1;
-                u32::from(report)
-            },
-            crate::stdlib::layer::Same,
-            |_, env| env.report(7),
-        );
+        world.enter(Instant::ZERO, |room| {
+            Env::new(
+                Instant::ZERO,
+                &mut entropy,
+                &budget,
+                &mut one,
+                &mut timers,
+                room,
+            )
+            .scoped(
+                &mut Part,
+                |report: u8| {
+                    wrapped += 1;
+                    u32::from(report)
+                },
+                crate::stdlib::layer::Same,
+                |_, env| env.report(7),
+            )
+        });
         assert_eq!(wrapped, 1);
         assert_eq!(one.iter().copied().collect::<Vec<_>>(), [7]);
     }
@@ -1284,27 +1298,30 @@ mod tests {
                 advances: 0,
                 armed: false,
             },
-            Arc::new(SeededEntropy::new(Seed::from_u64(0))),
+            fictionet::Stream::new(Seed::from_u64(0)),
             Budget::unlimited(),
             Instant::ZERO,
         );
-        assert!(driver.run().unwrap());
+        let mut world = crate::stdlib::layer::LayerWorld::new(driver.budget().limit());
+        assert!(world.enter(driver.now(), |room| driver.run(room)).unwrap());
         assert!(driver.exhausted());
-        assert_eq!(driver.layer().advances, STEPS);
+        assert_eq!(driver.layer().advances, TURN);
         assert_eq!(driver.deadline(), Some(ms(1)));
         driver.set_now(ms(1));
-        assert!(driver.run().unwrap());
+        assert!(world.enter(driver.now(), |room| driver.run(room)).unwrap());
         assert!(driver.exhausted());
         assert_eq!(driver.layer().timers, 1);
-        assert_eq!(driver.layer().advances, 2 * STEPS);
+        assert_eq!(driver.layer().advances, 2 * TURN);
         let mut accepted = 0;
-        assert!(driver.send_below(|()| {
-            accepted += 1;
-            Admit::Taken
-        }));
-        assert!(accepted > 0 && accepted <= STEPS);
-        assert!(driver.run().unwrap());
-        assert!(driver.layer().advances > 2 * STEPS);
+        assert!(
+            world.enter(driver.now(), |room| driver.send_below(room, |()| {
+                accepted += 1;
+                Admit::Taken
+            }))
+        );
+        assert!(accepted > 0 && accepted <= TURN);
+        assert!(world.enter(driver.now(), |room| driver.run(room)).unwrap());
+        assert!(driver.layer().advances > 2 * TURN);
     }
 
     /// Charges eight bytes to the world's node of its proc as soon as it
@@ -1342,7 +1359,7 @@ mod tests {
         }
         fn advance(&mut self, env: &mut Env<'_, ()>) -> Result<bool, Infallible> {
             let now = env.now();
-            let mut room = env.world().expect("the stack runs in a proc");
+            let mut room = env.world();
             match self.held.take() {
                 None if self.charged_at.is_none() => {
                     if let Some(charge) = room.charge(8) {
@@ -1359,7 +1376,7 @@ mod tests {
         fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<()> {
             None
         }
-        fn take_event(&mut self) -> Option<Infallible> {
+        fn take_event(&mut self, _: &mut Env<'_, Self::Report, Self::Timer>) -> Option<Infallible> {
             None
         }
     }
@@ -1380,7 +1397,7 @@ mod tests {
                     charged_at: None,
                     give_back_at,
                 },
-                Arc::new(SeededEntropy::new(Seed::from_u64(0))),
+                fictionet::Stream::new(Seed::from_u64(0)),
                 Budget::new(64),
                 Instant::ZERO,
             );
@@ -1408,10 +1425,7 @@ mod tests {
                 Part::Stack { id, driver } => {
                     driver.set_now(env.now());
                     let charged_before = driver.layer().charged_at.is_some();
-                    driver
-                        .within(env.room())
-                        .run()
-                        .expect("no timer is refused");
+                    driver.run(env.room()).expect("no timer is refused");
                     let layer = driver.layer();
                     if let (false, Some(at)) = (charged_before, layer.charged_at) {
                         env.state().push((*id, at));
@@ -1448,19 +1462,23 @@ mod tests {
     }
 
     #[test]
-    fn a_stack_outside_a_world_has_no_node() {
+    fn a_standalone_stack_uses_its_world_owner() {
+        let mut world = crate::stdlib::layer::LayerWorld::new(64);
         let mut driver = Driver::new(
             Holder {
                 held: None,
                 charged_at: None,
                 give_back_at: ms(5),
             },
-            Arc::new(SeededEntropy::new(Seed::from_u64(0))),
+            fictionet::Stream::new(Seed::from_u64(0)),
             Budget::new(64),
             Instant::ZERO,
         );
-        let world = driver.with_layer(|_, env| env.world().is_some());
-        assert!(!world);
+        world.enter(driver.now(), |room| driver.run(room)).unwrap();
+        assert!(driver.layer().held.is_some());
+        driver.set_now(ms(5));
+        world.enter(driver.now(), |room| driver.run(room)).unwrap();
+        assert!(driver.layer().held.is_none());
     }
 
     #[test]
@@ -1472,15 +1490,15 @@ mod tests {
                     charged_at: None,
                     give_back_at: ms(5),
                 },
-                Arc::new(SeededEntropy::new(Seed::from_u64(0))),
+                fictionet::Stream::new(Seed::from_u64(0)),
                 Budget::new(64),
                 fcx.now(),
             );
-            fcx.room(|room| driver.within(room).run()).unwrap();
+            fcx.room(|room| driver.run(room)).unwrap();
             assert_eq!(driver.layer().charged_at, Some(ms(0)));
             fcx.sleep(std::time::Duration::from_millis(5)).await?;
             driver.set_now(fcx.now());
-            fcx.room(|room| driver.within(room).run()).unwrap();
+            fcx.room(|room| driver.run(room)).unwrap();
             assert!(driver.layer().held.is_none(), "it gave the charge back");
             Ok(())
         }))
@@ -1519,19 +1537,21 @@ mod tests {
         fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<()> {
             self.notes.then_some(())
         }
-        fn take_event(&mut self) -> Option<Infallible> {
+        fn take_event(&mut self, _: &mut Env<'_, Self::Report, Self::Timer>) -> Option<Infallible> {
             None
         }
     }
 
     fn run_claims(notes: bool) -> Result<bool, DriverError<Infallible>> {
-        Driver::new(
-            Claims { notes },
-            Arc::new(SeededEntropy::new(Seed::from_u64(0))),
-            Budget::new(64),
-            Instant::ZERO,
-        )
-        .run()
+        crate::stdlib::layer::LayerWorld::new(64).enter(Instant::ZERO, |room| {
+            Driver::new(
+                Claims { notes },
+                fictionet::Stream::new(Seed::from_u64(0)),
+                Budget::new(64),
+                Instant::ZERO,
+            )
+            .run(room)
+        })
     }
 
     /// The control: a layer whose advance reports a change with no input
@@ -1585,7 +1605,7 @@ mod tests {
         fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<()> {
             None
         }
-        fn take_event(&mut self) -> Option<Infallible> {
+        fn take_event(&mut self, _: &mut Env<'_, Self::Report, Self::Timer>) -> Option<Infallible> {
             None
         }
     }
@@ -1599,12 +1619,19 @@ mod tests {
                 armed: false,
                 rang: false,
             },
-            Arc::new(SeededEntropy::new(Seed::from_u64(0))),
+            fictionet::Stream::new(Seed::from_u64(0)),
             Budget::new(64),
             Instant::ZERO,
         );
-        assert!(matches!(driver.run(), Ok(false)));
+        let mut world = crate::stdlib::layer::LayerWorld::new(driver.budget().limit());
+        assert!(matches!(
+            world.enter(driver.now(), |room| driver.run(room)),
+            Ok(false)
+        ));
         driver.set_now(ms(1));
-        assert!(matches!(driver.run(), Ok(true)));
+        assert!(matches!(
+            world.enter(driver.now(), |room| driver.run(room)),
+            Ok(true)
+        ));
     }
 }

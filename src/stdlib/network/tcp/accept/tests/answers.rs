@@ -4,7 +4,7 @@
 
 use fictionet::stdlib::network::ip::{Ipv4Option, Ipv4Reply};
 use fictionet::stdlib::network::tcp::{
-    self, AckAnswer, Handshake, Received, SegmentVerdict, Segments, Sent, Syn, SynAnswer, TcpOption,
+    self, AckAnswer, Handshake, Received, SegmentVerdict, Segments, Sent, SynAnswer, TcpOption,
 };
 
 use super::*;
@@ -66,32 +66,37 @@ fn answer_of(world: &World<Web, Proc<Kinds>>) -> &Says {
 
 impl tcp::Answer for Says {
     type Segments = Stamp;
+    type Work = fictionet::stdlib::services::tls::AtOnce<tcp::Reply<Stamp>>;
 
-    fn syn(&mut self, _: &Syn<'_>) -> SynAnswer {
-        self.syn.clone()
-    }
-
-    fn ipv4_options(&mut self, _: &Syn<'_>) -> Option<Ipv4Reply> {
-        self.ipv4.clone()
+    fn answer(
+        &mut self,
+        request: tcp::Request,
+    ) -> fictionet::stdlib::services::tls::Pick<tcp::Reply<Stamp>, Self::Work> {
+        use fictionet::stdlib::services::tls::Pick;
+        Pick::Now(match request.question {
+            tcp::Question::Syn(_) => tcp::Reply::Syn {
+                answer: self.syn.clone(),
+                ipv4: self.ipv4.clone(),
+            },
+            tcp::Question::Ack { handshake, .. } => {
+                self.acked.push(handshake);
+                tcp::Reply::Ack {
+                    answer: self.ack.clone(),
+                    segments: self.stamp.then_some(Stamp),
+                    kept: None,
+                }
+            }
+        })
     }
 
     fn retransmit_ipv4_options(&mut self, handshake: &Handshake) -> Option<Vec<Ipv4Option>> {
         self.resent.push(handshake.clone());
         self.again.clone()
     }
-
-    fn ack(&mut self, handshake: &Handshake) -> AckAnswer {
-        self.acked.push(handshake.clone());
-        self.ack.clone()
-    }
-
-    fn segments(&mut self, _: &Handshake) -> Option<Stamp> {
-        self.stamp.then_some(Stamp)
-    }
 }
 
 /// Puts [`mark`]`(7)` on every segment.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, fictionet_buf::Audit)]
 pub(super) struct Stamp;
 
 /// A world that forks forks its answers' options with each connection.
@@ -556,9 +561,28 @@ fn the_options_of_a_world_s_own_answer_fork() {
         stamp: true,
         ..Says::takes()
     };
-    let handshake = Handshake::default();
+    let world = answering(None);
+    let owner = world.state().program_proc.expect("the listener program");
+    let reply = tcp::Answer::answer(
+        &mut answer,
+        tcp::Request {
+            listener: owner,
+            connection: owner,
+            question: tcp::Question::Ack {
+                from: ends(50_108).0,
+                handshake: Handshake::default(),
+            },
+        },
+    );
+    let fictionet::stdlib::services::tls::Pick::Now(tcp::Reply::Ack {
+        segments: Some(stamp),
+        ..
+    }) = reply
+    else {
+        panic!("the immediate answer stamps the connection");
+    };
     let mut options =
-        tcp::Answered(tcp::Answer::segments(&mut answer, &handshake).expect("it stamps"));
+        tcp::Answered::<_, fictionet::stdlib::services::tls::AtOnce<tcp::Reply<Stamp>>>::new(stamp);
     let mut forked = forks(&options);
     let sent = Sent {
         seq: 1,

@@ -101,7 +101,7 @@ async fn modbus_call(
 
 async fn list_identity(fcx: &Cx, machine: &Endpoints) -> enip::Identity {
     let to = SocketAddr::new(DEVICE.into(), enip::PORT);
-    let mut conn = machine.tcp.connect(fcx, to).await.unwrap();
+    let mut conn = fcx.run(machine.tcp.connect(fcx, to)).await.unwrap();
     let request = EnipPacket {
         command: Command::ListIdentity,
         session_handle: 0,
@@ -145,7 +145,7 @@ fn an_m221_answers_modbus_and_list_identity_with_its_profile() {
         let (tx, mut rx) = mpsc::unbounded_channel();
         let client = client_host(tx, |fcx: Cx, machine: Endpoints| async move {
             let to = SocketAddr::new(DEVICE.into(), 502);
-            let mut conn = machine.tcp.connect(&fcx, to).await.unwrap();
+            let mut conn = fcx.run(machine.tcp.connect(&fcx, to)).await.unwrap();
             let mut client = Client::new(1);
             let id = Request::ReadDeviceIdentification {
                 code: ReadDeviceId::Basic,
@@ -251,7 +251,7 @@ fn a_wago_serves_its_register_map() {
         let (tx, mut rx) = mpsc::unbounded_channel();
         let client = client_host(tx, |fcx: Cx, machine: Endpoints| async move {
             let to = SocketAddr::new(DEVICE.into(), 502);
-            let mut conn = machine.tcp.connect(&fcx, to).await.unwrap();
+            let mut conn = fcx.run(machine.tcp.connect(&fcx, to)).await.unwrap();
             let mut client = Client::new(1);
             let mut call =
                 async |request| modbus_call(&fcx, &mut conn, &mut client, &request).await;

@@ -72,7 +72,7 @@ async fn compressed_exchange(
         cx,
         Provider::Anthropic,
         None,
-        web::forward(cx, "https://api.anthropic.com".parse()?, Arc::new(Accepted))?,
+        web::forward("https://api.anthropic.com".parse()?, Arc::new(Accepted))?,
         "api.anthropic.com".into(),
     )
     .expanded_request_limit(limit);
@@ -811,7 +811,7 @@ fn codex_catalog_forward_origin_is_separate_from_model_calls() {
                 &cx,
                 Provider::OpenAi,
                 Some(credential),
-                web::forward(&cx, origin.clone(), Arc::new(Transport))?,
+                web::forward(origin.clone(), Arc::new(Transport))?,
                 "chatgpt.com".into(),
             );
             let mut catalog_site = model.codex_catalog(origin, None)?;
@@ -944,7 +944,7 @@ fn remote_content_and_mixed_server_tools_never_reach_the_transport() {
             (Provider::Gemini, "/v1beta/models/gemini-flash:generateContent"),
         ] {
             let model = Model::with_forward(&cx, provider, None,
-                web::forward(&cx, format!("https://{}", provider.host()).parse()?, Arc::new(Transport))?,
+                web::forward(format!("https://{}", provider.host()).parse()?, Arc::new(Transport))?,
                 provider.host().into()).search(Arc::new(ValidationPages));
             let content = [
                 json!({"type":"image","source":{"type":"url","url":"https://example.com/image"}}),
@@ -1178,7 +1178,7 @@ fn usage_in_a_long_stream_event_counts_toward_the_budget() {
                 &cx,
                 Provider::OpenAi,
                 Some(credential),
-                web::forward(&cx, "https://api.openai.com".parse()?, Arc::new(Transport))?,
+                web::forward("https://api.openai.com".parse()?, Arc::new(Transport))?,
                 "api.openai.com".into(),
             )
             .budget(Budget::new().input_tokens(1000).output_tokens(1000));
@@ -1229,7 +1229,7 @@ fn usage_in_a_long_json_response_counts_toward_the_budget() {
                 &cx,
                 Provider::OpenAi,
                 Some(credential),
-                web::forward(&cx, "https://api.openai.com".parse()?, Arc::new(Transport))?,
+                web::forward("https://api.openai.com".parse()?, Arc::new(Transport))?,
                 "api.openai.com".into(),
             )
             .budget(Budget::new().input_tokens(1000).output_tokens(1000));
@@ -1278,7 +1278,7 @@ fn the_provider_receives_only_the_validated_json_value() {
     }
     fictionet::block_on(fictionet::run(fictionet::Seed::from_u64(5), |cx| async move {
         let model = Model::with_forward(&cx, Provider::OpenAi, None,
-            web::forward(&cx, "https://api.openai.com".parse()?, Arc::new(Transport))?, "api.openai.com".into());
+            web::forward("https://api.openai.com".parse()?, Arc::new(Transport))?, "api.openai.com".into());
         let body = r#"{"model":"small","tools":[{"type":"web_search_preview"}],"input":[{"role":"user","content":[{"type":"input_image","image_url":"https://example.com/image"}]}],"tools":[{"type":"function","name":"local","parameters":{}}],"input":"local text"}"#;
         let response = model.send(Request::post("/v1/responses").header("authorization", "Bearer local-token").body(Body::from(body))?).await?;
         assert_eq!(response.status(), 200);

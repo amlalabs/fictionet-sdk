@@ -1,8 +1,6 @@
 //! Packaged HTTP sites served by the simulated host. SSH uses the separate
 //! application in [`crate::ssh`].
 
-use std::future::Future;
-use std::pin::Pin;
 use std::time::Duration;
 
 use fictionet::Cx;
@@ -190,7 +188,7 @@ impl Application for Http {
         &self,
         fcx: Cx,
         arrival: Arrival,
-    ) -> Pin<Box<dyn Future<Output = ()> + Send>> {
+    ) -> fictionet::RunPickStep<()> {
         let profile = self.profile;
         arrival.socket.set_keep_alive(match profile {
             // Go's net.defaultTCPKeepAliveIdle, used by Caddy's ListenConfig.
@@ -199,7 +197,7 @@ impl Application for Http {
         });
         let mut conn = arrival.conn;
         let clock = self.clock;
-        Box::pin(async move {
+        fictionet::RunPickStep::new(fictionet::Spawned::new(move |fcx| async move {
             let head_limit = match profile {
                 HttpProfile::Caddy => CADDY_HEADER_LIMIT,
                 HttpProfile::Nginx => HEADER_LIMIT,
@@ -342,7 +340,7 @@ impl Application for Http {
                 .race(deadline, fcx.until_cancelled(conn.read(&mut buf)))
                 .await
             {}
-        })
+        })).map(|_| ())
     }
 }
 

@@ -49,7 +49,7 @@ fn the_harness_runs_a_stack_with_no_runtime() {
 fn the_harness_moves_its_clock_and_ticks() {
     let mut h = Harness::new(Seed::from_u64(0), Lined::new(Ticker::default()));
     h.settle().unwrap();
-    assert!(h.driver().timers().get(&()).is_some());
+    assert!(h.view().timers().get(&()).is_some());
     h.advance(Duration::from_millis(10)).unwrap();
     assert_eq!(h.take_output(), b"");
     h.advance(Duration::from_millis(25)).unwrap();
@@ -141,7 +141,7 @@ impl Layer for Strict {
         None
     }
 
-    fn take_event(&mut self) -> Option<Infallible> {
+    fn take_event(&mut self, _env: &mut fictionet::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<Infallible> {
         None
     }
 }
@@ -164,6 +164,7 @@ fn a_framing_failure_is_handed_to_the_stack_which_answers_it() {
 }
 
 /// Work that ends once its gate opens, waiting in a task of the run.
+#[derive(fictionet_buf::Audit)]
 struct Gated(Spawned<()>);
 
 impl Gated {
@@ -251,7 +252,7 @@ fn the_idle_clock_restarts_after_work() {
         let ended = Arc::new(Mutex::new(None));
         let (stack_gate, slot) = (gate.clone(), ended.clone());
         fcx.spawn(move |fcx| async move {
-            let conn = listener.accept(&fcx).await?;
+            let conn = fcx.run(listener.accept(&fcx)).await?;
             let info = ConnInfo::new(1, conn.local_addr(), conn.peer_addr());
             let limits = StreamLimits {
                 idle: Some(idle),
@@ -259,11 +260,21 @@ fn the_idle_clock_restarts_after_work() {
             };
             let stack = Lined::new(Deferring(stack_gate));
             let budget = Budget::unlimited();
-            let end = stack::stream(&fcx, conn, &info, stack, budget, limits, |_| {}).await;
+            let end = fcx
+                .run(fictionet::run::stream(
+                    &fcx,
+                    conn,
+                    &info,
+                    stack,
+                    budget,
+                    limits,
+                    |_| {},
+                ))
+                .await;
             *slot.lock().unwrap() = Some((end.map_err(|e| format!("{e:?}")), fcx.now()));
             Ok(())
         });
-        let mut conn = client.connect(&fcx, server).await?;
+        let mut conn = fcx.run(client.connect(&fcx, server)).await?;
         fcx.until_cancelled(conn.write_all(b"work\n")).await?;
         // The work outlasts the idle limit; the runner waits for it, not
         // the client.

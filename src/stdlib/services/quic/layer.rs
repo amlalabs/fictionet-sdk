@@ -390,7 +390,7 @@ impl QuicLayer {
     ) -> Result<Self, Error> {
         let channels = Slots::with_budget(scopes, streams, env.budget()).ok_or(Error::Budget)?;
         let mut seed = [0; 32];
-        env.entropy().fill_random(&mut seed);
+        env.entropy().child(fictionet::Label::Named("quic endpoint")).fill(&mut seed);
         let mut endpoint = Endpoint::new(config, server, false, Some(seed));
         endpoint.set_budget(env.budget());
         Ok(Self::with_channels(
@@ -473,15 +473,6 @@ impl QuicLayer {
 
     fn now(&self, env: &Env<'_, ()>) -> EngineInstant {
         engine_now(env.now())
-    }
-
-    /// Hands the connection an event from its endpoint, with the run
-    /// state's time moved on to `now`.
-    fn deliver(&mut self, event: quinn_proto::ConnectionEvent, now: Instant) {
-        self.clock.tick(&mut self.tls, now);
-        if let Some((_, connection)) = self.connection.as_mut() {
-            connection.handle_event(event, &mut self.tls);
-        }
     }
 
     fn wire(&mut self, budget: &Budget) -> Option<ChargedBytes> {
@@ -1257,15 +1248,15 @@ impl Layer for QuicLayer {
         self.flight.take(&mut self.down).map(DatagramCommand::Send)
     }
 
-    fn take_event(&mut self) -> Option<Up> {
+    fn take_event(&mut self, _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<Up> {
         if matches!(self.up, Some(MuxEvent::Opened(..))) {
             self.up.take()
         } else {
-            self.take_urgent().or_else(|| self.up.take())
+            self.take_urgent(_env).or_else(|| self.up.take())
         }
     }
 
-    fn take_urgent(&mut self) -> Option<Up> {
+    fn take_urgent(&mut self, _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<Up> {
         if self.datagram_send.take() {
             return Some(MuxEvent::Control(ControlEvent::Datagram(
                 DatagramEvent::Sent(1),
@@ -1308,4 +1299,4 @@ impl Layer for QuicLayer {
 
 #[path = "listener.rs"]
 mod listener;
-pub use listener::{Accepted, Connections, Listener, ListenerConfig, MakeRunState};
+pub use listener::{Accepted, ConnectionProc, Listener, ListenerConfig, Listening, MakeRunState, QuicWorld};

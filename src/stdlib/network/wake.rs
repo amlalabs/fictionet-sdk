@@ -3,7 +3,6 @@
 
 use std::sync::Arc;
 
-use fictionet::stdlib::network::Accepted;
 use fictionet::world::Env;
 use fictionet_buf::StackWake;
 
@@ -29,13 +28,7 @@ pub trait ConnectionWake<S, P> {
     /// Stops waiting, as the proc ends or is cancelled.
     fn forget(&mut self, env: &mut Env<'_, S, P>);
 
-    /// The connection's handshake is done, and the machine that accepted
-    /// it has queued `accepted` for the program listening on its port. A
-    /// wake that holds what the program takes the connection through hands
-    /// it to the listener now, under `accepted`'s proc, so that nothing is
-    /// held for the program while the handshake is under way: a proc that
-    /// ends before this drops what it held with it.
-    fn established(&mut self, env: &mut Env<'_, S, P>, accepted: &Accepted);
+
 }
 
 /// Nothing wakes the proc: a world with no async code.
@@ -48,5 +41,4 @@ impl<S, P> ConnectionWake<S, P> for () {
 
     fn forget(&mut self, _: &mut Env<'_, S, P>) {}
 
-    fn established(&mut self, _: &mut Env<'_, S, P>, _: &Accepted) {}
 }

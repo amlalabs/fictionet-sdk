@@ -276,9 +276,10 @@ impl<D: ZoneData> ZoneData for Signed<D> {
 
 /// A shared, bounded store of signatures, charged to its world's budget.
 ///
-/// It stops remembering when either bound is reached. Existing entries
-/// stay useful for repeated questions, including signers whose signatures
-/// vary on each call. Signing still works without room to remember it.
+/// When either bound is reached it evicts entries in key order to remember
+/// new work. Retained signatures stay useful for repeated questions, including
+/// signers whose signatures vary on each call. Signing still works when one
+/// signature cannot fit or remembering is disabled.
 /// Clones share both entries and limits; passing one store to several
 /// signed zones bounds their combined population.
 #[derive(Clone)]
@@ -327,17 +328,32 @@ impl SignatureStore {
             return signature.bytes.to_vec();
         }
         let signature = key.sign(tbs);
-        if signatures.len() < signatures.limit() {
-            // The key, signed bytes and signature are boxed byte slices.
+        if signatures.limit() != 0 {
             let bytes = identity.0.len() + identity.1.len() + signature.len();
-            if let Some(charge) = self.budget.charge(bytes) {
-                let _ = signatures.insert(
-                    identity,
-                    Signature {
-                        bytes: signature.clone().into_boxed_slice(),
-                        _charge: charge,
-                    },
-                );
+            loop {
+                if signatures.len() < signatures.limit()
+                    && let Some(charge) = self.budget.charge(bytes)
+                {
+                    let _ = signatures.insert(
+                        identity,
+                        Signature {
+                            bytes: signature.clone().into_boxed_slice(),
+                            _charge: charge,
+                        },
+                    );
+                    break;
+                }
+                // Releasing a charge can wake a caller that reads the store.
+                let evicted = signatures.pop_first();
+                drop(signatures);
+                if evicted.is_none() {
+                    break;
+                }
+                drop(evicted);
+                signatures = self.signatures.lock();
+                if let Some(remembered) = signatures.get(&identity) {
+                    return remembered.bytes.to_vec();
+                }
             }
         }
         signature
@@ -609,7 +625,7 @@ pub(super) mod tests {
     use crate::stdlib::protocols::dns::rr::rdata::{A, NS, SOA};
     use crate::stdlib::protocols::dns::{Parsed, Request};
     use crate::stdlib::services::dns::zone::{Answered, answer};
-    use fictionet::{Seed, SeededEntropy};
+    use fictionet::{Seed, Stream};
 
     /// A fully qualified name from text, where `\DDD` is the octet DDD
     /// (RFC 1035 §5.1).
@@ -691,8 +707,8 @@ pub(super) mod tests {
     }
 
     pub(in super::super) fn key(seed: u64, algorithm: Algorithm, flags: KeyFlags) -> Arc<dyn Sign> {
-        let entropy = SeededEntropy::new(Seed::from_u64(seed));
-        Arc::new(ZoneKey::generate(&entropy, algorithm, flags))
+        let mut entropy = Stream::new(Seed::from_u64(seed));
+        Arc::new(ZoneKey::generate(&mut entropy, algorithm, flags))
     }
 
     /// A key-signing and a zone-signing key of one algorithm, Ed25519,
@@ -1205,6 +1221,51 @@ pub(super) mod tests {
         fn sign(&self, tbs: &[u8]) -> Vec<u8> {
             self.count.fetch_add(1, Ordering::SeqCst);
             self.key.sign(tbs)
+        }
+    }
+
+    #[test]
+    fn a_full_signature_store_remembers_new_work() {
+        struct Reading(SignatureStore, Arc<AtomicUsize>);
+        impl std::task::Wake for Reading {
+            fn wake(self: Arc<Self>) {
+                let _ = self.0.len();
+                self.1.fetch_add(1, Ordering::SeqCst);
+            }
+        }
+        for capacity in [1, 4] {
+            let count = Arc::new(AtomicUsize::new(0));
+            let key = Counting {
+                key: keys(10).keys[1].clone(),
+                count: count.clone(),
+            };
+            let index = BoundedMap::<SignatureKey, Signature>::storage(capacity).unwrap();
+            let bytes = key.dnskey().to_bytes().unwrap().len() + 5 + key.key.sign(b"first").len();
+            let budget = Budget::new(index + bytes);
+            let store = SignatureStore::new(capacity, budget.clone()).unwrap();
+            let first = store.sign(&key, b"first");
+            assert_eq!(store.sign(&key, b"first"), first);
+            assert_eq!(count.load(Ordering::SeqCst), 1);
+            let woken = Arc::new(AtomicUsize::new(0));
+            let waker = std::task::Waker::from(Arc::new(Reading(store.clone(), woken.clone())));
+            let waiter = fictionet::stdlib::layer::Waiter::task(&waker);
+            let since = budget.refusals();
+            assert!(budget.charge(1).is_none());
+            budget.wake_when_freed(&waiter, since);
+            let second = store.sign(&key, b"other");
+            assert_eq!(
+                woken.load(Ordering::SeqCst),
+                1,
+                "eviction wakes outside the store lock"
+            );
+            drop(waiter);
+            drop(waker);
+            assert_eq!(store.sign(&key, b"other"), second);
+            assert_eq!(count.load(Ordering::SeqCst), 2);
+            assert_eq!(store.len(), 1);
+            assert!(budget.used() <= budget.limit());
+            drop(store);
+            assert_eq!(budget.used(), 0);
         }
     }
 

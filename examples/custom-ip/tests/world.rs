@@ -46,9 +46,9 @@ fn an_external_ip_policy_carries_the_same_http_application() {
             Ipv4Addr::new(10, 0, 0, 2),
         );
         for address in [standard, custom] {
-            let conn = client
+            let conn = cx.run(client
                 .tcp
-                .connect(&cx, SocketAddr::from((address, 80)))
+                .connect(&cx, SocketAddr::from((address, 80))))
                 .await?;
             let (mut request, connection) = hyper::client::conn::http1::handshake(Io {
                 fcx: cx.clone(),

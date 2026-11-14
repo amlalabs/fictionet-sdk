@@ -1,14 +1,10 @@
 //! Programs that run DNS engines on a machine: the engine decides, and the
 //! driver here carries its queries, answers, and exchanges as packets.
 //!
-//! A driver runs on one machine, in a task of its own. It holds the
-//! machine's engines, UDP port 53, each TCP client on port 53, and each
-//! exchange the engines start. One step does all its waits, and the
-//! task's own code hands what the step gathered to the engines (see
-//! [`Serve`]). Engine actions and events leave in the order the engine
-//! queued them. Another proc puts a query to the driver at its door: it
-//! puts the query in the driver's shared door and rings the driver's
-//! inbox, and the driver puts the answer there and rings the proc's.
+//! A driver holds the machine's engines, UDP port 53, TCP clients, and
+//! exchanges. Its step gathers network input and runs the engines in order.
+//! Other procs put queries at its shared door and ring the driver; answers
+//! return when the driver rings the callers.
 //!
 //! Locks are taken in one order: a zone's own lock (a
 //! [`Lazy`](fictionet::stdlib::services::dns::zone::Lazy) zone asking its
@@ -18,17 +14,15 @@
 //! engine. A lookup runs in a job of its own, with no lock held.
 
 use std::collections::{BTreeMap, HashMap, VecDeque};
-use std::future::Future;
 use std::hash::Hash;
 use std::net::SocketAddr;
-use std::pin::Pin;
 use std::sync::{Arc, Weak};
 use std::task::Poll;
 use std::time::{Duration, SystemTime};
 
 use fictionet::stdlib::codec::{Decode, Step as Decoded};
 use fictionet::stdlib::network::Transport;
-use fictionet::stdlib::network::{ConnError, Connection, ConnectionExt, DatagramSocket, tcp, udp};
+use fictionet::stdlib::network::{ConnError, Connection, DatagramSocket, tcp, udp};
 use fictionet::stdlib::protocols::dns::dnssec::Ring;
 use fictionet::stdlib::protocols::dns::{Framing, Parsed, Queries, Request, stream_framed};
 use fictionet::stdlib::services::dns::authority::{Authority, AuthorityEngine, ServerConfig};
@@ -39,8 +33,9 @@ use fictionet::stdlib::services::dns::{
 };
 use fictionet::sync::Mutex;
 use fictionet::time::Instant;
-use fictionet::world::{Env, LinkEnd, Step};
-use fictionet::{Charge, Cx, Entropy, Packet, Spawn, Spawned};
+use fictionet::world::{Env, ProcId, Step};
+use fictionet::{Charge, Cx, Outside};
+use fictionet_buf::{Audit, Held};
 
 use super::super::{Endpoints, Program};
 use super::session::Namespace;
@@ -127,11 +122,8 @@ impl<A: Authority> Authoritative<A> {
 }
 
 impl<A: Authority> Program for Authoritative<A> {
-    fn run(
-        &self,
-        fcx: Cx,
-        machine: Endpoints,
-    ) -> Pin<Box<dyn Future<Output = fictionet::Result> + Send>> {
+    type Work = Serving<AuthorityEngine<Arc<A>>>;
+    fn run(&self, fcx: Cx, machine: Endpoints) -> Self::Work {
         let (authority, server) = (self.authority.clone(), self.server.clone());
         let local = SocketAddr::new(machine.addr, PORT);
         let make = move |session: Session| {
@@ -156,7 +148,7 @@ impl<A: Authority> Program for Authoritative<A> {
             carrier: Carrier::Upstream(self.upstream.clone()),
             door: Mutex::new(Door::default()),
         });
-        Box::pin(async move { driver.start(&fcx, Box::new(Whole)) })
+        Serving(driver.start(Box::new(Whole)))
     }
 }
 
@@ -272,11 +264,8 @@ impl Recursive {
 }
 
 impl Program for Recursive {
-    fn run(
-        &self,
-        fcx: Cx,
-        machine: Endpoints,
-    ) -> Pin<Box<dyn Future<Output = fictionet::Result> + Send>> {
+    type Work = Serving<Resolver>;
+    fn run(&self, fcx: Cx, machine: Endpoints) -> Self::Work {
         let config = self.config.clone();
         let budgets = fcx.budgets().clone();
         let make = move |session: Session| {
@@ -301,7 +290,7 @@ impl Program for Recursive {
         drivers.retain(|driver| driver.strong_count() > 0);
         drivers.push(Arc::downgrade(&driver));
         let partition = (self.partition)();
-        Box::pin(async move { driver.start(&fcx, partition) })
+        Serving(driver.start(partition))
     }
 }
 
@@ -437,21 +426,20 @@ enum Exchange {
     /// a reply completes the exchange and stops it.
     Datagram(udp::Socket),
     /// A question over a TCP connection of its own to `to`, and its one
-    /// reply. The old TCP engine's connect is async, so the exchange runs
-    /// as a job until EndHost's connect lands (M5.N).
-    Stream {
-        to: SocketAddr,
-        job: Spawned<Result<Vec<u8>, ConnError>>,
-    },
-    /// A lookup put to the upstream, which may wait on the internet. It
-    /// runs as a job until the upstream is an ask of the world's owner
-    /// (M5.F).
-    Lookup(Spawned<Looked>),
+    /// reply, advanced directly by the driver.
+    Stream { to: SocketAddr, job: TcpExchange },
+    /// A lookup carried outside the world, answered under its ask.
+    Lookup(Outside<Looked>),
 }
 
 impl Exchange {
     /// Gives the exchange up: a job is cancelled, and a socket is closed.
-    fn stop<S: Spawn, P>(self, env: &mut Env<'_, S, P>) {
+    fn stop<S, P>(self, env: &mut Env<'_, S, P>)
+    where
+        tcp::Connect: Step<S, P, Output = Result<tcp::TcpConnection, ConnError>>,
+        tcp::TcpConnection: Connection<S, P>,
+        Outside<Looked>: Step<S, P, Output = Looked>,
+    {
         match self {
             Exchange::Datagram(_) => {}
             Exchange::Stream { job, .. } => job.cancel(env),
@@ -464,7 +452,7 @@ impl Exchange {
 /// (RFC 6056 §3.2, RFC 5452 §9.2). While the port drawn is taken, the
 /// next one is tried, wrapping around the range, as RFC 6056 §3.3.1
 /// does. `None` only when every port of the range is taken.
-fn bind_random(entropy: &dyn Entropy, udp: &udp::Endpoint) -> Option<udp::Socket> {
+fn bind_random(entropy: &mut fictionet::Stream, udp: &udp::Endpoint) -> Option<udp::Socket> {
     let ports = u64::from(u16::MAX - FIRST_PORT) + 1;
     let first = entropy.random_below(ports);
     (0..ports).find_map(|step| {
@@ -476,36 +464,94 @@ fn bind_random(entropy: &dyn Entropy, udp: &udp::Endpoint) -> Option<udp::Socket
 /// Sends `transmit` over a new TCP connection and reads one reply, each
 /// after its two-octet length (RFC 1035 §4.2.2). The resolver closes the
 /// connection once it has the reply.
-async fn exchange_tcp(
-    fcx: &Cx,
-    machine: &Endpoints,
-    transmit: &Transmit,
-) -> Result<Vec<u8>, ConnError> {
-    let mut conn = machine.tcp.connect(fcx, transmit.to).await?;
-    let framed = stream_framed(&transmit.bytes).ok_or(ConnError::Broken)?;
-    fcx.until_cancelled(conn.write_all(&framed)).await?;
-    let mut len = [0; 2];
-    read_exact(fcx, &mut conn, &mut len).await?;
-    let mut reply = vec![0; usize::from(u16::from_be_bytes(len))];
-    read_exact(fcx, &mut conn, &mut reply).await?;
-    Ok(reply)
+struct TcpExchange {
+    opening: Option<tcp::Connect>,
+    conn: Option<tcp::TcpConnection>,
+    request: Option<Vec<u8>>,
+    written: usize,
+    length: [u8; 2],
+    length_read: usize,
+    reply: Vec<u8>,
+    read: usize,
 }
 
-/// Fills `buf` from `conn`. The other side closing first is
-/// [`ConnError::Closed`].
-async fn read_exact(
-    fcx: &Cx,
-    conn: &mut tcp::TcpConnection,
-    buf: &mut [u8],
-) -> Result<(), ConnError> {
-    let mut filled = 0;
-    while filled < buf.len() {
-        match fcx.until_cancelled(conn.read(&mut buf[filled..])).await? {
-            0 => return Err(ConnError::Closed),
-            n => filled += n,
+impl TcpExchange {
+    fn new(fcx: &Cx, machine: &Endpoints, transmit: &Transmit) -> Self {
+        Self {
+            opening: Some(machine.tcp.connect(fcx, transmit.to)),
+            conn: None,
+            request: stream_framed(&transmit.bytes),
+            written: 0,
+            length: [0; 2],
+            length_read: 0,
+            reply: Vec::new(),
+            read: 0,
         }
     }
-    Ok(())
+}
+
+impl<S, P> Step<S, P> for TcpExchange
+where
+    tcp::Connect: Step<S, P, Output = Result<tcp::TcpConnection, ConnError>>,
+    tcp::TcpConnection: Connection<S, P>,
+{
+    type Output = Result<Vec<u8>, ConnError>;
+
+    fn step(&mut self, env: &mut Env<'_, S, P>) -> Poll<Self::Output> {
+        let Some(request) = &self.request else {
+            return Poll::Ready(Err(ConnError::Broken));
+        };
+        if let Some(opening) = &mut self.opening {
+            let conn = std::task::ready!(opening.step(env))?;
+            self.conn = Some(conn);
+            self.opening = None;
+        }
+        let conn = self.conn.as_mut().expect("the connection is open");
+        while self.written < request.len() {
+            match std::task::ready!(conn.poll_write(env, &request[self.written..]))? {
+                0 => return Poll::Ready(Err(ConnError::Closed)),
+                written => self.written += written,
+            }
+        }
+        std::task::ready!(conn.poll_flush(env))?;
+        std::task::ready!(read_exact(
+            env,
+            conn,
+            &mut self.length,
+            &mut self.length_read
+        ))?;
+        if self.reply.is_empty() {
+            self.reply
+                .resize(usize::from(u16::from_be_bytes(self.length)), 0);
+        }
+        std::task::ready!(read_exact(env, conn, &mut self.reply, &mut self.read))?;
+        Poll::Ready(Ok(std::mem::take(&mut self.reply)))
+    }
+
+    fn cancel(self, env: &mut Env<'_, S, P>) {
+        if let Some(opening) = self.opening {
+            opening.cancel(env);
+        }
+    }
+}
+
+/// Fills the rest of a response; an early end closes the exchange.
+fn read_exact<S, P>(
+    env: &mut Env<'_, S, P>,
+    conn: &mut tcp::TcpConnection,
+    buf: &mut [u8],
+    filled: &mut usize,
+) -> Poll<Result<(), ConnError>>
+where
+    tcp::TcpConnection: Connection<S, P>,
+{
+    while *filled < buf.len() {
+        match std::task::ready!(conn.poll_read(env, &mut buf[*filled..]))? {
+            0 => return Poll::Ready(Err(ConnError::Closed)),
+            n => *filled += n,
+        }
+    }
+    Poll::Ready(Ok(()))
 }
 
 /// What a connection error tells the engine. A timeout or a cancel tells
@@ -525,7 +571,7 @@ fn failure(error: ConnError) -> Option<ExchangeFailure> {
 /// What a program's driver shares with the queries put to it from other
 /// fronts ([`ResolverHandle`]): what it was made with, and its door.
 struct Driver<E: Engine + Send + 'static> {
-    /// The run's entropy, which the engines draw on.
+    /// The run that hosts the machine and its outside lookups.
     fcx: Cx,
     machine: Endpoints,
     /// Makes an engine in a session, or says why it cannot.
@@ -539,14 +585,12 @@ struct Driver<E: Engine + Send + 'static> {
 }
 
 /// Where the driver's step meets the queries put to it from other procs.
-/// A proc puts its query here and rings the door's inbox with an empty
-/// packet: the packet carries nothing, and what was asked is here. The
-/// driver puts each answer for that proc here and rings the proc's own
-/// inbox.
+/// A proc puts its query here and rings the driver. The driver puts the
+/// answer here and rings the proc that asked.
 #[derive(Default)]
 struct Door {
-    /// The post end of the driver's inbox, once its step has made it.
-    post: Option<LinkEnd>,
+    /// The driver, once its step has run.
+    post: Option<ProcId>,
     /// What other procs asked, in order.
     asks: VecDeque<Asked>,
     /// Each client of another proc still waiting, by its number.
@@ -558,51 +602,190 @@ struct Door {
     closed: bool,
 }
 
+impl Door {
+    fn enter(
+        &mut self,
+        mut client: Client,
+        bytes: Vec<u8>,
+        post: ProcId,
+        budget: Option<fictionet::Budget>,
+    ) -> Option<Client> {
+        if self.closed {
+            return None;
+        }
+        let charge = budget
+            .map(|budget| {
+                budget
+                    .charge(
+                        std::mem::size_of::<Asker>()
+                            + std::mem::size_of::<Asked>().max(std::mem::size_of::<Work>())
+                            + bytes.capacity(),
+                    )
+                    .ok_or(())
+            })
+            .transpose()
+            .ok()?;
+        let id = self.next_client;
+        self.next_client += 1;
+        client.connection = Some(id);
+        self.askers.insert(
+            id,
+            Asker {
+                answer: None,
+                charge,
+                post,
+            },
+        );
+        self.asks.push_back(Asked::Query(client.clone(), bytes));
+        Some(client)
+    }
+
+    fn leave(&mut self, client: &Client) -> Option<ProcId> {
+        let id = client.connection?;
+        let mut asker = self.askers.remove(&id)?;
+        if self.askers.is_empty() {
+            self.askers = BTreeMap::new();
+        }
+        let queued = self.asks.len();
+        self.asks
+            .retain(|ask| !matches!(ask, Asked::Query(client, _) if client.connection == Some(id)));
+        if self.asks.is_empty() {
+            self.asks = VecDeque::new();
+        }
+        if self.closed || asker.answer.is_some() || self.asks.len() < queued {
+            return None;
+        }
+        if let Some(charge) = &mut asker.charge {
+            charge.shrink_to(std::mem::size_of::<Asked>().max(std::mem::size_of::<Work>()));
+        }
+        self.asks
+            .push_back(Asked::Gone(client.clone(), asker.charge));
+        self.post
+    }
+
+    fn close(&mut self) -> Vec<ProcId> {
+        self.closed = true;
+        self.post = None;
+        self.asks = VecDeque::new();
+        std::mem::take(&mut self.askers)
+            .into_values()
+            .map(|asker| asker.post)
+            .collect()
+    }
+}
+
 /// What another proc asks the driver.
 enum Asked {
     /// A query from a client.
     Query(Client, Vec<u8>),
     /// The client is gone.
-    Gone(Client),
+    Gone(Client, Option<Charge>),
 }
 
-/// A client of another proc: the answers for it, and the post end of the
-/// inbox its proc waits on.
+/// A client of another proc: its answer and the proc that asked.
 struct Asker {
-    answers: Vec<Vec<u8>>,
-    post: LinkEnd,
+    answer: Option<Option<Vec<u8>>>,
+    charge: Option<Charge>,
+    post: ProcId,
 }
 
-/// Rings the inbox whose post end is `post`, from the proc `env` steps,
-/// with an empty packet. An inbox has no limit here, so the ring is never
-/// refused.
-fn ring<S, P>(env: &mut Env<'_, S, P>, post: LinkEnd) {
-    let _ = env.send(post, Packet::new(Vec::new()));
+impl Asker {
+    fn answer(&mut self, bytes: Vec<u8>) {
+        let need = std::mem::size_of::<Self>()
+            + std::mem::size_of::<Asked>().max(std::mem::size_of::<Work>())
+            + bytes.capacity();
+        let fits = self.charge.as_mut().is_none_or(|charge| {
+            if need < charge.bytes() {
+                charge.shrink_to(need);
+                true
+            } else {
+                charge.grow_to(need)
+            }
+        });
+        self.answer = Some(fits.then_some(bytes));
+    }
 }
 
-impl<E: Engine + Send + Unpin + 'static> Driver<E> {
-    /// Listens on port 53 and starts the driver's task, which gathers
-    /// work and hands it to the engines until the program's region is
-    /// cancelled or an engine cannot be made. Fails if port 53 is taken on
-    /// the machine.
-    fn start(self: Arc<Self>, fcx: &Cx, partition: Box<dyn Partition>) -> fictionet::Result {
+impl<E: Engine + Send + 'static> Driver<E> {
+    fn start(self: Arc<Self>, partition: Box<dyn Partition>) -> fictionet::Result<Serve<E>> {
         let socket = self.machine.udp.bind(PORT)?;
         let listener = self.machine.tcp.listen(PORT)?;
-        let mut serve = Serve::new(self, partition, socket, listener);
-        fcx.spawn(move |fcx| async move {
-            // A cancel does not end a step run in a task, so the task races
-            // each gathering with the cancel of its region.
-            let mut result = Ok(());
-            while fcx.race(None, fcx.run(Gather(&mut serve))).await.is_ok() {
-                result = serve.work(fcx.now());
-                if result.is_err() {
-                    break;
-                }
+        Ok(Serve::new(self, partition, socket, listener))
+    }
+}
+
+/// A DNS program's engines and their network waits.
+pub struct Serving<E: Engine + Send + 'static>(fictionet::Result<Serve<E>>);
+
+impl<E: Engine + Audit + Send + 'static> Audit for Serving<E> {
+    fn audit(&self, held: &mut Held) {
+        let Ok(serve) = &self.0 else { return };
+        if held.first(Arc::as_ptr(&serve.driver)) {
+            let door = serve.driver.door.lock();
+            for asker in door.askers.values() { asker.charge.audit(held); }
+            for ask in &door.asks {
+                if let Asked::Gone(_, charge) = ask { charge.audit(held); }
             }
-            fcx.run(Shut(&mut serve)).await;
-            result
-        });
-        Ok(())
+            held.unseen::<Driver<E>>();
+        }
+        serve.engines.audit(held);
+        serve.socket.audit(held);
+        serve.accept.audit(held);
+        for stream in serve.sessions.values() {
+            stream.conn.audit(held);
+            stream.charge.audit(held);
+        }
+        for exchange in serve.exchanges.values().chain(&serve.stopped) {
+            match exchange {
+                Exchange::Datagram(socket) => socket.audit(held),
+                Exchange::Stream { job, .. } => {
+                    job.opening.audit(held);
+                    job.conn.audit(held);
+                }
+                Exchange::Lookup(_) => held.unseen::<Outside<Looked>>(),
+            }
+        }
+        for work in &serve.work {
+            if let Work::Gone(_, charge) = work { charge.audit(held); }
+        }
+        held.unseen::<dyn Partition>();
+    }
+}
+
+impl<S, P, E> Step<S, P> for Serving<E>
+where
+    E: Engine + Send + 'static,
+    tcp::Connect: Step<S, P, Output = Result<tcp::TcpConnection, ConnError>>,
+    for<'a> tcp::Accept<'a>: Step<S, P, Output = Result<tcp::TcpConnection, ConnError>>,
+    tcp::TcpConnection: Connection<S, P>,
+    udp::Socket: DatagramSocket<S, P>,
+    Outside<Looked>: Step<S, P, Output = Looked>,
+{
+    type Output = fictionet::Result;
+
+    fn step(&mut self, env: &mut Env<'_, S, P>) -> Poll<Self::Output> {
+        let serve = match &mut self.0 {
+            Ok(serve) => serve,
+            Err(_) => {
+                return Poll::Ready(
+                    std::mem::replace(&mut self.0, Err(fictionet::Error::msg("program ended")))
+                        .map(|_| ()),
+                );
+            }
+        };
+        std::task::ready!(Gather(serve).step(env));
+        if let Err(error) = serve.work(env.now()) {
+            serve.shut(env);
+            return Poll::Ready(Err(error));
+        }
+        env.again();
+        Poll::Pending
+    }
+
+    fn cancel(mut self, env: &mut Env<'_, S, P>) {
+        if let Ok(serve) = &mut self.0 {
+            serve.shut(env);
+        }
     }
 }
 
@@ -637,42 +820,29 @@ impl<E: Engine + Send + 'static> Driver<E> {
 /// engines start, and the work its step gathered for the engines. Engine
 /// actions and events leave in the order the engine queued them.
 ///
-/// Its task alternates two halves. The step [`Gather`] does every wait:
-/// it writes what the engines answered, reads what came in, and wakes at
-/// the engines' next deadline. Then [`work`](Self::work) hands what it
-/// gathered to the engines, in the task's own code, outside any step. The
-/// engines run there because answering may place a host in the world's
-/// network, which a lazy zone's provider does through the run's fabric
-/// from the task being polled, and a step cannot reach that while it is
-/// stepped. They move into the step when the world's hosts are on
-/// EndHost (M5.N), where placing a host is a change to the world's state.
-///
-/// Three waits are still async code run as jobs the step holds, until the
-/// world's hosts are on EndHost (M5.N): a TCP accept on port 53 and a
-/// resolver's TCP exchange, which both wait on the old TCP engine, and an
-/// authority's lookups, which wait on the internet (lane M5.F).
+/// Network waits and engine work run in the same step. TCP exchanges
+/// are steps themselves, and upstream lookups wait on outside asks.
 struct Serve<E: Engine + Send + 'static> {
     driver: Arc<Driver<E>>,
+    entropy: fictionet::Stream,
     engines: Vec<E>,
     partition: Box<dyn Partition>,
     /// UDP port 53, until it closes, and its address.
     socket: Option<udp::Socket>,
     local: SocketAddr,
     /// TCP port 53's next accept, while the port is open.
-    accept: Option<Spawned<(tcp::Listener, Result<tcp::TcpConnection, ConnError>)>>,
+    accept: Option<tcp::Listener>,
     /// Each TCP client, by its number.
     sessions: BTreeMap<u64, Stream<tcp::TcpConnection>>,
     /// Each exchange under way, by engine and token.
     exchanges: BTreeMap<(usize, Token), Exchange>,
     /// What the step gathered for the engines, in order.
     work: VecDeque<Work>,
-    /// What the engines' work left for the step: the inboxes of the procs
-    /// whose answers are at the door, and the exchanges the engines
+    /// What the engines' work left for the step: the procs whose answers
+    /// are at the door, and the exchanges the engines
     /// stopped, to cancel.
-    rings: Vec<LinkEnd>,
+    rings: Vec<ProcId>,
     stopped: Vec<Exchange>,
-    /// The read end of the driver's inbox, once the step has made it.
-    door: Option<LinkEnd>,
 }
 
 /// One piece of work for the engines.
@@ -680,7 +850,7 @@ enum Work {
     /// A query from a client.
     Query(Client, Vec<u8>),
     /// The client is gone.
-    Gone(Client),
+    Gone(Client, Option<Charge>),
     /// What came of an exchange of engine `.0`.
     Input(usize, Input),
 }
@@ -693,19 +863,23 @@ impl<E: Engine + Send + 'static> Serve<E> {
         listener: tcp::Listener,
     ) -> Serve<E> {
         let local = socket.local_addr();
+        let entropy = driver
+            .fcx
+            .stream(fictionet::Label::Host(driver.machine.addr))
+            .child(fictionet::Label::Named("dns"));
         Serve {
             driver,
+            entropy,
             engines: Vec::new(),
             partition,
             socket: Some(socket),
             local,
-            accept: Some(accepting(listener)),
+            accept: Some(listener),
             sessions: BTreeMap::new(),
             exchanges: BTreeMap::new(),
             work: VecDeque::new(),
             rings: Vec::new(),
             stopped: Vec::new(),
-            door: None,
         }
     }
 
@@ -717,7 +891,7 @@ impl<E: Engine + Send + 'static> Serve<E> {
         while let Some(work) = self.work.pop_front() {
             match work {
                 Work::Query(client, bytes) => self.query(now, client, bytes)?,
-                Work::Gone(client) => {
+                Work::Gone(client, _charge) => {
                     if let Some(index) = self.partition.find(&client)
                         && index < self.engines.len()
                     {
@@ -767,7 +941,7 @@ impl<E: Engine + Send + 'static> Serve<E> {
                 self.drain(index);
             }
         }
-        self.engines[index].handle(input, now, &self.driver.fcx);
+        self.engines[index].handle(input, now, &mut self.entropy);
         self.drain(index);
     }
 
@@ -807,11 +981,15 @@ impl<E: Engine + Send + 'static> Serve<E> {
         };
         if let Some(stream) = self.sessions.get_mut(&id) {
             stream.answers.push_back(bytes);
+            if !stream.charge() {
+                self.sessions.remove(&id);
+                self.work.push_back(Work::Gone(client, None));
+            }
             return;
         }
         let mut door = self.driver.door.lock();
         if let Some(asker) = door.askers.get_mut(&id) {
-            asker.answers.push(bytes);
+            asker.answer(bytes);
             self.rings.push(asker.post);
         }
     }
@@ -836,28 +1014,21 @@ impl<E: Engine + Send + 'static> Serve<E> {
                 }
                 let exchange = match transmit.transport {
                     Transport::Udp => {
-                        let Some(mut socket) = bind_random(&self.driver.fcx, &machine.udp) else {
+                        let Some(mut socket) = bind_random(&mut self.entropy, &machine.udp) else {
                             return self.work.push_back(unreachable);
                         };
                         socket.send_to(&transmit.bytes, transmit.to);
                         Exchange::Datagram(socket)
                     }
-                    Transport::Tcp => {
-                        let machine = machine.clone();
-                        Exchange::Stream {
-                            to: transmit.to,
-                            job: Spawned::new(move |fcx| async move {
-                                exchange_tcp(&fcx, &machine, &transmit).await
-                            }),
-                        }
-                    }
+                    Transport::Tcp => Exchange::Stream {
+                        to: transmit.to,
+                        job: TcpExchange::new(&self.driver.fcx, machine, &transmit),
+                    },
                 };
                 self.exchanges.insert((index, token), exchange);
             }
             (Outgoing::Lookup { token, lookup }, Carrier::Upstream(Some(upstream))) => {
-                let upstream = upstream.clone();
-                let job =
-                    Spawned::new(move |fcx| async move { upstream.lookup(&fcx, lookup).await });
+                let job = upstream.lookup(&self.driver.fcx, lookup);
                 self.exchanges.insert((index, token), Exchange::Lookup(job));
             }
             // A resolver makes no lookups and an authority sends no bytes.
@@ -868,9 +1039,12 @@ impl<E: Engine + Send + 'static> Serve<E> {
     }
 
     /// Steps each exchange, and gathers what came back for its engine.
-    fn exchanges<S: Spawn, P>(&mut self, env: &mut Env<'_, S, P>)
+    fn exchanges<S, P>(&mut self, env: &mut Env<'_, S, P>)
     where
         udp::Socket: DatagramSocket<S, P>,
+        tcp::TcpConnection: Connection<S, P>,
+        tcp::Connect: Step<S, P, Output = Result<tcp::TcpConnection, ConnError>>,
+        Outside<Looked>: Step<S, P, Output = Looked>,
     {
         let mut ended = Vec::new();
         for (&(index, token), exchange) in &mut self.exchanges {
@@ -899,16 +1073,15 @@ impl<E: Engine + Send + 'static> Serve<E> {
                     };
                     ended.push((index, token));
                     let input = match done {
-                        Ok(Ok(bytes)) => Some(Input::Reply {
+                        Ok(bytes) => Some(Input::Reply {
                             token,
                             from: *to,
                             transport: Transport::Tcp,
                             bytes,
                         }),
-                        Ok(Err(error)) => {
+                        Err(error) => {
                             failure(error).map(|failure| Input::Failed { token, failure })
                         }
-                        Err(_) => None,
                     };
                     self.work
                         .extend(input.map(|input| Work::Input(index, input)));
@@ -918,10 +1091,13 @@ impl<E: Engine + Send + 'static> Serve<E> {
                         continue;
                     };
                     ended.push((index, token));
-                    if let Ok(looked) = done {
-                        let looked = Input::Looked { token, looked };
-                        self.work.push_back(Work::Input(index, looked));
-                    }
+                    self.work.push_back(Work::Input(
+                        index,
+                        Input::Looked {
+                            token,
+                            looked: done,
+                        },
+                    ));
                 }
             }
         }
@@ -932,21 +1108,14 @@ impl<E: Engine + Send + 'static> Serve<E> {
 
     /// Gathers what other procs asked at the door.
     fn door<S, P>(&mut self, env: &mut Env<'_, S, P>) {
-        let read = match self.door {
-            Some(read) => read,
-            None => {
-                let (read, post) = env.inbox(None);
-                self.door = Some(read);
-                self.driver.door.lock().post = Some(post);
-                read
-            }
+        let asks = {
+            let mut door = self.driver.door.lock();
+            door.post = Some(env.id());
+            std::mem::take(&mut door.asks)
         };
-        // The rings carry nothing; emptying the inbox waits for the next.
-        while let Ok(Some(_)) = env.recv(read) {}
-        let asks = std::mem::take(&mut self.driver.door.lock().asks);
         self.work.extend(asks.into_iter().map(|ask| match ask {
             Asked::Query(client, bytes) => Work::Query(client, bytes),
-            Asked::Gone(client) => Work::Gone(client),
+            Asked::Gone(client, charge) => Work::Gone(client, charge),
         }));
     }
 
@@ -970,23 +1139,24 @@ impl<E: Engine + Send + 'static> Serve<E> {
     }
 
     /// Steps TCP port 53's accept, and takes the connection it gives.
-    fn accept<S: Spawn, P>(&mut self, env: &mut Env<'_, S, P>) {
-        let Some(job) = &mut self.accept else {
+    fn accept<S, P>(&mut self, env: &mut Env<'_, S, P>)
+    where
+        for<'a> tcp::Accept<'a>: Step<S, P, Output = Result<tcp::TcpConnection, ConnError>>,
+    {
+        let Some(listener) = &mut self.accept else {
             return;
         };
-        let Poll::Ready(done) = job.step(env) else {
-            return;
-        };
-        self.accept = match done {
-            Ok((listener, Ok(conn))) => {
+        match listener.accept(&self.driver.fcx).step(env) {
+            Poll::Ready(Ok(conn)) => {
                 if let Some(conn) = self.driver.machine.admit(conn) {
                     self.open(env.now(), conn);
                 }
-                Some(accepting(listener))
+                env.again();
             }
-            Ok((_, Err(ConnError::Cancelled | ConnError::Closed))) | Err(_) => None,
-            Ok((listener, Err(_))) => Some(accepting(listener)),
-        };
+            Poll::Ready(Err(ConnError::Cancelled | ConnError::Closed)) => self.accept = None,
+            Poll::Ready(Err(_)) => env.again(),
+            Poll::Pending => {}
+        }
     }
 
     /// Starts serving the TCP client on `conn`, quiet since `now`. Its
@@ -1055,7 +1225,7 @@ impl<E: Engine + Send + 'static> Serve<E> {
         }
         for id in ended {
             if let Some(stream) = self.sessions.remove(&id) {
-                self.work.push_back(Work::Gone(stream.client));
+                self.work.push_back(Work::Gone(stream.client, None));
             }
         }
     }
@@ -1073,25 +1243,24 @@ impl<E: Engine + Send + 'static> Serve<E> {
     /// Ends what the driver holds: its exchanges and its accept are
     /// cancelled, its ports and connections close, and every proc still
     /// waiting at its door hears that no answer will come.
-    fn shut<S: Spawn, P>(&mut self, env: &mut Env<'_, S, P>) {
+    fn shut<S, P>(&mut self, env: &mut Env<'_, S, P>)
+    where
+        tcp::TcpConnection: Connection<S, P>,
+        tcp::Connect: Step<S, P, Output = Result<tcp::TcpConnection, ConnError>>,
+        Outside<Looked>: Step<S, P, Output = Looked>,
+    {
         let exchanges = std::mem::take(&mut self.exchanges).into_values();
         for exchange in exchanges.chain(std::mem::take(&mut self.stopped)) {
             exchange.stop(env);
         }
-        if let Some(job) = self.accept.take() {
-            job.cancel(env);
-        }
+        self.accept = None;
         self.sessions.clear();
         self.socket = None;
         self.work.clear();
-        let posts: Vec<LinkEnd> = {
-            let mut door = self.driver.door.lock();
-            door.closed = true;
-            door.asks.clear();
-            door.askers.values().map(|asker| asker.post).collect()
-        };
+        self.rings.clear();
+        let posts = self.driver.door.lock().close();
         for post in posts {
-            ring(env, post);
+            env.ring(post);
         }
     }
 }
@@ -1104,7 +1273,9 @@ struct Gather<'a, E: Engine + Send + 'static>(&'a mut Serve<E>);
 
 impl<S, P, E> Step<S, P> for Gather<'_, E>
 where
-    S: Spawn,
+    tcp::Connect: Step<S, P, Output = Result<tcp::TcpConnection, ConnError>>,
+    for<'a> tcp::Accept<'a>: Step<S, P, Output = Result<tcp::TcpConnection, ConnError>>,
+    Outside<Looked>: Step<S, P, Output = Looked>,
     E: Engine + Send + 'static,
     tcp::TcpConnection: Connection<S, P>,
     udp::Socket: DatagramSocket<S, P>,
@@ -1114,7 +1285,7 @@ where
     fn step(&mut self, env: &mut Env<'_, S, P>) -> Poll<()> {
         let serve = &mut *self.0;
         for post in std::mem::take(&mut serve.rings) {
-            ring(env, post);
+            env.ring(post);
         }
         for exchange in std::mem::take(&mut serve.stopped) {
             exchange.stop(env);
@@ -1136,30 +1307,6 @@ where
     }
 }
 
-/// The step that ends what a driver holds ([`Serve::shut`]).
-struct Shut<'a, E: Engine + Send + 'static>(&'a mut Serve<E>);
-
-impl<S: Spawn, P, E: Engine + Send + 'static> Step<S, P> for Shut<'_, E> {
-    type Output = ();
-
-    fn step(&mut self, env: &mut Env<'_, S, P>) -> Poll<()> {
-        self.0.shut(env);
-        Poll::Ready(())
-    }
-}
-
-/// The accept of TCP port 53's next connection, as a job that hands the
-/// listener back with it. It waits on the old TCP engine, and goes when
-/// the world's hosts listen on EndHost (M5.N).
-fn accepting(
-    mut listener: tcp::Listener,
-) -> Spawned<(tcp::Listener, Result<tcp::TcpConnection, ConnError>)> {
-    Spawned::new(move |fcx| async move {
-        let accepted = listener.accept(&fcx).await;
-        (listener, accepted)
-    })
-}
-
 /// One TCP client of port 53: queries after their two-octet lengths, which
 /// may be pipelined, and answers in the order they are ready. The
 /// connection stays open after an answer, until the client closes it or
@@ -1167,8 +1314,7 @@ fn accepting(
 struct Stream<C> {
     conn: C,
     client: Client,
-    /// What its read buffer and its bytes not yet framed hold, charged to
-    /// its sandbox's budget.
+    /// What its buffers and queued answers hold, charged to its sandbox.
     charge: Option<Charge>,
     buf: Vec<u8>,
     queries: Queries,
@@ -1196,6 +1342,22 @@ enum Turn {
 }
 
 impl<C> Stream<C> {
+    fn charge(&mut self) -> bool {
+        let need = self.buf.capacity()
+            + self.input.capacity()
+            + self.out.capacity()
+            + self.answers.capacity() * std::mem::size_of::<Vec<u8>>()
+            + self.answers.iter().map(Vec::capacity).sum::<usize>();
+        self.charge.as_mut().is_none_or(|charge| {
+            if need < charge.bytes() {
+                charge.shrink_to(need);
+                true
+            } else {
+                charge.grow_to(need)
+            }
+        })
+    }
+
     /// Writes its answers, then reads, then waits for its idle time.
     fn step<S, P>(&mut self, env: &mut Env<'_, S, P>, idle: Duration) -> Turn
     where
@@ -1204,6 +1366,7 @@ impl<C> Stream<C> {
         loop {
             if self.written < self.out.len() {
                 match self.conn.poll_write(env, &self.out[self.written..]) {
+                    Poll::Ready(Ok(0)) => return Turn::Done,
                     Poll::Ready(Ok(n)) => self.written += n,
                     Poll::Ready(Err(_)) => return Turn::Done,
                     Poll::Pending => return Turn::Wait,
@@ -1219,6 +1382,7 @@ impl<C> Stream<C> {
                 self.out = Vec::new();
                 self.written = 0;
                 self.quiet_since = env.now();
+                self.charge();
             }
             if let Some(answer) = self.answers.pop_front() {
                 // Engines fit stream answers to 65535 octets (RFC 1035
@@ -1226,6 +1390,12 @@ impl<C> Stream<C> {
                 match stream_framed(&answer) {
                     Some(framed) => self.out = framed,
                     None => return Turn::Done,
+                }
+                if self.answers.is_empty() {
+                    self.answers = VecDeque::new();
+                }
+                if !self.charge() {
+                    return Turn::Done;
                 }
                 continue;
             }
@@ -1239,15 +1409,7 @@ impl<C> Stream<C> {
                         self.input.drain(..used);
                         queries.push(query);
                     }
-                    let mut end = false;
-                    if let Some(charge) = &mut self.charge {
-                        let need = self.buf.len() + self.input.len();
-                        if need < charge.bytes() {
-                            charge.shrink_to(need);
-                        } else if !charge.grow_to(need) {
-                            end = true;
-                        }
-                    }
+                    let end = !self.charge();
                     self.quiet_since = env.now();
                     Turn::Read { queries, end }
                 }
@@ -1287,42 +1449,39 @@ struct Asking<E: Engine + Send + 'static> {
 struct Waiting<E: Engine + Send + 'static> {
     driver: Arc<Driver<E>>,
     client: Client,
-    /// Its number, and the read end of the inbox its proc waits on.
+    /// Its number.
     id: u64,
-    read: LinkEnd,
     left: bool,
 }
 
 impl<E: Engine + Send + 'static> Waiting<E> {
-    /// Leaves the door, once, and gives the post end of the driver's inbox
-    /// to ring, if the driver is still there to hear it.
-    fn leave(&mut self) -> Option<LinkEnd> {
+    /// Leaves the door, once, and gives the driver to ring if it is still
+    /// there to hear it.
+    fn leave(&mut self) -> Option<ProcId> {
         if std::mem::replace(&mut self.left, true) {
             return None;
         }
-        let mut door = self.driver.door.lock();
-        door.askers.remove(&self.id);
-        if door.closed {
-            return None;
-        }
-        door.asks.push_back(Asked::Gone(self.client.clone()));
-        door.post
+        self.driver.door.lock().leave(&self.client)
     }
 
     /// Leaves the door from the proc `env` steps, and rings the driver.
     fn leave_now<S, P>(&mut self, env: &mut Env<'_, S, P>) {
         if let Some(post) = self.leave() {
-            ring(env, post);
+            env.ring(post);
         }
-        env.close(self.read);
     }
 }
 
-/// A query dropped where no proc is stepped still leaves: the driver hears
-/// of it at its next step.
+/// A query dropped outside a step still releases its slot and wakes the
+/// driver to cancel the engine's outstanding work.
 impl<E: Engine + Send + 'static> Drop for Waiting<E> {
     fn drop(&mut self) {
-        self.leave();
+        if let Some(post) = self.leave() {
+            self.driver
+                .fcx
+                .run
+                .release(fictionet::run::Release::Proc(post));
+        }
     }
 }
 
@@ -1331,49 +1490,40 @@ impl<S, P, E: Engine + Send + 'static> Step<S, P> for Asking<E> {
 
     fn step(&mut self, env: &mut Env<'_, S, P>) -> Poll<Option<Vec<u8>>> {
         if let Some((client, bytes)) = self.query.take() {
-            if self.driver.door.lock().closed {
-                return Poll::Ready(None);
-            }
-            let (read, post) = env.inbox(None);
+            let budget = self.driver.machine.budget_of(client.peer.ip());
             let (id, client, door_post) = {
                 let mut door = self.driver.door.lock();
-                let id = door.next_client;
-                door.next_client += 1;
-                door.askers.insert(
-                    id,
-                    Asker {
-                        answers: Vec::new(),
-                        post,
-                    },
-                );
-                let client = Client {
-                    connection: Some(id),
-                    ..client
+                let Some(client) = door.enter(client, bytes, env.id(), budget) else {
+                    return Poll::Ready(None);
                 };
-                door.asks.push_back(Asked::Query(client.clone(), bytes));
-                (id, client, door.post)
+                (client.connection.unwrap(), client, door.post)
             };
             self.waiting = Some(Waiting {
                 driver: self.driver.clone(),
                 client,
                 id,
-                read,
                 left: false,
             });
             if let Some(post) = door_post {
-                ring(env, post);
+                env.ring(post);
             }
         }
         let Some(waiting) = &mut self.waiting else {
             return Poll::Ready(None);
         };
-        // The rings carry nothing; emptying the inbox waits for the next.
-        while let Ok(Some(_)) = env.recv(waiting.read) {}
         let answer = {
             let mut door = self.driver.door.lock();
             let closed = door.closed;
             match door.askers.get_mut(&waiting.id) {
-                Some(asker) if !asker.answers.is_empty() => Some(Some(asker.answers.remove(0))),
+                Some(asker) if asker.answer.is_some() => {
+                    let answer = asker.answer.take();
+                    door.askers.remove(&waiting.id);
+                    if door.askers.is_empty() {
+                        door.askers = BTreeMap::new();
+                    }
+                    waiting.left = true;
+                    answer
+                }
                 _ if closed => Some(None),
                 _ => None,
             }
@@ -1399,6 +1549,69 @@ mod tests {
     use super::*;
     use fictionet::Seed;
     use fictionet::time::ms;
+
+    struct Idle;
+
+    impl Step<(), Self> for Idle {
+        type Output = ();
+
+        fn step(&mut self, _: &mut Env<'_, (), Self>) -> Poll<()> {
+            Poll::Pending
+        }
+    }
+
+    #[test]
+    fn answers_at_the_door_keep_their_payment_until_taken() {
+        let mut world = fictionet::world::World::<(), Idle>::new(());
+        let post = world.spawn(None, Idle);
+        let base = std::mem::size_of::<Asker>()
+            + std::mem::size_of::<Asked>().max(std::mem::size_of::<Work>());
+        let budget = fictionet::Budget::new(base + 64);
+        let mut asker = Asker {
+            answer: None,
+            charge: budget.charge(base + 16),
+            post,
+        };
+        asker.answer(vec![1; 64]);
+        assert_eq!(asker.answer.as_ref().unwrap().as_ref().unwrap().len(), 64);
+        assert_eq!(budget.used(), budget.limit());
+        asker.answer(vec![2; 8]);
+        assert_eq!(budget.used(), base + 8);
+        asker.answer(vec![3; 65]);
+        assert!(asker.answer.as_ref().unwrap().is_none());
+        drop(asker);
+        assert_eq!(budget.used(), 0);
+    }
+
+    #[test]
+    fn a_cancelled_query_pays_for_its_notice_until_the_driver_takes_it() {
+        let mut world = fictionet::world::World::<(), Idle>::new(());
+        let post = world.spawn(None, Idle);
+        let budget = fictionet::Budget::unlimited();
+        let mut door = Door::default();
+        door.post = Some(post);
+        let client = Client {
+            peer: "192.0.2.1:1234".parse().unwrap(),
+            local: "192.0.2.53:53".parse().unwrap(),
+            transport: Transport::Tcp,
+            connection: None,
+            sandbox: None,
+        };
+        let client = door
+            .enter(client, vec![0; 32], post, Some(budget.clone()))
+            .unwrap();
+        drop(door.asks.pop_front().unwrap());
+        assert_eq!(door.leave(&client), Some(post));
+        assert!(door.askers.is_empty());
+        assert!(budget.used() >= std::mem::size_of::<Asked>());
+        let Asked::Gone(client, charge) = door.asks.pop_front().unwrap() else {
+            panic!("a cancelled query leaves a cancellation notice");
+        };
+        let work = Work::Gone(client, charge);
+        assert!(budget.used() >= std::mem::size_of::<Work>());
+        drop(work);
+        assert_eq!(budget.used(), 0);
+    }
 
     /// Takes at most 1000 bytes a write, and has nothing to read.
     struct Taking {

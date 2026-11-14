@@ -947,11 +947,9 @@ impl ChargedSegments {
         }
     }
 
-    /// Makes the first segment, with the first bytes, of exactly
-    /// `capacity` bytes, or of the first bytes if they are more, and never
-    /// past [`most`](Self::most): for a unit whose length is known, so
-    /// that its bytes come in one segment as far as that capacity. The
-    /// budget gives that segment whole or not at all.
+    /// Prefers `capacity` for the first segment, or the first bytes if
+    /// they are more, never past [`most`](Self::most). With less room it
+    /// takes what fits, down to the bytes being appended.
     pub fn first(mut self, capacity: usize) -> ChargedSegments {
         self.first = capacity;
         self
@@ -1047,7 +1045,7 @@ impl ChargedSegments {
             let left = self.most - self.len - room;
             let (least, want) = if self.segments.is_empty() && self.first > 0 {
                 let first = rest.len().max(self.first).min(left);
-                (first, first)
+                (rest.len(), first)
             } else {
                 let share = (self.len / Self::SHARE).max(Self::LEAST_SEGMENT);
                 let want = rest.len().max(share).min(left);
@@ -1169,7 +1167,48 @@ pub struct IntoChunks {
     left: usize,
 }
 
+/// Remaining segment allocations, reservations and read position.
+#[cfg(feature = "explore")]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct IntoChunksKey {
+    segments: ChargedVecKey<(Vec<u8>, usize)>,
+    charge: fictionet_buf::ChargeKey,
+    next: usize,
+    left: usize,
+}
+
 impl IntoChunks {
+    /// Views of the remaining nonempty segments, in receive order.
+    pub fn slices(&self) -> impl Iterator<Item = &[u8]> {
+        self.segments[self.next..]
+            .iter()
+            .filter(|bytes| !bytes.is_empty())
+            .map(Vec::as_slice)
+    }
+
+    /// The allocation bytes retained by the remaining chunks and places.
+    pub fn charged(&self) -> usize {
+        self.charge.bytes() + self.segments.charge.bytes()
+    }
+
+    /// Moves the remaining payload and descriptor reservations to `budget`.
+    pub fn transfer(&mut self, budget: &Budget) -> bool {
+        self.charge.transfer(budget) && self.segments.charge.transfer(budget)
+    }
+
+    /// Reads every remaining allocation and its reservation.
+    #[cfg(feature = "explore")]
+    pub fn exploration_key(&self, storage: &mut fictionet_buf::Exploration) -> IntoChunksKey {
+        IntoChunksKey {
+            segments: self
+                .segments
+                .exploration_key(storage, |bytes, _| (bytes.clone(), bytes.capacity())),
+            charge: storage.charge(&self.charge),
+            next: self.next,
+            left: self.left,
+        }
+    }
+
     /// The bytes not yet taken.
     pub fn remaining(&self) -> usize {
         self.left

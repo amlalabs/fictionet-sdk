@@ -7,13 +7,13 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use fictionet::Seed;
 use fictionet::stdlib::layer::ScopeSource;
 use fictionet::stdlib::layer::*;
 use fictionet::stdlib::services::quic::*;
 use fictionet::stdlib::services::tls;
 use fictionet::stdlib::web::{self, httpd};
 use fictionet::time::Instant;
-use fictionet::{Entropy, Seed, SeededEntropy};
 
 use crate::network::{Endpoint, Side};
 use crate::ngtcp2::{CERTIFICATE, KEY};
@@ -43,13 +43,14 @@ pub struct Versions<'a> {
 /// A connection's run state: randomness from the run's entropy, the time
 /// `DATE` at the run's start, and rustls's in-memory session stores on both
 /// sides.
-fn run_state(env: &Env<'_, ()>) -> rustls::RunState {
-    run_state_at(env.entropy(), env.now())
+fn run_state(env: &mut Env<'_, ()>) -> rustls::RunState {
+    let now = env.now();
+    run_state_at(env.entropy(), now)
 }
 
 /// [`run_state`] from the run's `entropy` at the world's instant `now`, as
 /// a listener makes one for each connection it admits.
-fn run_state_at(entropy: &dyn Entropy, now: Instant) -> rustls::RunState {
+fn run_state_at(entropy: &mut fictionet::Stream, now: Instant) -> rustls::RunState {
     rustls::RunState {
         server_sessions: Box::new(rustls::server::ServerSessionMemoryCache::new(256)),
         client_sessions: Box::new(rustls::client::ClientSessionMemoryCache::new(256)),
@@ -364,14 +365,14 @@ pub struct SdkHq {
 
 impl SdkHq {
     fn new(side: Side, versions: Versions<'_>, validation: AddressValidation, seed: u64) -> Self {
-        let entropy: Arc<dyn Entropy> = Arc::new(SeededEntropy::new(Seed::from_u64(seed)));
+        let mut entropy = fictionet::Stream::new(Seed::from_u64(seed));
         let (client, server, endpoint) = configs(b"hq-interop", versions);
         let budget = Budget::new(64 << 20);
         let mut observations = Observations::new(0);
         let mut timers = Timetable::<()>::new();
         let mut env = Env::new(
             Instant::ZERO,
-            entropy.as_ref(),
+            &mut entropy,
             &budget,
             &mut observations,
             &mut timers,
@@ -480,7 +481,7 @@ impl httpd::Handler for Files {
 /// The SDK's HTTP/3 listener, serving `files` on every connection with
 /// an HTTP/3 profile
 pub struct SdkH3 {
-    sdk: Sdk<httpd::Http3Listener>,
+    sdk: crate::listener_world::Server<httpd::Http3Server>,
     /// The versions of the connections it has held
     versions: std::collections::BTreeSet<u32>,
 }
@@ -499,7 +500,7 @@ impl SdkH3 {
         profile: impl httpd::Http3Profile + 'static,
     ) -> Self {
         let child_scopes = ScopeSource::default();
-        let entropy: Arc<dyn Entropy> = Arc::new(SeededEntropy::new(Seed::from_u64(seed)));
+        let entropy = fictionet::Stream::new(Seed::from_u64(seed));
         let (_, server, endpoint) = configs(b"h3", versions);
         let listener = Listener::new(
             &child_scopes,
@@ -518,20 +519,16 @@ impl SdkH3 {
             },
             Some(SERVER.parse().unwrap()),
         );
-        let stack = httpd::Responder::new(Files(files.clone()))
+        let responder = httpd::Responder::new(Files(files.clone()))
             .http3_profile(profile)
-            .unwrap()
-            .http3_listener(&child_scopes, listener);
+            .unwrap();
         Self {
-            sdk: Sdk {
-                driver: Driver::new(
-                    stack,
-                    entropy,
-                    Budget::new(CONNECTIONS * CONNECTION_BUDGET + (16 << 20)),
-                    Instant::ZERO,
-                ),
-                remote: CLIENT.parse().unwrap(),
-            },
+            sdk: crate::listener_world::Server::new(
+                listener,
+                entropy,
+                Budget::new(CONNECTIONS * CONNECTION_BUDGET + (16 << 20)),
+                move |accepted| responder.clone().conn(accepted.info).http3(&child_scopes),
+            ),
             versions: Default::default(),
         }
     }
@@ -539,26 +536,20 @@ impl SdkH3 {
 
 impl Endpoint for SdkH3 {
     fn receive(&mut self, datagram: &[u8], now: Duration) {
-        self.sdk.receive(datagram, now);
+        self.sdk.input(datagram.to_vec(), CLIENT.parse().unwrap());
+        self.sdk.step(Instant::from_since_start(now));
     }
 
     fn transmit(&mut self, now: Duration) -> Option<Vec<u8>> {
-        self.sdk.driver.set_now(Instant::from_since_start(now));
-        loop {
-            let moved = self.sdk.driver.run().unwrap();
-            self.versions
-                .extend(self.sdk.driver.layer().lower().versions());
-            if let Some(datagram) = self.sdk.take() {
-                return Some(datagram);
-            }
-            if !moved {
-                return None;
-            }
-        }
+        self.sdk.step(Instant::from_since_start(now));
+        self.versions.extend(self.sdk.versions());
+        let datagram = self.sdk.pop()?;
+        assert_eq!(*datagram.meta(), CLIENT.parse::<SocketAddr>().unwrap());
+        Some(datagram.into_parts().0.into_vec())
     }
 
     fn timer(&self) -> Option<Duration> {
-        self.sdk.timer()
+        self.sdk.deadline().map(Instant::since_start)
     }
 
     /// The one version of every connection it has held; none if they

@@ -772,7 +772,7 @@ fn flood(n: usize, len: usize) -> Result<(), Why> {
         // mutant: src/stdlib/network/ip.rs:push_fragment `if frag.offset == 0 && !frag.more {` -> `if frag.offset == 0 {`
         // input: seed-9
         ensure_eq!(got, Out::Waiting, "a first fragment waits");
-        // mutant: src/stdlib/network/ip.rs:Reassembly::default `limit: MAX_WAITING,` -> `limit: MAX_WAITING * 2,`
+        // mutant: src/stdlib/network/ip.rs:Reassembly::new `limit: MAX_WAITING,` -> `limit: MAX_WAITING * 2,`
         // input: seed-9
         ensure!(r.counted() <= LIMIT, "at most 4 MiB of fragments wait");
     }

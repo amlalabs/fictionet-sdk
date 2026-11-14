@@ -3,7 +3,6 @@
 //! gives back reaches the layer that asked for it.
 
 use std::net::{Ipv4Addr, SocketAddr};
-use std::pin::Pin;
 use std::time::Duration;
 
 use fictionet::stdlib::network::{ConnectionExt, ip, tcp};
@@ -24,8 +23,8 @@ async fn connect(fcx: &Cx, port: u16, host: impl FnOnce(Host) -> Host) -> tcp::T
     let end = attacher.attach("client").unwrap();
     let (t, _u, _i, _o) = ip::split_protocols(fcx, end);
     let endpoint = tcp::endpoint(fcx, t, Ipv4Addr::new(10, 0, 0, 2).into());
-    endpoint
-        .connect(fcx, SocketAddr::from((SERVER, port)))
+    fcx.run(endpoint
+        .connect(fcx, SocketAddr::from((SERVER, port))))
         .await
         .unwrap()
 }
@@ -96,9 +95,9 @@ impl Application for Capitals {
         &self,
         fcx: Cx,
         arrival: Arrival,
-    ) -> Pin<Box<dyn Future<Output = ()> + Send>> {
+    ) -> fictionet::RunPickStep<()> {
         let mut conn = arrival.conn;
-        Box::pin(async move {
+        fictionet::RunPickStep::new(fictionet::Spawned::new(move |fcx| async move {
             let mut buf = [0; 64];
             let Ok(n) = fcx.until_cancelled(conn.read(&mut buf)).await else {
                 return;
@@ -106,7 +105,7 @@ impl Application for Capitals {
             let answer = buf[..n].to_ascii_uppercase();
             let _ = fcx.until_cancelled(conn.write_all(&answer)).await;
             let _ = fcx.until_cancelled(conn.shutdown()).await;
-        })
+        })).map(|_| ())
     }
 }
 

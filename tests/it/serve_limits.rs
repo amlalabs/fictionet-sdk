@@ -78,8 +78,8 @@ async fn h2_idle_over_tcp(fcx: &Cx) -> fictionet::Result<usize> {
             ..HttpOptions::default()
         },
     )?;
-    let conn = client
-        .connect(fcx, SocketAddr::new(SERVER.into(), 80))
+    let conn = fcx.run(client
+        .connect(fcx, SocketAddr::new(SERVER.into(), 80)))
         .await?;
     let (_send, driving) = hyper::client::conn::http2::handshake::<_, _, Full<Bytes>>(
         Exec(fcx.clone()),
@@ -123,12 +123,12 @@ fn serve_http(
     fcx.spawn(move |fcx| async move {
         let mut id = 0;
         loop {
-            let conn = listener.accept(&fcx).await?;
+            let conn = fcx.run(listener.accept(&fcx)).await?;
             id += 1;
             let info = ConnInfo::new(id, conn.local_addr(), conn.peer_addr());
             let (handler, opts) = (handler.clone(), opts.clone());
             fcx.spawn(move |fcx| async move {
-                Ok(httpd::serve_connection(&fcx, conn, info, handler, &opts).await?)
+                Ok(fcx.run(fictionet::run::serve_http(&fcx, conn, info, handler, &opts)).await?)
             });
         }
     });
@@ -219,16 +219,16 @@ fn a_client_that_stops_reading_times_out() {
         let mut listener = server.listen(7)?;
         let (finish, finished) = tokio::sync::oneshot::channel();
         fcx.spawn(move |fcx| async move {
-            let conn = listener.accept(&fcx).await?;
+            let conn = fcx.run(listener.accept(&fcx)).await?;
             let stack = Lined::new(Loud { size: 16 << 20 });
             let info = ConnInfo::default();
             let budget = Budget::unlimited();
-            let outcome = stack::stream(&fcx, conn, &info, stack, budget, limits, |_| {}).await;
+            let outcome = fcx.run(fictionet::run::stream(&fcx, conn, &info, stack, budget, limits, |_| {})).await;
             let _ = finish.send(outcome.map_err(|e| format!("{e:?}")));
             Ok(())
         });
-        let mut conn = client
-            .connect(&fcx, SocketAddr::new(SERVER.into(), 7))
+        let mut conn = fcx.run(client
+            .connect(&fcx, SocketAddr::new(SERVER.into(), 7)))
             .await?;
         fcx.until_cancelled(conn.write_all(b"go\n")).await?;
         let outcome = finished.await.unwrap();
@@ -354,8 +354,8 @@ fn response_policy_agrees_across_http_versions() {
                             request = request.header("x-date", own_date);
                         }
                         let request = request.body(Full::new(Bytes::new()))?;
-                        let conn = client
-                            .connect(&fcx, SocketAddr::new(SERVER.into(), port))
+                        let conn = fcx.run(client
+                            .connect(&fcx, SocketAddr::new(SERVER.into(), port)))
                             .await?;
                         let io = Io {
                             fcx: fcx.clone(),
@@ -474,8 +474,8 @@ fn a_response_cut_off_by_a_reset_is_logged_incomplete() {
             Arc::new(page(size)),
             HttpOptions::default(),
         )?;
-        let mut conn = client
-            .connect(&fcx, SocketAddr::new(SERVER.into(), 80))
+        let mut conn = fcx.run(client
+            .connect(&fcx, SocketAddr::new(SERVER.into(), 80)))
             .await?;
         fcx.until_cancelled(conn.write_all(b"GET / HTTP/1.1\r\nHost: a.test\r\n\r\n"))
             .await?;
@@ -483,8 +483,8 @@ fn a_response_cut_off_by_a_reset_is_logged_incomplete() {
         assert!(head.starts_with(b"HTTP/1.1 200 OK\r\n"));
         conn.reset();
         // A response read to the end is complete.
-        let mut conn = client
-            .connect(&fcx, SocketAddr::new(SERVER.into(), 80))
+        let mut conn = fcx.run(client
+            .connect(&fcx, SocketAddr::new(SERVER.into(), 80)))
             .await?;
         fcx.until_cancelled(
             conn.write_all(b"GET / HTTP/1.1\r\nHost: a.test\r\nConnection: close\r\n\r\n"),
@@ -513,8 +513,8 @@ fn http2_caps_the_streams_a_connection_opens() {
     world(Duration::from_secs(60), |fcx| async move {
         let (server, client) = two_machines(&fcx);
         serve_http(&fcx, &server, 80, Arc::new(page(2)), HttpOptions::default())?;
-        let mut conn = client
-            .connect(&fcx, SocketAddr::new(SERVER.into(), 80))
+        let mut conn = fcx.run(client
+            .connect(&fcx, SocketAddr::new(SERVER.into(), 80)))
             .await?;
         fcx.until_cancelled(
             conn.write_all(b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n\x00\x00\x00\x04\x00\x00\x00\x00\x00"),
@@ -596,8 +596,8 @@ fn http2_has_the_limits_budget_and_seed_of_http1() {
                 ..HttpOptions::default()
             };
             serve_http(&fcx, &server, 80, Arc::new(router), opts)?;
-            let conn = client
-                .connect(&fcx, SocketAddr::new(SERVER.into(), 80))
+            let conn = fcx.run(client
+                .connect(&fcx, SocketAddr::new(SERVER.into(), 80)))
                 .await?;
             let (mut send, driving) = hyper::client::conn::http2::handshake(
                 Exec(fcx.clone()),
@@ -891,8 +891,8 @@ fn http2_rejects_metadata_before_calling_the_handler() {
                 ..HttpOptions::default()
             },
         )?;
-        let conn = client
-            .connect(&fcx, SocketAddr::new(SERVER.into(), 80))
+        let conn = fcx.run(client
+            .connect(&fcx, SocketAddr::new(SERVER.into(), 80)))
             .await?;
         let (mut send, driving) = hyper::client::conn::http2::handshake(
             Exec(fcx.clone()),
@@ -934,8 +934,8 @@ fn http2_pending_metadata_releases_on_reset_and_region_cancellation() {
                     ..HttpOptions::default()
                 },
             )?;
-            let conn = client
-                .connect(&fcx, SocketAddr::new(SERVER.into(), 80))
+            let conn = fcx.run(client
+                .connect(&fcx, SocketAddr::new(SERVER.into(), 80)))
                 .await?;
             let (mut send, driving) = hyper::client::conn::http2::handshake(
                 Exec(fcx.clone()),
@@ -1008,8 +1008,8 @@ fn http1_pending_metadata_releases_on_reset() {
                 ..HttpOptions::default()
             },
         )?;
-        let mut conn = client
-            .connect(&fcx, SocketAddr::new(SERVER.into(), 80))
+        let mut conn = fcx.run(client
+            .connect(&fcx, SocketAddr::new(SERVER.into(), 80)))
             .await?;
         let head = format!(
             "GET / HTTP/1.1\r\nHost: a.test\r\nX-Large: {}\r\n\r\n",
@@ -1095,8 +1095,8 @@ fn streaming_responses_release_request_metadata() {
                 ..HttpOptions::default()
             },
         )?;
-        let conn = client
-            .connect(&fcx, SocketAddr::new(SERVER.into(), 80))
+        let conn = fcx.run(client
+            .connect(&fcx, SocketAddr::new(SERVER.into(), 80)))
             .await?;
         let (mut send, driving) = hyper::client::conn::http2::handshake(
             Exec(fcx.clone()),
@@ -1148,8 +1148,8 @@ fn default_first_bytes_uses_the_header_deadline() {
             ..HttpOptions::default()
         };
         serve_http(&fcx, &server, 80, Arc::new(page(0)), opts)?;
-        let mut conn = client
-            .connect(&fcx, SocketAddr::new(SERVER.into(), 80))
+        let mut conn = fcx.run(client
+            .connect(&fcx, SocketAddr::new(SERVER.into(), 80)))
             .await?;
         let start = fcx.now();
         let result = fcx
@@ -1212,8 +1212,8 @@ fn upgrade_keep_alive_preserves_header_timeout() {
             ..HttpOptions::default()
         };
         serve_http(&fcx, &server, 80, Arc::new(page(4)), opts)?;
-        let mut conn = client
-            .connect(&fcx, SocketAddr::new(SERVER.into(), 80))
+        let mut conn = fcx.run(client
+            .connect(&fcx, SocketAddr::new(SERVER.into(), 80)))
             .await?;
         fcx.until_cancelled(conn.write_all(
             b"GET / HTTP/1.1\r\nHost: a.test\r\nConnection: upgrade\r\nUpgrade: websocket\r\n\r\n",
@@ -1239,10 +1239,10 @@ fn silent_limit_failure() {
     world(Duration::from_secs(10), |fcx| async move {
         let (server, client) = two_machines(&fcx);
         let mut listener = server.listen(80)?;
-        let mut conn = client
-            .connect(&fcx, SocketAddr::new(SERVER.into(), 80))
+        let mut conn = fcx.run(client
+            .connect(&fcx, SocketAddr::new(SERVER.into(), 80)))
             .await?;
-        let _peer = listener.accept(&fcx).await?;
+        let _peer = fcx.run(listener.accept(&fcx)).await?;
         let result = fcx
             .race(
                 Some(fcx.now() + Duration::from_secs(1)),
@@ -1265,13 +1265,13 @@ fn partial_200_not_rejection() {
             let (server, client) = two_machines(&fcx);
             let mut listener = server.listen(80)?;
             fcx.spawn(move |fcx| async move {
-                let mut peer = listener.accept(&fcx).await?;
+                let mut peer = fcx.run(listener.accept(&fcx)).await?;
                 fcx.until_cancelled(peer.write_all(bytes)).await?;
                 fcx.until_cancelled(peer.shutdown()).await?;
                 Ok(())
             });
-            let mut conn = client
-                .connect(&fcx, SocketAddr::new(SERVER.into(), 80))
+            let mut conn = fcx.run(client
+                .connect(&fcx, SocketAddr::new(SERVER.into(), 80)))
                 .await?;
             let mut first = [0; 1];
             let result = fcx
@@ -1327,10 +1327,10 @@ fn peer_admission_is_shared_by_machines_and_dns() {
             attacher.attach("a")?,
             Ipv4Addr::new(10, 0, 0, 2),
         );
-        let mut first = m.tcp.connect(&fcx, "104.18.0.2:7".parse()?).await?;
+        let mut first = fcx.run(m.tcp.connect(&fcx, "104.18.0.2:7".parse()?)).await?;
         fcx.until_cancelled(first.write_all(b"hello\n")).await?;
         assert_eq!(io::read_some(&fcx, &mut first, 1).await, b"x");
-        let mut second = m.tcp.connect(&fcx, "104.18.0.3:7".parse()?).await?;
+        let mut second = fcx.run(m.tcp.connect(&fcx, "104.18.0.3:7".parse()?)).await?;
         let result = fcx
             .race(
                 Some(fcx.now() + Duration::from_secs(1)),
@@ -1341,7 +1341,7 @@ fn peer_admission_is_shared_by_machines_and_dns() {
             result,
             Ok(Err(fictionet::stdlib::network::ConnError::Reset))
         ));
-        let mut dns = m.tcp.connect(&fcx, "10.0.0.1:53".parse()?).await?;
+        let mut dns = fcx.run(m.tcp.connect(&fcx, "10.0.0.1:53".parse()?)).await?;
         let result = fcx
             .race(
                 Some(fcx.now() + Duration::from_secs(1)),
@@ -1372,7 +1372,7 @@ fn dns_tcp_uses_the_sandbox_service_budget() {
             attacher.attach("a")?,
             Ipv4Addr::new(10, 0, 0, 2),
         );
-        let mut conn = m.tcp.connect(&fcx, "10.0.0.1:53".parse()?).await?;
+        let mut conn = fcx.run(m.tcp.connect(&fcx, "10.0.0.1:53".parse()?)).await?;
         let result = fcx
             .race(
                 Some(fcx.now() + Duration::from_secs(1)),
@@ -1396,8 +1396,8 @@ fn protocol_detection_does_not_restart_the_first_head_deadline() {
             ..HttpOptions::default()
         };
         serve_http(&fcx, &server, 80, Arc::new(page(0)), opts)?;
-        let mut conn = client
-            .connect(&fcx, SocketAddr::new(SERVER.into(), 80))
+        let mut conn = fcx.run(client
+            .connect(&fcx, SocketAddr::new(SERVER.into(), 80)))
             .await?;
         let start = fcx.now();
         fcx.sleep(Duration::from_millis(70)).await?;

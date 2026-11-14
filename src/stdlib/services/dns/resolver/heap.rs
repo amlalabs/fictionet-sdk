@@ -162,7 +162,7 @@ fn record(record: &Record) -> Option<usize> {
 
 /// The heap `set` holds past its own struct: its owner's, and for every
 /// record and RRSIG, its place in the set's vectors and its own heap.
-pub(super) fn rrset(set: &RecordSet) -> Option<usize> {
+pub(in crate::stdlib::services::dns) fn rrset(set: &RecordSet) -> Option<usize> {
     let mut heap = name(set.name());
     for each in set.records_without_rrsigs().chain(set.rrsigs()) {
         heap += size_of::<Record>() + record(each)?;

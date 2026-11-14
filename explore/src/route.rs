@@ -63,14 +63,14 @@ use std::collections::VecDeque;
 use std::convert::Infallible;
 use std::fmt::Debug;
 use std::rc::Rc;
-use std::sync::{Arc, LazyLock};
+use std::sync::LazyLock;
 
+use fictionet::Seed;
 use fictionet::stdlib::layer::{
     Admit, Audit, Budget, Chain, CommandOf, Driver, Env, EventOf, Handoff, Handover, Held, Layer,
     Lower as LowerSide, Port, Side, Successor, Switch, Top, Upper as UpperSide,
 };
 use fictionet::time::Instant;
-use fictionet::{Seed, SeededEntropy};
 
 use crate::{Model, StateKey};
 
@@ -514,7 +514,10 @@ impl Layer for Part {
         Some(Down(piece))
     }
 
-    fn take_event(&mut self) -> Option<Up> {
+    fn take_event(
+        &mut self,
+        _env: &mut fictionet::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+    ) -> Option<Up> {
         let mut shared = self.shared.borrow_mut();
         let piece = shared.part(self.role).up_out.pop_front()?;
         shared.set_up(&piece, Stage::Passed(self.role));
@@ -687,16 +690,25 @@ where
         self.part.take_command(env)
     }
 
-    fn take_event(&mut self) -> Option<EventOf<U::Upper>> {
-        self.part.take_event()
+    fn take_event(
+        &mut self,
+        env: &mut fictionet::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+    ) -> Option<EventOf<U::Upper>> {
+        self.part.take_event(env)
     }
 
-    fn take_urgent(&mut self) -> Option<EventOf<U::Upper>> {
-        self.part.take_urgent()
+    fn take_urgent(
+        &mut self,
+        env: &mut fictionet::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+    ) -> Option<EventOf<U::Upper>> {
+        self.part.take_urgent(env)
     }
 
-    fn take_work(&mut self) -> Option<U::Work> {
-        self.part.take_work()
+    fn take_work(
+        &mut self,
+        env: &mut fictionet::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+    ) -> Option<U::Work> {
+        self.part.take_work(env)
     }
 
     fn is_terminal(&self) -> bool {
@@ -911,10 +923,13 @@ where
         }
     }
 
-    fn take_event(&mut self) -> Option<EventOf<A::Upper>> {
+    fn take_event(
+        &mut self,
+        env: &mut fictionet::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+    ) -> Option<EventOf<A::Upper>> {
         match &mut self.phase {
-            Phase::First(a) => a.take_event(),
-            Phase::Then(b) => b.take_event(),
+            Phase::First(a) => env.scoped(a, Side::Lower, LowerSide, |a, env| a.take_event(env)),
+            Phase::Then(b) => env.scoped(b, Side::Upper, UpperSide, |b, env| b.take_event(env)),
         }
     }
 }
@@ -1061,6 +1076,7 @@ impl Routing<Real> {
 
 /// The stack and its owner between two choices.
 pub struct Routed<S: Layer> {
+    world: fictionet::stdlib::layer::LayerWorld,
     driver: Driver<S>,
     shared: Rc<RefCell<Shared>>,
     owner: Owner,
@@ -1069,6 +1085,7 @@ pub struct Routed<S: Layer> {
 /// What a state of the routing stack means.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Key {
+    world: fictionet::stdlib::layer::LayerWorld,
     owner: Owner,
     shared: Shared,
     held: Vec<(Mark, usize)>,
@@ -1081,6 +1098,7 @@ impl<S: Stack> StateKey for Routed<S> {
 
     fn key(&self) -> Key {
         Key {
+            world: fictionet_buf::Fork::fork(&self.world),
             owner: self.owner.clone(),
             shared: self.shared.borrow().clone(),
             held: held_by(&self.driver),
@@ -1188,39 +1206,46 @@ impl<S: Stack> Routing<S> {
     /// nothing more. A run that uses its whole allowance stops it.
     fn drive(&self, state: &mut Routed<S>) {
         let Routed {
+            world,
             driver,
             shared,
             owner,
         } = state;
         loop {
-            driver.run().expect("the parts never fail");
+            world
+                .enter(driver.now(), |room| driver.run(room))
+                .expect("the parts never fail");
             if driver.exhausted() {
                 owner.spun = true;
                 return;
             }
-            let below = driver.send_below(|Down(piece)| {
-                let admit = owner.bottom.offer(piece.clone());
-                let mut shared = shared.borrow_mut();
-                shared.set_down(taken(&piece, &admit), Stage::Out);
-                if let Admit::Closed(dropped) = &admit {
-                    shared.set_down(dropped, Stage::Dropped);
-                    shared.down_dropped.extend(dropped);
-                }
-                admit.map(Down)
+            let below = world.enter(driver.now(), |room| {
+                driver.send_below(room, |Down(piece)| {
+                    let admit = owner.bottom.offer(piece.clone());
+                    let mut shared = shared.borrow_mut();
+                    shared.set_down(taken(&piece, &admit), Stage::Out);
+                    if let Admit::Closed(dropped) = &admit {
+                        shared.set_down(dropped, Stage::Dropped);
+                        shared.down_dropped.extend(dropped);
+                    }
+                    admit.map(Down)
+                })
             });
             let sends = self.sends;
-            let above = driver.send_above(|Up(piece)| {
-                let admit = owner.top.offer(piece.clone());
-                let mut shared = shared.borrow_mut();
-                shared.set_up(taken(&piece, &admit), Stage::Out);
-                if let Admit::Closed(dropped) = &admit {
-                    shared.set_up(dropped, Stage::Dropped);
-                    shared.up_dropped.extend(dropped);
-                }
-                match (sends, admit) {
-                    (Sends::DropRest, Admit::Partial(_)) => Admit::Taken,
-                    (_, admit) => admit.map(Up),
-                }
+            let above = world.enter(driver.now(), |room| {
+                driver.send_above(room, |Up(piece)| {
+                    let admit = owner.top.offer(piece.clone());
+                    let mut shared = shared.borrow_mut();
+                    shared.set_up(taken(&piece, &admit), Stage::Out);
+                    if let Admit::Closed(dropped) = &admit {
+                        shared.set_up(dropped, Stage::Dropped);
+                        shared.up_dropped.extend(dropped);
+                    }
+                    match (sends, admit) {
+                        (Sends::DropRest, Admit::Partial(_)) => Admit::Taken,
+                        (_, admit) => admit.map(Up),
+                    }
+                })
             });
             if !below && !above {
                 return;
@@ -1247,11 +1272,12 @@ impl<S: Stack> Model for Routing<S> {
         let shared = Rc::new(RefCell::new(Shared::default()));
         let driver = Driver::new(
             S::build(&shared, self.flaw),
-            Arc::new(SeededEntropy::new(Seed::from_u64(0))),
+            fictionet::Stream::new(Seed::from_u64(0)),
             Budget::unlimited(),
             Instant::ZERO,
         );
         Routed {
+            world: fictionet::stdlib::layer::LayerWorld::new(1 << 20),
             driver,
             shared,
             owner: Owner {
@@ -1312,6 +1338,7 @@ impl<S: Stack> Model for Routing<S> {
 
     fn apply(&self, state: &mut Routed<S>, choice: Choice) {
         let Routed {
+            world,
             driver,
             shared,
             owner,
@@ -1331,12 +1358,16 @@ impl<S: Stack> Model for Routing<S> {
             }
             Choice::Deliver => {
                 let piece = owner.up_queue.pop_front().expect("offered with a piece");
-                let admit = driver.deliver(Up(piece)).expect("the parts never fail");
+                let admit = world
+                    .enter(driver.now(), |room| driver.deliver(room, Up(piece)))
+                    .expect("the parts never fail");
                 keep_rest(&mut owner.up_queue, admit.map(|up| up.0));
             }
             Choice::Command => {
                 let piece = owner.down_queue.pop_front().expect("offered with a piece");
-                let admit = driver.command(Down(piece)).expect("the parts never fail");
+                let admit = world
+                    .enter(driver.now(), |room| driver.command(room, Down(piece)))
+                    .expect("the parts never fail");
                 keep_rest(&mut owner.down_queue, admit.map(|down| down.0));
             }
             Choice::Room(gate, more) => {
@@ -1550,7 +1581,10 @@ impl Layer for Lower {
         None
     }
 
-    fn take_event(&mut self) -> Option<Flow> {
+    fn take_event(
+        &mut self,
+        env: &mut fictionet::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+    ) -> Option<Flow> {
         let mut edge = self.edge.borrow_mut();
         if std::mem::take(&mut edge.lower_data) {
             return Some(Flow::Data(LOWER_DATA));
@@ -1559,7 +1593,10 @@ impl Layer for Lower {
             .then_some(Flow::Written)
     }
 
-    fn take_urgent(&mut self) -> Option<Flow> {
+    fn take_urgent(
+        &mut self,
+        _env: &mut fictionet::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+    ) -> Option<Flow> {
         let mut edge = self.edge.borrow_mut();
         (self.completion == Completion::Bypass && std::mem::take(&mut edge.lower_written))
             .then_some(Flow::Written)
@@ -1605,7 +1642,10 @@ impl Layer for Upper {
         None
     }
 
-    fn take_event(&mut self) -> Option<Flow> {
+    fn take_event(
+        &mut self,
+        env: &mut fictionet::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+    ) -> Option<Flow> {
         let mut edge = self.edge.borrow_mut();
         if let Some(n) = edge.upper_data.pop_front() {
             return Some(Flow::Data(n));
@@ -1614,7 +1654,10 @@ impl Layer for Upper {
             .then_some(Flow::Written)
     }
 
-    fn take_urgent(&mut self) -> Option<Flow> {
+    fn take_urgent(
+        &mut self,
+        _env: &mut fictionet::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+    ) -> Option<Flow> {
         let mut edge = self.edge.borrow_mut();
         (self.completion == Completion::Bypass && std::mem::take(&mut edge.upper_written))
             .then_some(Flow::Written)
@@ -1632,6 +1675,7 @@ pub struct Urgent {
 
 /// The urgent edge between two choices.
 pub struct UrgentState {
+    world: fictionet::stdlib::layer::LayerWorld,
     driver: Driver<Chain<Lower, Upper>>,
     edge: Rc<RefCell<Edge>>,
 }
@@ -1639,6 +1683,7 @@ pub struct UrgentState {
 /// What a state of the urgent edge means.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct UrgentKey {
+    world: fictionet::stdlib::layer::LayerWorld,
     edge: Edge,
     held: Vec<(Mark, usize)>,
 }
@@ -1650,6 +1695,7 @@ impl StateKey for UrgentState {
 
     fn key(&self) -> UrgentKey {
         UrgentKey {
+            world: fictionet_buf::Fork::fork(&self.world),
             edge: self.edge.borrow().clone(),
             held: held_by(&self.driver),
         }
@@ -1735,9 +1781,10 @@ impl Model for Urgent {
             },
         );
         UrgentState {
+            world: fictionet::stdlib::layer::LayerWorld::new(1 << 20),
             driver: Driver::new(
                 stack,
-                Arc::new(SeededEntropy::new(Seed::from_u64(0))),
+                fictionet::Stream::new(Seed::from_u64(0)),
                 Budget::unlimited(),
                 Instant::ZERO,
             ),
@@ -1764,16 +1811,21 @@ impl Model for Urgent {
                 edge.stale = true;
             }
             UrgentChoice::Drive => {
-                state.driver.run().expect("the parts never fail");
+                state
+                    .world
+                    .enter(state.driver.now(), |room| state.driver.run(room))
+                    .expect("the parts never fail");
                 let edge = &state.edge;
                 // The owner takes data only once it has the completion.
-                let moved = state.driver.send_above(|flow| {
-                    let mut edge = edge.borrow_mut();
-                    if flow != Flow::Written && !edge.top.contains(&Flow::Written) {
-                        return Admit::Blocked(flow);
-                    }
-                    edge.top.push(flow);
-                    Admit::Taken
+                let moved = state.world.enter(state.driver.now(), |room| {
+                    state.driver.send_above(room, |flow| {
+                        let mut edge = edge.borrow_mut();
+                        if flow != Flow::Written && !edge.top.contains(&Flow::Written) {
+                            return Admit::Blocked(flow);
+                        }
+                        edge.top.push(flow);
+                        Admit::Taken
+                    })
                 });
                 state.edge.borrow_mut().stale = moved;
             }

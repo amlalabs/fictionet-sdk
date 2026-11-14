@@ -29,7 +29,7 @@ use std::task::Poll;
 
 use fictionet::stdlib::layer::{Admit, Budget, Driver, DriverError, Env, Layer, Top};
 use fictionet::time::{Instant, ms};
-use fictionet::{Cx, Seed, SeededEntropy};
+use fictionet::{Cx, Seed};
 
 use crate::lab::{LabRun, LabState};
 use crate::{Model, StateKey};
@@ -88,7 +88,10 @@ impl Layer for Claims {
         None
     }
 
-    fn take_event(&mut self) -> Option<Infallible> {
+    fn take_event(
+        &mut self,
+        _env: &mut fictionet::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+    ) -> Option<Infallible> {
         None
     }
 }
@@ -213,13 +216,14 @@ impl Model for LabClock {
                         Task::Claims => {
                             let mut driver = Driver::new(
                                 Claims,
-                                Arc::new(SeededEntropy::new(Seed::from_u64(0))),
+                                fictionet::Stream::new(Seed::from_u64(0)),
                                 Budget::unlimited(),
                                 fcx.now(),
                             );
+                            let mut owner = fictionet::TaskWorks::<()>::new(&fcx);
                             poll_fn(|cx| {
                                 lock(&shared).ran.task = true;
-                                match driver.run() {
+                                match owner.enter(|env| driver.run(env.room())) {
                                     // The driver ended the stack.
                                     Err(DriverError::Unmoved { .. }) => {
                                         lock(&shared).stopped = true;

@@ -195,6 +195,8 @@ pub mod arena;
 pub mod budget_retry;
 pub mod budget_wake;
 pub mod children;
+pub mod child_memory;
+pub mod attachments;
 pub mod codec;
 pub mod datagrams;
 pub mod dissector;

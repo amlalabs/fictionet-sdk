@@ -40,7 +40,7 @@ use fictionet::stdlib::services::dns::{
 use fictionet::stdlib::world::net::dns::Recursive;
 use fictionet::stdlib::world::net::{Host, Net};
 use fictionet::time::Instant;
-use fictionet::{Cx, Entropy, Seed, SeededEntropy};
+use fictionet::{Cx, Entropy, Seed, Stream};
 use fictionet_test_support::dns::{EXAMPLE_COM, TestInternet, v6};
 use fictionet_test_support::sandbox::{Machine, machine};
 use fictionet_test_support::timeout;
@@ -211,7 +211,7 @@ struct Watched {
 }
 
 impl Engine for Watched {
-    fn handle(&mut self, input: Input, now: Instant, entropy: &dyn Entropy) {
+    fn handle(&mut self, input: Input, now: Instant, entropy: &mut fictionet::Stream) {
         self.now = self.now.max(now);
         self.resolver.handle(input, now, entropy);
     }
@@ -257,7 +257,7 @@ fn in_memory(
     config: &Config,
     questions: &[Question],
 ) -> Vec<(Vec<u8>, Outcome)> {
-    let entropy = SeededEntropy::new(Seed::from_u64(SEED));
+    let mut entropy = Stream::new(Seed::from_u64(SEED));
     let mut engine = Watched {
         resolver: Resolver::new(
             config.clone(),
@@ -280,7 +280,7 @@ fn in_memory(
                 bytes: question.bytes(port),
             };
             let start = engine.now;
-            let answers = drive(&mut engine, net, vec![query], start, &entropy);
+            let answers = drive(&mut engine, net, vec![query], start, &mut entropy);
             let [answer] = answers.as_slice() else {
                 panic!("one answer to {question:?}, got {}", answers.len());
             };
@@ -322,7 +322,10 @@ pub(super) async fn tcp(
     server: SocketAddr,
     queries: &[Vec<u8>],
 ) -> Vec<Vec<u8>> {
-    let mut conn = m.tcp.connect(fcx, server).await.expect("a TCP connection");
+    let mut conn = fcx
+        .run(m.tcp.connect(fcx, server))
+        .await
+        .expect("a TCP connection");
     let mut framed = Vec::new();
     for query in queries {
         framed.extend_from_slice(&(query.len() as u16).to_be_bytes());
@@ -674,7 +677,9 @@ fn signed_lazy(zone: &Zone, keys: KeySet) -> Signed<Lazy<impl Provider>> {
         ttl,
         1024,
         provider(zone.clone()),
-    );
+        fictionet::Budget::unlimited(),
+    )
+    .unwrap();
     Signed::new(
         lazy,
         keys,
@@ -997,7 +1002,7 @@ fn a_validation_that_failed_is_tried_again_after_the_failure_ttl() {
     );
     let config = internet.config();
     let mut net = internet.memory();
-    let entropy = SeededEntropy::new(Seed::from_u64(SEED));
+    let mut entropy = Stream::new(Seed::from_u64(SEED));
     let mut engine = Watched {
         resolver: Resolver::new(
             config.clone(),
@@ -1016,7 +1021,7 @@ fn a_validation_that_failed_is_tried_again_after_the_failure_ttl() {
             client: client(port, Transport::Udp),
             bytes: question.bytes(port),
         };
-        let answers = drive(engine, &mut net, vec![query], start, &entropy);
+        let answers = drive(engine, &mut net, vec![query], start, &mut entropy);
         let reply = Message::from_vec(&answers[0].bytes).unwrap();
         (
             reply.metadata.response_code,

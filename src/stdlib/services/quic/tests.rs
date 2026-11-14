@@ -3,10 +3,10 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use super::*;
+use crate::Seed;
 use crate::stdlib::layer::*;
 use crate::stdlib::services::tls;
 use crate::time::Instant;
-use crate::{Entropy, Seed, SeededEntropy};
 use fictionet::stdlib::layer::ScopeSource;
 
 const DATE: u64 = 1_893_456_000;
@@ -22,13 +22,14 @@ impl quinn_proto::TimeSource for Calendar {
 /// A connection's run state for these tests: randomness from the run's
 /// entropy, the time `DATE` at the run's start, and rustls's in-memory
 /// session stores on both sides.
-pub(super) fn run_state(env: &Env<'_, ()>) -> rustls::RunState {
-    run_state_at(env.entropy(), env.now())
+pub(super) fn run_state(env: &mut Env<'_, ()>) -> rustls::RunState {
+    let now = env.now();
+    run_state_at(env.entropy(), now)
 }
 
 /// [`run_state`] from the run's `entropy` at the world's instant `now`, as
 /// a listener makes one for each connection it admits.
-pub(super) fn run_state_at(entropy: &dyn Entropy, now: Instant) -> rustls::RunState {
+pub(super) fn run_state_at(entropy: &mut fictionet::Stream, now: Instant) -> rustls::RunState {
     rustls::RunState {
         server_sessions: Box::new(rustls::server::ServerSessionMemoryCache::new(256)),
         client_sessions: Box::new(rustls::client::ClientSessionMemoryCache::new(256)),
@@ -116,6 +117,7 @@ type Event = MuxEvent<ByteStream<VarInt>, Control, Stream>;
 
 pub(super) struct Peer {
     pub(super) driver: Driver<QuicLayer>,
+    world: LayerWorld,
     address: SocketAddr,
     events: Vec<Event>,
     /// The first byte and version of each long header datagram this peer
@@ -124,9 +126,19 @@ pub(super) struct Peer {
 }
 
 impl Peer {
+    pub(super) fn with_driver<R>(
+        &mut self,
+        call: impl FnOnce(&mut Driver<QuicLayer>, crate::world::Room<'_>) -> R,
+    ) -> R {
+        self.world
+            .enter(self.driver.now(), |room| call(&mut self.driver, room))
+    }
+
     fn events(&mut self) -> bool {
         let mut moved = false;
-        while let Some(event) = self.driver.layer_mut().take_event() {
+        while let Some(event) = self
+            .with_driver(|driver, room| driver.with_layer(room, |layer, env| layer.take_event(env)))
+        {
             if let MuxEvent::Control(ControlEvent::Lost(reason)) = &event {
                 panic!("connection lost: {reason}");
             }
@@ -150,7 +162,8 @@ impl Peer {
 
     pub(super) fn command(&mut self, command: MuxCommand<ByteStream<VarInt>, Control>) {
         assert!(matches!(
-            self.driver.command(command).unwrap(),
+            self.with_driver(|driver, room| driver.command(room, command))
+                .unwrap(),
             Admit::Taken
         ));
     }
@@ -167,7 +180,7 @@ impl Pair {
     }
 
     fn with_datagrams(datagrams: bool) -> Self {
-        let entropy: Arc<dyn Entropy> = Arc::new(SeededEntropy::new(Seed::from_u64(7)));
+        let entropy: fictionet::Stream = fictionet::Stream::new(Seed::from_u64(7));
         let (client, server, endpoint) = configs(datagrams);
         Self::build(
             entropy,
@@ -188,7 +201,7 @@ impl Pair {
         server_versions: &[u32],
         validation: AddressValidation,
     ) -> Self {
-        let entropy: Arc<dyn Entropy> = Arc::new(SeededEntropy::new(Seed::from_u64(7)));
+        let entropy: fictionet::Stream = fictionet::Stream::new(Seed::from_u64(7));
         let (mut client, server, endpoint) = configs(false);
         client
             .version(version)
@@ -206,7 +219,7 @@ impl Pair {
     }
 
     fn build(
-        entropy: Arc<dyn Entropy>,
+        mut entropy: fictionet::Stream,
         client: ClientConfig,
         server: ServerConfig,
         client_endpoint: Arc<EndpointConfig>,
@@ -215,46 +228,63 @@ impl Pair {
     ) -> Self {
         let child_scopes = ScopeSource::default();
         let address: SocketAddr = "127.0.0.1:4433".parse().unwrap();
-        let make = |endpoint: Arc<EndpointConfig>, server, client: Option<ClientConfig>| {
+        let mut make = |endpoint: Arc<EndpointConfig>, server, client: Option<ClientConfig>| {
             let budget = Budget::new(8 << 20);
             let mut observe = Observations::new(0);
             let mut timers = Timetable::<()>::new();
-            let mut env = Env::new(
+            let mut world = LayerWorld::new(budget.limit());
+            let layer = world.enter(Instant::ZERO, |room| {
+                let mut env = Env::new(
+                    Instant::ZERO,
+                    &mut entropy,
+                    &budget,
+                    &mut observe,
+                    &mut timers,
+                    room,
+                );
+                let shared = run_state(&mut env);
+                QuicLayer::new(
+                    &child_scopes,
+                    &mut env,
+                    endpoint,
+                    server,
+                    16,
+                    |_| 0u32.into(),
+                    shared,
+                )
+                .unwrap()
+                .with_address_validation(validation)
+            });
+            let mut driver = Driver::new(
+                layer,
+                fictionet_buf::Fork::fork(&entropy),
+                budget,
                 Instant::ZERO,
-                entropy.as_ref(),
-                &budget,
-                &mut observe,
-                &mut timers,
             );
-            let shared = run_state(&env);
-            let layer = QuicLayer::new(
-                &child_scopes,
-                &mut env,
-                endpoint,
-                server,
-                16,
-                |_| 0u32.into(),
-                shared,
-            )
-            .unwrap()
-            .with_address_validation(validation);
-            let mut driver = Driver::new(layer, entropy.clone(), budget, Instant::ZERO);
             if let Some(client) = client {
-                driver
-                    .with_layer(|layer, env| layer.connect(env, client, address, "localhost"))
+                world
+                    .enter(Instant::ZERO, |room| {
+                        driver.with_layer(room, |layer, env| {
+                            layer.connect(env, client, address, "localhost")
+                        })
+                    })
                     .unwrap();
             }
-            driver
+            (driver, world)
         };
+        let (client_driver, client_world) = make(client_endpoint, None, Some(client));
+        let (server_driver, server_world) = make(server_endpoint, Some(Arc::new(server)), None);
         Self {
             client: Peer {
-                driver: make(client_endpoint, None, Some(client)),
+                driver: client_driver,
+                world: client_world,
                 address: "127.0.0.1:4444".parse().unwrap(),
                 events: Vec::new(),
                 long_headers: Vec::new(),
             },
             server: Peer {
-                driver: make(server_endpoint, Some(Arc::new(server)), None),
+                driver: server_driver,
+                world: server_world,
                 address,
                 events: Vec::new(),
                 long_headers: Vec::new(),
@@ -263,7 +293,7 @@ impl Pair {
     }
 
     pub(super) fn transfer(from: &mut Peer, to: &mut Peer, drop: bool) -> bool {
-        let Some(command) = from.driver.take_command() else {
+        let Some(command) = from.with_driver(|driver, room| driver.take_command(room)) else {
             return false;
         };
         let DatagramCommand::Send(datagram) = command else {
@@ -280,17 +310,17 @@ impl Pair {
         if !drop {
             let (payload, _) = datagram.into_parts();
             assert!(matches!(
-                to.driver
-                    .deliver(DatagramEvent::Datagram(Datagram::new(
-                        payload,
-                        from.address
-                    )))
-                    .unwrap(),
+                to.with_driver(|driver, room| driver.deliver(
+                    room,
+                    DatagramEvent::Datagram(Datagram::new(payload, from.address))
+                ))
+                .unwrap(),
                 Admit::Taken
             ));
         }
         assert!(matches!(
-            from.driver.deliver(DatagramEvent::Sent(1)).unwrap(),
+            from.with_driver(|driver, room| driver.deliver(room, DatagramEvent::Sent(1)))
+                .unwrap(),
             Admit::Taken
         ));
         true
@@ -454,18 +484,33 @@ fn lost_initial_is_retransmitted_by_the_environment_timer() {
 #[test]
 fn lower_send_completion_is_required_before_another_packet_leaves() {
     let mut pair = Pair::new();
-    let command = pair.client.driver.take_command().expect("initial packet");
+    let command = pair
+        .client
+        .with_driver(|driver, room| driver.take_command(room))
+        .expect("initial packet");
     assert!(matches!(command, DatagramCommand::Send(_)));
     pair.client
         .driver
         .set_now(Instant::from_since_start(Duration::from_secs(1)));
-    pair.client.driver.run().unwrap();
-    assert!(pair.client.driver.take_command().is_none());
+    pair.client
+        .with_driver(|driver, room| driver.run(room))
+        .unwrap();
+    assert!(
+        pair.client
+            .with_driver(|driver, room| driver.take_command(room))
+            .is_none()
+    );
     assert!(matches!(
-        pair.client.driver.deliver(DatagramEvent::Sent(1)).unwrap(),
+        pair.client
+            .with_driver(|driver, room| driver.deliver(room, DatagramEvent::Sent(1)))
+            .unwrap(),
         Admit::Taken
     ));
-    assert!(pair.client.driver.take_command().is_some());
+    assert!(
+        pair.client
+            .with_driver(|driver, room| driver.take_command(room))
+            .is_some()
+    );
 }
 
 #[test]
@@ -542,11 +587,17 @@ fn stopped_sending_passes_buffered_receive_data_and_preserves_its_code() {
     // engine handles the peer's cancellation. Urgent extraction must work.
     let mut stopped = false;
     for _ in 0..100 {
-        pair.server.driver.run().unwrap();
+        pair.server
+            .with_driver(|driver, room| driver.run(room))
+            .unwrap();
         Pair::transfer(&mut pair.server, &mut pair.client, false);
-        pair.client.driver.run().unwrap();
+        pair.client
+            .with_driver(|driver, room| driver.run(room))
+            .unwrap();
         if let Some(MuxEvent::Child(id, StreamEvent::SendStopped(code))) =
-            pair.client.driver.layer_mut().take_urgent()
+            pair.client.with_driver(|driver, room| {
+                driver.with_layer(room, |layer, env| layer.take_urgent(env))
+            })
         {
             assert_eq!(id, client.id());
             assert_eq!(code, VarInt::MAX);
@@ -610,19 +661,33 @@ fn closing_retires_the_lower_carrier_after_the_drain_timer() {
     let mut ended = false;
     let mut lower_end = false;
     for _ in 0..20 {
-        pair.client.driver.run().unwrap();
-        while let Some(event) = pair.client.driver.layer_mut().take_event() {
+        pair.client
+            .with_driver(|driver, room| driver.run(room))
+            .unwrap();
+        while let Some(event) = pair
+            .client
+            .with_driver(|driver, room| driver.with_layer(room, |layer, env| layer.take_event(env)))
+        {
             if matches!(event, MuxEvent::Control(ControlEvent::Ended)) {
                 ended = true;
             }
         }
-        while let Some(command) = pair.client.driver.take_command() {
+        while let Some(command) = pair
+            .client
+            .with_driver(|driver, room| driver.take_command(room))
+        {
             match command {
                 DatagramCommand::Send(_) => {
-                    assert!(matches!(
-                        pair.client.driver.deliver(DatagramEvent::Sent(1)).unwrap(),
-                        Admit::Taken
-                    ));
+                    assert!(
+                        matches!(
+                            pair.client
+                                .with_driver(
+                                    |driver, room| driver.deliver(room, DatagramEvent::Sent(1))
+                                )
+                                .unwrap(),
+                            Admit::Taken
+                        )
+                    );
                 }
                 DatagramCommand::End => {
                     assert!(ended);
@@ -638,7 +703,11 @@ fn closing_retires_the_lower_carrier_after_the_drain_timer() {
     }
     assert!(ended && lower_end);
     assert!(pair.client.driver.layer().is_terminal());
-    assert!(pair.client.driver.take_command().is_none());
+    assert!(
+        pair.client
+            .with_driver(|driver, room| driver.take_command(room))
+            .is_none()
+    );
 }
 
 #[test]
@@ -678,11 +747,15 @@ fn exercise_queued_writes(datagrams: bool) {
         for _ in 0..8 {
             let data = Chunk::copy_of(pair.server.driver.budget(), b"datagram").unwrap();
             pair.server.command(application_datagram(data, false));
-            pair.server.driver.run().unwrap();
+            pair.server
+                .with_driver(|driver, room| driver.run(room))
+                .unwrap();
             assert!(Pair::transfer(&mut pair.server, &mut pair.client, false));
         }
     } else {
-        pair.server.driver.run().unwrap();
+        pair.server
+            .with_driver(|driver, room| driver.run(room))
+            .unwrap();
         assert!(Pair::transfer(&mut pair.server, &mut pair.client, false));
     }
     let mut written = 0;
@@ -690,10 +763,12 @@ fn exercise_queued_writes(datagrams: bool) {
     let mut received_datagrams = 0;
     for _ in 0..10 {
         pair.client
-            .driver
-            .with_layer(|layer, env| layer.advance(env))
+            .with_driver(|driver, room| driver.with_layer(room, |layer, env| layer.advance(env)))
             .unwrap();
-        while let Some(event) = pair.client.driver.layer_mut().take_event() {
+        while let Some(event) = pair
+            .client
+            .with_driver(|driver, room| driver.with_layer(room, |layer, env| layer.take_event(env)))
+        {
             match event {
                 MuxEvent::Child(_, StreamEvent::Written(n)) => written += n,
                 MuxEvent::Child(_, StreamEvent::Data(bytes)) => {
@@ -783,7 +858,9 @@ fn sustained_streams_survive_loss_duplicates_and_reordering() {
     }
     impl Link {
         fn take(&mut self, from: &mut Peer, to: SocketAddr) {
-            let Some(DatagramCommand::Send(packet)) = from.driver.take_command() else {
+            let Some(DatagramCommand::Send(packet)) =
+                from.with_driver(|driver, room| driver.take_command(room))
+            else {
                 return;
             };
             assert!(packet.wants_completion());
@@ -800,7 +877,8 @@ fn sustained_streams_survive_loss_duplicates_and_reordering() {
                 self.packets.push_back(payload);
             }
             assert!(matches!(
-                from.driver.deliver(DatagramEvent::Sent(1)).unwrap(),
+                from.with_driver(|driver, room| driver.deliver(room, DatagramEvent::Sent(1)))
+                    .unwrap(),
                 Admit::Taken
             ));
         }
@@ -816,8 +894,9 @@ fn sustained_streams_survive_loss_duplicates_and_reordering() {
                 return;
             };
             match to
-                .driver
-                .deliver(DatagramEvent::Datagram(Datagram::new(payload, from)))
+                .with_driver(|driver, room| {
+                    driver.deliver(room, DatagramEvent::Datagram(Datagram::new(payload, from)))
+                })
                 .unwrap()
             {
                 Admit::Taken => {}
@@ -891,8 +970,12 @@ fn sustained_streams_survive_loss_duplicates_and_reordering() {
         let now = Instant::from_since_start(Duration::from_millis(round));
         pair.client.driver.set_now(now);
         pair.server.driver.set_now(now);
-        pair.client.driver.run().unwrap();
-        pair.server.driver.run().unwrap();
+        pair.client
+            .with_driver(|driver, room| driver.run(room))
+            .unwrap();
+        pair.server
+            .with_driver(|driver, room| driver.run(room))
+            .unwrap();
         pair.client.events();
         pair.server.events();
         transfers[0].step(&mut pair.client);
@@ -1024,11 +1107,10 @@ fn application_receive_storage_is_charged_before_admission() {
     // this packet reaches the engine's application receive admission.
     assert!(matches!(
         pair.server
-            .driver
-            .deliver(DatagramEvent::Datagram(Datagram::new(
-                Chunk::default(),
-                pair.client.address
-            ),))
+            .with_driver(|driver, room| driver.deliver(
+                room,
+                DatagramEvent::Datagram(Datagram::new(Chunk::default(), pair.client.address),)
+            ))
             .unwrap(),
         Admit::Taken
     ));
@@ -1076,21 +1158,47 @@ fn application_send_waits_for_lower_completion_and_keeps_refused_payload() {
     assert!(datagram.wants_completion());
     assert_eq!(budget.used(), 4);
     for _ in 0..10 {
-        pair.client.driver.run().unwrap();
-        assert!(pair.client.driver.layer_mut().take_urgent().is_none());
-        if let Some(DatagramCommand::Send(_)) = pair.client.driver.take_command() {
-            assert!(pair.client.driver.layer_mut().take_urgent().is_none());
+        pair.client
+            .with_driver(|driver, room| driver.run(room))
+            .unwrap();
+        assert!(
+            pair.client
+                .with_driver(
+                    |driver, room| driver.with_layer(room, |layer, env| layer.take_urgent(env))
+                )
+                .is_none()
+        );
+        if let Some(DatagramCommand::Send(_)) = pair
+            .client
+            .with_driver(|driver, room| driver.take_command(room))
+        {
+            assert!(
+                pair.client
+                    .with_driver(
+                        |driver, room| driver.with_layer(room, |layer, env| layer.take_urgent(env))
+                    )
+                    .is_none()
+            );
             assert!(matches!(
-                pair.client.driver.deliver(DatagramEvent::Sent(1)).unwrap(),
+                pair.client
+                    .with_driver(|driver, room| driver.deliver(room, DatagramEvent::Sent(1)))
+                    .unwrap(),
                 Admit::Taken
             ));
-            if let Some(event) = pair.client.driver.layer_mut().take_urgent() {
+            if let Some(event) = pair.client.with_driver(|driver, room| {
+                driver.with_layer(room, |layer, env| layer.take_urgent(env))
+            }) {
                 assert!(matches!(
                     event,
                     MuxEvent::Control(ControlEvent::Datagram(DatagramEvent::Sent(1)))
                 ));
                 assert!(Quic::urgent(&event));
-                assert!(pair.client.driver.layer_mut().take_urgent().is_none());
+                assert!(
+                    pair.client
+                        .with_driver(|driver, room| driver
+                            .with_layer(room, |layer, env| layer.take_urgent(env)))
+                        .is_none()
+                );
                 return;
             }
         }
@@ -1129,7 +1237,13 @@ fn unsupported_and_unpaid_datagrams_preserve_ownership() {
         assert_eq!(datagram.payload(), b"held");
         assert!(datagram.wants_completion());
         assert_eq!(source.used(), 4);
-        assert!(pair.client.driver.layer_mut().take_urgent().is_none());
+        assert!(
+            pair.client
+                .with_driver(
+                    |driver, room| driver.with_layer(room, |layer, env| layer.take_urgent(env))
+                )
+                .is_none()
+        );
     }
 }
 
@@ -1169,11 +1283,17 @@ fn application_completion_passes_blocked_application_input() {
     pair.client.command(application_datagram(output, true));
     let mut completed = false;
     for _ in 0..100 {
-        pair.server.driver.run().unwrap();
+        pair.server
+            .with_driver(|driver, room| driver.run(room))
+            .unwrap();
         Pair::transfer(&mut pair.server, &mut pair.client, false);
-        pair.client.driver.run().unwrap();
+        pair.client
+            .with_driver(|driver, room| driver.run(room))
+            .unwrap();
         Pair::transfer(&mut pair.client, &mut pair.server, false);
-        if let Some(event) = pair.client.driver.layer_mut().take_urgent() {
+        if let Some(event) = pair.client.with_driver(|driver, room| {
+            driver.with_layer(room, |layer, env| layer.take_urgent(env))
+        }) {
             assert!(matches!(
                 event,
                 MuxEvent::Control(ControlEvent::Datagram(DatagramEvent::Sent(1)))
@@ -1186,7 +1306,7 @@ fn application_completion_passes_blocked_application_input() {
     assert!(completed);
     pair.drive();
     assert_eq!(datagram_payloads(&pair.client), [b"pending".to_vec()]);
-    assert!(pair.client.driver.layer_mut().take_urgent().is_none());
+    assert!(pair.client.with_driver(|driver, room| driver.with_layer(room, |layer, env| layer.take_urgent(env))).is_none());
 }
 
 #[test]
@@ -1201,8 +1321,8 @@ fn required_stream_exhaustion_closes_with_the_callers_error() {
     }
     assert!(matches!(
         pair.client
-            .driver
-            .command(MuxCommand::control(ControlCommand::Open(Dir::Uni)))
+            .with_driver(|driver, room| driver
+                .command(room, MuxCommand::control(ControlCommand::Open(Dir::Uni))))
             .unwrap(),
         Admit::Blocked(_)
     ));
@@ -1212,10 +1332,17 @@ fn required_stream_exhaustion_closes_with_the_callers_error() {
             direction: Dir::Uni,
             error: code,
         }));
-    pair.client.driver.run().unwrap();
+    pair.client
+        .with_driver(|driver, room| driver.run(room))
+        .unwrap();
     assert!(Pair::transfer(&mut pair.client, &mut pair.server, false));
-    pair.server.driver.run().unwrap();
-    while let Some(event) = pair.server.driver.layer_mut().take_event() {
+    pair.server
+        .with_driver(|driver, room| driver.run(room))
+        .unwrap();
+    while let Some(event) = pair
+        .server
+        .with_driver(|driver, room| driver.with_layer(room, |layer, env| layer.take_event(env)))
+    {
         pair.server.events.push(event);
     }
     assert!(pair.server.events.iter().any(|event| matches!(event,

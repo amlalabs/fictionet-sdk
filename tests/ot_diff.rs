@@ -143,8 +143,8 @@ fn bridge(
             let (mut outside, _) = accepted?;
             let tcp = tcp.clone();
             fcx.spawn(move |fcx| async move {
-                match tcp
-                    .connect(&fcx, SocketAddr::new(DEVICE.into(), port))
+                match fcx.run(tcp
+                    .connect(&fcx, SocketAddr::new(DEVICE.into(), port)))
                     .await
                 {
                     Ok(conn) => {

@@ -16,7 +16,7 @@ use std::task::{Context, Poll, Wake, Waker};
 use crate::sync::Mutex;
 use crate::world::{AskId, Env, Step};
 
-use super::{AsyncState, Inbox, RunProc, RunWorld};
+use super::{AsyncState, Inbox, KeptAsk, RunProc, RunWorld, Waking};
 
 /// A piece of outside work as the run polls it: the work, with its answer
 /// put where its step reads it.
@@ -27,7 +27,7 @@ type Job = Pin<Box<dyn Future<Output = ()> + Send>>;
 #[derive(Default)]
 pub(crate) struct Asked {
     new: Vec<(AskId, Job)>,
-    cancelled: Vec<AskId>,
+    pub(super) cancelled: Vec<AskId>,
 }
 
 impl Asked {
@@ -115,7 +115,7 @@ impl Wake for Woken {
 pub struct Outside<T> {
     work: Option<Pin<Box<dyn Future<Output = T> + Send>>>,
     answer: Arc<Mutex<Option<T>>>,
-    ask: Option<AskId>,
+    ask: Option<KeptAsk>,
 }
 
 /// The step that does `work` on the run's side: see [`Outside`].
@@ -139,23 +139,26 @@ impl<T: Send + 'static> Step<AsyncState, RunProc> for Outside<T> {
                 *answer.lock() = Some(done);
             });
             env.state().outside.new.push((ask, job));
-            self.ask = Some(ask);
+            self.ask = Some(env.state().keep_ask(ask).outside());
         }
         let ask = self
             .ask
+            .as_ref()
+            .map(KeptAsk::id)
             .expect("outside work is not stepped after its answer");
         if !env.answered(ask) {
             return Poll::Pending;
         }
-        self.ask = None;
+        self.ask.take().unwrap().let_go();
         let answer = self.answer.lock().take();
         Poll::Ready(answer.expect("the run answers outside work once its answer is in"))
     }
 
     fn cancel(self, env: &mut Env<'_, AsyncState, RunProc>) {
         if let Some(ask) = self.ask {
-            env.forget(ask);
-            env.state().outside.cancelled.push(ask);
+            env.forget(ask.id());
+            env.state().outside.cancelled.push(ask.id());
+            ask.let_go();
         }
     }
 }

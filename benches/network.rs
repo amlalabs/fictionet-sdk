@@ -319,8 +319,8 @@ fn tcp_bulk(
         let mut listener = server.listen(80)?;
         let mut conns = Vec::new();
         for _ in 0..flows + idle {
-            let c = client.connect(&fcx, "10.0.0.2:80".parse()?).await?;
-            let s = listener.accept(&fcx).await?;
+            let c = fcx.run(client.connect(&fcx, "10.0.0.2:80".parse()?)).await?;
+            let s = fcx.run(listener.accept(&fcx)).await?;
             conns.push((c, s));
         }
         let quiet = conns.split_off(flows);
@@ -424,8 +424,8 @@ fn tcp_exchanges(n: usize, through_router: bool) -> World {
         let client = tcp::endpoint(&fcx, a, "10.0.0.1".parse()?);
         let server = tcp::endpoint(&fcx, b, "10.0.0.2".parse()?);
         let mut listener = server.listen(80)?;
-        let mut c = client.connect(&fcx, "10.0.0.2:80".parse()?).await?;
-        let mut s = listener.accept(&fcx).await?;
+        let mut c = fcx.run(client.connect(&fcx, "10.0.0.2:80".parse()?)).await?;
+        let mut s = fcx.run(listener.accept(&fcx)).await?;
         let echo = fcx.spawn(move |fcx| async move {
             let mut buf = [0; 64];
             for _ in 0..n {

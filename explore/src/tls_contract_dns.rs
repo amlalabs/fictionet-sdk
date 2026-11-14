@@ -23,6 +23,8 @@ use std::time::Duration;
 
 const IDS: [u16; 2] = [0x1234, 0x5678];
 
+pub mod lifecycle;
+
 /// The front's application framing and concurrency contract.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Audit)]
 pub enum Mode {
@@ -164,7 +166,7 @@ impl Layer for Transport {
             self.commands.pop_front()
         }
     }
-    fn take_event(&mut self) -> Option<StreamEvent> {
+    fn take_event(&mut self, _env: &mut Env<'_, Self::Report, Self::Timer>) -> Option<StreamEvent> {
         self.events.pop_front()
     }
 }
@@ -390,7 +392,7 @@ fn episode(
             })
         };
         let factory_seen = seen.clone();
-        let factory = tls::Factory::new(move |_| Transport {
+        let factory = fictionet::run::TlsFactory::new(move |_| Transport {
             events: VecDeque::new(),
             commands: VecDeque::new(),
             mode,
@@ -420,8 +422,8 @@ fn episode(
         let (tcp, _, _, _) = ip::split_protocols(&cx, attacher.attach("client")?);
         let client = tcp::endpoint(&cx, tcp, Ipv4Addr::new(10, 0, 0, 2).into());
         let port = if mode == Mode::Dot { 853 } else { 443 };
-        let mut conn = client
-            .connect(&cx, (Ipv4Addr::new(192, 0, 2, 10), port).into())
+        let mut conn = cx
+            .run(client.connect(&cx, (Ipv4Addr::new(192, 0, 2, 10), port).into()))
             .await?;
         let cut = if case.split { 1 } else { request.len() };
         let _ = cx.until_cancelled(conn.write_all(&request[..cut])).await;
@@ -693,6 +695,30 @@ mod tests {
     use crate::{Bounds, Verdict, explore};
 
     #[test]
+    fn resolver_cancellation_and_shutdown_release_the_callers() {
+        use lifecycle::{Lifecycle, Violation};
+        for (model, expected) in [
+            (Lifecycle::Holds, None),
+            (Lifecycle::KeepCancelled, Some(Violation::Release)),
+        ] {
+            let report = explore(
+                &model,
+                Bounds {
+                    states: 20,
+                    depth: 2,
+                },
+            );
+            match expected {
+                None => assert!(matches!(report.verdict, Verdict::Holds), "{report}"),
+                Some(expected) => assert!(
+                    matches!(&report.verdict, Verdict::Violated { violation, .. } if *violation == expected),
+                    "{report}"
+                ),
+            }
+        }
+    }
+
+    #[test]
     fn prematurely_failed_negotiation_resets_once() {
         let transport = Transport {
             events: VecDeque::new(),
@@ -706,13 +732,17 @@ mod tests {
         };
         assert_eq!(tls::Negotiation::handshake(&transport), Handshake::Failed);
         let mut harness = fictionet::stdlib::layer::Harness::new(Seed::from_u64(84), transport);
-        harness.driver().with_layer(|transport, env| {
-            assert!(matches!(
-                transport.take_command(env),
-                Some(StreamCommand::Reset)
-            ));
-            assert!(transport.take_command(env).is_none());
-        });
+        harness
+            .driver(|driver, room| {
+                driver.with_layer(room, |transport, env| {
+                    assert!(matches!(
+                        transport.take_command(env),
+                        Some(StreamCommand::Reset)
+                    ));
+                    assert!(transport.take_command(env).is_none());
+                })
+            })
+            .unwrap();
     }
 
     #[test]

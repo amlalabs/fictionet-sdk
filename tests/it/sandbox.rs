@@ -144,7 +144,7 @@ fn a_client_hello_past_the_sandbox_budget_does_not_stall_the_world() {
             .expect("an address for the site");
         let mut roots = rustls::RootCertStore::empty();
         roots.add(ca.cert_der())?;
-        let mut shared = fictionet::stdlib::services::tls::run_state(&fcx, start);
+        let mut shared = fictionet::run::tls_state(&fcx, start);
         let client = fictionet::stdlib::services::tls::client_config_builder()
             .with_safe_default_protocol_versions()?
             .with_root_certificates(roots)
@@ -156,9 +156,9 @@ fn a_client_hello_past_the_sandbox_budget_does_not_stall_the_world() {
         )?;
         let mut hello = Vec::new();
         tls.write_tls(&mut hello)?;
-        let mut conn = machine
+        let mut conn = fcx.run(machine
             .tcp
-            .connect(&fcx, SocketAddr::new(address.into(), 443))
+            .connect(&fcx, SocketAddr::new(address.into(), 443)))
             .await?;
         let sent = fcx.now();
         fcx.until_cancelled(conn.write_all(&hello)).await?;
@@ -227,7 +227,7 @@ fn installing_cloned_servers_keeps_virtual_hosts_separate() {
                 (2, "one.test", 421),
             ] {
                 let to = SocketAddr::new(Ipv4Addr::new(203, 0, 113, last).into(), 80);
-                let mut conn = machine.tcp.connect(&fcx, to).await?;
+                let mut conn = fcx.run(machine.tcp.connect(&fcx, to)).await?;
                 let request = http1::Request::parse(
                     format!("GET / HTTP/1.1\r\nHost: {name}\r\n\r\n").as_bytes(),
                 )?;

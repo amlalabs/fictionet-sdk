@@ -29,7 +29,7 @@ pub fn new(fcx: &Cx) -> Result<Mirror<web::Proxy>, Error> {
     let upstream =
         fictionet_host::Client::new(&fictionet::Budget::new(fictionet_host::Client::TLS_BUDGET))?;
     Ok(Mirror::new(
-        web::proxy(fcx, Arc::new(upstream))?,
+        web::proxy(Arc::new(upstream))?,
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../downloads/cloudimage/mirror"),
     ))
 }
@@ -107,7 +107,7 @@ fn key(request: &web::Request) -> Option<PathBuf> {
         })
         || request.head.method() != "GET"
         || request.head.query().is_some()
-        || request.body.bytes().is_none_or(|body| !body.is_empty())
+        || !request.body.is_end_stream()
         || request.head.fields().any(|(name, _)| {
             [
                 "authorization",

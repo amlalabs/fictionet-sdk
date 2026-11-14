@@ -25,7 +25,6 @@ use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll};
 
 use fictionet::relay::{self, PacketQueue, unix};
-use fictionet::stdlib::network::ports;
 use fictionet::{Cx, End, Packet};
 use tokio::io::unix::AsyncFd;
 use tokio::sync::Notify;
@@ -145,7 +144,7 @@ async fn carry(fcx: Cx, mut link: Link, mut end: End) -> fictionet::Result {
                 Poll::Pending => break,
             }
         }
-        for _ in 0..ports::BUDGET {
+        for _ in 0..fictionet::world::TURN {
             match link.poll_recv(cx) {
                 Poll::Ready(Some(packet)) => end.send(packet),
                 Poll::Ready(None) => return Poll::Ready(()),

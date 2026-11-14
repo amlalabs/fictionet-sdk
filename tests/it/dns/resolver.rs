@@ -37,7 +37,7 @@ use fictionet::stdlib::services::dns::{
     WallClock,
 };
 use fictionet::time::Instant;
-use fictionet::{Seed, SeededEntropy};
+use fictionet::{Seed, Stream};
 use fictionet_extras::dns::{public, unbound};
 use fictionet_test_support::dns::dnsmasq;
 
@@ -124,8 +124,8 @@ pub(super) fn date(seconds: u64) -> SystemTime {
 
 fn keys(seed: u64) -> KeySet {
     let key = |seed: u64, algorithm, flags| -> Arc<dyn Sign> {
-        let entropy = SeededEntropy::new(Seed::from_u64(seed));
-        Arc::new(ZoneKey::generate(&entropy, algorithm, flags))
+        let mut entropy = Stream::new(Seed::from_u64(seed));
+        Arc::new(ZoneKey::generate(&mut entropy, algorithm, flags))
     };
     KeySet {
         keys: vec![
@@ -474,8 +474,8 @@ pub(super) fn dnssec_ok(message: &mut Message) {
     message.edns.as_mut().unwrap().set_dnssec_ok(true);
 }
 
-pub(super) fn entropy() -> SeededEntropy {
-    SeededEntropy::new(Seed::from_u64(7))
+pub(super) fn entropy() -> Stream {
+    Stream::new(Seed::from_u64(7))
 }
 
 pub(super) fn at(seconds: u64) -> Instant {
@@ -489,7 +489,7 @@ pub(super) fn ask(
     seconds: u64,
     query: ClientQuery,
 ) -> Message {
-    let answers = drive(resolver, net, vec![query], at(seconds), &entropy());
+    let answers = drive(resolver, net, vec![query], at(seconds), &mut entropy());
     assert_eq!(answers.len(), 1, "one query, one answer");
     Message::from_vec(&answers[0].bytes).unwrap()
 }
@@ -540,7 +540,7 @@ struct Watched<E> {
 }
 
 impl<E: Engine> Engine for Watched<E> {
-    fn handle(&mut self, input: Input, now: Instant, entropy: &dyn fictionet::Entropy) {
+    fn handle(&mut self, input: Input, now: Instant, entropy: &mut fictionet::Stream) {
         self.engine.handle(input, now, entropy);
     }
 
@@ -988,7 +988,9 @@ fn a_referral_to_in_zone_servers_without_glue_fails_once_and_is_cached() {
         3600,
         1024,
         provider,
-    );
+        fictionet::Budget::unlimited(),
+    )
+    .unwrap();
     let mut net = MemoryNet::new();
     let zones: [(&str, Arc<dyn ZoneData>); 2] = [(ROOT, Arc::new(root)), (COM, Arc::new(com))];
     for (address, zone) in zones {
@@ -1239,7 +1241,7 @@ fn ttls_count_down_on_a_clock_of_whole_seconds() {
     let mut ask_at = |millis: u64| {
         let query = query(client(1), "www.example.com.", RecordType::A, |_| {});
         let now = Instant::from_since_start(Duration::from_millis(millis));
-        let answers = drive(&mut resolver, &mut net, vec![query], now, &entropy());
+        let answers = drive(&mut resolver, &mut net, vec![query], now, &mut entropy());
         Message::from_vec(&answers[0].bytes).unwrap().answers[0].ttl
     };
     // Fetched 0.6 seconds into second 0, then asked 5.2 seconds later, in
@@ -1361,7 +1363,7 @@ fn without_anchors_validation_is_not_performed_and_ad_never_set() {
             dnssec_ok,
         )],
         at(0),
-        &entropy(),
+        &mut entropy(),
     );
     let reply = Message::from_vec(&answers[0].bytes).unwrap();
     assert!(!reply.metadata.authentic_data);
@@ -1415,7 +1417,7 @@ fn pump(
     now: Instant,
     held: Vec<Action>,
 ) -> Vec<Answer> {
-    let entropy = entropy();
+    let mut entropy = entropy();
     let mut answers = Vec::new();
     let mut actions: Vec<Action> = held;
     loop {
@@ -1428,8 +1430,8 @@ fn pump(
         for action in std::mem::take(&mut actions) {
             match action {
                 Action::Send(transmit) => {
-                    for input in net.exchange(&transmit, now, &entropy) {
-                        engine.handle(input, now, &entropy);
+                    for input in net.exchange(&transmit, now, &mut entropy) {
+                        engine.handle(input, now, &mut entropy);
                     }
                 }
                 Action::Answer(answer) => answers.push(answer),
@@ -1443,7 +1445,7 @@ fn pump(
 fn a_departed_client_leaves_the_others_waiting_on_shared_work() {
     let (mut net, _) = internet(false);
     let mut resolver = resolver(config(None));
-    let entropy = entropy();
+    let mut entropy = entropy();
     let first = client(1);
     let second = client(2);
     resolver.handle(
@@ -1454,7 +1456,7 @@ fn a_departed_client_leaves_the_others_waiting_on_shared_work() {
             |_| {},
         )),
         at(0),
-        &entropy,
+        &mut entropy,
     );
     resolver.handle(
         Input::Query(query(
@@ -1464,7 +1466,7 @@ fn a_departed_client_leaves_the_others_waiting_on_shared_work() {
             |_| {},
         )),
         at(0),
-        &entropy,
+        &mut entropy,
     );
     let mut held = Vec::new();
     while let Some(action) = resolver.poll() {
@@ -1473,7 +1475,7 @@ fn a_departed_client_leaves_the_others_waiting_on_shared_work() {
     // Both wait on one priming exchange.
     let sends = held.iter().filter(|a| matches!(a, Action::Send(_))).count();
     assert_eq!(sends, 1);
-    resolver.handle(Input::Gone(first.clone()), at(0), &entropy);
+    resolver.handle(Input::Gone(first.clone()), at(0), &mut entropy);
     let answers = pump(&mut resolver, &mut net, at(0), held);
     assert_eq!(answers.len(), 1);
     assert_eq!(answers[0].client, second);
@@ -1489,7 +1491,7 @@ fn a_departed_client_leaves_the_others_waiting_on_shared_work() {
             |_| {},
         )),
         at(1),
-        &entropy,
+        &mut entropy,
     );
     let token = loop {
         match resolver.poll() {
@@ -1498,7 +1500,7 @@ fn a_departed_client_leaves_the_others_waiting_on_shared_work() {
             None => panic!("the query sends"),
         }
     };
-    resolver.handle(Input::Gone(first), at(1), &entropy);
+    resolver.handle(Input::Gone(first), at(1), &mut entropy);
     let mut abandoned = false;
     while let Some(action) = resolver.poll() {
         abandoned |= action == Action::Stop(token);
@@ -1524,7 +1526,7 @@ fn a_new_session_keeps_old_completions_out_and_checks_signatures_against_its_clo
         engine: resolver,
         events: Vec::new(),
     };
-    let entropy = entropy();
+    let mut entropy = entropy();
     watched.handle(
         Input::Query(query(
             client(1),
@@ -1533,7 +1535,7 @@ fn a_new_session_keeps_old_completions_out_and_checks_signatures_against_its_clo
             dnssec_ok,
         )),
         at(0),
-        &entropy,
+        &mut entropy,
     );
     let transmit = loop {
         match watched.poll() {
@@ -1555,11 +1557,11 @@ fn a_new_session_keeps_old_completions_out_and_checks_signatures_against_its_clo
     }
     assert!(abandoned);
     // The old exchange's reply changes nothing.
-    let old = net.exchange(&transmit, at(0), &entropy);
+    let old = net.exchange(&transmit, at(0), &mut entropy);
     assert_eq!(old.len(), 1);
     assert!(watched.next_deadline().is_some(), "the restart is pending");
     for input in old {
-        watched.handle(input, at(0), &entropy);
+        watched.handle(input, at(0), &mut entropy);
     }
     let answers = pump(&mut watched, &mut net, at(0), Vec::new());
     assert!(watched.events.iter().any(|event| matches!(
@@ -1631,7 +1633,9 @@ fn local_zones_answer_deepest_first_and_the_last_added_first_at_equal_depth() {
         3600,
         1024,
         unknown,
-    );
+        fictionet::Budget::unlimited(),
+    )
+    .unwrap();
     let config = config(None)
         .local(LocalZone::new(Arc::new(small(
             "test.",
@@ -3334,11 +3338,11 @@ fn expired_data_answers_a_client_kept_waiting_while_the_resolution_goes_on() {
         query(client(1), "ns1.example.com.", RecordType::A, |_| {}),
     );
     lose_example(&mut net);
-    let entropy = entropy();
+    let mut entropy = entropy();
     resolver.handle(
         Input::Query(query(client(2), "www.example.com.", RecordType::A, |_| {})),
         at(400),
-        &entropy,
+        &mut entropy,
     );
     let mut answers = pump(&mut resolver, &mut net, at(400), Vec::new());
     assert!(answers.is_empty(), "both servers are being waited for");
@@ -3347,7 +3351,7 @@ fn expired_data_answers_a_client_kept_waiting_while_the_resolution_goes_on() {
     let mut now = at(400);
     while answers.is_empty() {
         now = resolver.next_deadline().expect("the resolution goes on");
-        resolver.handle(Input::Tick, now, &entropy);
+        resolver.handle(Input::Tick, now, &mut entropy);
         answers = pump(&mut resolver, &mut net, now, Vec::new());
     }
     assert_eq!(now, at(400) + Duration::from_millis(1800));
@@ -3357,7 +3361,7 @@ fn expired_data_answers_a_client_kept_waiting_while_the_resolution_goes_on() {
     // The resolution still runs, and caches its failure when it ends.
     assert!(resolver.next_deadline().is_some());
     while let Some(deadline) = resolver.next_deadline() {
-        resolver.handle(Input::Tick, deadline, &entropy);
+        resolver.handle(Input::Tick, deadline, &mut entropy);
         assert!(pump(&mut resolver, &mut net, deadline, Vec::new()).is_empty());
     }
     let key = Key::new(
@@ -3419,16 +3423,16 @@ fn stale_data_no_check_validated_never_reaches_a_validating_client() {
             query(client(1), "www.bad.com.", RecordType::A, checking_disabled),
         );
         net.lose(|transmit| transmit.to.ip() == ip(BAD));
-        let entropy = entropy();
+        let mut entropy = entropy();
         resolver.handle(
             Input::Query(query(client(2), "www.bad.com.", RecordType::A, dnssec_ok)),
             at(400),
-            &entropy,
+            &mut entropy,
         );
         let mut answers = pump(&mut resolver, &mut net, at(400), Vec::new());
         while answers.is_empty() {
             let now = resolver.next_deadline().expect("the resolution goes on");
-            resolver.handle(Input::Tick, now, &entropy);
+            resolver.handle(Input::Tick, now, &mut entropy);
             answers = pump(&mut resolver, &mut net, now, Vec::new());
         }
         let reply = Message::from_vec(&answers[0].bytes).unwrap();
@@ -3472,16 +3476,16 @@ fn stale_data_on_the_client_timeout_never_brings_an_unchecked_alias() {
         if lose {
             lose_example(&mut net);
         }
-        let entropy = entropy();
+        let mut entropy = entropy();
         resolver.handle(
             Input::Query(query(client(2), "alias.bad.com.", RecordType::A, dnssec_ok)),
             at(400),
-            &entropy,
+            &mut entropy,
         );
         let mut answers = pump(&mut resolver, &mut net, at(400), Vec::new());
         while answers.is_empty() {
             let now = resolver.next_deadline().expect("the resolution goes on");
-            resolver.handle(Input::Tick, now, &entropy);
+            resolver.handle(Input::Tick, now, &mut entropy);
             answers = pump(&mut resolver, &mut net, now, Vec::new());
         }
         let reply = Message::from_vec(&answers[0].bytes).unwrap();
@@ -3806,10 +3810,10 @@ fn a_question_that_joins_another_ones_lookup_pays_from_its_own_bound() {
         },
         ..config(None)
     });
-    let entropy = entropy();
+    let mut entropy = entropy();
     let now = at(0);
     let first = query(client(1), "away.example.com.", RecordType::A, |_| {});
-    resolver.handle(Input::Query(first), now, &entropy);
+    resolver.handle(Input::Query(first), now, &mut entropy);
     let mut answers: Vec<Answer> = Vec::new();
     let mut pending = Vec::new();
     let mut joined = false;
@@ -3831,10 +3835,10 @@ fn a_question_that_joins_another_ones_lookup_pays_from_its_own_bound() {
         if !joined && asked.queries[0].name().to_lowercase() == name("www.example.org.") {
             joined = true;
             let second = query(client(2), "www.example.org.", RecordType::A, |_| {});
-            resolver.handle(Input::Query(second), now, &entropy);
+            resolver.handle(Input::Query(second), now, &mut entropy);
         }
-        for input in net.exchange(&transmit, now, &entropy) {
-            resolver.handle(input, now, &entropy);
+        for input in net.exchange(&transmit, now, &mut entropy) {
+            resolver.handle(input, now, &mut entropy);
         }
     }
     assert!(joined);
@@ -3878,7 +3882,7 @@ fn a_servers_wait_is_never_under_the_configured_shortest() {
             query(client(1), "www.example.com.", RecordType::A, |_| {}),
         );
         let next = query(client(2), "x.y.example.com.", RecordType::A, |_| {});
-        resolver.handle(Input::Query(next), at(1), &entropy());
+        resolver.handle(Input::Query(next), at(1), &mut entropy());
         let mut sent = Vec::new();
         while let Some(action) = resolver.poll() {
             if let Action::Send(transmit) = action {
@@ -3910,10 +3914,10 @@ fn a_joined_question_pays_for_the_lookups_its_lookup_waits_on() {
         },
         ..config(None)
     });
-    let entropy = entropy();
+    let mut entropy = entropy();
     let now = at(0);
     let first = query(client(1), "www.glueless.com.", RecordType::A, |_| {});
-    resolver.handle(Input::Query(first), now, &entropy);
+    resolver.handle(Input::Query(first), now, &mut entropy);
     let mut answers: Vec<Answer> = Vec::new();
     let mut pending = Vec::new();
     let mut joined = false;
@@ -3935,10 +3939,10 @@ fn a_joined_question_pays_for_the_lookups_its_lookup_waits_on() {
         if !joined && asked.queries[0].name().to_lowercase() == name("ns.provider.org.") {
             joined = true;
             let second = query(client(2), "www.glueless.com.", RecordType::A, |_| {});
-            resolver.handle(Input::Query(second), now, &entropy);
+            resolver.handle(Input::Query(second), now, &mut entropy);
         }
-        for input in net.exchange(&transmit, now, &entropy) {
-            resolver.handle(input, now, &entropy);
+        for input in net.exchange(&transmit, now, &mut entropy) {
+            resolver.handle(input, now, &mut entropy);
         }
     }
     assert!(joined);
@@ -4445,15 +4449,17 @@ fn answered_at(
     query: ClientQuery,
     start: Instant,
 ) -> Instant {
-    let entropy = entropy();
+    let mut entropy = entropy();
     let mut now = start;
     let mut inputs = vec![Input::Query(query)];
     loop {
         for input in std::mem::take(&mut inputs) {
-            resolver.handle(input, now, &entropy);
+            resolver.handle(input, now, &mut entropy);
             while let Some(action) = resolver.poll() {
                 match action {
-                    Action::Send(transmit) => inputs.extend(net.exchange(&transmit, now, &entropy)),
+                    Action::Send(transmit) => {
+                        inputs.extend(net.exchange(&transmit, now, &mut entropy))
+                    }
                     Action::Answer(_) => return now,
                     _ => {}
                 }
@@ -4474,15 +4480,15 @@ fn ask_slowly(
     query: ClientQuery,
     delay: Duration,
 ) -> Message {
-    let entropy = entropy();
+    let mut entropy = entropy();
     let mut now = Instant::ZERO;
     let mut due: Vec<(Instant, Input)> = Vec::new();
-    resolver.handle(Input::Query(query), now, &entropy);
+    resolver.handle(Input::Query(query), now, &mut entropy);
     loop {
         while let Some(action) = resolver.poll() {
             match action {
                 Action::Send(transmit) => {
-                    for input in net.exchange(&transmit, now, &entropy) {
+                    for input in net.exchange(&transmit, now, &mut entropy) {
                         due.push((now + delay, input));
                     }
                 }
@@ -4497,11 +4503,11 @@ fn ask_slowly(
                 now = reply;
                 let index = due.iter().position(|(when, _)| *when == reply).unwrap();
                 let (_, input) = due.remove(index);
-                resolver.handle(input, now, &entropy);
+                resolver.handle(input, now, &mut entropy);
             }
             _ => {
                 now = deadline.expect("the resolver stopped without an answer");
-                resolver.handle(Input::Tick, now, &entropy);
+                resolver.handle(Input::Tick, now, &mut entropy);
             }
         }
     }
@@ -4549,14 +4555,14 @@ fn a_servers_first_reply_sets_its_wait_as_rfc_6298_says() {
         minimise: None,
         ..config(None)
     });
-    let entropy = entropy();
+    let mut entropy = entropy();
     let delay = Duration::from_millis(100);
     let mut now = Instant::ZERO;
     let mut due: Vec<(Instant, Input)> = Vec::new();
     // Each query's server and how long the resolver waits for it.
     let mut waits: Vec<(IpAddr, Duration)> = Vec::new();
     let query = query(client(1), "www.example.com.", RecordType::A, |_| {});
-    resolver.handle(Input::Query(query), now, &entropy);
+    resolver.handle(Input::Query(query), now, &mut entropy);
     let reply = 'resolve: loop {
         while let Some(action) = resolver.poll() {
             match action {
@@ -4564,7 +4570,7 @@ fn a_servers_first_reply_sets_its_wait_as_rfc_6298_says() {
                     let deadline = resolver.next_deadline().expect("a query waits");
                     let wait = deadline.since_start() - now.since_start();
                     waits.push((transmit.to.ip(), wait));
-                    for input in net.exchange(&transmit, now, &entropy) {
+                    for input in net.exchange(&transmit, now, &mut entropy) {
                         due.push((now + delay, input));
                     }
                 }
@@ -4574,7 +4580,7 @@ fn a_servers_first_reply_sets_its_wait_as_rfc_6298_says() {
         }
         let (when, input) = due.remove(0);
         now = when;
-        resolver.handle(input, now, &entropy);
+        resolver.handle(input, now, &mut entropy);
     };
     assert_eq!(addresses(&reply), ["192.0.2.80"]);
     let root: Vec<Duration> = waits
@@ -4650,7 +4656,7 @@ e   A   192.0.2.5
         &mut net,
         vec![query(client(1), "e.test.", empty, |_| {})],
         at(0),
-        &entropy(),
+        &mut entropy(),
     );
     let reply = read_message(&answers[0].bytes).unwrap();
     assert_eq!(reply.metadata.response_code, ResponseCode::NoError);
@@ -5012,7 +5018,7 @@ fn priming_offers_room_for_the_roots_ns_rrset_and_glue() {
     )
     .unwrap();
     let www = query(client(1), "www.example.com.", RecordType::A, |_| {});
-    google.handle(Input::Query(www), at(0), &entropy());
+    google.handle(Input::Query(www), at(0), &mut entropy());
     let sent = std::iter::from_fn(|| google.poll())
         .find_map(|action| match action {
             Action::Send(transmit) => Some(transmit),
@@ -5169,7 +5175,7 @@ fn a_check_result_lands_only_on_the_rrset_it_checked() {
         server_ttl: Duration::from_nanos(1),
         ..config(anchors)
     });
-    let entropy = entropy();
+    let mut entropy = entropy();
     let ms = |millis: u64| at(0) + Duration::from_millis(millis);
     let checking_disabled = |message: &mut Message| {
         message.metadata.checking_disabled = true;
@@ -5177,7 +5183,8 @@ fn a_check_result_lands_only_on_the_rrset_it_checked() {
     };
     // Carries transmits through `net`, holding back the DS question to
     // com when `hold`, and gathers the answers by client port.
-    let pump = |resolver: &mut Resolver,
+    let pump = |entropy: &mut Stream,
+                resolver: &mut Resolver,
                 net: &mut MemoryNet,
                 now: Instant,
                 hold: bool,
@@ -5195,8 +5202,8 @@ fn a_check_result_lands_only_on_the_rrset_it_checked() {
                             held.push(transmit);
                             continue;
                         }
-                        for input in net.exchange(&transmit, now, &entropy) {
-                            resolver.handle(input, now, &entropy);
+                        for input in net.exchange(&transmit, now, entropy) {
+                            resolver.handle(input, now, entropy);
                         }
                     }
                     Action::Answer(answer) => {
@@ -5221,9 +5228,10 @@ fn a_check_result_lands_only_on_the_rrset_it_checked() {
             dnssec_ok,
         )),
         ms(0),
-        &entropy,
+        &mut entropy,
     );
     pump(
+        &mut entropy,
         &mut resolver,
         &mut net,
         ms(0),
@@ -5254,9 +5262,10 @@ fn a_check_result_lands_only_on_the_rrset_it_checked() {
             checking_disabled,
         )),
         ms(1500),
-        &entropy,
+        &mut entropy,
     );
     pump(
+        &mut entropy,
         &mut resolver,
         &mut net,
         ms(1500),
@@ -5268,10 +5277,11 @@ fn a_check_result_lands_only_on_the_rrset_it_checked() {
     // The held DS reply arrives inside its wait, and the check of the
     // old data concludes.
     let transmit = held.remove(0);
-    for input in net.exchange(&transmit, ms(2000), &entropy) {
-        resolver.handle(input, ms(2000), &entropy);
+    for input in net.exchange(&transmit, ms(2000), &mut entropy) {
+        resolver.handle(input, ms(2000), &mut entropy);
     }
     pump(
+        &mut entropy,
         &mut resolver,
         &mut net,
         ms(2000),
@@ -5287,9 +5297,10 @@ fn a_check_result_lands_only_on_the_rrset_it_checked() {
             dnssec_ok,
         )),
         ms(2100),
-        &entropy,
+        &mut entropy,
     );
     pump(
+        &mut entropy,
         &mut resolver,
         &mut net,
         ms(2100),
@@ -6802,13 +6813,13 @@ fn pending_resolver_clients_are_limited() {
                 |_| {},
             )),
             at(0),
-            &entropy(),
+            &mut entropy(),
         );
         while resolver.poll().is_some() {}
     }
     let mut answered = 0;
     while let Some(deadline) = resolver.next_deadline() {
-        resolver.handle(Input::Tick, deadline, &entropy());
+        resolver.handle(Input::Tick, deadline, &mut entropy());
         while let Some(action) = resolver.poll() {
             if matches!(action, Action::Answer(_)) {
                 answered += 1;
@@ -6825,12 +6836,12 @@ fn pending_resolver_clients_hold_their_budget_until_gone() {
     for port in 1..=3 {
         let mut query = query(client(port), "www.example.com.", RecordType::A, |_| {});
         query.budget = Some(budget.clone());
-        resolver.handle(Input::Query(query), at(0), &entropy());
+        resolver.handle(Input::Query(query), at(0), &mut entropy());
         while resolver.poll().is_some() {}
     }
     assert!(budget.used() > 0, "pending clients must hold a charge");
     for port in 1..=3 {
-        resolver.handle(Input::Gone(client(port)), at(0), &entropy());
+        resolver.handle(Input::Gone(client(port)), at(0), &mut entropy());
         while resolver.poll().is_some() {}
     }
     assert_eq!(budget.used(), 0);
@@ -6850,7 +6861,7 @@ fn resolver_admission_reports_the_bound_and_retains_nothing_on_refusal() {
             let before = budget.used();
             let mut query = query(client(port), "www.example.com.", RecordType::A, |_| {});
             query.budget = Some(budget.clone());
-            resolver.handle(Input::Query(query), at(0), &entropy());
+            resolver.handle(Input::Query(query), at(0), &mut entropy());
             let actions: Vec<_> = std::iter::from_fn(|| resolver.poll()).collect();
             let refused = limit == 0 || memory == 0 || usize::from(port) > limit;
             if refused {
@@ -6879,7 +6890,7 @@ fn resolver_admission_reports_the_bound_and_retains_nothing_on_refusal() {
             }
         }
         for port in 1..=3 {
-            resolver.handle(Input::Gone(client(port)), at(0), &entropy());
+            resolver.handle(Input::Gone(client(port)), at(0), &mut entropy());
             while resolver.poll().is_some() {}
         }
         assert_eq!(budget.used(), 0);

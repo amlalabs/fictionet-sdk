@@ -39,6 +39,7 @@ struct Wired {
 }
 
 impl Network for Wired {
+    type Connection = ();
     fn network(&mut self) -> &mut NetState {
         &mut self.network
     }
@@ -50,6 +51,8 @@ struct Kinds;
 impl Procs for Kinds {
     type Own = Ring;
     type Stack = NoStack<ByteStream>;
+    type Transport = fictionet::stdlib::network::tcp::TcpLayer<Self::Segments>;
+    type Factory = fictionet::stdlib::network::tcp::Native;
     type Segments = NoSegments;
     type Wake = ();
     type Socket = NoStack<Datagrams<SocketAddr>>;
@@ -873,15 +876,15 @@ impl Element for Owned {
         }
     }
 
-    fn retire(&mut self, room: &mut Room<'_>) {
+    fn retire(&mut self, now: fictionet::time::Instant, room: &mut Room<'_>) {
         match self {
-            Owned::Std(e) => e.retire(room),
-            Owned::Prompt(e) => e.retire(room),
-            Owned::Nag(e) => e.retire(room),
-            Owned::Tap(e) => e.retire(room),
-            Owned::Eager(e) => e.retire(room),
-            Owned::Announcer(e) => e.retire(room),
-            Owned::Shaper(e) => e.retire(room),
+            Owned::Std(e) => e.retire(now, room),
+            Owned::Prompt(e) => e.retire(now, room),
+            Owned::Nag(e) => e.retire(now, room),
+            Owned::Tap(e) => e.retire(now, room),
+            Owned::Eager(e) => e.retire(now, room),
+            Owned::Announcer(e) => e.retire(now, room),
+            Owned::Shaper(e) => e.retire(now, room),
         }
     }
 }
@@ -1172,6 +1175,56 @@ fn a_shaper_charges_the_fabric_for_what_it_holds_and_gives_it_back_as_it_goes() 
     assert_eq!(held(&world), before, "the shaper gave back what it held");
 }
 
+#[test]
+fn a_fork_keeps_delayed_packets_and_releases_only_its_own_charges() {
+    let mut world = World::<Wired, Parts>::new(Wired::default());
+    let (a, a_end) = attach_part(&mut world, "a");
+    let (b, b_end) = attach_part(&mut world, "b");
+    let id = start(&mut world, Fabric::<Owned, Listener>::new());
+    let key = world.state_mut().network().add_element();
+    world.state_mut().shapers.insert(key, ());
+    change(
+        &mut world,
+        id,
+        Change::Open {
+            key,
+            join: None,
+            plugs: vec![(a_end, Role::Attachment), (b_end, Role::Gateway)],
+        },
+    );
+    assert_eq!(world.step(world.now()).unwrap(), Turn::Settled);
+    let held = |world: &World<Wired, Parts>| {
+        world
+            .view()
+            .nodes()
+            .find(|node| node.parent.is_none())
+            .expect("a root")
+            .used
+    };
+    let before = held(&world);
+    let frames: Vec<_> = (1..=5)
+        .map(|ttl| packet("10.0.0.1", "10.0.0.2", ttl))
+        .collect();
+    for frame in &frames {
+        assert!(exchange(&mut world, a, frame.fork()).is_empty());
+    }
+    assert!(world.egress(b).is_none());
+    let waiting = held(&world);
+    assert!(waiting > before);
+    let mut fork = world.fork();
+    assert_eq!(held(&fork), waiting);
+    world.detach(a);
+    assert_eq!(world.step(world.now()).unwrap(), Turn::Settled);
+    assert_eq!(held(&world), before);
+    assert_eq!(held(&fork), waiting);
+    let due = fork.deadline().expect("delayed packets have a wake");
+    assert_eq!(fork.step(due).unwrap(), Turn::Settled);
+    let received: Vec<_> = std::iter::from_fn(|| fork.egress(b)).collect();
+    assert_eq!(received, frames);
+    assert_eq!(held(&fork), before);
+    assert!(world.egress(b).is_none());
+}
+
 /// An element asked to route prefixes to an element joined to it acts
 /// on what it does when it takes the route, as on anything else it does.
 /// An [`Announcer`] behind a router, asked by a tap for the tap's
@@ -1367,6 +1420,7 @@ fn a_machine_attached_while_the_fabric_runs_answers_until_it_is_detached() {
         &mut world,
         id,
         Change::Attach {
+            through: None,
             machine: second,
             element: router,
             role: Role::Route(vec![prefix("10.0.0.3/32")]),
@@ -1389,6 +1443,76 @@ fn a_machine_attached_while_the_fabric_runs_answers_until_it_is_detached() {
     );
 }
 
+#[test]
+fn a_delayed_machine_releases_its_path_when_detached() {
+    let (mut world, sandbox, fabric, router, _) = listening();
+    let held = |world: &World<Wired, Parts>| {
+        let view = world.view();
+        (
+            view.nodes()
+                .filter(|node| node.parent.is_none())
+                .map(|node| node.used)
+                .sum::<usize>(),
+            view.links().count(),
+        )
+    };
+    let before = held(&world);
+    let machine = world.state_mut().network().add_machine();
+    let at: SocketAddr = "10.0.0.3:80".parse().unwrap();
+    world.state_mut().listening.insert(machine, at);
+    let key = world.state_mut().network().add_element();
+    world.state_mut().shapers.insert(key, ());
+    change(
+        &mut world,
+        fabric,
+        Change::Attach {
+            machine,
+            element: router,
+            role: Role::Route(vec![prefix("10.0.0.3/32")]),
+            through: Some(key),
+        },
+    );
+    let client: SocketAddr = "192.0.2.1:4000".parse().unwrap();
+    assert!(exchange(&mut world, sandbox, segment(client, at, 0x02)).is_empty());
+    assert!(held(&world).0 > before.0, "the delayed packet is charged");
+    let mut fork = world.fork();
+    change(&mut world, fabric, Change::Detach { machine });
+    assert_eq!(world.step(world.now()), Ok(Turn::Settled));
+    assert_eq!(
+        held(&world),
+        before,
+        "detaching releases the intermediate element and its packet"
+    );
+    while let Some(at) = world.deadline() {
+        assert_eq!(world.step(at), Ok(Turn::Settled));
+    }
+    assert!(
+        world.egress(sandbox).is_none(),
+        "retired delayed output cannot escape"
+    );
+    let opened = fork.state().opened;
+    assert_eq!(
+        fork.step(fork.deadline().expect("the delayed ingress has a wake")),
+        Ok(Turn::Settled)
+    );
+    assert!(
+        fork.state().opened > opened,
+        "the live fork reaches its machine"
+    );
+    assert!(
+        fork.egress(sandbox).is_none(),
+        "the response traverses the delay too"
+    );
+    assert_eq!(
+        fork.step(fork.deadline().expect("the delayed response has a wake")),
+        Ok(Turn::Settled)
+    );
+    assert!(
+        fork.egress(sandbox).is_some(),
+        "the complete path carries the response"
+    );
+}
+
 /// A machine the world's state does not have is refused, whether attached
 /// before the fabric runs or while it runs, and its route goes with it.
 #[test]
@@ -1399,6 +1523,7 @@ fn a_machine_the_world_does_not_have_is_unwired() {
         &mut world,
         id,
         Change::Attach {
+            through: None,
             machine: unknown,
             element: router,
             role: Role::Route(vec![prefix("10.0.0.9/32")]),
@@ -1432,6 +1557,7 @@ fn a_machine_the_world_does_not_have_is_unwired() {
             &mut world,
             id,
             Change::Attach {
+                through: None,
                 machine,
                 element,
                 role,
@@ -1636,9 +1762,8 @@ fn ends_contending_for_one_full_link_each_get_a_share_and_the_drops_are_counted(
     );
 }
 
-/// An element that asks to be woken at the time it is, again and again,
-/// does not stop the fabric: once a step does no work but wake it, its
-/// wake is dropped and counted.
+/// An element's immediate wake survives a step without packet traffic,
+/// while each bounded fabric step continues to serve unrelated traffic.
 #[test]
 fn an_element_that_keeps_asking_to_be_woken_now_does_not_stop_the_fabric() {
     let mut world = World::<Wired, Parts>::new(Wired::default());
@@ -1653,13 +1778,24 @@ fn an_element_that_keeps_asking_to_be_woken_now_does_not_stop_the_fabric() {
     assert!(net.plug(router, b_end, Role::Route(vec![prefix("10.0.0.2/32")])));
     start(&mut world, net);
     assert_eq!(world.step(world.now()), Ok(Turn::Settled));
-    let before = world.state_mut().network().idle();
-    assert!(exchange(&mut world, c, packet("10.0.0.3", "10.0.0.9", 64)).is_empty());
-    assert!(
-        world.state_mut().network().idle() > before,
-        "the idle wake was counted"
-    );
-    assert!(exchange(&mut world, a, packet("10.0.0.1", "10.0.0.2", 64)).is_empty());
+    world
+        .input(Input::Packet {
+            attachment: c,
+            frame: packet("10.0.0.3", "10.0.0.9", 64),
+        })
+        .unwrap();
+    for _ in 0..TURN {
+        assert!(world.step_one().is_some(), "the wake remains ready");
+    }
+    world
+        .input(Input::Packet {
+            attachment: a,
+            frame: packet("10.0.0.1", "10.0.0.2", 64),
+        })
+        .unwrap();
+    for _ in 0..TURN {
+        assert!(world.step_one().is_some(), "the wake remains ready");
+    }
     assert_eq!(std::iter::from_fn(|| world.egress(b)).count(), 1);
 }
 
@@ -1813,4 +1949,87 @@ fn a_walk_skips_keys_removed_during_it_and_ends() {
         }
     });
     assert_eq!(seen, [3, 4, 2]);
+}
+
+#[test]
+fn refused_and_unopened_elements_retire_at_the_current_time() {
+    use fictionet::time::Duration;
+    use std::sync::{Arc, Mutex};
+
+    struct Resource(Arc<Mutex<Option<Instant>>>);
+    impl Element for Resource {
+        fn forward(&mut self, _: Instant, _: Plug, _: Packet, _: &mut Room<'_>, _: &mut Out) {}
+        fn plug(&mut self, _: Plug, _: Role, _: &mut Out) -> bool {
+            false
+        }
+        fn closed(&mut self, _: Instant, _: Plug, _: &Ending) {}
+        fn retire(&mut self, now: Instant, _: &mut Room<'_>) {
+            let previous = self.0.lock().unwrap().replace(now);
+            assert!(previous.is_none(), "a resource retires only once");
+        }
+    }
+    #[derive(Default)]
+    struct State {
+        network: NetState,
+        resource: Option<Resource>,
+    }
+    impl Network for State {
+        type Connection = ();
+        fn network(&mut self) -> &mut NetState {
+            &mut self.network
+        }
+    }
+    struct Part(Fabric<Resource>);
+    impl From<Fabric<Resource>> for Part {
+        fn from(fabric: Fabric<Resource>) -> Self {
+            Self(fabric)
+        }
+    }
+    impl Step<State, Part> for Part {
+        type Output = ();
+        fn step(&mut self, env: &mut Env<'_, State, Part>) -> Poll<()> {
+            self.0.step(env)
+        }
+        fn cancel(self, env: &mut Env<'_, State, Part>) {
+            self.0.cancel(env);
+        }
+    }
+    impl Open<State, Part> for Resource {
+        fn open(env: &mut Env<'_, State, Part>, _: ElementKey) -> Option<Self> {
+            env.state().resource.take()
+        }
+    }
+
+    for stop_before_open in [false, true] {
+        let retired = Arc::new(Mutex::new(None));
+        let mut world = World::<State, Part>::new(State {
+            resource: Some(Resource(retired.clone())),
+            ..State::default()
+        });
+        let fabric = start(&mut world, Fabric::new());
+        let key = world.state_mut().network.add_element();
+        let (end, _) = world.link(None);
+        if stop_before_open {
+            change(&mut world, fabric, Change::Stop);
+        }
+        change(
+            &mut world,
+            fabric,
+            Change::Open {
+                key,
+                join: None,
+                plugs: vec![(end, Role::Attachment)],
+            },
+        );
+        let now = Instant::ZERO + Duration::from_secs(1);
+        assert_eq!(world.step(now), Ok(Turn::Settled));
+        assert!(
+            world.state().resource.is_none(),
+            "no staged resource survives teardown"
+        );
+        assert!(
+            retired.lock().unwrap().is_some_and(|at| at >= now),
+            "retirement uses its step's time, including an opening never applied"
+        );
+    }
 }

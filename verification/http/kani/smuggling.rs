@@ -173,6 +173,7 @@ fn first_digit(bytes: &[u8], radix: u32, error: Error) -> Result<u64, Error> {
 #[kani::unwind(10)]
 #[kani::stub(core::slice::memchr::memchr, find_byte)]
 #[kani::stub(number, first_digit)]
+#[kani::should_panic]
 fn content_lengths_control_truncated_number() {
     lengths(*b"100", *b"101", false);
 }
@@ -181,6 +182,7 @@ fn content_lengths_control_truncated_number() {
 #[kani::unwind(10)]
 #[kani::stub(core::slice::memchr::memchr, find_byte)]
 #[kani::stub(number, first_digit)]
+#[kani::should_panic]
 fn content_lengths_joined_control_truncated_number() {
     lengths(*b"100", *b"101", true);
 }
@@ -303,6 +305,7 @@ fn allow_conflicting_fields(_: bool, _: bool) -> Result<(), Error> {
 #[kani::stub(core::slice::memchr::memchr, find_byte)]
 #[kani::stub(ascii::is_tchar, token_char)]
 #[kani::stub(check_framing_fields, allow_conflicting_fields)]
+#[kani::should_panic]
 fn transfer_fields_control_conflicting_fields() {
     transfer_fields(0, true, false, false, false);
 }
@@ -372,6 +375,7 @@ fn allow_any_transfer_framing(info: Fields) -> Result<Framing, Error> {
 #[kani::stub(core::slice::memchr::memchr, find_byte)]
 #[kani::stub(ascii::is_tchar, token_char)]
 #[kani::stub(transfer_encoding, allow_old_transfer)]
+#[kani::should_panic]
 fn transfer_fields_control_old_version() {
     transfer_fields(0, false, false, true, false);
 }
@@ -381,6 +385,7 @@ fn transfer_fields_control_old_version() {
 #[kani::stub(core::slice::memchr::memchr, find_byte)]
 #[kani::stub(ascii::is_tchar, token_char)]
 #[kani::stub(request_framing, allow_unsupported_coding)]
+#[kani::should_panic]
 fn transfer_fields_control_unsupported_coding() {
     transfer_fields(2, false, false, false, false);
 }
@@ -390,6 +395,7 @@ fn transfer_fields_control_unsupported_coding() {
 #[kani::stub(core::slice::memchr::memchr, find_byte)]
 #[kani::stub(ascii::is_tchar, token_char)]
 #[kani::stub(request_framing, allow_any_transfer_framing)]
+#[kani::should_panic]
 fn transfer_fields_control_missing_final_chunked() {
     transfer_fields(1, false, false, false, false);
 }
@@ -399,6 +405,7 @@ fn transfer_fields_control_missing_final_chunked() {
 #[kani::stub(core::slice::memchr::memchr, find_byte)]
 #[kani::stub(ascii::is_tchar, token_char)]
 #[kani::stub(transfer_encoding, allow_later_coding)]
+#[kani::should_panic]
 fn transfer_fields_control_repeated_chunked() {
     transfer_fields(4, false, false, false, true);
 }
@@ -411,6 +418,7 @@ fn transfer_fields_control_repeated_chunked() {
 #[kani::stub(ascii::is_tchar, token_char)]
 #[kani::stub(transfer_encoding, allow_later_coding)]
 #[kani::stub(request_framing, allow_any_transfer_framing)]
+#[kani::should_panic]
 fn transfer_fields_control_nonfinal_chunked() {
     transfer_fields(3, false, false, false, true);
 }
@@ -461,6 +469,7 @@ fn transfer_values_follow_bounded_grammar() {
 #[kani::stub(core::slice::memchr::memchr, find_byte)]
 #[kani::stub(ascii::is_tchar, token_char)]
 #[kani::stub(request_framing, allow_any_transfer_framing)]
+#[kani::should_panic]
 fn transfer_values_control_missing_final_chunked() {
     transfer_value_grammar(*b"gzip....", 4);
 }
@@ -541,6 +550,7 @@ fn allow_controls(_: u8) -> bool {
 #[kani::stub(core::slice::memchr::memchr, find_byte)]
 #[kani::stub(ascii::is_tchar, token_char)]
 #[kani::stub(field_byte, allow_controls)]
+#[kani::should_panic]
 fn strict_head_fields_control_allow_controls() {
     field_syntax(*b"X:\rx");
 }
@@ -615,6 +625,7 @@ fn ignore_length(_: Fields) -> Result<Framing, Error> {
 #[kani::unwind(12)]
 #[kani::stub(core::slice::memchr::memchr, find_byte)]
 #[kani::stub(request_framing, ignore_length)]
+#[kani::should_panic]
 fn pipeline_control_ignore_length() {
     pipeline::<1>(*b"x..");
 }
@@ -723,6 +734,7 @@ fn bare_lf_head(_: &mut Reader, input: &[u8]) -> Result<Option<usize>, Error> {
 #[kani::stub(core::slice::memchr::memchr, find_byte)]
 #[kani::stub(ascii::is_tchar, token_char)]
 #[kani::stub(Reader::head, bare_lf_head)]
+#[kani::should_panic]
 fn head_boundaries_control_bare_lf() {
     head_lines(*b"X\n\n.......", 3, 0);
 }
@@ -742,6 +754,7 @@ fn allow_token_byte(_: u8) -> bool {
 #[kani::proof]
 #[kani::unwind(16)]
 #[kani::stub(ascii::is_tchar, allow_token_byte)]
+#[kani::should_panic]
 fn token_character_control_allow_invalid() {
     token_character_matches_production();
 }

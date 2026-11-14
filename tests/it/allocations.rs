@@ -11,7 +11,7 @@ fn virtual_hosts_route_borrowed_names_and_deliver_typed_sites_without_allocating
         Head, Request, Site,
         httpd::{Exchange, Handler, Reply, Routing, VHost, VirtualHosts},
     };
-    use fictionet::{Seed, SeededEntropy};
+    use fictionet::{Seed, Stream};
 
     struct Inspect(Site);
     impl Handler for Inspect {
@@ -44,10 +44,10 @@ fn virtual_hosts_route_borrowed_names_and_deliver_typed_sites_without_allocating
     let mut vhost = VHost::new(Inspect(expected));
     vhost.https = true;
     hosts.insert("example.test", vhost);
-    let entropy = SeededEntropy::new(Seed::from_u64(7));
+    let mut entropy = Stream::new(Seed::from_u64(7));
     let mut exchange = Exchange::new(
         fictionet::time::Instant::ZERO,
-        &entropy,
+        &mut entropy,
         &conn,
         fictionet::stdlib::web::httpd::Responses::new(&fictionet::Budget::unlimited()),
     );
@@ -202,7 +202,7 @@ fn warm_now_fields_and_full_body_encode_without_allocating() {
         Request, Response,
         httpd::{Exchange, Handler, Http1, Reply},
     };
-    use fictionet::{Chunk, Seed, SeededEntropy};
+    use fictionet::{Chunk, Seed, Stream};
     use std::sync::Arc;
 
     struct Page {
@@ -227,7 +227,7 @@ fn warm_now_fields_and_full_body_encode_without_allocating() {
     let expected = body.clone();
     let mut driver = Driver::new(
         Http1::new(Page { body }),
-        Arc::new(SeededEntropy::new(Seed::from_u64(91))),
+        Stream::new(Seed::from_u64(91)),
         budget.clone(),
         fictionet::time::Instant::ZERO,
     );
@@ -289,7 +289,7 @@ fn large_full_responses_send_slices_of_the_held_body() {
         Request, Response,
         httpd::{Exchange, Handler, Http1, Reply},
     };
-    use fictionet::{Chunk, Seed, SeededEntropy};
+    use fictionet::{Chunk, Seed, Stream};
     use std::sync::Arc;
 
     struct Page(Chunk);
@@ -311,7 +311,7 @@ fn large_full_responses_send_slices_of_the_held_body() {
     let expected = body.clone();
     let mut driver = Driver::new(
         Http1::new(Page(body)),
-        Arc::new(SeededEntropy::new(Seed::from_u64(92))),
+        Stream::new(Seed::from_u64(92)),
         budget,
         fictionet::time::Instant::ZERO,
     );
@@ -365,7 +365,7 @@ fn request_bodies_preserve_storage_and_fragmentation_preserves_contents() {
         Request, Response,
         httpd::{Exchange, Handler, Http1, Reply},
     };
-    use fictionet::{Chunk, Seed, SeededEntropy};
+    use fictionet::{Chunk, Seed, Stream};
     use std::sync::{Arc, Mutex};
 
     struct Keep(Arc<Mutex<Option<Chunk>>>);
@@ -381,7 +381,7 @@ fn request_bodies_preserve_storage_and_fragmentation_preserves_contents() {
         let held = Arc::new(Mutex::new(None));
         let mut driver = Driver::new(
             Http1::new(Keep(held.clone())),
-            Arc::new(SeededEntropy::new(Seed::from_u64(92))),
+            Stream::new(Seed::from_u64(92)),
             budget.clone(),
             fictionet::time::Instant::ZERO,
         );

@@ -28,6 +28,7 @@ use std::convert::Infallible;
 use std::sync::Arc;
 use std::time::Duration;
 
+use fictionet::Seed;
 use fictionet::stdlib::codec::Wire;
 use fictionet::stdlib::layer::{
     Admit, Budget, Chunk, Discard, Env, Layer, ScopeSource, Side, StreamCommand, StreamEvent,
@@ -42,7 +43,6 @@ use fictionet::stdlib::web::httpd::{
 };
 use fictionet::stdlib::web::{Request, Response};
 use fictionet::time::Instant;
-use fictionet::{Seed, SeededEntropy};
 use fictionet_buf::{BudgetKey, Exploration, StorageKey};
 
 use crate::{Model, StateKey};
@@ -191,6 +191,8 @@ pub struct Servers {
 }
 
 impl MakeVersion for Servers {
+    type Http1 = Switch<Http1, Upgraded>;
+    type Http2 = Http2Server;
     fn http1(self) -> Switch<Http1, Upgraded> {
         let mut http1 = Http1::with(Arc::new(Empty), self.limits).h2c(&ScopeSource::default());
         http1.exploration_record();
@@ -473,11 +475,17 @@ impl Model for Bytes {
     }
 
     fn apply(&self, state: &mut State, choice: Choice) {
-        let entropy = SeededEntropy::new(Seed::from_u64(0));
+        let mut entropy = fictionet::Stream::new(Seed::from_u64(0));
         let mut discard = Discard;
         let budget = state.budget.clone();
         let mut timers = std::mem::take(&mut state.timers);
-        let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut discard, &mut timers);
+        let mut env = Env::new(
+            Instant::ZERO,
+            &mut entropy,
+            &budget,
+            &mut discard,
+            &mut timers,
+        );
         match choice {
             Choice::Send(n) => {
                 let bytes = self.pieces()[state.sent..state.sent + n].concat();

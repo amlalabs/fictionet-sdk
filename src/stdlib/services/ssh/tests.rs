@@ -10,6 +10,12 @@ struct Packets {
     rekeying: bool,
     events: std::collections::VecDeque<transport::Event>,
 }
+impl Audit for Packets {
+    fn audit(&self, held: &mut fictionet_buf::Held) {
+        self.events.audit(held);
+    }
+}
+
 /// Algorithms a stand-in transport reports.
 fn negotiated() -> transport::Negotiated {
     use crate::stdlib::protocols::ssh::transport::{Cipher, Compression, HostAlgorithm, Kex};
@@ -167,16 +173,17 @@ fn guest(budget: &Budget) -> Owned<Vec<u8>> {
 fn local_close_retires_the_child_before_peer_acknowledgment() {
     let mut layer = layer();
     let budget = Budget::unlimited();
-    let entropy = crate::SeededEntropy::new(crate::Seed::from_u64(1));
+    let mut entropy = crate::Stream::new(crate::Seed::from_u64(1));
     let mut observations = Observations::new(8);
     let mut timers: Timetable<Timer> = Timetable::new();
+    let mut world = crate::stdlib::layer::LayerWorld::new(budget.limit());
+    world.enter(Instant::ZERO, |mut room| {
     let mut env = Env::new(
         Instant::ZERO,
-        &entropy,
+        &mut entropy,
         &budget,
         &mut observations,
-        &mut timers,
-    );
+        &mut timers, room.reborrow());
     layer.user = Some(guest(&budget));
     take(
         &mut layer,
@@ -189,7 +196,7 @@ fn local_close_retires_the_child_before_peer_acknowledgment() {
         &mut env,
     )
     .unwrap();
-    let Some(MuxEvent::Opened(child, _, _)) = layer.take_event() else {
+    let Some(MuxEvent::Opened(child, _, _)) = layer.take_event(&mut env) else {
         panic!("opening missing")
     };
     layer.channels.get_mut(child.id()).unwrap().confirmed = true;
@@ -200,7 +207,7 @@ fn local_close_retires_the_child_before_peer_acknowledgment() {
             .moved()
     );
     assert!(
-        matches!(layer.take_urgent(), Some(MuxEvent::Child(id, ChannelEvent::Stream(StreamEvent::Reset))) if id == child.id())
+        matches!(layer.take_urgent(&mut env), Some(MuxEvent::Child(id, ChannelEvent::Stream(StreamEvent::Reset))) if id == child.id())
     );
     assert!(layer.channels.contains(child.id()));
     layer.take_command(&mut env);
@@ -214,132 +221,142 @@ fn local_close_retires_the_child_before_peer_acknowledgment() {
     take(&mut layer, wire::Message::Close(0), &mut env).unwrap();
     assert!(!layer.channels.contains(child.id()));
     assert!(layer.take_command(&mut env).is_none());
+    });
 }
 
 #[test]
 fn local_eof_is_sent_once() {
     let mut layer = layer();
     let budget = Budget::unlimited();
-    let entropy = crate::SeededEntropy::new(crate::Seed::from_u64(1));
+    let mut entropy = crate::Stream::new(crate::Seed::from_u64(1));
     let mut observations = Observations::new(8);
     let mut timers: Timetable<Timer> = Timetable::new();
-    let mut env = Env::new(
-        Instant::ZERO,
-        &entropy,
-        &budget,
-        &mut observations,
-        &mut timers,
-    );
-    layer.user = Some(guest(&budget));
-    take(
-        &mut layer,
-        wire::Message::ChannelOpen {
-            sender: 3,
-            window: 1024,
-            max_packet: 1024,
-            kind: wire::OpenKind::Session,
-        },
-        &mut env,
-    )
-    .unwrap();
-    let Some(MuxEvent::Opened(child, _, _)) = layer.take_event() else {
-        panic!("opening missing")
-    };
-    assert!(
-        layer
-            .on_command(
-                &mut env,
-                child.send(ChannelCommand::Stream(StreamCommand::End))
-            )
-            .unwrap()
-            .moved()
-    );
-    layer.take_command(&mut env);
-    assert!(
-        layer
-            .on_command(
-                &mut env,
-                child.send(ChannelCommand::Stream(StreamCommand::End))
-            )
-            .is_err()
-    );
-    assert!(layer.take_command(&mut env).is_none());
+    let mut world = crate::stdlib::layer::LayerWorld::new(budget.limit());
+    world.enter(Instant::ZERO, |mut room| {
+        let mut env = Env::new(
+            Instant::ZERO,
+            &mut entropy,
+            &budget,
+            &mut observations,
+            &mut timers,
+            room.reborrow(),
+        );
+        layer.user = Some(guest(&budget));
+        take(
+            &mut layer,
+            wire::Message::ChannelOpen {
+                sender: 3,
+                window: 1024,
+                max_packet: 1024,
+                kind: wire::OpenKind::Session,
+            },
+            &mut env,
+        )
+        .unwrap();
+        let Some(MuxEvent::Opened(child, _, _)) = layer.take_event(&mut env) else {
+            panic!("opening missing")
+        };
+        assert!(
+            layer
+                .on_command(
+                    &mut env,
+                    child.send(ChannelCommand::Stream(StreamCommand::End))
+                )
+                .unwrap()
+                .moved()
+        );
+        layer.take_command(&mut env);
+        assert!(
+            layer
+                .on_command(
+                    &mut env,
+                    child.send(ChannelCommand::Stream(StreamCommand::End))
+                )
+                .is_err()
+        );
+        assert!(layer.take_command(&mut env).is_none());
+    });
 }
 
 #[test]
 fn authentication_and_reserved_capacity_precede_confirmation() {
     let mut layer = layer();
     let budget = Budget::unlimited();
-    let entropy = crate::SeededEntropy::new(crate::Seed::from_u64(1));
+    let mut entropy = crate::Stream::new(crate::Seed::from_u64(1));
     let mut observations = Observations::new(8);
     let mut timers: Timetable<Timer> = Timetable::new();
-    let mut env = Env::new(
-        Instant::ZERO,
-        &entropy,
-        &budget,
-        &mut observations,
-        &mut timers,
-    );
-    assert!(layer.reserve(&budget) && layer.room(&budget));
-    layer.started = true;
-    let open = wire::Message::ChannelOpen {
-        sender: 3,
-        window: 1024,
-        max_packet: 1024,
-        kind: wire::OpenKind::Session,
-    }
-    .to_bytes()
-    .unwrap();
-    paid(&mut layer, 0, &open, &mut env).unwrap();
-    assert!(layer.take_event().is_none());
-    assert!(layer.channels.is_empty());
-    layer.take_command(&mut env);
-    assert!(layer.room(&budget));
-    layer.user = Some(guest(&budget));
-    paid(&mut layer, 1, &open, &mut env).unwrap();
-    let Some(MuxEvent::Opened(child, _, _)) = layer.take_event() else {
-        panic!("opening missing")
-    };
-    assert!(
-        layer
-            .on_command(&mut env, child.send(ChannelCommand::Accept(true)))
-            .unwrap()
-            .moved()
-    );
-    assert!(!layer.advance(&mut env).unwrap());
-    assert!(layer.take_command(&mut env).is_none());
-    assert!(
-        layer
-            .on_command(&mut env, child.grant(1024))
-            .unwrap()
-            .moved()
-    );
-    assert!(layer.advance(&mut env).unwrap());
-    let Some(StreamCommand::Write(data)) = layer.take_command(&mut env) else {
-        panic!("confirmation missing")
-    };
-    let wire::Message::ChannelOpenConfirmation { window, .. } =
-        wire::Message::parse(&data).unwrap()
-    else {
-        panic!("unexpected response")
-    };
-    assert!(u64::from(window) <= layer.channels.get(child.id()).unwrap().receive);
+    let mut world = crate::stdlib::layer::LayerWorld::new(budget.limit());
+    world.enter(Instant::ZERO, |mut room| {
+        let mut env = Env::new(
+            Instant::ZERO,
+            &mut entropy,
+            &budget,
+            &mut observations,
+            &mut timers,
+            room.reborrow(),
+        );
+        assert!(layer.reserve(&budget) && layer.room(&budget));
+        layer.started = true;
+        let open = wire::Message::ChannelOpen {
+            sender: 3,
+            window: 1024,
+            max_packet: 1024,
+            kind: wire::OpenKind::Session,
+        }
+        .to_bytes()
+        .unwrap();
+        paid(&mut layer, 0, &open, &mut env).unwrap();
+        assert!(layer.take_event(&mut env).is_none());
+        assert!(layer.channels.is_empty());
+        layer.take_command(&mut env);
+        assert!(layer.room(&budget));
+        layer.user = Some(guest(&budget));
+        paid(&mut layer, 1, &open, &mut env).unwrap();
+        let Some(MuxEvent::Opened(child, _, _)) = layer.take_event(&mut env) else {
+            panic!("opening missing")
+        };
+        assert!(
+            layer
+                .on_command(&mut env, child.send(ChannelCommand::Accept(true)))
+                .unwrap()
+                .moved()
+        );
+        assert!(!layer.advance(&mut env).unwrap());
+        assert!(layer.take_command(&mut env).is_none());
+        assert!(
+            layer
+                .on_command(&mut env, child.grant(1024))
+                .unwrap()
+                .moved()
+        );
+        assert!(layer.advance(&mut env).unwrap());
+        let Some(StreamCommand::Write(data)) = layer.take_command(&mut env) else {
+            panic!("confirmation missing")
+        };
+        let wire::Message::ChannelOpenConfirmation { window, .. } =
+            wire::Message::parse(&data).unwrap()
+        else {
+            panic!("unexpected response")
+        };
+        assert!(u64::from(window) <= layer.channels.get(child.id()).unwrap().receive);
+    });
 }
 
 #[test]
 fn partial_wire_completions_credit_each_child_write_once() {
     let mut layer = layer();
     let budget = Budget::unlimited();
-    let entropy = crate::SeededEntropy::new(crate::Seed::from_u64(1));
+    let mut entropy = crate::Stream::new(crate::Seed::from_u64(1));
     let mut observations = Observations::new(8);
     let mut timers: Timetable<Timer> = Timetable::new();
+    let mut world = crate::stdlib::layer::LayerWorld::new(budget.limit());
+    world.enter(Instant::ZERO, |mut room| {
     let mut env = Env::new(
         Instant::ZERO,
-        &entropy,
+        &mut entropy,
         &budget,
         &mut observations,
-        &mut timers,
-    );
+        &mut timers, room.reborrow());
     layer.user = Some(guest(&budget));
     take(
         &mut layer,
@@ -352,7 +369,7 @@ fn partial_wire_completions_credit_each_child_write_once() {
         &mut env,
     )
     .unwrap();
-    let Some(MuxEvent::Opened(child, _, _)) = layer.take_event() else {
+    let Some(MuxEvent::Opened(child, _, _)) = layer.take_event(&mut env) else {
         panic!("opening missing")
     };
     assert!(
@@ -380,7 +397,7 @@ fn partial_wire_completions_credit_each_child_write_once() {
                 .unwrap()
                 .moved()
         );
-        assert!(layer.take_event().is_none());
+        assert!(layer.take_event(&mut env).is_none());
     }
     assert!(
         layer
@@ -389,11 +406,12 @@ fn partial_wire_completions_credit_each_child_write_once() {
             .moved()
     );
     assert!(
-        matches!(layer.take_event(), Some(MuxEvent::Child(id, ChannelEvent::Stream(StreamEvent::Written(3)))) if id == child.id())
+        matches!(layer.take_event(&mut env), Some(MuxEvent::Child(id, ChannelEvent::Stream(StreamEvent::Written(3)))) if id == child.id())
     );
-    assert!(layer.take_event().is_none());
+    assert!(layer.take_event(&mut env).is_none());
     assert!(layer.on_event(&mut env, StreamEvent::Written(1)).is_err());
-    assert!(layer.take_event().is_none());
+    assert!(layer.take_event(&mut env).is_none());
+    });
 }
 
 #[test]
@@ -401,50 +419,54 @@ fn control_disconnects_while_channel_commands_wait() {
     let mut layer = layer();
     let control = layer.control();
     let budget = Budget::unlimited();
-    let entropy = crate::SeededEntropy::new(crate::Seed::from_u64(1));
+    let mut entropy = crate::Stream::new(crate::Seed::from_u64(1));
     let mut observations = Observations::new(8);
     let mut timers: Timetable<Timer> = Timetable::new();
-    let mut env = Env::new(
-        Instant::ZERO,
-        &entropy,
-        &budget,
-        &mut observations,
-        &mut timers,
-    );
-    layer.user = Some(guest(&budget));
-    take(
-        &mut layer,
-        wire::Message::ChannelOpen {
-            sender: 3,
-            window: 1024,
-            max_packet: 1024,
-            kind: wire::OpenKind::Session,
-        },
-        &mut env,
-    )
-    .unwrap();
-    let Some(MuxEvent::Opened(child, _, _)) = layer.take_event() else {
-        panic!("opening missing")
-    };
-    layer.channels.get_mut(child.id()).unwrap().confirmed = true;
-    // Output not yet handed to the byte stream holds back channel commands.
-    assert!(layer.room(&budget));
-    seal(&mut layer.out, &mut layer.transport, b"pending").unwrap();
-    let write = child.send(ChannelCommand::Stream(StreamCommand::Write(Bytes::unpaid(
-        b"data".to_vec(),
-    ))));
-    assert!(!layer.on_command(&mut env, write).unwrap().moved());
-    control.disconnect();
-    assert!(layer.advance(&mut env).unwrap());
-    assert!(layer.is_terminal());
-    assert!(matches!(
-        layer.take_command(&mut env),
-        Some(StreamCommand::Write(_))
-    ));
-    assert!(matches!(
-        layer.take_command(&mut env),
-        Some(StreamCommand::End)
-    ));
+    let mut world = crate::stdlib::layer::LayerWorld::new(budget.limit());
+    world.enter(Instant::ZERO, |mut room| {
+        let mut env = Env::new(
+            Instant::ZERO,
+            &mut entropy,
+            &budget,
+            &mut observations,
+            &mut timers,
+            room.reborrow(),
+        );
+        layer.user = Some(guest(&budget));
+        take(
+            &mut layer,
+            wire::Message::ChannelOpen {
+                sender: 3,
+                window: 1024,
+                max_packet: 1024,
+                kind: wire::OpenKind::Session,
+            },
+            &mut env,
+        )
+        .unwrap();
+        let Some(MuxEvent::Opened(child, _, _)) = layer.take_event(&mut env) else {
+            panic!("opening missing")
+        };
+        layer.channels.get_mut(child.id()).unwrap().confirmed = true;
+        // Output not yet handed to the byte stream holds back channel commands.
+        assert!(layer.room(&budget));
+        seal(&mut layer.out, &mut layer.transport, b"pending").unwrap();
+        let write = child.send(ChannelCommand::Stream(StreamCommand::Write(Bytes::unpaid(
+            b"data".to_vec(),
+        ))));
+        assert!(!layer.on_command(&mut env, write).unwrap().moved());
+        control.disconnect();
+        assert!(layer.advance(&mut env).unwrap());
+        assert!(layer.is_terminal());
+        assert!(matches!(
+            layer.take_command(&mut env),
+            Some(StreamCommand::Write(_))
+        ));
+        assert!(matches!(
+            layer.take_command(&mut env),
+            Some(StreamCommand::End)
+        ));
+    });
 }
 
 #[test]
@@ -452,59 +474,63 @@ fn control_drain_reads_only_window_adjustments_and_closes() {
     let mut layer = layer();
     let control = layer.control();
     let budget = Budget::unlimited();
-    let entropy = crate::SeededEntropy::new(crate::Seed::from_u64(1));
+    let mut entropy = crate::Stream::new(crate::Seed::from_u64(1));
     let mut observations = Observations::new(8);
     let mut timers: Timetable<Timer> = Timetable::new();
-    let mut env = Env::new(
-        Instant::ZERO,
-        &entropy,
-        &budget,
-        &mut observations,
-        &mut timers,
-    );
-    assert!(layer.reserve(&budget) && layer.room(&budget));
-    layer.started = true;
-    layer.user = Some(guest(&budget));
-    let open = |sender| {
-        wire::Message::ChannelOpen {
-            sender,
-            window: 1024,
-            max_packet: 1024,
-            kind: wire::OpenKind::Session,
-        }
-        .to_bytes()
-        .unwrap()
-    };
-    paid(&mut layer, 0, &open(3), &mut env).unwrap();
-    let Some(MuxEvent::Opened(child, _, _)) = layer.take_event() else {
-        panic!("opening missing")
-    };
-    let channel = layer.channels.get_mut(child.id()).unwrap();
-    channel.confirmed = true;
-    channel.receive = 1024;
-    channel.advertised = 1024;
-    let (number, window) = (channel.wire, channel.window);
+    let mut world = crate::stdlib::layer::LayerWorld::new(budget.limit());
+    world.enter(Instant::ZERO, |mut room| {
+        let mut env = Env::new(
+            Instant::ZERO,
+            &mut entropy,
+            &budget,
+            &mut observations,
+            &mut timers,
+            room.reborrow(),
+        );
+        assert!(layer.reserve(&budget) && layer.room(&budget));
+        layer.started = true;
+        layer.user = Some(guest(&budget));
+        let open = |sender| {
+            wire::Message::ChannelOpen {
+                sender,
+                window: 1024,
+                max_packet: 1024,
+                kind: wire::OpenKind::Session,
+            }
+            .to_bytes()
+            .unwrap()
+        };
+        paid(&mut layer, 0, &open(3), &mut env).unwrap();
+        let Some(MuxEvent::Opened(child, _, _)) = layer.take_event(&mut env) else {
+            panic!("opening missing")
+        };
+        let channel = layer.channels.get_mut(child.id()).unwrap();
+        channel.confirmed = true;
+        channel.receive = 1024;
+        channel.advertised = 1024;
+        let (number, window) = (channel.wire, channel.window);
 
-    control.drain();
-    paid(&mut layer, 1, &open(4), &mut env).unwrap();
-    assert!(layer.take_event().is_none());
-    assert_eq!(layer.channels.ids().count(), 1);
-    let data = wire::Message::Data {
-        recipient: number,
-        data: b"after hangup".to_vec(),
-    };
-    paid(&mut layer, 2, &data.to_bytes().unwrap(), &mut env).unwrap();
-    assert!(layer.take_event().is_none());
-    let adjust = wire::Message::WindowAdjust {
-        recipient: number,
-        bytes: 10,
-    };
-    paid(&mut layer, 3, &adjust.to_bytes().unwrap(), &mut env).unwrap();
-    assert!(layer.channels.get(child.id()).unwrap().window > window);
-    assert!(!layer.is_terminal());
-    let close = wire::Message::Close(number).to_bytes().unwrap();
-    paid(&mut layer, 4, &close, &mut env).unwrap();
-    assert!(layer.is_terminal());
+        control.drain();
+        paid(&mut layer, 1, &open(4), &mut env).unwrap();
+        assert!(layer.take_event(&mut env).is_none());
+        assert_eq!(layer.channels.ids().count(), 1);
+        let data = wire::Message::Data {
+            recipient: number,
+            data: b"after hangup".to_vec(),
+        };
+        paid(&mut layer, 2, &data.to_bytes().unwrap(), &mut env).unwrap();
+        assert!(layer.take_event(&mut env).is_none());
+        let adjust = wire::Message::WindowAdjust {
+            recipient: number,
+            bytes: 10,
+        };
+        paid(&mut layer, 3, &adjust.to_bytes().unwrap(), &mut env).unwrap();
+        assert!(layer.channels.get(child.id()).unwrap().window > window);
+        assert!(!layer.is_terminal());
+        let close = wire::Message::Close(number).to_bytes().unwrap();
+        paid(&mut layer, 4, &close, &mut env).unwrap();
+        assert!(layer.is_terminal());
+    });
 }
 
 fn open(sender: u32) -> Vec<u8> {
@@ -528,72 +554,76 @@ fn open(sender: u32) -> Vec<u8> {
 fn a_channel_without_memory_is_refused_and_the_connection_goes_on() {
     let mut layer = layer();
     let budget = Budget::new(4 << 20);
-    let entropy = crate::SeededEntropy::new(crate::Seed::from_u64(1));
+    let mut entropy = crate::Stream::new(crate::Seed::from_u64(1));
     let mut observations = Observations::new(8);
     let mut timers: Timetable<Timer> = Timetable::new();
-    let mut env = Env::new(
-        Instant::ZERO,
-        &entropy,
-        &budget,
-        &mut observations,
-        &mut timers,
-    );
-    assert!(layer.reserve(&budget) && layer.room(&budget));
-    layer.started = true;
-    let user = b"u".repeat(1000);
-    let name = budget.charge(user.len()).unwrap();
-    layer.user = Some(Owned::new(user, name));
-    // Room for the packet's parse; everything else is held elsewhere.
-    let parse = wire::Message::most_heap_of(&open(3));
-    let elsewhere = budget
-        .charge(budget.limit() - budget.used() - parse)
-        .unwrap();
-    assert!(matches!(
-        layer.packet(0, &open(3), &mut env).unwrap(),
-        Handled::Done
-    ));
-    assert!(layer.take_event().is_none());
-    assert!(layer.channels.is_empty());
-    assert!(!layer.is_terminal());
-    // The packet transport writes payloads as they are.
-    let Some(StreamCommand::Write(reply)) = layer.take_command(&mut env) else {
-        panic!("refusal missing")
-    };
-    assert!(matches!(
-        wire::Message::parse(&reply).unwrap(),
-        wire::Message::ChannelOpenFailure {
-            recipient: 3,
-            reason: 4,
-            ..
-        }
-    ));
-    drop(elsewhere);
-    assert!(layer.room(&budget));
-    paid(&mut layer, 1, &open(4), &mut env).unwrap();
-    let Some(MuxEvent::Opened(child, opening, max)) = layer.take_event() else {
-        panic!("opening missing")
-    };
-    assert_eq!(opening.channel, 0);
-    // A channel the children above refuse for want of memory is refused
-    // for resource shortage too; one past their limit is prohibited.
-    let full = Budget::new(4096);
-    let squeezed = full.clone();
-    let no_memory = children(8).budgets(move |_, _, _| squeezed.clone());
-    let elsewhere = full.charge(full.limit()).unwrap();
-    let opened = MuxEvent::Opened(child, opening, max);
-    assert_eq!(
-        refused(&mut layer, &mut env, no_memory, opened),
-        (4, Closing::ResourceShortage)
-    );
-    drop(elsewhere);
-    paid(&mut layer, 2, &open(5), &mut env).unwrap();
-    let opened = layer.take_event().expect("opening missing");
-    assert_eq!(
-        refused(&mut layer, &mut env, children(0), opened),
-        (1, Closing::Prohibited)
-    );
-    assert!(layer.channels.is_empty());
-    assert!(!layer.is_terminal());
+    let mut world = crate::stdlib::layer::LayerWorld::new(budget.limit());
+    world.enter(Instant::ZERO, |mut room| {
+        let mut env = Env::new(
+            Instant::ZERO,
+            &mut entropy,
+            &budget,
+            &mut observations,
+            &mut timers,
+            room.reborrow(),
+        );
+        assert!(layer.reserve(&budget) && layer.room(&budget));
+        layer.started = true;
+        let user = b"u".repeat(1000);
+        let name = budget.charge(user.len()).unwrap();
+        layer.user = Some(Owned::new(user, name));
+        // Room for the packet's parse; everything else is held elsewhere.
+        let parse = wire::Message::most_heap_of(&open(3));
+        let elsewhere = budget
+            .charge(budget.limit() - budget.used() - parse)
+            .unwrap();
+        assert!(matches!(
+            layer.packet(0, &open(3), &mut env).unwrap(),
+            Handled::Done
+        ));
+        assert!(layer.take_event(&mut env).is_none());
+        assert!(layer.channels.is_empty());
+        assert!(!layer.is_terminal());
+        // The packet transport writes payloads as they are.
+        let Some(StreamCommand::Write(reply)) = layer.take_command(&mut env) else {
+            panic!("refusal missing")
+        };
+        assert!(matches!(
+            wire::Message::parse(&reply).unwrap(),
+            wire::Message::ChannelOpenFailure {
+                recipient: 3,
+                reason: 4,
+                ..
+            }
+        ));
+        drop(elsewhere);
+        assert!(layer.room(&budget));
+        paid(&mut layer, 1, &open(4), &mut env).unwrap();
+        let Some(MuxEvent::Opened(child, opening, max)) = layer.take_event(&mut env) else {
+            panic!("opening missing")
+        };
+        assert_eq!(opening.channel, 0);
+        // A channel the children above refuse for want of memory is refused
+        // for resource shortage too; one past their limit is prohibited.
+        let full = Budget::new(4096);
+        let squeezed = full.clone();
+        let no_memory = children(8).budgets(move |_, _, _| squeezed.clone());
+        let elsewhere = full.charge(full.limit()).unwrap();
+        let opened = MuxEvent::Opened(child, opening, max);
+        assert_eq!(
+            refused(&mut layer, &mut env, no_memory, opened),
+            (4, Closing::ResourceShortage)
+        );
+        drop(elsewhere);
+        paid(&mut layer, 2, &open(5), &mut env).unwrap();
+        let opened = layer.take_event(&mut env).expect("opening missing");
+        assert_eq!(
+            refused(&mut layer, &mut env, children(0), opened),
+            (1, Closing::Prohibited)
+        );
+        assert!(layer.channels.is_empty());
+        assert!(!layer.is_terminal());
+    });
 }
 
 /// A channel layer that takes everything and says nothing.
@@ -623,7 +653,10 @@ impl Layer for Quiet {
     fn take_command(&mut self, _: &mut Env<'_, ()>) -> Option<ChannelCommand> {
         None
     }
-    fn take_event(&mut self) -> Option<std::convert::Infallible> {
+    fn take_event(
+        &mut self,
+        _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+    ) -> Option<std::convert::Infallible> {
         None
     }
 }
@@ -646,7 +679,7 @@ fn refused(
 ) -> (u32, Closing) {
     let mut driver: QuietChildren = crate::stdlib::layer::Driver::new(
         children,
-        Arc::new(crate::SeededEntropy::new(crate::Seed::from_u64(2))),
+        crate::Stream::new(crate::Seed::from_u64(2)),
         Budget::new(1 << 20),
         Instant::ZERO,
     );
@@ -665,7 +698,7 @@ fn refused(
     };
     assert_eq!(why, reported, "the close carries the reported cause");
     assert!(layer.on_command(env, close).unwrap().moved());
-    assert!(matches!(layer.take_event(), Some(MuxEvent::Closed(gone)) if gone == id));
+    assert!(matches!(layer.take_event(&mut env), Some(MuxEvent::Closed(gone)) if gone == id));
     let Some(StreamCommand::Write(reply)) = layer.take_command(env) else {
         panic!("refusal missing")
     };
@@ -683,65 +716,69 @@ fn refused(
 fn a_failed_channel_is_refused_before_confirmation_and_closed_after() {
     let mut layer = layer();
     let budget = Budget::unlimited();
-    let entropy = crate::SeededEntropy::new(crate::Seed::from_u64(1));
+    let mut entropy = crate::Stream::new(crate::Seed::from_u64(1));
     let mut observations = Observations::new(8);
     let mut timers: Timetable<Timer> = Timetable::new();
-    let mut env = Env::new(
-        Instant::ZERO,
-        &entropy,
-        &budget,
-        &mut observations,
-        &mut timers,
-    );
-    assert!(layer.reserve(&budget) && layer.room(&budget));
-    layer.started = true;
-    layer.user = Some(guest(&budget));
-    fn take_opened(
-        layer: &mut Ssh<tests::Observed, Packets>,
-        sender: u32,
-        env: &mut SshEnv<'_>,
-    ) -> crate::stdlib::layer::Child {
-        paid(layer, sender, &open(sender), env).unwrap();
-        let Some(MuxEvent::Opened(child, _, _)) = layer.take_event() else {
-            panic!("opening missing")
-        };
-        child
-    }
-    let unconfirmed = take_opened(&mut layer, 3, &mut env);
-    let id = unconfirmed.id();
-    assert!(
-        layer
-            .on_command(&mut env, unconfirmed.close(Closing::Failed))
-            .unwrap()
-            .moved()
-    );
-    assert!(matches!(layer.take_event(), Some(MuxEvent::Closed(gone)) if gone == id));
-    let Some(StreamCommand::Write(reply)) = layer.take_command(&mut env) else {
-        panic!("refusal missing")
-    };
-    assert!(matches!(
-        wire::Message::parse(&reply).unwrap(),
-        wire::Message::ChannelOpenFailure {
-            recipient: 3,
-            reason: 2,
-            ..
+    let mut world = crate::stdlib::layer::LayerWorld::new(budget.limit());
+    world.enter(Instant::ZERO, |mut room| {
+        let mut env = Env::new(
+            Instant::ZERO,
+            &mut entropy,
+            &budget,
+            &mut observations,
+            &mut timers,
+            room.reborrow(),
+        );
+        assert!(layer.reserve(&budget) && layer.room(&budget));
+        layer.started = true;
+        layer.user = Some(guest(&budget));
+        fn take_opened(
+            layer: &mut Ssh<tests::Observed, Packets>,
+            sender: u32,
+            env: &mut SshEnv<'_>,
+        ) -> crate::stdlib::layer::Child {
+            paid(layer, sender, &open(sender), env).unwrap();
+            let Some(MuxEvent::Opened(child, _, _)) = layer.take_event(&mut env) else {
+                panic!("opening missing")
+            };
+            child
         }
-    ));
-    let confirmed = take_opened(&mut layer, 4, &mut env);
-    layer.channels.get_mut(confirmed.id()).unwrap().confirmed = true;
-    assert!(
-        layer
-            .on_command(&mut env, confirmed.close(Closing::Failed))
-            .unwrap()
-            .moved()
-    );
-    let Some(StreamCommand::Write(reply)) = layer.take_command(&mut env) else {
-        panic!("close missing")
-    };
-    assert!(matches!(
-        wire::Message::parse(&reply).unwrap(),
-        wire::Message::Close(4)
-    ));
+        let unconfirmed = take_opened(&mut layer, 3, &mut env);
+        let id = unconfirmed.id();
+        assert!(
+            layer
+                .on_command(&mut env, unconfirmed.close(Closing::Failed))
+                .unwrap()
+                .moved()
+        );
+        assert!(matches!(layer.take_event(&mut env), Some(MuxEvent::Closed(gone)) if gone == id));
+        let Some(StreamCommand::Write(reply)) = layer.take_command(&mut env) else {
+            panic!("refusal missing")
+        };
+        assert!(matches!(
+            wire::Message::parse(&reply).unwrap(),
+            wire::Message::ChannelOpenFailure {
+                recipient: 3,
+                reason: 2,
+                ..
+            }
+        ));
+        let confirmed = take_opened(&mut layer, 4, &mut env);
+        layer.channels.get_mut(confirmed.id()).unwrap().confirmed = true;
+        assert!(
+            layer
+                .on_command(&mut env, confirmed.close(Closing::Failed))
+                .unwrap()
+                .moved()
+        );
+        let Some(StreamCommand::Write(reply)) = layer.take_command(&mut env) else {
+            panic!("close missing")
+        };
+        assert!(matches!(
+            wire::Message::parse(&reply).unwrap(),
+            wire::Message::Close(4)
+        ));
+    });
 }
 
 /// A decoded packet the budget cannot pay to process waits, unparsed and
@@ -751,33 +788,40 @@ fn a_failed_channel_is_refused_before_confirmation_and_closed_after() {
 fn a_packet_without_memory_waits_for_it() {
     let mut layer = layer();
     let budget = Budget::new(4 << 20);
-    let entropy = crate::SeededEntropy::new(crate::Seed::from_u64(1));
+    let mut entropy = crate::Stream::new(crate::Seed::from_u64(1));
     let mut observations = Observations::new(8);
     let mut timers: Timetable<Timer> = Timetable::new();
-    let mut env = Env::new(
-        Instant::ZERO,
-        &entropy,
-        &budget,
-        &mut observations,
-        &mut timers,
-    );
-    assert!(layer.reserve(&budget) && layer.room(&budget));
-    layer.started = true;
-    layer.user = Some(guest(&budget));
-    let payload = open(3);
-    let decoded = Owned::new(payload.clone(), budget.charge(payload.capacity()).unwrap());
-    assert!(layer.pending_packets.push_back((0, decoded)).is_ok());
-    let elsewhere = budget.charge(budget.limit() - budget.used()).unwrap();
-    let used = budget.used();
-    assert!(!layer.advance(&mut env).unwrap());
-    assert_eq!(layer.pending_packets.len(), 1);
-    assert!(layer.take_event().is_none());
-    assert!(!layer.is_terminal());
-    assert_eq!(budget.used(), used);
-    drop(elsewhere);
-    assert!(layer.advance(&mut env).unwrap());
-    assert_eq!(layer.pending_packets.len(), 0);
-    assert!(matches!(layer.take_event(), Some(MuxEvent::Opened(..))));
+    let mut world = crate::stdlib::layer::LayerWorld::new(budget.limit());
+    world.enter(Instant::ZERO, |mut room| {
+        let mut env = Env::new(
+            Instant::ZERO,
+            &mut entropy,
+            &budget,
+            &mut observations,
+            &mut timers,
+            room.reborrow(),
+        );
+        assert!(layer.reserve(&budget) && layer.room(&budget));
+        layer.started = true;
+        layer.user = Some(guest(&budget));
+        let payload = open(3);
+        let decoded = Owned::new(payload.clone(), budget.charge(payload.capacity()).unwrap());
+        assert!(layer.pending_packets.push_back((0, decoded)).is_ok());
+        let elsewhere = budget.charge(budget.limit() - budget.used()).unwrap();
+        let used = budget.used();
+        assert!(!layer.advance(&mut env).unwrap());
+        assert_eq!(layer.pending_packets.len(), 1);
+        assert!(layer.take_event(&mut env).is_none());
+        assert!(!layer.is_terminal());
+        assert_eq!(budget.used(), used);
+        drop(elsewhere);
+        assert!(layer.advance(&mut env).unwrap());
+        assert_eq!(layer.pending_packets.len(), 0);
+        assert!(matches!(
+            layer.take_event(&mut env),
+            Some(MuxEvent::Opened(..))
+        ));
+    });
 }
 
 fn rekey_packets(
@@ -835,55 +879,63 @@ fn rekey_holds_large_payloads_until_their_ordered_replies_can_be_sent() {
 fn rekey_holds_packets(count: u32, size: usize) {
     let mut layer = layer();
     let budget = Budget::new(8 << 20);
-    let entropy = crate::SeededEntropy::new(crate::Seed::from_u64(1));
+    let mut entropy = crate::Stream::new(crate::Seed::from_u64(1));
     let mut observations = Observations::new(8);
     let mut timers: Timetable<Timer> = Timetable::new();
-    let mut env = Env::new(
-        Instant::ZERO,
-        &entropy,
-        &budget,
-        &mut observations,
-        &mut timers,
-    );
-    rekey_packets(&mut layer, &budget, count, size);
-    for _ in 0..count {
-        assert!(layer.advance(&mut env).unwrap());
-        assert!(layer.take_command(&mut env).is_none());
-        assert!(!layer.is_terminal());
-    }
-    rekey_replies(&mut layer, &mut env, count);
+    let mut world = crate::stdlib::layer::LayerWorld::new(budget.limit());
+    world.enter(Instant::ZERO, |mut room| {
+        let mut env = Env::new(
+            Instant::ZERO,
+            &mut entropy,
+            &budget,
+            &mut observations,
+            &mut timers,
+            room.reborrow(),
+        );
+        rekey_packets(&mut layer, &budget, count, size);
+        for _ in 0..count {
+            assert!(layer.advance(&mut env).unwrap());
+            assert!(layer.take_command(&mut env).is_none());
+            assert!(!layer.is_terminal());
+        }
+        rekey_replies(&mut layer, &mut env, count);
+    });
 }
 
 #[test]
 fn rekey_waits_for_queue_memory_without_taking_the_packet() {
     let mut layer = layer();
     let budget = Budget::new(8 << 20);
-    let entropy = crate::SeededEntropy::new(crate::Seed::from_u64(1));
+    let mut entropy = crate::Stream::new(crate::Seed::from_u64(1));
     let mut observations = Observations::new(8);
     let mut timers: Timetable<Timer> = Timetable::new();
-    let mut env = Env::new(
-        Instant::ZERO,
-        &entropy,
-        &budget,
-        &mut observations,
-        &mut timers,
-    );
-    rekey_packets(&mut layer, &budget, 129, 1);
-    for _ in 0..128 {
+    let mut world = crate::stdlib::layer::LayerWorld::new(budget.limit());
+    world.enter(Instant::ZERO, |mut room| {
+        let mut env = Env::new(
+            Instant::ZERO,
+            &mut entropy,
+            &budget,
+            &mut observations,
+            &mut timers,
+            room.reborrow(),
+        );
+        rekey_packets(&mut layer, &budget, 129, 1);
+        for _ in 0..128 {
+            assert!(layer.advance(&mut env).unwrap());
+        }
+        let elsewhere = budget.charge(budget.limit() - budget.used()).unwrap();
+        let used = budget.used();
+        assert!(!layer.advance(&mut env).unwrap());
+        assert!(!layer.is_terminal());
+        assert_eq!(budget.used(), used);
+        assert!(matches!(
+            layer.transport.events.front(),
+            Some(transport::Event::Packet { sequence: 128, .. })
+        ));
+        drop(elsewhere);
         assert!(layer.advance(&mut env).unwrap());
-    }
-    let elsewhere = budget.charge(budget.limit() - budget.used()).unwrap();
-    let used = budget.used();
-    assert!(!layer.advance(&mut env).unwrap());
-    assert!(!layer.is_terminal());
-    assert_eq!(budget.used(), used);
-    assert!(matches!(
-        layer.transport.events.front(),
-        Some(transport::Event::Packet { sequence: 128, .. })
-    ));
-    drop(elsewhere);
-    assert!(layer.advance(&mut env).unwrap());
-    rekey_replies(&mut layer, &mut env, 129);
+        rekey_replies(&mut layer, &mut env, 129);
+    });
 }
 
 fn service_request() -> Vec<u8> {
@@ -925,43 +977,47 @@ fn password(user: &str) -> Vec<u8> {
 fn authenticating_keeps_only_the_account_name_charged() {
     let mut layer = layer();
     let budget = Budget::new(4 << 20);
-    let entropy = crate::SeededEntropy::new(crate::Seed::from_u64(1));
+    let mut entropy = crate::Stream::new(crate::Seed::from_u64(1));
     let mut observations = Observations::new(8);
     let mut timers: Timetable<Timer> = Timetable::new();
-    let mut env = Env::new(
-        Instant::ZERO,
-        &entropy,
-        &budget,
-        &mut observations,
-        &mut timers,
-    );
-    assert!(layer.reserve(&budget) && layer.room(&budget));
-    layer.started = true;
-    let before = budget.used();
-    let user = "u".repeat(300);
-    paid(&mut layer, 0, &service_request(), &mut env).unwrap();
-    assert_eq!(budget.used(), before);
-    paid(
-        &mut layer,
-        1,
-        &userauth(&user, auth::Method::None),
-        &mut env,
-    )
-    .unwrap();
-    let pending = layer.auth_user.as_ref().expect("the name the client gave");
-    let service = layer.auth_service.as_ref().expect("the service it named");
-    assert_eq!(pending.charged(), Heap::heap(&**pending));
-    assert_eq!(service.charged(), Heap::heap(&**service));
-    assert_eq!(
-        budget.used(),
-        before + Heap::heap(&**pending) + Heap::heap(&**service)
-    );
-    paid(&mut layer, 2, &password(&user), &mut env).unwrap();
-    assert!(layer.auth_user.is_none() && layer.auth_service.is_none());
-    assert!(layer.challenge.is_none());
-    let signed_in = layer.user.as_ref().expect("authenticated");
-    assert_eq!(signed_in.charged(), Heap::heap(&**signed_in));
-    assert_eq!(budget.used(), before + Heap::heap(&**signed_in));
+    let mut world = crate::stdlib::layer::LayerWorld::new(budget.limit());
+    world.enter(Instant::ZERO, |mut room| {
+        let mut env = Env::new(
+            Instant::ZERO,
+            &mut entropy,
+            &budget,
+            &mut observations,
+            &mut timers,
+            room.reborrow(),
+        );
+        assert!(layer.reserve(&budget) && layer.room(&budget));
+        layer.started = true;
+        let before = budget.used();
+        let user = "u".repeat(300);
+        paid(&mut layer, 0, &service_request(), &mut env).unwrap();
+        assert_eq!(budget.used(), before);
+        paid(
+            &mut layer,
+            1,
+            &userauth(&user, auth::Method::None),
+            &mut env,
+        )
+        .unwrap();
+        let pending = layer.auth_user.as_ref().expect("the name the client gave");
+        let service = layer.auth_service.as_ref().expect("the service it named");
+        assert_eq!(pending.charged(), Heap::heap(&**pending));
+        assert_eq!(service.charged(), Heap::heap(&**service));
+        assert_eq!(
+            budget.used(),
+            before + Heap::heap(&**pending) + Heap::heap(&**service)
+        );
+        paid(&mut layer, 2, &password(&user), &mut env).unwrap();
+        assert!(layer.auth_user.is_none() && layer.auth_service.is_none());
+        assert!(layer.challenge.is_none());
+        let signed_in = layer.user.as_ref().expect("authenticated");
+        assert_eq!(signed_in.charged(), Heap::heap(&**signed_in));
+        assert_eq!(budget.used(), before + Heap::heap(&**signed_in));
+    });
 }
 
 /// The account a client authenticates as is what the server's
@@ -994,31 +1050,35 @@ fn the_authenticated_account_is_the_name_without_its_style() {
         },
     );
     let budget = Budget::new(4 << 20);
-    let entropy = crate::SeededEntropy::new(crate::Seed::from_u64(1));
+    let mut entropy = crate::Stream::new(crate::Seed::from_u64(1));
     let mut observations = Observations::new(8);
     let mut timers: Timetable<Timer> = Timetable::new();
-    let mut env = Env::new(
-        Instant::ZERO,
-        &entropy,
-        &budget,
-        &mut observations,
-        &mut timers,
-    );
-    assert!(layer.reserve(&budget) && layer.room(&budget));
-    layer.started = true;
-    paid(&mut layer, 0, &service_request(), &mut env).unwrap();
-    paid(
-        &mut layer,
-        1,
-        &userauth("ubuntu:a", auth::Method::None),
-        &mut env,
-    )
-    .unwrap();
-    paid(&mut layer, 2, &password("ubuntu:b"), &mut env).unwrap();
-    assert_eq!(
-        layer.user.as_deref().map(Vec::as_slice),
-        Some(&b"ubuntu"[..])
-    );
+    let mut world = crate::stdlib::layer::LayerWorld::new(budget.limit());
+    world.enter(Instant::ZERO, |mut room| {
+        let mut env = Env::new(
+            Instant::ZERO,
+            &mut entropy,
+            &budget,
+            &mut observations,
+            &mut timers,
+            room.reborrow(),
+        );
+        assert!(layer.reserve(&budget) && layer.room(&budget));
+        layer.started = true;
+        paid(&mut layer, 0, &service_request(), &mut env).unwrap();
+        paid(
+            &mut layer,
+            1,
+            &userauth("ubuntu:a", auth::Method::None),
+            &mut env,
+        )
+        .unwrap();
+        paid(&mut layer, 2, &password("ubuntu:b"), &mut env).unwrap();
+        assert_eq!(
+            layer.user.as_deref().map(Vec::as_slice),
+            Some(&b"ubuntu"[..])
+        );
+    });
 }
 
 /// A packet is taken once the budget has room for its parse and what
@@ -1030,47 +1090,51 @@ fn the_authenticated_account_is_the_name_without_its_style() {
 fn a_packet_waits_unchanged_until_its_parse_and_copies_fit() {
     let mut layer = layer();
     let budget = Budget::new(4 << 20);
-    let entropy = crate::SeededEntropy::new(crate::Seed::from_u64(1));
+    let mut entropy = crate::Stream::new(crate::Seed::from_u64(1));
     let mut observations = Observations::new(8);
     let mut timers: Timetable<Timer> = Timetable::new();
-    let mut env = Env::new(
-        Instant::ZERO,
-        &entropy,
-        &budget,
-        &mut observations,
-        &mut timers,
-    );
-    assert!(layer.reserve(&budget) && layer.room(&budget));
-    layer.started = true;
-    paid(&mut layer, 0, &service_request(), &mut env).unwrap();
-    let observed = layer.handler.0.lock().unwrap().len();
-    let written = layer.out.as_ref().unwrap().len();
-    let request = password(&"u".repeat(2000));
-    let mut room = 0;
-    loop {
-        let elsewhere = budget
-            .charge(budget.limit() - budget.used() - room)
-            .unwrap();
-        let used = budget.used();
-        match layer.packet(1, &request, &mut env).unwrap() {
-            Handled::Done => break,
-            Handled::Waiting => {
-                assert_eq!(budget.used(), used, "a wait holds nothing");
-                assert_eq!(layer.auth_requests, 0);
-                assert!(layer.auth_user.is_none() && layer.user.is_none());
-                assert_eq!(layer.handler.0.lock().unwrap().len(), observed);
-                assert_eq!(layer.out.as_ref().unwrap().len(), written);
+    let mut world = crate::stdlib::layer::LayerWorld::new(budget.limit());
+    world.enter(Instant::ZERO, |mut room| {
+        let mut env = Env::new(
+            Instant::ZERO,
+            &mut entropy,
+            &budget,
+            &mut observations,
+            &mut timers,
+            room.reborrow(),
+        );
+        assert!(layer.reserve(&budget) && layer.room(&budget));
+        layer.started = true;
+        paid(&mut layer, 0, &service_request(), &mut env).unwrap();
+        let observed = layer.handler.0.lock().unwrap().len();
+        let written = layer.out.as_ref().unwrap().len();
+        let request = password(&"u".repeat(2000));
+        let mut room = 0;
+        loop {
+            let elsewhere = budget
+                .charge(budget.limit() - budget.used() - room)
+                .unwrap();
+            let used = budget.used();
+            match layer.packet(1, &request, &mut env).unwrap() {
+                Handled::Done => break,
+                Handled::Waiting => {
+                    assert_eq!(budget.used(), used, "a wait holds nothing");
+                    assert_eq!(layer.auth_requests, 0);
+                    assert!(layer.auth_user.is_none() && layer.user.is_none());
+                    assert_eq!(layer.handler.0.lock().unwrap().len(), observed);
+                    assert_eq!(layer.out.as_ref().unwrap().len(), written);
+                }
             }
+            drop(elsewhere);
+            room += 1;
         }
-        drop(elsewhere);
-        room += 1;
-    }
-    assert!(layer.user.is_some());
-    assert!(
-        room <= 4 * request.len(),
-        "{room} bytes of room to take {} bytes",
-        request.len()
-    );
+        assert!(layer.user.is_some());
+        assert!(
+            room <= 4 * request.len(),
+            "{room} bytes of room to take {} bytes",
+            request.len()
+        );
+    });
 }
 
 /// What a channel opening and a channel request hold moves on charged
@@ -1080,59 +1144,65 @@ fn a_packet_waits_unchanged_until_its_parse_and_copies_fit() {
 fn openings_and_channel_requests_are_charged_what_they_hold() {
     let mut layer = layer();
     let budget = Budget::new(4 << 20);
-    let entropy = crate::SeededEntropy::new(crate::Seed::from_u64(1));
+    let mut entropy = crate::Stream::new(crate::Seed::from_u64(1));
     let mut observations = Observations::new(8);
     let mut timers: Timetable<Timer> = Timetable::new();
-    let mut env = Env::new(
-        Instant::ZERO,
-        &entropy,
-        &budget,
-        &mut observations,
-        &mut timers,
-    );
-    assert!(layer.reserve(&budget) && layer.room(&budget));
-    layer.started = true;
-    layer.user = Some(guest(&budget));
-    let before = budget.used();
-    let open = wire::Message::ChannelOpen {
-        sender: 3,
-        window: 1024,
-        max_packet: 1024,
-        kind: wire::OpenKind::DirectTcpIp(wire::TcpIp {
-            host: "example.com".into(),
-            port: 80,
-            originator: "10.0.0.1".into(),
-            originator_port: 5000,
-        }),
-    };
-    paid(&mut layer, 0, &open.to_bytes().unwrap(), &mut env).unwrap();
-    let Some(MuxEvent::Opened(_, opening, _)) = layer.take_event() else {
-        panic!("opening missing")
-    };
-    assert_eq!(opening.charged(), opening.heap());
-    let request = wire::Message::ChannelRequest {
-        recipient: opening.channel,
-        want_reply: true,
-        request: wire::SessionRequest::Pty {
-            terminal: "xterm-256color".into(),
-            dimensions: wire::Dimensions::default(),
-            modes: vec![
-                wire::TerminalMode {
-                    opcode: 53,
-                    value: 1,
-                };
-                30
-            ],
-        },
-    };
-    paid(&mut layer, 1, &request.to_bytes().unwrap(), &mut env).unwrap();
-    let Some(MuxEvent::Child(_, ChannelEvent::Request { request, .. })) = layer.take_event() else {
-        panic!("request missing")
-    };
-    assert_eq!(request.charged(), request.heap());
-    assert_eq!(budget.used(), before + opening.heap() + request.heap());
-    drop((opening, request));
-    assert_eq!(budget.used(), before);
+    let mut world = crate::stdlib::layer::LayerWorld::new(budget.limit());
+    world.enter(Instant::ZERO, |mut room| {
+        let mut env = Env::new(
+            Instant::ZERO,
+            &mut entropy,
+            &budget,
+            &mut observations,
+            &mut timers,
+            room.reborrow(),
+        );
+        assert!(layer.reserve(&budget) && layer.room(&budget));
+        layer.started = true;
+        layer.user = Some(guest(&budget));
+        let before = budget.used();
+        let open = wire::Message::ChannelOpen {
+            sender: 3,
+            window: 1024,
+            max_packet: 1024,
+            kind: wire::OpenKind::DirectTcpIp(wire::TcpIp {
+                host: "example.com".into(),
+                port: 80,
+                originator: "10.0.0.1".into(),
+                originator_port: 5000,
+            }),
+        };
+        paid(&mut layer, 0, &open.to_bytes().unwrap(), &mut env).unwrap();
+        let Some(MuxEvent::Opened(_, opening, _)) = layer.take_event(&mut env) else {
+            panic!("opening missing")
+        };
+        assert_eq!(opening.charged(), opening.heap());
+        let request = wire::Message::ChannelRequest {
+            recipient: opening.channel,
+            want_reply: true,
+            request: wire::SessionRequest::Pty {
+                terminal: "xterm-256color".into(),
+                dimensions: wire::Dimensions::default(),
+                modes: vec![
+                    wire::TerminalMode {
+                        opcode: 53,
+                        value: 1,
+                    };
+                    30
+                ],
+            },
+        };
+        paid(&mut layer, 1, &request.to_bytes().unwrap(), &mut env).unwrap();
+        let Some(MuxEvent::Child(_, ChannelEvent::Request { request, .. })) =
+            layer.take_event(&mut env)
+        else {
+            panic!("request missing")
+        };
+        assert_eq!(request.charged(), request.heap());
+        assert_eq!(budget.used(), before + opening.heap() + request.heap());
+        drop((opening, request));
+        assert_eq!(budget.used(), before);
+    });
 }
 
 /// Channel output is copied for its message and for the observer before
@@ -1142,49 +1212,53 @@ fn openings_and_channel_requests_are_charged_what_they_hold() {
 fn channel_output_waits_for_its_copies() {
     let mut layer = layer();
     let budget = Budget::new(4 << 20);
-    let entropy = crate::SeededEntropy::new(crate::Seed::from_u64(1));
+    let mut entropy = crate::Stream::new(crate::Seed::from_u64(1));
     let mut observations = Observations::new(8);
     let mut timers: Timetable<Timer> = Timetable::new();
-    let mut env = Env::new(
-        Instant::ZERO,
-        &entropy,
-        &budget,
-        &mut observations,
-        &mut timers,
-    );
-    assert!(layer.reserve(&budget) && layer.room(&budget));
-    layer.started = true;
-    layer.user = Some(guest(&budget));
-    paid(&mut layer, 0, &open(3), &mut env).unwrap();
-    let Some(MuxEvent::Opened(child, _, _)) = layer.take_event() else {
-        panic!("opening missing")
-    };
-    let channel = layer.channels.get_mut(child.id()).unwrap();
-    channel.confirmed = true;
-    channel.granted = 1024;
-    let data = vec![b'x'; 600];
-    let write = || {
-        child.send(ChannelCommand::Stream(StreamCommand::Write(Bytes::unpaid(
-            data.clone(),
-        ))))
-    };
-    let elsewhere = budget
-        .charge(budget.limit() - budget.used() - (2 * data.len() - 1))
-        .unwrap();
-    let used = budget.used();
-    assert!(!layer.on_command(&mut env, write()).unwrap().moved());
-    assert_eq!(budget.used(), used);
-    assert_eq!(layer.channels.get(child.id()).unwrap().granted, 1024);
-    assert!(!layer.out_pending());
-    drop(elsewhere);
-    let elsewhere = budget
-        .charge(budget.limit() - budget.used() - 2 * data.len())
-        .unwrap();
-    let used = budget.used();
-    assert!(layer.on_command(&mut env, write()).unwrap().moved());
-    assert_eq!(budget.used(), used, "the copies were given back");
-    assert!(layer.out_pending());
-    drop(elsewhere);
+    let mut world = crate::stdlib::layer::LayerWorld::new(budget.limit());
+    world.enter(Instant::ZERO, |mut room| {
+        let mut env = Env::new(
+            Instant::ZERO,
+            &mut entropy,
+            &budget,
+            &mut observations,
+            &mut timers,
+            room.reborrow(),
+        );
+        assert!(layer.reserve(&budget) && layer.room(&budget));
+        layer.started = true;
+        layer.user = Some(guest(&budget));
+        paid(&mut layer, 0, &open(3), &mut env).unwrap();
+        let Some(MuxEvent::Opened(child, _, _)) = layer.take_event(&mut env) else {
+            panic!("opening missing")
+        };
+        let channel = layer.channels.get_mut(child.id()).unwrap();
+        channel.confirmed = true;
+        channel.granted = 1024;
+        let data = vec![b'x'; 600];
+        let write = || {
+            child.send(ChannelCommand::Stream(StreamCommand::Write(Bytes::unpaid(
+                data.clone(),
+            ))))
+        };
+        let elsewhere = budget
+            .charge(budget.limit() - budget.used() - (2 * data.len() - 1))
+            .unwrap();
+        let used = budget.used();
+        assert!(!layer.on_command(&mut env, write()).unwrap().moved());
+        assert_eq!(budget.used(), used);
+        assert_eq!(layer.channels.get(child.id()).unwrap().granted, 1024);
+        assert!(!layer.out_pending());
+        drop(elsewhere);
+        let elsewhere = budget
+            .charge(budget.limit() - budget.used() - 2 * data.len())
+            .unwrap();
+        let used = budget.used();
+        assert!(layer.on_command(&mut env, write()).unwrap().moved());
+        assert_eq!(budget.used(), used, "the copies were given back");
+        assert!(layer.out_pending());
+        drop(elsewhere);
+    });
 }
 
 /// Challenges each keyboard-interactive login once, and accepts its
@@ -1231,58 +1305,62 @@ fn a_challenge_keeps_its_request_charged_until_answered() {
         },
     );
     let budget = Budget::new(4 << 20);
-    let entropy = crate::SeededEntropy::new(crate::Seed::from_u64(1));
+    let mut entropy = crate::Stream::new(crate::Seed::from_u64(1));
     let mut observations = Observations::new(8);
     let mut timers: Timetable<Timer> = Timetable::new();
-    let mut env = Env::new(
-        Instant::ZERO,
-        &entropy,
-        &budget,
-        &mut observations,
-        &mut timers,
-    );
-    assert!(layer.reserve(&budget) && layer.room(&budget));
-    layer.started = true;
-    let before = budget.used();
-    let user = "u".repeat(500);
-    let take = |layer: &mut Ssh<Challenging, Packets>, payload: &[u8], env: &mut SshEnv<'_>| {
-        layer.packet(0, payload, env).unwrap()
-    };
-    assert!(matches!(
-        take(&mut layer, &service_request(), &mut env),
-        Handled::Done
-    ));
-    let start = userauth(
-        &user,
-        auth::Method::KeyboardInteractive {
-            language: String::new(),
-            submethods: String::new(),
-        },
-    );
-    assert!(matches!(take(&mut layer, &start, &mut env), Handled::Done));
-    let (request, count) = layer.challenge.as_ref().expect("challenged");
-    assert_eq!(*count, 1);
-    assert_eq!(request.charged(), Heap::heap(&**request));
-    let names = Heap::heap(&**layer.auth_user.as_ref().unwrap())
-        + Heap::heap(&**layer.auth_service.as_ref().unwrap());
-    assert_eq!(budget.used(), before + request.charged() + names);
-    let answers = auth::Message::InfoResponse(vec![b"secret".to_vec()])
-        .to_bytes()
-        .unwrap();
-    let elsewhere = budget.charge(budget.limit() - budget.used()).unwrap();
-    assert!(matches!(
-        take(&mut layer, &answers, &mut env),
-        Handled::Waiting
-    ));
-    assert!(layer.challenge.is_some() && layer.user.is_none());
-    drop(elsewhere);
-    assert!(matches!(
-        take(&mut layer, &answers, &mut env),
-        Handled::Done
-    ));
-    assert!(layer.challenge.is_none());
-    let signed_in = layer.user.as_ref().expect("authenticated");
-    assert_eq!(budget.used(), before + Heap::heap(&**signed_in));
+    let mut world = crate::stdlib::layer::LayerWorld::new(budget.limit());
+    world.enter(Instant::ZERO, |mut room| {
+        let mut env = Env::new(
+            Instant::ZERO,
+            &mut entropy,
+            &budget,
+            &mut observations,
+            &mut timers,
+            room.reborrow(),
+        );
+        assert!(layer.reserve(&budget) && layer.room(&budget));
+        layer.started = true;
+        let before = budget.used();
+        let user = "u".repeat(500);
+        let take = |layer: &mut Ssh<Challenging, Packets>, payload: &[u8], env: &mut SshEnv<'_>| {
+            layer.packet(0, payload, env).unwrap()
+        };
+        assert!(matches!(
+            take(&mut layer, &service_request(), &mut env),
+            Handled::Done
+        ));
+        let start = userauth(
+            &user,
+            auth::Method::KeyboardInteractive {
+                language: String::new(),
+                submethods: String::new(),
+            },
+        );
+        assert!(matches!(take(&mut layer, &start, &mut env), Handled::Done));
+        let (request, count) = layer.challenge.as_ref().expect("challenged");
+        assert_eq!(*count, 1);
+        assert_eq!(request.charged(), Heap::heap(&**request));
+        let names = Heap::heap(&**layer.auth_user.as_ref().unwrap())
+            + Heap::heap(&**layer.auth_service.as_ref().unwrap());
+        assert_eq!(budget.used(), before + request.charged() + names);
+        let answers = auth::Message::InfoResponse(vec![b"secret".to_vec()])
+            .to_bytes()
+            .unwrap();
+        let elsewhere = budget.charge(budget.limit() - budget.used()).unwrap();
+        assert!(matches!(
+            take(&mut layer, &answers, &mut env),
+            Handled::Waiting
+        ));
+        assert!(layer.challenge.is_some() && layer.user.is_none());
+        drop(elsewhere);
+        assert!(matches!(
+            take(&mut layer, &answers, &mut env),
+            Handled::Done
+        ));
+        assert!(layer.challenge.is_none());
+        let signed_in = layer.user.as_ref().expect("authenticated");
+        assert_eq!(budget.used(), before + Heap::heap(&**signed_in));
+    });
 }
 
 /// RFC 4254 section 5.3: a channel stays open for the peer until it has
@@ -1293,82 +1371,86 @@ fn a_challenge_keeps_its_request_charged_until_answered() {
 fn what_the_peer_sent_before_our_close_arrived_is_dropped() {
     let mut layer = layer();
     let budget = Budget::unlimited();
-    let entropy = crate::SeededEntropy::new(crate::Seed::from_u64(1));
+    let mut entropy = crate::Stream::new(crate::Seed::from_u64(1));
     let mut observations = Observations::new(8);
     let mut timers: Timetable<Timer> = Timetable::new();
-    let mut env = Env::new(
-        Instant::ZERO,
-        &entropy,
-        &budget,
-        &mut observations,
-        &mut timers,
-    );
-    layer.user = Some(guest(&budget));
-    take(
-        &mut layer,
-        wire::Message::ChannelOpen {
-            sender: 3,
-            window: 1024,
-            max_packet: 1024,
-            kind: wire::OpenKind::Session,
-        },
-        &mut env,
-    )
-    .unwrap();
-    let Some(MuxEvent::Opened(child, _, _)) = layer.take_event() else {
-        panic!("opening missing")
-    };
-    let channel = layer.channels.get_mut(child.id()).unwrap();
-    channel.confirmed = true;
-    channel.receive = 1024;
-    channel.advertised = 1024;
-    assert!(
-        layer
-            .on_command(&mut env, child.send(ChannelCommand::Close))
-            .unwrap()
-            .moved()
-    );
-    assert!(layer.take_urgent().is_some());
-    assert!(layer.take_command(&mut env).is_some(), "our CLOSE");
-    let late = [
-        wire::Message::Data {
-            recipient: 0,
-            data: b"late".to_vec(),
-        },
-        wire::Message::ExtendedData {
-            recipient: 0,
-            kind: 1,
-            data: b"late".to_vec(),
-        },
-        wire::Message::ChannelRequest {
-            recipient: 0,
-            want_reply: true,
-            request: wire::SessionRequest::WindowChange(wire::Dimensions {
-                columns: 80,
-                rows: 24,
-                pixel_width: 0,
-                pixel_height: 0,
-            }),
-        },
-        wire::Message::Eof(0),
-    ];
-    for message in late {
-        take(&mut layer, message, &mut env).expect("the peer had not seen our CLOSE");
-    }
-    assert!(
-        layer.take_event().is_none(),
-        "nothing reaches the retired child"
-    );
-    assert!(
-        layer.take_command(&mut env).is_none(),
-        "nothing is answered on a closed channel"
-    );
-    take(&mut layer, wire::Message::Close(0), &mut env).unwrap();
-    assert!(!layer.channels.contains(child.id()));
-    assert!(
-        layer.take_command(&mut env).is_none(),
-        "CLOSE was sent once"
-    );
+    let mut world = crate::stdlib::layer::LayerWorld::new(budget.limit());
+    world.enter(Instant::ZERO, |mut room| {
+        let mut env = Env::new(
+            Instant::ZERO,
+            &mut entropy,
+            &budget,
+            &mut observations,
+            &mut timers,
+            room.reborrow(),
+        );
+        layer.user = Some(guest(&budget));
+        take(
+            &mut layer,
+            wire::Message::ChannelOpen {
+                sender: 3,
+                window: 1024,
+                max_packet: 1024,
+                kind: wire::OpenKind::Session,
+            },
+            &mut env,
+        )
+        .unwrap();
+        let Some(MuxEvent::Opened(child, _, _)) = layer.take_event(&mut env) else {
+            panic!("opening missing")
+        };
+        let channel = layer.channels.get_mut(child.id()).unwrap();
+        channel.confirmed = true;
+        channel.receive = 1024;
+        channel.advertised = 1024;
+        assert!(
+            layer
+                .on_command(&mut env, child.send(ChannelCommand::Close))
+                .unwrap()
+                .moved()
+        );
+        assert!(layer.take_urgent(&mut env).is_some());
+        assert!(layer.take_command(&mut env).is_some(), "our CLOSE");
+        let late = [
+            wire::Message::Data {
+                recipient: 0,
+                data: b"late".to_vec(),
+            },
+            wire::Message::ExtendedData {
+                recipient: 0,
+                kind: 1,
+                data: b"late".to_vec(),
+            },
+            wire::Message::ChannelRequest {
+                recipient: 0,
+                want_reply: true,
+                request: wire::SessionRequest::WindowChange(wire::Dimensions {
+                    columns: 80,
+                    rows: 24,
+                    pixel_width: 0,
+                    pixel_height: 0,
+                }),
+            },
+            wire::Message::Eof(0),
+        ];
+        for message in late {
+            take(&mut layer, message, &mut env).expect("the peer had not seen our CLOSE");
+        }
+        assert!(
+            layer.take_event(&mut env).is_none(),
+            "nothing reaches the retired child"
+        );
+        assert!(
+            layer.take_command(&mut env).is_none(),
+            "nothing is answered on a closed channel"
+        );
+        take(&mut layer, wire::Message::Close(0), &mut env).unwrap();
+        assert!(!layer.channels.contains(child.id()));
+        assert!(
+            layer.take_command(&mut env).is_none(),
+            "CLOSE was sent once"
+        );
+    });
 }
 
 /// Rejects every attempt after a delay.
@@ -1408,60 +1490,71 @@ fn a_request_sent_before_the_last_failure_waits_for_it() {
         },
     );
     let budget = Budget::new(4 << 20);
-    let entropy = crate::SeededEntropy::new(crate::Seed::from_u64(1));
+    let mut entropy = crate::Stream::new(crate::Seed::from_u64(1));
     let mut observations = Observations::new(8);
     let mut timers: Timetable<Timer> = Timetable::new();
-    let mut env = Env::new(
-        Instant::ZERO,
-        &entropy,
-        &budget,
-        &mut observations,
-        &mut timers,
-    );
-    assert!(layer.reserve(&budget) && layer.room(&budget));
-    layer.started = true;
-    for (sequence, payload) in [service_request(), password("guest"), password("guest")]
-        .into_iter()
-        .enumerate()
-    {
-        let decoded = Owned::new(payload.clone(), budget.charge(payload.capacity()).unwrap());
-        assert!(
-            layer
-                .pending_packets
-                .push_back((sequence as u32, decoded))
-                .is_ok()
+    let mut world = crate::stdlib::layer::LayerWorld::new(budget.limit());
+    world.enter(Instant::ZERO, |mut room| {
+        let mut env = Env::new(
+            Instant::ZERO,
+            &mut entropy,
+            &budget,
+            &mut observations,
+            &mut timers,
+            room.reborrow(),
         );
-    }
-    let mut replies = Vec::new();
-    let mut step = |layer: &mut Ssh<Slow, Packets>, env: &mut SshEnv<'_>| {
-        let progressed = layer.advance(env).expect("the connection goes on");
-        while let Some(StreamCommand::Write(bytes)) = layer.take_command(env) {
-            replies.push(bytes.to_vec()[0]);
+        assert!(layer.reserve(&budget) && layer.room(&budget));
+        layer.started = true;
+        for (sequence, payload) in [service_request(), password("guest"), password("guest")]
+            .into_iter()
+            .enumerate()
+        {
+            let decoded = Owned::new(payload.clone(), budget.charge(payload.capacity()).unwrap());
+            assert!(
+                layer
+                    .pending_packets
+                    .push_back((sequence as u32, decoded))
+                    .is_ok()
+            );
         }
-        progressed
-    };
-    while step(&mut layer, &mut env) {}
-    assert_eq!(layer.pending_packets.len(), 1, "the second request waits");
-    for second in 1..=2 {
-        let now = Instant::ZERO + Duration::from_secs(second);
+        let mut replies = Vec::new();
+        let mut step = |layer: &mut Ssh<Slow, Packets>, env: &mut SshEnv<'_>| {
+            let progressed = layer.advance(env).expect("the connection goes on");
+            while let Some(StreamCommand::Write(bytes)) = layer.take_command(env) {
+                replies.push(bytes.to_vec()[0]);
+            }
+            progressed
+        };
+        while step(&mut layer, &mut env) {}
+        assert_eq!(layer.pending_packets.len(), 1, "the second request waits");
+        for second in 1..=2 {
+            let now = Instant::ZERO + Duration::from_secs(second);
+            assert_eq!(
+                timers.get(&Timer::Failure),
+                Some(now),
+                "each failure waits out its delay"
+            );
+            let due = timers.take_due(now).expect("the failure is due");
+            let mut later = Env::new(
+                now,
+                &mut entropy,
+                &budget,
+                &mut observations,
+                &mut timers,
+                room.reborrow(),
+            );
+            layer.on_timer(&mut later, due).unwrap();
+            while step(&mut layer, &mut later) {}
+        }
+        assert_eq!(layer.pending_packets.len(), 0);
+        assert_eq!(timers.get(&Timer::Failure), None, "no failure waits");
         assert_eq!(
-            timers.get(&Timer::Failure),
-            Some(now),
-            "each failure waits out its delay"
+            replies,
+            [ssh::msg::SERVICE_ACCEPT, 51, 51],
+            "a failure for each request, in order"
         );
-        let due = timers.take_due(now).expect("the failure is due");
-        let mut later = Env::new(now, &entropy, &budget, &mut observations, &mut timers);
-        layer.on_timer(&mut later, due).unwrap();
-        while step(&mut layer, &mut later) {}
-    }
-    assert_eq!(layer.pending_packets.len(), 0);
-    assert_eq!(timers.get(&Timer::Failure), None, "no failure waits");
-    assert_eq!(
-        replies,
-        [ssh::msg::SERVICE_ACCEPT, 51, 51],
-        "a failure for each request, in order"
-    );
-    assert!(!layer.is_terminal());
+        assert!(!layer.is_terminal());
+    });
 }
 
 /// Accepts only a public key whose signature verified.
@@ -1502,51 +1595,55 @@ fn a_signature_that_does_not_verify_is_answered_with_failure() {
         },
     );
     let budget = Budget::new(4 << 20);
-    let entropy = crate::SeededEntropy::new(crate::Seed::from_u64(1));
+    let mut entropy = crate::Stream::new(crate::Seed::from_u64(1));
     let mut observations = Observations::new(8);
     let mut timers: Timetable<Timer> = Timetable::new();
-    let mut env = Env::new(
-        Instant::ZERO,
-        &entropy,
-        &budget,
-        &mut observations,
-        &mut timers,
-    );
-    assert!(layer.reserve(&budget) && layer.room(&budget));
-    layer.started = true;
-    let string = |parts: &[&[u8]]| {
-        let mut out = Vec::new();
-        for part in parts {
-            ssh::SshString(part.to_vec()).write(&mut out).unwrap();
+    let mut world = crate::stdlib::layer::LayerWorld::new(budget.limit());
+    world.enter(Instant::ZERO, |mut room| {
+        let mut env = Env::new(
+            Instant::ZERO,
+            &mut entropy,
+            &budget,
+            &mut observations,
+            &mut timers,
+            room.reborrow(),
+        );
+        assert!(layer.reserve(&budget) && layer.room(&budget));
+        layer.started = true;
+        let string = |parts: &[&[u8]]| {
+            let mut out = Vec::new();
+            for part in parts {
+                ssh::SshString(part.to_vec()).write(&mut out).unwrap();
+            }
+            out
+        };
+        let forged = userauth(
+            "guest",
+            auth::Method::PublicKey {
+                algorithm: "ssh-ed25519".into(),
+                key: string(&[b"ssh-ed25519", &[1; 32]]),
+                host_key: None,
+                flag: 1,
+                signature: Some(string(&[b"ssh-ed25519", &[2; 64]])),
+            },
+        );
+        let mut replies = Vec::new();
+        for payload in [service_request(), forged, password("guest")] {
+            // Room for the reply, as each step makes sure of first.
+            assert!(layer.room(&budget));
+            assert!(matches!(
+                layer
+                    .packet(0, &payload, &mut env)
+                    .expect("the connection goes on"),
+                Handled::Done
+            ));
+            while let Some(StreamCommand::Write(bytes)) = layer.take_command(&mut env) {
+                replies.push(bytes.to_vec()[0]);
+            }
         }
-        out
-    };
-    let forged = userauth(
-        "guest",
-        auth::Method::PublicKey {
-            algorithm: "ssh-ed25519".into(),
-            key: string(&[b"ssh-ed25519", &[1; 32]]),
-            host_key: None,
-            flag: 1,
-            signature: Some(string(&[b"ssh-ed25519", &[2; 64]])),
-        },
-    );
-    let mut replies = Vec::new();
-    for payload in [service_request(), forged, password("guest")] {
-        // Room for the reply, as each step makes sure of first.
-        assert!(layer.room(&budget));
-        assert!(matches!(
-            layer
-                .packet(0, &payload, &mut env)
-                .expect("the connection goes on"),
-            Handled::Done
-        ));
-        while let Some(StreamCommand::Write(bytes)) = layer.take_command(&mut env) {
-            replies.push(bytes.to_vec()[0]);
-        }
-    }
-    assert_eq!(replies, [ssh::msg::SERVICE_ACCEPT, 51, 51]);
-    assert!(layer.user.is_none() && !layer.is_terminal());
+        assert_eq!(replies, [ssh::msg::SERVICE_ACCEPT, 51, 51]);
+        assert!(layer.user.is_none() && !layer.is_terminal());
+    });
 }
 
 /// A host-bound public key request (OpenSSH's PROTOCOL section 2.5)
@@ -1609,27 +1706,31 @@ fn a_hostbound_signature_for_another_host_key_ends_the_connection() {
             },
         );
         let budget = Budget::new(4 << 20);
-        let entropy = crate::SeededEntropy::new(crate::Seed::from_u64(1));
+        let mut entropy = crate::Stream::new(crate::Seed::from_u64(1));
         let mut observations = Observations::new(8);
         let mut timers: Timetable<Timer> = Timetable::new();
-        let mut env = Env::new(
-            Instant::ZERO,
-            &entropy,
-            &budget,
-            &mut observations,
-            &mut timers,
-        );
-        assert!(layer.reserve(&budget) && layer.room(&budget));
-        layer.started = true;
-        assert!(matches!(
-            layer.packet(0, &service_request(), &mut env),
-            Ok(Handled::Done)
-        ));
-        while layer.take_command(&mut env).is_some() {}
-        assert!(layer.room(&budget));
-        let answered = layer.packet(1, &signed_hostbound(&named), &mut env);
-        assert_eq!(answered.is_ok(), logs_in, "{named:?}");
-        assert_eq!(layer.user.is_some(), logs_in, "{named:?}");
+        let mut world = crate::stdlib::layer::LayerWorld::new(budget.limit());
+        world.enter(Instant::ZERO, |mut room| {
+            let mut env = Env::new(
+                Instant::ZERO,
+                &mut entropy,
+                &budget,
+                &mut observations,
+                &mut timers,
+                room.reborrow(),
+            );
+            assert!(layer.reserve(&budget) && layer.room(&budget));
+            layer.started = true;
+            assert!(matches!(
+                layer.packet(0, &service_request(), &mut env),
+                Ok(Handled::Done)
+            ));
+            while layer.take_command(&mut env).is_some() {}
+            assert!(layer.room(&budget));
+            let answered = layer.packet(1, &signed_hostbound(&named), &mut env);
+            assert_eq!(answered.is_ok(), logs_in, "{named:?}");
+            assert_eq!(layer.user.is_some(), logs_in, "{named:?}");
+        });
     }
 }
 
@@ -1714,12 +1815,12 @@ fn authenticate_with<H: Handler>(
         },
     );
     let budget = Budget::new(4 << 20);
-    let entropy = crate::SeededEntropy::new(crate::Seed::from_u64(1));
+    let mut entropy = crate::Stream::new(crate::Seed::from_u64(1));
     let mut observations = Observations::new(8);
     let mut timers: Timetable<Timer> = Timetable::new();
     let mut env = Env::new(
         Instant::ZERO,
-        &entropy,
+        &mut entropy,
         &budget,
         &mut observations,
         &mut timers,
@@ -2133,59 +2234,70 @@ fn a_delayed_failure_that_reaches_the_limit_gets_the_farewell() {
         },
     );
     let budget = Budget::new(4 << 20);
-    let entropy = crate::SeededEntropy::new(crate::Seed::from_u64(1));
+    let mut entropy = crate::Stream::new(crate::Seed::from_u64(1));
     let mut observations = Observations::new(8);
     let mut timers: Timetable<Timer> = Timetable::new();
-    let mut env = Env::new(
-        Instant::ZERO,
-        &entropy,
-        &budget,
-        &mut observations,
-        &mut timers,
-    );
-    assert!(layer.reserve(&budget) && layer.room(&budget));
-    layer.started = true;
-    for (sequence, payload) in [
-        service_request(),
-        password("guest"),
-        password("guest"),
-        password("guest"),
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        let decoded = Owned::new(payload.clone(), budget.charge(payload.capacity()).unwrap());
-        assert!(
-            layer
-                .pending_packets
-                .push_back((sequence as u32, decoded))
-                .is_ok()
+    let mut world = crate::stdlib::layer::LayerWorld::new(budget.limit());
+    world.enter(Instant::ZERO, |mut room| {
+        let mut env = Env::new(
+            Instant::ZERO,
+            &mut entropy,
+            &budget,
+            &mut observations,
+            &mut timers,
+            room.reborrow(),
         );
-    }
-    let mut replies = Vec::new();
-    let mut step = |layer: &mut Ssh<Slow, Packets>, env: &mut SshEnv<'_>| {
-        let progressed = layer.advance(env).expect("the connection goes on");
-        while let Some(StreamCommand::Write(bytes)) = layer.take_command(env) {
-            replies.push(bytes[0]);
+        assert!(layer.reserve(&budget) && layer.room(&budget));
+        layer.started = true;
+        for (sequence, payload) in [
+            service_request(),
+            password("guest"),
+            password("guest"),
+            password("guest"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let decoded = Owned::new(payload.clone(), budget.charge(payload.capacity()).unwrap());
+            assert!(
+                layer
+                    .pending_packets
+                    .push_back((sequence as u32, decoded))
+                    .is_ok()
+            );
         }
-        progressed
-    };
-    while step(&mut layer, &mut env) {}
-    // Each delayed failure is a timer; the farewell ends the connection,
-    // which leaves none armed.
-    while let Some(at) = timers.next() {
-        let due = timers
-            .take_due(at)
-            .expect("the next timer is due at its time");
-        let mut later = Env::new(at, &entropy, &budget, &mut observations, &mut timers);
-        layer.on_timer(&mut later, due).unwrap();
-        while !layer.ended && step(&mut layer, &mut later) {}
-    }
-    assert_eq!(
-        replies,
-        [ssh::msg::SERVICE_ACCEPT, 51, ssh::msg::DISCONNECT]
-    );
-    assert!(layer.ended);
+        let mut replies = Vec::new();
+        let mut step = |layer: &mut Ssh<Slow, Packets>, env: &mut SshEnv<'_>| {
+            let progressed = layer.advance(env).expect("the connection goes on");
+            while let Some(StreamCommand::Write(bytes)) = layer.take_command(env) {
+                replies.push(bytes[0]);
+            }
+            progressed
+        };
+        while step(&mut layer, &mut env) {}
+        // Each delayed failure is a timer; the farewell ends the connection,
+        // which leaves none armed.
+        while let Some(at) = timers.next() {
+            let due = timers
+                .take_due(at)
+                .expect("the next timer is due at its time");
+            let mut later = Env::new(
+                at,
+                &mut entropy,
+                &budget,
+                &mut observations,
+                &mut timers,
+                room.reborrow(),
+            );
+            layer.on_timer(&mut later, due).unwrap();
+            while !layer.ended && step(&mut layer, &mut later) {}
+        }
+        assert_eq!(
+            replies,
+            [ssh::msg::SERVICE_ACCEPT, 51, ssh::msg::DISCONNECT]
+        );
+        assert!(layer.ended);
+    });
 }
 
 /// The login grace is a timer armed when the connection starts.
@@ -2199,7 +2311,7 @@ fn the_login_grace_ends_only_a_connection_that_has_not_authenticated() {
         let grace = layer.config.login_grace;
         let mut driver = crate::stdlib::layer::Driver::new(
             layer,
-            Arc::new(crate::SeededEntropy::new(crate::Seed::from_u64(1))),
+            crate::Stream::new(crate::Seed::from_u64(1)),
             Budget::new(4 << 20),
             Instant::ZERO,
         );
@@ -2232,7 +2344,7 @@ fn a_login_grace_of_zero_never_ends_the_connection() {
     Arc::make_mut(&mut layer.config).login_grace = Duration::ZERO;
     let mut driver = crate::stdlib::layer::Driver::new(
         layer,
-        Arc::new(crate::SeededEntropy::new(crate::Seed::from_u64(1))),
+        crate::Stream::new(crate::Seed::from_u64(1)),
         Budget::new(4 << 20),
         Instant::ZERO,
     );

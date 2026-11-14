@@ -1,6 +1,4 @@
 use crate::stdlib::web::Response;
-use std::future::Future;
-use std::pin::Pin;
 use std::sync::Arc;
 use std::task::{Context, Poll, Waker};
 
@@ -9,9 +7,10 @@ use http::StatusCode;
 use fictionet::stdlib::network::ConnInfo;
 use fictionet::sync::Mutex;
 use fictionet::time::Instant;
-use fictionet::{BoxedConnection, Cx, Error};
+use fictionet::world::{Env, Step};
+use fictionet::{KeptAsk, Waking};
 
-use super::Body;
+use super::{Body, Later, UpgradeHandler};
 use crate::stdlib::web::Request;
 
 // ---------------------------------------------------------------------------
@@ -21,7 +20,7 @@ use crate::stdlib::web::Request;
 /// randomness, and the connection.
 pub struct Exchange<'a> {
     now: Instant,
-    entropy: &'a dyn fictionet::Entropy,
+    entropy: &'a mut fictionet::Stream,
     conn: &'a ConnInfo,
     responses: Responses,
     alt_svc: Option<AltSvc>,
@@ -89,8 +88,11 @@ impl ClientEnd {
     }
 
     /// Waits for the client to end its side.
-    pub async fn ended(&self) {
-        std::future::poll_fn(|cx| self.poll_ended(cx)).await
+    pub fn ended(&self) -> ClientEnded {
+        ClientEnded {
+            end: self.clone(),
+            waiting: None,
+        }
     }
 
     /// Notes that the client ended its side, and wakes what waits for it.
@@ -104,6 +106,65 @@ impl ClientEnd {
             std::mem::take(&mut state.waiting)
         };
         waiting.into_iter().for_each(Waker::wake);
+    }
+}
+
+/// Waits for a client's input to end.
+pub struct ClientEnded {
+    end: ClientEnd,
+    waiting: Option<(KeptAsk, Waker)>,
+}
+
+impl ClientEnded {
+    fn release<S, P>(&mut self, env: &mut Env<'_, S, P>) {
+        if let Some((ask, waker)) = self.waiting.take() {
+            env.forget(ask.id());
+            ask.let_go();
+            if let Some(shared) = &self.end.0 {
+                shared.lock().waiting.retain(|held| !held.will_wake(&waker));
+            }
+        }
+    }
+}
+
+impl Drop for ClientEnded {
+    fn drop(&mut self) {
+        if let Some((_, waker)) = self.waiting.take()
+            && let Some(shared) = &self.end.0
+        {
+            shared.lock().waiting.retain(|held| !held.will_wake(&waker));
+        }
+    }
+}
+
+impl<S: Waking, P> Step<S, P> for ClientEnded {
+    type Output = ();
+
+    fn step(&mut self, env: &mut Env<'_, S, P>) -> Poll<()> {
+        if self.end.is_ended() {
+            self.release(env);
+            return Poll::Ready(());
+        }
+        let (ask, waker) = self.waiting.get_or_insert_with(|| {
+            let ask = env.ask();
+            let waker = env.state().answering(ask);
+            (env.state().keep_ask(ask), waker)
+        });
+        let _ = env.ask_again(ask.id());
+        if self
+            .end
+            .poll_ended(&mut Context::from_waker(waker))
+            .is_ready()
+        {
+            self.release(env);
+            Poll::Ready(())
+        } else {
+            Poll::Pending
+        }
+    }
+
+    fn cancel(mut self, env: &mut Env<'_, S, P>) {
+        self.release(env);
     }
 }
 
@@ -131,7 +192,7 @@ impl<'a> Exchange<'a> {
     /// test.
     pub fn new(
         now: Instant,
-        entropy: &'a dyn fictionet::Entropy,
+        entropy: &'a mut fictionet::Stream,
         conn: &'a ConnInfo,
         responses: Responses,
     ) -> Exchange<'a> {
@@ -189,7 +250,7 @@ impl<'a> Exchange<'a> {
     }
 
     /// The run's randomness, shared with the handler's application.
-    pub fn entropy(&self) -> &dyn fictionet::Entropy {
+    pub fn entropy(&mut self) -> &mut fictionet::Stream {
         self.entropy
     }
 
@@ -199,28 +260,22 @@ impl<'a> Exchange<'a> {
     }
 }
 
-/// An answer that needs async work: given the connection's [`Cx`], a future
-/// of the response. An error answers `500`, or `502` for [`BadGateway`];
-/// [`Reset`] answers nothing.
-pub type Later =
-    Box<dyn FnOnce(Cx) -> Pin<Box<dyn Future<Output = Result<Response, Error>> + Send>> + Send>;
-
 /// What a handler gives back for a request.
-pub enum Reply {
+pub enum Reply<W = Later, U = UpgradeHandler> {
     /// The response, now.
-    Now(Response),
+    Now(Response<U>),
     /// Work that makes the response.
-    Later(Later),
+    Later(W),
 }
 
 /// Answers HTTP requests. See the [module docs](super).
-pub trait Handler: Send + Sync + 'static {
+pub trait Handler<W = Later, U = UpgradeHandler>: Send + Sync + 'static {
     /// Answers `request`; the exchange borrows its connection.
-    fn call(&self, request: Request, ex: &mut Exchange<'_>) -> Reply;
+    fn call(&self, request: Request, ex: &mut Exchange<'_>) -> Reply<W, U>;
 }
 
-impl<H: Handler + ?Sized> Handler for Arc<H> {
-    fn call(&self, request: Request, ex: &mut Exchange<'_>) -> Reply {
+impl<W, U, H: Handler<W, U> + ?Sized> Handler<W, U> for Arc<H> {
+    fn call(&self, request: Request, ex: &mut Exchange<'_>) -> Reply<W, U> {
         (**self).call(request, ex)
     }
 }
@@ -253,7 +308,7 @@ impl std::fmt::Display for Reset {
 
 impl std::error::Error for Reset {}
 
-pub(super) fn status_only(status: StatusCode) -> Response {
+pub(super) fn status_only<U>(status: StatusCode) -> Response<U> {
     let mut r = Response::new(Body::empty());
     r.status = status;
     r
@@ -309,7 +364,7 @@ impl Responses {
 }
 
 /// A short plain-text response, or an empty unavailable response if storage is refused.
-pub fn text(storage: &Responses, status: StatusCode, body: &str) -> Response {
+pub fn text<U>(storage: &Responses, status: StatusCode, body: &str) -> Response<U> {
     let Some(body) = storage.body(body.as_bytes()) else {
         return status_only(StatusCode::SERVICE_UNAVAILABLE);
     };
@@ -339,7 +394,7 @@ mod storage_tests {
             };
             for length in [0, 1, 2048, 2049, 8192] {
                 let bytes = "x".repeat(length);
-                let response = text(&storage, StatusCode::OK, &bytes);
+                let response: Response = text(&storage, StatusCode::OK, &bytes);
                 assert_eq!(response.status, StatusCode::OK);
                 assert_eq!(response.body.bytes().unwrap().as_ref(), bytes.as_bytes());
                 assert_eq!(response.fields.iter().count(), 1);
@@ -357,51 +412,10 @@ mod storage_tests {
             } else {
                 Responses::unpooled(&budget)
             };
-            let response = text(&storage, StatusCode::OK, "unavailable");
+            let response: Response = text(&storage, StatusCode::OK, "unavailable");
             assert_eq!(response.status, StatusCode::SERVICE_UNAVAILABLE);
             assert!(response.body.bytes().unwrap().is_empty());
             assert_eq!(budget.used(), 0);
-        }
-    }
-}
-
-/// Runs a protocol after an HTTP/1 response that hands the connection on is
-/// written.
-///
-/// Set this in the `upgrade` field of a `101 Switching Protocols` response,
-/// or of a 2xx response to CONNECT. Once the response is written,
-/// [`Http1::upgradable`](super::Http1::upgradable) calls it with the rest of
-/// the stream as a connection, whose first bytes are those the client sent
-/// past the request. It runs once, even if the response is cloned.
-#[derive(Clone)]
-pub struct UpgradeHandler(Arc<Mutex<Option<UpgradeWork>>>);
-
-type UpgradeWork =
-    Box<dyn FnOnce(Cx, BoxedConnection) -> Pin<Box<dyn Future<Output = ()> + Send>> + Send>;
-
-impl UpgradeHandler {
-    /// Calls `work` after the response is sent.
-    pub fn new<F, Fut>(work: F) -> Self
-    where
-        F: FnOnce(Cx, BoxedConnection) -> Fut + Send + 'static,
-        Fut: Future<Output = ()> + Send + 'static,
-    {
-        Self(Arc::new(Mutex::new(Some(Box::new(move |fcx, conn| {
-            Box::pin(work(fcx, conn))
-        })))))
-    }
-
-    /// The user's work over `conn`, which the tunnel runs as its job, or
-    /// nothing once it has run.
-    pub(super) fn run(
-        self,
-        fcx: Cx,
-        conn: BoxedConnection,
-    ) -> Pin<Box<dyn Future<Output = ()> + Send>> {
-        let work = self.0.lock().take();
-        match work {
-            Some(work) => work(fcx, conn),
-            None => Box::pin(std::future::ready(())),
         }
     }
 }

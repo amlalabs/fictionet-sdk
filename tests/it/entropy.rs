@@ -77,11 +77,11 @@ fn connection_trace(seed: Seed) -> Trace {
         let server = tcp::endpoint(&fcx, right, b);
         let mut listener = server.listen(80)?;
         fcx.spawn(move |fcx| async move {
-            let mut connection = listener.accept(&fcx).await?;
+            let mut connection = fcx.run(listener.accept(&fcx)).await?;
             fcx.until_cancelled(connection.write_all(b"seeded")).await?;
             Ok(())
         });
-        let mut connection = client.connect(&fcx, SocketAddr::new(b, 80)).await?;
+        let mut connection = fcx.run(client.connect(&fcx, SocketAddr::new(b, 80))).await?;
         let mut bytes = [0; 6];
         let mut at = 0;
         while at < bytes.len() {

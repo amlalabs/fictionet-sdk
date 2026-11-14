@@ -355,9 +355,9 @@ fn seeded_visit(seed: Seed) -> (Vec<Vec<u8>>, Written) {
         fcx.spawn(move |fcx| card(fcx, client_raw, relay, SEEDED_PROBER, SEEDED_SERVER));
         let prober = machine(&fcx, end, SEEDED_PROBER);
         for _ in 0..2 {
-            let mut conn = prober
+            let mut conn = fcx.run(prober
                 .tcp
-                .connect(&fcx, SocketAddr::new(SEEDED_SERVER.into(), 22))
+                .connect(&fcx, SocketAddr::new(SEEDED_SERVER.into(), 22)))
                 .await?;
             fcx.until_cancelled(conn.write_all(b"SSH-2.0-OpenSSH_9.6\r\n"))
                 .await?;

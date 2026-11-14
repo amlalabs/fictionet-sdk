@@ -10,7 +10,7 @@ use std::{
 use crate::PacketBuffer;
 use bytes::{Bytes, BytesMut};
 use rand::{
-    rngs::{StdRng, SysRng},
+    rngs::SysRng,
     Rng, RngExt, SeedableRng,
 };
 use rustc_hash::FxHashMap;
@@ -48,7 +48,7 @@ use crate::{
 /// This object performs no I/O whatsoever. Instead, it consumes incoming packets and
 /// connection-generated events via `handle` and `handle_event`.
 pub struct Endpoint {
-    rng: StdRng,
+    rng: fictionet_buf::Stream,
     index: ConnectionIndex,
     connections: Slab<ConnectionMeta>,
     local_cid_generator: Box<dyn ConnectionIdGenerator>,
@@ -130,8 +130,8 @@ impl Endpoint {
         rng_seed: Option<[u8; 32]>,
     ) -> Self {
         let mut rng = match rng_seed.or(config.rng_seed) {
-            Some(seed) => StdRng::from_seed(seed),
-            None => StdRng::try_from_rng(&mut SysRng)
+            Some(seed) => fictionet_buf::Stream::new(seed),
+            None => fictionet_buf::Stream::try_from_rng(&mut SysRng)
                 .expect("failed to seed random number generator from system"),
         };
         let local_cid_generator = (config.connection_id_generator_factory.as_ref())(&mut rng);
@@ -1102,8 +1102,7 @@ impl Endpoint {
         side_args: SideArgs,
         budget: Option<&fictionet_buf::Budget>,
     ) -> Connection {
-        let mut rng_seed = [0; 32];
-        self.rng.fill_bytes(&mut rng_seed);
+        let rng = self.rng.child(fictionet_buf::Label::Quic(&cids.initial));
         let side = side_args.side();
         let pref_addr_cid = side_args.pref_addr_cid();
         let (init_cid, loc_cid) = (cids.initial, cids.local);
@@ -1117,7 +1116,7 @@ impl Endpoint {
             cid_gen: self.local_cid_generator.as_ref(),
             now,
             allow_mtud: self.allow_mtud,
-            rng_seed,
+            rng,
             side_args,
             budget: budget.unwrap_or(&self.budget),
         });

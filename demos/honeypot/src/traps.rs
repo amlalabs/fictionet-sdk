@@ -33,7 +33,6 @@ use http::StatusCode;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
-use std::future::Future;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::pin::Pin;
 use std::sync::Arc;
@@ -848,7 +847,7 @@ impl Eq for Trap {}
 pub struct TrapServer(Arc<dyn Serve>);
 
 trait Serve: Send + Sync + 'static {
-    fn serve(&self, fcx: Cx, arrival: Arrival) -> Pin<Box<dyn Future<Output = ()> + Send>>;
+    fn serve(&self, fcx: Cx, arrival: Arrival) -> fictionet::RunPickStep<()>;
 }
 
 struct Server<S: TrapService> {
@@ -871,11 +870,7 @@ impl From<TrapServer> for Port {
 }
 
 impl Application for TrapServer {
-    fn serve_connection(
-        &self,
-        fcx: Cx,
-        arrival: Arrival,
-    ) -> Pin<Box<dyn Future<Output = ()> + Send>> {
+    fn serve_connection(&self, fcx: Cx, arrival: Arrival) -> fictionet::RunPickStep<()> {
         self.0.serve(fcx, arrival)
     }
 }
@@ -885,11 +880,11 @@ impl Application for TrapServer {
 const PATIENCE: Duration = Duration::from_secs(60);
 
 impl<S: TrapService> Serve for Arc<Server<S>> {
-    fn serve(&self, fcx: Cx, arrival: Arrival) -> Pin<Box<dyn Future<Output = ()> + Send>> {
+    fn serve(&self, fcx: Cx, arrival: Arrival) -> fictionet::RunPickStep<()> {
         let server = self.clone();
-        Box::pin(async move {
+        {
             let (Some(src), Some(dst)) = (arrival.info.peer, arrival.info.local) else {
-                return;
+                return fictionet::RunPickStep::new(());
             };
             let recorder = Recorder {
                 observer: server.observer.clone(),
@@ -976,15 +971,25 @@ impl<S: TrapService> Serve for Arc<Server<S>> {
                 idle: None,
                 write_timeout: Some(PATIENCE),
             };
-            let report = |report| {
+            let report_context = fcx.clone();
+            let report = move |report| {
                 if let Http1Report::Failed(fictionet::stdlib::codec::Fail::Protocol(error)) = report
                     && error.reason() != http1::Error::Budget
                 {
-                    rejected(fcx.now(), InputFault::HttpSyntax);
+                    rejected(report_context.now(), InputFault::HttpSyntax);
                 }
             };
-            let _ = stack::stream(&fcx, conn, &arrival.info, http1, budget, limits, report).await;
-        })
+            fictionet::RunPickStep::new(stack::stream(
+                &fcx,
+                conn,
+                &arrival.info,
+                http1,
+                budget,
+                limits,
+                report,
+            ))
+            .map(|_| ())
+        }
     }
 }
 
@@ -1077,7 +1082,11 @@ struct Served {
 impl<S: TrapService> Handler for Exchanges<S> {
     fn call(&self, request: Request, ex: &mut Exchange<'_>) -> Reply {
         let Request { head, body, .. } = request;
-        let body = body.bytes().unwrap_or_default();
+        let Some(body) = body.coalesce(ex.budget()) else {
+            let mut refused = Response::new(Body::empty());
+            refused.status = StatusCode::SERVICE_UNAVAILABLE;
+            return Reply::Now(refused);
+        };
         let now = ex.now();
         let service = &self.server.service;
         let supplied = ["mcp-session-id", "x-session-id"]
@@ -1217,7 +1226,10 @@ impl<S: TrapService> Handler for Exchanges<S> {
                 if kind == ProbeKind::Trickle {
                     response = trickle(&probe);
                 } else {
-                    let held = fcx.race(Some(probe.started + kind.duration()), client_end.ended());
+                    let held = fcx.race(
+                        Some(probe.started + kind.duration()),
+                        fcx.run(client_end.ended()),
+                    );
                     match held.await {
                         Err(RaceError::Deadline) => {}
                         Ok(()) => {

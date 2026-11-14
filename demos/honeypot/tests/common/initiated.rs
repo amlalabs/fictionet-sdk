@@ -41,7 +41,7 @@ async fn exchange(fcx: &Cx, machine: Endpoints) -> fictionet::Result {
     let remote = SocketAddr::new(PEER.into(), PORT);
     let mut sent = vec![0; TCP_BYTES];
     fcx.fill_random(&mut sent);
-    let mut tcp = machine.tcp.connect(fcx, remote).await?;
+    let mut tcp = fcx.run(machine.tcp.connect(fcx, remote)).await?;
     assert_eq!(tcp.local_addr().ip(), CLIENT);
     assert_eq!(tcp.peer_addr(), remote);
     fcx.until_cancelled(tcp.write_all(&sent)).await?;
@@ -69,7 +69,7 @@ async fn peer(
     let mut listener = machine.tcp.listen(PORT)?;
     let mut udp = machine.udp.bind(PORT)?;
     let _ = ready.send(());
-    let mut tcp = listener.accept(&fcx).await?;
+    let mut tcp = fcx.run(listener.accept(&fcx)).await?;
     assert_eq!(tcp.peer_addr().ip(), CLIENT);
     let mut bytes = vec![0; TCP_BYTES];
     read_exact(&fcx, &mut tcp, &mut bytes).await;
@@ -82,9 +82,9 @@ async fn peer(
     answer(&mut bytes);
     udp.send_to(&bytes, from);
 
-    let mut inbound = machine
+    let mut inbound = fcx.run(machine
         .tcp
-        .connect(&fcx, SocketAddr::new(CLIENT.into(), 80))
+        .connect(&fcx, SocketAddr::new(CLIENT.into(), 80)))
         .await?;
     fcx.until_cancelled(
         inbound.write_all(b"GET / HTTP/1.1\r\nHost: decoy\r\nConnection: close\r\n\r\n"),

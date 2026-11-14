@@ -23,11 +23,10 @@ use fictionet::world::{BudgetId, Env, LinkEnd, ProcId, Step, Turn, World};
 use fictionet::{Chunk, Packet, Seed, Stream};
 use fictionet_buf::Table;
 
-use super::super::engine::{Sequences, new_socket};
 use super::super::proc::{Parts, open, own_blocks};
+use super::super::socket::{Sequences, new_socket};
 use super::super::{Answered, Answers, BUFFER, Settings, Wire};
 use super::ROOM;
-use fictionet::SeededEntropy;
 use fictionet::stdlib::network::ip::{self, Header, protocol};
 
 mod answers;
@@ -156,7 +155,7 @@ impl Layer for Http {
         None
     }
 
-    fn take_event(&mut self) -> Option<Infallible> {
+    fn take_event(&mut self, _env: &mut fictionet::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<Infallible> {
         None
     }
 
@@ -170,29 +169,36 @@ impl Layer for Http {
 /// What the server's program listens with.
 struct Site {
     node: BudgetId,
-    post: LinkEnd,
+    queue_node: Option<BudgetId>,
     /// Its say in each handshake, its own, if it has one.
     answer: Option<Says>,
     /// Its backlog, and whether a SYN past it gets a RST.
     backlog: usize,
     reset_full_queue: bool,
+    cookies: Option<&'static dyn crate::stdlib::network::tcp::SynCookies>,
 }
 
 impl Listener for Site {
+    type Connection = ();
     type Stack = Http;
-    type Segments = Answered<Stamp>;
+    type Transport = fictionet::stdlib::network::tcp::TcpLayer<Self::Segments>;
+    type Factory = fictionet::stdlib::network::tcp::Native;
+    fn factory(&self) -> Self::Factory {
+        fictionet::stdlib::network::tcp::Native
+    }
+    type Segments = Answered<Stamp, fictionet::stdlib::services::tls::AtOnce<tcp::Reply<Stamp>>>;
     type Wake = ();
 
-    fn stack(&self, _: &Flow) -> Option<(Http, ())> {
-        Some((Http::new(None), ()))
+    fn stack(&self, _: &Flow) -> Option<(Http, (), ())> {
+        Some((Http::new(None), (), ()))
     }
 
     fn node(&self) -> Option<BudgetId> {
         Some(self.node)
     }
 
-    fn post(&self) -> LinkEnd {
-        self.post
+    fn queue_node(&self) -> Option<BudgetId> {
+        self.queue_node
     }
 
     fn backlog(&self) -> usize {
@@ -202,6 +208,7 @@ impl Listener for Site {
     fn settings(&self) -> Settings {
         Settings {
             reset_full_queue: self.reset_full_queue,
+            cookies: self.cookies,
             ..Settings::default()
         }
     }
@@ -213,6 +220,7 @@ struct Listening {
     /// The listener's backlog, and whether a SYN past it gets a RST.
     backlog: usize,
     reset_full_queue: bool,
+    cookies: Option<&'static dyn crate::stdlib::network::tcp::SynCookies>,
     /// Whether the program takes the connections it is rung for.
     takes: bool,
     /// The limit of a node of its own for its inbox, which then holds
@@ -225,6 +233,7 @@ impl Default for Listening {
         Listening {
             backlog: 16,
             reset_full_queue: false,
+            cookies: None,
             takes: true,
             rings: None,
         }
@@ -253,6 +262,7 @@ struct Web {
     /// The node of the program that listens last, and the end that holds
     /// its port.
     program: Option<(BudgetId, LinkEnd)>,
+    program_proc: Option<ProcId>,
     /// The say in each handshake the program listens with, until it
     /// listens, if it has one.
     answer: Option<Says>,
@@ -261,6 +271,7 @@ struct Web {
 }
 
 impl Network for Web {
+    type Connection = ();
     fn network(&mut self) -> &mut NetState {
         &mut self.network
     }
@@ -286,7 +297,8 @@ impl Programs<Proc<Kinds>> for Web {
         if machine != env.state().server {
             return None;
         }
-        let node = env.child_budget(PROGRAM);
+        let places = 2 * env.state().listening.backlog * smoltcp::socket::tcp::PLACES;
+        let node = env.child_budget(places + PROGRAM);
         env.spawn_in(
             node,
             Proc::Own(Own::Program {
@@ -346,32 +358,29 @@ impl Step<Web, Proc<Kinds>> for Own {
                     number: WEB,
                 };
                 let listening = env.state().listening;
-                let read = *inbox.get_or_insert_with(|| {
-                    let (read, post) = match listening.rings {
-                        Some(limit) => {
-                            let rings = env.child_budget(limit);
-                            env.inbox_in(rings, None)
-                        }
-                        None => env.inbox(None),
-                    };
+                let _held = *inbox.get_or_insert_with(|| {
+                    let queue_node = listening.rings.map(|limit| env.child_budget(limit));
                     let answer = env.state().answer.take();
                     let site = Site {
                         node: *node,
-                        post,
+                        queue_node,
                         answer,
                         backlog: listening.backlog,
                         reset_full_queue: listening.reset_full_queue,
+                        cookies: listening.cookies,
                     };
                     let Poll::Ready(held) = Listen::new(web, site).step(env) else {
                         unreachable!("a listen is done at once")
                     };
                     let held = held.expect("port 80 is free");
+                    let owner = env.id();
+                    env.state().program_proc = Some(owner);
                     env.state().program = Some((*node, held));
                     *port = Some(held);
-                    read
+                    held
                 });
                 if listening.takes {
-                    while let Poll::Ready(Some(accepted)) = TakeAccepted::new(web, read).step(env) {
+                    while let Poll::Ready(Some((accepted, ()))) = TakeAccepted::new(web).step(env) {
                         env.state().accepted.push(accepted);
                     }
                 }
@@ -434,9 +443,11 @@ impl Step<Web, Proc<Kinds>> for Own {
                 *dialed = true;
                 let local = SocketAddr::new(CLIENT, 40_000);
                 let remote = SocketAddr::new(SERVER, *port);
-                let sequences = Sequences::new(&SeededEntropy::new(Seed::from_u64(5)));
+                let sequences = Sequences::new(&mut Stream::new(Seed::from_u64(5)));
                 let (budget, pool) = own_blocks();
-                let mut socket = new_socket(BUFFER, &budget, &pool).with_options(None);
+                let mut socket = new_socket(BUFFER, &budget, &pool)
+                    .unwrap()
+                    .with_options(None);
                 let mut cx = sequences.context(CLIENT, env.now());
                 socket
                     .connect(&mut cx, remote, local)
@@ -445,8 +456,7 @@ impl Step<Web, Proc<Kinds>> for Own {
                 let parts = Parts {
                     socket,
                     sequences,
-                    local,
-                    remote,
+
                     flow: Flow {
                         port: Port {
                             machine: client,
@@ -564,7 +574,9 @@ struct Kinds;
 impl Procs for Kinds {
     type Own = Own;
     type Stack = Http;
-    type Segments = Answered<Stamp>;
+    type Transport = fictionet::stdlib::network::tcp::TcpLayer<Self::Segments>;
+    type Factory = fictionet::stdlib::network::tcp::Native;
+    type Segments = Answered<Stamp, fictionet::stdlib::services::tls::AtOnce<tcp::Reply<Stamp>>>;
     type Wake = ();
     type Socket = NoStack<Datagrams<SocketAddr>>;
     type Element = fictionet::stdlib::network::net::Elem;
@@ -605,6 +617,7 @@ fn world(answer: Option<Says>, listening: Listening) -> World<Web, Proc<Kinds>> 
         returned: Vec::new(),
         received: Vec::new(),
         program: None,
+        program_proc: None,
         answer,
         listening,
     });

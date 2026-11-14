@@ -1,7 +1,7 @@
 //! The real stack runners over a family of layers that treat their timers
 //! in different ways.
 //!
-//! [`stack::datagrams`] and [`stack::stream`] run a layer stack inside a
+//! [`fictionet::run::datagrams`] and [`fictionet::run::stream`] run a layer stack inside a
 //! lab, over a socket or a connection that the explorer feeds. The layer is
 //! one of the family in [`Kind`]: two act on every timer that fires, two do
 //! nothing when theirs fires, and one asks for a timer at the time of its
@@ -62,7 +62,7 @@ use fictionet::stdlib::layer::{
 };
 use fictionet::stdlib::network::{ConnError, ConnInfo, Connection, DatagramSocket};
 use fictionet::stdlib::services::stack::{
-    self, DatagramEnd, DatagramLimits, DatagramProbe, DatagramSnapshot, StackError, StreamEnd,
+    DatagramEnd, DatagramLimits, DatagramProbe, DatagramSnapshot, StackError, StreamEnd,
     StreamLimits,
 };
 use fictionet::time::{Instant, ms};
@@ -72,7 +72,7 @@ use crate::lab::{IdlePoint, LabRun, LabState};
 use crate::{Model, StateKey};
 
 /// How a layer of the family treats its timer.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, fictionet_buf::Audit)]
 pub enum Kind {
     /// Arms a timer 1 ms after an input, and answers once when it fires.
     Answers,
@@ -118,7 +118,7 @@ impl Kind {
 }
 
 /// How a runner returned.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, fictionet_buf::Audit)]
 pub enum Ending {
     /// `StackError::Timer`: a layer asked for a timer at a time not later
     /// than its call's.
@@ -211,11 +211,11 @@ pub enum Input {
     Other,
 }
 
-/// [`stack::datagrams`] over a socket, with an idle limit of
+/// [`fictionet::run::datagrams`] over a socket, with an idle limit of
 /// [`DATAGRAM_IDLE`].
 pub struct DatagramRunner;
 
-/// [`stack::stream`] over a connection, with no idle or write limit.
+/// [`fictionet::run::stream`] over a connection, with no idle or write limit.
 pub struct StreamRunner;
 
 /// The datagram runner's idle limit: past every timer the family arms, so
@@ -257,16 +257,17 @@ impl Carrier for DatagramRunner {
         let limits = DatagramLimits {
             idle: DATAGRAM_IDLE,
         };
-        let result = stack::datagrams_explored(
-            &fcx,
-            socket,
-            LOCAL,
-            layer,
-            Budget::unlimited(),
-            (limits, None, probe),
-            |_| {},
-        )
-        .await;
+        let result = fcx
+            .run(fictionet::run::datagrams_explored(
+                &fcx,
+                socket,
+                LOCAL,
+                layer,
+                Budget::unlimited(),
+                (limits, None, probe),
+                |_| {},
+            ))
+            .await;
         Ending::of(result, |end| match end {
             DatagramEnd::Finished => Ending::Finished,
             DatagramEnd::Idle => Ending::Idle,
@@ -311,16 +312,17 @@ impl Carrier for StreamRunner {
             write_timeout: None,
         };
         let info = ConnInfo::default();
-        let result = stack::stream(
-            &fcx,
-            pipe,
-            &info,
-            layer,
-            Budget::unlimited(),
-            limits,
-            |_| {},
-        )
-        .await;
+        let result = fcx
+            .run(fictionet::run::stream(
+                &fcx,
+                pipe,
+                &info,
+                layer,
+                Budget::unlimited(),
+                limits,
+                |_| {},
+            ))
+            .await;
         Ending::of(result, |end| match end {
             StreamEnd::Finished => Ending::Finished,
             StreamEnd::Idle => Ending::Idle,
@@ -344,7 +346,7 @@ pub struct Shared {
 
 /// What an idle end is measured against, kept at each point where every
 /// task waits, and what the run's end showed.
-#[derive(Default)]
+#[derive(Default, fictionet_buf::Audit)]
 struct Truth {
     /// The first such point since an input came in or a reply went out
     /// that found no input waiting to be read. The carrier clears it as
@@ -355,6 +357,20 @@ struct Truth {
     /// The run ended idle while the layer's own timer was due: the runner
     /// lost that timer's wake.
     wake_lost: bool,
+}
+
+impl fictionet_buf::Audit for Shared {
+    fn audit(&self, held: &mut fictionet_buf::Held) {
+        self.layer.audit(held);
+        self.carrier.audit(held);
+        self.peer.audit(held);
+        self.ran.audit(held);
+        self.ending.audit(held);
+        self.truth.audit(held);
+        if self.fcx.is_some() {
+            held.unseen::<Cx>();
+        }
+    }
 }
 
 impl Shared {
@@ -399,7 +415,14 @@ pub struct Probe<C> {
     carrier: PhantomData<fn() -> C>,
 }
 
+impl<C> fictionet_buf::Audit for Probe<C> {
+    fn audit(&self, held: &mut fictionet_buf::Held) {
+        self.shared.audit(held);
+    }
+}
+
 /// The state of a layer of the family.
+#[derive(fictionet_buf::Audit)]
 struct LayerState {
     kind: Kind,
     /// Whether it has armed what it arms at the start.
@@ -420,7 +443,7 @@ struct LayerState {
 }
 
 /// How far a layer is with ending its side.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, fictionet_buf::Audit)]
 enum End {
     /// Open.
     Open,
@@ -578,7 +601,7 @@ impl<C: Carrier> Layer for Probe<C> {
 }
 
 /// The far side of the carrier, as the peer and the runner see it.
-#[derive(Default)]
+#[derive(Default, fictionet_buf::Audit)]
 struct CarrierState {
     /// Datagrams of one byte each, or bytes, from the peer.
     inbox: VecDeque<u8>,
@@ -699,20 +722,21 @@ impl Connection<AsyncState, RunProc> for Pipe {
 
 /// The peer: how many inputs it may still send, and what it does at the
 /// next point where every task waits.
+#[derive(fictionet_buf::Audit)]
 struct Peer {
     left: u8,
     next: Option<Move>,
 }
 
 /// What the peer does when every task waits.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, fictionet_buf::Audit)]
 enum Move {
     Deliver,
     Close,
 }
 
 /// Which parts of the world ran in a turn.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, fictionet_buf::Audit)]
 pub struct Ran {
     /// The peer, which is the world's root task.
     peer: bool,

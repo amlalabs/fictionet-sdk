@@ -129,15 +129,10 @@ async fn handshake(
 }
 
 /// The connections `accepting` holds for its task that the task has not
-/// taken: in the listener, and in the network's accepted queue.
+/// taken after completing their handshake.
 fn held(fcx: &Cx, accepting: &Accepting) -> usize {
     let port = accepting.port();
-    fcx.run.state(|state| {
-        let handed = state
-            .listening(&port)
-            .map_or(0, |listener| listener.handed.len());
-        handed + state.network().accepted(&port)
-    })
+    fcx.run.state(|state| state.network().accepted(&port))
 }
 
 fn web(machine: MachineId) -> Port {
@@ -180,7 +175,7 @@ fn a_task_takes_a_connection_its_machine_accepted_and_talks_over_it() {
             fcx.run(conn.shutdown()).await?;
             Ok(())
         });
-        let mut conn = client.connect(&fcx, SocketAddr::new(SERVER, 80)).await?;
+        let mut conn = fcx.run(client.connect(&fcx, SocketAddr::new(SERVER, 80))).await?;
         fcx.run(conn.write_all(b"ping")).await?;
         assert_eq!(read_some(&fcx, &mut conn, 5).await, b"pong");
         served.join(&fcx).await?;
@@ -202,8 +197,8 @@ fn a_listener_that_refuses_a_peer_resets_its_syn_and_a_dropped_one_frees_the_por
             "a listened port is held"
         );
         assert_eq!(
-            client
-                .connect(&fcx, SocketAddr::new(SERVER, 80))
+            fcx.run(client
+                .connect(&fcx, SocketAddr::new(SERVER, 80)))
                 .await
                 .err(),
             Some(ConnError::Refused),
@@ -224,7 +219,7 @@ fn a_listener_that_refuses_a_peer_resets_its_syn_and_a_dropped_one_frees_the_por
             again.accept(&fcx).await?;
             Ok(())
         });
-        client.connect(&fcx, SocketAddr::new(SERVER, 80)).await?;
+        fcx.run(client.connect(&fcx, SocketAddr::new(SERVER, 80))).await?;
         taken.join(&fcx).await?;
         fcx.cancel();
         Ok(())
@@ -280,7 +275,7 @@ fn a_syn_flood_that_never_finishes_a_handshake_leaves_nothing_with_the_listener(
             assert_eq!(flow.remote.ip(), CLIENT);
             Ok(())
         });
-        client.connect(&fcx, to).await?;
+        fcx.run(client.connect(&fcx, to)).await?;
         taken.join(&fcx).await?;
         fcx.cancel();
         Ok(())
@@ -348,14 +343,14 @@ fn a_listeners_answer_has_its_say_in_the_handshakes_of_the_runs_machine() {
         };
         let refused = SocketAddr::new(FLOODER, 4001);
         let added = mark.clone();
-        let answer: Box<tcp::DynAnswer> = Box::new(move |syn: &tcp::Syn<'_>| {
+        let answer: Box<tcp::DynAnswer> = tcp::boxed(move |syn: &tcp::Syn<'_>| {
             if syn.from == refused {
                 tcp::SynAnswer::Refuse(vec![added.clone()])
             } else {
                 tcp::SynAnswer::Accept(vec![added.clone()])
             }
         });
-        let _accepting = accepting(&fcx, web(net.server), Some(answer))?;
+        let _accepting = accepting(&fcx, web(net.server), BACKLOG, Some(answer))?;
         let to = SocketAddr::new(SERVER, 80);
 
         flooder.send(syn(SocketAddr::new(FLOODER, 4000), to));

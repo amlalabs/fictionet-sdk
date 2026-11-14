@@ -2,8 +2,18 @@
 //! once what it runs on has negotiated it.
 
 use fictionet::stdlib::layer::{
-    Admit, Audit, CommandOf, Credited, Env, EventOf, Layer, Lower, Port, Side, Upper,
+    Admit, Audit, CommandOf, Credited, Env, EventOf, Layer, Lower, Port, Side, Successor, Upper,
 };
+
+impl<H1, H2> Successor<Side<H1, H2>> for Side<H1, H2>
+where
+    H1: Layer,
+    H2: Layer<Lower = H1::Lower, Upper = H1::Upper>,
+{
+    fn succeed(versions: Self) -> Self {
+        versions
+    }
+}
 
 /// One of two layers with the same ports, chosen when the stack is made:
 /// the typed choice at a boundary, such as HTTP/1 or HTTP/2 by what TLS
@@ -129,24 +139,31 @@ where
         }
     }
 
-    fn take_event(&mut self) -> Option<EventOf<A::Upper>> {
+    fn cancel(&mut self, env: &mut Env<'_, Self::Report, Self::Timer>) {
         match self {
-            Side::Lower(a) => a.take_event(),
-            Side::Upper(b) => b.take_event(),
+            Side::Lower(layer) => env.scoped(layer, Side::Lower, Lower, |layer, env| layer.cancel(env)),
+            Side::Upper(layer) => env.scoped(layer, Side::Upper, Upper, |layer, env| layer.cancel(env)),
         }
     }
 
-    fn take_urgent(&mut self) -> Option<EventOf<A::Upper>> {
+    fn take_event(&mut self, _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<EventOf<A::Upper>> {
         match self {
-            Side::Lower(a) => a.take_urgent(),
-            Side::Upper(b) => b.take_urgent(),
+            Side::Lower(a) => _env.scoped(a, Side::Lower, Lower, |layer, env| layer.take_event(env)),
+            Side::Upper(b) => _env.scoped(b, Side::Upper, Upper, |layer, env| layer.take_event(env)),
         }
     }
 
-    fn take_work(&mut self) -> Option<Self::Work> {
+    fn take_urgent(&mut self, _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<EventOf<A::Upper>> {
         match self {
-            Side::Lower(a) => a.take_work().map(Side::Lower),
-            Side::Upper(b) => b.take_work().map(Side::Upper),
+            Side::Lower(a) => _env.scoped(a, Side::Lower, Lower, |layer, env| layer.take_urgent(env)),
+            Side::Upper(b) => _env.scoped(b, Side::Upper, Upper, |layer, env| layer.take_urgent(env)),
+        }
+    }
+
+    fn take_work(&mut self, _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<Self::Work> {
+        match self {
+            Side::Lower(a) => _env.scoped(a, Side::Lower, Lower, |layer, env| layer.take_work(env)).map(Side::Lower),
+            Side::Upper(b) => _env.scoped(b, Side::Upper, Upper, |layer, env| layer.take_work(env)).map(Side::Upper),
         }
     }
 }
@@ -286,16 +303,20 @@ where
         env.part(|env| layer.take_command(env))
     }
 
-    fn take_event(&mut self) -> Option<EventOf<U::Upper>> {
-        self.layer.as_mut()?.take_event()
+    fn cancel(&mut self, env: &mut Env<'_, Self::Report, Self::Timer>) {
+        if let Some(layer) = &mut self.layer { env.part(|env| layer.cancel(env)); }
     }
 
-    fn take_urgent(&mut self) -> Option<EventOf<U::Upper>> {
-        self.layer.as_mut()?.take_urgent()
+    fn take_event(&mut self, _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<EventOf<U::Upper>> {
+        { let layer = self.layer.as_mut()?; _env.part(|env| layer.take_event(env)) }
     }
 
-    fn take_work(&mut self) -> Option<U::Work> {
-        self.layer.as_mut()?.take_work()
+    fn take_urgent(&mut self, _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<EventOf<U::Upper>> {
+        { let layer = self.layer.as_mut()?; _env.part(|env| layer.take_urgent(env)) }
+    }
+
+    fn take_work(&mut self, _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<U::Work> {
+        { let layer = self.layer.as_mut()?; _env.part(|env| layer.take_work(env)) }
     }
 }
 
@@ -307,7 +328,6 @@ mod tests {
         Budget, ByteStream, Driver, Observations, StreamCommand, StreamEvent, Top,
     };
     use fictionet::time::Instant;
-    use std::sync::Arc;
 
     struct Sink;
     impl Layer for Sink {
@@ -335,7 +355,7 @@ mod tests {
         fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<StreamCommand> {
             None
         }
-        fn take_event(&mut self) -> Option<Infallible> {
+        fn take_event(&mut self, _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<Infallible> {
             None
         }
     }
@@ -344,7 +364,7 @@ mod tests {
     fn an_unset_layer_takes_urgent_completions_and_keeps_regular_input_waiting() {
         let mut driver = Driver::new(
             Later::<Sink>::new(),
-            Arc::new(fictionet::SeededEntropy::new(fictionet::Seed::from_u64(91))),
+            fictionet::Stream::new(fictionet::Seed::from_u64(91)),
             Budget::unlimited(),
             Instant::ZERO,
         );
@@ -362,11 +382,17 @@ mod tests {
         ));
         // The `Later` is the top of the stack: an environment for the top
         // is its own.
-        let entropy = fictionet::SeededEntropy::new(fictionet::Seed::from_u64(91));
+        let mut entropy = fictionet::Stream::new(fictionet::Seed::from_u64(91));
         let budget = Budget::unlimited();
         let mut reports = Observations::new(0);
         let mut timers = fictionet::stdlib::layer::Timetable::new();
-        let env = Env::new(Instant::ZERO, &entropy, &budget, &mut reports, &mut timers);
+        let env = Env::new(
+            Instant::ZERO,
+            &mut entropy,
+            &budget,
+            &mut reports,
+            &mut timers,
+        );
         driver.layer_mut().set(&env, Sink);
         assert!(matches!(
             driver.deliver(StreamEvent::Ended),

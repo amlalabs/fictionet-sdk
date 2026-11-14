@@ -46,8 +46,8 @@ const COMMAND: &str = "ip-verify";
 /// and `a_third_datagram_is_paid_before_it_is_kept`.
 const KANI_FICTIONET: [&str; 3] = [
     "counting::proofs::the_counter_sees_every_allocation",
-    "stdlib::network::udp::sockets::resource_proofs::the_first_datagram_is_paid_before_it_is_kept",
-    "stdlib::network::udp::sockets::resource_proofs::a_second_datagram_is_paid_before_it_is_kept",
+    "stdlib::network::udp::queue::resource_proofs::the_first_datagram_is_paid_before_it_is_kept",
+    "stdlib::network::udp::queue::resource_proofs::a_second_datagram_is_paid_before_it_is_kept",
 ];
 
 /// The counted Kani harnesses in the vendored smoltcp: the counter's own

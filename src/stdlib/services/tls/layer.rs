@@ -261,6 +261,14 @@ pub struct SelectedConfig {
     pub sessions: Option<SessionStore>,
 }
 
+impl Audit for SelectedConfig {
+    fn audit(&self, held: &mut fictionet_buf::Held) {
+        if self.sessions.is_some() {
+            held.unseen::<SessionStore>();
+        }
+    }
+}
+
 impl From<Arc<ServerConfig>> for SelectedConfig {
     fn from(config: Arc<ServerConfig>) -> Self {
         Self {
@@ -308,7 +316,6 @@ impl<W> Clone for Select<W> {
 pub struct Choosing<W = AtOnce<Option<SelectedConfig>>> {
     hello: Arc<Hello>,
     /// What gives the config, until it is given.
-    #[audit(skip)]
     pick: Option<Pick<Option<SelectedConfig>, W>>,
 }
 
@@ -347,7 +354,7 @@ where
 }
 
 impl<S, P, W> LayerWork<S, P> for Choosing<W> where
-    W: WorldStep<S, P, Output = Option<SelectedConfig>>
+    W: WorldStep<S, P, Output = Option<SelectedConfig>> + Audit
 {
 }
 
@@ -1799,18 +1806,18 @@ impl<W> Layer for TlsLayer<W> {
         self.below.take()
     }
 
-    fn take_event(&mut self) -> Option<StreamEvent> {
+    fn take_event(&mut self, _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<StreamEvent> {
         if self.completed_plaintext_bytes != 0 {
             return Some(StreamEvent::Written(self.take_credit()));
         }
         self.above.take()
     }
 
-    fn take_urgent(&mut self) -> Option<StreamEvent> {
+    fn take_urgent(&mut self, _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<StreamEvent> {
         (self.completed_plaintext_bytes != 0).then(|| StreamEvent::Written(self.take_credit()))
     }
 
-    fn take_work(&mut self) -> Option<Choosing<W>> {
+    fn take_work(&mut self, _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<Choosing<W>> {
         if !self.work {
             return None;
         }

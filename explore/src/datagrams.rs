@@ -1,4 +1,4 @@
-//! The real datagram runner, [`stack::datagrams`], over a socket that
+//! The real datagram runner, [`fictionet::run::datagrams`], over a socket that
 //! queues what arrives and may close, with a stack the shape of the Search
 //! time server on top.
 //!
@@ -145,7 +145,7 @@ impl Setup {
 const LIMIT: usize = 4 * 1024;
 
 /// What a datagram tells the stack to do with it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, fictionet_buf::Audit)]
 pub enum Plan {
     /// Answer it.
     Answer,
@@ -198,7 +198,7 @@ pub enum Property {
 }
 
 /// How the run ended.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, fictionet_buf::Audit)]
 pub enum Ending {
     /// `DatagramEnd::Finished`.
     Finished,
@@ -213,7 +213,7 @@ pub enum Ending {
 }
 
 /// One thing the environment may do.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, fictionet_buf::Audit)]
 pub enum Choice {
     /// The lab takes its next turn.
     Turn,
@@ -236,7 +236,7 @@ pub enum Choice {
 }
 
 /// A datagram the stack sends.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, fictionet_buf::Audit)]
 enum Out {
     /// The answer to a datagram.
     Reply(u8),
@@ -286,6 +286,7 @@ impl Out {
 }
 
 /// What the world and the explorer share.
+#[derive(fictionet_buf::Audit)]
 struct Shared {
     socket: SocketState,
     server: ServerState,
@@ -298,7 +299,7 @@ struct Shared {
 
 /// What IdleNeedsQuiet measures the runner against, kept at each point
 /// where every task waits.
-#[derive(Default)]
+#[derive(Default, fictionet_buf::Audit)]
 struct Truth {
     /// The first such point since a datagram last came in or went out
     /// that found the runner holding none. The socket clears it as a
@@ -315,7 +316,7 @@ fn lock(shared: &Mutex<Shared>) -> MutexGuard<'_, Shared> {
 }
 
 /// The socket, as the peer and the runner see it.
-#[derive(Default)]
+#[derive(Default, fictionet_buf::Audit)]
 struct SocketState {
     /// Arrived and not yet received: each datagram's number and plan.
     queue: VecDeque<(u8, Plan)>,
@@ -337,7 +338,7 @@ struct SocketState {
 }
 
 /// The stack's state, read by the explorer while the runner owns it.
-#[derive(Default)]
+#[derive(Default, fictionet_buf::Audit)]
 struct ServerState {
     /// The datagrams it took, in order.
     seen: Vec<u8>,
@@ -364,6 +365,7 @@ struct ServerState {
 }
 
 /// The budget, and what the others hold of it.
+#[derive(fictionet_buf::Audit)]
 struct MemoryState {
     budget: Budget,
     others: Option<Charge>,
@@ -380,6 +382,15 @@ struct RunState {
     world: Option<Cx>,
     region: Option<Cx>,
     turns: u32,
+}
+
+impl fictionet_buf::Audit for RunState {
+    fn audit(&self, held: &mut fictionet_buf::Held) {
+        self.ending.audit(held);
+        if self.world.is_some() || self.region.is_some() {
+            held.unseen::<Cx>();
+        }
+    }
 }
 
 impl Shared {
@@ -424,6 +435,7 @@ fn peer(n: u8) -> SocketAddr {
 const LOCAL: SocketAddr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(10, 0, 0, 1)), 123);
 
 /// The stack: a time server that answers, waits, closes and owes.
+#[derive(fictionet_buf::Audit)]
 pub struct Server {
     shared: Arc<Mutex<Shared>>,
     delay: Duration,
@@ -635,7 +647,7 @@ async fn run(
     };
     let result = match wrong {
         Some(Wrong::FreshConversation) => {
-            stack::datagrams_recreated(
+            fcx.run(fictionet::run::datagrams_recreated(
                 &fcx,
                 socket,
                 LOCAL,
@@ -643,11 +655,11 @@ async fn run(
                 budget,
                 (limits, probe),
                 report,
-            )
+            ))
             .await
         }
         Some(Wrong::Runner(mutation)) => {
-            stack::datagrams_explored(
+            fcx.run(fictionet::run::datagrams_explored(
                 &fcx,
                 socket,
                 LOCAL,
@@ -655,11 +667,11 @@ async fn run(
                 budget,
                 (limits, Some(mutation), probe),
                 report,
-            )
+            ))
             .await
         }
         None | Some(Wrong::RearmsForever) => {
-            stack::datagrams_explored(
+            fcx.run(fictionet::run::datagrams_explored(
                 &fcx,
                 socket,
                 LOCAL,
@@ -667,7 +679,7 @@ async fn run(
                 budget,
                 (limits, None, probe),
                 report,
-            )
+            ))
             .await
         }
     };

@@ -1280,27 +1280,27 @@ fn logged(fcx: &Cx, mut from: End, log: Arc<Mutex<Vec<char>>>, mark: char) -> En
 }
 
 /// What the run's fabrics dropped, as the run's state counts it: packets
-/// that went around a loop, and wakes of steps that did no work.
+/// that went around a loop.
 struct FabricDrops;
 
 impl Step<AsyncState, RunProc> for FabricDrops {
-    type Output = (u64, u64);
+    type Output = u64;
 
     fn step(&mut self, env: &mut Env<'_, AsyncState, RunProc>) -> Poll<Self::Output> {
         let network = env.state().network();
-        Poll::Ready((network.looped(), network.idle()))
+        Poll::Ready(network.looped())
     }
 }
 
 /// Waits until the run has nothing to do now, which it reaches only when
 /// its fabrics stop stepping, then requires that no fabric dropped a
-/// packet that went around a loop or the wake of a step with no work.
+/// packet that went around a loop.
 async fn settles(fcx: &Cx) -> fictionet::Result {
     fcx.sleep(ms(1)).await?;
-    let (looped, idle) = fcx.run(FabricDrops).await;
+    let looped = fcx.run(FabricDrops).await;
     assert!(
-        looped == 0 && idle == 0,
-        "the fabric dropped {looped} looping packets and {idle} idle wakes"
+        looped == 0,
+        "the fabric dropped {looped} looping packets"
     );
     Ok(())
 }

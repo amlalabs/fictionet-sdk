@@ -1,7 +1,8 @@
 # Fictionet's bytes and budgets: Chunk, Budget, Charge, Waiter and Pool;
 # ids and arenas; and the Audit and Fork traits.
-# Standard library and its own derives only, so the vendored smoltcp can
-# hold chunks. In the browser it also takes web-time, whose clocks stand in
+# Containers use only the standard library and their own derives, so the
+# vendored smoltcp can hold chunks. Entropy is optional. In the browser it
+# also takes web-time, whose clocks stand in
 # for the standard ones there and are plain data like them.
 [package]
 name = "fictionet-buf"
@@ -17,6 +18,7 @@ verify = true
 
 [features]
 explore = []
+entropy = ["dep:rand_chacha", "dep:ring"]
 
 [lints.rust]
 unsafe_code = "forbid"
@@ -24,6 +26,8 @@ unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)", "cfg(verus_keep_gh
 
 [dependencies]
 fictionet-derive = { path = "../derive" }
+rand_chacha = { version = "0.10.0", optional = true }
+ring = { version = "0.17", optional = true }
 
 # A budget's charge and release, measured.
 [dev-dependencies]

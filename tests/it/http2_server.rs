@@ -251,9 +251,9 @@ fn response_length_follows_the_body_and_shared_policy() {
             })
             .start(&cx, arrivals)?;
         let machine = sandbox::machine(&cx, attach.attach("client")?, Ipv4Addr::new(10, 0, 0, 2));
-        let conn = machine
+        let conn = cx.run(machine
             .tcp
-            .connect(&cx, SocketAddr::new(SITE.into(), 80))
+            .connect(&cx, SocketAddr::new(SITE.into(), 80)))
             .await?;
         let (mut sender, connection) = h2::client::handshake(TokioIo::new(Io {
             fcx: cx.clone(),
@@ -660,7 +660,7 @@ fn replay() -> Trace {
             true
         });
         let machine = sandbox::machine(&cx, cable, Ipv4Addr::new(10, 0, 0, 2));
-        let tcp = machine.tcp.connect(&cx, SocketAddr::new(SITE.into(), 443)).await?;
+        let tcp = cx.run(machine.tcp.connect(&cx, SocketAddr::new(SITE.into(), 443))).await?;
         let mut conn = TlsClient::new(&cx, tcp, &Arc::new(roots), "localhost", &[b"h2"], date)?;
         conn.handshake(&cx).await?;
         assert_eq!(conn.tls.alpn_protocol(), Some(b"h2".as_slice()));
@@ -912,8 +912,8 @@ let route_3 = std::sync::Arc::new(move |_: fictionet::Cx, _: http::Request<bytes
 fictionet_test_support::reply_handler(move |ex, request| {
 use fictionet::stdlib::web::httpd::{Body, Reply};
 let (parts, body) = request.into_parts();
-let Some(body) = body.bytes() else { return Reply::Now(fictionet::stdlib::web::Response::from_http(http::Response::builder().status(400).body(Body::empty()).unwrap())); };
-let request = http::Request::from_parts(parts, Bytes::from_owner(body));
+let Some(body) = body.slices() else { return Reply::Now(fictionet::stdlib::web::Response::from_http(http::Response::builder().status(400).body(Body::empty()).unwrap())); };
+let request = http::Request::from_parts(parts, Bytes::from(body.flatten().copied().collect::<Vec<_>>()));
 if request.uri().path() == "/" && (request.method() == http::Method::GET || request.method() == http::Method::HEAD) { return Reply::Now(fictionet::stdlib::web::Response::from_http(route_0(ex, request).map(Body::from))); }
 if request.uri().path() == "/large/curl" && (request.method() == http::Method::GET || request.method() == http::Method::HEAD) { return Reply::Now(fictionet::stdlib::web::Response::from_http(route_1(ex, request).map(Body::from))); }
 if (request.uri().path() == "/large" || request.uri().path().starts_with("/large/")) && (request.method() == http::Method::GET || request.method() == http::Method::HEAD) { return { let route = route_2.clone(); Reply::Later(Box::new(move |cx| Box::pin(async move { Ok(fictionet::stdlib::web::Response::from_http(route(cx, request).await.map(Body::from))) }))) }; }
@@ -931,7 +931,7 @@ Reply::Now(fictionet::stdlib::web::Response::from_http(http::Response::builder()
                         let (mut host, _) = accepted?;
                         let tcp = machine.tcp.clone();
                         cx.spawn(move |cx| async move {
-                            let conn = tcp.connect(&cx, SocketAddr::new(SITE.into(), 443)).await?;
+                            let conn = cx.run(tcp.connect(&cx, SocketAddr::new(SITE.into(), 443))).await?;
                             let mut simulated = TokioIo::new(Io { fcx: cx.clone(), conn });
                             let _ = tokio::io::copy_bidirectional(&mut host, &mut simulated).await;
                             Ok(())
@@ -2275,7 +2275,7 @@ fn deferred_response_budget_refusal_preserves_other_streams() {
             fictionet_test_support::reply_handler(move |ex, request| {
                 use fictionet::stdlib::web::httpd::{Body, Reply};
                 let (parts, body) = request.into_parts();
-                let Some(body) = body.bytes() else {
+                let Some(body) = body.slices() else {
                     return Reply::Now(fictionet::stdlib::web::Response::from_http(
                         http::Response::builder()
                             .status(400)
@@ -2283,7 +2283,7 @@ fn deferred_response_budget_refusal_preserves_other_streams() {
                             .unwrap(),
                     ));
                 };
-                let request = http::Request::from_parts(parts, Bytes::from_owner(body));
+                let request = http::Request::from_parts(parts, Bytes::from(body.flatten().copied().collect::<Vec<_>>()));
                 if request.uri().path() == "/small" && (request.method() == http::Method::POST) {
                     return Reply::Now(fictionet::stdlib::web::Response::from_http(
                         route_0(ex, request).map(Body::from),

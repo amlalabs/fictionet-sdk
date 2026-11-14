@@ -73,7 +73,6 @@ enum Select {
 pub struct Choosing {
     hello: Arc<Hello>,
     /// What gives the config, until it is given.
-    #[audit(skip)]
     pick: Option<Picked>,
 }
 
@@ -368,6 +367,30 @@ impl TlsLayer {
         }
     }
 
+    fn accept(&mut self) {
+        let Some(acceptor) = self.acceptor.as_mut() else {
+            return;
+        };
+        match acceptor.accept(&mut self.shared) {
+            Ok(Some(accepted)) => {
+                self.accepted = Some(accepted);
+                self.acceptor = None;
+            }
+            Ok(None) => {}
+            Err(error) => {
+                if self.first_byte == Some(22) {
+                    self.alert = acceptor.take_alert();
+                }
+                self.acceptor = None;
+                self.fail(Self::protocol_error(error));
+            }
+        }
+    }
+
+    fn hello_waits(&self) -> bool {
+        self.acceptor.as_ref().is_some_and(Acceptor::wants_budget)
+    }
+
     fn process(&mut self) {
         if let Some(tls) = self.tls.as_mut()
             && let Err(error) = tls.process_new_packets(&mut self.shared)
@@ -555,6 +578,15 @@ impl TlsLayer {
                     self.acceptor = Some(Acceptor::with_budget(budget));
                     self.initialized = true;
                 }
+                if self.hello_waits() {
+                    self.accept();
+                    if self.failed {
+                        return Ok(Admit::Closed(StreamEvent::Data(chunk)));
+                    }
+                    if self.hello_waits() || self.accepted.is_some() {
+                        return Ok(Admit::Blocked(StreamEvent::Data(chunk)));
+                    }
+                }
                 let limit = chunk.len().min(CHUNK);
                 let read = if let Some(tls) = self.tls.as_mut() {
                     tls.read_tls(&mut &chunk[..limit])
@@ -581,21 +613,8 @@ impl TlsLayer {
                     }
                 };
                 chunk.advance(n);
-                if let Some(acceptor) = self.acceptor.as_mut() {
-                    match acceptor.accept(&mut self.shared) {
-                        Ok(Some(accepted)) => {
-                            self.accepted = Some(accepted);
-                            self.acceptor = None;
-                        }
-                        Ok(None) => {}
-                        Err(error) => {
-                            if self.first_byte == Some(22) {
-                                self.alert = acceptor.take_alert();
-                            }
-                            self.acceptor = None;
-                            self.fail(Self::protocol_error(error));
-                        }
-                    }
+                if self.acceptor.is_some() {
+                    self.accept();
                 } else {
                     self.process();
                 }
@@ -700,6 +719,16 @@ impl TlsLayer {
                 return Ok(true);
             }
             return Ok(false);
+        }
+        if self.hello_waits() {
+            self.accept();
+            if self.hello_waits() {
+                return Ok(false);
+            }
+            if self.failed {
+                env.took_input();
+                return Ok(true);
+            }
         }
         if self.hello.is_none()
             && let Some(accepted) = self.accepted.as_ref()
@@ -938,5 +967,66 @@ impl Negotiation for TlsLayer {
                 alpn: self.alpn(),
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use fictionet::stdlib::layer::Driver;
+    use fictionet::stdlib::services::tls;
+
+    #[test]
+    fn a_hello_waiting_for_memory_is_parsed_without_more_input() {
+        let entropy = fictionet::Stream::new([1; 32]);
+        let shared = || {
+            tls::run_state_from(
+                &mut fictionet::Stream::new([2; 32]),
+                Instant::ZERO,
+                std::time::SystemTime::UNIX_EPOCH,
+            )
+        };
+        let config = tls::client_config_builder()
+            .with_safe_default_protocol_versions()
+            .unwrap()
+            .with_root_certificates(rustls::RootCertStore::empty())
+            .with_no_client_auth();
+        let mut client = rustls::ClientConnection::new(
+            Arc::new(config),
+            "example.test".try_into().unwrap(),
+            &mut shared(),
+        )
+        .unwrap();
+        let mut hello = Vec::new();
+        client.write_tls(&mut hello).unwrap();
+        let final_byte = hello.pop().unwrap();
+        let budget = Budget::new(1 << 20);
+        let layer = TlsLayer::selecting(|_| Pick::Now(None), shared());
+        let mut driver = Driver::new(
+            layer,
+            entropy.child(fictionet::Label::Named("server")),
+            budget.clone(),
+            Instant::ZERO,
+        );
+        assert!(matches!(
+            driver
+                .deliver(StreamEvent::Data(Chunk::unpaid(hello)))
+                .unwrap(),
+            Admit::Taken
+        ));
+        let held = budget.charge(budget.limit() - budget.used()).unwrap();
+        assert!(matches!(
+            driver
+                .deliver(StreamEvent::Data(Chunk::unpaid([final_byte])))
+                .unwrap(),
+            Admit::Taken
+        ));
+        assert!(driver.layer().hello_waits());
+        assert!(!driver.run().unwrap());
+        assert!(driver.take_work().is_none());
+        drop(held);
+        driver.run().unwrap();
+        assert!(!driver.layer().hello_waits());
+        assert!(driver.take_work().is_some());
     }
 }

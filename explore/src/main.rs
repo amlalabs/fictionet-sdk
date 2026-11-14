@@ -211,10 +211,24 @@ impl Exploration {
         match self {
             Exploration::TlsDns => {
                 use fictionet::stdlib::world::net::dns::encrypted::DnsMutation;
+                use fictionet_explore::tls_contract_dns::lifecycle::{
+                    Lifecycle, Violation as LifecycleViolation,
+                };
                 use fictionet_explore::tls_contract_dns::{
                     Adapter, Contract, Mode, StagedDot, Violation,
                 };
-                let mut failures = usize::from(!audited(
+                let mut failures = usize::from(!check(
+                    "DNS driver cancellation and shutdown",
+                    &Lifecycle::Holds,
+                    Expect::Holds,
+                ));
+                failures += usize::from(!breaks(
+                    "DNS caller retains cancelled query (control)",
+                    &Lifecycle::KeepCancelled,
+                    LifecycleViolation::Release,
+                    |v| *v,
+                ));
+                failures += usize::from(!audited(
                     "encrypted DNS with independent query encodings",
                     &StagedDot {
                         adapter: Adapter::Correct,
@@ -1325,16 +1339,39 @@ impl Exploration {
             Exploration::UdpSocket => failed([
                 audited(
                     "UDP socket proc charges",
-                    &SocketCharges { mutation: None },
+                    &SocketCharges { mutation: None, case: fictionet::stdlib::network::udp::exploration::Case::Traffic },
                     Expect::Holds,
                 ),
                 breaks(
                     "UDP socket proc that charges after it holds (control)",
                     &SocketCharges {
                         mutation: Some(SocketMutation::ChargesAfter),
+                        case: fictionet::stdlib::network::udp::exploration::Case::Traffic,
                     },
                     true,
                     |violation| matches!(violation, UdpSocketViolation::Uncovered { .. }),
+                ),
+                audited(
+                    "UDP socket waiting with an expired timer",
+                    &SocketCharges { mutation: None, case: fictionet::stdlib::network::udp::exploration::Case::WaitingTimer },
+                    Expect::Holds,
+                ),
+                breaks(
+                    "UDP socket waiting with an expired timer (control)",
+                    &SocketCharges { mutation: Some(SocketMutation::WakePast), case: fictionet::stdlib::network::udp::exploration::Case::WaitingTimer },
+                    true,
+                    |violation| matches!(violation, UdpSocketViolation::PastWake),
+                ),
+                audited(
+                    "UDP socket broken with blocked output",
+                    &SocketCharges { mutation: None, case: fictionet::stdlib::network::udp::exploration::Case::BrokenTimer },
+                    Expect::Holds,
+                ),
+                breaks(
+                    "UDP socket broken with blocked output (control)",
+                    &SocketCharges { mutation: Some(SocketMutation::RetryBroken), case: fictionet::stdlib::network::udp::exploration::Case::BrokenTimer },
+                    true,
+                    |violation| matches!(violation, UdpSocketViolation::BusyWhenBroken),
                 ),
             ]),
             Exploration::TcpConnection => failed([
@@ -1901,6 +1938,8 @@ impl Exploration {
                     + world_buffers()
             }
             Exploration::WorldEdge => {
+                use fictionet::stdlib::world::net::attachment_exploration::{Control, Violation};
+                use fictionet_explore::attachments::Attachments;
                 let property = |broken: &world_edge::Broken| broken.property();
                 failed([
                     audited(
@@ -1920,6 +1959,11 @@ impl Exploration {
                         world_edge::Property::Bounded,
                         property,
                     ),
+                    check("native attachment packet conservation", &Attachments(Control::Correct), Expect::Holds),
+                    breaks("an attachment forwarder loses a packet (control)",
+                        &Attachments(Control::LosesPacket), Violation::Conservation, |broken| *broken),
+                    breaks("attachment retirement forgets its sender (control)",
+                        &Attachments(Control::ForgetsSender), Violation::Attribution, |broken| *broken),
                 ])
             }
             Exploration::Route => {
@@ -2104,6 +2148,27 @@ impl Exploration {
                         Expect::Deadlock,
                         pending,
                         |state| model.unmet(state).contains(&pending).then_some(pending),
+                    ));
+                }
+                use fictionet_explore::child_memory::{Case, Memory, Property};
+                use fictionet::stdlib::layer::ChildrenControl;
+                for case in [Case::Opening, Case::Visit, Case::Event, Case::Impossible] {
+                    met.push(check(
+                        &format!("children memory, {case:?}"),
+                        &Memory { case, control: ChildrenControl::Correct },
+                        Expect::Holds,
+                    ));
+                }
+                for (case, control, property) in [
+                    (Case::Opening, ChildrenControl::ChangesRefusalCause, Property::CauseMatches),
+                    (Case::Visit, ChildrenControl::ClosesOnMemory, Property::MemoryClosesNothing),
+                    (Case::Visit, ChildrenControl::SharesRefusalView, Property::OwnView),
+                    (Case::Visit, ChildrenControl::ForgetsVisitWait, Property::ReleaseWakes),
+                    (Case::Event, ChildrenControl::ForgetsEventWait, Property::ReleaseWakes),
+                ] {
+                    met.push(breaks(
+                        &format!("children memory, {control:?} (control)"),
+                        &Memory { case, control }, property, |broken| *broken,
                     ));
                 }
                 met.into_iter().filter(|met| !met).count()

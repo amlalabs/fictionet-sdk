@@ -1,4 +1,4 @@
-//! The real stream runner, [`stack::stream`], over a connection that may
+//! The real stream runner, [`fictionet::run::stream`], over a connection that may
 //! refuse, split, close and reset, with an echo stack on top.
 //!
 //! A lab runs the runner in a region of its own, beside a peer task that
@@ -940,7 +940,7 @@ async fn run(fcx: Cx, shared: Arc<Mutex<Shared>>, echo: Echo, setup: Setup, prob
         Some(Wrong::Runner(mutation)) => Some(mutation),
         _ => None,
     };
-    let result = stack::stream_explored(
+    let result = fcx.run(fictionet::run::stream_explored(
         &fcx,
         pipe,
         &ConnInfo::default(),
@@ -948,7 +948,7 @@ async fn run(fcx: Cx, shared: Arc<Mutex<Shared>>, echo: Echo, setup: Setup, prob
         budget,
         (setup.limits, mutation, probe),
         |()| {},
-    )
+    ))
     .await;
     let ending = match result {
         Ok(StreamEnd::Finished) => Ending::Finished,

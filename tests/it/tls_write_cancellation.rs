@@ -116,10 +116,10 @@ fn scenario_mode(mode: u8) {
             let received = Arc::new(AtomicBool::new(false));
             let got = received.clone();
             let peer = fcx.spawn(move |fcx| async move {
-                let conn = c_ep.connect(&fcx, "10.0.0.1:443".parse()?).await?;
+                let conn = fcx.run(c_ep.connect(&fcx, "10.0.0.1:443".parse()?)).await?;
                 client(&fcx, conn, client_cfg, d, got).await
             });
-            let conn = listener.accept(&fcx).await?;
+            let conn = fcx.run(listener.accept(&fcx)).await?;
             let hello = fcx
                 .until_cancelled(crate::tls::tls_server(&fcx, SystemTime::now(), conn))
                 .await?;
@@ -291,7 +291,7 @@ mod contract {
         roots.add(ca.cert_der()).unwrap();
         let client_config =
             fictionet_test_support::sandbox::client_config(Some(&Arc::new(roots)), &[]).unwrap();
-        let mut shared = tls::run_state(fcx, start);
+        let mut shared = fictionet::run::tls_state(fcx, start);
         let session = if server {
             let client = ClientConnection::new(
                 client_config.clone(),
@@ -326,7 +326,7 @@ mod contract {
             assert!(!conn.inner().0.lock().unwrap().tls.is_handshaking());
             Box::new(conn)
         } else {
-            let mut shared = tls::run_state(fcx, start);
+            let mut shared = fictionet::run::tls_state(fcx, start);
             let session = ClientConnection::new(
                 client_config,
                 ServerName::try_from("secret.test").unwrap(),

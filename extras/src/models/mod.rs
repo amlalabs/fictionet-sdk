@@ -546,9 +546,7 @@ impl Model {
             cx,
             provider,
             None,
-            web::forward(
-                cx,
-                origin,
+            web::forward(origin,
                 Arc::new(fictionet_host::Client::new(
                     &cx.budget(fictionet_host::Client::TLS_BUDGET),
                 )?),
@@ -573,9 +571,7 @@ impl Model {
             cx,
             provider,
             Some(credential),
-            web::forward(
-                cx,
-                origin,
+            web::forward(origin,
                 std::sync::Arc::new(fictionet_host::Client::new(
                     &cx.budget(fictionet_host::Client::TLS_BUDGET),
                 )?),

@@ -86,7 +86,7 @@ fn run_state(cx: &Cx) -> RunState {
     RunState {
         server_sessions: Box::new(ServerSessionMemoryCache::new(256)),
         client_sessions: Box::new(ClientSessionMemoryCache::new(256)),
-        ..tls::run_state(cx, UNIX_EPOCH + Duration::from_secs(DATE))
+        ..fictionet::run::tls_state(cx, UNIX_EPOCH + Duration::from_secs(DATE))
     }
 }
 
@@ -377,7 +377,7 @@ fn provider_preserves_ring_preferences() {
 fn invalid_key_shares() {
     block_on(fictionet::lab(Seed::from_u64(42), |cx| async move {
         let provider = tls::crypto_provider();
-        let mut shared = tls::run_state(&cx, UNIX_EPOCH);
+        let mut shared = fictionet::run::tls_state(&cx, UNIX_EPOCH);
         let mut begin =
             |group: &dyn rustls::crypto::SupportedKxGroup| start(group, shared.random.as_mut());
         for group in &provider.kx_groups {
@@ -415,13 +415,13 @@ fn invalid_key_shares() {
 fn run_state_uses_run_clock() {
     block_on(fictionet::lab(Seed::from_u64(11), |cx| async move {
         let start = UNIX_EPOCH + Duration::from_secs(DATE);
-        let mut shared = tls::run_state(&cx, start);
+        let mut shared = fictionet::run::tls_state(&cx, start);
         assert_eq!(shared.now.as_secs(), DATE);
         let mut clock = tls::RunClock::default();
         clock.tick(&mut shared, cx.now());
         assert_eq!(shared.now.as_secs(), DATE);
         cx.sleep(Duration::from_secs(9)).await?;
-        assert_eq!(tls::run_state(&cx, start).now.as_secs(), DATE + 9);
+        assert_eq!(fictionet::run::tls_state(&cx, start).now.as_secs(), DATE + 9);
         clock.tick(&mut shared, cx.now());
         assert_eq!(shared.now.as_secs(), DATE + 9);
         Ok(())
@@ -507,7 +507,7 @@ fn rsa_signature_schemes_and_key_encodings() {
                 .key_provider
                 .load_private_key(der)
                 .unwrap();
-            let mut shared = tls::run_state(&cx, UNIX_EPOCH);
+            let mut shared = fictionet::run::tls_state(&cx, UNIX_EPOCH);
             let offered = schemes.iter().rev().map(|(s, _)| *s).collect::<Vec<_>>();
             assert_eq!(signer(&*key, &offered).unwrap().scheme(), RSA_PSS_SHA512);
             for (scheme, verifier) in schemes {

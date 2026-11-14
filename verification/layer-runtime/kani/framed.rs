@@ -16,10 +16,8 @@
 extern crate alloc;
 
 use super::super::{BoundedDecode, BoundedWire, Framed, Owned};
-use alloc::sync::Arc;
 use alloc::vec::Vec;
 use core::fmt;
-use fictionet::Entropy;
 use fictionet::stdlib::codec::{Decode, Fail, Step, Wire};
 use fictionet::stdlib::layer::{
     Admit, Budget, Chunk, Driver, Layer, MessageCommand, MessageEvent, StreamCommand, StreamEvent,
@@ -127,20 +125,13 @@ impl BoundedWire for Blob {
     }
 }
 
-struct NoEntropy;
-impl Entropy for NoEntropy {
-    fn fill_random(&self, out: &mut [u8]) {
-        out.fill(0);
-    }
-}
-
 fn driver<D: BoundedDecode>(decoder: D, budget: &Budget) -> Driver<Framed<D, Blob>>
 where
     D::Error: Clone,
 {
     Driver::new(
         Framed::new(decoder),
-        Arc::new(NoEntropy),
+        fictionet::Stream::new([0; 32]),
         budget.clone(),
         Instant::ZERO,
     )
@@ -580,7 +571,7 @@ fn encoding_is_not_called_without_its_reservation() {
     let budget = Budget::new(usize::from(limit));
     let mut d = Driver::new(
         Framed::<_, Large>::new(Units),
-        Arc::new(NoEntropy),
+        fictionet::Stream::new([0; 32]),
         budget.clone(),
         Instant::ZERO,
     );
@@ -638,7 +629,7 @@ fn a_refused_packet_keeps_its_value_and_writes_once_after_release() {
     let budget = Budget::new(16);
     let mut d = Driver::new(
         packet::Framed::new(),
-        Arc::new(NoEntropy),
+        fictionet::Stream::new([0; 32]),
         budget.clone(),
         Instant::ZERO,
     );

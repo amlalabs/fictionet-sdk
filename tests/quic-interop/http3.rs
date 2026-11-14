@@ -23,7 +23,8 @@ impl httpd::Handler for Echo {
         );
         let body = if self.streamed {
             httpd::Body::Stream(Box::pin(Streamed {
-                bytes: request.body.bytes().unwrap(),
+                body: request.body,
+                bytes: Chunk::default(),
                 pending: true,
             }))
         } else {
@@ -35,6 +36,7 @@ impl httpd::Handler for Echo {
 
 #[derive(fictionet_buf::Audit)]
 struct Streamed {
+    body: httpd::Body,
     bytes: Chunk,
     pending: bool,
 }
@@ -50,7 +52,10 @@ impl httpd::BodyStream for Streamed {
         }
         self.pending = true;
         if self.bytes.is_empty() {
-            return std::task::Poll::Ready(None);
+            match self.body.poll_next(cx) {
+                std::task::Poll::Ready(Some(Ok(bytes))) => self.bytes = bytes,
+                other => return other,
+            }
         }
         let length = self.bytes.len().min(997);
         std::task::Poll::Ready(Some(Ok(self.bytes.split_to(length))))
@@ -131,7 +136,7 @@ async fn exchange_in<P: httpd::Http3Profile + Copy + 'static>(
     profile: P,
 ) {
     let child_scopes = ScopeSource::default();
-    let entropy: Arc<dyn Entropy> = Arc::new(SeededEntropy::new(Seed::from_u64(71)));
+    let mut entropy = fictionet::Stream::new(Seed::from_u64(71));
     let (_, server, endpoint) = configs_with_protocol(false, b"h3");
     let budget = Budget::new(32 << 20);
     let transport = {
@@ -139,12 +144,12 @@ async fn exchange_in<P: httpd::Http3Profile + Copy + 'static>(
         let mut timers = Timetable::<()>::new();
         let mut env = Env::new(
             Instant::ZERO,
-            entropy.as_ref(),
+            &mut entropy,
             &budget,
             &mut observations,
             &mut timers,
         );
-        let shared = run_state(&env);
+        let shared = run_state(&mut env);
         QuicLayer::new(
             &child_scopes,
             &mut env,
@@ -346,10 +351,16 @@ fn http3_connection_storage_is_reserved_before_growth() {
     fictionet::block_on(fictionet::lab(Seed::from_u64(93), |cx| async move {
         for limit in [0, 32 << 20] {
             let budget = Budget::new(limit);
-            let entropy = SeededEntropy::new(Seed::from_u64(93));
+            let mut entropy = fictionet::Stream::new(Seed::from_u64(93));
             let mut reports = Observations::new(0);
             let mut timers = Timetable::<<httpd::Http3 as Layer>::Timer>::new();
-            let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut reports, &mut timers);
+            let mut env = Env::new(
+                Instant::ZERO,
+                &mut entropy,
+                &budget,
+                &mut reports,
+                &mut timers,
+            );
             let mut costs = Costs::new("HTTP/3 connection admission");
             // Construction and admission make only the two slot stores. Their
             // reservations are fixed by the stream limit, independent of input.
@@ -435,7 +446,7 @@ fn dynamic_request(case: DynamicRequest) {
             httpd::Reply::Now(web::Response::new(httpd::Body::empty()))
         }
     }
-    let entropy: Arc<dyn Entropy> = Arc::new(SeededEntropy::new(Seed::from_u64(812)));
+    let mut entropy = fictionet::Stream::new(Seed::from_u64(812));
     let (_, mut server, endpoint) = configs_with_protocol(false, b"h3");
     if case == DynamicRequest::BlockedLimit {
         let mut transport = quinn_proto::TransportConfig::default();
@@ -447,12 +458,12 @@ fn dynamic_request(case: DynamicRequest) {
     let mut timers = Timetable::<()>::new();
     let mut env = Env::new(
         Instant::ZERO,
-        entropy.as_ref(),
+        &mut entropy,
         &budget,
         &mut observations,
         &mut timers,
     );
-    let shared = run_state(&env);
+    let shared = run_state(&mut env);
     let transport = QuicLayer::new(
         &child_scopes,
         &mut env,

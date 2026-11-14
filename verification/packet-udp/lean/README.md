@@ -116,7 +116,7 @@ comes from the reference (`checksum` over the RFC layout, `v4`, `check`,
 - The hop theorems take the header as its first 12 octets and the rest
   (addresses and options, an even number of octets); `hop_v4` shows the
   payload after them is untouched.
-- What `udp::UdpLayer::take_in` does with a datagram is these functions:
+- What `udp::SocketProc` packet intake does with a datagram is these functions:
   it reads the IP payload (which ends at the IP total length), drops it
   without a report when `Datagram::parse` refuses it or
   `Datagram::checksum_ok` fails (RFC 1122 section 4.1.3.6), and otherwise
@@ -350,7 +350,7 @@ are `error`, `host_unreachable` (`world/net.rs`, for unrouted packets),
 `time_exceeded` (`route.rs`, when a router's TTL or hop limit runs out),
 `address_unreachable` (`world/net.rs`), `ip::parameter_problem` (the IP
 layer's refusals) and the UDP layer's `port_unreachable`
-(`udp/sockets.rs`: type 3 code 3, or ICMPv6 type 1 code 4). Nothing in the
+(`network/net/endhost.rs`: type 3 code 3, or ICMPv6 type 1 code 4). Nothing in the
 tree generates Packet Too Big.
 
 ### Extension headers (`Ip/Ext6.lean`)

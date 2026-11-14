@@ -386,7 +386,7 @@ fn serve_https(
     let (ended, ends) = mpsc::channel();
     fcx.spawn(move |fcx| async move {
         loop {
-            let conn = listener.accept(&fcx).await?;
+            let conn = fcx.run(listener.accept(&fcx)).await?;
             let info = ConnInfo::new(1, conn.local_addr(), conn.peer_addr());
             let (config, ended) = (config.clone(), ended.clone());
             fcx.spawn(move |fcx| async move {
@@ -395,7 +395,7 @@ fn serve_https(
                     write_timeout: None,
                 };
                 let stack = https(config, handler());
-                let end = stack::stream(
+                let end = fcx.run(fictionet::run::stream(
                     &fcx,
                     conn,
                     &info,
@@ -403,7 +403,7 @@ fn serve_https(
                     Budget::unlimited(),
                     limits,
                     |_| {},
-                )
+                ))
                 .await
                 .map_err(|e| format!("{e:?}"));
                 let _ = ended.send(end);
@@ -443,8 +443,8 @@ fn https_in_one_chain_answers_live_and_finishes_with_the_client() {
         let config = server_config(&fcx, &ca, "example.test", &[b"http/1.1"]);
         let (server, client_machine) = two_machines(&fcx);
         let ends = serve_https(&fcx, &server, config);
-        let mut conn = client_machine
-            .connect(&fcx, SocketAddr::new(SERVER.into(), 443))
+        let mut conn = fcx.run(client_machine
+            .connect(&fcx, SocketAddr::new(SERVER.into(), 443)))
             .await?;
         let mut tls = client(client_config(&ca, &[b"http/1.1"]));
         connect_tls(&fcx, &mut conn, &mut tls).await?;
@@ -546,8 +546,8 @@ fn a_connect_inside_tls_keeps_every_byte_live_while_its_client_reads_nothing() {
         let config = server_config(&fcx, &ca, "example.test", &[b"http/1.1"]);
         let (server, client_machine) = two_machines(&fcx);
         let _ends = serve_https(&fcx, &server, config);
-        let mut conn = client_machine
-            .connect(&fcx, SocketAddr::new(SERVER.into(), 443))
+        let mut conn = fcx.run(client_machine
+            .connect(&fcx, SocketAddr::new(SERVER.into(), 443)))
             .await?;
         let mut tls = client(client_config(&ca, &[b"http/1.1"]));
         connect_tls(&fcx, &mut conn, &mut tls).await?;

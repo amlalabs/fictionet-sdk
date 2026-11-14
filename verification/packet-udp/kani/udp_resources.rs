@@ -2,8 +2,8 @@
 //! allocates it, with every allocation counted
 //! (verification/resources/kani/counting.rs). Compiled only under
 //! `cargo kani -Z stubbing -Z c-ffi -Z mem-predicates`, as a child module
-//! of src/stdlib/network/udp/sockets.rs, so each harness calls the
-//! production `Socket::keep` on the private `Socket`.
+//! of src/stdlib/network/udp/queue.rs, so each harness calls the
+//! production `Queue::keep` on the socket queue.
 //!
 //! A socket holding zero to two datagrams of five bytes keeps one more.
 //! Its queue grows from no places to four on the first, so every count
@@ -28,24 +28,13 @@ fn keep_one(count: usize) {
         let budget = Budget::new(1 << 20);
         // The budget's own state: what nothing charges.
         let own = so_far().live;
-        let mut socket = Socket {
-            port: 53,
-            queue: ChargedDeque::new(&budget, QUEUE / DATAGRAM_COST),
-            bytes: 0,
-            granted: 0,
-            credit: 0,
-            owed: 0,
-            completed: 0,
-            ending: false,
-            ended: false,
-            queued: false,
-        };
+        let mut socket = Queue::new(&budget, QUEUE, QUEUE / DATAGRAM_COST);
         let peer = SocketAddr::from(([10, 0, 0, 2], 1234));
         for _ in 0..count {
-            assert!(socket.keep(&budget, &PAYLOAD, peer).is_ok());
+            assert!(socket.keep(&budget, &PAYLOAD, peer, false).is_ok());
         }
         let (before, used_before) = (so_far(), budget.used());
-        assert!(socket.keep(&budget, &PAYLOAD, peer).is_ok());
+        assert!(socket.keep(&budget, &PAYLOAD, peer, false).is_ok());
         let after = so_far();
         let used = budget.used();
         // Dropping the socket is not the step: the proof ends with it held.

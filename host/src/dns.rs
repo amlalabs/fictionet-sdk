@@ -6,9 +6,6 @@
 //! comes back truncated, on a Tokio runtime it owns. The world's executor
 //! only waits for the outcome.
 
-use std::future::Future;
-use std::pin::Pin;
-
 use futures_util::StreamExt;
 use hickory_net::DnsStreamHandle;
 use hickory_net::runtime::TokioRuntimeProvider;
@@ -80,11 +77,7 @@ impl Drop for Internet {
 }
 
 impl Upstream for Internet {
-    fn lookup<'a>(
-        &'a self,
-        fcx: &'a Cx,
-        lookup: Lookup,
-    ) -> Pin<Box<dyn Future<Output = Looked> + Send + 'a>> {
+    fn lookup(&self, fcx: &Cx, lookup: Lookup) -> fictionet::Outside<Looked> {
         let mut id = [0; 2];
         fcx.fill_random(&mut id);
         let id = u16::from_be_bytes(id);
@@ -97,12 +90,12 @@ impl Upstream for Internet {
             .runtime
             .as_ref()
             .expect("the runtime lives as long as Internet");
-        let task = runtime.spawn(async move {
-            let _ = sender.send(ask(&lookup, id, query).await);
-        });
-        let abort = Abort(task.abort_handle());
-        Box::pin(async move {
-            let _abort = abort;
+        let runtime = runtime.handle().clone();
+        fictionet::outside(async move {
+            let task = runtime.spawn(async move {
+                let _ = sender.send(ask(&lookup, id, query).await);
+            });
+            let _abort = Abort(task.abort_handle());
             receiver.await.unwrap_or(Looked::NoReply)
         })
     }
@@ -186,7 +179,9 @@ mod tests {
     use std::thread;
     use std::time::Duration;
 
-    fn run<F: Future<Output = ()> + Send + 'static>(test: impl FnOnce(Cx) -> F + Send) {
+    fn run<F: std::future::Future<Output = ()> + Send + 'static>(
+        test: impl FnOnce(Cx) -> F + Send,
+    ) {
         fictionet::block_on(fictionet::run(Seed::from_u64(1), |fcx| {
             let test = test(fcx);
             async move {

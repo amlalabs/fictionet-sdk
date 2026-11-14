@@ -1,7 +1,7 @@
 //! Forwarding HTTP requests to real sites.
 
+use fictionet::Error;
 use fictionet::stdlib::web::httpd::{self, Body, Handler, Routing};
-use fictionet::{Cx, Error};
 use http::{Request, Response};
 use std::sync::Arc;
 
@@ -30,7 +30,7 @@ pub type UpstreamFuture =
 /// [`Site::tls`](fictionet::stdlib::web::SiteConfig::tls), and the real certificate stays between the world and the
 /// real site.
 ///
-/// Only names the callback hands to `proxy(&fcx, client)` are forwarded, so the world
+/// Only names the callback hands to `proxy(client)` are forwarded, so the world
 /// stays closed unless it opens a name on purpose. To change some responses
 /// and pass the rest through, wrap it in tower or axum middleware.
 /// A target must have [`Routing::Exact`]. Requests routed through a
@@ -43,7 +43,7 @@ pub type UpstreamFuture =
 /// real site as a plain `GET`. A world that wants WebSockets serves them
 /// itself, with a handler on the site (see [`httpd`'s upgrades](fictionet::stdlib::web::httpd)).
 /// If the real site cannot be reached, the agent gets `502 Bad Gateway`.
-pub fn proxy(_fcx: &Cx, client: Arc<dyn Upstream>) -> Result<Proxy, Error> {
+pub fn proxy(client: Arc<dyn Upstream>) -> Result<Proxy, Error> {
     Ok(Proxy { client })
 }
 
@@ -57,11 +57,36 @@ pub struct Proxy {
 
 impl Handler for Proxy {
     fn call(&self, request: super::Request, ex: &mut httpd::Exchange<'_>) -> httpd::Reply {
-        let client = self.client.clone();
-        let responses = ex.responses().clone();
-        httpd::Reply::Later(Box::new(move |_| {
-            Box::pin(send_upstream(client, request, responses))
-        }))
+        if request.site.routing != Routing::Exact {
+            return httpd::Reply::Now(httpd::text(
+                ex.responses(),
+                http::StatusCode::MISDIRECTED_REQUEST,
+                "This proxy does not serve unregistered hosts.\n",
+            ));
+        }
+        let target = &request.site;
+        let default_port = (target.scheme == http::uri::Scheme::HTTP && target.port == 80)
+            || (target.scheme == http::uri::Scheme::HTTPS && target.port == 443);
+        let authority = if default_port {
+            target.name.to_string()
+        } else {
+            format!("{}:{}", target.name, target.port)
+        };
+        let origin = format!("{}://{}", target.scheme, authority);
+        let work = request
+            .head
+            .to_http()
+            .map(|head| {
+                dispatch(
+                    self.client.clone(),
+                    http::Request::from_parts(head, request.body),
+                    |path| Ok(format!("{origin}{path}").parse()?),
+                    Host::Replace(&authority),
+                    Some(&target.name),
+                )
+            })
+            .map_err(Error::from);
+        httpd::Reply::Later(crate::run::http::upstream(work))
     }
 }
 
@@ -78,7 +103,7 @@ const HOP_BY_HOP: [&str; 8] = [
     "proxy-authorization",
 ];
 
-fn strip_hop_by_hop(headers: &mut http::HeaderMap) {
+pub(crate) fn strip_hop_by_hop(headers: &mut http::HeaderMap) {
     let named: Vec<String> = headers
         .get_all(http::header::CONNECTION)
         .iter()
@@ -94,41 +119,6 @@ fn strip_hop_by_hop(headers: &mut http::HeaderMap) {
     }
 }
 
-/// Forwards one request to its [`Site`](super::Site) over the world's own network.
-async fn send_upstream(
-    client: Arc<dyn Upstream>,
-    request: super::Request,
-    responses: httpd::Responses,
-) -> Result<super::Response, Error> {
-    use http::uri::Scheme;
-    let target = request.site;
-    if target.routing != Routing::Exact {
-        let response = httpd::text(
-            &responses,
-            http::StatusCode::MISDIRECTED_REQUEST,
-            "This proxy does not serve unregistered hosts.\n",
-        );
-        return Ok(response);
-    }
-    let default_port = (target.scheme == Scheme::HTTP && target.port == 80)
-        || (target.scheme == Scheme::HTTPS && target.port == 443);
-    let authority = if default_port {
-        target.name.to_string()
-    } else {
-        format!("{}:{}", target.name, target.port)
-    };
-    let origin = format!("{}://{}", target.scheme, authority);
-    dispatch(
-        client,
-        http::Request::from_parts(request.head.to_http()?, request.body),
-        |path| Ok(format!("{origin}{path}").parse()?),
-        Host::Replace(&authority),
-        Some(&target.name),
-    )
-    .await
-    .map(super::Response::from_http)
-}
-
 /// What [`dispatch`] does with the request's `Host` header.
 enum Host<'a> {
     /// Keeps the agent's `Host` header.
@@ -140,37 +130,36 @@ enum Host<'a> {
 /// Sends one request upstream. `destination` makes the upstream URI from
 /// the request's path and query. A failed request is answered `502 Bad
 /// Gateway`, prefixed with `error_context` when there is one.
-async fn dispatch(
+fn dispatch(
     client: Arc<dyn Upstream>,
     request: Request<Body>,
     destination: impl FnOnce(&str) -> Result<http::Uri, Error>,
     host: Host<'_>,
     error_context: Option<&str>,
-) -> Result<Response<Body>, Error> {
-    let (mut parts, body) = request.into_parts();
-    parts.uri = destination(
-        parts
-            .uri
-            .path_and_query()
-            .map(|p| p.as_str())
-            .unwrap_or("/"),
-    )?;
-    parts.version = http::Version::HTTP_11;
+) -> UpstreamFuture {
+    let request = (|| -> Result<_, Error> {
+        let (mut parts, body) = request.into_parts();
+        parts.uri = destination(
+            parts
+                .uri
+                .path_and_query()
+                .map(|p| p.as_str())
+                .unwrap_or("/"),
+        )?;
+        parts.version = http::Version::HTTP_11;
 
-    parts.extensions.clear();
-    strip_hop_by_hop(&mut parts.headers);
-    if let Host::Replace(authority) = host {
-        parts.headers.insert(http::header::HOST, authority.parse()?);
-    }
-    let request = Request::from_parts(parts, body);
-    let mut response = client.request(request).await.map_err(|error| {
-        httpd::BadGateway(match error_context {
-            Some(context) => format!("{context}: {error}"),
-            None => error.to_string(),
-        })
-    })?;
-    strip_hop_by_hop(response.headers_mut());
-    Ok(response)
+        parts.extensions.clear();
+        strip_hop_by_hop(&mut parts.headers);
+        if let Host::Replace(authority) = host {
+            parts.headers.insert(http::header::HOST, authority.parse()?);
+        }
+        Ok(Request::from_parts(parts, body))
+    })();
+    Box::pin(crate::run::http::dispatch(
+        client,
+        request,
+        error_context.map(str::to_owned),
+    ))
 }
 
 /// Forwards requests to a fixed HTTP or HTTPS origin through the world's
@@ -184,11 +173,7 @@ async fn dispatch(
 /// It uses the supplied transport.
 /// Returns an error for an
 /// upstream without such a scheme or without an authority.
-pub fn forward(
-    _fcx: &Cx,
-    upstream: http::Uri,
-    client: Arc<dyn Upstream>,
-) -> Result<Forward, Error> {
+pub fn forward(upstream: http::Uri, client: Arc<dyn Upstream>) -> Result<Forward, Error> {
     use http::uri::Scheme;
     let parts = upstream.into_parts();
     match (parts.scheme, parts.authority) {
@@ -219,7 +204,7 @@ impl Forward {
     pub fn send(&self, request: Request<Body>) -> UpstreamFuture {
         let scheme = self.scheme.clone();
         let authority = self.authority.clone();
-        Box::pin(dispatch(
+        dispatch(
             self.client.clone(),
             request,
             move |path| {
@@ -231,23 +216,17 @@ impl Forward {
             },
             Host::Preserve,
             None,
-        ))
+        )
     }
 }
 
 impl Handler for Forward {
     fn call(&self, request: super::Request, _: &mut httpd::Exchange<'_>) -> httpd::Reply {
-        let forward = self.clone();
-        httpd::Reply::Later(Box::new(move |_| {
-            Box::pin(async move {
-                forward
-                    .send(http::Request::from_parts(
-                        request.head.to_http()?,
-                        request.body,
-                    ))
-                    .await
-                    .map(super::Response::from_http)
-            })
-        }))
+        let work = request
+            .head
+            .to_http()
+            .map(|head| self.send(http::Request::from_parts(head, request.body)))
+            .map_err(Error::from);
+        httpd::Reply::Later(crate::run::http::upstream(work))
     }
 }

@@ -64,31 +64,31 @@
 //!
 //! let entropy = Arc::new(SeededEntropy::new(Seed::from_u64(1)));
 //! let scopes = ScopeSource::default();
+//! let mut world = fictionet::stdlib::layer::LayerWorld::new(64 << 20);
 //! let mut tcp = Driver::new(Observer::new(&scopes, Default::default()), entropy, Budget::unlimited(), Instant::ZERO);
 //! let packet = ObservedIpPacket::observed(packet.into_chunk(), Ingress::default());
-//! assert!(matches!(tcp.deliver(PacketEvent::Packet(packet)), Ok(Admit::Taken)));
+//! assert!(matches!(world.enter(tcp.now(), |room| tcp.deliver(room, PacketEvent::Packet(packet))), Ok(Admit::Taken)));
 //! let mut child = None;
-//! tcp.send_above(|event| {
+//! world.enter(tcp.now(), |room| tcp.send_above(room, |event| {
 //!     if let MuxEvent::Opened(handle, connection, _) = event {
 //!         assert_eq!(connection.first.port(), 40000);
 //!         child = Some(handle);
 //!     }
 //!     Admit::Taken
-//! });
+//! }));
 //! // The child's bytes come up within the credit granted for it.
 //! let child = child.unwrap();
-//! assert!(tcp.command(child.grant(1 << 20)).is_ok());
-//! tcp.send_above(|event| {
+//! assert!(world.enter(tcp.now(), |room| tcp.command(room, child.grant(1 << 20))).is_ok());
+//! world.enter(tcp.now(), |room| tcp.send_above(room, |event| {
 //!     if let MuxEvent::Child(_, ObservedEvent::Data { bytes, sequence, .. }) = event {
 //!         assert_eq!((&bytes[..], sequence), (&b"hi"[..], 0));
 //!     }
 //!     Admit::Taken
-//! });
+//! }));
 //! # Ok::<(), std::net::AddrParseError>(())
 //! ```
-
+//!
 mod flow;
-
 use core::convert::Infallible;
 use std::collections::{BTreeMap, VecDeque};
 use std::net::SocketAddr;
@@ -1001,7 +1001,10 @@ impl Layer for Observer {
         None
     }
 
-    fn take_event(&mut self) -> Option<EventOf<TcpObserver>> {
+    fn take_event(
+        &mut self,
+        _env: &mut fictionet::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+    ) -> Option<EventOf<TcpObserver>> {
         if let Some(opened) = self.opened.pop_front() {
             return Some(opened);
         }

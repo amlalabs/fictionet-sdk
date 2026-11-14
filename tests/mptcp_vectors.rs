@@ -258,7 +258,7 @@ fn layout() {
                     tcp::endpoint_with(&fcx, side, dst, tcp::Options::default().settings(settings));
                 let mut listener = server.listen(80)?;
                 let extra = n(&v, "extra") as usize;
-                listener.answer(Box::new(move |_: &tcp::Syn<'_>| {
+                listener.answer(tcp::boxed(move |_: &tcp::Syn<'_>| {
                     tcp::SynAnswer::Accept(if extra == 0 {
                         Vec::new()
                     } else {

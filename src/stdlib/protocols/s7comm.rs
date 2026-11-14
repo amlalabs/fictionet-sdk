@@ -4030,7 +4030,7 @@ impl Layer for Transport {
         None
     }
 
-    fn take_event(&mut self) -> Option<MessageEvent<TransportEvent>> {
+    fn take_event(&mut self, _env: &mut fictionet::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<MessageEvent<TransportEvent>> {
         self.up.take()
     }
 }
@@ -5238,7 +5238,7 @@ impl<P: Plc> Layer for Server<P> {
         None
     }
 
-    fn take_event(&mut self) -> Option<Infallible> {
+    fn take_event(&mut self, _env: &mut fictionet::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<Infallible> {
         None
     }
 }

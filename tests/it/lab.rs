@@ -387,9 +387,9 @@ fn real_upstreams_can_be_used_in_a_lab() {
     block_on(lab(Seed::from_u64(1), |fcx| async move {
         let upstream =
             std::sync::Arc::new(fictionet_host::Client::new(&fictionet::Budget::unlimited())?);
-        let _proxy = fictionet::stdlib::web::proxy(&fcx, upstream.clone())?;
+        let _proxy = fictionet::stdlib::web::proxy(upstream.clone())?;
         let _forward =
-            fictionet::stdlib::web::forward(&fcx, "http://127.0.0.1:8080".parse()?, upstream)?;
+            fictionet::stdlib::web::forward("http://127.0.0.1:8080".parse()?, upstream)?;
         Ok(())
     }))
     .unwrap();

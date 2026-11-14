@@ -194,7 +194,7 @@ pub struct SigningKey(Key);
 impl SigningKey {
     /// Generates a key of `kind` from `fcx`'s randomness.
     pub fn generate(fcx: &Cx, kind: KeyKind) -> SigningKey {
-        SigningKey(Key::generate(fcx, kind))
+        SigningKey(fcx.with_entropy(|entropy| Key::generate(entropy, kind)))
     }
 
     /// The signature algorithm this key signs with, for a certificate's
@@ -255,7 +255,7 @@ impl Ca {
         path_len: Option<u64>,
         kind: KeyKind,
     ) -> Result<Self, Error> {
-        let key = Key::generate(fcx, kind);
+        let key = SigningKey::generate(fcx, kind).0;
         let mut tbs = tbs(fcx, &key, subject, validity);
         let mut identifier = vec![0; 20];
         fcx.fill_random(&mut identifier);
@@ -320,7 +320,7 @@ impl Ca {
         let cn = names
             .first()
             .ok_or_else(|| Error::msg("a leaf needs at least one name"))?;
-        let key = Key::generate(fcx, KeyKind::P256);
+        let key = SigningKey::generate(fcx, KeyKind::P256).0;
         let mut tbs = tbs(fcx, &key, subject(cn), validity.clone());
         let names = x509::SubjectAltName(
             names

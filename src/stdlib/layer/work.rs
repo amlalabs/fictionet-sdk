@@ -28,7 +28,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 /// [`Step::cancel`], which gives back what it holds. So work that a reset
 /// stream or a closed child asked for stops with them, and the rest goes
 /// on.
-pub trait LayerWork<S, P>: Step<S, P> {
+pub trait LayerWork<S, P>: Step<S, P> + Audit {
     /// Whether the part of the layer that asked for this work has ended.
     /// Ended work is cancelled and never stepped again.
     fn ended(&self) -> bool {
@@ -47,15 +47,15 @@ const INTAKE: usize = 8;
 /// Its places are charged to the proc's node before the work that goes in
 /// them is taken from the stack: a place the node refuses leaves the work
 /// with the stack, and the proc waits for room. It grows by doubling, each
-/// growth a charge of its own, and when it is empty it gives back all but
+/// growth resizing the same charge, and when it is empty it gives back all but
 /// its first places, so work that comes and goes one piece at a time
 /// neither grows nor shrinks it.
 pub struct Works<W> {
     running: Vec<W>,
     /// The places charged for, which `running` has room for.
     places: usize,
-    /// One charge per growth, the first for the first places.
-    charges: Vec<Charge>,
+    /// The one reservation for the table's places.
+    charge: Option<Charge>,
 }
 
 impl<W> Default for Works<W> {
@@ -70,7 +70,7 @@ impl<W> Works<W> {
         Works {
             running: Vec::new(),
             places: 0,
-            charges: Vec::new(),
+            charge: None,
         }
     }
 
@@ -96,14 +96,14 @@ impl<W> Works<W> {
     pub fn take<S, P>(
         &mut self,
         env: &mut Env<'_, S, P>,
-        mut next: impl FnMut() -> Option<W>,
+        mut next: impl FnMut(&mut Env<'_, S, P>) -> Option<W>,
     ) -> bool {
         let mut took = false;
         for _ in 0..INTAKE {
             if self.running.len() == self.places && !self.grow(env) {
                 break;
             }
-            let Some(work) = next() else {
+            let Some(work) = next(env) else {
                 break;
             };
             self.running.push(work);
@@ -116,12 +116,22 @@ impl<W> Works<W> {
     /// ones, and makes room for them. `false`, with nothing changed, when
     /// the node refuses: the proc waits for room.
     fn grow<S, P>(&mut self, env: &mut Env<'_, S, P>) -> bool {
-        let more = self.places.max(FIRST_PLACES);
-        let Some(charge) = env.charge(more.saturating_mul(size_of::<W>())) else {
-            return false;
-        };
-        self.charges.push(charge);
-        self.places += more;
+        let places = self.places.saturating_add(self.places.max(FIRST_PLACES));
+        let bytes = places.saturating_mul(size_of::<W>());
+        match &mut self.charge {
+            Some(charge) => {
+                if !env.resize(charge, bytes) {
+                    return false;
+                }
+            }
+            None => {
+                let Some(charge) = env.charge(bytes) else {
+                    return false;
+                };
+                self.charge = Some(charge);
+            }
+        }
+        self.places = places;
         self.running.reserve_exact(self.places - self.running.len());
         true
     }
@@ -173,7 +183,7 @@ impl<W> Works<W> {
         for work in self.running.drain(..) {
             work.cancel(env);
         }
-        for charge in self.charges.drain(..) {
+        if let Some(charge) = self.charge.take() {
             env.release(charge);
         }
         self.places = 0;
@@ -182,12 +192,11 @@ impl<W> Works<W> {
 
     /// Gives back every place past the first ones once no work is left.
     fn settle<S, P>(&mut self, env: &mut Env<'_, S, P>) {
-        if !self.running.is_empty() || self.charges.len() <= 1 {
+        if !self.running.is_empty() || self.places <= FIRST_PLACES {
             return;
         }
-        for charge in self.charges.drain(1..) {
-            env.release(charge);
-        }
+        let charge = self.charge.as_mut().expect("the table has places");
+        assert!(env.resize(charge, FIRST_PLACES.saturating_mul(size_of::<W>())));
         self.places = FIRST_PLACES;
         self.running.shrink_to(FIRST_PLACES);
     }
@@ -210,7 +219,7 @@ impl<W: Fork> Fork for Works<W> {
         Works {
             running,
             places: self.places,
-            charges: self.charges.iter().map(Fork::fork).collect(),
+            charge: self.charge.as_ref().map(Fork::fork),
         }
     }
 
@@ -221,7 +230,7 @@ impl<W: Fork> Fork for Works<W> {
         Works {
             running,
             places: self.places,
-            charges: self.charges.iter().map(Fork::fork).collect(),
+            charge: self.charge.as_ref().map(Fork::fork),
         }
     }
 }
@@ -230,9 +239,7 @@ impl<W: Fork> Fork for Works<W> {
 /// the same places, held by the same charges.
 impl<W: PartialEq> PartialEq for Works<W> {
     fn eq(&self, other: &Works<W>) -> bool {
-        self.running == other.running
-            && self.places == other.places
-            && self.charges == other.charges
+        self.running == other.running && self.places == other.places && self.charge == other.charge
     }
 }
 
@@ -242,7 +249,7 @@ impl<W: std::hash::Hash> std::hash::Hash for Works<W> {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
         self.running.hash(state);
         self.places.hash(state);
-        self.charges.hash(state);
+        self.charge.hash(state);
     }
 }
 
@@ -251,7 +258,7 @@ impl<W: std::hash::Hash> std::hash::Hash for Works<W> {
 impl<W: crate::world::Rebase> crate::world::Rebase for Works<W> {
     fn rebase(&mut self, basis: &mut crate::world::Basis) {
         self.running.rebase(basis);
-        self.charges.rebase(basis);
+        self.charge.rebase(basis);
     }
 }
 
@@ -531,6 +538,7 @@ mod tests {
     }
 
     /// Work that is done at `until`, with `id` as its output.
+    #[derive(fictionet_buf::Audit)]
     struct Nap {
         id: u32,
         until: Instant,
@@ -631,7 +639,7 @@ mod tests {
                         t.owner.cancel();
                     }
                     let queue = &mut t.queue;
-                    t.works.take(env, || queue.pop_front());
+                    t.works.take(env, |_| queue.pop_front());
                     let stepped = t.works.step(env, |env, id| {
                         env.state().done.push(id);
                         Ok::<_, Infallible>(())

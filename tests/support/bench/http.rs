@@ -182,9 +182,9 @@ pub fn world(case: HttpCase, result: Arc<Mutex<Option<HttpRun>>>) -> World {
             }
             let mut clients = Vec::new();
             for m in &machines {
-                let conn = m
+                let conn = fcx.run(m
                     .tcp
-                    .connect(&fcx, SocketAddr::new(addr.into(), 443))
+                    .connect(&fcx, SocketAddr::new(addr.into(), 443)))
                     .await?;
                 let alpn: &[u8] = if case.h2 { b"h2" } else { b"http/1.1" };
                 let mut t = TlsClient::new(

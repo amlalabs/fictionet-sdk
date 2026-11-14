@@ -80,9 +80,9 @@ fn website_observers(secure: bool, h2: bool) {
         ] {
             let address = lookup(&fcx, &machine, name).await;
             let (mut client, scheme) = if secure {
-                let tcp = machine
+                let tcp = fcx.run(machine
                     .tcp
-                    .connect(&fcx, SocketAddr::new(address.into(), 443))
+                    .connect(&fcx, SocketAddr::new(address.into(), 443)))
                     .await?;
                 let protocol: &[u8] = if h2 { b"h2" } else { b"http/1.1" };
                 let conn = TlsClient::new(&fcx, tcp, &roots, name, &[protocol], date)?;

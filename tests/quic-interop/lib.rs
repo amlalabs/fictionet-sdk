@@ -4,7 +4,7 @@
 #[cfg(all(test, not(target_arch = "wasm32")))]
 use fictionet::stdlib::services::quic::*;
 #[cfg(all(test, not(target_arch = "wasm32")))]
-use fictionet::{Entropy, Seed, SeededEntropy, stdlib, time};
+use fictionet::{Seed, stdlib, time};
 
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
@@ -31,3 +31,7 @@ mod alloc;
 #[cfg(test)]
 #[path = "../../verification/resources/cost.rs"]
 mod cost;
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+#[path = "../support/quic_listener.rs"]
+mod listener_world;

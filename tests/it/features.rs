@@ -45,8 +45,8 @@ mod http {
         let end = attacher.attach("client").unwrap();
         let (t, _u, _i, _o) = ip::split_protocols(fcx, end);
         let endpoint = tcp::endpoint(fcx, t, Ipv4Addr::new(10, 0, 0, 2).into());
-        endpoint
-            .connect(fcx, SocketAddr::from(([104, 18, 0, 1], 80)))
+        fcx.run(endpoint
+            .connect(fcx, SocketAddr::from(([104, 18, 0, 1], 80))))
             .await
             .unwrap()
     }

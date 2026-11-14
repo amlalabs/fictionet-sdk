@@ -12,6 +12,12 @@
 //! every move each socket's node counts exactly what its proc's charges and
 //! its inbox hold, and the proc holds no more than its charges cover. A
 //! socket that ended has its port back and its node empty.
+//!
+//! Separate timer cases check a memory wait and a broken socket with blocked
+//! output. They observe each actual proc step, so a self-retry is detected
+//! before it can prevent the world's turn from settling. The memory-wait case
+//! exercises the existing independent layer-budget overshoot; it establishes
+//! scheduling behavior, not admission of those layer allocations by the core.
 
 use std::collections::VecDeque;
 use std::convert::Infallible;
@@ -23,8 +29,8 @@ use fictionet::Packet;
 use fictionet::Seed;
 use fictionet::Stream;
 use fictionet::stdlib::layer::{
-    Admit, Audit, Chunk, Datagram, DatagramCommand, DatagramEvent, Datagrams, Env as LayerEnv,
-    Layer, Top,
+    Admit, Audit, Budget, Chunk, Datagram, DatagramCommand, DatagramEvent, Datagrams,
+    Env as LayerEnv, Layer, Top,
 };
 use fictionet::stdlib::network::blocks::PacketBlocks;
 use fictionet::stdlib::network::ip::Header;
@@ -62,10 +68,14 @@ enum Role {
     Talk,
     /// Sends back every datagram to where it came from.
     Echo,
+    /// Retains memory whose core admission will wait while its timer expires.
+    Hoard,
+    /// Fails with output still waiting at a full network inbox.
+    Fail,
 }
 
 /// The stack above a test socket.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, Audit, Fork)]
+#[derive(Clone, Debug, PartialEq, Eq, Audit, Fork)]
 pub struct Peer {
     role: Role,
     /// Datagrams to send: bytes, destination, and whether to hear it was
@@ -78,6 +88,22 @@ pub struct Peer {
     /// How many more times the talker sends its message again, while it
     /// waits for its echo.
     resends: u8,
+    held: Option<Chunk>,
+}
+
+impl std::hash::Hash for Peer {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        (
+            self.role,
+            &self.out,
+            self.next,
+            self.waiting,
+            self.ended,
+            self.resends,
+            self.held.as_ref().map(|chunk| &chunk[..]),
+        )
+            .hash(state);
+    }
 }
 
 impl Peer {
@@ -89,6 +115,7 @@ impl Peer {
             waiting: false,
             ended: false,
             resends: 0,
+            held: None,
         }
     }
 }
@@ -105,13 +132,13 @@ impl Layer for Peer {
     type Timer = ();
     type Work = Infallible;
     type Done = ();
-    type Error = Infallible;
+    type Error = ();
 
     fn on_event(
         &mut self,
         _: &mut LayerEnv<'_, Infallible>,
         event: DatagramEvent<SocketAddr>,
-    ) -> Result<Admit<DatagramEvent<SocketAddr>>, Infallible> {
+    ) -> Result<Admit<DatagramEvent<SocketAddr>>, ()> {
         if let DatagramEvent::Datagram(datagram) = event {
             match self.role {
                 Role::Echo => {
@@ -122,7 +149,7 @@ impl Layer for Peer {
                     self.next += 1;
                     self.waiting = false;
                 }
-                Role::Talk => {}
+                Role::Talk | Role::Hoard | Role::Fail => {}
             }
         }
         Ok(Admit::Taken)
@@ -132,7 +159,7 @@ impl Layer for Peer {
         &mut self,
         _: &mut LayerEnv<'_, Infallible>,
         command: Infallible,
-    ) -> Result<Admit<Infallible>, Infallible> {
+    ) -> Result<Admit<Infallible>, ()> {
         match command {}
     }
 
@@ -140,6 +167,19 @@ impl Layer for Peer {
         &mut self,
         env: &mut LayerEnv<'_, Infallible>,
     ) -> Option<DatagramCommand<SocketAddr>> {
+        if self.role == Role::Hoard && self.held.is_none() {
+            self.held =
+                Some(Chunk::copy_of(env.budget(), &[0; 4096]).expect("the layer budget fits"));
+            env.arm((), env.now() + TICK).expect("a future timer");
+        }
+        if self.role == Role::Fail && !self.waiting {
+            self.waiting = true;
+            env.arm((), env.now() + TICK).expect("a future timer");
+            return Some(DatagramCommand::Send(Datagram::new(
+                Chunk::unpaid(vec![1; 700]),
+                SocketAddr::new(ECHO.0, ECHO.1),
+            )));
+        }
         if self.role == Role::Talk && !self.waiting && self.next < SAID.len() {
             self.waiting = true;
             self.resends = RESENDS;
@@ -163,7 +203,7 @@ impl Layer for Peer {
 
     /// The talker sends its message again while it waits for its echo, a
     /// tick after each sending, as many times as it has resends left.
-    fn on_timer(&mut self, env: &mut LayerEnv<'_, Infallible>, (): ()) -> Result<(), Infallible> {
+    fn on_timer(&mut self, env: &mut LayerEnv<'_, Infallible>, (): ()) -> Result<(), ()> {
         if self.waiting && self.resends > 0 && self.next < SAID.len() {
             self.resends -= 1;
             let echo = SocketAddr::new(ECHO.0, ECHO.1);
@@ -173,7 +213,18 @@ impl Layer for Peer {
         Ok(())
     }
 
-    fn take_event(&mut self) -> Option<Infallible> {
+    fn advance(&mut self, _: &mut LayerEnv<'_, Infallible>) -> Result<bool, ()> {
+        if self.role == Role::Fail && self.waiting {
+            Err(())
+        } else {
+            Ok(false)
+        }
+    }
+
+    fn take_event(
+        &mut self,
+        _env: &mut fictionet::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+    ) -> Option<Infallible> {
         None
     }
 
@@ -211,11 +262,13 @@ pub struct Net {
     squeezed: bool,
     /// The rule the sockets' procs leave out, if any.
     mutation: Option<SocketMutation>,
+    case: Case,
     /// Each socket: its port, its proc and its node, once opened.
     sockets: Vec<(Port, ProcId, BudgetId)>,
 }
 
 impl Network for Net {
+    type Connection = ();
     fn network(&mut self) -> &mut NetState {
         &mut self.network
     }
@@ -293,6 +346,7 @@ fn destination(packet: &Packet, machines: &[(IpAddr, MachineId)]) -> Option<Port
 fn open_sockets(env: &mut Env<'_, Net, Part>) {
     let to_net = env.state().to_net.expect("the network made its inbox");
     let mutation = env.state().mutation;
+    let case = env.state().case;
     for ((addr, number), role) in [(TALKER, Role::Talk), (ECHO, Role::Echo)] {
         let (_, machine) = *env
             .state()
@@ -302,14 +356,24 @@ fn open_sockets(env: &mut Env<'_, Net, Part>) {
             .expect("a machine of the lab");
         let at = port(machine, number);
         let parts = Parts {
+            wake: (),
+            budget: Budget::unlimited(),
             port: at,
             addr,
             to_net,
-            stack: Peer::new(role),
+            stack: Peer::new(match case {
+                Case::Traffic => role,
+                Case::WaitingTimer => Role::Hoard,
+                Case::BrokenTimer => Role::Fail,
+            }),
             entropy: Stream::new(Seed::from_u64(u64::from(number))),
             ip_id: number,
         };
-        let node = env.child_budget(SHARED);
+        let node = env.child_budget(if case == Case::WaitingTimer {
+            1024
+        } else {
+            SHARED
+        });
         let id = open_with(env, node, ROOM, at, |from_net, post| {
             let mut socket = SocketProc::new(parts, from_net, post);
             socket.0.mutation = mutation;
@@ -317,6 +381,9 @@ fn open_sockets(env: &mut Env<'_, Net, Part>) {
         })
         .expect("the lab's ports are free");
         env.state().sockets.push((at, id, node));
+        if case != Case::Traffic {
+            break;
+        }
     }
 }
 
@@ -331,6 +398,13 @@ impl Step<Net, Part> for Part {
                     Some(read) => read,
                     None => {
                         let (made, post) = env.inbox(Some(NET_ROOM));
+                        if env.state().case == Case::BrokenTimer {
+                            env.send(
+                                post,
+                                Packet::new(vec![0; NET_ROOM - fictionet::PACKET_COST]),
+                            )
+                            .expect("the initially empty network queue fits its blocker");
+                        }
                         env.state().to_net = Some(post);
                         let shared = env.child_budget(SHARED);
                         let squeezer = Part::Squeezer {
@@ -345,7 +419,8 @@ impl Step<Net, Part> for Part {
                 // One datagram each step, while the wire has room for it: a
                 // burst waits in the inbox, and past its room, in the sockets
                 // that posted it.
-                if env.state().wire.len() < WIRE
+                if env.state().case != Case::BrokenTimer
+                    && env.state().wire.len() < WIRE
                     && let Ok(Some(packet)) = env.recv(read)
                 {
                     env.state().wire.push_back(packet);
@@ -409,11 +484,24 @@ impl Step<Net, Part> for Part {
     }
 }
 
-/// The lab: the two sockets, with the rule `mutation` takes out of their
-/// procs, if any.
+/// The native sockets of one case, with the rule `mutation` removes,
+/// if any.
 pub struct Lab {
     /// The rule taken out, for a control.
     pub mutation: Option<SocketMutation>,
+    /// The traffic or timer boundary to explore.
+    pub case: Case,
+}
+
+/// A production socket scheduling situation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Fork)]
+pub enum Case {
+    /// Two sockets exchange datagrams under loss and memory pressure.
+    Traffic,
+    /// A layer's retained allocation waits for core room as its timer expires.
+    WaitingTimer,
+    /// A failed layer keeps a due timer while its packet waits for the network.
+    BrokenTimer,
 }
 
 /// One state of the lab: its world.
@@ -422,6 +510,8 @@ pub struct LabState {
     pub world: World<Net, Part>,
     /// The proc the world ended for a misstep, if one did, and its misstep.
     misstep: Option<(ProcId, Misstep)>,
+    past_wake: bool,
+    busy_broken: bool,
 }
 
 impl LabState {
@@ -432,11 +522,24 @@ impl LabState {
         }
     }
 
+    /// A scheduling error observed while stepping the production proc.
+    pub fn scheduling_fault(&self) -> Option<Violation> {
+        if self.past_wake {
+            Some(Violation::PastWake)
+        } else if self.busy_broken {
+            Some(Violation::BusyWhenBroken)
+        } else {
+            None
+        }
+    }
+
     /// A copy of the state that goes on as it would: a fork of its world.
     pub fn fork(&self) -> LabState {
         LabState {
             world: self.world.fork(),
             misstep: self.misstep,
+            past_wake: self.past_wake,
+            busy_broken: self.busy_broken,
         }
     }
 }
@@ -456,8 +559,12 @@ pub enum Move {
 }
 
 /// What the lab found wrong.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Violation {
+    /// A socket tried to arm a timer that had already expired.
+    PastWake,
+    /// A broken socket retries without draining output or taking any work.
+    BusyWhenBroken,
     /// A proc misstepped, and the world ended it.
     Misstep(Misstep),
     /// A socket's node counts other than its proc's charges and its inbox.
@@ -495,7 +602,7 @@ pub enum Violation {
 const ROOM: usize = 64 * 1024;
 
 impl Lab {
-    /// The lab's world, its network and two sockets open.
+    /// The lab's world with its network and the case's sockets open.
     pub fn start(&self) -> LabState {
         let mut network = NetState::default();
         let machines = [
@@ -511,6 +618,7 @@ impl Lab {
             duplicates: DUPLICATES,
             squeezed: false,
             mutation: self.mutation,
+            case: self.case,
             sockets: Vec::new(),
         });
         world.spawn(None, Part::Wire(None));
@@ -520,13 +628,43 @@ impl Lab {
         let mut state = LabState {
             world,
             misstep: None,
+            past_wake: false,
+            busy_broken: false,
         };
         state.note(turn);
+        if self.case == Case::BrokenTimer {
+            assert_eq!(state.world.state().sockets.len(), 1);
+            let id = state.world.state().sockets[0].1;
+            let Some(Part::Socket(socket)) = state.world.part(id) else {
+                panic!("the broken socket must retain its blocked output");
+            };
+            assert!(socket.0.broken, "the fixture's layer must have failed");
+            assert!(
+                !socket.0.out.is_empty(),
+                "the failed layer must have queued output"
+            );
+            assert!(
+                socket.0.timers.next().is_some(),
+                "the failed layer must keep its timer"
+            );
+            assert!(
+                socket.0.charges.bytes() >= socket.0.holds(),
+                "the failed socket is paid: {} charges, {} held",
+                socket.0.charges.bytes(),
+                socket.0.holds()
+            );
+        }
         state
     }
 
     /// What the explorer may do in `state`.
     pub fn moves(&self, state: &LabState, out: &mut Vec<Move>) {
+        if self.case != Case::Traffic {
+            if state.world.now().since_start() < TICK * 2 {
+                out.push(Move::Wait);
+            }
+            return;
+        }
         let net = state.world.state();
         if !net.wire.is_empty() {
             out.extend([Move::Fate(Fate::Deliver), Move::Fate(Fate::Drop)]);
@@ -557,14 +695,44 @@ impl Lab {
             Move::Ease => net.squeezed = false,
         }
         let tick = state.world.now() + TICK;
-        let turn = state.world.step(tick).expect("time moves on");
-        state.note(turn);
+        state.world.advance(tick).expect("time moves on");
+        loop {
+            let step =
+                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| state.world.step_one()));
+            let step = match step {
+                Ok(Some(step)) => step,
+                Ok(None) => break,
+                Err(payload) => match payload.downcast::<fictionet::world::NotAfterNow>() {
+                    Ok(_) => {
+                        state.past_wake = true;
+                        break;
+                    }
+                    Err(payload) => std::panic::resume_unwind(payload),
+                },
+            };
+            if let Some(misstep) = step.misstep {
+                state.misstep.get_or_insert((step.id, misstep));
+                break;
+            }
+            // Observe the actual proc that just ran, before a busy retry can
+            // run forever. A broken socket with blocked output made no progress.
+            if self.case == Case::BrokenTimer
+                && matches!(state.world.part(step.id), Some(Part::Socket(socket)) if socket.0.broken)
+                && state.world.view().ready().any(|ready| ready == step.id)
+            {
+                state.busy_broken = true;
+                break;
+            }
+        }
     }
 
     /// Whether `state` keeps the rules: each socket's node counts what its
     /// proc's charges and its inbox hold, and its proc holds no more than
     /// its charges stand for; a socket that ended left nothing behind.
     pub fn check(&self, state: &LabState) -> Result<(), Violation> {
+        if let Some(fault) = state.scheduling_fault() {
+            return Err(fault);
+        }
         if let Some((_, misstep)) = state.misstep {
             return Err(Violation::Misstep(misstep));
         }
@@ -592,7 +760,9 @@ impl Lab {
                         });
                     }
                     let holds = s.holds();
-                    if holds > charged {
+                    // This scheduling case deliberately retains a layer allocation
+                    // while its separate core admission waits; traffic covers storage.
+                    if self.case != Case::WaitingTimer && holds > charged {
                         return Err(Violation::Uncovered {
                             port,
                             holds,
@@ -635,8 +805,45 @@ mod tests {
     use super::*;
 
     #[test]
+    fn waiting_and_broken_sockets_leave_expired_timers_quiet() {
+        for case in [Case::WaitingTimer, Case::BrokenTimer] {
+            let lab = Lab {
+                mutation: None,
+                case,
+            };
+            let mut state = lab.start();
+            for _ in 0..2 {
+                lab.apply(&mut state, Move::Wait);
+                assert_eq!(lab.check(&state), Ok(()));
+                for (_, id, _) in &state.world.state().sockets {
+                    let socket = match state.world.part(*id) {
+                        Some(Part::Socket(socket)) => socket,
+                        _ => panic!("the socket still holds its waiting state"),
+                    };
+                    assert!(
+                        socket
+                            .0
+                            .timers
+                            .next()
+                            .is_some_and(|at| at <= state.world.now())
+                    );
+                    assert!(!state.world.view().ready().any(|ready| ready == *id));
+                    if case == Case::BrokenTimer {
+                        assert!(socket.0.broken);
+                        assert!(!socket.0.out.is_empty());
+                        assert!(socket.0.charges.bytes() >= socket.0.holds());
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn the_lab_carries_the_talk_to_its_end_when_every_datagram_is_delivered() {
-        let lab = Lab { mutation: None };
+        let lab = Lab {
+            mutation: None,
+            case: Case::Traffic,
+        };
         let mut state = lab.start();
         assert_eq!(state.world.state().sockets.len(), 2, "both sockets open");
         assert_eq!(
@@ -658,5 +865,141 @@ mod tests {
             None,
             "the talk ended"
         );
+    }
+}
+
+/// A send-only episode through the socket proc's production admission,
+/// wire handoff and completion paths. Each operation enters its owner.
+pub struct CompletionProbe {
+    world: World<CompletionNet, ()>,
+    owner: ProcId,
+    receiver: ProcId,
+    read: LinkEnd,
+    socket: SocketProc<Peer>,
+}
+
+#[derive(Default)]
+struct CompletionNet(NetState);
+impl Network for CompletionNet {
+    type Connection = ();
+    fn network(&mut self) -> &mut NetState {
+        &mut self.0
+    }
+}
+
+/// Every varying part of a send-only episode. Its link is drained after
+/// each handoff, and the stack, timers, input and work remain empty.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct CompletionState {
+    pending: Vec<(Option<(Vec<u8>, usize)>, bool)>,
+    sent: u64,
+    ip_id: u16,
+    charged: usize,
+    capacity: usize,
+}
+
+impl CompletionProbe {
+    /// One IPv4 socket whose receiver accepts one packet per handoff.
+    pub fn new() -> Self {
+        let mut world = World::new(CompletionNet::default());
+        let machine = world.state_mut().0.add_machine();
+        let owner = world.spawn(None, ());
+        let receiver = world.spawn(None, ());
+        let (read, to_net) = world.enter(receiver, |env| env.inbox(None)).unwrap();
+        let (from_net, post) = world.enter(owner, |env| env.inbox(None)).unwrap();
+        let socket = SocketProc::new(
+            Parts {
+                port: Port {
+                    machine,
+                    protocol: Protocol::Udp,
+                    number: 4444,
+                },
+                addr: "192.0.2.1".parse().unwrap(),
+                to_net,
+                stack: Peer::new(Role::Echo),
+                entropy: Stream::new(Seed::from_u64(11)),
+                ip_id: 0,
+                budget: fictionet::Budget::unlimited(),
+                wake: (),
+            },
+            from_net,
+            post,
+        );
+        Self {
+            world,
+            owner,
+            receiver,
+            read,
+            socket,
+        }
+    }
+
+    /// Takes one datagram, retaining its completion until handoff.
+    pub fn send(&mut self, datagram: Datagram<SocketAddr>) {
+        let socket = &mut self.socket.0;
+        self.world
+            .enter(self.owner, |env| {
+                assert!(socket.reserve_output(env));
+                socket.send(env, datagram)
+            })
+            .unwrap();
+        assert!(self.world.next_misstep().is_none());
+    }
+
+    /// Retires leading local drops and hands off at most one packet.
+    pub fn handoff(&mut self) -> Option<Packet> {
+        let socket = &mut self.socket.0;
+        self.world
+            .enter(self.owner, |env| socket.post_one(env))
+            .unwrap();
+        let read = self.read;
+        let packet = self
+            .world
+            .enter(self.receiver, |env| env.recv(read).unwrap())
+            .unwrap();
+        assert!(self.world.next_misstep().is_none());
+        packet
+    }
+
+    /// Takes the next completion, with no receive credit.
+    pub fn complete(&mut self) -> Option<u64> {
+        let socket = &mut self.socket.0;
+        let event = self
+            .world
+            .enter(self.owner, |env| socket.next_event(env))
+            .unwrap();
+        assert!(self.world.next_misstep().is_none());
+        match event {
+            Some(DatagramEvent::Sent(count)) => Some(count),
+            None => None,
+            _ => panic!("a send-only socket has no input"),
+        }
+    }
+
+    /// Captures every value that affects the remaining send episode.
+    pub fn state(&self) -> CompletionState {
+        let socket = &self.socket.0;
+        assert!(socket.up.is_none() && socket.works.is_empty());
+        assert!(socket.timers.next().is_none());
+        assert_eq!(socket.budget.used(), 0);
+        CompletionState {
+            pending: socket
+                .out
+                .iter()
+                .map(|pending| {
+                    (
+                        pending
+                            .packet
+                            .as_ref()
+                            .map(|packet| (packet.to_vec(), packet.chunk().capacity())),
+                        pending.completion,
+                    )
+                })
+                .collect(),
+            sent: socket.sent,
+            ip_id: socket.ip_id,
+            charged: socket.charges.bytes(),
+            capacity: socket.out.capacity(),
+        }
     }
 }

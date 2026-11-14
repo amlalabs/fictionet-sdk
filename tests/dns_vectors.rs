@@ -71,7 +71,7 @@ use fictionet::stdlib::services::dns::zone::{
 };
 use fictionet::stdlib::services::dns::{Client, ClientQuery, WallClock};
 use fictionet::time::Instant;
-use fictionet::{Seed, SeededEntropy};
+use fictionet::{Seed, Stream};
 use fictionet_extras::dns::unbound;
 
 // ---------------------------------------------------------------------
@@ -2281,13 +2281,13 @@ impl Keys for RealKeys {
 /// `rsa` crate over an RSA key the SDK makes.
 fn real_key(spec: KeySpec) -> Arc<dyn Sign> {
     use fictionet::stdlib::protocols::dns::dnssec::Algorithm;
-    let entropy = SeededEntropy::new(Seed::from_u64(
+    let mut entropy = Stream::new(Seed::from_u64(
         u64::from(spec.id) << 8 | u64::from(spec.algorithm),
     ));
     match Algorithm::from_number(spec.algorithm) {
-        Some(algorithm) => Arc::new(ZoneKey::generate(&entropy, algorithm, KeyFlags::ZSK)),
+        Some(algorithm) => Arc::new(ZoneKey::generate(&mut entropy, algorithm, KeyFlags::ZSK)),
         None if spec.algorithm == 5 => Arc::new(RsaSha1::new(ZoneKey::generate(
-            &entropy,
+            &mut entropy,
             Algorithm::RsaSha256,
             KeyFlags::ZSK,
         ))),
@@ -3105,7 +3105,7 @@ fn resolver() {
             .collect::<Result<Vec<Zone>, String>>()?;
         let questions = list(input, "questions");
         let lean_answers = list(expected, "answers");
-        let entropy = SeededEntropy::new(Seed::from_u64(53));
+        let mut entropy = Stream::new(Seed::from_u64(53));
 
         // Nothing lost and work to spare: every answer is the hierarchy's
         // (`Resolver.spec`). By `resolve_correct` so is every Lean answer
@@ -3124,7 +3124,7 @@ fn resolver() {
                 &mut net,
                 vec![client_query(question)],
                 Instant::ZERO,
-                &entropy,
+                &mut entropy,
             );
             let message = Message::from_vec(&answers[0].bytes).map_err(|e| e.to_string())?;
             let rust = resolver_answer(&message, true);
@@ -3157,7 +3157,7 @@ fn resolver() {
                 &mut net,
                 vec![query_for(Name::root(), RecordType::NS)],
                 Instant::ZERO,
-                &entropy,
+                &mut entropy,
             );
             for (question, lean) in questions.iter().zip(lean_answers) {
                 let answers = drive(
@@ -3165,7 +3165,7 @@ fn resolver() {
                     &mut net,
                     vec![client_query(question)],
                     Instant::ZERO,
-                    &entropy,
+                    &mut entropy,
                 );
                 let message = Message::from_vec(&answers[0].bytes).map_err(|e| e.to_string())?;
                 same(
@@ -3273,7 +3273,7 @@ fn resolver() {
                 &mut net,
                 vec![client_query(question)],
                 start,
-                &entropy,
+                &mut entropy,
             );
             let message = Message::from_vec(&answers[0].bytes).map_err(|e| e.to_string())?;
             same(
@@ -3321,7 +3321,7 @@ fn resolver() {
                 &mut net,
                 vec![client_query(question)],
                 start,
-                &entropy,
+                &mut entropy,
             );
             let message = Message::from_vec(&answers[0].bytes).map_err(|e| e.to_string())?;
             same(

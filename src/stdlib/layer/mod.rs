@@ -25,7 +25,7 @@
 //! #     fn on_event(&mut self, _: &mut Env<'_, ()>, e: EventOf<L>) -> Result<Admit<EventOf<L>>, ()> { Ok(Admit::Blocked(e)) }
 //! #     fn on_command(&mut self, _: &mut Env<'_, ()>, c: CommandOf<U>) -> Result<Admit<CommandOf<U>>, ()> { Ok(Admit::Blocked(c)) }
 //! #     fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<CommandOf<L>> { None }
-//! #     fn take_event(&mut self) -> Option<EventOf<U>> { None }
+//! #     fn take_event(&mut self, _env: &mut Env<'_, Self::Report, Self::Timer>) -> Option<EventOf<U>> { None }
 //! # }
 //! // A datagram carrier under a stream protocol.
 //! type Wrong = Chain<Probe<Top, Datagrams<()>>, Probe<ByteStream, Top>>;
@@ -42,7 +42,7 @@
 //! #     fn on_event(&mut self, _: &mut Env<'_, ()>, e: EventOf<L>) -> Result<Admit<EventOf<L>>, ()> { Ok(Admit::Blocked(e)) }
 //! #     fn on_command(&mut self, _: &mut Env<'_, ()>, c: CommandOf<U>) -> Result<Admit<CommandOf<U>>, ()> { Ok(Admit::Blocked(c)) }
 //! #     fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<CommandOf<L>> { None }
-//! #     fn take_event(&mut self) -> Option<EventOf<U>> { None }
+//! #     fn take_event(&mut self, _env: &mut Env<'_, Self::Report, Self::Timer>) -> Option<EventOf<U>> { None }
 //! # }
 //! # struct Request; struct Response;
 //! // A protocol that reads typed requests, put on a bare byte stream.
@@ -62,7 +62,7 @@
 //! #     fn on_event(&mut self, _: &mut Env<'_, ()>, e: EventOf<L>) -> Result<Admit<EventOf<L>>, ()> { Ok(Admit::Blocked(e)) }
 //! #     fn on_command(&mut self, _: &mut Env<'_, ()>, c: CommandOf<U>) -> Result<Admit<CommandOf<U>>, ()> { Ok(Admit::Blocked(c)) }
 //! #     fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<CommandOf<L>> { None }
-//! #     fn take_event(&mut self) -> Option<EventOf<U>> { None }
+//! #     fn take_event(&mut self, _env: &mut Env<'_, Self::Report, Self::Timer>) -> Option<EventOf<U>> { None }
 //! # }
 //! # struct Request; struct Response;
 //! type Stream = Chain<Probe<Top, ByteStream>, Probe<ByteStream, Top>>;
@@ -252,12 +252,15 @@ pub use charged::{
     Owned, Place,
 };
 #[cfg(feature = "explore")]
-pub use charged::{ChargedBytesKey, ChargedDequeKey, ChargedSegmentsKey, ChargedVecKey};
+pub use charged::{
+    ChargedBytesKey, ChargedDequeKey, ChargedSegmentsKey, ChargedVecKey, IntoChunksKey,
+};
 pub use children::{ChildReport, ChildWork, Children, Overrun};
 #[cfg(feature = "explore")]
 pub use children::{ChildrenControl, ChildrenKey};
 pub use choice::Later;
-pub use driver::{Driver, DriverError, Observations, Within};
+pub(crate) use driver::send_events;
+pub use driver::{Driver, DriverError, Observations};
 pub use env::{Discard, Env, Observe};
 pub use fictionet::world::NotAfterNow;
 pub use fictionet_buf::{
@@ -267,7 +270,7 @@ pub use fictionet_buf::{
 pub use framed::{
     BoundedDecode, BoundedWire, BoundedWriter, Decoded, Framed, FramedError, Framing, WriteFailure,
 };
-pub use harness::{Harness, Worker};
+pub use harness::{Harness, LayerWorld, Worker};
 pub use observed::{Direction, ObservedEvent, ObservedStream, Source, Termination};
 pub use packet::{PacketCommand, PacketEvent, Packets, Whole};
 pub use switch::{Handoff, Handover, Successor, Switch};
@@ -511,6 +514,10 @@ pub trait Layer: Sized {
         Ok(false)
     }
 
+    /// Releases retained resources when this phase is no longer used.
+    /// Implementations drain their holdings, leaving repeated calls harmless.
+    fn cancel(&mut self, _env: &mut Env<'_, Self::Report, Self::Timer>) {}
+
     /// Hands over the next command for the port below, if one is ready.
     /// `env` supplies the same scoped budget, entropy, clock, and reports as
     /// admission, so output transformations can reserve before allocating.
@@ -520,7 +527,7 @@ pub trait Layer: Sized {
     ) -> Option<CommandOf<Self::Lower>>;
 
     /// Hands over the next event for the port above, if one is ready.
-    fn take_event(&mut self) -> Option<EventOf<Self::Upper>>;
+    fn take_event(&mut self, _env: &mut Env<'_, Self::Report, Self::Timer>) -> Option<EventOf<Self::Upper>>;
 
     /// Hands over the next event for the port above that must not wait
     /// behind one the port above has refused, if one is ready: a write
@@ -530,12 +537,12 @@ pub trait Layer: Sized {
     /// input never waits for ever. A layer hands each such event once, from
     /// this or from [`take_event`](Self::take_event), whichever asks first.
     /// The port above takes every one it is offered.
-    fn take_urgent(&mut self) -> Option<EventOf<Self::Upper>> {
+    fn take_urgent(&mut self, _env: &mut Env<'_, Self::Report, Self::Timer>) -> Option<EventOf<Self::Upper>> {
         None
     }
 
     /// Hands over the next piece of work for the world, if there is one.
-    fn take_work(&mut self) -> Option<Self::Work> {
+    fn take_work(&mut self, _env: &mut Env<'_, Self::Report, Self::Timer>) -> Option<Self::Work> {
         None
     }
 }

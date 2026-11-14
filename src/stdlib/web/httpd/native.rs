@@ -11,6 +11,7 @@ use std::time::SystemTime;
 use bytes::Bytes;
 use http::{HeaderValue, StatusCode, Version};
 
+use fictionet::Error;
 use fictionet::stdlib::codec::{Fail, base64};
 use fictionet::stdlib::layer::{
     Admit, Armed, Budget, ByteStream, Charge, ChargedBytes, Chunk, CommandOf, Env, Handoff,
@@ -20,14 +21,13 @@ use fictionet::stdlib::layer::{
 use fictionet::stdlib::network::ConnInfo;
 use fictionet::stdlib::protocols::http1::{self, Event as H1, RequestError};
 use fictionet::stdlib::protocols::http2::{DEFAULT_FRAME_SIZE, MAX_WINDOW, Setting};
-use fictionet::stdlib::services::stack::Tunnel;
 use fictionet::stdlib::web::Head;
 use fictionet::time::Instant;
 use fictionet::world::{Env as WorldEnv, Step};
-use fictionet::{Error, Spawn};
 
 use super::AltSvc;
-use super::answering::{Answer, Answering};
+use super::AsyncAnswers;
+use super::answering::{Answer, Answering, Answers};
 use super::handlers::status_only;
 use super::http2::{Http2Server, Responder};
 use super::response::{Asked, Dates, ResponsePolicy};
@@ -113,26 +113,26 @@ pub enum Closing {
 /// What runs on an HTTP/1 connection once HTTP/1 is over: the code a
 /// response handed the connection to with an [`UpgradeHandler`], or HTTP/2.
 #[derive(Audit)]
-pub enum Next {
+pub enum Next<A: Answers = AsyncAnswers> {
     /// A `101 Switching Protocols` answer to an upgrade, such as to
     /// WebSocket.
-    Upgrade(#[audit(skip)] UpgradeHandler),
+    Upgrade(A::Upgrade),
     /// A 2xx answer to CONNECT: a tunnel.
-    Connect(#[audit(skip)] UpgradeHandler),
+    Connect(A::Upgrade),
     /// A `101` answer to `Upgrade: h2c`: HTTP/2, with the request that
     /// asked as its stream 1.
-    H2c(Box<Http2Server>),
+    H2c(Box<Http2Server<A>>),
 }
 
 /// What runs after HTTP/1 hands its connection on: a tunnel to code
 /// written against a connection, or HTTP/2.
-pub type Upgraded = Side<Tunnel, Http2Server>;
+pub type Upgraded<A = AsyncAnswers> = Side<<A as Answers>::Upgraded, Http2Server<A>>;
 
-impl Successor<Next> for Upgraded {
-    fn succeed(next: Next) -> Upgraded {
+impl<A: Answers> Successor<Next<A>> for Upgraded<A> {
+    fn succeed(next: Next<A>) -> Upgraded<A> {
         match next {
             Next::Upgrade(handler) | Next::Connect(handler) => {
-                Side::Lower(Tunnel::new(move |fcx, conn| handler.run(fcx, conn)))
+                Side::Lower(A::Upgraded::succeed(handler))
             }
             Next::H2c(server) => Side::Upper(*server),
         }
@@ -215,11 +215,11 @@ pub struct HeadFormat {
 /// runs what comes next, through [`Switch`], with the bytes the client sent
 /// past the request.
 #[derive(Audit)]
-pub struct Http1 {
+pub struct Http1<A: Answers = AsyncAnswers> {
     #[audit(skip)]
     pub(super) observe: Option<super::Observe>,
     #[audit(skip)]
-    handler: Arc<dyn Handler>,
+    handler: Arc<dyn Handler<A::Later, A::Upgrade>>,
     #[audit(skip)]
     opts: Limits,
     /// `Date` headers, from the world's date at the start of the run.
@@ -247,13 +247,13 @@ pub struct Http1 {
     head: Option<Head>,
     body: Chunk,
     too_big: bool,
-    responding: Option<Responding>,
+    responding: Option<Responding<A::Upgrade>>,
     out: VecDeque<StreamCommand>,
     /// Bytes put in `out`, handed below, and written, since the start.
     queued: u64,
     handed: u64,
     written: u64,
-    work: Option<Work>,
+    work: Option<Work<A>>,
     work_owner: WorkOwner,
     /// Numbers each piece of work, so a result for one that no longer
     /// matters is ignored.
@@ -262,7 +262,7 @@ pub struct Http1 {
     /// What handlers watch for the client ending its side or resetting.
     #[audit(skip)]
     client_end: ClientEnd,
-    next: Option<Next>,
+    next: Option<Next<A>>,
     /// What the successor gets, once HTTP is over.
     leftover: Vec<StreamEvent>,
     charge: Option<Charge>,
@@ -420,10 +420,21 @@ struct RespondingKey {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 enum StageKey {
     Made(crate::stdlib::web::response::ResponseKey),
-    Body(Option<fictionet_buf::ChunkKey>),
+    Body(Option<super::BodyKey>),
 }
 
 impl Http1 {
+    /// Answers requests with runtime handler futures and body jobs.
+    pub fn new(handler: impl Handler) -> Self {
+        Self::answering(handler)
+    }
+    /// Answers with a shared runtime handler and explicit limits.
+    pub fn with(handler: Arc<dyn Handler>, opts: Limits) -> Self {
+        Self::with_answers(handler, opts)
+    }
+}
+
+impl<A: Answers> Http1<A> {
     /// Captures synchronous HTTP/1 state. `handler` must describe the actual
     /// handler's state and `next` must capture every negotiated successor.
     /// Opaque observations, futures and streamed bodies are rejected.
@@ -432,8 +443,8 @@ impl Http1 {
         &self,
         now: Instant,
         storage: &mut fictionet_buf::Exploration,
-        handler: impl FnOnce(&dyn Handler) -> H,
-        next: impl FnOnce(&Next, &mut fictionet_buf::Exploration) -> N,
+        handler: impl FnOnce(&dyn Handler<A::Later, A::Upgrade>) -> H,
+        next: impl FnOnce(&Next<A>, &mut fictionet_buf::Exploration) -> N,
     ) -> Http1Key<H, N> {
         assert!(
             self.observe.is_none(),
@@ -522,12 +533,12 @@ impl Http1 {
     }
 
     /// Answers with `handler`, with default options.
-    pub fn new(handler: impl Handler) -> Http1 {
-        Http1::with(Arc::new(handler), Limits::default())
+    pub fn answering(handler: impl Handler<A::Later, A::Upgrade>) -> Http1<A> {
+        Self::with_answers(Arc::new(handler), Limits::default())
     }
 
     /// Answers with `handler` and `opts`.
-    pub fn with(handler: Arc<dyn Handler>, opts: Limits) -> Http1 {
+    pub fn with_answers(handler: Arc<dyn Handler<A::Later, A::Upgrade>>, opts: Limits) -> Http1<A> {
         Http1 {
             observe: None,
             handler,
@@ -607,7 +618,7 @@ impl Http1 {
     /// Sends a `Date` header with each response: `start`, the world's date
     /// and time at the start of the run, plus the run's clock. See
     /// [Dates](super#dates).
-    pub fn date(mut self, start: SystemTime) -> Http1 {
+    pub fn date(mut self, start: SystemTime) -> Http1<A> {
         self.dates = Dates::new(Some(start));
         self
     }
@@ -639,20 +650,20 @@ impl Http1 {
     /// the handler, and once that is written the connection is HTTP/2 with
     /// the request as stream 1, answered by the same handler. A request
     /// whose upgrade headers or settings are not valid stays on HTTP/1.
-    pub fn h2c(mut self, scopes: &crate::stdlib::layer::ScopeSource) -> Http1 {
+    pub fn h2c(mut self, scopes: &crate::stdlib::layer::ScopeSource) -> Http1<A> {
         self.h2c = Some(scopes.clone());
         self
     }
 
     /// This connection, with what a response hands it on to running after
     /// HTTP/1.
-    pub fn upgradable(self) -> Switch<Http1, Upgraded> {
+    pub fn upgradable(self) -> Switch<Http1<A>, Upgraded<A>> {
         Switch::new(self)
     }
 
     /// HTTP/2 for this connection after `Upgrade: h2c`.
-    fn http2(&self, settings: &[Setting], request: Request) -> Option<Http2Server> {
-        let server = Responder::shared(self.handler.clone())
+    fn http2(&self, settings: &[Setting], request: Request) -> Option<Http2Server<A>> {
+        let server = Responder::<A>::shared_answers(self.handler.clone())
             .limits(self.opts)
             .maybe_observe(self.observe.clone())
             .maybe_date(self.dates.start())
@@ -1097,7 +1108,12 @@ impl Http1 {
 
     /// Writes the head of `response`, with the first piece of a body held
     /// in full.
-    fn start(&mut self, env: &mut Env<'_, Report, Timer>, mut r: Responding, response: Response) {
+    fn start(
+        &mut self,
+        env: &mut Env<'_, Report, Timer>,
+        mut r: Responding<A::Upgrade>,
+        response: Response<A::Upgrade>,
+    ) {
         let mut parts = response;
         let body = std::mem::take(&mut parts.body);
         if let Some(delivery) = &mut r.delivery {
@@ -1108,11 +1124,11 @@ impl Http1 {
         if matches!(self.next, Some(Next::H2c(_))) {
             // The service's own 101 to `Upgrade: h2c`.
             r.close = false;
-        } else if hands_on && let Some(handler) = parts.upgrade.as_ref() {
+        } else if hands_on && let Some(handler) = parts.upgrade.take() {
             self.next = Some(if parts.status == StatusCode::SWITCHING_PROTOCOLS {
-                Next::Upgrade(handler.clone())
+                Next::Upgrade(handler)
             } else {
-                Next::Connect(handler.clone())
+                Next::Connect(handler)
             });
             r.close = false;
         } else if parts.status == StatusCode::SWITCHING_PROTOCOLS {
@@ -1180,7 +1196,7 @@ impl Http1 {
     fn piece(
         &mut self,
         _env: &mut Env<'_, Report, Timer>,
-        mut r: Responding,
+        mut r: Responding<A::Upgrade>,
         bytes: Chunk,
         body: usize,
     ) {
@@ -1193,7 +1209,7 @@ impl Http1 {
 
     /// The response is written: wait for the next request, close, or
     /// hand the connection on.
-    fn finish(&mut self, env: &mut Env<'_, Report, Timer>, mut r: Responding) {
+    fn finish(&mut self, env: &mut Env<'_, Report, Timer>, mut r: Responding<A::Upgrade>) {
         if let Some(mut delivery) = r.delivery.take() {
             delivery.finish(self.written.saturating_sub(r.base), true);
         }
@@ -1244,7 +1260,7 @@ impl Http1 {
 
 /// A response being made or written.
 #[derive(Audit)]
-struct Responding {
+struct Responding<U> {
     /// The observation being made, with its independent reservation.
     #[audit(skip)]
     delivery: Option<Delivery>,
@@ -1259,7 +1275,7 @@ struct Responding {
     /// Why the connection closes after it, if it does.
     then: Closing,
     chunked: bool,
-    stage: Stage,
+    stage: Stage<U>,
     /// Body bytes not yet written. Full bodies carry their own reservation;
     /// every body piece carries its backing reservation.
     rest: Chunk,
@@ -1268,18 +1284,18 @@ struct Responding {
 }
 
 #[derive(Audit)]
-enum Stage {
+enum Stage<U> {
     /// A handler's work is making the response.
     Making,
     /// The response, to start.
-    Made(Response),
+    Made(Response<U>),
     /// The head is out; the body's next frames, if it streams.
     Body(Option<Body>),
     /// The next frame is being polled.
     Polling,
 }
 
-impl Responding {
+impl<U> Responding<U> {
     fn take_piece(&mut self) -> Chunk {
         let piece = self.rest.split_to(self.rest.len().min(PIECE));
         if self.rest.is_empty() {
@@ -1300,13 +1316,13 @@ impl Responding {
     }
 }
 
-impl Layer for Http1 {
+impl<A: Answers> Layer for Http1<A> {
     type Lower = ByteStream;
     type Upper = Top;
     type Report = Report;
     type Timer = Timer;
-    type Work = Work;
-    type Done = Done;
+    type Work = Work<A>;
+    type Done = Done<A::Upgrade>;
     type Error = std::convert::Infallible;
 
     fn report_bytes(report: &Report) -> Option<usize> {
@@ -1459,7 +1475,11 @@ impl Layer for Http1 {
         Ok(())
     }
 
-    fn on_done(&mut self, env: &mut Env<'_, Report, Timer>, done: Done) -> Result<(), Self::Error> {
+    fn on_done(
+        &mut self,
+        env: &mut Env<'_, Report, Timer>,
+        done: Done<A::Upgrade>,
+    ) -> Result<(), Self::Error> {
         if done.generation != self.generation {
             return Ok(());
         }
@@ -1547,7 +1567,7 @@ impl Layer for Http1 {
         Some(command)
     }
 
-    fn take_event(&mut self) -> Option<std::convert::Infallible> {
+    fn take_event(&mut self, _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<std::convert::Infallible> {
         None
     }
 
@@ -1555,15 +1575,15 @@ impl Layer for Http1 {
         self.phase == Phase::Closed
     }
 
-    fn take_work(&mut self) -> Option<Work> {
+    fn take_work(&mut self, _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<Work<A>> {
         self.work.take()
     }
 }
 
-impl Handoff for Http1 {
-    type Next = Next;
+impl<A: Answers> Handoff for Http1<A> {
+    type Next = Next<A>;
 
-    fn handover(&mut self) -> Option<Handover<Next, ByteStream, Top>> {
+    fn handover(&mut self) -> Option<Handover<Next<A>, ByteStream, Top>> {
         if self.phase != Phase::Switching {
             return None;
         }
@@ -1580,22 +1600,27 @@ impl Handoff for Http1 {
 /// Work [`Http1`] asks the world to do for a response: make a handler's
 /// async answer, or take a streamed body's next frame.
 #[derive(Audit)]
-pub struct Work {
+pub struct Work<A: Answers = AsyncAnswers> {
     generation: u64,
     lease: OwnedWork<()>,
-    op: Answering,
+    op: Answering<A>,
 }
 
 /// The result of [`Work`].
-pub struct Done {
+#[derive(Audit)]
+pub struct Done<U = UpgradeHandler> {
     generation: u64,
-    answer: Answer,
+    answer: Answer<U>,
 }
 
-impl<S: Spawn, P> Step<S, P> for Work {
-    type Output = Done;
+impl<S, P, A: Answers> Step<S, P> for Work<A>
+where
+    A::Making: Step<S, P, Output = Result<Response<A::Upgrade>, Error>>,
+    A::Frame: Step<S, P, Output = Option<Result<Chunk, Error>>>,
+{
+    type Output = Done<A::Upgrade>;
 
-    fn step(&mut self, env: &mut WorldEnv<'_, S, P>) -> Poll<Done> {
+    fn step(&mut self, env: &mut WorldEnv<'_, S, P>) -> Poll<Self::Output> {
         let answer = ready!(self.op.step(env));
         Poll::Ready(Done {
             generation: self.generation,
@@ -1609,7 +1634,11 @@ impl<S: Spawn, P> Step<S, P> for Work {
 }
 
 /// Work for a response that is gone is cancelled.
-impl<S: Spawn, P> LayerWork<S, P> for Work {
+impl<S, P, A: Answers> LayerWork<S, P> for Work<A>
+where
+    A::Making: Step<S, P, Output = Result<Response<A::Upgrade>, Error>>,
+    A::Frame: Step<S, P, Output = Option<Result<Chunk, Error>>>,
+{
     fn ended(&self) -> bool {
         self.lease.cancelled()
     }
@@ -1704,7 +1733,7 @@ fn version_of(head: &Head) -> Version {
 }
 
 /// Error bodies are constructed under the same reservation as normal output.
-fn error_output(error: &Error, budget: &Budget) -> Option<Response> {
+fn error_output<U>(error: &Error, budget: &Budget) -> Option<Response<U>> {
     let (status, prefix, message, suffix) = match error.downcast_ref::<super::BadGateway>() {
         Some(error) => (
             StatusCode::BAD_GATEWAY,
@@ -1742,7 +1771,7 @@ fn error_output(error: &Error, budget: &Budget) -> Option<Response> {
 
 /// Bounds headers plus every generated field. Suppressed application fields
 /// still count, so the reservation never depends on allocating an encoding.
-fn head_bound(parts: &Response, policy: &ResponsePolicy) -> Option<usize> {
+fn head_bound<U>(parts: &Response<U>, policy: &ResponsePolicy) -> Option<usize> {
     let fixed = b"HTTP/1.1 ".len()
         + parts.status.as_str().len()
         + 1
@@ -1775,10 +1804,10 @@ fn head_bound(parts: &Response, policy: &ResponsePolicy) -> Option<usize> {
 /// after the body. Closing follows the request's `close` flag, the
 /// response's `Connection: close` token (except for 101), or an HTTP/1.0
 /// body of unknown length.
-fn encode(
+fn encode<U>(
     out: &mut impl std::io::Write,
     version: Version,
-    parts: &Response,
+    parts: &Response<U>,
     policy: &ResponsePolicy,
     close: bool,
     format: HeadFormat,
@@ -1899,7 +1928,7 @@ fn simple_output(
     date: Option<HeaderValue>,
     format: HeadFormat,
 ) -> Option<ChargedBytes> {
-    let parts = status_only(status);
+    let parts: Response = status_only(status);
     let policy = ResponsePolicy::new(&parts, Some(0), Asked::Body, || date, None);
     let mut out = ChargedBytes::with_capacity(env.budget(), head_bound(&parts, &policy)?)?;
     out.fill(|out| encode(out, version, &parts, &policy, true, format))
@@ -2083,7 +2112,7 @@ mod router_tests {
         h.audit_also(kept.clone());
         h.push(b"POST / HTTP/1.1\r\nHost: a.test\r\nContent-Length: 4\r\n\r\nbody")
             .unwrap();
-        let work = h.work().expect("handler work");
+        let work = h.work().unwrap().expect("handler work");
         let reserved = retained.load(Ordering::Relaxed);
         assert!(reserved > 0);
         drop(h);
@@ -2099,7 +2128,7 @@ mod router_tests {
         block_on(lab(Seed::from_u64(13), |fcx| async move {
             let budget = Budget::new(2 * PIECE);
             let owner = WorkOwner::new();
-            let work = Work {
+            let work: Work = Work {
                 generation: 0,
                 lease: owner.own(()),
                 op: Answering::frame(Body::from(vec![b'x'; PIECE + 1]), Some(budget.clone())),
@@ -2615,7 +2644,7 @@ mod tests {
         h.advance(Duration::from_secs(2)).unwrap();
         assert!(h.ended());
         assert!(h.output().is_empty());
-        assert!(h.driver().timers().is_empty());
+        assert!(h.view().timers().is_empty());
     }
 
     /// A client that sends nothing is closed at the head deadline, not
@@ -2630,7 +2659,7 @@ mod tests {
         h.advance(Duration::from_millis(1)).unwrap();
         assert!(h.ended());
         assert!(h.output().is_empty());
-        assert!(h.driver().timers().is_empty());
+        assert!(h.view().timers().is_empty());
     }
 
     #[test]

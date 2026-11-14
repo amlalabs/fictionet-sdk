@@ -118,7 +118,7 @@ use fictionet::stdlib::layer::{
     MuxOp, Port, ScopeSource, Slots, StreamCommand, StreamEvent, Top,
 };
 use fictionet::time::Instant;
-use fictionet::{Seed, SeededEntropy};
+use fictionet::{Seed, Stream};
 
 use crate::{Model, StateKey};
 
@@ -486,11 +486,17 @@ impl Layer for Kid {
         self.with(Script::next_write)
     }
 
-    fn take_event(&mut self) -> Option<Infallible> {
+    fn take_event(
+        &mut self,
+        _env: &mut fictionet::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+    ) -> Option<Infallible> {
         None
     }
 
-    fn take_work(&mut self) -> Option<()> {
+    fn take_work(
+        &mut self,
+        _env: &mut fictionet::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+    ) -> Option<()> {
         self.with(|script| std::mem::take(&mut script.work).then_some(()))
     }
 }
@@ -1202,6 +1208,7 @@ struct Job {
 /// The stack, the mux, the children's layers, the layer above and the
 /// runtime, between two of the explorer's choices.
 pub struct Connection {
+    world: fictionet::stdlib::layer::LayerWorld,
     driver: Driver<Router>,
     shared: Arc<Mutex<Shared>>,
     mux: MuxSide,
@@ -1249,6 +1256,7 @@ pub struct Record {
 /// state where it did and the choices since.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Key {
+    world: fictionet::stdlib::layer::LayerWorld,
     anchor: Option<Record>,
     since: Vec<Choice>,
 }
@@ -1259,6 +1267,7 @@ impl StateKey for Connection {
 
     fn key(&self) -> Key {
         Key {
+            world: fictionet_buf::Fork::fork(&self.world),
             anchor: self.anchor.clone(),
             since: self.since.clone(),
         }
@@ -1373,7 +1382,14 @@ impl Connection {
                 book.urgent = false;
             }
         }
-        while self.driver.layer_mut().take_event().is_some() {}
+        while self
+            .world
+            .enter(self.driver.now(), |room| {
+                self.driver
+                    .with_layer(room, |layer, env| layer.take_event(env))
+            })
+            .is_some()
+        {}
     }
 
     /// Child `id`'s layer took an event of `kind`.
@@ -1398,7 +1414,9 @@ impl Connection {
 
     /// Offers `event` to the stack, as the mux sends it.
     fn deliver(&mut self, event: MuxEvent<Wire, Control, Opening>, sent: Sent) {
-        let answer = self.driver.deliver(event);
+        let answer = self
+            .world
+            .enter(self.driver.now(), |room| self.driver.deliver(room, event));
         self.mux.unread = true;
         self.collect();
         match answer {
@@ -1448,7 +1466,10 @@ impl Connection {
     /// Runs the stack until a run ends with nothing moving.
     fn run(&mut self) {
         for _ in 0..RUNS {
-            match self.driver.run() {
+            match self
+                .world
+                .enter(self.driver.now(), |room| self.driver.run(room))
+            {
                 Ok(moved) => self.mux.unread |= moved,
                 Err(DriverError::Layer(_)) => {
                     self.mux.overrun = true;
@@ -1473,7 +1494,10 @@ impl Connection {
     /// Reads `Children`'s commands, as the mux takes them off its queue.
     fn read(&mut self) -> Vec<Op> {
         let mut batch = Vec::new();
-        while let Some(command) = self.driver.take_command() {
+        while let Some(command) = self
+            .world
+            .enter(self.driver.now(), |room| self.driver.take_command(room))
+        {
             batch.push(op(command));
         }
         let sends = batch
@@ -1571,7 +1595,9 @@ impl Connection {
         if !self.control {
             return;
         }
-        match self.driver.command(MessageCommand::Send(0)) {
+        match self.world.enter(self.driver.now(), |room| {
+            self.driver.command(room, MessageCommand::Send(0))
+        }) {
             Ok(Admit::Taken) => {
                 self.control = false;
                 self.mux.unread = true;
@@ -1584,7 +1610,10 @@ impl Connection {
     /// The runtime takes the children's work. Returns whether it took any.
     fn take_work(&mut self) -> bool {
         let mut took = false;
-        while let Some(work) = self.driver.take_work() {
+        while let Some(work) = self
+            .world
+            .enter(self.driver.now(), |room| self.driver.take_work(room))
+        {
             self.jobs.push(Job {
                 id: work.id(),
                 work,
@@ -1783,13 +1812,14 @@ impl Model for ChildrenOverMux {
             .budgets(|_, opening: &Opening, _| opening.budget.clone());
         let mut driver = Driver::new(
             router,
-            Arc::new(SeededEntropy::new(Seed::from_u64(0))),
+            Stream::new(Seed::from_u64(0)),
             Budget::new(STACK_BYTES),
             Instant::ZERO,
         );
         driver.keep_observations(0);
         let scopes = ScopeSource::default();
         let mut connection = Connection {
+            world: fictionet::stdlib::layer::LayerWorld::new(1 << 24),
             driver,
             shared,
             mux: MuxSide {
@@ -2047,7 +2077,9 @@ impl Model for ChildrenOverMux {
                 } else {
                     target
                 };
-                let _ = c.driver.complete((routed, Done { target, fails }));
+                let _ = c.world.enter(c.driver.now(), |room| {
+                    c.driver.complete(room, (routed, Done { target, fails }))
+                });
                 c.collect();
             }
             Choice::Control => {
@@ -2085,13 +2117,18 @@ impl Model for ChildrenOverMux {
                     .position(|job| job.id == id && job.running)
                     .expect("offered for a running job");
                 let job = c.jobs.remove(at);
-                let _ = c.driver.complete((
-                    id,
-                    Done {
-                        target: id,
-                        fails: false,
-                    },
-                ));
+                let _ = c.world.enter(c.driver.now(), |room| {
+                    c.driver.complete(
+                        room,
+                        (
+                            id,
+                            Done {
+                                target: id,
+                                fails: false,
+                            },
+                        ),
+                    )
+                });
                 drop(job);
                 c.collect();
             }

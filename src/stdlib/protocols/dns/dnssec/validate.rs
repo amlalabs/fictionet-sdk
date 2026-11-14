@@ -717,7 +717,7 @@ mod tests {
     };
     use crate::stdlib::protocols::dns::rr::Record;
     use crate::stdlib::protocols::dns::rr::rdata::{A, SOA};
-    use fictionet::{Seed, SeededEntropy};
+    use fictionet::{Seed, Stream};
     use hickory_proto::dnssec::Algorithm as Number;
     use std::sync::Arc;
     use std::time::{Duration, UNIX_EPOCH};
@@ -740,8 +740,8 @@ mod tests {
     }
 
     fn key(seed: u64, algorithm: Algorithm, flags: KeyFlags) -> Arc<dyn Sign> {
-        let entropy = SeededEntropy::new(Seed::from_u64(seed));
-        Arc::new(ZoneKey::generate(&entropy, algorithm, flags))
+        let mut entropy = Stream::new(Seed::from_u64(seed));
+        Arc::new(ZoneKey::generate(&mut entropy, algorithm, flags))
     }
 
     fn rrset(owner: &Name, rdatas: Vec<RData>) -> RecordSet {

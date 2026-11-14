@@ -231,7 +231,7 @@ impl Model for SocketLifecycle {
     fn start(&self) -> Connection {
         let budget = Budget::unlimited();
         let pool = Pool::new(&budget, 2048, 4);
-        let mut socket = Socket::new(64, 64, budget, &pool);
+        let mut socket = Socket::new(64, 64, budget, &pool).unwrap();
         if self.nonzero_reset {
             socket.require_nonzero_listener_reset();
         }

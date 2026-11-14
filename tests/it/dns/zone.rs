@@ -2307,7 +2307,9 @@ fn lazy(book: &Book, asked: &Asked) -> Lazy<impl fictionet::stdlib::services::dn
                 .cloned()
                 .unwrap_or(Fact::Absent)
         },
+        fictionet::Budget::unlimited(),
     )
+    .unwrap()
 }
 
 fn put(book: &Book, owner: &str, fact: Fact<Vec<RecordSet>>) {
@@ -2447,7 +2449,9 @@ fn a_provider_that_changes_while_asked_gives_one_coherent_answer() {
                 _ => Fact::Absent,
             }
         },
-    );
+        fictionet::Budget::unlimited(),
+    )
+    .unwrap();
     let view = view_of(&zone, "www.lazy.", RecordType::MX);
     let reply = ask(&*view, "www.lazy.", RecordType::MX);
     // The MX target was asked while the view was made, and its address

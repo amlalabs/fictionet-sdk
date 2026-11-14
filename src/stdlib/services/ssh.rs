@@ -6,8 +6,6 @@
 //! windows apply when the queue is sent.
 //! The world supplies identity, authentication policy and application behavior.
 
-use std::future::Future;
-use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::task::Waker;
@@ -144,20 +142,21 @@ pub enum Program {
     Subsystem(String),
 }
 
-/// Everything accepted before starting a session.
+/// Everything accepted before starting a session. The authenticated name,
+/// terminal and environment are borrowed for the handler callback.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct SessionRequest {
+pub struct SessionRequest<'a> {
     /// The account the client authenticated as ([`UserNames`]), in the
     /// bytes it sent.
-    pub user: Vec<u8>,
+    pub user: &'a [u8],
     /// Server channel number.
     pub channel: u32,
     /// The program to start.
     pub program: Program,
     /// The requested terminal, if any.
-    pub pty: Option<Pty>,
+    pub pty: Option<&'a Pty>,
     /// Accepted environment entries, as name and value bytes.
-    pub environment: Vec<(Vec<u8>, Vec<u8>)>,
+    pub environment: &'a [(Vec<u8>, Vec<u8>)],
 }
 
 /// An event on an established session.
@@ -938,7 +937,7 @@ impl<H: Handler> Server<H> {
         fcx: Cx,
         arrival: Arrival,
         factory: impl FnOnce(&transport::Opening<'_>) -> T,
-    ) -> Pin<Box<dyn Future<Output = ()> + Send>> {
+    ) -> fictionet::RunPickStep<()> {
         let info = Arc::new(arrival.info);
         let handler = self.handler.clone();
         let budget = match self.budget.clone().or(arrival.budget) {
@@ -964,17 +963,24 @@ impl<H: Handler> Server<H> {
             transport,
         )
         .sessions();
-        Box::pin(async move {
-            let mut protocol_end = Ended::Eof;
-            let result =
-                stack::stream(&fcx, arrival.conn, &info, layer, budget, limits, |report| {
-                    if let crate::stdlib::layer::Side::Lower(reason) = report {
-                        protocol_end = reason;
-                    }
-                })
-                .await;
+        let protocol_end = Arc::new(fictionet::sync::Mutex::new(Ended::Eof));
+        let reported = protocol_end.clone();
+        let running = fictionet::run::stream(
+            &fcx,
+            arrival.conn,
+            &info,
+            layer,
+            budget,
+            limits,
+            move |report| {
+                if let crate::stdlib::layer::Side::Lower(reason) = report {
+                    *reported.lock() = reason;
+                }
+            },
+        );
+        crate::stdlib::services::tls::BoxedStep::new(running).map(move |result| {
             let end = match result {
-                Ok(stack::StreamEnd::Finished) => protocol_end,
+                Ok(stack::StreamEnd::Finished) => *protocol_end.lock(),
                 Ok(stack::StreamEnd::Idle) => Ended::Idle,
                 Ok(stack::StreamEnd::Conn(error)) => Ended::Conn(error),
                 Ok(stack::StreamEnd::Reset) => {
@@ -1000,11 +1006,7 @@ impl<H: Handler> Server<H> {
 }
 
 impl<H: Handler> Application for Server<H> {
-    fn serve_connection(
-        &self,
-        fcx: Cx,
-        arrival: Arrival,
-    ) -> Pin<Box<dyn Future<Output = ()> + Send>> {
+    fn serve_connection(&self, fcx: Cx, arrival: Arrival) -> fictionet::RunPickStep<()> {
         self.serve_with(fcx, arrival, |opening| {
             StandardTransport::new(opening.config)
         })
@@ -1014,11 +1016,7 @@ impl<H: Handler, T: PacketTransport, F> Application for WithTransport<H, F>
 where
     F: Fn(&transport::Opening<'_>) -> T + Send + Sync + 'static,
 {
-    fn serve_connection(
-        &self,
-        fcx: Cx,
-        arrival: Arrival,
-    ) -> Pin<Box<dyn Future<Output = ()> + Send>> {
+    fn serve_connection(&self, fcx: Cx, arrival: Arrival) -> fictionet::RunPickStep<()> {
         self.server.serve_with(fcx, arrival, &self.factory)
     }
 }
@@ -2322,7 +2320,7 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
                 return Ok(false);
             }
             let mut seed = [0; 32];
-            env.entropy().fill_random(&mut seed);
+            env.entropy().fill(&mut seed);
             self.written(|transport, out| transport.start(seed, out))??;
             if !self.config.login_grace.is_zero() {
                 let _ = env.arm(Timer::Login, env.now() + self.config.login_grace);
@@ -2712,7 +2710,7 @@ impl<H: Handler, T: PacketTransport> Layer for Ssh<H, T> {
         }
         Ok(Admit::Taken)
     }
-    fn take_event(&mut self) -> Option<MuxEvent<ChannelPort, Top, Owned<channel::Opening>>> {
+    fn take_event(&mut self, _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<MuxEvent<ChannelPort, Top, Owned<channel::Opening>>> {
         self.up.pop_front().or_else(|| {
             if !self.ended {
                 return None;
@@ -2725,7 +2723,7 @@ impl<H: Handler, T: PacketTransport> Layer for Ssh<H, T> {
             ))
         })
     }
-    fn take_urgent(&mut self) -> Option<MuxEvent<ChannelPort, Top, Owned<channel::Opening>>> {
+    fn take_urgent(&mut self, _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<MuxEvent<ChannelPort, Top, Owned<channel::Opening>>> {
         let position = self.up.iter().position(|event| {
             matches!(
                 event,
@@ -3174,10 +3172,7 @@ mod tests {
         assert!(harness.ended());
         assert!(
             harness
-                .driver()
-                .observations()
-                .iter()
-                .any(|end| matches!(end, Ended::Failed))
+                .driver(|driver, _| driver.observations().iter().any(|end| matches!(end, Ended::Failed))).unwrap()
         );
         drop(harness);
         assert_eq!(budget.used(), 0);
@@ -3596,7 +3591,7 @@ mod tests {
             );
             let mut driver = crate::stdlib::layer::Driver::new(
                 session,
-                Arc::new(crate::SeededEntropy::new(crate::Seed::from_u64(3))),
+                crate::Stream::new(crate::Seed::from_u64(3)),
                 budget.clone(),
                 Instant::ZERO,
             );
@@ -3678,7 +3673,7 @@ mod tests {
         let control = ssh.control();
         let mut driver = crate::stdlib::layer::Driver::new(
             ssh,
-            Arc::new(crate::SeededEntropy::new(crate::Seed::from_u64(5))),
+            crate::Stream::new(crate::Seed::from_u64(5)),
             Budget::new(1 << 20),
             Instant::ZERO,
         );

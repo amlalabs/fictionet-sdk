@@ -41,7 +41,7 @@ impl Factory {
             + 'static,
         L::Report: core::fmt::Debug + Send + 'static,
         L::Work: RunWork<Output = L::Done> + Audit,
-        L::Done: Send + 'static,
+        L::Done: Audit + Send + 'static,
         L::Error: Into<BoxError> + Send + Sync + 'static,
     {
         Self(Arc::new(move |opening| Boxed::new(make(opening))))

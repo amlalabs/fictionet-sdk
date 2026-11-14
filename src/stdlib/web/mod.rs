@@ -38,7 +38,7 @@
 //!
 //!     let budget = fictionet::Budget::new(fictionet_host::Client::TLS_BUDGET);
 //!     let client = Arc::new(fictionet_host::Client::new(&budget)?);
-//!     let upstream = web::proxy(&fcx, client)?;
+//!     let upstream = web::proxy(client)?;
 //!     web::Sites::new(fictionet_extras::network::cdn_pools(), move |host: &str| match host {
 //!         "en.wikipedia.org" | "www.wikipedia.org" => Some(
 //!             web::SiteConfig::handler(fictionet_extras::httpd::tower(wiki.clone()))
@@ -127,7 +127,7 @@
 //!
 //! # Passing a site through to the real one
 //!
-//! A site whose handler is `web::proxy(&fcx, client)?`, such as `github.com` above, shows
+//! A site whose handler is `web::proxy(client)?`, such as `github.com` above, shows
 //! the agent the real site's pages. Each request then travels over two
 //! separate connections:
 //!
@@ -151,7 +151,7 @@
 //!
 //! Only an exact match to a registered host can be proxied. A request
 //! routed through [`default_host`](SiteConfig::default_host) gets `421 Misdirected
-//! Request` before any upstream I/O. Use `web::forward(&fcx, upstream, client)?` for a
+//! Request` before any upstream I/O. Use `web::forward(upstream, client)?` for a
 //! catch-all that forwards to one fixed origin.
 //!
 //! The certificate for `github.com` lists `github.com` and `*.github.com`
@@ -166,7 +166,7 @@
 //! Python clones of Gmail or Slack on local ports. A world serves each
 //! clone at the real hostname over HTTPS, with the world's certificate for
 //! that name. The clone needs no change.
-//! `web::forward(&fcx, upstream, client)?` (feature `web-proxy`) forwards every
+//! `web::forward(upstream, client)?` (feature `web-proxy`) forwards every
 //! request to one fixed origin over the world's own network. It takes the
 //! scheme and authority from `upstream` and ignores its path. An upstream
 //! without an `http` or `https` scheme, or without an authority, is an
@@ -178,7 +178,7 @@
 //! It works with any executor and can use host I/O in either clock mode:
 //! use [`fictionet::run`]. In a lab, `web::forward` returns an error.
 //!
-//! `web::proxy(&fcx, client)?` goes to the real site for the name; `web::forward`
+//! `web::proxy(client)?` goes to the real site for the name; `web::forward`
 //! goes to the one origin you give it, whatever the name.
 //! Return one [`SiteConfig`] per name the clone answers, such as `slack.com` and
 //! `api.slack.com`, each with a certificate from the world's CA that lists
@@ -228,7 +228,7 @@
 //! #     let (attacher, attachments) = fictionet::attachments();
 //!     let budget = fictionet::Budget::new(fictionet_host::Client::TLS_BUDGET);
 //!     let client = Arc::new(fictionet_host::Client::new(&budget)?);
-//!     let gmail = web::forward(&fcx, upstream, client)?;
+//!     let gmail = web::forward(upstream, client)?;
 //!     web::Sites::new(fictionet_extras::network::cdn_pools(), move |name: &str| match name {
 //!         "gmail.googleapis.com" => Some(
 //!             web::SiteConfig::handler(gmail.clone()).tls(config.clone()),
@@ -874,7 +874,7 @@ impl SiteConfig {
         + 'static,
     ) -> SiteConfig
     where
-        W: fictionet::RunStep<Output = Arc<CertifiedKey>> + Send + 'static,
+        W: fictionet::RunStep<Output = Arc<CertifiedKey>> + fictionet_buf::Audit + Send + 'static,
     {
         SiteConfig {
             server: self.server.tls_when(certificate_for),
@@ -939,6 +939,6 @@ impl SiteConfig {
 }
 
 fictionet::cfg_web_proxy! {
-mod proxy;
+pub(crate) mod proxy;
 pub use proxy::{Forward, Proxy, Upstream, UpstreamFuture, forward, proxy};
 }

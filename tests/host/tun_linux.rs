@@ -15,7 +15,6 @@ use std::task::Poll;
 use std::time::{Duration, Instant};
 
 use fictionet::prelude::*;
-use fictionet::stdlib::network::ports::{Event, Ports};
 use fictionet::stdlib::network::{tcp, udp};
 use fictionet::{Cx, End, Packet, block_on, pair, run};
 
@@ -112,12 +111,12 @@ fn demux(fcx: &Cx, tun: Tun) -> [End; 4] {
         // Port 0 carries what the kernel sends; ports 1 to 4 are the
         // endpoints' cables.
         let Tun { fd, rx } = tun;
-        let mut ports = Ports::new([rx].into_iter().chain(sides).collect());
+        let mut ports: Vec<_> = [rx].into_iter().chain(sides).collect();
+        let mut cursor = 0;
         loop {
-            let (from_kernel, p) = match ports.next(&fcx, None, |_| Poll::Pending).await {
-                Ok(Event::Packet(i, p)) => (i == 0, p),
-                Ok(Event::Timer) => continue,
-                Ok(Event::Closed(_) | Event::Extra) | Err(_) => return Ok(()),
+            let (from_kernel, p) = match fictionet_test_support::recv_any(&fcx, &mut ports, &mut cursor).await {
+                Ok((i, p)) => (i == 0, p),
+                Err(_) => return Ok(()),
             };
             let lost = lose(&p);
             trace_packet(&fcx, from_kernel, &p, lost);
@@ -140,7 +139,7 @@ fn demux(fcx: &Cx, tun: Tun) -> [End; 4] {
                 (true, 17) => 3,
                 _ => continue,
             };
-            ports.send(1 + side, p);
+            ports[1 + side].send(p);
         }
     });
     [a, b, c, d]
@@ -188,7 +187,7 @@ const DOWNLOAD: usize = 20 * 1024 * 1024;
 fn serve(fcx: &Cx, ep: &tcp::Endpoint) -> fictionet::Result {
     let mut echo = ep.listen(80)?;
     fcx.spawn(move |fcx| async move {
-        while let Ok(mut conn) = echo.accept(&fcx).await {
+        while let Ok(mut conn) = fcx.run(echo.accept(&fcx)).await {
             fcx.spawn(move |fcx| async move {
                 let mut buf = vec![0; 65536];
                 loop {
@@ -217,7 +216,7 @@ fn serve(fcx: &Cx, ep: &tcp::Endpoint) -> fictionet::Result {
     let mut down = ep.listen(81)?;
     fcx.spawn(move |fcx| async move {
         let data = Arc::new(pattern(DOWNLOAD, 7));
-        while let Ok(mut conn) = down.accept(&fcx).await {
+        while let Ok(mut conn) = fcx.run(down.accept(&fcx)).await {
             let data = data.clone();
             fcx.spawn(move |fcx| async move {
                 if fcx.until_cancelled(conn.write_all(&data)).await.is_ok() {

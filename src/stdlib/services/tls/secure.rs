@@ -270,19 +270,33 @@ where
         self.chain.take_command(env)
     }
 
-    fn take_event(&mut self) -> Option<EventOf<U::Upper>> {
-        self.chain.take_event()
+    fn take_event(
+        &mut self,
+        _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+    ) -> Option<EventOf<U::Upper>> {
+        self.chain.take_event(_env)
     }
 
-    fn take_urgent(&mut self) -> Option<EventOf<U::Upper>> {
-        self.chain.take_urgent()
+    fn take_urgent(
+        &mut self,
+        _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+    ) -> Option<EventOf<U::Upper>> {
+        self.chain.take_urgent(_env)
     }
 
-    fn take_work(&mut self) -> Option<Self::Work> {
+    fn cancel(&mut self, env: &mut Env<'_, Self::Report, Self::Timer>) {
+        self.chain.cancel(env);
+        self.make = None;
+    }
+
+    fn take_work(
+        &mut self,
+        _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+    ) -> Option<Self::Work> {
         if self.refused {
             return None;
         }
-        self.chain.take_work()
+        self.chain.take_work(_env)
     }
 }
 
@@ -319,11 +333,11 @@ impl<T: Negotiation> Driven<T> {
         let advanced = self.tls.advance(env);
         let mut moved = false;
         if self.urgent.is_none() {
-            self.urgent = self.tls.take_urgent();
+            self.urgent = self.tls.take_urgent(env);
             moved |= self.urgent.is_some();
         }
         if self.event.is_none() {
-            self.event = self.tls.take_event();
+            self.event = self.tls.take_event(env);
             moved |= self.event.is_some();
         }
         // An event taken from the TLS layer is input this one took.
@@ -394,16 +408,31 @@ impl<T: Negotiation> Layer for Driven<T> {
         self.tls.take_command(env)
     }
 
-    fn take_event(&mut self) -> Option<StreamEvent> {
+    fn take_event(
+        &mut self,
+        _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+    ) -> Option<StreamEvent> {
         self.urgent.take().or_else(|| self.event.take())
     }
 
-    fn take_urgent(&mut self) -> Option<StreamEvent> {
+    fn take_urgent(
+        &mut self,
+        _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+    ) -> Option<StreamEvent> {
         self.urgent.take()
     }
 
-    fn take_work(&mut self) -> Option<Self::Work> {
-        self.tls.take_work()
+    fn cancel(&mut self, env: &mut Env<'_, Self::Report, Self::Timer>) {
+        self.tls.cancel(env);
+        self.event = None;
+        self.urgent = None;
+    }
+
+    fn take_work(
+        &mut self,
+        _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+    ) -> Option<Self::Work> {
+        self.tls.take_work(_env)
     }
 }
 
@@ -584,18 +613,27 @@ mod tests {
             None
         }
 
-        fn take_event(&mut self) -> Option<StreamEvent> {
+        fn take_event(
+            &mut self,
+            _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+        ) -> Option<StreamEvent> {
             self.event.take()
         }
 
-        fn take_urgent(&mut self) -> Option<StreamEvent> {
+        fn take_urgent(
+            &mut self,
+            _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+        ) -> Option<StreamEvent> {
             if std::mem::take(&mut self.fail_on_take) {
                 self.state = Handshake::Failed;
             }
             self.urgent.take()
         }
 
-        fn take_work(&mut self) -> Option<Select> {
+        fn take_work(
+            &mut self,
+            _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+        ) -> Option<Select> {
             self.select.take()
         }
     }
@@ -655,7 +693,10 @@ mod tests {
             None
         }
 
-        fn take_event(&mut self) -> Option<Infallible> {
+        fn take_event(
+            &mut self,
+            _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+        ) -> Option<Infallible> {
             None
         }
     }
@@ -698,8 +739,8 @@ mod tests {
         h.push(chunks[1]).unwrap();
         assert_eq!(builds.load(Ordering::Relaxed), 0);
         assert!(h.layer().upper().is_none());
-        assert!(matches!(h.work(), Some(Side::Lower(Select))));
-        assert!(h.work().is_none());
+        assert!(matches!(h.work().unwrap(), Some(Side::Lower(Select))));
+        assert!(h.work().unwrap().is_none());
         h.complete(Side::Lower(Selected::Accept)).unwrap();
         assert_eq!(builds.load(Ordering::Relaxed), 1);
         assert!(h.layer().upper().unwrap().received.is_empty());
@@ -710,10 +751,10 @@ mod tests {
         assert_eq!(h.layer().upper().unwrap().received, chunks.concat());
         assert!(h.layer().upper().unwrap().ended);
         assert_eq!(builds.load(Ordering::Relaxed), 1);
-        let reports: Vec<_> = h.driver().observations().drain().collect();
+        let reports: Vec<_> = h.driver(|driver, _| driver.observations().drain().collect()).unwrap();
         assert_eq!(reports, [Side::Lower(Selected::Accept)]);
         assert!(
-            h.driver().timers().is_empty(),
+            h.view().timers().is_empty(),
             "an established handshake has no deadline"
         );
     }
@@ -727,20 +768,32 @@ mod tests {
         );
         let mut h = fictionet::stdlib::layer::Driver::new(
             secure,
-            Arc::new(fictionet::SeededEntropy::new(Seed::from_u64(46))),
+            fictionet::Stream::new(Seed::from_u64(46)),
             fictionet::stdlib::layer::Budget::unlimited(),
             Instant::ZERO,
         );
-        h.complete(Side::Lower(Selected::Accept)).unwrap();
-        h.run().unwrap();
-        h.complete(Side::Lower(Selected::Refuse)).unwrap();
+        let mut world = crate::stdlib::layer::LayerWorld::new(h.budget().limit());
+        world
+            .enter(h.now(), |room| {
+                h.complete(room, Side::Lower(Selected::Accept))
+            })
+            .unwrap();
+        world.enter(h.now(), |room| h.run(room)).unwrap();
+        world
+            .enter(h.now(), |room| {
+                h.complete(room, Side::Lower(Selected::Refuse))
+            })
+            .unwrap();
         for event in [
             StreamEvent::Written(17),
             StreamEvent::Ended,
             StreamEvent::Reset,
         ] {
-            assert!(matches!(h.deliver(event).unwrap(), Admit::Taken));
-            h.run().unwrap();
+            assert!(matches!(
+                world.enter(h.now(), |room| h.deliver(room, event)).unwrap(),
+                Admit::Taken
+            ));
+            world.enter(h.now(), |room| h.run(room)).unwrap();
         }
         let app = h.layer().upper().unwrap();
         assert_eq!(app.written, 17);
@@ -759,22 +812,36 @@ mod tests {
         );
         let mut driver = fictionet::stdlib::layer::Driver::new(
             secure,
-            Arc::new(fictionet::SeededEntropy::new(Seed::from_u64(48))),
+            fictionet::Stream::new(Seed::from_u64(48)),
             fictionet::stdlib::layer::Budget::unlimited(),
             Instant::ZERO,
         );
-        driver.complete(Side::Lower(Selected::Accept)).unwrap();
-        driver.run().unwrap();
-        driver.layer_mut().chain.lower_mut().tls.urgent = Some(StreamEvent::Written(17));
+        let mut world = crate::stdlib::layer::LayerWorld::new(driver.budget().limit());
+        world
+            .enter(driver.now(), |room| {
+                driver.complete(room, Side::Lower(Selected::Accept))
+            })
+            .unwrap();
+        world.enter(driver.now(), |room| driver.run(room)).unwrap();
+        world.enter(driver.now(), |room| {
+            driver.with_layer(room, |layer, _| {
+                layer.chain.lower_mut().tls.urgent = Some(StreamEvent::Written(17));
+            })
+        });
         assert!(matches!(
-            driver.deliver(StreamEvent::Reset).unwrap(),
+            world
+                .enter(driver.now(), |room| driver
+                    .deliver(room, StreamEvent::Reset))
+                .unwrap(),
             Admit::Taken
         ));
-        driver
-            .complete(Side::Lower(Selected::FailWithError))
+        world
+            .enter(driver.now(), |room| {
+                driver.complete(room, Side::Lower(Selected::FailWithError))
+            })
             .unwrap();
         assert_eq!(
-            driver.run(),
+            world.enter(driver.now(), |room| driver.run(room)),
             Err(fictionet::stdlib::layer::DriverError::Layer(Side::Lower(
                 Expired
             )))
@@ -836,7 +903,7 @@ mod tests {
         assert!(h.layer().upper().is_none());
         assert!(h.was_reset());
         h.settle().unwrap();
-        assert!(h.driver().take_command().is_none());
+        assert!(h.driver(|driver, room| driver.take_command(room)).unwrap().is_none());
     }
 
     #[test]
@@ -849,7 +916,7 @@ mod tests {
         let mut h = Harness::new(Seed::from_u64(44), secure);
         h.settle().unwrap();
         assert_eq!(
-            h.driver().timers().get(&Side::Lower(Deadline)),
+            h.view().timers().get(&Side::Lower(Deadline)),
             Some(Instant::ZERO + DUE)
         );
         assert_eq!(h.advance(DUE), Err(Side::Lower(Expired)));

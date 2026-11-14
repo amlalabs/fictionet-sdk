@@ -80,21 +80,16 @@
 //! ```
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::future::Future;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::ops::Range;
-use std::sync::Arc;
 use std::task::Poll;
 
 use fictionet::stdlib::layer::{Admit, Chunk, Driver, PacketCommand, PacketEvent};
 use fictionet::stdlib::network::Transport;
+use fictionet::stdlib::network::icmp;
 use fictionet::stdlib::network::packet::{IpLayer, Sort};
-use fictionet::stdlib::network::{
-    icmp,
-    ports::{Event, Ports},
-};
 use fictionet::time::{Duration, Instant};
-use fictionet::{Cx, End, Entropy, Packet};
+use fictionet::{Cx, End, Packet};
 
 /// Typed IPv4 options and their standards-level wire codec.
 pub use smoltcp::wire::{
@@ -297,104 +292,208 @@ fn capped() -> (End, End) {
 /// congested link.
 #[track_caller]
 pub fn split_versions(fcx: &Cx, inner: impl Into<End>) -> (End, End, End) {
-    let inner = inner.into();
     let (v4, v4_mine) = capped();
     let (v6, v6_mine) = capped();
     let (other, other_mine) = capped();
-    fcx.spawn(move |fcx| async move {
-        let ports = Ports::new(vec![inner, v4_mine, v6_mine, other_mine]);
-        split(fcx, ports, |packet| match version(packet) {
-            Some(4) => 1,
-            Some(6) => 2,
-            _ => 3,
-        })
-        .await
-    });
+    Prepared {
+        step: Split::new(fcx, vec![inner.into(), v4_mine, v6_mine, other_mine], false),
+    }
+    .start(fcx);
     (v4, v6, other)
 }
 
-/// The loop behind [`split_versions`]. Port 0 is the end being split.
-/// Each packet from it goes to the port `sort` names. Packets from every
-/// other port go out on port 0.
-///
-/// It ends when the region is cancelled, when port 0 closes, or when every
-/// other port has closed.
-async fn split(fcx: Cx, mut ports: Ports, sort: impl Fn(&Packet) -> usize) -> fictionet::Result {
-    loop {
-        match ports.next(&fcx, None, |_| Poll::Pending).await? {
-            Event::Packet(0, packet) => {
-                let to = sort(&packet);
-                ports.send(to, packet);
-            }
-            Event::Packet(_, packet) => ports.send(0, packet),
-            Event::Timer => {}
-            Event::Closed(0) | Event::Extra => return Ok(()),
-            Event::Closed(_) => {
-                if ports.open() <= 1 {
-                    return Ok(());
-                }
-            }
-        }
-    }
+/// A packet split owns its ends and drives its IP layer in one step.
+struct Split {
+    setup: Option<(Cx, Vec<End>)>,
+    ends: Vec<Option<fictionet::world::LinkEnd>>,
+    cursor: usize,
+    ip: Option<Driver<IpLayer>>,
+    pending: Option<(usize, Packet, fictionet::world::Charge)>,
+    ask: Option<fictionet::world::AskId>,
 }
 
-/// The loop behind [`split_protocols`]: the ends around an
-/// [`IpLayer`]. Port 0 is the end being split; ports 1 to 4 take TCP,
-/// UDP, ICMP and everything else. Each packet from port 0 goes into the
-/// layer, and each one the layer hands up goes to the port of its
-/// [`Sort`]. Packets from every other port, and the layer's answers,
-/// go out on port 0. The loop waits for the driver's deadline: the timer
-/// the layer armed.
-///
-/// The layer is drained after every step, so it always has room for the
-/// next packet. What waits is bounded by the ends' own caps and by
-/// the reassembly's, so the layer runs with no budget of its own.
-///
-/// It ends when the region is cancelled, when port 0 closes, or when every
-/// other port has closed.
-async fn split_transports(fcx: Cx, mut ports: Ports) -> fictionet::Result {
-    let entropy: Arc<dyn Entropy> = Arc::new(fcx.clone());
-    let mut ip = Driver::new(IpLayer::host(), entropy, fcx.unlimited_budget(), fcx.now());
-    ip.keep_observations(0);
-    loop {
-        let admit = match ports.next(&fcx, ip.deadline(), |_| Poll::Pending).await? {
-            Event::Packet(0, packet) => {
-                ip.set_now(fcx.now());
-                ip.deliver(PacketEvent::Packet(packet))?.map(drop)
-            }
-            Event::Packet(_, packet) => ip.command(PacketCommand::Send(packet))?.map(drop),
-            Event::Timer => {
-                ip.set_now(fcx.now());
-                Admit::Taken
-            }
-            Event::Closed(0) | Event::Extra => return Ok(()),
-            Event::Closed(_) => {
-                if ports.open() <= 1 {
-                    return Ok(());
-                }
-                Admit::Taken
-            }
+impl Split {
+    fn new(fcx: &Cx, ends: Vec<End>, protocols: bool) -> Self {
+        let ip = protocols.then(|| {
+            let mut driver = Driver::new(
+                IpLayer::host(),
+                fcx.stream(fictionet::Label::Named("ip")),
+                fcx.unlimited_budget(),
+                fcx.now(),
+            );
+            driver.keep_observations(0);
+            driver
+        });
+        Self {
+            setup: Some((fcx.clone(), ends)),
+            ends: Vec::new(),
+            cursor: 0,
+            ip,
+            pending: None,
+            ask: None,
+        }
+    }
+
+    fn drain(
+        &mut self,
+        env: &mut fictionet::world::Env<'_, fictionet::AsyncState, fictionet::RunProc>,
+    ) -> fictionet::Result {
+        let Some(ip) = &mut self.ip else {
+            return Ok(());
         };
-        assert_eq!(admit, Admit::Taken, "a drained IP layer has room");
-        ip.run()?;
-        ip.send_below(|command| {
-            if let PacketCommand::Send(bytes) = command {
-                ports.send(0, bytes);
+        ip.set_now(env.now());
+        ip.run(env.room())
+            .map_err(|error| fictionet::Error::boxed(Box::new(error)))?;
+        let ends = &self.ends;
+        ip.send_below_with(env, |env, command| {
+            if let PacketCommand::Send(packet) = command
+                && let Some(end) = ends[0]
+            {
+                let _ = env.send(end, packet);
             }
             Admit::Taken
         });
-        ip.send_above(|event| {
+        while let Some(event) = ip.with_layer(env.room(), |layer, env| {
+            fictionet::stdlib::layer::Layer::take_event(layer, env)
+        }) {
             if let PacketEvent::Packet(packet) = event {
-                let to = match packet.sort() {
+                let index = match packet.sort() {
                     Sort::Transport(Transport::Tcp) => 1,
                     Sort::Transport(Transport::Udp) => 2,
                     Sort::Icmp => 3,
                     Sort::Other(_) => 4,
                 };
-                ports.send(to, packet.into_packet());
+                if let Some(end) = ends[index] {
+                    let _ = env.send(end, packet.into_packet());
+                }
             }
-            Admit::Taken
-        });
+        }
+        Ok(())
+    }
+}
+
+impl fictionet::world::Step<fictionet::AsyncState, fictionet::RunProc> for Split {
+    type Output = fictionet::Result;
+
+    fn step(
+        &mut self,
+        env: &mut fictionet::world::Env<'_, fictionet::AsyncState, fictionet::RunProc>,
+    ) -> Poll<Self::Output> {
+        if let Some((cx, ends)) = self.setup.take() {
+            for end in ends {
+                let Poll::Ready(end) = end.into_link(&cx).step(env) else {
+                    unreachable!("an end transfers immediately");
+                };
+                env.take(end);
+                self.ends.push(Some(end));
+            }
+        }
+        if let Some(ip) = &mut self.ip {
+            let ask = *self.ask.get_or_insert_with(|| env.ask());
+            let _ = env.ask_again(ask);
+            ip.set_waker(&fictionet::Waking::answering(env.state(), ask));
+        }
+        if let Err(error) = self.drain(env) {
+            return Poll::Ready(Err(error));
+        }
+        for _ in 0..fictionet::world::TURN {
+            if self.pending.is_none() {
+                for _ in 0..self.ends.len() {
+                    let index = self.cursor;
+                    self.cursor = (index + 1) % self.ends.len();
+                    let Some(end) = self.ends[index] else {
+                        continue;
+                    };
+                    match env.recv_paid(end) {
+                        Ok(Some((packet, charge))) => {
+                            self.pending = Some((index, packet, charge));
+                            break;
+                        }
+                        Ok(None) => {}
+                        Err(_) => {
+                            env.close(end);
+                            self.ends[index] = None;
+                            if index == 0 || self.ends[1..].iter().all(Option::is_none) {
+                                return Poll::Ready(Ok(()));
+                            }
+                        }
+                    }
+                }
+            }
+            let Some((from, packet, charge)) = self.pending.take() else {
+                if let Some(at) = self.ip.as_ref().and_then(Driver::deadline) {
+                    let _ = env.wake_at(at);
+                }
+                return Poll::Pending;
+            };
+            if let Some(ip) = &mut self.ip {
+                let refusals = ip.refusals();
+                let admitted = if from == 0 {
+                    ip.deliver(env.room(), PacketEvent::Packet(packet))
+                        .map(|admit| {
+                            admit.map(|event| {
+                                let PacketEvent::Packet(packet) = event else {
+                                    unreachable!("the offered event is a packet");
+                                };
+                                packet
+                            })
+                        })
+                } else {
+                    ip.command(env.room(), PacketCommand::Send(packet))
+                        .map(|admit| {
+                            admit.map(|command| {
+                                let PacketCommand::Send(packet) = command else {
+                                    unreachable!("the offered command is a packet");
+                                };
+                                packet
+                            })
+                        })
+                };
+                match admitted {
+                    Ok(Admit::Taken | Admit::Closed(_)) => env.release(charge),
+                    Ok(Admit::Blocked(packet) | Admit::Partial(packet)) => {
+                        self.pending = Some((from, packet, charge));
+                        ip.wake_when_freed(refusals);
+                        if let Some(at) = ip.deadline() {
+                            let _ = env.wake_at(at);
+                        }
+                        return Poll::Pending;
+                    }
+                    Err(never) => match never {},
+                }
+                if let Err(error) = self.drain(env) {
+                    return Poll::Ready(Err(error));
+                }
+            } else {
+                let to = if from == 0 {
+                    match version(&packet) {
+                        Some(4) => 1,
+                        Some(6) => 2,
+                        _ => 3,
+                    }
+                } else {
+                    0
+                };
+                if let Some(end) = self.ends[to] {
+                    let _ = env.send(end, packet);
+                }
+                env.release(charge);
+            }
+        }
+        env.again();
+        Poll::Pending
+    }
+
+    fn cancel(
+        mut self,
+        env: &mut fictionet::world::Env<'_, fictionet::AsyncState, fictionet::RunProc>,
+    ) {
+        if let Some((_, _, charge)) = self.pending.take() {
+            env.release(charge);
+        }
+        if let Some(ask) = self.ask.take() {
+            env.forget(ask);
+        }
     }
 }
 
@@ -474,15 +573,15 @@ pub fn split_protocols(fcx: &Cx, inner: impl Into<End>) -> (End, End, End, End) 
 
 /// A protocol split's driver, ready to start with its task name.
 /// Dropping it discards the driver without starting a task.
-pub struct Prepared<F> {
-    task: F,
+pub struct Prepared {
+    step: Split,
 }
 
-impl<F: Future<Output = fictionet::Result> + Send + 'static> Prepared<F> {
+impl Prepared {
     /// Starts forwarding in the context used to prepare the split.
     #[track_caller]
     pub fn start(self, fcx: &Cx) {
-        fcx.spawn(move |_| self.task);
+        fcx.spawn_step(move |_| self.step);
     }
 }
 
@@ -492,21 +591,18 @@ impl<F: Future<Output = fictionet::Result> + Send + 'static> Prepared<F> {
 pub fn prepare_split_protocols(
     fcx: &Cx,
     inner: impl Into<End>,
-) -> (
-    (End, End, End, End),
-    Prepared<impl Future<Output = fictionet::Result> + Send + 'static>,
-) {
+) -> ((End, End, End, End), Prepared) {
     let inner = inner.into();
     let (tcp, tcp_mine) = capped();
     let (udp, udp_mine) = capped();
     let (icmp, icmp_mine) = capped();
     let (other, other_mine) = capped();
-    let fcx = fcx.clone();
-    let task = async move {
-        let ports = Ports::new(vec![inner, tcp_mine, udp_mine, icmp_mine, other_mine]);
-        split_transports(fcx, ports).await
-    };
-    ((tcp, udp, icmp, other), Prepared { task })
+    let step = Split::new(
+        fcx,
+        vec![inner, tcp_mine, udp_mine, icmp_mine, other_mine],
+        true,
+    );
+    ((tcp, udp, icmp, other), Prepared { step })
 }
 
 /// How long an unfinished IPv4 packet waits for its fragments, as Linux's
@@ -650,27 +746,68 @@ pub struct Reassembly {
     size: usize,
     /// [`MAX_WAITING`], or less in a proof.
     limit: usize,
+    /// Covers retained vector allocations and conservative tree-node storage.
+    charge: fictionet::Charge,
 }
 
-/// Waiting fragments are held to the engine's own limit and not visited by
-/// the audit yet: it names them instead.
 impl fictionet_buf::Audit for Reassembly {
     fn audit(&self, held: &mut fictionet_buf::Held) {
-        if !self.partial.is_empty() || !self.expired.is_empty() {
-            held.unseen::<Self>();
-        }
+        held.charge(&self.charge);
     }
 }
 
 impl Default for Reassembly {
     fn default() -> Reassembly {
-        Reassembly {
+        Self::new(fictionet::Budget::unlimited())
+    }
+}
+
+impl Reassembly {
+    /// Reassembles packets with storage admitted by `budget` before allocation.
+    pub fn new(budget: fictionet::Budget) -> Self {
+        Self {
             partial: BTreeMap::new(),
             by_expiry: BTreeSet::new(),
             expired: BTreeMap::new(),
             size: 0,
             limit: MAX_WAITING,
+            charge: fictionet::Charge::nothing(&budget),
         }
+    }
+
+    fn reserve(&mut self, added: usize) -> bool {
+        self.charge.grow_to(self.size + added + Self::ROOTS)
+    }
+
+    /// Releases payment only after the corresponding allocations have gone.
+    fn settle(&mut self) {
+        if self.size == 0 {
+            self.partial = BTreeMap::new();
+            self.by_expiry = BTreeSet::new();
+            self.expired = BTreeMap::new();
+        }
+        self.charge
+            .shrink_to(self.size + if self.size == 0 { 0 } else { Self::ROOTS });
+    }
+
+    fn answer(&self, packet: &[u8], make: impl FnOnce() -> Option<Packet>) -> Option<Chunk> {
+        let header = Header::parse(packet)?;
+        let head = header_len(header.src);
+        let quote = header
+            .payload
+            .end
+            .min(if head == 20 { 576 - 28 } else { 1280 - 48 });
+        let output = self.charge.budget().charge(head + 8 + quote)?;
+        let temporary = self.charge.budget().charge(8 + quote)?;
+        let packet = make()?;
+        drop(temporary);
+        Chunk::paid(packet.into_vec(), output).ok()
+    }
+
+    /// Builds an ICMP timeout answer, reserving its storage before allocation.
+    /// Returns none when the packet cannot be answered or the budget is full.
+    pub fn expired_answer(&self, first: &[u8]) -> Option<Chunk> {
+        self.answer(first, || reassembly_time_exceeded(first))
     }
 }
 
@@ -705,14 +842,12 @@ impl First {
 }
 
 impl Reassembly {
-    /// The most bytes a reassembly holds at any moment: the 4 MiB it
-    /// counts, and the root nodes of its three maps, which no packet
-    /// counts. A step that hands a packet out holds that packet besides,
-    /// which its taker pays for.
-    pub const MOST_HELD: usize = MAX_WAITING
-        + tree_root(size_of::<(Key, Partial)>())
+    const ROOTS: usize = tree_root(size_of::<(Key, Partial)>())
         + tree_root(size_of::<(Instant, Key)>())
         + tree_root(size_of::<((Instant, Key), First)>());
+    /// The retained fragment quota plus the roots of its three maps.
+    /// Output packets carry separate payments while handed onward.
+    pub const MOST_HELD: usize = MAX_WAITING + Self::ROOTS;
 }
 
 /// What [`Reassembly::push`] made of a packet.
@@ -787,14 +922,11 @@ impl Reassembly {
     /// ([`strip_extension_headers`]); that also drops a packet whose
     /// fragments held another fragment.
     pub fn push(&mut self, packet: Chunk, now: Instant) -> Intake {
-        let refused = |packet: Chunk, reject| {
-            let answer = parameter_problem(&packet, reject).map(Packet::into_chunk);
-            Intake::Refused { packet, answer }
-        };
         if version(&packet) == Some(6)
             && let Err(reject) = chain6(&packet, Walk::Check)
         {
-            return refused(packet, reject);
+            let answer = self.answer(&packet, || parameter_problem(&packet, reject));
+            return Intake::Refused { packet, answer };
         }
         let whole = match self.reassemble(packet, now) {
             Ok(Some(whole)) => whole,
@@ -804,11 +936,32 @@ impl Reassembly {
         if version(&whole) != Some(6) {
             return Intake::Whole(whole);
         }
-        match strip_extension_headers(&whole) {
-            Ok(None) => Intake::Whole(whole),
-            Ok(Some(stripped)) => Intake::Whole(Chunk::unpaid(stripped)),
-            Err(reject) => refused(whole, reject),
+        let chain = match chain6(&whole, Walk::Check) {
+            Ok(chain) if chain.frag.is_none() => chain,
+            Ok(_) => {
+                return Intake::Refused {
+                    packet: whole,
+                    answer: None,
+                };
+            }
+            Err(reject) => {
+                let answer = self.answer(&whole, || parameter_problem(&whole, reject));
+                return Intake::Refused {
+                    packet: whole,
+                    answer,
+                };
+            }
+        };
+        if chain.upper == 40 {
+            return Intake::Whole(whole);
         }
+        let Some(payment) = self.charge.budget().charge(40 + chain.end - chain.upper) else {
+            return Intake::Waiting;
+        };
+        let stripped = strip_extension_headers(&whole)
+            .expect("the chain passed validation")
+            .expect("extension headers are present");
+        Intake::Whole(Chunk::paid(stripped, payment).expect("the allocation was admitted"))
     }
 
     /// Takes a packet. Returns it if it is not a fragment, the whole packet
@@ -826,6 +979,7 @@ impl Reassembly {
     fn reassemble(&mut self, packet: Chunk, now: Instant) -> Result<Option<Chunk>, ()> {
         self.expire(now);
         let whole = self.push_fragment(packet, now);
+        self.settle();
         debug_assert!(self.size <= self.limit, "{} bytes wait", self.size);
         whole
     }
@@ -838,9 +992,7 @@ impl Reassembly {
         // A packet in one fragment needs no waiting (RFC 6946).
         if frag.offset == 0 && !frag.more {
             let header = frag.header.ok_or(())?;
-            return finish(header, [frag.data], frag.data.len())
-                .map(|bytes| Some(Chunk::unpaid(bytes)))
-                .ok_or(());
+            return finish(header, [frag.data], frag.data.len(), self.charge.budget());
         }
         // Every fragment but the last carries a multiple of 8 bytes, and
         // every fragment carries some.
@@ -925,9 +1077,14 @@ impl Reassembly {
             {
                 let pieces = partial.pieces.iter().map(|(o, d)| (*o, d.as_slice()));
                 let data = with_piece(pieces, frag.offset, frag.data);
-                let whole = finish(header, data, partial.have + frag.data.len());
+                let whole = finish(
+                    header,
+                    data,
+                    partial.have + frag.data.len(),
+                    self.charge.budget(),
+                );
                 self.take(&key);
-                return whole.map(|bytes| Some(Chunk::unpaid(bytes))).ok_or(());
+                return whole;
             }
         }
         // The fragment waits. What it adds is counted, and room made for it,
@@ -949,6 +1106,9 @@ impl Reassembly {
         if !self.make_room(key, expires, fresh, added) {
             // Its own packet went to make room: the fragment goes with it,
             // as when it was dropped after going in.
+            return Ok(None);
+        }
+        if !self.reserve(added) {
             return Ok(None);
         }
         let by_expiry = &mut self.by_expiry;
@@ -1031,6 +1191,7 @@ impl Reassembly {
 
     fn remove(&mut self, key: &Key) {
         self.take(key);
+        self.settle();
     }
 
     /// Drops a packet for a bad fragment: frees its fragments, and keeps it
@@ -1046,6 +1207,7 @@ impl Reassembly {
         p.header = None;
         p.pieces = BTreeMap::new();
         p.have = 0;
+        self.settle();
     }
 
     /// The bytes counted against the 4 MiB now: at least what the waiting
@@ -1122,14 +1284,24 @@ impl Reassembly {
                 self.expired.insert((t, k), first);
             }
         }
+        self.settle();
     }
 
     /// The first fragment, as it came, of a packet whose reassembly timed
     /// out, oldest first. Answer it with [`reassembly_time_exceeded`].
     pub fn take_expired(&mut self) -> Option<Chunk> {
-        let (_, first) = self.expired.pop_first()?;
-        self.size -= first.len() + EXPIRED_COST;
-        Some(Chunk::unpaid(first.rebuild()))
+        while let Some((_, first)) = self.expired.pop_first() {
+            let rebuilt = self.charge.budget().charge(first.len()).map(|payment| {
+                Chunk::paid(first.rebuild(), payment).expect("the allocation was admitted")
+            });
+            self.size -= first.len() + EXPIRED_COST;
+            drop(first);
+            self.settle();
+            if rebuilt.is_some() {
+                return rebuilt;
+            }
+        }
+        None
     }
 }
 
@@ -1232,15 +1404,19 @@ fn finish<'a>(
     head: Head<'_>,
     pieces: impl IntoIterator<Item = &'a [u8]>,
     total: usize,
-) -> Option<Vec<u8>> {
-    let first = *head.bytes.first()?;
+    budget: &fictionet::Budget,
+) -> Result<Option<Chunk>, ()> {
+    let first = *head.bytes.first().ok_or(())?;
     let at = head.len();
     let len = if first >> 4 == 4 {
         at + total
     } else {
         at - 40 + total
     };
-    let len = u16::try_from(len).ok()?;
+    let len = u16::try_from(len).map_err(|_| ())?;
+    let Some(payment) = budget.charge(at + total) else {
+        return Ok(None);
+    };
     let mut header = Vec::with_capacity(at + total);
     header.extend_from_slice(head.bytes);
     if let Some((next_at, next)) = head.next {
@@ -1259,7 +1435,9 @@ fn finish<'a>(
     } else {
         header[4..6].copy_from_slice(&len.to_be_bytes());
     }
-    Some(header)
+    Ok(Some(
+        Chunk::paid(header, payment).expect("the allocation was admitted"),
+    ))
 }
 
 // ---------------------------------------------------------------------------
@@ -2127,6 +2305,79 @@ mod resource_proofs;
 mod tests {
     use super::*;
     use fictionet::stdlib::test_support::rounds;
+
+    #[test]
+    fn fragment_storage_is_admitted_before_it_is_copied() {
+        use fictionet_buf::Audit;
+        let cost = Reassembly::ROOTS + PARTIAL_COST + PIECE_COST + 20 + 16;
+        let budget = fictionet::Budget::new(cost - 1);
+        let mut reassembly = Reassembly::new(budget.clone());
+        assert!(matches!(
+            reassembly.push(frag4(1, 0, 16, true), at(0)),
+            Intake::Waiting
+        ));
+        assert!(reassembly.partial.is_empty());
+        assert!(reassembly.by_expiry.is_empty());
+        assert_eq!(budget.used(), 0);
+        let mut held = fictionet_buf::Held::new();
+        reassembly.audit(&mut held);
+        held.accounts_for(&budget).unwrap();
+
+        let budget = fictionet::Budget::new(cost);
+        let mut reassembly = Reassembly::new(budget.clone());
+        assert!(matches!(
+            reassembly.push(frag4(1, 0, 16, true), at(0)),
+            Intake::Waiting
+        ));
+        assert_eq!(budget.used(), cost);
+        let mut held = fictionet_buf::Held::new();
+        reassembly.audit(&mut held);
+        held.accounts_for(&budget).unwrap();
+        // No room remains for another table entry or copied fragment.
+        assert!(matches!(
+            reassembly.push(frag4(2, 0, 16, true), at(0)),
+            Intake::Waiting
+        ));
+        assert_eq!(reassembly.partial.len(), 1);
+        assert_eq!(budget.used(), cost);
+        drop(reassembly);
+        assert_eq!(budget.used(), 0);
+    }
+
+    #[test]
+    fn completed_and_expired_packets_carry_their_own_payments() {
+        use fictionet_buf::Audit;
+        for complete in [false, true] {
+            let budget = fictionet::Budget::new(64 << 10);
+            let mut reassembly = Reassembly::new(budget.clone());
+            assert!(matches!(
+                reassembly.push(frag4(1, 0, 16, true), at(0)),
+                Intake::Waiting
+            ));
+            let output = if complete {
+                let Intake::Whole(packet) = reassembly.push(frag4(1, 16, 8, false), at(1)) else {
+                    panic!("a complete packet");
+                };
+                packet
+            } else {
+                reassembly.expire(at(31));
+                let mut held = fictionet_buf::Held::new();
+                reassembly.audit(&mut held);
+                held.accounts_for(&budget).unwrap();
+                reassembly
+                    .take_expired()
+                    .expect("the first fragment is quoted")
+            };
+            assert_eq!(reassembly.counted(), 0);
+            assert_eq!(budget.used(), output.capacity());
+            let mut held = fictionet_buf::Held::new();
+            reassembly.audit(&mut held);
+            output.audit(&mut held);
+            held.accounts_for(&budget).unwrap();
+            drop(output);
+            assert_eq!(budget.used(), 0);
+        }
+    }
 
     /// An IPv4 header with a correct checksum, from `src` to `dst`, for
     /// `payload_len` bytes of `proto` after `options` (a multiple of 4

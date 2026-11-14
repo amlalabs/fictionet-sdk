@@ -12,15 +12,17 @@ use std::sync::Arc;
 
 use super::live::READ;
 use super::*;
+use fictionet::run::{datagrams, stream};
 use fictionet::stdlib::layer::framed_echo::{frames, read, stack, wire};
 use fictionet::stdlib::layer::{Env, ScopeSource, StreamCommand, StreamEvent};
-use fictionet::stdlib::network::ConnError;
+use fictionet::stdlib::network::{ConnError, Transport};
 use fictionet::stdlib::network::{
     Connection, ConnectionExt, DatagramSocket, DatagramSocketExt, ip, tcp, udp,
 };
 use fictionet::sync::Mutex;
 use fictionet::time::Instant;
 use fictionet::world::Env as WorldEnv;
+use fictionet::{Cx, RunWork};
 use fictionet::{Seed, block_on, lab, pair};
 
 const SERVER: Ipv4Addr = Ipv4Addr::new(10, 9, 0, 1);
@@ -90,18 +92,19 @@ where
         let (server, client_machine) = machines(&fcx);
         let mut listener = server.tcp.listen(PORT)?;
         let client = fcx.spawn(move |fcx| client(fcx, client_machine.tcp));
-        let conn = listener.accept(&fcx).await?;
+        let conn = fcx.run(listener.accept(&fcx)).await?;
         let info = ConnInfo::new(1, conn.local_addr(), conn.peer_addr());
-        let ended = stream(
-            &fcx,
-            conn,
-            &info,
-            make(fcx.child_scopes()),
-            budget,
-            limits,
-            |_| {},
-        )
-        .await;
+        let ended = fcx
+            .run(stream(
+                &fcx,
+                conn,
+                &info,
+                make(fcx.child_scopes()),
+                budget,
+                limits,
+                |_| {},
+            ))
+            .await;
         *slot.lock() = Some(ended.map_err(|e| format!("{e:?}")));
         client.join(&fcx).await?;
         // The machines run until the world stops.
@@ -116,7 +119,7 @@ where
 #[test]
 fn a_framed_stack_answers_over_tcp_and_finishes_when_the_client_ends() {
     let client = |fcx: Cx, tcp: tcp::Endpoint| async move {
-        let mut conn = tcp.connect(&fcx, server_addr()).await?;
+        let mut conn = fcx.run(tcp.connect(&fcx, server_addr())).await?;
         let sent = frames(5);
         fcx.until_cancelled(conn.write_all(&wire(&sent))).await?;
         fcx.until_cancelled(conn.shutdown()).await?;
@@ -146,13 +149,15 @@ fn tcp_hands_received_chunks_over_and_sends_pieces_of_chunks() {
         let (server, client_machine) = machines(&fcx);
         let mut listener = server.tcp.listen(PORT)?;
         let client = fcx.spawn(move |fcx| async move {
-            let mut conn = client_machine.tcp.connect(&fcx, server_addr()).await?;
+            let mut conn = fcx
+                .run(client_machine.tcp.connect(&fcx, server_addr()))
+                .await?;
             fcx.until_cancelled(conn.write_all(&sent)).await?;
             fcx.until_cancelled(conn.shutdown()).await?;
             assert_eq!(read_to_end(&fcx, &mut conn).await?, expected);
             Ok(())
         });
-        let mut conn = listener.accept(&fcx).await?;
+        let mut conn = fcx.run(listener.accept(&fcx)).await?;
         let budget = Budget::new(request.len());
         let mut got = Vec::new();
         let mut buf = vec![0u8; 1024];
@@ -196,7 +201,7 @@ fn an_idle_connection_has_its_input_ended_after_its_answers() {
         ..StreamLimits::default()
     };
     let client = |fcx: Cx, tcp: tcp::Endpoint| async move {
-        let mut conn = tcp.connect(&fcx, server_addr()).await?;
+        let mut conn = fcx.run(tcp.connect(&fcx, server_addr())).await?;
         let sent = frames(1);
         fcx.until_cancelled(conn.write_all(&wire(&sent))).await?;
         let got = read_to_end(&fcx, &mut conn).await?;
@@ -208,6 +213,7 @@ fn an_idle_connection_has_its_input_ended_after_its_answers() {
 }
 
 /// Writes `left` bytes as soon as it runs, a chunk at a time.
+#[derive(fictionet_buf::Audit)]
 struct Loud {
     left: usize,
 }
@@ -243,7 +249,7 @@ impl Layer for Loud {
         (n > 0).then(|| StreamCommand::Write(Chunk::unpaid(vec![b'x'; n])))
     }
 
-    fn take_event(&mut self) -> Option<Infallible> {
+    fn take_event(&mut self, _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<Infallible> {
         None
     }
 }
@@ -251,6 +257,7 @@ impl Layer for Loud {
 /// Takes the first bytes, then refuses input until its own timer goes off
 /// `pause` later. Notes when it took the first bytes and when its input
 /// ended, and ends its direction then.
+#[derive(fictionet_buf::Audit)]
 struct Pauses {
     pause: Duration,
     until: Option<Instant>,
@@ -311,7 +318,7 @@ impl Layer for Pauses {
         None
     }
 
-    fn take_event(&mut self) -> Option<Infallible> {
+    fn take_event(&mut self, _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<Infallible> {
         None
     }
 }
@@ -336,7 +343,7 @@ fn the_idle_clock_restarts_when_the_stack_takes_input_again() {
         end_sent: false,
     };
     let client = |fcx: Cx, tcp: tcp::Endpoint| async move {
-        let mut conn = tcp.connect(&fcx, server_addr()).await?;
+        let mut conn = fcx.run(tcp.connect(&fcx, server_addr())).await?;
         fcx.until_cancelled(conn.write_all(b"a")).await?;
         fcx.sleep_until(fcx.now() + Duration::from_millis(50))
             .await?;
@@ -362,6 +369,7 @@ type TickSeen = Arc<fictionet::sync::Mutex<(Option<Instant>, Option<Instant>)>>;
 
 /// Writes one byte every `every` on its own timer, `left` times, then
 /// ends its direction. Notes when it last wrote and when its input ended.
+#[derive(fictionet_buf::Audit)]
 struct Ticks {
     every: Duration,
     left: usize,
@@ -428,7 +436,7 @@ impl Layer for Ticks {
         None
     }
 
-    fn take_event(&mut self) -> Option<Infallible> {
+    fn take_event(&mut self, _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<Infallible> {
         None
     }
 }
@@ -455,7 +463,7 @@ fn a_connection_that_only_sends_is_never_idle() {
         end_sent: false,
     };
     let client = |fcx: Cx, tcp: tcp::Endpoint| async move {
-        let mut conn = tcp.connect(&fcx, server_addr()).await?;
+        let mut conn = fcx.run(tcp.connect(&fcx, server_addr())).await?;
         let got = read_to_end(&fcx, &mut conn).await?;
         assert_eq!(got.len(), 5, "every byte arrives");
         Ok(())
@@ -494,7 +502,7 @@ fn the_idle_clock_restarts_when_the_client_speaks() {
         end_sent: false,
     };
     let client = move |fcx: Cx, tcp: tcp::Endpoint| async move {
-        let mut conn = tcp.connect(&fcx, server_addr()).await?;
+        let mut conn = fcx.run(tcp.connect(&fcx, server_addr())).await?;
         fcx.until_cancelled(conn.write_all(b"a")).await?;
         fcx.sleep_until(fcx.now() + later).await?;
         fcx.until_cancelled(conn.write_all(b"b")).await?;
@@ -522,7 +530,7 @@ fn a_client_that_stops_reading_times_out() {
     let client = |fcx: Cx, tcp: tcp::Endpoint| async move {
         // Connects and never reads, holding the connection open until
         // well after the server's limit.
-        let conn = tcp.connect(&fcx, server_addr()).await?;
+        let conn = fcx.run(tcp.connect(&fcx, server_addr())).await?;
         fcx.sleep_until(fcx.now() + Duration::from_secs(5)).await?;
         drop(conn);
         Ok(())
@@ -532,6 +540,7 @@ fn a_client_that_stops_reading_times_out() {
 }
 
 /// Writes forever, takes everything, and notes when it heard a reset.
+#[derive(fictionet_buf::Audit)]
 struct Floods {
     reset_at: Arc<fictionet::sync::Mutex<Option<Instant>>>,
 }
@@ -568,7 +577,7 @@ impl Layer for Floods {
         Some(StreamCommand::Write(Chunk::unpaid(vec![b'x'; 64 * 1024])))
     }
 
-    fn take_event(&mut self) -> Option<Infallible> {
+    fn take_event(&mut self, _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<Infallible> {
         None
     }
 }
@@ -587,7 +596,7 @@ fn a_client_that_sends_but_never_reads_times_out() {
     let seen = reset_at.clone();
     let floods = move || Floods { reset_at: seen };
     let client = move |fcx: Cx, tcp: tcp::Endpoint| async move {
-        let mut conn = tcp.connect(&fcx, server_addr()).await?;
+        let mut conn = fcx.run(tcp.connect(&fcx, server_addr())).await?;
         // One byte every 200 ms, never reading, until the server gives up.
         let until = fcx.now() + trickle;
         while fcx.now() < until {
@@ -615,7 +624,7 @@ fn a_client_that_sends_but_never_reads_times_out() {
 #[test]
 fn a_client_reset_ends_the_run() {
     let client = |fcx: Cx, tcp: tcp::Endpoint| async move {
-        let mut conn = tcp.connect(&fcx, server_addr()).await?;
+        let mut conn = fcx.run(tcp.connect(&fcx, server_addr())).await?;
         // Part of a frame, then a reset.
         fcx.until_cancelled(conn.write_all(&wire(&frames(1))[..5]))
             .await?;
@@ -640,7 +649,7 @@ fn a_client_reset_ends_the_run() {
 #[test]
 fn a_budget_smaller_than_the_read_buffer_waits_until_the_idle_limit() {
     let client = |fcx: Cx, tcp: tcp::Endpoint| async move {
-        let mut conn = tcp.connect(&fcx, server_addr()).await?;
+        let mut conn = fcx.run(tcp.connect(&fcx, server_addr())).await?;
         fcx.until_cancelled(conn.write_all(&wire(&frames(1))))
             .await?;
         // The server lets the connection go without an answer.
@@ -666,7 +675,7 @@ fn bytes_read_without_room_wait_for_memory() {
     let budget = Budget::new(1 << 20);
     let hogged = budget.clone();
     let client = move |fcx: Cx, tcp: tcp::Endpoint| async move {
-        let mut conn = tcp.connect(&fcx, server_addr()).await?;
+        let mut conn = fcx.run(tcp.connect(&fcx, server_addr())).await?;
         // One frame answered: the server runs, with its read buffer.
         let first = frames(1);
         fcx.until_cancelled(conn.write_all(&wire(&first))).await?;
@@ -707,7 +716,7 @@ fn the_first_read_buffer_waits_for_memory() {
         ..StreamLimits::default()
     };
     let client = move |fcx: Cx, tcp: tcp::Endpoint| async move {
-        let mut conn = tcp.connect(&fcx, server_addr()).await?;
+        let mut conn = fcx.run(tcp.connect(&fcx, server_addr())).await?;
         let sent = frames(3);
         fcx.until_cancelled(conn.write_all(&wire(&sent))).await?;
         // Part of the idle limit passes with the server waiting for memory.
@@ -735,7 +744,7 @@ fn the_first_read_buffer_waits_for_memory() {
 
 /// Counts each sender's datagrams and answers each with the count so far:
 /// what it keeps between datagrams is the conversation.
-#[derive(Default)]
+#[derive(Default, fictionet_buf::Audit)]
 struct Counter {
     seen: BTreeMap<SocketAddr, u64>,
     reply: Option<Datagram<SocketAddr>>,
@@ -786,7 +795,7 @@ impl Layer for Counter {
         self.reply.take().map(DatagramCommand::Send)
     }
 
-    fn take_event(&mut self) -> Option<Infallible> {
+    fn take_event(&mut self, _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<Infallible> {
         None
     }
 }
@@ -806,16 +815,17 @@ fn datagrams_reach_one_conversation_and_answers_go_to_each_sender() {
         let (server, client) = machines(&fcx);
         let socket = server.udp.bind(PORT)?;
         fcx.spawn(move |fcx| async move {
-            let end = datagrams(
-                &fcx,
-                socket,
-                server_addr(),
-                Counter::default(),
-                Budget::unlimited(),
-                PAST_THE_RUN,
-                |_| {},
-            )
-            .await?;
+            let end = fcx
+                .run(datagrams(
+                    &fcx,
+                    socket,
+                    server_addr(),
+                    Counter::default(),
+                    Budget::unlimited(),
+                    PAST_THE_RUN,
+                    |_| {},
+                ))
+                .await?;
             assert_eq!(end, DatagramEnd::Finished);
             Ok(())
         });
@@ -863,6 +873,7 @@ impl<S: 'static, P: 'static> DatagramSocket<S, P> for ClosedSocket {
 
 /// Once its socket closes, sends `left` goodbyes through one slot, one
 /// per step of its own.
+#[derive(fictionet_buf::Audit)]
 struct Goodbyes {
     left: usize,
     closing: bool,
@@ -871,6 +882,7 @@ struct Goodbyes {
 
 #[test]
 fn datagram_send_completion_releases_the_next_send() {
+    #[derive(fictionet_buf::Audit)]
     struct CompletionGate {
         handed: u64,
         completed: u64,
@@ -925,7 +937,7 @@ fn datagram_send_completion_releases_the_next_send() {
             ))
         }
 
-        fn take_event(&mut self) -> Option<Infallible> {
+        fn take_event(&mut self, _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<Infallible> {
             None
         }
     }
@@ -938,16 +950,17 @@ fn datagram_send_completion_releases_the_next_send() {
             ended: false,
             socket_sends: sent.clone(),
         };
-        let end = datagrams(
-            &fcx,
-            ClosedSocket { sent },
-            server_addr(),
-            gate,
-            Budget::unlimited(),
-            PAST_THE_RUN,
-            |_| {},
-        )
-        .await?;
+        let end = fcx
+            .run(datagrams(
+                &fcx,
+                ClosedSocket { sent },
+                server_addr(),
+                gate,
+                Budget::unlimited(),
+                PAST_THE_RUN,
+                |_| {},
+            ))
+            .await?;
         assert_eq!(end, DatagramEnd::Finished);
         Ok(())
     }))
@@ -1000,7 +1013,7 @@ impl Layer for Goodbyes {
         self.slot.take().map(DatagramCommand::Send)
     }
 
-    fn take_event(&mut self) -> Option<Infallible> {
+    fn take_event(&mut self, _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<Infallible> {
         None
     }
 }
@@ -1018,7 +1031,7 @@ fn a_closed_socket_gets_everything_the_stack_still_has() {
             closing: false,
             slot: None,
         };
-        datagrams(
+        fcx.run(datagrams(
             &fcx,
             socket,
             server_addr(),
@@ -1026,7 +1039,7 @@ fn a_closed_socket_gets_everything_the_stack_still_has() {
             Budget::unlimited(),
             PAST_THE_RUN,
             |_| {},
-        )
+        ))
         .await?;
         Ok(())
     }))
@@ -1036,6 +1049,7 @@ fn a_closed_socket_gets_everything_the_stack_still_has() {
 
 /// Once its socket closes, sends one goodbye, which it copies onto its
 /// budget first.
+#[derive(fictionet_buf::Audit)]
 struct Goodbye {
     closing: bool,
     said: bool,
@@ -1079,7 +1093,7 @@ impl Layer for Goodbye {
         Some(DatagramCommand::Send(Datagram::new(payload, server_addr())))
     }
 
-    fn take_event(&mut self) -> Option<Infallible> {
+    fn take_event(&mut self, _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<Infallible> {
         None
     }
 }
@@ -1106,16 +1120,17 @@ fn a_closed_socket_waits_for_memory_the_stack_needs_to_send() {
             said: false,
         };
         let socket = ClosedSocket { sent: count };
-        let end = datagrams(
-            &fcx,
-            socket,
-            server_addr(),
-            goodbye,
-            budget,
-            PAST_THE_RUN,
-            |_| {},
-        )
-        .await?;
+        let end = fcx
+            .run(datagrams(
+                &fcx,
+                socket,
+                server_addr(),
+                goodbye,
+                budget,
+                PAST_THE_RUN,
+                |_| {},
+            ))
+            .await?;
         assert_eq!(end, DatagramEnd::Finished);
         Ok(())
     }))
@@ -1141,16 +1156,17 @@ fn a_closed_socket_whose_goodbye_never_fits_ends_at_the_idle_limit() {
         };
         let socket = ClosedSocket { sent: count };
         let started = fcx.now();
-        let end = datagrams(
-            &fcx,
-            socket,
-            server_addr(),
-            goodbye,
-            budget,
-            DatagramLimits { idle },
-            |_| {},
-        )
-        .await?;
+        let end = fcx
+            .run(datagrams(
+                &fcx,
+                socket,
+                server_addr(),
+                goodbye,
+                budget,
+                DatagramLimits { idle },
+                |_| {},
+            ))
+            .await?;
         assert_eq!(end, DatagramEnd::Idle);
         assert!(
             fcx.now() >= started + idle,
@@ -1164,6 +1180,7 @@ fn a_closed_socket_whose_goodbye_never_fits_ends_at_the_idle_limit() {
 }
 
 /// Ends its writes immediately, but receives the peer's response afterward.
+#[derive(fictionet_buf::Audit)]
 struct HalfClosed {
     end: bool,
     received: Arc<fictionet::sync::Mutex<Vec<u8>>>,
@@ -1201,7 +1218,7 @@ impl Layer for HalfClosed {
         std::mem::take(&mut self.end).then_some(StreamCommand::End)
     }
 
-    fn take_event(&mut self) -> Option<Infallible> {
+    fn take_event(&mut self, _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<Infallible> {
         None
     }
 }
@@ -1217,7 +1234,7 @@ fn input_refused_as_closed_is_over() {
         ..StreamLimits::default()
     };
     let client = |fcx: Cx, tcp: tcp::Endpoint| async move {
-        let mut conn = tcp.connect(&fcx, server_addr()).await?;
+        let mut conn = fcx.run(tcp.connect(&fcx, server_addr())).await?;
         fcx.until_cancelled(conn.write_all(b"x")).await?;
         read_to_end(&fcx, &mut conn).await?;
         let waited = fcx.now().since_start();
@@ -1241,7 +1258,7 @@ fn ending_writes_keeps_reading_the_peers_response() {
     let expected = wire(&response);
     let sent = expected.clone();
     let client = move |fcx: Cx, tcp: tcp::Endpoint| async move {
-        let mut conn = tcp.connect(&fcx, server_addr()).await?;
+        let mut conn = fcx.run(tcp.connect(&fcx, server_addr())).await?;
         assert!(read_to_end(&fcx, &mut conn).await?.is_empty());
         fcx.until_cancelled(conn.write_all(&sent)).await?;
         fcx.until_cancelled(conn.shutdown()).await?;
@@ -1319,16 +1336,17 @@ fn an_oversized_datagram_is_dropped_without_ending_the_conversation() {
                 sent,
             };
             let mut reports = Vec::new();
-            let result = datagrams(
-                &fcx,
-                socket,
-                server_addr(),
-                Counter::default(),
-                budget,
-                PAST_THE_RUN,
-                |report| reports.push(report),
-            )
-            .await;
+            let result = fcx
+                .run(datagrams(
+                    &fcx,
+                    socket,
+                    server_addr(),
+                    Counter::default(),
+                    budget,
+                    PAST_THE_RUN,
+                    |report| reports.push(report),
+                ))
+                .await;
             assert_eq!(
                 reports,
                 [DatagramReport::Dropped {
@@ -1345,6 +1363,8 @@ fn an_oversized_datagram_is_dropped_without_ending_the_conversation() {
     }
 }
 
+#[derive(fictionet_buf::Audit)]
+
 struct BusyDatagram {
     work: bool,
     done: bool,
@@ -1353,6 +1373,7 @@ struct BusyDatagram {
 }
 
 /// Work that finishes at a later turn of the run: its code yields once.
+#[derive(fictionet_buf::Audit)]
 struct YieldsOnce(fictionet::Spawned<()>);
 
 impl YieldsOnce {
@@ -1412,7 +1433,7 @@ impl Layer for BusyDatagram {
         Ok(false)
     }
 
-    fn take_work(&mut self) -> Option<YieldsOnce> {
+    fn take_work(&mut self, _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<YieldsOnce> {
         std::mem::take(&mut self.work).then(YieldsOnce::new)
     }
 
@@ -1436,7 +1457,7 @@ impl Layer for BusyDatagram {
         })
     }
 
-    fn take_event(&mut self) -> Option<Infallible> {
+    fn take_event(&mut self, _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<Infallible> {
         None
     }
 }
@@ -1444,7 +1465,7 @@ impl Layer for BusyDatagram {
 #[test]
 fn a_productive_datagram_layer_does_not_starve_its_pending_work() {
     block_on(lab(Seed::from_u64(5), move |fcx| async move {
-        datagrams(
+        fcx.run(datagrams(
             &fcx,
             OneDatagram(None),
             server_addr(),
@@ -1457,7 +1478,7 @@ fn a_productive_datagram_layer_does_not_starve_its_pending_work() {
             Budget::unlimited(),
             PAST_THE_RUN,
             |_| {},
-        )
+        ))
         .await?;
         Ok(())
     }))
@@ -1466,6 +1487,7 @@ fn a_productive_datagram_layer_does_not_starve_its_pending_work() {
 
 /// Carries one child over TCP, with a two-byte send window replenished
 /// only by actual transport completions.
+#[derive(fictionet_buf::Audit)]
 struct StreamChild {
     slots: fictionet::stdlib::layer::Slots<()>,
     child: fictionet::stdlib::layer::ChildId,
@@ -1565,14 +1587,12 @@ impl Layer for StreamChild {
         self.outgoing.take()
     }
 
-    fn take_event(
-        &mut self,
-    ) -> Option<fictionet::stdlib::layer::MuxEvent<ByteStream, Top, &'static str>> {
+    fn take_event(&mut self, _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<fictionet::stdlib::layer::MuxEvent<ByteStream, Top, &'static str>> {
         use fictionet::stdlib::layer::MuxEvent;
         if let Some(child) = self.opening.take() {
             return Some(MuxEvent::Opened(child, "http", u64::MAX));
         }
-        if let Some(completion) = self.take_urgent() {
+        if let Some(completion) = self.take_urgent(_env) {
             return Some(completion);
         }
         if self.grant > 0 {
@@ -1586,9 +1606,7 @@ impl Layer for StreamChild {
             .map(|event| MuxEvent::Child(self.child, event))
     }
 
-    fn take_urgent(
-        &mut self,
-    ) -> Option<fictionet::stdlib::layer::MuxEvent<ByteStream, Top, &'static str>> {
+    fn take_urgent(&mut self, _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<fictionet::stdlib::layer::MuxEvent<ByteStream, Top, &'static str>> {
         (self.written > 0).then(|| {
             fictionet::stdlib::layer::MuxEvent::Child(
                 self.child,
@@ -1618,7 +1636,7 @@ fn an_async_http_child_runs_over_the_live_stream_with_a_small_window() {
         }
     }
     let client = |fcx: Cx, tcp: tcp::Endpoint| async move {
-        let mut conn = tcp.connect(&fcx, server_addr()).await?;
+        let mut conn = fcx.run(tcp.connect(&fcx, server_addr())).await?;
         fcx.until_cancelled(conn.write_all(
             b"GET /child-response HTTP/1.1\r\nHost: example.test\r\nConnection: close\r\n\r\n",
         ))
@@ -1709,7 +1727,7 @@ fn serve_lazy_frames(frames: usize) {
     }
     let client =
         move |fcx: Cx, tcp: tcp::Endpoint| async move {
-            let mut conn = tcp.connect(&fcx, server_addr()).await?;
+            let mut conn = fcx.run(tcp.connect(&fcx, server_addr())).await?;
             fcx.until_cancelled(conn.write_all(
                 b"GET /lazy HTTP/1.1\r\nHost: example.test\r\nConnection: close\r\n\r\n",
             ))
@@ -1743,6 +1761,16 @@ fn a_streaming_body_releases_completed_frame_jobs() {
 struct Extraction<P: fictionet::stdlib::layer::Port> {
     command: Option<fictionet::stdlib::layer::CommandOf<P>>,
     extracted: Arc<std::sync::atomic::AtomicUsize>,
+}
+
+impl<P: fictionet::stdlib::layer::Port> fictionet_buf::Audit for Extraction<P>
+where
+    P::Command: fictionet_buf::Audit,
+{
+    fn audit(&self, held: &mut fictionet_buf::Held) {
+        self.command.audit(held);
+        self.extracted.audit(held);
+    }
 }
 
 impl<P: fictionet::stdlib::layer::Port> Layer for Extraction<P> {
@@ -1784,7 +1812,7 @@ impl<P: fictionet::stdlib::layer::Port> Layer for Extraction<P> {
         self.command.take()
     }
 
-    fn take_event(&mut self) -> Option<Infallible> {
+    fn take_event(&mut self, _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<Infallible> {
         None
     }
 }
@@ -1834,7 +1862,7 @@ fn check_stream_extraction(command: Option<StreamCommand>, fail: bool) {
             extracted: extracted.clone(),
         };
         let mut live = live::Live::new(
-            Arc::new(fcx.clone()),
+            fcx.stream(fictionet::Label::Named("stack test")),
             ExtractionConnection { fail },
             layer,
             Budget::unlimited(),
@@ -1921,7 +1949,7 @@ fn a_panicking_stack_ends_its_run_with_the_stack_connection_and_original_payload
         block_on(lab(Seed::from_u64(1), move |fcx| async move {
             let extracted = Arc::new(AtomicUsize::new(0));
             let ended = if datagram {
-                datagrams(
+                fcx.run(datagrams(
                     &fcx,
                     WaitingDatagrams,
                     server_addr(),
@@ -1932,11 +1960,11 @@ fn a_panicking_stack_ends_its_run_with_the_stack_connection_and_original_payload
                     Budget::unlimited(),
                     PAST_THE_RUN,
                     move |_| std::panic::panic_any(payload.clone()),
-                )
+                ))
                 .await
                 .map(|_| ())
             } else {
-                stream(
+                fcx.run(stream(
                     &fcx,
                     ExtractionConnection { fail: false },
                     &connection,
@@ -1947,7 +1975,7 @@ fn a_panicking_stack_ends_its_run_with_the_stack_connection_and_original_payload
                     Budget::unlimited(),
                     StreamLimits::default(),
                     move |_| std::panic::panic_any(payload.clone()),
-                )
+                ))
                 .await
                 .map(|_| ())
             };
@@ -2006,7 +2034,7 @@ fn check_datagram_extraction(command: Option<DatagramCommand<SocketAddr>>) {
             observed.fetch_add(1, Ordering::Relaxed);
         };
         let mut running = pin!(fcx.run(DatagramRunner::new(
-            Arc::new(fcx.clone()),
+            fcx.stream(fictionet::Label::Named("stack test")),
             WaitingDatagrams,
             layer,
             Budget::unlimited(),
@@ -2046,7 +2074,7 @@ fn datagram_extraction_reports_before_ending() {
 
 /// A request to stop that another task makes, outside the layer's calls:
 /// it wakes the layer through the waker the layer kept.
-#[derive(Default)]
+#[derive(Default, fictionet_buf::Audit)]
 struct Stop {
     asked: std::sync::atomic::AtomicBool,
     waker: Mutex<Option<std::task::Waker>>,
@@ -2074,6 +2102,12 @@ struct StopsWhenAsked<P> {
     stopping: bool,
     ended: bool,
     port: std::marker::PhantomData<fn() -> P>,
+}
+
+impl<P> fictionet_buf::Audit for StopsWhenAsked<P> {
+    fn audit(&self, held: &mut fictionet_buf::Held) {
+        self.stop.audit(held);
+    }
 }
 
 impl<P> StopsWhenAsked<P> {
@@ -2151,7 +2185,7 @@ impl<P: Ends> Layer for StopsWhenAsked<P> {
         })
     }
 
-    fn take_event(&mut self) -> Option<Infallible> {
+    fn take_event(&mut self, _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<Infallible> {
         None
     }
 }
@@ -2163,7 +2197,7 @@ fn a_stream_stack_woken_from_another_task_runs_and_ends() {
     let stop = Arc::new(Stop::default());
     let asks = stop.clone();
     let client = move |fcx: Cx, tcp: tcp::Endpoint| async move {
-        let mut conn = tcp.connect(&fcx, server_addr()).await?;
+        let mut conn = fcx.run(tcp.connect(&fcx, server_addr())).await?;
         fcx.sleep(Duration::from_secs(1)).await?;
         asks.ask();
         assert!(read_to_end(&fcx, &mut conn).await?.is_empty());
@@ -2187,16 +2221,17 @@ fn a_datagram_stack_woken_from_another_task_runs_and_ends() {
         let stop = Arc::new(Stop::default());
         let layer = StopsWhenAsked::<Datagrams<SocketAddr>>::new(stop.clone());
         let run = fcx.spawn(move |fcx| async move {
-            let end = datagrams(
-                &fcx,
-                socket,
-                server_addr(),
-                layer,
-                Budget::unlimited(),
-                PAST_THE_RUN,
-                |_| {},
-            )
-            .await?;
+            let end = fcx
+                .run(datagrams(
+                    &fcx,
+                    socket,
+                    server_addr(),
+                    layer,
+                    Budget::unlimited(),
+                    PAST_THE_RUN,
+                    |_| {},
+                ))
+                .await?;
             assert_eq!(end, DatagramEnd::Finished);
             Ok(())
         });
@@ -2225,10 +2260,11 @@ mod flush {
     use fictionet::world::Env as WorldEnv;
     use fictionet::{Seed, block_on, lab};
 
-    use super::super::{Opened, StreamEnd, StreamLimits, stream};
+    use super::super::{Opened, StreamEnd, StreamLimits};
+    use fictionet::run::stream;
 
     /// Passes writes down and everything from below up, as they are.
-    #[derive(Default)]
+    #[derive(Default, fictionet_buf::Audit)]
     struct Pass {
         down: VecDeque<StreamCommand>,
         up: VecDeque<StreamEvent>,
@@ -2265,7 +2301,7 @@ mod flush {
             self.down.pop_front()
         }
 
-        fn take_event(&mut self) -> Option<StreamEvent> {
+        fn take_event(&mut self, _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<StreamEvent> {
             self.up.pop_front()
         }
     }
@@ -2318,7 +2354,7 @@ mod flush {
                 taken: Vec::new(),
                 flushed: flushed.clone(),
             };
-            let entropy = Arc::new(fcx.clone());
+            let entropy = fcx.stream(fictionet::Label::Named("stack test"));
             let mut opened = Opened::new(entropy, conn, Pass::default(), Budget::unlimited());
             let mut cx = Context::from_waker(Waker::noop());
             assert_eq!(
@@ -2354,7 +2390,7 @@ mod flush {
     }
 
     /// Writes once, then waits for its peer.
-    #[derive(Default)]
+    #[derive(Default, fictionet_buf::Audit)]
     struct Once {
         sent: bool,
     }
@@ -2389,7 +2425,7 @@ mod flush {
                 .then(|| StreamCommand::Write(Chunk::unpaid(b"hello".to_vec())))
         }
 
-        fn take_event(&mut self) -> Option<Infallible> {
+        fn take_event(&mut self, _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<Infallible> {
             None
         }
     }
@@ -2407,17 +2443,18 @@ mod flush {
                 write_timeout: Some(Duration::from_secs(1)),
             };
             let info = ConnInfo::default();
-            let end = stream(
-                &fcx,
-                conn,
-                &info,
-                Once::default(),
-                Budget::unlimited(),
-                limits,
-                |_| {},
-            )
-            .await
-            .expect("the run ends with how it ended");
+            let end = fcx
+                .run(stream(
+                    &fcx,
+                    conn,
+                    &info,
+                    Once::default(),
+                    Budget::unlimited(),
+                    limits,
+                    |_| {},
+                ))
+                .await
+                .expect("the run ends with how it ended");
             assert_eq!(end, StreamEnd::Conn(ConnError::TimedOut));
             Ok(())
         }))
@@ -2445,7 +2482,8 @@ mod memory {
     use fictionet::world::Env as WorldEnv;
     use fictionet::{Cx, RecvError, Seed, block_on, lab};
 
-    use super::super::{DatagramEnd, DatagramLimits, StreamEnd, StreamLimits, datagrams, stream};
+    use super::super::{DatagramEnd, DatagramLimits, StreamEnd, StreamLimits};
+    use fictionet::run::{datagrams, stream};
 
     /// The bytes each stack asks for, more than the room left at first.
     const WANT: usize = 128 * 1024;
@@ -2514,6 +2552,7 @@ mod memory {
     /// can never fit does, so each hand-back is a refusal for memory;
     /// without, it refuses with no charge. Ends its direction once its
     /// input ends.
+    #[derive(fictionet_buf::Audit)]
     struct HandsBack {
         pays: bool,
         over: bool,
@@ -2571,7 +2610,7 @@ mod memory {
             end.then_some(StreamCommand::End)
         }
 
-        fn take_event(&mut self) -> Option<Infallible> {
+        fn take_event(&mut self, _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<Infallible> {
             None
         }
     }
@@ -2596,6 +2635,7 @@ mod memory {
     /// Asks the budget for [`WANT`] bytes on each advance until it gets
     /// them (rule 9), then notes when and ends its direction. It ends its
     /// direction too once its input ends.
+    #[derive(fictionet_buf::Audit)]
     struct Hungry {
         held: Option<Charge>,
         got: Got,
@@ -2673,12 +2713,13 @@ mod memory {
             self.end().then_some(StreamCommand::End)
         }
 
-        fn take_event(&mut self) -> Option<Infallible> {
+        fn take_event(&mut self, _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<Infallible> {
             None
         }
     }
 
     /// The same over datagrams.
+    #[derive(fictionet_buf::Audit)]
     struct HungryDatagrams(Hungry);
 
     impl Layer for HungryDatagrams {
@@ -2717,7 +2758,7 @@ mod memory {
             self.0.end().then_some(DatagramCommand::End)
         }
 
-        fn take_event(&mut self) -> Option<Infallible> {
+        fn take_event(&mut self, _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<Infallible> {
             None
         }
     }
@@ -2753,7 +2794,9 @@ mod memory {
                     write_timeout: None,
                 };
                 let info = ConnInfo::default();
-                let end = stream(&fcx, Silent, &info, stack, budget, limits, |_| {}).await;
+                let end = fcx
+                    .run(stream(&fcx, Silent, &info, stack, budget, limits, |_| {}))
+                    .await;
                 assert_eq!(end.ok(), Some(StreamEnd::Finished));
                 Ok(())
             });
@@ -2786,7 +2829,9 @@ mod memory {
                     write_timeout: None,
                 };
                 let info = ConnInfo::default();
-                let end = stream(&fcx, Silent, &info, stack, budget, limits, |_| {}).await;
+                let end = fcx
+                    .run(stream(&fcx, Silent, &info, stack, budget, limits, |_| {}))
+                    .await;
                 *ended_at.lock() = Some(fcx.now());
                 assert_eq!(end.ok(), Some(StreamEnd::Idle));
                 Ok(())
@@ -2806,6 +2851,7 @@ mod memory {
 
     /// A connection that carries one child, opened at once, and notes
     /// when its input ended.
+    #[derive(fictionet_buf::Audit)]
     struct OneChild {
         opened: Option<MuxEvent<ByteStream, Top, ()>>,
         ended: Got,
@@ -2853,7 +2899,7 @@ mod memory {
             None
         }
 
-        fn take_event(&mut self) -> Option<MuxEvent<ByteStream, Top, ()>> {
+        fn take_event(&mut self, _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<MuxEvent<ByteStream, Top, ()>> {
             self.opened.take()
         }
     }
@@ -2881,7 +2927,7 @@ mod memory {
                     write_timeout: None,
                 };
                 let info = ConnInfo::default();
-                let _ = stream(&fcx, Silent, &info, stack, budget, limits, |_| {}).await;
+                let _ = fcx.run(stream(&fcx, Silent, &info, stack, budget, limits, |_| {})).await;
                 Ok(())
             });
             let freed = free_after_refusal(&fcx, hog, &got).await?;
@@ -2921,7 +2967,9 @@ mod memory {
                 let conn = OneByte { sent: false };
                 let budget = Budget::new(4 * WANT);
                 let info = ConnInfo::default();
-                let end = stream(&fcx, conn, &info, stack, budget, limits, |_| {}).await;
+                let end = fcx
+                    .run(stream(&fcx, conn, &info, stack, budget, limits, |_| {}))
+                    .await;
                 *slot.lock() = Some((fcx.now(), end.ok()));
                 Ok(())
             });
@@ -2981,7 +3029,9 @@ mod memory {
                     write_timeout: None,
                 };
                 let info = ConnInfo::default();
-                let end = stream(&fcx, Silent, &info, stack, budget, limits, |_| {}).await;
+                let end = fcx
+                    .run(stream(&fcx, Silent, &info, stack, budget, limits, |_| {}))
+                    .await;
                 *slot.lock() = Some((fcx.now(), end.ok()));
                 Ok(())
             });
@@ -3019,7 +3069,9 @@ mod memory {
             let _run = fcx.spawn(move |fcx| async move {
                 let stack = HungryDatagrams(Hungry::new(Got::default()));
                 let budget = Budget::new(WANT / 2);
-                let end = datagrams(&fcx, Quiet, local, stack, budget, limits, |_| {}).await;
+                let end = fcx
+                    .run(datagrams(&fcx, Quiet, local, stack, budget, limits, |_| {}))
+                    .await;
                 *slot.lock() = Some((fcx.now(), end.ok()));
                 Ok(())
             });
@@ -3067,6 +3119,7 @@ mod memory {
     /// Hands back every datagram it is offered. With `pays`, it first
     /// charges more than the budget's whole limit for it, so each hand-back
     /// is a refusal for memory; without, it refuses with no charge.
+    #[derive(fictionet_buf::Audit)]
     struct HandsBackDatagrams {
         pays: bool,
     }
@@ -3107,7 +3160,7 @@ mod memory {
             None
         }
 
-        fn take_event(&mut self) -> Option<Infallible> {
+        fn take_event(&mut self, _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<Infallible> {
             None
         }
     }
@@ -3131,7 +3184,17 @@ mod memory {
                 let socket = super::OneDatagram(Some(b"x".to_vec()));
                 let stack = HandsBackDatagrams { pays };
                 let budget = Budget::new(4 * WANT);
-                let end = datagrams(&fcx, socket, local, stack, budget, limits, |_| {}).await;
+                let end = fcx
+                    .run(datagrams(
+                        &fcx,
+                        socket,
+                        local,
+                        stack,
+                        budget,
+                        limits,
+                        |_| {},
+                    ))
+                    .await;
                 *slot.lock() = Some((fcx.now(), end.ok()));
                 Ok(())
             });
@@ -3176,7 +3239,7 @@ mod memory {
             let stack = HungryDatagrams(Hungry::new(got.clone()));
             let local = SocketAddr::from(([10, 9, 0, 1], 53));
             let run = fcx.spawn(move |fcx| async move {
-                datagrams(
+                fcx.run(datagrams(
                     &fcx,
                     Quiet,
                     local,
@@ -3184,7 +3247,7 @@ mod memory {
                     budget,
                     super::PAST_THE_RUN,
                     |_| {},
-                )
+                ))
                 .await
                 .expect("the stack ends the conversation");
                 Ok(())
@@ -3203,6 +3266,7 @@ mod memory {
 
     /// A [`Hungry`] child of `Children` that notes when it hears its input
     /// end.
+    #[derive(fictionet_buf::Audit)]
     struct Listens {
         hungry: Hungry,
         heard: Got,
@@ -3244,7 +3308,7 @@ mod memory {
             self.hungry.end().then_some(StreamCommand::End)
         }
 
-        fn take_event(&mut self) -> Option<Infallible> {
+        fn take_event(&mut self, _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<Infallible> {
             None
         }
     }
@@ -3308,7 +3372,9 @@ mod memory {
             let info = ConnInfo::default();
             // Once the child is done the run idles out, as nothing more
             // comes from the peer.
-            let end = stream(&fcx, Silent, &info, stack, budget, limits, |_| {}).await;
+            let end = fcx
+                .run(stream(&fcx, Silent, &info, stack, budget, limits, |_| {}))
+                .await;
             assert_eq!(end.ok(), Some(StreamEnd::Idle));
             freer.join(&fcx).await?;
             let freed = (*freed.lock()).expect("memory was freed");

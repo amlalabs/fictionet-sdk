@@ -7,14 +7,8 @@
 use std::collections::VecDeque;
 use std::net::SocketAddr;
 
-use fictionet::stdlib::layer::{
-    Admit, Budget, Child, Chunk, Datagram, DatagramCommand, DatagramEvent, Env, Layer,
-    MessageCommand, MuxCommand, MuxEvent, Observations, PacketCommand, ScopeSource, Timetable,
-};
-use fictionet::stdlib::network::transport::{Request, UdpControl};
-use fictionet::stdlib::network::udp::{CompletionState, UdpLayer};
-use fictionet::time::Instant;
-use fictionet::{Seed, SeededEntropy};
+use fictionet::stdlib::layer::{Chunk, Datagram};
+use fictionet::stdlib::network::udp::exploration::{CompletionProbe, CompletionState};
 
 use crate::{Model, StateKey};
 
@@ -55,8 +49,7 @@ pub enum Violation {
 }
 
 pub struct State {
-    udp: UdpLayer,
-    child: Child,
+    udp: CompletionProbe,
     admitted: u8,
     queued: VecDeque<Attempt>,
     retired: Vec<u8>,
@@ -88,7 +81,7 @@ impl StateKey for State {
 
     fn key(&self) -> Key {
         Key {
-            udp: self.udp.completion_state(),
+            udp: self.udp.state(),
             admitted: self.admitted,
             queued: self.queued.clone(),
             retired: self.retired.clone(),
@@ -112,34 +105,8 @@ impl Model for DatagramCompletions {
     type Violation = Violation;
 
     fn start(&self) -> State {
-        let entropy = SeededEntropy::new(Seed::from_u64(11));
-        let budget = Budget::unlimited();
-        let mut reports = Observations::new(0);
-        // The UDP layer has no timers.
-        let mut timers = Timetable::new();
-        let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut reports, &mut timers);
-        let mut udp = UdpLayer::new(
-            &ScopeSource::default(),
-            "192.0.2.1".parse().unwrap(),
-            &entropy,
-        );
-        assert!(matches!(
-            udp.on_command(
-                &mut env,
-                MuxCommand::control(MessageCommand::Send(UdpControl::Bind {
-                    request: Request(0),
-                    port: 4444,
-                }))
-            ),
-            Ok(Admit::Taken)
-        ));
-        let Some(MuxEvent::Opened(child, _, _)) = udp.take_event() else {
-            panic!("binding must open a socket")
-        };
-        assert!(matches!(udp.take_event(), Some(MuxEvent::Credit(_, _))));
         State {
-            udp,
-            child,
+            udp: CompletionProbe::new(),
             admitted: 0,
             queued: VecDeque::new(),
             retired: Vec::new(),
@@ -169,12 +136,6 @@ impl Model for DatagramCompletions {
     }
 
     fn apply(&self, s: &mut State, choice: Choice) {
-        let entropy = SeededEntropy::new(Seed::from_u64(11));
-        let budget = Budget::unlimited();
-        let mut reports = Observations::new(0);
-        // The UDP layer has no timers.
-        let mut timers = Timetable::new();
-        let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut reports, &mut timers);
         match choice {
             Choice::Send { tracked, valid } => {
                 let peer: SocketAddr = if valid {
@@ -188,11 +149,7 @@ impl Model for DatagramCompletions {
                 if tracked {
                     datagram = datagram.with_completion();
                 }
-                assert!(matches!(
-                    s.udp
-                        .on_command(&mut env, s.child.send(DatagramCommand::Send(datagram))),
-                    Ok(Admit::Taken)
-                ));
+                s.udp.send(datagram);
                 s.admitted += 1;
                 // Untracked local drops retire inline and occupy no lower slot.
                 if valid || tracked {
@@ -218,8 +175,8 @@ impl Model for DatagramCompletions {
                         break;
                     }
                 }
-                let actual = match s.udp.take_command(&mut env) {
-                    Some(PacketCommand::Send(packet)) => {
+                let actual = match s.udp.handoff() {
+                    Some(packet) => {
                         let header =
                             fictionet::stdlib::network::ip::Header::parse_whole(&packet).unwrap();
                         let datagram = fictionet::stdlib::network::udp::Datagram::parse(
@@ -229,7 +186,6 @@ impl Model for DatagramCompletions {
                         Some(datagram.payload().to_vec())
                     }
                     None => None,
-                    _ => unreachable!("send-only UDP has no lower end"),
                 };
                 s.wrong_handoff |= actual != payload.map(|byte| vec![byte]);
                 s.checked_empty = false;
@@ -244,9 +200,8 @@ impl Model for DatagramCompletions {
                 } else if s.repeated.is_some() {
                     s.repeated.take()
                 } else {
-                    match s.udp.take_urgent() {
-                        Some(MuxEvent::Child(id, DatagramEvent::Sent(count))) => {
-                            assert_eq!(id, s.child.id());
+                    match s.udp.complete() {
+                        Some(count) => {
                             // The carrier reports counts, so its consumer
                             // associates them with outstanding sends in order.
                             let batch: Vec<u8> = (0..count)
@@ -269,7 +224,6 @@ impl Model for DatagramCompletions {
                             }
                         }
                         None => None,
-                        _ => panic!("urgent UDP events are send completions"),
                     }
                 };
                 if let Some(batch) = batch {

@@ -1,6 +1,6 @@
 use super::addresses::{Allocator, Placed, Subnet, Subnet6, may_serve_v4, may_serve_v6};
 use super::dns::HOST_TTL;
-use super::{Hooks, LanSeg, Limits, link, normalize};
+use super::{Hooks, LanSeg, Limits, normalize};
 use fictionet::stdlib::layer::{
     Admit, Budget, ByteStream, CommandOf, Datagrams, Env, EventOf, Layer, Observe, Top,
 };
@@ -19,14 +19,15 @@ use fictionet::stdlib::services::dns::zone::{
 use fictionet::stdlib::services::stack::{self, StreamEnd, StreamLimits};
 use fictionet::stdlib::services::tls::{self, CertifiedKey, HandshakeError};
 use fictionet::sync::Mutex;
-use fictionet::{BoxedConnection, Cx, End};
+use fictionet::{BoxedConnection, Cx};
 use fictionet::{RunBoxed, RunPickStep, RunStep, RunWork};
+#[cfg(test)]
 use std::any::Any;
 use std::collections::{BTreeMap, HashMap, HashSet, hash_map::Entry};
 use std::future::Future;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
-use std::pin::Pin;
 use std::sync::{Arc, RwLock, Weak};
+use std::task::{Poll, Waker};
 use std::time::Duration;
 
 #[cfg(doc)]
@@ -104,12 +105,8 @@ impl Opening {
 /// The application served on a plain or negotiated TLS stream.
 /// Transport policy and sharing belong to the containing [`Port`].
 pub trait Application: Send + Sync + 'static {
-    /// Serves a stream through the asynchronous connection adapter.
-    fn serve_connection(
-        &self,
-        fcx: Cx,
-        arrival: Arrival,
-    ) -> Pin<Box<dyn Future<Output = ()> + Send>>;
+    /// Serves a stream as a step of the run.
+    fn serve_connection(&self, fcx: Cx, arrival: Arrival) -> RunPickStep<()>;
 
     /// Constructs the application directly on the transport child.
     fn stack(&self, fcx: &Cx, opening: &Opening) -> PortStack {
@@ -171,7 +168,7 @@ pub struct Port {
     /// Handshake policy; absence uses the endpoint's plain handshake.
     pub answer: Option<AnswerFor>,
     /// TLS implementation. The first port on a listener chooses it.
-    pub tls_factory: tls::Factory,
+    pub tls_factory: fictionet::run::TlsFactory,
     /// Protocols advertised for this port's TLS names.
     pub alpn: Vec<Vec<u8>>,
     /// Pending connection limit. The first port on a listener chooses it.
@@ -188,7 +185,7 @@ impl Port {
         Self {
             application: Arc::new(application),
             answer: None,
-            tls_factory: tls::Factory::default(),
+            tls_factory: fictionet::run::TlsFactory::default(),
             alpn: Vec::new(),
             backlog: None,
             sharing: None,
@@ -213,11 +210,7 @@ impl Port {
 
     /// Serves an existing connection with this application's selected stack.
     /// Application wrappers can use this when they must control its future.
-    pub fn serve_connection(
-        &self,
-        fcx: Cx,
-        arrival: Arrival,
-    ) -> Pin<Box<dyn Future<Output = ()> + Send>> {
+    pub fn serve_connection(&self, fcx: Cx, arrival: Arrival) -> RunPickStep<()> {
         let opening = Opening {
             info: arrival.info.clone(),
             socket: arrival.socket.clone(),
@@ -228,28 +221,24 @@ impl Port {
             PortStack::UseConnection => self.application.serve_connection(fcx, arrival),
             PortStack::Refused => {
                 arrival.socket.reset();
-                Box::pin(async {})
+                tls::BoxedStep::new(())
             }
-            PortStack::Stack(application) => Box::pin(async move {
+            PortStack::Stack(application) => {
                 let limits = StreamLimits {
                     idle: None,
                     write_timeout: Some(arrival.limits.write_timeout),
                 };
                 let budget = arrival.budget.unwrap_or_else(|| fcx.unlimited_budget());
-                if let Ok(StreamEnd::Reset) = stack::stream(
+                serve_stack(
                     &fcx,
                     arrival.conn,
                     &arrival.info,
+                    arrival.socket,
                     application,
                     budget,
                     limits,
-                    drop,
                 )
-                .await
-                {
-                    arrival.socket.reset();
-                }
-            }),
+            }
         }
     }
 }
@@ -309,6 +298,18 @@ struct Observing<L, O> {
     observer: Arc<Mutex<O>>,
 }
 
+struct SharedObserver<'a, O>(&'a Mutex<O>);
+
+impl<E, O: Observe<E>> Observe<E> for SharedObserver<'_, O> {
+    fn observe(&mut self, event: E) {
+        self.0.lock().observe(event);
+    }
+
+    fn interested(&self) -> bool {
+        self.0.lock().interested()
+    }
+}
+
 impl<L: Layer, O: Observe<L::Report>> Layer for Observing<L, O> {
     type Lower = L::Lower;
     type Upper = L::Upper;
@@ -329,7 +330,7 @@ impl<L: Layer, O: Observe<L::Report>> Layer for Observing<L, O> {
         env: &mut Env<'_, Self::Report, Self::Timer>,
         event: EventOf<Self::Lower>,
     ) -> Result<Admit<EventOf<Self::Lower>>, Self::Error> {
-        env.observed(&mut *self.observer.lock(), |env| {
+        env.observed(&mut SharedObserver(&self.observer), |env| {
             self.layer.on_event(env, event)
         })
     }
@@ -338,7 +339,7 @@ impl<L: Layer, O: Observe<L::Report>> Layer for Observing<L, O> {
         env: &mut Env<'_, Self::Report, Self::Timer>,
         command: CommandOf<Self::Upper>,
     ) -> Result<Admit<CommandOf<Self::Upper>>, Self::Error> {
-        env.observed(&mut *self.observer.lock(), |env| {
+        env.observed(&mut SharedObserver(&self.observer), |env| {
             self.layer.on_command(env, command)
         })
     }
@@ -347,7 +348,7 @@ impl<L: Layer, O: Observe<L::Report>> Layer for Observing<L, O> {
         env: &mut Env<'_, Self::Report, Self::Timer>,
         timer: Self::Timer,
     ) -> Result<(), Self::Error> {
-        env.observed(&mut *self.observer.lock(), |env| {
+        env.observed(&mut SharedObserver(&self.observer), |env| {
             self.layer.on_timer(env, timer)
         })
     }
@@ -356,7 +357,7 @@ impl<L: Layer, O: Observe<L::Report>> Layer for Observing<L, O> {
         env: &mut Env<'_, Self::Report, Self::Timer>,
         done: Self::Done,
     ) -> Result<(), Self::Error> {
-        env.observed(&mut *self.observer.lock(), |env| {
+        env.observed(&mut SharedObserver(&self.observer), |env| {
             self.layer.on_done(env, done)
         })
     }
@@ -364,24 +365,29 @@ impl<L: Layer, O: Observe<L::Report>> Layer for Observing<L, O> {
         &mut self,
         env: &mut Env<'_, Self::Report, Self::Timer>,
     ) -> Result<bool, Self::Error> {
-        env.observed(&mut *self.observer.lock(), |env| self.layer.advance(env))
+        env.observed(&mut SharedObserver(&self.observer), |env| {
+            self.layer.advance(env)
+        })
     }
     fn take_command(
         &mut self,
         env: &mut Env<'_, Self::Report, Self::Timer>,
     ) -> Option<CommandOf<Self::Lower>> {
-        env.observed(&mut *self.observer.lock(), |env| {
+        env.observed(&mut SharedObserver(&self.observer), |env| {
             self.layer.take_command(env)
         })
     }
-    fn take_event(&mut self) -> Option<EventOf<Self::Upper>> {
-        self.layer.take_event()
+    fn take_event(&mut self, env: &mut Env<'_, Self::Report, Self::Timer>) -> Option<EventOf<Self::Upper>> {
+        env.observed(&mut SharedObserver(&self.observer), |env| self.layer.take_event(env))
     }
-    fn take_urgent(&mut self) -> Option<EventOf<Self::Upper>> {
-        self.layer.take_urgent()
+    fn take_urgent(&mut self, env: &mut Env<'_, Self::Report, Self::Timer>) -> Option<EventOf<Self::Upper>> {
+        env.observed(&mut SharedObserver(&self.observer), |env| self.layer.take_urgent(env))
     }
-    fn take_work(&mut self) -> Option<Self::Work> {
-        self.layer.take_work()
+    fn take_work(&mut self, env: &mut Env<'_, Self::Report, Self::Timer>) -> Option<Self::Work> {
+        env.observed(&mut SharedObserver(&self.observer), |env| self.layer.take_work(env))
+    }
+    fn cancel(&mut self, env: &mut Env<'_, Self::Report, Self::Timer>) {
+        env.observed(&mut SharedObserver(&self.observer), |env| self.layer.cancel(env))
     }
 }
 
@@ -439,10 +445,10 @@ impl Drop for Share {
 
 impl<L, M, O> Application for StackAccept<M, O>
 where
-    L: Layer<Lower = ByteStream, Upper = Top> + Send + 'static,
+    L: Layer<Lower = ByteStream, Upper = Top> + Audit + Send + 'static,
     L: Audit,
     L::Work: RunWork<Output = L::Done> + Audit,
-    L::Done: Send,
+    L::Done: Audit + Send,
     L::Error: Into<stack::BoxError> + Send + Sync,
     M: Fn(&ConnInfo) -> L + Send + Sync + 'static,
     O: Observe<L::Report> + Send + 'static,
@@ -462,14 +468,10 @@ where
         )))
     }
 
-    fn serve_connection(
-        &self,
-        fcx: Cx,
-        arrival: Arrival,
-    ) -> Pin<Box<dyn Future<Output = ()> + Send>> {
+    fn serve_connection(&self, fcx: Cx, arrival: Arrival) -> RunPickStep<()> {
         let Some(guard) = self.open.enter(&arrival.info, self.max_conns) else {
             arrival.socket.reset();
-            return Box::pin(async {});
+            return tls::BoxedStep::new(());
         };
         arrival.socket.hold_until_gone(Box::new(guard));
         let layer = Observing {
@@ -479,50 +481,88 @@ where
         let budget = arrival.budget.unwrap_or_else(|| fcx.unlimited_budget());
         let (conn, info, socket, limits) =
             (arrival.conn, arrival.info, arrival.socket, self.limits);
-        Box::pin(async move {
-            let ended =
-                stack::stream(
-                    &fcx,
-                    conn,
-                    &info,
-                    layer,
-                    budget,
-                    limits,
-                    |report| match report {},
-                );
-            if let Ok(StreamEnd::Reset) = ended.await {
-                socket.reset();
-            }
-        })
+        serve_stack(&fcx, conn, &info, socket, layer, budget, limits)
     }
+}
+
+fn serve_stack<L>(
+    fcx: &Cx,
+    conn: BoxedConnection,
+    info: &ConnInfo,
+    socket: Arc<dyn Retirement>,
+    layer: L,
+    budget: Budget,
+    limits: StreamLimits,
+) -> RunPickStep<()>
+where
+    L: Layer<Lower = ByteStream, Upper = Top> + Audit + Send + 'static,
+    L::Work: RunWork<Output = L::Done> + Send,
+    L::Done: Audit + Send,
+    L::Error: Into<stack::BoxError> + Send + Sync,
+    L::Report: Audit + Send,
+{
+    tls::BoxedStep::new(fictionet::run::stream(
+        fcx, conn, info, layer, budget, limits, drop,
+    ))
+    .map(move |result| {
+        if let Ok(StreamEnd::Reset) = result {
+            socket.reset();
+        }
+    })
 }
 
 /// Serves one UDP port of a host with one layer stack on the port's socket,
 /// which gets every datagram with its sender's address. [`Host::udp_stack`]
 /// makes one from a factory; [`httpd::Server`] serves HTTP/3 with one.
-pub trait DatagramServer: Any + Send + Sync {
-    /// The stack for the port's socket, from the socket's [`ConnInfo`]: its
-    /// address, which says the port the endpoint chose for port zero, and
-    /// [`Transport::Udp`]. Also the budget the socket's retained datagrams
-    /// and the stack's storage are charged to.
-    fn stack(&self, fcx: &Cx, info: &ConnInfo) -> (RunBoxed<Datagrams<SocketAddr>>, Budget);
+pub trait DatagramServer: Send + Sync + 'static {
+    /// Runs the service on its bound socket. Connection protocols place
+    /// their application stacks in their own connection procs.
+    fn serve(
+        &self,
+        fcx: &Cx,
+        info: &ConnInfo,
+        socket: udp::Socket,
+    ) -> RunPickStep<fictionet::Result>;
+}
 
-    /// Prepares to serve `other`'s DNS `names` at the local endpoint, as
-    /// [`Port::prepare_share`] does for a TCP port: this must not
-    /// change either server, and the token commits the registration
-    /// without failure. The first host at an address is offered its own
-    /// server; every later host that serves the port is offered to the
-    /// first one's. `None` declines, and placing that host fails. The
-    /// default shares only with itself.
-    fn prepare_share(
+/// Prepares names on a shared UDP endpoint without publishing them.
+pub type DatagramShareFor =
+    Arc<dyn Fn(SocketAddr, &[String], &DatagramPort) -> Option<PreparedShare> + Send + Sync>;
+
+/// A UDP service and its endpoint registration policy. Wrappers replace
+/// the server while retaining the registration data and sharing policy.
+#[derive(Clone)]
+pub struct DatagramPort {
+    /// The stack or connection listener serving the socket.
+    pub server: Arc<dyn DatagramServer>,
+    /// Absence permits sharing only with the same server instance.
+    pub sharing: Option<DatagramShareFor>,
+    /// HTTP/3 registration data, independent of the server's wrapper type.
+    pub site: Option<fictionet::stdlib::web::httpd::Http3Site>,
+}
+
+impl<T: DatagramServer> From<T> for DatagramPort {
+    fn from(server: T) -> Self {
+        Self {
+            server: Arc::new(server),
+            sharing: None,
+            site: None,
+        }
+    }
+}
+
+impl DatagramPort {
+    /// Prepares a registration; only committing the result publishes it.
+    pub fn prepare_share(
         &self,
         local: SocketAddr,
         names: &[String],
-        other: &Arc<dyn DatagramServer>,
+        other: &Self,
     ) -> Option<PreparedShare> {
-        let _ = (local, names);
-        std::ptr::addr_eq(self as *const Self, Arc::as_ptr(other))
-            .then(|| PreparedShare::new(|| {}))
+        match &self.sharing {
+            Some(share) => share(local, names, other),
+            None => Arc::ptr_eq(&self.server, &other.server).then(|| PreparedShare::new(|| {})),
+        }
     }
 }
 
@@ -538,19 +578,24 @@ where
     L: Layer<Lower = Datagrams<SocketAddr>, Upper = Top> + Send + 'static,
     L: Audit,
     L::Work: RunWork<Output = L::Done> + Audit,
-    L::Done: Send,
+    L::Done: Audit + Send,
     L::Error: core::error::Error + Send + Sync + 'static,
     M: Fn(&ConnInfo) -> L + Send + Sync + 'static,
     O: Observe<L::Report> + Send + 'static,
 {
-    fn stack(&self, _: &Cx, info: &ConnInfo) -> (RunBoxed<Datagrams<SocketAddr>>, Budget) {
-        (
+    fn serve(
+        &self,
+        _: &Cx,
+        info: &ConnInfo,
+        socket: udp::Socket,
+    ) -> RunPickStep<fictionet::Result> {
+        RunPickStep::new(socket.attach(
             RunBoxed::new(Observing {
                 layer: (self.make)(info),
                 observer: self.observer.clone(),
             }),
             self.budget.clone(),
-        )
+        ))
     }
 }
 
@@ -581,7 +626,7 @@ pub(super) enum PortSpec {
         config: CertificateFor,
         accept: Arc<Port>,
     },
-    Udp(Arc<dyn DatagramServer>),
+    Udp(Arc<DatagramPort>),
 }
 
 /// One host: its addresses, DNS names, services and programs. See
@@ -598,7 +643,7 @@ pub struct Host {
     tcp_options: tcp::Options,
     tcp_factory: tcp::Factory,
     ip_factory: fictionet::stdlib::network::packet::Factory,
-    programs: Vec<Arc<dyn Program>>,
+    programs: Vec<Arc<dyn RunProgram>>,
     delay: Option<Duration>,
     icmp_options: icmp::Options,
     udp_settings: udp::Settings,
@@ -755,7 +800,7 @@ impl Host {
         accept: impl Into<Port>,
     ) -> Host
     where
-        W: RunStep<Output = Arc<CertifiedKey>> + Send + 'static,
+        W: RunStep<Output = Arc<CertifiedKey>> + fictionet_buf::Audit + Send + 'static,
     {
         self.tls_for(
             port,
@@ -801,10 +846,10 @@ impl Host {
     /// [`fictionet::stdlib::layer::Discard`] to skip making reports.
     pub fn tcp_stack<L, M, O>(self, port: u16, observer: O, make: M) -> Host
     where
-        L: Layer<Lower = ByteStream, Upper = Top> + Send + 'static,
+        L: Layer<Lower = ByteStream, Upper = Top> + Audit + Send + 'static,
         L: Audit,
         L::Work: RunWork<Output = L::Done> + Audit,
-        L::Done: Send,
+        L::Done: Audit + Send,
         L::Error: Into<stack::BoxError> + Send + Sync,
         M: Fn(&ConnInfo) -> L + Send + Sync + 'static,
         O: Observe<L::Report> + Send + 'static,
@@ -830,10 +875,10 @@ impl Host {
         make: M,
     ) -> Host
     where
-        L: Layer<Lower = ByteStream, Upper = Top> + Send + 'static,
+        L: Layer<Lower = ByteStream, Upper = Top> + Audit + Send + 'static,
         L: Audit,
         L::Work: RunWork<Output = L::Done> + Audit,
-        L::Done: Send,
+        L::Done: Audit + Send,
         L::Error: Into<stack::BoxError> + Send + Sync,
         M: Fn(&ConnInfo) -> L + Send + Sync + 'static,
         O: Observe<L::Report> + Send + 'static,
@@ -866,10 +911,10 @@ impl Host {
         make: M,
     ) -> Host
     where
-        L: Layer<Lower = ByteStream, Upper = Top> + Send + 'static,
+        L: Layer<Lower = ByteStream, Upper = Top> + Audit + Send + 'static,
         L: Audit,
         L::Work: RunWork<Output = L::Done> + Audit,
-        L::Done: Send,
+        L::Done: Audit + Send,
         L::Error: Into<stack::BoxError> + Send + Sync,
         M: Fn(&ConnInfo) -> L + Send + Sync + 'static,
         O: Observe<L::Report> + Send + 'static,
@@ -901,7 +946,7 @@ impl Host {
         L: Layer<Lower = Datagrams<SocketAddr>, Upper = Top> + Send + 'static,
         L: Audit,
         L::Work: RunWork<Output = L::Done> + Audit,
-        L::Done: Send,
+        L::Done: Audit + Send,
         L::Error: core::error::Error + Send + Sync + 'static,
         M: Fn(&ConnInfo) -> L + Send + Sync + 'static,
         O: Observe<L::Report> + Send + 'static,
@@ -918,9 +963,10 @@ impl Host {
 
     /// Serves UDP `port` with `server`. Hosts at one address that serve the
     /// same port share its one socket when the first host's server agrees
-    /// ([`DatagramServer::prepare_share`]), as sites share a TCP port.
-    pub fn udp_server(mut self, port: u16, server: impl DatagramServer) -> Host {
-        self.ports.push((port, PortSpec::Udp(Arc::new(server))));
+    /// ([`DatagramPort::prepare_share`]), as sites share a TCP port.
+    pub fn udp_server(mut self, port: u16, server: impl Into<DatagramPort>) -> Host {
+        self.ports
+            .push((port, PortSpec::Udp(Arc::new(server.into()))));
         self
     }
 
@@ -1035,13 +1081,11 @@ impl Endpoints {
 /// });
 /// ```
 pub trait Program: Send + Sync + 'static {
-    /// Runs the program on the machine whose endpoints are `machine`, in
-    /// the network's region.
-    fn run(
-        &self,
-        fcx: Cx,
-        machine: Endpoints,
-    ) -> Pin<Box<dyn Future<Output = fictionet::Result> + Send>>;
+    /// The program's work in the run's world.
+    type Work: RunStep<Output = fictionet::Result> + Audit + Send + Unpin + 'static;
+
+    /// Starts the program on the machine in the network's region.
+    fn run(&self, fcx: Cx, machine: Endpoints) -> Self::Work;
 }
 
 impl<F, Fut> Program for F
@@ -1049,12 +1093,32 @@ where
     F: Fn(Cx, Endpoints) -> Fut + Send + Sync + 'static,
     Fut: Future<Output = fictionet::Result> + Send + 'static,
 {
-    fn run(
-        &self,
-        fcx: Cx,
-        machine: Endpoints,
-    ) -> Pin<Box<dyn Future<Output = fictionet::Result> + Send>> {
-        Box::pin(self(fcx, machine))
+    type Work = fictionet::world::Map<
+        fictionet::AsyncState,
+        fictionet::RunProc,
+        fictionet::Spawned<fictionet::Result>,
+        (),
+        fictionet::Result,
+    >;
+
+    fn run(&self, fcx: Cx, machine: Endpoints) -> Self::Work {
+        let future = self(fcx.clone(), machine);
+        fictionet::world::map(
+            fictionet::Spawned::new(move |_| future).within(fcx.job_region()),
+            (),
+            |(), result| result.unwrap_or_else(|error| Err(error.into())),
+        )
+    }
+}
+
+/// Programs selected at run time share one boundary representation.
+trait RunProgram: Send + Sync {
+    fn run(&self, fcx: Cx, machine: Endpoints) -> RunPickStep<fictionet::Result>;
+}
+
+impl<T: Program> RunProgram for T {
+    fn run(&self, fcx: Cx, machine: Endpoints) -> RunPickStep<fictionet::Result> {
+        tls::BoxedStep::new(Program::run(self, fcx, machine))
     }
 }
 
@@ -1070,6 +1134,8 @@ pub(super) struct World {
     /// Machines in address order for aborting a detached peer.
     pub(super) machines: BTreeMap<IpAddr, Arc<Machine>>,
     pub(super) addresses: Allocator,
+    pending: Vec<Publication>,
+    publisher: Option<Waker>,
 }
 
 impl World {
@@ -1079,6 +1145,8 @@ impl World {
             revision: 0,
             machines: BTreeMap::new(),
             addresses: Allocator::new(pools),
+            pending: Vec::new(),
+            publisher: None,
         }
     }
 
@@ -1492,54 +1560,16 @@ impl Installation<'_> {
                 Ok((machine, ports))
             })
             .collect::<Result<Vec<_>, String>>()?;
-        for (mut machine, ports) in prepared {
-            if let Some(side) = machine.route.take() {
-                let route = graph::Role::Route(vec![host_prefix(machine.machine.addr)]);
-                self.join(side, &host, self.wires.router, route);
-            }
-            machine.commit(world, ports, &host.programs);
+        for (machine, ports) in prepared {
+            let route = graph::Role::Route(vec![host_prefix(machine.machine.addr)]);
+            machine.commit(
+                world,
+                ports,
+                &host.programs,
+                (self.wires.net, self.wires.router, route, host.delay),
+            );
         }
         Ok(placed)
-    }
-
-    /// Wires `side`, the network's end of a new machine's link, to `join`
-    /// in `role`: through the host's delay, a [`Shaper`] the network's
-    /// fabric opens joined there, if it has one, and straight there if not.
-    ///
-    /// [`Shaper`]: fictionet::stdlib::network::Shaper
-    fn join(&self, side: End, host: &Host, join: graph::ElementId, role: graph::Role) {
-        match host.delay {
-            Some(by) => fictionet::fabric::open(
-                self.fcx,
-                self.wires.net,
-                Some((join, role)),
-                vec![(side, graph::Role::Attachment)],
-                fictionet::stdlib::network::Shaper::delay(by).into(),
-            ),
-            None => fictionet::fabric::wire(self.fcx, self.wires.net, join, side, role),
-        }
-    }
-
-    /// The network's end of a new machine's link, through the host's
-    /// delay, a [`Shaper`] in the network's fabric, if it has one.
-    ///
-    /// [`Shaper`]: fictionet::stdlib::network::Shaper
-    fn wire(&self, side: End, host: &Host) -> End {
-        let Some(by) = host.delay else {
-            return side;
-        };
-        let (end, mine) = link();
-        fictionet::fabric::open(
-            self.fcx,
-            self.wires.net,
-            None,
-            vec![
-                (side, graph::Role::Attachment),
-                (mine, graph::Role::Gateway),
-            ],
-            fictionet::stdlib::network::Shaper::delay(by).into(),
-        );
-        end
     }
 
     /// Places `host` on the LAN `name`, at its `at` address of the LAN's
@@ -1582,12 +1612,19 @@ impl Installation<'_> {
         if !graph::Lan::takes(seg.prefix, addr) {
             return Err(format!("{addr} is not a member address of LAN {name}"));
         }
-        let mut machine = Machine::stage(self, addr, world.machines.get(&addr), host);
+        let machine = Machine::stage(self, addr, world.machines.get(&addr), host);
         let ports = machine.machine.prepare(host)?;
-        if let Some(side) = machine.route.take() {
-            self.join(side, host, seg.lan, graph::Role::Member(addr));
-        }
-        machine.commit(world, ports, &host.programs);
+        machine.commit(
+            world,
+            ports,
+            &host.programs,
+            (
+                self.wires.net,
+                seg.lan,
+                graph::Role::Member(addr),
+                host.delay,
+            ),
+        );
         Ok(match addr {
             IpAddr::V4(a) => Placed {
                 v4: Some(a),
@@ -1600,29 +1637,29 @@ impl Installation<'_> {
         })
     }
 
-    /// Makes the machine at the gateway address `addr`, with `host`'s
-    /// services and programs. Its address, names and LAN are the
-    /// gateway's, whatever `host` says. A gateway is not one of the hosts'
-    /// machines, which the network classifies apart from it, so it is not
-    /// recorded in the world. `attach` wires its link into the network.
-    /// Returns its TCP endpoint.
+    /// Makes a gateway machine with its services, then publishes it in
+    /// the fabric. Its address and routing come from the gateway.
     pub(super) fn gateway(
         &self,
         addr: IpAddr,
         host: &Host,
-        attach: impl FnOnce(End),
+        join: graph::ElementId,
+        role: graph::Role,
     ) -> Result<tcp::Endpoint, String> {
-        let mut machine = Machine::stage(self, addr, None, host);
-        let ports = machine.machine.prepare(host)?;
-        if let Some(side) = machine.route.take() {
-            attach(self.wire(side, host));
-        }
-        if let Some(start) = machine.start.take() {
-            start();
-        }
-        machine.machine.add(ports);
-        machine.machine.run(&host.programs);
-        Ok(machine.machine.tcp.clone())
+        let prepared = Machine::stage(self, addr, None, host);
+        let ports = prepared.machine.prepare(host)?;
+        prepared.machine.add(ports);
+        self.fcx
+            .run
+            .lend
+            .borrow(|env| {
+                prepared
+                    .machine
+                    .attach(env, (self.wires.net, join, role, host.delay));
+            })
+            .expect("a gateway starts in the run's task");
+        prepared.machine.run(&host.programs);
+        Ok(prepared.machine.tcp.clone())
     }
 }
 
@@ -1762,7 +1799,7 @@ impl TlsName {
     fn select(
         &self,
         fcx: &Cx,
-    ) -> tls::Pick<tls::Selected, impl RunStep<Output = tls::Selected> + Send + use<>> {
+    ) -> tls::Pick<tls::Selected, impl RunStep<Output = tls::Selected> + Audit + Send + use<>> {
         let alpn = self.alpn.clone();
         (self.config)(fcx).map(move |certificate| tls::Selected { certificate, alpn })
     }
@@ -1782,7 +1819,7 @@ struct BoundPort {
 struct TlsNames {
     by_name: HashMap<String, Arc<TlsName>>,
     first: Option<Arc<Port>>,
-    factory: Option<tls::Factory>,
+    factory: Option<fictionet::run::TlsFactory>,
 }
 
 fn tls_names(sni: &Sni, names: &[String], port: u16) -> Result<Vec<String>, String> {
@@ -1810,7 +1847,7 @@ struct PortPlan {
 enum PreparedPort {
     Udp {
         socket: udp::Socket,
-        server: Arc<dyn DatagramServer>,
+        server: Arc<DatagramPort>,
         share: Option<PreparedShare>,
     },
     /// Another host's names on a UDP port this address already serves.
@@ -1835,35 +1872,90 @@ enum PreparedTcp {
 /// A new machine has no published route or running tasks until commit.
 struct PreparedMachine {
     machine: Arc<Machine>,
-    route: Option<End>,
-    start: Option<Box<dyn FnOnce() + Send>>,
+    fresh: bool,
 }
 
+type Route = (
+    graph::FabricId,
+    graph::ElementId,
+    graph::Role,
+    Option<Duration>,
+);
+
 impl PreparedMachine {
-    /// Starts a new machine's tasks, adds the services, then starts the
-    /// programs. A machine that already ran starts only the programs.
-    fn commit(self, world: &mut World, ports: Vec<PreparedPort>, programs: &[Arc<dyn Program>]) {
-        if let Some(start) = self.start {
-            start();
+    /// Reserves the machine and its services now. Publishing the route and
+    /// starting its programs waits for the publisher's environment.
+    fn commit(
+        self,
+        world: &mut World,
+        ports: Vec<PreparedPort>,
+        programs: &[Arc<dyn RunProgram>],
+        route: Route,
+    ) {
+        if self.fresh {
             world
                 .machines
                 .insert(self.machine.addr, self.machine.clone());
         }
         self.machine.add(ports);
-        self.machine.run(programs);
+        world.pending.push(Publication {
+            machine: self.machine,
+            route: self.fresh.then_some(route),
+            programs: programs.to_vec(),
+        });
+        if let Some(waker) = world.publisher.take() {
+            waker.wake();
+        }
+    }
+}
+
+struct Publication {
+    machine: Arc<Machine>,
+    route: Option<Route>,
+    programs: Vec<Arc<dyn RunProgram>>,
+}
+
+/// Applies host declarations after the code that declared them releases
+/// its environment, including declarations made by a DNS zone provider.
+pub(super) struct Publish(pub(super) Arc<Mutex<World>>);
+
+impl fictionet::world::Step<fictionet::AsyncState, fictionet::RunProc> for Publish {
+    type Output = fictionet::Result;
+
+    fn step(
+        &mut self,
+        env: &mut fictionet::world::Env<'_, fictionet::AsyncState, fictionet::RunProc>,
+    ) -> Poll<Self::Output> {
+        let pending = {
+            let mut world = self.0.lock();
+            world.publisher = Some(env.task_waker());
+            std::mem::take(&mut world.pending)
+        };
+        for publication in pending {
+            let fcx = &publication.machine.fcx;
+            if let Some(route) = publication.route {
+                publication.machine.attach(env, route);
+            }
+            for program in publication.programs {
+                let machine = publication.machine.endpoints();
+                fcx.spawn_step_in(env, program.run(fcx.clone(), machine));
+            }
+        }
+        Poll::Pending
     }
 }
 
 /// One address with its services.
 pub(super) struct Machine {
     fcx: Cx,
+    handle: fictionet::fabric::MachineHandle,
     addr: IpAddr,
     tcp: tcp::Endpoint,
     udp: udp::Endpoint,
     ports: Mutex<HashMap<u16, Arc<BoundPort>>>,
     /// The server of each UDP port a host serves here, which later hosts
     /// share the port through.
-    udp_ports: Mutex<HashMap<u16, Arc<dyn DatagramServer>>>,
+    udp_ports: Mutex<HashMap<u16, Arc<DatagramPort>>>,
     admission: Admission,
     limits: Limits,
 }
@@ -1889,21 +1981,14 @@ impl Machine {
         if let Some(machine) = existing {
             return PreparedMachine {
                 machine: machine.clone(),
-                route: None,
-                start: None,
+                fresh: false,
             };
         }
         let fcx = installation.fcx.clone();
-        let (router_side, side) = link();
-        let (tcp, udp, task) = fictionet::stdlib::network::endpoint::prepare(
-            &fcx,
-            side,
-            addr,
-            host.tcp_options,
-            host.icmp_options.clone(),
-            &host.ip_factory,
-            &host.tcp_factory,
-        );
+        let handle = fictionet::fabric::MachineHandle::new(&fcx, addr);
+        handle.configure_ip(&fcx, host.icmp_options.clone(), &host.ip_factory);
+        let tcp = tcp::Endpoint::staged(&fcx, handle.clone(), host.tcp_options, &host.tcp_factory);
+        let udp = udp::Endpoint::staged(&fcx, handle.clone());
         let hooks = installation.admission.hooks.clone();
         tcp.limit_isolated_peers(move |addr| hooks.by_addr.lock().contains_key(&addr));
         if installation.admission.hooks.refused_observe.is_some() {
@@ -1944,6 +2029,7 @@ impl Machine {
         udp.settings(host.udp_settings);
         let machine = Arc::new(Machine {
             fcx: fcx.clone(),
+            handle,
             addr,
             tcp,
             udp,
@@ -1954,18 +2040,26 @@ impl Machine {
         });
         PreparedMachine {
             machine,
-            route: Some(router_side),
-            start: Some(Box::new(move || {
-                fcx.spawn(move |_| task);
-            })),
+            fresh: true,
         }
+    }
+
+    fn attach(
+        &self,
+        env: &mut fictionet::world::Env<'_, fictionet::AsyncState, fictionet::RunProc>,
+        route: Route,
+    ) {
+        let (fabric, join, role, delay) = route;
+        let machine = self.handle.install_in(env, fabric);
+        let through = delay.map(|by| fictionet::stdlib::network::Shaper::delay(by).into());
+        fictionet::fabric::attach_in(env, fabric, machine, join, role, through);
     }
 
     /// Checks services against installed ports and earlier preparations.
     fn prepare(&self, host: &Host) -> Result<Vec<PreparedPort>, String> {
         let addr = self.addr;
         let mut ports = HashMap::<u16, PortPlan>::new();
-        let mut udp_ports = HashMap::<u16, Arc<dyn DatagramServer>>::new();
+        let mut udp_ports = HashMap::<u16, Arc<DatagramPort>>::new();
         let mut prepared = Vec::new();
         for (number, spec) in &host.ports {
             let local = SocketAddr::new(addr, *number);
@@ -2179,8 +2273,9 @@ impl Machine {
                         transport: Transport::Udp,
                         ..ConnInfo::default()
                     };
-                    let (stack, budget) = server.stack(&self.fcx, &info);
-                    socket.attach(stack, budget);
+                    let serving = server.server.serve(&self.fcx, &info, socket);
+                    let serving = fictionet::run::RegionWork::new(self.fcx.job_region(), serving);
+                    self.fcx.spawn_step(move |_| serving);
                 }
                 PreparedPort::UdpShare(share) => share.commit(),
                 PreparedPort::Tcp {
@@ -2214,6 +2309,7 @@ impl Machine {
                         let budgets = self.fcx.clone();
                         let limits = self.limits;
                         listener.attach(tcp::Application {
+                            region: fcx.job_region(),
                             budget: Arc::new(move |opening, socket| {
                                 if !peer_admission
                                     .peers
@@ -2236,12 +2332,10 @@ impl Machine {
                                     transport.remote,
                                 )
                                 .from_sandbox(Some(hooks.sandbox_at(transport.remote.ip())));
-                                if let fictionet::stdlib::network::transport::TcpOrigin::Accepted(
+                                let fictionet::stdlib::network::transport::TcpOrigin::Accepted(
                                     handshake,
-                                ) = transport.origin
-                                {
-                                    info.handshake = Some(handshake);
-                                }
+                                ) = transport.origin;
+                                info.handshake = Some(handshake);
                                 let opening = Opening {
                                     info,
                                     socket,
@@ -2283,22 +2377,25 @@ impl Machine {
         }
     }
 
+    fn endpoints(&self) -> Endpoints {
+        Endpoints {
+            addr: self.addr,
+            tcp: self.tcp.clone(),
+            udp: self.udp.clone(),
+            admission: self.admission.clone(),
+            limits: self.limits,
+        }
+    }
+
     /// Starts each program on this machine, with its endpoints.
-    fn run(&self, programs: &[Arc<dyn Program>]) {
+    fn run(&self, programs: &[Arc<dyn RunProgram>]) {
         for program in programs {
             let program = program.clone();
-            let machine = Endpoints {
-                addr: self.addr,
-                tcp: self.tcp.clone(),
-                udp: self.udp.clone(),
-                admission: self.admission.clone(),
-                limits: self.limits,
-            };
+            let machine = self.endpoints();
             // The program is called in its own task, not inside this call,
             // which runs under the network's lock, so it may use the
             // network's handle from its first line.
-            self.fcx
-                .spawn(move |fcx| async move { program.run(fcx, machine).await });
+            self.fcx.spawn_step(move |fcx| program.run(fcx, machine));
         }
     }
 }
@@ -2318,11 +2415,14 @@ fn application(fcx: &Cx, opening: Opening, accept: Arc<Port>) -> Option<RunBoxed
             opening.socket.reset();
             None
         }
-        PortStack::UseConnection => Some(RunBoxed::new(stack::Tunnel::new(move |fcx, conn| {
-            accept
-                .application
-                .serve_connection(fcx, opening.arrive(conn))
-        }))),
+        PortStack::UseConnection => {
+            let fcx = fcx.clone();
+            Some(RunBoxed::new(fictionet::run::tunnel_step(move |conn| {
+                accept
+                    .application
+                    .serve_connection(fcx, opening.arrive(conn))
+            })))
+        }
     }
 }
 
@@ -2405,8 +2505,8 @@ fn secure(fcx: &Cx, opening: Opening, port: Arc<BoundPort>, hooks: Arc<Hooks>) -
         .expect("TLS listener has a factory");
     let budget = budget.unwrap_or_else(|| fcx.unlimited_budget());
     let secure = factory.build(
-        tls::Opening {
-            cx: fcx.clone(),
+        fictionet::run::TlsOpening {
+            context: fcx.clone(),
             info: info.clone(),
             budget: budget.clone(),
             deadline: accepted + limits.handshake,
@@ -2431,7 +2531,7 @@ fn secure(fcx: &Cx, opening: Opening, port: Arc<BoundPort>, hooks: Arc<Hooks>) -
 struct ObservedTls {
     stack: RunBoxed,
     #[audit(skip)]
-    factory: tls::Factory,
+    factory: fictionet::run::TlsFactory,
     fcx: Cx,
     #[audit(skip)]
     info: ConnInfo,
@@ -2547,11 +2647,14 @@ impl Layer for ObservedTls {
     ) -> Option<fictionet::stdlib::layer::StreamCommand> {
         env.part(|env| self.stack.take_command(env))
     }
-    fn take_event(&mut self) -> Option<std::convert::Infallible> {
+    fn take_event(&mut self, _: &mut Env<'_, Self::Report, Self::Timer>) -> Option<std::convert::Infallible> {
         None
     }
-    fn take_work(&mut self) -> Option<Self::Work> {
-        self.stack.take_work()
+    fn take_work(&mut self, env: &mut Env<'_, Self::Report, Self::Timer>) -> Option<Self::Work> {
+        env.part(|env| self.stack.take_work(env))
+    }
+    fn cancel(&mut self, env: &mut Env<'_, Self::Report, Self::Timer>) {
+        env.part(|env| self.stack.cancel(env))
     }
 }
 
@@ -2677,7 +2780,7 @@ mod tests {
         fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<CommandOf<P>> {
             if self.done { self.end.take() } else { None }
         }
-        fn take_event(&mut self) -> Option<std::convert::Infallible> {
+        fn take_event(&mut self, _: &mut Env<'_, Self::Report, Self::Timer>) -> Option<std::convert::Infallible> {
             None
         }
     }
@@ -2733,7 +2836,7 @@ mod tests {
                     };
                     let mut driver = fictionet::stdlib::layer::Driver::new(
                         layer,
-                        Arc::new(cx.clone()),
+                        cx.stream(fictionet::Label::Named("report")),
                         Budget::unlimited(),
                         cx.now(),
                     );
@@ -2782,19 +2885,32 @@ mod tests {
                 for tls in [false, true] {
                     let reports = ReportState::default();
                     let host = reporting_host(tls, &reports);
-                    report_port(&host)
-                        .application
-                        .serve_connection(
-                            cx.clone(),
-                            report_opening().arrive(Box::new(EndedConnection)),
-                        )
-                        .await;
+                    cx.run(report_port(&host).application.serve_connection(
+                        cx.clone(),
+                        report_opening().arrive(Box::new(EndedConnection)),
+                    ))
+                    .await;
                     reports.assert_delivered();
                 }
                 Ok(())
             },
         ))
         .unwrap();
+    }
+
+    async fn run_datagram_report(cx: &Cx, server: &dyn DatagramServer) -> fictionet::Result {
+        let (wire, peer_wire) = fictionet::pair();
+        let endpoint = udp::endpoint(cx, wire, "192.0.2.1".parse().unwrap());
+        let peer = udp::endpoint(cx, peer_wire, "192.0.2.2".parse().unwrap());
+        let socket = endpoint.bind(7)?;
+        let mut sender = peer.bind(0)?;
+        let info = ConnInfo {
+            local: Some(socket.local_addr()),
+            transport: Transport::Udp,
+            ..ConnInfo::default()
+        };
+        sender.send_to(b"report", socket.local_addr());
+        cx.run(server.serve(cx, &info, socket)).await
     }
 
     #[test]
@@ -2818,17 +2934,7 @@ mod tests {
                 let PortSpec::Udp(server) = &host.ports[0].1 else {
                     panic!("datagram port")
                 };
-                let (layer, budget) = server.stack(&cx, &ConnInfo::default());
-                let mut driver = fictionet::stdlib::layer::Driver::new(
-                    layer,
-                    Arc::new(cx.clone()),
-                    budget,
-                    cx.now(),
-                );
-                driver.keep_observations(0);
-                let _ = driver
-                    .deliver(fictionet::stdlib::layer::DatagramEvent::Ended)
-                    .map_err(fictionet::Error::boxed)?;
+                run_datagram_report(&cx, &*server.server).await?;
                 reports.assert_delivered();
                 Ok(())
             },
@@ -2859,19 +2965,18 @@ mod tests {
                 };
                 let mut driver = fictionet::stdlib::layer::Driver::new(
                     layer,
-                    Arc::new(cx.clone()),
+                    cx.stream(fictionet::Label::Named("report")),
                     Budget::unlimited(),
                     cx.now(),
                 );
                 let _ = driver
                     .deliver(fictionet::stdlib::layer::StreamEvent::Ended)
                     .map_err(fictionet::Error::boxed)?;
-                port.application
-                    .serve_connection(
-                        cx.clone(),
-                        report_opening().arrive(Box::new(EndedConnection)),
-                    )
-                    .await;
+                cx.run(port.application.serve_connection(
+                    cx.clone(),
+                    report_opening().arrive(Box::new(EndedConnection)),
+                ))
+                .await;
                 reports.assert_discarded();
 
                 let made = reports.clone();
@@ -2889,16 +2994,7 @@ mod tests {
                 let PortSpec::Udp(server) = &host.ports[0].1 else {
                     panic!("datagram port")
                 };
-                let (layer, budget) = server.stack(&cx, &ConnInfo::default());
-                let mut driver = fictionet::stdlib::layer::Driver::new(
-                    layer,
-                    Arc::new(cx.clone()),
-                    budget,
-                    cx.now(),
-                );
-                let _ = driver
-                    .deliver(fictionet::stdlib::layer::DatagramEvent::Ended)
-                    .map_err(fictionet::Error::boxed)?;
+                run_datagram_report(&cx, &*server.server).await?;
                 reports.assert_discarded();
                 Ok(())
             },
@@ -2918,8 +3014,12 @@ mod tests {
                     layer,
                     observer: Arc::new(Mutex::new(Discard)),
                 };
-                let mut driver =
-                    Driver::new(layer, Arc::new(cx.clone()), Budget::unlimited(), cx.now());
+                let mut driver = Driver::new(
+                    layer,
+                    cx.stream(fictionet::Label::Named("report")),
+                    Budget::unlimited(),
+                    cx.now(),
+                );
                 let (task, waker) = Task::new();
                 driver.set_waker(&waker);
                 let _ = driver
@@ -2965,7 +3065,7 @@ mod tests {
                 let peer: SocketAddr = "10.0.0.2:5000".parse()?;
                 let observed = ObservedTls {
                     stack: RunBoxed::new(probe),
-                    factory: tls::Factory::default(),
+                    factory: fictionet::run::TlsFactory::default(),
                     fcx: fcx.clone(),
                     info: ConnInfo::new(1, local, peer),
                     requested: Arc::default(),
@@ -2975,7 +3075,7 @@ mod tests {
                 };
                 let mut driver = Driver::new(
                     observed,
-                    Arc::new(fictionet::SeededEntropy::new(fictionet::Seed::from_u64(2))),
+                    fictionet::Stream::new(fictionet::Seed::from_u64(2)),
                     Budget::unlimited(),
                     fcx.now(),
                 );
@@ -3072,7 +3172,7 @@ mod tests {
                     observer: Arc::new(Mutex::new(fictionet::stdlib::layer::Discard)),
                     make: move |_: &ConnInfo| {
                         made.fetch_add(1, Ordering::Relaxed);
-                        stack::Tunnel::new(|_, _| async {})
+                        fictionet::run::tunnel(|_, _| async {})
                     },
                     max_conns: 1,
                     limits: StreamLimits::default(),
@@ -3111,7 +3211,7 @@ mod tests {
             |cx| async move {
                 let accept = Arc::new(Port::new(StackAccept {
                     observer: Arc::new(Mutex::new(fictionet::stdlib::layer::Discard)),
-                    make: |_: &ConnInfo| stack::Tunnel::new(|_, _| async {}),
+                    make: |_: &ConnInfo| fictionet::run::tunnel(|_, _| async {}),
                     max_conns: 2,
                     limits: StreamLimits::default(),
                     open: Shares::default(),
@@ -3173,12 +3273,8 @@ mod tests {
     fn tls_sharing_uses_the_first_installed_accept() {
         struct Offers(&'static str, Arc<Mutex<Vec<&'static str>>>);
         impl Application for Offers {
-            fn serve_connection(
-                &self,
-                _: Cx,
-                _: Arrival,
-            ) -> Pin<Box<dyn Future<Output = ()> + Send>> {
-                Box::pin(async {})
+            fn serve_connection(&self, _: Cx, _: Arrival) -> RunPickStep<()> {
+                tls::BoxedStep::new(())
             }
         }
         impl From<Offers> for Port {
@@ -3232,22 +3328,14 @@ mod tests {
     fn a_port_that_answers_handshakes_is_not_shared() {
         struct Plain;
         impl Application for Plain {
-            fn serve_connection(
-                &self,
-                _: Cx,
-                _: Arrival,
-            ) -> Pin<Box<dyn Future<Output = ()> + Send>> {
-                Box::pin(async {})
+            fn serve_connection(&self, _: Cx, _: Arrival) -> RunPickStep<()> {
+                tls::BoxedStep::new(())
             }
         }
         struct Answering;
         impl Application for Answering {
-            fn serve_connection(
-                &self,
-                _: Cx,
-                _: Arrival,
-            ) -> Pin<Box<dyn Future<Output = ()> + Send>> {
-                Box::pin(async {})
+            fn serve_connection(&self, _: Cx, _: Arrival) -> RunPickStep<()> {
+                tls::BoxedStep::new(())
             }
         }
         impl From<Plain> for Port {

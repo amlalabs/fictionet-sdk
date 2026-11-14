@@ -4,8 +4,8 @@
 use std::net::{IpAddr, SocketAddr};
 use std::task::Poll;
 
-use fictionet::world::{Closed, Env, LinkEnd, ProcId, Step};
-use fictionet_buf::{Fifo, Fork, Table};
+use fictionet::world::{BudgetId, Charge, Closed, Env, LinkEnd, ProcId, Step};
+use fictionet_buf::{Fork, Table};
 
 use super::blocks::PacketBlocks;
 use super::net::{AttachRefused, Door, Ending, FabricId, OpenRefused};
@@ -23,7 +23,7 @@ use super::net::{AttachRefused, Door, Ending, FabricId, OpenRefused};
 /// share one identification counter has it here, since every connection
 /// of the machine draws from it.
 #[derive(Default, Fork, PartialEq, Eq, Hash)]
-pub struct NetState {
+pub struct NetState<C = ()> {
     /// The machine the next [`add_machine`](Self::add_machine) names.
     machines: u32,
     /// The element key the next [`add_element`](Self::add_element) names.
@@ -32,9 +32,11 @@ pub struct NetState {
     ports: Table<Port, ProcId>,
     /// Each port a socket's proc holds whole, and the end its packets go
     /// to.
-    bound: Table<Port, LinkEnd>,
+    bound: Table<Port, Route>,
     /// Each connection, and the end its packets go to.
-    connections: Table<Flow, LinkEnd>,
+    connections: Table<Flow, Route>,
+    keep_alive: Table<ProcId, Option<crate::time::Duration>>,
+    aborts: Table<ProcId, Terminate>,
     /// The next IPv4 identification of each machine that shares one
     /// counter across its connections.
     ipv4_ids: Table<MachineId, u16>,
@@ -45,9 +47,6 @@ pub struct NetState {
     doors: Table<FabricId, Door>,
     /// How many packets the fabrics dropped for going around a loop.
     looped: u64,
-    /// How many wakes the fabrics dropped because the step they asked for
-    /// did no work.
-    idle: u64,
     /// How many packets the fabrics dropped at a link with no room for
     /// them.
     full: u64,
@@ -59,18 +58,104 @@ pub struct NetState {
     refused_attaches: Table<AttachRefused, u64>,
     /// How many element opens the fabrics refused, by why.
     refused_opens: Table<OpenRefused, u64>,
-    /// The connections a machine accepted on each listened port, which the
-    /// program that listens has not taken yet.
-    accepted: Table<Port, Fifo<Accepted>>,
-    /// The connections a machine accepted whose handshake is not done,
-    /// each with its proc and the post end of the inbox of the program it
-    /// is for.
-    handshaking: Table<Flow, (ProcId, LinkEnd)>,
+    /// Each listener's pending and completed connections, including what
+    /// its program takes them through.
+    accepted: Table<Port, Table<ProcId, Queued<C>>>,
+    accepting: Table<Port, ProcId>,
+    next_accept: u64,
     /// The blocks the procs write the packets they post in.
     blocks: PacketBlocks,
 }
 
-impl NetState {
+#[derive(Clone, Copy, Fork, PartialEq, Eq, Hash)]
+struct Route {
+    post: LinkEnd,
+    owner: Option<ProcId>,
+    time_wait: Option<u64>,
+    ended: bool,
+    returned: bool,
+}
+
+#[derive(Clone, Copy, Fork, PartialEq, Eq, Hash)]
+pub(crate) enum Terminate {
+    Reset,
+    Retire,
+}
+
+#[derive(Fork, PartialEq, Eq, Hash)]
+pub(super) struct Queued<C> {
+    flow: Flow,
+    limit: usize,
+    ready: Option<u64>,
+    charge: Option<Charge>,
+    connection: Option<C>,
+}
+
+impl<C> NetState<C> {
+    /// Requests a reset from the transport's own proc.
+    pub fn abort(&mut self, connection: ProcId) {
+        if self
+            .connections
+            .iter()
+            .any(|(_, route)| route.owner == Some(connection))
+        {
+            self.aborts.insert(connection, Terminate::Reset);
+        }
+    }
+
+    pub(crate) fn take_abort(&mut self, connection: ProcId) -> Option<Terminate> {
+        self.aborts.remove(&connection)
+    }
+    /// Retains at most the machine's cap of applicationless TIME-WAIT flows.
+    pub(crate) fn time_wait(&mut self, flow: Flow) -> Option<ProcId> {
+        let route = self.connections.get_mut(&flow)?;
+        if route.time_wait.is_some() {
+            return None;
+        }
+        route.time_wait = Some(self.next_accept);
+        self.next_accept = self
+            .next_accept
+            .checked_add(1)
+            .expect("transport order fits");
+        let mut count = 0;
+        let mut oldest = None;
+        for (candidate, route) in self.connections.iter() {
+            if candidate.port.machine == flow.port.machine
+                && let Some(order) = route.time_wait
+            {
+                count += 1;
+                if oldest.is_none_or(|(_, before)| order < before) {
+                    oldest = Some((*candidate, order));
+                }
+            }
+        }
+        if count <= super::tcp::MAX_TIME_WAIT {
+            return None;
+        }
+        let route = self.connections.get_mut(&oldest?.0)?;
+        route.time_wait = None;
+        let owner = route.owner?;
+        self.aborts.insert(owner, Terminate::Retire);
+        Some(owner)
+    }
+
+    /// Changes the keepalive interval in the connection's next step.
+    pub fn keep_alive(&mut self, connection: ProcId, interval: Option<crate::time::Duration>) {
+        if self
+            .connections
+            .iter()
+            .any(|(_, route)| route.owner == Some(connection))
+        {
+            self.keep_alive.insert(connection, interval);
+        }
+    }
+
+    pub(crate) fn take_keep_alive(
+        &mut self,
+        connection: ProcId,
+    ) -> Option<Option<crate::time::Duration>> {
+        self.keep_alive.remove(&connection)
+    }
     /// A new machine: one host on the network, whatever its addresses.
     /// Its ports are its own, so two machines with one private address
     /// behind different routers never share one, and a machine with an
@@ -109,7 +194,7 @@ impl NetState {
     /// The end that the packets for `port` go to, if a socket's proc holds
     /// it whole.
     pub fn receiver(&self, port: &Port) -> Option<LinkEnd> {
-        self.bound.get(port).copied()
+        self.bound.get(port).map(|route| route.post)
     }
 
     /// Binds `port` whole for a socket's proc whose packets go to `end`:
@@ -119,21 +204,30 @@ impl NetState {
         if self.held(&port) {
             return Err(InUse::Port(port));
         }
-        self.bound.insert(port, end);
+        self.bound.insert(
+            port,
+            Route {
+                post: end,
+                owner: None,
+                time_wait: None,
+                ended: false,
+                returned: false,
+            },
+        );
         Ok(())
     }
 
     /// Unbinds `port`, if it is bound to `end`: what a socket's proc does
     /// when it ends or is cancelled.
     pub fn unbind(&mut self, port: &Port, end: LinkEnd) {
-        if self.bound.get(port) == Some(&end) {
+        if self.bound.get(port).is_some_and(|route| route.post == end) {
             self.bound.remove(port);
         }
     }
 
     /// The end that connection `flow`'s packets go to, if it is open.
     pub fn connection(&self, flow: &Flow) -> Option<LinkEnd> {
-        self.connections.get(flow).copied()
+        self.connections.get(flow).map(|route| route.post)
     }
 
     /// Takes `flow` for a connection whose packets go to `end`: what a
@@ -143,21 +237,176 @@ impl NetState {
         if self.connections.get(&flow).is_some() {
             return Err(InUse::Flow(flow));
         }
-        self.connections.insert(flow, end);
+        self.connections.insert(
+            flow,
+            Route {
+                post: end,
+                owner: None,
+                time_wait: None,
+                ended: false,
+                returned: false,
+            },
+        );
         Ok(())
+    }
+
+    pub(crate) fn own_connection(&mut self, flow: Flow, owner: ProcId) {
+        if let Some(route) = self.connections.get_mut(&flow) {
+            route.owner = Some(owner);
+        }
+    }
+
+    pub(crate) fn own_socket(&mut self, port: Port, owner: ProcId) {
+        if let Some(route) = self.bound.get_mut(&port) {
+            route.owner = Some(owner);
+        }
+    }
+
+    pub(crate) fn end_connection_ingress(&mut self, flow: &Flow) -> Option<ProcId> {
+        let route = self.connections.get_mut(flow)?;
+        route.ended = true;
+        route.owner
+    }
+    pub(crate) fn end_socket_ingress(&mut self, port: &Port) -> Option<ProcId> {
+        let route = self.bound.get_mut(port)?;
+        route.ended = true;
+        route.owner
+    }
+    pub(crate) fn connection_ingress_ended(&self, flow: &Flow) -> bool {
+        self.connections.get(flow).is_some_and(|route| route.ended)
+    }
+    pub(crate) fn socket_ingress_ended(&self, port: &Port) -> bool {
+        self.bound.get(port).is_some_and(|route| route.ended)
+    }
+
+    /// Removes one machine route and returns the proc that owns it.
+    pub(crate) fn retire_machine(&mut self, machine: MachineId) -> Option<ProcId> {
+        self.ipv4_ids.remove(&machine);
+        loop {
+            let flow = self
+                .connections
+                .iter()
+                .find(|(flow, _)| flow.port.machine == machine)
+                .map(|(flow, _)| *flow);
+            if let Some(flow) = flow {
+                if let Some(owner) = self.connections.remove(&flow).and_then(|route| route.owner) {
+                    return Some(owner);
+                }
+                continue;
+            }
+            let port = self
+                .bound
+                .iter()
+                .find(|(port, _)| port.machine == machine)
+                .map(|(port, _)| *port);
+            if let Some(port) = port {
+                if let Some(owner) = self.bound.remove(&port).and_then(|route| route.owner) {
+                    return Some(owner);
+                }
+                continue;
+            }
+            let port = self
+                .ports
+                .iter()
+                .find(|(port, _)| port.machine == machine)
+                .map(|(port, _)| *port);
+            if let Some(port) = port {
+                return self.ports.remove(&port);
+            }
+            return None;
+        }
+    }
+
+    pub(crate) fn next_machine_connection(
+        &self,
+        machine: MachineId,
+        after: Option<Flow>,
+    ) -> Option<(Flow, LinkEnd)> {
+        self.connections
+            .range((
+                after.map_or(std::ops::Bound::Unbounded, std::ops::Bound::Excluded),
+                std::ops::Bound::Unbounded,
+            ))
+            .find(|(flow, _)| flow.port.machine == machine)
+            .map(|(flow, route)| (*flow, route.post))
+    }
+    pub(crate) fn return_connection(&mut self, flow: &Flow, post: LinkEnd) {
+        if let Some(route) = self
+            .connections
+            .get_mut(flow)
+            .filter(|route| route.post == post)
+        {
+            route.returned = true;
+            route.owner = None;
+        }
+    }
+
+    pub(crate) fn returned_connection(&self, machine: MachineId) -> Option<(Flow, LinkEnd)> {
+        self.connections
+            .iter()
+            .find(|(flow, route)| flow.port.machine == machine && route.returned)
+            .map(|(flow, route)| (*flow, route.post))
+    }
+
+    pub(crate) fn next_machine_socket(
+        &self,
+        machine: MachineId,
+        after: Option<Port>,
+    ) -> Option<(Port, LinkEnd)> {
+        self.bound
+            .range((
+                after.map_or(std::ops::Bound::Unbounded, std::ops::Bound::Excluded),
+                std::ops::Bound::Unbounded,
+            ))
+            .find(|(port, _)| port.machine == machine)
+            .map(|(port, route)| (*port, route.post))
+    }
+    pub(crate) fn next_machine_listener(
+        &self,
+        machine: MachineId,
+        after: Option<Port>,
+    ) -> Option<(Port, ProcId)> {
+        self.ports
+            .range((
+                after.map_or(std::ops::Bound::Unbounded, std::ops::Bound::Excluded),
+                std::ops::Bound::Unbounded,
+            ))
+            .find(|(port, _)| port.machine == machine)
+            .map(|(port, owner)| (*port, *owner))
+    }
+    pub(crate) fn machine_empty(&self, machine: MachineId) -> bool {
+        self.next_machine_connection(machine, None).is_none()
+            && self.next_machine_socket(machine, None).is_none()
+            && self.next_machine_listener(machine, None).is_none()
     }
 
     /// Gives `flow` back, if it is held for `end`: what a connection proc
     /// does when it ends or is cancelled. A proc whose [`take`](Self::take)
     /// was refused gives back nothing, so the connection that holds the
     /// flow keeps it.
-    pub fn give_back(&mut self, flow: &Flow, end: LinkEnd) {
-        if self.connections.get(flow) == Some(&end) {
-            self.connections.remove(flow);
-            // One that ends before its handshake is done was never
-            // accepted.
-            self.handshaking.remove(flow);
+    pub fn give_back(&mut self, flow: &Flow, end: LinkEnd) -> Option<ProcId> {
+        if self
+            .connections
+            .get(flow)
+            .is_some_and(|route| route.post == end)
+        {
+            if let Some(owner) = self.connections.remove(flow).and_then(|route| route.owner) {
+                self.aborts.remove(&owner);
+                self.keep_alive.remove(&owner);
+                // A completed entry remains available even after its transport
+                // retires and another connection takes the same tuple.
+                if let Some(queued) = self
+                    .accepted
+                    .get_mut(&flow.port)
+                    .and_then(|queue| queue.get_mut(&owner))
+                    && queued.ready.is_none()
+                {
+                    queued.connection = None;
+                    return self.holder(&flow.port);
+                }
+            }
         }
+        None
     }
 
     /// Has `machine`'s IPv4 packets share one identification counter,
@@ -197,22 +446,25 @@ impl NetState {
     /// Forgets net `net`, which has ended, with the changes it did not
     /// apply: the ends in them, which belong to no proc, are handed back
     /// to be closed.
-    pub(super) fn close_door(&mut self, net: FabricId) -> Vec<LinkEnd> {
-        self.doors
-            .remove(&net)
-            .map(Door::into_ends)
-            .unwrap_or_default()
+    pub(super) fn close_door(&mut self, net: FabricId) -> Option<Door> {
+        self.doors.remove(&net)
+    }
+
+    pub(crate) fn has_fabric(&self, net: FabricId) -> bool {
+        self.doors.get(&net).is_some()
+    }
+
+    pub(crate) fn fabric_proc(&self, fabric: FabricId) -> Option<ProcId> {
+        self.doors.get(&fabric).and_then(|door| door.proc)
+    }
+
+    pub(crate) fn fabric_procs(&self) -> impl Iterator<Item = ProcId> + '_ {
+        self.doors.iter().filter_map(|(_, door)| door.proc)
     }
 
     /// Counts a packet a fabric dropped for going around a loop.
     pub(super) fn count_looped(&mut self) {
         self.looped += 1;
-    }
-
-    /// Counts a wake a fabric dropped because the step it asked for did no
-    /// work.
-    pub(super) fn count_idle(&mut self) {
-        self.idle += 1;
     }
 
     /// Counts a packet a fabric dropped at a link with no room for it.
@@ -225,13 +477,6 @@ impl NetState {
     /// fabric has wires.
     pub fn looped(&self) -> u64 {
         self.looped
-    }
-
-    /// How many wakes the fabrics dropped: a node asked to be woken at a
-    /// time that had come, and the fabric did no work in that step, so
-    /// waking it again would have held the clock still.
-    pub fn idle(&self) -> u64 {
-        self.idle
     }
 
     /// How many packets the fabrics dropped at a link with no room for
@@ -284,61 +529,154 @@ impl NetState {
         self.refused_opens.get(&why).copied().unwrap_or(0)
     }
 
-    /// Notes that the connection `proc` on `flow`, which a machine accepted
-    /// for the program whose inbox `ring` posts to, waits for its
-    /// handshake to finish.
-    pub(super) fn await_handshake(&mut self, flow: Flow, proc: ProcId, ring: LinkEnd) {
-        self.handshaking.insert(flow, (proc, ring));
+    /// Reserves a place before the next SYN is admitted. Half-open and
+    /// completed connections occupy the same listener queue.
+    pub(super) fn await_handshake(
+        &mut self,
+        flow: Flow,
+        proc: ProcId,
+        connection: C,
+        limit: usize,
+    ) {
+        if self.accepted.get(&flow.port).is_none() {
+            self.accepted.insert(flow.port, Table::new());
+        }
+        let queue = self.accepted.get_mut(&flow.port).expect("listener queue");
+        queue.insert(
+            proc,
+            Queued {
+                flow,
+                limit,
+                ready: None,
+                charge: None,
+                connection: Some(connection),
+            },
+        );
     }
 
-    /// Whether the connection on `flow`, which a machine accepted for a
-    /// program, waits for its handshake to finish.
+    fn queued(&self, flow: &Flow) -> Option<&Queued<C>> {
+        let owner = self.connections.get(flow)?.owner?;
+        self.accepted.get(&flow.port)?.get(&owner)
+    }
+
+    fn queued_mut(&mut self, flow: &Flow) -> Option<&mut Queued<C>> {
+        let owner = self.connections.get(flow)?.owner?;
+        self.accepted.get_mut(&flow.port)?.get_mut(&owner)
+    }
+
+    /// Whether this completed connection is still held by the listener.
+    pub(crate) fn awaiting_accept(&self, flow: &Flow, proc: ProcId) -> bool {
+        self.accepted
+            .get(&flow.port)
+            .and_then(|queue| queue.get(&proc))
+            .is_some_and(|queued| queued.ready.is_some() && queued.connection.is_some())
+    }
+
+    /// Whether this connection still occupies a half-open place.
+    #[cfg(test)]
     pub(crate) fn handshaking(&self, flow: &Flow) -> bool {
-        self.handshaking.get(flow).is_some()
+        self.queued(flow)
+            .is_some_and(|queued| queued.ready.is_none())
     }
 
-    /// The connection on `flow` finished its handshake: if a machine
-    /// accepted it for a program, its [`Accepted`], with the post end of
-    /// the program's inbox to ring. The connection rings it, and queues
-    /// the [`Accepted`] once the ring is in ([`queue_accepted`](Self::queue_accepted)).
-    pub(crate) fn established(&mut self, flow: &Flow) -> Option<(Accepted, LinkEnd)> {
-        let (proc, ring) = self.handshaking.remove(flow)?;
-        Some((Accepted { flow: *flow, proc }, ring))
+    /// The reserved connection whose handshake just completed.
+    pub(crate) fn established(&self, flow: &Flow) -> Option<(Accepted, ProcId)> {
+        let queued = self.queued(flow)?;
+        (queued.ready.is_none() && queued.connection.is_some()).then_some((
+            Accepted {
+                flow: *flow,
+                proc: self.connections.get(flow)?.owner?,
+            },
+            self.holder(&flow.port)?,
+        ))
     }
 
-    /// Queues `accepted` for the program that listens on its port, whose
-    /// inbox holds one ring for each connection queued, until
-    /// [`TakeAccepted`] takes both. A connection that ends before it is
-    /// taken stays queued, and its reads say how it ended, as Linux keeps
-    /// a connection reset in its accept queue.
+    /// Makes a reserved connection available in completion order.
     pub(crate) fn queue_accepted(&mut self, accepted: Accepted) {
-        let port = accepted.flow.port;
-        match self.accepted.get_mut(&port) {
-            Some(queue) => queue.push_back(accepted),
-            None => {
-                let mut queue = Fifo::default();
-                queue.push_back(accepted);
-                self.accepted.insert(port, queue);
-            }
-        }
+        let queued = self
+            .accepted
+            .get_mut(&accepted.flow.port)
+            .and_then(|queue| queue.get_mut(&accepted.proc))
+            .expect("reserved connection");
+        queued.ready = Some(self.next_accept);
+        self.next_accept = self.next_accept.checked_add(1).expect("accept order fits");
     }
 
-    /// The oldest connection accepted on `port` that the program that
-    /// listens there has not taken, taken now, for a program that has
-    /// taken its ring.
-    pub(crate) fn take_accepted(&mut self, port: &Port) -> Option<Accepted> {
+    /// Takes the oldest completed connection and its program handle together.
+    pub(crate) fn take_accepted(&mut self, port: &Port) -> Option<(Accepted, C)> {
         let queue = self.accepted.get_mut(port)?;
-        let accepted = queue.pop_front();
-        if queue.is_empty() {
-            self.accepted.remove(port);
-        }
-        accepted
+        let proc = queue
+            .iter()
+            .filter(|(_, queued)| queued.charge.is_some() && queued.connection.is_some())
+            .filter_map(|(proc, queued)| queued.ready.map(|ready| (ready, *proc)))
+            .min_by_key(|(ready, _)| *ready)?
+            .1;
+        let queued = queue.get_mut(&proc).expect("completed connection");
+        Some((
+            Accepted {
+                flow: queued.flow,
+                proc,
+            },
+            queued.connection.take()?,
+        ))
     }
 
-    /// How many connections accepted on `port` wait for the program that
-    /// listens there to take them.
+    /// The completed connections waiting for the program.
     pub fn accepted(&self, port: &Port) -> usize {
-        self.accepted.get(port).map_or(0, |queue| queue.len())
+        self.accepted.get(port).map_or(0, |queue| {
+            queue
+                .iter()
+                .filter(|(_, queued)| queued.ready.is_some() && queued.connection.is_some())
+                .count()
+        })
+    }
+
+    /// All connections waiting for the program, including half-open ones.
+    pub fn pending(&self, port: &Port) -> usize {
+        self.accepted.get(port).map_or(0, |queue| {
+            queue
+                .iter()
+                .filter(|(_, queued)| queued.connection.is_some())
+                .count()
+        })
+    }
+
+    /// Half-open connections from a peer on this listener.
+    pub fn pending_peer(&self, port: &Port, peer: IpAddr) -> usize {
+        self.accepted.get(port).map_or(0, |queue| {
+            queue
+                .iter()
+                .filter(|(_, queued)| {
+                    queued.flow.remote.ip() == peer
+                        && queued.ready.is_none()
+                        && queued.connection.is_some()
+                })
+                .count()
+        })
+    }
+
+    /// Whether the listener has paid this connection's place.
+    pub(crate) fn handshake_paid(&self, flow: &Flow) -> bool {
+        self.queued(flow)
+            .is_none_or(|queued| queued.charge.is_some() || queued.connection.is_none())
+    }
+
+    /// A pending handshake may complete only into a paid accept place.
+    pub(crate) fn completion_room(&self, flow: &Flow) -> Option<bool> {
+        let queued = self.queued(flow)?;
+        queued.connection.as_ref()?;
+        Some(queued.charge.is_some() && self.accepted(&flow.port) < queued.limit)
+    }
+
+    /// The program's handle while the connection occupies its accept place.
+    pub fn pending_connection(&mut self, flow: &Flow) -> Option<&mut C> {
+        self.queued_mut(flow)?.connection.as_mut()
+    }
+
+    /// Takes a connection whose application already runs in its proc.
+    /// The listener releases its slot's charge on its next step.
+    pub fn take_connection(&mut self, flow: &Flow) -> Option<C> {
+        self.queued_mut(flow)?.connection.take()
     }
 
     /// The blocks the procs write the packets they post in.
@@ -359,8 +697,44 @@ impl NetState {
 /// [`Listeners`] adds the listeners of a world that runs programs on
 /// machines.
 pub trait Network {
+    /// What a program receives with an accepted connection.
+    type Connection;
+
     /// The stdlib's network state.
-    fn network(&mut self) -> &mut NetState;
+    fn network(&mut self) -> &mut NetState<Self::Connection>;
+
+    /// The machine's TCP policy, including packets for unbound ports.
+    fn tcp_settings(&mut self, machine: MachineId) -> crate::stdlib::network::tcp::Settings {
+        let _ = machine;
+        crate::stdlib::network::tcp::Settings::default()
+    }
+
+    /// Whether the network prevents other peers from spoofing this source.
+    fn isolated_peer(&mut self, machine: MachineId, peer: IpAddr) -> bool {
+        let _ = (machine, peer);
+        false
+    }
+
+    /// A validated packet reached a closed transport port.
+    fn port_refused(&mut self, port: Port, peer: SocketAddr, local: SocketAddr) {
+        let _ = (port, peer, local);
+    }
+
+    /// The owner of a bound port has retired.
+    fn port_released(&mut self, port: Port) {
+        let _ = port;
+    }
+
+    /// Observes transport lifetime independently of the stream's reads.
+    fn connection_changed(
+        &mut self,
+        flow: Flow,
+        proc: ProcId,
+        change: super::tcp::ConnectionChange,
+        handshake: Option<&super::tcp::Handshake>,
+    ) {
+        let _ = (flow, proc, change, handshake);
+    }
 }
 
 /// A world state that keeps listeners of the world's type `L`: what a
@@ -427,11 +801,21 @@ impl<L> Listen<L> {
     }
 }
 
-impl<S: Listeners<L>, P: From<Lease>, L> Step<S, P> for Listen<L> {
+impl<S: Listeners<L>, P: From<Lease>, L: super::net::Listener> Step<S, P> for Listen<L> {
     type Output = Result<LinkEnd, InUse>;
 
     fn step(&mut self, env: &mut Env<'_, S, P>) -> Poll<Result<LinkEnd, InUse>> {
-        let Poll::Ready(bound) = Bind::new(self.port).step(env) else {
+        let node = self
+            .listener
+            .as_ref()
+            .expect("a listen is stepped once")
+            .queue_node();
+        let Poll::Ready(bound) = (Bind {
+            port: self.port,
+            node,
+            owned: true,
+        })
+        .step(env) else {
             unreachable!("a bind is done at once")
         };
         if bound.is_ok() {
@@ -468,25 +852,31 @@ pub struct Accepted {
 #[derive(Clone, Copy, Debug, Fork)]
 pub struct TakeAccepted {
     port: Port,
-    inbox: LinkEnd,
 }
 
 impl TakeAccepted {
     /// A take of the connections accepted on `port`, rung at the read end
     /// `inbox` of the inbox the program listens with.
-    pub fn new(port: Port, inbox: LinkEnd) -> TakeAccepted {
-        TakeAccepted { port, inbox }
+    pub fn new(port: Port) -> TakeAccepted {
+        TakeAccepted { port }
     }
 }
 
 impl<S: Network, P> Step<S, P> for TakeAccepted {
-    type Output = Option<Accepted>;
+    type Output = Option<(Accepted, S::Connection)>;
 
-    fn step(&mut self, env: &mut Env<'_, S, P>) -> Poll<Option<Accepted>> {
-        match env.recv(self.inbox) {
-            Ok(Some(_ring)) => Poll::Ready(env.state().network().take_accepted(&self.port)),
-            Ok(None) => Poll::Pending,
-            Err(Closed) => Poll::Ready(None),
+    fn step(&mut self, env: &mut Env<'_, S, P>) -> Poll<Self::Output> {
+        let Some(owner) = env.state().network().holder(&self.port) else {
+            return Poll::Ready(None);
+        };
+        let me = env.id();
+        env.state().network().accepting.insert(self.port, me);
+        match env.state().network().take_accepted(&self.port) {
+            Some(accepted) => {
+                env.ring(owner);
+                Poll::Ready(Some(accepted))
+            }
+            None => Poll::Pending,
         }
     }
 }
@@ -574,12 +964,18 @@ impl std::error::Error for InUse {}
 #[derive(Clone, Copy, Debug, Fork)]
 pub struct Bind {
     port: Port,
+    node: Option<BudgetId>,
+    owned: bool,
 }
 
 impl Bind {
     /// A bind of `port`.
     pub fn new(port: Port) -> Bind {
-        Bind { port }
+        Bind {
+            port,
+            node: None,
+            owned: false,
+        }
     }
 }
 
@@ -591,10 +987,16 @@ impl<S: Network, P: From<Lease>> Step<S, P> for Bind {
             return Poll::Ready(Err(InUse::Port(self.port)));
         }
         let (mine, held) = env.link(None);
-        let lease = env.spawn_free(Lease {
+        let part = Lease {
             port: self.port,
             end: held,
-        });
+            parent: self.owned.then(|| env.id()),
+        };
+        let lease = match (self.owned, self.node) {
+            (true, Some(node)) => env.spawn_in(node, part),
+            (true, None) => env.spawn(part),
+            (false, _) => env.spawn_free(part),
+        };
         env.give(held, lease);
         env.state().network().ports.insert(self.port, lease);
         Poll::Ready(Ok(mine))
@@ -608,15 +1010,91 @@ impl<S: Network, P: From<Lease>> Step<S, P> for Bind {
 pub struct Lease {
     port: Port,
     end: LinkEnd,
+    parent: Option<ProcId>,
 }
 
 impl Lease {
     /// Gives the port back, with the connections accepted on it that no
     /// program took.
     fn give_back<S: Network, P>(&self, env: &mut Env<'_, S, P>) {
+        let id = env.id();
         let network = env.state().network();
-        network.ports.remove(&self.port);
-        network.accepted.remove(&self.port);
+        let released = network.ports.remove(&self.port) == Some(id);
+        let waiting = network.accepting.remove(&self.port);
+        let mut queue = network.accepted.remove(&self.port).unwrap_or_default();
+        while let Some((proc, queued)) = queue.pop_first() {
+            if let Some(charge) = queued.charge {
+                env.release(charge);
+            }
+            if queued.connection.is_some() && queued.ready.is_some() {
+                env.state().network().abort(proc);
+                env.ring(proc);
+            }
+        }
+        if let Some(waiting) = waiting {
+            env.ring(waiting);
+        }
+        if released {
+            env.state().port_released(self.port);
+        }
+        if let Some(parent) = self.parent {
+            env.ring(parent);
+        }
+    }
+
+    fn accept<S: Network, P>(&self, env: &mut Env<'_, S, P>) {
+        let mut queue = env
+            .state()
+            .network()
+            .accepted
+            .remove(&self.port)
+            .unwrap_or_default();
+        let mut next = queue.first().map(|(proc, _)| *proc);
+        let mut ready = false;
+        let mut freed = false;
+        while let Some(proc) = next {
+            let queued = queue.get_mut(&proc).expect("queued connection");
+            if queued.connection.is_none() {
+                if let Some(charge) = queued.charge.take() {
+                    env.release(charge);
+                }
+            } else if queued.charge.is_none() {
+                queued.charge = env
+                    .room()
+                    .try_charge(std::mem::size_of::<(ProcId, Queued<S::Connection>)>());
+                if queued.charge.is_some() {
+                    env.ring(proc);
+                }
+                if queued.charge.is_none() {
+                    env.state().network().abort(proc);
+                    env.ring(proc);
+                    queued.connection = None;
+                }
+            }
+            let remove = queued.connection.is_none();
+            ready |= !remove && queued.ready.is_some();
+            next = queue
+                .range((std::ops::Bound::Excluded(proc), std::ops::Bound::Unbounded))
+                .next()
+                .map(|(proc, _)| *proc);
+            if remove {
+                freed = true;
+                queue.remove(&proc);
+            }
+        }
+        if freed {
+            for (proc, queued) in queue.iter() {
+                if queued.ready.is_none() {
+                    env.ring(*proc);
+                }
+            }
+        }
+        if !queue.is_empty() {
+            env.state().network().accepted.insert(self.port, queue);
+        }
+        if ready && let Some(waiting) = env.state().network().accepting.get(&self.port).copied() {
+            env.ring(waiting);
+        }
     }
 }
 
@@ -627,7 +1105,10 @@ impl<S: Network, P> Step<S, P> for Lease {
         loop {
             match env.recv(self.end) {
                 Ok(Some(dropped)) => drop(dropped),
-                Ok(None) => return Poll::Pending,
+                Ok(None) => {
+                    self.accept(env);
+                    return Poll::Pending;
+                }
                 Err(Closed) => {
                     self.give_back(env);
                     return Poll::Ready(());
@@ -710,6 +1191,7 @@ mod tests {
     }
 
     impl Network for Hosts {
+        type Connection = ();
         fn network(&mut self) -> &mut NetState {
             &mut self.network
         }
@@ -782,6 +1264,8 @@ mod tests {
     impl Procs for Hosting {
         type Own = Host;
         type Stack = crate::stdlib::NoStack<crate::stdlib::layer::ByteStream>;
+        type Transport = fictionet::stdlib::network::tcp::TcpLayer<Self::Segments>;
+        type Factory = fictionet::stdlib::network::tcp::Native;
         type Segments = crate::stdlib::network::tcp::NoSegments;
         type Wake = ();
         type Socket = crate::stdlib::NoStack<crate::stdlib::layer::Datagrams<std::net::SocketAddr>>;
@@ -866,7 +1350,7 @@ mod tests {
 
     #[test]
     fn a_machine_shares_its_ipv4_counter_and_others_keep_their_own() {
-        let mut network = NetState::default();
+        let mut network: NetState = NetState::default();
         let (shared, apart, other) = (
             network.add_machine(),
             network.add_machine(),
@@ -944,5 +1428,69 @@ mod tests {
         assert_eq!(world.state().network.connection(&second), Some(to_second));
         assert_eq!(fork.state().network.connection(&first), Some(to_first));
         assert!(world.state().network.holder(&port).is_some());
+    }
+    #[test]
+    fn time_wait_overflow_retires_the_oldest_dropped_flow_only() {
+        let (mut world, machine) = hosts();
+        let local: IpAddr = "192.0.2.1".parse().unwrap();
+        let port = web(machine);
+        let mut entries = Vec::new();
+        for remote_port in 1000..1003 + crate::stdlib::network::tcp::MAX_TIME_WAIT as u16 {
+            let flow = Flow {
+                port,
+                local,
+                remote: client(1, remote_port),
+            };
+            let owner = world.spawn(None, Host::Connection { flow, end: None });
+            entries.push((flow, owner));
+        }
+        assert_eq!(world.step(world.now()), Ok(Turn::Settled));
+        for &(flow, owner) in &entries {
+            world.state_mut().network.own_connection(flow, owner);
+        }
+        // The first is held by its application. The second enters TIME-WAIT last.
+        for &(flow, _) in &entries[2..entries.len() - 1] {
+            assert!(world.state_mut().network.time_wait(flow).is_none());
+        }
+        let expired = world
+            .state_mut()
+            .network
+            .time_wait(entries[1].0)
+            .expect("one flow exceeds the cap");
+        assert_eq!(expired, entries[2].1);
+        assert!(matches!(
+            world.state_mut().network.take_abort(expired),
+            Some(Terminate::Retire)
+        ));
+        world.cancel(expired);
+        assert!(world.state().network.connection(&entries[2].0).is_none());
+        assert!(
+            world.state().network.connection(&entries[0].0).is_some(),
+            "a live application is never evicted"
+        );
+        assert!(
+            world.state().network.connection(&entries[1].0).is_some(),
+            "entry order does not follow socket age"
+        );
+        assert_eq!(
+            world
+                .state()
+                .network
+                .connections
+                .iter()
+                .filter(|(_, route)| route.time_wait.is_some())
+                .count(),
+            crate::stdlib::network::tcp::MAX_TIME_WAIT
+        );
+        let fork = world.fork();
+        assert_eq!(
+            fork.state()
+                .network
+                .connections
+                .iter()
+                .filter(|(_, route)| route.time_wait.is_some())
+                .count(),
+            crate::stdlib::network::tcp::MAX_TIME_WAIT
+        );
     }
 }

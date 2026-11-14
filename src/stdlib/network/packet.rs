@@ -65,22 +65,22 @@
 //! use fictionet::stdlib::network::Transport;
 //! use fictionet::stdlib::network::packet::{IpLayer, Sort};
 //! use fictionet::time::Instant;
-//! use fictionet::{Seed, SeededEntropy};
+//! use fictionet::{Seed};
 //!
-//! let entropy = Arc::new(SeededEntropy::new(Seed::from_u64(1)));
+//! let entropy = fictionet::Stream::new(Seed::from_u64(1));
+//! let mut world = fictionet::stdlib::layer::LayerWorld::new(64 << 20);
 //! let mut ip = Driver::new(IpLayer::host(), entropy, Budget::unlimited(), Instant::ZERO);
 //! let udp = [0, 1, 0, 53, 0, 8, 0, 0];
 //! let packet = ip::packet("10.0.0.2".parse()?, "10.0.0.1".parse()?, protocol::UDP, &udp);
-//! assert!(matches!(ip.deliver(PacketEvent::Packet(packet)), Ok(Admit::Taken)));
-//! ip.send_above(|event| {
+//! assert!(matches!(world.enter(ip.now(), |room| ip.deliver(room, PacketEvent::Packet(packet))), Ok(Admit::Taken)));
+//! world.enter(ip.now(), |room| ip.send_above(room, |event| {
 //!     let PacketEvent::Packet(packet) = event else { unreachable!() };
 //!     assert_eq!(packet.sort(), Sort::Transport(Transport::Udp));
 //!     assert_eq!(packet.payload(), &udp);
 //!     Admit::Taken
-//! });
+//! }));
 //! # Ok::<(), std::net::AddrParseError>(())
 //! ```
-
 use core::convert::Infallible;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -90,7 +90,7 @@ use fictionet::stdlib::layer::{
     PacketEvent, Packets, Whole,
 };
 use fictionet::stdlib::network::Transport;
-use fictionet::stdlib::network::ip::{self, Header, Intake, Reassembly, protocol};
+use fictionet::stdlib::network::ip::{Header, Intake, Reassembly, protocol};
 use fictionet::time::Instant;
 use fictionet::{Checksums, Packet};
 use fictionet_buf::Audit;
@@ -232,7 +232,7 @@ impl Sort {
 }
 
 /// How a [`CheckedIpPacket`]'s bytes relate to what arrived.
-#[derive(Debug)]
+#[derive(Audit, Debug)]
 pub enum Origin {
     /// They are exactly what arrived.
     Arrived,
@@ -263,7 +263,6 @@ pub struct CheckedIpPacket {
     header: Header,
     #[audit(skip)]
     sort: Sort,
-    #[audit(skip)]
     origin: Origin,
     /// What a stack in this process verified of the bytes: only of bytes
     /// that arrived as they are, never of ones put together here.
@@ -271,6 +270,22 @@ pub struct CheckedIpPacket {
 }
 
 impl CheckedIpPacket {
+    /// Restores the host envelope without losing verified checksum provenance.
+    pub(crate) fn from_packet(packet: Packet) -> Result<Self, Chunk> {
+        let checksums = packet.checksums();
+        let mut checked = Self::checked(packet.into_chunk(), Origin::Arrived)?;
+        checked.checksums = checksums;
+        Ok(checked)
+    }
+
+    pub(crate) fn retained_bytes(&self) -> usize {
+        self.bytes.capacity()
+            + match &self.origin {
+                Origin::Normalized { original } => original.capacity(),
+                _ => 0,
+            }
+    }
+
     /// Reads a whole packet as a host takes it in, for an IP layer of your
     /// own to hand its transports, as [`IpLayer`] does. `bytes` must be one
     /// whole IP packet that passes [`Header::check`] and is not a fragment,
@@ -522,13 +537,12 @@ pub enum IpReport {
 /// input carrying several networks is parted first ([`NetworkInput`]).
 ///
 /// Fragments wait in [`Reassembly`], which holds at most 4 MiB, counting its
-/// bookkeeping, as fixed engine state outside the connection's budget. The
-/// layer keeps no charge of a packet it takes in: what it hands up is
-/// uncharged until a budgeted carrier above reserves it, as
-/// [`Packets`]' credit does.
+/// bookkeeping. Its tree nodes and copied bytes are admitted by the layer's
+/// budget before allocation. Packets retained or handed onward carry their
+/// payments with them.
 #[derive(Audit, Default)]
 pub struct IpLayer {
-    reassembly: Reassembly,
+    reassembly: Option<Reassembly>,
     up: Option<PacketEvent<CheckedIpPacket>>,
     answer: Option<Chunk>,
     down: Option<PacketCommand<Packet>>,
@@ -556,7 +570,10 @@ impl IpLayer {
         // The packets whose time is up go before anything is taken in, as
         // their timer would take them, so the oldest left waiting expires
         // later than now.
-        self.reassembly.expire(env.now());
+        let reassembly = self
+            .reassembly
+            .get_or_insert_with(|| Reassembly::new(env.budget().clone()));
+        reassembly.expire(env.now());
         // A whole IPv4 packet goes up as it came, in the buffer it came
         // in: reassembly would hand it back unchanged. An IPv6 packet has
         // its chain checked there first.
@@ -568,7 +585,7 @@ impl IpLayer {
         // let go before the whole packet goes up unless headers were taken
         // out, which made the whole packet bytes of its own.
         let original = (!fragment && extended).then(|| bytes.clone());
-        match self.reassembly.push(bytes, env.now()) {
+        match self.reassembly.as_mut().unwrap().push(bytes, env.now()) {
             Intake::Whole(whole) => {
                 let origin = match (fragment, original) {
                     (true, _) => Origin::Reassembled,
@@ -616,7 +633,7 @@ impl IpLayer {
     /// expires, or disarms it when none waits. Called after the call
     /// expired what was due, so the time armed is later than now.
     fn rearm(&self, env: &mut Env<'_, IpReport>) {
-        match self.reassembly.next_expiry() {
+        match self.reassembly.as_ref().and_then(Reassembly::next_expiry) {
             Some(at) => {
                 let _ = env.arm((), at);
             }
@@ -628,8 +645,9 @@ impl IpLayer {
 
     /// Disarms the layer's timer once both ends are closed: fragments
     /// still waiting then have nowhere to go.
-    fn closed(&self, env: &mut Env<'_, IpReport>) {
+    fn closed(&mut self, env: &mut Env<'_, IpReport>) {
         if self.is_terminal() {
+            self.reassembly = None;
             env.disarm(&());
         }
     }
@@ -664,7 +682,10 @@ impl Layer for IpLayer {
             return Ok(Admit::Blocked(event));
         }
         match event {
-            PacketEvent::Packet(raw) => {
+            PacketEvent::Packet(mut raw) => {
+                if !raw.repay(env.budget()) {
+                    return Ok(Admit::Blocked(PacketEvent::Packet(raw)));
+                }
                 self.take_in(env, raw);
                 self.rearm(env);
             }
@@ -688,6 +709,15 @@ impl Layer for IpLayer {
         if self.down.is_some() {
             return Ok(Admit::Blocked(command));
         }
+        let command = match command {
+            PacketCommand::Send(mut packet) => {
+                if !packet.repay(env.budget()) {
+                    return Ok(Admit::Blocked(PacketCommand::Send(packet)));
+                }
+                PacketCommand::Send(packet)
+            }
+            PacketCommand::End => PacketCommand::End,
+        };
         self.output_closed = matches!(command, PacketCommand::End);
         self.down = Some(command);
         self.closed(env);
@@ -695,7 +725,9 @@ impl Layer for IpLayer {
     }
 
     fn on_timer(&mut self, env: &mut Env<'_, IpReport>, (): ()) -> Result<(), Infallible> {
-        self.reassembly.expire(env.now());
+        if let Some(reassembly) = &mut self.reassembly {
+            reassembly.expire(env.now());
+        }
         self.rearm(env);
         Ok(())
     }
@@ -708,18 +740,25 @@ impl Layer for IpLayer {
         // is answered with Time Exceeded, code 1 (RFC 1122 section 3.3.2,
         // RFC 8200 section 4.5), as a refused one is answered: before the
         // transports' packets, and never after the end.
-        while let Some(first) = self.reassembly.take_expired() {
+        while let Some(first) = self.reassembly.as_mut().and_then(Reassembly::take_expired) {
             if self.output_closed {
                 continue;
             }
-            if let Some(answer) = ip::reassembly_time_exceeded(&first) {
-                return Some(PacketCommand::Send(answer));
+            if let Some(answer) = self
+                .reassembly
+                .as_ref()
+                .and_then(|reassembly| reassembly.expired_answer(&first))
+            {
+                return Some(PacketCommand::Send(Packet::from_chunk(answer)));
             }
         }
         self.down.take()
     }
 
-    fn take_event(&mut self) -> Option<EventOf<Self::Upper>> {
+    fn take_event(
+        &mut self,
+        _env: &mut fictionet::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+    ) -> Option<EventOf<Self::Upper>> {
         self.up.take()
     }
 }
@@ -731,17 +770,91 @@ mod proofs;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use fictionet::Seed;
     use fictionet::stdlib::layer::Driver;
     use fictionet::stdlib::network::ip;
-    use fictionet::{Seed, SeededEntropy};
     use std::net::IpAddr;
-    use std::sync::Arc;
     use std::time::Duration;
+
+    #[test]
+    fn a_packet_waits_unchanged_until_its_storage_is_admitted() {
+        let budget = Budget::new(0);
+        let mut world = fictionet::stdlib::layer::LayerWorld::new(64 << 20);
+        let mut driver = Driver::new(
+            IpLayer::host(),
+            fictionet::Stream::new(Seed::from_u64(3)),
+            budget.clone(),
+            Instant::ZERO,
+        );
+        let packet = ip::packet(addr("10.0.0.2"), addr("10.0.0.1"), protocol::UDP, &udp(3));
+        let bytes = packet.to_vec();
+        let event = world
+            .enter(driver.now(), |room| {
+                driver.deliver(room, PacketEvent::Packet(packet))
+            })
+            .unwrap();
+        let Admit::Blocked(PacketEvent::Packet(packet)) = event else {
+            panic!("unpaid input must remain with its sender");
+        };
+        assert_eq!(&packet[..], &bytes);
+        assert!(
+            world
+                .enter(driver.now(), |room| driver
+                    .with_layer(room, |layer, env| layer.take_event(env)))
+                .is_none()
+        );
+        assert_eq!(budget.used(), 0);
+    }
+
+    #[test]
+    fn retained_normalized_packets_are_fully_auditable() {
+        let budget = Budget::new(16 << 10);
+        let mut world = fictionet::stdlib::layer::LayerWorld::new(64 << 20);
+        let mut driver = Driver::new(
+            IpLayer::host(),
+            fictionet::Stream::new(Seed::from_u64(3)),
+            budget.clone(),
+            Instant::ZERO,
+        );
+        let plain = ip::packet(
+            addr("2001:db8::2"),
+            addr("2001:db8::1"),
+            protocol::UDP,
+            &udp(3),
+        )
+        .into_vec();
+        let mut bytes = plain[..40].to_vec();
+        bytes[6] = protocol::DEST_OPTIONS;
+        bytes.extend_from_slice(&[protocol::UDP, 0, 1, 4, 0, 0, 0, 0]);
+        bytes.extend_from_slice(&plain[40..]);
+        let len = (bytes.len() - 40) as u16;
+        bytes[4..6].copy_from_slice(&len.to_be_bytes());
+        assert!(matches!(
+            world.enter(driver.now(), |room| driver
+                .deliver(room, PacketEvent::Packet(Packet::new(bytes)))),
+            Ok(Admit::Taken)
+        ));
+        let mut held = fictionet_buf::Held::new();
+        driver.layer().audit(&mut held);
+        held.accounts_for(&budget).unwrap();
+        let Some(PacketEvent::Packet(packet)) = world.enter(driver.now(), |room| {
+            driver.with_layer(room, |layer, env| layer.take_event(env))
+        }) else {
+            panic!("a normalized packet");
+        };
+        assert!(matches!(packet.origin(), Origin::Normalized { .. }));
+        let mut held = fictionet_buf::Held::new();
+        driver.layer().audit(&mut held);
+        packet.audit(&mut held);
+        held.accounts_for(&budget).unwrap();
+        drop(packet);
+        assert_eq!(budget.used(), 0);
+    }
 
     fn driver() -> Driver<IpLayer> {
         Driver::new(
             IpLayer::host(),
-            Arc::new(SeededEntropy::new(Seed::from_u64(3))),
+            fictionet::Stream::new(Seed::from_u64(3)),
             Budget::unlimited(),
             Instant::ZERO,
         )
@@ -755,24 +868,34 @@ mod tests {
         PacketEvent::Packet(Packet::new(bytes))
     }
 
-    fn up(d: &mut Driver<IpLayer>) -> Vec<CheckedIpPacket> {
+    fn up(
+        world: &mut fictionet::stdlib::layer::LayerWorld,
+        d: &mut Driver<IpLayer>,
+    ) -> Vec<CheckedIpPacket> {
         let mut out = Vec::new();
-        d.send_above(|event| {
-            if let PacketEvent::Packet(p) = event {
-                out.push(p);
-            }
-            Admit::Taken
+        world.enter(d.now(), |room| {
+            d.send_above(room, |event| {
+                if let PacketEvent::Packet(p) = event {
+                    out.push(p);
+                }
+                Admit::Taken
+            })
         });
         out
     }
 
-    fn down(d: &mut Driver<IpLayer>) -> Vec<Vec<u8>> {
+    fn down(
+        world: &mut fictionet::stdlib::layer::LayerWorld,
+        d: &mut Driver<IpLayer>,
+    ) -> Vec<Vec<u8>> {
         let mut out = Vec::new();
-        d.send_below(|command| {
-            if let PacketCommand::Send(p) = command {
-                out.push(p.to_vec());
-            }
-            Admit::Taken
+        world.enter(d.now(), |room| {
+            d.send_below(room, |command| {
+                if let PacketCommand::Send(p) = command {
+                    out.push(p.to_vec());
+                }
+                Admit::Taken
+            })
         });
         out
     }
@@ -810,18 +933,24 @@ mod tests {
 
     #[test]
     fn malformed_host_input_is_reported_without_reaching_transports() {
+        let mut world = fictionet::stdlib::layer::LayerWorld::new(64 << 20);
         let mut d = driver();
         let mut checksum =
             ip::packet(addr("10.0.0.2"), addr("10.0.0.1"), protocol::UDP, &udp(4)).into_vec();
         checksum[10] ^= 1;
         for bytes in [vec![0x45], checksum] {
-            assert!(d.deliver(raw(bytes)).unwrap().moved());
-            assert!(up(&mut d).is_empty());
+            assert!(
+                world
+                    .enter(d.now(), |room| d.deliver(room, raw(bytes)))
+                    .unwrap()
+                    .moved()
+            );
+            assert!(up(&mut world, &mut d).is_empty());
             assert_eq!(
                 d.observations().drain().collect::<Vec<_>>(),
                 [IpReport::Malformed]
             );
-            assert!(down(&mut d).is_empty());
+            assert!(down(&mut world, &mut d).is_empty());
         }
     }
 
@@ -835,11 +964,15 @@ mod tests {
         let error = ip::packet(b, a, protocol::ICMP, &unreachable).into_vec();
         let ping = ip::packet(a, b, protocol::ICMP, &[8, 0, 0, 0, 0, 1, 0, 1]).into_vec();
         let gre = ip::packet(a, b, 47, &[0; 4]).into_vec();
+        let mut world = fictionet::stdlib::layer::LayerWorld::new(64 << 20);
         let mut d = driver();
         let mut seen = Vec::new();
         for p in [tcp, datagram, error, ping, gre] {
-            assert!(matches!(d.deliver(raw(p.clone())), Ok(Admit::Taken)));
-            let got = up(&mut d);
+            assert!(matches!(
+                world.enter(d.now(), |room| d.deliver(room, raw(p.clone()))),
+                Ok(Admit::Taken)
+            ));
+            let got = up(&mut world, &mut d);
             assert_eq!(got.len(), 1);
             assert_eq!(got[0].bytes(), &p[..]);
             seen.push(got[0].sort());
@@ -866,16 +999,27 @@ mod tests {
             let len = malformed.len() as u16;
             malformed[2..4].copy_from_slice(&len.to_be_bytes());
             ip::set_header_checksum(&mut malformed[..20]);
+            let mut world = fictionet::stdlib::layer::LayerWorld::new(64 << 20);
             let mut d = driver();
-            assert!(d.deliver(raw(malformed)).unwrap().moved());
-            assert!(up(&mut d).is_empty());
+            assert!(
+                world
+                    .enter(d.now(), |room| d.deliver(room, raw(malformed)))
+                    .unwrap()
+                    .moved()
+            );
+            assert!(up(&mut world, &mut d).is_empty());
             assert_eq!(d.deadline(), None);
             assert!(matches!(
                 d.observations().drain().collect::<Vec<_>>().as_slice(),
                 [IpReport::Malformed]
             ));
-            assert!(d.deliver(raw(pieces[0].clone())).unwrap().moved());
-            assert!(up(&mut d).is_empty());
+            assert!(
+                world
+                    .enter(d.now(), |room| d.deliver(room, raw(pieces[0].clone())))
+                    .unwrap()
+                    .moved()
+            );
+            assert!(up(&mut world, &mut d).is_empty());
             assert!(d.deadline().is_some());
             assert_eq!(d.observations().drain().count(), 0);
         }
@@ -888,15 +1032,22 @@ mod tests {
         let mut pieces = fragments(&whole, 32);
         assert!(pieces.len() > 2);
         pieces.reverse();
+        let mut world = fictionet::stdlib::layer::LayerWorld::new(64 << 20);
         let mut d = driver();
         let last = pieces.pop().unwrap();
         for p in pieces {
-            assert!(matches!(d.deliver(raw(p)), Ok(Admit::Taken)));
-            assert!(up(&mut d).is_empty());
+            assert!(matches!(
+                world.enter(d.now(), |room| d.deliver(room, raw(p))),
+                Ok(Admit::Taken)
+            ));
+            assert!(up(&mut world, &mut d).is_empty());
         }
         assert!(d.deadline().is_some());
-        assert!(matches!(d.deliver(raw(last)), Ok(Admit::Taken)));
-        let got = up(&mut d);
+        assert!(matches!(
+            world.enter(d.now(), |room| d.deliver(room, raw(last))),
+            Ok(Admit::Taken)
+        ));
+        let got = up(&mut world, &mut d);
         assert_eq!(got.len(), 1);
         assert_eq!(got[0].bytes(), &whole[..]);
         assert!(matches!(got[0].origin(), Origin::Reassembled));
@@ -909,20 +1060,24 @@ mod tests {
         let whole =
             ip::packet(addr("10.0.0.2"), addr("10.0.0.1"), protocol::UDP, &udp(100)).into_vec();
         let pieces = fragments(&whole, 32);
+        let mut world = fictionet::stdlib::layer::LayerWorld::new(64 << 20);
         let mut d = driver();
         assert!(matches!(
-            d.deliver(raw(pieces[0].clone())),
+            world.enter(d.now(), |room| d.deliver(room, raw(pieces[0].clone()))),
             Ok(Admit::Taken)
         ));
         let due = d.deadline().unwrap();
         d.set_now(due);
-        d.run().unwrap();
+        world.enter(d.now(), |room| d.run(room)).unwrap();
         assert_eq!(d.deadline(), None);
         // The rest no longer complete the packet that expired.
         for p in &pieces[1..] {
-            assert!(matches!(d.deliver(raw(p.clone())), Ok(Admit::Taken)));
+            assert!(matches!(
+                world.enter(d.now(), |room| d.deliver(room, raw(p.clone()))),
+                Ok(Admit::Taken)
+            ));
         }
-        assert!(up(&mut d).is_empty());
+        assert!(up(&mut world, &mut d).is_empty());
         assert!(due >= Instant::ZERO + Duration::from_secs(1));
     }
 
@@ -934,20 +1089,24 @@ mod tests {
         let whole =
             ip::packet(addr("10.0.0.2"), addr("10.0.0.1"), protocol::UDP, &udp(100)).into_vec();
         let pieces = fragments(&whole, 32);
+        let mut world = fictionet::stdlib::layer::LayerWorld::new(64 << 20);
         let mut d = driver();
         assert!(matches!(
-            d.deliver(raw(pieces[0].clone())),
+            world.enter(d.now(), |room| d.deliver(room, raw(pieces[0].clone()))),
             Ok(Admit::Taken)
         ));
         let due = d.deadline().unwrap();
         d.set_now(due);
         for p in &pieces[1..] {
-            assert!(matches!(d.deliver(raw(p.clone())), Ok(Admit::Taken)));
+            assert!(matches!(
+                world.enter(d.now(), |room| d.deliver(room, raw(p.clone()))),
+                Ok(Admit::Taken)
+            ));
         }
-        assert!(up(&mut d).is_empty());
+        assert!(up(&mut world, &mut d).is_empty());
         // The pieces that came late wait as a packet of their own, until
         // a time later than now.
-        d.run().unwrap();
+        world.enter(d.now(), |room| d.run(room)).unwrap();
         assert!(d.deadline().is_some_and(|at| at > due));
     }
 
@@ -974,14 +1133,18 @@ mod tests {
 
     /// Delivers `pieces` and lets their packet time out.
     fn time_out(pieces: &[&Vec<u8>]) -> Driver<IpLayer> {
+        let mut world = fictionet::stdlib::layer::LayerWorld::new(64 << 20);
         let mut d = driver();
         for p in pieces {
-            assert!(matches!(d.deliver(raw((*p).clone())), Ok(Admit::Taken)));
+            assert!(matches!(
+                world.enter(d.now(), |room| d.deliver(room, raw((*p).clone()))),
+                Ok(Admit::Taken)
+            ));
         }
-        assert!(down(&mut d).is_empty());
+        assert!(down(&mut world, &mut d).is_empty());
         let due = d.deadline().unwrap();
         d.set_now(due);
-        d.run().unwrap();
+        world.enter(d.now(), |room| d.run(room)).unwrap();
         d
     }
 
@@ -1017,22 +1180,24 @@ mod tests {
         let (a, b) = (addr("10.0.0.2"), addr("10.0.0.1"));
         let whole = ip::packet(a, b, protocol::UDP, &udp(100)).to_vec();
         let pieces = fragments(&whole, 32);
+        let mut world = fictionet::stdlib::layer::LayerWorld::new(64 << 20);
         let mut d = time_out(&[&pieces[0], &pieces[2]]);
-        let quote = icmp_error(&down(&mut d), b, a, 11, 1);
+        let quote = icmp_error(&down(&mut world, &mut d), b, a, 11, 1);
         assert_eq!(quote, pieces[0]);
         assert_eq!(d.deadline(), None);
+        let mut world = fictionet::stdlib::layer::LayerWorld::new(64 << 20);
         let mut d = driver();
         assert!(matches!(
-            d.deliver(raw(pieces[0].clone())),
+            world.enter(d.now(), |room| d.deliver(room, raw(pieces[0].clone()))),
             Ok(Admit::Taken)
         ));
         let due = d.deadline().unwrap();
         d.set_now(due);
         assert!(matches!(
-            d.deliver(raw(pieces[1].clone())),
+            world.enter(d.now(), |room| d.deliver(room, raw(pieces[1].clone()))),
             Ok(Admit::Taken)
         ));
-        let quote = icmp_error(&down(&mut d), b, a, 11, 1);
+        let quote = icmp_error(&down(&mut world, &mut d), b, a, 11, 1);
         assert_eq!(quote, pieces[0]);
     }
 
@@ -1043,8 +1208,9 @@ mod tests {
         let (a, b) = (addr("2001:db8::2"), addr("2001:db8::1"));
         let whole = ip::packet(a, b, protocol::UDP, &udp(100)).to_vec();
         let pieces = fragments6(&whole, 32);
+        let mut world = fictionet::stdlib::layer::LayerWorld::new(64 << 20);
         let mut d = time_out(&[&pieces[0], &pieces[2]]);
-        let quote = icmp_error(&down(&mut d), b, a, 3, 1);
+        let quote = icmp_error(&down(&mut world, &mut d), b, a, 3, 1);
         assert_eq!(quote, pieces[0]);
     }
 
@@ -1061,8 +1227,9 @@ mod tests {
         )
         .to_vec();
         for pieces in [fragments(&v4, 32), fragments6(&v6, 32)] {
+            let mut world = fictionet::stdlib::layer::LayerWorld::new(64 << 20);
             let mut d = time_out(&[&pieces[1], &pieces[2]]);
-            assert!(down(&mut d).is_empty());
+            assert!(down(&mut world, &mut d).is_empty());
             assert_eq!(d.deadline(), None);
         }
     }
@@ -1078,9 +1245,13 @@ mod tests {
         with.extend_from_slice(&plain[40..]);
         let len = (with.len() - 40) as u16;
         with[4..6].copy_from_slice(&len.to_be_bytes());
+        let mut world = fictionet::stdlib::layer::LayerWorld::new(64 << 20);
         let mut d = driver();
-        assert!(matches!(d.deliver(raw(with.clone())), Ok(Admit::Taken)));
-        let got = up(&mut d);
+        assert!(matches!(
+            world.enter(d.now(), |room| d.deliver(room, raw(with.clone()))),
+            Ok(Admit::Taken)
+        ));
+        let got = up(&mut world, &mut d);
         assert_eq!(got[0].bytes(), &plain[..]);
         let Origin::Normalized { original } = got[0].origin() else {
             panic!("not normalized: {:?}", got[0].origin());
@@ -1100,10 +1271,14 @@ mod tests {
         routed.extend_from_slice(&plain[40..]);
         let len = (routed.len() - 40) as u16;
         routed[4..6].copy_from_slice(&len.to_be_bytes());
+        let mut world = fictionet::stdlib::layer::LayerWorld::new(64 << 20);
         let mut d = driver();
-        assert!(matches!(d.deliver(raw(routed.clone())), Ok(Admit::Taken)));
-        assert!(up(&mut d).is_empty());
-        let answers = down(&mut d);
+        assert!(matches!(
+            world.enter(d.now(), |room| d.deliver(room, raw(routed.clone()))),
+            Ok(Admit::Taken)
+        ));
+        assert!(up(&mut world, &mut d).is_empty());
+        let answers = down(&mut world, &mut d);
         assert_eq!(answers.len(), 1);
         let answer = Header::parse_whole(&answers[0]).unwrap();
         assert_eq!((answer.src, answer.dst), (b, a));
@@ -1119,49 +1294,75 @@ mod tests {
         let (a, b) = (addr("10.0.0.2"), addr("10.0.0.1"));
         let first = ip::packet(a, b, protocol::UDP, &udp(1)).into_vec();
         let second = ip::packet(a, b, protocol::UDP, &udp(2)).into_vec();
+        let mut world = fictionet::stdlib::layer::LayerWorld::new(64 << 20);
         let mut d = driver();
-        assert!(matches!(d.deliver(raw(first.clone())), Ok(Admit::Taken)));
-        let Ok(Admit::Blocked(PacketEvent::Packet(back))) = d.deliver(raw(second.clone())) else {
+        assert!(matches!(
+            world.enter(d.now(), |room| d.deliver(room, raw(first.clone()))),
+            Ok(Admit::Taken)
+        ));
+        let Ok(Admit::Blocked(PacketEvent::Packet(back))) =
+            world.enter(d.now(), |room| d.deliver(room, raw(second.clone())))
+        else {
             panic!("a full layer took a packet");
         };
         assert_eq!(&back[..], &second[..]);
-        let got = up(&mut d);
+        let got = up(&mut world, &mut d);
         assert_eq!(got.len(), 1);
         assert_eq!(got[0].bytes(), &first[..]);
-        assert!(matches!(d.deliver(raw(second)), Ok(Admit::Taken)));
+        assert!(matches!(
+            world.enter(d.now(), |room| d.deliver(room, raw(second))),
+            Ok(Admit::Taken)
+        ));
 
         // The same holds going down.
         assert!(matches!(
-            d.command(PacketCommand::Send(Packet::new(first.clone()))),
+            world.enter(d.now(), |room| d
+                .command(room, PacketCommand::Send(Packet::new(first.clone())))),
             Ok(Admit::Taken)
         ));
         assert!(matches!(
-            d.command(PacketCommand::Send(Packet::new(vec![1]))),
+            world.enter(d.now(), |room| d
+                .command(room, PacketCommand::Send(Packet::new(vec![1])))),
             Ok(Admit::Blocked(_))
         ));
-        assert_eq!(down(&mut d), [first]);
+        assert_eq!(down(&mut world, &mut d), [first]);
     }
 
     #[test]
     fn ends_pass_once_each_way() {
+        let mut world = fictionet::stdlib::layer::LayerWorld::new(64 << 20);
         let mut d = driver();
-        assert!(matches!(d.deliver(PacketEvent::Ended), Ok(Admit::Taken)));
+        assert!(matches!(
+            world.enter(d.now(), |room| d.deliver(room, PacketEvent::Ended)),
+            Ok(Admit::Taken)
+        ));
         let mut ended = 0;
-        d.send_above(|event| {
-            ended += usize::from(matches!(event, PacketEvent::Ended));
-            Admit::Taken
+        world.enter(d.now(), |room| {
+            d.send_above(room, |event| {
+                ended += usize::from(matches!(event, PacketEvent::Ended));
+                Admit::Taken
+            })
         });
         assert_eq!(ended, 1);
-        assert!(matches!(d.deliver(raw(vec![0x45])), Ok(Admit::Closed(_))));
-        assert!(matches!(d.command(PacketCommand::End), Ok(Admit::Taken)));
         assert!(matches!(
-            d.command(PacketCommand::Send(Packet::new(vec![1]))),
+            world.enter(d.now(), |room| d.deliver(room, raw(vec![0x45]))),
+            Ok(Admit::Closed(_))
+        ));
+        assert!(matches!(
+            world.enter(d.now(), |room| d.command(room, PacketCommand::End)),
+            Ok(Admit::Taken)
+        ));
+        assert!(matches!(
+            world.enter(d.now(), |room| d
+                .command(room, PacketCommand::Send(Packet::new(vec![1])))),
             Ok(Admit::Closed(_))
         ));
         let mut ends = 0;
-        d.send_below(|command| {
-            ends += usize::from(matches!(command, PacketCommand::End));
-            Admit::Taken
+        world.enter(d.now(), |room| {
+            d.send_below(room, |command| {
+                ends += usize::from(matches!(command, PacketCommand::End));
+                Admit::Taken
+            })
         });
         assert_eq!(ends, 1);
         assert!(d.layer().is_terminal());
@@ -1175,15 +1376,22 @@ mod tests {
         let whole =
             ip::packet(addr("10.0.0.2"), addr("10.0.0.1"), protocol::UDP, &udp(100)).into_vec();
         let pieces = fragments(&whole, 32);
+        let mut world = fictionet::stdlib::layer::LayerWorld::new(64 << 20);
         let mut d = driver();
         assert!(matches!(
-            d.deliver(raw(pieces[0].clone())),
+            world.enter(d.now(), |room| d.deliver(room, raw(pieces[0].clone()))),
             Ok(Admit::Taken)
         ));
-        assert!(matches!(d.deliver(PacketEvent::Ended), Ok(Admit::Taken)));
+        assert!(matches!(
+            world.enter(d.now(), |room| d.deliver(room, PacketEvent::Ended)),
+            Ok(Admit::Taken)
+        ));
         // Its answer can still go down when it times out.
         assert!(d.deadline().is_some());
-        assert!(matches!(d.command(PacketCommand::End), Ok(Admit::Taken)));
+        assert!(matches!(
+            world.enter(d.now(), |room| d.command(room, PacketCommand::End)),
+            Ok(Admit::Taken)
+        ));
         assert!(d.layer().is_terminal());
         assert!(d.timers().is_empty());
     }
@@ -1285,6 +1493,7 @@ mod tests {
         }
         for (scope, whole) in [(Scope::ROOT, &outer), (tunnel, &inner)] {
             let input = NetworkInput::new(scope);
+            let mut world = fictionet::stdlib::layer::LayerWorld::new(64 << 20);
             let mut d = driver();
             let mut got = Vec::new();
             let mut rejected = 0;
@@ -1296,8 +1505,13 @@ mod tests {
                 let packet = Datagram::new(Chunk::unpaid(bytes.clone()), ingress);
                 match input.accept(packet) {
                     Ok(bytes) => {
-                        assert!(d.deliver(PacketEvent::Packet(bytes)).unwrap().moved());
-                        got.extend(up(&mut d));
+                        assert!(
+                            world
+                                .enter(d.now(), |room| d.deliver(room, PacketEvent::Packet(bytes)))
+                                .unwrap()
+                                .moved()
+                        );
+                        got.extend(up(&mut world, &mut d));
                     }
                     Err(packet) => {
                         assert_ne!(packet.meta().scope, scope);
@@ -1317,9 +1531,13 @@ mod tests {
     fn a_checked_packet_is_what_the_ip_layer_hands_up() {
         let (a, b) = (addr("10.0.0.2"), addr("10.0.0.1"));
         let good = ip::packet(a, b, protocol::UDP, &udp(4)).into_vec();
+        let mut world = fictionet::stdlib::layer::LayerWorld::new(64 << 20);
         let mut d = driver();
-        assert!(matches!(d.deliver(raw(good.clone())), Ok(Admit::Taken)));
-        let layer = up(&mut d).pop().unwrap();
+        assert!(matches!(
+            world.enter(d.now(), |room| d.deliver(room, raw(good.clone()))),
+            Ok(Admit::Taken)
+        ));
+        let layer = up(&mut world, &mut d).pop().unwrap();
         let checked =
             CheckedIpPacket::checked(Chunk::unpaid(good.clone()), Origin::Arrived).unwrap();
         assert_eq!(checked.header(), layer.header());

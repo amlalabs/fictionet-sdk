@@ -210,7 +210,7 @@ fn read_world(p: &[u8]) -> Option<Seen> {
     // Every segment the world sends is well formed: an IPv4 header of its
     // length, with its total length, from the world to the peer, whose
     // checksum checks (RFC 791).
-    // mutant: src/stdlib/network/tcp/engine.rs:emit_with `stamp.apply(bytes);` -> `stamp.apply(bytes); bytes[10] ^= 1;`
+    // mutant: src/stdlib/network/tcp/socket.rs:emit_with `stamp.apply(bytes);` -> `stamp.apply(bytes); bytes[10] ^= 1;`
     // input: seed-1
     assert!(
         p.len() >= 20
@@ -433,7 +433,7 @@ impl Model {
             let at = start + j as i64;
             // The world sends only bytes the application wrote, each at
             // its place.
-            // mutant: src/stdlib/network/tcp.rs:poll_write `Chunk::unpaid(data[..n].to_vec())` -> `Chunk::unpaid(data[..n].iter().map(|b| b ^ 1).collect::<Vec<u8>>())`
+            // mutant: src/stdlib/services/stack/tunnel.rs:poll_write `ChargedBytes::copy_of(budget, &data[..n])` -> `ChargedBytes::copy_of(budget, &data[..n].iter().map(|b| b ^ 1).collect::<Vec<u8>>())`
             // input: seed-1
             assert!(
                 at >= 0 && (at as u64) < self.written && b == pattern(at as u64),
@@ -492,7 +492,7 @@ impl Model {
     fn read_bytes(&mut self, bytes: &[u8]) {
         if bytes.is_empty() {
             // The stream ends only where the peer sent a FIN.
-            // mutant: src/stdlib/network/tcp.rs:poll_take `Verdict::Wait => {}` -> `Verdict::Wait => return Poll::Ready(Ok(end)),`
+            // mutant: src/stdlib/services/stack/tunnel.rs:poll_read `Poll::Pending` -> `Poll::Ready(Ok(0))`
             // input: seed-2
             assert!(
                 self.eof || self.fins.contains(&self.read),
@@ -505,7 +505,7 @@ impl Model {
         for &b in bytes {
             // The stream is the peer's bytes: each at its place, in
             // order, once, and only from a segment in the window.
-            // mutant: src/stdlib/network/tcp.rs:read `buf[n..n + take].copy_from_slice(&chunk[..take]);` -> `buf[n..n + take].copy_from_slice(&chunk[..take]); if take > 1 { buf[n] ^= 1; }`
+            // mutant: src/stdlib/services/stack/tunnel.rs:poll_read `buf[..n].copy_from_slice(&chunk[..n]);` -> `buf[..n].copy_from_slice(&chunk[..n]); if n > 1 { buf[0] ^= 1; }`
             // input: seed-1
             // mutant: smoltcp/src/socket/tcp.rs:receive_window_end `.min(self.remote_seq_no + self.rx.capacity())` -> `.max(self.remote_seq_no + self.rx.capacity() + 1000)`
             // input: seed-3
@@ -579,6 +579,8 @@ async fn world(fcx: Cx, ops: Vec<Op>, isn: u32) {
         ..Model::default()
     };
     let mut conn: Option<TcpConnection> = None;
+    let mut accepting = Some(Box::pin(fcx.run(listener.accept(&fcx))));
+    let mut accept_requested = false;
     let mut dead = false;
     let mut waited = 0;
     for op in ops {
@@ -649,25 +651,7 @@ async fn world(fcx: Cx, ops: Vec<Op>, isn: u32) {
                 waited += t;
                 let _ = fcx.sleep(ms(t)).await;
             }
-            Op::Accept => {
-                if conn.is_none()
-                    && let Some(got) = once(listener.accept(&fcx)).await
-                {
-                    drain(&fcx, &mut raw, &mut model).await;
-                    if let Ok(c) = got {
-                        // No reading before the handshake: a connection
-                        // is accepted only after the peer acknowledged the
-                        // SYN-ACK.
-                        // mutant: src/stdlib/network/tcp/engine.rs:ingress `TcpState::SynReceived | TcpState::Listen | TcpState::Closed` -> `TcpState::Listen | TcpState::Closed`
-                        // input: seed-1
-                        assert!(
-                            model.void || model.handshake_acked(),
-                            "a connection was accepted with no acknowledgment of the SYN-ACK"
-                        );
-                        conn = Some(c);
-                    }
-                }
-            }
+            Op::Accept => accept_requested = true,
             Op::Read(len) => {
                 if let Some(c) = conn.as_mut()
                     && !model.void
@@ -698,16 +682,38 @@ async fn world(fcx: Cx, ops: Vec<Op>, isn: u32) {
                 if let Some(c) = conn.as_mut()
                     && !model.shut
                 {
-                    match once(fcx.until_cancelled(c.shutdown())).await {
-                        Some(Ok(())) => model.shut = true,
-                        Some(Err(e)) => dead |= ended(&model, e),
-                        None => {}
+                    let completion = once(fcx.until_cancelled(c.shutdown())).await;
+                    // Polling shutdown requests the FIN; completion also waits
+                    // for the transport to hand it and earlier bytes down.
+                    model.shut = true;
+                    if let Some(Err(error)) = completion {
+                        dead |= ended(&model, error);
                     }
                 }
             }
             Op::Lose(n) => model.lose = n,
         }
         drain(&fcx, &mut raw, &mut model).await;
+        // Acceptance is a retained request: its machine operation can finish
+        // during a later input operation, before its caller is polled again.
+        if accept_requested
+            && let Some(pending) = accepting.as_mut()
+            && let Some(got) = once(pending).await
+        {
+            accepting = None;
+            if let Ok(c) = got {
+                // No reading before the handshake: a connection
+                // is accepted only after the peer acknowledged the
+                // SYN-ACK.
+                // mutant: src/stdlib/network/state.rs:await_handshake `ready: None` -> `ready: Some(0)`
+                // input: seed-1
+                assert!(
+                    model.void || model.handshake_acked(),
+                    "a connection was accepted with no acknowledgment of the SYN-ACK"
+                );
+                conn = Some(c);
+            }
+        }
     }
 
     // The end: the peer acknowledges what it received, with room to
@@ -818,6 +824,9 @@ pub fn seeds() -> Vec<Vec<u8>> {
     s.extend(seg(SYN, None, 0, Some(0), 0, 4096, &[]));
     s.extend(seg(ACK, None, 0, None, 5, 4096, &[]));
     s.extend(&accept);
+    // Observe this pending accept before offering the valid acknowledgment.
+    s.push(1);
+    s.push(3);
     s.extend(seg(ACK, None, 0, None, 0, 4096, &[]));
     s.extend(&accept);
     s.extend(seg(ACK, None, 0, None, 0, 4096, &text(300, 1)));
@@ -826,8 +835,6 @@ pub fn seeds() -> Vec<Vec<u8>> {
     s.extend(seg(ACK, None, -100, None, 0, 4096, &text(150, 4)));
     s.extend(op(4, 2000));
     s.extend(op(5, 700));
-    s.push(1);
-    s.push(3);
     s.extend(seg(ACK, None, 0, None, 0, 4096, &[]));
     s.extend(op(5, 300));
     s.extend(&shutdown);
@@ -889,9 +896,11 @@ pub fn seeds() -> Vec<Vec<u8>> {
             &text(n, 8),
         ));
     }
-    s.extend(op(4, 4095));
-    s.extend(op(4, 4095));
-    s.extend(op(4, 4095));
+    // A read may return one retained segment rather than the whole buffer.
+    // Drain every segment to reach the byte originally beyond the window.
+    for _ in 0..8 {
+        s.extend(op(4, 4095));
+    }
     seeds.push(s);
     // seed-4: the peer offers a small window, the world sends part of what
     // was written, and the peer acknowledges bytes not yet sent, with a
@@ -900,9 +909,9 @@ pub fn seeds() -> Vec<Vec<u8>> {
     s.extend(seg(SYN, None, 0, Some(0), 0, 100, &[]));
     s.extend(seg(ACK, None, 0, None, 0, 100, &[]));
     s.extend(&accept);
-    s.extend(op(5, 1000));
     s.push(1);
     s.push(7);
+    s.extend(op(5, 1000));
     s.extend(op(2, 10));
     s.extend(seg(ACK, None, 0, None, 300, 0, &[]));
     s.extend(op(2, 1000));

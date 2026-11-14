@@ -206,8 +206,8 @@ pub async fn request<C: fictionet::RunConnection>(
 
 /// Opens plain TCP to `addr:80`, for [`request`].
 pub async fn plain(fcx: &Cx, m: &Machine, addr: Ipv4Addr) -> tcp::TcpConnection {
-    m.tcp
-        .connect(fcx, SocketAddr::new(addr.into(), 80))
+    fcx.run(m.tcp
+        .connect(fcx, SocketAddr::new(addr.into(), 80)))
         .await
         .unwrap()
 }

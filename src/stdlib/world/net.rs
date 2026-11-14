@@ -29,7 +29,7 @@
 //! #     fn on_event(&mut self, _: &mut Env<'_, Infallible>, e: StreamEvent) -> std::result::Result<Admit<StreamEvent>, Infallible> { Ok(Admit::Closed(e)) }
 //! #     fn on_command(&mut self, _: &mut Env<'_, Infallible>, c: Infallible) -> std::result::Result<Admit<Infallible>, Infallible> { match c {} }
 //! #     fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<StreamCommand> { None }
-//! #     fn take_event(&mut self) -> Option<Infallible> { None }
+//! #     fn take_event(&mut self, _env: &mut fictionet::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<Infallible> { None }
 //! # } } }
 //! # stack!(Ldap); stack!(Plc);
 //! # async fn world(fcx: Cx, attachments: Attachments) -> Result {
@@ -189,12 +189,15 @@ mod names;
 pub use addresses::Placed;
 use addresses::{Leases, Subnet, Subnet6, check_pools};
 pub use attachments::Sandbox;
+#[cfg(feature = "explore")]
+pub use attachments::exploration as attachment_exploration;
 use attachments::{Destinations, Hooks, SandboxFilter, udp_packet};
 use dns::Recursive;
 use hosts::{Admission, Installation, Machines, Peers, World, host_prefix};
 pub use hosts::{
-    AnswerFor, Application, Arrival, CertificateFor, DEFAULT_MAX_CONNS, DatagramServer, Declared,
-    Endpoints, Host, Opening, Port, PortStack, PreparedShare, Program, ShareFor, Sni,
+    AnswerFor, Application, Arrival, CertificateFor, DEFAULT_MAX_CONNS, DatagramPort,
+    DatagramServer, DatagramShareFor, Declared, Endpoints, Host, Opening, Port, PortStack,
+    PreparedShare, Program, ShareFor, Sni,
 };
 pub use names::normalize;
 
@@ -202,8 +205,10 @@ const PROTO_UDP: u8 = 17;
 
 /// Each link inside the network holds at most this many bytes of packets
 /// each way.
+#[cfg(test)]
 const LINK_QUEUE: usize = 4 << 20;
 
+#[cfg(test)]
 fn link() -> (End, End) {
     fictionet::pair_with_limit(LINK_QUEUE)
 }
@@ -220,6 +225,7 @@ impl Wires {
     /// Routes `prefixes` to `end`, as a step of the task being polled in
     /// `fcx`'s run. A prefix routed already moves to `end`, and an end
     /// left with no prefix closes.
+    #[cfg(test)]
     fn route(self, fcx: &Cx, prefixes: Vec<Prefix>, end: End) {
         fictionet::fabric::wire(fcx, self.net, self.router, end, Role::Route(prefixes));
     }
@@ -227,20 +233,23 @@ impl Wires {
     /// Wires `end`, a sandbox's, to `filter`, which the fabric opens as an
     /// element of its own and joins to `join` in `join_role`: the router,
     /// in a route, or a LAN, as a member.
-    fn sandbox(self, fcx: &Cx, end: End, join: ElementId, join_role: Role, filter: SandboxFilter) {
-        fictionet::fabric::open(
+    fn sandbox(
+        self,
+        env: &mut fictionet::world::Env<'_, fictionet::AsyncState, fictionet::RunProc>,
+        fcx: &Cx,
+        end: End,
+        join: ElementId,
+        join_role: Role,
+        filter: SandboxFilter,
+    ) {
+        fictionet::fabric::open_in(
+            env,
             fcx,
             self.net,
             Some((join, join_role)),
             vec![(end, Role::Attachment)],
             WorldElem::Sandbox(filter),
         );
-    }
-
-    /// Makes `end` the member of LAN `lan` at `addr`, which must be an
-    /// address the LAN takes ([`graph::Lan::takes`]).
-    fn member(self, fcx: &Cx, lan: ElementId, addr: IpAddr, end: End) {
-        fictionet::fabric::wire(fcx, self.net, lan, end, Role::Member(addr));
     }
 }
 
@@ -696,7 +705,7 @@ impl Net {
     }
 
     /// [`start`](Net::start), returning the state the network's tasks share.
-    fn launch(self, fcx: &Cx, mut attachments: Attachments) -> Result<Arc<Shared>, Error> {
+    fn launch(self, fcx: &Cx, attachments: Attachments) -> Result<Arc<Shared>, Error> {
         check_pools(&self.pools)?;
         let subnet = Subnet::new(self.subnet)?;
         let subnet6 = if self.ipv6 {
@@ -782,39 +791,85 @@ impl Net {
                 shared.place(&mut world, host)?;
             }
         }
+        let publications = hosts::Publish(shared.world.clone());
+        caller.spawn_step(move |_| publications);
         // A network starts once, so the handle has no network yet.
         let _ = self.handle.0.set(Arc::downgrade(&shared));
 
-        let members = self.members;
-        let context = shared.attachments();
         let net = shared.clone();
-        caller.spawn(move |fcx| async move {
-            loop {
-                // The sandbox's budget pays for its packets from the
-                // moment it is taken.
-                let budget = fcx.budget(context.sandbox_budget);
-                let sandbox = attachments.next(&fcx, &budget).await?;
-                let prefixes: Vec<Prefix> = routes
-                    .iter()
-                    .filter(|(n, _)| n == sandbox.name())
-                    .map(|(_, p)| *p)
-                    .collect();
-                if !prefixes.is_empty() {
-                    context.attach_routed(&fcx, sandbox, prefixes);
-                    continue;
-                }
-                if let Some((name, lan, addr)) =
-                    members.iter().find(|(n, _, _)| n == sandbox.name())
-                {
-                    if let Some(seg) = shared.lans.get(&lan.name) {
-                        context.attach_member(&fcx, name, seg.lan, *addr, sandbox, budget);
-                    }
-                    continue;
-                }
-                context.attach_subnet(&fcx, sandbox, budget);
-            }
+        caller.spawn_step(move |fcx| Attaching {
+            fcx,
+            attachments,
+            context: shared.attachments(),
+            shared,
+            routes,
+            members: self.members,
+            budget: None,
         });
         Ok(net)
+    }
+}
+
+/// Publishes each arriving sandbox through the same fabric as the hosts.
+struct Attaching {
+    fcx: Cx,
+    attachments: Attachments,
+    context: Arc<attachments::Context>,
+    shared: Arc<Shared>,
+    routes: Vec<(String, Prefix)>,
+    members: Vec<(String, Lan, IpAddr)>,
+    budget: Option<fictionet::Budget>,
+}
+
+impl fictionet::world::Step<fictionet::AsyncState, fictionet::RunProc> for Attaching {
+    type Output = fictionet::Result;
+
+    fn step(
+        &mut self,
+        env: &mut fictionet::world::Env<'_, fictionet::AsyncState, fictionet::RunProc>,
+    ) -> std::task::Poll<Self::Output> {
+        use std::task::Poll;
+        for _ in 0..fictionet::world::TURN {
+            let budget = self
+                .budget
+                .get_or_insert_with(|| self.fcx.budget(self.context.sandbox_budget));
+            let sandbox = match self.attachments.next_in(env, &self.fcx, budget) {
+                Poll::Pending => return Poll::Pending,
+                Poll::Ready(Err(error)) => return Poll::Ready(Err(error.into())),
+                Poll::Ready(Ok(sandbox)) => sandbox,
+            };
+            let budget = self.budget.take().unwrap();
+            let prefixes: Vec<Prefix> = self
+                .routes
+                .iter()
+                .filter(|(name, _)| name == sandbox.name())
+                .map(|(_, prefix)| *prefix)
+                .collect();
+            if !prefixes.is_empty() {
+                self.context
+                    .attach_routed(env, &self.fcx, sandbox, prefixes);
+            } else if let Some((name, lan, addr)) = self
+                .members
+                .iter()
+                .find(|(name, _, _)| name == sandbox.name())
+            {
+                if let Some(segment) = self.shared.lans.get(&lan.name) {
+                    self.context.attach_member(
+                        env,
+                        &self.fcx,
+                        name,
+                        segment.lan,
+                        *addr,
+                        sandbox,
+                        budget,
+                    );
+                }
+            } else {
+                self.context.attach_subnet(env, &self.fcx, sandbox, budget);
+            }
+        }
+        env.again();
+        Poll::Pending
     }
 }
 
@@ -1094,21 +1149,20 @@ fn start_gateway(shared: &Arc<Shared>, build: &Gateway) -> Result<(), Error> {
         .chain(shared.subnet6.map(|s| IpAddr::V6(s.gateway)));
     for gateway in gateways {
         let host = build(Host::new("gateway"), declared.clone());
-        let attach = |side| {
-            shared
-                .wires
-                .route(&shared.fcx, vec![host_prefix(gateway)], side)
-        };
         let tcp = installation
-            .gateway(gateway, &host, attach)
+            .gateway(
+                gateway,
+                &host,
+                shared.wires.router,
+                Role::Route(vec![host_prefix(gateway)]),
+            )
             .map_err(failed(gateway))?;
         shared.gateway_tcp.lock().push(tcp);
     }
     for seg in shared.lans.values() {
         let host = build(Host::new("gateway"), declared.clone());
-        let attach = |side| shared.wires.member(&shared.fcx, seg.lan, seg.dns, side);
         let tcp = installation
-            .gateway(seg.dns, &host, attach)
+            .gateway(seg.dns, &host, seg.lan, Role::Member(seg.dns))
             .map_err(failed(seg.dns))?;
         shared.gateway_tcp.lock().push(tcp);
     }
@@ -1192,6 +1246,8 @@ pub enum WorldElem {
     Sandbox(SandboxFilter),
     /// A delay or a bottleneck.
     Shaper(crate::stdlib::network::Shaper),
+    /// A packet observer or filter in the run.
+    Filter(crate::run::fabric::RunFilter),
 }
 
 impl graph::Element for WorldElem {
@@ -1208,6 +1264,7 @@ impl graph::Element for WorldElem {
             WorldElem::Unreachable(e) => e.forward(now, from, packet, room, out),
             WorldElem::Sandbox(e) => e.forward(now, from, packet, room, out),
             WorldElem::Shaper(e) => e.forward(now, from, packet, room, out),
+            WorldElem::Filter(e) => e.forward(now, from, packet, room, out),
         }
     }
 
@@ -1217,6 +1274,7 @@ impl graph::Element for WorldElem {
             WorldElem::Unreachable(e) => e.on_wake(now, room, out),
             WorldElem::Sandbox(e) => e.on_wake(now, room, out),
             WorldElem::Shaper(e) => e.on_wake(now, room, out),
+            WorldElem::Filter(e) => e.on_wake(now, room, out),
         }
     }
 
@@ -1226,6 +1284,7 @@ impl graph::Element for WorldElem {
             WorldElem::Unreachable(e) => e.plug(plug, role, out),
             WorldElem::Sandbox(e) => e.plug(plug, role, out),
             WorldElem::Shaper(e) => e.plug(plug, role, out),
+            WorldElem::Filter(e) => e.plug(plug, role, out),
         }
     }
 
@@ -1235,15 +1294,17 @@ impl graph::Element for WorldElem {
             WorldElem::Unreachable(e) => e.closed(now, plug, ending),
             WorldElem::Sandbox(e) => e.closed(now, plug, ending),
             WorldElem::Shaper(e) => e.closed(now, plug, ending),
+            WorldElem::Filter(e) => e.closed(now, plug, ending),
         }
     }
 
-    fn retire(&mut self, room: &mut Room<'_>) {
+    fn retire(&mut self, now: fictionet::time::Instant, room: &mut Room<'_>) {
         match self {
-            WorldElem::Std(e) => e.retire(room),
-            WorldElem::Unreachable(e) => e.retire(room),
-            WorldElem::Sandbox(e) => e.retire(room),
-            WorldElem::Shaper(e) => e.retire(room),
+            WorldElem::Std(e) => e.retire(now, room),
+            WorldElem::Unreachable(e) => e.retire(now, room),
+            WorldElem::Sandbox(e) => e.retire(now, room),
+            WorldElem::Shaper(e) => e.retire(now, room),
+            WorldElem::Filter(e) => e.retire(now, room),
         }
     }
 }
@@ -1625,21 +1686,18 @@ mod tests {
     }
 
     impl Application for Spy {
-        fn serve_connection(
-            &self,
-            _: Cx,
-            arrival: Arrival,
-        ) -> std::pin::Pin<Box<dyn Future<Output = ()> + Send>> {
+        fn serve_connection(&self, _: Cx, arrival: Arrival) -> fictionet::RunPickStep<()> {
             self.from.lock().push(arrival.info);
             let (hold, gone) = (self.hold, self.gone.clone());
             let (conn, socket) = (arrival.conn, arrival.socket);
-            Box::pin(async move {
+            fictionet::RunPickStep::new(fictionet::Spawned::new(move |_| async move {
                 if hold {
                     std::future::poll_fn(move |cx| socket.poll_gone(cx)).await;
                     drop(conn);
                     gone.fetch_add(1, Ordering::SeqCst);
                 }
-            })
+            }))
+            .map(|_| ())
         }
     }
 
@@ -1719,14 +1777,14 @@ mod tests {
                     raw.send(ip::packet(src.into(), server.into(), PROTO_TCP, &t));
                 }
                 for machine in &machines {
-                    let mut conn = machine
-                        .connect(&fcx, SocketAddr::new(server.into(), 22))
+                    let mut conn = fcx
+                        .run(machine.connect(&fcx, SocketAddr::new(server.into(), 22)))
                         .await?;
                     let mut buf = [0; 1];
                     assert_eq!(fcx.until_cancelled(conn.read(&mut buf)).await?, 0);
                 }
-                let held = machines[0]
-                    .connect(&fcx, SocketAddr::new(server.into(), 23))
+                let held = fcx
+                    .run(machines[0].connect(&fcx, SocketAddr::new(server.into(), 23)))
                     .await?;
                 fcx.sleep(Duration::from_secs(1)).await?;
                 {
@@ -1774,23 +1832,26 @@ mod tests {
     }
 
     impl Program for Caller {
-        fn run(
-            &self,
-            fcx: Cx,
-            machine: Endpoints,
-        ) -> std::pin::Pin<Box<dyn Future<Output = fictionet::Result> + Send>> {
+        type Work = fictionet::RunPickStep<fictionet::Result>;
+
+        fn run(&self, fcx: Cx, machine: Endpoints) -> Self::Work {
             let (to, after) = (self.to, self.after);
             let (connected, gone) = (self.connected.clone(), self.gone.clone());
-            Box::pin(async move {
+            let work = fictionet::Spawned::new(move |_| async move {
                 fcx.sleep(after).await?;
-                let conn = machine.tcp.connect(&fcx, to).await?;
+                let conn = fcx.run(machine.tcp.connect(&fcx, to)).await?;
                 connected.fetch_add(1, Ordering::SeqCst);
                 let watch = conn.gone_watch();
                 std::future::poll_fn(|cx| watch.poll_gone(cx)).await;
                 drop(conn);
                 gone.fetch_add(1, Ordering::SeqCst);
                 Ok(())
-            })
+            });
+            crate::stdlib::services::tls::BoxedStep::new(fictionet::world::map(
+                work,
+                (),
+                |(), result| result.unwrap_or_else(|error| Err(error.into())),
+            ))
         }
     }
 
@@ -1942,19 +2003,15 @@ mod tests {
     }
 
     impl Application for Answers {
-        fn serve_connection(
-            &self,
-            _: Cx,
-            arrival: Arrival,
-        ) -> std::pin::Pin<Box<dyn Future<Output = ()> + Send>> {
+        fn serve_connection(&self, _: Cx, arrival: Arrival) -> fictionet::RunPickStep<()> {
             self.from.lock().push(arrival.info);
-            Box::pin(async {})
+            fictionet::RunPickStep::new(())
         }
     }
 
     impl Answers {
         fn answer() -> Option<Box<tcp::DynAnswer>> {
-            Some(Box::new(|syn: &tcp::Syn<'_>| {
+            Some(tcp::boxed(|syn: &tcp::Syn<'_>| {
                 if syn.options.contains(&tcp::TcpOption::Unknown {
                     kind: 253,
                     data: vec![1],

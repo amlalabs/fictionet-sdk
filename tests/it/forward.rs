@@ -20,9 +20,7 @@ async fn fixed_upstream_preserves_request_and_removes_connection_headers() {
         String::from_utf8(received).unwrap()
     });
     WorldThread::spawn(fictionet::Seed::from_u64(1), move |fcx| async move {
-        let forward = web::forward(
-            &fcx,
-            format!("http://{address}/ignored").parse()?,
+        let forward = web::forward(format!("http://{address}/ignored").parse()?,
             std::sync::Arc::new(
                 fictionet_host::Client::new(&fictionet::Budget::unlimited()).unwrap(),
             ),
@@ -142,9 +140,7 @@ async fn a_chunked_upstream_answer_reaches_the_agent_chunked() {
     let server = tokio::spawn(chunked_upstream(listener));
     let world = WorldThread::spawn(fictionet::Seed::random(), |fcx| async move {
         let (attacher, attachments) = fictionet::attachments();
-        let forward = web::forward(
-            &fcx,
-            upstream,
+        let forward = web::forward(upstream,
             std::sync::Arc::new(
                 fictionet_host::Client::new(&fictionet::Budget::unlimited()).unwrap(),
             ),
@@ -170,9 +166,9 @@ async fn a_chunked_upstream_answer_reaches_the_agent_chunked() {
                 _ => None,
             })
             .expect("an IPv4 address");
-        let mut conn = machine
+        let mut conn = fcx.run(machine
             .tcp
-            .connect(&fcx, SocketAddr::new(address.into(), 80))
+            .connect(&fcx, SocketAddr::new(address.into(), 80)))
             .await?;
         for path in ["/a", "/b"] {
             let request = format!("GET {path} HTTP/1.1\r\nHost: clone.test\r\n\r\n");
@@ -222,9 +218,7 @@ async fn a_chunked_upstream_answer_reaches_the_agent_chunked() {
 async fn invalid_upstreams_are_refused_at_construction() {
     WorldThread::spawn(fictionet::Seed::from_u64(1), |fcx| async move {
         for upstream in ["/path", "example.com:80", "ftp://example.com/"] {
-            let error = web::forward(
-                &fcx,
-                upstream.parse().unwrap(),
+            let error = web::forward(upstream.parse().unwrap(),
                 std::sync::Arc::new(
                     fictionet_host::Client::new(&fictionet::Budget::unlimited()).unwrap(),
                 ),
@@ -241,9 +235,7 @@ async fn invalid_upstreams_are_refused_at_construction() {
         }
         for upstream in ["http://example.com/", "https://example.com/"] {
             assert!(
-                web::forward(
-                    &fcx,
-                    upstream.parse().unwrap(),
+                web::forward(upstream.parse().unwrap(),
                     std::sync::Arc::new(
                         fictionet_host::Client::new(&fictionet::Budget::unlimited()).unwrap()
                     )
