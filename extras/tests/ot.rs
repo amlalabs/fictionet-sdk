@@ -22,7 +22,7 @@ use fictionet::stdlib::protocols::modbus::{
     Exception, Frame, ObjectId, ReadDeviceId, Request, Response,
 };
 use fictionet::stdlib::world::net::{Endpoints, Host, Net, Pools};
-use fictionet::{Cx, Interface, InterfaceExt, Packet};
+use fictionet::{Cx, Packet};
 use fictionet_extras::ot::stack::Stack;
 use fictionet_extras::ot::{Unit, omron, rockwell, schneider, sel, wago};
 use fictionet_test_support::timeout;
@@ -379,7 +379,7 @@ fn seen(packet: &[u8]) -> Seen {
 /// The first packet the device sends the sandbox.
 async fn next(fcx: &Cx, wire: &mut fictionet::End) -> Packet {
     loop {
-        let packet = timeout(fcx, Duration::from_secs(10), wire.recv(fcx))
+        let packet = timeout(fcx, Duration::from_secs(10), fcx.recv(wire))
             .await
             .expect("the device sent nothing")
             .expect("the wire closed");
