@@ -118,7 +118,7 @@
 //!   gets ICMP "host unreachable" (ICMPv6 "address unreachable"), or is silently
 //!   dropped with [`Net::drop_unrouted`]. The router is
 //!   private
-//!   ([`Router::keep_ttl`](fictionet::stdlib::network::route::Router::keep_ttl)):
+//!   ([`Router::keep_ttl`](fictionet::stdlib::network::net::Router::keep_ttl)):
 //!   it leaves TTLs as they are, so every machine is one hop from the sandbox.
 //! - **LANs.** [`Net::lan`] adds an IP subnet that hosts join with
 //!   [`Host::on`] and attached virtual machines with [`Net::member`], as
@@ -218,18 +218,18 @@ impl Wires {
     /// `fcx`'s run. A prefix routed already moves to `end`, and an end
     /// left with no prefix closes.
     fn route(self, fcx: &Cx, prefixes: Vec<Prefix>, end: End) {
-        graph::run::wire(fcx, self.net, self.router, end, Role::Route(prefixes));
+        fictionet::fabric::wire(fcx, self.net, self.router, end, Role::Route(prefixes));
     }
 
     /// Makes `end` the router's way out for packets no route matches.
     fn fallback(self, fcx: &Cx, end: End) {
-        graph::run::wire(fcx, self.net, self.router, end, Role::Fallback);
+        fictionet::fabric::wire(fcx, self.net, self.router, end, Role::Fallback);
     }
 
     /// Makes `end` the member of LAN `lan` at `addr`, which must be an
     /// address the LAN takes ([`graph::Lan::takes`]).
     fn member(self, fcx: &Cx, lan: ElementId, addr: IpAddr, end: End) {
-        graph::run::wire(fcx, self.net, lan, end, Role::Member(addr));
+        fictionet::fabric::wire(fcx, self.net, lan, end, Role::Member(addr));
     }
 }
 
@@ -634,7 +634,7 @@ impl Net {
         self
     }
 
-    /// Adds an IP LAN ([`route::lan`]). Hosts
+    /// Adds an IP LAN ([`Lan`](fictionet::stdlib::network::net::Lan)). Hosts
     /// placed on it with [`Host::on`] and sandboxes attached to it with
     /// [`Net::member`] share the subnet as machines on one Ethernet do,
     /// broadcast and multicast included. The router sends `prefix` to the
@@ -701,7 +701,7 @@ impl Net {
             &self.members,
         )?;
         let wires = Wires {
-            net: graph::run::start(fcx, net),
+            net: fictionet::fabric::start(fcx, net),
             router,
         };
         let world = Arc::new(Mutex::new(World::new(self.pools)));
@@ -1213,7 +1213,7 @@ mod tests {
                     subnet,
                     subnet6: None,
                     wires: Wires {
-                        net: graph::run::start(&fcx, net),
+                        net: fictionet::fabric::start(&fcx, net),
                         router,
                     },
                     world,
@@ -1314,7 +1314,7 @@ mod tests {
                 let mut outside = graph::Fabric::new();
                 let router = outside.add(graph::Router::new());
                 let internet = Wires {
-                    net: graph::run::start(&fcx, outside),
+                    net: fictionet::fabric::start(&fcx, outside),
                     router,
                 };
                 internet.route(

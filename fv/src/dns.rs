@@ -733,7 +733,7 @@ fn compare_answers(z: &RefZone, zone: &Zone, u: &[Labels]) -> Result<(), Why> {
             } else {
                 got_answer == want.answer
             };
-            // mutant: src/stdlib/services/dns/zone/answer.rs:exact `let mut found = positive(vec![owned(set, &owner)], proof);` -> `let mut found = positive(vec![set.clone()], proof);`
+            // mutant: src/stdlib/services/dns/zone/answer.rs:exact `let mut found = positive(vec![owned(set, &owner)], proof);` -> `let mut found = positive(vec![RecordSet::clone(set)], proof);`
             // input: seed-1
             ensure!(
                 answer_ok,
@@ -1180,8 +1180,11 @@ mod bailiwick {
                     .find(|r| marked(r) && !below_e_t(&labels_of(&r.name)));
                 // RFC 2181 section 5.4.1 (`Resolution.tla`'s `NoPoison`): no
                 // answer carries what the server for `e.t.` said of a name
-                // outside it.
+                // outside it. Two rules keep it out: the answer section is
+                // cut to the server's zone, and a CNAME chain stops where
+                // it leaves the zone.
                 // mutant: src/stdlib/services/dns/resolver/resolution.rs:answered `let answers: Vec<RecordSet> = answers` -> `let answers: Vec<RecordSet> = answers.iter().map(normalized).collect(); let _bounded: Vec<RecordSet> = answers`
+                // and: src/stdlib/services/dns/resolver/resolution.rs:store_chain `if !zone.zone_of(&target) {` -> `if false {`
                 // input: seed-12
                 ensure!(
                     poisoned.is_none(),
