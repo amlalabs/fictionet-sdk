@@ -199,8 +199,6 @@ mod real;
 mod step;
 mod view;
 
-use std::task::Poll;
-
 use fictionet_buf::{Fifo, Fork, Seq};
 
 pub use self::ask::AskId;
@@ -767,12 +765,62 @@ impl<S, P: Step<S, P, Output = ()>> World<S, P> {
     #[cfg_attr(all(verus_keep_ghost, verus_world), verifier::external)]
     pub fn step_one(&mut self) -> Option<Stepped> {
         let id = self.core.next_ready()?;
+        let ((), misstep) = self.stepped(id, |parts, env| {
+            let part = parts
+                .get_mut(id.index())
+                .and_then(Option::as_mut)
+                .expect("a proc that has not retired has its part");
+            ((), part.step(env).is_ready())
+        });
+        Some(Stepped { id, misstep })
+    }
+
+    /// Lends proc `proc` a step whose moves `body` makes, and returns what
+    /// `body` gives, or `None`, with `body` not called, if the proc has
+    /// retired. It is how the world's owner does, between turns, what only
+    /// a step can: the owner keeps a proc for what it holds in the world,
+    /// one whose own step waits for nothing, and enters it.
+    ///
+    /// Inside `body` the [`Env`] is `proc`'s, as in any step of it:
+    /// [`Env::id`] is `proc`. A charge counts against `proc`'s node, and
+    /// only `proc`, in a step of its own or one lent to it, gives it back.
+    /// An end made or taken is `proc`'s, a proc spawned is its child, and
+    /// an ask is its ask. Every wait `body` declares is `proc`'s wait: when
+    /// it comes, `proc` is readied and its own step runs. And as in any
+    /// step, what `proc` waited for before is forgotten: `body` declares
+    /// what it waits for from here on. None of it is the caller's.
+    ///
+    /// A rule of the env that `body` breaks ends `proc`, and the next
+    /// [`step`](Self::step) reports the misstep.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verifier::external)]
+    pub fn enter<T>(
+        &mut self,
+        proc: ProcId,
+        body: impl FnOnce(&mut Env<'_, S, P>) -> T,
+    ) -> Option<T> {
+        if !self.core.is_live(proc) {
+            return None;
+        }
+        let (out, misstep) = self.stepped(proc, |_, env| (body(env), false));
+        if let Some(misstep) = misstep {
+            self.missteps.push_back((proc, misstep));
+        }
+        Some(out)
+    }
+
+    /// A step of `id`, a live proc, whose moves `body` makes with the
+    /// procs' parts and the step's env: `body` gives its output and
+    /// whether the proc is done. What the step waits for and its wake are
+    /// registered, or the proc retires if it is done, or it is ended for
+    /// the misstep it made, which is returned, and the procs it spawned
+    /// are ready behind the others.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verifier::external)]
+    fn stepped<T>(
+        &mut self,
+        id: ProcId,
+        body: impl FnOnce(&mut Seq<Option<P>, PROCS>, &mut Env<'_, S, P>) -> (T, bool),
+    ) -> (T, Option<Misstep>) {
         self.core.clear_waits(id);
-        let part = self
-            .parts
-            .get_mut(id.index())
-            .and_then(Option::as_mut)
-            .expect("a proc that has not retired has its part");
         let mut spawned = Fifo::new();
         let mut declared = Declared::default();
         let mut env = Env::new(
@@ -783,7 +831,7 @@ impl<S, P: Step<S, P, Output = ()>> World<S, P> {
             id,
             false,
         );
-        let poll = part.step(&mut env);
+        let (out, done) = body(&mut self.parts, &mut env);
         let noted = declared.misstep;
         for _ in 0..spawned.len() {
             let (child, part) = spawned.pop_front().expect("within the length");
@@ -798,30 +846,27 @@ impl<S, P: Step<S, P, Output = ()>> World<S, P> {
         if !declared.ended.is_empty() && without!(self.core, CancelsSiblings) {
             self.cancel_children(id);
         }
-        let misstep = match poll {
-            Poll::Pending => {
-                let misstep = match noted {
-                    Some(misstep) => Some(misstep),
-                    None if !self.core.install(id, declared) => Some(Misstep::ArmingMaximum),
-                    None => None,
-                };
-                if misstep.is_some() {
-                    self.cancel(id);
-                }
-                misstep
-            }
+        let misstep = if done {
             // A proc that is done retires as it would have, and a rule it
             // broke on the way is still reported.
-            Poll::Ready(()) => {
-                self.retire(id);
-                noted
+            self.retire(id);
+            noted
+        } else {
+            let misstep = match noted {
+                Some(misstep) => Some(misstep),
+                None if !self.core.install(id, declared) => Some(Misstep::ArmingMaximum),
+                None => None,
+            };
+            if misstep.is_some() {
+                self.cancel(id);
             }
+            misstep
         };
         // In the tests, every step leaves each proc's count of its ends
         // equal to what the owner index finds.
         #[cfg(test)]
         debug_assert!(self.core.owners_hold(), "each proc counts the ends it owns");
-        Some(Stepped { id, misstep })
+        (out, misstep)
     }
 
     /// Puts `part` in `id`'s slot, ready.
