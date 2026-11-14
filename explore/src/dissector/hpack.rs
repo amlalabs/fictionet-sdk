@@ -275,7 +275,12 @@ mod tests {
 
     #[test]
     fn tables_keep_known_indices_through_missing_blocks() {
-        for (blocks, directions) in [(3, 2), (4, 2)] {
+        // The two directions keep separate tables and never name each
+        // other's entries, so four blocks in one direction reach every
+        // table either direction can, and two blocks each way cover the
+        // interleaving. `cargo xtask explore dissector` runs three and four
+        // blocks each way.
+        for (blocks, directions) in [(4, 1), (2, 2)] {
             let report = explore(
                 &Hpack {
                     blocks,
