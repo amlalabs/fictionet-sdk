@@ -114,8 +114,8 @@ impl Room<'_> {
             self.declared.misstep(Misstep::ArenaFull(Arena::Charges));
             return None;
         }
-        let charge = self.core.charge(self.me, bytes);
-        if charge.is_none() {
+        let charge = self.charge_node(bytes);
+        if charge.is_none() && self.core.budgets.contains(self.budget) {
             if self.core.arming_left() {
                 self.core
                     .wait_room(self.me, Want::Charge, self.budget, bytes);
@@ -141,7 +141,102 @@ impl Room<'_> {
             self.declared.misstep(Misstep::ArenaFull(Arena::Charges));
             return None;
         }
-        self.core.charge(self.me, bytes)
+        self.charge_node(bytes)
+    }
+
+    /// A charge of `bytes` to the node this view charges, by the rule for
+    /// room: the proc's own node, or a node under it
+    /// ([`within`](Self::within)).
+    fn charge_node(&mut self, bytes: usize) -> Option<Charge> {
+        if self.core.budget_of(self.me) == Some(self.budget) {
+            self.core.charge(self.me, bytes)
+        } else {
+            self.core.charge_in(self.me, self.budget, bytes)
+        }
+    }
+
+    /// A new budget node under the node this view charges, of at most
+    /// `limit` bytes, as [`Env::child_budget`]: what a layer makes for
+    /// each child it carries, such as an HTTP/2 stream or an SSH channel,
+    /// so that the child's bytes have a limit of their own and count in
+    /// the connection's node too. The layer charges it through
+    /// [`within`](Self::within) and ends it with [`retire`](Self::retire).
+    ///
+    /// # Missteps
+    ///
+    /// [`Misstep::ArenaFull`] if the nodes' arena is full: an id of no
+    /// node, which every charge is refused by.
+    pub fn child_budget(&mut self, limit: usize) -> BudgetId {
+        if let Some(arena) = self.core.nodes_full() {
+            self.declared.misstep(Misstep::ArenaFull(arena));
+            return BudgetId::detached();
+        }
+        self.core.add_budget(Some(self.budget), limit)
+    }
+
+    /// This view, charging `node`, a node under the one it charges now
+    /// ([`child_budget`](Self::child_budget)): every call on it counts
+    /// against `node`, and so against every node above it. A charge, a
+    /// block, a copy or a pooled block is `node`'s to pay for, an
+    /// [`admit`](Self::admit) moves a buffer's payment to `node`, a
+    /// window or a pool made through it is paid for by `node`, and a
+    /// release takes charges on `node` and under it. A charge that does
+    /// not fit, in `node` or in a node above it, is refused as any charge
+    /// is, and declares the proc's wait for room in `node`: a layer that
+    /// refuses a new child at once for it, with its protocol's reason,
+    /// does so and is stepped again when the room comes, which costs
+    /// nothing. Once `node` has retired, every charge through its view is
+    /// refused and nothing waits.
+    ///
+    /// # Missteps
+    ///
+    /// [`Misstep::NodeOutsideTree`] if `node` is a node that is not under
+    /// the node this view charges: the view returned charges no node, and
+    /// every charge through it is refused.
+    pub fn within(&mut self, node: BudgetId) -> Room<'_> {
+        let budget = if self.core.budgets.is_under(node, self.budget) {
+            node
+        } else {
+            if self.core.budgets.contains(node) {
+                self.declared.misstep(Misstep::NodeOutsideTree(node));
+            }
+            BudgetId::detached()
+        };
+        Room {
+            core: &mut *self.core,
+            me: self.me,
+            budget,
+            declared: &mut *self.declared,
+        }
+    }
+
+    /// Retires `node`, a node made with
+    /// [`child_budget`](Self::child_budget) or one under it, and every
+    /// node under that, as [`Env::retire`]: what they held is given back
+    /// to the nodes above, and whoever waits for that room is readied. A
+    /// charge made against them gives nothing back after. The buffers
+    /// they paid for, their windows and their pools go out of the buffer
+    /// table in the same call: a [`Kept`](fictionet_buf::Kept) piece of
+    /// one names nothing from then on, so letting it go does nothing and
+    /// admitting it pays for its block afresh, and credit such a buffer
+    /// owed a window that is still there returns to it. So a layer ends a
+    /// child with this one call, and walks none of the child's bytes.
+    ///
+    /// # Missteps
+    ///
+    /// [`Misstep::NodeOutsideTree`] if `node` is not under the node this
+    /// view charges, and [`Misstep::RetiredCharged`] if a proc spawned
+    /// into it, or into a node under it, has not retired: no node retires.
+    pub fn retire(&mut self, node: BudgetId) {
+        if !self.core.budgets.is_under(node, self.budget) {
+            self.declared.misstep(Misstep::NodeOutsideTree(node));
+            return;
+        }
+        if self.core.charged(node) {
+            self.declared.misstep(Misstep::RetiredCharged(node));
+            return;
+        }
+        self.core.retire_budget(node);
     }
 
     /// Gives back a charge, as [`Env::release`].

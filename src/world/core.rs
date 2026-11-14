@@ -987,10 +987,36 @@ impl Core {
         Some(charge)
     }
 
-    /// Makes `charge`, a charge the tree holds on `id`'s own node, stand for
-    /// `bytes`. Fewer are given back, and whoever waits for that room is
-    /// readied. More go through by the rule for room, as a charge of the
-    /// difference does: false, with nothing changed, if they do not.
+    /// A charge of `bytes` by `id` to `node`, a node under its own that it
+    /// made, if it goes through by the rule for room, as
+    /// [`charge`](Self::charge) to its own node does. `None` for a node
+    /// that has retired.
+    ///
+    /// Verus leaves it out: it is `charge` with the node named, and takes
+    /// `charge`'s contract once that is stated over a node.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verifier::external)]
+    pub(super) fn charge_in(
+        &mut self,
+        id: ProcId,
+        node: BudgetId,
+        bytes: usize,
+    ) -> Option<super::Charge> {
+        if !self.budgets.contains(node) || !self.budgets.admits(Some(id), node, bytes) {
+            return None;
+        }
+        let charge = self.budgets.charge(node, bytes)?;
+        if bytes > 0 {
+            self.budgets.passed(id, node);
+        }
+        self.served(id, Want::Charge);
+        Some(charge)
+    }
+
+    /// Makes `charge`, a charge the tree holds on `id`'s own node or a node
+    /// under it, stand for `bytes`. Fewer are given back, and whoever waits
+    /// for that room is readied. More go through by the rule for room, as a
+    /// charge of the difference does: false, with nothing changed, if they
+    /// do not.
     pub(super) fn resize(&mut self, id: ProcId, charge: &mut super::Charge, bytes: usize) -> bool {
         let held = charge.bytes();
         if bytes <= held {
@@ -999,9 +1025,7 @@ impl Core {
             }
             return true;
         }
-        let Some(node) = self.budget_of(id) else {
-            return false;
-        };
+        let node = charge.node();
         let more = bytes - held;
         if !self.budgets.admits(Some(id), node, more) || !self.budgets.grow(charge, more) {
             return false;

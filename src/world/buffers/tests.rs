@@ -317,3 +317,48 @@ fn a_fork_has_its_own_table_and_shares_no_writable_bytes() {
     as_proc(&mut world, a, |env| env.room().let_go(kept));
     assert!(world.view().no_buffers());
 }
+
+#[test]
+fn a_child_node_bounds_its_own_buffers_and_retiring_it_gives_everything_back() {
+    let (mut world, [a, _], [node, _]) = two(100);
+    let child = as_proc(&mut world, a, |env| env.room().child_budget(10));
+    let mut kept = as_proc(&mut world, a, |env| env.room().within(child).block(0, 8)).unwrap();
+    kept.extend_within(&[4; 8]).unwrap();
+    // The child's bytes count in the connection's node too, and the
+    // child's own limit refuses what the connection's would take.
+    assert_eq!(used(&world, node), 8);
+    assert!(
+        as_proc(&mut world, a, |env| env
+            .room()
+            .within(child)
+            .copy_of(&[1; 3]))
+        .is_none()
+    );
+    let beside = as_proc(&mut world, a, |env| env.room().copy_of(&[1; 3])).unwrap();
+    assert_eq!(used(&world, node), 11);
+    // A window and a pool made through the child's view are the child's.
+    let window = as_proc(&mut world, a, |env| env.room().within(child).window(2)).unwrap();
+    assert_eq!(world.view().windows().next().unwrap().node, child);
+    // A buffer the connection pays for moves to the child at admit.
+    as_proc(&mut world, a, |env| {
+        env.room().within(child).close_window(window)
+    });
+    let part = as_proc(&mut world, a, |env| env.room().split(&mut kept, 6));
+    as_proc(&mut world, a, |env| env.room().let_go(part));
+    as_proc(&mut world, a, |env| env.room().let_go(kept));
+    let beside = as_proc(&mut world, a, |env| env.room().within(child).admit(beside)).unwrap();
+    assert_eq!(world.view().buffers().next().unwrap().node, Some(child));
+    let more = as_proc(&mut world, a, |env| env.room().within(child).block(0, 7)).unwrap();
+    assert_eq!(used(&world, node), 10);
+    // One call ends the child: nothing of it is walked.
+    as_proc(&mut world, a, |env| env.room().retire(child));
+    assert_eq!(used(&world, node), 0);
+    assert!(world.view().no_buffers());
+    as_proc(&mut world, a, |env| {
+        env.room().let_go(beside);
+        env.room().let_go(more);
+        assert!(env.room().within(child).block(0, 1).is_none());
+    });
+    assert_eq!(used(&world, node), 0);
+    assert!(world.next_misstep().is_none());
+}
