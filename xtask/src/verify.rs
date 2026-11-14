@@ -49,7 +49,7 @@ pub fn run(args: &[String]) -> Result {
         if !sources.is_empty() {
             attempted = true;
             let limit = KaniArea::of(area)?.limit();
-            match discover(root, &sources) {
+            match discover(root, &out, &sources) {
                 Ok(proofs) => {
                     for proof in proofs {
                         let name = format!(
@@ -181,15 +181,20 @@ impl OpenHarnesses {
 /// Kani 0.68 with CBMC 6.11 drops variants of a joined enum value that
 /// neither path built, and the phantom chunk's drop reaches the retry in
 /// its pool link's `Weak::upgrade` (`verification/tls/VERIFICATION.md`,
-/// "Open since November 13, 2026"). They move to the core's integer
-/// budgets in M7. The 18 PLC harnesses open for the same reason are made
-/// by the `answers!` macro in `verification/layer-runtime/kani/plc.rs`,
-/// which discovery does not read, so `verify` does not run them at all.
-const OPEN: [OpenHarnesses; 1] = [OpenHarnesses {
-    package: "fictionet",
-    module: "stdlib::services::tls::layer::proofs::",
-    why: "open: Kani's phantom chunk drops, until M7's integer budgets",
-}];
+/// "Open since November 13, 2026"): the TLS layer's three harnesses and
+/// the PLC's 18. They move to the core's integer budgets in M7.
+const OPEN: [OpenHarnesses; 2] = [
+    OpenHarnesses {
+        package: "fictionet",
+        module: "stdlib::services::tls::layer::proofs::",
+        why: "open: Kani's phantom chunk drops, until M7's integer budgets",
+    },
+    OpenHarnesses {
+        package: "nuclear-world",
+        module: "plc::proofs::",
+        why: "open: Kani's phantom chunk drops, until M7's integer budgets",
+    },
+];
 
 /// The areas under `verification` that have Kani harnesses, one each. An
 /// area that gains harnesses gets a variant here and a limit of its own.
@@ -481,6 +486,7 @@ struct Metadata {
 struct Package {
     name: String,
     targets: Vec<CargoTarget>,
+    manifest_path: PathBuf,
 }
 #[derive(serde::Deserialize)]
 struct CargoTarget {
@@ -488,7 +494,12 @@ struct CargoTarget {
     src_path: PathBuf,
 }
 
-fn discover(root: &Path, sources: &[PathBuf]) -> Result<Vec<Proof>> {
+/// The harnesses in `sources`, as Kani lists them after expanding every
+/// macro, for each package and target that compiles one of them. Fails
+/// when a harness written as a plain function is not in Kani's list, and
+/// when a source with a `#[kani::proof]` has no harness in it: a harness
+/// that exists but never runs.
+fn discover(root: &Path, out: &Path, sources: &[PathBuf]) -> Result<Vec<Proof>> {
     let output = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
         .args(["metadata", "--no-deps", "--format-version=1"])
         .current_dir(root)
@@ -500,9 +511,14 @@ fn discover(root: &Path, sources: &[PathBuf]) -> Result<Vec<Proof>> {
     let mut discovery = Discovery {
         sources,
         found: BTreeSet::new(),
-        proofs: Vec::new(),
+        declared: Vec::new(),
+        included: BTreeSet::new(),
     };
+    let mut dirs = std::collections::BTreeMap::new();
     for package in metadata.packages {
+        if let Some(dir) = package.manifest_path.parent() {
+            dirs.insert(package.name.clone(), dir.to_path_buf());
+        }
         for target in package.targets {
             let kind = if target.kind.iter().any(|k| k == "lib") {
                 Target::Lib
@@ -519,16 +535,70 @@ fn discover(root: &Path, sources: &[PathBuf]) -> Result<Vec<Proof>> {
             return Err(format!("no compiling target found for {}", source.display()).into());
         }
     }
-    if discovery.proofs.is_empty() {
+    let mut proofs = Vec::new();
+    let mut listed_in = BTreeSet::new();
+    for (package, target) in &discovery.included {
+        let into = out.join("kani-list").join(package).join(target.argument());
+        let listed = crate::gate::kani_list(root, &into, package, target.argument())?;
+        let dir = dirs
+            .get(package)
+            .ok_or("a listed package has a directory")?;
+        for (file, names) in listed.harnesses {
+            let path = [root.join(&file), dir.join(&file)]
+                .into_iter()
+                .find_map(|path| path.canonicalize().ok());
+            let Some(path) = path.filter(|path| sources.contains(path)) else {
+                continue;
+            };
+            listed_in.insert(path);
+            for name in names {
+                proofs.push(Proof {
+                    package: package.clone(),
+                    target: *target,
+                    name,
+                });
+            }
+        }
+    }
+    for declared in &discovery.declared {
+        let listed = proofs.iter().any(|proof| {
+            proof.package == declared.package
+                && proof.target == declared.target
+                && proof.name == declared.name
+        });
+        if !listed {
+            return Err(format!(
+                "{} {} {} is a #[kani::proof] that Kani does not list",
+                declared.package,
+                declared.target.argument(),
+                declared.name
+            )
+            .into());
+        }
+    }
+    for source in sources {
+        if std::fs::read_to_string(source)?.contains("kani::proof]") && !listed_in.contains(source)
+        {
+            return Err(format!(
+                "{} holds a #[kani::proof] but Kani lists no harness from it",
+                source.display()
+            )
+            .into());
+        }
+    }
+    if proofs.is_empty() {
         return Err("no Kani harnesses discovered".into());
     }
-    Ok(discovery.proofs)
+    Ok(proofs)
 }
 
 struct Discovery<'a> {
     sources: &'a [PathBuf],
     found: BTreeSet<PathBuf>,
-    proofs: Vec<Proof>,
+    /// The harnesses written as plain functions in the sources.
+    declared: Vec<Proof>,
+    /// Each package and target that compiles one of the sources.
+    included: BTreeSet<(String, Target)>,
 }
 
 impl Discovery<'_> {
@@ -536,9 +606,10 @@ impl Discovery<'_> {
         let source = std::fs::read_to_string(file)?;
         let canonical = file.canonicalize()?;
         if self.sources.contains(&canonical) && self.found.insert(canonical) {
+            self.included.insert((package.into(), target));
             let names = harnesses(&source)?;
             for name in names {
-                self.proofs.push(Proof {
+                self.declared.push(Proof {
                     package: package.into(),
                     target,
                     name: qualified(prefix, &name),
@@ -672,7 +743,7 @@ fn harnesses(source: &str) -> Result<Vec<String>> {
     Ok(names)
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Target {
     Lib,
     Tests,

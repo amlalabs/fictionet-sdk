@@ -22,6 +22,14 @@ longer pass (`buf`, `layer`, `layer-runtime`, `http`, `packet-udp`,
 A harness stopped before it finishes has no verdict and is never a
 proof.
 
+The Kani harnesses are the ones `cargo kani list` gives for the area's
+files, after every macro is expanded, so a harness a macro makes runs
+like any other. The command fails when a `#[kani::proof]` written in the
+area is not in Kani's list, or a file of the area holds one and Kani
+lists no harness from it. Harnesses known to be open (the TLS layer's
+three and the PLC's 18, see Known gaps) are reported as open when they
+do not pass, and neither pass nor fail the command.
+
 To check one harness, use
 `cargo xtask kani <package> lib|tests <harness>`,
 one harness at a time. It builds the harness first, in a scope of its
