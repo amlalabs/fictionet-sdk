@@ -453,13 +453,6 @@ impl Output {
     /// pays for, since it is the network's once posted. Its IPv4
     /// identifications come from the machine's counter when the wire
     /// shares one, and from the socket otherwise.
-    #[cfg_attr(
-        not(any(test, feature = "explore")),
-        expect(
-            dead_code,
-            reason = "until the network proc's listener opens connection procs, only tests do"
-        )
-    )]
     pub(super) fn for_connection(wire: Wire) -> Output {
         Output {
             wire,
