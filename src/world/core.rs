@@ -647,6 +647,23 @@ impl Core {
         self.budgets.is_full().then_some(super::Arena::BudgetNodes)
     }
 
+    /// The arena among the budget nodes', the links' and the attachments'
+    /// that is full, if one is: an attachment from outside the world needs
+    /// a place in each, but it takes the attachments' place of a stale one
+    /// it `replaces`.
+    #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
+    pub(super) fn outside_full(&self, replaces: bool) -> Option<super::Arena> {
+        if self.budgets.is_full() {
+            Some(super::Arena::BudgetNodes)
+        } else if self.links.is_full() {
+            Some(super::Arena::Links)
+        } else if !replaces && self.attachments.is_full() {
+            Some(super::Arena::Attachments)
+        } else {
+            None
+        }
+    }
+
     /// The arena among the procs' and the budget nodes' that is full, if
     /// one is: a new proc needs a place in each.
     pub(super) fn procs_full(&self) -> Option<super::Arena> {
@@ -2060,6 +2077,12 @@ impl Core {
             .any(|(_, attached)| attached.name == name)
         {
             return Err(AttachError::Taken);
+        }
+        if self.links.is_full() {
+            return Err(AttachError::ArenaFull(super::Arena::Links));
+        }
+        if self.attachments.is_full() {
+            return Err(AttachError::ArenaFull(super::Arena::Attachments));
         }
         let link = self
             .links

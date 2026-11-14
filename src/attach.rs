@@ -311,14 +311,20 @@ pub enum AttachError {
     Taken,
     /// The name is empty or longer than 255 bytes.
     BadName,
+    /// The world holds the most links or attachments it can. Only an
+    /// attach to a [`World`](crate::world::World) fails this way.
+    ArenaFull(crate::world::Arena),
 }
 
 impl std::fmt::Display for AttachError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(match self {
-            AttachError::Taken => "name is already attached",
-            AttachError::BadName => "name must be 1 to 255 bytes",
-        })
+        match self {
+            AttachError::Taken => f.write_str("name is already attached"),
+            AttachError::BadName => f.write_str("name must be 1 to 255 bytes"),
+            AttachError::ArenaFull(arena) => {
+                write!(f, "the world's {arena:?} arena is full")
+            }
+        }
     }
 }
 
