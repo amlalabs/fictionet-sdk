@@ -70,6 +70,8 @@ use rustls::{
     ServerConfig, SupportedCipherSuite, Tls13CipherSuite,
 };
 
+use fictionet_tls_rules::record::{Broken, Endpoint, FINISHED};
+
 use crate::input::Input;
 
 // ---------------------------------------------------------------------
@@ -247,33 +249,21 @@ struct Epoch {
     iv: [u8; 12],
     alg: &'static aead::Algorithm,
     rustls: Cipher,
-    /// The sequence number of the next record under this key.
-    next: u64,
-    /// A KeyUpdate went under this key: nothing more may.
-    retired: bool,
-    /// Handshake bytes under this key not yet a whole message.
-    handshake: Vec<u8>,
 }
 
 #[derive(Default)]
 struct SideLog {
+    /// The side's keys each way, in the order it made them: their
+    /// indices are the keys of `rules`.
     send: Vec<Epoch>,
     recv: Vec<Epoch>,
-    /// The keys in use: indices in `send` and `recv`.
-    send_at: Option<usize>,
-    recv_at: Option<usize>,
-    /// process_new_packets has returned an error.
-    failed: bool,
-    sent_close: bool,
-    sent_finished: bool,
-    /// Sent a fatal alert.
-    sent_fatal: bool,
+    /// RFC 8446's record rules (`fictionet_tls_rules::record`), told each
+    /// key the side makes and each protected record it sends or takes:
+    /// the keys in use, their sequence numbers, KeyUpdate, close_notify,
+    /// fatal alerts and failure are theirs.
+    rules: Endpoint,
     /// Opened a CertificateVerify whose signature the harness corrupted.
     bad_verify_taken: bool,
-    /// The peer's Finished, opened.
-    peer_finished: bool,
-    /// Opened a KeyUpdate with update_requested and has not answered it.
-    reply_owed: bool,
     /// Protected records taken, and the one that held the peer's Finished.
     opened: usize,
     finished_at: Option<usize>,
@@ -301,15 +291,12 @@ thread_local! {
 }
 
 const HANDSHAKE: u8 = 22;
-const ALERT: u8 = 21;
 const CCS: u8 = 20;
 const APPDATA: u8 = 23;
 
 const SERVER_HELLO: u8 = 2;
 const CLIENT_HELLO: u8 = 1;
 const CERTIFICATE_VERIFY: u8 = 15;
-const FINISHED: u8 = 20;
-const KEY_UPDATE: u8 = 24;
 
 /// RFC 8446 section 4.2.8: the key_share extension.
 const KEY_SHARE: u16 = 51;
@@ -422,22 +409,24 @@ fn sent(side: Side, record: &[u8]) {
             tampered,
         } = log;
         let s = &mut sides[side as usize];
+        // The sequence number the rules expect under key `i`: the next
+        // one under the key in use, 0 under any other.
         let expected = |s: &SideLog, i: usize| {
-            if Some(i) == s.send_at {
-                s.send[i].next
+            if Some(i) == s.rules.send.at() {
+                s.rules.send.next(i)
             } else {
                 0
             }
         };
-        let newer = s.send_at.map_or(0, |a| a + 1)..s.send.len();
-        let mut found = s.send_at.into_iter().chain(newer).find_map(|i| {
+        let newer = s.rules.send.at().map_or(0, |a| a + 1)..s.send.len();
+        let mut found = s.rules.send.at().into_iter().chain(newer).find_map(|i| {
             let n = expected(s, i);
             open(&s.send[i], n, record).map(|o| (i, n, o))
         });
         let protected = record.first() == Some(&APPDATA);
         if found.is_none() && protected {
             found = (0..s.send.len()).find_map(|i| {
-                (0..=s.send[i].next + ROUNDS as u64)
+                (0..=s.rules.send.next(i) + ROUNDS as u64)
                     .find_map(|n| open(&s.send[i], n, record).map(|o| (i, n, o)))
             });
         }
@@ -445,20 +434,25 @@ fn sent(side: Side, record: &[u8]) {
             // A record in the clear.
             return;
         }
-        // RFC 8446 section 6.2, Record.tla FatalEnds: after a fatal error
-        // the connection is closed and nothing more is protected.
-        // mutant: rustls/src/common_state.rs:process_alert `self.sending_closed = true;` -> `let _ = ();`
-        // input: seed-21
-        assert!(!s.failed, "a record is protected after a fatal error");
-        // RFC 8446 section 6.1, Record.tla NoSendAfterClose: close_notify
-        // says the sender will send no more messages.
-        // A write after close_notify passes three refusals: the writer's,
-        // the encrypter's, and the send queue's after the final alert.
-        // mutant: rustls/src/conn.rs:check_writable `match self.core.common_state.sending_closed() {` -> `match self.core.common_state.sending_closed() && !self.core.common_state.has_sent_close_notify {`
-        // and: rustls/src/common_state.rs:CommonState::send_appdata_encrypt `if self.sending_closed {` -> `if self.sending_closed && !self.has_sent_close_notify {`
-        // and: rustls/src/vecbuf.rs:push_paid `if self.ended {` -> `if false {`
-        // input: seed-14
-        assert!(!s.sent_close, "a record is protected after close_notify");
+        match s.rules.may_send() {
+            Ok(()) => {}
+            // RFC 8446 section 6.2, Record.tla FatalEnds: after a fatal
+            // error the connection is closed and nothing more is protected.
+            // mutant: rustls/src/common_state.rs:process_alert `self.sending_closed = true;` -> `let _ = ();`
+            // input: seed-21
+            Err(Broken::AfterFailure) => panic!("a record is protected after a fatal error"),
+            // RFC 8446 section 6.1, Record.tla NoSendAfterClose:
+            // close_notify says the sender will send no more messages.
+            // A write after close_notify passes three refusals: the
+            // writer's, the encrypter's, and the send queue's after the
+            // final alert.
+            // mutant: rustls/src/conn.rs:check_writable `match self.core.common_state.sending_closed() {` -> `match self.core.common_state.sending_closed() && !self.core.common_state.has_sent_close_notify {`
+            // and: rustls/src/common_state.rs:CommonState::send_appdata_encrypt `if self.sending_closed {` -> `if self.sending_closed && !self.has_sent_close_notify {`
+            // and: rustls/src/vecbuf.rs:push_paid `if self.ended {` -> `if false {`
+            // input: seed-14
+            Err(Broken::AfterClose) => panic!("a record is protected after close_notify"),
+            Err(broken) => unreachable!("may_send says only {broken:?}"),
+        }
         // RFC 8446 section 5.2: a protected record opens under one of the
         // side's keys at the nonce of section 5.3 for its sequence number.
         // mutant: rustls/src/crypto/ring/tls13.rs:encrypt `Nonce::new(&self.iv, seq)` -> `Nonce::new(&self.iv, seq + 1)`
@@ -466,14 +460,6 @@ fn sent(side: Side, record: &[u8]) {
         let Some((i, at, (typ, content))) = found else {
             panic!("a protected record opens under the RFC's nonce to what was sent");
         };
-        // RFC 8446 section 4.6.3, Record.tla KUOrder: every record after a
-        // KeyUpdate is protected under the new key.
-        // mutant: rustls/src/tls13/key_schedule.rs:request_key_update_and_update_encrypter `.set_message_encrypter(encrypter, self.ks.suite.common.confidentiality_limit);` -> `.encrypted_len(0); drop(encrypter);`
-        // input: seed-0
-        assert!(
-            !s.send[i].retired,
-            "a record is protected under a key after its KeyUpdate"
-        );
         let n = expected(s, i);
         if at != n {
             // The record opens at another sequence number than the key's
@@ -485,12 +471,35 @@ fn sent(side: Side, record: &[u8]) {
                 "a protected record opens under the RFC's nonce to what was sent"
             );
         }
-        // RFC 8446 section 5.3, Record.tla NoGap: the sequence number is 0
-        // for the first record under a key and goes up by one per record.
-        // mutant: rustls/src/record_layer.rs:encrypt_outgoing `self.write_seq += 1;` -> `self.write_seq += 2;`
-        // input: seed-0
-        assert_eq!(at, n, "the sequence number of a record sent");
-        s.send_at = Some(i);
+        match s.rules.send(i, at, typ, &content) {
+            Ok(_) => {}
+            // RFC 8446 section 4.6.3, Record.tla KUOrder: every record
+            // after a KeyUpdate is protected under the new key.
+            // mutant: rustls/src/tls13/key_schedule.rs:request_key_update_and_update_encrypter `.set_message_encrypter(encrypter, self.ks.suite.common.confidentiality_limit);` -> `.encrypted_len(0); drop(encrypter);`
+            // input: seed-0
+            Err(Broken::RetiredKey) => {
+                panic!("a record is protected under a key after its KeyUpdate")
+            }
+            // RFC 8446 section 5.3, Record.tla NoGap: the sequence number
+            // is 0 for the first record under a key and goes up by one per
+            // record.
+            // mutant: rustls/src/record_layer.rs:encrypt_outgoing `self.write_seq += 1;` -> `self.write_seq += 2;`
+            // input: seed-0
+            Err(Broken::OldKey | Broken::Sequence { .. }) => {
+                panic!("the sequence number of a record sent")
+            }
+            // RFC 8446 section 4.6.3, Record.tla KUReplyFirst: the answer
+            // to update_requested goes before the next application data
+            // record.
+            // mutant: rustls/src/server/tls13.rs:handle_key_update `if common.should_update_key(key_update_request)? {` -> `if common.should_update_key(key_update_request)? && false {`
+            // input: seed-0
+            Err(Broken::ReplyNotFirst) => {
+                panic!("application data before the reply to update_requested")
+            }
+            Err(broken @ (Broken::AfterFailure | Broken::AfterClose | Broken::NoSuchKey)) => {
+                unreachable!("checked above: {broken:?}")
+            }
+        }
         // The server's CertificateVerify, with its signature corrupted,
         // sealed again under the same key and sequence number.
         if *tamper
@@ -502,8 +511,7 @@ fn sent(side: Side, record: &[u8]) {
         {
             *tampered = Some((record.to_vec(), wire));
         }
-        let e = &mut s.send[i];
-        e.next = n + 1;
+        let e = &s.send[i];
         // RFC 8446 section 5.3, Record.tla NonceUnique: no (key, nonce)
         // pair protects two records.
         // mutant: rustls/src/tls13/key_schedule.rs:request_key_update_and_update_encrypter `derive_encrypter(&secret,` -> `derive_encrypter(self.current_secret(common.side),`
@@ -525,37 +533,6 @@ fn sent(side: Side, record: &[u8]) {
         // input: seed-0
         assert!(record.len() - 5 <= (1 << 14) + 256, "a record's length");
         sealed.insert(record.to_vec(), (side, i));
-        match typ {
-            HANDSHAKE => {
-                e.handshake.extend_from_slice(&content);
-                for (msg, body) in messages(&mut e.handshake) {
-                    match msg {
-                        KEY_UPDATE => {
-                            e.retired = true;
-                            if body == [0] {
-                                s.reply_owed = false;
-                            }
-                        }
-                        FINISHED => s.sent_finished = true,
-                        _ => {}
-                    }
-                }
-            }
-            APPDATA => {
-                // RFC 8446 section 4.6.3, Record.tla KUReplyFirst: the
-                // answer to update_requested goes before the next
-                // application data record.
-                // mutant: rustls/src/server/tls13.rs:handle_key_update `if common.should_update_key(key_update_request)? {` -> `if common.should_update_key(key_update_request)? && false {`
-                // input: seed-0
-                assert!(
-                    !s.reply_owed,
-                    "application data before the reply to update_requested"
-                );
-            }
-            ALERT if content == [1, 0] => s.sent_close = true,
-            ALERT if content.first() == Some(&2) => s.sent_fatal = true,
-            _ => {}
-        }
     })
 }
 
@@ -601,16 +578,19 @@ fn received(side: Side, record: &[u8]) -> bool {
             return true;
         }
         if record.first() != Some(&APPDATA) {
-            return s.recv_at.is_none() || record.first() == Some(&CCS) && !s.peer_finished;
+            return s.rules.take.at().is_none()
+                || record.first() == Some(&CCS) && !s.rules.took_finished;
         }
         let ordinal = s.opened;
         s.opened += 1;
-        // A key in use after its KeyUpdate is not tried.
-        let current = s
-            .recv_at
-            .filter(|&a| !s.recv[a].retired)
-            .map(|a| (a, s.recv[a].next));
-        let newer = (s.recv_at.map_or(0, |a| a + 1)..s.recv.len()).map(|i| (i, 0));
+        // Where the rules allow the record: under the key in use at its
+        // next number, unless a KeyUpdate retired it, or under a newer
+        // key from 0.
+        let at = s.rules.take.at();
+        let current = at
+            .filter(|_| !s.rules.take.retired())
+            .map(|a| (a, s.rules.take.next(a)));
+        let newer = (at.map_or(0, |a| a + 1)..s.recv.len()).map(|i| (i, 0));
         let tries: Vec<(usize, u64)> = current.into_iter().chain(newer).collect();
         let mut found = None;
         for (i, n) in tries {
@@ -649,7 +629,7 @@ fn received(side: Side, record: &[u8]) -> bool {
             // every later record under the new key. A record the peer
             // protected under the key after the one the receiver's KeyUpdate
             // retired opens under a newer key of the receiver's.
-            if let Some(a) = s.recv_at.filter(|&a| s.recv[a].retired)
+            if let Some(a) = s.rules.take.at().filter(|_| s.rules.take.retired())
                 && let Some(&(by, j)) = sealed.get(record)
                 && by != side
             {
@@ -673,26 +653,17 @@ fn received(side: Side, record: &[u8]) -> bool {
             }
             return false;
         };
-        s.recv_at = Some(i);
-        let e = &mut s.recv[i];
-        e.next = n + 1;
-        if typ == HANDSHAKE {
-            e.handshake.extend_from_slice(&content);
-            for (msg, body) in messages(&mut e.handshake) {
-                match msg {
-                    CERTIFICATE_VERIFY if bad => s.bad_verify_taken = true,
-                    FINISHED => {
-                        s.peer_finished = true;
-                        s.finished_at.get_or_insert(ordinal);
-                    }
-                    KEY_UPDATE => {
-                        e.retired = true;
-                        if body == [1] {
-                            s.reply_owed = true;
-                        }
-                    }
-                    _ => {}
+        let taken = s
+            .rules
+            .take(i, n, typ, &content)
+            .unwrap_or_else(|broken| panic!("a record is taken against RFC 8446: {broken:?}"));
+        for (msg, _) in taken {
+            match msg {
+                CERTIFICATE_VERIFY if bad => s.bad_verify_taken = true,
+                FINISHED => {
+                    s.finished_at.get_or_insert(ordinal);
                 }
+                _ => {}
             }
         }
         true
@@ -715,14 +686,16 @@ impl Watched {
             iv,
             alg: self.alg,
             rustls,
-            next: 0,
-            retired: false,
-            handshake: Vec::new(),
         };
         with_log(|log| {
             let s = &mut log.sides[self.side as usize];
-            let list = if send { &mut s.send } else { &mut s.recv };
-            list.push(epoch);
+            if send {
+                s.rules.send_key();
+                s.send.push(epoch);
+            } else {
+                s.rules.take_key();
+                s.recv.push(epoch);
+            }
         })
     }
 }
@@ -1035,16 +1008,17 @@ impl Party {
         // protected after close_notify may never reach the wire. rustls's
         // own sending key and count of records under it say what it
         // protected: all of it went out, under the key in use on the wire.
-        if with_log(|log| log.sides[self.side as usize].sent_close)
+        if with_log(|log| log.sides[self.side as usize].rules.closed())
             && let Some((key, iv, count)) = self.sending()
         {
             with_log(|log| {
                 let s = &log.sides[self.side as usize];
                 let on_wire = s
-                    .send_at
-                    .map(|a| &s.send[a])
-                    .filter(|e| e.key == key && e.iv == iv)
-                    .map(|e| e.next);
+                    .rules
+                    .send
+                    .at()
+                    .filter(|&a| s.send[a].key == key && s.send[a].iv == iv)
+                    .map(|a| s.rules.send.next(a));
                 // RFC 8446 section 6.1, Record.tla NoSendAfterClose:
                 // close_notify says the sender will send no more messages.
                 // Data written after close_notify: rustls refuses it twice
@@ -1126,7 +1100,7 @@ impl Party {
             self.failed = true;
             self.stopped = true;
             self.silent = true;
-            with_log(|log| log.sides[self.side as usize].failed = true);
+            with_log(|log| log.sides[self.side as usize].rules.fail());
         }
     }
 
@@ -1179,7 +1153,7 @@ fn check(me: &Party, peer: &Party, name_ok: bool) {
         // every state before it refuses application data; rustls's state
         // types hold that.
         assert!(
-            me_log(&|s| s.peer_finished),
+            me_log(&|s| s.rules.took_finished),
             "plaintext read before the peer's Finished"
         );
         if me.side == Side::Client {
@@ -1207,7 +1181,7 @@ fn check(me: &Party, peer: &Party, name_ok: bool) {
         // mutant: rustls/src/webpki/server_verifier.rs:verify_server_cert `verify_server_name(&cert, server_name)?;` -> `let _ = (&cert, server_name);`
         // input: seed-4
         assert!(
-            !me_log(&|s| s.sent_finished),
+            !me_log(&|s| s.rules.sent_finished),
             "the client finishes with a server for another name"
         );
     }
@@ -1540,7 +1514,7 @@ pub fn run(data: &[u8]) {
     assert!(
         with_log(|log| {
             let c = &log.sides[Side::Client as usize];
-            !c.bad_verify_taken || (c.failed && c.sent_fatal)
+            !c.bad_verify_taken || (c.rules.failed() && c.rules.sent_fatal())
         }),
         "a client goes on after a CertificateVerify signature that does not verify"
     );
