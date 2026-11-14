@@ -607,8 +607,8 @@ fn handshake_step(
             refuse(&format!("{} is already attached", hello.name));
             return None;
         }
-        Err(crate::AttachError::BadName) => {
-            refuse("name must be 1 to 255 bytes");
+        Err(error) => {
+            refuse(&error.to_string());
             return None;
         }
     };
