@@ -758,13 +758,23 @@ impl ChildWaker {
     /// The waiter, made now to wake `around`'s waker if there is none yet.
     pub(super) fn waiter(&self, around: impl FnOnce() -> Waker) -> &Waiter {
         self.made.get_or_init(|| {
-            let child = self.child.clone();
-            let around = around();
-            Waiter::from_fn(move || {
-                child.notify();
-                around.wake_by_ref();
-            })
+            let child = Waker::from(Arc::new(ChildNotice(self.child.clone())));
+            Waiter::chained(child, around())
         })
+    }
+}
+
+/// The child's part of a waiter's wake: the child is queued to be
+/// visited, and the waker around it does the rest.
+struct ChildNotice(Arc<ChildWake>);
+
+impl Wake for ChildNotice {
+    fn wake(self: Arc<Self>) {
+        self.0.notify();
+    }
+
+    fn wake_by_ref(self: &Arc<Self>) {
+        self.0.notify();
     }
 }
 
