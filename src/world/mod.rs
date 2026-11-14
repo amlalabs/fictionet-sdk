@@ -594,6 +594,13 @@ impl<S, P> World<S, P> {
         self.core.end(id).is_some_and(|end| self.core.is_open(end))
     }
 
+    /// Whether `end` is open: false once it closed, and for an end of no
+    /// link.
+    #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
+    pub(crate) fn end_open(&self, end: LinkEnd) -> bool {
+        self.core.is_open(end)
+    }
+
     /// Retires `node`, a node made under the root for an attachment, and
     /// every node under it, as [`Env::retire`] does for a proc's own. A
     /// node that has retired already is passed over.
