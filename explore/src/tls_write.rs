@@ -57,7 +57,7 @@ pub struct Carrier {
     wakes: bool,
 }
 
-impl Connection for Carrier {
+impl Connection<AsyncState, RunProc> for Carrier {
     fn poll_read(
         &mut self,
         _: &mut world::Env<'_, AsyncState, RunProc>,

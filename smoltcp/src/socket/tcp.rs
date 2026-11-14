@@ -617,19 +617,20 @@ pub struct Socket<O = NoSegments> {
     tx_waker: WakerRegistration,
 }
 
-/// Structural state for explorations whose sockets never carry payload or
-/// install callbacks. The packet stores must be empty, and their fixed
-/// capacities are retained. Pool identity and unregistered wakers do not
-/// affect this environment.
+/// A socket's state as an exploration's key reads it, from
+/// [`Socket::explore_state`]: every field that decides how it goes on, its stores'
+/// bytes among them, with its instants relative to a time it is read at.
+/// The pool and budget its stores draw on and its wakers are not read.
 #[cfg(feature = "explore")]
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct EmptySocketState {
+pub struct SocketState {
     nonzero_listener_reset: bool,
     state: State,
     timer: Timer,
     rtte: RttEstimator,
-    rx_capacity: usize,
-    tx_capacity: usize,
+    assembler: Assembler,
+    rx: rx::RxState,
+    tx: tx::TxState,
     rx_fin_received: bool,
     timeout: Option<Duration>,
     keep_alive: Option<Duration>,
@@ -675,9 +676,11 @@ pub struct EmptySocketState {
 }
 
 #[cfg(feature = "explore")]
-impl core::hash::Hash for EmptySocketState {
+impl core::hash::Hash for SocketState {
     fn hash<H: core::hash::Hasher>(&self, state: &mut H) {
         core::mem::discriminant(&self.state).hash(state);
+        self.rx.hash(state);
+        self.tx.hash(state);
         self.listen_endpoint.hash(state);
         self.tuple
             .map(|tuple| (tuple.local, tuple.remote))
@@ -701,38 +704,43 @@ impl<O: SegmentOptions> Socket<O> {
         self.nonzero_listener_reset = true;
     }
 
-    /// Read the actual private state of an empty socket, with every instant
-    /// it holds taken relative to `now`. The socket only compares its
-    /// instants with each other and with the time it is given, so two
-    /// sockets whose states differ by a shift of time behave the same. The
-    /// one exception is the challenge ACK limit, which is only compared
-    /// with now: any instant at or before now reads as now. Keep-alive and
-    /// the zero window probe also arm at the instant zero to mean "at
-    /// once", which a shift would change; neither runs without a keep-alive
-    /// interval and payload. This projection is restricted to callers that
-    /// set no keep-alive, never install wakers, timestamp clocks or segment
-    /// callbacks and never enqueue or receive payload.
-    pub fn empty_state(&self, now: Instant) -> EmptySocketState {
-        assert!(self.rx.is_empty() && self.rx.descriptors() == 0);
-        assert!(self.tx.is_empty() && self.tx.held() == 0);
-        assert!(self.assembler.is_empty());
-        assert!(self.tsval_generator.is_none() && self.segment_options.is_none());
-        assert!(self.keep_alive.is_none());
+    /// The socket's state, with every instant it holds taken relative to
+    /// `now`, the time it next runs at or before. The socket only compares
+    /// its instants with each other and with the time it is given, so two
+    /// sockets whose states differ by a shift of time behave the same. Its
+    /// timers, the delayed ACK and the challenge ACK limit are only ever
+    /// asked whether they are due, so any of them at or before now reads as
+    /// now: keep-alive and the zero window probe arm at the instant zero to
+    /// mean "at once", which reads the same at every now past it.
+    ///
+    /// A socket with a timestamp clock sends instants that are not relative
+    /// to anything, and the options a segment callback adds are its own, so
+    /// neither has such a state: this panics on a socket with either.
+    pub fn explore_state(&self, now: Instant) -> SocketState {
+        assert!(
+            self.tsval_generator.is_none(),
+            "a socket with a timestamp clock sends absolute times"
+        );
+        assert!(
+            self.segment_options.is_none(),
+            "a segment callback's options are not read"
+        );
         let shift = |at: Instant| Instant::from_micros(at.total_micros() - now.total_micros());
+        let due = |at: Instant| shift(at.max(now));
         let timer = match self.timer {
             Timer::Idle { keep_alive_at } => Timer::Idle {
-                keep_alive_at: keep_alive_at.map(shift),
+                keep_alive_at: keep_alive_at.map(due),
             },
             Timer::Retransmit { expires_at } => Timer::Retransmit {
-                expires_at: shift(expires_at),
+                expires_at: due(expires_at),
             },
             Timer::FastRetransmit => Timer::FastRetransmit,
             Timer::ZeroWindowProbe { expires_at, delay } => Timer::ZeroWindowProbe {
-                expires_at: shift(expires_at),
+                expires_at: due(expires_at),
                 delay,
             },
             Timer::Close { expires_at } => Timer::Close {
-                expires_at: shift(expires_at),
+                expires_at: due(expires_at),
             },
         };
         let rtte = RttEstimator {
@@ -740,16 +748,17 @@ impl<O: SegmentOptions> Socket<O> {
             ..self.rtte
         };
         let ack_delay_timer = match self.ack_delay_timer {
-            AckDelayTimer::Waiting(at) => AckDelayTimer::Waiting(shift(at)),
+            AckDelayTimer::Waiting(at) => AckDelayTimer::Waiting(due(at)),
             other => other,
         };
-        EmptySocketState {
+        SocketState {
             nonzero_listener_reset: self.nonzero_listener_reset,
             state: self.state,
             timer,
             rtte,
-            rx_capacity: self.rx.capacity(),
-            tx_capacity: self.tx.capacity(),
+            assembler: self.assembler.clone(),
+            rx: self.rx.state(),
+            tx: self.tx.state(),
             rx_fin_received: self.rx_fin_received,
             timeout: self.timeout,
             keep_alive: self.keep_alive,
@@ -778,7 +787,7 @@ impl<O: SegmentOptions> Socket<O> {
             closed_before_syn_ack: self.closed_before_syn_ack,
             ack_delay: self.ack_delay,
             ack_delay_timer,
-            challenge_ack_timer: shift(self.challenge_ack_timer.max(now)),
+            challenge_ack_timer: due(self.challenge_ack_timer),
             nagle: self.nagle,
             congestion_controller: self.congestion_controller.clone(),
             timestamps_enabled: self.timestamps_enabled,
@@ -793,6 +802,33 @@ impl<O: SegmentOptions> Socket<O> {
             ack_asked: self.ack_asked,
             rst_options: self.rst_options.clone(),
         }
+    }
+
+    /// Moves every instant the socket holds by `shift`, as an exploration
+    /// reads a copy of a world relative to its clock. A copy whose context
+    /// is moved with it goes on as the socket would, moved in time.
+    pub fn shift_times(&mut self, mut shift: impl FnMut(Instant) -> Instant) {
+        match &mut self.timer {
+            Timer::Idle { keep_alive_at } => {
+                if let Some(at) = keep_alive_at {
+                    *at = shift(*at);
+                }
+            }
+            Timer::Retransmit { expires_at }
+            | Timer::ZeroWindowProbe { expires_at, .. }
+            | Timer::Close { expires_at } => *expires_at = shift(*expires_at),
+            Timer::FastRetransmit => {}
+        }
+        if let Some((at, _)) = &mut self.rtte.timestamp {
+            *at = shift(*at);
+        }
+        if let AckDelayTimer::Waiting(at) = &mut self.ack_delay_timer {
+            *at = shift(*at);
+        }
+        if let Some(at) = &mut self.remote_last_ts {
+            *at = shift(*at);
+        }
+        self.challenge_ack_timer = shift(self.challenge_ack_timer);
     }
 }
 

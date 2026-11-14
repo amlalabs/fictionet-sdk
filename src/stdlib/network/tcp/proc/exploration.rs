@@ -1,0 +1,754 @@
+//! The TCP connection proc's charges under every order of what its network
+//! does to its segments and of its node's room, each state reached in a
+//! fork of the world it came from: a lab the explorer drives.
+//!
+//! The two sides of one connection, a talker and an echo, each a proc in a
+//! node of its own under a shared parent, post their segments to the
+//! network's inbox. The explorer decides the fate of the first segment on
+//! the wire each move: delivered, dropped or delivered twice. It may also
+//! let time pass, and take all the parent's room left or give it back. The
+//! explorer goes on from each state it comes back to in a fork of that
+//! state's world, so every move after the first is made in a fork. After
+//! every move each side's node counts exactly what its proc's charges and
+//! its inbox hold, and what the proc draws on its own budget, its socket's
+//! stores and its stack's bytes, is covered by its charges. A side that
+//! ended has its flow back and its node empty.
+//!
+//! Its sockets have no timestamp clock, whose segments carry times that
+//! are not relative to now, so the key reads them relative to now.
+
+use std::collections::VecDeque;
+use std::convert::Infallible;
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::task::Poll;
+
+use fictionet::stdlib::layer::{
+    Admit, Audit, ByteStream, Chunk, Env as LayerEnv, Layer, StreamCommand, StreamEvent, Top,
+};
+use fictionet::stdlib::network::ip::Header;
+use fictionet::stdlib::network::{Flow, MachineId, NetState, Network, Port, Protocol};
+use fictionet::time::Duration;
+use fictionet::world::{
+    Basis, BudgetId, Charge, Env, LinkEnd, Misstep, ProcId, Rebase, Step, Turn, World,
+};
+use fictionet::{Packet, Seed, SeededEntropy, Stream};
+use fictionet_buf::Fork;
+use smoltcp::socket::tcp::{self as stcp, State as TcpState};
+
+use super::super::engine::Sequences;
+use super::super::{NoSegments, Settings, SocketSettings, Wire};
+use super::{ConnectionMutation, ConnectionProc, Parts, open_with, own_blocks};
+
+/// The talker's address and port, and the echo's.
+const TALKER: (IpAddr, u16) = (IpAddr::V4(Ipv4Addr::new(10, 0, 0, 1)), 40_000);
+const ECHO: (IpAddr, u16) = (IpAddr::V4(Ipv4Addr::new(10, 0, 0, 2)), 7);
+/// What the talker says, one message after the echo of the last: each one
+/// segment, and two of them more than a squeeze leaves room for.
+const SAID: [&[u8]; 2] = [&[1; 300], &[2; 300]];
+/// Each socket's receive and send buffer.
+const BUFFER: usize = 1024;
+/// The room in the node the two sides share: a little more than both hold
+/// at once.
+const SHARED: usize = 16 * 1024;
+/// The room of each side's inbox.
+const ROOM: usize = 4 * 1024;
+/// The room of the network's inbox: one segment with a message, so that a
+/// side that posts a second in the same instant keeps it until the next.
+const NET_ROOM: usize = fictionet::PACKET_COST + 400;
+/// How long one move of the explorer lets pass: a quarter of the least
+/// retransmission timeout.
+const TICK: Duration = Duration::from_millis(250);
+/// How long a closed connection stays in TIME-WAIT, and how long one whose
+/// stack is done waits in FIN-WAIT-2 for the peer's FIN: short, so that a
+/// run reaches the end of both in a few moves.
+const TIME_WAIT: Duration = Duration::from_secs(1);
+const ORPHAN: Duration = Duration::from_secs(2);
+/// How many segments the wire holds: the network takes no more off its
+/// inbox while it holds this many, so the inbox fills and a side keeps
+/// what it could not post.
+const WIRE: usize = 2;
+/// How many segments the explorer may deliver twice, and drop, in one run,
+/// so that the runs it tries are finite: a connection retransmits for as
+/// long as its segments are lost.
+const DUPLICATES: u8 = 2;
+const DROPS: u8 = 2;
+
+/// What a side of the test connection does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Audit, Fork)]
+enum Role {
+    /// Says each of [`SAID`] once the echo of the one before is back, then
+    /// ends its side.
+    Talk,
+    /// Echoes every byte, and ends its side when the peer does.
+    Echo,
+}
+
+/// The stack above a side of the test connection. It is done once it has
+/// ended its side and heard the peer's end, or a reset.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Audit, Fork)]
+pub struct Peer {
+    role: Role,
+    /// Every byte heard, in order.
+    heard: Vec<u8>,
+    /// Bytes to send.
+    out: Vec<u8>,
+    /// A talker's next message, and whether it waits for its echo.
+    next: usize,
+    waiting: bool,
+    ended_out: bool,
+    ended_in: bool,
+    reset: bool,
+}
+
+impl Peer {
+    fn new(role: Role) -> Peer {
+        Peer {
+            role,
+            heard: Vec::new(),
+            out: Vec::new(),
+            next: 0,
+            waiting: false,
+            ended_out: false,
+            ended_in: false,
+            reset: false,
+        }
+    }
+}
+
+/// A stack holds no time and no id.
+impl Rebase for Peer {
+    fn rebase(&mut self, _: &mut Basis) {}
+}
+
+impl Layer for Peer {
+    type Lower = ByteStream;
+    type Upper = Top;
+    type Report = Infallible;
+    type Timer = ();
+    type Work = Infallible;
+    type Done = ();
+    type Error = Infallible;
+
+    fn on_event(
+        &mut self,
+        _: &mut LayerEnv<'_, Infallible>,
+        event: StreamEvent,
+    ) -> Result<Admit<StreamEvent>, Infallible> {
+        match event {
+            StreamEvent::Data(bytes) => {
+                self.heard.extend_from_slice(&bytes);
+                match self.role {
+                    Role::Echo => self.out.extend_from_slice(&bytes),
+                    Role::Talk
+                        if self.next < SAID.len()
+                            && self.heard.len() == SAID[..=self.next].concat().len() =>
+                    {
+                        self.next += 1;
+                        self.waiting = false;
+                    }
+                    Role::Talk => {}
+                }
+            }
+            StreamEvent::Ended => self.ended_in = true,
+            StreamEvent::Reset => self.reset = true,
+            StreamEvent::Written(_) => {}
+            StreamEvent::ReceiveReset(never) | StreamEvent::SendStopped(never) => match never {},
+        }
+        Ok(Admit::Taken)
+    }
+
+    fn on_command(
+        &mut self,
+        _: &mut LayerEnv<'_, Infallible>,
+        command: Infallible,
+    ) -> Result<Admit<Infallible>, Infallible> {
+        match command {}
+    }
+
+    fn take_command(&mut self, _: &mut LayerEnv<'_, Infallible>) -> Option<StreamCommand> {
+        if self.role == Role::Talk && !self.waiting && self.next < SAID.len() {
+            self.waiting = true;
+            self.out.extend_from_slice(SAID[self.next]);
+        }
+        if !self.out.is_empty() {
+            let bytes = std::mem::take(&mut self.out);
+            return Some(StreamCommand::Write(Chunk::unpaid(bytes)));
+        }
+        let said_all = match self.role {
+            Role::Talk => self.next == SAID.len(),
+            Role::Echo => self.ended_in,
+        };
+        if said_all && !self.ended_out && !self.reset {
+            self.ended_out = true;
+            return Some(StreamCommand::End);
+        }
+        None
+    }
+
+    fn take_event(&mut self) -> Option<Infallible> {
+        None
+    }
+
+    fn is_terminal(&self) -> bool {
+        self.reset || (self.ended_out && self.ended_in)
+    }
+}
+
+/// What the explorer decides for the first segment on the wire.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Fork)]
+pub enum Fate {
+    /// It reaches the connection its flow names, if one has it.
+    Deliver,
+    /// It is lost.
+    Drop,
+    /// It reaches its connection twice, both copies at once.
+    Duplicate,
+}
+
+/// The network the two sides are on, and what the explorer told it.
+#[derive(Fork, PartialEq, Eq, Hash)]
+pub struct Net {
+    network: NetState,
+    machines: [(IpAddr, MachineId); 2],
+    /// The post end of the network's inbox, once it made it.
+    to_net: Option<LinkEnd>,
+    /// The segments posted to the network, first first.
+    wire: VecDeque<Packet>,
+    /// The fate of the first segment on the wire, for the network's next
+    /// step.
+    fate: Option<Fate>,
+    /// How many more segments the explorer may deliver twice, and drop.
+    duplicates: u8,
+    drops: u8,
+    /// Whether the squeezer holds all the shared node's room.
+    squeezed: bool,
+    /// The rule the sides' procs leave out, if any.
+    mutation: Option<ConnectionMutation>,
+    /// Each side: its flow, its proc and its node, once opened.
+    sides: Vec<(Flow, ProcId, BudgetId)>,
+}
+
+impl Network for Net {
+    fn network(&mut self) -> &mut NetState {
+        &mut self.network
+    }
+}
+
+impl Rebase for Net {
+    fn rebase(&mut self, basis: &mut Basis) {
+        self.to_net.rebase(basis);
+        for (_, proc, node) in &mut self.sides {
+            proc.rebase(basis);
+            node.rebase(basis);
+        }
+    }
+}
+
+/// The lab's procs.
+#[derive(Fork, PartialEq, Eq, Hash)]
+pub enum Part {
+    /// The network. Its first step makes its inbox, of room for one
+    /// segment, and the shared node, with the squeezer in it. From then on
+    /// it takes one segment posted to it onto the wire each time it steps,
+    /// and hands the first on as the explorer says, on its tick.
+    Wire(Option<LinkEnd>),
+    /// The squeezer, in the shared node. Its first step opens both sides
+    /// of the connection, each in a node of its own under the shared one.
+    /// From then on it takes all the room the shared node has left, or
+    /// gives it back, as the explorer says, once a tick.
+    Squeezer {
+        /// Whether it opened the sides.
+        opened: bool,
+        /// What it holds of the shared node.
+        held: Vec<Charge>,
+    },
+    /// One side.
+    Side(ConnectionProc<Peer, NoSegments>),
+}
+
+impl From<ConnectionProc<Peer, NoSegments>> for Part {
+    fn from(side: ConnectionProc<Peer, NoSegments>) -> Part {
+        Part::Side(side)
+    }
+}
+
+impl Rebase for Part {
+    fn rebase(&mut self, basis: &mut Basis) {
+        match self {
+            Part::Wire(read) => read.rebase(basis),
+            Part::Squeezer { held, .. } => held.rebase(basis),
+            Part::Side(side) => side.rebase(basis),
+        }
+    }
+}
+
+/// The flow of a connection from `local` to `remote` on `machine`.
+fn flow(machine: MachineId, local: SocketAddr, remote: SocketAddr) -> Flow {
+    Flow {
+        port: Port {
+            machine,
+            protocol: Protocol::Tcp,
+            number: local.port(),
+        },
+        local: local.ip(),
+        remote,
+    }
+}
+
+/// The flow a segment on the wire is for, on the machine with its
+/// destination address.
+fn flow_of(packet: &Packet, machines: &[(IpAddr, MachineId)]) -> Option<Flow> {
+    let ip = Header::parse_whole(packet)?;
+    let (_, machine) = machines.iter().find(|(addr, _)| *addr == ip.dst)?;
+    let t = packet.get(ip.payload)?;
+    let local = SocketAddr::new(ip.dst, u16::from_be_bytes([*t.get(2)?, *t.get(3)?]));
+    let remote = SocketAddr::new(ip.src, u16::from_be_bytes([*t.first()?, *t.get(1)?]));
+    Some(flow(*machine, local, remote))
+}
+
+/// A socket of the lab, with no timestamp clock, no Nagle, and short
+/// waits at its end, whose stores draw on `budget` and `pool`.
+fn socket(
+    budget: &fictionet::stdlib::layer::Budget,
+    pool: &fictionet::stdlib::layer::Pool,
+) -> stcp::Socket {
+    let mut socket = stcp::Socket::<NoSegments>::new(BUFFER, BUFFER, budget.clone(), pool);
+    socket.set_nagle_enabled(false);
+    socket.set_settings(SocketSettings {
+        time_wait: smoltcp::time::Duration::from_millis(TIME_WAIT.as_millis() as u64),
+        ..SocketSettings::default()
+    });
+    socket
+}
+
+/// Hands the segment `from` has to send, if any, to `to`, during the
+/// handshake, where no segment has a reply sent at once.
+fn hand_over(
+    from: &mut stcp::Socket,
+    from_cx: &mut smoltcp::iface::Context,
+    to: &mut stcp::Socket,
+    to_cx: &mut smoltcp::iface::Context,
+) {
+    let _ = from.dispatch(from_cx, stcp::DispatchMode::All, |_, (ip, tcp, _)| {
+        assert!(to.accepts(to_cx, &ip, &tcp));
+        let reply = to.process(to_cx, &ip, &tcp, &[], &Chunk::default());
+        assert!(reply.is_none());
+        Ok::<_, ()>(())
+    });
+}
+
+/// Opens the talker and the echo, their handshake done at `now`, each in a
+/// node of its own under the caller's, with the rule the lab takes out of
+/// them, if any.
+fn open_sides(env: &mut Env<'_, Net, Part>) {
+    let to_net = env.state().to_net.expect("the network made its inbox");
+    let mutation = env.state().mutation;
+    let [(_, talker_machine), (_, echo_machine)] = env.state().machines;
+    let now = env.now();
+    let sequences = Sequences::new(&SeededEntropy::new(Seed::from_u64(7)));
+    let talker = SocketAddr::new(TALKER.0, TALKER.1);
+    let echo = SocketAddr::new(ECHO.0, ECHO.1);
+    let (talker_blocks, echo_blocks) = (own_blocks(), own_blocks());
+    let mut talker_socket = socket(&talker_blocks.0, &talker_blocks.1);
+    let mut echo_socket = socket(&echo_blocks.0, &echo_blocks.1);
+    let mut talker_cx = sequences.context(talker.ip(), now);
+    let mut echo_cx = sequences.context(echo.ip(), now);
+    echo_socket
+        .listen(echo.port())
+        .expect("a port to listen on");
+    (talker_socket.connect(&mut talker_cx, echo, talker)).expect("an address to connect to");
+    // SYN, SYN-ACK, ACK.
+    for _ in 0..3 {
+        hand_over(
+            &mut talker_socket,
+            &mut talker_cx,
+            &mut echo_socket,
+            &mut echo_cx,
+        );
+        hand_over(
+            &mut echo_socket,
+            &mut echo_cx,
+            &mut talker_socket,
+            &mut talker_cx,
+        );
+    }
+    assert_eq!(talker_socket.state(), TcpState::Established);
+    assert_eq!(echo_socket.state(), TcpState::Established);
+    let sides = [
+        (
+            talker_socket,
+            talker_blocks.0,
+            (talker, echo),
+            talker_machine,
+            Role::Talk,
+        ),
+        (
+            echo_socket,
+            echo_blocks.0,
+            (echo, talker),
+            echo_machine,
+            Role::Echo,
+        ),
+    ];
+    for (socket, budget, (local, remote), machine, role) in sides {
+        let at = flow(machine, local, remote);
+        let parts = Parts {
+            socket,
+            sequences: sequences.clone(),
+            local,
+            remote,
+            flow: at,
+            to_net,
+            ecn: false,
+            settings: Settings {
+                orphan_timeout: ORPHAN,
+                ..Settings::default()
+            },
+            wire: Wire::default(),
+            stack: Peer::new(role),
+            entropy: Stream::new(Seed::from_u64(u64::from(local.port()))),
+            budget,
+        };
+        let node = env.child_budget(SHARED);
+        let id = open_with(env, node, ROOM, at, |from_net, post, now| {
+            let mut side = ConnectionProc::new(parts, from_net, post, now);
+            side.0.mutation = mutation;
+            side
+        })
+        .expect("the lab's flows are free");
+        env.state().sides.push((at, id, node));
+    }
+}
+
+impl Step<Net, Part> for Part {
+    type Output = ();
+
+    fn step(&mut self, env: &mut Env<'_, Net, Part>) -> Poll<()> {
+        let tick = env.now() + TICK;
+        match self {
+            Part::Wire(read) => {
+                let read = match *read {
+                    Some(read) => read,
+                    None => {
+                        let (made, post) = env.inbox(Some(NET_ROOM));
+                        env.state().to_net = Some(post);
+                        let shared = env.child_budget(SHARED);
+                        let squeezer = Part::Squeezer {
+                            opened: false,
+                            held: Vec::new(),
+                        };
+                        env.spawn_in(shared, squeezer);
+                        *read = Some(made);
+                        made
+                    }
+                };
+                // One segment each step, while the wire has room for it: a
+                // burst waits in the inbox, and past its room, in the sides
+                // that posted it.
+                if env.state().wire.len() < WIRE
+                    && let Ok(Some(packet)) = env.recv(read)
+                {
+                    env.state().wire.push_back(packet);
+                }
+                let net = env.state();
+                if let Some(fate) = net.fate.take()
+                    && let Some(first) = net.wire.pop_front()
+                {
+                    let delivered = match fate {
+                        Fate::Drop => vec![],
+                        Fate::Deliver => vec![first],
+                        Fate::Duplicate => vec![first.fork(), first],
+                    };
+                    let posts: Vec<(LinkEnd, Packet)> = (delivered.into_iter())
+                        .filter_map(|packet| {
+                            let to = flow_of(&packet, &net.machines)?;
+                            Some((net.network.connection(&to)?, packet))
+                        })
+                        .collect();
+                    for (post, packet) in posts {
+                        // A segment its side has no room for is lost, and
+                        // sent again.
+                        let _ = env.send(post, packet);
+                    }
+                }
+                env.wake_at(tick).expect("a tick is later than now");
+                Poll::Pending
+            }
+            Part::Squeezer { opened, held } => {
+                if !*opened {
+                    *opened = true;
+                    open_sides(env);
+                }
+                let squeezed = env.state().squeezed;
+                if squeezed && held.is_empty() {
+                    // Every byte of room the shared node has left, taken in
+                    // charges of falling sizes, so that no growth fits.
+                    let mut size = SHARED;
+                    while size > 0 {
+                        match env.charge(size) {
+                            Some(charge) => held.push(charge),
+                            None => size /= 2,
+                        }
+                    }
+                }
+                if !squeezed {
+                    held.drain(..).for_each(|charge| env.release(charge));
+                }
+                env.wake_at(tick).expect("a tick is later than now");
+                Poll::Pending
+            }
+            Part::Side(side) => side.step(env),
+        }
+    }
+
+    fn cancel(self, env: &mut Env<'_, Net, Part>) {
+        match self {
+            Part::Squeezer { held, .. } => held.into_iter().for_each(|charge| env.release(charge)),
+            Part::Side(side) => side.cancel(env),
+            Part::Wire(_) => {}
+        }
+    }
+}
+
+/// The lab: the two sides, with the rule `mutation` takes out of their
+/// procs, if any.
+pub struct Lab {
+    /// The rule taken out, for a control.
+    pub mutation: Option<ConnectionMutation>,
+}
+
+/// One state of the lab: its world.
+pub struct LabState {
+    /// The world.
+    pub world: World<Net, Part>,
+    /// The proc the world ended for a misstep, if one did, and its misstep.
+    misstep: Option<(ProcId, Misstep)>,
+}
+
+impl LabState {
+    /// Notes how a step of the world ended.
+    fn note(&mut self, turn: Turn) {
+        if let Turn::Ended(id, misstep) = turn {
+            self.misstep.get_or_insert((id, misstep));
+        }
+    }
+
+    /// A copy of the state that goes on as it would: a fork of its world.
+    pub fn fork(&self) -> LabState {
+        LabState {
+            world: self.world.fork(),
+            misstep: self.misstep,
+        }
+    }
+}
+
+/// One move of the explorer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Move {
+    /// The first segment on the wire meets this fate, and a tick passes.
+    Fate(Fate),
+    /// A tick passes.
+    Wait,
+    /// The squeezer takes all the room the shared node has left, and a
+    /// tick passes.
+    Squeeze,
+    /// The squeezer gives it back, and a tick passes.
+    Ease,
+}
+
+/// What the lab found wrong.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Violation {
+    /// A proc misstepped, and the world ended it.
+    Misstep(Misstep),
+    /// A side's node counts other than its proc's charges and its inbox.
+    Tracks {
+        /// The side's local port.
+        port: u16,
+        /// What its node counts.
+        counted: usize,
+        /// What its charges stand for.
+        charged: usize,
+        /// What its inbox holds.
+        queued: usize,
+    },
+    /// A side's proc draws more on its own budget than its charges stand
+    /// for.
+    Uncovered {
+        /// The side's local port.
+        port: u16,
+        /// What it draws on its own budget.
+        drawn: usize,
+        /// What its charges stand for.
+        charged: usize,
+    },
+    /// A side's proc ended and left its flow held or its node counting.
+    Left {
+        /// The side's local port.
+        port: u16,
+        /// What its node still counts.
+        counted: usize,
+        /// Whether its flow is still held.
+        held: bool,
+    },
+}
+
+impl Lab {
+    /// The lab's world, its network and both sides open.
+    pub fn start(&self) -> LabState {
+        let mut network = NetState::default();
+        let machines = [
+            (TALKER.0, network.add_machine()),
+            (ECHO.0, network.add_machine()),
+        ];
+        let mut world = World::new(Net {
+            network,
+            machines,
+            to_net: None,
+            wire: VecDeque::new(),
+            fate: None,
+            duplicates: DUPLICATES,
+            drops: DROPS,
+            squeezed: false,
+            mutation: self.mutation,
+            sides: Vec::new(),
+        });
+        world.spawn(None, Part::Wire(None));
+        let turn = world
+            .step(world.now())
+            .expect("the clock stands at its start");
+        let mut state = LabState {
+            world,
+            misstep: None,
+        };
+        state.note(turn);
+        state
+    }
+
+    /// What the explorer may do in `state`.
+    pub fn moves(&self, state: &LabState, out: &mut Vec<Move>) {
+        let net = state.world.state();
+        if !net.wire.is_empty() {
+            out.push(Move::Fate(Fate::Deliver));
+            if net.drops > 0 {
+                out.push(Move::Fate(Fate::Drop));
+            }
+            if net.duplicates > 0 {
+                out.push(Move::Fate(Fate::Duplicate));
+            }
+        }
+        out.push(Move::Wait);
+        out.push(if net.squeezed {
+            Move::Ease
+        } else {
+            Move::Squeeze
+        });
+    }
+
+    /// Makes `choice` in `state`.
+    pub fn apply(&self, state: &mut LabState, choice: Move) {
+        let net = state.world.state_mut();
+        match choice {
+            Move::Fate(fate) => {
+                match fate {
+                    Fate::Duplicate => net.duplicates -= 1,
+                    Fate::Drop => net.drops -= 1,
+                    Fate::Deliver => {}
+                }
+                net.fate = Some(fate);
+            }
+            Move::Wait => {}
+            Move::Squeeze => net.squeezed = true,
+            Move::Ease => net.squeezed = false,
+        }
+        let tick = state.world.now() + TICK;
+        let turn = state.world.step(tick).expect("time moves on");
+        state.note(turn);
+    }
+
+    /// Whether `state` keeps the rules: each side's node counts what its
+    /// proc's charges and its inbox hold, and its charges cover what it
+    /// draws on its own budget; a side that ended left nothing behind.
+    pub fn check(&self, state: &LabState) -> Result<(), Violation> {
+        if let Some((_, misstep)) = state.misstep {
+            return Err(Violation::Misstep(misstep));
+        }
+        let world = &state.world;
+        let view = world.view();
+        let counted = |node: BudgetId| view.nodes().find(|n| n.id == node).map_or(0, |n| n.used);
+        for &(at, id, node) in &world.state().sides {
+            let port = at.port.number;
+            match world.part(id) {
+                Some(Part::Side(side)) => {
+                    let c = &*side.0;
+                    let queued = view
+                        .links()
+                        .flat_map(|link| link.ends)
+                        .find(|end| end.end == Some(c.from_net))
+                        .map_or(0, |end| end.held);
+                    let charged = c.charges.bytes();
+                    let counted = counted(node);
+                    if counted != charged + queued {
+                        return Err(Violation::Tracks {
+                            port,
+                            counted,
+                            charged,
+                            queued,
+                        });
+                    }
+                    let drawn = c.budget.used();
+                    if drawn > charged {
+                        return Err(Violation::Uncovered {
+                            port,
+                            drawn,
+                            charged,
+                        });
+                    }
+                }
+                _ => {
+                    let counted = counted(node);
+                    let held = world.state().network.connection(&at).is_some();
+                    if counted != 0 || held {
+                        return Err(Violation::Left {
+                            port,
+                            counted,
+                            held,
+                        });
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_lab_carries_the_talk_to_its_end_when_every_segment_is_delivered() {
+        let lab = Lab { mutation: None };
+        let mut state = lab.start();
+        assert_eq!(state.world.state().sides.len(), 2, "both sides open");
+        let live = |state: &LabState| {
+            (state.world.state().sides.iter()).any(|&(_, id, _)| state.world.part(id).is_some())
+        };
+        // A few seconds of moves: the talk, the closes, and TIME-WAIT.
+        for _ in 0..64 {
+            if !live(&state) {
+                break;
+            }
+            let fate = match state.world.state().wire.is_empty() {
+                true => Move::Wait,
+                false => Move::Fate(Fate::Deliver),
+            };
+            lab.apply(&mut state, fate);
+            lab.check(&state).expect("the lab keeps its rules");
+        }
+        assert!(!live(&state), "both sides ended");
+        for &(flow, _, _) in &state.world.state().sides {
+            assert_eq!(state.world.state().network.connection(&flow), None);
+        }
+    }
+}
