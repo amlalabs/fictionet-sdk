@@ -14,7 +14,7 @@ pub async fn read_to_end(
         let mut bytes = Vec::new();
         let mut buf = [0; 4096];
         loop {
-            let n = conn.read(fcx, &mut buf).await?;
+            let n = fcx.until_cancelled(conn.read(&mut buf)).await?;
             if n == 0 {
                 return Ok(bytes);
             }
@@ -32,7 +32,7 @@ pub async fn read_some(fcx: &Cx, conn: &mut impl Connection, want: usize) -> Vec
         match fcx
             .race(
                 Some(fcx.now() + Duration::from_secs(1)),
-                conn.read(fcx, &mut buf),
+                fcx.until_cancelled(conn.read(&mut buf)),
             )
             .await
         {
@@ -55,8 +55,8 @@ pub async fn read_until_async(
         let mut bytes = Vec::new();
         while !bytes.ends_with(delimiter) {
             let mut byte = [0];
-            let n = conn
-                .read(fcx, &mut byte)
+            let n = fcx
+                .until_cancelled(conn.read(&mut byte))
                 .await
                 .expect("read until delimiter");
             assert_ne!(n, 0, "EOF before delimiter");

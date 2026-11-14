@@ -74,11 +74,13 @@ impl Client {
              Authorization: {authorization}\r\nOpenAI-Beta: responses_websockets=2026-02-06\r\n\
              originator: codex_exec\r\n\r\n"
         );
-        conn.write_all(cx, request.as_bytes()).await.unwrap();
+        cx.until_cancelled(conn.write_all(request.as_bytes()))
+            .await
+            .unwrap();
         let mut head = Vec::new();
         while !head.ends_with(b"\r\n\r\n") {
             let mut byte = [0];
-            assert_eq!(conn.read(cx, &mut byte).await.unwrap(), 1);
+            assert_eq!(cx.until_cancelled(conn.read(&mut byte)).await.unwrap(), 1);
             head.push(byte[0]);
         }
         let client = Client {
@@ -105,7 +107,10 @@ impl Client {
             .unwrap()
             .to_bytes()
             .unwrap();
-        self.conn.write_all(&self.cx, &bytes).await.unwrap();
+        self.cx
+            .until_cancelled(self.conn.write_all(&bytes))
+            .await
+            .unwrap();
     }
     async fn send(&mut self, event: Value) {
         self.send_message(Message::Text(event.to_string())).await;
@@ -119,7 +124,10 @@ impl Client {
             let mut buf = [0; 16 * 1024];
             let n = self
                 .cx
-                .race(Some(deadline), self.conn.read(&self.cx, &mut buf))
+                .race(
+                    Some(deadline),
+                    self.cx.until_cancelled(self.conn.read(&mut buf)),
+                )
                 .await
                 .expect("a message before the deadline")
                 .unwrap();
@@ -522,7 +530,9 @@ fn a_message_at_the_size_limit_followed_by_a_ping_is_answered() {
                     .to_bytes()
                     .unwrap(),
             );
-            client.conn.write_all(&cx, &bytes).await.unwrap();
+            cx.until_cancelled(client.conn.write_all(&bytes))
+                .await
+                .unwrap();
             let error = client.event().await;
             assert_eq!(error["type"], "error");
             assert_eq!(error["error"]["code"], "invalid_value");

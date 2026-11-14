@@ -102,8 +102,10 @@ use fictionet::sync::Mutex;
 
 pub use rustls::ServerConfig;
 
-use fictionet::Cx;
+use fictionet::run::RunProc;
 use fictionet::stdlib::network::{ConnError, Connection};
+use fictionet::world::Env;
+use fictionet::{AsyncState, Cx};
 
 /// The name of a TLS alert, or "unknown" for an unrecognized code.
 pub fn alert_name(code: u8) -> &'static str {
@@ -456,11 +458,10 @@ impl<C: Connection> TlsConnection<C> {
 impl<C: Connection> Connection for TlsConnection<C> {
     fn poll_read(
         &mut self,
-        fcx: &Cx,
-        cx: &mut Context<'_>,
+        env: &mut Env<'_, AsyncState, RunProc>,
         buf: &mut [u8],
     ) -> Poll<Result<usize, ConnError>> {
-        match self.tls.poll_read(fcx, cx, buf) {
+        match self.tls.poll_read(env, buf) {
             read @ Poll::Ready(Ok(_)) => read,
             // A protocol failure is the reader's to hear at once, before its
             // alert is out, and before a failure of the connection
@@ -472,23 +473,28 @@ impl<C: Connection> Connection for TlsConnection<C> {
 
     fn poll_write(
         &mut self,
-        fcx: &Cx,
-        cx: &mut Context<'_>,
+        env: &mut Env<'_, AsyncState, RunProc>,
         data: &[u8],
     ) -> Poll<Result<usize, ConnError>> {
-        self.tls.poll_write(fcx, cx, data)
+        self.tls.poll_write(env, data)
     }
 
-    fn poll_flush(&mut self, fcx: &Cx, cx: &mut Context<'_>) -> Poll<Result<(), ConnError>> {
-        self.tls.poll_flush(fcx, cx)
+    fn poll_flush(
+        &mut self,
+        env: &mut Env<'_, AsyncState, RunProc>,
+    ) -> Poll<Result<(), ConnError>> {
+        self.tls.poll_flush(env)
     }
 
-    fn poll_shutdown(&mut self, fcx: &Cx, cx: &mut Context<'_>) -> Poll<Result<(), ConnError>> {
-        self.tls.poll_shutdown(fcx, cx)
+    fn poll_shutdown(
+        &mut self,
+        env: &mut Env<'_, AsyncState, RunProc>,
+    ) -> Poll<Result<(), ConnError>> {
+        self.tls.poll_shutdown(env)
     }
 
-    fn poll_gone(&self, cx: &mut Context<'_>) -> Poll<()> {
-        self.tls.poll_gone(cx)
+    fn poll_gone(&self, env: &mut Env<'_, AsyncState, RunProc>) -> Poll<()> {
+        self.tls.poll_gone(env)
     }
 }
 

@@ -24,6 +24,11 @@
 //! Every run ends with both threads done, which the explorer checks as an
 //! eventuality.
 //!
+//! Production's compare-exchange is the weak one, which may fail though
+//! the count holds the value expected. Each case also runs on a count
+//! whose weak compare-exchange fails that way once, at whichever step the
+//! explorer chooses, and must hold there too.
+//!
 //! The control is a count whose compare-exchange is a plain store that
 //! ignores the value expected: a load then a store. Two threads that both
 //! read before either stores lose one update, and the exploration must
@@ -140,6 +145,10 @@ pub enum Swap {
     /// A real compare-exchange: it swaps only when the count holds the
     /// value expected.
     CompareExchange,
+    /// A real compare-exchange whose weak form fails once, at a step the
+    /// explorer chooses, while the count holds the value expected, as the
+    /// weak compare-exchange production uses may.
+    SpuriousOnce,
     /// The control: a plain store that ignores the value expected.
     BlindStore,
 }
@@ -149,6 +158,10 @@ pub enum Swap {
 struct Plain<'a> {
     value: &'a Cell<usize>,
     swap: Swap,
+    /// The weak compare-exchange of this step fails, whatever the value.
+    fail: bool,
+    /// Set when it did.
+    failed: &'a Cell<bool>,
 }
 
 impl Count for Plain<'_> {
@@ -156,9 +169,21 @@ impl Count for Plain<'_> {
         self.value.get()
     }
 
-    fn compare_exchange(&self, current: usize, new: usize) -> Result<usize, usize> {
+    fn store(&self, value: usize) {
+        self.value.set(value);
+    }
+
+    fn fetch_sub(&self, value: usize) -> usize {
+        self.value.replace(self.value.get() - value)
+    }
+
+    fn compare_exchange_weak(&self, current: usize, new: usize) -> Result<usize, usize> {
+        if self.fail {
+            self.failed.set(true);
+            return Err(self.value.get());
+        }
         match self.swap {
-            Swap::CompareExchange => {
+            Swap::CompareExchange | Swap::SpuriousOnce => {
                 let now = self.value.get();
                 if now != current {
                     return Err(now);
@@ -190,6 +215,16 @@ pub enum Turn {
     First,
     /// The second thread.
     Second,
+}
+
+/// One step: which thread takes it, and whether a weak compare-exchange it
+/// makes fails though the count holds the value expected.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Step {
+    /// The thread that steps.
+    pub turn: Turn,
+    /// Its weak compare-exchange fails, if it makes one.
+    pub spurious: bool,
 }
 
 impl Turn {
@@ -255,6 +290,8 @@ pub struct Key {
     expected: usize,
     /// What a step got wrong, if anything.
     fault: Option<Violation>,
+    /// Whether a weak compare-exchange may still fail spuriously.
+    spurious_left: bool,
 }
 
 /// A key and the number of steps taken to reach it.
@@ -280,7 +317,7 @@ impl StateKey for State {
 
 impl Model for BudgetRetry {
     type State = State;
-    type Choice = Turn;
+    type Choice = Step;
     type Violation = Violation;
 
     fn start(&self) -> State {
@@ -291,36 +328,55 @@ impl Model for BudgetRetry {
                 threads: [Thread::Running(Retry::Unread); 2],
                 expected: start,
                 fault: None,
+                spurious_left: self.swap == Swap::SpuriousOnce,
             },
             steps: 0,
         }
     }
 
-    fn choices(&self, state: &State, out: &mut Vec<Turn>) {
+    fn choices(&self, state: &State, out: &mut Vec<Step>) {
         if state.key.fault.is_some() {
             return;
         }
         for turn in [Turn::First, Turn::Second] {
-            if matches!(state.key.threads[turn.index()], Thread::Running(_)) {
-                out.push(turn);
+            let Thread::Running(retry) = state.key.threads[turn.index()] else {
+                continue;
+            };
+            out.push(Step {
+                turn,
+                spurious: false,
+            });
+            // A thread with a value read compares and exchanges next, if
+            // its change makes a new value.
+            if state.key.spurious_left && matches!(retry, Retry::Read(_)) {
+                out.push(Step {
+                    turn,
+                    spurious: true,
+                });
             }
         }
     }
 
-    fn apply(&self, state: &mut State, turn: Turn) {
+    fn apply(&self, state: &mut State, step: Step) {
         state.steps += 1;
-        let thread = turn.index();
+        let thread = step.turn.index();
         let Thread::Running(retry) = state.key.threads[thread] else {
             unreachable!("only a running thread is chosen");
         };
         let change = self.case.changes()[thread];
         let before = state.key.count;
         let value = Cell::new(before);
+        let failed = Cell::new(false);
         let count = Plain {
             value: &value,
             swap: self.swap,
+            fail: step.spurious,
+            failed: &failed,
         };
         let stepped = retry.step(&count, |value| change.of(value));
+        if failed.get() {
+            state.key.spurious_left = false;
+        }
         state.key.count = value.get();
         state.key.threads[thread] = match stepped {
             ControlFlow::Continue(retry) => Thread::Running(retry),

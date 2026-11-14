@@ -1,11 +1,12 @@
 use super::super::*;
 use super::*;
 use fictionet::stdlib::layer::Closing;
+use fictionet::stdlib::layer::Env;
 use fictionet::stdlib::layer::ScopeSource;
 use fictionet::stdlib::layer::Timetable;
-use fictionet::stdlib::network::ConnectionExt;
 use fictionet::stdlib::network::ip::{set_header_checksum, transport_checksum};
 use fictionet::stdlib::network::ports::{Event, Ports};
+use fictionet::stdlib::network::{ConnectionExt, poll_unless_cancelled};
 use fictionet::stdlib::test_support::rounds;
 use fictionet::{Packet, Seed, block_on, lab, pair, run};
 
@@ -213,9 +214,11 @@ fn wakers_run_once_the_endpoint_is_unlocked() {
         });
         let waker = Waker::from(probe.clone());
         let mut buf = [0u8; 4];
-        let read = s.poll_read(&fcx, &mut Context::from_waker(&waker), &mut buf);
+        // The read waits on the probe, not the task's waker, so the test sees
+        // whether the endpoint wakes it while it holds its lock.
+        let read = s.poll_take(&waker, buf.len(), 0, |routes, id| routes.read(id, &mut buf));
         assert!(read.is_pending());
-        c.write_all(&fcx, b"ping").await?;
+        fcx.until_cancelled(c.write_all(b"ping")).await?;
         while probe.woken.load(SeqCst) == 0 {
             fcx.sleep(Duration::from_millis(1)).await?;
         }
@@ -1667,11 +1670,11 @@ fn local_reset_wakes_watches_before_rst_egress() {
             }
             if let Some(conn) = &mut conn {
                 assert!(matches!(
-                    conn.poll_read(&fcx, cx, &mut [0]),
+                    poll_unless_cancelled(&fcx, cx, |env| conn.poll_read(env, &mut [0])),
                     Poll::Ready(Err(ConnError::Reset))
                 ));
                 assert!(matches!(
-                    conn.poll_write(&fcx, cx, b"x"),
+                    poll_unless_cancelled(&fcx, cx, |env| conn.poll_write(env, b"x")),
                     Poll::Ready(Err(ConnError::Reset))
                 ));
             }
@@ -1738,11 +1741,11 @@ fn stop_wakes_watches_with_retained_connection() {
             assert!(watch.poll_gone(cx).is_ready());
         }
         assert!(matches!(
-            conn.poll_read(&fcx, cx, &mut [0]),
+            poll_unless_cancelled(&fcx, cx, |env| conn.poll_read(env, &mut [0])),
             Poll::Ready(Err(ConnError::Closed))
         ));
         assert!(matches!(
-            conn.poll_write(&fcx, cx, b"x"),
+            poll_unless_cancelled(&fcx, cx, |env| conn.poll_write(env, b"x")),
             Poll::Ready(Err(ConnError::Closed))
         ));
         {
@@ -1968,8 +1971,9 @@ fn churn(seed: u64) -> Seen {
                 // transfers overlap and the engine rotates among them.
                 let size = 40_000 * (1 + (wave * 12 + k) % 7);
                 tasks.push(fcx.spawn(move |fcx| async move {
-                    c.write_all(&fcx, &pattern(size, k as u8)).await?;
-                    c.shutdown(&fcx).await?;
+                    fcx.until_cancelled(c.write_all(&pattern(size, k as u8)))
+                        .await?;
+                    fcx.until_cancelled(c.shutdown()).await?;
                     Ok(())
                 }));
                 let log = log.clone();
@@ -1977,7 +1981,7 @@ fn churn(seed: u64) -> Seen {
                     let mut buf = [0; 4096];
                     let mut got = 0;
                     loop {
-                        match s.read(&fcx, &mut buf).await? {
+                        match fcx.until_cancelled(s.read(&mut buf)).await? {
                             0 => break,
                             n => got += n,
                         }
@@ -2008,7 +2012,7 @@ fn churn(seed: u64) -> Seen {
                 let log = log.clone();
                 readers.push(fcx.spawn(move |fcx| async move {
                     let mut buf = [0; 16];
-                    let read = conn.read(&fcx, &mut buf).await;
+                    let read = fcx.until_cancelled(conn.read(&mut buf)).await;
                     log.lock().events.push(Seeing::Read(server, port, read));
                     Ok(())
                 }));
@@ -2589,9 +2593,9 @@ fn unread_bytes_outlive_time_wait() {
             conn
         };
         let mut buf = [0; 32];
-        let n = conn.read(&fcx, &mut buf).await?;
+        let n = fcx.until_cancelled(conn.read(&mut buf)).await?;
         assert_eq!(&buf[..n], b"last words");
-        assert_eq!(conn.read(&fcx, &mut buf).await?, 0);
+        assert_eq!(fcx.until_cancelled(conn.read(&mut buf)).await?, 0);
         drop(conn);
         fcx.cancel();
         Ok(())
@@ -3230,7 +3234,7 @@ fn scaled_syn_ack_buffer_end(read_as_received: bool) {
                 incoming(begin, end);
                 if read_as_received {
                     while read < end {
-                        let n = conn.read(&fcx, &mut got[read..end]).await?;
+                        let n = fcx.until_cancelled(conn.read(&mut got[read..end])).await?;
                         assert!(n > 0);
                         read += n;
                     }
@@ -3243,7 +3247,9 @@ fn scaled_syn_ack_buffer_end(read_as_received: bool) {
             }
             if !read_as_received {
                 while read < capacity {
-                    let n = conn.read(&fcx, &mut got[read..capacity]).await?;
+                    let n = fcx
+                        .until_cancelled(conn.read(&mut got[read..capacity]))
+                        .await?;
                     assert!(n > 0);
                     read += n;
                 }
@@ -3252,7 +3258,7 @@ fn scaled_syn_ack_buffer_end(read_as_received: bool) {
                 egress(&mut server.shared.lock(), now);
                 incoming(capacity, expected.len());
                 while read < expected.len() {
-                    let n = conn.read(&fcx, &mut got[read..]).await?;
+                    let n = fcx.until_cancelled(conn.read(&mut got[read..])).await?;
                     assert!(n > 0);
                     read += n;
                 }
@@ -3305,12 +3311,15 @@ fn window_reopens(drop_handle: bool, data: &'static [u8]) {
         };
         let mut conn = listener.accept(&fcx).await?;
         let h = server.shared.lock().socket_of(conn.id);
-        conn.write_all(&fcx, data).await?;
+        fcx.until_cancelled(conn.write_all(data)).await?;
         if drop_handle {
             drop(conn);
         } else {
-            conn.shutdown(&fcx).await?;
-            assert_eq!(conn.write_all(&fcx, b"late").await, Err(ConnError::Closed));
+            fcx.until_cancelled(conn.shutdown()).await?;
+            assert_eq!(
+                fcx.until_cancelled(conn.write_all(b"late")).await,
+                Err(ConnError::Closed)
+            );
         }
         let mut st = server.shared.lock();
         let sent = egress(&mut st, now);
@@ -3909,14 +3918,14 @@ fn a_second_crowd_reuses_the_slots_of_the_first() {
         let writer = {
             let data = data.clone();
             fcx.spawn(move |fcx| async move {
-                keep_s.write_all(&fcx, &data).await?;
+                fcx.until_cancelled(keep_s.write_all(&data)).await?;
                 Ok(())
             })
         };
         let mut got = vec![0u8; size];
         let mut at = 0;
         while at < got.len() {
-            at += keep_c.read(&fcx, &mut got[at..]).await?;
+            at += fcx.until_cancelled(keep_c.read(&mut got[at..])).await?;
         }
         writer.join(&fcx).await?;
         assert!(got == data, "the connection that stayed open still works");
@@ -4068,11 +4077,14 @@ fn options_set_the_buffers_of_every_connection() {
             // than the default.
             let data = pattern(3 << 20, 7);
             let sent = data.clone();
-            let writer = fcx.spawn(move |fcx| async move { Ok(s.write_all(&fcx, &sent).await?) });
+            let writer =
+                fcx.spawn(
+                    move |fcx| async move { Ok(fcx.until_cancelled(s.write_all(&sent)).await?) },
+                );
             let mut got = vec![0u8; data.len()];
             let mut at = 0;
             while at < got.len() {
-                at += c.read(&fcx, &mut got[at..]).await?;
+                at += fcx.until_cancelled(c.read(&mut got[at..])).await?;
             }
             assert!(
                 got == data,
@@ -4149,11 +4161,11 @@ fn relayed(data: Vec<u8>, edit: fn(&mut Packet, &Budget)) -> Relayed {
         let mut listener = server.listen(80)?;
         let mut c = client.connect(&fcx, "10.0.0.1:80".parse().unwrap()).await?;
         let mut s = listener.accept(&fcx).await?;
-        c.write_all(&fcx, &data).await?;
+        fcx.until_cancelled(c.write_all(&data)).await?;
         let mut got = vec![0u8; data.len()];
         let mut at = 0;
         while at < got.len() {
-            at += s.read(&fcx, &mut got[at..]).await?;
+            at += fcx.until_cancelled(s.read(&mut got[at..])).await?;
         }
         *read.lock() = got;
         drop((c, s, relay));
@@ -4283,11 +4295,11 @@ fn quiet_connections_hold_no_buffers() {
             let writer = {
                 let (down, slot) = (down.clone(), slot.clone());
                 fcx.spawn(move |fcx| async move {
-                    s.write_all(&fcx, &down).await?;
+                    fcx.until_cancelled(s.write_all(&down)).await?;
                     let mut got = vec![0u8; size];
                     let mut at = 0;
                     while at < got.len() {
-                        at += s.read(&fcx, &mut got[at..]).await?;
+                        at += fcx.until_cancelled(s.read(&mut got[at..])).await?;
                     }
                     *slot.lock() = Some((s, got));
                     Ok(())
@@ -4296,13 +4308,13 @@ fn quiet_connections_hold_no_buffers() {
             let mut got = vec![0u8; size];
             let mut at = 0;
             while at < got.len() {
-                at += c.read(&fcx, &mut got[at..]).await?;
+                at += fcx.until_cancelled(c.read(&mut got[at..])).await?;
             }
             assert!(
                 got == down,
                 "the download came through unchanged in round {round}"
             );
-            c.write_all(&fcx, &up).await?;
+            fcx.until_cancelled(c.write_all(&up)).await?;
             writer.join(&fcx).await?;
             let (back, got_up) = slot.lock().take().unwrap();
             s = back;
@@ -4387,7 +4399,10 @@ fn out_of_window_rst_keeps_the_connection_open() {
         // A RST far outside the receive window.
         raw.send(segment(peer, to, 8u32.wrapping_add(0x4000_0000), 0, 0x04));
         fcx.sleep(Duration::from_millis(50)).await?;
-        let gone = std::future::poll_fn(|cx| Poll::Ready(conn.poll_gone(cx).is_ready())).await;
+        let gone = std::future::poll_fn(|cx| {
+            Poll::Ready(fcx.poll_with(cx, |env| conn.poll_gone(env)).is_ready())
+        })
+        .await;
         let state = {
             let st = server.shared.lock();
             st.get(st.socket_of(conn.id)).state()

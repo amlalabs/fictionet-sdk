@@ -20,6 +20,7 @@ use fictionet::stdlib::network::{ConnError, ConnInfo, Connection, tcp};
 use fictionet::stdlib::services::stack::{
     self, Job, Polling, StackError, StreamEnd, StreamLimits, Tunnel,
 };
+use fictionet::world::Env;
 use fictionet::{Cx, Seed};
 
 /// Counts the work and stacks dropped.
@@ -95,24 +96,14 @@ fn dropping_a_harness_drops_the_stack_and_its_work() {
 /// A connection that never sends and takes every write.
 struct Idle;
 
-impl Connection for Idle {
-    fn poll_read(
-        &mut self,
-        _: &Cx,
-        _: &mut Context<'_>,
-        _: &mut [u8],
-    ) -> Poll<Result<usize, ConnError>> {
+impl<S: 'static, P: 'static> Connection<S, P> for Idle {
+    fn poll_read(&mut self, _: &mut Env<'_, S, P>, _: &mut [u8]) -> Poll<Result<usize, ConnError>> {
         Poll::Pending
     }
-    fn poll_write(
-        &mut self,
-        _: &Cx,
-        _: &mut Context<'_>,
-        data: &[u8],
-    ) -> Poll<Result<usize, ConnError>> {
+    fn poll_write(&mut self, _: &mut Env<'_, S, P>, data: &[u8]) -> Poll<Result<usize, ConnError>> {
         Poll::Ready(Ok(data.len()))
     }
-    fn poll_shutdown(&mut self, _: &Cx, _: &mut Context<'_>) -> Poll<Result<(), ConnError>> {
+    fn poll_shutdown(&mut self, _: &mut Env<'_, S, P>) -> Poll<Result<(), ConnError>> {
         Poll::Ready(Ok(()))
     }
 }
@@ -147,11 +138,14 @@ fn dropping_a_stream_run_drops_the_stack_and_its_work() {
     .unwrap();
 }
 
-impl fictionet::stdlib::network::DatagramSocket for Idle {
-    async fn recv(&mut self, _: &Cx) -> Result<(Vec<u8>, SocketAddr), fictionet::RecvError> {
-        std::future::pending().await
+impl<S: 'static, P: 'static> fictionet::stdlib::network::DatagramSocket<S, P> for Idle {
+    fn poll_recv(
+        &mut self,
+        _: &mut Env<'_, S, P>,
+    ) -> Poll<Result<(Vec<u8>, SocketAddr), fictionet::RecvError>> {
+        Poll::Pending
     }
-    fn send_to(&mut self, _: &[u8], _: SocketAddr) {}
+    fn send_to(&mut self, _: &mut Env<'_, S, P>, _: &[u8], _: SocketAddr) {}
 }
 
 /// Answers nothing, and counts its drop.
@@ -251,8 +245,8 @@ fn work_that_cancels_its_own_region_keeps_the_world_running() {
                 || Lined::new(Goodbye),
             );
             let mut conn = client.connect(&fcx, "10.0.0.1:7".parse()?).await?;
-            conn.write_all(&fcx, b"bye\n").await?;
-            assert_eq!(conn.read(&fcx, &mut [0; 1]).await?, 0);
+            fcx.until_cancelled(conn.write_all(b"bye\n")).await?;
+            assert_eq!(fcx.until_cancelled(conn.read(&mut [0; 1])).await?, 0);
             fcx.cancel();
             Ok(())
         }));
@@ -310,7 +304,7 @@ fn finishing_a_run_cancels_and_joins_its_spawned_work() {
         let mut listener = server.listen(7)?;
         fcx.spawn(move |fcx| async move {
             let mut conn = client.connect(&fcx, "10.0.0.1:7".parse()?).await?;
-            conn.write_all(&fcx, b"bye\n").await?;
+            fcx.until_cancelled(conn.write_all(b"bye\n")).await?;
             fcx.cancelled().await;
             Ok(())
         });
@@ -389,43 +383,30 @@ impl LineApp for Terminal {
 enum Shutdown {
     Ready(Result<(), ConnError>),
     Pending,
-    PendingUntilCancelled,
 }
 
 /// A connection whose peer has already sent everything, and whose
 /// shutdown behaves as `shutdown` says.
 struct TerminalConn {
     shutdown: Shutdown,
-    polled: Arc<std::sync::Mutex<Option<Cx>>>,
+    /// Set each time the shutdown is polled.
+    polled: Arc<AtomicBool>,
 }
 
-impl Connection for TerminalConn {
-    fn poll_read(
-        &mut self,
-        _: &Cx,
-        _: &mut Context<'_>,
-        _: &mut [u8],
-    ) -> Poll<Result<usize, ConnError>> {
+impl<S: 'static, P: 'static> Connection<S, P> for TerminalConn {
+    fn poll_read(&mut self, _: &mut Env<'_, S, P>, _: &mut [u8]) -> Poll<Result<usize, ConnError>> {
         Poll::Ready(Ok(0))
     }
 
-    fn poll_write(
-        &mut self,
-        _: &Cx,
-        _: &mut Context<'_>,
-        _: &[u8],
-    ) -> Poll<Result<usize, ConnError>> {
+    fn poll_write(&mut self, _: &mut Env<'_, S, P>, _: &[u8]) -> Poll<Result<usize, ConnError>> {
         panic!("these stacks write nothing")
     }
 
-    fn poll_shutdown(&mut self, fcx: &Cx, _: &mut Context<'_>) -> Poll<Result<(), ConnError>> {
-        *self.polled.lock().unwrap() = Some(fcx.clone());
+    fn poll_shutdown(&mut self, _: &mut Env<'_, S, P>) -> Poll<Result<(), ConnError>> {
+        self.polled.store(true, Ordering::SeqCst);
         match self.shutdown {
             Shutdown::Ready(result) => Poll::Ready(result),
-            Shutdown::PendingUntilCancelled if fcx.is_cancelled() => {
-                Poll::Ready(Err(ConnError::Cancelled))
-            }
-            Shutdown::Pending | Shutdown::PendingUntilCancelled => Poll::Pending,
+            Shutdown::Pending => Poll::Pending,
         }
     }
 }
@@ -444,7 +425,7 @@ fn terminal_run(
     let out = Arc::new(std::sync::Mutex::new(None));
     let slot = out.clone();
     fictionet::block_on(fictionet::lab(Seed::from_u64(4), move |fcx| async move {
-        let polled = Arc::new(std::sync::Mutex::new(None));
+        let polled = Arc::new(AtomicBool::new(false));
         let conn = TerminalConn {
             shutdown,
             polled: polled.clone(),
@@ -452,9 +433,13 @@ fn terminal_run(
         let info = ConnInfo::new(42, "10.0.0.1:7".parse()?, "10.0.0.2:1234".parse()?);
         let started = fcx.now();
         let (budget, limits) = (Budget::unlimited(), StreamLimits::default());
-        let result = {
+        let mut result = None;
+        // The run goes in a region of its own, which holds the run's region
+        // and is cancelled with it.
+        let slot_ref = &mut result;
+        fcx.region(|region| async move {
             let mut run = std::pin::pin!(stack::stream(
-                &fcx,
+                &region,
                 conn,
                 &info,
                 Lined::new(stack),
@@ -462,19 +447,21 @@ fn terminal_run(
                 limits,
                 |_| {}
             ));
-            poll_fn(|cx| {
-                let result = run.as_mut().poll(cx);
-                if result.is_pending()
-                    && cancel
-                    && let Some(region) = polled.lock().unwrap().take()
-                {
-                    // Cancel only once shutdown has actually waited.
-                    region.cancel();
-                }
-                result
-            })
-            .await
-        };
+            *slot_ref = Some(
+                poll_fn(|cx| {
+                    let result = run.as_mut().poll(cx);
+                    if result.is_pending() && cancel && polled.swap(false, Ordering::SeqCst) {
+                        // Cancel only once shutdown has actually waited.
+                        region.cancel();
+                    }
+                    result
+                })
+                .await,
+            );
+            Ok(())
+        })
+        .await?;
+        let result = result.expect("the run ended");
         let took = fcx.now().since_start() - started.since_start();
         let result = result.map_err(|e| match e {
             StackError::Layer(e) => StackError::Layer(fictionet::ErrorChain(&e).to_string()),
@@ -524,15 +511,13 @@ fn a_stack_error_stays_primary_when_background_work_fails() {
 
 #[test]
 fn a_shutdown_cancelled_while_it_waits_returns_the_cancel() {
-    for shutdown in [Shutdown::Pending, Shutdown::PendingUntilCancelled] {
-        let (result, _, ended) = terminal_run(Terminal::default(), shutdown, true);
-        assert!(matches!(result, Err(StackError::Cancelled)), "{result:?}");
-        assert_eq!(
-            ended.load(Ordering::SeqCst),
-            1,
-            "the stack heard the end once"
-        );
-    }
+    let (result, _, ended) = terminal_run(Terminal::default(), Shutdown::Pending, true);
+    assert!(matches!(result, Err(StackError::Cancelled)), "{result:?}");
+    assert_eq!(
+        ended.load(Ordering::SeqCst),
+        1,
+        "the stack heard the end once"
+    );
 }
 
 #[test]
@@ -582,36 +567,34 @@ fn a_successful_shutdown_finishes_the_run() {
 }
 
 /// A connection that hands the runner every byte at once and cancels the
-/// run's region as it does: a stop that lands between reads.
-struct Feed(Option<Vec<u8>>);
+/// run's region as it does: a stop that lands between reads. It cancels
+/// `region`, which holds the run's region.
+struct Feed {
+    bytes: Option<Vec<u8>>,
+    region: Cx,
+}
 
-impl Connection for Feed {
+impl<S: 'static, P: 'static> Connection<S, P> for Feed {
     fn poll_read(
         &mut self,
-        fcx: &Cx,
-        _: &mut Context<'_>,
+        _: &mut Env<'_, S, P>,
         buf: &mut [u8],
     ) -> Poll<Result<usize, ConnError>> {
-        let Some(bytes) = self.0.take() else {
+        let Some(bytes) = self.bytes.take() else {
             return Poll::Pending;
         };
-        fcx.cancel();
+        self.region.cancel();
         let n = buf.len().min(bytes.len());
         buf[..n].copy_from_slice(&bytes[..n]);
         if n < bytes.len() {
-            self.0 = Some(bytes[n..].to_vec());
+            self.bytes = Some(bytes[n..].to_vec());
         }
         Poll::Ready(Ok(n))
     }
-    fn poll_write(
-        &mut self,
-        _: &Cx,
-        _: &mut Context<'_>,
-        data: &[u8],
-    ) -> Poll<Result<usize, ConnError>> {
+    fn poll_write(&mut self, _: &mut Env<'_, S, P>, data: &[u8]) -> Poll<Result<usize, ConnError>> {
         Poll::Ready(Ok(data.len()))
     }
-    fn poll_shutdown(&mut self, _: &Cx, _: &mut Context<'_>) -> Poll<Result<(), ConnError>> {
+    fn poll_shutdown(&mut self, _: &mut Env<'_, S, P>) -> Poll<Result<(), ConnError>> {
         Poll::Ready(Ok(()))
     }
 }
@@ -637,18 +620,17 @@ fn a_cancelled_region_hands_no_connection_off() {
                 Switch::new(Lined::new(Echo { then: Some(then) }));
             let (budget, limits) = (Budget::unlimited(), StreamLimits::default());
             let info = ConnInfo::default();
-            let result = stack::stream(
-                &fcx,
-                Feed(Some(input)),
-                &info,
-                stack,
-                budget,
-                limits,
-                |_| {},
-            )
-            .await;
-            *slot.lock().unwrap() = Some(matches!(result, Err(StackError::Cancelled)));
-            Ok(())
+            fcx.region(|region| async move {
+                let feed = Feed {
+                    bytes: Some(input),
+                    region: region.clone(),
+                };
+                let result =
+                    stack::stream(&region, feed, &info, stack, budget, limits, |_| {}).await;
+                *slot.lock().unwrap() = Some(matches!(result, Err(StackError::Cancelled)));
+                Ok(())
+            })
+            .await
         }))
         .unwrap();
         assert_eq!(

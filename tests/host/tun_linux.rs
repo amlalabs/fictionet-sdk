@@ -192,19 +192,23 @@ fn serve(fcx: &Cx, ep: &tcp::Endpoint) -> fictionet::Result {
             fcx.spawn(move |fcx| async move {
                 let mut buf = vec![0; 65536];
                 loop {
-                    match conn.read(&fcx, &mut buf).await {
+                    match fcx.until_cancelled(conn.read(&mut buf)).await {
                         Ok(0) => break,
                         Ok(n) => {
-                            if conn.write_all(&fcx, &buf[..n]).await.is_err() {
+                            if fcx
+                                .until_cancelled(conn.write_all(&buf[..n]))
+                                .await
+                                .is_err()
+                            {
                                 return Ok(());
                             }
                         }
                         Err(_) => return Ok(()),
                     }
                 }
-                let _ = conn.shutdown(&fcx).await;
+                let _ = fcx.until_cancelled(conn.shutdown()).await;
                 // Wait for the client's FIN so the FIN is not lost on drop.
-                let _ = conn.read(&fcx, &mut buf).await;
+                let _ = fcx.until_cancelled(conn.read(&mut buf)).await;
                 Ok(())
             });
         }
@@ -216,10 +220,10 @@ fn serve(fcx: &Cx, ep: &tcp::Endpoint) -> fictionet::Result {
         while let Ok(mut conn) = down.accept(&fcx).await {
             let data = data.clone();
             fcx.spawn(move |fcx| async move {
-                if conn.write_all(&fcx, &data).await.is_ok() {
-                    let _ = conn.shutdown(&fcx).await;
+                if fcx.until_cancelled(conn.write_all(&data)).await.is_ok() {
+                    let _ = fcx.until_cancelled(conn.shutdown()).await;
                     let mut buf = [0; 16];
-                    let _ = conn.read(&fcx, &mut buf).await;
+                    let _ = fcx.until_cancelled(conn.read(&mut buf)).await;
                 }
                 Ok(())
             });
@@ -232,7 +236,7 @@ fn serve(fcx: &Cx, ep: &tcp::Endpoint) -> fictionet::Result {
 fn udp_echo(fcx: &Cx, ep: &udp::Endpoint) -> fictionet::Result {
     let mut s = ep.bind(53)?;
     fcx.spawn(move |fcx| async move {
-        while let Ok((data, from)) = s.recv(&fcx).await {
+        while let Ok((data, from)) = fcx.until_cancelled(s.recv()).await {
             s.send_to(&data, from);
         }
         Ok(())

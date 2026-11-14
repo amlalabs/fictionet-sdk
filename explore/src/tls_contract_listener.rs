@@ -355,7 +355,7 @@ fn episode(case: Case, adapter: Adapter) -> Seen {
                 (Ipv4Addr::new(192, 0, 2, 10), 8443 + case.listener as u16).into(),
             )
             .await?;
-        let _ = conn.read(&cx, &mut [0; 1]).await;
+        let _ = cx.until_cancelled(conn.read(&mut [0; 1])).await;
         let mut seen = seen.lock().unwrap();
         seen.completed = true;
         seen.preserved = certificates

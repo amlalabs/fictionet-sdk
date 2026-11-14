@@ -43,7 +43,7 @@ async fn request(fcx: &Cx, conn: &mut tcp::TcpConnection) -> fictionet::Result<F
         if let Some(frame) = stream.next() {
             return Ok(frame?);
         }
-        let count = conn.read(fcx, stream.spare()).await?;
+        let count = fcx.until_cancelled(conn.read(stream.spare())).await?;
         assert!(
             count > 0,
             "the controller closed before asking for registers"
@@ -105,9 +105,10 @@ fn tcp_connector_answers_the_listeners_register_request() {
                         .collect();
                     let reply =
                         frame.reply(Response::Registers(values.clone()).to_pdu(parsed.function())?);
-                    conn.write_all(&fcx, &reply.to_bytes()?).await?;
+                    fcx.until_cancelled(conn.write_all(&reply.to_bytes()?))
+                        .await?;
                     let mut byte = [0];
-                    assert!(conn.read(&fcx, &mut byte).await? == 0);
+                    assert!(fcx.until_cancelled(conn.read(&mut byte)).await? == 0);
                     let mut observations = observations.lock().unwrap();
                     let observation = observations.pop().expect("the sample was observed");
                     assert!(observations.is_empty());
@@ -175,9 +176,10 @@ fn wrong_or_exception_replies_cannot_become_samples() {
                     reply.pdu.pop();
                 }
             }
-            conn.write_all(&fcx, &reply.to_bytes()?).await?;
+            fcx.until_cancelled(conn.write_all(&reply.to_bytes()?))
+                .await?;
             let mut byte = [0];
-            assert!(conn.read(&fcx, &mut byte).await? == 0);
+            assert!(fcx.until_cancelled(conn.read(&mut byte)).await? == 0);
             let sample = observations.lock().unwrap().pop().unwrap();
             assert!(matches!(
                 (wrong, sample.result),
@@ -207,11 +209,12 @@ fn closed_and_truncated_peers_do_not_create_samples() {
             let frame = request(&fcx, &mut conn).await?;
             if truncated {
                 let bytes = frame.to_bytes()?;
-                conn.write_all(&fcx, &bytes[..bytes.len() / 2]).await?;
+                fcx.until_cancelled(conn.write_all(&bytes[..bytes.len() / 2]))
+                    .await?;
             }
-            conn.shutdown(&fcx).await?;
+            fcx.until_cancelled(conn.shutdown()).await?;
             let mut byte = [0];
-            assert!(conn.read(&fcx, &mut byte).await? == 0);
+            assert!(fcx.until_cancelled(conn.read(&mut byte)).await? == 0);
             let sample = observations.lock().unwrap().pop().unwrap();
             assert!(matches!(
                 (truncated, sample.result),

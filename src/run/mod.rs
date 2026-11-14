@@ -26,11 +26,12 @@ pub(crate) use self::lend::Lend;
 pub(crate) use self::region::{RegionId, RegionKey};
 pub use self::task::{Async, AsyncProcs, AsyncState};
 
-/// The proc type of the run's world, named here and nowhere else: the
-/// stdlib's proc enum, with the run's tasks as its own procs and boxed
-/// stacks above its connections. [`RunStep`](crate::RunStep), the public
-/// bound, is a step of a world with this proc type.
-pub(crate) type RunProc = crate::stdlib::Proc<AsyncProcs>;
+/// The proc type of the run's world: the stdlib's proc enum, with the
+/// run's tasks as its own procs and boxed stacks above its connections.
+/// [`RunStep`](crate::RunStep) bounds a step of a world with this proc
+/// type, and a connection of a run is a
+/// [`Connection<AsyncState, RunProc>`](crate::stdlib::network::Connection).
+pub type RunProc = crate::stdlib::Proc<AsyncProcs>;
 
 /// The world a run's tasks are procs of.
 pub(crate) type RunWorld = World<AsyncState, RunProc>;
@@ -318,7 +319,28 @@ impl RunShared {
             }
             polled
         });
-        polled.unwrap_or_else(|| panic!("{OUTSIDE}"))
+        let polled = polled.unwrap_or_else(|| panic!("{OUTSIDE}"));
+        self.cancel_queued();
+        polled
+    }
+
+    /// Applies the cancels made while the task's `Env` was out, as by a
+    /// connection that cancels a region in its call: a cancel inside the
+    /// run is seen once the call returns, not at the next turn.
+    pub(crate) fn cancel_queued(&self) {
+        let cancels = std::mem::take(&mut self.queue.lock().cancels);
+        if cancels.is_empty() {
+            return;
+        }
+        let applied = self.lend.borrow(|env| {
+            for &(region, stop) in &cancels {
+                env.state().cancel_region(region, stop);
+            }
+        });
+        if applied.is_none() {
+            // The `Env` is out further up: the next turn applies them.
+            self.queue.lock().cancels.extend(cancels);
+        }
     }
 
     /// Calls `with` with the run's state, from inside one of its tasks or

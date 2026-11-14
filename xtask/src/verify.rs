@@ -58,6 +58,8 @@ pub fn run(args: &[String]) -> Result {
                             proof.name
                         );
                         let result = crate::gate::kani(&[
+                            "--timeout-secs".into(),
+                            kani_limit(area).to_string(),
                             proof.package,
                             proof.target.argument().into(),
                             proof.name,
@@ -149,6 +151,28 @@ impl Step {
             run,
             arguments,
         }
+    }
+}
+
+/// Seconds for each of an area's Kani harnesses in CBMC: a little above
+/// the longest pass its README records, or the 60 s default where every
+/// recorded pass is shorter.
+fn kani_limit(area: &str) -> u64 {
+    match area {
+        // The removed-id arena ordering harness passed in 155 s.
+        "buf" => 300,
+        // `charges_split_and_drop_within_the_limit` passed in 562.0 s.
+        "layer" => 900,
+        // The symbolic decoder failure harness verified in 277 s.
+        "layer-runtime" => 600,
+        // A body harness passed in 120.8 s.
+        "http" => 300,
+        // `a_second_datagram_is_paid_before_it_is_kept` passed in 90.0 s.
+        "packet-udp" => 300,
+        // `encoding_into_a_table_of_four_stays_within_its_charge` passed
+        // in 716 s.
+        "hpack-grpc" => 1200,
+        _ => crate::gate::KANI_TIMEOUT_SECS,
     }
 }
 

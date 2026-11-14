@@ -91,7 +91,7 @@ fn https_through_a_router(
             let mut got = Vec::new();
             let mut buf = vec![0; 64 * 1024];
             loop {
-                let n = conn.read(&fcx, &mut buf).await?;
+                let n = fcx.until_cancelled(conn.read(&mut buf)).await?;
                 if n == 0 {
                     break;
                 }
@@ -102,8 +102,9 @@ fn https_through_a_router(
                 "the upload arrived changed ({} bytes)",
                 got.len()
             );
-            conn.write_all(&fcx, &pattern(DOWN, 2)).await?;
-            conn.shutdown(&fcx).await?;
+            fcx.until_cancelled(conn.write_all(&pattern(DOWN, 2)))
+                .await?;
+            fcx.until_cancelled(conn.shutdown()).await?;
             Ok(())
         });
 
@@ -196,10 +197,11 @@ fn a_receiver_acks_every_second_segment() {
         let mut listener = sender.listen(80)?;
         let sent = fcx.spawn(move |fcx| async move {
             let mut conn = listener.accept(&fcx).await?;
-            conn.write_all(&fcx, &pattern(DOWN, 3)).await?;
-            conn.shutdown(&fcx).await?;
+            fcx.until_cancelled(conn.write_all(&pattern(DOWN, 3)))
+                .await?;
+            fcx.until_cancelled(conn.shutdown()).await?;
             let mut buf = [0; 1];
-            let _ = conn.read(&fcx, &mut buf).await;
+            let _ = fcx.until_cancelled(conn.read(&mut buf)).await;
             Ok(())
         });
         let mut conn = receiver
@@ -208,7 +210,7 @@ fn a_receiver_acks_every_second_segment() {
         let mut got = 0;
         let mut buf = vec![0; 64 * 1024];
         loop {
-            let n = conn.read(&fcx, &mut buf).await?;
+            let n = fcx.until_cancelled(conn.read(&mut buf)).await?;
             if n == 0 {
                 break;
             }
