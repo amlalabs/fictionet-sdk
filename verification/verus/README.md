@@ -47,8 +47,12 @@ Open on the current core, each with what it needs:
      end's owner and every receive wait names a live proc.
   3. `charge`, `release`, `child_budget`, `retire`, `cancel`, `spawn`,
      `spawn_in`, `spawn_free`, `ask`, and `Room`'s `charge` and
-     `release`: `Core::kept` saying the ledger tracks, and a contract
-     on `end_waits`.
+     `release`: a contract on `end_waits`. `Core::kept` already says
+     the ledger tracks: the budget tree's counts are exactly the
+     holdings, each held charge and each link end's count against its
+     link's paying node (`Core::holdings`, listed from those maps by
+     `listed` in [world/ledger.rs](world/ledger.rs)). `Core::new` is
+     proved to keep it, so `Core::kept` holds of a real core.
 
   A call that breaks a rule of the env records a `Misstep` and changes
   nothing in the core. The checks each call makes first are proved to
@@ -59,7 +63,10 @@ Open on the current core, each with what it needs:
   `wait_taken`, the wait a send declares with no packet refused, is
   proved whole on them: it keeps `Core::kept`, and when its end is
   another proc's it is that proc's misstep and changes nothing in the
-  core. Each call above gets the same clause in its contract as its
+  core. That a take at the other end then readies the waiting proc is
+  not proved here: it rests on the world-core exploration's
+  `Action::WaitTaken` and its control `TakeSkipsTaker` (see
+  [../world/README.md](../world/README.md)). Each call above gets the same clause in its contract as its
   group lands. A call that must hand
   back an id but made nothing returns `Id::detached()`, whose slot
   index is `u32::MAX`: Verus proves it resolves in no arena that fits
@@ -67,7 +74,13 @@ Open on the current core, each with what it needs:
   `Arena::insert`'s contract says it never gives it out.
 - The budget tree holds each charge not given back, and a proc gives
   back only a charge the tree holds, against its own node or one under
-  it (`Budgets::returnable`, proved). Still open: a charge copied from
+  it (`Budgets::returnable`, proved). The stdlib's callers give back
+  only charges their own proc made: `Works` in
+  `src/stdlib/layer/work.rs` and `Charges` in
+  `src/stdlib/network/charges.rs` start empty in the proc that keeps
+  them and fill only from that proc's own `Env::charge`, and the stack
+  in the test at `src/stdlib/layer/driver.rs` gives back the charge it
+  made through its own proc's `Room`. Still open: a charge copied from
   a forked world names the same place as its twin in the fork, and
   nothing tells the two apart, so giving it back in the fork gives the
   twin back.

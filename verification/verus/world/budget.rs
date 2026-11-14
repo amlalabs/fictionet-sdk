@@ -502,6 +502,21 @@ verus! {
             }
         }
 
+        /// What each held charge holds against its node, by the charge's
+        /// place.
+        pub(in crate::world) open(super) spec fn charge_holdings(&self) -> Map<(usize, u32), (NodeKey, nat)> {
+            self.charges.arena().values().map_values(|held: Held| (held.node.identity(), held.bytes as nat))
+        }
+
+        /// A tree whose charges' arena has no slots holds no charge.
+        pub(super) proof fn no_charges(&self)
+            requires self.charges_kept(), self.charges.arena().slot_view().len() == 0,
+            ensures self.charge_holdings() == Map::<NodeKey, (NodeKey, nat)>::empty(),
+        {
+            self.charges.arena().values_slots();
+            assert(self.charge_holdings() =~= Map::<NodeKey, (NodeKey, nat)>::empty());
+        }
+
         pub(in crate::world) open(super) spec fn counts_fit(&self) -> bool {
             forall|id: BudgetId| #[trigger] self.lookup(id).is_some()
                 ==> within_limit(self.lookup(id).unwrap())
@@ -1510,7 +1525,7 @@ verus! {
 
 /// The ledger: the counts are exactly the holdings, after every call.
 #[path = "ledger.rs"]
-mod ledger;
+pub(in crate::world) mod ledger;
 
 /// The subtree a retirement lists.
 #[path = "subtree.rs"]
