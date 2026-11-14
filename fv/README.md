@@ -85,6 +85,7 @@ target: records that fired their own check, of records run.
 | `sandbox` | 9 of 9 | `0596c917e` |
 | `http2` | 27 of 27 | `f8bb7e766` |
 | `quic` | 21 of 21 | `9f80b3578` |
+| `budget` | 27 of 27 | `0ef4ca872` |
 
 The other targets are being run now, one at a time. A target joins this
 table when its run ends.
