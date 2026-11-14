@@ -502,7 +502,7 @@ struct Socket {
     shared: Arc<Mutex<Shared>>,
 }
 
-impl DatagramSocket for Socket {
+impl DatagramSocket<AsyncState, RunProc> for Socket {
     fn poll_recv(
         &mut self,
         env: &mut world::Env<'_, AsyncState, RunProc>,
@@ -527,7 +527,7 @@ struct Pipe {
     shared: Arc<Mutex<Shared>>,
 }
 
-impl Connection for Pipe {
+impl Connection<AsyncState, RunProc> for Pipe {
     fn poll_read(
         &mut self,
         env: &mut world::Env<'_, AsyncState, RunProc>,
