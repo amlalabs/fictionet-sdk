@@ -118,9 +118,17 @@ impl Room<'_> {
     }
 }
 
+// Verus reads this block, and not the one after it, whose methods a proc's
+// step calls.
+#[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
 impl<'w, S, P> Env<'w, S, P> {
     /// An env for one step of `me`, or for its cancel, which declares
     /// what the step waits for in `declared`.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(made =>
+        requires old(core).kept(), old(core).has_proc(me),
+        ensures made.kept(), made.time() == old(core).now,
+            made.landing() == (*final(core), *final(state), *final(spawned), *final(declared)),
+    ))]
     pub(super) fn new(
         core: &'w mut Core,
         state: &'w mut S,
@@ -142,7 +150,9 @@ impl<'w, S, P> Env<'w, S, P> {
             cancelling,
         }
     }
+}
 
+impl<'w, S, P> Env<'w, S, P> {
     /// The proc's budget node, for code that charges it without the
     /// world's state or procs.
     pub fn room(&mut self) -> Room<'_> {
@@ -609,6 +619,15 @@ impl<'w, S, P> Env<'w, S, P> {
             }
             None => true,
         }
+    }
+
+    /// Forgets ask `id` of this proc, answered or not: the core keeps it
+    /// no longer, and an answer to it that comes later is dropped. A step
+    /// cancelled while it waits for an answer forgets its ask, so a proc
+    /// that outlives many such steps keeps none of their asks. An ask of
+    /// another proc, or one the core no longer keeps, is passed over.
+    pub fn forget(&mut self, id: AskId) {
+        self.core.forget(self.me, id);
     }
 
     /// Waits for the next answer to `id`, which keeps its id: an answer

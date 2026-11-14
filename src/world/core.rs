@@ -544,7 +544,9 @@ impl Core {
     }
 
     /// The budget node `id` charges, if it has not retired.
-    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(result =>
+        ensures result.is_some() == self.has_proc(id),
+    ))]
     pub(super) fn budget_of(&self, id: ProcId) -> Option<BudgetId> {
         Some(self.procs.rest(id.0)?.budget)
     }
@@ -1954,6 +1956,13 @@ impl Core {
         let (waited, by) = (ask.waited, ask.by);
         if waited {
             self.ready(by);
+        }
+    }
+
+    /// Takes ask `id` out, answered or not, if `by` made it.
+    pub(super) fn forget(&mut self, by: ProcId, id: AskId) {
+        if self.asks.get(id.0).is_some_and(|ask| ask.by == by) {
+            self.asks.remove(id.0);
         }
     }
 

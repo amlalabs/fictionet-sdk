@@ -8,11 +8,11 @@
 
 use std::task::Poll;
 
-use crate::run::{AsyncState, RunProc};
+use super::{AsyncState, RunProc};
 use fictionet::world::Step;
 use fictionet::{Cx, End};
 
-use super::{Change, ElementId, Fabric, FabricId, Ring, Role, Start};
+use crate::stdlib::network::net::{Change, ElementId, Fabric, FabricId, Ring, Role, Start};
 
 /// Starts `fabric` in `fcx`'s run, as a step of the task being polled,
 /// and returns its name, for [`wire`]. It runs until `fcx`'s region is

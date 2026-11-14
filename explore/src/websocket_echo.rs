@@ -15,7 +15,7 @@ use fictionet::stdlib::{
     protocols::websocket::{Frame, Header, Message, Opcode},
 };
 use fictionet::world::Env;
-use fictionet::{AsyncState, Cx, RunProc, Seed};
+use fictionet::{AsyncState, BoxedConnection, Cx, RunProc, Seed};
 use std::{
     future::Future,
     pin::Pin,
@@ -87,7 +87,7 @@ impl Drop for Pipe {
         self.0.lock().unwrap().dropped = true;
     }
 }
-impl Connection for Pipe {
+impl Connection<AsyncState, RunProc> for Pipe {
     fn poll_read(
         &mut self,
         _: &mut Env<'_, AsyncState, RunProc>,
@@ -376,7 +376,7 @@ pub mod controls {
 
     // These handlers use the same connection contract as the real handlers.
     // They deliberately mishandle close, including forgetting decoder closure.
-    async fn wrong(cx: &Cx, mut conn: Box<dyn Connection>, part: Wrong) -> fictionet::Result {
+    async fn wrong(cx: &Cx, mut conn: BoxedConnection, part: Wrong) -> fictionet::Result {
         let mut buf = [0; 4096];
         loop {
             let n = cx.until_cancelled(conn.read(&mut buf)).await?;
