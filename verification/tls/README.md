@@ -256,12 +256,10 @@ they were taken from side by side. With early data the layer refuses the
 data and fails, so that setup never reaches an established layer and runs
 whole.
 
-Under the earlier key, rerun pending: the split checked exactly at
-`Layer_live_base`, TLS 1.3: 320,947 states
-whole, 125,768 up to the established layer and 195,291 from its 112
-starts, the whole graph's states exactly the parts' together (565 s). The
-explorer's own run of the check on TLS 1.2: 160,189 states whole, 101,698
-up to the established layer and 58,547 from its 56 starts, exact (287 s).
+The split checked exactly at `Layer_live_base`, TLS 1.2, with the hello
+in the key: 160,189 states whole, 101,698 up to the established layer and
+58,547 from its 56 starts, the whole graph's states exactly the parts'
+together (255 s). TLS 1.3: rerun pending.
 
 Under the earlier key, `Layer_base` on TLS 1.2 closed at 562,166 states in its two parts where
 TLC closed `Layer_base.cfg` at 19,096,165; the parts reach exactly the
