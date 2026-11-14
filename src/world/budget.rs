@@ -108,6 +108,11 @@ pub(super) struct Node {
     /// What it holds: what was charged to it and to the nodes under it,
     /// and not given back.
     used: usize,
+    /// The bytes of the charges made to this node itself and not given
+    /// back. A charge is given back only while its node counts it, so a
+    /// charge given back twice, or one made in another world, cannot give
+    /// back bytes that a link's queue counted here.
+    charged: usize,
     parent: Option<BudgetId>,
     /// How many procs that have not retired have their own node here or
     /// under here: while any has, the node is charged and does not retire.
@@ -479,6 +484,7 @@ impl Budgets {
         let id = BudgetId(self.nodes.insert(Node {
             limit,
             used: 0,
+            charged: 0,
             parent,
             held_by: 0,
             watch: Watch::Clear,
@@ -784,29 +790,40 @@ impl Budgets {
     }
 
     /// Whether `charge` may be given back: its node has retired, which
-    /// gave its bytes back already, or its node and every node above it
-    /// that it counted in still hold its bytes. False for a charge given
-    /// back already, or made in another world, whose bytes a node no
-    /// longer holds.
+    /// gave its bytes back already, or its node still counts that many
+    /// bytes of charges made to it. False for a charge given back already,
+    /// or made in another world, whose bytes its node no longer counts.
     pub(super) fn returnable(&self, charge: &Charge) -> bool {
-        #[cfg(feature = "explore")]
-        let own_only = without!(self, CountsOwnOnly);
-        let mut at = Some(charge.node);
-        for _ in 0..self.nodes.len() {
-            let Some(node) = at.and_then(|id| self.nodes.get(id.0)) else {
-                return true;
-            };
-            if node.used < charge.bytes {
-                return false;
-            }
-            at = node.parent;
-            // Without its rule, a charge counts at its own node alone.
-            #[cfg(feature = "explore")]
-            if own_only {
-                at = None;
-            }
+        self.nodes
+            .get(charge.node.0)
+            .is_none_or(|node| node.charged >= charge.bytes)
+    }
+
+    /// Counts `charge`, just made, among the charges made to its node.
+    pub(super) fn note_charge(&mut self, charge: &Charge) {
+        if let Some(&node) = self.nodes.get(charge.node.0) {
+            self.nodes.replace(
+                charge.node.0,
+                Node {
+                    charged: node.charged + charge.bytes,
+                    ..node
+                },
+            );
         }
-        true
+    }
+
+    /// Takes `charge`, about to be given back, out of the charges made to
+    /// its node. It must be [`returnable`](Self::returnable).
+    pub(super) fn forget_charge(&mut self, charge: &Charge) {
+        if let Some(&node) = self.nodes.get(charge.node.0) {
+            self.nodes.replace(
+                charge.node.0,
+                Node {
+                    charged: node.charged - charge.bytes,
+                    ..node
+                },
+            );
+        }
     }
 
     /// Ends every wait for room that names one of `gone`, the nodes about
