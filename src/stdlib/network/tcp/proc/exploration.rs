@@ -16,7 +16,11 @@
 //! state's world, so every move after the first is made in a fork. After
 //! every move each side's node counts exactly what its proc's charges and
 //! its inbox hold, and what the proc draws on its own budget, its socket's
-//! stores and its stack's bytes, is covered by its charges. A side that
+//! stores and its stack's bytes, is covered by its charges. Each stack keeps
+//! what it hears in the chunks its socket handed up. Every chunk the
+//! socket's stores keep, the side holds for its stack, or its stack keeps
+//! is paid by that budget: bytes paid by another, such as a segment the
+//! network wrote, would count against no limit of the side's. A side that
 //! ended has its flow back and its node empty.
 //!
 //! Its sockets have no timestamp clock, whose segments carry times that
@@ -94,13 +98,35 @@ enum Role {
     Echo,
 }
 
+/// What a side heard, kept in the chunks its socket handed up, as a stack
+/// that keeps what it reads keeps it: on the connection's own budget.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Audit, Fork)]
+struct Heard(Vec<Chunk>);
+
+impl Heard {
+    /// The bytes heard.
+    fn len(&self) -> usize {
+        self.0.iter().map(Chunk::len).sum()
+    }
+}
+
+/// Two sides that heard the same bytes, in chunks of the same lengths, go
+/// on the same.
+impl std::hash::Hash for Heard {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        for chunk in &self.0 {
+            chunk[..].hash(state);
+        }
+    }
+}
+
 /// The stack above a side of the test connection. It is done once it has
 /// ended its side and heard the peer's end, or a reset.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Audit, Fork)]
 pub struct Peer {
     role: Role,
-    /// Every byte heard, in order.
-    heard: Vec<u8>,
+    /// Every byte heard, in the chunks it came in.
+    heard: Heard,
     /// Bytes to send.
     out: Vec<u8>,
     /// A talker's next message, and whether it waits for its echo.
@@ -115,7 +141,7 @@ impl Peer {
     fn new(role: Role) -> Peer {
         Peer {
             role,
-            heard: Vec::new(),
+            heard: Heard::default(),
             out: Vec::new(),
             next: 0,
             waiting: false,
@@ -147,17 +173,16 @@ impl Layer for Peer {
     ) -> Result<Admit<StreamEvent>, Infallible> {
         match event {
             StreamEvent::Data(bytes) => {
-                self.heard.extend_from_slice(&bytes);
-                match self.role {
-                    Role::Echo => self.out.extend_from_slice(&bytes),
-                    Role::Talk
-                        if self.next < SAID.len()
-                            && self.heard.len() == SAID[..=self.next].concat().len() =>
-                    {
-                        self.next += 1;
-                        self.waiting = false;
-                    }
-                    Role::Talk => {}
+                if self.role == Role::Echo {
+                    self.out.extend_from_slice(&bytes);
+                }
+                self.heard.0.push(bytes);
+                if self.role == Role::Talk
+                    && self.next < SAID.len()
+                    && self.heard.len() == SAID[..=self.next].concat().len()
+                {
+                    self.next += 1;
+                    self.waiting = false;
                 }
             }
             StreamEvent::Ended => self.ended_in = true,
@@ -614,6 +639,14 @@ pub enum Violation {
         /// What its charges stand for.
         charged: usize,
     },
+    /// A chunk a side's socket keeps, or holds for its stack, is paid by a
+    /// budget other than the side's own, so its node does not count it.
+    Unpaid {
+        /// The side's local port.
+        port: u16,
+        /// The chunk's bytes.
+        len: usize,
+    },
     /// A side's proc ended and left its flow held or its node counting.
     Left {
         /// The side's local port.
@@ -716,8 +749,10 @@ impl Lab {
     }
 
     /// Whether `state` keeps the rules: each side's node counts what its
-    /// proc's charges and its inbox hold, and its charges cover what it
-    /// draws on its own budget; a side that ended left nothing behind.
+    /// proc's charges and its inbox hold, its charges cover what it draws
+    /// on its own budget, and that budget pays for every chunk its socket
+    /// keeps and it holds for its stack; a side that ended left nothing
+    /// behind.
     pub fn check(&self, state: &LabState) -> Result<(), Violation> {
         if let Some((_, misstep)) = state.misstep {
             return Err(Violation::Misstep(misstep));
@@ -751,6 +786,18 @@ impl Lab {
                             port,
                             drawn,
                             charged,
+                        });
+                    }
+                    let up = match &c.up {
+                        Some(StreamEvent::Data(chunk)) => Some(chunk),
+                        _ => None,
+                    };
+                    let heard = c.stack.heard.0.iter();
+                    let mut held = c.socket.stored().chain(up).chain(heard);
+                    if let Some(chunk) = held.find(|chunk| !chunk.is_paid_by(&c.budget)) {
+                        return Err(Violation::Unpaid {
+                            port,
+                            len: chunk.len(),
                         });
                     }
                 }
@@ -848,5 +895,31 @@ mod tests {
         for &(flow, _, _) in &state.world.state().sides {
             assert_eq!(state.world.state().network.connection(&flow), None);
         }
+    }
+
+    /// A side that leaves the segments it takes paid by the network keeps
+    /// the talker's message on a budget its node does not count, and the
+    /// check finds it as soon as the message is delivered.
+    #[test]
+    fn a_side_that_keeps_bytes_the_network_pays_for_is_found() {
+        let lab = Lab {
+            mutation: Some(ConnectionMutation::NoRepay),
+        };
+        let mut state = lab.start();
+        for _ in 0..16 {
+            let fate = match state.world.state().wire.is_empty() {
+                true => Move::Wait,
+                false => Move::Fate(Fate::Deliver),
+            };
+            lab.apply(&mut state, fate);
+            if let Err(violation) = lab.check(&state) {
+                assert!(
+                    matches!(violation, Violation::Unpaid { .. }),
+                    "{violation:?}"
+                );
+                return;
+            }
+        }
+        panic!("the check never found the bytes the network pays for");
     }
 }
