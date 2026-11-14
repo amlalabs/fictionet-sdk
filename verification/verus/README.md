@@ -92,9 +92,10 @@ Open on the current core, each with what it needs:
   node of the limit under the root, declares nothing, and is
   then exactly `Core::attach` paid for by that node, giving back the
   attachment, the node and the inside end, or the node and the refusal.
-  The step between them, detaching the stale attachment, and retiring
-  the node on a refusal, rest on `Core::detach` and
-  `Core::retire_budget`, which are left out (see the `verifier::external` list under "Trust boundary").
+  `Core::detach`, the step between them that detaches the stale
+  attachment, is proved: it keeps `Core::kept`, the attachment is gone,
+  and the others are as they were. Retiring the node on a refusal rests
+  on `Core::retire_budget`, which is left out (see the `verifier::external` list under "Trust boundary").
   The wake keys' order is proved from the
   instants' and the proc ids'; the links' keys' order from the proc ids'
   and budget ids' ([world/link.rs](world/link.rs)); and the posts table's
@@ -146,9 +147,27 @@ Open on the current core, each with what it needs:
   and change nothing else. `put` takes the packet's cost from its
   caller, `Env::send`, since Verus does not read a packet. Not proved
   of `put`: what its contract should say of the packet's place at the
-  back and of each refusal. `World::step` and `step_one` are left out
-  until every call on their call graphs has a contract: `retire_proc`,
-  with the core's `close` and `hand_over`, and `Core::retire_budget`.
+  back and of each refusal. The core's calls that make, hand over and
+  close links are proved to keep `Core::kept`. `link` and `inbox` put in
+  a link that holds nothing, with both ends open and belonging to no
+  proc, paid for by the node asked for, and leave every other link and
+  the rest of the core as they were (`linked`). `hand_over`, with
+  `let_go` and `give` over it, leaves the end's link as it was but for
+  that end's owner, every queue and count as it was, and the rest as a
+  call for room leaves it (`Core::handed`). `close` takes what the end
+  held off the link's paying node in the call that empties the end, so
+  the ledger holds at every call between (`recounted_kept`), and takes
+  out a link both of whose ends are closed, whose ends then hold
+  nothing (`unlinked_kept`): `Core::kept` now says that a closed end
+  holds no packet, and `queue` drops a packet for a closed end. `close`
+  leaves the attachments as they were. Its contract does not yet say
+  which procs it readies. `World::step` and `step_one` are left out
+  until every call on their call graphs has a contract: `retire_proc`
+  and `Core::retire_budget`, which wait on `Budgets::hold` and
+  `let_go_of_all`. `hold` counts, at a node and every node above it,
+  the procs whose own node is at or under it, and takes one off when a
+  proc retires: its contract needs `Budgets::kept` to say that each
+  node's count is the number of such procs, which it does not say yet.
   A step lent to a proc is the same step by
   another caller, so it waits on the same two calls: `World::enter`
   and `stepped`, which `step_one` and `enter` share, are left out with
@@ -181,10 +200,10 @@ Open on the current core, each with what it needs:
      otherwise changes nothing in the core. Until then the world-core
      exploration checks it (Paid, with the control `PaidTakeDrops`).
   2. `link`, `link_in`, `inbox`, `inbox_in`, `close`, `give`, `take`,
-     `take_over` and `let_go`: `Core::kept` now says that every link
-     end's owner is a live proc, and a receive wait is its end's
-     owner's. Left are the contracts of the core's `link`, `inbox`,
-     `hand_over`, `close` and `remove_link` themselves.
+     `take_over` and `let_go`: the core's `link`, `inbox`, `hand_over`,
+     `let_go`, `give`, `close` and `remove_link` are proved (above).
+     Left are the wrappers on `Env` themselves, which add the misstep
+     checks.
   3. `charge`, `release`, `resize`, `absorb`, `child_budget`, `retire`,
      `cancel`, `spawn`, `spawn_in`, `spawn_free`, `ask`, and `Room`'s
      `charge`, `try_charge`, `release`, `resize` and `absorb`: the waits
@@ -363,8 +382,8 @@ and `world` on 2026-11-14:
 | `store` (normal containers, with `Keys` and `Places`) | 5.310 s | 36 verified, no errors. | 12 | 2 |
 | `fixed` (array containers) | 13.101 s | 45 verified, no errors; partial method coverage. | 9 | 10 |
 | `arena` (`Arena`, both forms of `IndexedArena` and `IndexedTable`, and `PairedArena`) | 8.236 s | 279 verified, no errors. | 15 | 5 |
-| `budget` | 55.156 s | 297 verified, no errors, with the ledger, `retire` and the waits for room. Its dependency pass verifies `fictionet-buf` (313 verified, no errors). | 20 | 5 |
-| `world` | 42.326 s | 442 verified, no errors, for the part named under "Where it stands". Its dependency pass verifies `fictionet-buf` (313 verified, no errors). | 25 | 13 |
+| `budget` | 43.635 s | 300 verified, no errors, with the ledger, `retire` and the waits for room. Its dependency pass verifies `fictionet-buf` (313 verified, no errors). | 20 | 5 |
+| `world` | 39.782 s | 466 verified, no errors, for the part named under "Where it stands". Its dependency pass verifies `fictionet-buf` (313 verified, no errors). | 25 | 12 |
 
 The trusted items are those in "Trust boundary" below that the selection
 compiles; the budget and world selections add the two `Duration`
@@ -851,10 +870,10 @@ different from the trusted items above. These remain, each open:
 - `World::step`, `World::step_one`, `World::enter` and `stepped`,
   until every call on their call graphs has a contract (see "Where it
   stands").
-- `Core::detach`, until `Core::close` has a contract (group 2), and
-  `Core::retire_budget`, until `Budgets::end_waits` has one (group 3).
-- `Env::attach_outside`, which calls those two between its proved
-  steps `attach_room` and `attach_paid`.
+- `Core::retire_budget`, until `Budgets::hold` and `let_go_of_all`
+  have contracts.
+- `Env::attach_outside`, which calls it on a refusal, between its
+  proved steps `attach_room` and `attach_paid`.
 
 ## Toolchain
 

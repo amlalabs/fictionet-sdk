@@ -416,10 +416,6 @@ pub(super) struct ProcRest {
     on_links: bool,
     /// Whether it waits for the answer to one of its asks, which say so.
     on_asks: bool,
-    /// How many link ends name it as their owner: the length of its range
-    /// in the links' owner index, kept by `hand_over` and `remove_link`,
-    /// so that a proc that owns none is not looked up there.
-    ends: usize,
 }
 
 /// What a step declared, collected by its [`Env`](super::Env) and handed
@@ -699,13 +695,14 @@ impl Core {
                 queued: false,
                 on_links: false,
                 on_asks: false,
-                ends: 0,
             },
         ))
     }
 
     /// Whether `id` names a proc that has not retired.
-    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(result =>
+        ensures result == (self.procs.keyed_arena().resolve(id.0) is Some),
+    ))]
     pub(super) fn is_live(&self, id: ProcId) -> bool {
         self.procs.get(id.0).is_some()
     }
@@ -1429,14 +1426,9 @@ impl Core {
         None
     }
 
-    /// The link ends `id` owns, found by each end's owner. A live proc
-    /// that owns none, by its count, is not looked up; a proc being
-    /// retired, which has left its slot, is.
+    /// The link ends `id` owns, found by each end's owner.
     fn owned(&self, id: ProcId) -> Seq<LinkEnd, ENDS> {
         let mut owned = Seq::new();
-        if self.procs.rest(id.0).is_some_and(|rest| rest.ends == 0) {
-            return owned;
-        }
         for (link, of) in self.links.matching(LinkKey::Owner(id)) {
             for side in [Side::Inside, Side::Outside] {
                 if of.owner(side) == Some(id) {
@@ -1453,6 +1445,7 @@ impl Core {
         ensures final(self).kept(),
             *final(self) == (Core { links: final(self).links, ..*old(self) }),
             final(self).links.keyed_arena() == old(self).links.keyed_arena(),
+            verus_proofs::queues_same(old(self).links, final(self).links, end.link),
     ))]
     fn unwait_at(&mut self, end: LinkEnd) {
         #[cfg(all(verus_keep_ghost, verus_world))]
@@ -1896,36 +1889,69 @@ impl Core {
 
     /// A new link, each of whose queues holds at most `limit` bytes if
     /// there is a limit, and whose queued packets count against `payer`,
-    /// or the root.
+    /// or the root. Both ends hold nothing and belong to no proc.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(result =>
+        requires old(self).kept(), old(self).links.keyed_arena().has_room(),
+            payer is Some ==> old(self).budgets.node_map().contains_key(payer->0.identity()),
+        ensures final(self).kept(),
+            result == verus_proofs::ends_of(result.0.link),
+            verus_proofs::linked(*old(self), *final(self), result.0.link, Link {
+                limit,
+                owners: [None, None],
+                payer: match payer { Some(payer) => payer, None => old(self).root },
+                inbox: false,
+                attachment: None,
+            }),
+    ))]
     pub(super) fn link(
         &mut self,
         limit: Option<usize>,
         payer: Option<BudgetId>,
     ) -> (LinkEnd, LinkEnd) {
-        let payer = payer.unwrap_or(self.root);
-        let link = self
-            .links
-            .insert(Link::new(limit, payer, false), Ends::new());
-        (
-            LinkEnd {
-                link,
-                side: Side::Inside,
-            },
-            LinkEnd {
-                link,
-                side: Side::Outside,
-            },
-        )
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! { self.budgets.tracks_live(self.holdings(), self.root); }
+        let payer = match payer {
+            Some(payer) => payer,
+            None => self.root,
+        };
+        self.add_link(Link::new(limit, payer, false))
     }
 
     /// A new inbox: a link whose first end its reader reads, and whose
     /// second end any proc may send through. It holds at most `limit`
     /// bytes if there is a limit, and what it holds counts against
     /// `payer`, the reader's node.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(result =>
+        requires old(self).kept(), old(self).links.keyed_arena().has_room(),
+            old(self).budgets.node_map().contains_key(payer.identity()),
+        ensures final(self).kept(),
+            result == verus_proofs::ends_of(result.0.link),
+            verus_proofs::linked(*old(self), *final(self), result.0.link, Link {
+                limit, owners: [None, None], payer, inbox: true, attachment: None,
+            }),
+    ))]
     pub(super) fn inbox(&mut self, limit: Option<usize>, payer: BudgetId) -> (LinkEnd, LinkEnd) {
-        let link = self
-            .links
-            .insert(Link::new(limit, payer, true), Ends::new());
+        self.add_link(Link::new(limit, payer, true))
+    }
+
+    /// Puts in `made`, a link no proc owns an end of, with both ends
+    /// holding nothing, and gives its two ends.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(result =>
+        requires old(self).kept(), old(self).links.keyed_arena().has_room(),
+            old(self).budgets.node_map().contains_key(made.payer.identity()),
+            made.owner_at(Side::Inside) is None, made.owner_at(Side::Outside) is None,
+        ensures final(self).kept(),
+            result == verus_proofs::ends_of(result.0.link),
+            verus_proofs::linked(*old(self), *final(self), result.0.link, made),
+    ))]
+    fn add_link(&mut self, made: Link) -> (LinkEnd, LinkEnd) {
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        let before = verus_exec_expr!(Ghost(*self));
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! { LinkKey::ordered(); }
+        let link = self.links.insert(made, Ends::new());
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! { verus_proofs::linked_kept(before@, *self, link, made); }
         (
             LinkEnd {
                 link,
@@ -1950,13 +1976,19 @@ impl Core {
     }
 
     /// Whether `end` is open.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
     pub(super) fn is_open(&self, end: LinkEnd) -> bool {
-        self.links
-            .rest(end.link)
-            .is_some_and(|ends| ends.end(end.side).open)
+        match self.links.rest(end.link) {
+            Some(ends) => ends.end(end.side).open,
+            None => false,
+        }
     }
 
     /// Makes `end` belong to `to`, or closes it if `to` has retired.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(
+        requires old(self).kept(),
+        ensures final(self).kept(),
+    ))]
     pub(super) fn give(&mut self, end: LinkEnd, to: ProcId) {
         if !self.is_open(end) {
             return;
@@ -1965,6 +1997,8 @@ impl Core {
             self.close(end);
             return;
         }
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! { self.procs.both_parts(to.0); }
         self.hand_over(end, Some(to));
     }
 
@@ -1972,52 +2006,29 @@ impl Core {
     /// waited for there, at the end and for room to send from it, is its
     /// own, and ends with the handing over: no wait and no reservation is
     /// left behind on an end its proc no longer holds.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(
+        requires old(self).kept(), to is Some ==> old(self).has_proc(to->0),
+        ensures final(self).kept(), old(self).handed(*final(self), end, to),
+    ))]
     pub(super) fn hand_over(&mut self, end: LinkEnd, to: Option<ProcId>) {
         self.unwait_at(end);
-        let owner = self
-            .links
-            .get(end.link)
-            .and_then(|link| link.owner(end.side));
-        if let Some(owner) = owner {
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        let unwaited = verus_exec_expr!(Ghost(*self));
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! { unwaited@.roomed_same(); }
+        let Some(&link) = self.links.get(end.link) else {
+            return;
+        };
+        if let Some(owner) = link.owner(end.side) {
             self.served(owner, Want::Send(end));
         }
-        if let Some(&link) = self.links.get(end.link) {
-            self.links.replace(end.link, link.owned_by(end.side, to));
-            self.count_end(owner, false);
-            self.count_end(to, true);
-        }
-    }
-
-    /// Whether each live proc's count of the ends it owns is the number
-    /// of ends the links' owner index finds for it, so the two cannot
-    /// drift apart unseen.
-    #[cfg(any(test, kani))]
-    pub(super) fn owners_hold(&self) -> bool {
-        for (id, _, rest) in self.procs.iter() {
-            let mut found = 0;
-            for (_, of) in self.links.matching(LinkKey::Owner(ProcId(id))) {
-                for side in [Side::Inside, Side::Outside] {
-                    if of.owner(side) == Some(ProcId(id)) {
-                        found += 1;
-                    }
-                }
-            }
-            if found != rest.ends {
-                return false;
-            }
-        }
-        true
-    }
-
-    /// Counts an end that `owner`, if any, now owns, or no longer owns.
-    fn count_end(&mut self, owner: Option<ProcId>, owns: bool) {
-        if let Some(rest) = owner.and_then(|owner| self.procs.rest_mut(owner.0)) {
-            if owns {
-                rest.ends += 1;
-            } else {
-                rest.ends -= 1;
-            }
-        }
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        let served = verus_exec_expr!(Ghost(*self));
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! { LinkKey::ordered(); Link::keys_compare(); }
+        self.links.replace(end.link, link.owned_by(end.side, to));
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! { verus_proofs::relinked_kept(served@, *self, end.link); }
     }
 
     /// Whether `id` may take `end`: it belongs to no proc or to `id`
@@ -2039,6 +2050,10 @@ impl Core {
 
     /// Makes `end` belong to no proc, forgetting what its owner waited for
     /// there: it no longer closes when that proc retires.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(
+        requires old(self).kept(),
+        ensures final(self).kept(), old(self).handed(*final(self), end, None),
+    ))]
     pub(super) fn let_go(&mut self, end: LinkEnd) {
         self.hand_over(end, None);
     }
@@ -2311,8 +2326,9 @@ impl Core {
     /// queues `packet` for `to` with that count, and readies the proc
     /// waiting to read it. The packet is handed back, and nothing changes,
     /// if the paying node has no room for the count. It is dropped if the
-    /// link is gone. The caller has checked that the count fits under the
-    /// link's limit, if it has one.
+    /// link is gone or the end has closed: a closed end holds no packet.
+    /// The caller has checked that the count fits under the link's limit,
+    /// if it has one.
     #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(
         requires old(self).kept(), old(self).fits_limit(to, counted),
         ensures final(self).kept(),
@@ -2326,6 +2342,11 @@ impl Core {
             return Ok(());
         };
         let (payer, owner) = (link.payer, link.owner(to.side));
+        if !ends.end(to.side).open {
+            #[cfg(all(verus_keep_ghost, verus_world))]
+            proof! { verus_proofs::queues_unchanged(old(self).links, self.links, to.link); }
+            return Ok(());
+        }
         if !self.budgets.count_held(payer, counted) {
             #[cfg(all(verus_keep_ghost, verus_world))]
             proof! { verus_proofs::queues_unchanged(old(self).links, self.links, to.link); }
@@ -2389,77 +2410,164 @@ impl Core {
     /// belong to no one. An end closed already stays as it is.
     ///
     /// [`Closed`]: super::Closed
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(
+        requires old(self).kept(),
+        ensures final(self).kept(), final(self).attachments == old(self).attachments,
+    ))]
     pub(super) fn close(&mut self, end: LinkEnd) {
+        // An inbox's post end belongs to no proc, so none closes it: it
+        // closes with the reader's end.
+        if self.shut(end) {
+            self.shut(LinkEnd {
+                link: end.link,
+                side: Side::Outside,
+            });
+        }
+    }
+
+    /// Closes `end` alone, as [`close`](Self::close) says. Whether it was
+    /// open and is the reader's end of an inbox, whose post end closes
+    /// with it.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(
+        requires old(self).kept(),
+        ensures final(self).kept(), final(self).attachments == old(self).attachments,
+    ))]
+    fn shut(&mut self, end: LinkEnd) -> bool {
         let (skips_owner, skips_peer) = (
             without!(self, CloseSkipsOwner),
             without!(self, CloseSkipsPeer),
         );
         let Some((link, ends)) = self.links.parts_mut(end.link) else {
-            return;
+            #[cfg(all(verus_keep_ghost, verus_world))]
+            proof! { verus_proofs::queues_unchanged(old(self).links, self.links, end.link); }
+            return false;
         };
-        let payer = link.payer;
+        let (payer, inside, outside) = (
+            link.payer,
+            link.owner(Side::Inside),
+            link.owner(Side::Outside),
+        );
+        let reads = link.inbox && matches!(end.side, Side::Inside);
+        let (inside_waits, outside_waits) = (
+            ends.end(Side::Inside).waited(),
+            ends.end(Side::Outside).waited(),
+        );
+        let both = !ends.end(end.side.other()).open;
         let at = ends.end_mut(end.side);
         if !at.open {
-            return;
+            #[cfg(all(verus_keep_ghost, verus_world))]
+            proof! { verus_proofs::queues_unchanged(old(self).links, self.links, end.link); }
+            return false;
         }
+        let held = at.held;
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! { old(self).end_refundable(end, held); }
         at.open = false;
-        for _ in 0..at.inbox.len() {
-            at.inbox.pop_front();
+        at.inbox = Fifo::new();
+        at.held = 0;
+        // What the end held goes back to the link's paying node as the
+        // end stops counting it.
+        let freed = self.budgets.uncount_held(payer, held);
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! {
+            assert(verus_proofs::queued_bytes(vstd::seq::Seq::<Queued>::empty()) == 0);
+            old(self).recounted_kept(*self, end, held, true);
         }
-        let held = std::mem::take(&mut at.held);
-        let skipped = |side: Side| {
-            if side == end.side {
-                skips_owner
-            } else {
-                skips_peer
-            }
-        };
-        let waiting = [Side::Inside, Side::Outside].map(|side| {
-            link.owner(side)
-                .filter(|_| ends.end(side).waited() && !skipped(side))
-        });
-        // An inbox's post end belongs to no proc, so none closes it: it
-        // closes with the reader's end.
-        let post = (link.inbox && end.side == Side::Inside).then_some(LinkEnd {
-            link: end.link,
-            side: Side::Outside,
-        });
-        let both = !ends.end(end.side.other()).open;
         if both {
             self.remove_link(end.link);
         }
-        for owner in waiting.into_iter().flatten() {
-            self.ready(owner);
+        let (skips_inside, skips_outside) = match end.side {
+            Side::Inside => (skips_owner, skips_peer),
+            Side::Outside => (skips_peer, skips_owner),
+        };
+        if inside_waits && !skips_inside {
+            if let Some(owner) = inside {
+                self.ready(owner);
+            }
         }
-        let mut senders: Seq<ProcId, WAITS> = Seq::new();
-        for (_, wait) in self.budgets.waits_on(end.link) {
-            senders.push(wait.by);
+        if outside_waits && !skips_outside {
+            if let Some(owner) = outside {
+                self.ready(owner);
+            }
         }
-        for at in 0..senders.len() {
-            self.ready(*senders.get(at).expect("within the length"));
-        }
-        if self.budgets.uncount_held(payer, held) {
+        self.ready_senders(end.link);
+        if freed {
             self.rooms_freed(payer);
         }
-        if let Some(post) = post {
-            self.close(post);
+        reads
+    }
+
+    /// Readies every proc that waits for room to send or post on `link`.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(
+        requires old(self).kept(),
+        ensures final(self).kept(), final(self).attachments == old(self).attachments,
+    ))]
+    fn ready_senders(&mut self, link: Id<Link>) {
+        let mut senders: Seq<ProcId, WAITS> = Seq::new();
+        #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(walk =>
+            invariant vstd::std_specs::iter::IteratorSpec::obeys_prophetic_iter_laws(&walk.iter),
+        ))]
+        for (_, wait) in self.budgets.waits_on(link) {
+            senders.push(wait.by);
+        }
+        #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(
+            invariant self.kept(), self.attachments == old(self).attachments,
+        ))]
+        for at in 0..senders.len() {
+            self.ready(*senders.get(at).expect("within the length"));
         }
     }
 
     /// Takes out a link both of whose ends are closed, with the waits to
-    /// send on it.
+    /// post to it. Whoever waited to send on it, at an end or to post to
+    /// an inbox, is readied, to find it gone.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(
+        requires old(self).kept(),
+            old(self).links.rest_at(id) is Some ==> forall|side: Side|
+                !(#[trigger] old(self).links.rest_at(id)->0.end_at(side)).open,
+        ensures final(self).kept(), final(self).attachments == old(self).attachments,
+    ))]
     fn remove_link(&mut self, id: Id<Link>) {
-        // Whoever waited to send on it, at an end or to post to an inbox,
-        // is readied, to find it gone.
-        let mut waiting: Seq<ProcId, { ENDS + PROCS }> = Seq::new();
-        self.forget_sends(id, &mut waiting);
-        if let Some((link, _)) = self.links.remove(id) {
-            for side in [Side::Inside, Side::Outside] {
-                self.count_end(link.owner(side), false);
-            }
+        let (Some(link), Some(ends)) = (self.links.get(id), self.links.rest(id)) else {
+            return;
+        };
+        let inside = if ends.end(Side::Inside).sends() {
+            link.owner(Side::Inside)
+        } else {
+            None
+        };
+        let outside = if ends.end(Side::Outside).sends() {
+            link.owner(Side::Outside)
+        } else {
+            None
+        };
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! { LinkKey::ordered(); PostKey::ordered(); ProcKey::ordered(); }
+        self.links.remove(id);
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! { verus_proofs::unlinked_kept(*old(self), *self, id); }
+        if let Some(owner) = inside {
+            self.ready(owner);
         }
-        for at in 0..waiting.len() {
-            self.ready(*waiting.get(at).expect("within the length"));
+        if let Some(owner) = outside {
+            self.ready(owner);
+        }
+        let mut posters: Seq<(u64, ProcId), PROCS> = Seq::new();
+        #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(walk =>
+            invariant vstd::std_specs::iter::IteratorSpec::obeys_prophetic_iter_laws(&walk.iter),
+        ))]
+        for (key, poster) in self.posts.range(PostKey::all_of(id)) {
+            posters.push((key.armed, poster.by));
+        }
+        #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(
+            invariant self.kept(), self.attachments == old(self).attachments,
+                fictionet_buf::indexed_specs::ordered::<ProcId>(),
+                fictionet_buf::indexed_specs::ordered::<PostKey>(),
+        ))]
+        for at in 0..posters.len() {
+            let (armed, who) = *posters.get(at).expect("within the length");
+            self.posts.remove(&PostKey { link: id, armed });
+            self.ready(who);
         }
     }
 
@@ -2597,30 +2705,6 @@ impl Core {
         }
     }
 
-    /// Forgets every wait to send on `link`, at its ends and to post to it,
-    /// and lists the procs that waited in `waiting`.
-    fn forget_sends<const N: usize>(&mut self, link: Id<Link>, waiting: &mut Seq<ProcId, N>) {
-        for side in [Side::Inside, Side::Outside] {
-            let end = LinkEnd { link, side };
-            if let (Some(of), Some(ends)) = (self.links.get(link), self.links.rest(link))
-                && (ends.end(side).send_wait.is_some() || ends.end(side).take_wait)
-                && let Some(owner) = of.owner(side)
-            {
-                waiting.push(owner);
-            }
-            self.unwait_at(end);
-        }
-        let mut posters: Seq<(u64, ProcId), PROCS> = Seq::new();
-        for (&PostKey { armed, .. }, poster) in self.posts.range(PostKey::all_of(link)) {
-            posters.push((armed, poster.by));
-        }
-        for at in 0..posters.len() {
-            let (armed, who) = *posters.get(at).expect("within the length");
-            self.posts.remove(&PostKey { link, armed });
-            waiting.push(who);
-        }
-    }
-
     // Attachments.
 
     /// The attachment called `name`, if one is.
@@ -2713,11 +2797,14 @@ impl Core {
     }
 
     /// Detaches attachment `id`, as [`World::detach`](super::World::detach)
-    /// says.
-    ///
-    /// Verus leaves it out until the contract on `Core::close` lands
-    /// (group 2 in `verification/verus/README.md`).
-    #[cfg_attr(all(verus_keep_ghost, verus_world), verifier::external)]
+    /// says: the attachment is gone, and the others are as they were.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(
+        requires old(self).kept(),
+        ensures final(self).kept(),
+            final(self).attachments.resolve(id.0) is None,
+            forall|other: AttachId| other.0.slot_index() != id.0.slot_index() ==>
+                final(self).attachments.resolve(other.0) == old(self).attachments.resolve(other.0),
+    ))]
     pub(super) fn detach(&mut self, id: AttachId) {
         let Some(attached) = self.attachments.get(id.0) else {
             return;
@@ -2731,6 +2818,10 @@ impl Core {
             side: Side::Outside,
         });
         if let Some(&of) = self.links.get(link) {
+            #[cfg(all(verus_keep_ghost, verus_world))]
+            let closed = verus_exec_expr!(Ghost(*self));
+            #[cfg(all(verus_keep_ghost, verus_world))]
+            proof! { LinkKey::ordered(); Link::keys_compare(); }
             self.links.replace(
                 link,
                 Link {
@@ -2738,6 +2829,8 @@ impl Core {
                     ..of
                 },
             );
+            #[cfg(all(verus_keep_ghost, verus_world))]
+            proof! { verus_proofs::relinked_kept(closed@, *self, link); }
         }
         self.attachments.remove(id.0);
     }
