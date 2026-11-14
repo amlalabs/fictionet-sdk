@@ -219,15 +219,17 @@ a step and with that reduction.
 Its bounds against the model's: the model ran four runners on a limit
 of 3, needing 3, 1, 2 and 4, each charging twice. The exploration runs
 those four once each (116,783 states), and the three that fit the limit
-twice each (14,555,530 states), both holding. Four runners twice each
-is open: it passes the 6 GB the explorer runs in before it closes (it
-reached 5.3 GB under a 22-million-state ceiling with no verdict), and it
-is estimated at about 50 million states. Every case runs again with a
-weak compare-exchange that fails spuriously once, except three runners
-twice, which would pass 6 GB with it; that case is open too, estimated at
-about 70 million states. Both are for the explorer after its move to
-Stateright. Counts and the room check that went are in
-[VERIFICATION.md](VERIFICATION.md).
+twice each (14,555,530 states), both holding on the graph walk, which
+also finds any cycle with the clock still. Every case runs again with a
+weak compare-exchange that fails spuriously once. The graph walk keeps
+about 240 bytes a state, so the two largest cases take the set walk
+(`explore_set`), which keeps only a 16-byte fingerprint a state and the
+path it is on: it checks every state and finds every lost wake at a dead
+end, but keeps no graph to find cycles in, so the check for a runner
+woken in a loop stays on the graph walk of the cases above. Three runners
+twice each with a spurious failure holds on the set walk at 109,172,142
+states. Four runners twice each is walking on the set walk. Counts and
+the room check that went are in [VERIFICATION.md](VERIFICATION.md).
 
 ## The memory models
 
