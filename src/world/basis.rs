@@ -36,8 +36,6 @@ pub struct Basis {
     attachments: Lives,
     asks: Lives,
     charges: Places,
-    /// The buffer table's buffers, windows and pools.
-    buffers: [Lives; 3],
 }
 
 /// Where each held charge sits once rebased, and the gone ones met so
@@ -120,20 +118,7 @@ impl Basis {
             attachments,
             asks,
             charges,
-            buffers: Default::default(),
         }
-    }
-
-    /// This basis, with the slots of the buffer table's three arenas.
-    pub(super) fn with_buffers(mut self, buffers: [Lives; 3]) -> Basis {
-        self.buffers = buffers;
-        self
-    }
-
-    /// Renumbers an id into the buffer table's arena `which`: its
-    /// buffers, its windows or its pools.
-    pub(super) fn relabel_buffer<T>(&mut self, which: usize, id: Id<T>) -> Id<T> {
-        self.buffers[which].relabel(id)
     }
 
     /// The time that `now` reads as once rebased: every rebased time is as

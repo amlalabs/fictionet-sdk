@@ -280,28 +280,6 @@ impl<'w> View<'w> {
             })
     }
 
-    /// Every buffer the world pays for: each block it keeps bytes in,
-    /// with its one payer and the pieces of it held.
-    pub fn buffers(&self) -> impl Iterator<Item = super::BufferView> + 'w {
-        self.core.buffers.buffer_views()
-    }
-
-    /// Every receive window that is open or still pays for a buffer.
-    pub fn windows(&self) -> impl Iterator<Item = super::WindowView> + 'w {
-        self.core.buffers.window_views()
-    }
-
-    /// Every pool of blocks.
-    pub fn pools(&self) -> impl Iterator<Item = super::PoolView> + 'w {
-        self.core.buffers.pool_views()
-    }
-
-    /// Whether the buffer table holds nothing: what the end of a run
-    /// checks, beside every node at zero.
-    pub fn no_buffers(&self) -> bool {
-        self.core.buffers.is_empty()
-    }
-
     /// The bytes a charge to `node` may take now: the least room of the
     /// node and every node above it, and zero for a node that has retired.
     pub fn room(&self, node: BudgetId) -> usize {
