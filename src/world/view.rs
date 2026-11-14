@@ -89,8 +89,9 @@ pub struct RoomView {
     pub need: usize,
     /// The end its packet is sent from, for a wait to send on a link.
     pub from: Option<LinkEnd>,
-    /// Whether its bytes would go through now, by the core's own rule for
-    /// room and reservations, or its packet's link has closed.
+    /// Whether its bytes would go through now beside those of the older
+    /// readied waits ahead of it, by the core's own rule for room and
+    /// reservations, or its packet's link has closed.
     pub goes: bool,
 }
 
@@ -266,9 +267,10 @@ impl<'w> View<'w> {
         self.core.budgets.room(node)
     }
 
-    /// Whether a charge of `need` bytes by `id` would go through now, by
-    /// the core's own rule, which weighs its place among the waits for
-    /// room. False for a retired proc, which cannot charge.
+    /// Whether `id`, waiting to charge `need` bytes, would be readied now
+    /// by the core's own rule: the bytes fit beside those of the older
+    /// readied waits ahead of it, with the reservations. False for a
+    /// retired proc, which cannot charge.
     pub fn room_fits(&self, id: ProcId, need: usize) -> bool {
         self.core.room_fits(id, need)
     }
