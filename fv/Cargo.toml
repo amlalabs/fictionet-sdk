@@ -15,7 +15,7 @@ cargo-fuzz = true
 # No default features: the real socket link (`listen`) stays out of every
 # binary we prove, so none can make a network system call through it.
 fictionet = { path = "..", default-features = false }
-rustls = { package = "fictionet-rustls", path = "../rustls", default-features = false, features = ["std", "ring", "tls12"] }
+rustls = { package = "fictionet-rustls", path = "../rustls", default-features = false, features = ["std", "ring"] }
 quinn-proto = { package = "fictionet-quinn-proto", path = "../quinn-proto", default-features = false }
 smoltcp = { path = "../smoltcp", default-features = false }
 # Without libFuzzer linked in: `cargo xtask fv` links its own driver, and
