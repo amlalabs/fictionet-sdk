@@ -17,18 +17,17 @@
 //! [`Task::Claims`] drives a layer stack whose one layer reports a change
 //! from every advance and moves nothing, and runs the stack again at once
 //! while the driver says its allowance ran out, as a runner does. Left
-//! alone, it is [`Task::Spins`] by another road. The driver's debug check
-//! stops the stack at its first advance, the task ends there, and the lab
+//! alone, it is [`Task::Spins`] by another road. The driver ends the stack
+//! at its first advance, the task ends there, and the lab
 //! ends: the explorer must find that every property holds, and a driver
 //! that stops checking makes it report a cycle with the clock still.
 
 use std::convert::Infallible;
 use std::future::poll_fn;
-use std::panic::{self, AssertUnwindSafe};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::task::Poll;
 
-use fictionet::stdlib::layer::{Admit, Budget, Driver, Env, Layer, Top};
+use fictionet::stdlib::layer::{Admit, Budget, Driver, DriverError, Env, Layer, Top};
 use fictionet::time::{Instant, ms};
 use fictionet::{Cx, Seed, SeededEntropy};
 
@@ -65,7 +64,11 @@ impl Layer for Claims {
     type Done = ();
     type Error = Infallible;
 
-    fn on_event(&mut self, _: &mut Env<'_, ()>, e: Infallible) -> Result<Admit<Infallible>, Infallible> {
+    fn on_event(
+        &mut self,
+        _: &mut Env<'_, ()>,
+        e: Infallible,
+    ) -> Result<Admit<Infallible>, Infallible> {
         match e {}
     }
 
@@ -216,10 +219,9 @@ impl Model for LabClock {
                             );
                             poll_fn(|cx| {
                                 lock(&shared).ran.task = true;
-                                let run = panic::catch_unwind(AssertUnwindSafe(|| driver.run()));
-                                match run {
-                                    // The driver stopped the stack.
-                                    Err(_) => {
+                                match driver.run() {
+                                    // The driver ended the stack.
+                                    Err(DriverError::Unmoved { .. }) => {
                                         lock(&shared).stopped = true;
                                         Poll::Ready(())
                                     }
@@ -228,6 +230,7 @@ impl Model for LabClock {
                                         Poll::Pending
                                     }
                                     Ok(_) => Poll::Ready(()),
+                                    Err(error) => panic!("the stack ended for another reason: {error}"),
                                 }
                             })
                             .await

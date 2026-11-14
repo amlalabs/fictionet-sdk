@@ -986,7 +986,11 @@ impl<H: Handler> Server<H> {
                     Ended::Conn(crate::stdlib::network::ConnError::Reset)
                 }
                 Err(stack::StackError::Cancelled) => Ended::Cancelled,
-                Err(stack::StackError::Layer(_) | stack::StackError::Timer { .. }) => Ended::Failed,
+                Err(
+                    stack::StackError::Layer(_)
+                    | stack::StackError::Timer { .. }
+                    | stack::StackError::Unmoved { .. },
+                ) => Ended::Failed,
             };
             handler.observe(
                 &Context {

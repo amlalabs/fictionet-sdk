@@ -1344,8 +1344,8 @@ where
     /// One visit to child `key`: its internal work, one event in, one
     /// command out, and credit granted again. Returns whether anything
     /// moved. The child stays ready if something moved or if the mux's
-    /// queue had no room for what it has to send.
-    fn visit(&mut self, env: &mut RouterEnv<'_, B>, key: usize) -> bool {
+    /// queue had no room for what it has to send, and returns that too.
+    fn visit(&mut self, env: &mut RouterEnv<'_, B>, key: usize) -> (bool, bool) {
         self.ready.unlink(&mut self.places.kids, key);
         let since = self.places.kids[key].budget.refusals();
         let id = self.places.kids[key].id;
@@ -1353,11 +1353,11 @@ where
         // child, not the stack.
         let (visited, refused) = env.noted(|env| self.visit_kid(env, key));
         let Some((moved, waiting)) = visited else {
-            return true;
+            return (true, false);
         };
         if let Some(Refused { layer, refused }) = refused {
             self.fail(env, id, ChildReport::Timer { id, layer, refused });
-            return true;
+            return (true, false);
         }
         let kid = &mut self.places.kids[key];
         if kid
@@ -1365,10 +1365,10 @@ where
             .is_some()
         {
             self.refuse(env, id, Closing::Failed);
-            return true;
+            return (true, false);
         }
         self.called(key, moved || waiting);
-        moved
+        (moved, moved || waiting)
     }
 
     /// The visit itself: whether anything moved and whether the child waits
@@ -1870,21 +1870,25 @@ where
         }
         self.collect_wakes();
         // The children ready now, in list order, each once, until QUEUE of
-        // them have moved. One that stays ready goes to the end and waits
-        // for the next advance, which comes since this one moved. A child
-        // that moved nothing does not count, so the advance reports a
-        // change only when one moved.
-        let mut moved = 0;
+        // them stayed ready. One that stays ready goes to the end and waits
+        // for the next advance. A visit that leaves the child no longer
+        // ready does not count, so a sweep with nothing moved stops only
+        // at children that wait for room in the mux's queue, which output
+        // taken below frees, and the advance reports a change only when a
+        // child moved.
+        let mut stayed = 0;
+        let mut moved = false;
         for _ in 0..self.ready.len {
-            if moved == QUEUE {
+            if stayed == QUEUE {
                 break;
             }
             let Some(key) = self.ready.head else {
                 break;
             };
-            moved += usize::from(self.visit(env, key));
+            let (visit_moved, stays) = self.visit(env, key);
+            moved |= visit_moved;
+            stayed += usize::from(stays);
         }
-        let moved = moved > 0;
         self.places.release();
         Ok(moved)
     }
@@ -2802,7 +2806,8 @@ mod tests {
             }
             self.tries += 1;
             self.held = env.budget().charge(self.want);
-            Ok(self.held.is_some())
+            // A charge alone is no change.
+            Ok(false)
         }
         fn on_event(
             &mut self,
@@ -3475,6 +3480,8 @@ mod tests {
         fire: Fire,
         armed: bool,
         busy: bool,
+        /// The byte a busy alarm wrote, until the router takes it.
+        out: Option<StreamCommand>,
     }
 
     impl Alarm {
@@ -3491,6 +3498,7 @@ mod tests {
                 fire,
                 armed: false,
                 busy: false,
+                out: None,
             }
         }
     }
@@ -3518,7 +3526,7 @@ mod tests {
             match c {}
         }
         fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<StreamCommand> {
-            None
+            self.out.take()
         }
         fn take_event(&mut self) -> Option<Infallible> {
             None
@@ -3529,7 +3537,13 @@ mod tests {
             {
                 self.armed = env.arm((), at).is_ok();
             }
-            Ok(self.busy)
+            // A busy alarm writes a byte whenever its last one was taken.
+            let busy = self.busy && self.out.is_none();
+            if busy {
+                self.out = Some(StreamCommand::Write(Chunk::unpaid(vec![0])));
+                env.made_output();
+            }
+            Ok(busy)
         }
         fn on_timer(&mut self, env: &mut Env<'_, ()>, (): ()) -> Result<(), Infallible> {
             self.armed = false;
@@ -3901,8 +3915,11 @@ mod tests {
         let mut ids = Vec::new();
         for name in 0..count {
             let child = slots.insert(()).unwrap();
-            ids.push(child.id());
+            let id = child.id();
+            ids.push(id);
             let _ = driver.deliver(MuxEvent::Opened(child, name, 8)).unwrap();
+            // Room for the bytes a busy child writes.
+            let _ = driver.deliver(MuxEvent::Credit(id, 1 << 16)).unwrap();
         }
         (driver, ids)
     }

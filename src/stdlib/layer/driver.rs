@@ -114,6 +114,13 @@ pub enum DriverError<E> {
         /// The time it asked for, and the time of its call.
         refused: NotAfterNow,
     },
+    /// A layer reported a change from [`Layer::advance`] with no input
+    /// taken, no output made and no timer fired: it would be advanced
+    /// again at the same time for ever, and nothing would move time on.
+    Unmoved {
+        /// The type name of the stack, for the report.
+        layer: &'static str,
+    },
 }
 
 impl<E: core::fmt::Display> core::fmt::Display for DriverError<E> {
@@ -121,6 +128,9 @@ impl<E: core::fmt::Display> core::fmt::Display for DriverError<E> {
         match self {
             DriverError::Layer(e) => e.fmt(f),
             DriverError::Timer { layer, refused } => write!(f, "{layer} armed {refused}"),
+            DriverError::Unmoved { layer } => {
+                write!(f, "{layer} reported a change with nothing moved")
+            }
         }
     }
 }
@@ -129,7 +139,7 @@ impl<E: core::error::Error + 'static> core::error::Error for DriverError<E> {
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             DriverError::Layer(e) => Some(e),
-            DriverError::Timer { .. } => None,
+            DriverError::Timer { .. } | DriverError::Unmoved { .. } => None,
         }
     }
 }
@@ -415,11 +425,12 @@ impl<L: Layer> Driver<L> {
     /// [`DriverError::Timer`], naming the layer. A stack that is terminal
     /// at the end of the run has its timers disarmed.
     ///
-    /// In debug builds, a stack whose [`advance`](Layer::advance) reports
-    /// a change with no input taken and no output made fails an assertion
-    /// that names its type. Each step then moves a byte or an item, so at
-    /// one time the steps, and the runs after an exhausted one, are
-    /// bounded by what the stack holds and is offered.
+    /// A stack whose [`advance`](Layer::advance) reports a change with no
+    /// input taken, no output made and no timer fired in its step is ended
+    /// with [`DriverError::Unmoved`], naming the stack. Each step then
+    /// moves a byte or an item or fires a timer, so at one time the steps,
+    /// and the runs after an exhausted one, are bounded by what the stack
+    /// holds and is offered and the timers due.
     pub fn run(&mut self) -> Result<bool, DriverError<L::Error>> {
         self.run_in(None)
     }
@@ -437,6 +448,10 @@ impl<L: Layer> Driver<L> {
         // so a timer armed during it is not due in it.
         let mut env = env!(self, room);
         for _ in 0..self.steps {
+            // What moves in a step is noted afresh: a timer that fires in
+            // it ([`Env::take_due`] notes it), and what its advance takes
+            // and makes.
+            env.take_moved();
             let due = env.take_due();
             let step = due.is_some();
             if let Some(timer) = due {
@@ -448,18 +463,15 @@ impl<L: Layer> Driver<L> {
             if env.refused() {
                 break;
             }
-            // What the timer moved is the timer's: the advance answers for
-            // its own change.
-            env.take_moved();
             let advanced = self.layer.advance(&mut env).map_err(DriverError::Layer)?;
-            // A change with no input taken and no output made would be
-            // reported again in the next step, and in the next run after
-            // an exhausted one, for ever at the same time.
-            debug_assert!(
-                !advanced || env.take_moved(),
-                "{} reported a change from advance with no input taken and no output made",
-                core::any::type_name::<L>(),
-            );
+            // A change with nothing moved would be reported again in the
+            // next step, and in the next run after an exhausted one, for
+            // ever at the same time.
+            if advanced && !env.take_moved() {
+                return Err(DriverError::Unmoved {
+                    layer: core::any::type_name::<L>(),
+                });
+            }
             let step = advanced || step;
             if env.refused() {
                 break;
@@ -861,7 +873,8 @@ mod tests {
             }
             self.tries += 1;
             self.held = env.budget().charge(self.want);
-            Ok(self.held.is_some())
+            // A charge alone is no change.
+            Ok(false)
         }
         fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<()> {
             None
@@ -914,7 +927,8 @@ mod tests {
         drop(hog);
         assert!(driver.woken(), "the release marks the stack");
         assert_eq!(woken(), 1, "and wakes its task once");
-        assert!(driver.run().unwrap(), "the layer tries again and fits");
+        // The layer tries again and fits: a charge alone is no change.
+        assert!(!driver.run().unwrap());
         assert!(driver.layer().tries > tries);
         assert!(driver.layer().held.is_some());
         assert!(!driver.woken(), "the run served the wake");
@@ -942,7 +956,8 @@ mod tests {
         };
         let (mut fits, mut waits, mut starves) = (stack(48), stack(32), stack(budget.limit() + 1));
         let marks = [fits.refusals(), waits.refusals(), starves.refusals()];
-        assert!(fits.run().unwrap());
+        // A charge alone is no change.
+        assert!(!fits.run().unwrap());
         assert_eq!(budget.used(), 48, "a stack charges the shared count");
         assert!(!waits.run().unwrap(), "no room is left for the second");
         assert!(
@@ -994,7 +1009,8 @@ mod tests {
                 return Ok(false);
             }
             self.held = env.budget().charge(self.want);
-            Ok(self.held.is_some())
+            // A charge alone is no change.
+            Ok(false)
         }
         fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<()> {
             None
@@ -1036,7 +1052,8 @@ mod tests {
 
         drop(hog);
         assert_eq!(woken(), 1);
-        assert!(driver.run().unwrap(), "the layer tries again and fits");
+        // The layer tries again and fits: a charge alone is no change.
+        assert!(!driver.run().unwrap());
         assert!(driver.layer().held.is_some());
     }
 
@@ -1121,7 +1138,10 @@ mod tests {
         let mut driver = timed(layer);
         driver.run().unwrap();
         driver.set_now(ms(1));
-        let DriverError::Timer { layer, refused } = driver.run().unwrap_err();
+        let error = driver.run().unwrap_err();
+        let DriverError::Timer { layer, refused } = error else {
+            panic!("the stack ended for another reason: {error:?}");
+        };
         assert!(layer.ends_with("::Timed"), "{layer}");
         assert_eq!((refused.at, refused.now), (ms(1), ms(1)));
         assert_eq!(driver.timers().get(&Which::First), None);
@@ -1130,7 +1150,10 @@ mod tests {
         let mut driver = timed(Timed::new(ms(1), ms(2)));
         driver.set_now(ms(1));
         assert!(matches!(driver.deliver(()), Ok(Admit::Taken)));
-        let DriverError::Timer { refused, .. } = driver.run().unwrap_err();
+        let error = driver.run().unwrap_err();
+        let DriverError::Timer { refused, .. } = error else {
+            panic!("the stack ended for another reason: {error:?}");
+        };
         assert_eq!(refused.at, ms(1));
     }
 
@@ -1329,24 +1352,18 @@ mod tests {
         fn advance(&mut self, env: &mut Env<'_, ()>) -> Result<bool, Infallible> {
             let now = env.now();
             let mut room = env.world().expect("the stack runs in a proc");
-            Ok(match self.held.take() {
-                None if self.charged_at.is_none() => match room.charge(8) {
-                    Some(charge) => {
+            match self.held.take() {
+                None if self.charged_at.is_none() => {
+                    if let Some(charge) = room.charge(8) {
                         self.held = Some(charge);
                         self.charged_at = Some(now);
-                        true
                     }
-                    None => false,
-                },
-                Some(charge) if now >= self.give_back_at => {
-                    room.release(charge);
-                    true
                 }
-                held => {
-                    self.held = held;
-                    false
-                }
-            })
+                Some(charge) if now >= self.give_back_at => room.release(charge),
+                held => self.held = held,
+            }
+            // Taking or giving back a charge alone is no change.
+            Ok(false)
         }
         fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<()> {
             None
@@ -1481,11 +1498,9 @@ mod tests {
 
     /// Reports a change from every advance. It notes output made only when
     /// `notes` says so, and otherwise moves nothing at all.
-    #[cfg(debug_assertions)]
     struct Claims {
         notes: bool,
     }
-    #[cfg(debug_assertions)]
     impl Layer for Claims {
         type Lower = Units;
         type Upper = Top;
@@ -1518,25 +1533,87 @@ mod tests {
         }
     }
 
-    #[cfg(debug_assertions)]
-    fn run_claims(notes: bool) -> std::thread::Result<Result<bool, DriverError<Infallible>>> {
-        let mut driver = Driver::new(
+    fn run_claims(notes: bool) -> Result<bool, DriverError<Infallible>> {
+        Driver::new(
             Claims { notes },
             Arc::new(SeededEntropy::new(Seed::from_u64(0))),
             Budget::new(64),
             Instant::ZERO,
-        );
-        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| driver.run()))
+        )
+        .run()
     }
 
     /// The control: a layer whose advance reports a change with no input
-    /// taken and no output made would be run again at the same time for
-    /// ever. In debug builds the driver stops it at its first advance. The
-    /// same layer noting the output it makes runs, and uses its allowance.
-    #[cfg(debug_assertions)]
+    /// taken, no output made and no timer fired would be run again at the
+    /// same time for ever. The driver ends the stack at its first advance.
+    /// The same layer noting the output it makes runs, and uses
+    /// its allowance.
     #[test]
-    fn a_change_with_nothing_moved_is_stopped() {
-        assert!(run_claims(false).is_err(), "the driver stops it");
-        assert!(matches!(run_claims(true), Ok(Ok(true))));
+    fn a_change_with_nothing_moved_ends_the_stack() {
+        assert!(matches!(
+            run_claims(false),
+            Err(DriverError::Unmoved { .. })
+        ));
+        assert!(matches!(run_claims(true), Ok(true)));
+    }
+
+    /// Arms a timer in its first advance, and reports a change from the
+    /// advance in the step its timer fires, moving nothing else.
+    struct Rings {
+        armed: bool,
+        rang: bool,
+    }
+    impl Layer for Rings {
+        type Lower = Units;
+        type Upper = Top;
+        type Report = ();
+        type Timer = ();
+        type Work = ();
+        type Done = ();
+        type Error = Infallible;
+        fn on_event(&mut self, _: &mut Env<'_, ()>, e: ()) -> Result<Admit<()>, Infallible> {
+            Ok(Admit::Blocked(e))
+        }
+        fn on_command(
+            &mut self,
+            _: &mut Env<'_, ()>,
+            c: Infallible,
+        ) -> Result<Admit<Infallible>, Infallible> {
+            match c {}
+        }
+        fn on_timer(&mut self, _: &mut Env<'_, ()>, (): ()) -> Result<(), Infallible> {
+            self.rang = true;
+            Ok(())
+        }
+        fn advance(&mut self, env: &mut Env<'_, ()>) -> Result<bool, Infallible> {
+            if !std::mem::replace(&mut self.armed, true) {
+                let _ = env.arm((), ms(1));
+            }
+            Ok(std::mem::take(&mut self.rang))
+        }
+        fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<()> {
+            None
+        }
+        fn take_event(&mut self) -> Option<Infallible> {
+            None
+        }
+    }
+
+    /// A timer that fires is a change: an advance that reports one in the
+    /// step its timer fired runs on.
+    #[test]
+    fn a_timer_fired_is_a_change() {
+        let mut driver = Driver::new(
+            Rings {
+                armed: false,
+                rang: false,
+            },
+            Arc::new(SeededEntropy::new(Seed::from_u64(0))),
+            Budget::new(64),
+            Instant::ZERO,
+        );
+        assert!(matches!(driver.run(), Ok(false)));
+        driver.set_now(ms(1));
+        assert!(matches!(driver.run(), Ok(true)));
     }
 }

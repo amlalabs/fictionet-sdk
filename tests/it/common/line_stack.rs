@@ -253,6 +253,31 @@ impl<A: LineApp> Lined<A> {
         &self.app
     }
 
+    /// Opens the connection, in its first call that reads or advances:
+    /// the line buffer is paid for and the application hears it opened.
+    /// Returns whether the application said something.
+    fn open(
+        &mut self,
+        env: &mut Env<'_, Infallible, A::Timer>,
+    ) -> Result<bool, LinedError<A::Error>> {
+        // The buffer keeps a consumed prefix until it is as long as what
+        // is left, so it grows to twice its limit.
+        let limit = self
+            .stream
+            .limit()
+            .max(Decode::capacity(self.stream.decoder()));
+        let charge = env.budget().charge(limit * 2).ok_or(LinedError::Budget)?;
+        self.charge = Some(charge);
+        self.opened = true;
+        let said = (self.writes.len(), self.work.len(), self.close);
+        self.call(env, |app, out| app.open(out))?;
+        let spoke = (self.writes.len(), self.work.len(), self.close) != said;
+        if spoke {
+            env.made_output();
+        }
+        Ok(spoke)
+    }
+
     fn call(
         &mut self,
         env: &mut Env<'_, Infallible, A::Timer>,
@@ -304,6 +329,9 @@ impl<A: LineApp> Layer for Lined<A> {
         env: &mut Env<'_, Infallible, A::Timer>,
         event: StreamEvent,
     ) -> Result<Admit<StreamEvent>, Self::Error> {
+        if !self.opened && matches!(event, StreamEvent::Data(_) | StreamEvent::Ended) {
+            self.open(env)?;
+        }
         match event {
             StreamEvent::Written(_) => Ok(Admit::Taken),
             StreamEvent::Reset => {
@@ -314,7 +342,6 @@ impl<A: LineApp> Layer for Lined<A> {
                 env.disarm_where(|_| true);
                 Ok(Admit::Taken)
             }
-            event if !self.opened => Ok(Admit::Blocked(event)),
             event if self.next.is_some() => Ok(Admit::Blocked(event)),
             event if self.close || self.peer_ended => Ok(Admit::Closed(event)),
             StreamEvent::Data(mut chunk) => {
@@ -371,25 +398,7 @@ impl<A: LineApp> Layer for Lined<A> {
         if self.reset {
             return Ok(false);
         }
-        let mut moved = false;
-        if !self.opened {
-            // The buffer keeps a consumed prefix until it is as long as
-            // what is left, so it grows to twice its limit.
-            let limit = self
-                .stream
-                .limit()
-                .max(Decode::capacity(self.stream.decoder()));
-            let charge = env.budget().charge(limit * 2).ok_or(LinedError::Budget)?;
-            self.charge = Some(charge);
-            self.opened = true;
-            // Opening is a change when the application says something.
-            let said = (self.writes.len(), self.work.len(), self.close);
-            self.call(env, |app, out| app.open(out))?;
-            if (self.writes.len(), self.work.len(), self.close) != said {
-                env.made_output();
-                moved = true;
-            }
-        }
+        let mut moved = !self.opened && self.open(env)?;
         for _ in 0..LINES_PER_ADVANCE {
             // A reply goes below before the next line is read.
             if !self.reading() || !self.writes.is_empty() {
