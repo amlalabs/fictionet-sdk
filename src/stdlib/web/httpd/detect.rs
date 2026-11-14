@@ -215,16 +215,20 @@ impl<S: MakeVersion> Detect<S> {
     }
 
     /// Arms the first-bytes deadline in the first call. A deadline that has
-    /// come already, as with no time at all, closes at once.
-    fn start(&mut self, env: &mut Env<'_, Infallible>) {
-        if let Some(timeout) = self.timeout.take() {
-            let at = env.now() + timeout;
-            if at > env.now() {
-                let _ = env.arm((), at);
-            } else {
-                self.expire();
-            }
+    /// come already, as with no time at all, closes at once: its end is
+    /// output made. Returns whether it closed.
+    fn start(&mut self, env: &mut Env<'_, Infallible>) -> bool {
+        let Some(timeout) = self.timeout.take() else {
+            return false;
+        };
+        let at = env.now() + timeout;
+        if at > env.now() {
+            let _ = env.arm((), at);
+            return false;
         }
+        self.expire();
+        env.made_output();
+        true
     }
 
     fn undecided(&self) -> bool {
@@ -332,9 +336,8 @@ impl<S: MakeVersion> Layer for Detect<S> {
     }
 
     fn advance(&mut self, env: &mut Env<'_, Infallible>) -> Result<bool, Infallible> {
-        let fresh = self.timeout.is_some();
-        self.start(env);
-        Ok(fresh)
+        // Arming the deadline is no change: only closing at once is.
+        Ok(self.start(env))
     }
 
     fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<StreamCommand> {

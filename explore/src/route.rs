@@ -462,7 +462,7 @@ impl Layer for Part {
     }
 
     /// `L` and `B` move what they hold on; `A` carries out its order.
-    fn advance(&mut self, _: &mut Env<'_, ()>) -> Result<bool, Infallible> {
+    fn advance(&mut self, env: &mut Env<'_, ()>) -> Result<bool, Infallible> {
         let mut shared = self.shared.borrow_mut();
         if self.role != Role::A {
             let part = shared.part(self.role);
@@ -475,6 +475,10 @@ impl Layer for Part {
             if down {
                 let piece = std::mem::take(&mut part.down_in);
                 part.down_out.push_back(piece);
+            }
+            // What it passes on is input it took.
+            if up || down {
+                env.took_input();
             }
             return Ok(up || down);
         }
@@ -497,6 +501,9 @@ impl Layer for Part {
             }
             Order::Boundary { below, above } => shared.boundary = Some((below, above)),
         }
+        // Each order takes input: a token used, a piece passed on, or the
+        // input up to the boundary handed over.
+        env.took_input();
         Ok(true)
     }
 
@@ -648,7 +655,13 @@ where
 
     fn advance(&mut self, env: &mut Env<'_, U::Report, U::Timer>) -> Result<bool, U::Error> {
         let moved = self.part.advance(env)?;
-        Ok(moved || std::mem::take(&mut self.refused))
+        // A chain notes as input taken what its `offer` counts as a move,
+        // so the flawed `offer` notes the refusal it counts.
+        let refused = std::mem::take(&mut self.refused);
+        if refused {
+            env.took_input();
+        }
+        Ok(moved || refused)
     }
 
     fn on_timer(

@@ -1147,13 +1147,21 @@ impl fictionet_buf::Fork for AcceptedInner {
 }
 
 impl Accepted {
-    /// What the accepted connection holds, `None` once its hello is
-    /// answered, for explorations. The hello itself is the one that was
-    /// read.
+    /// What the accepted connection holds, its hello as read with it,
+    /// `None` once its hello is answered, for explorations.
     #[cfg(feature = "explore")]
     pub fn snapshot(&self) -> Option<crate::explore::Snapshot> {
         let inner = self.inner.as_ref()?;
-        Some(inner.connection.snapshot())
+        let mut message = Vec::new();
+        inner.message.payload.encode(&mut message);
+        Some(crate::explore::Snapshot {
+            hello: Some(crate::explore::HeldHello {
+                version: u16::from(inner.message.version),
+                message,
+                state_paid: inner.state_paid.is_some(),
+            }),
+            ..inner.connection.snapshot()
+        })
     }
 
     /// Get the [`ClientHello`] for this connection.

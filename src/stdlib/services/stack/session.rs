@@ -157,6 +157,8 @@ where
             return Ok(false);
         }
         self.lifetime.expire(expiry);
+        // The idle end goes to the application, or the reset down.
+        env.made_output();
         match expiry {
             Expiry::Idle => self.event = Some(StreamEvent::Ended),
             Expiry::Stalled => {
@@ -374,6 +376,7 @@ where
                 Admit::Blocked(event) | Admit::Partial(event) => self.event = Some(event),
                 _ => {
                     // The idle EOF is in: the input is over.
+                    env.took_input();
                     self.lifetime.end_input();
                     moved = true;
                 }
@@ -643,8 +646,9 @@ pub(super) mod tests {
             if self.held.is_some() {
                 return Ok(false);
             }
+            // A charge alone takes no input and makes no output.
             self.held = env.budget().charge(self.want);
-            Ok(self.held.is_some())
+            Ok(false)
         }
         fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<StreamCommand> {
             None
@@ -747,8 +751,9 @@ pub(super) mod tests {
                 return Ok(false);
             }
             let view = self.view.get_or_insert_with(|| env.budget().view());
+            // A charge alone takes no input and makes no output.
             self.held = view.charge(self.want);
-            Ok(self.held.is_some())
+            Ok(false)
         }
         fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<StreamCommand> {
             None

@@ -682,7 +682,10 @@ pub async fn serve_connection<C: RunConnection + Unpin>(
     match stack::stream(fcx, conn, &info, stack, budget, limits, |_| {}).await {
         Err(StackError::Cancelled) => Err(Cancelled),
         // A layer that gives up ends its connection alone.
-        Ok(_) | Err(StackError::Layer(_) | StackError::Timer { .. }) => Ok(()),
+        Ok(_)
+        | Err(StackError::Layer(_) | StackError::Timer { .. } | StackError::Unmoved { .. }) => {
+            Ok(())
+        }
     }
 }
 
