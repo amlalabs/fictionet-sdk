@@ -482,7 +482,7 @@ impl Cx {
     /// turns](fn@crate::run#taking-turns)), so yielding is not a way to
     /// make time pass: in a lab the next turn comes at the same instant. A
     /// world adds delay with its links, such as
-    /// [`delay`](crate::stdlib::network::delay), or waits with
+    /// a [`Shaper`](crate::stdlib::network::Shaper), or waits with
     /// [`sleep`](Self::sleep).
     ///
     /// Returns [`Cancelled`] instead if this `Cx`'s [region](Cx#regions) is

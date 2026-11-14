@@ -280,7 +280,11 @@ fn tcp_bulk(
             }
             Topology::Delay(ms) => {
                 let (a, b) = pair();
-                let b = stdlib::network::delay(&fcx, fictionet::time::ms(ms), b);
+                let b = fictionet_test_support::link(
+                    &fcx,
+                    stdlib::network::Shaper::delay(fictionet::time::ms(ms)),
+                    b,
+                );
                 (a, b, Vec::new())
             }
             Topology::Path => {
@@ -447,9 +451,17 @@ fn unread(delayed: bool, n: usize, result: Arc<Mutex<Option<u64>>>) -> World {
     World::new(move |fcx, checkpoint| async move {
         let (mut a, b) = pair();
         let mut far = if delayed {
-            stdlib::network::delay(&fcx, fictionet::time::ms(60_000), b)
+            fictionet_test_support::link(
+                &fcx,
+                stdlib::network::Shaper::delay(fictionet::time::ms(60_000)),
+                b,
+            )
         } else {
-            stdlib::network::bottleneck(&fcx, 1_000_000_000_000, 64, b)
+            fictionet_test_support::link(
+                &fcx,
+                stdlib::network::Shaper::bottleneck(1_000_000_000_000, 64),
+                b,
+            )
         };
         checkpoint.wait().await;
         for i in 0..n {

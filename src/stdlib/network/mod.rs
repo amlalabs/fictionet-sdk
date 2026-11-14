@@ -27,7 +27,7 @@ pub use connection::{
     ConnError, ConnInfo, Connection, ConnectionExt, DatagramSocket, DatagramSocketExt, Flushing,
     Read, Reading, Receiving, ShuttingDown, Transport, Writing, WritingAll,
 };
-pub use link::{Direction, bottleneck, delay, filter, tap};
+pub use link::{Direction, LINK_OUTPUT, Shaper, filter, tap};
 pub use state::{
     Accepted, Bind, ElementKey, Flow, InUse, Lease, Listen, Listened, Listeners, MachineId,
     NetState, Network, Port, Protocol, TakeAccepted,

@@ -17,7 +17,7 @@ use std::time::{Duration, SystemTime};
 use fictionet::fabric;
 use fictionet::prelude::*;
 use fictionet::stdlib::network::net::{Fabric, Role, Router};
-use fictionet::stdlib::network::{Direction, delay, filter, ip, route, tcp};
+use fictionet::stdlib::network::{Direction, Shaper, filter, ip, route, tcp};
 use fictionet::stdlib::services::tls::{self, ServerConfig};
 use fictionet::{Cx, End, pair};
 use rustls::ClientConfig;
@@ -61,7 +61,11 @@ fn https_through_a_router(
         // each way.
         let (router_to_server, server_cable) = pair();
         let (router_to_client, client_cable) = pair();
-        let client_cable = delay(&fcx, Duration::from_millis(5), client_cable);
+        let client_cable = fictionet_test_support::link(
+            &fcx,
+            Shaper::delay(Duration::from_millis(5)),
+            client_cable,
+        );
         let mut fabric = Fabric::new();
         let router = fabric.add(Router::new());
         let fabric = fabric::start(&fcx, fabric);
@@ -194,7 +198,7 @@ fn a_receiver_acks_every_second_segment() {
     let seen = counts.clone();
     world(Duration::from_secs(60), move |fcx| async move {
         let (a, b) = pair();
-        let b = delay(&fcx, Duration::from_millis(5), b);
+        let b = fictionet_test_support::link(&fcx, Shaper::delay(Duration::from_millis(5)), b);
         let b = count(&fcx, b, seen);
         let sender = tcp::endpoint(&fcx, a, "10.0.0.1".parse().unwrap());
         let receiver = tcp::endpoint(&fcx, b, "10.0.0.2".parse().unwrap());
