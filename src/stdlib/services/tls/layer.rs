@@ -319,7 +319,9 @@ impl<S: Spawn, P> WorldStep<S, P> for Pick {
     fn step(&mut self, env: &mut WorldEnv<'_, S, P>) -> Poll<Option<SelectedConfig>> {
         match &mut self.way {
             Way::Config(config) => Poll::Ready(Some(config.clone().into())),
-            Way::With(picking) => picking.step(env),
+            // A pick whose code was cancelled picks nothing, which refuses the
+            // name.
+            Way::With(picking) => picking.step(env).map(|picked| picked.ok().flatten()),
         }
     }
 

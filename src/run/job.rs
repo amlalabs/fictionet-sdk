@@ -16,7 +16,7 @@ use std::task::{Context, Poll, Wake, Waker};
 use super::region::{RegionId, RegionKey};
 use super::task::BoxFuture;
 use super::{AsyncState, Inbox, OUTSIDE, RunProc};
-use crate::Cx;
+use crate::{Cancelled, Cx};
 use crate::stdlib::layer::{ByteStream, LayerWork, Top, Works};
 use crate::stdlib::services::stack::{Boxed, ErasedWork};
 use crate::sync::Mutex;
@@ -25,48 +25,78 @@ use crate::world::{AskId, Env, Step};
 /// A world state whose steps can start async code as tasks: the run's
 /// [`AsyncState`]. A step that runs async code bounds the state by this.
 pub trait Spawn {
-    /// Starts `start` as a task, in the region of the task stepped now, or
-    /// in the run's root region outside any task, with a region made for
-    /// its job inside that one. The task's waker answers `ask`. Returns the
-    /// job's region, or `None` if the run has gone or the region takes no
-    /// more tasks: the job never runs.
-    fn spawn_job(&mut self, ask: AskId, start: JobStart) -> Option<JobRegion>;
+    /// Starts `start` as a task, with a region made for its job inside
+    /// `parent`, or inside the region of the task stepped now when `parent`
+    /// is `None`. The task's waker answers `ask`. Returns the job's region,
+    /// or `None` when the job never runs: the run has gone, no region was
+    /// given outside a task, or the region takes no more tasks. The task's
+    /// waker answers `ask` then too.
+    fn spawn_job(
+        &mut self,
+        ask: AskId,
+        start: JobStart,
+        parent: Option<&JobRegion>,
+    ) -> Option<JobRegion>;
 
     /// Cancels the region of a job: its code is dropped at its next wait,
     /// and its tasks stop as any cancelled task does.
-    fn cancel_job(&mut self, job: JobRegion);
+    fn cancel_job(&mut self, job: &JobRegion);
 }
 
 /// The task a [`Spawned`] starts, given the job's context and the waker
 /// that answers the step's ask.
 pub struct JobStart(Box<dyn FnOnce(Cx, Waker) -> BoxFuture + Send>);
 
-/// The region a job of a [`Spawned`] runs in.
-#[derive(Clone, Copy, Debug)]
-pub struct JobRegion(RegionId);
+/// A region that the job of a [`Spawned`] runs in, or that jobs are
+/// started in ([`Spawned::within`]). The region is kept while this is
+/// held.
+#[derive(Clone)]
+pub struct JobRegion(Arc<RegionKey>);
+
+impl Cx {
+    /// This context's [region](Cx#regions), for jobs to start in
+    /// ([`Spawned::within`]): what opens connections passes it down to
+    /// the work they make, so a failure in that work fails this region,
+    /// and cancelling it reaches that work.
+    pub fn job_region(&self) -> JobRegion {
+        JobRegion(self.region.clone())
+    }
+}
 
 impl Spawn for AsyncState {
-    fn spawn_job(&mut self, ask: AskId, start: JobStart) -> Option<JobRegion> {
+    fn spawn_job(
+        &mut self,
+        ask: AskId,
+        start: JobStart,
+        parent: Option<&JobRegion>,
+    ) -> Option<JobRegion> {
         let run = self.run.upgrade()?;
-        let parent = self
-            .tasks
-            .current
-            .and_then(|seq| self.tasks.live.get(&seq))
-            .map(|entry| entry.region)
-            .or(self.root)?;
+        let parent = match parent {
+            Some(parent) => parent.0.id,
+            None => self
+                .tasks
+                .current
+                .and_then(|seq| self.tasks.live.get(&seq))
+                .map(|entry| entry.region)?,
+        };
         let id = self.regions.add(Some(parent));
-        let job = Cx::for_job(run.clone(), RegionKey::new(id, &self.regions, &run));
+        let key = RegionKey::new(id, &self.regions, &run);
+        let job = Cx::for_job(run.clone(), key.clone());
         let waker = Waker::from(Arc::new(Answer {
             ask,
             sent: AtomicBool::new(false),
             queue: run.queue.clone(),
         }));
-        self.admit(parent, (start.0)(job, waker))?;
-        Some(JobRegion(id))
+        if self.admit(parent, (start.0)(job, waker)).is_none() {
+            // The job's region goes with the job that never ran in it.
+            self.cancel_region(id, false);
+            return None;
+        }
+        Some(JobRegion(key))
     }
 
-    fn cancel_job(&mut self, job: JobRegion) {
-        self.cancel_region(job.0, false);
+    fn cancel_job(&mut self, job: &JobRegion) {
+        self.cancel_region(job.0.id, false);
     }
 }
 
@@ -90,19 +120,35 @@ impl Wake for Answer {
     }
 }
 
+/// Wakes its waker when dropped: a job's task answers its step's ask
+/// however the task ends, with its output or without.
+struct AnswerOnDrop(Waker);
+
+impl Drop for AnswerOnDrop {
+    fn drop(&mut self) {
+        self.0.wake_by_ref();
+    }
+}
+
 /// Async code run as a task of the run, for a step that is not a task,
 /// such as a piece of a stack's work in the proc that runs the stack.
 ///
 /// Its first step starts the task, which runs the code with the [`Cx`] of
-/// a region of its own, inside the region of the task stepped then, or
-/// the run's root region outside any task. The step waits for the output
-/// with an ask, which the task has the run answer once the output is in.
-/// The region outlives the output while contexts of it are held, such as
-/// by a streamed body the output carries, and while tasks of it run. A
-/// failure in it fails the region it is in. Cancelling the step cancels
-/// the region, which drops the code at its next wait.
+/// a region of its own, inside the region given with
+/// [`within`](Self::within), or else inside the region of the task stepped
+/// then. The step waits for the output with an ask, which the task has the
+/// run answer once the output is in. The region outlives the output while
+/// contexts of it are held, such as by a streamed body the output carries,
+/// and while tasks of it run. A failure in it fails the region it is in.
+/// Cancelling the step cancels the region, which drops the code at its
+/// next wait.
+///
+/// The output is [`Cancelled`] when the code never gave one: it never
+/// started (outside a task with no region given, or in a region that
+/// takes no more tasks), or its region was cancelled first.
 pub struct Spawned<T> {
     start: Option<JobStart>,
+    parent: Option<JobRegion>,
     output: Arc<Mutex<Option<T>>>,
     ask: Option<AskId>,
     job: Option<JobRegion>,
@@ -118,12 +164,13 @@ impl<T: Send + 'static> Spawned<T> {
         let output = Arc::new(Mutex::new(None));
         let hand = output.clone();
         let start = move |job: Cx, waker: Waker| -> BoxFuture {
+            let answer = AnswerOnDrop(waker);
             Box::pin(async move {
                 if let Ok(out) = job.race(None, code(job.clone())).await {
                     *hand.lock() = Some(out);
-                    waker.wake();
                 }
                 drop(hand);
+                drop(answer);
                 // The job ends when the contexts it lent out are gone and
                 // its tasks have ended: its region's error is the task's.
                 poll_fn(|cx| job.poll_job_context_released(cx)).await;
@@ -136,21 +183,32 @@ impl<T: Send + 'static> Spawned<T> {
         };
         Spawned {
             start: Some(JobStart(Box::new(start))),
+            parent: None,
             output,
             ask: None,
             job: None,
         }
     }
+
+    /// The same, with its job's region made inside `parent`.
+    pub fn within(mut self, parent: JobRegion) -> Spawned<T> {
+        self.parent = Some(parent);
+        self
+    }
 }
 
 impl<S: Spawn, P, T> Step<S, P> for Spawned<T> {
-    type Output = T;
+    type Output = Result<T, Cancelled>;
 
-    fn step(&mut self, env: &mut Env<'_, S, P>) -> Poll<T> {
+    fn step(&mut self, env: &mut Env<'_, S, P>) -> Poll<Result<T, Cancelled>> {
         if let Some(start) = self.start.take() {
             let ask = env.ask();
+            self.job = env.state().spawn_job(ask, start, self.parent.as_ref());
+            if self.job.is_none() {
+                env.forget(ask);
+                return Poll::Ready(Err(Cancelled));
+            }
             self.ask = Some(ask);
-            self.job = env.state().spawn_job(ask, start);
         }
         let ask = self
             .ask
@@ -160,14 +218,14 @@ impl<S: Spawn, P, T> Step<S, P> for Spawned<T> {
         }
         self.ask = None;
         let output = self.output.lock().take();
-        Poll::Ready(output.expect("a job's task answers once its output is in"))
+        Poll::Ready(output.ok_or(Cancelled))
     }
 
     fn cancel(self, env: &mut Env<'_, S, P>) {
         if let Some(ask) = self.ask {
             env.forget(ask);
         }
-        if let Some(job) = self.job {
+        if let Some(job) = &self.job {
             env.state().cancel_job(job);
         }
     }
