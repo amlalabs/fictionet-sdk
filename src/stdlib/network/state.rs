@@ -8,7 +8,7 @@ use fictionet::world::{Closed, Env, LinkEnd, ProcId, Step};
 use fictionet_buf::{Fifo, Fork, Table};
 
 use super::blocks::PacketBlocks;
-use super::net::{AttachRefused, Door, FabricId, OpenRefused};
+use super::net::{AttachRefused, Door, Ending, FabricId, OpenRefused};
 
 /// The stdlib's part of a world's state: what its network procs share.
 /// A world keeps one in its state and says where with [`Network`].
@@ -51,6 +51,10 @@ pub struct NetState {
     /// How many packets the fabrics dropped at a link with no room for
     /// them.
     full: u64,
+    /// How each attachment's world end ended, as its owner noted it when
+    /// it detached the attachment, until the fabric that reads the end
+    /// takes the note.
+    endings: Table<LinkEnd, Ending>,
     /// How many machine attaches the fabrics refused, by why.
     refused_attaches: Table<AttachRefused, u64>,
     /// How many element opens the fabrics refused, by why.
@@ -234,6 +238,20 @@ impl NetState {
     /// them, as a full queue drops a packet.
     pub fn full(&self) -> u64 {
         self.full
+    }
+
+    /// Leaves a note of how `end`, the world end of an attachment, ended,
+    /// for the fabric that reads it: the fabric hands the note to the
+    /// element wired there once it reads the end closed
+    /// ([`Element::closed`](super::net::Element::closed)). The owner of an
+    /// attachment leaves it when it detaches the attachment.
+    pub fn end_with(&mut self, end: LinkEnd, ending: Ending) {
+        self.endings.insert(end, ending);
+    }
+
+    /// Takes the note of how `end` ended, or none if no note was left.
+    pub fn ended(&mut self, end: LinkEnd) -> Ending {
+        self.endings.remove(&end).unwrap_or(Ending::NONE)
     }
 
     /// Counts a machine attach a fabric refused for `why`.
