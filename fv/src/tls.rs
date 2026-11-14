@@ -36,12 +36,15 @@
 //! twice; sequence numbers start at 0 for each key and go up by one; the
 //! key update order; nothing sent after close_notify or a fatal error;
 //! at most one HelloRetryRequest; change_cipher_spec only during the
-//! handshake; hellos end their records.
+//! handshake; hellos end their records; each key share follows the
+//! stream its connection is handed, and the client and the server,
+//! drawing in turn from one stream, send different ones.
 //!
-//! The run is deterministic. rustls draws its random numbers from a
-//! generator seeded by the input, the key exchanges draw their private
-//! keys from it too, the server signs with Ed25519 (deterministic), and
-//! the clock is fixed.
+//! The run is deterministic. rustls draws its random numbers from the
+//! SDK's `fictionet::Stream`, seeded by the input and handed to rustls as
+//! the SDK's provider hands it, the key exchanges draw their private keys
+//! from it too, the server signs with Ed25519 (deterministic), and the
+//! clock is fixed.
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -296,6 +299,9 @@ const CLIENT_HELLO: u8 = 1;
 const CERTIFICATE_VERIFY: u8 = 15;
 const FINISHED: u8 = 20;
 const KEY_UPDATE: u8 = 24;
+
+/// RFC 8446 section 4.2.8: the key_share extension.
+const KEY_SHARE: u16 = 51;
 
 /// RFC 8446 section 4.1.3: the random of a HelloRetryRequest.
 const HRR_RANDOM: [u8; 32] = [
@@ -807,6 +813,71 @@ fn is_hrr(m: &Clear) -> bool {
     m.typ == SERVER_HELLO && m.body.get(2..34) == Some(&HRR_RANDOM[..])
 }
 
+fn u16_at(bytes: &[u8], at: usize) -> Option<usize> {
+    Some(usize::from(u16::from_be_bytes([
+        *bytes.get(at)?,
+        *bytes.get(at + 1)?,
+    ])))
+}
+
+/// The key_share extension of a ClientHello or ServerHello (RFC 8446
+/// section 4.1.2 and 4.1.3), if it has one.
+fn key_share_extension(m: &Clear) -> Option<&[u8]> {
+    let body = &m.body[..];
+    // legacy_version, random, legacy_session_id.
+    let mut at = 34 + 1 + usize::from(*body.get(34)?);
+    if m.typ == CLIENT_HELLO {
+        // cipher_suites, legacy_compression_methods.
+        at += 2 + u16_at(body, at)?;
+        at += 1 + usize::from(*body.get(at)?);
+    } else {
+        // cipher_suite, legacy_compression_method.
+        at += 3;
+    }
+    let len = u16_at(body, at)?;
+    let mut extensions = body.get(at + 2..at + 2 + len)?;
+    while extensions.len() >= 4 {
+        let typ = u16_at(extensions, 0)?;
+        let len = u16_at(extensions, 2)?;
+        let data = extensions.get(4..4 + len)?;
+        if typ == KEY_SHARE as usize {
+            return Some(data);
+        }
+        extensions = &extensions[4 + len..];
+    }
+    None
+}
+
+/// The key_exchange of each KeyShareEntry in `entries`, in order.
+fn share_keys(mut entries: &[u8]) -> Vec<Vec<u8>> {
+    let mut out = Vec::new();
+    while let Some(len) = u16_at(entries, 2)
+        && let Some(key) = entries.get(4..4 + len)
+    {
+        out.push(key.to_vec());
+        entries = &entries[4 + len..];
+    }
+    out
+}
+
+/// Every key share a side sent in the clear: those of its ClientHellos'
+/// client_shares, or of its ServerHellos' server_share. A
+/// HelloRetryRequest names a group and carries no share.
+fn key_shares(stream: &[u8]) -> Vec<Vec<u8>> {
+    clear_messages(stream)
+        .iter()
+        .filter(|m| m.typ == CLIENT_HELLO || m.typ == SERVER_HELLO && !is_hrr(m))
+        .filter_map(|m| {
+            let data = key_share_extension(m)?;
+            Some(match m.typ {
+                CLIENT_HELLO => share_keys(data.get(2..2 + u16_at(data, 0)?)?),
+                _ => share_keys(data),
+            })
+        })
+        .flatten()
+        .collect()
+}
+
 // ---------------------------------------------------------------------
 // The two parties and the channel.
 
@@ -1051,7 +1122,7 @@ fn check(me: &Party, peer: &Party, name_ok: bool) {
                 me_log(&|s| s.peer_verify),
                 "plaintext read before CertificateVerify"
             );
-            // mutant: fv/src/tls.rs:1058 `END_DER` -> `CA_DER`
+            // mutant: fv/src/tls.rs:1129 `END_DER` -> `CA_DER`
             // input: seed-0
             assert_eq!(
                 me.conn.peer_certificates(),
@@ -1097,6 +1168,18 @@ fn check(me: &Party, peer: &Party, name_ok: bool) {
                     "a ServerHello answers a ClientHello that does not end its record"
                 );
             }
+            // RFC 8446 section 4.2.8: each side's share is its own
+            // ephemeral key. The client and the server draw in turn from
+            // one stream, so their key shares differ.
+            // mutant: rustls/src/crypto/ring/kx.rs:KxGroup::start `Secret::X25519(x25519_dalek::StaticSecret::from(*bytes))` -> `Secret::X25519(x25519_dalek::StaticSecret::from([7; 32]))`
+            // input: seed-0
+            let client_shares = key_shares(&peer.outbound);
+            assert!(
+                key_shares(&me.outbound)
+                    .iter()
+                    .all(|share| !client_shares.contains(share)),
+                "the server sends the key share the client sent"
+            );
         }
         Side::Client => {
             // RFC 8446 section 4.1.4: a client that receives a second
@@ -1199,7 +1282,14 @@ const OPS: u8 = Op::Flush as u8 + 1;
 pub fn run(data: &[u8]) {
     with_log(|log| *log = Log::default());
     let mut input = Input::new(data);
-    let mut shared = run_state(Random::new(input.u64()));
+    // The SDK's stream, which rustls draws through the provider's
+    // SecureRandom for it.
+    let mut shared = RunState::new(
+        Box::new(fictionet::Stream::new(fictionet::Seed::from_u64(
+            input.u64(),
+        ))),
+        UnixTime::since_unix_epoch(std::time::Duration::from_secs(NOW)),
+    );
     let config = input.u8();
     let retry = config & 1 == 1;
     let name_ok = config & 2 == 0;
@@ -1231,22 +1321,41 @@ pub fn run(data: &[u8]) {
     .with_root_certificates(roots())
     .with_no_client_auth();
     client.enable_secret_extraction = true;
-    let name = if name_ok { NAME } else { "other.test" };
-    let client = ClientConnection::new(
-        Arc::new(client),
-        ServerName::try_from(name).expect("a name"),
-        &mut shared,
-    )
-    .expect("a client");
+    let client = Arc::new(client);
+    let name = ServerName::try_from(if name_ok { NAME } else { "other.test" }).expect("a name");
+    // The stream as the client is handed it.
+    let handed = shared.random.fork();
+    let conn = ClientConnection::new(client.clone(), name.clone(), &mut shared).expect("a client");
     let server = ServerConnection::new(Arc::new(server), &mut shared).expect("a server");
 
     let mut parties = [
-        Party::new(Side::Client, client.into()),
+        Party::new(Side::Client, conn.into()),
         Party::new(Side::Server, server.into()),
     ];
     // channels[i] carries bytes towards parties[i].
     let mut channels = [Channel::default(), Channel::default()];
     parties[0].drain();
+
+    // A second client, handed the stream as the first was, never on the
+    // wire: its ClientHello carries the first one's key shares.
+    let mut twin_state = RunState::new(handed, shared.now);
+    let mut twin = ClientConnection::new(client, name, &mut twin_state).expect("a client");
+    let mut twin_hello = Vec::new();
+    for _ in 0..ROUNDS {
+        match twin.write_tls(&mut twin_hello) {
+            Ok(0) | Err(_) => break,
+            Ok(_) => {}
+        }
+    }
+    // A key share is drawn from the stream its connection is handed, and
+    // from nothing else.
+    // mutant: src/stdlib/services/tls/provider.rs:Stream::fill `Stream::fill(self, buf);` -> `{ static SHARED: std::sync::Mutex<Option<Stream>> = std::sync::Mutex::new(None); SHARED.lock().unwrap().get_or_insert_with(|| Stream::new(Seed::from_u64(0))).fill(buf); }`
+    // input: seed-0
+    assert_eq!(
+        key_shares(&twin_hello),
+        key_shares(&parties[0].outbound),
+        "a client handed the same stream sends another key share"
+    );
 
     for _ in 0..MAX_STEPS {
         if input.is_empty() {
