@@ -67,3 +67,13 @@ pub trait Step<S, P> {
         let _ = env;
     }
 }
+
+/// A step that cannot exist, for a proc type with an arm a world leaves
+/// out: no value of it is ever stepped.
+impl<S, P> Step<S, P> for std::convert::Infallible {
+    type Output = ();
+
+    fn step(&mut self, _: &mut Env<'_, S, P>) -> Poll<()> {
+        match *self {}
+    }
+}

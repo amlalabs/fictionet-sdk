@@ -7,19 +7,48 @@ waiting-byte eviction. Inputs use the public `Layer` packet API. Consumer
 takes, replacement, eviction, capture end and closing from above are separate
 choices. Both SYNs open the capture, which crosses the sequence-number wrap.
 
-Positive searches use three bytes with one held segment, three bytes without
-holding, and four bytes with two held segments. Payloads contain at most two
-bytes. A fourth search sets the waiting-byte limit to zero for queue eviction.
-Each permits two captured segments, in either direction, with every legal
-slice, FIN and reset combination. Repeats, overlap, loss and reordering arise
-from actual packet inputs. Three-segment replay regressions cover a shorter
+Positive searches use the deleted model's configurations: three bytes each
+way with one held segment (`Observer_base`), three bytes without holding
+(`Observer_unbuffered`), three bytes with two held segments (the bound of
+`Observer_without_replacedholes`, with the rule on), and four bytes with two
+held segments (`Observer_wide`). Payloads contain at most two bytes. A fifth
+search sets the waiting-byte limit to zero for queue eviction. Each permits
+any number of captured segments, in either direction, with every legal
+slice, FIN and reset combination, until no new state appears: every graph
+closes, as TLC's did. Repeats, overlap, loss and reordering arise from
+actual packet inputs. Three-segment replay regressions also cover a shorter
 segment replacing a held tail and unbuffered bytes dropped ahead of a hole.
 
-These finite capture bounds replace the abstract model's unbounded repetitions
-over its finite state space. Capture must end after its input budget;
-afterwards only consumer takes remain. Failure to close is a graph deadlock.
-Eventual closure therefore assumes a finite capture and a draining consumer.
-Reaching an exploration ceiling is never accepted as success.
+There is no segment-count cutoff. Capture end remains enabled at every state;
+afterwards only consumer takes remain. The shared check rejects a finished
+capture with unclosed children and no ready output. Eventual closure assumes
+the capture eventually ends and the consumer drains its output, as the former
+model's fairness assumptions did. Reaching an exploration ceiling is never
+accepted as success.
+
+The deleted `Observer.tla` and its configurations were read from the parent
+of `c842f8baf`. The replaced-tail bug class needs two held segments, the
+least a replacement needs, so it is in reach of the three-byte and the
+four-byte two-segment searches; `ForgetReplacedHoles` below shows the search
+finds it when the rule is off. Rust state counts differ from TLC's: the
+Rust key holds real child queues, credit and byte values, and the model
+kept every event the child took where the Rust key keeps only how far the
+child has read, so either count can be the larger.
+
+| Search | Rust states | Rust transitions | TLC distinct states |
+| --- | ---: | ---: | ---: |
+| three bytes, one held segment | 472,696 | 2,802,173 | 296,466, depth 19 |
+| three bytes, no holding | 314,395 | 3,667,655 | 382,228 |
+| three bytes, two held segments | 405,015 | 4,313,830 | (controls only) |
+| four bytes, two held segments | 5,601,223 | 99,862,400 | 10,473,745, depth 25, invariants only |
+| three bytes, one held segment, waiting limit zero | 114,946 | 1,172,494 | |
+
+Every search above ended with `Holds` and no ceiling reached. TLC checked
+`EventuallyClosed` only on the base and unbuffered configurations, since its
+liveness run of the wide one did not finish after half an hour; the Rust
+search of the wide one took 26 minutes on a loaded workstation, and it runs
+the eventual-closure and cycle checks on every search.
+
 
 ## State and properties
 
@@ -39,56 +68,33 @@ formatted debug string is not a state key.
 | `FinIsReached` | A clean end requires an observed FIN and delivery through its position. |
 | `CutShortIncomplete` | Capture-carried bytes and FIN evidence are compared with consumed and queued events before capture end. Missing evidence requires incomplete termination even when finish drains a gap. |
 | `ClosedAfterEnds` | Both direction ends precede closure unless the consumer closes the child. |
-| `EventuallyClosed` | Every finished capture drains to closure; omission produces a deadlock. |
+| `EventuallyClosed` | Every finished capture drains to closure; no ready output with an unclosed child is a typed violation. |
 
 ## Controls
 
-Wrong adapters consume the same public observed-event API as an ordinary
-consumer. They repeat data, invent a clean end from an incomplete end,
-discard incomplete termination information, repeat an end, discard eviction
-ends, or discard closure. The same checker must return exactly `Contiguous`,
-`FinIsReached`, `CutShortIncomplete`, `EndOnce`, `ClosedAfterEnds`, or a
-deadlock, respectively. Safety counterexamples replay through the same model
-and must yield the identical typed violation.
+All nine controls mutate the production observer or flow behind the `explore`
+feature. No consumer adapter fabricates or discards events. The same `check`
+function validates positive searches, controls and replayed counterexamples.
+Each control must fail with its named typed violation. The passive control
+returns `PacketCommand::End` from the production lower-command method:
+`Send(Infallible)` cannot be constructed, but the no-command contract still
+has a standing mutation.
 
-These adapters test the properties without changing private Flow fields;
-they do not reproduce every old internal mutation literally. Forgetting
-`dropped_to` on overflow or replacement cannot be expressed through the
-public API, so there is no corresponding private-field control. Positive
-replay regressions cover both behaviors. A sending observer cannot construct
-`PacketCommand::Send(Infallible)`; its child command and control ports are
-uninhabited. `PacketCommand::End` exists, and the production observer's
-complete absence of lower commands is checked.
+| Deleted configuration | Production control | Search | Verdict | States |
+| --- | --- | --- | --- | ---: |
+| `Observer_without_trimdelivered` | `RepeatData` delivers bytes already delivered again | three bytes, two held | `Contiguous` | 3,464 |
+| `Observer_without_fininorder` | `EarlyFin` ends a direction at a FIN not yet reached | three bytes, two held | `FinIsReached` | 6,440 |
+| `Observer_without_holestruncate` | `ForgetHoles` finalizes despite known holes | three bytes, two held | `CutShortIncomplete` | 6,319 |
+| `Observer_without_endonlyopen` | `RepeatEnd` ends an ended direction again on detachment | three bytes, two held | `EndOnce` | 5,414 |
+| `Observer_without_evictends` | `OmitEvictionEnds` drops what waits with no end in its place | three bytes, two held, waiting limit zero | `ClosedAfterEnds` | 6,046 |
+| `Observer_without_finishcloses` | `OmitClosed` skips finish's close | three bytes, two held | `EventuallyClosed` | 3 |
+| `Observer_without_droppedholes` | `ForgetDroppedHoles` skips recording overflow's dropped tail | three bytes, no holding | `CutShortIncomplete` | 6,317 |
+| `Observer_without_replacedholes` | `ForgetReplacedHoles` skips recording a replaced segment's tail | three bytes, two held | `CutShortIncomplete` | 6,852 |
+| `Observer_without_passive` | `SendCommand` returns a lower command | three bytes, two held | `NeverSends` | 0 |
 
-| Former disabled rule | Public control and expected verdict |
-| --- | --- |
-| `TrimDelivered` | `RepeatData`: `Contiguous`. |
-| `FinInOrder` | `EarlyFin`: `FinIsReached`. |
-| `HolesTruncate` | `ForgetHoles`: `CutShortIncomplete`. |
-| `EndOnlyOpen` | `RepeatEnd`: `EndOnce`. |
-| `EvictEnds` | `OmitEvictionEnds`: `ClosedAfterEnds`. |
-| `FinishCloses` | `OmitClosed`: deadlock after capture end. |
-| `DroppedHoles` | Private dropped-tail mutation is unavailable; the unbuffered-loss replay must remain incomplete. |
-| `ReplacedHoles` | Private dropped-tail mutation is unavailable; the shorter-replacement replay must remain incomplete. |
-| `Passive` | The outgoing packet payload is uninhabited; production absence of commands is checked. |
-
-## Completed exploration
-
-The command run completed with these results. Times exclude compilation and
-were measured on the shared workstation; counts are reports, not assertions.
-
-| Case | States | Transitions | Time | Verdict |
-| --- | ---: | ---: | ---: | --- |
-| Base | 12,410 | 19,310 | 1.58 s | Holds |
-| Unbuffered | 10,620 | 16,672 | 0.74 s | Holds |
-| Wide | 13,570 | 21,968 | 0.73 s | Holds |
-| Waiting eviction | 10,454 | 17,211 | 0.53 s | Holds |
-| Repeat data | 188 | 234 | 5.46 ms | Contiguous |
-| Early FIN | 473 | 607 | 17.43 ms | FinIsReached |
-| Forget holes | 473 | 607 | 21.94 ms | CutShortIncomplete |
-| Repeat end | 2 | 2 | 0.12 ms | EndOnce |
-| Omit eviction ends | 28 | 32 | 0.87 ms | ClosedAfterEnds |
-| Omit closure | 12,410 | 19,310 | 0.76 s | Deadlock |
+`SendCommand` breaks `NeverSends` on the first packet, before the start
+state is kept, so its search keeps no state. `OmitClosed` breaks
+`EventuallyClosed` as soon as the capture ends with nothing left to take.
 
 ## Existing bounded proofs
 

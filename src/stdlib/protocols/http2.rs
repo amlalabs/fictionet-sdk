@@ -250,6 +250,7 @@ pub struct Data {
 }
 /// A priority dependency. The weight is the wire value, from 0 to 255.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "explore", derive(Hash))]
 pub struct Dependency {
     /// A 31-bit stream identifier, possibly zero.
     pub stream: u32,
@@ -274,6 +275,7 @@ pub struct Headers {
 }
 /// A PRIORITY frame. RFC 9113 deprecates priority scheduling, but retains framing.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "explore", derive(Hash))]
 pub struct Priority {
     /// Stream identifier, greater than zero.
     pub stream: u32,
@@ -284,6 +286,7 @@ pub struct Priority {
 }
 /// RST_STREAM with an unrestricted error code.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "explore", derive(Hash))]
 pub struct Reset {
     /// Stream identifier, greater than zero.
     pub stream: u32,
@@ -294,6 +297,7 @@ pub struct Reset {
 }
 /// One SETTINGS entry. Unknown identifiers are retained.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "explore", derive(Hash))]
 pub struct Setting {
     /// SETTINGS identifier.
     pub id: u16,
@@ -324,6 +328,7 @@ pub struct PushPromise {
 }
 /// PING on stream zero.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "explore", derive(Hash))]
 pub struct Ping {
     /// Flags, including ACK (1).
     pub flags: u8,
@@ -332,6 +337,7 @@ pub struct Ping {
 }
 /// GOAWAY on stream zero.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "explore", derive(Hash))]
 pub struct GoAway {
     /// Undefined flag bits, retained as received.
     pub flags: u8,
@@ -344,6 +350,7 @@ pub struct GoAway {
 }
 /// WINDOW_UPDATE for a stream or the connection.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "explore", derive(Hash))]
 pub struct WindowUpdate {
     /// Stream identifier, or zero for the connection window.
     pub stream: u32,
@@ -466,7 +473,7 @@ fn dependency(b: &[u8]) -> Result<Dependency, Error> {
         weight: *b.get(4).ok_or_else(|| size("missing priority weight"))?,
     })
 }
-fn setting_valid(s: Setting) -> Result<(), Error> {
+pub(crate) fn setting_valid(s: Setting) -> Result<(), Error> {
     match s.id {
         2 | 8 if s.value > 1 => Err(protocol("boolean setting exceeds one")),
         4 if s.value > MAX_WINDOW => Err(error(
@@ -495,6 +502,7 @@ fn setting(b: &[u8]) -> Result<Setting, Error> {
 /// A frame that carries neither data nor a header block, read from its
 /// fixed fields: everything [`FrameReader`] reads whole.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "explore", derive(Hash))]
 pub enum Control {
     /// Stream dependency and weight.
     Priority(Priority),
@@ -1070,6 +1078,7 @@ pub enum Read {
 
 /// What a frame is, read from its header and fixed fields.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "explore", derive(Hash))]
 pub enum Begin {
     /// DATA with `len` bytes of data, its padding left out.
     Data {
@@ -1176,6 +1185,24 @@ pub struct FrameReader {
     phase: Phase,
     gathered: [u8; GATHER],
     have: usize,
+    /// The rule an exploration broke, if any.
+    #[cfg(feature = "explore")]
+    control: FrameReaderControl,
+}
+
+/// One rule of [`FrameReader`] broken, or none. Only builds with the
+/// `explore` feature have it; every other build runs the rules as they
+/// are.
+#[cfg(feature = "explore")]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum FrameReaderControl {
+    /// Every rule as it is.
+    #[default]
+    Correct,
+    /// A SETTINGS frame not on stream 0, of a length not a multiple of 6,
+    /// or an ACK with a payload, is not refused: it begins as SETTINGS
+    /// whose payload is skipped.
+    TakesMalformedSettings,
 }
 
 impl FrameReader {
@@ -1187,7 +1214,16 @@ impl FrameReader {
             phase: Phase::Header,
             gathered: [0; GATHER],
             have: 0,
+            #[cfg(feature = "explore")]
+            control: FrameReaderControl::Correct,
         }
+    }
+
+    /// Breaks one rule of the reader, for an exploration that must then
+    /// find the property it keeps broken.
+    #[cfg(feature = "explore")]
+    pub fn exploration_control(&mut self, control: FrameReaderControl) {
+        self.control = control;
     }
 
     /// Requires the client preface before frames.
@@ -1361,6 +1397,14 @@ impl FrameReader {
         if !(header.kind == 2 && header.stream != 0)
             && let Err(error) = header.validate()
         {
+            #[cfg(feature = "explore")]
+            if header.kind == 4 && self.control == FrameReaderControl::TakesMalformedSettings {
+                self.phase = Phase::Skip {
+                    left: length,
+                    end: Some(header),
+                };
+                return Some(Read::Begin(Begin::Settings { header }));
+            }
             return Some(self.refuse_as(header, error, ErrorScope::Connection, false, length));
         }
         let padded = usize::from(header.flags & 8 != 0);
@@ -1713,6 +1757,90 @@ pub struct HeaderBlocks<S = Vec<u8>> {
     assembly: S,
     limit: usize,
     decoded: usize,
+    /// The rule an exploration broke, if any.
+    #[cfg(feature = "explore")]
+    control: HeaderBlocksControl,
+    /// The reader discards the block that ends next.
+    #[cfg(feature = "explore")]
+    discarding: bool,
+}
+
+/// One rule of [`HeaderBlocks`] broken, or none. Only builds with the
+/// `explore` feature have it; every other build runs the rules as they are.
+///
+/// Each variant names the rule it breaks in the production code itself, at
+/// the place the rule is kept. [`Session`] and the server's connection
+/// select one through their own controls, and an exploration of either
+/// must then find the property the rule keeps broken.
+#[cfg(feature = "explore")]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum HeaderBlocksControl {
+    /// Every rule as it is.
+    #[default]
+    Correct,
+    /// Inside a block, any frame is taken, not only the block's own
+    /// CONTINUATION (RFC 9113 sections 4.3 and 6.10).
+    TakesInterleaved,
+    /// A CONTINUATION with no block waiting starts one (section 6.10).
+    StartsBlockOnContinuation,
+    /// A block HPACK cannot decode is taken as decoded (section 4.3).
+    TakesUndecodable,
+    /// A block its reader discards is dropped without being decoded, so
+    /// the HPACK table falls out of step (sections 4.3 and 10.5.1).
+    SkipsDiscardedBlocks,
+}
+
+/// Header decoding state with the caller's snapshot of retained storage.
+#[cfg(feature = "explore")]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct HeaderBlocksKey<S> {
+    table: hpack::Table,
+    held: usize,
+    pending: Option<Pending>,
+    last: bool,
+    frame_len: usize,
+    assembly: S,
+    limit: usize,
+    decoded: usize,
+    control: HeaderBlocksControl,
+    discarding: bool,
+}
+
+#[cfg(feature = "explore")]
+impl<S> HeaderBlocks<S> {
+    /// Captures negotiation, compression, partial frames and storage together.
+    pub fn exploration_key<K>(&self, storage: impl FnOnce(&S) -> K) -> HeaderBlocksKey<K> {
+        HeaderBlocksKey {
+            table: self.table.clone(),
+            held: self.table.held(),
+            pending: self.pending,
+            last: self.last,
+            frame_len: self.frame_len,
+            assembly: storage(&self.assembly),
+            limit: self.limit,
+            decoded: self.decoded,
+            control: self.control,
+            discarding: self.discarding,
+        }
+    }
+
+    /// Breaks one rule of the blocks, for an exploration that must then
+    /// find the property it keeps broken.
+    pub fn exploration_control(&mut self, control: HeaderBlocksControl) {
+        self.control = control;
+    }
+
+    /// Tells the blocks whether their reader discards the block that ends
+    /// next: one on a stream it reset. Every block is decoded all the same,
+    /// unless [`HeaderBlocksControl::SkipsDiscardedBlocks`] breaks that.
+    pub fn exploration_discarding(&mut self, discarding: bool) {
+        self.discarding = discarding;
+    }
+
+    /// The HPACK table blocks are decoded with.
+    pub fn exploration_table(&self) -> &hpack::Table {
+        &self.table
+    }
 }
 /// Header blocks hold the fragments of the block being read. The table's
 /// memory is paid for by whoever holds the reader, beside it.
@@ -1754,6 +1882,10 @@ impl<S: Assembly> HeaderBlocks<S> {
             limit: limits.header_block.min(storage.most()),
             assembly: storage,
             decoded: limits.header_list,
+            #[cfg(feature = "explore")]
+            control: HeaderBlocksControl::Correct,
+            #[cfg(feature = "explore")]
+            discarding: false,
         }
     }
 
@@ -1836,16 +1968,28 @@ impl<S: Assembly> HeaderBlocks<S> {
         promised: Option<u32>,
         fragment: usize,
     ) -> Result<BlockRead, Error> {
-        if self
+        let interleaved = self
             .pending
             .as_ref()
-            .is_some_and(|p| h.kind != 9 || h.stream != p.stream)
-        {
+            .is_some_and(|p| h.kind != 9 || h.stream != p.stream);
+        #[cfg(feature = "explore")]
+        let interleaved = interleaved && self.control != HeaderBlocksControl::TakesInterleaved;
+        if interleaved {
             return Err(protocol("interleaved header block"));
         }
         let pending = if h.kind == 9 {
-            self.pending
-                .ok_or_else(|| protocol("CONTINUATION without a header block"))?
+            let pending = self.pending;
+            #[cfg(feature = "explore")]
+            let pending = pending.or_else(|| {
+                (self.control == HeaderBlocksControl::StartsBlockOnContinuation).then_some(
+                    Pending {
+                        stream: h.stream,
+                        end: false,
+                        promised: None,
+                    },
+                )
+            });
+            pending.ok_or_else(|| protocol("CONTINUATION without a header block"))?
         } else {
             Pending {
                 stream: h.stream,
@@ -1903,6 +2047,13 @@ impl<S: Assembly> HeaderBlocks<S> {
         budget: &Budget,
     ) -> Result<(), Error> {
         self.pending = None;
+        #[cfg(feature = "explore")]
+        if std::mem::take(&mut self.discarding)
+            && self.control == HeaderBlocksControl::SkipsDiscardedBlocks
+        {
+            self.assembly.clear();
+            return Ok(());
+        }
         let encoded = match whole {
             Some(whole) => Pieces::from(whole),
             None => self.assembly.pieces(),
@@ -1910,6 +2061,12 @@ impl<S: Assembly> HeaderBlocks<S> {
         let decoded = self.table.decode_block(encoded, out, budget, self.decoded);
         // The block is decoded: its kept fragments go.
         self.assembly.clear();
+        #[cfg(feature = "explore")]
+        let decoded = if self.control == HeaderBlocksControl::TakesUndecodable {
+            Ok(())
+        } else {
+            decoded
+        };
         decoded.map_err(|_| error(ErrorCode::CompressionError, "invalid HPACK block"))
     }
 
@@ -1959,7 +2116,10 @@ impl<S: Assembly> HeaderBlocks<S> {
         budget: &Budget,
     ) -> Result<BlockRead, Error> {
         let Some((fragment, promised)) = fragment else {
-            if self.pending.is_some() {
+            let interleaved = self.pending.is_some();
+            #[cfg(feature = "explore")]
+            let interleaved = interleaved && self.control != HeaderBlocksControl::TakesInterleaved;
+            if interleaved {
                 return Err(protocol("interleaved header block"));
             }
             return Ok(BlockRead {
@@ -2047,6 +2207,89 @@ pub struct Session {
     table_limit: usize,
     initial_window: u32,
     frame_size: u32,
+    /// The rule an exploration broke, if any.
+    #[cfg(feature = "explore")]
+    control: SessionControl,
+}
+
+/// One rule of [`Session`] broken, or none. Only builds with the `explore`
+/// feature have it; every other build runs the rules as they are.
+///
+/// Each variant names the rule it breaks in the production code itself, at
+/// the place the rule is kept. An exploration selects one with
+/// [`Session::exploration_control`] and must then find the property the
+/// rule keeps broken.
+#[cfg(feature = "explore")]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum SessionControl {
+    /// Every rule as it is.
+    #[default]
+    Correct,
+    // Stream rules (RFC 9113 sections 4.3, 5.1, 5.3, 6.3, 6.10, 8.1 and 8.4).
+    /// A client's PUSH_PROMISE is judged only once its block ends, after
+    /// frames on a stream the caller reset are dropped, as the code did
+    /// before it refused one on its own frame.
+    JudgesPushAtBlockEnd,
+    /// Frames on a stream the caller reset are judged as on any other.
+    JudgesResetStreams,
+    /// HEADERS and DATA on a stream whose sender ended it are taken.
+    TakesAfterEnd,
+    /// Trailers without END_STREAM are taken.
+    TakesTrailersWithoutEnd,
+    /// HEADERS whose stream depends on itself is taken as any other.
+    TakesSelfDependentHeaders,
+    /// A PRIORITY the frame decoder refused for its own stream is ignored.
+    IgnoresMalformedPriority,
+    /// PRIORITY on a stream the direction has never seen is an error.
+    FailsPriorityOnIdleStreams,
+    /// One rule of the direction's header blocks, broken.
+    HeaderBlocks(HeaderBlocksControl),
+    // Flow control, SETTINGS and their acknowledgment.
+    /// A SETTINGS ACK settles the newest SETTINGS awaiting one, not the
+    /// oldest.
+    AckSettlesNewest,
+    /// DATA past the connection window is taken.
+    TakesPastConnectionWindow,
+    /// Connection credit past 2^31 - 1 is taken.
+    TakesConnectionCreditPastMaximum,
+    /// DATA costs its payload only, not its padding and pad length byte.
+    CountsPayloadOnly,
+    /// DATA is judged against the sender's window counted from the initial
+    /// window announced last, not the largest it may still be under.
+    JudgesDataByLatestWindow,
+    /// Windows count from the initial window announced last, not the
+    /// largest one not yet acknowledged.
+    CountsFromLatestInitial,
+    /// Credit is judged on the window counted from the largest
+    /// unacknowledged initial window, not the sender's own, as the code
+    /// did before.
+    JudgesCreditByLargestWindow,
+    /// An initial window is judged on the window counted from the largest
+    /// unacknowledged initial window, not the sender's own, as the code
+    /// did before.
+    JudgesInitialByLargestWindow,
+    /// Initial window changes judge and move streams the sender ended too,
+    /// as the code did before.
+    MovesEndedStreams,
+    /// A stream-scope refusal stops the direction, as the code did before.
+    StopsOnStreamErrors,
+    /// Stream credit past 2^31 - 1 stops the direction, a connection
+    /// error, as the code did before.
+    StopsOnStreamOverflow,
+}
+
+/// A direction's flow control, as [`Session::exploration_flow`] reads it.
+#[cfg(feature = "explore")]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SessionFlow {
+    /// The initial window stream windows count from: the largest the
+    /// sender may still be under.
+    pub initial_window: u32,
+    /// SETTINGS_INITIAL_WINDOW_SIZE of each SETTINGS awaiting the
+    /// sender's ACK, oldest first.
+    pub pending: Vec<u32>,
+    /// Each tracked stream: its window, and whether the sender ended it.
+    pub streams: Vec<(u32, i64, bool)>,
 }
 
 /// The complete directional state used to distinguish exploration states.
@@ -2059,7 +2302,7 @@ pub struct SessionKey {
     frames: Stream<Inputs>,
     blocks: HeaderBlocks,
     allocations: [usize; 4],
-    budget: (usize, usize),
+    budget: fictionet_buf::BudgetSnapshot,
     limits: Limits,
     settings: SettingsState,
     peer: SettingsState,
@@ -2076,9 +2319,19 @@ pub struct SessionKey {
     table_limit: usize,
     initial_window: u32,
     frame_size: u32,
+    control: SessionControl,
 }
 
 impl Session {
+    /// Breaks one rule of the direction, for an exploration that must then
+    /// find the property it keeps broken.
+    #[cfg(feature = "explore")]
+    pub fn exploration_control(&mut self, control: SessionControl) {
+        self.control = control;
+        if let SessionControl::HeaderBlocks(blocks) = control {
+            self.blocks.exploration_control(blocks);
+        }
+    }
     /// Captures all retained parser, compression, stream and negotiation state.
     #[cfg(feature = "explore")]
     pub fn exploration_key(&self) -> SessionKey {
@@ -2091,7 +2344,7 @@ impl Session {
                 self.blocks.table.held(),
                 self.settings_updates.capacity(),
             ],
-            budget: (self.budget.used(), self.budget.limit()),
+            budget: self.budget.explore_snapshot(),
             limits: self.limits,
             settings: self.settings,
             peer: self.peer,
@@ -2108,8 +2361,30 @@ impl Session {
             table_limit: self.table_limit,
             initial_window: self.initial_window,
             frame_size: self.frame_size,
+            control: self.control,
         }
     }
+    /// The compression context retained after every received header block.
+    #[cfg(feature = "explore")]
+    pub fn exploration_table(&self) -> &hpack::Table {
+        &self.blocks.table
+    }
+
+    /// The direction's flow control, read without changing anything, for
+    /// an exploration to judge against RFC 9113.
+    #[cfg(feature = "explore")]
+    pub fn exploration_flow(&self) -> SessionFlow {
+        SessionFlow {
+            initial_window: self.initial_window,
+            pending: self.settings_updates.iter().map(|u| u.window).collect(),
+            streams: self
+                .streams
+                .iter()
+                .map(|(&id, state)| (id, state.window, state.closed))
+                .collect(),
+        }
+    }
+
     /// Starts a client-to-server direction requiring the client preface.
     pub fn client_side(limits: Limits) -> Self {
         Self::new(limits, Side::Client)
@@ -2145,6 +2420,8 @@ impl Session {
             table_limit: 4096,
             initial_window: 65_535,
             frame_size: DEFAULT_FRAME_SIZE as u32,
+            #[cfg(feature = "explore")]
+            control: SessionControl::Correct,
         }
     }
     /// Accepts what fits. After a terminal error or gap, accepts and drops
@@ -2293,6 +2570,15 @@ impl Session {
             *before = (*before).max(oldest);
         }
     }
+    /// Whether a frame on `stream` is dropped because the caller reset it:
+    /// its headers still update HPACK first.
+    fn dropped(&self, stream: u32) -> bool {
+        #[cfg(feature = "explore")]
+        if self.control == SessionControl::JudgesResetStreams {
+            return false;
+        }
+        self.reset_by_peer(stream)
+    }
     fn reset_by_peer(&self, stream: u32) -> bool {
         self.streams.get(&stream).map_or_else(
             || {
@@ -2339,17 +2625,35 @@ impl Session {
         // that may still send: one that takes a window past 2^31 - 1 is a
         // connection error (RFC 9113 section 6.9.2).
         let envelope = self.initial_window;
-        if self
-            .streams
-            .values()
-            .any(|state| !state.closed && !initial_fits(state.window, envelope, window_max))
-        {
+        #[cfg(feature = "explore")]
+        let control = self.control;
+        let overflows = self.streams.values().any(|state| {
+            let judged = !state.closed;
+            #[cfg(feature = "explore")]
+            let judged = judged || control == SessionControl::MovesEndedStreams;
+            let most = window_max;
+            #[cfg(feature = "explore")]
+            let most = if control == SessionControl::JudgesInitialByLargestWindow {
+                envelope.max(window_max)
+            } else {
+                most
+            };
+            judged && !initial_fits(state.window, envelope, most)
+        });
+        if overflows {
             return Err(error(ErrorCode::FlowControlError, "window overflow"));
         }
         // DATA sent before the sender read these may use the larger
         // window, so a reduction applies here only at the ACK, including
         // for new streams.
-        self.set_initial_window(envelope.max(window_max));
+        let to = envelope.max(window_max);
+        #[cfg(feature = "explore")]
+        let to = if control == SessionControl::CountsFromLatestInitial {
+            peer.initial_window_size
+        } else {
+            to
+        };
+        self.set_initial_window(to);
         if peer.header_table_size as usize > self.table_limit {
             self.table_limit = peer.header_table_size as usize;
             self.blocks.table.set_settings_limit(self.table_limit);
@@ -2371,7 +2675,15 @@ impl Session {
     /// (RFC 9113 section 6.9.2).
     fn set_initial_window(&mut self, value: u32) {
         let delta = i64::from(value) - i64::from(self.initial_window);
-        for state in self.streams.values_mut().filter(|state| !state.closed) {
+        #[cfg(feature = "explore")]
+        let ended = self.control == SessionControl::MovesEndedStreams;
+        #[cfg(not(feature = "explore"))]
+        let ended = false;
+        for state in self
+            .streams
+            .values_mut()
+            .filter(|state| !state.closed || ended)
+        {
             state.window += delta;
         }
         self.initial_window = value;
@@ -2383,7 +2695,16 @@ impl Session {
             .set_limit(self.limits.frame.min(value as usize));
     }
     fn acknowledge_settings(&mut self) -> Result<(), Error> {
-        let Some(update) = self.settings_updates.pop_front() else {
+        let update = self.settings_updates.pop_front();
+        #[cfg(feature = "explore")]
+        let update = match update {
+            Some(oldest) if self.control == SessionControl::AckSettlesNewest => {
+                self.settings_updates.push_front(oldest);
+                self.settings_updates.pop_back()
+            }
+            update => update,
+        };
+        let Some(update) = update else {
             return Ok(());
         };
         if let Some(limit) = update.table_min {
@@ -2419,30 +2740,43 @@ impl Session {
             if update.increment == 0 || update.increment > MAX_WINDOW {
                 return Err(protocol("invalid window increment"));
             }
+            #[cfg(feature = "explore")]
+            let control = self.control;
             if update.stream == 0 {
                 let next = self.window + i64::from(update.increment);
-                if next > i64::from(MAX_WINDOW) {
+                let over = next > i64::from(MAX_WINDOW);
+                #[cfg(feature = "explore")]
+                let over = over && control != SessionControl::TakesConnectionCreditPastMaximum;
+                if over {
                     return Err(error(ErrorCode::FlowControlError, "window overflow"));
                 }
                 self.window = next;
                 return Ok(Credit::Granted);
             }
             let (envelope, latest) = (self.initial_window, self.peer.initial_window_size);
+            #[cfg(feature = "explore")]
+            let latest = if control == SessionControl::JudgesCreditByLargestWindow {
+                envelope
+            } else {
+                latest
+            };
             let Some(state) = self.streams.get_mut(&update.stream) else {
                 return Ok(Credit::Ignored);
             };
             if state.closed {
                 return Ok(Credit::Ignored);
             }
-            Ok(
-                match credited(state.window, envelope, latest, update.increment) {
-                    Some(window) => {
-                        state.window = window;
-                        Credit::Granted
-                    }
-                    None => Credit::StreamOverflow,
-                },
-            )
+            match credited(state.window, envelope, latest, update.increment) {
+                Some(window) => {
+                    state.window = window;
+                    Ok(Credit::Granted)
+                }
+                #[cfg(feature = "explore")]
+                None if control == SessionControl::StopsOnStreamOverflow => {
+                    Err(error(ErrorCode::FlowControlError, "window overflow"))
+                }
+                None => Ok(Credit::StreamOverflow),
+            }
         })();
         self.remember(result)
     }
@@ -2513,6 +2847,14 @@ impl Session {
                 scope: ErrorScope::Stream,
                 ..
             } if !self.first && self.blocks.pending.is_none() => {
+                #[cfg(feature = "explore")]
+                if header.kind == 2 && self.control == SessionControl::IgnoresMalformedPriority {
+                    return Ok(None);
+                }
+                #[cfg(feature = "explore")]
+                if self.control == SessionControl::StopsOnStreamErrors {
+                    return Err(error);
+                }
                 return Ok(Some(Event::StreamError {
                     stream: header.stream,
                     error,
@@ -2528,28 +2870,48 @@ impl Session {
         }
         // A client cannot push (RFC 9113 section 8.4): its PUSH_PROMISE is a
         // connection error on receipt, whatever stream it names.
-        if self.side == Side::Client && matches!(frame, Frame::PushPromise(_)) {
+        let push = self.side == Side::Client && matches!(frame, Frame::PushPromise(_));
+        #[cfg(feature = "explore")]
+        let push = push && self.control != SessionControl::JudgesPushAtBlockEnd;
+        if push {
             return Err(protocol("client sent PUSH_PROMISE"));
         }
         let h = frame.header(length);
+        let header_frame = matches!(
+            frame,
+            Frame::Headers(_) | Frame::PushPromise(_) | Frame::Continuation(_)
+        );
         let mut fields = Fields::new();
-        let block = self.blocks.read_frame(&frame, &mut fields, &self.budget)?;
+        #[cfg(feature = "explore")]
+        {
+            self.blocks.discarding = header_frame && self.reset_by_peer(h.stream);
+        }
+        let block = self.blocks.read_frame(&frame, &mut fields, &self.budget);
+        #[cfg(feature = "explore")]
+        {
+            self.blocks.discarding = false;
+        }
+        let block = block?;
         if block.complete && fields.left_out() != 0 {
             return Err(budget("decoded header list exceeds limit"));
         }
-        if matches!(&frame, Frame::Headers(f) if f.priority.as_ref().is_some_and(|p| p.stream == f.stream))
-        {
+        let self_dependent = matches!(&frame, Frame::Headers(f) if f.priority.as_ref().is_some_and(|p| p.stream == f.stream));
+        #[cfg(feature = "explore")]
+        let self_dependent =
+            self_dependent && self.control != SessionControl::TakesSelfDependentHeaders;
+        if self_dependent {
             return Err(protocol("stream depends on itself"));
         }
-        if matches!(
-            frame,
-            Frame::Headers(_) | Frame::PushPromise(_) | Frame::Continuation(_)
-        ) && self.reset_by_peer(h.stream)
-        {
+        if header_frame && self.dropped(h.stream) {
             return Ok(None);
         }
         if block.complete {
             if let Some(promised) = block.promised {
+                #[cfg(feature = "explore")]
+                if self.control == SessionControl::JudgesPushAtBlockEnd && self.side == Side::Client
+                {
+                    return Err(protocol("client sent PUSH_PROMISE"));
+                }
                 self.open_stream(promised)?;
                 return Ok(Some(Event::PushPromise {
                     stream: block.stream,
@@ -2560,12 +2922,20 @@ impl Session {
             let informational = fields
                 .iter()
                 .any(|(name, value)| name == b":status" && value.first() == Some(&b'1'));
+            #[cfg(feature = "explore")]
+            let control = self.control;
             let s = self.stream_state(block.stream)?;
-            if s.closed {
+            let closed = s.closed;
+            #[cfg(feature = "explore")]
+            let closed = closed && control != SessionControl::TakesAfterEnd;
+            if closed {
                 return Err(error(ErrorCode::StreamClosed, "headers on ended stream"));
             }
             let trailers = s.headers;
-            if trailers && !block.end {
+            let unended = trailers && !block.end;
+            #[cfg(feature = "explore")]
+            let unended = unended && control != SessionControl::TakesTrailersWithoutEnd;
+            if unended {
                 return Err(protocol("trailers must end the stream"));
             }
             if informational && block.end {
@@ -2590,27 +2960,54 @@ impl Session {
             Frame::Headers(_) | Frame::PushPromise(_) | Frame::Continuation(_) => None,
             Frame::Data(d) => {
                 let cost = i64::try_from(h.length).map_err(|_| size("DATA length"))?;
-                if self.window < cost {
+                #[cfg(feature = "explore")]
+                let cost = if self.control == SessionControl::CountsPayloadOnly {
+                    d.data.len() as i64
+                } else {
+                    cost
+                };
+                let exhausted = self.window < cost;
+                #[cfg(feature = "explore")]
+                let exhausted =
+                    exhausted && self.control != SessionControl::TakesPastConnectionWindow;
+                // The sender's own window counts from the initial window
+                // announced last; the window here, from the largest it may
+                // still be under.
+                #[cfg(feature = "explore")]
+                let own = i64::from(self.peer.initial_window_size) - i64::from(self.initial_window);
+                if exhausted {
                     return Err(error(
                         ErrorCode::FlowControlError,
                         "connection window exhausted",
                     ));
                 }
-                if self.reset_by_peer(d.stream) {
+                if self.dropped(d.stream) {
                     self.window -= cost;
                     return Ok(None);
                 }
+                #[cfg(feature = "explore")]
+                let control = self.control;
                 let s = self
                     .streams
                     .get_mut(&d.stream)
                     .ok_or_else(|| protocol("DATA before headers"))?;
-                if s.closed {
+                let closed = s.closed;
+                #[cfg(feature = "explore")]
+                let closed = closed && control != SessionControl::TakesAfterEnd;
+                if closed {
                     return Err(error(ErrorCode::StreamClosed, "DATA on ended stream"));
                 }
                 if !s.headers {
                     return Err(protocol("DATA before final headers"));
                 }
-                if cost != 0 && s.window < cost {
+                let room = s.window;
+                #[cfg(feature = "explore")]
+                let room = if control == SessionControl::JudgesDataByLatestWindow {
+                    room + own
+                } else {
+                    room
+                };
+                if cost != 0 && room < cost {
                     return Err(error(
                         ErrorCode::FlowControlError,
                         "stream window exhausted",
@@ -2633,6 +3030,15 @@ impl Session {
                     self.settings.apply(&s)?;
                 }
                 Some(Event::Settings(s))
+            }
+            #[cfg(feature = "explore")]
+            Frame::Priority(p)
+                if self.control == SessionControl::FailsPriorityOnIdleStreams
+                    && !self.streams.contains_key(&p.stream)
+                    && !self.retired(p.stream)
+                    && !self.reset_by_peer(p.stream) =>
+            {
+                return Err(protocol("PRIORITY on an idle stream"));
             }
             Frame::Priority(p) => Some(Event::Priority(p)),
             Frame::Reset(r) => {

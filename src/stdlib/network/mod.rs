@@ -4,6 +4,7 @@
 //! The [module table](super#network-modules) lists the modules.
 
 mod applications;
+pub(crate) mod charges;
 mod connection;
 pub(crate) mod endpoint;
 pub mod ethernet;
@@ -14,6 +15,7 @@ pub mod observer;
 pub mod packet;
 pub mod ports;
 pub mod route;
+mod state;
 pub mod tcp;
 pub mod transport;
 pub mod udp;
@@ -22,3 +24,4 @@ pub use connection::{
     ConnError, ConnInfo, Connection, ConnectionExt, DatagramSocket, Read, Transport,
 };
 pub use link::{Direction, bottleneck, delay, filter, tap};
+pub use state::{Bind, Flow, InUse, Lease, MachineId, NetState, Network, Port, Protocol};

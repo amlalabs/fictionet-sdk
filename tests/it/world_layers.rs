@@ -11,7 +11,6 @@ use fictionet::stdlib::network::tcp::{self, EndpointState, TcpLayer, Verdict};
 use fictionet::stdlib::network::transport::Tcp;
 use fictionet::stdlib::network::{ConnError, ConnectionExt};
 use fictionet::stdlib::world::net::{Limits, Net};
-use fictionet::time::Instant;
 use fictionet_test_support::world::world;
 use std::collections::BTreeSet;
 use std::convert::Infallible;
@@ -64,7 +63,7 @@ impl Layer for Hesitant {
         }
         self.inner.on_command(env, command)
     }
-    fn on_timer(&mut self, env: &mut Env<'_, ()>, timer: ()) -> Result<bool, Infallible> {
+    fn on_timer(&mut self, env: &mut Env<'_, ()>, timer: ()) -> Result<(), Infallible> {
         self.inner.on_timer(env, timer)
     }
     fn on_done(&mut self, env: &mut Env<'_, ()>, done: ()) -> Result<(), Infallible> {
@@ -84,9 +83,6 @@ impl Layer for Hesitant {
     }
     fn take_work(&mut self) -> Option<()> {
         self.inner.take_work()
-    }
-    fn deadline(&self) -> Option<(Instant, ())> {
-        self.inner.deadline()
     }
 }
 

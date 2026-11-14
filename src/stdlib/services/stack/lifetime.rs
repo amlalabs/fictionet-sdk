@@ -24,6 +24,9 @@ pub(super) struct Lifetime {
     input_over: bool,
     output_over: bool,
     idled: bool,
+    #[cfg(feature = "explore")]
+    #[audit(skip)]
+    pub(super) mutation: Option<super::StreamMutation>,
 }
 
 /// What a stream still has under way, as its adapter sees it.
@@ -53,6 +56,12 @@ pub(super) enum Expiry {
 }
 
 impl Lifetime {
+    /// When the idle limit started counting and when output stalled.
+    #[cfg(feature = "explore")]
+    pub(super) fn clocks(&self) -> (Option<Instant>, Option<Instant>) {
+        (self.idle_from, self.stalled_since)
+    }
+
     pub(super) fn new(limits: StreamLimits) -> Lifetime {
         Lifetime {
             limits,
@@ -61,6 +70,8 @@ impl Lifetime {
             input_over: false,
             output_over: false,
             idled: false,
+            #[cfg(feature = "explore")]
+            mutation: None,
         }
     }
 
@@ -68,15 +79,21 @@ impl Lifetime {
     /// [`settle`](Self::settle). The write limit keeps counting, since a
     /// peer that sends is not one that reads.
     pub(super) fn took_input(&mut self) {
-        self.idle_from = None;
+        if !stream_mutation!(self.mutation, KeepIdleOnRead) {
+            self.idle_from = None;
+        }
     }
 
     /// Bytes went out: the idle limit and the write limit count again from
     /// the next [`settle`](Self::settle). A stream that sends is not
     /// idle, even when its peer says nothing.
     pub(super) fn wrote(&mut self) {
-        self.stalled_since = None;
-        self.idle_from = None;
+        if !stream_mutation!(self.mutation, KeepWriteClock) {
+            self.stalled_since = None;
+        }
+        if !stream_mutation!(self.mutation, KeepIdleOnWrite) {
+            self.idle_from = None;
+        }
     }
 
     /// The adapter stopped for its own work: that time is not spent
@@ -116,11 +133,15 @@ impl Lifetime {
     pub(super) fn settle(&mut self, now: Instant, outstanding: Outstanding) {
         if outstanding.output {
             self.stalled_since.get_or_insert(now);
-            self.idle_from = None;
+            if !stream_mutation!(self.mutation, KeepIdleWhileBusy) {
+                self.idle_from = None;
+            }
         } else {
             self.stalled_since = None;
             if self.input_over || outstanding.input || outstanding.work || outstanding.memory {
-                self.idle_from = None;
+                if !stream_mutation!(self.mutation, KeepIdleWhileBusy) {
+                    self.idle_from = None;
+                }
             } else {
                 self.idle_from.get_or_insert(now);
             }

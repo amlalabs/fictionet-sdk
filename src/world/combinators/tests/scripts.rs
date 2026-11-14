@@ -1,6 +1,7 @@
 //! Scripts that exercise binding scopes and state transitions.
 
 use super::*;
+use crate::world::core::Declared;
 
 steps! {
     struct Replaced: Step<Log, super::super::super::tests::Proc<Log>>() -> u32 {
@@ -188,7 +189,15 @@ fn cancelling_at_the_start_and_each_wait_returns_both_carried_and_active_charges
         let mut spawned =
             fictionet_buf::Fifo::<(ProcId, super::super::super::tests::Proc<Log>), _>::new();
         let mut program = {
-            let mut env = Env::new(&mut world.core, &mut world.state, &mut spawned, id, false);
+            let mut declared = Declared::default();
+            let mut env = Env::new(
+                &mut world.core,
+                &mut world.state,
+                &mut spawned,
+                &mut declared,
+                id,
+                false,
+            );
             Some(Resources::new(env.charge(11).unwrap()))
         };
         // The owner stays parked while these calls exercise the script directly.
@@ -196,15 +205,31 @@ fn cancelling_at_the_start_and_each_wait_returns_both_carried_and_active_charges
         for turn in 0..=cut.unwrap_or(0) {
             world.advance(at(turn)).unwrap();
             if cut.is_some() {
-                let mut env = Env::new(&mut world.core, &mut world.state, &mut spawned, id, false);
+                let mut declared = Declared::default();
+                let mut env = Env::new(
+                    &mut world.core,
+                    &mut world.state,
+                    &mut spawned,
+                    &mut declared,
+                    id,
+                    false,
+                );
                 let ready = program.as_mut().unwrap().step(&mut env).is_ready();
                 assert_eq!(ready, turn == 5);
-                assert_eq!(env.finish().wake, (turn < 5).then(|| at(turn + 1)));
+                assert_eq!(declared.wake, (turn < 5).then(|| at(turn + 1)));
             }
             if cut.is_none_or(|cut| cut == turn) {
-                let mut env = Env::new(&mut world.core, &mut world.state, &mut spawned, id, true);
+                let mut declared = Declared::default();
+                let mut env = Env::new(
+                    &mut world.core,
+                    &mut world.state,
+                    &mut spawned,
+                    &mut declared,
+                    id,
+                    true,
+                );
                 program.take().unwrap().cancel(&mut env);
-                assert!(env.finish().wake.is_none());
+                assert!(declared.wake.is_none());
             }
             let held = if Some(turn) == cut || cut.is_none() {
                 0

@@ -12,7 +12,8 @@
 //! [`warc`] reads and writes captured pages. [`dns`] keeps the DNS exchanges
 //! captured beside them, and plays the real internet's DNS: copies of the
 //! real servers at their addresses, each learned from what its own server
-//! answered, and the public resolvers.
+//! answered, and the public resolvers. [`world_thread`] runs a real world
+//! on a thread of its own beside tokio.
 //!
 //! ```
 //! use fictionet_extras::{search, sites};
@@ -83,6 +84,9 @@ pub mod guest_content;
 
 #[cfg(not(target_arch = "wasm32"))]
 pub mod web_world;
+
+#[cfg(not(target_arch = "wasm32"))]
+pub mod world_thread;
 
 #[cfg(not(target_arch = "wasm32"))]
 pub mod zscaler;

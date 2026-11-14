@@ -54,6 +54,7 @@ fn test_process_client_hello(hello: ClientHelloPayload) -> Result<(), Error> {
         &m,
         false,
         &mut Context {
+            shared: &mut crate::run_state::test_state(),
             common: &mut CommonState::new(Side::Server),
             data: &mut ServerConnectionData::default(),
             sendable_plaintext: None,
@@ -89,6 +90,7 @@ mod tests {
     #[cfg(feature = "tls12")]
     #[test]
     fn test_server_rejects_no_extended_master_secret_extension_when_require_ems_or_fips() {
+        let mut shared = crate::run_state::test_state();
         let provider = super::provider::default_provider();
         let mut config = ServerConfig::builder_with_provider(provider.into())
             .with_protocol_versions(&[&version::TLS12])
@@ -102,7 +104,7 @@ mod tests {
         } else {
             config.require_ems = true;
         }
-        let mut conn = ServerConnection::new(config.into()).unwrap();
+        let mut conn = ServerConnection::new(config.into(), &mut shared).unwrap();
 
         let mut ch = minimal_client_hello();
         ch.extensions.extended_master_secret_request.take();
@@ -115,7 +117,7 @@ mod tests {
         conn.read_tls(&mut ch.into_wire_bytes().as_slice()).unwrap();
 
         assert_eq!(
-            conn.process_new_packets(),
+            conn.process_new_packets(&mut shared),
             Err(Error::PeerIncompatible(
                 PeerIncompatible::ExtendedMasterSecretExtensionRequired
             ))
@@ -125,6 +127,7 @@ mod tests {
     #[cfg(feature = "tls12")]
     #[test]
     fn server_picks_ffdhe_group_when_clienthello_has_no_ffdhe_group_in_groups_ext() {
+        let mut shared = crate::run_state::test_state();
         let config = ServerConfig::builder_with_provider(ffdhe_provider().into())
             .with_protocol_versions(&[&version::TLS12])
             .unwrap()
@@ -137,14 +140,16 @@ mod tests {
             .push(TLS_DHE_RSA_WITH_AES_128_GCM_SHA256.suite());
 
         server_chooses_ffdhe_group_for_client_hello(
-            ServerConnection::new(config.into()).unwrap(),
+            ServerConnection::new(config.into(), &mut shared).unwrap(),
             ch,
+            &mut shared,
         );
     }
 
     #[cfg(feature = "tls12")]
     #[test]
     fn server_picks_ffdhe_group_when_clienthello_has_no_groups_ext() {
+        let mut shared = crate::run_state::test_state();
         let config = ServerConfig::builder_with_provider(ffdhe_provider().into())
             .with_protocol_versions(&[&version::TLS12])
             .unwrap()
@@ -158,14 +163,16 @@ mod tests {
         ch.extensions.named_groups.take();
 
         server_chooses_ffdhe_group_for_client_hello(
-            ServerConnection::new(config.into()).unwrap(),
+            ServerConnection::new(config.into(), &mut shared).unwrap(),
             ch,
+            &mut shared,
         );
     }
 
     #[cfg(feature = "tls12")]
     #[test]
     fn server_accepts_client_with_no_ecpoints_extension_and_only_ffdhe_cipher_suites() {
+        let mut shared = crate::run_state::test_state();
         let config = ServerConfig::builder_with_provider(ffdhe_provider().into())
             .with_protocol_versions(&[&version::TLS12])
             .unwrap()
@@ -179,14 +186,16 @@ mod tests {
         ch.extensions.ec_point_formats.take();
 
         server_chooses_ffdhe_group_for_client_hello(
-            ServerConnection::new(config.into()).unwrap(),
+            ServerConnection::new(config.into(), &mut shared).unwrap(),
             ch,
+            &mut shared,
         );
     }
 
     fn server_chooses_ffdhe_group_for_client_hello(
         mut conn: ServerConnection,
         client_hello: ClientHelloPayload,
+        shared: &mut crate::RunState,
     ) {
         let ch = Message {
             version: ProtocolVersion::TLSv1_3,
@@ -195,7 +204,7 @@ mod tests {
             )),
         };
         conn.read_tls(&mut ch.into_wire_bytes().as_slice()).unwrap();
-        conn.process_new_packets().unwrap();
+        conn.process_new_packets(shared).unwrap();
 
         let KxState::Start(skxg) = &conn.kx_state else {
             panic!("unexpected kx_state");
@@ -205,6 +214,7 @@ mod tests {
 
     #[test]
     fn test_server_requiring_rpk_client_rejects_x509_client() {
+        let mut shared = crate::run_state::test_state();
         let mut ch = minimal_client_hello();
         ch.extensions.client_certificate_types = Some(vec![CertificateType::X509]);
         let ch = Message {
@@ -214,16 +224,17 @@ mod tests {
             )),
         };
 
-        let mut conn = ServerConnection::new(server_config_for_rpk().into()).unwrap();
+        let mut conn = ServerConnection::new(server_config_for_rpk().into(), &mut shared).unwrap();
         conn.read_tls(&mut ch.into_wire_bytes().as_slice()).unwrap();
         assert_eq!(
-            conn.process_new_packets().unwrap_err(),
+            conn.process_new_packets(&mut shared).unwrap_err(),
             PeerIncompatible::IncorrectCertificateTypeExtension.into(),
         );
     }
 
     #[test]
     fn test_rpk_only_server_rejects_x509_only_client() {
+        let mut shared = crate::run_state::test_state();
         let mut ch = minimal_client_hello();
         ch.extensions.server_certificate_types = Some(vec![CertificateType::X509]);
         let ch = Message {
@@ -233,16 +244,17 @@ mod tests {
             )),
         };
 
-        let mut conn = ServerConnection::new(server_config_for_rpk().into()).unwrap();
+        let mut conn = ServerConnection::new(server_config_for_rpk().into(), &mut shared).unwrap();
         conn.read_tls(&mut ch.into_wire_bytes().as_slice()).unwrap();
         assert_eq!(
-            conn.process_new_packets().unwrap_err(),
+            conn.process_new_packets(&mut shared).unwrap_err(),
             PeerIncompatible::IncorrectCertificateTypeExtension.into(),
         );
     }
 
     #[test]
     fn second_client_hello_cannot_withdraw_psk_offer() {
+        let mut shared = crate::run_state::test_state();
         // Per RFC 9846 section 4.2.2, dropping a PreSharedKey offer is not one of the
         // changes a client may make after a HelloRetryRequest.
         let config =
@@ -252,7 +264,7 @@ mod tests {
                 .with_no_client_auth()
                 .with_single_cert(server_cert(), server_key())
                 .unwrap();
-        let mut conn = ServerConnection::new(config.into()).unwrap();
+        let mut conn = ServerConnection::new(config.into(), &mut shared).unwrap();
 
         let encode = |hello| {
             Message {
@@ -277,7 +289,7 @@ mod tests {
             vec![0u8; 32],
         ));
         conn.read_tls(&mut encode(first).as_slice()).unwrap();
-        conn.process_new_packets().unwrap();
+        conn.process_new_packets(&mut shared).unwrap();
 
         // the second hello follows the retry, but drops the PSK offer entirely.
         let mut second = minimal_client_hello();
@@ -288,13 +300,14 @@ mod tests {
         conn.read_tls(&mut encode(second).as_slice()).unwrap();
 
         assert_eq!(
-            conn.process_new_packets().unwrap_err(),
+            conn.process_new_packets(&mut shared).unwrap_err(),
             PeerMisbehaved::MissingPskExtensionInSecondClientHello.into(),
         );
     }
 
     #[test]
     fn second_client_hello_cannot_change_cipher_suite() {
+        let mut shared = crate::run_state::test_state();
         // RFC 9846 section 4.2.4 requires the server to negotiate the same cipher suite it
         // named in its HelloRetryRequest, and section 4.2.2 does not let the client vary its
         // offer, so a second hello that withdraws the retried suite cannot be honoured.
@@ -311,7 +324,7 @@ mod tests {
             .with_no_client_auth()
             .with_single_cert(server_cert(), server_key())
             .unwrap();
-        let mut conn = ServerConnection::new(config.into()).unwrap();
+        let mut conn = ServerConnection::new(config.into(), &mut shared).unwrap();
 
         let encode = |hello| {
             Message {
@@ -329,7 +342,7 @@ mod tests {
         first.cipher_suites = vec![CipherSuite::TLS13_AES_128_GCM_SHA256];
         first.extensions.key_shares = Some(vec![]);
         conn.read_tls(&mut encode(first).as_slice()).unwrap();
-        conn.process_new_packets().unwrap();
+        conn.process_new_packets(&mut shared).unwrap();
 
         // the second hello follows the retry, but offers only a different suite. It shares
         // the retried suite's hash, so the transcript stays valid and nothing else objects.
@@ -338,7 +351,7 @@ mod tests {
         conn.read_tls(&mut encode(second).as_slice()).unwrap();
 
         assert_eq!(
-            conn.process_new_packets().unwrap_err(),
+            conn.process_new_packets(&mut shared).unwrap_err(),
             PeerMisbehaved::CipherSuiteDifferedOnRetry.into(),
         );
     }
@@ -363,6 +376,7 @@ mod tests {
     /// Offer a resumable PSK at `index` (preceded by unknown identities) along with an
     /// early data request, returning the selected PSK index and whether early data was accepted.
     fn resume_with_early_data(index: usize) -> (Option<u16>, bool) {
+        let mut shared = crate::run_state::test_state();
         // ensures X25519 is offered irrespective of cfg(feature = "fips"), to match
         // `minimal_client_hello()`
         let provider = CryptoProvider {
@@ -393,10 +407,10 @@ mod tests {
             None,
             None,
             &[],
-            config.current_time().unwrap(),
+            shared.now,
             0,
         );
-        assert!(config.session_storage.put(ticket, &session.get_encoding()));
+        assert!(shared.server_sessions.put(ticket, &session.get_encoding()));
 
         let binder_len = suite.common.hash_provider.output_len();
         let mut identities = vec![PresharedKeyIdentity::new(b"unknown ticket".to_vec(), 0); index];
@@ -433,9 +447,9 @@ mod tests {
             version: ProtocolVersion::TLSv1_3,
             payload: MessagePayload::handshake(hmp),
         };
-        let mut conn = ServerConnection::new(config.into()).unwrap();
+        let mut conn = ServerConnection::new(config.into(), &mut shared).unwrap();
         conn.read_tls(&mut ch.into_wire_bytes().as_slice()).unwrap();
-        conn.process_new_packets().unwrap();
+        conn.process_new_packets(&mut shared).unwrap();
 
         let mut flight = vec![];
         conn.write_tls(&mut flight).unwrap();
@@ -534,7 +548,7 @@ mod tests {
         fn start(
             &self,
             room: &mut crate::budget::crypto::CryptoRoom,
-            _random: &dyn crate::crypto::SecureRandom,
+            _random: &mut dyn crate::crypto::SecureRandom,
         ) -> Result<crate::crypto::ActiveExchange, Error> {
             let payment = room.boxed::<crate::crypto::KeyExchange>()?;
             let output = room.bytes(256)?;
@@ -638,13 +652,14 @@ mod admission_tests {
 
     #[test]
     fn selected_key_is_checked_against_the_admitted_declaration() {
+        let mut shared = crate::run_state::test_state();
         for invalid in [false, true] {
-            let mut client = crate::budget::tests::client(&crate::version::TLS13);
+            let mut client = crate::budget::tests::client(&crate::version::TLS13, &mut shared);
             let wire = crate::budget::tests::from_client(&mut client);
             let mut acceptor = Acceptor::default();
             let mut input = wire.as_slice();
             acceptor.read_tls(&mut input).unwrap();
-            let mut accepted = acceptor.accept().unwrap().unwrap();
+            let mut accepted = acceptor.accept(&mut shared).unwrap().unwrap();
             let mut config = (*crate::budget::tests::server_config()).clone();
             let resolver = Arc::new(ChangingDeclaration {
                 inner: config.cert_resolver.clone(),
@@ -655,7 +670,7 @@ mod admission_tests {
             config.cert_resolver = resolver.clone();
             let config = Arc::new(config);
             assert!(matches!(
-                accepted.into_connection(config.clone()),
+                accepted.into_connection(config.clone(), &mut shared),
                 Err(IntoConnectionError::Failed(Error::InvalidCryptoBudget))
             ));
             assert_eq!(resolver.declarations.load(Ordering::Relaxed), 1);
@@ -664,7 +679,7 @@ mod admission_tests {
                 usize::from(!invalid)
             );
             assert!(matches!(
-                accepted.into_connection(config),
+                accepted.into_connection(config, &mut shared),
                 Err(IntoConnectionError::Failed(Error::HandshakeNotComplete))
             ));
             assert_eq!(resolver.declarations.load(Ordering::Relaxed), 1);

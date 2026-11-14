@@ -20,7 +20,7 @@ use rustls::{ClientConfig, ClientConnection, RootCertStore};
 
 fn configs(fcx: &Cx) -> (Arc<ServerConfig>, Arc<ClientConfig>) {
     let (ca, leaf) = certs::issue(fcx, "Test CA", &["secret.test"]).unwrap();
-    let server = tls::config_builder(fcx, SystemTime::now())
+    let server = tls::config_builder()
         .with_safe_default_protocol_versions()
         .unwrap()
         .with_no_client_auth()
@@ -46,7 +46,16 @@ async fn client<C: Connection>(
     mut drain: fictionet::End,
     received: Arc<AtomicBool>,
 ) -> Result {
-    let mut tls = ClientConnection::new(config, ServerName::try_from("secret.test").unwrap())?;
+    // A stock rustls client: the system's randomness and clock.
+    let mut shared = rustls::RunState::new(
+        Box::new(rustls::crypto::ring::Ring),
+        rustls::pki_types::UnixTime::now(),
+    );
+    let mut tls = ClientConnection::new(
+        config,
+        ServerName::try_from("secret.test").unwrap(),
+        &mut shared,
+    )?;
     let mut buf = vec![0u8; 16 << 10];
     loop {
         while tls.wants_write() {
@@ -62,7 +71,7 @@ async fn client<C: Connection>(
         let mut rest = &buf[..n];
         while !rest.is_empty() {
             tls.read_tls(&mut rest)?;
-            tls.process_new_packets()?;
+            tls.process_new_packets(&mut shared)?;
         }
     }
     drain.recv(fcx).await?;
@@ -75,7 +84,7 @@ async fn client<C: Connection>(
         let mut rest = &buf[..n];
         while !rest.is_empty() {
             tls.read_tls(&mut rest)?;
-            tls.process_new_packets()?;
+            tls.process_new_packets(&mut shared)?;
             let _ = tls
                 .reader()
                 .read_to_end(&mut sink)
@@ -110,7 +119,7 @@ fn scenario_mode(mode: u8) {
                 client(&fcx, conn, client_cfg, d, got).await
             });
             let conn = listener.accept(&fcx).await?;
-            let mut conn = tls::server(&fcx, conn)
+            let mut conn = tls::server(&fcx, SystemTime::now(), conn)
                 .await?
                 .finish(&fcx, server_cfg)
                 .await?;
@@ -199,6 +208,9 @@ mod contract {
 
     struct Peer {
         tls: rustls::Connection,
+        /// The randomness, time and sessions the peer's rustls reads and
+        /// changes.
+        shared: rustls::RunState,
         budget: usize,
         terminal: Option<Result<usize, ConnError>>,
         received: Vec<u8>,
@@ -241,8 +253,13 @@ mod contract {
             let limit = data.len().min(peer.budget);
             let n = peer.tls.read_tls(&mut &data[..limit]).unwrap();
             peer.budget -= n;
-            peer.tls.process_new_packets().unwrap();
-            let Peer { tls, received, .. } = &mut *peer;
+            let Peer {
+                tls,
+                shared,
+                received,
+                ..
+            } = &mut *peer;
+            tls.process_new_packets(shared).unwrap();
             let result = tls.reader().read_to_end(received);
             assert_eq!(result.unwrap_err().kind(), ErrorKind::WouldBlock);
             Poll::Ready(Ok(n))
@@ -256,26 +273,31 @@ mod contract {
     async fn connected(fcx: &Cx, server: bool) -> (Box<dyn Connection>, Arc<Mutex<Peer>>) {
         let start = UNIX_EPOCH + Duration::from_secs(1_800_000_000);
         let (ca, leaf) = certs::issue(fcx, "Test CA", &["secret.test"]).unwrap();
-        let config = leaf
-            .server_config(fcx, start, &Budget::unlimited())
-            .unwrap();
+        let config = leaf.server_config(&Budget::unlimited()).unwrap();
         let mut roots = RootCertStore::empty();
         roots.add(ca.cert_der()).unwrap();
         let client_config =
-            fictionet_test_support::sandbox::client_config(fcx, start, Some(&Arc::new(roots)), &[])
-                .unwrap();
+            fictionet_test_support::sandbox::client_config(Some(&Arc::new(roots)), &[]).unwrap();
+        let mut shared = tls::run_state(fcx, start);
         let session = if server {
             let client = ClientConnection::new(
                 client_config.clone(),
                 ServerName::try_from("secret.test").unwrap(),
+                &mut shared,
             )
             .unwrap();
             rustls::Connection::Client(client)
         } else {
-            rustls::Connection::Server(rustls::ServerConnection::new(config.clone()).unwrap())
+            if let Some(sessions) = &config.sessions {
+                shared.server_sessions = Box::new(sessions.clone());
+            }
+            rustls::Connection::Server(
+                rustls::ServerConnection::new(config.config.clone(), &mut shared).unwrap(),
+            )
         };
         let peer = Arc::new(Mutex::new(Peer {
             tls: session,
+            shared,
             budget: usize::MAX,
             terminal: None,
             received: Vec::new(),
@@ -283,7 +305,7 @@ mod contract {
         }));
         let transport = Transport(peer.clone());
         let conn: Box<dyn Connection> = if server {
-            let conn = tls::server(fcx, transport)
+            let conn = tls::server(fcx, start, transport)
                 .await
                 .unwrap()
                 .finish(fcx, config)
@@ -292,10 +314,14 @@ mod contract {
             assert!(!conn.inner().0.lock().unwrap().tls.is_handshaking());
             Box::new(conn)
         } else {
-            let session =
-                ClientConnection::new(client_config, ServerName::try_from("secret.test").unwrap())
-                    .unwrap();
-            let mut conn = TlsClient::with(transport, session);
+            let mut shared = tls::run_state(fcx, start);
+            let session = ClientConnection::new(
+                client_config,
+                ServerName::try_from("secret.test").unwrap(),
+                &mut shared,
+            )
+            .unwrap();
+            let mut conn = TlsClient::with(transport, session, shared);
             conn.handshake(fcx).await.unwrap();
             assert!(!conn.tls.is_handshaking());
             assert!(!conn.conn.0.lock().unwrap().tls.is_handshaking());

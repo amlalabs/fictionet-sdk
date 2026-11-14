@@ -23,7 +23,7 @@ pub use layer::{FlightProbe, FlightSnapshot, PreparedSnapshot};
 
 pub use layer::{
     Accepted, AddressValidation, Connections, Control, ControlCommand, ControlEvent, Epoch, Error,
-    Listener, ListenerConfig, Quic, QuicLayer, Stream,
+    Listener, ListenerConfig, MakeRunState, Quic, QuicLayer, Stream,
 };
 pub use quinn_proto::version::{QUIC_V1, QUIC_V2, VersionList};
 pub use quinn_proto::{ClientConfig, Dir, EndpointConfig, ServerConfig, StreamId, VarInt};

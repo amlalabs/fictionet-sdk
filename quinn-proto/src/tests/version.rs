@@ -478,11 +478,15 @@ fn session_tickets_resume_only_their_own_version() {
 struct Relabel(rustls::client::ClientSessionMemoryCache);
 
 impl rustls::client::ClientSessionStore for Relabel {
+    fn fork(&self) -> Box<dyn rustls::client::ClientSessionStore> {
+        Box::new(Self(fictionet_buf::Fork::fork(&self.0)))
+    }
+
     fn budget(&self) -> Option<rustls::budget::BudgetHandle> {
         self.0.budget()
     }
 
-    fn set_kx_hint(&self, name: &rustls::pki_types::ServerName<'_>, group: rustls::NamedGroup) {
+    fn set_kx_hint(&mut self, name: &rustls::pki_types::ServerName<'_>, group: rustls::NamedGroup) {
         self.0.set_kx_hint(name, group)
     }
 
@@ -491,7 +495,7 @@ impl rustls::client::ClientSessionStore for Relabel {
     }
 
     fn set_tls12_session(
-        &self,
+        &mut self,
         name: &rustls::pki_types::ServerName<'_>,
         value: rustls::client::Tls12ClientSessionValue,
     ) {
@@ -505,12 +509,12 @@ impl rustls::client::ClientSessionStore for Relabel {
         self.0.tls12_session(name)
     }
 
-    fn remove_tls12_session(&self, name: &rustls::pki_types::ServerName<'_>) {
+    fn remove_tls12_session(&mut self, name: &rustls::pki_types::ServerName<'_>) {
         self.0.remove_tls12_session(name)
     }
 
     fn insert_tls13_ticket(
-        &self,
+        &mut self,
         name: &rustls::pki_types::ServerName<'_>,
         value: rustls::client::Tls13ClientSessionValue,
     ) {
@@ -518,7 +522,7 @@ impl rustls::client::ClientSessionStore for Relabel {
     }
 
     fn take_tls13_ticket(
-        &self,
+        &mut self,
         name: &rustls::pki_types::ServerName<'_>,
     ) -> Option<rustls::client::Tls13ClientSessionValue> {
         let mut ticket = self.0.take_tls13_ticket(name)?;
@@ -540,7 +544,7 @@ impl rustls::client::ClientSessionStore for Relabel {
 fn a_server_refuses_a_ticket_from_another_version() {
     let _guard = subscribe();
     let mut pair = Pair::default();
-    let mut crypto = QuicClientConfig::inner(
+    let crypto = QuicClientConfig::inner(
         WebPkiServerVerifier::builder_with_provider(
             Arc::new({
                 let mut roots = rustls::RootCertStore::empty();
@@ -552,9 +556,8 @@ fn a_server_refuses_a_ticket_from_another_version() {
         .build()
         .unwrap(),
     );
-    crypto.resumption = rustls::client::Resumption::store(Arc::new(Relabel(
-        rustls::client::ClientSessionMemoryCache::new(8),
-    )));
+    pair.client.shared.client_sessions =
+        Box::new(Relabel(rustls::client::ClientSessionMemoryCache::new(8)));
     let crypto: Arc<QuicClientConfig> = Arc::new(QuicClientConfig::try_from(crypto).unwrap());
     let config = |version| {
         let mut config = client_in(version, &[version]);

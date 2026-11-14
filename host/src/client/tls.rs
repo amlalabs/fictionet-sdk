@@ -11,17 +11,88 @@ use std::io::{self, BufRead, Read, Write};
 use std::sync::Arc;
 use std::task::{Context, Poll, ready};
 
-use fictionet::stdlib::layer::{Budget, Refusals, Waiter};
+use fictionet::stdlib::layer::{Budget, Refusals, Waiter, WakeTarget};
 use fictionet::stdlib::services::tls::TlsBudget;
-use rustls::pki_types::ServerName;
-use rustls::{ClientConfig, ClientConnection};
+use fictionet::sync::Mutex;
 use hyper_util::rt::TokioIo;
+use rustls::client::{
+    ClientSessionMemoryCache, ClientSessionStore, Tls12ClientSessionValue, Tls13ClientSessionValue,
+};
+use rustls::pki_types::{ServerName, UnixTime};
+use rustls::{ClientConfig, ClientConnection, NamedGroup, RunState};
 use tokio::net::TcpStream;
+
+/// The client's session store, shared by its connections so that a later
+/// connection resumes an earlier one's session.
+#[derive(Clone, Debug)]
+pub(super) struct Sessions(Arc<Mutex<ClientSessionMemoryCache>>);
+
+impl Sessions {
+    pub(super) fn new(store: ClientSessionMemoryCache) -> Self {
+        Self(Arc::new(Mutex::new(store)))
+    }
+
+    /// A run state for one connection: the system's randomness and clock,
+    /// and these sessions.
+    fn run_state(&self) -> RunState {
+        RunState {
+            client_sessions: Box::new(self.clone()),
+            ..RunState::new(Box::new(rustls::crypto::ring::Ring), UnixTime::now())
+        }
+    }
+}
+
+impl ClientSessionStore for Sessions {
+    fn fork(&self) -> Box<dyn ClientSessionStore> {
+        self.0.lock().fork()
+    }
+
+    fn budget(&self) -> Option<rustls::budget::BudgetHandle> {
+        self.0.lock().budget()
+    }
+
+    fn set_kx_hint(&mut self, server_name: &ServerName<'_>, group: NamedGroup) {
+        self.0.lock().set_kx_hint(server_name, group);
+    }
+
+    fn kx_hint(&self, server_name: &ServerName<'_>) -> Option<NamedGroup> {
+        self.0.lock().kx_hint(server_name)
+    }
+
+    fn set_tls12_session(&mut self, server_name: &ServerName<'_>, value: Tls12ClientSessionValue) {
+        self.0.lock().set_tls12_session(server_name, value);
+    }
+
+    fn tls12_session(&self, server_name: &ServerName<'_>) -> Option<Tls12ClientSessionValue> {
+        self.0.lock().tls12_session(server_name)
+    }
+
+    fn remove_tls12_session(&mut self, server_name: &ServerName<'_>) {
+        self.0.lock().remove_tls12_session(server_name);
+    }
+
+    fn insert_tls13_ticket(
+        &mut self,
+        server_name: &ServerName<'_>,
+        value: Tls13ClientSessionValue,
+    ) {
+        self.0.lock().insert_tls13_ticket(server_name, value);
+    }
+
+    fn take_tls13_ticket(
+        &mut self,
+        server_name: &ServerName<'_>,
+    ) -> Option<Tls13ClientSessionValue> {
+        self.0.lock().take_tls13_ticket(server_name)
+    }
+}
 
 /// One TLS connection over a TCP socket.
 pub(super) struct TlsStream {
     tcp: TokioIo<TcpStream>,
     tls: ClientConnection,
+    /// The randomness, clock and sessions rustls reads and changes.
+    shared: RunState,
     /// This connection's view of the client's budget, so its refusals are
     /// its own.
     budget: Budget,
@@ -35,19 +106,23 @@ pub(super) struct TlsStream {
 
 impl TlsStream {
     /// Starts a connection on `tcp` to `name`, paid from a view of
-    /// `budget`, waiting while the budget has no room for it.
+    /// `budget`, waiting while the budget has no room for it. It keeps and
+    /// resumes sessions in `sessions`.
     pub(super) async fn connect(
         tcp: TokioIo<TcpStream>,
         config: Arc<ClientConfig>,
         name: ServerName<'static>,
         budget: &Budget,
+        sessions: &Sessions,
     ) -> io::Result<Self> {
         let budget = budget.view();
+        let mut shared = sessions.run_state();
         let mut waiter = None;
         let tls = std::future::poll_fn(|cx| {
             let since = budget.refusals();
+            shared.now = UnixTime::now();
             match TlsBudget::of(&budget).and_then(|handle| {
-                ClientConnection::with_budget(config.clone(), name.clone(), handle)
+                ClientConnection::with_budget(config.clone(), name.clone(), handle, &mut shared)
             }) {
                 Ok(tls) => Poll::Ready(Ok(tls)),
                 Err(rustls::Error::BudgetExhausted) => wait(&budget, &mut waiter, cx, since),
@@ -58,6 +133,7 @@ impl TlsStream {
         let mut stream = Self {
             tcp,
             tls,
+            shared,
             budget,
             waiter: None,
             eof: false,
@@ -124,7 +200,8 @@ impl TlsStream {
             }
         }
         let since = self.budget.refusals();
-        match self.tls.process_new_packets() {
+        self.shared.now = UnixTime::now();
+        match self.tls.process_new_packets(&mut self.shared) {
             Ok(_) if self.tls.wants_budget() => wait(&self.budget, &mut self.waiter, cx, since),
             Ok(_) => Poll::Ready(Ok(())),
             Err(error) => {
@@ -199,10 +276,7 @@ impl hyper::rt::Write for TlsStream {
         self.get_mut().poll_send(cx)
     }
 
-    fn poll_shutdown(
-        self: std::pin::Pin<&mut Self>,
-        cx: &mut Context<'_>,
-    ) -> Poll<io::Result<()>> {
+    fn poll_shutdown(self: std::pin::Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
         let this = self.get_mut();
         if !this.closing {
             let since = this.budget.refusals();
@@ -239,7 +313,7 @@ fn wait<T>(
             "the TLS connection stopped without a refused charge",
         )));
     }
-    let waiting = waiter.insert(Waiter::new(cx.waker().clone()));
+    let waiting = waiter.insert(Waiter::new(WakeTarget::Task(cx.waker().clone())));
     budget.wake_when_freed(waiting, since);
     Poll::Pending
 }

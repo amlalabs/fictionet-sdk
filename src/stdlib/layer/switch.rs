@@ -1,9 +1,8 @@
 use std::collections::VecDeque;
 
 use fictionet::stdlib::layer::{
-    Admit, Audit, CommandOf, Env, EventOf, Layer, OwnedWork, Port, Side, WorkOwner,
+    Admit, Audit, CommandOf, Env, EventOf, Layer, Lower, OwnedWork, Port, Side, Upper, WorkOwner,
 };
-use fictionet::time::Instant;
 
 /// A layer that can reach a protocol boundary after which something else
 /// runs on its carrier: a successful CONNECT, a WebSocket upgrade,
@@ -86,7 +85,7 @@ enum Phase<A, B> {
 /// anything newer, and drops `A` with its timers and work. A write
 /// completion or a reset ([`Port::urgent`]) passes the leftovers: it is
 /// counted apart from the data, and `B` may be waiting for it before it
-/// reads them. A timer or a result of `A`'s that arrives after the switch
+/// reads them. `A`'s timers are disarmed at the switch, and a result of `A`'s that arrives after it
 /// is ignored. Events from below that came before the switch and that `B`
 /// does not [inherit](Successor::inherits) never reach it, whether `A`
 /// handed them over or refused them.
@@ -104,6 +103,44 @@ where
     /// refused and `B` does not inherit. It offers that event again before
     /// any newer one.
     owed: bool,
+    /// The rule an exploration broke, if any.
+    #[cfg(feature = "explore")]
+    #[audit(skip)]
+    control: SwitchControl,
+}
+
+/// One rule of [`Switch`] broken, or none. Only builds with the `explore`
+/// feature have it; every other build runs the rules as they are.
+#[cfg(feature = "explore")]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum SwitchControl {
+    /// Every rule as it is.
+    #[default]
+    Correct,
+    /// Newer input from below passes the leftovers the first layer handed
+    /// over.
+    NewerFirst,
+}
+
+/// The active phase, retained queues, ownership and refused-input marker.
+#[cfg(feature = "explore")]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct SwitchKey<A, B, E, C> {
+    phase: SwitchPhaseKey<A, B>,
+    owner: bool,
+    below: Vec<E>,
+    below_capacity: usize,
+    above: Vec<C>,
+    above_capacity: usize,
+    owed: bool,
+    control: SwitchControl,
+}
+
+#[cfg(feature = "explore")]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+enum SwitchPhaseKey<A, B> {
+    First(A),
+    Then(B),
 }
 
 impl<A, B> Switch<A, B>
@@ -111,6 +148,37 @@ where
     A: Handoff,
     B: Successor<A::Next, Lower = A::Lower, Upper = A::Upper>,
 {
+    /// Captures the composition using complete keys supplied for each layer
+    /// and port item. Outstanding work leases require a runner key and are
+    /// rejected here. All storage projections share the caller's context.
+    #[cfg(feature = "explore")]
+    pub fn exploration_key<AK, BK, EK, CK>(
+        &self,
+        storage: &mut fictionet_buf::Exploration,
+        first: impl FnOnce(&A, &mut fictionet_buf::Exploration) -> AK,
+        then: impl FnOnce(&B, &mut fictionet_buf::Exploration) -> BK,
+        mut event: impl FnMut(&EventOf<A::Lower>, &mut fictionet_buf::Exploration) -> EK,
+        mut command: impl FnMut(&CommandOf<A::Upper>, &mut fictionet_buf::Exploration) -> CK,
+    ) -> SwitchKey<AK, BK, EK, CK> {
+        SwitchKey {
+            phase: match &self.phase {
+                Phase::First(layer) => SwitchPhaseKey::First(first(layer, storage)),
+                Phase::Then(layer) => SwitchPhaseKey::Then(then(layer, storage)),
+            },
+            owner: self.owner.exploration_key(),
+            below: self.below.iter().map(|item| event(item, storage)).collect(),
+            below_capacity: self.below.capacity(),
+            above: self
+                .above
+                .iter()
+                .map(|item| command(item, storage))
+                .collect(),
+            above_capacity: self.above.capacity(),
+            owed: self.owed,
+            control: self.control,
+        }
+    }
+
     /// Starts with `first`.
     pub fn new(first: A) -> Switch<A, B> {
         assert!(first.depth() < super::MAX_DEPTH, "composition is too deep");
@@ -120,7 +188,16 @@ where
             below: VecDeque::new(),
             above: VecDeque::new(),
             owed: false,
+            #[cfg(feature = "explore")]
+            control: SwitchControl::Correct,
         }
+    }
+
+    /// Breaks one rule of the switch, for an exploration that must then
+    /// find the property it keeps broken.
+    #[cfg(feature = "explore")]
+    pub fn exploration_control(&mut self, control: SwitchControl) {
+        self.control = control;
     }
 
     /// The first layer, while it runs.
@@ -129,6 +206,21 @@ where
             Phase::First(a) => Some(a),
             Phase::Then(_) => None,
         }
+    }
+
+    /// What the switch holds besides its layers, for explorations: whether
+    /// it owes the drop of a refused event from before the switch, and the
+    /// events and commands it holds for the successor.
+    #[cfg(feature = "explore")]
+    #[allow(clippy::type_complexity)]
+    pub fn held(
+        &self,
+    ) -> (
+        bool,
+        &VecDeque<EventOf<A::Lower>>,
+        &VecDeque<CommandOf<A::Upper>>,
+    ) {
+        (self.owed, &self.below, &self.above)
     }
 
     /// The successor, once it runs.
@@ -171,14 +263,17 @@ where
 
     fn on_event(
         &mut self,
-        env: &mut Env<'_, Self::Report>,
+        env: &mut Env<'_, Self::Report, Self::Timer>,
         event: EventOf<A::Lower>,
     ) -> Result<Admit<EventOf<A::Lower>>, Self::Error> {
+        let leftovers_first = true;
+        #[cfg(feature = "explore")]
+        let leftovers_first = leftovers_first && self.control != SwitchControl::NewerFirst;
         match &mut self.phase {
             Phase::First(a) => {
                 let declined = !B::inherits(&event);
                 let admit = env
-                    .scoped(Side::Lower, |env| a.on_event(env, event))
+                    .scoped(a, Side::Lower, Lower, |a, env| a.on_event(env, event))
                     .map_err(Side::Lower)?;
                 if declined {
                     self.owed = matches!(admit, Admit::Blocked(_) | Admit::Partial(_));
@@ -193,68 +288,73 @@ where
             }
             // The old layer's leftovers go first; a completion or a reset
             // passes them, as it passes refused input anywhere.
-            Phase::Then(_) if !self.below.is_empty() && !A::Lower::urgent(&event) => {
+            Phase::Then(_)
+                if !self.below.is_empty() && !A::Lower::urgent(&event) && leftovers_first =>
+            {
                 Ok(Admit::Blocked(event))
             }
             Phase::Then(b) => env
-                .scoped(Side::Upper, |env| b.on_event(env, event))
+                .scoped(b, Side::Upper, Upper, |b, env| b.on_event(env, event))
                 .map_err(Side::Upper),
         }
     }
 
     fn on_command(
         &mut self,
-        env: &mut Env<'_, Self::Report>,
+        env: &mut Env<'_, Self::Report, Self::Timer>,
         command: CommandOf<A::Upper>,
     ) -> Result<Admit<CommandOf<A::Upper>>, Self::Error> {
         match &mut self.phase {
             Phase::First(a) => env
-                .scoped(Side::Lower, |env| a.on_command(env, command))
+                .scoped(a, Side::Lower, Lower, |a, env| a.on_command(env, command))
                 .map_err(Side::Lower),
             Phase::Then(_) if !self.above.is_empty() => Ok(Admit::Blocked(command)),
             Phase::Then(b) => env
-                .scoped(Side::Upper, |env| b.on_command(env, command))
+                .scoped(b, Side::Upper, Upper, |b, env| b.on_command(env, command))
                 .map_err(Side::Upper),
         }
     }
 
     fn on_timer(
         &mut self,
-        env: &mut Env<'_, Self::Report>,
+        env: &mut Env<'_, Self::Report, Self::Timer>,
         timer: Self::Timer,
-    ) -> Result<bool, Self::Error> {
+    ) -> Result<(), Self::Error> {
         match (&mut self.phase, timer) {
             (Phase::First(a), Side::Lower(t)) => env
-                .scoped(Side::Lower, |env| a.on_timer(env, t))
+                .scoped(a, Side::Lower, Lower, |a, env| a.on_timer(env, t))
                 .map_err(Side::Lower),
             (Phase::Then(b), Side::Upper(t)) => env
-                .scoped(Side::Upper, |env| b.on_timer(env, t))
-                .map_err(Side::Upper),
-            _ => Ok(false),
-        }
-    }
-
-    fn on_done(
-        &mut self,
-        env: &mut Env<'_, Self::Report>,
-        done: Self::Done,
-    ) -> Result<(), Self::Error> {
-        match (&mut self.phase, done) {
-            (Phase::First(a), Side::Lower(d)) => env
-                .scoped(Side::Lower, |env| a.on_done(env, d))
-                .map_err(Side::Lower),
-            (Phase::Then(b), Side::Upper(d)) => env
-                .scoped(Side::Upper, |env| b.on_done(env, d))
+                .scoped(b, Side::Upper, Upper, |b, env| b.on_timer(env, t))
                 .map_err(Side::Upper),
             _ => Ok(()),
         }
     }
 
-    fn advance(&mut self, env: &mut Env<'_, Self::Report>) -> Result<bool, Self::Error> {
+    fn on_done(
+        &mut self,
+        env: &mut Env<'_, Self::Report, Self::Timer>,
+        done: Self::Done,
+    ) -> Result<(), Self::Error> {
+        match (&mut self.phase, done) {
+            (Phase::First(a), Side::Lower(d)) => env
+                .scoped(a, Side::Lower, Lower, |a, env| a.on_done(env, d))
+                .map_err(Side::Lower),
+            (Phase::Then(b), Side::Upper(d)) => env
+                .scoped(b, Side::Upper, Upper, |b, env| b.on_done(env, d))
+                .map_err(Side::Upper),
+            _ => Ok(()),
+        }
+    }
+
+    fn advance(
+        &mut self,
+        env: &mut Env<'_, Self::Report, Self::Timer>,
+    ) -> Result<bool, Self::Error> {
         match &mut self.phase {
             Phase::First(a) => {
                 let moved = env
-                    .scoped(Side::Lower, |env| a.advance(env))
+                    .scoped(a, Side::Lower, Lower, |a, env| a.advance(env))
                     .map_err(Side::Lower)?;
                 let Some(handover) = a.handover() else {
                     return Ok(moved);
@@ -270,21 +370,23 @@ where
                 assert!(env.fits_below(&next), "composition is too deep");
                 self.owner = WorkOwner::new();
                 self.phase = Phase::Then(next);
+                // `A` goes with its timers.
+                env.disarm_where(|timer| matches!(timer, Side::Lower(_)));
                 Ok(true)
             }
             Phase::Then(b) => {
                 let mut moved = env
-                    .scoped(Side::Upper, |env| b.advance(env))
+                    .scoped(b, Side::Upper, Upper, |b, env| b.advance(env))
                     .map_err(Side::Upper)?;
                 if let Some(event) = self.below.pop_front() {
                     let admit = env
-                        .scoped(Side::Upper, |env| b.on_event(env, event))
+                        .scoped(b, Side::Upper, Upper, |b, env| b.on_event(env, event))
                         .map_err(Side::Upper)?;
                     moved |= feed(&mut self.below, admit);
                 }
                 if let Some(command) = self.above.pop_front() {
                     let admit = env
-                        .scoped(Side::Upper, |env| b.on_command(env, command))
+                        .scoped(b, Side::Upper, Upper, |b, env| b.on_command(env, command))
                         .map_err(Side::Upper)?;
                     moved |= feed(&mut self.above, admit);
                 }
@@ -293,10 +395,13 @@ where
         }
     }
 
-    fn take_command(&mut self, env: &mut Env<'_, Self::Report>) -> Option<CommandOf<A::Lower>> {
+    fn take_command(
+        &mut self,
+        env: &mut Env<'_, Self::Report, Self::Timer>,
+    ) -> Option<CommandOf<A::Lower>> {
         match &mut self.phase {
-            Phase::First(a) => env.scoped(Side::Lower, |env| a.take_command(env)),
-            Phase::Then(b) => env.scoped(Side::Upper, |env| b.take_command(env)),
+            Phase::First(a) => env.scoped(a, Side::Lower, Lower, |a, env| a.take_command(env)),
+            Phase::Then(b) => env.scoped(b, Side::Upper, Upper, |b, env| b.take_command(env)),
         }
     }
 
@@ -349,13 +454,6 @@ where
             Phase::Then(b) => b.waits_for_memory(),
         }
     }
-
-    fn deadline(&self) -> Option<(Instant, Self::Timer)> {
-        match &self.phase {
-            Phase::First(a) => a.deadline().map(|(at, t)| (at, Side::Lower(t))),
-            Phase::Then(b) => b.deadline().map(|(at, t)| (at, Side::Upper(t))),
-        }
-    }
 }
 
 #[cfg(test)]
@@ -363,6 +461,7 @@ mod tests {
     use super::*;
     use crate::stdlib::layer::{Budget, ByteStream, Chunk, Driver, StreamCommand, StreamEvent};
     use crate::{Seed, SeededEntropy};
+    use fictionet::time::Instant;
     use std::convert::Infallible;
     use std::sync::Arc;
 

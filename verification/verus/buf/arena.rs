@@ -116,6 +116,61 @@ verus! {
                 == entries(start.arena.slots@.as_ref(), start.at as int, start.marker)
         }
 
+        /// The entries the iteration has still to give, read from its
+        /// position: what `remaining` is, for a container that keeps one.
+        pub(crate) open(super) spec fn entries_left(&self) -> vstd::seq::Seq<(Id<T>, &'a T)> {
+            entries(self.arena.slots@.as_ref(), self.at as int, self.marker)
+        }
+
+        /// The iteration's laws hold, read from its position.
+        pub(crate) open(super) spec fn in_bounds(&self) -> bool {
+            self.at <= self.arena.slots@.len() && self.arena.slots@.len() <= u32::MAX
+        }
+
+        /// From `before`, one step gave `result`: the front entry, with the
+        /// rest left, or nothing when none was left. The position stays in
+        /// bounds exactly when it was.
+        pub(crate) open spec fn moved_on(&self, before: Self, result: Option<(Id<T>, &'a T)>) -> bool {
+            &&& self.in_bounds() == before.in_bounds()
+            &&& match result {
+                Some(item) => before.entries_left().len() > 0 && item == before.entries_left()[0]
+                    && self.entries_left() == before.entries_left().drop_first(),
+                None => before.entries_left().len() == 0 && self.entries_left().len() == 0,
+            }
+        }
+
+        /// The step found a value in slot `index`, the first occupied slot
+        /// from where it began, and moved past it.
+        pub(super) proof fn took(&self, after: Self, index: int)
+            requires after.arena == self.arena, after.marker == self.marker,
+                self.at <= index < self.arena.slots@.len(), after.at == index + 1,
+                entries(self.arena.slots@.as_ref(), index, self.marker) == self.entries_left(),
+                self.arena.slots@[index].value.is_some(),
+            ensures after.moved_on(*self, Some((
+                Id { index: index as u32, generation: self.arena.slots@[index].generation, _of: self.marker },
+                &self.arena.slots@[index].value.unwrap(),
+            ))),
+        {
+            let slots = self.arena.slots@.as_ref();
+            assert(entries(slots, index, self.marker).drop_first() =~= entries(slots, index + 1, self.marker));
+        }
+
+        /// The step found no value from where it began to the last slot.
+        pub(super) proof fn ran_out(&self, after: Self)
+            requires after.scanned_from(*self), after.at >= after.arena.slots@.len(),
+            ensures after.moved_on(*self, None),
+        {
+        }
+
+        /// The entries left, the laws and the decrease are those the
+        /// iterator specification gives.
+        pub(crate) proof fn entries_are_remaining(&self)
+            ensures self.entries_left() == vstd::std_specs::iter::IteratorSpec::remaining(self),
+                self.in_bounds() == vstd::std_specs::iter::IteratorSpec::obeys_prophetic_iter_laws(self),
+                vstd::std_specs::iter::IteratorSpec::decrease(self) == Some(self.entries_left().len()),
+        {
+        }
+
         /// The entries left are no more than the slots left.
         pub(super) proof fn remaining_fit(&self)
             ensures self.at <= self.arena.slots@.len() && self.arena.slots@.len() <= u32::MAX ==>
@@ -134,6 +189,99 @@ verus! {
             self.slot_index() == other.slot_index()
                 && self.slot_generation() == other.slot_generation()
         }
+    }
+
+    impl<T> vstd::std_specs::cmp::PartialOrdSpecImpl for Id<T> {
+        open spec fn obeys_partial_cmp_spec() -> bool { true }
+        open spec fn partial_cmp_spec(&self, other: &Self) -> Option<core::cmp::Ordering> {
+            Some(id_order(*self, *other))
+        }
+    }
+
+    impl<T> vstd::std_specs::cmp::OrdSpecImpl for Id<T> {
+        open spec fn obeys_cmp_spec() -> bool { true }
+        open spec fn cmp_spec(&self, other: &Self) -> core::cmp::Ordering {
+            id_order(*self, *other)
+        }
+    }
+
+    /// Ids order by slot and then by generation.
+    pub open spec fn id_order<T>(first: Id<T>, second: Id<T>) -> core::cmp::Ordering {
+        if first.slot_index() < second.slot_index() {
+            core::cmp::Ordering::Less
+        } else if first.slot_index() > second.slot_index() {
+            core::cmp::Ordering::Greater
+        } else if first.slot_generation() < second.slot_generation() {
+            core::cmp::Ordering::Less
+        } else if first.slot_generation() > second.slot_generation() {
+            core::cmp::Ordering::Greater
+        } else {
+            core::cmp::Ordering::Equal
+        }
+    }
+
+    /// This trusted fact says the marker of an id has one value. The marker
+    /// is zero-sized, which `IdType::new` asserts at compile time; Verus
+    /// rejects the function-pointer type inside it, so it is an opaque type
+    /// to Verus and Verus cannot see this itself.
+    pub(super) axiom fn one_marker<T>(first: IdType<T>, second: IdType<T>)
+        ensures first == second;
+
+    /// Comparing the slot and generation pairs of two ids orders the ids.
+    pub(super) proof fn pair_order<T>(first: Id<T>, second: Id<T>, ordering: core::cmp::Ordering)
+        requires ordering == vstd::std_specs::cmp::OrdSpec::cmp_spec(
+            &(first.index, first.generation), &(second.index, second.generation)),
+        ensures ordering == id_order(first, second),
+    {
+        assert(vstd::std_specs::cmp::OrdSpec::cmp_spec(&first.index, &second.index)
+            == vstd::std_specs::cmp::OrdSpec::cmp_spec(&(first.index as usize), &(second.index as usize)));
+    }
+
+    /// The id of a slot and generation.
+    pub closed spec fn id_of<T>(slot: (usize, u32)) -> Id<T> {
+        Id { index: slot.0 as u32, generation: slot.1, _of: arbitrary() }
+    }
+
+    /// The id of a slot and generation names them, and every id is the id
+    /// of its own slot and generation.
+    pub broadcast proof fn id_of_names<T>(slot: (usize, u32), id: Id<T>)
+        ensures slot.0 <= u32::MAX ==> (#[trigger] id_of::<T>(slot)).slot_index() == slot.0
+                && id_of::<T>(slot).slot_generation() == slot.1,
+            #[trigger] id_of::<T>((id.slot_index(), id.slot_generation())) == id,
+    {
+        let named = id_of::<T>((id.slot_index(), id.slot_generation()));
+        one_marker(named._of, id._of);
+    }
+
+    /// A valid arena's slots fit the ids' index.
+    pub broadcast proof fn valid_fits<T, const N: usize>(arena: Arena<T, N>)
+        ensures #[trigger] arena.valid() ==> arena.fits(),
+    {
+    }
+
+    /// Two ids are the same value exactly when their slots and generations
+    /// are the same.
+    pub proof fn ids_concrete<T>()
+        ensures vstd::laws_eq::obeys_concrete_eq::<Id<T>>(),
+    {
+        reveal(vstd::laws_eq::obeys_concrete_eq);
+        assert forall|x: Id<T>, y: Id<T>|
+            vstd::std_specs::cmp::PartialEqSpec::eq_spec(&x, &y) <==> x == y by {
+            if x.index == y.index && x.generation == y.generation {
+                one_marker(x._of, y._of);
+            }
+        }
+    }
+
+    /// Ids obey the comparison laws: their order is that of their slot and
+    /// generation pairs.
+    pub proof fn ids_ordered<T>()
+        ensures vstd::laws_cmp::obeys_cmp::<Id<T>>(),
+    {
+        reveal(vstd::laws_eq::obeys_eq_spec_properties);
+        reveal(vstd::laws_cmp::obeys_partial_cmp_spec_properties);
+        reveal(vstd::laws_cmp::obeys_cmp_partial_ord);
+        reveal(vstd::laws_cmp::obeys_cmp_ord);
     }
 
     pub(super) proof fn occupied_update<T>(slots: vstd::seq::Seq<Slot<T>>, at: int, value: Slot<T>)
@@ -181,6 +329,22 @@ verus! {
             occupied_projection(self.slots@);
         }
 
+        /// The slots fit the ids' 32-bit index.
+        pub open spec fn fits(&self) -> bool {
+            self.slot_view().len() <= u32::MAX
+        }
+
+        /// An id resolves exactly when the map has its slot and
+        /// generation, to the map's value there.
+        pub proof fn values_resolve(&self, id: Id<T>)
+            requires self.fits(),
+            ensures self.resolve(id).is_some() == self.values().contains_key((id.slot_index(), id.slot_generation())),
+                self.resolve(id).is_some() ==> self.resolve(id).unwrap()
+                    == self.values()[(id.slot_index(), id.slot_generation())],
+        {
+            slot_values_facts(self.slots@);
+        }
+
         pub proof fn values_slots(&self)
             requires self.valid(),
             ensures self.values().len() == self.stored_live(),
@@ -195,8 +359,9 @@ verus! {
 
         /// Every live map key has an identifier with the same semantic identity.
         pub proof fn values_id(&self, key: (usize, u32))
-            requires self.valid(), self.values().contains_key(key),
-            ensures exists|id: Id<T>| id.slot_index() == key.0
+            requires self.fits(), self.values().contains_key(key),
+            ensures key.0 <= u32::MAX,
+                exists|id: Id<T>| id.slot_index() == key.0
                 && id.slot_generation() == key.1
                 && self.resolve(id) == Some(self.values()[key]),
         {
@@ -495,6 +660,15 @@ verus! {
                 || self.slots@[id.index as int].generation == id.generation
                     && self.slots@[id.index as int].value.is_none()
                     && !self.free@.contains(id.index))
+        }
+
+        /// An id resolves exactly when its slot holds a value at its
+        /// generation, and only slots below the last hold one.
+        pub proof fn generation_resolves(&self, id: Id<T>)
+            ensures self.resolve(id) is Some <==> self.generation_at(id.slot_index()) == Some(id.slot_generation()),
+                forall|index: usize| #[trigger] self.generation_at(index) is Some ==> index < self.slot_view().len(),
+                self.valid() ==> self.slot_view().len() <= u32::MAX,
+        {
         }
 
         pub proof fn retired_does_not_resolve(&self, id: Id<T>)

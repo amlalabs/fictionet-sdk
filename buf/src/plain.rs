@@ -2,6 +2,7 @@
 //! primitive and standard types for both [`Audit`] and [`Fork`].
 
 use crate::budget::{Refusals, Starved, Waiter};
+use crate::wake::{ChildWake, StackWake, Visit, Visits, WakeTarget};
 use crate::{Audit, Fork, Held};
 
 /// Values that hold no charge and that a fork copies: an audit finds
@@ -91,6 +92,11 @@ holds_nothing!(
     std::sync::atomic::AtomicI64,
     std::task::Waker,
     Waiter,
+    WakeTarget,
+    StackWake,
+    ChildWake,
+    Visit,
+    Visits,
 );
 
 /// A string forks into storage with the original's capacity.

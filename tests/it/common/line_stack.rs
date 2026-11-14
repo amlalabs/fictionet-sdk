@@ -16,8 +16,7 @@ use std::time::Duration;
 use fictionet::stdlib::codec::{Decode, Ending, LineError, Lines, Stream};
 use fictionet::stdlib::layer::{
     Admit, Budget, ByteStream, Charge, ChargedBytes, Chunk, Datagram, DatagramCommand,
-    DatagramEvent, Datagrams, Env, Handoff, Handover, Layer, StreamCommand, StreamEvent, Timers,
-    Top,
+    DatagramEvent, Datagrams, Env, Handoff, Handover, Layer, StreamCommand, StreamEvent, Top,
 };
 use fictionet::stdlib::network::{ConnInfo, tcp};
 use fictionet::stdlib::services::stack::{self, Job, StreamLimits};
@@ -34,14 +33,14 @@ pub(crate) struct Out<'a, T, W, N> {
     budget: &'a Budget,
     writes: &'a mut VecDeque<Chunk>,
     over_budget: &'a mut bool,
-    timers: &'a mut Timers<T>,
+    timers: &'a mut Vec<Arming<T>>,
     work: &'a mut VecDeque<W>,
     close: &'a mut bool,
     holding: &'a mut bool,
     next: &'a mut Option<N>,
 }
 
-impl<T: Clone + Eq, W, N> Out<'_, T, W, N> {
+impl<T, W, N> Out<'_, T, W, N> {
     /// Sends `bytes` after what was sent before. They are charged to the
     /// stack's budget until the transport takes them; a write the budget
     /// has no room for ends the connection.
@@ -60,12 +59,12 @@ impl<T: Clone + Eq, W, N> Out<'_, T, W, N> {
 
     /// Arms `timer` to go off `after` from now.
     pub(crate) fn set_timer(&mut self, timer: T, after: Duration) {
-        self.timers.set(timer, self.now + after);
+        self.timers.push(Arming::Arm(timer, self.now + after));
     }
 
     /// Disarms `timer`.
     pub(crate) fn cancel_timer(&mut self, timer: T) {
-        self.timers.cancel(&timer);
+        self.timers.push(Arming::Disarm(timer));
     }
 
     /// Hands `work` to whatever runs the stack; its result comes back to
@@ -87,9 +86,35 @@ impl<T: Clone + Eq, W, N> Out<'_, T, W, N> {
         *self.next = Some(next);
     }
 
+    /// The time of this call.
+    pub(crate) fn now(&self) -> Instant {
+        self.now
+    }
+
     /// A number from the stack's entropy.
     pub(crate) fn random_u64(&self) -> u64 {
         self.entropy.random_u64()
+    }
+}
+
+/// What an application asked of its timers in one call, in order: the
+/// layer arms or disarms them through its environment after the call.
+pub(crate) enum Arming<T> {
+    Arm(T, Instant),
+    Disarm(T),
+}
+
+/// Arms and disarms what `armings` asks, in order, through `env`.
+fn apply<R, T: Copy + Ord + Send>(armings: &mut Vec<Arming<T>>, env: &mut Env<'_, R, T>) {
+    for arming in armings.drain(..) {
+        match arming {
+            Arming::Arm(timer, at) => {
+                let _ = env.arm(timer, at);
+            }
+            Arming::Disarm(timer) => {
+                env.disarm(&timer);
+            }
+        }
     }
 }
 
@@ -100,7 +125,7 @@ pub(crate) type LineOut<'a, A> =
 /// A server that reads lines.
 pub(crate) trait LineApp: Send + 'static {
     /// Its timer names.
-    type Timer: Clone + Eq + Send + 'static;
+    type Timer: Copy + Ord + Send + 'static;
     /// The work it hands the runner.
     type Work: Send + 'static;
     /// What that work brings back.
@@ -185,7 +210,10 @@ pub(crate) struct Lined<A: LineApp> {
     charge: Option<Charge>,
     opened: bool,
     writes: VecDeque<Chunk>,
-    timers: Timers<A::Timer>,
+    /// What the application asked of its timers in the call under way:
+    /// timer names, which hold no charge, and only between calls.
+    #[audit(skip)]
+    armings: Vec<Arming<A::Timer>>,
     work: VecDeque<A::Work>,
     close: bool,
     /// The application waits for its work before it reads on.
@@ -208,7 +236,7 @@ impl<A: LineApp> Lined<A> {
             charge: None,
             opened: false,
             writes: VecDeque::new(),
-            timers: Timers::new(),
+            armings: Vec::new(),
             work: VecDeque::new(),
             close: false,
             holding: false,
@@ -225,14 +253,9 @@ impl<A: LineApp> Lined<A> {
         &self.app
     }
 
-    /// When `timer` goes off, if it is armed.
-    pub(crate) fn timer(&self, timer: &A::Timer) -> Option<Instant> {
-        self.timers.get(timer)
-    }
-
     fn call(
         &mut self,
-        env: &Env<'_, Infallible>,
+        env: &mut Env<'_, Infallible, A::Timer>,
         f: impl FnOnce(&mut A, &mut LineOut<'_, A>) -> Result<(), A::Error>,
     ) -> Result<(), LinedError<A::Error>> {
         let mut over_budget = false;
@@ -242,13 +265,15 @@ impl<A: LineApp> Lined<A> {
             budget: env.budget(),
             writes: &mut self.writes,
             over_budget: &mut over_budget,
-            timers: &mut self.timers,
+            timers: &mut self.armings,
             work: &mut self.work,
             close: &mut self.close,
             holding: &mut self.holding,
             next: &mut self.next,
         };
-        f(&mut self.app, &mut out).map_err(LinedError::App)?;
+        let called = f(&mut self.app, &mut out).map_err(LinedError::App);
+        apply(&mut self.armings, env);
+        called?;
         if over_budget {
             return Err(LinedError::Budget);
         }
@@ -276,7 +301,7 @@ impl<A: LineApp> Layer for Lined<A> {
 
     fn on_event(
         &mut self,
-        _env: &mut Env<'_, Infallible>,
+        env: &mut Env<'_, Infallible, A::Timer>,
         event: StreamEvent,
     ) -> Result<Admit<StreamEvent>, Self::Error> {
         match event {
@@ -285,6 +310,8 @@ impl<A: LineApp> Layer for Lined<A> {
                 self.reset = true;
                 self.writes.clear();
                 self.work.clear();
+                // A reset stream has nothing left to time.
+                env.disarm_where(|_| true);
                 Ok(Admit::Taken)
             }
             event if !self.opened => Ok(Admit::Blocked(event)),
@@ -311,7 +338,7 @@ impl<A: LineApp> Layer for Lined<A> {
 
     fn on_command(
         &mut self,
-        _env: &mut Env<'_, Infallible>,
+        _env: &mut Env<'_, Infallible, A::Timer>,
         command: Infallible,
     ) -> Result<Admit<Infallible>, Self::Error> {
         match command {}
@@ -319,19 +346,20 @@ impl<A: LineApp> Layer for Lined<A> {
 
     fn on_timer(
         &mut self,
-        env: &mut Env<'_, Infallible>,
+        env: &mut Env<'_, Infallible, A::Timer>,
         timer: A::Timer,
-    ) -> Result<bool, Self::Error> {
-        if !self.timers.fire(&timer, env.now()) {
-            return Ok(false);
-        }
+    ) -> Result<(), Self::Error> {
         if !self.reset {
             self.call(env, |app, out| app.timer(timer, out))?;
         }
-        Ok(true)
+        Ok(())
     }
 
-    fn on_done(&mut self, env: &mut Env<'_, Infallible>, done: A::Done) -> Result<(), Self::Error> {
+    fn on_done(
+        &mut self,
+        env: &mut Env<'_, Infallible, A::Timer>,
+        done: A::Done,
+    ) -> Result<(), Self::Error> {
         if self.reset {
             return Ok(());
         }
@@ -339,7 +367,7 @@ impl<A: LineApp> Layer for Lined<A> {
         self.call(env, |app, out| app.done(done, out))
     }
 
-    fn advance(&mut self, env: &mut Env<'_, Infallible>) -> Result<bool, Self::Error> {
+    fn advance(&mut self, env: &mut Env<'_, Infallible, A::Timer>) -> Result<bool, Self::Error> {
         if self.reset {
             return Ok(false);
         }
@@ -358,11 +386,8 @@ impl<A: LineApp> Layer for Lined<A> {
             moved = true;
         }
         for _ in 0..LINES_PER_ADVANCE {
-            // A due timer goes before the next line: the driver fires it
-            // before it advances the stack again. A reply goes below before
-            // the next line is read.
-            let due = self.timers.next().is_some_and(|(at, _)| at <= env.now());
-            if !self.reading() || due || !self.writes.is_empty() {
+            // A reply goes below before the next line is read.
+            if !self.reading() || !self.writes.is_empty() {
                 break;
             }
             let Some(item) = self.stream.next() else {
@@ -384,7 +409,10 @@ impl<A: LineApp> Layer for Lined<A> {
         Ok(moved)
     }
 
-    fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<StreamCommand> {
+    fn take_command(
+        &mut self,
+        _: &mut Env<'_, Self::Report, Self::Timer>,
+    ) -> Option<StreamCommand> {
         if self.reset {
             return None;
         }
@@ -404,13 +432,6 @@ impl<A: LineApp> Layer for Lined<A> {
 
     fn take_work(&mut self) -> Option<A::Work> {
         self.work.pop_front()
-    }
-
-    fn deadline(&self) -> Option<(Instant, A::Timer)> {
-        if self.is_terminal() {
-            return None;
-        }
-        self.timers.next()
     }
 }
 
@@ -472,10 +493,10 @@ pub(crate) struct Sends<'a, T> {
     now: Instant,
     local: Option<SocketAddr>,
     sends: &'a mut VecDeque<(Vec<u8>, SocketAddr)>,
-    timers: &'a mut Timers<T>,
+    timers: &'a mut Vec<Arming<T>>,
 }
 
-impl<T: Clone + Eq> Sends<'_, T> {
+impl<T> Sends<'_, T> {
     /// Sends `bytes` to `to`.
     pub(crate) fn send_to(&mut self, to: SocketAddr, bytes: Vec<u8>) {
         self.sends.push_back((bytes, to));
@@ -483,7 +504,7 @@ impl<T: Clone + Eq> Sends<'_, T> {
 
     /// Arms `timer` to go off `after` from now.
     pub(crate) fn set_timer(&mut self, timer: T, after: Duration) {
-        self.timers.set(timer, self.now + after);
+        self.timers.push(Arming::Arm(timer, self.now + after));
     }
 
     /// The socket's own address, if the stack was told it.
@@ -495,7 +516,7 @@ impl<T: Clone + Eq> Sends<'_, T> {
 /// A server that reads the lines of each datagram on their own.
 pub(crate) trait DatagramApp: Send + 'static {
     /// Its timer names.
-    type Timer: Clone + Eq + Send + 'static;
+    type Timer: Copy + Ord + Send + 'static;
 
     /// The socket opened.
     fn open(&mut self, _sends: &mut Sends<'_, Self::Timer>) {}
@@ -524,7 +545,10 @@ pub(crate) struct Datagrammed<A: DatagramApp> {
     local: Option<SocketAddr>,
     opened: bool,
     sends: VecDeque<(Vec<u8>, SocketAddr)>,
-    timers: Timers<A::Timer>,
+    /// What the application asked of its timers in the call under way:
+    /// timer names, which hold no charge, and only between calls.
+    #[audit(skip)]
+    armings: Vec<Arming<A::Timer>>,
     ended: bool,
 }
 
@@ -536,19 +560,24 @@ impl<A: DatagramApp> Datagrammed<A> {
             local,
             opened: false,
             sends: VecDeque::new(),
-            timers: Timers::new(),
+            armings: Vec::new(),
             ended: false,
         }
     }
 
-    fn call(&mut self, now: Instant, f: impl FnOnce(&mut A, &mut Sends<'_, A::Timer>)) {
+    fn call(
+        &mut self,
+        env: &mut Env<'_, Infallible, A::Timer>,
+        f: impl FnOnce(&mut A, &mut Sends<'_, A::Timer>),
+    ) {
         let mut sends = Sends {
-            now,
+            now: env.now(),
             local: self.local,
             sends: &mut self.sends,
-            timers: &mut self.timers,
+            timers: &mut self.armings,
         };
         f(&mut self.app, &mut sends);
+        apply(&mut self.armings, env);
     }
 }
 
@@ -563,7 +592,7 @@ impl<A: DatagramApp> Layer for Datagrammed<A> {
 
     fn on_event(
         &mut self,
-        env: &mut Env<'_, Infallible>,
+        env: &mut Env<'_, Infallible, A::Timer>,
         event: DatagramEvent<SocketAddr>,
     ) -> Result<Admit<DatagramEvent<SocketAddr>>, Infallible> {
         let datagram = match event {
@@ -572,6 +601,8 @@ impl<A: DatagramApp> Layer for Datagrammed<A> {
             DatagramEvent::Datagram(d) => d,
             DatagramEvent::Ended => {
                 self.ended = true;
+                // The socket is over: nothing is left to time.
+                env.disarm_where(|_| true);
                 return Ok(Admit::Taken);
             }
         };
@@ -584,15 +615,15 @@ impl<A: DatagramApp> Layer for Datagrammed<A> {
                 Ok(line) => line,
                 Err(fail) => unreachable!("lines never fail: {fail:?}"),
             };
-            self.call(env.now(), |app, sends| app.line(line, from, sends));
+            self.call(env, |app, sends| app.line(line, from, sends));
         }
-        self.call(env.now(), |app, sends| app.finished(from, sends));
+        self.call(env, |app, sends| app.finished(from, sends));
         Ok(Admit::Taken)
     }
 
     fn on_command(
         &mut self,
-        _env: &mut Env<'_, Infallible>,
+        _env: &mut Env<'_, Infallible, A::Timer>,
         command: Infallible,
     ) -> Result<Admit<Infallible>, Infallible> {
         match command {}
@@ -600,28 +631,27 @@ impl<A: DatagramApp> Layer for Datagrammed<A> {
 
     fn on_timer(
         &mut self,
-        env: &mut Env<'_, Infallible>,
+        env: &mut Env<'_, Infallible, A::Timer>,
         timer: A::Timer,
-    ) -> Result<bool, Infallible> {
-        let fired = self.timers.fire(&timer, env.now());
-        if fired {
-            self.call(env.now(), |app, sends| app.timer(timer, sends));
+    ) -> Result<(), Infallible> {
+        if !self.ended {
+            self.call(env, |app, sends| app.timer(timer, sends));
         }
-        Ok(fired)
+        Ok(())
     }
 
-    fn advance(&mut self, env: &mut Env<'_, Infallible>) -> Result<bool, Infallible> {
+    fn advance(&mut self, env: &mut Env<'_, Infallible, A::Timer>) -> Result<bool, Infallible> {
         if self.opened {
             return Ok(false);
         }
         self.opened = true;
-        self.call(env.now(), |app, sends| app.open(sends));
+        self.call(env, |app, sends| app.open(sends));
         Ok(true)
     }
 
     fn take_command(
         &mut self,
-        _: &mut Env<'_, Self::Report>,
+        _: &mut Env<'_, Self::Report, Self::Timer>,
     ) -> Option<DatagramCommand<SocketAddr>> {
         let (bytes, to) = self.sends.pop_front()?;
         Some(DatagramCommand::Send(Datagram::new(
@@ -632,12 +662,5 @@ impl<A: DatagramApp> Layer for Datagrammed<A> {
 
     fn take_event(&mut self) -> Option<Infallible> {
         None
-    }
-
-    fn deadline(&self) -> Option<(Instant, A::Timer)> {
-        if self.ended {
-            return None;
-        }
-        self.timers.next()
     }
 }

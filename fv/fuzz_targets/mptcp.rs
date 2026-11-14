@@ -2,4 +2,7 @@
 //! data sequence mapping agree with RFC 8684 on every input. See
 //! `src/mptcp.rs`.
 #![no_main]
-libfuzzer_sys::fuzz_target!(|data: &[u8]| fictionet_fv::mptcp::run(data));
+libfuzzer_sys::fuzz_target!(|data: &[u8]| fictionet_fv::spec::run(
+    &fictionet_fv::mptcp::Mptcp,
+    data
+));
