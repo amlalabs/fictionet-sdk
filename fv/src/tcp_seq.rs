@@ -696,7 +696,7 @@ fn arrival(input: &mut Input) {
     };
     let budget = Budget::unlimited();
     let pool = Pool::new(&budget, 2048, 64);
-    let mut socket = Socket::new(capacity, 256, budget.clone(), &pool);
+    let mut socket: Socket = Socket::new(capacity, 256, budget.clone(), &pool);
     socket.set_nagle_enabled(false);
     socket.set_ack_delay(None);
     socket.set_settings(Settings {
