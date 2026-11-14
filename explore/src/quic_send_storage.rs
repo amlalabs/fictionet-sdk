@@ -52,7 +52,7 @@ impl StateKey for State {
 }
 
 /// Calls on the production send buffer.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Choice {
     /// Admit one new payload byte after reserving its descriptor.
     Write,
