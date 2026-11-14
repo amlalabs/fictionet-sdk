@@ -1,8 +1,8 @@
 //! Ciphertext delivery for the sandbox TLS client.
 
 use super::ConnectionCommon;
-use fictionet::world::Env;
 use fictionet::stdlib::network::{ConnError, Connection};
+use fictionet::world::Env;
 use std::task::Poll;
 
 /// Ciphertext waiting for the connection underneath.

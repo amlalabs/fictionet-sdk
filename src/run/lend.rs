@@ -315,6 +315,65 @@ mod tests {
         assert_eq!(times.len(), 1, "the lending thread reached it");
     }
 
+    /// Lends its `Env`, borrows it, and lends the borrowed `Env` again to
+    /// code that borrows it in turn, as a connection's runner under a read
+    /// does: each borrow notes the time in the state, the outer one before
+    /// and after the inner one. With `panics`, the inner borrow panics.
+    struct Nested {
+        shared: Arc<Shared<Nested>>,
+        panics: bool,
+    }
+
+    impl Step<Vec<Instant>, Nested> for Nested {
+        type Output = ();
+
+        fn step(&mut self, env: &mut Env<'_, Vec<Instant>, Nested>) -> Poll<()> {
+            let shared = self.shared.clone();
+            let panics = self.panics;
+            shared.lend.lend(env, &shared.waker, || {
+                shared.lend.borrow(|env| {
+                    let now = env.now();
+                    env.state().push(now);
+                    let inner = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                        shared.lend.lend_again(env, || {
+                            let reached = shared.lend.borrow(|env| {
+                                // Only one borrow at a time, inside too.
+                                assert!(shared.lend.borrow(|_| ()).is_none());
+                                assert!(!panics, "an inner borrow that panics");
+                                let now = env.now();
+                                env.state().push(now);
+                            });
+                            assert!(reached.is_some(), "the Env lent again is reached");
+                        });
+                    }));
+                    assert_eq!(inner.is_err(), panics);
+                    // The cell is empty again: the outer borrow still has
+                    // the `Env` out, and uses it.
+                    assert!(shared.lend.borrow(|_| ()).is_none());
+                    let now = env.now();
+                    env.state().push(now);
+                });
+                // The outer borrow put its `Env` back.
+                assert!(shared.lend.borrow(|_| ()).is_some());
+            });
+            Poll::Ready(())
+        }
+    }
+
+    #[test]
+    fn an_env_lent_again_inside_a_borrow_is_reached_and_given_back() {
+        for panics in [false, true] {
+            let shared = shared();
+            let times = run(Nested {
+                shared: shared.clone(),
+                panics,
+            });
+            // The inner borrow's note is missing when it panicked first.
+            assert_eq!(times.len(), if panics { 2 } else { 3 });
+            assert!(shared.lend.borrow(|_| ()).is_none(), "nothing lent after");
+        }
+    }
+
     /// Lends its `Env`, and panics while a borrow has it out.
     struct Panics(Arc<Shared<Panics>>);
 

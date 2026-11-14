@@ -66,6 +66,7 @@ use smoltcp::iface::{Config, Context as TcpContext, SocketHandle, SocketSet};
 use smoltcp::socket::tcp::{self as stcp, State as TcpState};
 use smoltcp::wire::{Ipv4Packet, TcpOption as WireOption, TcpPacket, TcpRepr, TcpSum};
 
+use fictionet::run::RunProc;
 use fictionet::stdlib::layer::{
     Admit, Budget, ByteStream, Child, ChildId, Chunk, Closing, Driver, DriverError, MessageCommand,
     MessageEvent, Messages, MuxCommand, MuxEvent, MuxOp, PacketCommand, PacketEvent, StreamCommand,
@@ -82,7 +83,6 @@ use fictionet::stdlib::network::transport::{
 };
 use fictionet::stdlib::network::{ConnError, Connection, Read};
 use fictionet::time::{Duration, Instant};
-use fictionet::run::RunProc;
 use fictionet::world::Env;
 use fictionet::{AsyncState, Cx, End, Entropy, Error, Packet};
 
@@ -2459,7 +2459,9 @@ impl Connection<AsyncState, RunProc> for TcpConnection {
         env: &mut Env<'_, AsyncState, RunProc>,
         buf: &mut [u8],
     ) -> Poll<Result<usize, ConnError>> {
-        self.poll_take(&env.task_waker(), buf.len(), 0, |routes, id| routes.read(id, buf))
+        self.poll_take(&env.task_waker(), buf.len(), 0, |routes, id| {
+            routes.read(id, buf)
+        })
     }
 
     /// Hands over the chunk the transport brought up, without copying it.
@@ -2479,7 +2481,9 @@ impl Connection<AsyncState, RunProc> for TcpConnection {
         env: &mut Env<'_, AsyncState, RunProc>,
         data: &[u8],
     ) -> Poll<Result<usize, ConnError>> {
-        self.poll_send(&env.task_waker(), data.len(), |n| Chunk::unpaid(data[..n].to_vec()))
+        self.poll_send(&env.task_waker(), data.len(), |n| {
+            Chunk::unpaid(data[..n].to_vec())
+        })
     }
 
     /// Sends a piece of `data` that shares its bytes, without copying them.
@@ -2493,7 +2497,10 @@ impl Connection<AsyncState, RunProc> for TcpConnection {
 
     /// Sends a FIN once the peer has acknowledged every byte already written.
     /// Returns immediately.
-    fn poll_shutdown(&mut self, _env: &mut Env<'_, AsyncState, RunProc>) -> Poll<Result<(), ConnError>> {
+    fn poll_shutdown(
+        &mut self,
+        _env: &mut Env<'_, AsyncState, RunProc>,
+    ) -> Poll<Result<(), ConnError>> {
         let mut host = self.shared.lock();
         if host.routes.stopped {
             return Poll::Ready(Err(ConnError::Closed));
@@ -2512,6 +2519,10 @@ impl Connection<AsyncState, RunProc> for TcpConnection {
     }
 
     fn poll_gone(&self, env: &mut Env<'_, AsyncState, RunProc>) -> Poll<()> {
-        poll_gone(&self.shared, self.id, &mut Context::from_waker(&env.task_waker()))
+        poll_gone(
+            &self.shared,
+            self.id,
+            &mut Context::from_waker(&env.task_waker()),
+        )
     }
 }

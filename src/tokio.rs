@@ -114,14 +114,12 @@ impl<C: Connection + Unpin> ::tokio::io::AsyncWrite for Compat<C> {
     fn poll_flush(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
         let this = self.get_mut();
         let (inner, fcx) = (&mut this.inner, &this.fcx);
-        poll_unless_cancelled(fcx, cx, |env| inner.poll_flush(env))
-            .map_err(std::io::Error::from)
+        poll_unless_cancelled(fcx, cx, |env| inner.poll_flush(env)).map_err(std::io::Error::from)
     }
 
     fn poll_shutdown(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
         let this = self.get_mut();
         let (inner, fcx) = (&mut this.inner, &this.fcx);
-        poll_unless_cancelled(fcx, cx, |env| inner.poll_shutdown(env))
-            .map_err(std::io::Error::from)
+        poll_unless_cancelled(fcx, cx, |env| inner.poll_shutdown(env)).map_err(std::io::Error::from)
     }
 }

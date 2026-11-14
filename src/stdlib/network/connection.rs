@@ -206,8 +206,11 @@ impl<S, P, D: DatagramSocket<S, P> + ?Sized> Step<S, P> for Receiving<'_, D, S, 
 pub trait Connection<S = AsyncState, P = RunProc>: Send + 'static {
     /// Reads into `buf`. `Ok(0)` means the other side will send nothing
     /// more.
-    fn poll_read(&mut self, env: &mut Env<'_, S, P>, buf: &mut [u8])
-    -> Poll<Result<usize, ConnError>>;
+    fn poll_read(
+        &mut self,
+        env: &mut Env<'_, S, P>,
+        buf: &mut [u8],
+    ) -> Poll<Result<usize, ConnError>>;
 
     /// Writes some of `data`. Returns how many bytes were taken.
     /// Pending while there is no room, and then none of `data` was taken:
@@ -219,8 +222,11 @@ pub trait Connection<S = AsyncState, P = RunProc>: Send + 'static {
     ///
     /// Never returns `Ok(0)` when `data` is not empty: a connection that can
     /// take no more bytes ever returns an error instead.
-    fn poll_write(&mut self, env: &mut Env<'_, S, P>, data: &[u8])
-    -> Poll<Result<usize, ConnError>>;
+    fn poll_write(
+        &mut self,
+        env: &mut Env<'_, S, P>,
+        data: &[u8],
+    ) -> Poll<Result<usize, ConnError>>;
 
     /// Ready once every byte taken so far is on its way: handed to the
     /// connection underneath, or to the transport. A connection that hands
@@ -469,7 +475,6 @@ impl<S, P, C: Connection<S, P> + ?Sized> Step<S, P> for ShuttingDown<'_, C, S, P
         self.conn.poll_shutdown(env)
     }
 }
-
 
 /// Moves a call of a connection on in the task being polled, for a future
 /// written by hand around one, such as a stack's runner or the tokio

@@ -2,12 +2,12 @@ use std::collections::VecDeque;
 use std::task::{Context, Poll};
 
 use fictionet::run::RunProc;
-use fictionet::world::Env;
-use fictionet::{AsyncState, Cx};
 use fictionet::stdlib::layer::{
     Admit, Budget, ByteStream, ChargedBytes, Chunk, Layer, StreamCommand, StreamEvent,
 };
 use fictionet::stdlib::network::{ConnError, Connection};
+use fictionet::world::Env;
+use fictionet::{AsyncState, Cx};
 
 use super::live::{Halt, Live};
 use super::{Job, StackError, StreamEnd, StreamLimits};
@@ -329,7 +329,10 @@ where
         Poll::Ready(Ok(taken))
     }
 
-    fn poll_flush(&mut self, env: &mut Env<'_, AsyncState, RunProc>) -> Poll<Result<(), ConnError>> {
+    fn poll_flush(
+        &mut self,
+        env: &mut Env<'_, AsyncState, RunProc>,
+    ) -> Poll<Result<(), ConnError>> {
         self.pump(env)?;
         if self.above.unwritten == 0 {
             Poll::Ready(Ok(()))

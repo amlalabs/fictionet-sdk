@@ -66,9 +66,9 @@ use fictionet::stdlib::layer::{
 };
 use fictionet::stdlib::network::icmp;
 
+use fictionet::run::RunProc;
 use fictionet::stdlib::network::packet::CheckedIpPacket;
 use fictionet::stdlib::network::transport::{Request, Udp, UdpControl, UdpNotice};
-use fictionet::run::RunProc;
 use fictionet::world::Env;
 use fictionet::{AsyncState, Cx, End, Packet, RecvError};
 

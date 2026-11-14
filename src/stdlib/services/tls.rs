@@ -103,9 +103,9 @@ use fictionet::sync::Mutex;
 pub use rustls::ServerConfig;
 
 use fictionet::run::RunProc;
+use fictionet::stdlib::network::{ConnError, Connection};
 use fictionet::world::Env;
 use fictionet::{AsyncState, Cx};
-use fictionet::stdlib::network::{ConnError, Connection};
 
 /// The name of a TLS alert, or "unknown" for an unrecognized code.
 pub fn alert_name(code: u8) -> &'static str {
@@ -479,7 +479,10 @@ impl<C: Connection> Connection for TlsConnection<C> {
         self.tls.poll_write(env, data)
     }
 
-    fn poll_flush(&mut self, env: &mut Env<'_, AsyncState, RunProc>) -> Poll<Result<(), ConnError>> {
+    fn poll_flush(
+        &mut self,
+        env: &mut Env<'_, AsyncState, RunProc>,
+    ) -> Poll<Result<(), ConnError>> {
         self.tls.poll_flush(env)
     }
 

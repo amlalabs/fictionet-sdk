@@ -773,9 +773,7 @@ where
                 let done = jobs.poll(Some(fcx), cx, |done| {
                     driver.complete(done).map_err(StackError::Layer)
                 })?;
-                if receive
-                    && let Poll::Ready(r) = fcx.poll_with(cx, |env| socket.poll_recv(env))
-                {
+                if receive && let Poll::Ready(r) = fcx.poll_with(cx, |env| socket.poll_recv(env)) {
                     return Poll::Ready(Ok(Some(r)));
                 }
                 let due = sleep
