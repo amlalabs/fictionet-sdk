@@ -41,7 +41,7 @@ use fictionet::{Packet, Seed, SeededEntropy, Stream};
 use fictionet_buf::Fork;
 use smoltcp::socket::tcp::{self as stcp, State as TcpState};
 
-use super::super::engine::Sequences;
+use super::super::engine::{Sequences, unsmol};
 use super::super::{NoSegments, Settings, SocketSettings, Wire};
 use super::{ConnectionMutation, ConnectionProc, Parts, open_with, own_blocks};
 
@@ -570,13 +570,22 @@ pub enum Move {
     Ease,
 }
 
-/// The earliest time a side asked to be woken at, if one did.
+/// The earliest time something of a side's comes due: a wake it asked
+/// for, or its socket's timer, which a side whose segments wait for room
+/// asks no wake for. Until then only the clock moves.
 fn next_wake(world: &World<Net, Part>) -> Option<Instant> {
+    let now = world.now();
     let sides = &world.state().sides;
-    (world.view().procs())
+    let wakes = (world.view().procs())
         .filter(|proc| sides.iter().any(|&(_, id, _)| id == proc.id))
-        .filter_map(|proc| proc.wake)
-        .min()
+        .filter_map(|proc| proc.wake);
+    let timers = (sides.iter())
+        .filter_map(|&(_, id, _)| match world.part(id) {
+            Some(Part::Side(side)) => side.0.socket.timer_at(),
+            _ => None,
+        })
+        .map(unsmol);
+    wakes.chain(timers).filter(|&at| at > now).min()
 }
 
 /// What the lab found wrong.
@@ -767,11 +776,13 @@ mod tests {
     use super::*;
 
     /// With every segment held on the wire, the talker retransmits until
-    /// its backoff stops growing, and from then on each wait brings the
-    /// world back to the state it left, read from its now: the echo, which
-    /// never wakes, is the same connection however long ago it last
-    /// stepped. A key that read that time would make each wait a new
-    /// state, and the explorer would never meet the end of the lab.
+    /// the segments it cannot post fill its output, and from then on each
+    /// wait brings the world back to the state it left, read from its now:
+    /// the echo, which never wakes, is the same connection however long ago
+    /// it last stepped or heard its peer, and the talker's timer, due with
+    /// nowhere to send, is the same however long ago it came due. A key
+    /// that read those times would make each wait a new state, and the
+    /// explorer would never meet the end of the lab.
     #[test]
     fn a_world_that_only_waits_comes_back_to_its_state() {
         let lab = Lab { mutation: None };
