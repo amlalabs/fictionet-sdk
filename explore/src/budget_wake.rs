@@ -57,6 +57,7 @@
 //! The controls take a rule out of the protocol ([`WakeMutation`]).
 
 use std::cell::RefCell;
+use std::collections::HashSet;
 use std::panic::{self, AssertUnwindSafe};
 
 use fictionet_buf::budget_protocol::{self, Record, Shared, Tally, Waiters, Wake, WakeMutation};
@@ -73,6 +74,18 @@ pub struct BudgetWake {
     pub mutation: WakeMutation,
     /// Whether one weak compare-exchange may fail spuriously.
     pub spurious: bool,
+    /// Which operations take a step of their own.
+    pub steps: Steps,
+}
+
+/// Which operations the explorer places among the others' operations.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Steps {
+    /// Every operation is a step of its own.
+    Every,
+    /// An operation that gives the same in every order with the others'
+    /// ([`Op::reaches_no_other`]) is made at once.
+    Reduced,
 }
 
 /// One runner: what it charges, how many times, and what it holds at the
@@ -103,22 +116,27 @@ pub enum Case {
     /// The three runners of `ThreeRunners` and one needing 4, past the
     /// limit, each charging once.
     FourRunners,
+    /// The runners of `ThreeRunners`, each charging twice.
+    ThreeRunnersTwice,
 }
 
 impl Case {
     /// Every case.
-    pub const ALL: [Case; 5] = [
+    pub const ALL: [Case; 6] = [
         Case::TakerAndReleaser,
         Case::TwoRunners,
         Case::Starved,
         Case::ThreeRunners,
         Case::FourRunners,
+        Case::ThreeRunnersTwice,
     ];
 
     fn limit(self) -> usize {
         match self {
             Case::TakerAndReleaser | Case::Starved => 2,
-            Case::TwoRunners | Case::ThreeRunners | Case::FourRunners => 3,
+            Case::TwoRunners | Case::ThreeRunners | Case::FourRunners | Case::ThreeRunnersTwice => {
+                3
+            }
         }
     }
 
@@ -139,6 +157,7 @@ impl Case {
                 runner(2, 1, 0),
                 runner(4, 1, 0),
             ],
+            Case::ThreeRunnersTwice => vec![runner(3, 2, 0), runner(1, 2, 0), runner(2, 2, 0)],
         }
     }
 }
@@ -200,7 +219,7 @@ impl Op {
     ///   (`Violation::WakesOutsideLock` checks that);
     /// - letting go of the lock, which only another runner's lock waits on,
     ///   and none can take it until then.
-    fn reaches_no_other(self, runner: u8, lock: Option<u8>) -> bool {
+    pub fn reaches_no_other(self, runner: u8, lock: Option<u8>) -> bool {
         let own = |cell| matches!(cell, Cell::Refused(r) | Cell::Starved(r) | Cell::Need(r) if r == runner);
         let holds = lock == Some(runner);
         match self {
@@ -810,7 +829,9 @@ impl BudgetWake {
                     // An operation that gives the same in every order with
                     // the others' (`Op::reaches_no_other`) is made at once,
                     // with no choice of when.
-                    Ok(reached) if reached.0.reaches_no_other(me, lock) => {
+                    Ok(reached)
+                        if self.steps == Steps::Reduced && reached.0.reaches_no_other(me, lock) =>
+                    {
                         let op = reached.0;
                         runner_state.made = made;
                         let got = perform(state, me, op, false);
@@ -884,6 +905,67 @@ impl Violation {
             Violation::Panicked { .. } => Property::NoPanic,
             Violation::WakesOutsideLock => Property::WakesUnderLock,
         }
+    }
+}
+
+/// Where a run stops: the counts, the list and each runner's stage, what
+/// it waits at and whether a wake waits for it, as the key has them, with
+/// the counters taken from their least. What a runner's operations
+/// returned on the way is left out; a stopped runner has none pending.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct Ending {
+    used: u64,
+    wanted: u64,
+    wakes: u64,
+    views: Vec<[u64; 3]>,
+    lock: Option<u8>,
+    list: Vec<u8>,
+    runners: Vec<(Stage, Option<Op>, bool)>,
+}
+
+impl BudgetWake {
+    /// Every state where a run stops with no choice left, found by walking
+    /// every state from the start, or `None` once more than `ceiling`
+    /// states are seen. Comparing the endings of [`Steps::Every`] and
+    /// [`Steps::Reduced`] shows the reduction drops orders, not outcomes.
+    pub fn endings(&self, ceiling: usize) -> Option<HashSet<Ending>> {
+        let mut seen = HashSet::new();
+        let mut endings = HashSet::new();
+        let mut stack = vec![self.start()];
+        let mut choices = Vec::new();
+        while let Some(state) = stack.pop() {
+            let key = state.key();
+            if !seen.insert(key.clone()) {
+                continue;
+            }
+            if seen.len() > ceiling {
+                return None;
+            }
+            choices.clear();
+            self.choices(&state, &mut choices);
+            if choices.is_empty() {
+                endings.insert(Ending {
+                    used: key.used,
+                    wanted: key.wanted,
+                    wakes: key.wakes,
+                    views: key.views,
+                    lock: key.lock,
+                    list: key.list,
+                    runners: key
+                        .runners
+                        .into_iter()
+                        .map(|runner| (runner.stage, runner.waits, runner.woken))
+                        .collect(),
+                });
+                continue;
+            }
+            for &choice in &choices {
+                let mut next = state.clone();
+                self.apply(&mut next, choice);
+                stack.push(next);
+            }
+        }
+        Some(endings)
     }
 }
 

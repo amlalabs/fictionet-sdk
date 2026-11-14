@@ -208,9 +208,22 @@ checks carry that model's properties:
 
 Its controls: without the last try a wake is lost; an asker that ignores
 a wake since its mark loses one; an asker that wakes itself at once
-instead of waiting spins. Every case also runs with a weak
-compare-exchange that fails spuriously once. Counts and the room check
-that went are in
+instead of waiting spins.
+
+Operations that give the same in every order with the other runners' (a
+runner's own view, and the list, the read of the wakes and the unlock
+while it holds the lock) are made at once rather than as steps of their
+own. Three runners reach the same 17 places to stop with every operation
+a step and with that reduction.
+
+Its bounds against the model's: the model ran four runners on a limit
+of 3, needing 3, 1, 2 and 4, each charging twice. The exploration runs
+those four once each (116,783 states), and the three that fit the limit
+twice each (14,555,530 states), both holding. Four runners twice each
+is open: it passes the 6 GB the explorer runs in before it closes. Every
+case runs again with a weak compare-exchange that fails spuriously once,
+except three runners twice, which would pass 6 GB with it; that case is
+open too. Counts and the room check that went are in
 [VERIFICATION.md](VERIFICATION.md).
 
 ## The memory models
