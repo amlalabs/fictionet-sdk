@@ -386,25 +386,6 @@ impl Keys for ProcKeyed {
     }
 }
 
-#[cfg(verus_keep_ghost)]
-verus! {
-    impl ProcKeyed {
-        /// The keys a proc names, as a specification.
-        closed spec fn key_places(&self) -> [Option<ProcKey>; 2] {
-            [
-                match self.wake {
-                    Some(wake) => Some(ProcKey::Wake(wake.at, wake.arming)),
-                    None => None,
-                },
-                match self.parent {
-                    Some(parent) => Some(ProcKey::Parent(parent)),
-                    None => None,
-                },
-            ]
-        }
-    }
-}
-
 /// What the core keeps of a proc, in two parts at one id: everything that
 /// belongs to it but its part, which the world keeps at the same index,
 /// and its link ends, each of which names it as its owner. Nothing in it
@@ -1426,7 +1407,7 @@ impl Core {
             self.budgets.lives(),
             Lives::of(self.attachments.iter().map(|(id, _)| id)),
             Lives::of(self.asks.iter().map(|(id, _)| id)),
-            self.budgets.charge_lives(),
+            self.budgets.charge_places(),
         )
     }
 

@@ -879,4 +879,20 @@ verus! {
             }
         }
     }
+
+    impl ProcKeyed {
+        /// The keys a proc names, as a specification.
+        pub(super) open spec fn key_places(&self) -> [Option<ProcKey>; 2] {
+            [
+                match self.wake {
+                    Some(wake) => Some(ProcKey::Wake(wake.at, wake.arming)),
+                    None => None,
+                },
+                match self.parent {
+                    Some(parent) => Some(ProcKey::Parent(parent)),
+                    None => None,
+                },
+            ]
+        }
+    }
 }

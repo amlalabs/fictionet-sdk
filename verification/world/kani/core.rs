@@ -2,6 +2,7 @@
 //! `cargo kani -p fictionet`, as a child module of `src/world/mod.rs`, so
 //! a harness can build an `Env` and read the core.
 
+use std::task::Poll;
 use std::time::Duration;
 
 use super::budget::Want;

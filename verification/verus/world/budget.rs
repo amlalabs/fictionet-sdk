@@ -5,7 +5,7 @@
 use fictionet_buf::{Id, Seq};
 use vstd::prelude::*;
 
-use super::{BudgetId, Budgets, Charge, Held, NODES, Node, Watch};
+use super::{BudgetId, Budgets, Charge, Held, NODES, Node, Wait, WaitKey, Want, Watch};
 
 verus! {
     pub(super) type NodeKey = (usize, u32);
@@ -1530,6 +1530,21 @@ verus! {
                     }
                 }
             }
+        }
+    }
+    impl Wait {
+        /// The keys a wait names, as a specification.
+        pub(super) open spec fn key_places(&self) -> [Option<WaitKey>; 4] {
+            [
+                Some(WaitKey::By(self.by)),
+                Some(WaitKey::For(self.by, self.want)),
+                Some(WaitKey::Through(self.through)),
+                match self.want {
+                    Want::Charge => None,
+                    Want::Send(end) => Some(WaitKey::On(end.link)),
+                    Want::Post(link) => Some(WaitKey::On(link)),
+                },
+            ]
         }
     }
 }
