@@ -188,7 +188,7 @@ pub use self::combinators::{
     select, then, timeout,
 };
 pub use self::core::ProcId;
-pub use self::env::{Env, NotAfterNow};
+pub use self::env::{Env, NotAfterNow, Room};
 pub use self::held::{GiveBack, Rebase};
 pub use self::lab::{LabError, lab};
 pub use self::lane::{Edge, LANE, Lane, Popped, Pushed, TURN};
@@ -203,7 +203,7 @@ pub use self::step::Step;
 pub use self::view::{AskView, EndView, LinkView, NodeView, PostView, ProcView, RoomView, View};
 pub use fictionet_derive::steps;
 
-use self::core::{Core, PROCS};
+use self::core::{Core, Declared, PROCS};
 use crate::AttachError;
 use crate::time::Instant;
 
@@ -560,9 +560,16 @@ impl<S, P: Step<S, P, Output = ()>> World<S, P> {
             .and_then(Option::as_mut)
             .expect("a proc that has not retired has its part");
         let mut spawned = Fifo::new();
-        let mut env = Env::new(&mut self.core, &mut self.state, &mut spawned, id, false);
+        let mut declared = Declared::default();
+        let mut env = Env::new(
+            &mut self.core,
+            &mut self.state,
+            &mut spawned,
+            &mut declared,
+            id,
+            false,
+        );
         let poll = part.step(&mut env);
-        let declared = env.finish();
         debug_assert!(
             !declared.again || declared.worked,
             "a {} called again() in a step in which it took no packet, queued \
@@ -623,7 +630,15 @@ impl<S, P: Step<S, P, Output = ()>> World<S, P> {
             && !without!(self.core, DropsCancelled)
         {
             let mut spawned = Fifo::new();
-            let mut env = Env::new(&mut self.core, &mut self.state, &mut spawned, id, true);
+            let mut declared = Declared::default();
+            let mut env = Env::new(
+                &mut self.core,
+                &mut self.state,
+                &mut spawned,
+                &mut declared,
+                id,
+                true,
+            );
             part.cancel(&mut env);
             // What a proc being retired declares, retiring it forgets.
         }
