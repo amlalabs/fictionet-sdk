@@ -133,6 +133,13 @@ impl Arrival {
 
     /// The attachment the world takes, in `fcx`'s region: a connection
     /// from attach gets its task there.
+    #[cfg_attr(
+        not(all(feature = "listen", not(target_arch = "wasm32"))),
+        expect(
+            unused_variables,
+            reason = "only a connection from attach needs the Cx"
+        )
+    )]
     fn take(self, fcx: &Cx) -> Attachment {
         let Arrival { name, mtu, link } = self;
         match link {
