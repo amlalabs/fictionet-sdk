@@ -1080,6 +1080,59 @@ fn what_an_element_does_as_it_takes_a_route_is_carried_out() {
     );
 }
 
+/// What an element does as it takes a plug before the net runs is carried
+/// out once it runs, as it is while the net runs. An [`Announcer`] behind
+/// a router, plugged before the run in a route for a sandbox's address,
+/// sends a packet, asks to be woken, and asks the router for the same
+/// route: once the net runs, its packet reaches its sandbox, it is
+/// woken, and the router sends packets for the address to it.
+#[test]
+fn what_an_element_does_as_it_is_plugged_before_the_run_is_carried_out() {
+    let mut world = World::<Wired, Parts>::new(Wired::default());
+    let (s, s_end) = attach_part(&mut world, "s");
+    let (r, r_end) = attach_part(&mut world, "r");
+    let (_, t_end) = attach_part(&mut world, "t");
+    let mut net = Fabric::new();
+    let announcer = net.add(Owned::Announcer(Announcer::default()));
+    assert!(net.plug(announcer, s_end, Role::Fallback));
+    let router = net.add(Owned::Std(Router::new().into()));
+    assert!(net.plug(router, r_end, Role::Fallback));
+    assert!(net.join(announcer, Role::Gateway, router, Role::Route(Vec::new())));
+    let routed = Role::Route(vec![prefix("192.0.2.7/32")]);
+    assert!(net.plug(announcer, t_end, routed));
+    start(&mut world, net);
+    assert_eq!(world.step(world.now()).unwrap(), Turn::Settled);
+    let reached: Vec<Packet> = std::iter::from_fn(|| world.egress(s)).collect();
+    let announcer_addr: std::net::IpAddr = ANNOUNCER.parse().unwrap();
+    let routed_addr: std::net::IpAddr = "192.0.2.7".parse().unwrap();
+    let woken: std::net::IpAddr = WOKEN.parse().unwrap();
+    assert!(
+        reached
+            .iter()
+            .any(|p| ip::source(p) == Some(announcer_addr)
+                && ip::destination(p) == Some(routed_addr)),
+        "the announcement of the route reached the sandbox"
+    );
+    assert!(
+        reached
+            .iter()
+            .any(|p| ip::source(p) == Some(announcer_addr) && ip::destination(p) == Some(woken)),
+        "the announcer was woken"
+    );
+    // The router took the route the announcer asked for: a packet for the
+    // address goes to the announcer, not back out of the fallback.
+    let from: std::net::IpAddr = "198.51.100.9".parse().unwrap();
+    let back = exchange(&mut world, r, packet("198.51.100.9", "192.0.2.7", 64));
+    assert!(back.is_empty(), "the packet fell back to its sender");
+    let reached: Vec<Packet> = std::iter::from_fn(|| world.egress(s)).collect();
+    assert!(
+        reached
+            .iter()
+            .any(|p| ip::source(p) == Some(from) && ip::destination(p) == Some(routed_addr)),
+        "the router sent the packet for the routed address to the announcer"
+    );
+}
+
 /// Sandboxes that attach through an opened element and leave, again and
 /// again, leave nothing behind. Each one's element joins the router,
 /// gets a route, asks to be woken, and has packets for its sandbox
