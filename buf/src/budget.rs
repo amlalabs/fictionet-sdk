@@ -196,6 +196,43 @@ pub struct Starved {
     pub limit: usize,
 }
 
+/// Sets `cell` to what `change` makes of its value, if it makes anything,
+/// and returns the value it had: `Ok` if it changed, `Err` if not, as
+/// [`AtomicUsize::try_update`] does.
+///
+/// A proof checks one thread, on which the first compare-and-swap of
+/// `try_update`'s loop always succeeds. Kani does not know that and
+/// unrolls the retry loop without bound, so under Kani this is
+/// [`update_in_one_pass`], the loop's first pass.
+fn update(cell: &AtomicUsize, change: impl FnMut(usize) -> Option<usize>) -> Result<usize, usize> {
+    #[cfg(not(kani))]
+    {
+        cell.try_update(Ordering::SeqCst, Ordering::SeqCst, change)
+    }
+    #[cfg(kani)]
+    {
+        update_in_one_pass(cell, change)
+    }
+}
+
+/// [`update`] on one thread: read the value, and write what `change` makes
+/// of it. With no other thread to change `cell` between the two, this is
+/// what `try_update` does.
+#[cfg(any(kani, test))]
+fn update_in_one_pass(
+    cell: &AtomicUsize,
+    mut change: impl FnMut(usize) -> Option<usize>,
+) -> Result<usize, usize> {
+    let value = cell.load(Ordering::SeqCst);
+    match change(value) {
+        Some(new) => {
+            cell.store(new, Ordering::SeqCst);
+            Ok(value)
+        }
+        None => Err(value),
+    }
+}
+
 impl std::fmt::Debug for Budget {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Budget")
@@ -471,12 +508,9 @@ impl Budget {
         // trying once more: a release that frees room after the first try
         // either comes before this try, which then takes the room, or sees
         // the need and wakes the runners once there is room for it.
-        let _ = self
-            .inner
-            .wanted
-            .try_update(Ordering::SeqCst, Ordering::SeqCst, |wanted| {
-                (wanted == 0 || need < wanted).then_some(need)
-            });
+        let _ = update(&self.inner.wanted, |wanted| {
+            (wanted == 0 || need < wanted).then_some(need)
+        });
         self.try_take(&fits)
     }
 
@@ -484,13 +518,10 @@ impl Budget {
     /// anything.
     fn try_take(&self, fits: &impl Fn(usize) -> Option<usize>) -> Option<usize> {
         let room = |used: usize| self.inner.limit.saturating_sub(used);
-        let before = self
-            .inner
-            .used
-            .try_update(Ordering::SeqCst, Ordering::SeqCst, |used| {
-                fits(room(used)).map(|take| used + take)
-            })
-            .ok()?;
+        let before = update(&self.inner.used, |used| {
+            fits(room(used)).map(|take| used + take)
+        })
+        .ok()?;
         fits(room(before))
     }
 
@@ -504,12 +535,9 @@ impl Budget {
         }
         let used = self.inner.used.fetch_sub(bytes, Ordering::SeqCst) - bytes;
         let room = self.inner.limit.saturating_sub(used);
-        let enough = self
-            .inner
-            .wanted
-            .try_update(Ordering::SeqCst, Ordering::SeqCst, |wanted| {
-                (wanted != 0 && wanted <= room).then_some(0)
-            });
+        let enough = update(&self.inner.wanted, |wanted| {
+            (wanted != 0 && wanted <= room).then_some(0)
+        });
         if enough.is_err() {
             return;
         }
@@ -719,6 +747,43 @@ impl Drop for Charge {
 mod tests {
     use super::*;
     use std::task::Wake;
+
+    /// The form proofs run, one read and one write, does on one thread
+    /// what `try_update` does: the same result, the same value left, and
+    /// `change` called once, for every change `Budget` makes (a new least
+    /// need, a take that fits, a need met by the room) at values around
+    /// their bounds.
+    #[test]
+    fn one_pass_update_matches_try_update() {
+        let changes: [&dyn Fn(usize) -> Option<usize>; 4] = [
+            &|wanted| (wanted == 0 || 3 < wanted).then_some(3),
+            &|used| (8usize.saturating_sub(used) >= 2).then_some(used + 2),
+            &|wanted| (wanted != 0 && wanted <= 4).then_some(0),
+            &|_| None,
+        ];
+        for change in changes {
+            for value in 0..12 {
+                let (looped, passed) = (AtomicUsize::new(value), AtomicUsize::new(value));
+                let (mut looped_calls, mut passed_calls) = (0, 0);
+                let looped_result =
+                    looped.try_update(Ordering::SeqCst, Ordering::SeqCst, |value| {
+                        looped_calls += 1;
+                        change(value)
+                    });
+                let passed_result = update_in_one_pass(&passed, |value| {
+                    passed_calls += 1;
+                    change(value)
+                });
+                assert_eq!(passed_result, looped_result, "from {value}");
+                assert_eq!(
+                    passed.load(Ordering::SeqCst),
+                    looped.load(Ordering::SeqCst),
+                    "from {value}"
+                );
+                assert_eq!((passed_calls, looped_calls), (1, 1), "from {value}");
+            }
+        }
+    }
 
     /// A runner's waker that counts its wakes.
     #[derive(Default)]
