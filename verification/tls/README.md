@@ -213,7 +213,7 @@ The baselines, one line for each deleted base config:
 | `Layer_base.cfg` | TLS 1.3, `Setup::BASE`, to the established layer | rerun pending | | | | |
 | | TLS 1.3, `Setup::BASE`, from its 160 established layers | rerun pending | | | | |
 | `Layer_base.cfg` | TLS 1.2, `Setup::BASE`, to the established layer, key audited, at 5fb4aaf9a | holds | 149,592 | 611,659 | 26 | 482 s |
-| | TLS 1.2, `Setup::BASE`, from its 80 established layers | rerun pending | | | | |
+| | TLS 1.2, `Setup::BASE`, from its 80 established layers, key audited, at 5fb4aaf9a | holds | 412,574 | 1,657,625 | 24 | 593 s |
 | `Layer_repeat_base.cfg` | TLS 1.3, `Setup::REPEAT`, to the established layer | rerun pending | | | | |
 | | TLS 1.3, `Setup::REPEAT`, from its 160 established layers | rerun pending | | | | |
 | `Layer_repeat_base.cfg` | TLS 1.2, `Setup::REPEAT`, to the established layer | rerun pending | | | | |
