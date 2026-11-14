@@ -40,12 +40,11 @@ use std::pin::pin;
 use std::task::Poll;
 use std::time::Duration;
 
-use fictionet::prelude::*;
 use fictionet::stdlib::web::httpd::{Body, Exchange, Handler, Reply};
 use fictionet::stdlib::web::{self, Request, Response};
 use fictionet::stdlib::world::net::{Limits, Pools};
 use fictionet::time::ms;
-use fictionet::{Cx, End, Interface, Packet, Seed};
+use fictionet::{Cx, End, Packet, Seed};
 
 use crate::checksum::{pseudo_header, rfc1071};
 use crate::input::Input;
@@ -665,12 +664,12 @@ async fn settle(fcx: &Cx, n: usize) {
 
 /// Every frame the world sent either sandbox, checked.
 async fn drain(fcx: &Cx, a: &mut End, agent: &mut Agent, b: &mut End, other: &mut Other) {
-    while let Some(Ok(p)) = once(a.recv(fcx)).await {
+    while let Some(Ok(p)) = once(fcx.recv(a)).await {
         if let Some(f) = read(&p) {
             agent.heard(&f);
         }
     }
-    while let Some(Ok(p)) = once(b.recv(fcx)).await {
+    while let Some(Ok(p)) = once(fcx.recv(b)).await {
         // A frame that is not IP is addressed to no one, and so not to
         // the other sandbox.
         let f = read(&p).unwrap_or(Frame {
