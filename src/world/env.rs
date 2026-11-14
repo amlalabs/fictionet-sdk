@@ -408,7 +408,8 @@ impl<'w, S, P> Env<'w, S, P> {
 
     /// Makes `end` this proc's from whichever proc it belongs to, ending
     /// that proc's waits there: for an async run, whose pair ends move
-    /// with their handles from task to task.
+    /// with their handles from task to task. It goes away with the async
+    /// run, once every proc owns its ends for its whole life.
     pub(crate) fn take_over(&mut self, end: LinkEnd) {
         self.core.let_go(end);
         self.core.adopt(end, self.me);

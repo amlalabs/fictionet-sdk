@@ -95,7 +95,7 @@ fn drain(
 ) {
     let waker = std::task::Waker::noop();
     let mut cx = std::task::Context::from_waker(waker);
-    while let std::task::Poll::Ready(Ok(p)) = Future::poll(Pin::new(&mut fcx.recv(raw)), &mut cx) {
+    while let std::task::Poll::Ready(Ok(p)) = fcx.poll_recv(raw, &mut cx) {
         let p = p.into_vec();
         let (at, end) = if me.is_ipv4() {
             assert_eq!(p[0] >> 4, 4);

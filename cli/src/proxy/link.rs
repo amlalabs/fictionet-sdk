@@ -140,7 +140,7 @@ async fn carry(fcx: Cx, mut link: Link, mut end: End) -> fictionet::Result {
     std::future::poll_fn(|cx| {
         // What the stack sent goes out first; a send never waits.
         loop {
-            match Future::poll(Pin::new(&mut fcx.recv(&mut end)), cx) {
+            match fcx.poll_recv(&mut end, cx) {
                 Poll::Ready(Ok(packet)) => link.shared.send(packet),
                 Poll::Ready(Err(_)) => return Poll::Ready(()),
                 Poll::Pending => break,

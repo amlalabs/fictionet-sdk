@@ -124,6 +124,14 @@ enum State {
 /// Receive with [`Cx::recv`] and `.await` it. Send with
 /// [`send`](End::send), which never waits.
 ///
+/// An end belongs to one task at a time: the task that last received or
+/// sent on it. It may move to another task, as any value does, but two
+/// tasks may not use it at once. A receive that waits leaves its task
+/// waiting at the end, and a receive or send on the end from another task
+/// while it waits panics, naming both tasks, since it would take the end
+/// from the waiting task, which would then never be woken. To share a
+/// link between tasks, give its end to one task and pass packets to it.
+///
 /// Dropping one end closes the link. Packets still queued for it are
 /// lost. The other end then receives every packet that was already sent to
 /// it, and after that [`Cx::recv`] returns [`RecvError::Closed`]. That
@@ -231,10 +239,10 @@ impl End {
     ) -> Result<Option<Packet>, RecvError> {
         let end = self.bind(run, env);
         // The end is the task's while it uses it: for the rest of its step,
-        // or, when it finds nothing, until a packet comes or the link
-        // closes, which readies the task. Another task that uses the end
-        // takes it over.
-        AsyncState::hold(env, end);
+        // or, when it finds nothing, until a packet comes, the link closes,
+        // or the receive is dropped. Another task may take it over only
+        // when this one no longer waits there; while it does, that panics.
+        AsyncState::hold_to_use(env, end);
         env.recv(end).map_err(|_| RecvError::Closed)
     }
 
@@ -249,6 +257,12 @@ impl End {
     /// fills up and drops packets, add one on purpose with
     /// [`stdlib::network::bottleneck`](crate::stdlib::network::bottleneck),
     /// or make the pair with [`pair_with_limit`].
+    ///
+    /// # Panics
+    ///
+    /// Outside the tasks of the run the end's link was made in, and when
+    /// another task waits to receive at this end: an end belongs to one
+    /// task at a time (see [`End`]).
     pub fn send(&mut self, packet: Packet) {
         if self.pair.dropped[1 - self.side].load(Ordering::Acquire) {
             return;
@@ -280,7 +294,7 @@ impl End {
         let (run, end) = self.bound.as_ref().expect("bound above");
         let end = *end;
         let sent = run.lend.borrow(|env| {
-            let held = AsyncState::hold(env, end);
+            let held = AsyncState::hold_to_use(env, end);
             // A packet the other end's queue has no room for is dropped,
             // as on a congested link: an end's send never waits. An end
             // used where no task is stepped, as when a task's future is
@@ -362,6 +376,16 @@ impl Step<AsyncState, RunProc> for Recv<'_> {
             Ok(Some(packet)) => Poll::Ready(Ok(packet)),
             Ok(None) => Poll::Pending,
             Err(closed) => Poll::Ready(Err(closed)),
+        }
+    }
+
+    /// A receive dropped before it got a packet waits no more: the task
+    /// lets go of the end, so the end may move to another task.
+    fn cancel(self, env: &mut Env<'_, AsyncState, RunProc>) {
+        if let Some((_, end)) = self.end.bound
+            && env.holds(end)
+        {
+            AsyncState::let_go(env, end);
         }
     }
 }
@@ -463,6 +487,77 @@ mod tests {
             b.send(Packet::new(vec![1]));
             fcx.idle().await?;
             drop(b);
+            reader.join(&fcx).await?;
+            Ok(())
+        }))
+        .unwrap();
+    }
+
+    /// Runs `world` in a lab, and gives back the message it panicked with.
+    fn panic_of(world: impl FnOnce(Cx) -> crate::Result + Send + 'static) -> String {
+        let run = std::panic::AssertUnwindSafe(move || {
+            crate::block_on(crate::lab(
+                crate::Seed::from_u64(0),
+                move |fcx| async move { world(fcx) },
+            ))
+        });
+        let payload = std::panic::catch_unwind(run).expect_err("the world panics");
+        match payload.downcast::<String>() {
+            Ok(message) => *message,
+            Err(payload) => (*payload.downcast::<&str>().expect("a panic message")).to_owned(),
+        }
+    }
+
+    /// An end shared between a task that waits to receive on it and a task
+    /// that sends on it panics at the send, naming both tasks, where the
+    /// waiting task would otherwise lose its wait and never be woken.
+    #[test]
+    fn an_end_used_while_another_task_waits_on_it_panics_naming_both() {
+        let message = panic_of(move |fcx| {
+            let (shared, far) = pair();
+            let shared = Arc::new(Mutex::new(shared));
+            let waiter = shared.clone();
+            // The receiver waits at the end and gives the lock back.
+            fcx.spawn(move |fcx| {
+                std::future::poll_fn(move |cx| {
+                    let mut end = waiter.lock();
+                    fcx.poll_recv(&mut end, cx).map(|_| Ok(()))
+                })
+            });
+            // The world function's task sends once the receiver waits.
+            fcx.spawn(move |fcx| async move {
+                let _far = far;
+                fcx.idle().await?;
+                shared.lock().send(Packet::new(vec![1]));
+                Ok(())
+            });
+            Ok(())
+        });
+        // Tasks are named by spawn order: the world function is task 0, the
+        // receiver task 1, the sender task 2.
+        assert!(
+            message.contains("task 2") && message.contains("task 1"),
+            "the panic names the sending and the waiting task: {message}"
+        );
+    }
+
+    /// A receive dropped while it waits forgets its wait, so the end can
+    /// move to another task, which receives on it without a panic.
+    #[test]
+    fn a_dropped_receive_lets_the_end_move_to_another_task() {
+        crate::block_on(crate::lab(crate::Seed::from_u64(0), |fcx| async move {
+            let (mut mine, mut far) = pair();
+            {
+                let mut recv = std::pin::pin!(fcx.recv(&mut mine));
+                let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+                assert!(std::future::Future::poll(recv.as_mut(), &mut cx).is_pending());
+            }
+            let reader = fcx.spawn(move |fcx| async move {
+                assert_eq!(fcx.recv(&mut mine).await?, [5]);
+                Ok(())
+            });
+            fcx.idle().await?;
+            far.send(Packet::new(vec![5]));
             reader.join(&fcx).await?;
             Ok(())
         }))

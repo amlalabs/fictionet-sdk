@@ -356,13 +356,40 @@ impl Cx {
     /// Returns early with [`RecvError::Cancelled`](crate::RecvError::Cancelled)
     /// if this `Cx`'s [region](Cx#regions) is cancelled. So a loop that
     /// waits on `recv` stops on its own when its region is cancelled, with
-    /// no extra code.
+    /// no extra code. A receive dropped before it is done forgets its wait,
+    /// so the end may then move to another task.
     ///
     /// # Panics
     ///
-    /// Outside the tasks of the run the end's link was made in.
+    /// Outside the tasks of the run the end's link was made in, and when
+    /// another task waits to receive at `end`: an end belongs to one task
+    /// at a time (see [`End`](crate::End)).
     pub fn recv<'a>(&'a self, end: &'a mut crate::End) -> Run<crate::Recv<'a>> {
         self.run(crate::Recv::new(self, end))
+    }
+
+    /// Polls for the next packet sent to `end`, for a future written by
+    /// hand that waits on an end among other things, such as a task that
+    /// carries packets between an end and a socket.
+    ///
+    /// When there is none yet, the task being polled waits at the end until
+    /// a packet comes or the link closes, and it keeps waiting there after
+    /// this returns, until it is stepped again: a hand-written future polls
+    /// again each time it is woken. A receive with [`recv`](Self::recv)
+    /// instead forgets its wait when it is dropped.
+    ///
+    /// # Panics
+    ///
+    /// Outside the tasks of the run the end's link was made in, and when
+    /// another task waits to receive at `end` (see [`End`](crate::End)).
+    pub fn poll_recv(
+        &self,
+        end: &mut crate::End,
+        cx: &mut Context<'_>,
+    ) -> Poll<Result<crate::Packet, crate::RecvError>> {
+        let mut recv = crate::Recv::new(self, end);
+        self.run
+            .step_in(cx, |env| crate::world::Step::step(&mut recv, env))
     }
 
     /// Calls `with` with the budget node in the run's world of the task
