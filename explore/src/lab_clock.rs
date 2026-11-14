@@ -230,7 +230,9 @@ impl Model for LabClock {
                                         Poll::Pending
                                     }
                                     Ok(_) => Poll::Ready(()),
-                                    Err(error) => panic!("the stack ended for another reason: {error}"),
+                                    Err(error) => {
+                                        panic!("the stack ended for another reason: {error}")
+                                    }
                                 }
                             })
                             .await
