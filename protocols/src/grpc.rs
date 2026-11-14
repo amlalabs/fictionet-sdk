@@ -345,7 +345,7 @@ crate::prefixed! {
 /// from its prefix alone with up to [`MAX_MESSAGE`] bytes of body. It is
 /// `Ok(None)` until the prefix is whole, and refuses what
 /// [`Message::parse_prefix`] refuses, without waiting for the body.
-pub(crate) fn prefix_len(b: &[u8]) -> Result<Option<usize>, Error> {
+pub fn prefix_len(b: &[u8]) -> Result<Option<usize>, Error> {
     message_len(b, MAX_MESSAGE)
 }
 

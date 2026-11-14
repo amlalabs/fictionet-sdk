@@ -21,7 +21,7 @@
 //! bytes it reads into [`Stream<Frames>`](crate::codec::Stream), which splits the
 //! stream into [`Frame`]s: messages, by their Content-Length, and
 //! interleaved frames, by their length. A camera can also use [`Frames`] as
-//! the reader of a [layer](fictionet::stdlib::layer) over the byte stream.
+//! the reader of a [layer](fictionet_layer) over the byte stream.
 //! World code reads the headers it needs with
 //! [`Message::cseq`], [`Message::session`], [`Message::transports`] and
 //! [`Message::range`], builds its answer (often with [`Message::reply`]),

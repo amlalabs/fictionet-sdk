@@ -16,7 +16,7 @@
 //! reference for it, including RabbitMQ's field value types and its
 //! extensions to the connection and basic classes.
 //!
-//! A broker is a [layer](fictionet::stdlib::layer) over a byte stream that
+//! A broker is a [layer](fictionet_layer) over a byte stream that
 //! reads it with a [`Stream`](crate::codec::Stream) of [`Frames`]
 //! to receive [`Frame`]s, calling `stream.decoder().set_frame_max()` after
 //! negotiation. It reads each method frame's [`Method`], and writes the

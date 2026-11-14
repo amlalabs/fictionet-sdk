@@ -17,7 +17,7 @@
 //! manual.
 //!
 //! Nothing here reads a socket. A world that plays a Zabbix server
-//! passes the bytes a [`tcp`](fictionet::stdlib::network::tcp) connection reads to a
+//! passes the bytes a `tcp` connection reads to a
 //! [`Stream<codec::Frames<Packet>>`](crate::codec::Stream), gets [`Packet`]s back,
 //! reads each one's [`Message`], and writes the reply's bytes back to
 //! the connection. Compressed data is reported with

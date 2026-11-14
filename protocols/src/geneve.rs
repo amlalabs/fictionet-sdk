@@ -16,7 +16,7 @@
 //! 8926.
 //!
 //! Nothing here reads a socket. A world that plays a tunnel endpoint hands
-//! each datagram it reads from a [`udp`](fictionet::stdlib::network::udp) socket to
+//! each datagram it reads from a `udp` socket to
 //! [`Packet::parse`], looks at the [`Header`], and does what it likes with
 //! the inner payload. To send, it builds a [`Packet`] and writes the bytes
 //! [`Wire::to_bytes`] returns. For pieces of one datagram, use

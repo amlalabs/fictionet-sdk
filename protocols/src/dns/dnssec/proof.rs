@@ -800,7 +800,7 @@ pub(crate) fn base32hex(label: &[u8]) -> Option<Vec<u8>> {
 /// `bytes` in base32 with the extended hex alphabet, in lowercase and
 /// unpadded, as NSEC3 owner labels are written (RFC 4648 §7, RFC 5155
 /// §3.3).
-pub(crate) fn base32hex_encode(bytes: &[u8]) -> String {
+pub fn base32hex_encode(bytes: &[u8]) -> String {
     const ALPHABET: &[u8] = b"0123456789abcdefghijklmnopqrstuv";
     let mut bits = 0u64;
     let mut count = 0;

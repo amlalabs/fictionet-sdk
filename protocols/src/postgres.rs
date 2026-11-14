@@ -18,7 +18,7 @@
 //! reads protocols 3.0 and 3.2, which differ only in the length of the
 //! cancel key.
 //!
-//! A database is a [layer](fictionet::stdlib::layer) over a byte stream that
+//! A database is a [layer](fictionet_layer) over a byte stream that
 //! reads it with a [`Stream`](crate::codec::Stream) of
 //! [`FrontendMessages`] to receive each [`FrontendMessage`], calling
 //! `stream.decoder().refuse_encryption()` after answering an encryption

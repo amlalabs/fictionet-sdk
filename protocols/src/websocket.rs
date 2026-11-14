@@ -29,7 +29,7 @@
 //! [`Upgrade::response_headers`]. It pushes connection bytes to
 //! [`Stream<Frames>`](crate::codec::Stream) for frames or
 //! [`Stream<Messages>`](crate::codec::Stream) for whole [`Message`]s.
-//! After the handshake, a [layer](fictionet::stdlib::layer) over the byte
+//! After the handshake, a [layer](fictionet_layer) over the byte
 //! stream, or code given the upgraded connection, can use [`Frames`] or
 //! [`Messages`] to read the WebSocket connection.
 //! Replies become frames through [`Message::to_frame`] or

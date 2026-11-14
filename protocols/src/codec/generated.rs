@@ -567,7 +567,7 @@ macro_rules! generated_runtime {
             }
             #[cfg(test)]
             pub struct Sampler {
-                pub rng: crate::codec::Lcg,
+                pub rng: $crate::codec::Lcg,
                 budget: Budget,
                 minimal: bool,
             }
@@ -578,7 +578,7 @@ macro_rules! generated_runtime {
                 }
                 pub fn seed(seed: u64) -> Self {
                     Self {
-                        rng: crate::codec::Lcg::new(seed),
+                        rng: $crate::codec::Lcg::new(seed),
                         budget: Budget::default(),
                         minimal: seed == 0,
                     }
@@ -708,8 +708,8 @@ macro_rules! generated_runtime {
                 width: usize,
                 prefix_le: bool,
                 body_le: bool,
-            ) -> Result<crate::codec::Step<T>, $error> {
-                use crate::codec::Step;
+            ) -> Result<$crate::codec::Step<T>, $error> {
+                use $crate::codec::Step;
                 let header = magic.len().checked_add(width).ok_or($error::Limit)?;
                 let Some(prefix) = input.get(..header) else {
                     return Ok(Step::Need);

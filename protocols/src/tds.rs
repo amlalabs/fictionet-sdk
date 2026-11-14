@@ -49,7 +49,7 @@
 //! ```
 //! use fictionet_protocols::codec::{Stream, Wire};
 //! use fictionet_protocols::tds::{
-//!     data_type, done_status, encryption, packet_type, Column, Done, Login7,
+//!     data_type, done_status, encryption, packet_type, tds_version, Column, Done, Login7,
 //!     Message, Messages, Prelogin, SqlBatch, Token, TokenStream, TypeInfo, Value, Version,
 //! };
 //!
@@ -60,9 +60,32 @@
 //! let message = stream.next().unwrap().unwrap();
 //! assert_eq!(Prelogin::parse(&message.data), Ok(hello));
 //!
-//! let mut login = fictionet_extras::sql_server::odbc_login();
-//! login.user_name = "sa".into();
-//! login.password = "hunter2".into();
+//! let login = Login7 {
+//!     tds_version: tds_version::V7_4,
+//!     packet_size: 4096,
+//!     client_prog_ver: 0,
+//!     client_pid: 0,
+//!     connection_id: 0,
+//!     option_flags1: 0xe0,
+//!     option_flags2: 0x03,
+//!     type_flags: 0,
+//!     option_flags3: 0,
+//!     client_time_zone: 0,
+//!     client_lcid: 0x0409,
+//!     host_name: String::new(),
+//!     user_name: "sa".into(),
+//!     password: "hunter2".into(),
+//!     app_name: String::new(),
+//!     server_name: String::new(),
+//!     client_interface: "ODBC".into(),
+//!     language: String::new(),
+//!     database: String::new(),
+//!     client_id: [0; 6],
+//!     sspi: Vec::new(),
+//!     attach_db_file: String::new(),
+//!     change_password: String::new(),
+//!     features: None,
+//! };
 //! let bytes = Message::new(packet_type::LOGIN7, login.to_bytes().unwrap()).to_bytes().unwrap();
 //! assert_eq!(stream.push(&bytes), bytes.len());
 //! let message = stream.next().unwrap().unwrap();
@@ -74,7 +97,8 @@
 //! let message = stream.next().unwrap().unwrap();
 //! assert_eq!(SqlBatch::parse(&message.data, true), Ok(batch));
 //!
-//! let collation = fictionet_extras::sql_server::LATIN1_GENERAL_CI_AS;
+//! // Latin1_General_CI_AS, as the five bytes of a TDS collation.
+//! let collation = [0x09, 0x04, 0xd0, 0x00, 0x34];
 //! let name = Column::new("name", TypeInfo::string(data_type::NVARCHAR, 100, collation));
 //! let reply = TokenStream(vec![
 //!     Token::ColMetadata(Some(vec![name])),

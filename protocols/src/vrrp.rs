@@ -47,7 +47,7 @@
 //! read back.
 //!
 //! ```
-//! use crate::ip::Endpoints;
+//! use fictionet_protocols::ip::Endpoints;
 //! use std::net::{IpAddr, Ipv4Addr};
 //! use fictionet_protocols::vrrp::{
 //!     Addresses, Advertisement, AdvertisementV3, GROUP_V4, PRIORITY_STOP,

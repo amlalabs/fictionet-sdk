@@ -21,7 +21,7 @@
 //! it sends the bytes. For a non-synchronizing one, `{n+}`, it does not
 //! wait. A binary literal, `~{n}`, may also hold NUL bytes.
 //!
-//! A mailbox is a [layer](fictionet::stdlib::layer) over a byte stream that
+//! A mailbox is a [layer](fictionet_layer) over a byte stream that
 //! reads it with a [`Stream`](crate::codec::Stream) of [`Inputs`];
 //! between items it calls `stream.decoder().refuse_literal()` to refuse a
 //! pending literal or `stream.decoder().expect_line()` for AUTHENTICATE and

@@ -16,7 +16,7 @@
 //! text) and RFC 4514 (DNs as text).
 //!
 //! Nothing here reads a socket. A world that plays a directory server pushes
-//! the bytes it reads from a [`tcp`](fictionet::stdlib::network::tcp) connection to a
+//! the bytes it reads from a `tcp` connection to a
 //! [`Stream<codec::Frames<Message>>`](crate::codec::Stream), gets [`Message`]s back, matches on each one's [`Op`], and
 //! writes the reply's bytes with [`Message::write`]. A CLDAP server reads
 //! each datagram with [`Message::parse`], and a client reads a reply that

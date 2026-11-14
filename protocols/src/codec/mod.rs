@@ -43,7 +43,7 @@
 //! separate Castagnoli polynomial. Protocols choose which bytes to cover.
 //!
 //! The code outside tests uses only `core` and `alloc`. Nothing here does I/O,
-//! reads a clock or uses global state. A [layer](super::layer) runs a
+//! reads a clock or uses global state. A [layer](fictionet_layer) runs a
 //! decoder over a live connection.
 //!
 //! ```
@@ -102,7 +102,7 @@
 //!
 //! # Errors and names in a codec module
 //!
-//! Protocol modules in [`stdlib`](super) use these conventions, with the
+//! Protocol modules use these conventions, with the
 //! deliberate exceptions below. A copy reads best if it keeps them.
 //! The E rules apply to protocol modules.
 //!
@@ -150,10 +150,10 @@
 //!   enum is `Phase`. `Connection` names only the byte-stream trait. A
 //!   session fed bytes uses [`Stream`]'s verbs (`push`, `next`, `end`); one
 //!   fed messages uses `receive`, `send` and `tick`.
-//! - **N5.** A server [`Layer`](super::layer::Layer) is named for what it
+//! - **N5.** A server `Layer` is named for what it
 //!   serves, with no suffix.
-//! - **N6.** Capture adapters implement [`Present`](crate::dissect::Present) in the
-//!   [`dissect`](crate::dissect) module or the consumer's crate.
+//! - **N6.** Capture adapters implement `Present` in the
+//!   `dissect` module or the consumer's crate.
 //!   Core codecs keep no presentation code.
 //!
 //! ## Framing errors and deliberate exceptions
@@ -167,17 +167,17 @@
 //!
 //! Some existing protocols deliberately differ from E1 and E2:
 //!
-//! - [`http2::Error`](super::protocols::http2::Error) is a struct carrying an
+//! - [`http2::Error`](crate::http2::Error) is a struct carrying an
 //!   RFC error code and a reason, including the code an endpoint needs for
 //!   GOAWAY.
 //! - `Frames<http3::Frame>`,
-//!   [`http3::ControlFrames`](super::protocols::http3::ControlFrames) and
-//!   [`http3::StreamItems`](super::protocols::http3::StreamItems) use
+//!   [`http3::ControlFrames`](crate::http3::ControlFrames) and
+//!   [`http3::StreamItems`](crate::http3::StreamItems) use
 //!   `http3::Error` for both refused items and terminal failures. Complete
 //!   invalid units can be error items; closing a critical stream is terminal.
 //!   They do not introduce a separate `FrameError` just to give it a different
 //!   name.
-//! - [`fix::Messages`](super::protocols::fix::Messages) yields
+//! - [`fix::Messages`](crate::fix::Messages) yields
 //!   `fix::FieldFault` items and resynchronizes. Its terminal error type is
 //!   `Infallible`, so it has no `FrameError`. By contrast, Diameter uses
 //!   `diameter::AvpFault` for refused messages and `diameter::FrameError` for
@@ -193,41 +193,41 @@
 //! an endpoint would refuse, so its adapter can use an explicit observation
 //! policy while sharing the wire parser's building blocks.
 //!
-//! [`http1`](super::protocols::http1) supplies wire values and decoders,
+//! [`http1`](crate::http1) supplies wire values and decoders,
 //! including the body framing that serving, capture and archives share.
 //! `httpd::Http1` serves HTTP/1 as a layer, `httpd::Http2` serves HTTP/2 as
-//! one with a child per stream, and `fictionet::run::serve_http` runs them over
+//! one with a child per stream, and an HTTP server runs them over
 //! a live connection. HTTP/1 hands the connection on after a `101` or a
 //! CONNECT with an `httpd::UpgradeHandler`, or to HTTP/2 after
 //! `Upgrade: h2c`; see the `httpd` module docs.
 //!
 //! HTTP/1 capture uses
-//! [`Head::parse_lenient`](super::web::Head::parse_lenient)
+//! `Head::parse_lenient`
 //! to check syntax without endpoint framing rules, and frames bodies in the
 //! observe adapter. It consumes trailers through their final empty line without
 //! putting them in the body preview. The endpoint codecs refuse chunk
 //! extensions and non-empty trailers.
 //!
-//! [`http2`](super::protocols::http2) supplies frames and directional state.
-//! Its [`http2::Session`](super::protocols::http2::Session) and the observe
+//! [`http2`](crate::http2) supplies frames and directional state.
+//! Its [`http2::Session`](crate::http2::Session) and the observe
 //! presenter are independent of hyper's live server. Adding a frame or a
 //! capture feature here does not add it to hyper.
 //!
-//! HTTP/2 [`Capture`](super::dissect::http2::Capture) owns partial header
+//! HTTP/2 `Capture` owns partial header
 //! evidence and recovery. It shares the protocol frame parser and HPACK
 //! representation and table operations with endpoint decoding. Unreadable
 //! capture input is presented explicitly; endpoint headers remain complete.
 //!
-//! [`http3`](super::protocols::http3) supplies frames and caller-driven stream
+//! [`http3`](crate::http3) supplies frames and caller-driven stream
 //! state. Callers supply ordered QUIC stream bytes and manage QPACK tables,
 //! blocked sections and acknowledgments. There is no HTTP/3 service or QUIC
 //! transport that completes the protected handshake. The
-//! [`quic`](super::protocols::quic) wire module alone does not make HTTP/3
+//! [`quic`](crate::quic) wire module alone does not make HTTP/3
 //! reachable by a real client.
 //!
 //! The [observe extension guide](https://github.com/amlalabs/fictionet-sdk/blob/main/docs/observe-protocols.md)
 //! owns the adapter and registration details; the
-//! [protocol onboarding checklist](super#adding-a-protocol) lists the source,
+//! protocol onboarding checklist lists the source,
 //! module declaration, documentation and fuzz target a new codec needs.
 
 extern crate alloc;

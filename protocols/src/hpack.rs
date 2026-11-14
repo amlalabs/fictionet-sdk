@@ -4,7 +4,7 @@
 //! blocks to [`Table::decode_block`]; HTTP/2 framing supplies their boundaries.
 //! [`Table::set_settings_limit`] applies an acknowledged header table setting.
 //! [`Representations`] and [`DynamicTable`] supply neutral parsing and storage
-//! for capture reconstruction in [`dissect::http2`](crate::dissect::http2).
+//! for capture reconstruction in `dissect::http2`.
 //! Names and values stay as octets. Text conversion belongs to the caller.
 //! A server using this module must advertise SETTINGS_HEADER_TABLE_SIZE
 //! at most [`MAX_TABLE`].

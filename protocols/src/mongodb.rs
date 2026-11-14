@@ -16,7 +16,7 @@
 //! reference and the BSON 1.1 specification at bsonspec.org.
 //!
 //! A world that plays a database server passes bytes from a
-//! [`tcp`](fictionet::stdlib::network::tcp) connection to
+//! `tcp` connection to
 //! [`Stream<codec::Frames<Message>>`](crate::codec::Stream), reads each message's command document,
 //! and writes the reply's bytes back to the connection. Which databases
 //! and collections exist, and what they hold, is up to world code.

@@ -15,7 +15,7 @@
 //! 1929 (the username and password login), the SOCKS4 protocol document,
 //! and its SOCKS4a extension, which lets the client send a domain name.
 //!
-//! A proxy is a [layer](fictionet::stdlib::layer) over a byte stream that
+//! A proxy is a [layer](fictionet_layer) over a byte stream that
 //! reads it with a [`Stream`](crate::codec::Stream) of
 //! [`ClientMessages`]. It answers each [`ClientMessage`] and chooses the next
 //! phase with `stream.decoder().select()` or `stream.decoder().verified()`. A client uses

@@ -38,7 +38,7 @@ macro_rules! prefixed {
      capacity($c:pat_param) $capacity:block
      $($parser:item)*) => {
         $(#[$attr])*
-        impl crate::codec::Prefixed for $ty {
+        impl $crate::codec::Prefixed for $ty {
             type Item = $item;
             type Error = $error;
             type Limit = $limit;
@@ -87,7 +87,7 @@ macro_rules! fixed_fields {
 #[macro_export]
 macro_rules! text_wire {
     ($error:ident, $limit:ident, $ty:ty, $(#[$parse:meta])* parse, $(#[$write:meta])* write) => {
-        impl crate::codec::Wire for $ty {
+        impl $crate::codec::Wire for $ty {
             type ParseError = $error;
             type WriteError = $error;
 
