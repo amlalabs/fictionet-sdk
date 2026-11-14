@@ -399,20 +399,20 @@ fn episode(mode: Mode, adapter: Adapter, mutation: DnsMutation, case: Case) -> S
             .await?;
         let request = requests(mode);
         let cut = if case.split { 1 } else { request.len() };
-        let _ = conn.write_all(&cx, &request[..cut]).await;
+        let _ = cx.until_cancelled(conn.write_all(&request[..cut])).await;
         if cut < request.len() {
-            let _ = conn.write_all(&cx, &request[cut..]).await;
+            let _ = cx.until_cancelled(conn.write_all(&request[cut..])).await;
         }
         // Over DNS over TLS the client sends nothing more, and the server
         // ends the connection once it has answered.
         if mode == Mode::Dot {
-            let _ = conn.shutdown(&cx).await;
+            let _ = cx.until_cancelled(conn.shutdown()).await;
         }
         let mut wire = Vec::new();
         let mut decoded = Seen::default();
         loop {
             let mut bytes = [0; 37];
-            match conn.read(&cx, &mut bytes).await {
+            match cx.until_cancelled(conn.read(&mut bytes)).await {
                 Ok(0) | Err(_) => break,
                 Ok(n) => wire.extend_from_slice(&bytes[..n]),
             }
@@ -426,7 +426,7 @@ fn episode(mode: Mode, adapter: Adapter, mutation: DnsMutation, case: Case) -> S
         let ended = mode != Mode::Dot
             || loop {
                 let mut bytes = [0; 37];
-                let mut read = std::pin::pin!(conn.read(&cx, &mut bytes));
+                let mut read = std::pin::pin!(cx.until_cancelled(conn.read(&mut bytes)));
                 let mut wait = std::pin::pin!(cx.sleep(Duration::from_secs(1)));
                 let read = poll_fn(|task| match read.as_mut().poll(task) {
                     Poll::Ready(read) => Poll::Ready(Some(read)),

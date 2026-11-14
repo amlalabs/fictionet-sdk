@@ -9,7 +9,7 @@
 
 use std::net::{Ipv4Addr, SocketAddr};
 
-use fictionet::stdlib::network::{ip, udp};
+use fictionet::stdlib::network::{DatagramSocketExt, ip, udp};
 use fictionet::{Cx, End, Packet};
 use honeypot_world::Honeypot;
 
@@ -175,7 +175,7 @@ impl Probe {
 
         for source in [41005, 0] {
             self.send(udp((source, UDP_PORT), &random));
-            let (data, from) = self.listener.recv(fcx).await?;
+            let (data, from) = fcx.until_cancelled(self.listener.recv()).await?;
             assert_eq!(data, random);
             assert_eq!(from, SocketAddr::new(CLIENT.into(), source));
         }

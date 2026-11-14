@@ -223,8 +223,8 @@ impl Application for Http {
                 let (page, keep_alive, head_only, http10) = match input.next() {
                     Some(Ok(Event::Head(head))) => {
                         if head.expects_continue()
-                            && conn
-                                .write_all(&fcx, b"HTTP/1.1 100 Continue\r\n\r\n")
+                            && fcx
+                                .until_cancelled(conn.write_all(b"HTTP/1.1 100 Continue\r\n\r\n"))
                                 .await
                                 .is_err()
                         {
@@ -270,7 +270,10 @@ impl Application for Http {
                         (page, false, false, false)
                     }
                     None => {
-                        match fcx.race(deadline, conn.read(&fcx, input.spare())).await {
+                        match fcx
+                            .race(deadline, fcx.until_cancelled(conn.read(input.spare())))
+                            .await
+                        {
                             Ok(Ok(n @ 1..)) => {
                                 input.commit(n);
                                 if profile == HttpProfile::Caddy && request.is_some() {
@@ -297,7 +300,10 @@ impl Application for Http {
                 let mut write_deadline = fcx.now() + HEADER_TIMEOUT;
                 while !remaining.is_empty() {
                     match fcx
-                        .race(Some(write_deadline), conn.write(&fcx, remaining))
+                        .race(
+                            Some(write_deadline),
+                            fcx.until_cancelled(conn.write(remaining)),
+                        )
                         .await
                     {
                         Ok(Ok(n @ 1..)) => {
@@ -325,14 +331,17 @@ impl Application for Http {
                         },
                 );
             }
-            let _ = conn.shutdown(&fcx).await;
+            let _ = fcx.until_cancelled(conn.shutdown()).await;
             if profile == HttpProfile::Caddy {
                 return;
             }
             // Bytes the client sends after the request are read, so the
             // close is a FIN and not a RST.
             let mut buf = [0; 4096];
-            while let Ok(Ok(1..)) = fcx.race(deadline, conn.read(&fcx, &mut buf)).await {}
+            while let Ok(Ok(1..)) = fcx
+                .race(deadline, fcx.until_cancelled(conn.read(&mut buf)))
+                .await
+            {}
         })
     }
 }

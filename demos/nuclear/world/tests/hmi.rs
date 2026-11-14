@@ -802,8 +802,9 @@ fn failed_controller_links_serve_classified_reasons() {
         fcx.spawn(move |fcx| async move {
             let mut conn = listener.accept(&fcx).await?;
             let mut request = [0; 64];
-            conn.read(&fcx, &mut request).await?;
-            conn.write_all(&fcx, &[0, 1, 0, 1, 0, 2, 1, 3]).await?;
+            fcx.until_cancelled(conn.read(&mut request)).await?;
+            fcx.until_cancelled(conn.write_all(&[0, 1, 0, 1, 0, 2, 1, 3]))
+                .await?;
             Ok(())
         });
         let view = next_poll(&fcx, &operator, "").await;
