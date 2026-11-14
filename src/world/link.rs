@@ -168,9 +168,27 @@ pub(super) enum LinkKey {
 
 /// A link is found by each end's owner and by its [`Link::payer`], which
 /// stay the one copy of who owns an end and who pays.
+#[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_verify)]
 impl Keys for Link {
     type Key = LinkKey;
     type Keys = [Option<LinkKey>; 3];
+
+    #[cfg(verus_keep_ghost)]
+    verus! {
+        open spec fn spec_keys(&self) -> Self::Keys {
+            [
+                match self.owners[0] {
+                    Some(owner) => Some(LinkKey::Owner(owner)),
+                    None => None,
+                },
+                match self.owners[1] {
+                    Some(owner) => Some(LinkKey::Owner(owner)),
+                    None => None,
+                },
+                Some(LinkKey::Payer(self.payer)),
+            ]
+        }
+    }
 
     fn keys(&self) -> Self::Keys {
         let [inside, outside] = self.owners;
