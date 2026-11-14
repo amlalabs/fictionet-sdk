@@ -2406,7 +2406,7 @@ fn in_step<T>(
     let mut declared = super::core::Declared::default();
     let mut env = Env::new(core, &mut state, &mut spawned, &mut declared, who, false);
     let out = body(&mut env);
-    core.install(who, declared);
+    core.install(who, declared.wake, declared.again);
     assert!(
         core.budgets.waits_hold(),
         "the waits for room are indexed right"

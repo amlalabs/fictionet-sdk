@@ -487,7 +487,7 @@ impl<'w, S, P> Env<'w, S, P> {
         if let Some(misstep) = declared.misstep.take() {
             self.declared.misstep(misstep);
         }
-        if !self.core.install(proc, declared) {
+        if !self.core.install(proc, declared.wake, declared.again) {
             self.declared.misstep(Misstep::ArmingMaximum);
         }
         Some(out)

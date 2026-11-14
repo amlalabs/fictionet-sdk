@@ -517,6 +517,37 @@ verus! {
         assert(end_holdings(after, Side::Outside) =~= end_holdings(before, Side::Outside));
     }
 
+    /// A change at any links' ends that keeps every queue and count, with
+    /// the links themselves as they were, keeps every link's counts.
+    #[cfg(verus_world)]
+    pub(super) proof fn queues_kept(
+        before: PairedArena<Link, Ends, LINKS>,
+        after: PairedArena<Link, Ends, LINKS>,
+    )
+        requires links_kept(before),
+            after.keyed_arena() == before.keyed_arena(),
+            forall|id: Id<Link>| (#[trigger] after.rest_at(id) is Some) == (before.rest_at(id) is Some),
+            forall|id: Id<Link>| #[trigger] after.rest_at(id) is Some ==>
+                same_queue(before.rest_at(id)->0.end_at(Side::Inside), after.rest_at(id)->0.end_at(Side::Inside))
+                && same_queue(before.rest_at(id)->0.end_at(Side::Outside), after.rest_at(id)->0.end_at(Side::Outside)),
+        ensures links_kept(after),
+            end_holdings(after, Side::Inside) == end_holdings(before, Side::Inside),
+            end_holdings(after, Side::Outside) == end_holdings(before, Side::Outside),
+    {
+        assert forall|id: Id<Link>| #[trigger] after.rest_at(id) is Some
+            && after.keyed_arena().resolve(id) is Some
+            implies link_kept(after.keyed_arena().resolve(id)->0, after.rest_at(id)->0) by {
+            assert(before.rest_at(id) is Some);
+        }
+        assert forall|key: (usize, u32)| after.rest_at(id_of::<Link>(key)) is Some implies
+            #[trigger] after.rest_at(id_of::<Link>(key))->0.end_at(Side::Inside).held
+                == before.rest_at(id_of::<Link>(key))->0.end_at(Side::Inside).held
+            && after.rest_at(id_of::<Link>(key))->0.end_at(Side::Outside).held
+                == before.rest_at(id_of::<Link>(key))->0.end_at(Side::Outside).held by {}
+        assert(end_holdings(after, Side::Inside) =~= end_holdings(before, Side::Inside));
+        assert(end_holdings(after, Side::Outside) =~= end_holdings(before, Side::Outside));
+    }
+
     /// Trusted standard library contract: two strings are equal exactly
     /// when they hold the same characters, as vstd's own contract says of
     /// `String`.
@@ -1032,6 +1063,45 @@ verus! {
             ensures self.roomed(after),
         {
             self.budgets.rewatched_same();
+        }
+
+        /// What forgetting a proc's waits leaves of the core: the budget
+        /// tree, the attachments, the clock and the arming count as they
+        /// were, each link as it was, with the same procs, each charging
+        /// the node it charged. What changes is what the procs wait for,
+        /// and which are queued.
+        pub open(super) spec fn unwaited(&self, after: Core) -> bool {
+            &&& after == (Core {
+                procs: after.procs, ready: after.ready, links: after.links, asks: after.asks,
+                posts: after.posts, ..*self })
+            &&& after.links.keyed_arena() == self.links.keyed_arena()
+            &&& forall|id: Id<ProcKeyed>| (#[trigger] after.procs.rest_at(id) is Some) == (self.procs.rest_at(id) is Some)
+            &&& forall|id: Id<ProcKeyed>| #[trigger] after.procs.rest_at(id) is Some ==>
+                after.procs.rest_at(id)->0.budget == self.procs.rest_at(id)->0.budget
+        }
+
+        /// Forgetting more waits after some leaves what forgetting leaves.
+        pub(super) proof fn unwaited_on(&self, between: Core, after: Core)
+            requires self.unwaited(between), between.unwaited(after),
+            ensures self.unwaited(after),
+        {
+            assert forall|id: Id<ProcKeyed>| #[trigger] after.procs.rest_at(id) is Some implies
+                after.procs.rest_at(id)->0.budget == self.procs.rest_at(id)->0.budget by {
+                assert(between.procs.rest_at(id) is Some);
+            }
+        }
+
+        /// Readying procs after forgetting waits leaves what forgetting
+        /// leaves.
+        pub(super) proof fn unwaited_roomed(&self, between: Core, after: Core)
+            requires self.unwaited(between), between.roomed(after),
+                after.budgets == between.budgets, after.arming == between.arming,
+            ensures self.unwaited(after),
+        {
+            assert forall|id: Id<ProcKeyed>| #[trigger] after.procs.rest_at(id) is Some implies
+                after.procs.rest_at(id)->0.budget == self.procs.rest_at(id)->0.budget by {
+                assert(between.procs.rest_at(id) is Some);
+            }
         }
 
         /// Everything held against a budget node: each held charge, and
