@@ -3,7 +3,6 @@
 
 use std::time::Duration;
 
-use fictionet::{Interface, InterfaceExt};
 use fictionet_test_support::world::world;
 use honeypot_world::{Clock, INTERNET, start};
 
@@ -41,8 +40,8 @@ fn initiated_tcp_and_udp_share_the_attachment_with_inbound_http() {
             let _attachers = (client_attacher, peer_attacher);
             loop {
                 tokio::select! {
-                    packet = client_end.recv(&fcx) => peer_end.send(packet?),
-                    packet = peer_end.recv(&fcx) => client_end.send(packet?),
+                    packet = fcx.recv(&mut client_end) => peer_end.send(packet?),
+                    packet = fcx.recv(&mut peer_end) => client_end.send(packet?),
                 }
             }
         });
