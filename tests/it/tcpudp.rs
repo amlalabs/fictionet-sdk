@@ -1276,7 +1276,8 @@ fn simultaneous_close_recovers_a_lost_final_ack() {
 fn lost_final_ack(simultaneous: bool) {
     let seen = Arc::new(Mutex::new((0, 0, 0)));
     let log = seen.clone();
-    world(Duration::from_secs(10), move |fcx| async move {
+    // TIME-WAIT lasts 10 seconds, and the test sleeps 14 after it starts.
+    world(Duration::from_secs(60), move |fcx| async move {
         let (a, b) = pair();
         let (c, d) = pair();
         let mut fin_end = None;

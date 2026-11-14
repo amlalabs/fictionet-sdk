@@ -2,18 +2,33 @@
 //! a set of (key, id) pairs that every insert, remove, change, fork and
 //! renumbering puts right, so a lookup by key is a walk of the set.
 
+use std::cmp::Ordering;
 use std::collections::BTreeSet;
 use std::fmt;
 use std::hash::{Hash, Hasher};
 use std::ops::{Bound, RangeBounds};
 
 use super::super::FIXED_PLACES;
-use super::super::indexed::{Keys, Places};
+use super::super::indexed::{Keys, Places, owned};
 use crate::{Arena, Audit, Fork, Held, Id, Table};
 
+#[cfg(all(verus_keep_ghost, verus_arena))]
+use vstd::prelude::*;
+
 /// Whether one of `keys` places holds `key`.
+#[cfg_attr(all(verus_keep_ghost, verus_arena), verus_verify)]
+#[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(result =>
+    requires vstd::laws_eq::obeys_concrete_eq::<K>(),
+    ensures result == verus_proofs::named(*keys, key, keys.spec_count() as int)
+))]
 fn names<K: Copy + PartialEq>(keys: &impl Places<K>, key: K) -> bool {
+    #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(progress =>
+        invariant vstd::laws_eq::obeys_concrete_eq::<K>(),
+            !verus_proofs::named(*keys, key, progress.index@ as int),
+    ))]
     for at in 0..keys.count() {
+        #[cfg(all(verus_keep_ghost, verus_arena))]
+        proof! { verus_proofs::concrete_options::<K>(); }
         if keys.place(at) == Some(key) {
             return true;
         }
@@ -24,38 +39,106 @@ fn names<K: Copy + PartialEq>(keys: &impl Places<K>, key: K) -> bool {
 /// A place in the set of pairs: below every id under a key, at one, or
 /// above every one, so that a range of keys is a range of pairs. The set
 /// holds only `At` pairs; `Low` and `High` are bounds of a range.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+/// Its comparisons are the derived ones, written out for Verus.
+#[derive(Clone, Copy)]
+#[cfg_attr(all(verus_keep_ghost, verus_arena), verus_verify)]
 enum Edge<I> {
     Low,
     At(I),
     High,
 }
 
+#[cfg_attr(all(verus_keep_ghost, verus_arena), verus_verify)]
+impl<I: PartialEq> PartialEq for Edge<I> {
+    fn eq(&self, other: &Edge<I>) -> bool {
+        match (self, other) {
+            (Edge::Low, Edge::Low) | (Edge::High, Edge::High) => true,
+            (Edge::At(this), Edge::At(that)) => this == that,
+            _ => false,
+        }
+    }
+}
+
+#[cfg_attr(all(verus_keep_ghost, verus_arena), verus_verify)]
+impl<I: Eq> Eq for Edge<I> {}
+
+#[cfg_attr(all(verus_keep_ghost, verus_arena), verus_verify)]
+impl<I: Ord> PartialOrd for Edge<I> {
+    fn partial_cmp(&self, other: &Edge<I>) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+#[cfg_attr(all(verus_keep_ghost, verus_arena), verus_verify)]
+impl<I: Ord> Ord for Edge<I> {
+    fn cmp(&self, other: &Edge<I>) -> Ordering {
+        match (self, other) {
+            (Edge::At(this), Edge::At(that)) => this.cmp(that),
+            (Edge::Low, Edge::Low) | (Edge::High, Edge::High) => Ordering::Equal,
+            (Edge::Low, _) | (Edge::At(_), Edge::High) => Ordering::Less,
+            (Edge::High, _) | (Edge::At(_), Edge::Low) => Ordering::Greater,
+        }
+    }
+}
+
 /// The pairs of key and id.
+#[cfg_attr(all(verus_keep_ghost, verus_arena), verus_verify)]
 struct Index<K, I> {
     pairs: BTreeSet<(K, Edge<I>)>,
 }
 
+#[cfg_attr(all(verus_keep_ghost, verus_arena), verus_verify)]
 impl<K: Ord + Copy, I: Ord + Copy> Index<K, I> {
+    #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(result =>
+        ensures result.only_at(), result.held() == Set::<(K, I)>::empty()
+    ))]
     const fn new() -> Self {
+        #[cfg(all(verus_keep_ghost, verus_arena))]
+        proof! { verus_proofs::nothing_held::<K, I>(); }
         Index {
             pairs: BTreeSet::new(),
         }
     }
 
+    #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(
+        requires verus_proofs::ordered_pairs::<K, I>(), old(self).only_at(),
+        ensures final(self).only_at(),
+            final(self).held() == old(self).held() + verus_proofs::keyed(keys, id, keys.spec_count() as int)
+    ))]
     fn add(&mut self, keys: impl Places<K>, id: I) {
+        #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(progress =>
+            invariant verus_proofs::ordered_pairs::<K, I>(), self.only_at(),
+                self.held() == old(self).held() + verus_proofs::keyed(keys, id, progress.index@ as int),
+        ))]
         for at in 0..keys.count() {
+            #[cfg(all(verus_keep_ghost, verus_arena))]
+            let before = verus_exec_expr!(Ghost(self.pairs@));
             if let Some(key) = keys.place(at) {
                 self.pairs.insert((key, Edge::At(id)));
             }
+            #[cfg(all(verus_keep_ghost, verus_arena))]
+            proof! { verus_proofs::keyed_step(keys, id, at as int, old(self).held(), before@, self.pairs@, true); }
         }
     }
 
+    #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(
+        requires verus_proofs::ordered_pairs::<K, I>(), old(self).only_at(),
+        ensures final(self).only_at(),
+            final(self).held() == old(self).held() - verus_proofs::keyed(keys, id, keys.spec_count() as int)
+    ))]
     fn remove(&mut self, keys: impl Places<K>, id: I) {
+        #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(progress =>
+            invariant verus_proofs::ordered_pairs::<K, I>(), self.only_at(),
+                self.held() == old(self).held() - verus_proofs::keyed(keys, id, progress.index@ as int),
+        ))]
         for at in 0..keys.count() {
+            #[cfg(all(verus_keep_ghost, verus_arena))]
+            let before = verus_exec_expr!(Ghost(self.pairs@));
             if let Some(key) = keys.place(at) {
                 self.pairs.remove(&(key, Edge::At(id)));
             }
+            #[cfg(all(verus_keep_ghost, verus_arena))]
+            proof! { verus_proofs::keyed_step(keys, id, at as int, old(self).held(), before@, self.pairs@, false); }
         }
     }
 
@@ -64,29 +147,69 @@ impl<K: Ord + Copy, I: Ord + Copy> Index<K, I> {
     /// each it names anew. A value names few keys, so each is looked for
     /// in the other list by a walk of it. Only for keys that changed.
     #[cold]
+    #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(
+        requires verus_proofs::ordered_pairs::<K, I>(), old(self).only_at(),
+            verus_proofs::keyed(before, id, before.spec_count() as int).subset_of(old(self).held()),
+        ensures final(self).only_at(),
+            final(self).held() == old(self).held()
+                - verus_proofs::keyed(before, id, before.spec_count() as int)
+                + verus_proofs::keyed(after, id, after.spec_count() as int)
+    ))]
     fn rekey<J: Places<K>>(&mut self, before: J, after: J, id: I) {
+        #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(progress =>
+            invariant verus_proofs::ordered_pairs::<K, I>(), self.only_at(),
+                self.held() == old(self).held() - (verus_proofs::keyed(before, id, progress.index@ as int)
+                    - verus_proofs::keyed(after, id, after.spec_count() as int)),
+        ))]
         for at in 0..before.count() {
+            #[cfg(all(verus_keep_ghost, verus_arena))]
+            let held = verus_exec_expr!(Ghost(self.pairs@));
             match before.place(at) {
                 Some(key) if !names(&after, key) => {
                     self.pairs.remove(&(key, Edge::At(id)));
                 }
                 _ => {}
             }
+            #[cfg(all(verus_keep_ghost, verus_arena))]
+            proof! { verus_proofs::moved_out(before, after, id, at as int, old(self).held(), held@, self.pairs@); }
         }
+        #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(progress =>
+            invariant verus_proofs::ordered_pairs::<K, I>(), self.only_at(),
+                self.held() == old(self).held() - (verus_proofs::keyed(before, id, before.spec_count() as int)
+                    - verus_proofs::keyed(after, id, after.spec_count() as int))
+                    + (verus_proofs::keyed(after, id, progress.index@ as int)
+                    - verus_proofs::keyed(before, id, before.spec_count() as int)),
+        ))]
         for at in 0..after.count() {
+            #[cfg(all(verus_keep_ghost, verus_arena))]
+            let held = verus_exec_expr!(Ghost(self.pairs@));
             match after.place(at) {
                 Some(key) if !names(&before, key) => {
                     self.pairs.insert((key, Edge::At(id)));
                 }
                 _ => {}
             }
+            #[cfg(all(verus_keep_ghost, verus_arena))]
+            proof! { verus_proofs::moved_in(before, after, id, at as int, old(self).held(), held@, self.pairs@); }
         }
+        #[cfg(all(verus_keep_ghost, verus_arena))]
+        proof! { verus_proofs::rekeyed(before, after, id, old(self).held(), self.held()); }
     }
 
     /// The pairs whose key is within `keys`, by key and then id.
-    fn range(&self, keys: impl RangeBounds<K>) -> impl Iterator<Item = (K, I)> + '_ {
+    #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(result =>
+        requires verus_proofs::ordered_pairs::<K, I>(), self.only_at(),
+        ensures vstd::std_specs::iter::IteratorSpec::obeys_prophetic_iter_laws(&result),
+            vstd::std_specs::iter::IteratorSpec::remaining(&result) == super::super::indexed::verus_proofs::sorted(
+                super::super::indexed::verus_proofs::keyed_within(self.held(),
+                    super::super::indexed::verus_proofs::owned(vstd::std_specs::range::RangeBoundsSpec::spec_start_bound(&keys)),
+                    super::super::indexed::verus_proofs::owned(vstd::std_specs::range::RangeBoundsSpec::spec_end_bound(&keys))))
+    ))]
+    fn range(&self, keys: impl RangeBounds<K>) -> Pairs<'_, K, I> {
         use Bound::{Excluded, Included, Unbounded};
-        let (low, high) = (keys.start_bound().cloned(), keys.end_bound().cloned());
+        let (low, high) = (owned(keys.start_bound()), owned(keys.end_bound()));
+        #[cfg(all(verus_keep_ghost, verus_arena))]
+        proof! { verus_proofs::compares::<K>(); }
         let empty = match (low, high) {
             (Included(low), Included(high)) => low > high,
             (Included(low) | Excluded(low), Included(high) | Excluded(high)) => low >= high,
@@ -102,20 +225,63 @@ impl<K: Ord + Copy, I: Ord + Copy> Index<K, I> {
             Excluded(key) => Excluded((key, Edge::Low)),
             Unbounded => Unbounded,
         };
-        (!empty)
-            .then(|| self.pairs.range((from, to)))
-            .into_iter()
-            .flatten()
-            .filter_map(|&(key, at)| match at {
-                Edge::At(id) => Some((key, id)),
-                Edge::Low | Edge::High => None,
-            })
+        #[cfg(all(verus_keep_ghost, verus_arena))]
+        proof! { verus_proofs::edges_apart::<K, I>(low, high); }
+        let pairs = Pairs {
+            range: if empty {
+                None
+            } else {
+                Some(self.pairs.range((from, to)))
+            },
+        };
+        #[cfg(all(verus_keep_ghost, verus_arena))]
+        proof! { verus_proofs::lists_within(self.pairs@, low, high, pairs); }
+        pairs
     }
 
+    /// The least pair, by key and then id.
+    #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(result =>
+        requires verus_proofs::ordered_pairs::<K, I>(), self.only_at(),
+        ensures result == super::super::indexed::verus_proofs::first_of(self.held())
+    ))]
     fn first(&self) -> Option<(K, I)> {
-        match *self.pairs.first()? {
-            (key, Edge::At(id)) => Some((key, id)),
-            (_, Edge::Low | Edge::High) => None,
+        let mut pairs = self.range(..);
+        #[cfg(all(verus_keep_ghost, verus_arena))]
+        proof! { verus_proofs::first_listed(self.held()); }
+        pairs.next()
+    }
+}
+
+/// The pairs of a range of the set, by key and then id, without the
+/// bounds: one walk of the set's own range, which a range that is empty
+/// by its bounds never starts.
+#[cfg_attr(all(verus_keep_ghost, verus_arena), verus_verify)]
+struct Pairs<'a, K, I> {
+    range: Option<std::collections::btree_set::Range<'a, (K, Edge<I>)>>,
+}
+
+#[cfg_attr(all(verus_keep_ghost, verus_arena), verus_verify)]
+impl<K: Copy, I: Copy> Iterator for Pairs<'_, K, I> {
+    type Item = (K, I);
+
+    #[cfg_attr(all(verus_keep_ghost, verus_arena), verifier::loop_isolation(false))]
+    fn next(&mut self) -> Option<(K, I)> {
+        let range = self.range.as_mut()?;
+        #[cfg(all(verus_keep_ghost, verus_arena))]
+        let start = verus_exec_expr!(Ghost(*range));
+        #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(
+            invariant
+                verus_proofs::ats(verus_proofs::range_left(*range))
+                == verus_proofs::ats(verus_proofs::range_left(start@)),
+                verus_proofs::range_left(*range).len() <= verus_proofs::range_left(start@).len(),
+            decreases verus_proofs::range_left(*range).len(),
+        ))]
+        loop {
+            #[cfg(all(verus_keep_ghost, verus_arena))]
+            proof! { verus_proofs::ats_front(verus_proofs::range_left(*range)); }
+            if let (key, Edge::At(id)) = *range.next()? {
+                return Some((key, id));
+            }
         }
     }
 }
@@ -441,3 +607,7 @@ impl<K: Ord + Copy + Audit, V: Keys + Audit, const N: usize> Audit for IndexedTa
         self.entries.audit(held);
     }
 }
+
+#[cfg(all(verus_keep_ghost, verus_arena))]
+#[path = "../../../../verification/verus/buf/store/grown/indexed.rs"]
+mod verus_proofs;

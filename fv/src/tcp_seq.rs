@@ -83,7 +83,7 @@ fn numbers(a: u32, b: u32, n: u32) -> Result<(), Why> {
         serial_cmp(a, b),
         "RFC 9293 3.4: the order of sequence numbers"
     );
-    // mutant: smoltcp/src/wire/tcp.rs:25 `Self(bits as i32)` -> `Self(bits as i32 ^ 1)`
+    // mutant: smoltcp/src/wire/tcp.rs:SeqNumber::new `Self(bits as i32)` -> `Self(bits as i32 ^ 1)`
     // input: seed-0
     ensure_eq!(x.to_bits(), a, "a sequence number keeps its bits");
     // Lengths below half the space (the type's documented domain).
@@ -91,7 +91,7 @@ fn numbers(a: u32, b: u32, n: u32) -> Result<(), Why> {
     // mutant: smoltcp/src/wire/tcp.rs:add `SeqNumber(self.0.wrapping_add(rhs as i32))` -> `SeqNumber(self.0.wrapping_add(rhs as i32 & 0xffff))`
     // input: seed-0
     ensure_eq!((x + n as usize).to_bits(), add(a, n), "SEQ + n modulo 2^32");
-    // mutant: smoltcp/src/wire/tcp.rs:72 `SeqNumber(self.0.wrapping_sub(rhs as i32))` -> `SeqNumber(self.0.wrapping_sub(rhs as i32 & 0xffff))`
+    // mutant: smoltcp/src/wire/tcp.rs:SeqNumber::sub `SeqNumber(self.0.wrapping_sub(rhs as i32))` -> `SeqNumber(self.0.wrapping_sub(rhs as i32 & 0xffff))`
     // input: seed-0
     ensure_eq!((x - n as usize).to_bits(), sub(a, n), "SEQ - n modulo 2^32");
     // mutant: smoltcp/src/wire/tcp.rs:relative_to `self.0.wrapping_sub(origin.0) as u32` -> `self.0.wrapping_add(origin.0) as u32`
