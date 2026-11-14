@@ -131,7 +131,7 @@ impl Free {
     /// Reads `end`, noting it as the end it waits at if it finds nothing.
     fn recv(&mut self, end: LinkEnd, env: &mut Env<'_, Seen, Part>) -> Waits {
         let waits = env.recv(end).is_ok_and(|packet| packet.is_none());
-        if waits {
+        if waits && env.state().accounts {
             self.reading = Some(end);
         }
         Waits::from(waits)
