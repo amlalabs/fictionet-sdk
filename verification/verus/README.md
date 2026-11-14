@@ -27,7 +27,10 @@ Open on the current core, each with what it needs:
   procs' and links' paired arenas, the asks' arena and the posts table
   each keep their own invariant, and the ready queue names each proc at
   most once, a live proc exactly when its rest says it is queued
-  (`queued_kept`). The wake keys' order is proved from the
+  (`queued_kept`), and each link end's count is the sum of what its
+  queued packets counted, within the link's limit if it has one
+  (`links_kept`). Each queued packet carries the count it was queued
+  with, and a take gives back that count. The wake keys' order is proved from the
   instants' and the proc ids'; the links' keys' order from the proc ids'
   and budget ids' ([world/link.rs](world/link.rs)); and the posts table's
   keys' order from the link ids' and armings'. `World::step`, `step_one`, and the
@@ -68,6 +71,13 @@ Open on the current core, each with what it needs:
   a forked world names the same place as its twin in the fork, and
   nothing tells the two apart, so giving it back in the fork gives the
   twin back.
+- Fixed, a separate fork case: the bytes a socket's or a connection's
+  stack keeps came out of a fork paid by nothing, so the forked node
+  did not count them. A stack now forks with `Fork::fork_into` and the
+  fork's own budget ([buf/src/fork.rs](../../buf/src/fork.rs), and the
+  `Chunk` fork in [buf/src/chunk.rs](../../buf/src/chunk.rs)). The test
+  is `a_fork_pays_for_what_its_stack_keeps`, in both
+  `src/stdlib/network/udp/proc.rs` and `src/stdlib/network/tcp/proc.rs`.
 
 Earlier negative adoption trials are described in [budget.md](budget.md)
 and [world.md](world.md).
