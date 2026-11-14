@@ -399,20 +399,12 @@
 //! | [`world::net`] | Networks of hosts, DNS names, addresses, routes and services. |
 //! | [`world::net::dns`] | DNS servers and resolvers as programs on hosts, their sources, and namespaces. |
 
-pub mod codec;
 pub mod devices;
 pub use fictionet_layer as layer;
 pub mod network;
 pub mod proc;
-pub mod protocols;
 pub mod services;
-pub mod test_support;
 pub mod web;
 pub mod world;
-
-/// Opt-in packet dissection built on the stdlib decoders.
-pub mod dissect;
-/// Pcapng output for packets supplied by the caller.
-pub mod pcap;
 
 pub use proc::{NoStack, Proc, Procs};
