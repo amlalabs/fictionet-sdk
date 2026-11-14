@@ -1873,7 +1873,7 @@ fn links(view: &View<'_>) -> Result<(), Broken> {
     for link in view.links() {
         for (side, end) in link.ends.iter().enumerate() {
             let other = &link.ends[1 - side];
-            if (end.recv_wait || end.send_wait.is_some())
+            if (end.recv_wait || end.send_wait.is_some() || end.take_wait)
                 && !end.owner.is_some_and(|owner| view.is_live(owner))
             {
                 return Err(Broken::NoStale { by: end.owner });

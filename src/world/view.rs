@@ -78,6 +78,9 @@ pub struct EndView {
     /// The bytes its owner waits to send from it, if a send was refused
     /// for room.
     pub send_wait: Option<usize>,
+    /// Whether its owner waits for the other end to take a packet from
+    /// its queue ([`Env::wait_taken`](super::Env::wait_taken)).
+    pub take_wait: bool,
 }
 
 /// A wait for room in a budget node: for a charge, or for a packet its
@@ -223,6 +226,7 @@ impl<'w> View<'w> {
                     held: at.held,
                     recv_wait: at.recv_wait,
                     send_wait: at.send_wait,
+                    take_wait: at.take_wait,
                 }
             }),
         })

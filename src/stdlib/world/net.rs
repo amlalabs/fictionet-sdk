@@ -965,7 +965,7 @@ struct LanSeg {
 /// Adds the network's LANs to `net`: each joined to `router` through its
 /// gateway. Checks them and their members.
 fn make_lans(
-    net: &mut graph::Fabric,
+    net: &mut fictionet::fabric::RunFabric,
     router: ElementId,
     subnet: &Subnet,
     subnet6: Option<&Subnet6>,

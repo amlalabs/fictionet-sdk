@@ -474,8 +474,11 @@ fn reset<S: Network, P>(
 ) -> Option<Packet> {
     let (ip, tcp) = stcp::Socket::rst_reply_with(ip, tcp, options);
     let mut output = Output::for_connection(wire);
+    let blocks = env.state().network().blocks().clone();
     let mut ids = || env.state().network().next_ipv4_id(machine);
-    output.emit_with(ip, tcp, None, &mut ids).ok()?;
+    output
+        .emit_with(ip, tcp, None, &mut ids, Some(&blocks))
+        .ok()?;
     output.ready_sent(|_| {});
     output.take_ready()
 }
