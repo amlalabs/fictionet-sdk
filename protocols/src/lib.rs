@@ -10,15 +10,6 @@
 //! Nothing here names a network, a service or the web: the crate depends
 //! on the world core and the layer framework alone.
 
-/// The allocator the tests measure with, and the cost harness over it.
-#[cfg(test)]
-#[allow(unsafe_code)]
-#[path = "../../verification/resources/alloc.rs"]
-mod alloc;
-#[cfg(test)]
-#[path = "../../verification/resources/cost.rs"]
-mod cost;
-
 pub mod codec;
 pub mod test_support;
 
