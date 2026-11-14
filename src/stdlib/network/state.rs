@@ -293,12 +293,13 @@ impl NetState {
 
     /// The connection on `flow` finished its handshake: if a machine
     /// accepted it for a program, its [`Accepted`] is queued for the
-    /// program, and the post end of the program's inbox, to ring, is
-    /// given.
-    pub(crate) fn established(&mut self, flow: &Flow) -> Option<LinkEnd> {
+    /// program and given, with the post end of the program's inbox, to
+    /// ring.
+    pub(crate) fn established(&mut self, flow: &Flow) -> Option<(Accepted, LinkEnd)> {
         let (proc, ring) = self.handshaking.remove(flow)?;
-        self.queue_accepted(Accepted { flow: *flow, proc });
-        Some(ring)
+        let accepted = Accepted { flow: *flow, proc };
+        self.queue_accepted(accepted);
+        Some((accepted, ring))
     }
 
     /// Queues `accepted` for the program that listens on its port.
@@ -323,6 +324,12 @@ impl NetState {
             self.accepted.remove(port);
         }
         accepted
+    }
+
+    /// How many connections accepted on `port` wait for the program that
+    /// listens there to take them.
+    pub fn accepted(&self, port: &Port) -> usize {
+        self.accepted.get(port).map_or(0, |queue| queue.len())
     }
 
     /// The blocks the procs write the packets they post in.
@@ -351,10 +358,22 @@ pub trait Network {
 /// program on a machine asked for with [`Listen`], by port. A machine
 /// finds the listener for a SYN here. The type is the world's, so a
 /// listener holds what the world's programs need, such as the job region
-/// a run's program puts in each connection's stack.
+/// a run's program puts in each connection's stack, or the
+/// [`Answer`](super::tcp::Answer) it owns, which the state hands out
+/// ([`Answers`](super::tcp::Answers)) from [`listening`](Listeners::listening).
 pub trait Listeners<L>: Network {
     /// The listeners, by port.
     fn listeners(&mut self) -> &mut Table<Port, Listened<L>>;
+
+    /// The listener on `port`, while the lease it was made with still
+    /// holds the port.
+    fn listening(&mut self, port: &Port) -> Option<&mut L> {
+        let holder = self.network().holder(port);
+        self.listeners()
+            .get_mut(port)
+            .filter(|listened| Some(listened.lease) == holder)
+            .map(|listened| &mut listened.listener)
+    }
 }
 
 /// A listener on a port, with the lease that holds the port. It counts

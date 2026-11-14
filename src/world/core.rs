@@ -1076,10 +1076,20 @@ impl Core {
             self.ready_posters(at.link);
         }
         if on_links {
-            let mine = self.owned(id);
-            for at in 0..mine.len() {
-                self.unwait_at(*mine.get(at).expect("within the length"));
-            }
+            // Each end it owns, changed where it is found, so that no list
+            // is made: this runs at every step of a proc that waited at a
+            // link. It forgets what `unwait_at` forgets.
+            self.links
+                .change_matching(LinkKey::Owner(id), |_, link, ends| {
+                    for side in [Side::Inside, Side::Outside] {
+                        if link.owner(side) == Some(id) {
+                            let at = ends.end_mut(side);
+                            at.recv_wait = false;
+                            at.send_wait = None;
+                            at.take_wait = false;
+                        }
+                    }
+                });
         }
         if on_asks {
             // Each ask it waits for, looked up afresh as the last is

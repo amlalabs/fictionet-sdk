@@ -161,6 +161,7 @@ use fictionet::Packet;
 use fictionet::stdlib::network::ElementKey;
 use fictionet::sync::Mutex;
 use fictionet::time::Instant;
+use fictionet::world::Room;
 use std::collections::{BTreeMap, HashSet};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::atomic::AtomicU64;
@@ -706,7 +707,7 @@ impl Net {
             None
         };
         let caller = fcx.clone();
-        let mut net = graph::Fabric::<WorldElem>::new();
+        let mut net = graph::Fabric::<WorldElem, _>::new();
         // Every host is one hop from the sandbox: the router is private.
         let router = net.add(graph::Router::new().keep_ttl());
         let lans = make_lans(
@@ -977,8 +978,8 @@ struct LanSeg {
 
 /// Adds the network's LANs to `net`: each joined to `router` through its
 /// gateway. Checks them and their members.
-fn make_lans(
-    net: &mut graph::Fabric<WorldElem>,
+fn make_lans<M>(
+    net: &mut graph::Fabric<WorldElem, M>,
     router: ElementId,
     subnet: &Subnet,
     subnet6: Option<&Subnet6>,
@@ -1140,7 +1141,14 @@ pub struct UnreachableAnswer {
 }
 
 impl graph::Element for UnreachableAnswer {
-    fn forward(&mut self, now: Instant, from: graph::Plug, packet: Packet, out: &mut graph::Out) {
+    fn forward(
+        &mut self,
+        now: Instant,
+        from: graph::Plug,
+        packet: Packet,
+        _: &mut Room<'_>,
+        out: &mut graph::Out,
+    ) {
         self.hooks.refused(now, &packet, Refusal::NoRoute);
         if let Some(report) = &self.report
             && let Some(header) = crate::stdlib::network::ip::Header::parse(&packet)
@@ -1186,19 +1194,26 @@ pub enum WorldElem {
 }
 
 impl graph::Element for WorldElem {
-    fn forward(&mut self, now: Instant, from: graph::Plug, packet: Packet, out: &mut graph::Out) {
+    fn forward(
+        &mut self,
+        now: Instant,
+        from: graph::Plug,
+        packet: Packet,
+        room: &mut Room<'_>,
+        out: &mut graph::Out,
+    ) {
         match self {
-            WorldElem::Std(e) => e.forward(now, from, packet, out),
-            WorldElem::Unreachable(e) => e.forward(now, from, packet, out),
-            WorldElem::Sandbox(e) => e.forward(now, from, packet, out),
+            WorldElem::Std(e) => e.forward(now, from, packet, room, out),
+            WorldElem::Unreachable(e) => e.forward(now, from, packet, room, out),
+            WorldElem::Sandbox(e) => e.forward(now, from, packet, room, out),
         }
     }
 
-    fn on_wake(&mut self, now: Instant, out: &mut graph::Out) {
+    fn on_wake(&mut self, now: Instant, room: &mut Room<'_>, out: &mut graph::Out) {
         match self {
-            WorldElem::Std(e) => e.on_wake(now, out),
-            WorldElem::Unreachable(e) => e.on_wake(now, out),
-            WorldElem::Sandbox(e) => e.on_wake(now, out),
+            WorldElem::Std(e) => e.on_wake(now, room, out),
+            WorldElem::Unreachable(e) => e.on_wake(now, room, out),
+            WorldElem::Sandbox(e) => e.on_wake(now, room, out),
         }
     }
 
@@ -1282,6 +1297,7 @@ mod tests {
             fictionet::listen(fictionet::WorldSocket::UnixSocket(path.clone()), attacher).unwrap();
         let detached: Arc<Mutex<Vec<graph::Dropped>>> = Arc::default();
         let seen = detached.clone();
+        let (taken_tx, taken_rx) = std::sync::mpsc::channel();
         let client = std::thread::spawn(move || {
             let fd = unix::connect(&path).unwrap();
             let hello = Message::Hello(relay::Hello {
@@ -1299,6 +1315,11 @@ mod tests {
             for frame in [&short, &short, &long] {
                 unix::send_parts(fd.as_raw_fd(), &[&[relay::PACKET], frame], false).unwrap();
             }
+            // A sandbox that leaves before the network takes it is
+            // discarded, unread: it leaves once it has been taken.
+            taken_rx
+                .recv_timeout(Duration::from_secs(10))
+                .expect("the network never took the sandbox");
             drop(fd);
         });
         fictionet::block_on(fictionet::run(
@@ -1310,10 +1331,12 @@ mod tests {
                         sandbox_budget: crate::listen::PACKET_SLOT + 1,
                         ..Limits::default()
                     })
-                    .on_attachment(move |fact| {
-                        if let AttachmentChange::Detached { dropped } = fact.change {
-                            seen.lock().push(dropped);
+                    .on_attachment(move |fact| match fact.change {
+                        AttachmentChange::Attached => {
+                            taken_tx.send(()).expect("the client waits for the take");
                         }
+                        AttachmentChange::Detached { dropped } => seen.lock().push(dropped),
+                        AttachmentChange::Bound { .. } => {}
                     })
                     .start(&fcx, attachments)?;
                 let deadline = fcx.now() + Duration::from_secs(10);
@@ -1752,7 +1775,7 @@ mod tests {
     }
 
     impl Answers {
-        fn answer() -> Option<Box<dyn tcp::Answer>> {
+        fn answer() -> Option<Box<tcp::DynAnswer>> {
             Some(Box::new(|syn: &tcp::Syn<'_>| {
                 if syn.options.contains(&tcp::TcpOption::Unknown {
                     kind: 253,

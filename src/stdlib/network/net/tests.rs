@@ -24,6 +24,11 @@ struct Wired {
     opened: u32,
     /// The segments its connections took.
     segments: u32,
+    /// The packets a test machine's connections sent, as the machine saw
+    /// them leave.
+    departed: u32,
+    /// A test machine keeps what its connections send from leaving.
+    withhold: bool,
     /// The keys the world keeps a [`Tap`] under, for the fabric to open.
     taps: Table<ElementKey, ()>,
     /// The keys the world keeps an [`Eager`] under, for the fabric to open.
@@ -130,29 +135,48 @@ fn routed() -> (Wiring, FabricId, ElementId, [AttachId; 3]) {
     (world, id, router, [a, b, c])
 }
 
+/// Calls `f` with the room of a task's step in a run, for a test that
+/// calls an element by hand.
+pub(super) fn with_room(f: impl FnOnce(&mut Room<'_>) + Send + 'static) {
+    fictionet::block_on(fictionet::run(Seed::from_u64(0), |fcx| async move {
+        fcx.run
+            .lend
+            .borrow(|env| f(&mut env.room()))
+            .expect("a task's step");
+        Ok(())
+    }))
+    .unwrap();
+}
+
 #[test]
 fn a_route_plug_with_no_prefix_yet_carries_what_comes_in_and_gets_only_its_later_prefixes() {
-    let now = fictionet::time::Instant::ZERO;
-    let mut router = Router::new().keep_ttl();
-    let mut out = Out::default();
-    let (early, fallback, other) = (Plug(0), Plug(1), Plug(2));
-    assert!(router.plug(early, Role::Route(Vec::new()), &mut out));
-    assert!(router.plug(fallback, Role::Fallback, &mut out));
-    assert!(out.unplugged.is_empty());
-    // What comes in at it goes on; nothing is routed to it yet.
-    router.forward(now, early, packet("10.0.0.5", "192.0.2.1", 64), &mut out);
-    router.forward(now, fallback, packet("192.0.2.1", "10.0.0.5", 64), &mut out);
-    let went: Vec<Plug> = out.sent.drain(..).map(|(plug, _)| plug).collect();
-    assert_eq!(went, [fallback, fallback]);
-    // A later route for it gives it exactly its prefixes.
-    assert!(router.plug(early, Role::Route(vec![prefix("10.0.0.5/32")]), &mut out));
-    router.forward(now, fallback, packet("192.0.2.1", "10.0.0.5", 64), &mut out);
-    router.forward(now, fallback, packet("192.0.2.1", "10.0.0.6", 64), &mut out);
-    let went: Vec<Plug> = out.sent.drain(..).map(|(plug, _)| plug).collect();
-    assert_eq!(went, [early, fallback]);
-    // Once its routes all move away, it is unplugged.
-    assert!(router.plug(other, Role::Route(vec![prefix("10.0.0.5/32")]), &mut out));
-    assert_eq!(out.unplugged, [early]);
+    with_room(|room| {
+        let now = fictionet::time::Instant::ZERO;
+        let mut router = Router::new().keep_ttl();
+        let mut out = Out::default();
+        let (early, fallback, other) = (Plug(0), Plug(1), Plug(2));
+        assert!(router.plug(early, Role::Route(Vec::new()), &mut out));
+        assert!(router.plug(fallback, Role::Fallback, &mut out));
+        assert!(out.unplugged.is_empty());
+        // What comes in at it goes on; nothing is routed to it yet.
+        let p = packet("10.0.0.5", "192.0.2.1", 64);
+        router.forward(now, early, p, room, &mut out);
+        let p = packet("192.0.2.1", "10.0.0.5", 64);
+        router.forward(now, fallback, p, room, &mut out);
+        let went: Vec<Plug> = out.sent.drain(..).map(|(plug, _)| plug).collect();
+        assert_eq!(went, [fallback, fallback]);
+        // A later route for it gives it exactly its prefixes.
+        assert!(router.plug(early, Role::Route(vec![prefix("10.0.0.5/32")]), &mut out));
+        let p = packet("192.0.2.1", "10.0.0.5", 64);
+        router.forward(now, fallback, p, room, &mut out);
+        let p = packet("192.0.2.1", "10.0.0.6", 64);
+        router.forward(now, fallback, p, room, &mut out);
+        let went: Vec<Plug> = out.sent.drain(..).map(|(plug, _)| plug).collect();
+        assert_eq!(went, [early, fallback]);
+        // Once its routes all move away, it is unplugged.
+        assert!(router.plug(other, Role::Route(vec![prefix("10.0.0.5/32")]), &mut out));
+        assert_eq!(out.unplugged, [early]);
+    });
 }
 
 #[test]
@@ -509,12 +533,12 @@ struct Prompt {
 }
 
 impl Element for Prompt {
-    fn forward(&mut self, now: Instant, _: Plug, packet: Packet, out: &mut Out) {
+    fn forward(&mut self, now: Instant, _: Plug, packet: Packet, _: &mut Room<'_>, out: &mut Out) {
         self.held.push(packet);
         out.wake_at(now);
     }
 
-    fn on_wake(&mut self, _: Instant, out: &mut Out) {
+    fn on_wake(&mut self, _: Instant, _: &mut Room<'_>, out: &mut Out) {
         for packet in self.held.drain(..) {
             out.send(Plug(1), packet);
         }
@@ -593,6 +617,15 @@ impl Machine<Wired, Parts> for Listener {
         };
         let _ = env.send(to, packet);
     }
+
+    /// Counts what leaves, and sends it on unless the world says to
+    /// withhold it.
+    fn depart(&mut self, env: &mut Env<'_, Wired, Parts>, packet: Packet, out: &mut MachineOut) {
+        env.state().departed += 1;
+        if !env.state().withhold {
+            out.send(packet);
+        }
+    }
 }
 
 /// A test connection: it answers each segment it takes with the same
@@ -659,7 +692,7 @@ impl Open<Wired, Parts> for Owned {
 struct Eager;
 
 impl Element for Eager {
-    fn forward(&mut self, _: Instant, _: Plug, _: Packet, _: &mut Out) {}
+    fn forward(&mut self, _: Instant, _: Plug, _: Packet, _: &mut Room<'_>, _: &mut Out) {}
 
     fn plug(&mut self, plug: Plug, role: Role, out: &mut Out) -> bool {
         if role != Role::Gateway {
@@ -692,13 +725,13 @@ const ANNOUNCER: &str = "10.255.0.1";
 const WOKEN: &str = "10.255.0.2";
 
 impl Element for Announcer {
-    fn forward(&mut self, _: Instant, from: Plug, packet: Packet, out: &mut Out) {
+    fn forward(&mut self, _: Instant, from: Plug, packet: Packet, _: &mut Room<'_>, out: &mut Out) {
         if from != Plug(0) {
             out.send(Plug(0), packet);
         }
     }
 
-    fn on_wake(&mut self, _: Instant, out: &mut Out) {
+    fn on_wake(&mut self, _: Instant, _: &mut Room<'_>, out: &mut Out) {
         if std::mem::take(&mut self.due) {
             out.send(Plug(0), packet(ANNOUNCER, WOKEN, 64));
         }
@@ -733,7 +766,14 @@ struct Tap {
 }
 
 impl Element for Tap {
-    fn forward(&mut self, now: Instant, from: Plug, packet: Packet, out: &mut Out) {
+    fn forward(
+        &mut self,
+        now: Instant,
+        from: Plug,
+        packet: Packet,
+        _: &mut Room<'_>,
+        out: &mut Out,
+    ) {
         let (Some(way_out), Some(sandbox)) = (self.way_out, self.sandbox) else {
             return;
         };
@@ -769,25 +809,32 @@ impl Element for Tap {
 }
 
 impl Element for Owned {
-    fn forward(&mut self, now: Instant, from: Plug, packet: Packet, out: &mut Out) {
+    fn forward(
+        &mut self,
+        now: Instant,
+        from: Plug,
+        packet: Packet,
+        room: &mut Room<'_>,
+        out: &mut Out,
+    ) {
         match self {
-            Owned::Std(e) => e.forward(now, from, packet, out),
-            Owned::Prompt(e) => e.forward(now, from, packet, out),
-            Owned::Nag(e) => e.forward(now, from, packet, out),
-            Owned::Tap(e) => e.forward(now, from, packet, out),
-            Owned::Eager(e) => e.forward(now, from, packet, out),
-            Owned::Announcer(e) => e.forward(now, from, packet, out),
+            Owned::Std(e) => e.forward(now, from, packet, room, out),
+            Owned::Prompt(e) => e.forward(now, from, packet, room, out),
+            Owned::Nag(e) => e.forward(now, from, packet, room, out),
+            Owned::Tap(e) => e.forward(now, from, packet, room, out),
+            Owned::Eager(e) => e.forward(now, from, packet, room, out),
+            Owned::Announcer(e) => e.forward(now, from, packet, room, out),
         }
     }
 
-    fn on_wake(&mut self, now: Instant, out: &mut Out) {
+    fn on_wake(&mut self, now: Instant, room: &mut Room<'_>, out: &mut Out) {
         match self {
-            Owned::Std(e) => e.on_wake(now, out),
-            Owned::Prompt(e) => e.on_wake(now, out),
-            Owned::Nag(e) => e.on_wake(now, out),
-            Owned::Tap(e) => e.on_wake(now, out),
-            Owned::Eager(e) => e.on_wake(now, out),
-            Owned::Announcer(e) => e.on_wake(now, out),
+            Owned::Std(e) => e.on_wake(now, room, out),
+            Owned::Prompt(e) => e.on_wake(now, room, out),
+            Owned::Nag(e) => e.on_wake(now, room, out),
+            Owned::Tap(e) => e.on_wake(now, room, out),
+            Owned::Eager(e) => e.on_wake(now, room, out),
+            Owned::Announcer(e) => e.on_wake(now, room, out),
         }
     }
 
@@ -1323,6 +1370,26 @@ fn a_machine_opens_a_connection_for_a_syn_and_hands_its_flow_the_next_segment() 
     assert_eq!(world.state_mut().opened, 1);
 }
 
+/// What a machine's connections send passes through the machine on its
+/// way out: the machine sees each packet leave, and what it does not send
+/// on never reaches the wire.
+#[test]
+fn a_machine_sees_what_its_connections_send_leave() {
+    let (mut world, sandbox, _, _, _) = listening();
+    let server = SERVER.parse::<SocketAddr>().unwrap();
+    let client: SocketAddr = "192.0.2.1:4000".parse().unwrap();
+
+    let back = exchange(&mut world, sandbox, segment(client, server, 0x02));
+    assert_eq!(back.len(), 1, "the connection's answer came back");
+    assert_eq!(world.state_mut().departed, 1, "the machine saw it leave");
+
+    world.state_mut().withhold = true;
+    let back = exchange(&mut world, sandbox, segment(client, server, 0x10));
+    assert_eq!(world.state_mut().segments, 2, "the connection answered");
+    assert_eq!(world.state_mut().departed, 2, "the machine saw it leave");
+    assert!(back.is_empty(), "what the machine withheld never left");
+}
+
 /// An element that asks, while it forwards, to be woken at the time it
 /// is: the net steps again in the same turn and wakes it, rather than
 /// asking the world for a time that is not after now.
@@ -1351,11 +1418,11 @@ fn an_element_woken_at_the_time_it_asked_in_runs_in_the_same_turn() {
 struct Nag;
 
 impl Element for Nag {
-    fn forward(&mut self, now: Instant, _: Plug, _: Packet, out: &mut Out) {
+    fn forward(&mut self, now: Instant, _: Plug, _: Packet, _: &mut Room<'_>, out: &mut Out) {
         out.wake_at(now);
     }
 
-    fn on_wake(&mut self, now: Instant, out: &mut Out) {
+    fn on_wake(&mut self, now: Instant, _: &mut Room<'_>, out: &mut Out) {
         out.wake_at(now);
     }
 

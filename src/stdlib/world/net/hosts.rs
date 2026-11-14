@@ -122,7 +122,7 @@ pub trait Application: Send + Sync + 'static {
 /// Constructs a listener's handshake policy when its socket opens.
 #[derive(Clone)]
 pub struct AnswerFor {
-    make: Arc<dyn Fn() -> Box<dyn tcp::Answer> + Send + Sync>,
+    make: Arc<dyn Fn() -> Box<tcp::DynAnswer> + Send + Sync>,
     shareable: bool,
 }
 
@@ -130,7 +130,7 @@ impl AnswerFor {
     /// A handshake policy tied to this port's application, such as one
     /// that keeps per-connection state. A port with one is never shared
     /// with another host.
-    pub fn exclusive(make: impl Fn() -> Box<dyn tcp::Answer> + Send + Sync + 'static) -> Self {
+    pub fn exclusive(make: impl Fn() -> Box<tcp::DynAnswer> + Send + Sync + 'static) -> Self {
         Self {
             make: Arc::new(make),
             shareable: false,
@@ -140,7 +140,7 @@ impl AnswerFor {
     /// A handshake policy of the machine rather than of one application,
     /// such as an operating system's SYN options. When it is the first
     /// on a port, it answers for every host that shares the port.
-    pub fn shared(make: impl Fn() -> Box<dyn tcp::Answer> + Send + Sync + 'static) -> Self {
+    pub fn shared(make: impl Fn() -> Box<tcp::DynAnswer> + Send + Sync + 'static) -> Self {
         Self {
             make: Arc::new(make),
             shareable: true,
@@ -153,7 +153,7 @@ impl AnswerFor {
     }
 
     /// Constructs the policy for a newly opened socket.
-    pub fn make(&self) -> Box<dyn tcp::Answer> {
+    pub fn make(&self) -> Box<tcp::DynAnswer> {
         (self.make)()
     }
 }
