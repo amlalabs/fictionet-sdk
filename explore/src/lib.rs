@@ -219,6 +219,7 @@ pub mod runners;
 mod search;
 pub mod ssh_channel;
 pub mod stream;
+pub mod tcp_connection;
 pub mod tcp_port_zero_binding;
 pub mod tcp_port_zero_socket;
 pub mod tls_contract_dns;
