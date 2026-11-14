@@ -250,7 +250,10 @@ trait Erased<Lo: Port, Up: Port, W>: Send + Audit {
         command: CommandOf<Up>,
     ) -> Result<Admit<CommandOf<Up>>, BoxError>;
     fn on_timer(&mut self, env: &mut BoxEnv<'_>) -> Result<(), BoxError>;
-    /// The stack hears the results its work left, in the order they came.
+    /// The stack hears the results its work left, in the order the work
+    /// finished. Pieces of work that finish in one call of the runner each
+    /// hand the box `()`: the first `on_done` hears all of them, in finish
+    /// order, and the calls after it find none.
     fn on_done(&mut self, env: &mut BoxEnv<'_>) -> Result<(), BoxError>;
     fn advance(&mut self, env: &mut BoxEnv<'_>) -> Result<bool, BoxError>;
     fn take_command(&mut self, env: &mut BoxEnv<'_>) -> Option<CommandOf<Lo>>;

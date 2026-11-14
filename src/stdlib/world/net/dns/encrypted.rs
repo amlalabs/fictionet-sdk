@@ -758,7 +758,8 @@ impl<S: Spawn, P> Step<S, P> for Ask {
             }));
         }
         let answer = match &mut self.asking {
-            Some(asking) => ready!(asking.step(env)),
+            // A query whose code was cancelled is unanswered.
+            Some(asking) => ready!(asking.step(env)).ok().flatten(),
             None => None,
         };
         self.asking = None;
@@ -1035,8 +1036,6 @@ mod tests {
     //! with what. The tests compare what the client reads with what the
     //! resolver answered, never fixed bytes.
 
-    use std::task::Waker;
-
     use super::super::Recursive;
     use super::*;
     use fictionet::stdlib::codec::{Decode, Step};
@@ -1148,16 +1147,13 @@ mod tests {
         })
     }
 
-    /// Polls `ask` once, with no world, as the runner would, its resolver
-    /// answering at once with `answer`.
-    fn poll_answering(ask: &mut OwnedWork<Ask>, answer: Option<Vec<u8>>) -> Answered {
+    /// Takes the `i`th of `asks` from the test and runs it in the world of
+    /// `fcx`, as the runner would, its resolver answering with `answer`.
+    async fn answering(fcx: &Cx, asks: &Asks, i: usize, answer: Option<Vec<u8>>) -> Answered {
+        let mut ask = asks.lock().remove(i);
         ask.work.query = None;
-        ask.work.asking = Some(Box::pin(std::future::ready(answer)));
-        let mut cx = Context::from_waker(Waker::noop());
-        match Job::poll(ask, None, &mut cx) {
-            Poll::Ready(done) => done,
-            Poll::Pending => panic!("a ready answer is pending"),
-        }
+        ask.work.asking = Some(Spawned::new(move |_: Cx| async move { answer }));
+        fcx.run(ask).await
     }
 
     #[test]
@@ -1191,18 +1187,11 @@ mod tests {
             assert_eq!(work.lock().len(), queries.len());
             let mut expected = Vec::new();
             for i in (0..queries.len()).rev() {
-                let done = {
-                    let mut work = work.lock();
-                    let ask = &mut work[i];
-                    let mut answer = query_of(ask).to_vec();
-                    answer.reverse();
-                    expected.push(answer);
-                    let mut cx = Context::from_waker(Waker::noop());
-                    let Poll::Ready(done) = Job::poll(ask, Some(&fcx), &mut cx) else {
-                        panic!("the service answers immediately");
-                    };
-                    done
-                };
+                let ask = work.lock().remove(i);
+                let mut answer = query_of(&ask).to_vec();
+                answer.reverse();
+                expected.push(answer);
+                let done = fcx.run(ask).await;
                 h.complete(Side::Upper(done)).unwrap();
             }
             assert_eq!(read(h.output()), expected);
@@ -1339,48 +1328,58 @@ mod tests {
 
     #[test]
     fn a_query_stays_charged_while_the_resolver_has_it() {
-        let budget = Budget::unlimited();
-        let mut h = harness(budget.clone());
-        // A first query of the same size grows the decoder's buffer to hold
-        // one, which the connection keeps paying for while it lasts.
-        h.push(&framed(&[message(3, 300)])).unwrap();
-        let first = asks(&mut h);
-        let done = poll_answering(&mut first.lock()[0], Some(message(4, 900)));
-        drop(first);
-        h.complete(Side::Upper(done)).unwrap();
-        let _ = h.take_output();
-        let before = budget.used();
-        let query = message(1, 300);
-        h.push(&framed(std::slice::from_ref(&query))).unwrap();
-        let asks = asks(&mut h);
-        assert!(budget.used() >= before + query.len());
-        // The answer takes the query's place in the budget until it is
-        // written.
-        let answer = message(2, 900);
-        let done = poll_answering(&mut asks.lock()[0], Some(answer.clone()));
-        drop(asks);
-        assert!(budget.used() >= before + answer.len());
-        h.complete(Side::Upper(done)).unwrap();
-        assert_eq!(read(h.output()), [answer]);
-        assert_eq!(budget.used(), before);
+        fictionet::block_on(fictionet::lab(Seed::from_u64(21), |fcx| async move {
+            let budget = Budget::unlimited();
+            let mut h = harness(budget.clone());
+            // A first query of the same size grows the decoder's buffer to
+            // hold one, which the connection keeps paying for while it lasts.
+            h.push(&framed(&[message(3, 300)])).unwrap();
+            let first = asks(&mut h);
+            let done = answering(&fcx, &first, 0, Some(message(4, 900))).await;
+            drop(first);
+            h.complete(Side::Upper(done)).unwrap();
+            let _ = h.take_output();
+            let before = budget.used();
+            let query = message(1, 300);
+            h.push(&framed(std::slice::from_ref(&query))).unwrap();
+            let asks = asks(&mut h);
+            assert!(budget.used() >= before + query.len());
+            // The answer takes the query's place in the budget until it is
+            // written.
+            let answer = message(2, 900);
+            let done = answering(&fcx, &asks, 0, Some(answer.clone())).await;
+            drop(asks);
+            assert!(budget.used() >= before + answer.len());
+            h.complete(Side::Upper(done)).unwrap();
+            assert_eq!(read(h.output()), [answer]);
+            assert_eq!(budget.used(), before);
+            Ok(())
+        }))
+        .unwrap();
     }
 
     #[test]
     fn an_answer_with_no_room_closes_the_connection_and_drops_the_other_queries() {
-        let budget = Budget::new(1 << 20);
-        let mut h = harness(budget.clone());
-        h.push(&framed(&[message(1, 12), message(2, 12)])).unwrap();
-        let asks = asks(&mut h);
-        // More than the budget has left once the query gives back its charge.
-        let room = budget.limit() - budget.used() + query_of(&asks.lock()[0]).len();
-        let done = poll_answering(&mut asks.lock()[0], Some(message(3, room + 1)));
-        assert!(matches!(done.outcome, Outcome::Budget));
-        h.complete(Side::Upper(done)).unwrap();
-        assert!(asks.lock()[1].cancelled());
-        // The other query's answer, had it come, writes nothing.
-        h.complete(answered(&asks, 1, message(4, 12))).unwrap();
-        assert!(h.output().is_empty());
-        assert!(h.ended());
+        fictionet::block_on(fictionet::lab(Seed::from_u64(22), |fcx| async move {
+            let budget = Budget::new(1 << 20);
+            let mut h = harness(budget.clone());
+            h.push(&framed(&[message(1, 12), message(2, 12)])).unwrap();
+            let asks = asks(&mut h);
+            // More than the budget has left once the query gives back its
+            // charge.
+            let room = budget.limit() - budget.used() + query_of(&asks.lock()[0]).len();
+            let done = answering(&fcx, &asks, 0, Some(message(3, room + 1))).await;
+            assert!(matches!(done.outcome, Outcome::Budget));
+            h.complete(Side::Upper(done)).unwrap();
+            // The other query is now the first the test holds.
+            assert!(asks.lock()[0].cancelled());
+            // Its answer, had it come, writes nothing.
+            h.complete(answered(&asks, 0, message(4, 12))).unwrap();
+            assert!(h.output().is_empty());
+            assert!(h.ended());
+            Ok(())
+        }))
+        .unwrap();
     }
 
     #[test]
@@ -1391,20 +1390,5 @@ mod tests {
         assert!(!asks.lock()[0].cancelled());
         drop(h);
         assert!(asks.lock()[0].cancelled());
-    }
-
-    #[test]
-    fn a_query_with_no_world_is_unanswered() {
-        let mut h = harness(Budget::unlimited());
-        h.push(&framed(&[message(1, 12)])).unwrap();
-        let asks = asks(&mut h);
-        let mut cx = Context::from_waker(Waker::noop());
-        let Poll::Ready(done) = Job::poll(&mut asks.lock()[0], None, &mut cx) else {
-            panic!("a query with no world waits");
-        };
-        assert!(matches!(done.outcome, Outcome::Unanswered));
-        h.complete(Side::Upper(done)).unwrap();
-        assert!(h.output().is_empty());
-        assert!(!h.ended());
     }
 }
