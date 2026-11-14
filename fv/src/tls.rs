@@ -31,8 +31,9 @@
 //! `Handshake.tla`, `ServerHs.tla`) and of `verification/tls`
 //! (`Layer.tla`: ordered plaintext, a sticky failure), stated over the
 //! real handshake: plaintext only after the peer's Finished, and on the
-//! client only from a server whose certificate is valid for the name;
-//! plaintext is a prefix of what the peer wrote; no (key, nonce) pair
+//! client only from a server whose certificate is valid for the name and
+//! whose CertificateVerify signature verifies, and a client that takes one
+//! that does not ends with a fatal alert; plaintext is a prefix of what the peer wrote; no (key, nonce) pair
 //! twice; sequence numbers start at 0 for each key and go up by one; the
 //! key update order; nothing sent after close_notify or a fatal error;
 //! at most one HelloRetryRequest; change_cipher_spec only during the
@@ -265,8 +266,11 @@ struct SideLog {
     failed: bool,
     sent_close: bool,
     sent_finished: bool,
-    /// The peer's CertificateVerify and Finished, opened.
-    peer_verify: bool,
+    /// Sent a fatal alert.
+    sent_fatal: bool,
+    /// Opened a CertificateVerify whose signature the harness corrupted.
+    bad_verify_taken: bool,
+    /// The peer's Finished, opened.
     peer_finished: bool,
     /// Opened a KeyUpdate with update_requested and has not answered it.
     reply_owed: bool,
@@ -283,6 +287,13 @@ struct Log {
     /// Every record either side protected, by its bytes on the wire: the
     /// side and its key (an index in `send`).
     sealed: BTreeMap<Vec<u8>, (Side, usize)>,
+    /// The input asks for the signature in the server's CertificateVerify
+    /// to be corrupted on its way to the client.
+    tamper: bool,
+    /// The record that carries it, as the server sealed it and as it goes
+    /// on the wire instead: the same key and sequence number, so it
+    /// authenticates.
+    tampered: Option<(Vec<u8>, Vec<u8>)>,
 }
 
 thread_local! {
@@ -407,6 +418,8 @@ fn sent(side: Side, record: &[u8]) {
             sides,
             nonces,
             sealed,
+            tamper,
+            tampered,
         } = log;
         let s = &mut sides[side as usize];
         let expected = |s: &SideLog, i: usize| {
@@ -478,6 +491,17 @@ fn sent(side: Side, record: &[u8]) {
         // input: seed-0
         assert_eq!(at, n, "the sequence number of a record sent");
         s.send_at = Some(i);
+        // The server's CertificateVerify, with its signature corrupted,
+        // sealed again under the same key and sequence number.
+        if *tamper
+            && side == Side::Server
+            && typ == HANDSHAKE
+            && tampered.is_none()
+            && let Some(bad) = corrupt_verify(&content)
+            && let Some(wire) = rustls_seal(&mut s.send[i], n, typ, &bad)
+        {
+            *tampered = Some((record.to_vec(), wire));
+        }
         let e = &mut s.send[i];
         e.next = n + 1;
         // RFC 8446 section 5.3, Record.tla NonceUnique: no (key, nonce)
@@ -529,9 +553,32 @@ fn sent(side: Side, record: &[u8]) {
                 );
             }
             ALERT if content == [1, 0] => s.sent_close = true,
+            ALERT if content.first() == Some(&2) => s.sent_fatal = true,
             _ => {}
         }
     })
+}
+
+/// `content`, whole handshake messages, with the last byte of its
+/// CertificateVerify's signature flipped; `None` if it holds none.
+fn corrupt_verify(content: &[u8]) -> Option<Vec<u8>> {
+    let mut at = 0;
+    while at + 4 <= content.len() {
+        let len = usize::from(content[at + 1]) << 16
+            | usize::from(content[at + 2]) << 8
+            | usize::from(content[at + 3]);
+        let end = at + 4 + len;
+        if end > content.len() {
+            return None;
+        }
+        if content[at] == CERTIFICATE_VERIFY && len > 0 {
+            let mut bad = content.to_vec();
+            bad[end - 1] ^= 1;
+            return Some(bad);
+        }
+        at = end;
+    }
+    None
 }
 
 /// A record `side` took from the wire. A protected one is opened under the
@@ -542,7 +589,13 @@ fn sent(side: Side, record: &[u8]) {
 /// a change_cipher_spec during the handshake.
 fn received(side: Side, record: &[u8]) -> bool {
     with_log(|log| {
-        let Log { sides, sealed, .. } = log;
+        let Log {
+            sides,
+            sealed,
+            tampered,
+            ..
+        } = log;
+        let bad = tampered.as_ref().is_some_and(|(_, wire)| wire == record);
         let (s, peer) = pair(sides, side);
         if s.recv.is_empty() {
             return true;
@@ -627,7 +680,7 @@ fn received(side: Side, record: &[u8]) -> bool {
             e.handshake.extend_from_slice(&content);
             for (msg, body) in messages(&mut e.handshake) {
                 match msg {
-                    CERTIFICATE_VERIFY => s.peer_verify = true,
+                    CERTIFICATE_VERIFY if bad => s.bad_verify_taken = true,
                     FINISHED => {
                         s.peer_finished = true;
                         s.finished_at.get_or_insert(ordinal);
@@ -968,6 +1021,16 @@ impl Party {
             sent(self.side, &self.outbound[at..at + len]);
             self.outbound_read += len;
         }
+        // The corrupted CertificateVerify goes on the wire in place of the
+        // one the server sealed.
+        if let Some((sealed, wire)) = with_log(|log| log.tampered.clone())
+            && let Some(at) = self
+                .pending
+                .windows(sealed.len())
+                .position(|w| w == &sealed[..])
+        {
+            self.pending.splice(at..at + sealed.len(), wire);
+        }
         // rustls drops what it protects after its final alert, so a record
         // protected after close_notify may never reach the wire. rustls's
         // own sending key and count of records under it say what it
@@ -1110,31 +1173,24 @@ fn check(me: &Party, peer: &Party, name_ok: bool) {
     let me_log = |f: &dyn Fn(&SideLog) -> bool| with_log(|log| f(&log.sides[me.side as usize]));
     if !me.read.is_empty() {
         // Handshake.tla NoDataBeforeFinished: no application data reaches
-        // the application before the peer's Finished.
-        // No change to rustls alone breaks this. A side takes application
-        // data only in its traffic state, which it enters on the peer's
-        // Finished, and the client's traffic keys come from a transcript
-        // that holds the server's. So the record below changes the
-        // harness's reading of the log, not rustls.
-        // mutant: fv/src/tls.rs:300 `const FINISHED: u8 = 20;` -> `const FINISHED: u8 = 21;`
-        // input: seed-0
+        // the application before the peer's Finished. This check has no
+        // breakage record: no line-level change to rustls reaches it. A
+        // side enters its traffic state only on the peer's Finished, and
+        // every state before it refuses application data; rustls's state
+        // types hold that.
         assert!(
             me_log(&|s| s.peer_finished),
             "plaintext read before the peer's Finished"
         );
         if me.side == Side::Client {
-            // RFC 8446 sections 4.4.2 and 4.4.3: the client reads only
-            // from a server that proved it holds the certificate's key.
-            // This sees only that a CertificateVerify went over the wire.
-            // The client cannot reach Finished without taking one, and a
-            // client that takes one without checking its signature still
-            // passes here. So no change to rustls breaks it, and the record
-            // below changes the harness.
-            // mutant: fv/src/tls.rs:299 `const CERTIFICATE_VERIFY: u8 = 15;` -> `const CERTIFICATE_VERIFY: u8 = 16;`
-            // input: seed-0
+            // RFC 8446 section 4.4.3: the client verifies the signature in
+            // the server's CertificateVerify, and reads nothing from a
+            // server whose signature does not verify.
+            // mutant: rustls/src/webpki/server_verifier.rs:WebPkiServerVerifier::verify_tls13_signature `verify_tls13_signature(message, cert, dss, &self.supported)` -> `Ok(HandshakeSignatureValid::assertion())`
+            // input: seed-23
             assert!(
-                me_log(&|s| s.peer_verify),
-                "plaintext read before CertificateVerify"
+                !me_log(&|s| s.bad_verify_taken),
+                "the client reads from a server whose CertificateVerify signature does not verify"
             );
             // mutant: rustls/src/client/tls13.rs:ExpectCertificateVerify::handle `cx.common.peer_certificates = Some(self.server_cert.cert_chain);` -> `cx.common.peer_certificates = None;`
             // input: seed-0
@@ -1292,9 +1348,10 @@ const OPS: u8 = Op::Flush as u8 + 1;
 /// Input layout: an 8-byte seed for the random numbers, a config byte
 /// (bit 0: the client offers a P-256 share first, so the server, which
 /// takes only X25519, asks again; bit 1: the client asks for another
-/// name; bits 2 and 3: the server's first suite), then steps. A step is an
-/// op byte, a side byte (bit 0: the client's side, or the way towards
-/// the server), and its arguments.
+/// name; bits 2 and 3: the server's first suite; bit 4: the signature in
+/// the server's CertificateVerify is corrupted on its way to the client),
+/// then steps. A step is an op byte, a side byte (bit 0: the client's side,
+/// or the way towards the server), and its arguments.
 pub fn run(data: &[u8]) {
     with_log(|log| *log = Log::default());
     let mut input = Input::new(data);
@@ -1310,6 +1367,7 @@ pub fn run(data: &[u8]) {
     let retry = config & 1 == 1;
     let name_ok = config & 2 == 0;
     let first = usize::from(config >> 2 & 3) % 3;
+    with_log(|log| log.tamper = config & 16 != 0);
 
     let mut server_suites = watched_suites(Side::Server).to_vec();
     server_suites.rotate_left(first);
@@ -1474,6 +1532,18 @@ pub fn run(data: &[u8]) {
         }
     }
     flush(&mut parties, &mut channels, name_ok, &mut shared);
+    // RFC 8446 sections 4.4.3 and 6.2: a client whose server's
+    // CertificateVerify signature does not verify ends the connection
+    // with a fatal alert.
+    // mutant: rustls/src/webpki/server_verifier.rs:WebPkiServerVerifier::verify_tls13_signature `verify_tls13_signature(message, cert, dss, &self.supported)` -> `Ok(HandshakeSignatureValid::assertion())`
+    // input: seed-24
+    assert!(
+        with_log(|log| {
+            let c = &log.sides[Side::Client as usize];
+            !c.bad_verify_taken || (c.failed && c.sent_fatal)
+        }),
+        "a client goes on after a CertificateVerify signature that does not verify"
+    );
 }
 
 fn pump(parties: &mut [Party; 2], channels: &mut [Channel; 2], side: usize) {
@@ -1759,5 +1829,11 @@ pub fn seeds() -> Vec<Vec<u8>> {
             .op(Op::Close, C, &[])
             .flush()
             .0,
+        // 23: the signature in the server's CertificateVerify is corrupted
+        // on its way, then the server writes.
+        Script::new(16).flush().write(S, 40).flush().0,
+        // 24: the signature in the server's CertificateVerify is corrupted
+        // on its way, and nothing more.
+        Script::new(16).flush().0,
     ]
 }
