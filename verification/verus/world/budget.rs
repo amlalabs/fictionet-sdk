@@ -969,10 +969,11 @@ verus! {
             &&& self.node_map() == before.node_map().insert(id.identity(), Node { limit, used: 0, parent, held_by: 0, watch: Watch::Clear })
         }
 
-        /// The node added is live.
+        /// The node added is live, and so is every node that was.
         pub(in crate::world) proof fn added_live(&self, before: Self, id: BudgetId, limit: usize, parent: Option<BudgetId>)
             requires self.added_node(before, id, limit, parent),
             ensures self.node_map().contains_key(id.identity()),
+                forall|key: NodeKey| before.node_map().contains_key(key) ==> #[trigger] self.node_map().contains_key(key),
         {}
 
         /// An arena with no slots has no node.
@@ -1807,6 +1808,7 @@ verus! {
             ensures after.charge_holdings() == self.charge_holdings(),
                 after.charges_kept() == self.charges_kept(),
                 forall|charge: Charge| after.holds(charge) == self.holds(charge),
+                after.node_map().dom() == self.node_map().dom(),
         {}
 
         /// A node whose watch alone is replaced leaves the tree as a call
