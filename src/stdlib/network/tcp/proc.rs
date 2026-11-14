@@ -1329,6 +1329,9 @@ mod tests {
         Echo,
         /// Writes this many bytes, and never ends.
         Flood(usize),
+        /// Writes this many bytes, ends its side, and reads what the peer
+        /// sends until the peer ends.
+        Send(usize),
         /// Takes no byte the peer sends.
         Hoard,
         /// Takes every byte the peer sends, and keeps it.
@@ -1439,6 +1442,10 @@ mod tests {
                     self.ended_out = true;
                     self.out = vec![0; bytes];
                 }
+                Role::Send(bytes) if self.next == 0 => {
+                    self.next = 1;
+                    self.out = (0..bytes).map(|i| i as u8).collect();
+                }
                 _ => {}
             }
             if !self.out.is_empty() {
@@ -1448,6 +1455,7 @@ mod tests {
             let said_all = match self.role {
                 Role::Talk => self.next == SAID.len(),
                 Role::Echo => self.ended_in,
+                Role::Send(_) => self.next == 1,
                 Role::Flood(_) | Role::Hoard | Role::Keep | Role::Grow => false,
             };
             if said_all && !self.ended_out && !self.reset {
@@ -1488,7 +1496,9 @@ mod tests {
 
         fn is_terminal(&self) -> bool {
             match self.role {
-                Role::Talk | Role::Echo => self.reset || (self.ended_out && self.ended_in),
+                Role::Talk | Role::Echo | Role::Send(_) => {
+                    self.reset || (self.ended_out && self.ended_in)
+                }
                 Role::Flood(_) | Role::Hoard | Role::Keep | Role::Grow => self.reset,
             }
         }
@@ -1617,10 +1627,32 @@ mod tests {
         cut: bool,
         /// The payload of every segment the echo server sent, in order.
         from_echo: Vec<u8>,
-        /// The connections the opener opened, each by its server's port,
-        /// with its server's proc, and the opens refused.
-        servers: Vec<(u16, ProcId)>,
+        /// Every side the opener opened, and the opens refused.
+        opened: Vec<Opened>,
         refused: Vec<InUse>,
+        /// What the cable does to the first segments that carry bytes.
+        hostile: Option<Hostile>,
+        /// The segment the cable holds back to send after the next.
+        held: Option<Packet>,
+    }
+
+    /// One side of a connection the opener opened.
+    #[derive(Clone, Copy, Debug, Fork)]
+    struct Opened {
+        flow: Flow,
+        proc: ProcId,
+        node: BudgetId,
+    }
+
+    /// A move of a cable that misbehaves, made once, on the first segments
+    /// that carry bytes.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, Fork)]
+    enum Hostile {
+        /// Delivers the first such segment after the second.
+        Reorder,
+        /// Answers the first such segment with a RST forged in its
+        /// receiver's name, then delivers it.
+        ForgeReset,
     }
 
     impl Lan {
@@ -1636,8 +1668,10 @@ mod tests {
                 to_net: None,
                 cut: false,
                 from_echo: Vec::new(),
-                servers: Vec::new(),
+                opened: Vec::new(),
                 refused: Vec::new(),
+                hostile: None,
+                held: None,
             }
         }
 
@@ -1645,6 +1679,14 @@ mod tests {
         fn machine(&self, addr: IpAddr) -> MachineId {
             let (_, machine) = self.machines.iter().find(|(a, _)| *a == addr).unwrap();
             *machine
+        }
+
+        /// The side the opener opened on `port` of the machine at `addr`.
+        fn side(&self, addr: IpAddr, port: u16) -> Option<Opened> {
+            let machine = self.machine(addr);
+            (self.opened.iter())
+                .find(|side| side.flow.port.machine == machine && side.flow.port.number == port)
+                .copied()
         }
     }
 
@@ -1671,6 +1713,18 @@ mod tests {
             client: Role::Talk,
             server: Role::Echo,
         };
+    }
+
+    /// Hands `packet` to the connection it is for, if one holds its flow.
+    /// A segment the connection has no room for is dropped, and its peer
+    /// sends it again.
+    fn deliver(env: &mut Env<'_, Lan, Proc<OnCable>>, packet: Packet) {
+        let lan = env.state();
+        if let Some(flow) = flow_of(&packet, &lan.machines)
+            && let Some(post) = lan.network.connection(&flow)
+        {
+            let _ = env.send(post, packet);
+        }
     }
 
     /// The test world's own procs.
@@ -1716,12 +1770,29 @@ mod tests {
                         if from == ECHO_PORT {
                             lan.from_echo.extend_from_slice(bytes);
                         }
-                        if let Some(flow) = flow_of(&packet, &lan.machines)
-                            && let Some(post) = lan.network.connection(&flow)
-                        {
-                            // A segment the connection has no room for is
-                            // dropped, and its peer sends it again.
-                            let _ = env.send(post, packet);
+                        if bytes.is_empty() {
+                            deliver(env, packet);
+                            continue;
+                        }
+                        match lan.hostile {
+                            None => deliver(env, packet),
+                            Some(Hostile::Reorder) => match lan.held.take() {
+                                None => lan.held = Some(packet),
+                                Some(first) => {
+                                    lan.hostile = None;
+                                    deliver(env, packet);
+                                    deliver(env, first);
+                                }
+                            },
+                            Some(Hostile::ForgeReset) => {
+                                lan.hostile = None;
+                                let ip = Header::parse_whole(&packet).expect("a whole packet");
+                                let receiver = lan.machine(ip.dst);
+                                let forged = super::super::refuse(env, receiver, &packet)
+                                    .expect("a segment with bytes is not a RST");
+                                deliver(env, forged);
+                                deliver(env, packet);
+                            }
                         }
                     }
                     Poll::Pending
@@ -1744,7 +1815,12 @@ mod tests {
                             Peer::new(pair.client),
                         );
                         let node = env.child_budget(UNLIMITED);
-                        open(env, node, BUFFER, c, ()).expect("the client's flow is free");
+                        let proc = open(env, node, BUFFER, c, ()).expect("the client's flow is free");
+                        env.state().opened.push(Opened {
+                            flow: flow(client_machine, client, server),
+                            proc,
+                            node,
+                        });
                         let ends = (server, client);
                         let s = parts(
                             s,
@@ -1756,7 +1832,11 @@ mod tests {
                         );
                         let node = env.child_budget(*each);
                         let id = open(env, node, BUFFER, s, ()).expect("the server's flow is free");
-                        env.state().servers.push((pair.server_port, id));
+                        env.state().opened.push(Opened {
+                            flow: flow(server_machine, server, client),
+                            proc: id,
+                            node,
+                        });
                         if *twice {
                             let (_, again) = established(&sequences, client, server, env.now());
                             let again = parts(
@@ -1819,32 +1899,26 @@ mod tests {
         }
     }
 
+    /// The server side the opener opened on `port`.
+    fn served(world: &World<Lan, Proc<OnCable>>, port: u16) -> Opened {
+        (world.state().side(SERVER, port)).expect("the opener opened a server there")
+    }
+
     /// Whether the server of the connection on `port` is live.
     fn live(world: &World<Lan, Proc<OnCable>>, port: u16) -> bool {
-        let (_, id) = world
-            .state()
-            .servers
-            .iter()
-            .find(|(p, _)| *p == port)
-            .unwrap();
-        world.part(*id).is_some()
+        world.part(served(world, port).proc).is_some()
+    }
+
+    /// What `node` holds: nothing once it is gone.
+    fn node_used(world: &World<Lan, Proc<OnCable>>, node: BudgetId) -> usize {
+        (world.view().nodes())
+            .find(|n| n.id == node)
+            .map_or(0, |n| n.used)
     }
 
     /// What the node of the server on `port` holds.
     fn used(world: &World<Lan, Proc<OnCable>>, port: u16) -> usize {
-        let (_, id) = world
-            .state()
-            .servers
-            .iter()
-            .find(|(p, _)| *p == port)
-            .unwrap();
-        let view = world.view();
-        let node = view
-            .procs()
-            .find(|p| p.id == *id)
-            .expect("a live proc")
-            .budget;
-        view.nodes().find(|n| n.id == node).expect("its node").used
+        node_used(world, served(world, port).node)
     }
 
     /// A fork of a connection whose stack keeps what it read pays for what
@@ -1864,12 +1938,11 @@ mod tests {
         });
         assert_eq!(world.step(world.now()), Ok(Turn::Settled));
         let fork = world.fork();
-        let keeper = |world: &World<Lan, Proc<OnCable>>| {
-            let (_, id) = *world.state().servers.iter().find(|(p, _)| *p == PORT)?;
-            match world.part(id) {
-                Some(Proc::Connection(c)) => Some((c.0.stack.kept.len(), c.0.budget.used())),
-                _ => None,
-            }
+        let keeper = |world: &World<Lan, Proc<OnCable>>| match world
+            .part(world.state().side(SERVER, PORT)?.proc)
+        {
+            Some(Proc::Connection(c)) => Some((c.0.stack.kept.len(), c.0.budget.used())),
+            _ => None,
         };
         let (kept, used) = keeper(&world).expect("the keeper lives");
         assert!(kept > 0, "the keeper kept what it read");
@@ -1952,13 +2025,7 @@ mod tests {
 
     /// The proc of the server on `port`.
     fn server(world: &World<Lan, Proc<OnCable>>, port: u16) -> &ConnectionProc<Peer, NoSegments> {
-        let (_, id) = world
-            .state()
-            .servers
-            .iter()
-            .find(|(p, _)| *p == port)
-            .unwrap();
-        let Some(Proc::Connection(server)) = world.part(*id) else {
+        let Some(Proc::Connection(server)) = world.part(served(world, port).proc) else {
             panic!("the server on port {port} is a live connection proc");
         };
         server
@@ -2036,9 +2103,8 @@ mod tests {
         while let Some(at) = world.deadline().filter(|&at| at <= end) {
             world.advance(at).unwrap();
             while world.step_one().is_some() {
-                let opened = world.state().servers.iter().find(|(p, _)| *p == GROW_PORT);
-                if let Some(&(_, id)) = opened
-                    && let Some(Proc::Connection(grower)) = world.part(id)
+                if let Some(opened) = world.state().side(SERVER, GROW_PORT)
+                    && let Some(Proc::Connection(grower)) = world.part(opened.proc)
                 {
                     let past = grower.0.holds().saturating_sub(grower.0.charges.bytes());
                     assert!(past <= ONE_STEP, "it holds {past} bytes past its charges");
@@ -2099,6 +2165,91 @@ mod tests {
             "its node is charged {charged} bytes for the {holds} it holds"
         );
         assert!(used(&world, FLOOD_PORT) >= charged);
+    }
+
+    /// What the client of the hostile tests sends the echo server, and its
+    /// port.
+    const SENT: usize = 8 * 1024;
+    const SENDER_PORT: u16 = 40_006;
+
+    /// The side of the hostile tests' connection on the machine at `addr`.
+    fn ends(world: &World<Lan, Proc<OnCable>>, addr: IpAddr) -> Opened {
+        let port = if addr == CLIENT {
+            SENDER_PORT
+        } else {
+            ECHO_PORT
+        };
+        (world.state().side(addr, port)).expect("the opener opened both sides")
+    }
+
+    /// A world whose client sends [`SENT`] bytes to the echo server over a
+    /// cable that makes `hostile`'s move, if any.
+    fn hostile(hostile: Option<Hostile>) -> World<Lan, Proc<OnCable>> {
+        let mut world = lan(Host::Open {
+            pairs: vec![Pair {
+                client_port: SENDER_PORT,
+                server_port: ECHO_PORT,
+                client: Role::Send(SENT),
+                server: Role::Echo,
+            }],
+            each: UNLIMITED,
+            twice: false,
+        });
+        world.state_mut().hostile = hostile;
+        world
+    }
+
+    /// Checks that `side` is over: its proc gone, its flow given back, and
+    /// nothing left charged to its node.
+    fn assert_over(world: &World<Lan, Proc<OnCable>>, side: Opened) {
+        assert!(world.part(side.proc).is_none(), "{side:?} still lives");
+        assert_eq!(world.state().network.connection(&side.flow), None);
+        let left = node_used(world, side.node);
+        assert_eq!(left, 0, "{side:?} left {left} bytes charged");
+    }
+
+    #[test]
+    fn a_connection_whose_first_segments_come_reordered_finishes_and_gives_everything_back() {
+        let mut world = hostile(Some(Hostile::Reorder));
+        let end = world.now() + Duration::from_secs(600);
+        run_until(&mut world, end);
+        assert_eq!(world.state().hostile, None, "the cable reordered");
+        assert!(world.state().from_echo.len() >= SENT, "the echo came back");
+        for addr in [CLIENT, SERVER] {
+            assert_over(&world, ends(&world, addr));
+        }
+    }
+
+    #[test]
+    fn a_connection_reset_by_a_forged_rst_gives_everything_back() {
+        let mut world = hostile(Some(Hostile::ForgeReset));
+        let end = world.now() + Duration::from_secs(600);
+        run_until(&mut world, end);
+        assert_eq!(world.state().hostile, None, "the cable forged a RST");
+        // The forged RST answered the client's first bytes in the
+        // server's name, so the client's side is reset and over, and the
+        // server never hears the client end its side.
+        assert_over(&world, ends(&world, CLIENT));
+        assert!(!server(&world, ECHO_PORT).stack().ended_in);
+    }
+
+    #[test]
+    fn a_connection_cancelled_mid_transfer_gives_everything_back_on_both_sides() {
+        let mut world = hostile(None);
+        world.advance(world.now()).unwrap();
+        while world.state().from_echo.is_empty() {
+            let stepped = world.step_one().expect("the transfer moves on");
+            assert_eq!(stepped.misstep, None);
+        }
+        let server = served(&world, ECHO_PORT);
+        assert!(world.part(server.proc).is_some());
+        world.cancel(server.proc);
+        let end = world.now() + Duration::from_secs(600);
+        run_until(&mut world, end);
+        // The server's RST reaches the client, which is reset too.
+        for addr in [CLIENT, SERVER] {
+            assert_over(&world, ends(&world, addr));
+        }
     }
 
     /// What each live connection proc of `world` holds, by its id.
