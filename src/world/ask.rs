@@ -1,8 +1,11 @@
 //! Asks: requests a world makes of the outside.
 
-use fictionet_buf::{Audit, Fork, Id};
+use fictionet_buf::{Audit, Fork, Id, Keys};
 
 use super::ProcId;
+
+#[cfg(all(verus_keep_ghost, any(verus_world, verus_budget)))]
+use vstd::prelude::*;
 
 /// The name of a request a proc makes of the outside, such as a fetch
 /// from the real internet or a model call, from
@@ -17,10 +20,12 @@ use super::ProcId;
 /// which readies the proc. The proc learns the answer has come from
 /// [`Env::answered`](super::Env::answered).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Audit, Fork)]
+#[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_verify)]
 pub struct AskId(pub(super) Id<Asked>);
 
 /// What the core keeps of an ask until its proc learns it was answered.
-#[derive(Fork, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Fork, PartialEq, Eq, Hash)]
+#[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_verify)]
 pub(super) struct Asked {
     /// The proc that asked.
     pub(super) by: ProcId,
@@ -28,4 +33,23 @@ pub(super) struct Asked {
     pub(super) answered: bool,
     /// Whether the proc waits for it.
     pub(super) waited: bool,
+}
+
+/// An ask is found by the proc that asked: `by` is the one copy of whose
+/// it is.
+#[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_verify)]
+impl Keys for Asked {
+    type Key = ProcId;
+    type Keys = [Option<ProcId>; 1];
+
+    #[cfg(verus_keep_ghost)]
+    verus! {
+        open spec fn spec_keys(&self) -> Self::Keys {
+            [Some(self.by)]
+        }
+    }
+
+    fn keys(&self) -> Self::Keys {
+        [Some(self.by)]
+    }
 }

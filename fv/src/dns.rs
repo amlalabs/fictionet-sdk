@@ -57,7 +57,7 @@ use fictionet::stdlib::services::dns::zone::{Answered, AnyResponse, Zone, answer
 
 use crate::input::Input;
 use crate::seed::Seed;
-use crate::spec::Spec;
+use crate::spec::{Spec, Why};
 
 /// A name as its labels, from the leftmost; the root has none.
 pub type Labels = Vec<Vec<u8>>;
@@ -233,8 +233,8 @@ pub enum Data {
         serial: u32,
         minimum: u32,
     },
-    /// Anything else the code puts in a reply.
-    Other(String),
+    /// Anything else the code puts in a reply, by its type.
+    Other(u16),
 }
 
 impl Data {
@@ -321,7 +321,7 @@ impl RefZone {
             Rr::Cname(t) => Data::Cname(u[usize::from(t)].clone()),
             Rr::Ns(t) => Data::Ns(u[usize::from(t)].clone()),
             Rr::Mx(p, t) => Data::Mx(u16::from(p), u[usize::from(t)].clone()),
-            Rr::Txt(x) => Data::Txt(format!("t{x}").into_bytes()),
+            Rr::Txt(x) => Data::Txt(vec![b't', b'0' + x]),
         }
     }
 
@@ -609,7 +609,7 @@ fn records(rs: &[Record]) -> BTreeSet<Rec> {
                     serial: s.serial,
                     minimum: s.minimum,
                 },
-                other => Data::Other(format!("{other:?}")),
+                other => Data::Other(u16::from(other.record_type())),
             };
             (labels_of(&r.name), r.ttl, data)
         })
@@ -617,7 +617,7 @@ fn records(rs: &[Record]) -> BTreeSet<Rec> {
 }
 
 /// The code's zone of the reference's records.
-fn build(z: &RefZone, u: &[Labels]) -> Result<Zone, String> {
+fn build(z: &RefZone, u: &[Labels]) -> Result<Zone, ()> {
     let soa = SOA::new(
         to_name(&vec![b"o".to_vec()]),
         to_name(&vec![b"h".to_vec(), b"o".to_vec()]),
@@ -642,13 +642,16 @@ fn build(z: &RefZone, u: &[Labels]) -> Result<Zone, String> {
                 RecordType::MX,
                 RData::MX(MX::new(u16::from(p), to_name(&u[usize::from(t)]))),
             ),
-            Rr::Txt(x) => (RecordType::TXT, RData::TXT(TXT::new(vec![format!("t{x}")]))),
+            Rr::Txt(x) => (
+                RecordType::TXT,
+                RData::TXT(TXT::from_bytes(vec![&[b't', b'0' + x][..]])),
+            ),
         };
         let mut set = RecordSet::with_ttl(name.clone(), rtype, TTL);
         set.set_records(vec![Record::from_rdata(name, TTL, rdata)]);
         builder = builder.rrset(set);
     }
-    builder.build().map_err(|e| e.to_string())
+    builder.build().map_err(|_| ())
 }
 
 /// A query for `qname` and `qtype`, written by RFC 1035 section 4.1.
@@ -668,60 +671,95 @@ const QTYPES: [u16; 6] = [1, 2, 5, 15, 6, 16];
 
 /// Compares the code's answer to every question of the name space with
 /// the reference's.
-fn compare_answers(z: &RefZone, zone: &Zone, u: &[Labels]) -> Result<(), String> {
-    // RFC 1034 section 4.3.2 and the RFCs after it, question by question.
-    // mutant: src/stdlib/services/dns/zone/cover.rs:289 `minimum.map_or(soa.ttl(), |minimum| soa.ttl().min(minimum))` -> `soa.ttl()`
-    // input: seed-1
-    // mutant: src/stdlib/services/dns/zone/answer.rs:405 `found.aa |= !answer.is_empty();` -> `found.aa |= false;`
-    // input: seed-1
-    // mutant: src/stdlib/services/dns/zone/answer.rs:427 `..Found::new(ResponseCode::ServFail, true)` -> `..Found::new(ResponseCode::NoError, true)`
-    // input: seed-1
-    // mutant: src/stdlib/services/dns/zone/answer.rs:444 `Loc::Outside => Ok(Out::Done(Found::new(ResponseCode::Refused, false))),` -> `Loc::Outside => Ok(Out::Done(Found::new(ResponseCode::NXDomain, false))),`
-    // input: seed-1
-    // mutant: src/stdlib/services/dns/zone/answer.rs:472 `let wild = wildcard(&encloser);` -> `let wild = encloser.clone();`
-    // input: seed-1
-    // mutant: src/stdlib/services/dns/zone/answer.rs:479 `..Found::new(ResponseCode::NXDomain, true)` -> `..Found::new(ResponseCode::NoError, true)`
-    // input: seed-1
-    // mutant: src/stdlib/services/dns/zone/answer.rs:503 `is_address(set) && targets.contains(&owner) && cut.zone_of(&owner)` -> `is_address(set) && targets.contains(&owner) && !cut.zone_of(&owner)`
-    // input: seed-1
-    // mutant: src/stdlib/services/dns/zone/answer.rs:524 `..Found::new(ResponseCode::NoError, false)` -> `..Found::new(ResponseCode::NoError, true)`
-    // input: seed-1
+fn compare_answers(z: &RefZone, zone: &Zone, u: &[Labels]) -> Result<(), Why> {
     for qname in u {
         for qtype in QTYPES {
             let bytes = query(qname, qtype);
-            let Parsed::Request(req) = Request::parse(&bytes, Transport::Udp) else {
-                return Err(format!("a query for {qname:?} {qtype} was not taken"));
+            let parsed = Request::parse(&bytes, Transport::Udp);
+            ensure!(
+                matches!(parsed, Parsed::Request(_)),
+                "a query the RFC allows was not taken: {qname:?} {qtype}"
+            );
+            let Parsed::Request(req) = parsed else {
+                return Ok(());
             };
-            let Answered::Response(resp) = answer(zone, &req, AnyResponse::All) else {
-                return Err(format!("a complete zone did not know {qname:?} {qtype}"));
+            let answered = answer(zone, &req, AnyResponse::All);
+            ensure!(
+                matches!(answered, Answered::Response(_)),
+                "a complete zone did not know a fact: {qname:?} {qtype}"
+            );
+            let Answered::Response(resp) = answered else {
+                return Ok(());
             };
             let m = &resp.message;
             let want = z.answer(u, qname, qtype);
             let got_answer = records(&m.answers);
             let got_authority = records(&m.authorities);
             let got_additional = records(&m.additionals);
+            // RFC 1035 section 4.1.1: the ID and the question come back.
+            ensure!(
+                m.metadata.id == 0xbeef && m.queries == [req.question.clone()],
+                "a reply with an ID or question other than the query's: {qname:?} {qtype}"
+            );
+            // RFC 1034 section 4.3.2 and the RFCs after it: the RCODE of
+            // an exact match, a referral, a loop, NXDOMAIN, and REFUSED.
+            // mutant: src/stdlib/services/dns/zone/answer.rs:chase `..Found::new(ResponseCode::ServFail, true)` -> `..Found::new(ResponseCode::NoError, true)`
+            // input: seed-1
+            // mutant: src/stdlib/services/dns/zone/answer.rs:step `Loc::Outside => Ok(Out::Done(Found::new(ResponseCode::Refused, false))),` -> `Loc::Outside => Ok(Out::Done(Found::new(ResponseCode::NXDomain, false))),`
+            // input: seed-1
+            // mutant: src/stdlib/services/dns/zone/answer.rs:step `let wild = wildcard(&encloser);` -> `let wild = encloser.clone();`
+            // input: seed-1
+            // mutant: src/stdlib/services/dns/zone/answer.rs:step `..Found::new(ResponseCode::NXDomain, true)` -> `..Found::new(ResponseCode::NoError, true)`
+            // input: seed-1
+            ensure!(
+                u16::from(m.metadata.response_code) == want.rcode,
+                "an RCODE other than the RFC's: {qname:?} type {qtype} in {:?}, code {:?}, rfc {want:?}",
+                z.records,
+                m.metadata.response_code
+            );
+            // RFC 1035 section 4.1.1: AA for the name that matches QNAME
+            // or the first owner in the answer; clear in a referral.
+            // mutant: src/stdlib/services/dns/zone/answer.rs:chase `found.aa |= !answer.is_empty();` -> `found.aa |= false;`
+            // input: seed-1
+            // mutant: src/stdlib/services/dns/zone/answer.rs:referral `..Found::new(ResponseCode::NoError, false)` -> `..Found::new(ResponseCode::NoError, true)`
+            // input: seed-1
+            ensure!(
+                want.aa.is_none_or(|aa| aa == m.metadata.authoritative),
+                "an AA bit other than the RFC's: {qname:?} type {qtype} in {:?}, rfc {want:?}",
+                z.records
+            );
             let answer_ok = if want.answer_subset {
                 got_answer.is_subset(&want.answer)
             } else {
                 got_answer == want.answer
             };
-            // RFC 1035 section 4.1.1: the ID and the question come back;
-            // the rest is the reference's answer.
-            if m.metadata.id != 0xbeef
-                || m.queries != [req.question.clone()]
-                || u16::from(m.metadata.response_code) != want.rcode
-                || want.aa.is_some_and(|aa| aa != m.metadata.authoritative)
-                || !answer_ok
-                || !want.authority_required.is_subset(&got_authority)
-                || !got_authority.is_subset(&want.authority_allowed)
-                || !want.additional_required.is_subset(&got_additional)
-                || !got_additional.is_subset(&want.additional_allowed)
-            {
-                return Err(format!(
-                    "{qname:?} type {qtype} in {:?}:\n code: rcode {:?} aa {} answer {got_answer:?} authority {got_authority:?} additional {got_additional:?}\n rfc: {want:?}",
-                    z.records, m.metadata.response_code, m.metadata.authoritative,
-                ));
-            }
+            // mutant: src/stdlib/services/dns/zone/answer.rs:exact `let mut found = positive(vec![owned(set, &owner)], proof);` -> `let mut found = positive(vec![set.clone()], proof);`
+            // input: seed-1
+            ensure!(
+                answer_ok,
+                "an answer section other than the RFC's: {qname:?} type {qtype} in {:?}, code {got_answer:?}, rfc {want:?}",
+                z.records
+            );
+            // RFC 2308 sections 2 and 3: a negative answer's SOA, at
+            // min(SOA TTL, MINIMUM).
+            // mutant: src/stdlib/services/dns/zone/cover.rs:negative_ttl `minimum.map_or(soa.ttl(), |minimum| soa.ttl().min(minimum))` -> `soa.ttl()`
+            // input: seed-1
+            ensure!(
+                want.authority_required.is_subset(&got_authority)
+                    && got_authority.is_subset(&want.authority_allowed),
+                "an authority section other than the RFC's: {qname:?} type {qtype} in {:?}, code {got_authority:?}, rfc {want:?}",
+                z.records
+            );
+            // RFC 9471 section 3: a referral carries its in-domain glue;
+            // RFC 1035 section 3.3: only addresses of NS and MX targets.
+            // mutant: src/stdlib/services/dns/zone/answer.rs:referral `is_address(set) && targets.contains(&owner) && cut.zone_of(&owner)` -> `is_address(set) && targets.contains(&owner) && !cut.zone_of(&owner)`
+            // input: seed-1
+            ensure!(
+                want.additional_required.is_subset(&got_additional)
+                    && got_additional.is_subset(&want.additional_allowed),
+                "an additional section other than the RFC's: {qname:?} type {qtype} in {:?}, code {got_additional:?}, rfc {want:?}",
+                z.records
+            );
         }
     }
     Ok(())
@@ -821,41 +859,38 @@ fn questions_of(m: &Message) -> Vec<(Labels, u16, u16)> {
 
 /// Checks a message's octets against the reference reader, and decode of
 /// encode, for each decoder.
-fn check_wire(bytes: &[u8], plain: bool) -> Result<(), String> {
+fn check_wire(bytes: &[u8], plain: bool) -> Result<(), Why> {
     let reference = wire::questions(bytes);
-    // A message taken has the questions RFC 1035 section 4.1.4 reads, and
-    // one of valid questions alone is taken (`decode_wf`,
-    // `decode_rejects_forward_pointer`); decode of encode
-    // (`decode_reencode`).
-    // mutant: src/stdlib/protocols/dns/request.rs:220 `message.queries = queries;` -> `message.queries = queries.into_iter().take(1).collect();`
-    // input: seed-9
-    // mutant: src/stdlib/protocols/dns/request.rs:219 `message.metadata = metadata;` -> `message.metadata = metadata; message.metadata.id ^= 1;`
-    // input: seed-9
     for (name, decode) in decoders() {
         let decoded = decode(bytes);
-        match (&decoded, &reference) {
-            // A message taken has the questions RFC 1035 reads.
-            (Some(m), Ok(qs)) if questions_of(m) == *qs => {}
-            // A message of valid questions alone is taken.
-            (None, Err(_)) => {}
-            (None, Ok(_)) if !plain => {}
-            _ => {
-                return Err(format!(
-                    "{name} read {:?} where RFC 1035 reads {reference:?}, octets {bytes:02x?}",
-                    decoded.as_ref().map(questions_of)
-                ));
-            }
-        }
+        let agrees = match (&decoded, &reference) {
+            (Some(m), Ok(qs)) => questions_of(m) == *qs,
+            (None, Err(_)) => true,
+            (None, Ok(_)) => !plain,
+            (Some(_), Err(_)) => false,
+        };
+        // A message taken has the questions RFC 1035 section 4.1.4 reads,
+        // and one of valid questions alone is taken (`decode_wf`,
+        // `decode_rejects_forward_pointer`).
+        // mutant: src/stdlib/protocols/dns/request.rs:read_message `message.queries = queries;` -> `message.queries = queries.into_iter().take(1).collect();`
+        // input: seed-9
+        ensure!(
+            agrees,
+            "a decoder read questions other than RFC 1035's: {name} read {:?}, the RFC {reference:?}, octets {bytes:02x?}",
+            decoded.as_ref().map(questions_of)
+        );
         let Some(m) = decoded else { continue };
-        // Decode of encode: what was read, written again, reads the same,
-        // and every name written reads back by section 4.1.4.
         let Ok(again) = m.to_vec() else { continue };
         let back = decode(&again);
-        if back.as_ref() != Some(&m) || wire::questions(&again).ok() != Some(questions_of(&m)) {
-            return Err(format!(
-                "{name}: {m:?} written as {again:02x?} reads back as {back:?}"
-            ));
-        }
+        // Decode of encode: what was read, written again, reads the same,
+        // and every name written reads back by section 4.1.4
+        // (`decode_reencode`).
+        // mutant: src/stdlib/protocols/dns/request.rs:read_message `message.metadata = metadata;` -> `message.metadata = metadata; message.metadata.id ^= 1;`
+        // input: seed-9
+        ensure!(
+            back.as_ref() == Some(&m) && wire::questions(&again).ok() == Some(questions_of(&m)),
+            "a message read and written again reads back otherwise: {name}, {m:?} as {again:02x?}, back {back:?}"
+        );
     }
     Ok(())
 }
@@ -905,6 +940,7 @@ mod bailiwick {
     use fictionet::{Entropy, Seed, SeededEntropy};
 
     use super::{Labels, labels_of};
+    use crate::spec::Why;
 
     const ROOT: [u8; 4] = [192, 0, 2, 1];
     const TLD: [u8; 4] = [192, 0, 2, 2];
@@ -980,8 +1016,16 @@ mod bailiwick {
         };
         let rdata = match l.kind % 3 {
             0 => a([MARK[0], MARK[1], 0, l.x]),
-            1 => RData::NS(NS(name(if l.x % 2 == 0 { "v.t." } else { "x.e.t." }))),
-            _ => RData::CNAME(CNAME(name(if l.x % 2 == 0 { "v.t." } else { "h.t." }))),
+            1 => RData::NS(NS(name(if l.x.is_multiple_of(2) {
+                "v.t."
+            } else {
+                "x.e.t."
+            }))),
+            _ => RData::CNAME(CNAME(name(if l.x.is_multiple_of(2) {
+                "v.t."
+            } else {
+                "h.t."
+            }))),
         };
         (l.section % 3, set(&owner, rdata))
     }
@@ -994,15 +1038,6 @@ mod bailiwick {
 
     impl Exchanges for Net {
         fn exchange(&mut self, t: &Transmit, now: Instant, entropy: &dyn Entropy) -> Vec<Input> {
-            eprintln!(
-                "DEBUG ask {} {:?}",
-                t.to,
-                read_message(&t.bytes).map(|m| m
-                    .queries
-                    .iter()
-                    .map(|q| q.to_string())
-                    .collect::<Vec<_>>())
-            );
             if t.to.ip() != IpAddr::from(ANY) {
                 return self.honest.exchange(t, now, entropy);
             }
@@ -1063,7 +1098,7 @@ mod bailiwick {
     /// `lies`; after each, no answer to the client and no cached RRset
     /// holds an address only that server sent for a name outside `e.t.`,
     /// and the answers about `v.t.` and `h.t.` are their zone's.
-    pub fn check(lies: &[Lie], asks: &[u8]) -> Result<(), String> {
+    pub fn check(lies: &[Lie], asks: &[u8]) -> Result<(), Why> {
         let mut honest = MemoryNet::new();
         serve(
             &mut honest,
@@ -1104,8 +1139,10 @@ mod bailiwick {
         let clock = WallClock {
             start: UNIX_EPOCH + Duration::from_secs(1_750_000_000),
         };
-        let mut resolver = Resolver::new(config, Ring, clock, &fictionet::Budgets::default())
-            .map_err(|e| format!("no resolver: {e:?}"))?;
+        let Ok(mut resolver) = Resolver::new(config, Ring, clock, &fictionet::Budgets::default())
+        else {
+            fail!("a resolver of the default cache size was refused");
+        };
         let entropy = SeededEntropy::new(Seed::from_u64(53));
         let client = Client {
             peer: "198.51.100.7:5300".parse().expect("an address"),
@@ -1122,7 +1159,7 @@ mod bailiwick {
             let query = ClientQuery {
                 budget: None,
                 client: client.clone(),
-                bytes: m.to_vec().map_err(|e| e.to_string())?,
+                bytes: m.to_vec().unwrap_or_default(),
             };
             let answers = drive(
                 &mut resolver,
@@ -1132,54 +1169,56 @@ mod bailiwick {
                 &entropy,
             );
             for answer in &answers {
-                let reply = Message::from_vec(&answer.bytes).map_err(|e| e.to_string())?;
-                eprintln!(
-                    "DEBUG {qname} {qtype}: {:?} {:?} {:?}",
-                    reply.metadata.response_code,
-                    reply
-                        .answers
-                        .iter()
-                        .map(|r| r.to_string())
-                        .collect::<Vec<_>>(),
-                    reply
-                        .authorities
-                        .iter()
-                        .map(|r| r.to_string())
-                        .collect::<Vec<_>>()
-                );
-                let all = reply
+                let Ok(reply) = Message::from_vec(&answer.bytes) else {
+                    fail!("a resolver answer that does not decode: {qname} {qtype}");
+                };
+                let poisoned = reply
                     .answers
                     .iter()
                     .chain(&reply.authorities)
-                    .chain(&reply.additionals);
-                for r in all {
-                    if marked(r) && !below_e_t(&labels_of(&r.name)) {
-                        return Err(format!(
-                            "asked {qname} {qtype}, the client got {r} from the server for e.t., told {lies:?}"
-                        ));
-                    }
-                }
+                    .chain(&reply.additionals)
+                    .find(|r| marked(r) && !below_e_t(&labels_of(&r.name)));
+                // RFC 2181 section 5.4.1 (`Resolution.tla`'s `NoPoison`): no
+                // answer carries what the server for `e.t.` said of a name
+                // outside it.
+                // mutant: src/stdlib/services/dns/resolver/resolution.rs:2044 `.filter(|set| bound.zone_of(set.name()))` -> `.filter(|set| bound.zone_of(set.name()) || true)`
+                // input: seed-12
+                ensure!(
+                    poisoned.is_none(),
+                    "an answer with data from outside its server's zone: asked {qname} {qtype}, got {poisoned:?}, told {lies:?}"
+                );
                 if let ("v.t." | "h.t.", RecordType::A) = (qname, qtype) {
                     let want = if qname == "v.t." { 11 } else { 10 };
-                    let got: Vec<String> =
-                        reply.answers.iter().map(|r| r.data.to_string()).collect();
-                    if got != [format!("192.0.2.{want}")] {
-                        return Err(format!(
-                            "asked {qname} A, the client got {got:?}, where its zone holds 192.0.2.{want}, told {lies:?}"
-                        ));
-                    }
+                    let got: Vec<[u8; 4]> = reply
+                        .answers
+                        .iter()
+                        .filter_map(|r| match &r.data {
+                            RData::A(x) => Some(x.0.octets()),
+                            _ => None,
+                        })
+                        .collect();
+                    // The names outside `e.t.` answer with their zone's data.
+                    ensure!(
+                        got == [[192, 0, 2, want]] && reply.answers.len() == 1,
+                        "an answer other than its zone's data: asked {qname} A, got {got:?}, told {lies:?}"
+                    );
                 }
             }
-            for (key, entry) in resolver.cache().entries(Instant::ZERO) {
-                if let Entry::Positive { set, .. } = entry
-                    && set.records_without_rrsigs().any(marked)
-                    && !below_e_t(&labels_of(&Name::from(&key.name)))
-                {
-                    return Err(format!(
-                        "after {qname} {qtype}, the cache holds {set:?} from the server for e.t., told {lies:?}"
-                    ));
-                }
-            }
+            let poisoned = resolver
+                .cache()
+                .entries(Instant::ZERO)
+                .find(|(key, entry)| {
+                    matches!(entry, Entry::Positive { set, .. }
+                    if set.records_without_rrsigs().any(marked)
+                        && !below_e_t(&labels_of(&Name::from(&key.name))))
+                });
+            // No cached RRset holds it either.
+            // mutant: src/stdlib/services/dns/resolver/resolution.rs:store_glue `&& zone.zone_of(set.name())` -> `&& (zone.zone_of(set.name()) || true)`
+            // input: seed-12
+            ensure!(
+                poisoned.is_none(),
+                "a cached RRset with data from outside its server's zone: after {qname} {qtype}, {poisoned:?}, told {lies:?}"
+            );
         }
         Ok(())
     }
@@ -1219,7 +1258,7 @@ pub enum Choice {
 pub struct State {
     universe: Vec<Labels>,
     zone: RefZone,
-    broken: Option<String>,
+    verdict: Result<(), Why>,
 }
 
 /// The specification of Fictionet's DNS.
@@ -1333,12 +1372,13 @@ pub fn spell(choices: &[Choice]) -> Vec<u8> {
 }
 
 impl Dns {
-    fn rezone(&self, s: &mut State) {
+    fn rezone(&self, s: &State) -> Result<(), Why> {
         let u = &s.universe;
         let valid = s.zone.valid(u);
-        // A zone is built exactly when its data keeps the rules: a
-        // CNAME alone, nothing but glue below a cut, in-domain glue, no
-        // alias as a target, every owner in the zone (`Zone.lean`).
+        let built = build(&s.zone, u);
+        // A zone is built exactly when its data keeps the rules: a CNAME
+        // alone, nothing but glue below a cut, in-domain glue, no alias as
+        // a target, every owner in the zone (`Zone.lean`).
         // mutant: src/stdlib/services/dns/zone/zone.rs:550 `if others || set.records_count() > 1 {` -> `if set.records_count() > 1 {`
         // input: seed-2
         // mutant: src/stdlib/services/dns/zone/zone.rs:589 `if let Some(owner) = data_owners().find(|owner| child.zone_of(owner)) {` -> `if let Some(owner) = data_owners().find(|owner| child.zone_of(owner) && false) {`
@@ -1349,20 +1389,96 @@ impl Dns {
         // input: seed-5
         // mutant: src/stdlib/services/dns/zone/zone.rs:525 `if let Some(set) = all_sets().find(|set| !apex.zone_of(&LowerName::new(set.name()))) {` -> `if let Some(set) = all_sets().find(|set| !apex.zone_of(&LowerName::new(set.name())) && false) {`
         // input: seed-6
-        match (build(&s.zone, u), valid) {
-            (Ok(zone), true) => {
-                if let Err(why) = compare_answers(&s.zone, &zone, u) {
-                    s.broken = Some(why);
-                }
+        ensure!(
+            built.is_ok() == valid,
+            "a zone built where the RFCs forbid it, or refused where they allow it: {:?}, built {}, valid {valid}",
+            s.zone.records,
+            built.is_ok()
+        );
+        match built {
+            Ok(zone) => compare_answers(&s.zone, &zone, u),
+            Err(()) => Ok(()),
+        }
+    }
+
+    /// The DNAME substitution of names of labels of these lengths.
+    fn dname(&self, name: &[u8], owner: u8, target: &[u8]) -> Result<(), Why> {
+        let labels = |lens: &[u8]| -> Labels {
+            lens.iter()
+                .enumerate()
+                .map(|(i, &n)| vec![b'a' + (i % 26) as u8; usize::from(n % 70)])
+                .collect()
+        };
+        let name = labels(name);
+        let target = labels(target);
+        let owner: Labels = if usize::from(owner) <= name.len() {
+            name[name.len() - usize::from(owner)..].to_vec()
+        } else {
+            vec![b"x".to_vec(); usize::from(owner % 4)]
+        };
+        let mut made = Vec::new();
+        for l in [&name, &owner, &target] {
+            let n = Name::from_labels(l.iter().map(|l| l.as_slice()));
+            // Names within 63 and 255 octets (RFC 1035 section 2.3.4): a
+            // name is made exactly when its labels and length keep them.
+            // This is hickory's code, outside the repository: no record.
+            ensure!(
+                n.is_ok() == valid_name(l),
+                "a name made against RFC 1035's limits, or refused within them: {:?}, made {}",
+                l.iter().map(Vec::len).collect::<Vec<_>>(),
+                n.is_ok()
+            );
+            made.extend(n.ok());
+        }
+        let [n, o, t] = made.as_slice() else {
+            return Ok(());
+        };
+        let got = dname_substitute(n, o, t).map(|n| labels_of(&n));
+        let lower = |l: &Labels| -> Labels { l.iter().map(|x| x.to_ascii_lowercase()).collect() };
+        // RFC 6672 section 2.2.
+        // mutant: src/stdlib/protocols/dns/names.rs:dname_substitute `.filter(|keep| *keep > 0)?;` -> `.filter(|keep| *keep >= 0)?;`
+        // input: seed-10
+        ensure_eq!(
+            got,
+            substitute(&lower(&name), &lower(&owner), &lower(&target)),
+            "a DNAME substitution other than RFC 6672's"
+        );
+        Ok(())
+    }
+
+    fn step(&self, s: &mut State, choice: Choice) -> Result<(), Why> {
+        match choice {
+            Choice::Add(owner, rr) => {
+                s.zone.records.insert((owner, rr));
+                self.rezone(s)
             }
-            (Err(_), false) => {}
-            (built, _) => {
-                s.broken = Some(format!(
-                    "the zone {:?} was built: {:?}, where the RFCs {}",
-                    s.zone.records,
-                    built.map(|_| ()),
-                    if valid { "allow it" } else { "forbid it" }
-                ));
+            Choice::Soa(ttl, min) => {
+                s.zone.soa_ttl = u32::from(ttl);
+                s.zone.minimum = u32::from(min);
+                self.rezone(s)
+            }
+            Choice::Message(m) => check_wire(&m.bytes(), m.plain()),
+            Choice::Raw(b) => check_wire(&b, false),
+            Choice::Dname {
+                name,
+                owner,
+                target,
+            } => self.dname(&name, owner, &target),
+            Choice::Poison { lies, asks } => bailiwick::check(&lies, &asks),
+            Choice::Serial(a, b) => {
+                let (x, y) = (SerialNumber::new(a), SerialNumber::new(b));
+                let n = b & 0x7fff_ffff;
+                let sum = x + SerialNumber::new(n);
+                // RFC 1982 section 3. This is hickory's code, outside the
+                // repository: no record.
+                ensure!(
+                    x.partial_cmp(&y) == serial::cmp(a, b)
+                        && Some(sum.get()) == serial::add(a, n)
+                        && (n == 0 || x.partial_cmp(&sum) == Some(std::cmp::Ordering::Less)),
+                    "serial arithmetic other than RFC 1982's: {a} against {b}, {a} + {n} = {}",
+                    sum.get()
+                );
+                Ok(())
             }
         }
     }
@@ -1371,15 +1487,15 @@ impl Dns {
 impl Spec for Dns {
     type State = State;
     type Choice = Choice;
-    type Key = (RefZone, Option<String>);
+    type Key = (RefZone, Result<(), Why>);
 
     fn start(&self) -> State {
         let mut s = State {
             universe: universe(),
             zone: RefZone::new(),
-            broken: None,
+            verdict: Ok(()),
         };
-        self.rezone(&mut s);
+        s.verdict = self.rezone(&s);
         s
     }
 
@@ -1398,7 +1514,7 @@ impl Spec for Dns {
             (3, Rr::Txt(1)),
         ];
         for (owner, rr) in adds {
-            if !state.zone.records.contains(&(owner, rr.clone())) {
+            if state.verdict.is_ok() && !state.zone.records.contains(&(owner, rr.clone())) {
                 out.push(Choice::Add(owner, rr));
             }
         }
@@ -1455,114 +1571,17 @@ impl Spec for Dns {
     }
 
     fn apply(&self, s: &mut State, choice: Choice) {
-        if s.broken.is_some() {
-            return;
-        }
-        match choice {
-            Choice::Add(owner, rr) => {
-                s.zone.records.insert((owner, rr));
-                self.rezone(s);
-            }
-            Choice::Soa(ttl, min) => {
-                s.zone.soa_ttl = u32::from(ttl);
-                s.zone.minimum = u32::from(min);
-                self.rezone(s);
-            }
-            Choice::Message(m) => {
-                if let Err(why) = check_wire(&m.bytes(), m.plain()) {
-                    s.broken = Some(why);
-                }
-            }
-            Choice::Raw(b) => {
-                if let Err(why) = check_wire(&b, false) {
-                    s.broken = Some(why);
-                }
-            }
-            Choice::Dname {
-                name,
-                owner,
-                target,
-            } => {
-                let labels = |lens: &[u8]| -> Labels {
-                    lens.iter()
-                        .enumerate()
-                        .map(|(i, &n)| vec![b'a' + (i % 26) as u8; usize::from(n % 70)])
-                        .collect()
-                };
-                let name = labels(&name);
-                let target = labels(&target);
-                let owner: Labels = if usize::from(owner) <= name.len() {
-                    name[name.len() - usize::from(owner)..].to_vec()
-                } else {
-                    vec![b"x".to_vec(); usize::from(owner % 4)]
-                };
-                // Names within 63 and 255 octets (RFC 1035 section 2.3.4):
-                // a name is made exactly when its labels and length are.
-                let mut made = Vec::new();
-                for l in [&name, &owner, &target] {
-                    let n = Name::from_labels(l.iter().map(|l| l.as_slice()));
-                    if n.is_ok() != valid_name(l) {
-                        s.broken = Some(format!(
-                            "a name of labels {:?} was made: {}",
-                            l.iter().map(Vec::len).collect::<Vec<_>>(),
-                            n.is_ok()
-                        ));
-                        return;
-                    }
-                    made.extend(n.ok());
-                }
-                let [n, o, t] = made.as_slice() else { return };
-                // RFC 6672 section 2.2.
-                // mutant: src/stdlib/protocols/dns/names.rs:23 `.filter(|keep| *keep > 0)?;` -> `.filter(|keep| *keep >= 0)?;`
-                // input: seed-10
-                let got = dname_substitute(n, o, t).map(|n| labels_of(&n));
-                let lower =
-                    |l: &Labels| -> Labels { l.iter().map(|x| x.to_ascii_lowercase()).collect() };
-                if got != substitute(&lower(&name), &lower(&owner), &lower(&target)) {
-                    s.broken = Some(format!(
-                        "the DNAME substitution of {name:?} at {owner:?} to {target:?} gave {got:?}"
-                    ));
-                }
-            }
-            Choice::Poison { lies, asks } => {
-                // The resolver's bailiwick (RFC 2181 section 5.4.1,
-                // `Resolution.tla`'s `NoPoison`).
-                // mutant: src/stdlib/services/dns/resolver/resolution.rs:2044 `.filter(|set| bound.zone_of(set.name()))` -> `.filter(|set| bound.zone_of(set.name()) || true)`
-                // input: seed-12
-                // mutant: src/stdlib/services/dns/resolver/resolution.rs:2487 `&& zone.zone_of(set.name())` -> `&& (zone.zone_of(set.name()) || true)`
-                // input: seed-12
-                if let Err(why) = bailiwick::check(&lies, &asks) {
-                    s.broken = Some(why);
-                }
-            }
-            Choice::Serial(a, b) => {
-                // RFC 1982 section 3.
-                let (x, y) = (SerialNumber::new(a), SerialNumber::new(b));
-                let n = b & 0x7fff_ffff;
-                let sum = x + SerialNumber::new(n);
-                if x.partial_cmp(&y) != serial::cmp(a, b)
-                    || Some(sum.get()) != serial::add(a, n)
-                    || (n > 0 && x.partial_cmp(&sum) != Some(std::cmp::Ordering::Less))
-                {
-                    s.broken = Some(format!(
-                        "serial {a} against {b}: {:?}, and {a} + {n} = {}",
-                        x.partial_cmp(&y),
-                        sum.get()
-                    ));
-                }
-            }
+        if s.verdict.is_ok() {
+            s.verdict = self.step(s, choice);
         }
     }
 
-    fn check(&self, s: &State) -> Result<(), String> {
-        match &s.broken {
-            Some(why) => Err(why.clone()),
-            None => Ok(()),
-        }
+    fn check(&self, s: &State) -> Result<(), Why> {
+        s.verdict.clone()
     }
 
-    fn key(&self, s: &State) -> (RefZone, Option<String>) {
-        (s.zone.clone(), s.broken.clone())
+    fn key(&self, s: &State) -> (RefZone, Result<(), Why>) {
+        (s.zone.clone(), s.verdict.clone())
     }
 }
 

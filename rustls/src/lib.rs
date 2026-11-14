@@ -382,6 +382,22 @@ mod log {
     pub(crate) use {_warn as warn, debug, error, trace};
 }
 
+/// Whether the connection runs without the rule `explore::Mutation::$rule`
+/// takes out: only ever in a build with the `explore` feature.
+#[cfg(feature = "explore")]
+macro_rules! without {
+    ($common:expr, $rule:ident) => {
+        $common.mutation == $crate::explore::Mutation::$rule
+    };
+}
+
+#[cfg(not(feature = "explore"))]
+macro_rules! without {
+    ($common:expr, $rule:ident) => {
+        false
+    };
+}
+
 #[cfg(test)]
 #[macro_use]
 mod test_macros;
@@ -417,11 +433,15 @@ mod conn;
 /// Crypto provider interface.
 pub mod crypto;
 mod error;
+#[cfg(feature = "explore")]
+pub mod explore;
 mod fork;
 mod hash_hs;
 #[cfg(any(feature = "std", feature = "hashbrown"))]
 mod limited_cache;
 mod rand;
+mod run_state;
+pub use run_state::RunState;
 mod record_layer;
 #[cfg(feature = "std")]
 mod stream;
@@ -684,8 +704,6 @@ pub mod ticketer;
 
 /// This is the rustls manual.
 pub mod manual;
-
-pub mod time_provider;
 
 /// APIs abstracting over locking primitives.
 pub mod lock;

@@ -10,7 +10,8 @@ use crate::msgs::fragmenter::MAX_FRAGMENT_LEN;
 use crate::msgs::message::{InboundPlainMessage, OutboundOpaqueMessage, OutboundPlainMessage};
 
 #[derive(PartialEq, fictionet_buf::Fork)]
-enum DirectionState {
+#[cfg_attr(feature = "explore", derive(Clone, Copy, Debug, Eq, Hash))]
+pub(crate) enum DirectionState {
     /// No keying material.
     Invalid,
 
@@ -37,6 +38,14 @@ pub(crate) struct RecordLayer {
     // should be swallowed by the caller.  This struct tracks the amount
     // of message size this is allowed for.
     trial_decryption_len: Option<usize>,
+
+    /// How many keys each direction has had, for explorations: the keys
+    /// themselves are not compared, and a key update starts the sequence
+    /// numbers again.
+    #[cfg(feature = "explore")]
+    write_keys: u64,
+    #[cfg(feature = "explore")]
+    read_keys: u64,
 }
 
 impl RecordLayer {
@@ -52,6 +61,26 @@ impl RecordLayer {
             encrypt_state: DirectionState::Invalid,
             decrypt_state: DirectionState::Invalid,
             trial_decryption_len: None,
+            #[cfg(feature = "explore")]
+            write_keys: 0,
+            #[cfg(feature = "explore")]
+            read_keys: 0,
+        }
+    }
+
+    /// What the record layer holds, for explorations.
+    #[cfg(feature = "explore")]
+    pub(crate) fn snapshot(&self) -> crate::explore::Record {
+        crate::explore::Record {
+            write_seq: self.write_seq,
+            write_seq_max: self.write_seq_max,
+            read_seq: self.read_seq,
+            write_keys: self.write_keys,
+            read_keys: self.read_keys,
+            encrypting: self.encrypt_state,
+            decrypting: self.decrypt_state,
+            has_decrypted: self.has_decrypted,
+            trial_decryption: self.trial_decryption_len,
         }
     }
 
@@ -167,6 +196,10 @@ impl RecordLayer {
         max_messages: u64,
     ) {
         self.message_encrypter = Some(cipher);
+        #[cfg(feature = "explore")]
+        {
+            self.write_keys += 1;
+        }
         self.write_seq = 0;
         self.write_seq_max = min(SEQ_SOFT_LIMIT, max_messages);
         self.encrypt_state = DirectionState::Prepared;
@@ -176,6 +209,10 @@ impl RecordLayer {
     /// It is not used until you call `start_decrypting`.
     pub(crate) fn prepare_message_decrypter(&mut self, cipher: CryptoBox<RecordDecrypter>) {
         self.message_decrypter = Some(cipher);
+        #[cfg(feature = "explore")]
+        {
+            self.read_keys += 1;
+        }
         self.read_seq = 0;
         self.decrypt_state = DirectionState::Prepared;
     }

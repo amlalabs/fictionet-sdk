@@ -7,9 +7,13 @@
 //! walks every state reachable within its [`Bounds`] and returns a
 //! [`Report`]: how many states and transitions it saw, and a [`Verdict`].
 //! Two states with the same [key](StateKey::key) are one state, and are
-//! explored once.
+//! explored once. The search keeps a 128-bit fingerprint of each key, as
+//! TLC does, so a large real state costs it a few bytes. Where the state
+//! has no end, [`explore_to_depth`] bounds the walk by the number of
+//! choices from the start instead, and explores each state from its
+//! shortest distance so that none within that number is missed.
 //!
-//! Safety is [`Model::check`], run on every new state. Liveness is checked
+//! Safety is [`Model::check`], run on every arrival before merging. Liveness is checked
 //! on the graph once it is built:
 //!
 //! - a state that is not [settled](Model::settled) and has no choice is a
@@ -17,7 +21,21 @@
 //! - a cycle along which the [clock](StateKey::clock) never moves is a
 //!   cycle with the clock still: a lab in it never reaches its next
 //!   deadline;
-//! - a cycle among states that are not settled is a livelock.
+//! - a cycle among states that are not settled is a livelock;
+//! - every execution eventually reaches [`Model::eventually`]. Finite
+//!   executions end only where no choice remains. Infinite executions are
+//!   assumed to let time advance infinitely often. If the model selects
+//!   a group with [`Model::fair_choice`], that group is weakly fair: while
+//!   [`Model::fair_pending`] stays true it must run eventually. This does not promise
+//!   fairness between different choices in the group. A fair cycle avoiding
+//!   the predicate is a counterexample. Reaching the predicate once
+//!   discharges this obligation, even if it becomes false later.
+//! - [`Model::recurring`] must hold infinitely often on every fair infinite
+//!   execution, and at the end of every finite execution.
+//!
+//! Deadlocks, cycles with the clock still, and unsettled cycles are checked
+//! independently of eventuality. In particular, an unfair cycle with the
+//! clock still is still a failure, not silently discarded.
 //!
 //! Every failure comes with the list of choices that leads to it from the
 //! start, and for a cycle the choices that go round it. [`replay`] runs such
@@ -38,23 +56,29 @@
 //!   id to its own value, and the count and order must match lowest-first
 //!   placement.
 //! - [`runners`]: the real datagram and stream runners over a small family
-//!   of layers, some of which do nothing for a due timer. The property is
-//!   that no cycle keeps the clock still, that the lab never stalls while a
+//!   of layers, some of which do nothing when their timer fires and one of
+//!   which asks for a timer at the time of its call. The property is that
+//!   no cycle keeps the clock still, that the lab never stalls while a
 //!   layer has a timer armed, and that a run ends the way its layer calls
-//!   for. A layer that never declares its timer is the control, and the
-//!   explorer must report it as a deadlock.
+//!   for. A layer that never gives its timer to its environment is the
+//!   control, and the explorer must report it as a deadlock.
 //! - [`lab_clock`]: a lab with a task that wakes itself on every poll. A lab
 //!   cannot stop a task from spinning, so the explorer must report a cycle
 //!   with the clock still. That one is a control, and it fails for good.
 //!   Beside it, a task that waits for nothing must be reported as a
 //!   deadlock, and a task that sleeps must hold.
 //! - [`world_core`]: the world core, `World<S, P>`, one proc's step at a
-//!   time, with a few small procs and links, keyed on the world itself.
+//!   time, each step of each proc a free choice among the core's
+//!   primitives within a bound, keyed on the world itself.
 //!   The step guarantee, no lost wake, a fired wake delivered once, no
-//!   wait naming a retired proc, and a proc waiting for room readied once
-//!   its bytes fit must hold on every state, and no cycle may keep the
-//!   clock still. Five controls, a wrong proc or a wrong lab each, must
-//!   each break the one property they name.
+//!   wait naming a retired proc, a proc waiting for room readied once
+//!   its bytes fit, and a large wait at a shared node served or ended by
+//!   its timer in time must hold on every state, and so must a tree's
+//!   cancels reaching every proc under the one ended, children first;
+//!   no cycle may keep the clock still. Two cases of a shared node, one
+//!   whose only way out is a timer, and the tree must hold too. Ten
+//!   controls, a wrong proc, a wrong lab or a skip bound never reached,
+//!   must each break the one property they name.
 //! - [`world_edge`]: two attachments' frames through devices, lanes, the
 //!   core's edge and a world that may refuse. Frames must stay in order,
 //!   none may be lost, and what a device and the world hold must stay
@@ -82,8 +106,9 @@
 //!   and free and a region that may be cancelled. Every byte read is taken
 //!   once and in order, writes are reported once, the end goes out after
 //!   them, the limits give up only after their whole time, every end has
-//!   its cause and every run ends. Five controls, each one wrong part in
-//!   the stack or the limits, must each find what they name.
+//!   its cause and every run ends. Wrong parts, limits and production
+//!   mutations must each find what they name. A stack rearming its timer
+//!   forever must fail eventuality even while it repeatedly becomes idle.
 //! - [`datagrams`]: the real datagram runner over a socket that queues and
 //!   may close, under a stack the shape of the Search time server. Every
 //!   datagram is taken in order once, what the stack sends goes out at
@@ -142,6 +167,8 @@ pub mod http2_session_streams;
 pub mod lab;
 pub mod lab_clock;
 pub mod observer;
+pub mod qpack;
+pub mod qpack_feedback;
 pub mod qpack_storage;
 pub mod qpack_sync;
 pub mod qpack_table;
@@ -174,7 +201,7 @@ pub mod world;
 pub mod world_core;
 pub mod world_edge;
 
-pub use search::{Bounds, Ceiling, Report, Verdict, explore, replay};
+pub use search::{Bounds, Ceiling, Report, Verdict, audit, explore, explore_to_depth, replay};
 
 use std::fmt::Debug;
 use std::hash::Hash;
@@ -184,6 +211,9 @@ pub trait StateKey {
     /// Equal for two states that behave the same from here on. Every time
     /// in it is taken relative to [`clock`](Self::clock), so two states
     /// that differ only in the clock have one key.
+    /// Equal keys must preserve enabled choices, their successor keys and
+    /// clock movement, safety, settledness, temporal predicates and fairness.
+    /// A history of choices is not a substitute for the stored state.
     type Key: Clone + Eq + Hash + Debug;
     /// The clock the state runs on.
     type Clock: Copy + Ord + Debug;
@@ -191,7 +221,7 @@ pub trait StateKey {
     /// The state's key.
     fn key(&self) -> Self::Key;
 
-    /// The time now, in this state.
+    /// The time now, in this state. Applying a choice must not move it backwards.
     fn clock(&self) -> Self::Clock;
 }
 
@@ -221,6 +251,52 @@ pub trait Model {
     /// Whether `state` is an acceptable place to stop: waiting for the
     /// environment, or finished.
     fn settled(&self, state: &Self::State) -> bool;
+
+    /// A copy of `state` that goes on as `state` would, if the model can
+    /// make one. The explorer goes back to a state it left by its copy;
+    /// without one, it runs the choices to it again from the start.
+    fn copy(&self, _state: &Self::State) -> Option<Self::State> {
+        None
+    }
+
+    /// The state that every execution must eventually reach, under the
+    /// time fairness described in the crate documentation. This predicate
+    /// is independent of being settled: waiting can be acceptable without
+    /// completing the run. Once true, the obligation stays discharged on
+    /// that execution. The default imposes no eventuality obligation.
+    /// Like safety and settledness, its value must agree for equal keys.
+    fn eventually(&self, _state: &Self::State) -> bool {
+        true
+    }
+
+    /// A predicate that must recur on every fair infinite execution and
+    /// hold at every terminal state. Unlike eventuality, satisfying it
+    /// does not discharge the obligation for the remainder of the run.
+    /// Its value must agree for equal keys.
+    fn recurring(&self, _state: &Self::State) -> bool {
+        true
+    }
+
+    /// Selects choices belonging to one weakly fair action group. While
+    /// `fair_pending` stays true, a selected choice must eventually run.
+    /// Individual choices within the group need not all
+    /// run. The default selects no group and imposes only time fairness.
+    /// Selection and enabledness must agree for equal keys.
+    fn fair_choice(&self, _state: &Self::State, _choice: &Self::Choice) -> bool {
+        false
+    }
+
+    /// Whether the fair action group owes progress. By default this means
+    /// some selected choice is enabled. A model with scheduler microsteps
+    /// can keep an environment obligation pending between opportunities
+    /// to execute it. This predicate must depend on stored state and agree
+    /// for equal keys, and a selected choice must discharge or advance the
+    /// obligation it describes.
+    fn fair_pending(&self, state: &Self::State) -> bool {
+        let mut choices = Vec::new();
+        self.choices(state, &mut choices);
+        choices.iter().any(|choice| self.fair_choice(state, choice))
+    }
 }
 
 /// What an exploration is expected to find.
@@ -238,6 +314,11 @@ pub enum Expect {
     /// A cycle among unsettled states: the verdict of a control that goes
     /// round for ever without getting where it should.
     Livelock,
+    /// A terminal state or time advancing cycle reached without ever
+    /// satisfying the eventuality predicate.
+    Eventually,
+    /// A terminal state or fair cycle that misses the recurring predicate.
+    Recurrence,
 }
 
 impl Expect {
@@ -248,6 +329,63 @@ impl Expect {
             Expect::ClockStill => matches!(verdict, Verdict::ClockStill { .. }),
             Expect::Deadlock => matches!(verdict, Verdict::Deadlock { .. }),
             Expect::Livelock => matches!(verdict, Verdict::Livelock { .. }),
+            Expect::Eventually => matches!(verdict, Verdict::Eventually { .. }),
+            Expect::Recurrence => matches!(verdict, Verdict::Recurrence { .. }),
         }
+    }
+}
+
+/// A model whose check names every property a state breaks, explored for
+/// one of them only. A state that breaks other properties is explored on,
+/// so the search answers whether `property` can be broken at all, as a TLC
+/// configuration that lists one invariant does. The model's own check
+/// decides; this only reads its answer.
+pub struct Watch<'m, M, P> {
+    /// The model.
+    pub model: &'m M,
+    /// The one property the search looks for.
+    pub property: P,
+}
+
+impl<M, P> Model for Watch<'_, M, P>
+where
+    M: Model<Violation = Vec<P>>,
+    P: Clone + Debug + PartialEq,
+{
+    type State = M::State;
+    type Choice = M::Choice;
+    type Violation = P;
+    fn start(&self) -> M::State {
+        self.model.start()
+    }
+    fn choices(&self, state: &M::State, out: &mut Vec<M::Choice>) {
+        self.model.choices(state, out);
+    }
+    fn apply(&self, state: &mut M::State, choice: M::Choice) {
+        self.model.apply(state, choice);
+    }
+    fn check(&self, state: &M::State) -> Result<(), P> {
+        match self.model.check(state) {
+            Err(broken) if broken.contains(&self.property) => Err(self.property.clone()),
+            _ => Ok(()),
+        }
+    }
+    fn settled(&self, state: &M::State) -> bool {
+        self.model.settled(state)
+    }
+    fn copy(&self, state: &M::State) -> Option<M::State> {
+        self.model.copy(state)
+    }
+    fn eventually(&self, state: &M::State) -> bool {
+        self.model.eventually(state)
+    }
+    fn recurring(&self, state: &M::State) -> bool {
+        self.model.recurring(state)
+    }
+    fn fair_choice(&self, state: &M::State, choice: &M::Choice) -> bool {
+        self.model.fair_choice(state, choice)
+    }
+    fn fair_pending(&self, state: &M::State) -> bool {
+        self.model.fair_pending(state)
     }
 }

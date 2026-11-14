@@ -8,6 +8,21 @@ use core::{
 };
 use fictionet::stdlib::codec::{Decode, Fail, Stream};
 
+/// Accounting mutations used only by exhaustive exploration.
+#[cfg(feature = "explore")]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum DemuxControl {
+    #[default]
+    /// Applies every accounting rule.
+    Correct,
+    /// Admits a factory's held bytes even when they do not fit.
+    AdmitUnchargedFactory,
+    /// Settles growth without retaining its excess owner.
+    ForgetExcess,
+    /// Blames the last borrowed stream even when it did not grow.
+    BlameUnchanged,
+}
+
 struct Entry<D: Decode> {
     stream: Option<Stream<D>>,
     error: Option<Fail<D::Error>>,
@@ -31,6 +46,8 @@ pub struct Demux<K: Ord, D: Decode, F = fn(&K) -> D> {
     make: F,
     max_streams: usize,
     max_bytes: usize,
+    #[cfg(feature = "explore")]
+    control: DemuxControl,
 }
 /// One live or closed entry for exhaustive exploration.
 #[doc(hidden)]
@@ -56,6 +73,11 @@ pub struct DemuxKey<K, D, E> {
 }
 
 impl<K: Ord + Clone, D: Decode, F: FnMut(&K) -> D> Demux<K, D, F> {
+    /// Selects a production accounting mutation for an exploration.
+    #[cfg(feature = "explore")]
+    pub fn exploration_control(&mut self, control: DemuxControl) {
+        self.control = control;
+    }
     /// Captures scheduling and accounting without settling an escaped stream.
     /// The caller must also key any state retained by its factory.
     #[doc(hidden)]
@@ -99,6 +121,8 @@ impl<K: Ord + Clone, D: Decode, F: FnMut(&K) -> D> Demux<K, D, F> {
             make,
             max_streams,
             max_bytes,
+            #[cfg(feature = "explore")]
+            control: DemuxControl::Correct,
         }
     }
     fn bytes(stream: &Stream<D>) -> usize {
@@ -124,7 +148,10 @@ impl<K: Ord + Clone, D: Decode, F: FnMut(&K) -> D> Demux<K, D, F> {
             }
             let dec = (self.make)(key);
             let held = dec.held();
-            if held > limit.saturating_sub(total) {
+            let admit = held <= limit.saturating_sub(total);
+            #[cfg(feature = "explore")]
+            let admit = admit || self.control == DemuxControl::AdmitUnchargedFactory;
+            if !admit {
                 return 0;
             }
             total = total.saturating_add(held);
@@ -215,7 +242,11 @@ impl<K: Ord + Clone, D: Decode, F: FnMut(&K) -> D> Demux<K, D, F> {
             self.total.set(total);
             // The excess is this stream's only if it grew. A stream that
             // changed nothing, or shrank, leaves the blame where it was.
-            if total > self.max_bytes && after > before {
+            let blame = after > before;
+            #[cfg(feature = "explore")]
+            let blame = (blame || self.control == DemuxControl::BlameUnchanged)
+                && self.control != DemuxControl::ForgetExcess;
+            if total > self.max_bytes && blame {
                 self.excess.set(Some(key));
             }
         }

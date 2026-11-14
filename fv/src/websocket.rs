@@ -57,7 +57,7 @@ use fictionet::stdlib::protocols::websocket::{
 
 use crate::input::Input;
 use crate::seed::Seed;
-use crate::spec::Spec;
+use crate::spec::{Spec, Why};
 
 /// RFC 6455 and RFC 3629, as a receiver and a sender read them.
 pub mod rfc {
@@ -605,7 +605,7 @@ pub struct State {
     eof: bool,
     run: Run,
     reference: Reference,
-    broken: Option<String>,
+    verdict: Result<(), Why>,
 }
 
 /// The key the explorer merges states by.
@@ -618,7 +618,7 @@ pub struct Key {
     eof: bool,
     run: Run,
     reference: Reference,
-    broken: Option<String>,
+    verdict: Result<(), Why>,
 }
 
 /// The specification of `stdlib::protocols::websocket`.
@@ -698,174 +698,346 @@ pub fn spell(choices: &[Choice]) -> Vec<u8> {
     s.take()
 }
 
-impl WebSocket {
-    /// Feeds the decoder what the peer's octets show it, frame by frame,
-    /// comparing each step with the reference.
-    fn pump(&self, s: &mut State) {
-        let Some(decoder) = s.decoder.as_mut() else {
-            return;
-        };
-        // Each turn takes a frame, ends, or waits: at most one turn per
-        // octet, and one more.
-        for _ in 0..=s.shown - s.used + 1 {
-            if s.run != Run::Reading || s.broken.is_some() {
-                return;
-            }
-            let input = &s.wire[s.used..s.shown];
-            let eof = s.eof && s.shown == s.wire.len();
-            let step = decoder.decode(input, eof);
-            let reading = s.reference.read(input, s.receiver, s.limit);
-            let fault = |why: String| Some(format!("{why}; octets {:02x?}", input));
-            if s.reference.closed {
-                // DiscardAfterClose (1.4): after a Close, nothing.
-                // mutant: src/stdlib/protocols/websocket.rs:1095 `return Ok(Step::End);` -> `return Ok(Step::Need);`
+/// Feeds the decoder what the peer's octets show it, frame by frame,
+/// comparing each step with the reference.
+fn pump(s: &mut State) -> Result<(), Why> {
+    let Some(decoder) = s.decoder.as_mut() else {
+        return Ok(());
+    };
+    // Each turn takes a frame, ends, or waits: at most one turn per octet,
+    // and one more.
+    for _ in 0..=s.shown - s.used + 1 {
+        if s.run != Run::Reading {
+            return Ok(());
+        }
+        let input = &s.wire[s.used..s.shown];
+        let eof = s.eof && s.shown == s.wire.len();
+        let step = decoder.decode(input, eof);
+        let reading = s.reference.read(input, s.receiver, s.limit);
+        if s.reference.closed {
+            // `DiscardAfterClose` (1.4): after a Close, nothing.
+            // mutant: src/stdlib/protocols/websocket.rs:1095 `return Ok(Step::End);` -> `return Ok(Step::Need);`
+            // input: seed-1
+            ensure!(
+                matches!(step, Ok(Step::End)),
+                "a step after the Close: {step:?}, octets {input:02x?}"
+            );
+            return Ok(());
+        }
+        match step {
+            Err(AssembleError::Inner(e)) => {
+                s.run = Run::Failed;
+                let reason = Reason::of(e);
+                // Every failure has a cause the frame gives, and the close
+                // code 7.4.1 gives that cause (`ValidControlAccepted`, 5.4,
+                // 5.5).
+                // mutant: src/stdlib/protocols/websocket.rs:header `if !h.opcode.is_control() && h.len > self.limit {` -> `if h.len > self.limit {`
+                // input: seed-3
+                // mutant: src/stdlib/protocols/websocket.rs:close_code `Error::InvalidUtf8 | Error::CloseUtf8 => close_code::INVALID_DATA,` -> `Error::InvalidUtf8 | Error::CloseUtf8 => close_code::PROTOCOL_ERROR,`
+                // input: seed-9
+                // mutant: src/stdlib/protocols/websocket.rs:1129 `if p.opcode == Opcode::Text {` -> `if p.opcode == Opcode::Binary {`
                 // input: seed-1
-                if !matches!(step, Ok(Step::End)) {
-                    s.broken = fault(format!("a step after the Close: {step:?}"));
-                }
-                return;
+                // mutant: src/stdlib/protocols/websocket.rs:1108 `Opcode::Ping => return Ok(Step::Item(Message::Ping(frame.payload), used)),` -> `Opcode::Ping => { self.partial = None; return Ok(Step::Item(Message::Ping(frame.payload), used)); }`
+                // input: seed-1
+                ensure!(
+                    reason
+                        .is_some_and(|r| reading.allows(r) && r.codes().contains(&e.close_code())),
+                    "failed for a cause these octets do not give: {e:?}, close code {}, causes {:?}, octets {input:02x?}",
+                    e.close_code(),
+                    reading.reasons
+                );
+                return Ok(());
             }
-            match step {
-                Err(AssembleError::Inner(e)) => {
-                    // Every failure has a cause the frame gives, and the
-                    // close code 7.4.1 gives that cause
-                    // (`ValidControlAccepted`, 5.4, 5.5).
-                    // mutant: src/stdlib/protocols/websocket.rs:902 `if !h.opcode.is_control() && h.len > self.limit {` -> `if h.len > self.limit {`
-                    // input: seed-3
-                    // mutant: src/stdlib/protocols/websocket.rs:302 `Error::InvalidUtf8 | Error::CloseUtf8 => close_code::INVALID_DATA,` -> `Error::InvalidUtf8 | Error::CloseUtf8 => close_code::PROTOCOL_ERROR,`
-                    // input: seed-9
-                    match Reason::of(e) {
-                        Some(r) if reading.allows(r) && r.codes().contains(&e.close_code()) => {}
-                        _ => {
-                            s.broken = fault(format!(
-                                "failed with {e:?} (close code {}), which these octets do not give: {:?}",
-                                e.close_code(),
-                                reading.reasons
-                            ));
-                        }
-                    }
-                    s.run = Run::Failed;
-                    return;
-                }
-                Err(AssembleError::Incomplete { .. }) => {
-                    // The stream ended inside a message, between frames.
-                    if !(eof && input.is_empty() && s.reference.message.is_some()) {
-                        s.broken = fault(format!(
-                            "said the stream ended inside a message, eof {eof}, message {:?}",
-                            s.reference.message
-                        ));
-                    }
-                    s.run = Run::Failed;
-                    return;
-                }
-                Err(e) => {
-                    s.broken = fault(format!("an error no frame gives: {e:?}"));
-                    return;
-                }
-                Ok(Step::Need) => {
-                    // A frame the RFC refuses is refused by the time its
-                    // header, or the frame, is whole.
-                    // mutant: src/stdlib/protocols/websocket.rs:391 `if rsv != 0 {` -> `if rsv == 9 {`
-                    // input: seed-4
-                    // mutant: src/stdlib/protocols/websocket.rs:898 `(Side::Server, false) => return Err(Error::Unmasked),` -> `(Side::Server, false) => {}`
-                    // input: seed-7
-                    // mutant: src/stdlib/protocols/websocket.rs:1129 `if p.opcode == Opcode::Text {` -> `if p.opcode == Opcode::Binary {`
-                    // input: seed-1
-                    if reading.due && reading.must() {
-                        s.broken = fault(format!(
-                            "waited for more on a frame it must refuse: {:?}",
-                            reading.reasons
-                        ));
-                    } else if reading.frame.is_some() {
-                        s.broken = fault("waited for more with a whole frame".to_string());
-                    } else if eof && input.is_empty() && s.reference.message.is_some() {
-                        s.broken =
-                            fault("did not say the stream ended inside a message".to_string());
-                    }
-                    return;
-                }
-                Ok(Step::End) => {
-                    s.broken = fault("ended with no Close".to_string());
-                    return;
-                }
-                Ok(Step::Item(_, used) | Step::Skip(used)) => {
-                    let delivered = match step {
-                        Ok(Step::Item(m, _)) => Some(m),
-                        _ => None,
-                    };
-                    // `FragmentOrder`, `ControlFrames`, `CloseBody`: only a
-                    // whole frame the RFC lets stand is taken, and it
-                    // brings what the reference reads from it, payload
-                    // unmasked (5.3), with control frames inside a message
-                    // leaving it as it was (`ControlInsideMessage`).
-                    // mutant: src/stdlib/protocols/websocket.rs:396 `if opcode.is_control() && !fin {` -> `if opcode.is_control() && !fin && false {`
-                    // input: seed-6
-                    // mutant: src/stdlib/protocols/websocket.rs:520 `*byte ^= key[offset.wrapping_add(i) % 4];` -> `*byte ^= key[offset.wrapping_add(i) % 3];`
-                    // input: seed-1
-                    // mutant: src/stdlib/protocols/websocket.rs:1059 `(Some(_), Opcode::Text | Opcode::Binary) => {` -> `(Some(_), Opcode::Binary) => {`
-                    // input: seed-16
-                    // mutant: src/stdlib/protocols/websocket.rs:1108 `Opcode::Ping => return Ok(Step::Item(Message::Ping(frame.payload), used)),` -> `Opcode::Ping => { self.partial = None; return Ok(Step::Item(Message::Ping(frame.payload), used)); }`
-                    // input: seed-1
-                    let Some((frame, len)) = reading.frame.clone() else {
-                        s.broken = fault(format!("took {used} octets of no whole frame"));
-                        return;
-                    };
-                    if reading.must() {
-                        s.broken = fault(format!(
-                            "took a frame it must refuse: {:?} {:?}",
-                            reading.reasons, delivered
-                        ));
-                        return;
-                    }
-                    if used != len {
-                        s.broken = fault(format!("took {used} octets of a {len}-octet frame"));
-                        return;
-                    }
-                    let expected = s.reference.take(frame);
-                    if delivered != expected {
-                        s.broken = fault(format!(
-                            "gave {delivered:?} where the RFC gives {expected:?}"
-                        ));
-                        return;
-                    }
-                    s.used += used;
-                }
+            Err(AssembleError::Incomplete { .. }) => {
+                s.run = Run::Failed;
+                // The stream ended inside a message, between frames.
+                // mutant: src/stdlib/protocols/websocket.rs:1100 `Step::Need if eof && input.is_empty() && self.partial.is_some() => {` -> `Step::Need if eof && input.is_empty() => {`
+                // input: seed-21
+                ensure!(
+                    eof && input.is_empty() && s.reference.message.is_some(),
+                    "said the stream ended inside a message: eof {eof}, message {:?}",
+                    s.reference.message
+                );
+                return Ok(());
+            }
+            Err(e) => fail!("an error no frame gives: {e:?}"),
+            Ok(Step::Need) => {
+                // A frame the RFC refuses is refused by the time its
+                // header, or the frame, is whole.
+                // mutant: src/stdlib/protocols/websocket.rs:392 `return Err(Error::ReservedBits(rsv));` -> `return Ok(None);`
+                // input: seed-4
+                ensure!(
+                    !(reading.due && reading.must()),
+                    "waited for more on a frame it must refuse: {:?}, octets {input:02x?}",
+                    reading.reasons
+                );
+                ensure!(
+                    reading.frame.is_none(),
+                    "waited for more with a whole frame: octets {input:02x?}"
+                );
+                // mutant: src/stdlib/protocols/websocket.rs:1100 `Step::Need if eof && input.is_empty() && self.partial.is_some() => {` -> `Step::Need if eof && input.is_empty() && self.partial.is_none() => {`
+                // input: seed-3
+                ensure!(
+                    !(eof && input.is_empty() && s.reference.message.is_some()),
+                    "did not say the stream ended inside a message"
+                );
+                return Ok(());
+            }
+            Ok(Step::End) => {
+                // mutant: src/stdlib/protocols/websocket.rs:1094 `if self.frames.closed {` -> `if !self.frames.closed {`
+                // input: seed-1
+                fail!("ended with no Close before it: octets {input:02x?}");
+            }
+            Ok(Step::Item(_, used) | Step::Skip(used)) => {
+                let delivered = match step {
+                    Ok(Step::Item(m, _)) => Some(m),
+                    _ => None,
+                };
+                let Some((frame, len)) = reading.frame.clone() else {
+                    fail!("took octets of no whole frame: {used}, octets {input:02x?}")
+                };
+                // `FragmentOrder`, `ControlFrames`, `CloseBody`: only a
+                // whole frame the RFC lets stand is taken.
+                // mutant: src/stdlib/protocols/websocket.rs:391 `if rsv != 0 {` -> `if rsv == 9 {`
+                // input: seed-4
+                // mutant: src/stdlib/protocols/websocket.rs:header `(Side::Server, false) => return Err(Error::Unmasked),` -> `(Side::Server, false) => {}`
+                // input: seed-7
+                // mutant: src/stdlib/protocols/websocket.rs:396 `if opcode.is_control() && !fin {` -> `if opcode.is_control() && !fin && false {`
+                // input: seed-6
+                // mutant: src/stdlib/protocols/websocket.rs:check_header `(Some(_), Opcode::Text | Opcode::Binary) => {` -> `(Some(_), Opcode::Binary) => {`
+                // input: seed-16
+                ensure!(
+                    !reading.must(),
+                    "took a frame it must refuse: {:?} {delivered:?}, octets {input:02x?}",
+                    reading.reasons
+                );
+                // mutant: src/stdlib/protocols/websocket.rs:932 `Ok(Step::Item(frame, h.frame_len()))` -> `Ok(Step::Item(frame, h.frame_len().saturating_sub(1)))`
+                // input: seed-1
+                ensure_eq!(used, len, "took a part of a frame, not all of it");
+                let expected = s.reference.take(frame);
+                // It brings what the reference reads from it, payload
+                // unmasked (5.3).
+                // mutant: src/stdlib/protocols/websocket.rs:apply_mask `*byte ^= key[offset.wrapping_add(i) % 4];` -> `*byte ^= key[offset.wrapping_add(i) % 3];`
+                // input: seed-1
+                ensure_eq!(delivered, expected, "gave a message other than the RFC's");
+                s.used += used;
             }
         }
-        s.broken = Some("the decoder made no progress".to_string());
     }
+    fail!("the decoder made no progress in a turn")
+}
 
-    /// Checks frames the endpoint wrote: each is a frame of section 5.2
-    /// with the shortest length, masked when `masked`, and together they
-    /// are `message`, once, in order (5.4), control frames whole (5.5).
-    fn written(
-        frames: &[Frame],
-        message: &Message,
-        masked: bool,
-        fragment: usize,
-    ) -> Result<(), String> {
-        let receiver = if masked { Side::Server } else { Side::Client };
-        let mut reference = Reference::default();
-        let mut got = Vec::new();
-        for f in frames {
-            let bytes =
-                Wire::to_bytes(f).map_err(|e| format!("a frame it made does not write: {e:?}"))?;
-            let reading = reference.read(&bytes, receiver, MAX_MESSAGE);
-            let Some((frame, len)) = reading.frame.clone() else {
-                return Err(format!("wrote {bytes:02x?}, not one whole frame"));
-            };
-            if len != bytes.len() || !reading.reasons.is_empty() {
-                return Err(format!("wrote {bytes:02x?}: {:?}", reading.reasons));
-            }
-            if !rfc::control(frame.opcode) && frame.payload.len() > fragment.clamp(1, MAX_PAYLOAD) {
-                return Err(format!("a fragment of {} octets", frame.payload.len()));
-            }
-            got.extend(reference.take(frame));
+/// Checks frames the endpoint wrote: each is a frame of section 5.2 with
+/// the shortest length, masked when `masked`, and together they are
+/// `message`, once, in order (5.4), control frames whole (5.5).
+fn written(frames: &[Frame], message: &Message, masked: bool, fragment: usize) -> Result<(), Why> {
+    let receiver = if masked { Side::Server } else { Side::Client };
+    let mut reference = Reference::default();
+    let mut got = Vec::new();
+    for f in frames {
+        let Ok(bytes) = Wire::to_bytes(f) else {
+            fail!("a frame it made does not write: {f:?}")
+        };
+        let reading = reference.read(&bytes, receiver, MAX_MESSAGE);
+        // mutant: src/stdlib/protocols/websocket.rs:write_header `n if n < 126 => out.push(masked | n as u8),` -> `n if n < 125 => out.push(masked | n as u8),`
+        // input: seed-2
+        // mutant: src/stdlib/protocols/websocket.rs:to_frames `opcode: if i == 0 {` -> `opcode: if i < 2 {`
+        // input: seed-2
+        ensure!(
+            reading
+                .frame
+                .as_ref()
+                .is_some_and(|(_, len)| *len == bytes.len())
+                && reading.reasons.is_empty(),
+            "wrote octets that are not one frame the RFC allows: {bytes:02x?} {:?}",
+            reading.reasons
+        );
+        let Some((frame, _)) = reading.frame else {
+            return Ok(());
+        };
+        // mutant: src/stdlib/protocols/websocket.rs:to_frames `let size = max_fragment.clamp(1, MAX_PAYLOAD);` -> `let size = max_fragment.clamp(2, MAX_PAYLOAD);`
+        // input: seed-2
+        ensure!(
+            rfc::control(frame.opcode) || frame.payload.len() <= fragment.clamp(1, MAX_PAYLOAD),
+            "wrote a fragment over the size asked for: {} octets",
+            frame.payload.len()
+        );
+        got.extend(reference.take(frame));
+    }
+    ensure!(
+        got == [message.clone()] && reference.message.is_none(),
+        "wrote frames that are not the message: {got:?} for {message:?}"
+    );
+    Ok(())
+}
+
+/// The endpoint writes `message` in fragments of `fragment` octets,
+/// masked with `key` when it is a client.
+fn write_message(message: &Message, fragment: usize, key: Option<[u8; 4]>) -> Result<(), Why> {
+    // 5.5: a control frame's payload is at most 125 octets, so a Close
+    // reason at most 123; 7.4: only a code an endpoint may send.
+    let body = match message {
+        Message::Close(Some(c)) => {
+            (rfc::code(c.code) == rfc::Code::Sendable).then_some(2 + c.reason.len())
         }
-        if got != [message.clone()] || reference.message.is_some() {
-            return Err(format!("wrote {got:?} for {message:?}"));
+        Message::Close(None) => Some(0),
+        Message::Ping(p) | Message::Pong(p) => Some(p.len()),
+        _ => Some(0),
+    };
+    let allowed = body.is_some_and(|n| n <= 125);
+    let made = match key {
+        Some(k) => message.to_masked_frames(fragment, || k),
+        None => message.to_frames(fragment, None),
+    };
+    // The endpoint sends only messages the RFC allows, and every message
+    // it may send it can.
+    // mutant: src/stdlib/protocols/websocket.rs:is_sendable `matches!(code, 1000..=1003 | 1007..=1014 | 3000..=4999)` -> `matches!(code, 1000..=1003 | 1005..=1014 | 3000..=4999)`
+    // input: seed-2
+    ensure!(
+        made.is_ok() == allowed,
+        "wrote a message when the RFC forbids it, or refused one it allows: {message:?} {made:?}, allowed {allowed}"
+    );
+    match made {
+        Ok(frames) => written(&frames, message, key.is_some(), fragment),
+        Err(_) => Ok(()),
+    }
+}
+
+/// The endpoint writes one frame as it is.
+fn write_frame(fin: bool, opcode: u8, key: Option<[u8; 4]>, payload: &[u8]) -> Result<(), Why> {
+    let op = match opcode % 6 {
+        0 => Opcode::Continuation,
+        1 => Opcode::Text,
+        2 => Opcode::Binary,
+        3 => Opcode::Close,
+        4 => Opcode::Ping,
+        _ => Opcode::Pong,
+    };
+    let frame = Frame {
+        fin,
+        opcode: op,
+        mask: key,
+        payload: payload.to_vec(),
+    };
+    let n = op.to_u8();
+    let close_ok = match payload.len() {
+        0 => true,
+        1 => false,
+        _ => {
+            rfc::code(u16::from_be_bytes([payload[0], payload[1]])) == rfc::Code::Sendable
+                && rfc::is_utf8(&payload[2..])
         }
-        Ok(())
+    };
+    let allowed = !rfc::control(n) || (fin && payload.len() <= 125 && (n != 0x8 || close_ok));
+    let made = Wire::to_bytes(&frame);
+    // A control frame the endpoint may not send (5.5, 5.5.1) it refuses.
+    // mutant: src/stdlib/protocols/websocket.rs:write_frame `|| opcode.is_control() && (!fin || payload.len() > MAX_CONTROL_PAYLOAD)` -> `|| opcode.is_control() && payload.len() > MAX_CONTROL_PAYLOAD`
+    // input: seed-2
+    ensure!(
+        made.is_ok() == allowed,
+        "wrote a frame when the RFC forbids it, or refused one it allows: {frame:?} {made:?}, allowed {allowed}"
+    );
+    let Ok(bytes) = made else {
+        return Ok(());
+    };
+    let h = rfc::head(&bytes);
+    let minimal = match h.len {
+        Some((n, 7)) => n < 126,
+        Some((n, 16)) => n >= 126,
+        Some((n, 64)) => n > 0xffff && n >> 63 == 0,
+        _ => false,
+    };
+    let body = h.size.and_then(|at| bytes.get(at..));
+    let seen = match (body, h.key) {
+        (Some(b), Some(k)) => Some(rfc::unmask(b, k)),
+        (Some(b), None) => Some(b.to_vec()),
+        _ => None,
+    };
+    // What it writes is section 5.2's layout of its fields, with the
+    // shortest length (5.2) and the payload masked by 5.3.
+    // mutant: src/stdlib/protocols/websocket.rs:write_header `out.push(if fin { 0x80 } else { 0 } | opcode.to_u8());` -> `out.push(if fin { 0x80 } else { 0 } | opcode.to_u8() | 0x40);`
+    // input: seed-2
+    ensure!(
+        h.fin() == Some(fin)
+            && h.rsv() == Some(0)
+            && h.opcode() == Some(n)
+            && h.key == key
+            && h.masked() == Some(key.is_some())
+            && minimal
+            && h.len.map(|(n, _)| n) == Some(payload.len() as u64)
+            && seen.as_deref() == Some(payload),
+        "wrote a frame other than its fields: {frame:?} as {bytes:02x?}"
+    );
+    Ok(())
+}
+
+impl WebSocket {
+    fn step(&self, s: &mut State, choice: Choice) -> Result<(), Why> {
+        match choice {
+            Choice::Begin { server, limit } => {
+                if s.decoder.is_none() {
+                    s.receiver = if server { Side::Server } else { Side::Client };
+                    s.limit = limit.min(MAX_MESSAGE);
+                    s.decoder = Some(Messages::for_receiver(s.receiver).with_limit(limit));
+                }
+                Ok(())
+            }
+            Choice::Frame {
+                b0,
+                key,
+                form,
+                mut payload,
+                pad,
+            } => {
+                if !s.eof {
+                    payload.resize(payload.len() + pad as usize, b'a');
+                    s.wire.extend(rfc::frame(b0, key, form, &payload));
+                }
+                Ok(())
+            }
+            Choice::Raw(b) => {
+                if !s.eof {
+                    s.wire.extend(b);
+                }
+                Ok(())
+            }
+            Choice::Show(n) => {
+                s.shown = (s.shown + usize::from(n)).min(s.wire.len());
+                pump(s)
+            }
+            Choice::Eof => {
+                s.shown = s.wire.len();
+                s.eof = true;
+                pump(s)
+            }
+            Choice::Write {
+                kind,
+                code,
+                payload,
+                fragment,
+                key,
+            } => {
+                let text = || String::from_utf8_lossy(&payload).into_owned();
+                let message = match kind {
+                    0 => Message::Text(text()),
+                    1 => Message::Binary(payload.clone()),
+                    2 => Message::Ping(payload.clone()),
+                    3 => Message::Pong(payload.clone()),
+                    4 => Message::Close(None),
+                    _ => Message::Close(Some(Close {
+                        code,
+                        reason: text(),
+                    })),
+                };
+                write_message(&message, usize::from(fragment), key)
+            }
+            Choice::WriteFrame {
+                fin,
+                opcode,
+                key,
+                payload,
+            } => write_frame(fin, opcode, key, &payload),
+        }
     }
 }
 
@@ -885,7 +1057,7 @@ impl Spec for WebSocket {
             eof: false,
             run: Run::Reading,
             reference: Reference::default(),
-            broken: None,
+            verdict: Ok(()),
         }
     }
 
@@ -905,7 +1077,8 @@ impl Spec for WebSocket {
         }
         // After a failure, the end of the stream or a Close, nothing the
         // peer sends is read: the fuzz target sends it all the same.
-        if state.run == Run::Failed || state.eof || state.reference.closed {
+        if state.run == Run::Failed || state.eof || state.reference.closed || state.verdict.is_err()
+        {
             return;
         }
         let unshown = state.wire.len() - state.shown;
@@ -999,222 +1172,48 @@ impl Spec for WebSocket {
     }
 
     fn apply(&self, s: &mut State, choice: Choice) {
-        match choice {
-            Choice::Begin { server, limit } => {
-                if s.decoder.is_none() {
-                    s.receiver = if server { Side::Server } else { Side::Client };
-                    s.limit = limit.min(MAX_MESSAGE);
-                    s.decoder = Some(Messages::for_receiver(s.receiver).with_limit(limit));
-                }
-            }
-            Choice::Frame {
-                b0,
-                key,
-                form,
-                mut payload,
-                pad,
-            } => {
-                if !s.eof {
-                    payload.resize(payload.len() + pad as usize, b'a');
-                    s.wire.extend(rfc::frame(b0, key, form, &payload));
-                }
-            }
-            Choice::Raw(b) => {
-                if !s.eof {
-                    s.wire.extend(b);
-                }
-            }
-            Choice::Show(n) => {
-                s.shown = (s.shown + usize::from(n)).min(s.wire.len());
-                self.pump(s);
-            }
-            Choice::Eof => {
-                s.shown = s.wire.len();
-                s.eof = true;
-                self.pump(s);
-            }
-            Choice::Write {
-                kind,
-                code,
-                payload,
-                fragment,
-                key,
-            } => {
-                let text = || String::from_utf8_lossy(&payload).into_owned();
-                let message = match kind {
-                    0 => Message::Text(text()),
-                    1 => Message::Binary(payload.clone()),
-                    2 => Message::Ping(payload.clone()),
-                    3 => Message::Pong(payload.clone()),
-                    4 => Message::Close(None),
-                    _ => Message::Close(Some(Close {
-                        code,
-                        reason: text(),
-                    })),
-                };
-                // 5.5: a control frame's payload is at most 125 octets, so
-                // a Close reason at most 123; 7.4: only a code an
-                // endpoint may send.
-                let body = match &message {
-                    Message::Close(Some(c)) => {
-                        if rfc::code(c.code) == rfc::Code::Sendable {
-                            Some(2 + c.reason.len())
-                        } else {
-                            None
-                        }
-                    }
-                    Message::Close(None) => Some(0),
-                    Message::Ping(p) | Message::Pong(p) => Some(p.len()),
-                    _ => Some(0),
-                };
-                let allowed = body.is_some_and(|n| n <= 125);
-                let fragment = usize::from(fragment);
-                let made = match key {
-                    Some(k) => message.to_masked_frames(fragment, || k),
-                    None => message.to_frames(fragment, None),
-                };
-                // The endpoint sends only frames the RFC allows, and every
-                // message it may send it can.
-                // mutant: src/stdlib/protocols/websocket.rs:152 `matches!(code, 1000..=1003 | 1007..=1014 | 3000..=4999)` -> `matches!(code, 1000..=1003 | 1005..=1014 | 3000..=4999)`
-                // input: seed-2
-                // mutant: src/stdlib/protocols/websocket.rs:809 `n if n < 126 => out.push(masked | n as u8),` -> `n if n < 125 => out.push(masked | n as u8),`
-                // input: seed-2
-                // mutant: src/stdlib/protocols/websocket.rs:684 `opcode: if i == 0 {` -> `opcode: if i < 2 {`
-                // input: seed-2
-                match (made, allowed) {
-                    (Ok(frames), true) => {
-                        if let Err(why) = Self::written(&frames, &message, key.is_some(), fragment)
-                        {
-                            s.broken = Some(why);
-                        }
-                    }
-                    (Err(_), false) => {}
-                    (made, _) => {
-                        s.broken = Some(format!(
-                            "writing {message:?}: {made:?}, where the RFC {}",
-                            if allowed { "allows it" } else { "forbids it" }
-                        ));
-                    }
-                }
-            }
-            Choice::WriteFrame {
-                fin,
-                opcode,
-                key,
-                payload,
-            } => {
-                let op = match opcode % 6 {
-                    0 => Opcode::Continuation,
-                    1 => Opcode::Text,
-                    2 => Opcode::Binary,
-                    3 => Opcode::Close,
-                    4 => Opcode::Ping,
-                    _ => Opcode::Pong,
-                };
-                let frame = Frame {
-                    fin,
-                    opcode: op,
-                    mask: key,
-                    payload: payload.clone(),
-                };
-                let n = op.to_u8();
-                let close_ok = match payload.len() {
-                    0 => true,
-                    1 => false,
-                    _ => {
-                        rfc::code(u16::from_be_bytes([payload[0], payload[1]]))
-                            == rfc::Code::Sendable
-                            && rfc::is_utf8(&payload[2..])
-                    }
-                };
-                let allowed =
-                    !rfc::control(n) || (fin && payload.len() <= 125 && (n != 0x8 || close_ok));
-                // A frame the endpoint writes is section 5.2's layout of
-                // its fields, with the shortest length (5.2) and the
-                // payload masked by 5.3; a control frame it may not send
-                // (5.5, 5.5.1) it refuses.
-                // mutant: src/stdlib/protocols/websocket.rs:785 `|| opcode.is_control() && (!fin || payload.len() > MAX_CONTROL_PAYLOAD)` -> `|| opcode.is_control() && payload.len() > MAX_CONTROL_PAYLOAD`
-                // input: seed-2
-                // mutant: src/stdlib/protocols/websocket.rs:806 `out.push(if fin { 0x80 } else { 0 } | opcode.to_u8());` -> `out.push(if fin { 0x80 } else { 0 } | opcode.to_u8() | 0x40);`
-                // input: seed-2
-                match (Wire::to_bytes(&frame), allowed) {
-                    (Ok(bytes), true) => {
-                        let h = rfc::head(&bytes);
-                        let minimal = match h.len {
-                            Some((n, 7)) => n < 126,
-                            Some((n, 16)) => n >= 126,
-                            Some((n, 64)) => n > 0xffff && n >> 63 == 0,
-                            _ => false,
-                        };
-                        let body = h.size.and_then(|at| bytes.get(at..));
-                        let payload_seen = match (body, h.key) {
-                            (Some(b), Some(k)) => Some(rfc::unmask(b, k)),
-                            (Some(b), None) => Some(b.to_vec()),
-                            _ => None,
-                        };
-                        if h.fin() != Some(fin)
-                            || h.rsv() != Some(0)
-                            || h.opcode() != Some(n)
-                            || h.key != key
-                            || h.masked() != Some(key.is_some())
-                            || !minimal
-                            || h.len.map(|(n, _)| n) != Some(payload.len() as u64)
-                            || payload_seen.as_deref() != Some(payload.as_slice())
-                        {
-                            s.broken = Some(format!("wrote {frame:?} as {bytes:02x?}"));
-                        }
-                    }
-                    (Err(_), false) => {}
-                    (made, _) => {
-                        s.broken = Some(format!(
-                            "writing {frame:?}: {made:?}, where the RFC {}",
-                            if allowed { "allows it" } else { "forbids it" }
-                        ));
-                    }
-                }
-            }
+        if s.verdict.is_ok() {
+            s.verdict = self.step(s, choice);
         }
     }
 
-    fn check(&self, s: &State) -> Result<(), String> {
-        if let Some(why) = &s.broken {
-            return Err(why.clone());
-        }
+    fn check(&self, s: &State) -> Result<(), Why> {
+        s.verdict.clone()?;
         let Some(decoder) = &s.decoder else {
             return Ok(());
         };
         if s.run == Run::Failed {
             return Ok(());
         }
-        // `Assembly.tla`'s `RetainedWithinLimit` and `HeldTracks`: the
-        // message in progress is the reference's, held within the limit,
-        // and `held` is its allocation.
-        // mutant: src/stdlib/protocols/websocket.rs:730 `let to = self.data.capacity().saturating_mul(2).min(limit).max(want);` -> `let to = self.data.capacity().saturating_mul(2).max(want);`
-        // input: seed-3
-        // mutant: src/stdlib/protocols/websocket.rs:1089 `self.partial.as_ref().map_or(0, |p| p.data.capacity())` -> `self.partial.as_ref().map_or(0, |p| p.data.len())`
-        // input: seed-3
         let snap = decoder.snapshot();
         let held = decoder.held();
         let partial = snap.partial.as_ref();
-        if held > decoder.limit()
-            || partial.map_or(0, |p| p.capacity) != held
-            || partial.is_some_and(|p| p.capacity > s.limit)
-        {
-            return Err(format!(
-                "holds {held} octets ({:?} allocated) under a limit of {}",
-                partial.map(|p| p.capacity),
-                s.limit
-            ));
-        }
+        // `Assembly.tla`'s `RetainedWithinLimit` and `HeldTracks`: the
+        // message in progress is held within the limit, and `held` is its
+        // allocation.
+        // mutant: src/stdlib/protocols/websocket.rs:append `let to = self.data.capacity().saturating_mul(2).min(limit).max(want);` -> `let to = self.data.capacity().saturating_mul(2).max(want);`
+        // input: seed-3
+        // mutant: src/stdlib/protocols/websocket.rs:held `self.partial.as_ref().map_or(0, |p| p.data.capacity())` -> `self.partial.as_ref().map_or(0, |p| p.data.len())`
+        // input: seed-3
+        ensure!(
+            held <= decoder.limit()
+                && partial.map_or(0, |p| p.capacity) == held
+                && partial.is_none_or(|p| p.capacity <= s.limit),
+            "holds more than its limit, or held is not its allocation: {held}, {:?}, limit {}",
+            partial.map(|p| p.capacity),
+            s.limit
+        );
         let mine = s.reference.message.as_ref();
-        if partial.map(|p| (p.opcode.to_u8(), &p.data)) != mine.map(|(op, d)| (*op, d))
-            || snap.closed != s.reference.closed
-        {
-            return Err(format!(
-                "holds {partial:?}, closed {}, where the RFC has {mine:?}, closed {}",
-                snap.closed, s.reference.closed
-            ));
-        }
+        // The message in progress is the reference's (5.4).
+        // mutant: src/stdlib/protocols/websocket.rs:1124 `p.append(&frame.payload, self.limit);` -> `p.append(&frame.payload[..frame.payload.len() / 2], self.limit);`
+        // input: seed-3
+        ensure!(
+            partial.map(|p| (p.opcode.to_u8(), &p.data)) == mine.map(|(op, d)| (*op, d))
+                && snap.closed == s.reference.closed,
+            "holds a message other than the RFC's: {partial:?}, closed {}, where the RFC has {mine:?}, closed {}",
+            snap.closed,
+            s.reference.closed
+        );
         Ok(())
     }
 
@@ -1227,7 +1226,7 @@ impl Spec for WebSocket {
             eof: s.eof,
             run: s.run,
             reference: s.reference.clone(),
-            broken: s.broken.clone(),
+            verdict: s.verdict.clone(),
         }
     }
 }
@@ -1314,7 +1313,7 @@ pub fn seeds() -> Vec<Vec<u8>> {
     steps.extend(std::iter::repeat_n(Choice::Show(1), 42));
     steps.push(Choice::Eof);
     seeds.push(spell(&steps));
-    // seed-4 to seed-20: a server reads one frame each, most of which it
+    // seed-4 to seed-21: a server reads one frame each, most of which it
     // must refuse.
     let form = |b0: u8, form: u8, payload: &[u8], pad: u32| Choice::Frame {
         b0,
@@ -1356,6 +1355,8 @@ pub fn seeds() -> Vec<Vec<u8>> {
         vec![frame(0x81, k, b"x")],
         vec![frame(0x88, k, &[0x07, 0xd0])],
         vec![form(0x82, 0, b"big", 65_597), frame(0x88, k, &[0x03, 0xf4])],
+        // 21: a whole message, then the end of the stream.
+        vec![frame(0x81, k, b"hi"), Choice::Eof],
     ];
     for (i, mut steps) in one.into_iter().enumerate() {
         let begin = if i == 14 {

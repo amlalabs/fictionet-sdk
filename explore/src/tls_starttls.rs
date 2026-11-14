@@ -1,17 +1,21 @@
 //! STARTTLS schedules drive the mail session shared with the integration tests.
-//! Complete choice histories conservatively distinguish opaque TLS and driver
-//! states. This finite exploration covers plaintext input and the write fence;
+//! The key is the state the code holds: the session's input, output and
+//! counts, the TLS session it negotiated (the secure layer's and the TLS
+//! layer's snapshots), what the switch holds, and what the harness holds.
+//! This finite exploration covers plaintext input and the write fence;
 //! the integration tests exercise the subsequent cryptographic handshake.
 
 use crate::{Bounds, Model, Report, StateKey, explore};
+use fictionet::Seed;
 use fictionet::stdlib::{
     layer::{
         Admit, ByteStream, Env, Handoff, Handover, Harness, Layer, StreamCommand, StreamEvent,
         Successor, Switch, Top,
     },
     network::ConnInfo,
+    services::tls::{SecureSnapshot, TlsHeld, TlsSnapshot},
 };
-use fictionet::{Seed, time::Instant};
+use fictionet::time::Instant;
 use std::{
     convert::Infallible,
     sync::{Arc, Mutex},
@@ -171,7 +175,7 @@ impl<const INHERIT: bool> Layer for Success<INHERIT> {
     type Error = <Secured as Layer>::Error;
     fn on_event(
         &mut self,
-        env: &mut Env<'_, Self::Report>,
+        env: &mut Env<'_, Self::Report, Self::Timer>,
         event: StreamEvent,
     ) -> Result<Admit<StreamEvent>, Self::Error> {
         if let StreamEvent::Data(bytes) = &event
@@ -183,15 +187,21 @@ impl<const INHERIT: bool> Layer for Success<INHERIT> {
     }
     fn on_command(
         &mut self,
-        env: &mut Env<'_, Self::Report>,
+        env: &mut Env<'_, Self::Report, Self::Timer>,
         command: Infallible,
     ) -> Result<Admit<Infallible>, Self::Error> {
         self.secure.on_command(env, command)
     }
-    fn advance(&mut self, env: &mut Env<'_, Self::Report>) -> Result<bool, Self::Error> {
+    fn advance(
+        &mut self,
+        env: &mut Env<'_, Self::Report, Self::Timer>,
+    ) -> Result<bool, Self::Error> {
         self.secure.advance(env)
     }
-    fn take_command(&mut self, env: &mut Env<'_, Self::Report>) -> Option<StreamCommand> {
+    fn take_command(
+        &mut self,
+        env: &mut Env<'_, Self::Report, Self::Timer>,
+    ) -> Option<StreamCommand> {
         self.secure.take_command(env)
     }
     fn take_event(&mut self) -> Option<Infallible> {
@@ -202,20 +212,17 @@ impl<const INHERIT: bool> Layer for Success<INHERIT> {
     }
     fn on_done(
         &mut self,
-        env: &mut Env<'_, Self::Report>,
+        env: &mut Env<'_, Self::Report, Self::Timer>,
         done: Self::Done,
     ) -> Result<(), Self::Error> {
         self.secure.on_done(env, done)
     }
     fn on_timer(
         &mut self,
-        env: &mut Env<'_, Self::Report>,
+        env: &mut Env<'_, Self::Report, Self::Timer>,
         timer: Self::Timer,
-    ) -> Result<bool, Self::Error> {
+    ) -> Result<(), Self::Error> {
         self.secure.on_timer(env, timer)
-    }
-    fn deadline(&self) -> Option<(Instant, Self::Timer)> {
-        self.secure.deadline()
     }
     fn is_terminal(&self) -> bool {
         self.secure.is_terminal()
@@ -236,6 +243,9 @@ impl<const INHERIT: bool> Layer for Success<INHERIT> {
 
 pub struct Starttls<const INHERIT: bool> {
     config: Arc<rustls::ServerConfig>,
+    /// The run state each schedule's TLS starts from, forked for it: the
+    /// run's randomness and date, and the config's session store.
+    shared: rustls::RunState,
     pub part: Part,
 }
 
@@ -257,33 +267,61 @@ impl<const INHERIT: bool> Starttls<INHERIT> {
                     not_after: Time::from_unix(4102444800)?,
                 },
             )?;
-            *result.lock().unwrap() = Some(leaf.server_config(
+            let config = leaf.server_config(&fictionet::stdlib::layer::Budget::unlimited())?;
+            let mut shared = fictionet::stdlib::services::tls::run_state(
                 &cx,
                 std::time::SystemTime::UNIX_EPOCH + Duration::from_secs(1_800_000_000),
-                &fictionet::stdlib::layer::Budget::unlimited(),
-            )?);
+            );
+            if let Some(sessions) = config.sessions {
+                shared.server_sessions = Box::new(sessions);
+            }
+            *result.lock().unwrap() = Some((config.config, shared));
             Ok(())
         }))
         .unwrap();
-        let config = saved.lock().unwrap().take().unwrap();
-        Self { config, part }
+        let (config, shared) = saved.lock().unwrap().take().unwrap();
+        Self {
+            config,
+            shared,
+            part,
+        }
     }
 }
 
 pub struct State<const INHERIT: bool> {
     harness: Harness<Switch<Plain, Success<INHERIT>>>,
     trace: Arc<Mutex<Trace>>,
-    path: Vec<Choice>,
     sent: usize,
+    /// The last move let the client take one byte of a longer reply.
+    split: bool,
     failed: bool,
+}
+
+/// What the mail session holds.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+struct Session {
+    input: Vec<u8>,
+    out: Vec<Vec<u8>>,
+    produced: u64,
+    written: u64,
+    next: Option<(SecureSnapshot, TlsSnapshot)>,
+    below: Vec<TlsHeld>,
+    input_over: bool,
+    end_sent: bool,
+    waiting: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Key {
-    path: Vec<Choice>,
+    session: Option<Session>,
+    /// Whether the switch owes a drop, and how many events it holds.
+    switch: (bool, Vec<TlsHeld>),
     trace: Trace,
     output: Vec<u8>,
+    unread: usize,
+    room: Option<usize>,
     sent: usize,
+    split: bool,
     failed: bool,
 }
 
@@ -291,11 +329,35 @@ impl<const INHERIT: bool> StateKey for State<INHERIT> {
     type Key = Key;
     type Clock = u8;
     fn key(&self) -> Key {
+        let switch = self.harness.layer();
+        // No time passes in this exploration: every time is from zero.
+        let session = switch.first().map(|plain| {
+            let mail = &plain.mail;
+            Session {
+                input: mail.input.clone(),
+                out: mail.out.iter().cloned().collect(),
+                produced: mail.produced,
+                written: mail.written,
+                next: mail
+                    .next
+                    .as_ref()
+                    .map(|secure| (secure.snapshot(), secure.tls().snapshot(Instant::ZERO))),
+                below: mail.below.iter().map(TlsHeld::event).collect(),
+                input_over: mail.input_over,
+                end_sent: mail.end_sent,
+                waiting: mail.waiting,
+            }
+        });
+        let (owed, below, _) = switch.held();
         Key {
-            path: self.path.clone(),
+            session,
+            switch: (owed, below.iter().map(TlsHeld::event).collect()),
             trace: self.trace.lock().unwrap().clone(),
             output: self.harness.output().to_vec(),
+            unread: self.harness.unread(),
+            room: self.harness.room(),
             sent: self.sent,
+            split: self.split,
             failed: self.failed,
         }
     }
@@ -317,6 +379,7 @@ impl<const INHERIT: bool> Model for Starttls<INHERIT> {
         let mut mail = Mail::plain(
             ConnInfo::default(),
             self.config.clone(),
+            fictionet_buf::Fork::fork(&self.shared),
             Duration::from_secs(10),
         );
         mail.careless = match self.part {
@@ -336,8 +399,8 @@ impl<const INHERIT: bool> Model for Starttls<INHERIT> {
         State {
             harness,
             trace,
-            path: Vec::new(),
             sent: 0,
+            split: false,
             failed: false,
         }
     }
@@ -352,14 +415,14 @@ impl<const INHERIT: bool> Model for Starttls<INHERIT> {
             let pending = plain.mail.produced - plain.mail.written;
             if pending > 0 {
                 out.push(Choice::Write(pending as usize));
-                if pending > 1 && !matches!(state.path.last(), Some(Choice::Write(_))) {
+                if pending > 1 && !state.split {
                     out.push(Choice::Write(1));
                 }
             }
         }
     }
     fn apply(&self, state: &mut Self::State, choice: Choice) {
-        state.path.push(choice);
+        state.split = choice == Choice::Write(1);
         let result = match choice {
             Choice::Receive(end) => {
                 let bytes = INPUT[state.sent..end].concat();

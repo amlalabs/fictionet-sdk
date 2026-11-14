@@ -28,6 +28,7 @@ use fictionet::stdlib::services::dns::authority::{ServerConfig, Zones};
 use fictionet::stdlib::services::dns::resolver::Config;
 use fictionet::stdlib::services::dns::zone::{Denial, Node, Zone, ZoneData};
 use fictionet::stdlib::services::dns::{Event, WallClock};
+use fictionet::stdlib::services::tls;
 use fictionet::stdlib::web::httpd::{self, Exchange, Handler, Reply};
 use fictionet::stdlib::world::net::dns::encrypted::Fronts;
 use fictionet::stdlib::world::net::dns::{Authoritative, Recursive};
@@ -339,8 +340,8 @@ async fn tls(
     server: &str,
     alpn: &[&[u8]],
 ) -> TlsClient<tcp::TcpConnection> {
-    let config = client_config(fcx, date(NOW), Some(roots), alpn).unwrap();
-    m.tls_with_config(fcx, to, server, config)
+    let config = client_config(Some(roots), alpn).unwrap();
+    m.tls_with_config(fcx, to, server, config, tls::run_state(fcx, date(NOW)))
         .await
         .expect("a TLS connection")
 }
@@ -746,13 +747,16 @@ fn dns_over_https_refuses_what_it_does_not_serve() {
 
         // The handshake for another name succeeds, with a certificate that
         // does not cover it, which this client does not check.
-        let config = client_config(&fcx, date(NOW), None, &[b"http/1.1"]).unwrap();
+        let config = client_config(None, &[b"http/1.1"]).unwrap();
         let to = at(RESOLVER, 443);
         for (sni, host) in [
             ("other.example", "other.example"),
             ("other.example", DOH_NAME),
         ] {
-            let conn = m.tls_with_config(&fcx, to, sni, config.clone()).await?;
+            let shared = tls::run_state(&fcx, date(NOW));
+            let conn = m
+                .tls_with_config(&fcx, to, sni, config.clone(), shared)
+                .await?;
             let got = http(&fcx, conn, false, get(false, host, &path, &[])).await;
             assert_eq!(got.status, StatusCode::MISDIRECTED_REQUEST, "{sni} {host}");
         }

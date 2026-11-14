@@ -8,7 +8,7 @@ use fictionet::stdlib::network::ConnInfo;
 use fictionet::stdlib::services::stack::{BoxError, Boxed, Job};
 use fictionet::time::Instant;
 
-use super::{HandshakeError, Secure, TlsLayer};
+use super::{HandshakeError, Secure, SelectedConfig, TlsLayer};
 use rustls_pki_types::{CertificateDer, PrivateKeyDer};
 use std::future::Future;
 use std::pin::Pin;
@@ -60,20 +60,13 @@ pub struct Selected {
 impl Selected {
     /// Builds a rustls configuration from the selected material. This is
     /// an adapter for rustls layers; another implementation reads the DER
-    /// material directly. Clock and randomness come from the run. Its
-    /// [`session_store`](super::session_store) is paid for from `sessions`,
-    /// the budget of whatever keeps the configuration, once; fails with
-    /// [`rustls::Error::BudgetExhausted`] if that has no room. The
-    /// configuration bounds its handshake output
+    /// material directly. Clock, randomness and session storage come from
+    /// each connection's [`run_state`](super::run_state), not from the
+    /// configuration. The configuration bounds its handshake output
     /// ([`ServerConfig::most_connection`](super::ServerConfig::most_connection)),
     /// so a connection's handshake waits for memory and never fails for it.
-    pub fn rustls_config(
-        &self,
-        cx: &Cx,
-        start: SystemTime,
-        sessions: &Budget,
-    ) -> Result<super::ServerConfig, rustls::Error> {
-        let mut config = super::config_builder(cx, start)
+    pub fn rustls_config(&self) -> Result<super::ServerConfig, rustls::Error> {
+        let mut config = super::config_builder()
             .with_safe_default_protocol_versions()?
             .with_no_client_auth()
             .with_single_cert(
@@ -81,7 +74,6 @@ impl Selected {
                 self.certificate.key.clone_key(),
             )?;
         config.alpn_protocols = self.alpn.clone();
-        config.session_storage = super::session_store(sessions)?;
         Ok(config)
     }
 }
@@ -130,7 +122,7 @@ struct CachedConfig {
     cx: Cx,
     certificate: Weak<CertifiedKey>,
     alpn: Vec<Vec<u8>>,
-    config: Arc<super::ServerConfig>,
+    selected: SelectedConfig,
 }
 
 struct Configs {
@@ -151,9 +143,8 @@ impl Configs {
         &mut self,
         cx: &Cx,
         selected: &Selected,
-        start: SystemTime,
         configure: &dyn Fn(&mut super::ServerConfig),
-    ) -> Result<Arc<super::ServerConfig>, rustls::Error> {
+    ) -> Result<SelectedConfig, rustls::Error> {
         self.entries
             .retain(|entry| !entry.cx.is_cancelled() && entry.certificate.strong_count() != 0);
         let certificate = Arc::downgrade(&selected.certificate);
@@ -163,7 +154,7 @@ impl Configs {
                 && entry.alpn == selected.alpn
         }) {
             let entry = self.entries.remove(index).expect("cache entry exists");
-            let config = entry.config.clone();
+            let config = entry.selected.clone();
             self.entries.push_back(entry);
             return Ok(config);
         }
@@ -172,16 +163,19 @@ impl Configs {
             // the oldest gives back.
             self.entries.pop_front();
         }
-        let mut config = selected.rustls_config(cx, start, &self.sessions)?;
+        let mut config = selected.rustls_config()?;
         configure(&mut config);
-        let config = Arc::new(config);
+        let configured = SelectedConfig {
+            config: Arc::new(config),
+            sessions: Some(super::session_store(&self.sessions)?),
+        };
         self.entries.push_back(CachedConfig {
             cx: cx.clone(),
             certificate,
             alpn: selected.alpn.clone(),
-            config: config.clone(),
+            selected: configured.clone(),
         });
-        Ok(config)
+        Ok(configured)
     }
 }
 
@@ -238,14 +232,19 @@ impl Factory {
         let cache = Arc::new(Mutex::new(Configs::new(sessions)));
         Self::new(move |opening| {
             let (configure, cache) = (configure.clone(), cache.clone());
-            TlsLayer::selecting(move |cx, hello| {
-                let selected = (opening.select)(cx, hello.server_name().map(str::to_owned));
-                let (configure, cache, cx) = (configure.clone(), cache.clone(), opening.cx.clone());
-                async move {
-                    let selected = selected.await?;
-                    cache.lock().get(&cx, &selected, start, &*configure).ok()
-                }
-            })
+            let shared = super::run_state(&opening.cx, start);
+            TlsLayer::selecting(
+                move |cx, hello| {
+                    let selected = (opening.select)(cx, hello.server_name().map(str::to_owned));
+                    let (configure, cache, cx) =
+                        (configure.clone(), cache.clone(), opening.cx.clone());
+                    async move {
+                        let selected = selected.await?;
+                        cache.lock().get(&cx, &selected, &*configure).ok()
+                    }
+                },
+                shared,
+            )
             .handshake_by(opening.deadline)
         })
     }
@@ -308,26 +307,28 @@ mod tests {
                     certificate: certificate(&cx),
                     alpn: vec![b"first".to_vec()],
                 };
-                let first = cache.get(&cx, &selected, UNIX_EPOCH, &|_| {})?;
-                let reused = cache.get(&cx, &selected, UNIX_EPOCH, &|_| {
-                    panic!("cached config rebuilt")
-                })?;
-                assert!(Arc::ptr_eq(&first, &reused));
+                let first = cache.get(&cx, &selected, &|_| {})?;
+                let reused = cache.get(&cx, &selected, &|_| panic!("cached config rebuilt"))?;
+                assert!(Arc::ptr_eq(&first.config, &reused.config));
+                assert!(Arc::ptr_eq(
+                    &first.sessions.as_ref().unwrap().0,
+                    &reused.sessions.as_ref().unwrap().0
+                ));
                 selected.alpn = vec![b"second".to_vec()];
-                let changed = cache.get(&cx, &selected, UNIX_EPOCH, &|_| {})?;
+                let changed = cache.get(&cx, &selected, &|_| {})?;
                 assert!(!Arc::ptr_eq(
-                    &first.session_storage,
-                    &changed.session_storage
+                    &first.sessions.as_ref().unwrap().0,
+                    &changed.sessions.as_ref().unwrap().0
                 ));
                 selected.alpn = vec![b"first".to_vec()];
                 selected.certificate = Arc::new(CertifiedKey {
                     chain: selected.certificate.chain.clone(),
                     key: selected.certificate.key.clone_key(),
                 });
-                let rotated = cache.get(&cx, &selected, UNIX_EPOCH, &|_| {})?;
+                let rotated = cache.get(&cx, &selected, &|_| {})?;
                 assert!(!Arc::ptr_eq(
-                    &first.session_storage,
-                    &rotated.session_storage
+                    &first.sessions.as_ref().unwrap().0,
+                    &rotated.sessions.as_ref().unwrap().0
                 ));
                 assert_eq!(
                     cache.entries.len(),
@@ -350,28 +351,28 @@ mod tests {
                     certificate: certificate(&cx),
                     alpn: vec![vec![0]],
                 };
-                let oldest = cache.get(&cx, &selected, UNIX_EPOCH, &|_| {})?;
+                let oldest = cache.get(&cx, &selected, &|_| {})?;
                 selected.alpn = vec![vec![1]];
-                let touched = cache.get(&cx, &selected, UNIX_EPOCH, &|_| {})?;
+                let touched = cache.get(&cx, &selected, &|_| {})?;
                 for protocol in 2..=CONFIG_CACHE_LIMIT {
                     selected.alpn = vec![vec![protocol as u8]];
-                    cache.get(&cx, &selected, UNIX_EPOCH, &|_| {})?;
+                    cache.get(&cx, &selected, &|_| {})?;
                 }
                 assert_eq!(cache.entries.len(), CONFIG_CACHE_LIMIT);
                 selected.alpn = vec![vec![1]];
                 assert!(Arc::ptr_eq(
-                    &touched,
-                    &cache.get(&cx, &selected, UNIX_EPOCH, &|_| {})?
+                    &touched.config,
+                    &cache.get(&cx, &selected, &|_| {})?.config
                 ));
                 selected.alpn = vec![vec![0]];
                 assert!(!Arc::ptr_eq(
-                    &oldest,
-                    &cache.get(&cx, &selected, UNIX_EPOCH, &|_| {})?
+                    &oldest.config,
+                    &cache.get(&cx, &selected, &|_| {})?.config
                 ));
                 selected.alpn = vec![vec![1]];
                 assert!(Arc::ptr_eq(
-                    &touched,
-                    &cache.get(&cx, &selected, UNIX_EPOCH, &|_| {})?
+                    &touched.config,
+                    &cache.get(&cx, &selected, &|_| {})?.config
                 ));
                 assert_eq!(cache.entries.len(), CONFIG_CACHE_LIMIT);
                 Ok(())
@@ -398,18 +399,20 @@ mod tests {
 
                 let tight = Budget::new(store / 2);
                 let mut cache = Configs::new(tight.clone());
-                assert!(cache.get(&cx, &selected, UNIX_EPOCH, &|_| {}).is_err());
+                assert!(cache.get(&cx, &selected, &|_| {}).is_err());
                 assert_eq!(tight.used(), 0);
 
                 let budget = Budget::new(4 * store);
                 let mut cache = Configs::new(budget.clone());
-                let config = cache.get(&cx, &selected, UNIX_EPOCH, &|_| {})?;
+                let config = cache.get(&cx, &selected, &|_| {})?;
                 let paid = budget.used();
                 assert!(paid >= store);
-                assert!(config.most_connection().is_some());
-                cache.get(&cx, &selected, UNIX_EPOCH, &|_| {
-                    panic!("cached config rebuilt")
-                })?;
+                {
+                    let mut shared = super::super::run_state(&cx, UNIX_EPOCH);
+                    shared.server_sessions = Box::new(config.sessions.clone().unwrap());
+                    assert!(config.config.most_connection(&shared).is_some());
+                }
+                cache.get(&cx, &selected, &|_| panic!("cached config rebuilt"))?;
                 assert_eq!(budget.used(), paid, "a hit pays again");
                 drop(cache);
                 assert_eq!(budget.used(), paid, "the config's holder still has it");
@@ -431,14 +434,14 @@ mod tests {
                     certificate: certificate(&cx),
                     alpn: Vec::new(),
                 };
-                let first = cache.get(&cx, &selected, UNIX_EPOCH, &|_| {})?;
+                let first = cache.get(&cx, &selected, &|_| {})?;
                 fictionet::lab(fictionet::Seed::from_u64(95), move |other| async move {
                     assert!(!cx.is_cancelled());
-                    let second = cache.get(&other, &selected, UNIX_EPOCH, &|_| {})?;
-                    assert!(!Arc::ptr_eq(&first, &second));
+                    let second = cache.get(&other, &selected, &|_| {})?;
+                    assert!(!Arc::ptr_eq(&first.config, &second.config));
                     assert!(!Arc::ptr_eq(
-                        &first.session_storage,
-                        &second.session_storage
+                        &first.sessions.as_ref().unwrap().0,
+                        &second.sessions.as_ref().unwrap().0
                     ));
                     Ok(())
                 })
@@ -477,8 +480,7 @@ mod tests {
                     parsed.tbs.issuer,
                     x509::Certificate::parse(&ca.cert_der())?.tbs.subject
                 );
-                let mut configured =
-                    selected.rustls_config(&cx, UNIX_EPOCH, &Budget::unlimited())?;
+                let mut configured = selected.rustls_config()?;
                 assert_eq!(configured.alpn_protocols, selected.alpn);
                 configured.alpn_protocols.clear();
                 assert_eq!(certificate.chain, chain);

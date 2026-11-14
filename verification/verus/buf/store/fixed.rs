@@ -180,14 +180,6 @@ verus! {
         }
     }
 
-    /// This trusted standard library contract exchanges a value with its destination.
-    #[verifier::external_fn_specification]
-    pub fn replace_value<T>(destination: &mut T, value: T) -> (previous: T)
-        ensures previous == *old(destination), *final(destination) == value,
-    {
-        std::mem::replace(destination, value)
-    }
-
     impl<K: Ord, V, const N: usize> Table<K, V, N> {
         /// The ordered prefix has one map binding for each live place.
         pub(super) proof fn map_size(&self)
