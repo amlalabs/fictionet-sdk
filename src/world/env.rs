@@ -207,7 +207,7 @@ impl<'w, S, P> Env<'w, S, P> {
     /// [`Misstep::AgainWithoutWork`]: super::Misstep::AgainWithoutWork
     #[cfg_attr(all(verus_keep_ghost, verus_world), vstd::prelude::verus_spec(
         requires old(self).kept(),
-        ensures final(self).kept(),
+        ensures final(self).kept(), old(self).framed(&*final(self)),
     ))]
     pub fn again(&mut self) {
         self.declared.again = true;
@@ -224,6 +224,10 @@ impl<'w, S, P> Env<'w, S, P> {
     }
 
     /// The world's state.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), vstd::prelude::verus_spec(
+        requires old(self).kept(),
+        ensures final(self).kept(), final(self).reached().0 == old(self).reached().0,
+    ))]
     pub fn state(&mut self) -> &mut S {
         &mut *self.state
     }
@@ -620,7 +624,7 @@ impl<'w, S, P> Env<'w, S, P> {
     /// asking again is true with nothing to wait for.
     #[cfg_attr(all(verus_keep_ghost, verus_world), vstd::prelude::verus_spec(
         requires old(self).kept(),
-        ensures final(self).kept(),
+        ensures final(self).kept(), old(self).framed(&*final(self)),
     ))]
     pub fn answered(&mut self, id: AskId) -> bool {
         match self.core.answered(id) {
@@ -643,7 +647,7 @@ impl<'w, S, P> Env<'w, S, P> {
     /// another proc, or one the core no longer keeps, is passed over.
     #[cfg_attr(all(verus_keep_ghost, verus_world), vstd::prelude::verus_spec(
         requires old(self).kept(),
-        ensures final(self).kept(),
+        ensures final(self).kept(), old(self).framed(&*final(self)),
     ))]
     pub fn forget(&mut self, id: AskId) {
         self.core.forget(self.me, id);
@@ -660,7 +664,7 @@ impl<'w, S, P> Env<'w, S, P> {
     /// asking anew makes and forgets one for every answer.
     #[cfg_attr(all(verus_keep_ghost, verus_world), vstd::prelude::verus_spec(
         requires old(self).kept(),
-        ensures final(self).kept(),
+        ensures final(self).kept(), old(self).framed(&*final(self)),
     ))]
     pub fn ask_again(&mut self, id: AskId) -> Option<bool> {
         let answered = self.core.ask_again(self.me, id)?;
