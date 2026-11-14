@@ -70,33 +70,37 @@ struct Ipv4Answers<F> {
 }
 
 impl<F: Fn() -> u32 + Send + Sync> tcp::Answer for Ipv4Answers<F> {
-    fn syn(&self, syn: &tcp::Syn<'_>) -> tcp::SynAnswer {
-        self.inner.as_ref().map_or_else(
+    fn syn(&mut self, syn: &tcp::Syn<'_>) -> tcp::SynAnswer {
+        self.inner.as_mut().map_or_else(
             || tcp::SynAnswer::Accept(Vec::new()),
             |inner| inner.syn(syn),
         )
     }
 
-    fn ipv4_options(&self, syn: &tcp::Syn<'_>) -> Option<Ipv4Reply> {
+    fn ipv4_options(&mut self, syn: &tcp::Syn<'_>) -> Option<Ipv4Reply> {
         syn_ipv4_options(syn, (self.timestamp)())
     }
 
-    fn retransmit_ipv4_options(&self, handshake: &tcp::Handshake) -> Option<Vec<Ipv4Option>> {
+    fn retransmit_ipv4_options(&mut self, handshake: &tcp::Handshake) -> Option<Vec<Ipv4Option>> {
         handshake_ipv4_options(handshake, (self.timestamp)())
     }
 
-    fn cookie(&self, from: std::net::SocketAddr, handshake: &tcp::Handshake) -> Option<tcp::Kept> {
-        self.inner.as_ref()?.cookie(from, handshake)
+    fn cookie(
+        &mut self,
+        from: std::net::SocketAddr,
+        handshake: &tcp::Handshake,
+    ) -> Option<tcp::Kept> {
+        self.inner.as_mut()?.cookie(from, handshake)
     }
 
-    fn ack(&self, handshake: &tcp::Handshake) -> tcp::AckAnswer {
+    fn ack(&mut self, handshake: &tcp::Handshake) -> tcp::AckAnswer {
         self.inner
-            .as_ref()
+            .as_mut()
             .map_or(tcp::AckAnswer::Accept, |inner| inner.ack(handshake))
     }
 
-    fn segments(&self, handshake: &tcp::Handshake) -> Option<Box<dyn tcp::Segments>> {
-        self.inner.as_ref()?.segments(handshake)
+    fn segments(&mut self, handshake: &tcp::Handshake) -> Option<Box<dyn tcp::Segments>> {
+        self.inner.as_mut()?.segments(handshake)
     }
 }
 

@@ -7,12 +7,13 @@ use std::net::SocketAddr;
 use fictionet::stdlib::layer::Layer;
 use fictionet::stdlib::network::icmp;
 use fictionet::stdlib::network::ip::{self, Header};
-use fictionet::stdlib::network::tcp::{self, ConnectionProc, Keys, Settings, Wire};
+use fictionet::stdlib::network::tcp::{
+    self, Attempt, ConnectionProc, Keys, SegmentsIn, Settings, Wire,
+};
 use fictionet::stdlib::network::{Flow, Listeners, MachineId, Network, Port, Protocol};
 use fictionet::world::{BudgetId, Env, LinkEnd};
 use fictionet::{Packet, Seed, Stream};
 use fictionet_buf::Fork;
-use smoltcp::socket::tcp::SegmentOptions;
 
 use super::{Machine, MachineOut};
 
@@ -22,7 +23,11 @@ use super::{Machine, MachineOut};
 pub trait Listener {
     /// The stack above each connection.
     type Stack: Layer;
-    /// The options each connection puts on its segments.
+    /// The options each connection puts on its segments, and so whether the
+    /// listener has a say in its handshakes: [`NoSegments`](tcp::NoSegments)
+    /// for none, [`Answered`](tcp::Answered) for an [`Answer`](tcp::Answer)
+    /// the listener owns, which the world's state hands out by port
+    /// ([`Answers`](tcp::Answers)).
     type Segments;
     /// What gets each connection's proc stepped again when a layer of its
     /// stack is woken: `()` in a world that forks, the run's
@@ -34,11 +39,6 @@ pub trait Listener {
     /// does. A run's listener puts its program's job region in it, so the
     /// connection's work runs in the program's region.
     fn stack(&self, flow: &Flow) -> Option<Self::Stack>;
-
-    /// The options for a new connection's segments. Default none.
-    fn segments(&self) -> Option<Self::Segments> {
-        None
-    }
 
     /// The program's node, where each connection's proc and inbox count.
     /// It must be the network proc's node or under it, as a node the
@@ -154,7 +154,7 @@ where
     S: Listeners<L> + Programs<P>,
     P: From<ConnectionProc<L::Stack, L::Segments, L::Wake>>,
     L: Listener,
-    L::Segments: SegmentOptions,
+    L::Segments: SegmentsIn<S>,
 {
     fn open(env: &mut Env<'_, S, P>, machine: MachineId, post: LinkEnd) -> Option<Self> {
         let mut entropy = S::start(env, machine)?;
@@ -199,8 +199,8 @@ impl<L: Listener> EndHost<L> {
         out: &mut MachineOut,
     ) where
         S: Listeners<L>,
+        L::Segments: SegmentsIn<S>,
         P: From<ConnectionProc<L::Stack, L::Segments, L::Wake>>,
-        L::Segments: SegmentOptions,
     {
         let Some((number, remote, flags)) = ports(header, &packet) else {
             return;
@@ -243,11 +243,10 @@ impl<L: Listener> EndHost<L> {
         }
         let listener = listened.listener();
         let ring = listener.post();
-        let (stack, node, room, segments, settings, wire) = (
+        let (stack, node, room, settings, wire) = (
             listener.stack(&flow),
             listener.node(),
             listener.room(),
-            listener.segments(),
             listener.settings(),
             listener.wire(),
         );
@@ -260,16 +259,17 @@ impl<L: Listener> EndHost<L> {
             node: node.unwrap_or(self.node),
             room,
             stack,
-            segments,
             settings,
             wire,
             entropy: self.connection_entropy(),
         };
-        if let Some(proc) = tcp::accept(env, &self.keys, flow, packet, into) {
+        match tcp::accept(env, &self.keys, flow, packet, into) {
             // The program hears of the connection once its handshake is
             // done, so a SYN that is never answered, as a scan's, is no
             // accepted connection.
-            env.state().network().await_handshake(flow, proc, ring);
+            Attempt::Opened(proc) => env.state().network().await_handshake(flow, proc, ring),
+            Attempt::Refused(rst) => out.send(rst),
+            Attempt::Dropped => {}
         }
     }
 

@@ -1381,6 +1381,20 @@ impl Socket {
 
         (ip_reply_repr, reply_repr)
     }
+
+    /// The RST [`rst_reply`](Socket::rst_reply) forms, carrying
+    /// `options`, whole options encoded with [`encode_options`], as its
+    /// only options: what a listener refuses a handshake with.
+    pub fn rst_reply_with<'a>(
+        ip_repr: &IpRepr,
+        repr: &TcpRepr,
+        options: &'a [u8],
+    ) -> (IpRepr, TcpRepr<'a>) {
+        let (mut ip_reply_repr, mut reply_repr) = Self::rst_reply(ip_repr, repr);
+        reply_repr.extra = options;
+        ip_reply_repr.set_payload_len(reply_repr.buffer_len());
+        (ip_reply_repr, reply_repr)
+    }
 }
 
 impl<O: SegmentOptions> Socket<O> {
@@ -1655,6 +1669,13 @@ impl<O: SegmentOptions> Socket<O> {
     pub fn abort_with(&mut self, options: Vec<u8>) {
         self.rst_options = Some(options);
         self.abort();
+    }
+
+    /// Forgets the connection without a word, as a listener forgets a
+    /// handshake it refuses: the socket is closed at once, sends nothing,
+    /// and keeps none of the peer's bytes.
+    pub fn forget(&mut self) {
+        self.reset();
     }
 
     /// Shows the segment options the bytes that just became contiguous,
