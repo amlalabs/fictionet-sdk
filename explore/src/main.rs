@@ -411,9 +411,27 @@ impl Exploration {
                 use fictionet_explore::tls_layer::{self, LeadsTo, Property, Setup, TlsLayerModel};
                 let tls13 = &rustls::version::TLS13;
                 let mut failures = 0;
-                // The large baselines first, in their two parts, past the
-                // usual ceiling; then the live bounds, with the key audited
-                // and the split checked state by state.
+                // The live bounds first, with the key audited and the split
+                // checked state by state; then the large baselines, in their
+                // two parts, past the usual ceiling.
+                for version in [&rustls::version::TLS12, tls13] {
+                    failures += usize::from(!audited(
+                        &format!("TLS layer {:?}, Layer_live_base", version.version),
+                        &TlsLayerModel::new(version, Setup::LIVE),
+                        Expect::Holds,
+                    ));
+                    // The split the large baselines run in, checked state by
+                    // state at the bounds whose whole graph closes.
+                    let began = Instant::now();
+                    let split = tls_layer::split(version, Setup::LIVE);
+                    let mark = if split.exact { "ok" } else { "FAILED" };
+                    println!(
+                        "{mark}: TLS layer {:?}, Layer_live_base, the whole graph's states are the parts' together, in {:.2?}: {split:?}",
+                        version.version,
+                        began.elapsed()
+                    );
+                    failures += usize::from(!split.exact);
+                }
                 for version in [&rustls::version::TLS12, tls13] {
                     for (name, setup) in [
                         ("Layer_base", Setup::BASE),
@@ -448,24 +466,6 @@ impl Exploration {
                     Expect::Holds,
                     LARGE,
                 ));
-                for version in [&rustls::version::TLS12, tls13] {
-                    failures += usize::from(!audited(
-                        &format!("TLS layer {:?}, Layer_live_base", version.version),
-                        &TlsLayerModel::new(version, Setup::LIVE),
-                        Expect::Holds,
-                    ));
-                    // The split the large baselines run in, checked state by
-                    // state at the bounds whose whole graph closes.
-                    let began = Instant::now();
-                    let split = tls_layer::split(version, Setup::LIVE);
-                    let mark = if split.exact { "ok" } else { "FAILED" };
-                    println!(
-                        "{mark}: TLS layer {:?}, Layer_live_base, the whole graph's states are the parts' together, in {:.2?}: {split:?}",
-                        version.version,
-                        began.elapsed()
-                    );
-                    failures += usize::from(!split.exact);
-                }
                 for (mutation, setup, property) in [
                     (
                         TlsMutation::LoudAfterClose,
