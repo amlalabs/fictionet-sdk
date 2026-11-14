@@ -32,8 +32,9 @@
 //! - **IdleNeedsQuiet.** The idle limit ends the stack's input only after
 //!   no byte moved either way for the whole limit while the runner waited
 //!   with nothing to write and nothing held. A wait for memory, the
-//!   runner's, the stack's or its child's, is quiet: a charge that never
-//!   fits ends with the idle limit.
+//!   runner's, the stack's or its child's, is quiet, and so is input the
+//!   stack handed back because its charge for it was refused: a charge
+//!   that never fits ends with the idle limit.
 //! - **StallNeedsNoProgress.** The write limit gives up only after the
 //!   connection took nothing of the held output for the whole limit.
 //! - **ResetHeardOnBreak.** A run that ends because the connection broke
@@ -440,6 +441,19 @@ enum Handing {
     Given,
 }
 
+/// The stack's last answer to bytes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+enum Answer {
+    /// It took them, or was offered none yet.
+    #[default]
+    Took,
+    /// It handed them back with no refusal: it holds a byte, or pauses.
+    Blocked,
+    /// It handed them back because the budget refused its charge for
+    /// them: they wait for memory.
+    WaitsForMemory,
+}
+
 /// The stack's state, read by the explorer while the runner owns it.
 #[derive(Default)]
 struct EchoState {
@@ -447,8 +461,8 @@ struct EchoState {
     took: Vec<u8>,
     /// Bytes it refused as closed.
     refused: u8,
-    /// Its last answer to bytes was `Blocked`.
-    blocked: bool,
+    /// Its last answer to bytes.
+    answer: Answer,
     /// Taken and not yet run, with their charge.
     held: Option<(u8, Charge)>,
     /// Queued to be written.
@@ -570,7 +584,7 @@ impl Shared {
         let holding = self.output_held();
         let busy = holding
             || self.echo.over
-            || self.input_held() > 0
+            || (self.input_held() > 0 && self.echo.answer != Answer::WaitsForMemory)
             || (self.conn.eof_read && !self.echo.heard_end);
         let truth = &mut self.truth;
         if moved_in || moved_out || busy {
@@ -651,14 +665,17 @@ impl Layer for Echo {
             }
             StreamEvent::Data(mut chunk) => {
                 let room = ROOM - usize::from(echo.held.is_some());
-                let charge = (echo.timer.is_none() && room > 0)
-                    .then(|| env.budget().charge(1))
-                    .flatten();
+                let pays = echo.timer.is_none() && room > 0;
+                let charge = pays.then(|| env.budget().charge(1)).flatten();
                 let Some(charge) = charge else {
-                    echo.blocked = true;
+                    echo.answer = if pays {
+                        Answer::WaitsForMemory
+                    } else {
+                        Answer::Blocked
+                    };
                     return Ok(Admit::Blocked(StreamEvent::Data(chunk)));
                 };
-                echo.blocked = false;
+                echo.answer = Answer::Took;
                 let byte = chunk[0];
                 echo.took.push(byte);
                 echo.held = Some((byte, charge));
@@ -1013,7 +1030,7 @@ struct ConnKey {
 struct EchoKey {
     took: Vec<u8>,
     refused: u8,
-    blocked: bool,
+    answer: Answer,
     held: Option<u8>,
     out: Vec<u8>,
     wrote: Vec<u8>,
@@ -1072,7 +1089,7 @@ impl StateKey for World {
             echo: EchoKey {
                 took: echo.took.clone(),
                 refused: echo.refused,
-                blocked: echo.blocked,
+                answer: echo.answer,
                 held: echo.held.as_ref().map(|(byte, _)| *byte),
                 out: echo.out.clone(),
                 wrote: echo.wrote.clone(),
@@ -1325,7 +1342,7 @@ impl Model for Stream {
         }
         let in_order = echo.took.iter().copied().eq(0..echo.took.len() as u8);
         let counted = echo.took.len() + usize::from(echo.refused) <= usize::from(conn.read);
-        let refused_only = shared.input_held() == 0 || echo.blocked;
+        let refused_only = shared.input_held() == 0 || echo.answer != Answer::Took;
         let eof_given = !conn.eof_read || echo.heard_end || echo.over;
         if !(in_order && counted) || (waiting && !(refused_only && eof_given)) {
             return Err(Property::InputKept);
