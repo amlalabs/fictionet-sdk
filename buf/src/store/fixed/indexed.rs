@@ -6,8 +6,7 @@
 
 use std::fmt;
 use std::hash::{Hash, Hasher};
-use std::marker::PhantomData;
-use std::ops::{Bound, Deref, DerefMut, RangeBounds};
+use std::ops::{Bound, RangeBounds};
 
 use super::super::FIXED_PLACES;
 use super::super::indexed::{Keys, Places};
@@ -26,37 +25,6 @@ fn within<K: Ord>(low: &Bound<K>, high: &Bound<K>, key: &K) -> bool {
         Bound::Unbounded => true,
     };
     above && below
-}
-
-/// A value of an [`IndexedArena`] or an [`IndexedTable`], to change. The
-/// scan form keeps nothing beside its values, so there is nothing to put
-/// right when it is dropped.
-pub struct Changing<'a, V: Keys, I> {
-    value: &'a mut V,
-    of: PhantomData<fn() -> I>,
-}
-
-impl<'a, V: Keys, I> Changing<'a, V, I> {
-    fn new(value: &'a mut V) -> Self {
-        Changing {
-            value,
-            of: PhantomData,
-        }
-    }
-}
-
-impl<V: Keys, I> Deref for Changing<'_, V, I> {
-    type Target = V;
-
-    fn deref(&self) -> &V {
-        self.value
-    }
-}
-
-impl<V: Keys, I> DerefMut for Changing<'_, V, I> {
-    fn deref_mut(&mut self) -> &mut V {
-        self.value
-    }
 }
 
 /// An arena that also answers which of its values name a key, as the tree
@@ -145,11 +113,6 @@ impl<T: Keys, const N: usize> IndexedArena<T, N> {
     /// The value `id` names, if it is still here.
     pub fn get(&self, id: Id<T>) -> Option<&T> {
         self.values.get(id)
-    }
-
-    /// The value `id` names, if it is still here, to change.
-    pub fn get_mut(&mut self, id: Id<T>) -> Option<Changing<'_, T, Id<T>>> {
-        Some(Changing::new(self.values.get_mut(id)?))
     }
 
     /// Puts `value` in place of the value `id` names, and returns that
@@ -330,11 +293,6 @@ impl<K: Ord + Copy, V: Keys, const N: usize> IndexedTable<K, V, N> {
     /// The value under `key`.
     pub fn get(&self, key: &K) -> Option<&V> {
         self.entries.get(key)
-    }
-
-    /// The value under `key`, to change.
-    pub fn get_mut(&mut self, key: &K) -> Option<Changing<'_, V, K>> {
-        Some(Changing::new(self.entries.get_mut(key)?))
     }
 
     /// Puts `value` in place of the value under `key`, and returns that

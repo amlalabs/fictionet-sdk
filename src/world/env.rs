@@ -151,8 +151,8 @@ impl<'w, S, P> Env<'w, S, P> {
     pub fn queued(&self, end: LinkEnd) -> usize {
         self.core
             .links
-            .get(end.link)
-            .map_or(0, |link| link.end(end.side).held)
+            .rest(end.link)
+            .map_or(0, |ends| ends.end(end.side).held)
     }
 
     /// The next packet sent to `end`. `Ok(None)` when there is none yet,

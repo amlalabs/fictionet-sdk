@@ -5,7 +5,7 @@
 use std::collections::BTreeSet;
 use std::fmt;
 use std::hash::{Hash, Hasher};
-use std::ops::{Bound, Deref, DerefMut, RangeBounds};
+use std::ops::{Bound, RangeBounds};
 
 use super::super::FIXED_PLACES;
 use super::super::indexed::{Keys, Places};
@@ -137,61 +137,13 @@ impl<K: Clone, I: Clone> Clone for Index<K, I> {
     }
 }
 
-/// A value of an [`IndexedArena`] or an [`IndexedTable`], to change. When
-/// it is dropped, the unwinding of a panic included, the container finds
-/// the value under the keys it names then.
-pub struct Changing<'a, V: Keys, I: Ord + Copy> {
-    value: &'a mut V,
-    index: &'a mut Index<V::Key, I>,
-    id: I,
-    before: V::Keys,
-}
-
-impl<'a, V: Keys, I: Ord + Copy> Changing<'a, V, I> {
-    fn new(value: &'a mut V, index: &'a mut Index<V::Key, I>, id: I) -> Self {
-        let before = value.keys();
-        Changing {
-            value,
-            index,
-            id,
-            before,
-        }
-    }
-}
-
-impl<V: Keys, I: Ord + Copy> Deref for Changing<'_, V, I> {
-    type Target = V;
-
-    fn deref(&self) -> &V {
-        self.value
-    }
-}
-
-impl<V: Keys, I: Ord + Copy> DerefMut for Changing<'_, V, I> {
-    fn deref_mut(&mut self) -> &mut V {
-        self.value
-    }
-}
-
-impl<V: Keys, I: Ord + Copy> Drop for Changing<'_, V, I> {
-    fn drop(&mut self) {
-        // Most changes name the same keys as before: then the tree is not
-        // touched, and the keys taken when the guard opened are compared
-        // where they lie, not copied out first.
-        let after = self.value.keys();
-        if self.before != after {
-            self.index.rekey(self.before, after, self.id);
-        }
-    }
-}
-
 /// An [`Arena`] that also answers which of its values name a key, and
 /// which pair of key and value comes first, in key order and then id
 /// order. A value that names several keys is found under each.
 ///
 /// Its calls are the arena's, with the same ids, and these: a value is
-/// changed through [`get_mut`](Self::get_mut), whose guard puts the
-/// value's keys right when it is dropped. Two are equal, and hash alike,
+/// changed only through [`replace`](Self::replace), which finds it under
+/// the keys it names after the change. Two are equal, and hash alike,
 /// when their arenas are: the pairs follow from the values.
 #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_verify)]
 pub struct IndexedArena<T: Keys, const N: usize = FIXED_PLACES> {
@@ -242,13 +194,6 @@ impl<T: Keys, const N: usize> IndexedArena<T, N> {
     ))]
     pub fn get(&self, id: Id<T>) -> Option<&T> {
         self.values.get(id)
-    }
-
-    #[cfg_attr(all(verus_keep_ghost, verus_arena), verifier::external)]
-    /// The value `id` names, if it is still here, to change.
-    pub fn get_mut(&mut self, id: Id<T>) -> Option<Changing<'_, T, Id<T>>> {
-        let value = self.values.get_mut(id)?;
-        Some(Changing::new(value, &mut self.index, id))
     }
 
     /// Puts `value` in place of the value `id` names, and returns that
@@ -425,9 +370,9 @@ impl<T: Keys + Audit, const N: usize> Audit for IndexedArena<T, N> {
 /// and then by the table's own key. A value that names several keys is
 /// found under each.
 ///
-/// Its calls are the table's, and these: a value is changed through
-/// [`get_mut`](Self::get_mut), whose guard puts the value's keys right
-/// when it is dropped. Two are equal, and hash alike, when their tables
+/// Its calls are the table's, and these: a value is changed only through
+/// [`replace`](Self::replace), which finds it under the keys it names
+/// after the change. Two are equal, and hash alike, when their tables
 /// are.
 #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_verify)]
 pub struct IndexedTable<K: Ord + Copy, V: Keys, const N: usize = FIXED_PLACES> {
@@ -468,12 +413,6 @@ impl<K: Ord + Copy, V: Keys, const N: usize> IndexedTable<K, V, N> {
     /// The value under `key`.
     pub fn get(&self, key: &K) -> Option<&V> {
         self.entries.get(key)
-    }
-
-    /// The value under `key`, to change.
-    pub fn get_mut(&mut self, key: &K) -> Option<Changing<'_, V, K>> {
-        let value = self.entries.get_mut(key)?;
-        Some(Changing::new(value, &mut self.index, *key))
     }
 
     /// Puts `value` in place of the value under `key`, and returns that
