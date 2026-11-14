@@ -78,6 +78,9 @@ pub struct AsyncState {
     /// The outside work steps handed the run ([`Outside`](super::Outside)),
     /// until the run takes it at the start of its next turn.
     pub(crate) outside: super::outside::Asked,
+    /// The run's own fabric, which [`fabric::add`](super::fabric::add)
+    /// puts elements in, once the first is put in.
+    pub(crate) fabric: Option<crate::stdlib::network::net::FabricId>,
 }
 
 impl Network for AsyncState {

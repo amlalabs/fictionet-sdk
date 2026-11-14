@@ -5,6 +5,7 @@
 
 pub mod certs;
 mod done;
+mod link;
 mod logged;
 mod pattern;
 pub mod poll;
@@ -15,6 +16,7 @@ mod timeout;
 mod within;
 
 pub use done::{Done, ended_with_done};
+pub use link::link;
 pub use logged::logged;
 pub use pattern::pattern;
 pub use response::response;

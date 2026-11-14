@@ -33,6 +33,9 @@ struct Wired {
     taps: Table<ElementKey, ()>,
     /// The keys the world keeps an [`Eager`] under, for the fabric to open.
     eager: Table<ElementKey, ()>,
+    /// The keys the world keeps a one-second delay under, for the fabric
+    /// to open.
+    shapers: Table<ElementKey, ()>,
 }
 
 impl Network for Wired {
@@ -671,6 +674,7 @@ enum Owned {
     Tap(Tap),
     Eager(Eager),
     Announcer(Announcer),
+    Shaper(crate::stdlib::network::Shaper),
 }
 
 /// A [`Tap`] or an [`Eager`] for a key the world keeps one under
@@ -680,8 +684,13 @@ impl Open<Wired, Parts> for Owned {
         if env.state().taps.get(&key).is_some() {
             return Some(Owned::Tap(Tap::default()));
         }
-        env.state().eager.get(&key)?;
-        Some(Owned::Eager(Eager))
+        if env.state().eager.get(&key).is_some() {
+            return Some(Owned::Eager(Eager));
+        }
+        env.state().shapers.get(&key)?;
+        Some(Owned::Shaper(crate::stdlib::network::Shaper::delay(
+            fictionet::time::Duration::from_secs(1),
+        )))
     }
 }
 
@@ -824,6 +833,7 @@ impl Element for Owned {
             Owned::Tap(e) => e.forward(now, from, packet, room, out),
             Owned::Eager(e) => e.forward(now, from, packet, room, out),
             Owned::Announcer(e) => e.forward(now, from, packet, room, out),
+            Owned::Shaper(e) => e.forward(now, from, packet, room, out),
         }
     }
 
@@ -835,6 +845,7 @@ impl Element for Owned {
             Owned::Tap(e) => e.on_wake(now, room, out),
             Owned::Eager(e) => e.on_wake(now, room, out),
             Owned::Announcer(e) => e.on_wake(now, room, out),
+            Owned::Shaper(e) => e.on_wake(now, room, out),
         }
     }
 
@@ -846,6 +857,7 @@ impl Element for Owned {
             Owned::Tap(e) => e.plug(plug, role, out),
             Owned::Eager(e) => e.plug(plug, role, out),
             Owned::Announcer(e) => e.plug(plug, role, out),
+            Owned::Shaper(e) => e.plug(plug, role, out),
         }
     }
 
@@ -857,6 +869,19 @@ impl Element for Owned {
             Owned::Tap(e) => e.closed(now, plug, ending),
             Owned::Eager(e) => e.closed(now, plug, ending),
             Owned::Announcer(e) => e.closed(now, plug, ending),
+            Owned::Shaper(e) => e.closed(now, plug, ending),
+        }
+    }
+
+    fn retire(&mut self, room: &mut Room<'_>) {
+        match self {
+            Owned::Std(e) => e.retire(room),
+            Owned::Prompt(e) => e.retire(room),
+            Owned::Nag(e) => e.retire(room),
+            Owned::Tap(e) => e.retire(room),
+            Owned::Eager(e) => e.retire(room),
+            Owned::Announcer(e) => e.retire(room),
+            Owned::Shaper(e) => e.retire(room),
         }
     }
 }
@@ -965,9 +990,8 @@ fn an_element_opened_while_the_fabric_runs_carries_its_sandbox_both_ways() {
         id,
         Change::Open {
             key,
-            join: router,
-            join_role: Role::Route(Vec::new()),
-            end: tapped_end,
+            join: Some((router, Role::Route(Vec::new()))),
+            plugs: vec![(tapped_end, Role::Attachment)],
         },
     );
     // Out to the sandbox at the router's fallback, then back.
@@ -993,9 +1017,8 @@ fn an_element_opened_while_the_fabric_runs_carries_its_sandbox_both_ways() {
         id,
         Change::Open {
             key: nothing,
-            join: router,
-            join_role: Role::Route(Vec::new()),
-            end: stray_end,
+            join: Some((router, Role::Route(Vec::new()))),
+            plugs: vec![(stray_end, Role::Attachment)],
         },
     );
     assert_eq!(world.step(world.now()).unwrap(), Turn::Settled);
@@ -1029,9 +1052,8 @@ fn what_a_refused_element_sent_is_not_sent_as_another_elements() {
         id,
         Change::Open {
             key,
-            join: router,
-            join_role: Role::Route(Vec::new()),
-            end: eager_end,
+            join: Some((router, Role::Route(Vec::new()))),
+            plugs: vec![(eager_end, Role::Attachment)],
         },
     );
     change(
@@ -1054,6 +1076,100 @@ fn what_a_refused_element_sent_is_not_sent_as_another_elements() {
         "the refused element's packet went out as the router's: {} packets",
         reached.len()
     );
+}
+
+/// An open whose element takes its first end and refuses its second
+/// leaves nothing: the refusal is counted, both ends close, and the
+/// router it was to join got no plug, so what it routed before still goes
+/// where it went.
+#[test]
+fn an_element_that_refuses_its_second_end_leaves_nothing() {
+    let (mut world, sandbox, id, router, _) = listening();
+    let key = world.state_mut().network().add_element();
+    world.state_mut().taps.insert(key, ());
+    let (_, first) = attach_part(&mut world, "first");
+    let (_, second) = attach_part(&mut world, "second");
+    change(
+        &mut world,
+        id,
+        Change::Open {
+            key,
+            join: Some((router, Role::Route(vec![prefix("192.0.2.0/24")]))),
+            // A tap takes a sandbox's end, and no fallback.
+            plugs: vec![(first, Role::Attachment), (second, Role::Fallback)],
+        },
+    );
+    assert_eq!(world.step(world.now()).unwrap(), Turn::Settled);
+    assert_eq!(
+        world.state_mut().network().refused_opens(OpenRefused::Role),
+        1
+    );
+    for end in [first, second] {
+        assert!(
+            !world
+                .view()
+                .links()
+                .any(|link| link.ends.iter().any(|e| e.end == Some(end) && e.open)),
+            "every end closed"
+        );
+    }
+    let back = exchange(&mut world, sandbox, packet("198.51.100.1", "192.0.2.7", 64));
+    assert_eq!(
+        back.len(),
+        1,
+        "the router took no route for the refused element, so it falls back"
+    );
+}
+
+/// A shaper's queue is charged to the fabric's budget node while packets
+/// wait in it, and given back when the shaper goes with packets still
+/// waiting: what the world holds goes back to what it held before.
+#[test]
+fn a_shaper_charges_the_fabric_for_what_it_holds_and_gives_it_back_as_it_goes() {
+    let mut world = World::<Wired, Parts>::new(Wired::default());
+    let (a, a_end) = attach_part(&mut world, "a");
+    let (_, b_end) = attach_part(&mut world, "b");
+    let id = start(&mut world, Fabric::<Owned, Listener>::new());
+    assert_eq!(world.step(world.now()).unwrap(), Turn::Settled);
+    let key = world.state_mut().network().add_element();
+    world.state_mut().shapers.insert(key, ());
+    change(
+        &mut world,
+        id,
+        Change::Open {
+            key,
+            join: None,
+            plugs: vec![(a_end, Role::Attachment), (b_end, Role::Gateway)],
+        },
+    );
+    assert_eq!(world.step(world.now()).unwrap(), Turn::Settled);
+    // What the world's root node holds: every charge in the world.
+    let held = |world: &World<Wired, Parts>| {
+        world
+            .view()
+            .nodes()
+            .find(|node| node.parent.is_none())
+            .map(|node| node.used)
+            .expect("a root")
+    };
+    let before = held(&world);
+    for _ in 0..10 {
+        let frame = packet("10.0.0.1", "10.0.0.2", 64);
+        world
+            .input(Input::Packet {
+                attachment: a,
+                frame,
+            })
+            .unwrap();
+    }
+    assert_eq!(world.step(world.now()).unwrap(), Turn::Settled);
+    assert!(
+        held(&world) > before,
+        "the waiting packets are charged to the fabric"
+    );
+    world.detach(a);
+    assert_eq!(world.step(world.now()).unwrap(), Turn::Settled);
+    assert_eq!(held(&world), before, "the shaper gave back what it held");
 }
 
 /// An element asked to route prefixes to an element joined to it acts
@@ -1083,9 +1199,8 @@ fn what_an_element_does_as_it_takes_a_route_is_carried_out() {
         id,
         Change::Open {
             key,
-            join: announcer,
-            join_role: Role::Route(Vec::new()),
-            end: tapped_end,
+            join: Some((announcer, Role::Route(Vec::new()))),
+            plugs: vec![(tapped_end, Role::Attachment)],
         },
     );
     // The tap asks to be routed the address its sandbox sends from.
@@ -1209,9 +1324,8 @@ fn sandboxes_that_attach_and_leave_again_and_again_leave_nothing_behind() {
             id,
             Change::Open {
                 key,
-                join: router,
-                join_role: Role::Route(Vec::new()),
-                end: tapped_end,
+                join: Some((router, Role::Route(Vec::new()))),
+                plugs: vec![(tapped_end, Role::Attachment)],
             },
         );
         let addr = format!("192.0.2.{}", 10 + round);

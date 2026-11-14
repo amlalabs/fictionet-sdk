@@ -14,7 +14,7 @@ use fictionet::fabric;
 use fictionet::stdlib::network::Network;
 use fictionet::stdlib::network::net::{ElementId, Fabric, FabricId, Lan, Role, Router, TURN};
 use fictionet::stdlib::network::route::Prefix;
-use fictionet::stdlib::network::{bottleneck, delay, icmp, ip, udp};
+use fictionet::stdlib::network::{Shaper, icmp, ip, udp};
 use fictionet::time::ms;
 use fictionet::world::{Env, Step};
 use fictionet::{AsyncState, Cx, End, Packet, RecvError, RunProc, pair};
@@ -58,7 +58,7 @@ fn tagged(tag: u8, len: usize) -> Packet {
 fn delay_holds_every_packet_both_ways_and_keeps_order() {
     world(|fcx| async move {
         let (mut sandbox, world_side) = pair();
-        let mut link = delay(&fcx, ms(50), world_side);
+        let mut link = fictionet_test_support::link(&fcx, Shaper::delay(ms(50)), world_side);
 
         // Ten packets sent together arrive together, 50 ms later, in order.
         let sent = fcx.now();
@@ -105,12 +105,12 @@ fn delay_holds_every_packet_both_ways_and_keeps_order() {
 fn delay_ends_when_either_cable_closes() {
     world(|fcx| async move {
         let (sandbox, world_side) = pair();
-        let mut link = delay(&fcx, ms(10), world_side);
+        let mut link = fictionet_test_support::link(&fcx, Shaper::delay(ms(10)), world_side);
         drop(sandbox);
         assert_eq!(fcx.recv(&mut link).await, Err(RecvError::Closed));
 
         let (mut sandbox, world_side) = pair();
-        let link = delay(&fcx, ms(10), world_side);
+        let link = fictionet_test_support::link(&fcx, Shaper::delay(ms(10)), world_side);
         drop(link);
         assert_eq!(fcx.recv(&mut sandbox).await, Err(RecvError::Closed));
         Ok(())
@@ -124,7 +124,8 @@ fn bottleneck_sends_at_the_rate() {
     world(|fcx| async move {
         let (mut sandbox, world_side) = pair();
         // 1 Mbit/s: a 1,250-byte packet takes 10 ms.
-        let mut link = bottleneck(&fcx, 1_000_000, 100, world_side);
+        let mut link =
+            fictionet_test_support::link(&fcx, Shaper::bottleneck(1_000_000, 100), world_side);
         let t0 = fcx.now();
         for i in 0..20 {
             sandbox.send(tagged(i, 1250));
@@ -165,7 +166,8 @@ fn bottleneck_queue_of_ten_drops_the_eleventh_of_a_burst() {
     world(|fcx| async move {
         for direction in 0..2 {
             let (mut sandbox, world_side) = pair();
-            let mut link = bottleneck(&fcx, 1_000_000, 10, world_side);
+            let mut link =
+                fictionet_test_support::link(&fcx, Shaper::bottleneck(1_000_000, 10), world_side);
             let (from, to) = if direction == 0 {
                 (&mut sandbox, &mut link)
             } else {
@@ -1650,10 +1652,14 @@ fn every_task_stops_when_its_region_is_cancelled() {
             let mut keep = Vec::new();
             let (a, b) = pair();
             keep.push(a);
-            keep.push(delay(&fcx, ms(10), b));
+            keep.push(fictionet_test_support::link(&fcx, Shaper::delay(ms(10)), b));
             let (a, b) = pair();
             keep.push(a);
-            keep.push(bottleneck(&fcx, 1000, 10, b));
+            keep.push(fictionet_test_support::link(
+                &fcx,
+                Shaper::bottleneck(1000, 10),
+                b,
+            ));
             let (a, b) = pair();
             keep.push(a);
             let (x, y, z) = ip::split_versions(&fcx, b);
