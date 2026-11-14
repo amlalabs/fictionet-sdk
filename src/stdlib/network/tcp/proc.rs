@@ -8,11 +8,11 @@ use fictionet::stdlib::layer::{
     Admit, Budget, ByteStream, Discard, Env as LayerEnv, Layer, Pool, StreamCommand, StreamEvent,
     Timetable, Top,
 };
+use fictionet::stdlib::network::charges::{Charges, Draws};
 use fictionet::stdlib::network::ip::Header;
 use fictionet::stdlib::network::{Flow, InUse, Network};
-use fictionet::sync::Mutex;
 use fictionet::time::{Duration, Instant};
-use fictionet::world::{BudgetId, Charge, Closed, Env, LinkEnd, ProcId, Step};
+use fictionet::world::{BudgetId, Closed, Env, LinkEnd, ProcId, Step};
 use fictionet::{Packet, Stream};
 use fictionet_buf::Fork;
 use smoltcp::socket::PollAt;
@@ -58,42 +58,6 @@ use super::{ClosedPort, EGRESS_PACKETS, Settings};
 /// What it holds is about a kilobyte, so it keeps it behind one `Box`, and
 /// the proc slot stays the size of a pointer for this arm.
 pub struct ConnectionProc<C: Layer, O>(Box<Connection<C, O>>);
-
-/// The stack above the connections of a world that runs none: it has no
-/// values, so no connection proc of it is ever made.
-impl Layer for Infallible {
-    type Lower = ByteStream;
-    type Upper = Top;
-    type Report = Infallible;
-    type Timer = ();
-    type Work = Infallible;
-    type Done = ();
-    type Error = Infallible;
-
-    fn on_event(
-        &mut self,
-        _: &mut LayerEnv<'_, Infallible>,
-        _: StreamEvent,
-    ) -> Result<Admit<StreamEvent>, Infallible> {
-        match *self {}
-    }
-
-    fn on_command(
-        &mut self,
-        _: &mut LayerEnv<'_, Infallible>,
-        command: Infallible,
-    ) -> Result<Admit<Infallible>, Infallible> {
-        match command {}
-    }
-
-    fn take_command(&mut self, _: &mut LayerEnv<'_, Infallible>) -> Option<StreamCommand> {
-        match *self {}
-    }
-
-    fn take_event(&mut self) -> Option<Infallible> {
-        match *self {}
-    }
-}
 
 /// What a connection proc holds.
 struct Connection<C: Layer, O> {
@@ -158,7 +122,7 @@ struct Connection<C: Layer, O> {
     /// What it holds, charged to its node: each charge with its bytes. A
     /// charge is given back whole, so the node may stand for up to one
     /// charge more than it holds, until the next step that gives back.
-    charges: Vec<(usize, Charge)>,
+    charges: Charges,
 }
 
 /// The most rounds of the stack one step makes before it lets the rest of
@@ -171,18 +135,6 @@ const STEPS: usize = 1024;
 
 /// The stack gave up on the connection.
 struct Broken;
-
-/// A connection's random stream, lent to its stack for one call as the
-/// [`Entropy`](fictionet::Entropy) a layer draws from. A layer draws
-/// through `&self`, so the stream is behind a lock for the call, until a
-/// layer's environment lends its entropy by `&mut`.
-struct Draws<'a>(Mutex<&'a mut Stream>);
-
-impl fictionet::Entropy for Draws<'_> {
-    fn fill_random(&self, out: &mut [u8]) {
-        self.0.lock().fill(out);
-    }
-}
 
 /// A budget with no limit and a pool of packet blocks drawn from it, for
 /// one connection: its node's charges stand for what they hold.
@@ -315,7 +267,7 @@ impl<C: Layer, O> ConnectionProc<C, O> {
             given_up: false,
             entropy,
             budget,
-            charges: Vec::new(),
+            charges: Charges::default(),
         }))
     }
 
@@ -377,7 +329,7 @@ where
         c.egress(env);
         c.post(env);
         if c.over() {
-            c.release(env, 0);
+            c.charges.release(env, 0);
             env.state().network().give_back(&c.flow, c.post);
             return Poll::Ready(());
         }
@@ -402,7 +354,7 @@ where
         c.socket.abort();
         c.egress(env);
         c.post(env);
-        c.release(env, 0);
+        c.charges.release(env, 0);
         env.state().network().give_back(&c.flow, c.post);
     }
 }
@@ -416,7 +368,7 @@ impl<C: Layer, O> Connection<C, O> {
         world: &mut Env<'_, S, P>,
         body: impl FnOnce(&mut C, &mut LayerEnv<'_, C::Report, C::Timer>) -> R,
     ) -> R {
-        let draws = Draws(Mutex::new(&mut self.entropy));
+        let draws = Draws::new(&mut self.entropy);
         let mut discard = Discard;
         let now = world.now();
         let mut env = LayerEnv::new(now, &draws, &self.budget, &mut discard, &mut self.timers)
@@ -433,41 +385,6 @@ impl<C: Layer, O> Connection<C, O> {
                 self.output.put_back(packet);
                 return;
             }
-        }
-    }
-
-    /// The bytes its node's charges stand for.
-    fn charged(&self) -> usize {
-        self.charges.iter().map(|(bytes, _)| bytes).sum()
-    }
-
-    /// Makes what it holds charged to its node at least `bytes`. False
-    /// when the node has no room for the rest, and the proc then waits for
-    /// that room.
-    fn cover<S, P>(&mut self, env: &mut Env<'_, S, P>, bytes: usize) -> bool {
-        let more = bytes.saturating_sub(self.charged());
-        if more == 0 {
-            return true;
-        }
-        match env.charge(more) {
-            Some(charge) => {
-                self.charges.push((more, charge));
-                true
-            }
-            None => false,
-        }
-    }
-
-    /// Gives back charges, the last made first, while those left stand for
-    /// at least `bytes`.
-    fn release<S, P>(&mut self, env: &mut Env<'_, S, P>, bytes: usize) {
-        let mut charged = self.charged();
-        while let Some(&(last, _)) = self.charges.last()
-            && charged - last >= bytes
-        {
-            let (_, charge) = self.charges.pop().expect("the last charge");
-            env.release(charge);
-            charged -= last;
         }
     }
 }
@@ -492,8 +409,8 @@ where
     /// room.
     fn charge<S, P>(&mut self, env: &mut Env<'_, S, P>) {
         let holds = self.holds();
-        self.release(env, holds);
-        let _ = self.cover(env, holds);
+        self.charges.release(env, holds);
+        let _ = self.charges.cover(env, holds);
     }
 
     /// Takes one segment the network sent this connection. One that
@@ -527,7 +444,7 @@ where
         ) else {
             return;
         };
-        if !repr.payload.is_empty() && !self.cover(env, self.holds() + size) {
+        if !repr.payload.is_empty() && !self.charges.cover(env, self.holds() + size) {
             return;
         }
         let wire = self.output.wire();
@@ -679,7 +596,7 @@ where
                     }
                     // The write waits here, still the stack's, until its
                     // node has room for it.
-                    if !self.cover(env, self.holds() + chunk.len()) {
+                    if !self.charges.cover(env, self.holds() + chunk.len()) {
                         self.down = Some(StreamCommand::Write(chunk));
                         return moved;
                     }
@@ -1435,6 +1352,7 @@ mod tests {
         type Own = Host;
         type Stack = Peer;
         type Segments = NoSegments;
+        type Socket = fictionet::stdlib::NoStack<fictionet::stdlib::layer::Datagrams<SocketAddr>>;
     }
 
     /// A world with its cable, then the opener `opener`, each stepped once.
@@ -1602,7 +1520,7 @@ mod tests {
                 "port {port} holds {held} of {EACH}"
             );
             let server = server(&world, port);
-            assert!(server.0.holds() <= server.0.charged());
+            assert!(server.0.holds() <= server.0.charges.bytes());
         }
         // The keeper's bytes are its stack's, not its socket's: the node
         // stops it from reading all that was sent.
