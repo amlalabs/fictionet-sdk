@@ -24,6 +24,9 @@ pub enum Kind {
     StdContract,
     /// A standard-library type Verus reads as opaque.
     StdType,
+    /// A standard-library type whose fields or variants are stated to
+    /// Verus without proof.
+    StdShape,
     /// A type of ours whose fields Verus does not read.
     OpaqueType,
     /// A body Verus does not read, whose contract it takes as given.
@@ -78,6 +81,7 @@ impl fmt::Display for Kind {
             Kind::Axiom => "axiom",
             Kind::StdContract => "standard-library contract",
             Kind::StdType => "opaque standard-library type",
+            Kind::StdShape => "standard-library type shape",
             Kind::OpaqueType => "opaque type",
             Kind::ExternalBody => "external body",
             Kind::Assume => "assume",
@@ -344,8 +348,8 @@ impl Scan<'_> {
 
 /// How the marks among an item's attributes place it, for an item whose
 /// keyword is `keyword`: a standard-library type spelled out for Verus
-/// carries `external_body` too, and is one opaque type; `external_body` on
-/// a type of ours hides its fields.
+/// with `external_body` too is one opaque type, and without it states its
+/// fields or variants; `external_body` on a type of ours hides its fields.
 fn item_kind(pending: &[Attribute], keyword: &str) -> Option<Kind> {
     let marks: BTreeSet<Kind> = pending
         .iter()
@@ -355,8 +359,10 @@ fn item_kind(pending: &[Attribute], keyword: &str) -> Option<Kind> {
         })
         .collect();
     let is_type = matches!(keyword, "struct" | "enum" | "union");
-    if marks.contains(&Kind::StdType) {
+    if marks.contains(&Kind::StdType) && marks.contains(&Kind::ExternalBody) {
         Some(Kind::StdType)
+    } else if marks.contains(&Kind::StdType) {
+        Some(Kind::StdShape)
     } else if marks.contains(&Kind::ExternalBody) && is_type {
         Some(Kind::OpaqueType)
     } else {
