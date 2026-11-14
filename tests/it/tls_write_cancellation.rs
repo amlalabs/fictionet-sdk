@@ -1,6 +1,7 @@
 //! A pending TLS write takes nothing, and a flush returns once the
 //! connection underneath took the ciphertext.
 
+use fictionet::{BoxedConnection, RunConnection};
 use fictionet_test_support::certs;
 
 use std::future::{Future, poll_fn};
@@ -39,7 +40,7 @@ fn configs(fcx: &Cx) -> (Arc<ServerConfig>, Arc<ClientConfig>) {
 
 /// A TLS client that finishes the handshake, then reads nothing until
 /// `drain` receives a message, then reads and discards everything.
-async fn client<C: Connection>(
+async fn client<C: RunConnection>(
     fcx: &Cx,
     mut conn: C,
     config: Arc<ClientConfig>,
@@ -282,7 +283,7 @@ mod contract {
         Pin::new(&mut fcx.until_cancelled(step)).poll(&mut cx)
     }
 
-    async fn connected(fcx: &Cx, server: bool) -> (Box<dyn Connection>, Arc<Mutex<Peer>>) {
+    async fn connected(fcx: &Cx, server: bool) -> (BoxedConnection, Arc<Mutex<Peer>>) {
         let start = UNIX_EPOCH + Duration::from_secs(1_800_000_000);
         let (ca, leaf) = certs::issue(fcx, "Test CA", &["secret.test"]).unwrap();
         let config = leaf.server_config(&Budget::unlimited()).unwrap();
@@ -316,7 +317,7 @@ mod contract {
             corrupt: false,
         }));
         let transport = Transport(peer.clone());
-        let conn: Box<dyn Connection> = if server {
+        let conn: BoxedConnection = if server {
             let conn = tls::server(fcx, start, transport)
                 .await
                 .unwrap()
