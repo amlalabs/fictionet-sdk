@@ -2712,27 +2712,24 @@ mod tests {
 
     struct EndedConnection;
 
-    impl Connection for EndedConnection {
+    impl<S: 'static, P: 'static> Connection<S, P> for EndedConnection {
         fn poll_read(
             &mut self,
-            _: &Cx,
-            _: &mut std::task::Context<'_>,
+            _: &mut fictionet::world::Env<'_, S, P>,
             _: &mut [u8],
         ) -> std::task::Poll<Result<usize, ConnError>> {
             std::task::Poll::Ready(Ok(0))
         }
         fn poll_write(
             &mut self,
-            _: &Cx,
-            _: &mut std::task::Context<'_>,
+            _: &mut fictionet::world::Env<'_, S, P>,
             data: &[u8],
         ) -> std::task::Poll<Result<usize, ConnError>> {
             std::task::Poll::Ready(Ok(data.len()))
         }
         fn poll_shutdown(
             &mut self,
-            _: &Cx,
-            _: &mut std::task::Context<'_>,
+            _: &mut fictionet::world::Env<'_, S, P>,
         ) -> std::task::Poll<Result<(), ConnError>> {
             std::task::Poll::Ready(Ok(()))
         }

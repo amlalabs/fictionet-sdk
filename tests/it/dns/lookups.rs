@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
 use fictionet::Cx;
+use fictionet::stdlib::network::DatagramSocketExt;
 use fictionet::stdlib::protocols::dns::op::{Message, MessageType, OpCode, Query};
 use fictionet::stdlib::protocols::dns::rr::rdata::A;
 use fictionet::stdlib::protocols::dns::rr::{LowerName, Name, RData, Record, RecordType};
@@ -66,9 +67,13 @@ async fn ask(fcx: &Cx, m: &Machine, server: SocketAddr, id: u16, qname: &str) ->
     query.add_query(Query::query(name(qname), RecordType::A));
     let mut socket = m.udp.bind(0).ok()?;
     socket.send_to(&query.to_vec().ok()?, server);
-    let (bytes, _) = timeout(fcx, Duration::from_secs(2), socket.recv(fcx))
-        .await?
-        .ok()?;
+    let (bytes, _) = timeout(
+        fcx,
+        Duration::from_secs(2),
+        fcx.until_cancelled(socket.recv()),
+    )
+    .await?
+    .ok()?;
     Message::from_vec(&bytes).ok()
 }
 

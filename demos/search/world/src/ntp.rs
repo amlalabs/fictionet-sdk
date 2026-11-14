@@ -160,6 +160,7 @@ mod proofs;
 mod tests {
     use super::*;
     use fictionet::stdlib::layer::{Budget, Driver};
+    use fictionet::stdlib::network::DatagramSocketExt;
     use fictionet::stdlib::protocols::ntp::Mode;
     use fictionet::time::Instant;
     use fictionet::{Seed, SeededEntropy};
@@ -311,7 +312,7 @@ mod tests {
                 socket.send_to(b"", to);
                 let asked = Timestamp::from_unix(second, 0);
                 socket.send_to(&Packet::client_request(asked).to_bytes()?, to);
-                let (bytes, from) = socket.recv(&fcx).await?;
+                let (bytes, from) = fcx.until_cancelled(socket.recv()).await?;
                 assert_eq!(from, to, "the answer comes from port 123");
                 let answer = Packet::parse(&bytes)?;
                 assert_eq!(answer.mode, Mode::Server);

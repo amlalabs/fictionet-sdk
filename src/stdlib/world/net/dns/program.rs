@@ -27,7 +27,7 @@ use std::time::SystemTime;
 
 use fictionet::stdlib::codec::{Decode, Step};
 use fictionet::stdlib::network::Transport;
-use fictionet::stdlib::network::{ConnError, ConnectionExt, tcp, udp};
+use fictionet::stdlib::network::{ConnError, ConnectionExt, DatagramSocketExt, tcp, udp};
 use fictionet::stdlib::protocols::dns::dnssec::Ring;
 use fictionet::stdlib::protocols::dns::{Framing, Parsed, Queries, Request, stream_framed};
 use fictionet::stdlib::services::dns::authority::{Authority, AuthorityEngine, ServerConfig};
@@ -473,7 +473,7 @@ impl Carrier for Packets {
                     socket.send_to(&transmit.bytes, transmit.to);
                     // Only the engine decides when a reply completes
                     // the exchange and stops this carrier.
-                    while let Ok((bytes, from)) = socket.recv(&fcx).await {
+                    while let Ok((bytes, from)) = fcx.until_cancelled(socket.recv()).await {
                         deliver(Input::Reply {
                             token,
                             from,
@@ -523,7 +523,7 @@ async fn exchange_tcp(
 ) -> Result<Vec<u8>, ConnError> {
     let mut conn = machine.tcp.connect(fcx, transmit.to).await?;
     let framed = stream_framed(&transmit.bytes).ok_or(ConnError::Broken)?;
-    conn.write_all(fcx, &framed).await?;
+    fcx.until_cancelled(conn.write_all(&framed)).await?;
     let mut len = [0; 2];
     read_exact(fcx, &mut conn, &mut len).await?;
     let mut reply = vec![0; usize::from(u16::from_be_bytes(len))];
@@ -540,7 +540,7 @@ async fn read_exact(
 ) -> Result<(), ConnError> {
     let mut filled = 0;
     while filled < buf.len() {
-        match conn.read(fcx, &mut buf[filled..]).await? {
+        match fcx.until_cancelled(conn.read(&mut buf[filled..])).await? {
             0 => return Err(ConnError::Closed),
             n => filled += n,
         }
@@ -873,7 +873,7 @@ impl<E: Engine + Send + 'static> Driver<E> {
         let local = socket.local_addr();
         loop {
             let next = {
-                let mut recv = pin!(socket.recv(&fcx));
+                let mut recv = pin!(fcx.until_cancelled(socket.recv()));
                 poll_fn(|cx| {
                     if let Poll::Ready(answers) = self.datagrams.poll_take(cx) {
                         return Poll::Ready(Next::Out(answers));
@@ -952,7 +952,7 @@ impl<E: Engine + Send + 'static> Driver<E> {
         let mut quiet_since = fcx.now();
         loop {
             let next = {
-                let mut read = pin!(conn.read(fcx, &mut buf));
+                let mut read = pin!(fcx.until_cancelled(conn.read(&mut buf)));
                 let mut quiet = pin!(fcx.sleep_until(quiet_since + idle));
                 poll_fn(|cx| {
                     if let Poll::Ready(out) = answers.poll_take(cx) {
@@ -1004,7 +1004,7 @@ async fn write_framed(
     for message in messages {
         // Engines fit stream answers to 65535 octets (RFC 1035 §4.2.2).
         let framed = stream_framed(&message).ok_or(ConnError::Broken)?;
-        conn.write_all(fcx, &framed).await?;
+        fcx.until_cancelled(conn.write_all(&framed)).await?;
     }
     Ok(())
 }
