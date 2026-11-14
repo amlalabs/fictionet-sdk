@@ -220,10 +220,13 @@ Its bounds against the model's: the model ran four runners on a limit
 of 3, needing 3, 1, 2 and 4, each charging twice. The exploration runs
 those four once each (116,783 states), and the three that fit the limit
 twice each (14,555,530 states), both holding. Four runners twice each
-is open: it passes the 6 GB the explorer runs in before it closes. Every
-case runs again with a weak compare-exchange that fails spuriously once,
-except three runners twice, which would pass 6 GB with it; that case is
-open too. Counts and the room check that went are in
+is open: it passes the 6 GB the explorer runs in before it closes (it
+reached 5.3 GB under a 22-million-state ceiling with no verdict), and it
+is estimated at about 50 million states. Every case runs again with a
+weak compare-exchange that fails spuriously once, except three runners
+twice, which would pass 6 GB with it; that case is open too, estimated at
+about 70 million states. Both are for the explorer after its move to
+Stateright. Counts and the room check that went are in
 [VERIFICATION.md](VERIFICATION.md).
 
 ## The memory models
