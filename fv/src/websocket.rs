@@ -732,7 +732,7 @@ fn pump(s: &mut State) -> Result<(), Why> {
                 // code 7.4.1 gives that cause (`ValidControlAccepted`, 5.4,
                 // 5.5).
                 // mutant: src/stdlib/protocols/websocket.rs:header `if !h.opcode.is_control() && h.len > self.limit {` -> `if h.len > self.limit {`
-                // input: seed-3
+                // input: seed-22
                 // mutant: src/stdlib/protocols/websocket.rs:close_code `Error::InvalidUtf8 | Error::CloseUtf8 => close_code::INVALID_DATA,` -> `Error::InvalidUtf8 | Error::CloseUtf8 => close_code::PROTOCOL_ERROR,`
                 // input: seed-9
                 // mutant: src/stdlib/protocols/websocket.rs:Messages::decode `            if p.opcode == Opcode::Text {` -> `            if p.opcode == Opcode::Binary {`
@@ -818,7 +818,7 @@ fn pump(s: &mut State) -> Result<(), Why> {
                 // It brings what the reference reads from it, payload
                 // unmasked (5.3).
                 // mutant: src/stdlib/protocols/websocket.rs:apply_mask `*byte ^= key[offset.wrapping_add(i) % 4];` -> `*byte ^= key[offset.wrapping_add(i) % 3];`
-                // input: seed-1
+                // input: seed-23
                 ensure_eq!(delivered, expected, "gave a message other than the RFC's");
                 s.used += used;
             }
@@ -956,7 +956,7 @@ fn write_frame(fin: bool, opcode: u8, key: Option<[u8; 4]>, payload: &[u8]) -> R
     // What it writes is section 5.2's layout of its fields, with the
     // shortest length (5.2) and the payload masked by 5.3.
     // mutant: src/stdlib/protocols/websocket.rs:write_header `out.push(if fin { 0x80 } else { 0 } | opcode.to_u8());` -> `out.push(if fin { 0x80 } else { 0 } | opcode.to_u8() | 0x40);`
-    // input: seed-2
+    // input: seed-24
     ensure!(
         h.fin() == Some(fin)
             && h.rsv() == Some(0)
@@ -1371,5 +1371,24 @@ pub fn seeds() -> Vec<Vec<u8>> {
         steps.push(all.clone());
         seeds.push(spell(&steps));
     }
+    // seed-22: a client with a limit of 12 reads a ping of 13 octets: the
+    // limit is for messages, and a control frame is not one.
+    seeds.push(spell(&[
+        Choice::Begin {
+            server: false,
+            limit: 12,
+        },
+        frame(0x89, None, &[b'p'; 13]),
+        all.clone(),
+    ]));
+    // seed-23: a server reads a masked binary frame, which no UTF-8 check
+    // reads before the message is compared.
+    seeds.push(spell(&[
+        server.clone(),
+        frame(0x82, k, b"Hello"),
+        all.clone(),
+    ]));
+    // seed-24: the endpoint writes one frame, and nothing before it.
+    seeds.push(spell(&[server.clone(), write_frame(true, 2, k, b"x")]));
     seeds
 }
