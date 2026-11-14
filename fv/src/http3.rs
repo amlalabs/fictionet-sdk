@@ -1198,7 +1198,7 @@ impl Http3Spec {
             // Sections 6.2 and 6.2.2, RFC 9204 section 4.2: push streams
             // from a client, and second control or QPACK streams.
             rfc::Rule::StreamType => {
-                // mutant: src/stdlib/web/httpd/http3.rs:551 `wire::StreamHeader::Push(_) => return Err(code::STREAM_CREATION_ERROR),` -> `wire::StreamHeader::Push(_) => return Ok(false),`
+                // mutant: src/stdlib/web/httpd/http3.rs:accept `wire::StreamHeader::Push(_) => return Err(code::STREAM_CREATION_ERROR),` -> `wire::StreamHeader::Push(_) => return Ok(false),`
                 // input: seed-2
                 if !ok {
                     s.fail(why!(
@@ -1387,7 +1387,7 @@ fn own_streams(s: &State) -> Result<(), Why> {
     // RFC 9204 section 4.2: at most one encoder and one decoder stream;
     // section 4.6: a server pushes only what a client allowed, and this
     // client allows nothing.
-    // mutant: src/stdlib/web/httpd/http3.rs:165 `&[Local::Control, Local::Encoder, Local::Decoder]` -> `&[Local::Control, Local::Control, Local::Decoder]`
+    // mutant: src/stdlib/web/httpd/http3.rs:streams `&[Local::Control, Local::Encoder, Local::Decoder]` -> `&[Local::Control, Local::Control, Local::Decoder]`
     // input: seed-0
     if kinds.get(&0x00) != Some(&1) && s.closed.is_none() {
         return Err(why!(
@@ -1395,7 +1395,7 @@ fn own_streams(s: &State) -> Result<(), Why> {
             kinds.get(&0x00)
         ));
     }
-    // mutant: src/stdlib/web/httpd/http3.rs:165 `&[Local::Control, Local::Encoder, Local::Decoder]` -> `&[Local::Control, Local::Encoder, Local::Encoder]`
+    // mutant: src/stdlib/web/httpd/http3.rs:streams `&[Local::Control, Local::Encoder, Local::Decoder]` -> `&[Local::Control, Local::Encoder, Local::Encoder]`
     // input: seed-0
     if kinds.get(&0x02).is_some_and(|n| *n > 1) || kinds.get(&0x03).is_some_and(|n| *n > 1) {
         return Err(why!("the server opens a second QPACK stream"));
