@@ -15,7 +15,6 @@ use crate::JoinError;
 use crate::cx::is_cancel;
 use crate::stdlib::layer::{ByteStream, Datagrams, Top};
 use crate::stdlib::network::net::{EndHost, Programs};
-use crate::stdlib::network::tcp::NoSegments;
 use crate::stdlib::network::{
     Accepted, ConnectionWake, Listened, Listeners, MachineId, NetState, Network, Port,
 };
@@ -744,7 +743,7 @@ impl Procs for AsyncProcs {
     /// A run's connections run any stack, whose work runs in the run's
     /// tasks.
     type Stack = super::RunBoxed<ByteStream, Top>;
-    type Segments = NoSegments;
+    type Segments = crate::stdlib::network::tcp::Answered;
     type Wake = RunWake;
     /// A run's sockets run any stack that asks the world for no work, as
     /// its connections do.
