@@ -3,6 +3,7 @@
 //! world, including a CONNECT inside TLS that hands the stream on.
 
 use super::*;
+use fictionet::{RunConnection};
 use std::future::Future;
 use std::io::{ErrorKind, Read, Write};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
@@ -457,7 +458,7 @@ fn https_in_one_chain_answers_live_and_finishes_with_the_client() {
 /// Sends `data` through `tls` over `conn` while reading what comes back,
 /// until `want` plaintext bytes came and everything went out. Reads
 /// nothing for `quiet` first, so every buffer on the way can fill.
-async fn exchange<C: Connection>(
+async fn exchange<C: RunConnection>(
     fcx: &Cx,
     conn: &mut C,
     tls: &mut RustlsClient,

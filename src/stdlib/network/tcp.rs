@@ -66,7 +66,6 @@ use smoltcp::iface::{Config, Context as TcpContext, SocketHandle, SocketSet};
 use smoltcp::socket::tcp::{self as stcp, State as TcpState};
 use smoltcp::wire::{Ipv4Packet, TcpOption as WireOption, TcpPacket, TcpRepr, TcpSum};
 
-use fictionet::run::RunProc;
 use fictionet::stdlib::layer::{
     Admit, Budget, ByteStream, Child, ChildId, Chunk, Closing, Driver, DriverError, MessageCommand,
     MessageEvent, Messages, MuxCommand, MuxEvent, MuxOp, PacketCommand, PacketEvent, StreamCommand,
@@ -84,7 +83,7 @@ use fictionet::stdlib::network::transport::{
 use fictionet::stdlib::network::{ConnError, Connection, Read};
 use fictionet::time::{Duration, Instant};
 use fictionet::world::Env;
-use fictionet::{AsyncState, Cx, End, Entropy, Error, Packet};
+use fictionet::{Cx, End, Entropy, Error, Packet, TaskWaker};
 
 mod applications;
 mod engine;
@@ -2453,13 +2452,13 @@ impl TcpConnection {
     }
 }
 
-impl Connection<AsyncState, RunProc> for TcpConnection {
+impl<S: TaskWaker, P> Connection<S, P> for TcpConnection {
     fn poll_read(
         &mut self,
-        env: &mut Env<'_, AsyncState, RunProc>,
+        env: &mut Env<'_, S, P>,
         buf: &mut [u8],
     ) -> Poll<Result<usize, ConnError>> {
-        self.poll_take(&env.task_waker(), buf.len(), 0, |routes, id| {
+        self.poll_take(&env.state().task_waker(), buf.len(), 0, |routes, id| {
             routes.read(id, buf)
         })
     }
@@ -2467,21 +2466,21 @@ impl Connection<AsyncState, RunProc> for TcpConnection {
     /// Hands over the chunk the transport brought up, without copying it.
     fn poll_read_owned(
         &mut self,
-        env: &mut Env<'_, AsyncState, RunProc>,
+        env: &mut Env<'_, S, P>,
         buf: &mut [u8],
     ) -> Poll<Result<Read, ConnError>> {
         let max = buf.len();
-        self.poll_take(&env.task_waker(), max, Read::Copied(0), |routes, id| {
+        self.poll_take(&env.state().task_waker(), max, Read::Copied(0), |routes, id| {
             routes.take(id, max)
         })
     }
 
     fn poll_write(
         &mut self,
-        env: &mut Env<'_, AsyncState, RunProc>,
+        env: &mut Env<'_, S, P>,
         data: &[u8],
     ) -> Poll<Result<usize, ConnError>> {
-        self.poll_send(&env.task_waker(), data.len(), |n| {
+        self.poll_send(&env.state().task_waker(), data.len(), |n| {
             Chunk::unpaid(data[..n].to_vec())
         })
     }
@@ -2489,17 +2488,17 @@ impl Connection<AsyncState, RunProc> for TcpConnection {
     /// Sends a piece of `data` that shares its bytes, without copying them.
     fn poll_write_chunk(
         &mut self,
-        env: &mut Env<'_, AsyncState, RunProc>,
+        env: &mut Env<'_, S, P>,
         data: &Chunk,
     ) -> Poll<Result<usize, ConnError>> {
-        self.poll_send(&env.task_waker(), data.len(), |n| data.slice(0..n))
+        self.poll_send(&env.state().task_waker(), data.len(), |n| data.slice(0..n))
     }
 
     /// Sends a FIN once the peer has acknowledged every byte already written.
     /// Returns immediately.
     fn poll_shutdown(
         &mut self,
-        _env: &mut Env<'_, AsyncState, RunProc>,
+        _env: &mut Env<'_, S, P>,
     ) -> Poll<Result<(), ConnError>> {
         let mut host = self.shared.lock();
         if host.routes.stopped {
@@ -2518,11 +2517,11 @@ impl Connection<AsyncState, RunProc> for TcpConnection {
         Poll::Ready(Ok(()))
     }
 
-    fn poll_gone(&self, env: &mut Env<'_, AsyncState, RunProc>) -> Poll<()> {
+    fn poll_gone(&self, env: &mut Env<'_, S, P>) -> Poll<()> {
         poll_gone(
             &self.shared,
             self.id,
-            &mut Context::from_waker(&env.task_waker()),
+            &mut Context::from_waker(&env.state().task_waker()),
         )
     }
 }

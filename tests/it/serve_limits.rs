@@ -3,6 +3,7 @@
 //! same limits, budget and seed as HTTP/1.
 
 use crate::common::io;
+use fictionet::{RunConnection};
 use fictionet_test_support::world;
 
 use fictionet_extras::hyper_io;
@@ -29,7 +30,7 @@ use fictionet::stdlib::web::httpd::{
     self, Body, Closing, Exchange, Handler, Http1, HttpOptions, Limits, Reply,
 };
 use fictionet::stdlib::{
-    network::{Connection, ConnectionExt, ip, tcp},
+    network::{ConnectionExt, ip, tcp},
     protocols::http1,
 };
 use fictionet::{Cx, pair};
@@ -1158,7 +1159,7 @@ fn default_first_bytes_uses_the_header_deadline() {
 }
 
 /// Reads one Content-Length response without consuming the next response.
-async fn keep_alive_response(fcx: &Cx, conn: &mut impl Connection) -> http1::Response {
+async fn keep_alive_response(fcx: &Cx, conn: &mut impl RunConnection) -> http1::Response {
     let deadline = fcx.now() + Duration::from_secs(1);
     let mut bytes = io::read_until_async(fcx, conn, deadline, b"\r\n\r\n")
         .await

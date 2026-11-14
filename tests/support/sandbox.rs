@@ -16,7 +16,7 @@ use fictionet::stdlib::{
     services::tls,
 };
 use fictionet::world::{Env, Step};
-use fictionet::{Cx, End, Error};
+use fictionet::{Cx, End, Error, RunConnection};
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
 use rustls::{
@@ -138,7 +138,7 @@ pub struct TlsClient<C> {
     pending: Vec<u8>,
 }
 
-impl<C: Connection + Unpin> TlsClient<C> {
+impl<C: RunConnection + Unpin> TlsClient<C> {
     /// Creates a client with trusted roots and the world's starting date.
     pub fn new(
         fcx: &Cx,
@@ -362,7 +362,7 @@ pub fn client_config(
 /// The decoder bounds the response with the HTTP module's default limits.
 pub async fn request(
     fcx: &Cx,
-    conn: &mut impl Connection,
+    conn: &mut impl RunConnection,
     request: &fictionet::stdlib::protocols::http1::Request,
 ) -> Result<fictionet::stdlib::protocols::http1::Response, Error> {
     let mut decoder = http1::Responses::new();

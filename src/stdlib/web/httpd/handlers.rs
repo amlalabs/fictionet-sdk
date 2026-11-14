@@ -7,10 +7,9 @@ use std::task::{Context, Poll, Waker};
 use http::StatusCode;
 
 use fictionet::stdlib::network::ConnInfo;
-use fictionet::stdlib::network::Connection;
 use fictionet::sync::Mutex;
 use fictionet::time::Instant;
-use fictionet::{Cx, Error};
+use fictionet::{BoxedConnection, Cx, Error};
 
 use super::Body;
 use crate::stdlib::web::Request;
@@ -378,13 +377,13 @@ mod storage_tests {
 pub struct UpgradeHandler(Arc<Mutex<Option<UpgradeWork>>>);
 
 type UpgradeWork =
-    Box<dyn FnOnce(Cx, Box<dyn Connection>) -> Pin<Box<dyn Future<Output = ()> + Send>> + Send>;
+    Box<dyn FnOnce(Cx, BoxedConnection) -> Pin<Box<dyn Future<Output = ()> + Send>> + Send>;
 
 impl UpgradeHandler {
     /// Calls `work` after the response is sent.
     pub fn new<F, Fut>(work: F) -> Self
     where
-        F: FnOnce(Cx, Box<dyn Connection>) -> Fut + Send + 'static,
+        F: FnOnce(Cx, BoxedConnection) -> Fut + Send + 'static,
         Fut: Future<Output = ()> + Send + 'static,
     {
         Self(Arc::new(Mutex::new(Some(Box::new(move |fcx, conn| {
@@ -392,7 +391,7 @@ impl UpgradeHandler {
         })))))
     }
 
-    pub(super) async fn run(self, fcx: Cx, conn: Box<dyn Connection>) {
+    pub(super) async fn run(self, fcx: Cx, conn: BoxedConnection) {
         let work = self.0.lock().take();
         if let Some(work) = work {
             work(fcx, conn).await;

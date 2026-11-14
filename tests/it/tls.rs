@@ -2,6 +2,7 @@
 //! connection, all under the lab, with a real-time throughput test.
 
 use fictionet_test_support::world::lab_world;
+use fictionet::{TaskWaker};
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, mpsc};
@@ -84,7 +85,7 @@ fn tapped_pair(tap: &Tap) -> (MemConn, MemConn) {
     (first, second)
 }
 
-impl Connection for MemConn {
+impl Connection<AsyncState, RunProc> for MemConn {
     fn poll_read(
         &mut self,
         env: &mut Env<'_, AsyncState, RunProc>,
@@ -95,7 +96,7 @@ impl Connection for MemConn {
             if p.write_closed {
                 return Poll::Ready(Ok(0));
             }
-            p.reader = Some(env.task_waker());
+            p.reader = Some(env.state().task_waker());
             return Poll::Pending;
         }
         let n = buf.len().min(p.buf.len());
@@ -122,7 +123,7 @@ impl Connection for MemConn {
         }
         let room = PIPE_CAPACITY - p.buf.len();
         if room == 0 {
-            p.writer = Some(env.task_waker());
+            p.writer = Some(env.state().task_waker());
             return Poll::Pending;
         }
         let n = room.min(data.len());

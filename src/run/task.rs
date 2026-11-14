@@ -10,7 +10,7 @@ use std::task::{Context, Poll, Wake, Waker};
 
 use super::region::{Join, RegionId, Regions};
 use super::{Inbox, RunProc, RunShared};
-use crate::JoinError;
+use crate::{Cx, JoinError};
 use crate::cx::is_cancel;
 use crate::stdlib::layer::{ByteStream, Datagrams, Top};
 use crate::stdlib::network::tcp::NoSegments;
@@ -354,25 +354,59 @@ impl AsyncState {
     }
 }
 
-impl Env<'_, AsyncState, RunProc> {
-    /// The waker of the task being stepped: for a connection or socket of
-    /// a run whose bytes come from outside the world's core, such as a
-    /// socket of the host, a pipe shared between tasks, or a TCP endpoint
-    /// driven by a task of its own. It keeps the waker while it waits, and
-    /// wakes it when it can move on, which readies the task.
+/// The state of a world whose procs are tasks woken by wakers, as a run's
+/// is. A connection or socket whose bytes come from outside the world's
+/// core, such as a socket of the host, a pipe shared between tasks, or a
+/// TCP endpoint driven by a task of its own, works in any world whose
+/// state is this: it keeps the waker of the task being stepped while it
+/// waits, and wakes it when it can move on, which readies the task.
+pub trait TaskWaker {
+    /// The waker of the task being stepped.
     ///
     /// # Panics
     ///
-    /// Where no task of the run is being stepped, such as in a proc of the
-    /// run's world that is not a task.
-    pub fn task_waker(&mut self) -> Waker {
-        let tasks = &self.state().tasks;
+    /// Where no task is being stepped, such as in a proc of the world
+    /// that is not a task.
+    fn task_waker(&mut self) -> Waker;
+}
+
+impl TaskWaker for AsyncState {
+    fn task_waker(&mut self) -> Waker {
+        let tasks = &self.tasks;
         tasks
             .current
             .and_then(|seq| tasks.live.get(&seq)?.proc)
             .and_then(|proc| tasks.wakers.get(&proc))
             .cloned()
             .unwrap_or_else(|| panic!("{}", super::OUTSIDE))
+    }
+}
+
+/// The state of a world whose tasks reach the world through a lend of
+/// the step's [`Env`], as a run's tasks do through their [`Cx`]: a step
+/// handed the `Env` lends it again to code that reaches the world that
+/// way, such as the runner of an [opened
+/// stack](crate::stdlib::services::stack::Opened) under a read of its
+/// connection.
+pub trait Relend<P>: TaskWaker + Sized {
+    /// Calls `with` with `env` lent to the tasks of `fcx`'s run, which
+    /// reach it as they reach the `Env` of the task being polled.
+    ///
+    /// # Panics
+    ///
+    /// If no task of `fcx`'s run is being polled on this thread, or its
+    /// `Env` is lent: it is lent again only from inside a call that took
+    /// it, such as a connection's.
+    fn lend_again<R>(env: &mut Env<'_, Self, P>, fcx: &Cx, with: impl FnOnce() -> R) -> R;
+}
+
+impl Relend<RunProc> for AsyncState {
+    fn lend_again<R>(
+        env: &mut Env<'_, AsyncState, RunProc>,
+        fcx: &Cx,
+        with: impl FnOnce() -> R,
+    ) -> R {
+        fcx.run.lend.lend_again(env, with)
     }
 }
 

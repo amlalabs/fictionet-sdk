@@ -1,4 +1,5 @@
 use super::ipv6::{parse6, ping6};
+use fictionet::{RunConnection};
 use super::*;
 
 // The default sandbox fixture.
@@ -369,7 +370,7 @@ pub(super) struct Got {
 }
 
 impl Client {
-    pub(super) async fn new<C: Connection + Unpin>(fcx: &Cx, conn: C, h2: bool) -> Client {
+    pub(super) async fn new<C: RunConnection + Unpin>(fcx: &Cx, conn: C, h2: bool) -> Client {
         let io = Io {
             fcx: fcx.clone(),
             conn,
