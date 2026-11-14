@@ -62,9 +62,10 @@ mod tests;
 use std::net::IpAddr;
 use std::task::Poll;
 
-use fictionet::Packet;
+use crate::run::{AsyncState, RunProc};
 use fictionet::time::Instant;
 use fictionet::world::{AskId, Env, LinkEnd, Step, World};
+use fictionet::{Cx, End, Packet};
 use fictionet_buf::{Fifo, Fork, Table};
 
 use super::route::Prefix;
@@ -240,6 +241,19 @@ pub enum Change {
         /// What the end is to the element.
         role: Role,
     },
+    /// End the net: it forgets itself in the world's state and finishes,
+    /// and every end it holds closes as it retires.
+    Stop,
+}
+
+impl Change {
+    /// The end the change hands the net, if any.
+    fn into_end(self) -> Option<LinkEnd> {
+        match self {
+            Change::Plug { end, .. } => Some(end),
+            Change::Stop => None,
+        }
+    }
 }
 
 /// What the world's state keeps for one net: the changes waiting for it,
@@ -277,9 +291,7 @@ impl Door {
     pub(super) fn into_ends(mut self) -> Vec<LinkEnd> {
         let mut ends = Vec::new();
         while let Some(change) = self.changes.pop_front() {
-            match change {
-                Change::Plug { end, .. } => ends.push(end),
-            }
+            ends.extend(change.into_end());
         }
         ends
     }
@@ -620,8 +632,8 @@ impl<E: Element> Graph<E> {
     }
 
     /// Empties the door inbox, notes an answer to the ask, and applies the
-    /// changes queued for the net.
-    fn apply<S: Network, P>(&mut self, env: &mut Env<'_, S, P>, out: &mut Out) {
+    /// changes queued for the net. True when one of them stops it.
+    fn apply<S: Network, P>(&mut self, env: &mut Env<'_, S, P>, out: &mut Out) -> bool {
         if let Some(door) = self.door {
             while let Ok(Some(ring)) = env.recv(door) {
                 drop(ring);
@@ -651,7 +663,21 @@ impl<E: Element> Graph<E> {
                     }
                     self.take_out(env, element, out);
                 }
+                Change::Stop => return true,
             }
+        }
+        false
+    }
+
+    /// Forgets the net in the world's state, and closes the ends of the
+    /// changes it did not apply.
+    fn close_door<S: Network, P>(&self, env: &mut Env<'_, S, P>) {
+        for end in env
+            .state()
+            .network()
+            .close_door(self.id.expect("a net runs once started"))
+        {
+            close_unowned(env, end);
         }
     }
 }
@@ -663,7 +689,11 @@ impl<E: Element> Graph<E> {
         if self.door.is_none() {
             self.open(env);
         }
-        self.apply(env, &mut out);
+        if self.apply(env, &mut out) {
+            // The ends the net holds close as it retires.
+            self.close_door(env);
+            return Poll::Ready(());
+        }
         let now = env.now();
         while let Some((&(at, element), _)) = self.wakes.first() {
             if at > now {
@@ -716,13 +746,7 @@ impl<E: Element> Graph<E> {
     /// Forgets the net in the world's state, and closes the ends of the
     /// changes it did not apply. The ends it holds close as it retires.
     fn cancel<S: Network, P>(self, env: &mut Env<'_, S, P>) {
-        for end in env
-            .state()
-            .network()
-            .close_door(self.id.expect("a net runs once started"))
-        {
-            close_unowned(env, end);
-        }
+        self.close_door(env);
     }
 }
 
@@ -752,8 +776,8 @@ impl<S: Network, P> Step<S, P> for Ring {
         let change = self.change.take().expect("a ring is stepped once");
         let Some(door) = env.state().network().door(self.net) else {
             // The net has ended: the change's end closes.
-            match change {
-                Change::Plug { end, .. } => close_unowned(env, end),
+            if let Some(end) = change.into_end() {
+                close_unowned(env, end);
             }
             return Poll::Ready(());
         };
@@ -812,13 +836,55 @@ where
 /// change's end.
 pub fn change<S: Network, P>(world: &mut World<S, P>, net: NetId, change: Change) {
     let Some(door) = world.state_mut().network().door(net) else {
-        match change {
-            Change::Plug { end, .. } => world.close(end),
+        if let Some(end) = change.into_end() {
+            world.close(end);
         }
         return;
     };
     door.queue(change);
     if let Some(ask) = door.ask() {
         world.answer(ask);
+    }
+}
+
+/// Starts `net` in `fcx`'s run, as a step of the task being polled, and
+/// returns its name, for [`wire`]. It runs until `fcx`'s region is
+/// cancelled: it then stops, and every end it holds closes.
+///
+/// # Panics
+///
+/// Outside the tasks of `fcx`'s run.
+pub fn run(fcx: &Cx, net: Net) -> NetId {
+    let id = now(fcx, Start::new(net));
+    fcx.spawn(move |fcx| async move {
+        fcx.cancelled().await;
+        now(&fcx, Ring::new(id, Change::Stop));
+        Ok(())
+    });
+    id
+}
+
+/// Wires `end`, a task's end in `fcx`'s run, to `element` of net `net`
+/// in `role`, as a step of the task being polled: the net applies it
+/// before it takes any packet sent after this call. The far end of `end`'s
+/// pair stays with the task that holds it. An end the element refuses is
+/// closed, as is one wired to a net that has ended.
+///
+/// # Panics
+///
+/// Outside the tasks of `fcx`'s run, and when another task waits to
+/// receive at `end`.
+pub fn wire(fcx: &Cx, net: NetId, element: ElementId, end: End, role: Role) {
+    let end = now(fcx, end.into_link(fcx));
+    now(fcx, Ring::new(net, Change::Plug { element, end, role }));
+}
+
+/// Takes `step`, which is done in one step, as a step of the task being
+/// polled in `fcx`'s run, and returns its output.
+fn now<T: Step<AsyncState, RunProc>>(fcx: &Cx, mut step: T) -> T::Output {
+    match fcx.run.lend.borrow(|env| step.step(env)) {
+        Some(Poll::Ready(out)) => out,
+        Some(Poll::Pending) => unreachable!("a start, a hand-over and a ring are done in one step"),
+        None => panic!("a net in a run is started and wired from the run's tasks"),
     }
 }
