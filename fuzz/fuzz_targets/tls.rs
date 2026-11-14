@@ -38,7 +38,7 @@ fuzz_target!(|data: &[u8]| {
     };
     let cert = cert();
     world(move |fcx| async move {
-        let config = tls::config_builder(&fcx, UNIX_EPOCH + Duration::from_secs(1_900_000_000))
+        let config = tls::config_builder()
             .with_safe_default_protocol_versions()
             .unwrap()
             .with_no_client_auth()
@@ -53,7 +53,9 @@ fuzz_target!(|data: &[u8]| {
             vec![input.piece; input.bytes.len() / input.piece + 1]
         };
         let conn = MemConn::new(input.bytes, pieces);
-        let Ok(hello) = tls::server(&fcx, conn).await else {
+        let Ok(hello) =
+            tls::server(&fcx, UNIX_EPOCH + Duration::from_secs(1_900_000_000), conn).await
+        else {
             return;
         };
         let _ = hello.alpn();

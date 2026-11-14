@@ -1,4 +1,4 @@
-//! Interface readiness and the single IP pass shared by host transports.
+//! Receiving on a host's link end, and the single IP pass shared by host transports.
 
 use std::future::poll_fn;
 use std::net::IpAddr;
@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::task::Poll;
 
 use fictionet::stdlib::layer::{Admit, Driver, PacketCommand, PacketEvent};
-use fictionet::{Cx, Interface};
+use fictionet::{Cx, End};
 
 use super::Transport;
 use super::packet::{CheckedIpPacket, Factory, Opening, Sort, Stack};
@@ -39,11 +39,11 @@ fn destination(packet: &CheckedIpPacket) -> Destination {
 #[path = "../../../verification/world-layers/kani/dispatch.rs"]
 mod proofs;
 
-/// Runs one host's packets: `interface` below, one IP layer, and the
+/// Runs one host's packets: the link end `below`, one IP layer, and the
 /// transports above it.
 pub(crate) async fn drive(
     fcx: Cx,
-    mut interface: impl Interface,
+    mut below: End,
     mut tcp: Option<tcp::PacketDriver>,
     mut udp: Option<udp::PacketDriver>,
     ping: Option<(IpAddr, icmp::Options)>,
@@ -95,7 +95,7 @@ pub(crate) async fn drive(
                 };
                 outgoing.push_front(command);
                 let ran = ip.run().map_err(|e| fictionet::Error::msg(e.to_string()))?;
-                if retries == 0 || !(send_below(&mut ip, &mut interface) || ran) {
+                if retries == 0 || !(send_below(&mut ip, &mut below) || ran) {
                     break;
                 }
                 retries -= 1;
@@ -106,7 +106,7 @@ pub(crate) async fn drive(
             moved |= jobs
                 .poll(Some(&fcx), cx, |done| ip.complete(done))
                 .map_err(|e| fictionet::Error::msg(e.to_string()))?;
-            moved |= send_below(&mut ip, &mut interface);
+            moved |= send_below(&mut ip, &mut below);
             moved |= ip.send_above(|event| {
                 if held.is_some() {
                     return Admit::Blocked(event);
@@ -152,13 +152,13 @@ pub(crate) async fn drive(
                 }
                 moved |= accepted;
             }
-            // Once the interface had nothing, it holds this task's waker
+            // Once the end had nothing, it holds this task's waker
             // and wakes it for the next packet, so it is not asked again in
             // this poll.
             if drained {
                 transport = true;
             } else if held.is_none() && raw.is_none() && !closed {
-                match interface.poll_recv(&fcx, cx) {
+                match fcx.poll_recv(&mut below, cx) {
                     Poll::Ready(Ok(packet)) => {
                         moved = true;
                         raw = Some(PacketEvent::Packet(packet));
@@ -230,11 +230,11 @@ pub(crate) async fn drive(
     .await
 }
 
-/// Sends what the IP layer has for the interface, which takes every packet.
-fn send_below(ip: &mut Driver<Stack>, interface: &mut impl Interface) -> bool {
+/// Sends what the IP layer has for the end below, which takes every packet.
+fn send_below(ip: &mut Driver<Stack>, below: &mut End) -> bool {
     ip.send_below(|command| {
         if let PacketCommand::Send(bytes) = command {
-            interface.send(bytes);
+            below.send(bytes);
         }
         Admit::Taken
     })
@@ -243,7 +243,7 @@ fn send_below(ip: &mut Driver<Stack>, interface: &mut impl Interface) -> bool {
 /// Stages both transports without starting progress or publishing a route.
 pub(crate) fn prepare(
     fcx: &Cx,
-    interface: impl Interface,
+    below: impl Into<End>,
     addr: IpAddr,
     options: tcp::Options,
     icmp: icmp::Options,
@@ -263,7 +263,7 @@ pub(crate) fn prepare(
     });
     let task = drive(
         fcx.clone(),
-        interface,
+        below.into(),
         Some(tcp_driver),
         Some(udp_driver),
         Some((addr, icmp)),

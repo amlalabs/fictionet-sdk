@@ -74,7 +74,7 @@ use fictionet::stdlib::world::net::{
 };
 use fictionet::sync::Mutex;
 use fictionet::time::Instant;
-use fictionet::{Attachment, Attachments, Cx, End, Interface};
+use fictionet::{Attachment, Attachments, Cx, End};
 
 pub mod attribution;
 pub mod config;
@@ -478,10 +478,7 @@ async fn relay(
     observer: Arc<Mutex<Observer>>,
 ) -> fictionet::Result {
     let name: Arc<str> = sandbox.name().into();
-    let mut ports = Ports::new(vec![
-        Box::new(sandbox) as Box<dyn Interface>,
-        Box::new(end) as Box<dyn Interface>,
-    ]);
+    let mut ports = Ports::new(vec![sandbox.into(), end]);
     let mut reassembly = Reassembly::default();
     loop {
         let deadline = reassembly.next_expiry();

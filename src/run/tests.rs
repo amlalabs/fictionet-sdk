@@ -575,3 +575,104 @@ fn the_world_function_sets_the_run_up_before_its_first_turn() {
     .unwrap();
     assert_eq!(*order.lock(), ["world", "spawned"]);
 }
+
+/// A send to a pair's end wakes the task that waits there at the send, so
+/// it is stepped in the next turn before a task whose waker was woken
+/// after the send in the same step.
+#[test]
+fn a_send_wakes_the_receiver_in_order_with_other_wakes() {
+    use crate::Packet;
+    let order = Arc::new(Mutex::new(Vec::new()));
+    let seen = order.clone();
+    block_on(lab(Seed::from_u64(0), move |fcx| async move {
+        let (mut a, mut b) = crate::pair();
+        let receiver = seen.clone();
+        fcx.spawn(move |fcx| async move {
+            fcx.recv(&mut b).await?;
+            receiver.lock().push('r');
+            Ok(())
+        });
+        let waker = Arc::new(Mutex::new(None::<Waker>));
+        let (woken, waiter) = (seen.clone(), waker.clone());
+        let mut waited = false;
+        fcx.spawn(move |_| {
+            std::future::poll_fn(move |cx| {
+                if waited {
+                    woken.lock().push('w');
+                    return Poll::Ready(Ok(()));
+                }
+                waited = true;
+                *waiter.lock() = Some(cx.waker().clone());
+                Poll::Pending
+            })
+        });
+        // Both wait: the receiver at its end, the other on its waker.
+        fcx.yield_now().await?;
+        fcx.yield_now().await?;
+        a.send(Packet::new(vec![1]));
+        waker.lock().take().expect("the task waits").wake();
+        Ok(())
+    }))
+    .unwrap();
+    assert_eq!(*order.lock(), ['r', 'w']);
+}
+
+/// Two tasks that answer each other over a pair take a turn of the run for
+/// each hop, so the run returns to whatever polls it between hops, and a
+/// wake from outside gets in while they go on.
+#[test]
+fn tasks_answering_over_a_pair_take_a_turn_per_hop() {
+    use crate::Packet;
+    use std::sync::atomic::AtomicUsize;
+    const HOPS: usize = 100;
+    let hops = Arc::new(AtomicUsize::new(0));
+    let seen_at = Arc::new(Mutex::new(None));
+    let outside = Arc::new(Mutex::new(None::<Waker>));
+    let (counted, noted, waiter) = (hops.clone(), seen_at.clone(), outside.clone());
+    let run = lab(Seed::from_u64(0), move |fcx| async move {
+        let (mut a, mut b) = crate::pair();
+        fcx.spawn(move |fcx| async move {
+            for _ in 0..HOPS {
+                a.send(Packet::new(vec![0]));
+                fcx.recv(&mut a).await?;
+                counted.fetch_add(1, Ordering::Relaxed);
+            }
+            Ok(())
+        });
+        fcx.spawn(move |fcx| async move {
+            while let Ok(packet) = fcx.recv(&mut b).await {
+                b.send(packet);
+            }
+            Ok(())
+        });
+        let mut waited = false;
+        fcx.spawn(move |_| {
+            std::future::poll_fn(move |cx| {
+                if waited {
+                    *noted.lock() = Some(hops.load(Ordering::Relaxed));
+                    return Poll::Ready(Ok(()));
+                }
+                waited = true;
+                *waiter.lock() = Some(cx.waker().clone());
+                Poll::Pending
+            })
+        });
+        Ok(())
+    });
+    let mut run = std::pin::pin!(run);
+    let mut cx = Context::from_waker(Waker::noop());
+    let mut polls = 0;
+    loop {
+        if let Poll::Ready(result) = run.as_mut().poll(&mut cx) {
+            result.unwrap();
+            break;
+        }
+        polls += 1;
+        if let Some(waker) = outside.lock().take() {
+            waker.wake();
+        }
+    }
+    let seen_at = seen_at.lock().expect("the outside wake got in");
+    assert!(seen_at < HOPS, "the outside wake waited for every hop");
+    assert!(polls > HOPS, "each hop took a turn of its own");
+}

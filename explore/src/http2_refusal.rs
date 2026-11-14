@@ -198,6 +198,9 @@ pub struct State {
     timers: Timetable<Http2Timer>,
 }
 
+/// The armed timers, in firing order, relative to now, and a refusal.
+type TimersKey = (Vec<(i128, Http2Timer)>, Option<(&'static str, i128, i128)>);
+
 /// The state's key.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Key {
@@ -219,7 +222,7 @@ pub struct Key {
     steps: u8,
     broken: Option<Rule>,
     lost: bool,
-    timers: (Vec<(i128, Http2Timer)>, Option<(&'static str, i128, i128)>),
+    timers: TimersKey,
 }
 
 impl StateKey for State {
@@ -473,7 +476,6 @@ impl Model for Refusal {
             state.complete(&mut env, len);
         }
         state.run(&mut env);
-        drop(env);
         state.timers = timers;
         assert!(reports.is_empty(), "the connection opens on its budget");
         let left = budget.limit() - budget.used();
@@ -647,7 +649,6 @@ impl Model for Refusal {
             }
         }
         state.run(&mut env);
-        drop(env);
         state.timers = timers;
         if choice != Choice::Offer || state.may_offer {
             state.may_offer = true;

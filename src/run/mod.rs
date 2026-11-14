@@ -71,7 +71,7 @@ pub enum RunMode {
 /// the last turn are stepped in the order they were woken, then the tasks
 /// spawned since, in the order they were spawned. A task gives the thread
 /// back whenever it waits. A task that always has more to do, such as a
-/// loop on a busy [`Interface`](crate::Interface) whose `recv` is always
+/// loop on a busy [`End`](crate::End) whose [`Cx::recv`](crate::Cx::recv) is always
 /// ready, calls [`Cx::yield_now`](crate::Cx::yield_now) now and then.
 /// Every stdlib task yields after at most 64 packets or messages in a row.
 /// Code that blocks the thread stops every task in the run.
@@ -508,10 +508,7 @@ impl RunState {
             match release {
                 Release::Region(id) => state.regions.release(id),
                 Release::Join(seq) => drop(state.joins.remove(&seq)),
-                Release::End(end) => {
-                    state.closed_at(end);
-                    self.world.close(end);
-                }
+                Release::End(end) => self.world.close(end),
             }
         }
         for (region, stop) in self.taken.cancels.drain(..) {
@@ -544,9 +541,12 @@ impl RunState {
         let incoming = std::mem::take(&mut self.world.state_mut().tasks.incoming);
         for new in incoming {
             let task = Async::new(&self.shared, new.seq, new.future);
+            let waker = task.waker().clone();
             let id = self.world.spawn(None, task);
-            if let Some(entry) = self.world.state_mut().tasks.live.get_mut(&new.seq) {
+            let tasks = &mut self.world.state_mut().tasks;
+            if let Some(entry) = tasks.live.get_mut(&new.seq) {
                 entry.proc = Some(id);
+                tasks.wakers.insert(id, waker);
             }
         }
     }
