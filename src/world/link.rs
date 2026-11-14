@@ -43,6 +43,23 @@ impl LinkEnd {
             side: self.side.other(),
         }
     }
+
+    /// The two ends a call that made no link returns: they name no link,
+    /// and never will ([`Id::detached`]), so each reads [`Closed`], and a
+    /// packet sent from either is dropped.
+    pub(super) fn detached() -> (LinkEnd, LinkEnd) {
+        let link = Id::detached();
+        (
+            LinkEnd {
+                link,
+                side: Side::Inside,
+            },
+            LinkEnd {
+                link,
+                side: Side::Outside,
+            },
+        )
+    }
 }
 
 /// Which end of a link: the two are alike, apart from an attachment's
@@ -65,6 +82,9 @@ impl Side {
         }
     }
 
+    #[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_spec(result =>
+        ensures result == verus_proofs::place(self)
+    ))]
     fn index(self) -> usize {
         match self {
             Side::Inside => 0,
@@ -160,11 +180,60 @@ impl End {
 
 /// What a link is found by: the proc that owns one of its ends, or the
 /// budget node that pays for it.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Eq)]
 #[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_verify)]
 pub(super) enum LinkKey {
     Owner(ProcId),
     Payer(BudgetId),
+}
+
+// Link keys compare and order as the derive did: every owner before every
+// payer, owners by proc id, payers by budget id. They are written out so
+// that Verus checks them against their specification
+// (`verification/verus/world/link.rs`).
+#[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_verify)]
+impl PartialEq for LinkKey {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (LinkKey::Owner(owner), LinkKey::Owner(other_owner)) => owner == other_owner,
+            (LinkKey::Payer(payer), LinkKey::Payer(other_payer)) => payer == other_payer,
+            _ => false,
+        }
+    }
+}
+
+#[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_verify)]
+impl LinkKey {
+    /// The order of two keys, which `cmp` and `partial_cmp` both give.
+    #[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_spec(result =>
+        ensures result == verus_proofs::link_key_order(*self, *other)
+    ))]
+    fn order(&self, other: &Self) -> std::cmp::Ordering {
+        match (self, other) {
+            (LinkKey::Owner(owner), LinkKey::Owner(other_owner)) => owner.0.cmp(&other_owner.0),
+            (LinkKey::Owner(_), LinkKey::Payer(_)) => std::cmp::Ordering::Less,
+            (LinkKey::Payer(_), LinkKey::Owner(_)) => std::cmp::Ordering::Greater,
+            (LinkKey::Payer(payer), LinkKey::Payer(other_payer)) => payer.0.cmp(&other_payer.0),
+        }
+    }
+}
+
+#[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_verify)]
+impl Ord for LinkKey {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        self.order(other)
+    }
+}
+
+#[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_verify)]
+#[allow(
+    clippy::non_canonical_partial_ord_impl,
+    reason = "Verus checks `cmp` against its specification only if it reads the specification first, and a call of `cmp` here led it to read `cmp` first"
+)]
+impl PartialOrd for LinkKey {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.order(other))
+    }
 }
 
 /// A link is found by each end's owner and by its [`Link::payer`], which
@@ -240,6 +309,9 @@ impl Link {
     }
 
     /// The proc the end at `side` belongs to, if any.
+    #[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_spec(result =>
+        ensures result == self.owners[verus_proofs::place(side) as int]
+    ))]
     pub(super) fn owner(&self, side: Side) -> Option<ProcId> {
         self.owners[side.index()]
     }
@@ -259,10 +331,19 @@ impl Ends {
         }
     }
 
+    /// The end at `side`.
+    #[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_spec(result =>
+        ensures *result == self.end_at(side)
+    ))]
     pub(super) fn end(&self, side: Side) -> &End {
         &self.ends[side.index()]
     }
 
+    /// The end at `side`, to change in place.
+    #[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_spec(result =>
+        ensures *result == old(self).end_at(side), final(self).end_at(side) == *final(result),
+            forall|other: Side| other != side ==> final(self).end_at(other) == old(self).end_at(other)
+    ))]
     pub(super) fn end_mut(&mut self, side: Side) -> &mut End {
         &mut self.ends[side.index()]
     }
@@ -279,3 +360,7 @@ impl Ends {
 pub(super) fn cost(packet: &Packet) -> Option<usize> {
     crate::packet_queue::cost(packet)
 }
+
+#[cfg(all(verus_keep_ghost, any(verus_world, verus_budget)))]
+#[path = "../../verification/verus/world/link.rs"]
+mod verus_proofs;

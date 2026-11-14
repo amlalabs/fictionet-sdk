@@ -109,7 +109,7 @@ fn numbers(a: u32, b: u32, n: u32) -> Result<(), Why> {
         "SEQ + offset"
     );
     if matches!(serial_cmp(b, a), Some(Ordering::Less | Ordering::Equal)) {
-        // mutant: smoltcp/src/wire/tcp.rs:90 `result as usize` -> `result as usize + 1`
+        // mutant: smoltcp/src/wire/tcp.rs:SeqNumber::sub `result as usize` -> `result as usize + 1`
         // input: seed-7
         ensure_eq!(
             x - y,
@@ -490,7 +490,7 @@ impl Run {
             && s.flags & SYN == 0
         {
             let edge = ack.wrapping_add(u32::from(s.window));
-            // mutant: smoltcp/src/socket/tcp.rs:remember_window `self.remote_win_end = Some(self.remote_win_end.map_or(end, |old| old.max(end)));` -> `self.remote_win_end = Some(end);`
+            // mutant: smoltcp/src/socket/tcp.rs:scaled_window `self.rx.window() >> self.remote_win_shift` -> `self.rx.window().saturating_sub(self.rx.len()) >> self.remote_win_shift`
             // input: seed-3
             ensure!(
                 !serial_lt(edge, self.tcb.right),
@@ -555,9 +555,9 @@ impl Run {
         let (want, low, high) = self.tcb.arrive(&s);
         let got = self.deliver(&s)?;
         let state = St::of(self.socket.state()).expect("a synchronized state");
-        // mutant: smoltcp/src/socket/tcp.rs:2649 `if control == TcpControl::Fin` -> `if control == TcpControl::Fin && segment_end > window_end`
-        // input: seed-2
-        // mutant: smoltcp/src/socket/tcp.rs:2743 `if ack_of_fin {` -> `if !ack_of_fin {`
+        // mutant: smoltcp/src/socket/tcp.rs:process `&& (window_start < segment_start || segment_end > window_end || self.rx_fin_received)` -> `&& segment_end > window_end && (window_start < segment_start || segment_end > window_end || self.rx_fin_received)`
+        // input: seed-8
+        // mutant: smoltcp/src/socket/tcp.rs:process `(State::FinWait1, TcpControl::None) => {` -> `(State::FinWait1, TcpControl::None) => { let ack_of_fin = !ack_of_fin;`
         // input: seed-3
         // mutant: smoltcp/src/socket/tcp.rs:process `let restore_listener = self.listen_endpoint.is_some();` -> `let restore_listener = self.listen_endpoint.is_none();`
         // input: seed-4
@@ -591,7 +591,7 @@ impl Run {
         self.tcb.rcv_nxt = rcv_nxt;
         self.tcb.held.retain(|h| h.wrapping_sub(rcv_nxt) < 1 << 16);
         // SND.UNA: the data octets not yet acknowledged.
-        // mutant: smoltcp/src/socket/tcp.rs:process `if !matches!(` -> `if matches!(`
+        // mutant: smoltcp/src/socket/tcp.rs:process `self.tx.ack(ack_len);` -> `self.tx.ack(ack_len.saturating_sub(1));`
         // input: seed-1
         ensure_eq!(
             self.socket.send_queue() as u32,
@@ -641,7 +641,7 @@ impl Run {
             ),
             // mutant: smoltcp/src/socket/tcp.rs:challenge_ack_reply `if cx.now() < self.challenge_ack_timer {` -> `if cx.now() <= self.challenge_ack_timer {`
             // input: seed-1
-            // mutant: smoltcp/src/socket/tcp.rs:2465 `return self.challenge_ack_reply(cx, ip_repr, repr);` -> `return None;`
+            // mutant: smoltcp/src/socket/tcp.rs:process `if repr.control == TcpControl::Syn && !matches!(self.state, State::Listen | State::SynSent)` -> `if repr.control == TcpControl::Syn && !matches!(self.state, State::Listen | State::SynSent) && { return None; }`
             // input: seed-0
             (want, got) => {
                 fail!("RFC 9293 3.10.7.4: {got:?}, where the RFC says {want:?}, after {s:?}")
@@ -669,7 +669,7 @@ impl Run {
         let pushed = self.socket.push(Chunk::unpaid(vec![b'z'; n as usize]));
         ensure!(pushed.is_ok(), "the send buffer has room");
         let (seq, ack) = (self.tcb.snd_nxt, self.tcb.rcv_nxt);
-        // mutant: smoltcp/src/socket/tcp.rs:send_next `self.local_seq_max` -> `self.local_seq_no`
+        // mutant: smoltcp/src/socket/tcp.rs:dispatch `seq_number: self.remote_last_seq,` -> `seq_number: self.remote_last_seq + 1,`
         // input: seed-3
         self.expect("data at SND.NXT", |r| {
             r.seq == seq
@@ -761,7 +761,7 @@ impl Run {
                 .listen(LOCAL_PORT)
                 .expect("a closed socket listens");
             let reply = run.deliver(&syn)?;
-            // mutant: smoltcp/src/socket/tcp.rs:2704 `self.remote_seq_no = repr.seq_number + 1;` -> `self.remote_seq_no = repr.seq_number + 2;`
+            // mutant: smoltcp/src/socket/tcp.rs:process `self.local_seq_max = self.local_seq_no;` -> `self.local_seq_max = self.local_seq_no; self.remote_seq_no = repr.seq_number + 2;`
             // input: seed-4
             ensure_eq!(
                 reply.map(|r| (r.seq, r.ack, r.flags)),
@@ -1056,6 +1056,11 @@ pub fn seeds() -> Vec<Vec<u8>> {
     // seed-7: numbers in order, the second before the first.
     s.u32(5).u32(3).u32(8);
     seeds.push(s.take());
+
+    // seed-8: a FIN past a hole, inside the window: it waits for the hole.
+    open(&mut s, 1 << 31, 0xffff_fffd, 4, false);
+    seg(&mut s, 1, Q::Plus1, C::Fin, A::Una, true);
+    seeds.push(s.take());
     seeds
 }
 
@@ -1105,8 +1110,12 @@ pub struct Key {
     numbered: bool,
     verdict: Result<(), Why>,
     socket: Option<(St, usize, usize)>,
-    tcb: Option<(St, [u32; 7], bool, bool, Vec<u32>, bool)>,
+    tcb: Option<SeenTcb>,
 }
+
+/// The TCB as the key holds it: its state, the seven sequence variables,
+/// two flags, the octets to acknowledge, and the challenge-ACK limit.
+type SeenTcb = (St, [u32; 7], bool, bool, Vec<u32>, bool);
 
 /// TCP sequence numbers and segment arrival (RFC 9293, RFC 5961).
 pub struct Seq;

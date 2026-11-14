@@ -148,3 +148,114 @@ fn link_local(addr: IpAddr) -> bool {
         IpAddr::V6(a) => a.is_unicast_link_local(),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn prefix(text: &str) -> Prefix {
+        text.parse::<Prefix>().unwrap().canonical()
+    }
+
+    fn addr(text: &str) -> IpAddr {
+        text.parse().unwrap()
+    }
+
+    /// A bare IPv4 header, protocol 253 (for experiments), no payload.
+    fn v4(src: [u8; 4], dst: [u8; 4]) -> Packet {
+        let mut p = vec![0x45, 0, 0, 20, 0, 0, 0, 0, 64, 253, 0, 0];
+        p.extend_from_slice(&src);
+        p.extend_from_slice(&dst);
+        Packet::new(p)
+    }
+
+    /// A broadcast or multicast goes to the members in address order,
+    /// whatever order they joined in, never back to the sender, and never
+    /// to the gateway.
+    #[test]
+    fn a_lan_floods_in_address_order() {
+        let mut lan = Lan::new(prefix("10.0.0.0/24"));
+        let mut out = Out::default();
+        let joined = [40u8, 10, 30, 20, 50];
+        for (n, last) in joined.into_iter().enumerate() {
+            let member = Role::Member(Ipv4Addr::new(10, 0, 0, last).into());
+            assert!(lan.plug(Plug(n as u32), member, &mut out));
+        }
+        let gateway = Plug(joined.len() as u32);
+        assert!(lan.plug(gateway, Role::Gateway, &mut out));
+        let sender = Plug(2);
+        for dst in [[255; 4], [10, 0, 0, 255], [224, 0, 0, 1]] {
+            let mut out = Out::default();
+            lan.forward(Instant::ZERO, sender, v4([10, 0, 0, 30], dst), &mut out);
+            let order: Vec<u8> = out
+                .sent
+                .iter()
+                .map(|(plug, _)| joined[plug.0 as usize])
+                .collect();
+            let mut expected: Vec<u8> = joined.into_iter().filter(|&n| n != 30).collect();
+            expected.sort_unstable();
+            assert_eq!(order, expected, "{dst:?}");
+        }
+    }
+
+    #[test]
+    fn broadcast_and_multicast_addresses_flood() {
+        let lan24 = prefix("192.168.56.0/24");
+        assert!(floods(lan24, addr("192.168.56.255")));
+        assert!(floods(lan24, addr("255.255.255.255")));
+        assert!(floods(lan24, addr("224.0.0.252")));
+        assert!(floods(lan24, addr("239.255.255.250")));
+        assert!(
+            !floods(lan24, addr("192.168.56.0")),
+            "the network address is an ordinary address"
+        );
+        assert!(!floods(lan24, addr("192.168.56.10")));
+        assert!(
+            !floods(lan24, addr("192.168.57.255")),
+            "another subnet's broadcast is unicast here"
+        );
+        assert!(
+            !floods(lan24, addr("ff02::1:3")),
+            "the other family never floods"
+        );
+        // A /31 or /32 has no broadcast address.
+        assert!(!floods(prefix("10.0.0.0/31"), addr("10.0.0.1")));
+        assert!(!floods(prefix("10.0.0.1/32"), addr("10.0.0.1")));
+        assert!(floods(prefix("10.0.0.0/31"), addr("255.255.255.255")));
+        assert_eq!(prefix("0.0.0.0/0").broadcast(), Some(Ipv4Addr::BROADCAST));
+        // A length past the address is the whole address, so no shift
+        // reaches 32.
+        let long = Prefix {
+            addr: addr("10.0.0.1"),
+            len: 40,
+        }
+        .canonical();
+        assert_eq!(long, prefix("10.0.0.1/32"));
+        assert!(!floods(long, addr("10.0.0.1")));
+        let lan6 = prefix("fd00::/64");
+        assert!(floods(lan6, addr("ff02::1:3")));
+        assert!(!floods(lan6, addr("fd00::1")));
+        assert!(!floods(lan6, addr("224.0.0.252")));
+    }
+
+    /// A member's address is a unicast address of the subnet: not outside
+    /// it, not its broadcast or a multicast address, not the unspecified
+    /// address, and not of the other family. The network address of a
+    /// `/24` is an ordinary one.
+    #[test]
+    fn member_addresses_are_unicast_in_the_subnet() {
+        let subnet = prefix("192.168.56.0/24");
+        for bad in [
+            "192.168.57.1",
+            "192.168.56.255",
+            "255.255.255.255",
+            "224.0.0.252",
+            "0.0.0.0",
+            "fd00::1",
+        ] {
+            assert!(!Lan::takes(subnet, addr(bad)), "{bad}");
+        }
+        assert!(Lan::takes(subnet, addr("192.168.56.0")));
+        assert!(Lan::takes(subnet, addr("192.168.56.7")));
+    }
+}

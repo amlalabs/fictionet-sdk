@@ -1,5 +1,6 @@
 use super::*;
 use fictionet::stdlib::layer::ScopeSource;
+use fictionet::stdlib::network::DatagramSocketExt;
 
 struct Client {
     quic: quiche::Connection,
@@ -305,7 +306,7 @@ fn world_udp_host_serves_several_http3_connections_on_one_socket() {
             if peers.iter().all(|peer| peer.finished) {
                 break;
             }
-            let (mut bytes, source) = socket.recv(&fcx).await?;
+            let (mut bytes, source) = fcx.until_cancelled(socket.recv()).await?;
             assert_eq!(source, local);
             let header = quiche::Header::from_slice(&mut bytes, 16).unwrap();
             let peer = peers
@@ -410,7 +411,7 @@ fn world_http3_transfers_recover_from_bidirectional_handshake_and_packet_loss() 
                     match fcx
                         .race(
                             Some((fcx.now() + timeout).min(finish_by)),
-                            socket.recv(&fcx),
+                            fcx.until_cancelled(socket.recv()),
                         )
                         .await
                     {
@@ -559,7 +560,7 @@ fn an_unread_connection_does_not_block_another_http3_handler() {
         listener,
         Children::new(2, 0, move |_, accepted: Accepted, _| {
             Some(if accepted.info.peer == Some(blocked) {
-                Boxed::new(Unread)
+                Boxed::<_, _>::new(Unread)
             } else {
                 Boxed::new(
                     httpd::Responder::new(Echo { streamed: false })

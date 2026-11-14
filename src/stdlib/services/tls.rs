@@ -102,10 +102,10 @@ use fictionet::sync::Mutex;
 
 pub use rustls::ServerConfig;
 
-use fictionet::run::RunProc;
+use fictionet::Cx;
+use fictionet::RunConnection;
 use fictionet::stdlib::network::{ConnError, Connection};
 use fictionet::world::Env;
-use fictionet::{AsyncState, Cx};
 
 /// The name of a TLS alert, or "unknown" for an unrecognized code.
 pub fn alert_name(code: u8) -> &'static str {
@@ -181,6 +181,13 @@ pub enum HandshakeError {
         /// The time it asked for, and the time of its call.
         refused: NotAfterNow,
     },
+    /// A layer of the stack reported a change with nothing moved
+    /// ([`Layer::advance`](fictionet::stdlib::layer::Layer::advance)), and
+    /// the stack was ended.
+    Unmoved {
+        /// The type name of the stack, for the report.
+        layer: &'static str,
+    },
     /// The [region](fictionet::Cx#regions) of the `Cx` passed to the call was
     /// cancelled while it waited.
     Cancelled,
@@ -200,6 +207,9 @@ impl std::fmt::Display for HandshakeError {
             HandshakeError::TimedOut => f.write_str("the handshake did not finish in time"),
             HandshakeError::Conn(_) => f.write_str("the connection failed during the handshake"),
             HandshakeError::Timer { layer, refused } => write!(f, "{layer} armed {refused}"),
+            HandshakeError::Unmoved { layer } => {
+                write!(f, "{layer} reported a change with nothing moved")
+            }
             HandshakeError::Cancelled => f.write_str("the handshake stopped"),
         }
     }
@@ -250,6 +260,7 @@ impl From<StackError<HandshakeError>> for HandshakeError {
         match e {
             StackError::Layer(e) => e,
             StackError::Timer { layer, refused } => HandshakeError::Timer { layer, refused },
+            StackError::Unmoved { layer } => HandshakeError::Unmoved { layer },
             StackError::Cancelled => HandshakeError::Cancelled,
         }
     }
@@ -289,7 +300,7 @@ fn answer(answered: &Answered, config: Option<SelectedConfig>) {
 
 /// Moves the handshake on until `done` says it has gone far enough, or it
 /// fails. A failure that sends an alert is returned once the alert is out.
-fn poll_handshake<C: Connection>(
+fn poll_handshake<C: RunConnection>(
     tls: &mut Opened<TlsLayer, C>,
     fcx: &Cx,
     cx: &mut Context<'_>,
@@ -324,7 +335,7 @@ fn poll_handshake<C: Connection>(
 ///
 /// `start` is the world's date when the run started: the connection's
 /// [`run_state`] reads its time from it and the run's clock.
-pub async fn server<C: Connection>(
+pub async fn server<C: RunConnection>(
     fcx: &Cx,
     start: SystemTime,
     conn: C,
@@ -334,7 +345,7 @@ pub async fn server<C: Connection>(
 
 /// [`server`], failing with how the hello went wrong. A malformed hello
 /// gets rustls' fatal alert first. Input that is not TLS gets no answer.
-pub async fn server_detailed<C: Connection>(
+pub async fn server_detailed<C: RunConnection>(
     fcx: &Cx,
     start: SystemTime,
     conn: C,
@@ -368,7 +379,7 @@ pub struct ClientHello<C> {
     answered: Answered,
 }
 
-impl<C: Connection> ClientHello<C> {
+impl<C: RunConnection> ClientHello<C> {
     /// The name the client asked for (SNI), such as `api.stripe.com`. `None`
     /// if the client sent no name, for example when it connected to a bare
     /// IP address.
@@ -443,7 +454,7 @@ pub struct TlsConnection<C> {
     tls: Opened<TlsLayer, C>,
 }
 
-impl<C: Connection> TlsConnection<C> {
+impl<C: RunConnection> TlsConnection<C> {
     /// The connection underneath.
     pub fn inner(&self) -> &C {
         self.tls.conn()
@@ -455,10 +466,14 @@ impl<C: Connection> TlsConnection<C> {
     }
 }
 
-impl<C: Connection> Connection for TlsConnection<C> {
+impl<S, P, C> Connection<S, P> for TlsConnection<C>
+where
+    C: RunConnection,
+    Opened<TlsLayer, C>: Connection<S, P>,
+{
     fn poll_read(
         &mut self,
-        env: &mut Env<'_, AsyncState, RunProc>,
+        env: &mut Env<'_, S, P>,
         buf: &mut [u8],
     ) -> Poll<Result<usize, ConnError>> {
         match self.tls.poll_read(env, buf) {
@@ -473,27 +488,21 @@ impl<C: Connection> Connection for TlsConnection<C> {
 
     fn poll_write(
         &mut self,
-        env: &mut Env<'_, AsyncState, RunProc>,
+        env: &mut Env<'_, S, P>,
         data: &[u8],
     ) -> Poll<Result<usize, ConnError>> {
         self.tls.poll_write(env, data)
     }
 
-    fn poll_flush(
-        &mut self,
-        env: &mut Env<'_, AsyncState, RunProc>,
-    ) -> Poll<Result<(), ConnError>> {
+    fn poll_flush(&mut self, env: &mut Env<'_, S, P>) -> Poll<Result<(), ConnError>> {
         self.tls.poll_flush(env)
     }
 
-    fn poll_shutdown(
-        &mut self,
-        env: &mut Env<'_, AsyncState, RunProc>,
-    ) -> Poll<Result<(), ConnError>> {
+    fn poll_shutdown(&mut self, env: &mut Env<'_, S, P>) -> Poll<Result<(), ConnError>> {
         self.tls.poll_shutdown(env)
     }
 
-    fn poll_gone(&self, env: &mut Env<'_, AsyncState, RunProc>) -> Poll<()> {
+    fn poll_gone(&self, env: &mut Env<'_, S, P>) -> Poll<()> {
         self.tls.poll_gone(env)
     }
 }

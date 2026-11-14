@@ -4,6 +4,9 @@ use std::task::Poll;
 
 use super::Env;
 
+#[cfg(all(verus_keep_ghost, verus_world))]
+use vstd::prelude::*;
+
 /// A piece of a world's work that can wait: one move each time the world
 /// steps it, with the world reached only through the [`Env`] it is
 /// handed.
@@ -57,10 +60,24 @@ pub trait Step<S, P> {
     type Output;
 
     /// Moves the step on as far as it can go now.
+    ///
+    /// For Verus this is a trusted contract, since Verus does not read the
+    /// procs' steps: a step leaves the env holding the places it was made
+    /// with, and its core keeping what every call on the core keeps.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), vstd::prelude::verus_spec(
+        requires old(env).kept(),
+        ensures final(env).kept(), final(env).landing() == old(env).landing(),
+    ))]
     fn step(&mut self, env: &mut Env<'_, S, P>) -> Poll<Self::Output>;
 
     /// Ends the step before it is done, giving back what it holds. A step
     /// that holds no charge has nothing to do here.
+    ///
+    /// For Verus it has the same trusted contract as [`step`](Step::step).
+    #[cfg_attr(all(verus_keep_ghost, verus_world), vstd::prelude::verus_spec(
+        requires old(env).kept(),
+        ensures final(env).kept(), final(env).landing() == old(env).landing(),
+    ))]
     fn cancel(self, env: &mut Env<'_, S, P>)
     where
         Self: Sized,

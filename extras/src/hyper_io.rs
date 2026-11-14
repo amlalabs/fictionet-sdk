@@ -1,7 +1,7 @@
 //! Hyper transport and executor for simulated connections.
 
-use fictionet::Cx;
-use fictionet::stdlib::network::{Connection, ConnectionExt};
+use fictionet::stdlib::network::ConnectionExt;
+use fictionet::{Cx, RunConnection};
 use std::future::Future;
 use std::pin::Pin;
 use std::task::{Context, Poll};
@@ -14,7 +14,7 @@ pub struct Io<C> {
     pub conn: C,
 }
 
-impl<C: Connection + Unpin> hyper::rt::Read for Io<C> {
+impl<C: RunConnection + Unpin> hyper::rt::Read for Io<C> {
     fn poll_read(
         self: Pin<&mut Self>,
         cx: &mut Context<'_>,
@@ -35,7 +35,7 @@ impl<C: Connection + Unpin> hyper::rt::Read for Io<C> {
     }
 }
 
-impl<C: Connection + Unpin> hyper::rt::Write for Io<C> {
+impl<C: RunConnection + Unpin> hyper::rt::Write for Io<C> {
     fn poll_write(
         self: Pin<&mut Self>,
         cx: &mut Context<'_>,

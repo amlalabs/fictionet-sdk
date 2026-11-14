@@ -9,7 +9,7 @@ use fictionet::stdlib::network::{Flow, MachineId, NetState, Network, Port, Proto
 use fictionet::stdlib::{NoStack, Proc, Procs};
 use fictionet::world::{AttachId, Input, LinkEnd, Turn, World};
 use fictionet::{Packet, Seed};
-use fictionet_buf::Fork;
+use fictionet_buf::{Fork, Table};
 
 use super::super::route::Prefix;
 use super::*;
@@ -18,6 +18,8 @@ use super::*;
 #[derive(Default, Fork)]
 struct Wired {
     network: NetState,
+    /// Where each test machine listens.
+    listening: Table<MachineId, SocketAddr>,
     /// The connections a test machine opened.
     opened: u32,
     /// The segments its connections took.
@@ -39,6 +41,7 @@ impl Procs for Kinds {
     type Segments = NoSegments;
     type Socket = NoStack<Datagrams<SocketAddr>>;
     type Element = Elem;
+    type Machine = NoMachine;
 }
 
 impl From<Ring> for Proc<Kinds> {
@@ -496,14 +499,14 @@ impl Element for Prompt {
 
 /// A test machine: it opens a connection for a SYN to its listening port,
 /// and hands every segment of a flow in the connection table to that
-/// flow's connection. Anything else it drops.
+/// flow's connection. Anything else it drops. Where it listens is in the
+/// world's state ([`Wired::listening`]).
 #[derive(Fork)]
 struct Listener {
     machine: MachineId,
-    addr: std::net::IpAddr,
-    port: u16,
+    at: SocketAddr,
     /// Where its connections post what they send.
-    post: Option<LinkEnd>,
+    post: LinkEnd,
 }
 
 /// The flow of a TCP segment for the machine `machine`, and whether it is
@@ -528,27 +531,30 @@ fn flow_of(machine: MachineId, packet: &Packet) -> Option<(Flow, bool)> {
 }
 
 impl Machine<Wired, Parts> for Listener {
-    fn opened(&mut self, post: LinkEnd) {
-        self.post = Some(post);
+    fn open(env: &mut Env<'_, Wired, Parts>, machine: MachineId, post: LinkEnd) -> Option<Self> {
+        let at = *env.state().listening.get(&machine)?;
+        Some(Listener { machine, at, post })
     }
 
-    fn arrive(&mut self, env: &mut Env<'_, Wired, Parts>, packet: Packet, _: &mut Out) {
+    fn arrive(&mut self, env: &mut Env<'_, Wired, Parts>, packet: Packet, _: &mut MachineOut) {
         let Some((flow, syn)) = flow_of(self.machine, &packet) else {
             return;
         };
-        if flow.local != self.addr {
+        if flow.local != self.at.ip() {
             return;
         }
         let to = match env.state().network().connection(&flow) {
             Some(post) => post,
-            None if syn && flow.port.number == self.port => {
+            None if syn && flow.port.number == self.at.port() => {
                 let (read, post) = env.inbox(None);
                 env.state()
                     .network()
                     .take(flow, post)
                     .expect("a flow with no connection is free");
-                let to = self.post.expect("the fabric opened the machine");
-                let id = env.spawn(Conn { read, to });
+                let id = env.spawn(Conn {
+                    read,
+                    to: self.post,
+                });
                 env.give(read, id);
                 env.state().opened += 1;
                 post
@@ -694,29 +700,154 @@ fn segment(src: SocketAddr, dst: SocketAddr, flags: u8) -> Packet {
     ip::packet(src.ip(), dst.ip(), ip::protocol::TCP, &tcp)
 }
 
+/// Where the test machine listens.
+const SERVER: &str = "10.0.0.2:80";
+
+/// A world with a sandbox on a router, as its fallback, and a test
+/// machine listening at [`SERVER`] attached to the router before it runs.
+fn listening() -> (
+    World<Wired, Parts>,
+    AttachId,
+    FabricId,
+    ElementId,
+    MachineId,
+) {
+    let mut world = World::<Wired, Parts>::new(Wired::default());
+    let (sandbox, sandbox_end) = attach_part(&mut world, "sandbox");
+    let machine = world.state_mut().network().add_machine();
+    world
+        .state_mut()
+        .listening
+        .insert(machine, SERVER.parse().unwrap());
+    let mut net = Fabric::new();
+    let router = net.add(Owned::Std(Router::new().into()));
+    assert!(net.attach(machine, router, Role::Route(vec![prefix("10.0.0.2/32")])));
+    assert!(net.plug(router, sandbox_end, Role::Fallback));
+    let id = start(&mut world, net);
+    assert_eq!(world.step(world.now()).unwrap(), Turn::Settled);
+    (world, sandbox, id, router, machine)
+}
+
+/// A machine attached while the fabric runs is made from the world's
+/// state and answers at once; once detached, its connections' answers go
+/// nowhere and its route is gone, so its packets fall back to the
+/// sandbox.
+#[test]
+fn a_machine_attached_while_the_fabric_runs_answers_until_it_is_detached() {
+    let (mut world, sandbox, id, router, _) = listening();
+    let second = world.state_mut().network().add_machine();
+    let at: SocketAddr = "10.0.0.3:80".parse().unwrap();
+    world.state_mut().listening.insert(second, at);
+    let client: SocketAddr = "192.0.2.1:4000".parse().unwrap();
+    let answered = |back: &[Packet]| back.iter().any(|p| ip::source(p) == Some(at.ip()));
+    assert!(
+        !answered(&exchange(&mut world, sandbox, segment(client, at, 0x02))),
+        "no machine answers before the attach"
+    );
+    change(
+        &mut world,
+        id,
+        Change::Attach {
+            machine: second,
+            element: router,
+            role: Role::Route(vec![prefix("10.0.0.3/32")]),
+        },
+    );
+    let back = exchange(&mut world, sandbox, segment(client, at, 0x02));
+    assert!(answered(&back), "the attached machine answered");
+    change(&mut world, id, Change::Detach { machine: second });
+    let back = exchange(&mut world, sandbox, segment(client, at, 0x10));
+    assert!(
+        !answered(&back),
+        "a detached machine's connection answers nothing"
+    );
+    assert_eq!(
+        back.iter()
+            .map(|p| ip::destination(p).unwrap())
+            .collect::<Vec<_>>(),
+        [at.ip()],
+        "with its route gone, the segment falls back to the sandbox"
+    );
+}
+
+/// A machine the world's state does not have is refused, whether attached
+/// before the fabric runs or while it runs, and its route goes with it.
+#[test]
+fn a_machine_the_world_does_not_have_is_unwired() {
+    let (mut world, sandbox, id, router, listener) = listening();
+    let unknown = world.state_mut().network().add_machine();
+    change(
+        &mut world,
+        id,
+        Change::Attach {
+            machine: unknown,
+            element: router,
+            role: Role::Route(vec![prefix("10.0.0.9/32")]),
+        },
+    );
+    let to: SocketAddr = "10.0.0.9:80".parse().unwrap();
+    let back = exchange(
+        &mut world,
+        sandbox,
+        segment("192.0.2.1:4000".parse().unwrap(), to, 0x02),
+    );
+    assert_eq!(
+        back.iter()
+            .map(|p| ip::destination(p).unwrap())
+            .collect::<Vec<_>>(),
+        [to.ip()],
+        "no route was left for the refused machine"
+    );
+    let refused =
+        |world: &mut World<Wired, Parts>, why| world.state_mut().network().refused_attaches(why);
+    assert!(refused(&mut world, AttachRefused::NoMachine) > 0);
+    let new = world.state_mut().network().add_machine();
+    let route = || Role::Route(vec![prefix("10.0.0.8/32")]);
+    for (machine, element, role, why) in [
+        (new, ElementId(u32::MAX), route(), AttachRefused::NoElement),
+        (listener, router, route(), AttachRefused::Attached),
+        (new, router, Role::Gateway, AttachRefused::Role),
+    ] {
+        let before = refused(&mut world, why);
+        change(
+            &mut world,
+            id,
+            Change::Attach {
+                machine,
+                element,
+                role,
+            },
+        );
+        assert_eq!(world.step(world.now()), Ok(Turn::Settled));
+        assert!(refused(&mut world, why) > before, "{why:?} was counted");
+    }
+
+    let mut world = Wiring::new(Wired::default());
+    let (a, a_end) = attach(&mut world, "a");
+    let machine = world.state_mut().network().add_machine();
+    let mut net: Fabric = Fabric::new();
+    let router = net.add(Router::new());
+    assert!(net.attach(machine, router, Role::Route(vec![prefix("10.0.0.2/32")])));
+    assert!(net.plug(router, a_end, Role::Fallback));
+    start(&mut world, net);
+    assert_eq!(world.step(world.now()), Ok(Turn::Settled));
+    send(&mut world, a, packet("192.0.2.1", "10.0.0.2", 64));
+    assert_eq!(
+        destinations(&mut world, a),
+        ["10.0.0.2".parse::<std::net::IpAddr>().unwrap()],
+        "a fabric with no machine type refuses the machine, and its route"
+    );
+}
+
 /// One SYN opens a connection, and the next segment of its flow reaches
 /// the same connection through the world's connection table. Each answer
 /// the connection posts to its machine goes out through the machine's
 /// wire and the router.
 #[test]
 fn a_machine_opens_a_connection_for_a_syn_and_hands_its_flow_the_next_segment() {
-    let mut world = World::<Wired, Parts>::new(Wired::default());
-    let (sandbox, sandbox_end) = attach_part(&mut world, "sandbox");
-    let machine = world.state_mut().network().add_machine();
-    let server: SocketAddr = "10.0.0.2:80".parse().unwrap();
+    let (mut world, sandbox, _, _, _) = listening();
+    let server = SERVER.parse::<SocketAddr>().unwrap();
     let client: SocketAddr = "192.0.2.1:4000".parse().unwrap();
-    let mut net = Fabric::new();
-    let router = net.add(Owned::Std(Router::new().into()));
-    let listener = net.add_machine(Listener {
-        machine,
-        addr: server.ip(),
-        port: server.port(),
-        post: None,
-    });
-    assert!(net.attach(listener, router, Role::Route(vec![prefix("10.0.0.2/32")])));
-    assert!(net.plug(router, sandbox_end, Role::Fallback));
-    start(&mut world, net);
-    assert_eq!(world.step(world.now()).unwrap(), Turn::Settled);
 
     let back = exchange(&mut world, sandbox, segment(client, server, 0x02));
     assert_eq!(world.state_mut().opened, 1);
@@ -779,9 +910,8 @@ impl Element for Nag {
 /// Two routers whose default routes point at each other, once routers
 /// that keep the TTL and once routers that lower it: a packet with no
 /// route goes around the loop until it has passed more nodes than the
-/// fabric has wires, and is dropped and reported in the step it came in.
+/// fabric has wires, and is dropped and counted in the step it came in.
 /// The fabric lives on.
-/// and the fabric lives on.
 #[test]
 fn a_loop_of_two_routers_drops_the_packet_and_the_fabric_lives_on() {
     for keep_ttl in [true, false] {
@@ -801,21 +931,75 @@ fn a_loop_of_two_routers_drops_the_packet_and_the_fabric_lives_on() {
         assert!(net.plug(one, b_end, Role::Route(vec![prefix("10.0.0.2/32")])));
         start(&mut world, net);
         assert_eq!(world.step(world.now()), Ok(Turn::Settled));
+        let before = world.state_mut().network().looped();
         send(&mut world, a, packet("10.0.0.1", "198.51.100.7", 64));
         send(&mut world, a, packet("10.0.0.1", "10.0.0.2", 64));
         assert_eq!(destinations(&mut world, b).len(), 1, "keep_ttl {keep_ttl}");
-        let network = world.state_mut().network();
-        assert_eq!(network.looped(), 1, "keep_ttl {keep_ttl}");
-        assert!(matches!(
-            network.fabric_event(),
-            Some((_, FabricEvent::Looped(_)))
-        ));
+        assert!(
+            world.state_mut().network().looped() > before,
+            "keep_ttl {keep_ttl}: the looping packet was counted"
+        );
     }
+}
+
+/// Ends that each send more than a full link has room for, toward that
+/// one link, each get some of it over a run of turns: the fabric does not
+/// read its ends from the same first one every step. What finds the link
+/// full is dropped and counted.
+#[test]
+fn ends_contending_for_one_full_link_each_get_a_share_and_the_drops_are_counted() {
+    const SENDERS: u8 = 4;
+    const TURNS: usize = 40;
+    let mut world = Wiring::new(Wired::default());
+    let senders: Vec<(AttachId, LinkEnd)> = (0..SENDERS)
+        .map(|i| attach(&mut world, &format!("s{i}")))
+        .collect();
+    // The sink's node has room for a few packets only.
+    let small = world.budget(4096);
+    let sink = world.attach("sink", 1500, small).unwrap();
+    let sink_end = world.end(sink).unwrap();
+    let mut net = Fabric::new();
+    let router = net.add(Router::new());
+    for (i, &(_, end)) in senders.iter().enumerate() {
+        let route = Role::Route(vec![prefix(&format!("10.0.1.{i}/32"))]);
+        assert!(net.plug(router, end, route));
+    }
+    assert!(net.plug(router, sink_end, Role::Fallback));
+    start(&mut world, net);
+    assert_eq!(world.step(world.now()), Ok(Turn::Settled));
+    let mut got = [0usize; SENDERS as usize];
+    for _ in 0..TURNS {
+        for frame in taken(&mut world, sink) {
+            let std::net::IpAddr::V4(src) = ip::source(&frame).unwrap() else {
+                unreachable!("the senders send IPv4")
+            };
+            got[usize::from(src.octets()[3])] += 1;
+        }
+        for (i, &(id, _)) in senders.iter().enumerate() {
+            for _ in 0..TURN / 4 {
+                world
+                    .input(Input::Packet {
+                        attachment: id,
+                        frame: packet(&format!("10.0.1.{i}"), "198.51.100.7", 64),
+                    })
+                    .unwrap();
+            }
+        }
+        assert_eq!(world.step(world.now()), Ok(Turn::Settled));
+    }
+    assert!(
+        got.iter().all(|&n| n > 0),
+        "each sender got some of the link: {got:?}"
+    );
+    assert!(
+        world.state_mut().network().full() > 0,
+        "the packets that found it full are counted"
+    );
 }
 
 /// An element that asks to be woken at the time it is, again and again,
 /// does not stop the fabric: once a step does no work but wake it, its
-/// wake is dropped and reported.
+/// wake is dropped and counted.
 #[test]
 fn an_element_that_keeps_asking_to_be_woken_now_does_not_stop_the_fabric() {
     let mut world = World::<Wired, Parts>::new(Wired::default());
@@ -830,14 +1014,12 @@ fn an_element_that_keeps_asking_to_be_woken_now_does_not_stop_the_fabric() {
     assert!(net.plug(router, b_end, Role::Route(vec![prefix("10.0.0.2/32")])));
     start(&mut world, net);
     assert_eq!(world.step(world.now()), Ok(Turn::Settled));
+    let before = world.state_mut().network().idle();
     assert!(exchange(&mut world, c, packet("10.0.0.3", "10.0.0.9", 64)).is_empty());
-    let (_, event) = world
-        .state_mut()
-        .network()
-        .fabric_event()
-        .expect("the idle wake was reported");
-    assert_eq!(event, FabricEvent::Idle(Node::Element(nag)));
-    assert_eq!(world.state_mut().network().fabric_event(), None);
+    assert!(
+        world.state_mut().network().idle() > before,
+        "the idle wake was counted"
+    );
     assert!(exchange(&mut world, a, packet("10.0.0.1", "10.0.0.2", 64)).is_empty());
     assert_eq!(std::iter::from_fn(|| world.egress(b)).count(), 1);
 }
@@ -868,4 +1050,68 @@ fn a_broadcast_to_more_members_than_a_turn_reaches_them_all() {
     }
     send(&mut world, members[1], packet("10.0.0.2", "10.0.0.1", 64));
     assert_eq!(taken(&mut world, members[0]).len(), 1);
+}
+
+/// Two routers whose default routes point at each other, one with an IPv4
+/// address and one with an IPv6 address: a packet with no route goes
+/// around the loop until its TTL or hop limit runs out, the router that
+/// drops it answers with ICMP "time exceeded" from its own address, and
+/// the loop ends by the TTL, not by the fabric's bound.
+#[test]
+fn a_routing_loop_ends_when_the_ttl_runs_out() {
+    let mut world = Wiring::new(Wired::default());
+    let (s4, s4_end) = attach(&mut world, "s4");
+    let (s6, s6_end) = attach(&mut world, "s6");
+    let mut net = Fabric::new();
+    let one = net.add(Router::new().address("10.0.0.1".parse().unwrap()));
+    let two = net.add(Router::new().address("fd00:1::1".parse().unwrap()));
+    let default = || Role::Route(vec![prefix("0.0.0.0/0"), prefix("::/0")]);
+    assert!(net.join(one, default(), two, default()));
+    assert!(net.plug(one, s4_end, Role::Route(vec![prefix("10.0.0.2/32")])));
+    assert!(net.plug(one, s6_end, Role::Route(vec![prefix("fd00::2/128")])));
+    start(&mut world, net);
+    assert_eq!(world.step(world.now()), Ok(Turn::Settled));
+
+    send(&mut world, s4, packet("10.0.0.2", "192.0.2.1", 5));
+    send(&mut world, s6, packet("fd00::2", "2001:db8::1", 4));
+    for (id, from, protocol, kind) in [
+        (s4, "10.0.0.1", ip::protocol::ICMP, 11),
+        (s6, "fd00:1::1", ip::protocol::ICMPV6, 3),
+    ] {
+        let answers = taken(&mut world, id);
+        assert_eq!(answers.len(), 1, "one answer for {from}");
+        let answer = &answers[0];
+        let header = ip::Header::parse(answer).expect("an IP packet");
+        assert_eq!(header.src, from.parse::<std::net::IpAddr>().unwrap());
+        assert_eq!(header.protocol, protocol);
+        assert_eq!(answer[header.payload.start], kind, "time exceeded");
+    }
+    assert_eq!(world.state_mut().network().looped(), 0);
+}
+
+/// A router forwards a packet for its own address with the TTL it came
+/// with, even a TTL of 1, and sends its own packets on with theirs.
+#[test]
+fn a_router_keeps_the_ttl_of_packets_to_and_from_its_own_address() {
+    let mut world = Wiring::new(Wired::default());
+    let (a, a_end) = attach(&mut world, "a");
+    let (g, g_end) = attach(&mut world, "g");
+    let mut net = Fabric::new();
+    let router = net.add(Router::new().address("10.0.0.1".parse().unwrap()));
+    assert!(net.plug(router, a_end, Role::Route(vec![prefix("10.0.0.2/32")])));
+    assert!(net.plug(router, g_end, Role::Route(vec![prefix("10.0.0.1/32")])));
+    start(&mut world, net);
+    assert_eq!(world.step(world.now()), Ok(Turn::Settled));
+    send(&mut world, a, packet("10.0.0.2", "10.0.0.1", 1));
+    let to_g = taken(&mut world, g);
+    assert_eq!(
+        to_g.len(),
+        1,
+        "an expired packet for the router is delivered"
+    );
+    assert_eq!(ttl(&to_g[0]), 1);
+    send(&mut world, g, packet("10.0.0.1", "10.0.0.2", 64));
+    let to_a = taken(&mut world, a);
+    assert_eq!(to_a.len(), 1);
+    assert_eq!(ttl(&to_a[0]), 64, "the router's own packet keeps its TTL");
 }

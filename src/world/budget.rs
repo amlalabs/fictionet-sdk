@@ -32,6 +32,14 @@ use super::link::{Link, LinkEnd};
 #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_verify)]
 pub struct BudgetId(pub(super) Id<Node>);
 
+impl BudgetId {
+    /// The id a call that made no node returns: it names no node, and
+    /// never will ([`Id::detached`]).
+    pub(super) fn detached() -> BudgetId {
+        BudgetId(Id::detached())
+    }
+}
+
 /// Ids order as their arena ids do.
 #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_verify)]
 impl Ord for BudgetId {
@@ -100,6 +108,11 @@ pub(super) struct Node {
     /// What it holds: what was charged to it and to the nodes under it,
     /// and not given back.
     used: usize,
+    /// The bytes of the charges made to this node itself and not given
+    /// back. A charge is given back only while its node counts it, so a
+    /// charge given back twice, or one made in another world, cannot give
+    /// back bytes that a link's queue counted here.
+    charged: usize,
     parent: Option<BudgetId>,
     /// How many procs that have not retired have their own node here or
     /// under here: while any has, the node is charged and does not retire.
@@ -471,6 +484,7 @@ impl Budgets {
         let id = BudgetId(self.nodes.insert(Node {
             limit,
             used: 0,
+            charged: 0,
             parent,
             held_by: 0,
             watch: Watch::Clear,
@@ -768,6 +782,48 @@ impl Budgets {
     /// under it.
     pub(super) fn held(&self, id: BudgetId) -> bool {
         self.nodes.get(id.0).is_some_and(|node| node.held_by > 0)
+    }
+
+    /// Whether the nodes' arena has no place for another node.
+    pub(super) fn is_full(&self) -> bool {
+        self.nodes.is_full()
+    }
+
+    /// Whether `charge` may be given back: its node has retired, which
+    /// gave its bytes back already, or its node still counts that many
+    /// bytes of charges made to it. False for a charge given back already,
+    /// or made in another world, whose bytes its node no longer counts.
+    pub(super) fn returnable(&self, charge: &Charge) -> bool {
+        self.nodes
+            .get(charge.node.0)
+            .is_none_or(|node| node.charged >= charge.bytes)
+    }
+
+    /// Counts `charge`, just made, among the charges made to its node.
+    pub(super) fn note_charge(&mut self, charge: &Charge) {
+        if let Some(&node) = self.nodes.get(charge.node.0) {
+            self.nodes.replace(
+                charge.node.0,
+                Node {
+                    charged: node.charged + charge.bytes,
+                    ..node
+                },
+            );
+        }
+    }
+
+    /// Takes `charge`, about to be given back, out of the charges made to
+    /// its node. It must be [`returnable`](Self::returnable).
+    pub(super) fn forget_charge(&mut self, charge: &Charge) {
+        if let Some(&node) = self.nodes.get(charge.node.0) {
+            self.nodes.replace(
+                charge.node.0,
+                Node {
+                    charged: node.charged - charge.bytes,
+                    ..node
+                },
+            );
+        }
     }
 
     /// Ends every wait for room that names one of `gone`, the nodes about

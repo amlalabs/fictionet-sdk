@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::task::{Context, Poll, Waker};
 
 use super::Job;
-use fictionet::run::RunProc;
+use fictionet::run::TaskWaker;
 use fictionet::stdlib::layer::{
     Admit, Budget, ByteStream, ChargedBytes, Chunk, CommandOf, Env, EventOf, Layer, StreamCommand,
     StreamEvent, Successor, Top,
@@ -14,14 +14,14 @@ use fictionet::stdlib::layer::{
 use fictionet::stdlib::network::{ConnError, Connection};
 use fictionet::sync::Mutex;
 use fictionet::world::Env as WorldEnv;
-use fictionet::{AsyncState, Cx};
+use fictionet::{BoxedConnection, Cx};
 use fictionet_buf::Audit;
 
 /// The most bytes each way a tunnel holds before it stops taking more.
 const ROOM: usize = 64 * 1024;
 
 type Start =
-    Box<dyn FnOnce(Cx, Box<dyn Connection>) -> Pin<Box<dyn Future<Output = ()> + Send>> + Send>;
+    Box<dyn FnOnce(Cx, BoxedConnection) -> Pin<Box<dyn Future<Output = ()> + Send>> + Send>;
 
 /// Hands a byte stream to async code that wants a [`Connection`]: what
 /// runs after a CONNECT or a WebSocket upgrade, written against a
@@ -108,7 +108,7 @@ impl Tunnel {
     /// stream as a connection.
     pub fn new<F, Fut>(takeover: F) -> Tunnel
     where
-        F: FnOnce(Cx, Box<dyn Connection>) -> Fut + Send + 'static,
+        F: FnOnce(Cx, BoxedConnection) -> Fut + Send + 'static,
         Fut: Future<Output = ()> + Send + 'static,
     {
         Tunnel {
@@ -201,7 +201,11 @@ impl Layer for Tunnel {
         let mut shared = self.shared.lock();
         if shared.budget.is_none() {
             shared.budget = Some(env.budget().clone());
-            return Ok(true);
+            // With the budget known, the takeover goes out as work.
+            if self.takeover.is_some() {
+                env.made_output();
+                return Ok(true);
+            }
         }
         Ok(false)
     }
@@ -284,10 +288,10 @@ struct TunnelConn {
     shared: Arc<Mutex<Shared>>,
 }
 
-impl Connection for TunnelConn {
+impl<S: TaskWaker<P>, P> Connection<S, P> for TunnelConn {
     fn poll_read(
         &mut self,
-        env: &mut WorldEnv<'_, AsyncState, RunProc>,
+        env: &mut WorldEnv<'_, S, P>,
         buf: &mut [u8],
     ) -> Poll<Result<usize, ConnError>> {
         let mut shared = self.shared.lock();
@@ -309,14 +313,14 @@ impl Connection for TunnelConn {
         if shared.ended {
             return Poll::Ready(Ok(0));
         }
-        shared.reader = Some(env.task_waker());
+        shared.reader = Some(env.state().task_waker());
         drop(shared);
         Poll::Pending
     }
 
     fn poll_write(
         &mut self,
-        env: &mut WorldEnv<'_, AsyncState, RunProc>,
+        env: &mut WorldEnv<'_, S, P>,
         data: &[u8],
     ) -> Poll<Result<usize, ConnError>> {
         let mut shared = self.shared.lock();
@@ -332,7 +336,7 @@ impl Connection for TunnelConn {
         let held = usize::try_from(shared.unwritten).unwrap_or(usize::MAX);
         let room = ROOM.saturating_sub(held);
         if room == 0 {
-            shared.writer = Some(env.task_waker());
+            shared.writer = Some(env.state().task_waker());
             drop(shared);
             return Poll::Pending;
         }
@@ -352,10 +356,7 @@ impl Connection for TunnelConn {
 
     /// Ready once the stream below has reported every byte written:
     /// leaving the queue is not enough, as the bytes may still wait below.
-    fn poll_flush(
-        &mut self,
-        env: &mut WorldEnv<'_, AsyncState, RunProc>,
-    ) -> Poll<Result<(), ConnError>> {
+    fn poll_flush(&mut self, env: &mut WorldEnv<'_, S, P>) -> Poll<Result<(), ConnError>> {
         let mut shared = self.shared.lock();
         if shared.unwritten == 0 {
             return Poll::Ready(Ok(()));
@@ -363,17 +364,14 @@ impl Connection for TunnelConn {
         if shared.reset {
             return Poll::Ready(Err(ConnError::Reset));
         }
-        shared.flusher = Some(env.task_waker());
+        shared.flusher = Some(env.state().task_waker());
         drop(shared);
         Poll::Pending
     }
 
     /// Ends the code's writes, and is ready once everything queued before
     /// went down and was reported written, and the end went down after it.
-    fn poll_shutdown(
-        &mut self,
-        env: &mut WorldEnv<'_, AsyncState, RunProc>,
-    ) -> Poll<Result<(), ConnError>> {
+    fn poll_shutdown(&mut self, env: &mut WorldEnv<'_, S, P>) -> Poll<Result<(), ConnError>> {
         let mut shared = self.shared.lock();
         if !shared.finished {
             shared.finished = true;
@@ -385,17 +383,17 @@ impl Connection for TunnelConn {
         if shared.reset {
             return Poll::Ready(Err(ConnError::Reset));
         }
-        shared.flusher = Some(env.task_waker());
+        shared.flusher = Some(env.state().task_waker());
         drop(shared);
         Poll::Pending
     }
 
-    fn poll_gone(&self, env: &mut WorldEnv<'_, AsyncState, RunProc>) -> Poll<()> {
+    fn poll_gone(&self, env: &mut WorldEnv<'_, S, P>) -> Poll<()> {
         let mut shared = self.shared.lock();
         if shared.reset {
             return Poll::Ready(());
         }
-        shared.gone = Some(env.task_waker());
+        shared.gone = Some(env.state().task_waker());
         Poll::Pending
     }
 }
@@ -413,7 +411,7 @@ impl Drop for TunnelConn {
 mod tests {
     use super::*;
     use crate::stdlib::layer::Harness;
-    use crate::stdlib::network::{ConnectionExt, poll_unless_cancelled};
+    use crate::stdlib::network::ConnectionExt;
     use crate::stdlib::services::stack::Polling;
     use fictionet::{Seed, block_on, lab};
 
@@ -502,7 +500,7 @@ mod tests {
 
     /// The tunnel's connection, taken from the code it was handed to, with
     /// the tunnel running and its writes held back.
-    fn kept(fcx: &Cx) -> (Harness<Tunnel>, Box<dyn Connection>) {
+    fn kept(fcx: &Cx) -> (Harness<Tunnel>, BoxedConnection) {
         let slot = Arc::new(Mutex::new(None));
         let kept = slot.clone();
         let tunnel = held(
@@ -519,12 +517,12 @@ mod tests {
     /// Writes from `conn` until the tunnel takes no more, letting the
     /// stack below take what it will after each write. Returns the bytes
     /// written.
-    fn fill(fcx: &Cx, tunnel: &mut Harness<Tunnel>, conn: &mut Box<dyn Connection>) -> usize {
+    fn fill(fcx: &Cx, tunnel: &mut Harness<Tunnel>, conn: &mut BoxedConnection) -> usize {
         let piece = [7u8; 16 * 1024];
         let mut cx = Context::from_waker(Waker::noop());
         let mut total = 0;
         while let Poll::Ready(wrote) =
-            poll_unless_cancelled(fcx, &mut cx, |env| conn.poll_write(env, &piece))
+            fcx.poll_unless_cancelled(&mut cx, |env| conn.poll_write(env, &piece))
         {
             total += wrote.expect("the tunnel takes the write");
             tunnel.settle().unwrap();
@@ -542,7 +540,7 @@ mod tests {
             {
                 let mut cx = Context::from_waker(Waker::noop());
                 assert!(
-                    poll_unless_cancelled(&fcx, &mut cx, |env| conn.poll_read(env, &mut buf))
+                    fcx.poll_unless_cancelled(&mut cx, |env| conn.poll_read(env, &mut buf))
                         .is_pending()
                 );
             }
@@ -593,7 +591,7 @@ mod tests {
             assert_eq!(tunnel.output().len(), wrote);
             let mut cx = Context::from_waker(Waker::noop());
             assert!(
-                matches!(poll_unless_cancelled(&fcx, &mut cx, |env| conn.poll_write(env, b"more")), Poll::Ready(Ok(n)) if n > 0),
+                matches!(fcx.poll_unless_cancelled(&mut cx, |env| conn.poll_write(env, b"more")), Poll::Ready(Ok(n)) if n > 0),
                 "the report gave the room back"
             );
             drop(tunnel);
@@ -612,18 +610,20 @@ mod tests {
             fcx.until_cancelled(conn.write(b"hello")).await.unwrap();
             let mut cx = Context::from_waker(Waker::noop());
             assert!(
-                poll_unless_cancelled(&fcx, &mut cx, |env| conn.poll_shutdown(env)).is_pending()
+                fcx.poll_unless_cancelled(&mut cx, |env| conn.poll_shutdown(env))
+                    .is_pending()
             );
             tunnel.settle().unwrap();
             assert!(!tunnel.ended(), "the end waits behind the bytes");
             assert!(
-                poll_unless_cancelled(&fcx, &mut cx, |env| conn.poll_shutdown(env)).is_pending()
+                fcx.poll_unless_cancelled(&mut cx, |env| conn.poll_shutdown(env))
+                    .is_pending()
             );
             tunnel.allow_all().unwrap();
             assert_eq!(tunnel.output(), b"hello");
             assert!(tunnel.ended());
             assert_eq!(
-                poll_unless_cancelled(&fcx, &mut cx, |env| conn.poll_shutdown(env)),
+                fcx.poll_unless_cancelled(&mut cx, |env| conn.poll_shutdown(env)),
                 Poll::Ready(Ok(()))
             );
             drop(tunnel);

@@ -22,9 +22,11 @@ pub mod transport;
 pub mod udp;
 
 pub use connection::{
-    ConnError, ConnInfo, Connection, ConnectionExt, DatagramSocket, DatagramSocketExt, Flushing, Read,
-    Reading, Receiving, ShuttingDown, Transport, Writing, WritingAll,
+    ConnError, ConnInfo, Connection, ConnectionExt, DatagramSocket, DatagramSocketExt, Flushing,
+    Read, Reading, Receiving, ShuttingDown, Transport, Writing, WritingAll,
 };
-pub(crate) use connection::poll_unless_cancelled;
 pub use link::{Direction, bottleneck, delay, filter, tap};
-pub use state::{Bind, Flow, InUse, Lease, MachineId, NetState, Network, Port, Protocol};
+pub use state::{
+    Accepted, Bind, Flow, InUse, Lease, Listen, Listened, Listeners, MachineId, NetState, Network,
+    Port, Protocol, TakeAccepted,
+};

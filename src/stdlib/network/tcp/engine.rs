@@ -256,6 +256,36 @@ pub(super) struct Output {
     next_id: u16,
 }
 
+/// Two outputs go on the same when they hold the same packets, written
+/// and ready, write the same way, and wait for the same blocks. A
+/// connection's output draws on no pool or budget, so those are not read.
+#[cfg(feature = "explore")]
+impl PartialEq for Output {
+    fn eq(&self, other: &Output) -> bool {
+        self.tx == other.tx
+            && self.out == other.out
+            && self.reply == other.reply
+            && self.data == other.data
+            && self.waiting_control == other.waiting_control
+            && self.waiting_data == other.waiting_data
+            && self.blocks == other.blocks
+            && self.wire == other.wire
+            && self.next_id == other.next_id
+    }
+}
+
+#[cfg(feature = "explore")]
+impl Eq for Output {}
+
+#[cfg(feature = "explore")]
+impl std::hash::Hash for Output {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.tx.hash(state);
+        self.out.hash(state);
+        self.next_id.hash(state);
+    }
+}
+
 /// What an [`Output`] writes its packets in.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum Blocks {
@@ -423,13 +453,6 @@ impl Output {
     /// pays for, since it is the network's once posted. Its IPv4
     /// identifications come from the machine's counter when the wire
     /// shares one, and from the socket otherwise.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "until the network proc's listener opens connection procs, only tests do"
-        )
-    )]
     pub(super) fn for_connection(wire: Wire) -> Output {
         Output {
             wire,
@@ -2837,6 +2860,18 @@ impl TcpLayer {
     /// output is full. A step that leaves nothing to do yet reports a time
     /// that has come did nothing for it: that time is armed all the same,
     /// and its refusal ends the stack.
+    /// What a step can move, to tell whether one moved anything: the
+    /// packets made for below, the events made for above, and the
+    /// connections still held.
+    fn moves(&self) -> (usize, usize, usize, usize) {
+        (
+            self.output.out.len() + self.output.tx.len(),
+            self.up.len(),
+            self.urgent.len(),
+            self.sockets.live,
+        )
+    }
+
     fn step(&mut self, env: &mut Env<'_, ()>) {
         loop {
             let next = self.step_once(smol(env.now()));
@@ -3256,13 +3291,21 @@ impl Layer for TcpLayer {
         {
             self.work = true;
         }
-        if !self.work {
-            let before = (self.up.len(), self.urgent.len());
+        // What a step moves: packets made for below, events made for
+        // above, or a connection let go when its time came. A step asked
+        // for that moves none of them, as one after room freed below with
+        // nothing to send, is no change.
+        let before = self.moves();
+        if self.work {
+            self.step(env);
+        } else {
             self.refresh_all();
-            return Ok(before != (self.up.len(), self.urgent.len()));
         }
-        self.step(env);
-        Ok(true)
+        let moved = self.moves() != before;
+        if moved {
+            env.made_output();
+        }
+        Ok(moved)
     }
 
     fn take_command(&mut self, env: &mut Env<'_, Self::Report>) -> Option<CommandOf<Self::Lower>> {
