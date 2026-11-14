@@ -6976,6 +6976,7 @@ dependencies = [
  "honeypot-world",
  "http",
  "mime_guess",
+ "proc-macro2",
  "reqwest",
  "serde",
  "serde_json",

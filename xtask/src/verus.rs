@@ -1,10 +1,14 @@
 //! Runs the pinned Verus release against the shipping containers, budgets and world.
 
+use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
+use std::process::{Command, ExitStatus, Stdio};
 use std::time::Instant;
 
 use crate::Result;
 use crate::work_slice::{Gib, scoped};
+
+mod trust;
 
 const VERSION: &str = "0.2026.11.02.8bf68ee";
 const TOOLCHAIN: &str = "1.99.1";
@@ -133,6 +137,25 @@ pub fn run(args: &[String]) -> Result {
         let selection = subject.cfg();
         let started = Instant::now();
         println!("Verifying {module} with {selection}");
+        // A build Cargo finds fresh runs no Verus at all, so every run
+        // starts by cleaning the checked packages out of the selection's
+        // own build directory, and out of the one Cargo Verus keeps inside
+        // it for focus mode.
+        let built = target.join(subject.cfg());
+        for directory in [built.join("verus-partial"), built] {
+            let mut clean = Command::new("cargo");
+            clean
+                .env("RUSTUP_TOOLCHAIN", TOOLCHAIN)
+                .env("CARGO_TARGET_DIR", directory)
+                .current_dir(root)
+                .args(["clean", "--quiet", "-p", "fictionet-buf"]);
+            if subject.package() != "fictionet-buf" {
+                clean.args(["-p", subject.package()]);
+            }
+            if !clean.status()?.success() {
+                return Err(format!("could not clean the {selection} build directory").into());
+            }
+        }
         let mut command = scoped(install.join("cargo-verus"), Gib(16));
         command
             .env("RUSTUP_TOOLCHAIN", TOOLCHAIN)
@@ -190,28 +213,110 @@ pub fn run(args: &[String]) -> Result {
                 command.args(["--verify-module", also]);
             }
         }
-        let status = command.status();
+        let run = forwarded(&mut command);
         println!(
             "Verus {selection} ({module}) elapsed: {:.3}s",
             started.elapsed().as_secs_f64()
         );
-        match status {
-            Ok(status) if status.success() => println!("Verus {selection} ({module}): {status}"),
-            Ok(status) => {
-                eprintln!("Verus {selection} ({module}): {status}");
-                failed = true;
+        match run {
+            Ok((status, results)) => {
+                for result in &results {
+                    println!("Verus {selection} ({module}): {result}");
+                }
+                if status.success() && results.is_empty() {
+                    eprintln!("Verus {selection} ({module}) reported no results");
+                    failed = true;
+                } else if status.success() {
+                    println!("Verus {selection} ({module}): {status}");
+                } else {
+                    eprintln!("Verus {selection} ({module}): {status}");
+                    failed = true;
+                }
             }
             Err(error) => {
                 eprintln!("Verus {selection} ({module}) could not start: {error}");
                 failed = true;
             }
         }
+        report_trust(root, subject)?;
     }
     if failed {
         Err("Verus did not verify every requested module".into())
     } else {
         Ok(())
     }
+}
+
+/// Runs `command` with its output passed through as it comes, and returns
+/// how it ended with Verus's lines of results: one for each crate it
+/// verified, with the count of verified items and of errors.
+fn forwarded(command: &mut Command) -> std::io::Result<(ExitStatus, Vec<String>)> {
+    let mut child = command
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    let stdout = child.stdout.take().expect("stdout is piped");
+    let stderr = child.stderr.take().expect("stderr is piped");
+    let errors = std::thread::spawn(move || pass_through(stderr, std::io::stderr()));
+    let mut results = pass_through(stdout, std::io::stdout());
+    results.extend(errors.join().expect("the stderr reader does not panic"));
+    Ok((child.wait()?, results))
+}
+
+/// Copies lines from `from` to `to`, and returns those that give Verus's
+/// results.
+fn pass_through(from: impl std::io::Read, mut to: impl Write) -> Vec<String> {
+    let mut results = Vec::new();
+    for line in BufReader::new(from).lines() {
+        let Ok(line) = line else { break };
+        // A closed terminal leaves nothing to show the line on.
+        let _ = writeln!(to, "{line}");
+        if let Some(result) = line.strip_prefix("verification results::") {
+            results.push(result.trim().to_owned());
+        }
+    }
+    results
+}
+
+/// Prints what the selection rests on without proof, and what it leaves
+/// out, as the sources it compiles say.
+fn report_trust(root: &Path, subject: Subject) -> Result {
+    let mut roots = vec![root.join("buf/src/lib.rs")];
+    if subject.package() == "fictionet" {
+        roots.push(root.join("src/lib.rs"));
+    }
+    let mut cfgs = vec![
+        "verus_keep_ghost",
+        "debug_assertions",
+        "verus_store",
+        subject.cfg(),
+    ];
+    cfgs.extend(subject.under());
+    let items = trust::scan(root, &roots, &cfgs)?;
+    let selection = subject.cfg();
+    let (trusted, left_out): (Vec<_>, Vec<_>) =
+        items.into_iter().partition(|item| item.kind.trusted());
+    println!(
+        "Verus {selection} rests on {} trusted items:",
+        trusted.len()
+    );
+    for item in &trusted {
+        println!(
+            "  {}: {} ({}:{})",
+            item.kind,
+            item.name,
+            item.file.display(),
+            item.line
+        );
+    }
+    println!(
+        "Verus {selection} leaves out {} items, which have no contract and which verified code cannot call:",
+        left_out.len()
+    );
+    for item in &left_out {
+        println!("  {} ({}:{})", item.name, item.file.display(), item.line);
+    }
+    Ok(())
 }
 
 fn executable() -> Result<PathBuf> {
