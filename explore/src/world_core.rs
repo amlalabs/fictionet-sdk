@@ -112,7 +112,7 @@ use std::task::Poll;
 use fictionet::time::{Instant, ms};
 use fictionet::world::{
     AskId, Basis, BudgetId, Charge, Charging, Elapsed, Env, LinkEnd, Mutation, ProcId, Rebase,
-    Recv, Sleep, Step, Timeout, View, World, charge, recv, sleep, timeout,
+    Recv, Sleep, Step, Stepped, Timeout, View, World, charge, recv, sleep, timeout,
 };
 use fictionet::{PACKET_COST, Packet};
 use fictionet_buf::Fork;
@@ -1605,12 +1605,16 @@ impl WorldCore {
         // lab takes at once: it is never part of a state.
         let sent = lab.world.state_mut().sent.take();
         let refused = std::mem::take(&mut lab.world.state_mut().refused);
-        // A proc the world ended for a misstep has retired.
-        while let Some((proc, _)) = lab.world.take_misstep() {
-            if lab.world.view().is_live(proc) {
-                lab.broken.get_or_insert(Broken::MisstepEnds { proc });
-            }
+        // A proc the world says it ended for a misstep has retired.
+        if let Some(Stepped {
+            id: proc,
+            misstep: Some(_),
+        }) = stepped
+            && lab.world.view().is_live(proc)
+        {
+            lab.broken.get_or_insert(Broken::MisstepEnds { proc });
         }
+        let stepped = stepped.map(|stepped| stepped.id);
         if let Some(id) = stepped
             && refused
             && self.extras()
