@@ -1510,6 +1510,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "fictionet-codec"
+version = "0.1.0"
+
+[[package]]
 name = "fictionet-codegen"
 version = "0.1.0"
 dependencies = [

@@ -11,6 +11,7 @@ members = [
     "demos/nuclear/world",
     "demos/honeypot/probe",
     "buf",
+    "codec",
     "world",
     "layer",
     "protocols",
