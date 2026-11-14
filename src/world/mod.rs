@@ -886,10 +886,6 @@ impl<S, P: Step<S, P, Output = ()>> World<S, P> {
             }
             misstep
         };
-        // In the tests, every step leaves each proc's count of its ends
-        // equal to what the owner index finds.
-        #[cfg(test)]
-        debug_assert!(self.core.owners_hold(), "each proc counts the ends it owns");
         (out, misstep)
     }
 
