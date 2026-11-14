@@ -12,21 +12,48 @@
 //! values alone and finds each answer by a scan of them. `store.rs` picks
 //! one, by the switch it uses for the other containers.
 
+#[cfg(all(verus_keep_ghost, verus_arena))]
+use vstd::prelude::*;
+
 /// The keys a value is found under in an indexed container. They are read
 /// from the value alone, so they change only when the value does. A value
 /// may name no key, or several; a key it names twice finds it once.
+#[cfg_attr(all(verus_keep_ghost, verus_arena), verus_verify)]
 pub trait Keys {
     /// What a value is found by, in order.
     type Key: Ord + Copy;
 
-    /// The places a value's keys sit in, each holding a key or none, such
-    /// as an array of options: plain data, so the tree form holds them
+    /// The places a value's keys sit in, each holding a key or none: an
+    /// array of options. It is plain data, so the tree form holds the keys
     /// from before a change and compares them with after it at the cost of
     /// a comparison of the array.
-    type Keys: Copy + Eq + IntoIterator<Item = Option<Self::Key>>;
+    type Keys: Copy + Eq + Places<Self::Key>;
 
     /// The keys the value names now.
     fn keys(&self) -> Self::Keys;
+}
+
+/// A fixed number of places, each holding a key or none, read by place.
+/// The indexed containers walk a value's keys with it in a plain loop.
+#[cfg_attr(all(verus_keep_ghost, verus_arena), verus_verify)]
+pub trait Places<K> {
+    /// How many places there are.
+    fn count(&self) -> usize;
+
+    /// The key in place `at`, or none if the place is empty or past the
+    /// last.
+    fn place(&self, at: usize) -> Option<K>;
+}
+
+#[cfg_attr(all(verus_keep_ghost, verus_arena), verus_verify)]
+impl<K: Copy, const N: usize> Places<K> for [Option<K>; N] {
+    fn count(&self) -> usize {
+        N
+    }
+
+    fn place(&self, at: usize) -> Option<K> {
+        if at < N { self[at] } else { None }
+    }
 }
 
 #[cfg(test)]
