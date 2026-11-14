@@ -17,6 +17,10 @@ const SERVER: IpAddr = IpAddr::V4(Ipv4Addr::new(10, 0, 0, 2));
 /// A peer that sends SYNs and never finishes a handshake.
 const FLOODER: IpAddr = IpAddr::V4(Ipv4Addr::new(192, 0, 2, 66));
 
+/// The backlog each test's task listens with: more than any test leaves
+/// waiting.
+const BACKLOG: usize = 16;
+
 /// A fabric of one router, its server machine routed at [`SERVER`], and a
 /// client's TCP endpoint at [`CLIENT`].
 struct Net {
@@ -166,7 +170,7 @@ async fn read_some<C: ConnectionExt<AsyncState, RunProc> + Unpin>(
 fn a_task_takes_a_connection_its_machine_accepted_and_talks_over_it() {
     block_on(lab(Seed::from_u64(7), |fcx| async move {
         let Net { server, client, .. } = network(&fcx);
-        let mut accepting = accepting(&fcx, web(server))?;
+        let mut accepting = accepting(&fcx, web(server), BACKLOG)?;
         let served = fcx.spawn(move |fcx| async move {
             let (flow, mut conn) = accepting.accept(&fcx).await?;
             assert_eq!(flow.remote.ip(), CLIENT);
@@ -192,9 +196,9 @@ fn a_task_takes_a_connection_its_machine_accepted_and_talks_over_it() {
 fn a_listener_that_refuses_a_peer_resets_its_syn_and_a_dropped_one_frees_the_port() {
     block_on(lab(Seed::from_u64(8), |fcx| async move {
         let Net { server, client, .. } = network(&fcx);
-        let refusing = listen(&fcx, web(server), |_| None)?;
+        let refusing = listen(&fcx, web(server), BACKLOG, |_| None)?;
         assert!(
-            matches!(listen(&fcx, web(server), |_| None), Err(InUse::Port(_))),
+            matches!(listen(&fcx, web(server), BACKLOG, |_| None), Err(InUse::Port(_))),
             "a listened port is held"
         );
         assert_eq!(
@@ -210,7 +214,7 @@ fn a_listener_that_refuses_a_peer_resets_its_syn_and_a_dropped_one_frees_the_por
         let slot = Arc::new(Mutex::new(None));
         let fill = slot.clone();
         fcx.spawn(move |fcx| async move {
-            *fill.lock() = Some(accepting(&fcx, web(server))?);
+            *fill.lock() = Some(accepting(&fcx, web(server), BACKLOG)?);
             Ok(())
         })
         .join(&fcx)
@@ -234,7 +238,7 @@ fn a_syn_flood_that_never_finishes_a_handshake_leaves_nothing_with_the_listener(
         let net = network(&fcx);
         let mut flooder = flooder(&fcx, &net);
         let Net { server, client, .. } = net;
-        let mut accepting = accepting(&fcx, web(server))?;
+        let mut accepting = accepting(&fcx, web(server), BACKLOG)?;
         let to = SocketAddr::new(SERVER, 80);
         let flows: Vec<Flow> = (0..64)
             .map(|i| Flow {
@@ -289,7 +293,7 @@ fn a_connection_reset_before_accept_and_its_tuple_reused_are_each_taken_as_thems
     block_on(lab(Seed::from_u64(10), |fcx| async move {
         let net = network(&fcx);
         let mut flooder = flooder(&fcx, &net);
-        let mut accepting = accepting(&fcx, web(net.server))?;
+        let mut accepting = accepting(&fcx, web(net.server), BACKLOG)?;
         let (from, to) = (
             SocketAddr::new(FLOODER, 40_000),
             SocketAddr::new(SERVER, 80),

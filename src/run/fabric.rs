@@ -24,7 +24,7 @@ use crate::stdlib::network::net::{
 };
 use crate::stdlib::network::tcp::NoSegments;
 use crate::stdlib::network::{
-    Accepted, ConnError, Flow, InUse, Listen, Listeners, MachineId, Network, Port,
+    Accepted, ConnError, Flow, InUse, Listen, Listeners, MachineId, Network, Port, TakeAccepted,
 };
 use crate::stdlib::proc::Procs;
 use crate::stdlib::services::stack::Tunnel;
@@ -185,6 +185,8 @@ type MakeStack = dyn Fn(&Flow) -> Option<(RunBoxed, Option<BoxedConnection>)> + 
 pub struct RunListener {
     make: Box<MakeStack>,
     post: LinkEnd,
+    /// The most connections that wait for the task to take them.
+    backlog: usize,
     /// The task's end of each connection whose handshake is done, by its
     /// proc, until the task takes it with the [`Accepted`] the network's
     /// queue gives. A proc's id is never given again, so a flow reused
@@ -220,6 +222,10 @@ impl Listener for RunListener {
     fn post(&self) -> LinkEnd {
         self.post
     }
+
+    fn backlog(&self) -> usize {
+        self.backlog
+    }
 }
 
 /// The task's end of a connection's bridge, which its wake hands to the
@@ -249,7 +255,8 @@ impl Handover {
 /// a step of the task being polled. Each connection the machine accepts
 /// there runs the stack `make` makes for its flow, or is refused with a RST
 /// when `make` gives `None`. The connections count in the machine's node.
-/// Refused when the port is held.
+/// At most `backlog` connections whose handshake is done wait to be taken
+/// ([`Listener::backlog`]). Refused when the port is held.
 ///
 /// # Panics
 ///
@@ -257,9 +264,15 @@ impl Handover {
 pub fn listen(
     fcx: &Cx,
     port: Port,
+    backlog: usize,
     make: impl Fn(&Flow) -> Option<RunBoxed> + Send + Sync + 'static,
 ) -> Result<Listening, InUse> {
-    listen_with(fcx, port, Box::new(move |flow| Some((make(flow)?, None))))
+    listen_with(
+        fcx,
+        port,
+        backlog,
+        Box::new(move |flow| Some((make(flow)?, None))),
+    )
 }
 
 /// Listens on `port` as [`listen`] does, for a task that takes each
@@ -270,10 +283,11 @@ pub fn listen(
 /// # Panics
 ///
 /// Outside the tasks of `fcx`'s run.
-pub fn accepting(fcx: &Cx, port: Port) -> Result<Accepting, InUse> {
+pub fn accepting(fcx: &Cx, port: Port, backlog: usize) -> Result<Accepting, InUse> {
     let listening = listen_with(
         fcx,
         port,
+        backlog,
         Box::new(|_| {
             let (tunnel, conn) = Tunnel::bridge();
             Some((RunBoxed::new(tunnel), Some(conn)))
@@ -283,11 +297,17 @@ pub fn accepting(fcx: &Cx, port: Port) -> Result<Accepting, InUse> {
 }
 
 /// Listens on `port` with `make`, as [`listen`] and [`accepting`] do.
-fn listen_with(fcx: &Cx, port: Port, make: Box<MakeStack>) -> Result<Listening, InUse> {
+fn listen_with(
+    fcx: &Cx,
+    port: Port,
+    backlog: usize,
+    make: Box<MakeStack>,
+) -> Result<Listening, InUse> {
     let (lease, inbox, post) = now(
         fcx,
         RunListen {
             port,
+            backlog,
             make: Some(make),
         },
     )?;
@@ -303,6 +323,7 @@ fn listen_with(fcx: &Cx, port: Port, make: Box<MakeStack>) -> Result<Listening, 
 /// The step of [`listen`]: makes the inbox, and listens.
 struct RunListen {
     port: Port,
+    backlog: usize,
     make: Option<Box<MakeStack>>,
 }
 
@@ -317,6 +338,7 @@ impl Step<AsyncState, RunProc> for RunListen {
         let listener = RunListener {
             make: self.make.take().expect("a listen is stepped once"),
             post,
+            backlog: self.backlog,
             handed: BTreeMap::new(),
         };
         let Poll::Ready(listened) = Listen::new(self.port, listener).step(env) else {
@@ -375,22 +397,14 @@ impl Listening {
         if fcx.is_cancelled() {
             return Poll::Ready(Err(ConnError::Cancelled));
         }
-        let (port, inbox) = (self.port, self.inbox);
+        let inbox = self.inbox;
+        let mut take = TakeAccepted::new(self.port, inbox);
         self.run.step_in(cx, |env| {
-            loop {
-                if let Some(accepted) = env.state().network().take_accepted(&port) {
-                    return Poll::Ready(Ok(accepted));
-                }
-                // The inbox is the task's while it waits there, as an
-                // End's is while it receives.
-                AsyncState::hold_to_use(env, inbox);
-                match env.recv(inbox) {
-                    // A ring: a connection may be queued now.
-                    Ok(Some(_)) => {}
-                    Ok(None) => return Poll::Pending,
-                    Err(_) => return Poll::Ready(Err(ConnError::Closed)),
-                }
-            }
+            // The inbox is the task's while it waits there, as an End's is
+            // while it receives.
+            AsyncState::hold_to_use(env, inbox);
+            take.step(env)
+                .map(|accepted| accepted.ok_or(ConnError::Closed))
         })
     }
 
