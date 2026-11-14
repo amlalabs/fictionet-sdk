@@ -220,25 +220,36 @@ a step and with that reduction.
 
 Its bounds against the model's: the model ran four runners on a limit
 of 3, needing 3, 1, 2 and 4, each charging twice. The exploration runs
-those four once each (116,783 states), and the three that fit the limit
-twice each (14,555,530 states), both holding on the graph walk, which
-also finds any cycle with the clock still. Every case runs again with a
-weak compare-exchange that fails spuriously once. The graph walk keeps
-about 240 bytes a state, so the two largest cases take the set walk
-(`explore_set`), which keeps only a 16-byte fingerprint a state and the
-path it is on.
+those four once each, and the three that fit the limit twice each. Every
+case runs again with a weak compare-exchange that fails spuriously once.
 
-The set walk checks safety and deadlock only: every state, and every
-lost wake at a dead end. It keeps no graph and finds no cycle, so
-liveness (no runner woken in a loop while nothing frees, the model's
-`NoSpin`) is open at those two bounds. The graph walk carries it below
-them: three runners twice each without a spurious failure (14,555,530
-states), and four runners once each with one (618,561 states).
+A runner whose need passes the limit is refused and waits like any
+other, and every release that meets a smaller need wakes it to try
+again, in every order with the others. That multiplies the states of
+every case with such a runner: four runners once each went from 116,783
+states to 5,566,315 (618,561 to 34,480,208 with a spurious failure),
+and a runner past the limit beside two others from 335 to 4,991 (862 to
+17,617). The cases without one are unchanged.
 
-- Three runners twice each with a spurious failure: holds on the set
-  walk, safety and deadlock only, at 109,172,142 states. Liveness open.
-- Four runners twice each, as the model ran them: holds on the set walk,
-  safety and deadlock only, at 76,293,347 states. Liveness open.
+The graph walk keeps about 240 bytes a state, so the cases of four
+runners and of three runners twice each take the set walk
+(`explore_set`), which keeps only a 16-byte fingerprint a state, in a
+table of 2^28 places, and the path it is on. The set walk checks safety
+and deadlock only: every state, and every lost wake at a dead end. It
+keeps no graph and finds no cycle, so liveness (no runner woken in a
+loop while nothing frees, the model's `NoSpin`) is carried by the graph
+walk only up to three runners once each and a runner past the limit
+beside two others, with and without a spurious failure.
+
+- Four runners once each: holds on the set walk, safety and deadlock
+  only, at 5,566,315 states, and at 34,480,208 with a spurious failure.
+  Liveness open.
+- Three runners twice each, with and without a spurious failure, and
+  four runners twice each, as the model ran them: these do not finish
+  under the 6 GB the explorer runs in. Three runners twice each without
+  a spurious failure passes 6 GB on the set walk and is ended there, so
+  the other two are not reached. Safety, deadlock and liveness are open
+  at those bounds.
 
 The next step for liveness at those bounds: the set walk's depth-first
 search can find every cycle by also keeping the fingerprints of the path

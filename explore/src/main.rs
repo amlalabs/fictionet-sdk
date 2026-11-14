@@ -1532,11 +1532,13 @@ impl Exploration {
                 // The protocol as it ships, on a count whose weak
                 // compare-exchange never fails spuriously and on one where
                 // it fails once. The graph walk keeps about 240 bytes a
-                // state, and two of these pass the 6 GB the explorer runs
-                // in on it: FourRunnersTwice, and ThreeRunnersTwice with a
-                // spurious failure. They take the set walk, which checks
-                // every state and every dead end but finds no cycle; the
-                // cycle check stays on the graph walk of the others.
+                // state. A runner whose need passes the limit waits and
+                // tries again on every release that meets a smaller need,
+                // in every order with the others, so the cases of three
+                // runners twice and of four runners pass the 6 GB the
+                // explorer runs in on it. They take the set walk, which
+                // checks every state and every dead end but finds no cycle;
+                // the cycle check stays on the graph walk of the others.
                 // FourRunnersTwice with a spurious failure is not run.
                 let cases = WakeCase::ALL.into_iter().flat_map(|case| {
                     let spurious: &[bool] = if case == WakeCase::FourRunnersTwice {
@@ -1548,9 +1550,10 @@ impl Exploration {
                         let name =
                             format!("the budget's wake, {case:?}, a spurious failure {spurious}");
                         let model = wake(case, WakeMutation::None, spurious);
-                        match (case, spurious) {
-                            (WakeCase::FourRunnersTwice, _)
-                            | (WakeCase::ThreeRunnersTwice, true) => check_set(&name, &model, SET),
+                        match case {
+                            WakeCase::FourRunners
+                            | WakeCase::ThreeRunnersTwice
+                            | WakeCase::FourRunnersTwice => check_set(&name, &model, SET),
                             _ => check_within(&name, &model, Expect::Holds, LARGE),
                         }
                     })
