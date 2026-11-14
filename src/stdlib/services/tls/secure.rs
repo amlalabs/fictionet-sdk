@@ -358,7 +358,7 @@ mod tests {
         FailWithError,
     }
 
-    #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
     struct Deadline;
 
     /// When the replacement's handshake times out.

@@ -66,7 +66,7 @@ const OUTSIDE: &str = "a layer called outside a driver";
 /// composition that grows while it runs, as a switch that hands over or a
 /// router that makes a child, can check the new part against what is left
 /// of [`MAX_DEPTH`] where it sits ([`fits_below`](Self::fits_below)).
-pub struct Env<'a, E, T = ()> {
+pub struct Env<'a, E, T: Ord + Copy = ()> {
     now: Instant,
     entropy: &'a dyn Entropy,
     budget: &'a Budget,
@@ -113,7 +113,7 @@ impl Wakes<'_> {
     }
 }
 
-impl<'a, E, T: Ord + Clone> Env<'a, E, T> {
+impl<'a, E, T: Ord + Copy> Env<'a, E, T> {
     /// An environment for one call to the top of a stack, which may be
     /// [`MAX_DEPTH`] deep, outside any driver: its [`waker`](Self::waker)
     /// wakes nothing, and its timers go into `timers`.
@@ -167,7 +167,7 @@ impl<'a, E, T: Ord + Clone> Env<'a, E, T> {
     }
 }
 
-impl<'a, E, T> Env<'a, E, T> {
+impl<'a, E, T: Ord + Copy> Env<'a, E, T> {
     /// Whether `part` may run one level below the layer this environment
     /// is for: whether its [`depth`](Layer::depth) fits in what is left of
     /// [`MAX_DEPTH`] below this layer. A layer that adds a part while it
@@ -191,7 +191,7 @@ impl<'a, E, T> Env<'a, E, T> {
     /// first, until the engine reports a later time or none.
     pub fn arm(&mut self, timer: T, at: Instant) -> Result<(), NotAfterNow>
     where
-        T: Ord + Clone,
+        T: Ord + Copy,
     {
         self.alarms.arm(timer, at, self.now).inspect_err(|refused| {
             self.refused.get_or_insert(Refused {
@@ -204,7 +204,7 @@ impl<'a, E, T> Env<'a, E, T> {
     /// Disarms `timer`. Returns whether it was armed.
     pub fn disarm(&mut self, timer: &T) -> bool
     where
-        T: Ord + Clone,
+        T: Ord + Copy,
     {
         self.alarms.disarm(timer)
     }
@@ -214,7 +214,7 @@ impl<'a, E, T> Env<'a, E, T> {
     /// no timers.
     pub fn disarm_where(&mut self, mut which: impl FnMut(&T) -> bool)
     where
-        T: Ord + Clone,
+        T: Ord + Copy,
     {
         self.alarms.disarm_where(&mut which);
     }
@@ -223,7 +223,7 @@ impl<'a, E, T> Env<'a, E, T> {
     /// for the top of a stack and one is due now: what a driver fires.
     pub(super) fn take_due(&mut self) -> Option<T>
     where
-        T: Ord + Clone,
+        T: Ord + Copy,
     {
         self.alarms.take_due(self.now)
     }
@@ -315,7 +315,7 @@ impl<'a, E, T> Env<'a, E, T> {
         body: impl FnOnce(&mut Env<'_, P, T>) -> R,
     ) -> R
     where
-        T: Ord + Clone,
+        T: Ord + Copy,
     {
         let mut env = Env {
             now: self.now,
@@ -343,7 +343,7 @@ impl<'a, E, T> Env<'a, E, T> {
         body: impl FnOnce(&mut L, &mut Env<'_, L::Report, L::Timer>) -> R,
     ) -> R
     where
-        T: Ord + Clone,
+        T: Ord + Copy,
     {
         let budget = self.budget;
         self.scoped_in(budget, part, wrap, nest, body)
@@ -362,7 +362,7 @@ impl<'a, E, T> Env<'a, E, T> {
         body: impl FnOnce(&mut L, &mut Env<'_, L::Report, L::Timer>) -> R,
     ) -> R
     where
-        T: Ord + Clone,
+        T: Ord + Copy,
     {
         let wakes = self.wakes;
         self.scope(budget, wakes, part, wrap, nest, body)
@@ -381,7 +381,7 @@ impl<'a, E, T> Env<'a, E, T> {
         body: impl FnOnce(&mut L, &mut Env<'_, L::Report, L::Timer>) -> R,
     ) -> R
     where
-        T: Ord + Clone,
+        T: Ord + Copy,
     {
         let around = self.wakes;
         self.scope(budget, Wakes::Child(child, &around), part, wrap, nest, body)
@@ -429,7 +429,7 @@ impl<'a, E, T> Env<'a, E, T> {
         body: impl FnOnce(&mut L, &mut Env<'_, L::Report, L::Timer>) -> R,
     ) -> R
     where
-        T: Ord + Clone,
+        T: Ord + Copy,
     {
         let mut wrapped = Wrapped {
             inner: &mut *self.observer,
