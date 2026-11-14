@@ -96,6 +96,17 @@ verus! {
             &&& forall|i: int| 0 <= i < holdings.len() ==> self.node_map().contains_key(#[trigger] holdings[i].0)
         }
 
+        /// The ledger names only live nodes, and its root is one, in a tree
+        /// whose nodes' arena keeps its invariant.
+        pub(in crate::world) proof fn tracks_live(&self, holdings: Seq<(NodeKey, nat)>, root: BudgetId)
+            requires self.tracks(holdings, root),
+            ensures forall|i: int| 0 <= i < holdings.len() ==> self.node_map().contains_key(#[trigger] holdings[i].0),
+                self.node_map().contains_key(root.identity()),
+                self.storage_valid(), self.counts_fit(),
+        {
+            ledger_nodes(self.node_map(), holdings, root.identity());
+        }
+
         /// The new tree, with its root and nothing held, keeps the ledger.
         pub(in crate::world) proof fn new_tracks(empty: Self, tree: Self, root: BudgetId)
             requires empty.node_map() == Map::<NodeKey, Node>::empty(),
@@ -644,6 +655,67 @@ verus! {
             assert(keys.remove(key).len() + 1 == keys.len());
             assert(other.remove(first) =~= rest.remove(key));
             listed_without(nodes, other, first, id);
+        }
+    }
+
+    /// Each holding a map holds is listed.
+    pub(in crate::world) proof fn listed_covers<K>(holdings: Map<K, (NodeKey, nat)>, key: K)
+        requires holdings.dom().contains(key),
+        ensures exists|i: int| 0 <= i < listed(holdings).len() && listed(holdings)[i] == holdings[key],
+        decreases holdings.dom().len(),
+    {
+        let keys = holdings.dom();
+        assert(keys.len() > 0) by {
+            if keys.len() == 0 {
+                assert(keys =~= Set::<K>::empty());
+            }
+        }
+        chosen(keys);
+        let first = keys.choose();
+        let rest = holdings.remove(first);
+        assert(rest.dom() =~= keys.remove(first));
+        let all = listed(holdings);
+        assert(all == listed(rest).push(holdings[first]));
+        if first == key {
+            assert(all[all.len() - 1] == holdings[key]);
+        } else {
+            listed_covers(rest, key);
+            let i = choose|i: int| 0 <= i < listed(rest).len() && listed(rest)[i] == rest[key];
+            assert(all[i] == listed(rest)[i]);
+        }
+    }
+
+    /// A map that gains a holding of nothing, at a key it did not have,
+    /// counts what it counted under every node, and names only live nodes
+    /// if it did and the new holding's node is live.
+    pub(in crate::world) proof fn listed_nothing_added<K>(
+        nodes: Map<NodeKey, Node>, holdings: Map<K, (NodeKey, nat)>, key: K, node: NodeKey,
+    )
+        requires !holdings.dom().contains(key),
+        ensures
+            forall|id: NodeKey| held_under(nodes, listed(holdings.insert(key, (node, 0))), id)
+                == #[trigger] held_under(nodes, listed(holdings), id),
+            (forall|i: int| 0 <= i < listed(holdings).len() ==> nodes.contains_key(#[trigger] listed(holdings)[i].0))
+                && nodes.contains_key(node)
+                ==> forall|i: int| 0 <= i < listed(holdings.insert(key, (node, 0))).len()
+                    ==> nodes.contains_key(#[trigger] listed(holdings.insert(key, (node, 0)))[i].0),
+    {
+        let more = holdings.insert(key, (node, 0));
+        assert(more.remove(key) =~= holdings);
+        assert forall|id: NodeKey| held_under(nodes, listed(more), id)
+            == #[trigger] held_under(nodes, listed(holdings), id) by {
+            listed_without(nodes, more, key, id);
+        }
+        if (forall|i: int| 0 <= i < listed(holdings).len() ==> nodes.contains_key(#[trigger] listed(holdings)[i].0))
+            && nodes.contains_key(node) {
+            assert forall|other: K| #[trigger] more.dom().contains(other) implies nodes.contains_key(more[other].0) by {
+                if other != key {
+                    listed_covers(holdings, other);
+                    let i = choose|i: int| 0 <= i < listed(holdings).len() && listed(holdings)[i] == holdings[other];
+                    assert(nodes.contains_key(listed(holdings)[i].0));
+                }
+            }
+            listed_live(more, nodes);
         }
     }
 
