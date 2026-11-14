@@ -26,6 +26,18 @@ verus! {
             (*self.core, *self.state, *self.spawned, *self.declared)
         }
 
+        /// What a call on the env leaves as it was: whose step it is, the
+        /// node it charges, whether it is a cancel, the time, the procs
+        /// spawned so far, and the world's state.
+        pub open(super) spec fn framed(&self, after: &Self) -> bool {
+            &&& after.me == self.me
+            &&& after.budget == self.budget
+            &&& after.cancelling == self.cancelling
+            &&& after.time() == self.time()
+            &&& *after.spawned == *self.spawned
+            &&& *after.state == *self.state
+        }
+
         /// What the env keeps through a step: its core keeps what every
         /// call on the core keeps.
         pub open(super) spec fn kept(&self) -> bool {

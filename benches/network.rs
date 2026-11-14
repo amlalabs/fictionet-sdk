@@ -2,9 +2,10 @@ use divan::{
     Bencher,
     counter::{BytesCount, ItemsCount},
 };
+use fictionet::fabric;
 use fictionet::prelude::*;
 use fictionet::stdlib::network::Direction;
-use fictionet::stdlib::network::net::{Fabric, Role, Router, run};
+use fictionet::stdlib::network::net::{Fabric, Role, Router};
 use fictionet::stdlib::network::route::Prefix;
 use fictionet::stdlib::{
     self,
@@ -124,9 +125,9 @@ mod sched {
 fn router(fcx: &Cx, routes: Vec<(Prefix, End)>) {
     let mut fabric = Fabric::new();
     let router = fabric.add(Router::new());
-    let fabric = run::start(fcx, fabric);
+    let fabric = fabric::start(fcx, fabric);
     for (prefix, end) in routes {
-        run::wire(fcx, fabric, router, end, Role::Route(vec![prefix]));
+        fabric::wire(fcx, fabric, router, end, Role::Route(vec![prefix]));
     }
 }
 
