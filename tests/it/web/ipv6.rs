@@ -126,10 +126,14 @@ async fn dns_at(
     let mut q = Message::new(fcx.random_u64() as u16, MessageType::Query, OpCode::Query);
     q.add_query(Query::query(Name::from_ascii(name).unwrap(), kind));
     socket.send_to(&q.to_vec().unwrap(), SocketAddr::new(server, 53));
-    let (bytes, from) = timeout(fcx, Duration::from_secs(5), socket.recv(fcx))
-        .await
-        .expect("a DNS answer")
-        .unwrap();
+    let (bytes, from) = timeout(
+        fcx,
+        Duration::from_secs(5),
+        fcx.until_cancelled(socket.recv()),
+    )
+    .await
+    .expect("a DNS answer")
+    .unwrap();
     assert_eq!(from, SocketAddr::new(server, 53));
     parse_dns_all(&bytes, q.metadata.id)
 }
@@ -222,7 +226,7 @@ fn dns_answers_aaaa_for_each_family_a_site_has() {
         let bytes = q.to_vec().unwrap();
         let mut framed = (bytes.len() as u16).to_be_bytes().to_vec();
         framed.extend_from_slice(&bytes);
-        conn.write_all(&fcx, &framed).await.unwrap();
+        fcx.until_cancelled(conn.write_all(&framed)).await.unwrap();
         let mut len = [0u8; 2];
         read_exact(&fcx, &mut conn, &mut len).await;
         let mut reply = vec![0u8; u16::from_be_bytes(len) as usize];
