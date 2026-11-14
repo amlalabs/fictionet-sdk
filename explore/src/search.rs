@@ -424,6 +424,16 @@ where
     )
 }
 
+/// A state whose copy steps apart from it, from [`copies_step_alike`].
+#[derive(Debug)]
+pub struct CopyApart<C> {
+    /// The choices from the start to the state.
+    pub path: Vec<C>,
+    /// The choice after which the copy and the state differ, or none when
+    /// they differ before any.
+    pub after: Option<C>,
+}
+
 /// Checks that `model`'s copies ([`Model::copy`]) step as the states they
 /// were copied from, on its first `states` distinct states: for each one,
 /// reached again from the start, the copy has the same key, the same
@@ -433,10 +443,7 @@ where
 /// change what they find. Returns how many states had a copy to compare,
 /// or the path to the first state whose copy steps apart, with the
 /// choice after which it does, if any.
-pub fn copies_step_alike<M: Model>(
-    model: &M,
-    states: usize,
-) -> Result<usize, (Vec<M::Choice>, Option<M::Choice>)>
+pub fn copies_step_alike<M: Model>(model: &M, states: usize) -> Result<usize, CopyApart<M::Choice>>
 where
     M::Choice: PartialEq,
     M::Violation: PartialEq,
@@ -462,7 +469,7 @@ where
                 || model.check(&copy) != model.check(&state)
                 || offered != choices
             {
-                return Err((path, None));
+                return Err(CopyApart { path, after: None });
             }
             for choice in &choices {
                 let mut stepped = replay(model, &path);
@@ -470,7 +477,10 @@ where
                 let mut copied = model.copy(&state).expect("it copied once");
                 model.apply(&mut copied, choice.clone());
                 if copied.key() != stepped.key() || model.check(&copied) != model.check(&stepped) {
-                    return Err((path, Some(choice.clone())));
+                    return Err(CopyApart {
+                        path,
+                        after: Some(choice.clone()),
+                    });
                 }
             }
         }

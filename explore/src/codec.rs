@@ -120,7 +120,7 @@ impl StateKey for State {
 }
 
 /// One owner call, or one escaped decoder change.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Choice {
     Push {
         key: u8,
