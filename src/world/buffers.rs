@@ -50,8 +50,9 @@
 //! back what the node held and takes the buffers it paid for, its windows
 //! and its pools out of the table. A piece of a buffer that is gone names
 //! nothing: letting it go does nothing, and admitting it pays for its
-//! block afresh. So a proc that ends in the middle of anything leaks
-//! nothing, and no teardown walks its buffers.
+//! block afresh. Credit such a buffer owed a window returns then. So a
+//! proc that ends in the middle of anything leaks nothing, and no
+//! teardown walks its buffers.
 //!
 //! # Windows and credit
 //!
@@ -80,7 +81,6 @@ use std::sync::Arc;
 use fictionet_buf::{Arena, BufferId, Bytes, Fork, Id, Kept, Seq};
 
 use super::basis::Lives;
-use super::budget::Budgets;
 use super::core::Core;
 use super::env::Room;
 use super::{Basis, BudgetId, Charge, Misstep, ProcId, Rebase};
@@ -280,45 +280,6 @@ impl Buffers {
         self.buffers.is_empty() && self.windows.is_empty() && self.pools.is_empty()
     }
 
-    /// Takes out what the nodes that `budgets` no longer has paid for:
-    /// their buffers, their windows with the buffers in them, and their
-    /// pools with the blocks they kept. Retiring the nodes gave the bytes
-    /// back already.
-    pub(super) fn retired(&mut self, budgets: &Budgets) {
-        let gone = |node: BudgetId| !budgets.contains(node);
-        let mut windows: Vec<Id<Window>> = Vec::new();
-        for (id, window) in self.windows.iter() {
-            if gone(window.paid.node()) {
-                windows.push(id);
-            }
-        }
-        for id in windows {
-            self.windows.remove(id);
-        }
-        let mut buffers: Vec<Id<Buffer>> = Vec::new();
-        for (id, buffer) in self.buffers.iter() {
-            let unpaid = match &buffer.payer {
-                Payer::Node(charge) => gone(charge.node()),
-                Payer::Window(window) => self.windows.get(window.0).is_none(),
-            };
-            if unpaid {
-                buffers.push(id);
-            }
-        }
-        for id in buffers {
-            self.buffers.remove(id);
-        }
-        let mut pools: Vec<Id<Pool>> = Vec::new();
-        for (id, pool) in self.pools.iter() {
-            if gone(pool.node) {
-                pools.push(id);
-            }
-        }
-        for id in pools {
-            self.pools.remove(id);
-        }
-    }
-
     /// The slots of the three arenas, for a [`Basis`].
     pub(super) fn lives(&self) -> [Lives; 3] {
         [
@@ -459,6 +420,48 @@ impl Basis {
 }
 
 impl Core {
+    /// Takes out of the table what nodes that have retired paid for:
+    /// their windows with the buffers in them, their buffers, and their
+    /// pools with the blocks they kept. Retiring the nodes gave the bytes
+    /// back already. Credit a buffer that goes owed a window that is
+    /// still there returns to it, as at the buffer's last release.
+    pub(super) fn retire_buffers(&mut self) {
+        let mut windows: Vec<Id<Window>> = Vec::new();
+        for (id, window) in self.buffers.windows.iter() {
+            if !self.budgets.contains(window.paid.node()) {
+                windows.push(id);
+            }
+        }
+        for id in windows {
+            self.buffers.windows.remove(id);
+        }
+        let mut buffers: Vec<Id<Buffer>> = Vec::new();
+        for (id, buffer) in self.buffers.buffers.iter() {
+            let paid = match &buffer.payer {
+                Payer::Node(charge) => self.budgets.contains(charge.node()),
+                Payer::Window(window) => self.buffers.windows.get(window.0).is_some(),
+            };
+            if !paid {
+                buffers.push(id);
+            }
+        }
+        for id in buffers {
+            let buffer = self.buffers.buffers.remove(id).expect("listed above");
+            if let Some(credit) = buffer.credit {
+                self.return_credit(credit);
+            }
+        }
+        let mut pools: Vec<Id<Pool>> = Vec::new();
+        for (id, pool) in self.buffers.pools.iter() {
+            if !self.budgets.contains(pool.node) {
+                pools.push(id);
+            }
+        }
+        for id in pools {
+            self.buffers.pools.remove(id);
+        }
+    }
+
     /// Gives `payer` back the `capacity` bytes it paid for a buffer: the
     /// bytes are gone, or another payer has paid for them.
     fn unpay(&mut self, payer: Payer, capacity: usize) {
