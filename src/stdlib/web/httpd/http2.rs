@@ -2862,7 +2862,7 @@ impl Layer for Http2 {
     type Report = Report;
     type Timer = Timer;
     type Work = Infallible;
-    type Done = Infallible;
+    type Done = ();
     type Error = Infallible;
 
     fn report_bytes(_: &Report) -> Option<usize> {
@@ -3895,7 +3895,7 @@ mod tests {
         type Report = Infallible;
         type Timer = ();
         type Work = Infallible;
-        type Done = Infallible;
+        type Done = ();
         type Error = Infallible;
 
         fn on_event(
@@ -3947,7 +3947,7 @@ mod tests {
         type Report = Infallible;
         type Timer = ();
         type Work = Infallible;
-        type Done = Infallible;
+        type Done = ();
         type Error = Infallible;
 
         fn on_event(
@@ -4434,7 +4434,7 @@ mod tests {
         type Report = Infallible;
         type Timer = ();
         type Work = Infallible;
-        type Done = Infallible;
+        type Done = ();
         type Error = ();
 
         fn advance(&mut self, _: &mut Env<'_, Infallible>) -> Result<bool, ()> {
@@ -4674,7 +4674,7 @@ mod tests {
         type Report = ();
         type Timer = ();
         type Work = Infallible;
-        type Done = Infallible;
+        type Done = ();
         type Error = Infallible;
 
         fn on_event(

@@ -64,7 +64,7 @@ use std::net::{IpAddr, SocketAddr};
 use std::pin::Pin;
 use std::str::FromStr;
 use std::sync::Arc;
-use std::task::{Context, Poll, ready};
+use std::task::{Poll, ready};
 use std::time::{Duration, SystemTime};
 
 use fictionet::stdlib::web::{Fields, Response};
@@ -85,7 +85,10 @@ use fictionet::stdlib::protocols::dns::{
 };
 use fictionet::stdlib::protocols::urlencoded_form::{self, Form};
 use fictionet::stdlib::services::dns::Client;
-use fictionet::stdlib::services::stack::{self, Boxed, Job, StreamEnd, StreamLimits};
+use fictionet::stdlib::services::stack::{self, StreamEnd, StreamLimits};
+use fictionet::stdlib::layer::LayerWork;
+use fictionet::world::{Env as WorldEnv, Step};
+use fictionet::{RunBoxed, Spawn, Spawned};
 use fictionet::stdlib::services::tls::{self, CertifiedKey};
 use fictionet::stdlib::web::httpd::{self, Body, Exchange, Handler, Reply};
 
@@ -472,7 +475,7 @@ impl Application for Dot {
 
     /// Queries and answers in the same stack as TLS.
     fn stack(&self, _fcx: &Cx, opening: &Opening) -> PortStack {
-        PortStack::Stack(Boxed::new(self.queries(&opening.info, &opening.limits)))
+        PortStack::Stack(RunBoxed::new(self.queries(&opening.info, &opening.limits)))
     }
 }
 
@@ -708,11 +711,12 @@ impl Layer for Queried {
     }
 }
 
-/// The resolver's answer to one query, on its way.
-type Asking = QueryFuture;
+/// The resolver's answer to one query, on its way: the resolver's code,
+/// run as a task of the run.
+type Asking = Spawned<Option<Vec<u8>>>;
 
 /// One query of a DNS over TLS connection, with the resolver until it
-/// answers. Run with no world, it is unanswered.
+/// answers.
 #[derive(Audit)]
 struct Ask {
     generation: u64,
@@ -743,17 +747,18 @@ enum Outcome {
     Budget,
 }
 
-impl Job for Ask {
-    type Done = Answered;
+impl<S: Spawn, P> Step<S, P> for Ask {
+    type Output = Answered;
 
-    fn poll(&mut self, fcx: Option<&Cx>, cx: &mut Context<'_>) -> Poll<Answered> {
-        if let Some((client, query)) = self.query.take()
-            && let Some(fcx) = fcx.cloned()
-        {
-            self.asking = Some(self.resolver.query(fcx, client, query));
+    fn step(&mut self, env: &mut WorldEnv<'_, S, P>) -> Poll<Answered> {
+        if let Some((client, query)) = self.query.take() {
+            let resolver = self.resolver.clone();
+            self.asking = Some(Spawned::new(move |fcx| {
+                resolver.query(fcx, client, query)
+            }));
         }
         let answer = match &mut self.asking {
-            Some(asking) => ready!(asking.as_mut().poll(cx)),
+            Some(asking) => ready!(asking.step(env)),
             None => None,
         };
         self.asking = None;
@@ -779,7 +784,16 @@ impl Job for Ask {
             outcome,
         })
     }
+
+    /// The query's charge goes with the work.
+    fn cancel(self, env: &mut WorldEnv<'_, S, P>) {
+        if let Some(asking) = self.asking {
+            asking.cancel(env);
+        }
+    }
 }
+
+impl<S: Spawn, P> LayerWork<S, P> for Ask {}
 
 // ---------------------------------------------------------------------------
 // DNS over HTTPS

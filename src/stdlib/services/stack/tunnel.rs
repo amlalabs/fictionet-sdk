@@ -3,18 +3,18 @@ use std::convert::Infallible;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
-use std::task::{Context, Poll, Waker};
+use std::task::{Poll, Waker};
 
-use super::Job;
 use fictionet::run::RunProc;
 use fictionet::stdlib::layer::{
-    Admit, Budget, ByteStream, ChargedBytes, Chunk, CommandOf, Env, EventOf, Layer, StreamCommand,
+    Admit, Budget, ByteStream, ChargedBytes, Chunk, CommandOf, Env, EventOf, Layer, LayerWork,
+    StreamCommand,
     StreamEvent, Successor, Top,
 };
 use fictionet::stdlib::network::{ConnError, Connection};
 use fictionet::sync::Mutex;
-use fictionet::world::Env as WorldEnv;
-use fictionet::{AsyncState, Cx};
+use fictionet::world::{Env as WorldEnv, Step};
+use fictionet::{AsyncState, Cx, Spawn, Spawned};
 use fictionet_buf::Audit;
 
 /// The most bytes each way a tunnel holds before it stops taking more.
@@ -76,8 +76,8 @@ struct Shared {
     /// The code's flush or shutdown, waiting for its bytes to go down.
     flusher: Option<Waker>,
     gone: Option<Waker>,
-    /// Whatever runs the stack, to wake when the code writes from
-    /// elsewhere.
+    /// The layer's waker ([`Env::waker`]), which wakes whatever runs the
+    /// stack when the code writes from elsewhere.
     runner: Option<Waker>,
 }
 
@@ -170,6 +170,7 @@ impl Layer for Tunnel {
     ) -> Result<Admit<StreamEvent>, Infallible> {
         let mut shared = self.shared.lock();
         shared.budget.get_or_insert_with(|| env.budget().clone());
+        shared.runner.get_or_insert_with(|| env.waker());
         match event {
             StreamEvent::Data(chunk) => {
                 if shared.reset || shared.ended {
@@ -199,6 +200,7 @@ impl Layer for Tunnel {
 
     fn advance(&mut self, env: &mut Env<'_, Infallible>) -> Result<bool, Infallible> {
         let mut shared = self.shared.lock();
+        shared.runner.get_or_insert_with(|| env.waker());
         if shared.budget.is_none() {
             shared.budget = Some(env.budget().clone());
             return Ok(true);
@@ -232,52 +234,39 @@ impl Layer for Tunnel {
         // The code starts once the tunnel knows what to charge its writes to.
         self.shared.lock().budget.as_ref()?;
         let takeover = self.takeover.take()?;
+        let conn = Box::new(TunnelConn {
+            shared: self.shared.clone(),
+        });
         Some(Takeover {
-            takeover: Some(takeover),
-            running: None,
+            running: Spawned::new(move |fcx| takeover(fcx, conn)),
             shared: self.shared.clone(),
         })
     }
 }
 
-/// The work of a [`Tunnel`]: the code that took the stream over.
+/// The work of a [`Tunnel`]: the code that took the stream over, run as a
+/// task of the run ([`Spawned`]). Cancelling it drops the code, and with it
+/// the connection, which releases the stream.
 #[derive(Audit)]
 pub struct Takeover {
     #[audit(skip)]
-    takeover: Option<Start>,
-    #[audit(skip)]
-    running: Option<Pin<Box<dyn Future<Output = ()> + Send>>>,
+    running: Spawned<()>,
     shared: Arc<Mutex<Shared>>,
 }
 
-impl Job for Takeover {
-    type Done = ();
+impl<S: Spawn, P> Step<S, P> for Takeover {
+    type Output = ();
 
-    fn poll(&mut self, fcx: Option<&Cx>, cx: &mut Context<'_>) -> Poll<()> {
-        self.shared.lock().runner = Some(cx.waker().clone());
-        if let Some(takeover) = self.takeover.take() {
-            let Some(fcx) = fcx else {
-                // Nothing can take the stream over without a world.
-                let mut shared = self.shared.lock();
-                shared.finished = true;
-                shared.released = true;
-                return Poll::Ready(());
-            };
-            let conn = Box::new(TunnelConn {
-                shared: self.shared.clone(),
-            });
-            self.running = Some(takeover(fcx.clone(), conn));
-        }
-        let result = match &mut self.running {
-            Some(running) => running.as_mut().poll(cx),
-            None => Poll::Ready(()),
-        };
-        if result.is_ready() {
-            self.running = None;
-        }
-        result
+    fn step(&mut self, env: &mut WorldEnv<'_, S, P>) -> Poll<()> {
+        self.running.step(env)
+    }
+
+    fn cancel(self, env: &mut WorldEnv<'_, S, P>) {
+        self.running.cancel(env);
     }
 }
+
+impl<S: Spawn, P> LayerWork<S, P> for Takeover {}
 
 /// The stream as the code sees it.
 struct TunnelConn {

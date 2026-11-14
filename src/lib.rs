@@ -401,7 +401,7 @@ pub use packet::{Checksums, Packet};
 pub use run::lab;
 pub use run::run;
 pub use run::{Async, AsyncProcs, AsyncState, RunMode, RunProc};
-pub use run::{JobRegion, JobStart, Spawn, Spawned};
+pub use run::{JobRegion, JobStart, RunBoxed, RunBoxedWork, RunWork, Spawn, Spawned, TaskWorks};
 pub use sys::random_bytes;
 
 /// The result type of a world, and of most Fictionet functions that can

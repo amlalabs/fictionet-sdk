@@ -7,10 +7,10 @@ use fictionet::stdlib::layer::{
 };
 use fictionet::stdlib::network::{ConnError, Connection};
 use fictionet::world::Env;
-use fictionet::{AsyncState, Cx};
+use fictionet::{AsyncState, Cx, RunWork};
 
 use super::live::{Halt, Live};
-use super::{Job, StackError, StreamEnd, StreamLimits};
+use super::{StackError, StreamEnd, StreamLimits};
 
 /// The most decrypted, decoded or otherwise delivered bytes an opened
 /// stack holds for its reader before the stack's input waits.
@@ -32,7 +32,10 @@ const WRITE: usize = 16 * 1024;
 /// time: the next write waits until the one before is written. Bytes the
 /// stack delivers wait for a read, up to 64 KiB; past that the stack's
 /// input waits, and with it the peer.
-pub struct Opened<L: Layer<Lower = ByteStream, Upper = ByteStream>, C> {
+pub struct Opened<L: Layer<Lower = ByteStream, Upper = ByteStream>, C>
+where
+    L::Work: RunWork,
+{
     live: Live<L, C>,
     /// The context it was opened in, which its runner reaches the world
     /// through.
@@ -142,7 +145,7 @@ impl Above {
 impl<L, C> Opened<L, C>
 where
     L: Layer<Lower = ByteStream, Upper = ByteStream>,
-    L::Work: Job<Done = L::Done>,
+    L::Work: RunWork<Output = L::Done>,
     L::Error: Into<ConnError>,
     C: Connection,
 {
@@ -267,7 +270,7 @@ where
 impl<L, C> Connection for Opened<L, C>
 where
     L: Layer<Lower = ByteStream, Upper = ByteStream> + Send + 'static,
-    L::Work: Job<Done = L::Done>,
+    L::Work: RunWork<Output = L::Done>,
     L::Error: Into<ConnError>,
     L::Report: Send,
     C: Connection,

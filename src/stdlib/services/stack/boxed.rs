@@ -1,13 +1,14 @@
-use std::any::Any;
+use std::collections::VecDeque;
 use std::convert::Infallible;
-use std::task::{Context, Poll};
+use std::sync::Arc;
+use std::task::{Poll, ready};
 
-use fictionet::Cx;
 use fictionet::stdlib::layer::{
-    Admit, Armed, Audit, ByteStream, CommandOf, Env, EventOf, Layer, Port, Timetable, Top,
+    Admit, Armed, Audit, ByteStream, CommandOf, Env, EventOf, Layer, LayerWork, Port, Timetable,
+    Top,
 };
-
-use super::Job;
+use fictionet::sync::Mutex;
+use fictionet::world::{Env as WorldEnv, Step};
 
 /// A report of a boxed stack.
 pub struct BoxReport {
@@ -29,164 +30,134 @@ impl core::fmt::Debug for BoxReport {
 }
 /// Why a boxed stack gave up.
 pub type BoxError = Box<dyn core::error::Error + Send + Sync>;
-/// The result of a boxed stack's work: the allocation its work was in.
-pub type BoxDone = Box<dyn Any + Send>;
 
-/// A boxed stack's work: a job erased once, in one allocation, which its
-/// result comes back in. Boxing it again allocates nothing.
-pub struct BoxWork(Option<Box<dyn ErasedJob>>);
+/// The results of a boxed stack's work, in the order the work finished,
+/// until the box hands them to the stack. Each piece of the stack's work
+/// goes out with a handle on it, so a result reaches the stack it came
+/// from with its own type.
+pub struct BoxResults<D>(Arc<Mutex<VecDeque<D>>>);
 
-impl BoxWork {
-    pub(super) fn new<J: Job + Audit>(boxing: Boxing<J>) -> BoxWork
-    where
-        J::Done: Send + 'static,
-    {
-        BoxWork(Some(Box::new(boxing)))
+impl<D> BoxResults<D> {
+    fn new() -> BoxResults<D> {
+        BoxResults(Arc::new(Mutex::new(VecDeque::new())))
+    }
+
+    fn handle(&self) -> BoxResults<D> {
+        BoxResults(self.0.clone())
+    }
+
+    fn next(&self) -> Option<D> {
+        self.0.lock().pop_front()
     }
 }
 
-/// Boxed work holds what the job in it holds.
-impl Audit for BoxWork {
+/// A boxed stack's work in the world of state `S` and procs `P`: the
+/// stack's own work behind one type. When it is done, its result waits
+/// for the stack it came from, and the work gives the runner `()`, which
+/// the runner hands the box ([`Layer::on_done`]).
+///
+/// It does not fork: a fork of the work would still hand its result to
+/// the stack it was forked from.
+pub struct ErasedWork<S, P>(Box<dyn Erasing<S, P>>);
+
+/// What [`ErasedWork`] needs of the work in it.
+trait Erasing<S, P>: Send + Audit {
+    /// Moves the work on. Once it is done, its result waits for its stack.
+    fn step(&mut self, env: &mut WorldEnv<'_, S, P>) -> Poll<()>;
+    fn cancel(self: Box<Self>, env: &mut WorldEnv<'_, S, P>);
+    fn ended(&self) -> bool;
+}
+
+/// A stack's work, and where its result goes.
+struct Erasure<W, D> {
+    work: W,
+    results: BoxResults<D>,
+}
+
+/// The work holds what it holds. A result waits in the queue only between
+/// the step that made it and the box's hearing of it, within one call of
+/// the runner, so no audit between calls finds one.
+impl<W: Audit, D> Audit for Erasure<W, D> {
     fn audit(&self, held: &mut fictionet::stdlib::layer::Held) {
-        if let Some(job) = &self.0 {
-            job.audit(held);
-        }
+        self.work.audit(held);
     }
 }
 
-impl Job for BoxWork {
-    type Done = BoxDone;
-
-    fn cancelled(&self) -> bool {
-        self.0.as_ref().is_some_and(|job| job.cancelled())
-    }
-
-    fn poll(&mut self, fcx: Option<&Cx>, cx: &mut Context<'_>) -> Poll<BoxDone> {
-        let job = self
-            .0
-            .as_mut()
-            .expect("boxed work is polled until it is done, not after");
-        std::task::ready!(job.poll(fcx, cx));
-        Poll::Ready(self.0.take().expect("the job that just finished").finish())
-    }
-
-    fn erase(self) -> BoxWork {
-        self
-    }
-
-    fn claim(done: BoxDone) -> Result<BoxDone, BoxDone> {
-        Ok(done)
-    }
-}
-
-/// What [`BoxWork`] needs of a job.
-trait ErasedJob: Send + Audit {
-    fn cancelled(&self) -> bool;
-    /// Moves the work on. Once it is ready, its result waits inside.
-    fn poll(&mut self, fcx: Option<&Cx>, cx: &mut Context<'_>) -> Poll<()>;
-    /// The result, in this allocation.
-    fn finish(self: Box<Self>) -> BoxDone;
-}
-
-/// A stack's work, then its result, in one allocation.
-pub(super) struct Boxing<J: Job> {
-    /// The work, until it is done.
-    job: Option<J>,
-    /// Its result, until it is claimed.
-    pub(super) done: Option<J::Done>,
-}
-
-impl<J: Job> Boxing<J> {
-    pub(super) fn new(job: J) -> Boxing<J> {
-        Boxing {
-            job: Some(job),
-            done: None,
-        }
-    }
-}
-
-/// The job holds what it holds. Its result waits here only between the
-/// poll that made it and the claim right after, within one call of the
-/// runner, so no audit between calls finds one.
-impl<J: Job + Audit> Audit for Boxing<J> {
-    fn audit(&self, held: &mut fictionet::stdlib::layer::Held) {
-        self.job.audit(held);
-    }
-}
-
-impl<J: Job + Audit> ErasedJob for Boxing<J>
+impl<S, P, W> Erasing<S, P> for Erasure<W, W::Output>
 where
-    J::Done: Send + 'static,
+    W: LayerWork<S, P> + Audit + Send,
+    W::Output: Send,
 {
-    fn cancelled(&self) -> bool {
-        self.job.as_ref().is_some_and(Job::cancelled)
-    }
-
-    fn poll(&mut self, fcx: Option<&Cx>, cx: &mut Context<'_>) -> Poll<()> {
-        let Some(job) = &mut self.job else {
-            return Poll::Ready(());
-        };
-        let done = std::task::ready!(job.poll(fcx, cx));
-        // Released as soon as it is done, as the work's contract asks.
-        self.job = None;
-        self.done = Some(done);
+    fn step(&mut self, env: &mut WorldEnv<'_, S, P>) -> Poll<()> {
+        let done = ready!(self.work.step(env));
+        self.results.0.lock().push_back(done);
         Poll::Ready(())
     }
 
-    fn finish(self: Box<Self>) -> BoxDone {
-        self
+    fn cancel(self: Box<Self>, env: &mut WorldEnv<'_, S, P>) {
+        self.work.cancel(env);
+    }
+
+    fn ended(&self) -> bool {
+        self.work.ended()
     }
 }
 
-/// What the work of a [`Boxed`] stack is: [`BoxWork`], the job of a stack
-/// with work, erased, or [`Infallible`] for a box that takes only stacks
-/// with none.
-pub trait BoxedWork: Sized {
-    /// What the box hears when the work is done.
-    type Done;
+impl<S, P> Step<S, P> for ErasedWork<S, P> {
+    type Output = ();
+
+    fn step(&mut self, env: &mut WorldEnv<'_, S, P>) -> Poll<()> {
+        self.0.step(env)
+    }
+
+    fn cancel(self, env: &mut WorldEnv<'_, S, P>) {
+        self.0.cancel(env);
+    }
 }
 
-impl BoxedWork for BoxWork {
-    type Done = BoxDone;
+impl<S, P> LayerWork<S, P> for ErasedWork<S, P> {
+    fn ended(&self) -> bool {
+        self.0.ended()
+    }
 }
 
-impl BoxedWork for Infallible {
-    type Done = ();
+/// Boxed work holds what the work in it holds.
+impl<S, P> Audit for ErasedWork<S, P> {
+    fn audit(&self, held: &mut fictionet::stdlib::layer::Held) {
+        self.0.audit(held);
+    }
 }
 
-/// How the work of stack `L` goes into a box whose work is this, and its
-/// result comes back out.
-pub trait Erases<L: Layer>: BoxedWork {
-    /// The stack's work, as the box's.
-    fn erase(work: L::Work) -> Self;
-    /// The stack's result, from the box's, or `None` when it is another
-    /// stack's.
-    fn claim(done: Self::Done) -> Option<L::Done>;
+/// How the work of stack `L` goes into a box whose work is this:
+/// [`ErasedWork`] for a box that takes stacks with work, or
+/// [`Infallible`] for a box that takes only stacks with none.
+pub trait Erases<L: Layer>: Sized {
+    /// The stack's work, as the box's, its result to go to `results`.
+    fn erase(work: L::Work, results: &BoxResults<L::Done>) -> Self;
 }
 
-impl<L: Layer> Erases<L> for BoxWork
+impl<L, S, P> Erases<L> for ErasedWork<S, P>
 where
-    L::Work: Job<Done = L::Done> + Audit,
+    L: Layer,
+    L::Work: LayerWork<S, P, Output = L::Done> + Audit + Send + 'static,
     L::Done: Send + 'static,
+    S: 'static,
+    P: 'static,
 {
-    fn erase(work: L::Work) -> BoxWork {
-        work.erase()
-    }
-
-    fn claim(done: BoxDone) -> Option<L::Done> {
-        <L::Work as Job>::claim(done).ok()
+    fn erase(work: L::Work, results: &BoxResults<L::Done>) -> ErasedWork<S, P> {
+        ErasedWork(Box::new(Erasure {
+            work,
+            results: results.handle(),
+        }))
     }
 }
 
 impl<L: Layer<Work = Infallible>> Erases<L> for Infallible {
-    fn erase(work: Infallible) -> Infallible {
+    fn erase(work: Infallible, _: &BoxResults<L::Done>) -> Infallible {
         work
     }
-
-    fn claim((): ()) -> Option<L::Done> {
-        None
-    }
 }
+
 
 /// Any stack between ports `Lo` and `Up` behind one type: for whatever
 /// picks a stack at run time from an open set, such as the server that
@@ -199,27 +170,31 @@ impl<L: Layer<Work = Infallible>> Erases<L> for Infallible {
 /// closed set needs no box: a [`Side`](fictionet::stdlib::layer::Side) of
 /// the choices is a layer.
 ///
-/// `W` is what its work is ([`BoxedWork`]). A box whose `W` is
+/// `W` is what its work is: [`ErasedWork`] in the world the box runs in
+/// ([`RunBoxedWork`](fictionet::RunBoxedWork) in a run), whose results go
+/// back to the stack they came from, typed, through a queue the box
+/// keeps, so the box hears `()` when work is done. A box whose `W` is
 /// [`Infallible`] takes only stacks that ask the world for no work, and
-/// asks for none itself, so it runs where no job can be polled, such as a
+/// asks for none itself, so it runs where no work can be stepped, such as a
 /// TCP connection's own proc.
-pub struct Boxed<Lo: Port = ByteStream, Up: Port = Top, W: BoxedWork = BoxWork> {
+pub struct Boxed<Lo: Port = ByteStream, Up: Port = Top, W = Infallible> {
     inner: Box<dyn Erased<Lo, Up, W>>,
 }
 
 /// A boxed stack holds what the stack in it holds.
-impl<Lo: Port, Up: Port, W: BoxedWork> Audit for Boxed<Lo, Up, W> {
+impl<Lo: Port, Up: Port, W> Audit for Boxed<Lo, Up, W> {
     fn audit(&self, held: &mut fictionet::stdlib::layer::Held) {
         self.inner.audit(held);
     }
 }
 
-impl<Lo: Port, Up: Port, W: BoxedWork> Boxed<Lo, Up, W> {
+impl<Lo: Port, Up: Port, W> Boxed<Lo, Up, W> {
     /// `stack`, boxed.
     pub fn new<L>(stack: L) -> Boxed<Lo, Up, W>
     where
         L: Layer<Lower = Lo, Upper = Up> + Audit + Send + 'static,
         L::Report: core::fmt::Debug + Send + 'static,
+        L::Done: Send + 'static,
         W: Erases<L>,
         L::Error: Into<BoxError> + Send + Sync + 'static,
     {
@@ -232,6 +207,7 @@ impl<Lo: Port, Up: Port, W: BoxedWork> Boxed<Lo, Up, W> {
                 layer: stack,
                 timers: Timetable::new(),
                 armed: Armed::default(),
+                results: None,
             }),
         }
     }
@@ -243,6 +219,9 @@ struct Kept<L: Layer> {
     timers: Timetable<L::Timer>,
     /// The box's own timer.
     armed: Armed,
+    /// Where the stack's work leaves its results: made when the stack
+    /// first hands out work.
+    results: Option<BoxResults<L::Done>>,
 }
 
 /// The stack holds what it holds; its timers hold no charge.
@@ -256,7 +235,7 @@ impl<L: Layer + Audit> Audit for Kept<L> {
 type BoxEnv<'e> = Env<'e, BoxReport>;
 
 /// What [`Boxed`] needs of a stack, with its types boxed.
-trait Erased<Lo: Port, Up: Port, W: BoxedWork>: Send + Audit {
+trait Erased<Lo: Port, Up: Port, W>: Send + Audit {
     fn depth(&self) -> usize;
     fn is_terminal(&self) -> bool;
     fn waits_for_memory(&self) -> bool;
@@ -271,7 +250,8 @@ trait Erased<Lo: Port, Up: Port, W: BoxedWork>: Send + Audit {
         command: CommandOf<Up>,
     ) -> Result<Admit<CommandOf<Up>>, BoxError>;
     fn on_timer(&mut self, env: &mut BoxEnv<'_>) -> Result<(), BoxError>;
-    fn on_done(&mut self, env: &mut BoxEnv<'_>, done: W::Done) -> Result<(), BoxError>;
+    /// The stack hears the results its work left, in the order they came.
+    fn on_done(&mut self, env: &mut BoxEnv<'_>) -> Result<(), BoxError>;
     fn advance(&mut self, env: &mut BoxEnv<'_>) -> Result<bool, BoxError>;
     fn take_command(&mut self, env: &mut BoxEnv<'_>) -> Option<CommandOf<Lo>>;
     fn take_event(&mut self) -> Option<EventOf<Up>>;
@@ -334,6 +314,7 @@ impl<L, Lo: Port, Up: Port, W: Erases<L>> Erased<Lo, Up, W> for Kept<L>
 where
     L: Layer<Lower = Lo, Upper = Up> + Audit + Send,
     L::Report: core::fmt::Debug + Send + 'static,
+    L::Done: Send,
     L::Error: Into<BoxError> + Send + Sync + 'static,
 {
     fn depth(&self) -> usize {
@@ -377,13 +358,12 @@ where
         Ok(())
     }
 
-    fn on_done(&mut self, env: &mut BoxEnv<'_>, done: W::Done) -> Result<(), BoxError> {
-        // Only this stack's own work comes back here.
-        let Some(done) = W::claim(done) else {
-            return Ok(());
-        };
-        self.call(env, |layer, env| layer.on_done(env, done))
-            .map_err(error)
+    fn on_done(&mut self, env: &mut BoxEnv<'_>) -> Result<(), BoxError> {
+        while let Some(done) = self.results.as_ref().and_then(BoxResults::next) {
+            self.call(env, |layer, env| layer.on_done(env, done))
+                .map_err(error)?;
+        }
+        Ok(())
     }
 
     fn advance(&mut self, env: &mut BoxEnv<'_>) -> Result<bool, BoxError> {
@@ -404,23 +384,13 @@ where
     }
 
     fn take_work(&mut self) -> Option<W> {
-        Layer::take_work(&mut self.layer).map(W::erase)
+        let work = Layer::take_work(&mut self.layer)?;
+        let results = self.results.get_or_insert_with(BoxResults::new);
+        Some(W::erase(work, results))
     }
 }
 
-impl<J: Job + ?Sized> Job for Box<J> {
-    type Done = J::Done;
-
-    fn cancelled(&self) -> bool {
-        (**self).cancelled()
-    }
-
-    fn poll(&mut self, fcx: Option<&Cx>, cx: &mut Context<'_>) -> Poll<J::Done> {
-        (**self).poll(fcx, cx)
-    }
-}
-
-impl<Lo: Port, Up: Port, W: BoxedWork> Layer for Boxed<Lo, Up, W> {
+impl<Lo: Port, Up: Port, W> Layer for Boxed<Lo, Up, W> {
     type Lower = Lo;
     type Upper = Up;
     type Report = BoxReport;
@@ -430,7 +400,8 @@ impl<Lo: Port, Up: Port, W: BoxedWork> Layer for Boxed<Lo, Up, W> {
     /// The box's one timer, armed for the boxed stack's earliest.
     type Timer = ();
     type Work = W;
-    type Done = W::Done;
+    /// The box's work leaves its results with the stack.
+    type Done = ();
     type Error = BoxError;
 
     fn depth(&self) -> usize {
@@ -463,8 +434,8 @@ impl<Lo: Port, Up: Port, W: BoxedWork> Layer for Boxed<Lo, Up, W> {
         self.inner.on_timer(env)
     }
 
-    fn on_done(&mut self, env: &mut BoxEnv<'_>, done: W::Done) -> Result<(), BoxError> {
-        self.inner.on_done(env, done)
+    fn on_done(&mut self, env: &mut BoxEnv<'_>, (): ()) -> Result<(), BoxError> {
+        self.inner.on_done(env)
     }
 
     fn advance(&mut self, env: &mut BoxEnv<'_>) -> Result<bool, BoxError> {

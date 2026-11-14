@@ -1,8 +1,8 @@
 use super::*;
 use fictionet::stdlib::layer::Children;
-use fictionet::stdlib::services::stack::Boxed;
+use fictionet::RunBoxed;
 
-type Make = dyn Fn(TcpOpening, GoneWatch, &Budget) -> Option<Boxed> + Send + Sync;
+type Make = dyn Fn(TcpOpening, GoneWatch, &Budget) -> Option<RunBoxed> + Send + Sync;
 type SelectBudget = dyn Fn(&TcpOpening, &GoneWatch) -> Budget + Send + Sync;
 
 pub(crate) struct Application {
@@ -12,7 +12,7 @@ pub(crate) struct Application {
 
 type Opening = (TcpOpening, Arc<Application>);
 pub(super) type ApplicationEvent = MuxEvent<ByteStream, Messages<TcpNotice, TcpControl>, Opening>;
-type ChildrenLayer = Children<Boxed, Messages<TcpNotice, TcpControl>, Opening>;
+type ChildrenLayer = Children<RunBoxed, Messages<TcpNotice, TcpControl>, Opening>;
 
 pub(super) type Applications = super::super::applications::Applications<ChildrenLayer>;
 

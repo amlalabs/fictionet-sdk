@@ -100,7 +100,7 @@ fn net_routes_tls_by_name_to_each_service() {
     impl LineApp for Upper {
         type Timer = ();
         type Work = Infallible;
-        type Done = Infallible;
+        type Done = ();
         type Next = Infallible;
         type Error = Infallible;
         fn line(

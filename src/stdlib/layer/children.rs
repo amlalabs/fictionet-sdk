@@ -7,14 +7,13 @@ use std::sync::{
     Arc,
     atomic::{AtomicBool, AtomicU64, Ordering},
 };
-use std::task::{Wake, Waker};
+use std::task::Wake;
 
 use fictionet::stdlib::layer::{
     Admit, Audit, Budget, Charge, ChargedDeque, Child, ChildId, Closing, CommandOf, Credited, Env,
     EventOf, Held, Layer, Mux, MuxCommand, MuxEvent, Nest, NotAfterNow, OwnedWork, Port, Refusals,
     Refused, Starved, Top, Waiter, WakeTarget, WorkOwner,
 };
-use fictionet::sync::Mutex;
 use fictionet_buf::{ChildWake, Visit, Visits};
 use slab::Slab;
 
@@ -240,9 +239,6 @@ struct WakeKey {
     /// nothing else does.
     owners: usize,
     visit_owners: usize,
-    /// A task polls the child's work. Its waker is the runner's, which the
-    /// runner keys.
-    task: bool,
 }
 
 #[cfg(feature = "explore")]
@@ -265,7 +261,6 @@ fn wake_key(wake: &Arc<ChildReach>, queue: &Arc<Visits>, place: Option<usize>) -
         closed,
         owners: Arc::strong_count(wake),
         visit_owners: Arc::strong_count(&wake.visit),
-        task: wake.task.lock().is_some(),
     }
 }
 
@@ -822,8 +817,6 @@ pub(crate) struct ChildReach {
     calling: AtomicBool,
     /// The child's place in `Children`'s queue of children to visit.
     visit: Arc<Visit>,
-    /// The task that polls the child's work, woken with it.
-    task: Mutex<Option<Waker>>,
 }
 
 impl ChildReach {
@@ -832,7 +825,6 @@ impl ChildReach {
             released: AtomicU64::new(0),
             calling: AtomicBool::new(false),
             visit: Arc::new(Visit::new(key, queue)),
-            task: Mutex::new(None),
         }
     }
 
@@ -847,7 +839,6 @@ impl ChildReach {
         Arc::get_mut(&mut wake.visit)?.renew(key);
         *wake.released.get_mut() = 0;
         *wake.calling.get_mut() = false;
-        *wake.task.get_mut() = None;
         Some(this)
     }
 
@@ -856,8 +847,8 @@ impl ChildReach {
     // read-modify-write. A release whose add comes after that take reads
     // from it, so it sees `calling` cleared, or set again by a later visit
     // whose own take collects it; an add before the take is collected by it.
-    // Outside those calls the release queues the child and wakes its work
-    // task and what it runs in, so the credit is collected on the next run.
+    // Outside those calls the release queues the child and wakes what it
+    // runs in, so the credit is collected on the next run.
 
     /// Payload holding `units` of receive credit was released. `around` is
     /// what the child runs in, if anything.
@@ -906,17 +897,6 @@ impl ChildReach {
         self.released.swap(0, Ordering::AcqRel)
     }
 
-    /// A waker for the child's work that also wakes `task`, the poller:
-    /// the edge where the work's task hands its waker to the child.
-    pub(crate) fn waker(self: &Arc<Self>, task: &Waker) -> Waker {
-        {
-            let mut current = self.task.lock();
-            if !current.as_ref().is_some_and(|w| w.will_wake(task)) {
-                *current = Some(task.clone());
-            }
-        }
-        Waker::from(self.clone())
-    }
 }
 
 impl Wake for ChildReach {
@@ -926,10 +906,6 @@ impl Wake for ChildReach {
 
     fn wake_by_ref(self: &Arc<Self>) {
         self.notify();
-        let task = self.task.lock().clone();
-        if let Some(task) = task {
-            task.wake();
-        }
     }
 }
 
@@ -3687,7 +3663,7 @@ mod tests {
         type Report = ();
         type Timer = ();
         type Work = Infallible;
-        type Done = Infallible;
+        type Done = ();
         type Error = Infallible;
         fn on_event(
             &mut self,
@@ -4423,7 +4399,7 @@ mod tests {
             type Report = ();
             type Timer = ();
             type Work = Infallible;
-            type Done = Infallible;
+            type Done = ();
             type Error = Infallible;
             fn on_event(
                 &mut self,

@@ -608,7 +608,7 @@ mod tests {
         type Report = Infallible;
         type Timer = Infallible;
         type Work = Infallible;
-        type Done = Infallible;
+        type Done = ();
         type Error = Infallible;
 
         fn on_event(

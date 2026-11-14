@@ -135,7 +135,7 @@ pub(crate) struct Ticker {
 impl LineApp for Ticker {
     type Timer = ();
     type Work = Infallible;
-    type Done = Infallible;
+    type Done = ();
     type Next = Infallible;
     type Error = Infallible;
 

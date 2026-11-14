@@ -5,7 +5,8 @@ use std::sync::{Arc, Weak};
 use fictionet::Cx;
 use fictionet::stdlib::layer::{Audit, Budget, ByteStream, Layer, Side};
 use fictionet::stdlib::network::ConnInfo;
-use fictionet::stdlib::services::stack::{BoxError, Boxed, Job};
+use fictionet::stdlib::services::stack::BoxError;
+use fictionet::{RunBoxed, RunWork};
 use fictionet::time::Instant;
 
 use super::{HandshakeError, Secure, SelectedConfig, TlsLayer};
@@ -102,8 +103,8 @@ pub struct Opening {
     pub select: Selection,
 }
 
-type Application = Box<dyn FnOnce(Handshake<'_>) -> Option<Boxed> + Send>;
-type Make = dyn Fn(Opening, Application) -> Boxed + Send + Sync;
+type Application = Box<dyn FnOnce(Handshake<'_>) -> Option<RunBoxed> + Send>;
+type Make = dyn Fn(Opening, Application) -> RunBoxed + Send + Sync;
 
 /// A listener's TLS implementation. The default composition is
 /// `Chain<TlsLayer, Later<Boxed>>`, through [`Secure`]. Applications are
@@ -185,13 +186,13 @@ impl Factory {
     where
         T: Negotiation + Audit + Send + 'static,
         T::Report: core::fmt::Debug + Send + 'static,
-        T::Work: Job<Done = T::Done> + Audit,
+        T::Work: RunWork<Output = T::Done> + Audit,
         T::Done: Send + 'static,
         T::Error: Into<BoxError> + core::fmt::Debug + core::fmt::Display + Send + Sync + 'static,
     {
         Self {
             make: Arc::new(move |opening, application| {
-                Boxed::new(Secure::new(make(opening), move |tls: &T| {
+                RunBoxed::new(Secure::new(make(opening), move |tls: &T| {
                     application(tls.handshake())
                 }))
             }),
@@ -261,8 +262,8 @@ impl Factory {
     pub fn build(
         &self,
         opening: Opening,
-        application: impl FnOnce(Handshake<'_>) -> Option<Boxed> + Send + 'static,
-    ) -> Boxed {
+        application: impl FnOnce(Handshake<'_>) -> Option<RunBoxed> + Send + 'static,
+    ) -> RunBoxed {
         (self.make)(opening, Box::new(application))
     }
 }

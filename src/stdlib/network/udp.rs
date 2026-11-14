@@ -197,7 +197,6 @@ pub(crate) fn prepare_transport(fcx: &Cx, addr: IpAddr) -> (Endpoint, PacketDriv
         PacketDriver {
             applications: applications::new(fcx),
             shared,
-            fcx: fcx.clone(),
         },
     )
 }
@@ -205,7 +204,6 @@ pub(crate) fn prepare_transport(fcx: &Cx, addr: IpAddr) -> (Endpoint, PacketDriv
 pub(crate) struct PacketDriver {
     applications: applications::Applications,
     shared: Arc<Shared>,
-    fcx: Cx,
 }
 
 impl PacketDriver {
@@ -246,7 +244,6 @@ impl PacketDriver {
         let mut more = false;
         if let Some(parked) = parked {
             more = self.applications.poll(
-                &self.fcx,
                 now,
                 cx,
                 |pending| std::mem::swap(pending, &mut self.shared.inner.lock().application_events),
@@ -716,7 +713,7 @@ impl Socket {
     /// Transfers this bound transport child to its application stack.
     pub(crate) fn attach(
         self,
-        application: fictionet::stdlib::services::stack::Boxed<layer::Datagrams<SocketAddr>>,
+        application: fictionet::RunBoxed<layer::Datagrams<SocketAddr>>,
         budget: Budget,
     ) {
         self.shared.with(|inner| {
@@ -812,7 +809,7 @@ mod tests {
     #[test]
     fn stopping_releases_native_applications_before_their_first_poll() {
         use fictionet::stdlib::layer::{Datagrams, Env, EventOf, Layer, Top};
-        use fictionet::stdlib::services::stack::Boxed;
+        use fictionet::RunBoxed;
         use std::convert::Infallible;
         use std::sync::atomic::{AtomicBool, Ordering};
         #[derive(fictionet_buf::Audit)]
@@ -829,7 +826,7 @@ mod tests {
             type Report = Infallible;
             type Timer = ();
             type Work = Infallible;
-            type Done = Infallible;
+            type Done = ();
             type Error = Infallible;
             fn on_event(
                 &mut self,
@@ -863,7 +860,7 @@ mod tests {
                 let application = Application(endpoint.shared.clone(), released.clone());
                 endpoint
                     .bind(53)?
-                    .attach(Boxed::new(application), Budget::unlimited());
+                    .attach(RunBoxed::new(application), Budget::unlimited());
                 assert!(!released.load(Ordering::SeqCst));
                 drop(driver);
                 assert!(released.load(Ordering::SeqCst));

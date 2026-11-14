@@ -208,7 +208,7 @@ impl Layer for Loud {
     type Report = Infallible;
     type Timer = ();
     type Work = Infallible;
-    type Done = Infallible;
+    type Done = ();
     type Error = Infallible;
 
     fn on_event(
@@ -254,7 +254,7 @@ impl Layer for Pauses {
     type Report = Infallible;
     type Timer = ();
     type Work = Infallible;
-    type Done = Infallible;
+    type Done = ();
     type Error = Infallible;
 
     fn on_event(
@@ -367,7 +367,7 @@ impl Layer for Ticks {
     type Report = Infallible;
     type Timer = ();
     type Work = Infallible;
-    type Done = Infallible;
+    type Done = ();
     type Error = Infallible;
 
     fn on_event(
@@ -532,7 +532,7 @@ impl Layer for Floods {
     type Report = Infallible;
     type Timer = ();
     type Work = Infallible;
-    type Done = Infallible;
+    type Done = ();
     type Error = Infallible;
 
     fn on_event(
@@ -740,7 +740,7 @@ impl Layer for Counter {
     type Report = Infallible;
     type Timer = ();
     type Work = Infallible;
-    type Done = Infallible;
+    type Done = ();
     type Error = Infallible;
 
     fn on_event(
@@ -875,7 +875,7 @@ fn datagram_send_completion_releases_the_next_send() {
         type Report = Infallible;
         type Timer = ();
         type Work = Infallible;
-        type Done = Infallible;
+        type Done = ();
         type Error = Infallible;
 
         fn on_event(
@@ -952,7 +952,7 @@ impl Layer for Goodbyes {
     type Report = Infallible;
     type Timer = ();
     type Work = Infallible;
-    type Done = Infallible;
+    type Done = ();
     type Error = Infallible;
 
     fn on_event(
@@ -1041,7 +1041,7 @@ fn a_closed_socket_waits_for_memory_the_stack_needs_to_send() {
         type Report = Infallible;
         type Timer = ();
         type Work = Infallible;
-        type Done = Infallible;
+        type Done = ();
         type Error = Infallible;
 
         fn on_event(
@@ -1115,7 +1115,7 @@ impl Layer for HalfClosed {
     type Report = Infallible;
     type Timer = ();
     type Work = Infallible;
-    type Done = Infallible;
+    type Done = ();
     type Error = Infallible;
 
     fn on_event(
@@ -1426,7 +1426,7 @@ impl Layer for StreamChild {
     type Report = Infallible;
     type Timer = ();
     type Work = Infallible;
-    type Done = Infallible;
+    type Done = ();
     type Error = Infallible;
 
     fn on_event(
@@ -1677,7 +1677,7 @@ impl<P: fictionet::stdlib::layer::Port> Layer for Extraction<P> {
     type Report = ();
     type Timer = ();
     type Work = Infallible;
-    type Done = Infallible;
+    type Done = ();
     type Error = Infallible;
 
     fn report_bytes(_: &()) -> Option<usize> {
@@ -2027,7 +2027,7 @@ impl<P: Ends> Layer for StopsWhenAsked<P> {
     type Report = Infallible;
     type Timer = ();
     type Work = Infallible;
-    type Done = Infallible;
+    type Done = ();
     type Error = Infallible;
 
     fn is_terminal(&self) -> bool {
@@ -2153,7 +2153,7 @@ mod flush {
         type Report = Infallible;
         type Timer = ();
         type Work = Infallible;
-        type Done = Infallible;
+        type Done = ();
         type Error = ConnError;
 
         fn on_event(
@@ -2276,7 +2276,7 @@ mod flush {
         type Report = Infallible;
         type Timer = ();
         type Work = Infallible;
-        type Done = Infallible;
+        type Done = ();
         type Error = ConnError;
 
         fn on_event(
@@ -2446,7 +2446,7 @@ mod memory {
         type Report = Infallible;
         type Timer = ();
         type Work = Infallible;
-        type Done = Infallible;
+        type Done = ();
         type Error = Infallible;
 
         fn is_terminal(&self) -> bool {
@@ -2491,7 +2491,7 @@ mod memory {
         type Report = Infallible;
         type Timer = ();
         type Work = Infallible;
-        type Done = Infallible;
+        type Done = ();
         type Error = Infallible;
 
         fn on_event(
@@ -2631,7 +2631,7 @@ mod memory {
         type Report = Infallible;
         type Timer = ();
         type Work = Infallible;
-        type Done = Infallible;
+        type Done = ();
         type Error = Infallible;
 
         fn on_event(
@@ -2822,7 +2822,7 @@ mod memory {
         type Report = Infallible;
         type Timer = ();
         type Work = Infallible;
-        type Done = Infallible;
+        type Done = ();
         type Error = Infallible;
 
         fn on_event(

@@ -11,12 +11,14 @@ use std::future::{Future, poll_fn};
 use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::task::{Poll, Wake, Waker};
+use std::task::{Context, Poll, Wake, Waker};
 
 use super::region::{RegionId, RegionKey};
 use super::task::BoxFuture;
-use super::{AsyncState, Inbox};
+use super::{AsyncState, Inbox, OUTSIDE, RunProc};
 use crate::Cx;
+use crate::stdlib::layer::{ByteStream, LayerWork, Top, Works};
+use crate::stdlib::services::stack::{Boxed, ErasedWork};
 use crate::sync::Mutex;
 use crate::world::{AskId, Env, Step};
 
@@ -177,6 +179,121 @@ impl<T: fictionet_buf::Audit> fictionet_buf::Audit for Spawned<T> {
         if let Some(output) = &*self.output.lock() {
             output.audit(held);
         }
+    }
+}
+
+/// Work a layer hands the run's tasks: a [`LayerWork`] of the run's world
+/// that can move between threads with the task that runs it.
+///
+/// Every piece of layer work of the run's world is one. A runner writes
+/// the bound without naming the world's state or proc type, as it writes
+/// [`RunStep`](crate::RunStep) for a step.
+pub trait RunWork: LayerWork<AsyncState, RunProc> + Send {}
+
+impl<T: LayerWork<AsyncState, RunProc> + Send> RunWork for T {}
+
+/// A boxed stack's work in the run's world, for a stack the world's author
+/// picks at run time, such as a host's port: see
+/// [`Boxed`](crate::stdlib::services::stack::Boxed).
+pub type RunBoxedWork = ErasedWork<AsyncState, RunProc>;
+
+/// Any stack between ports `Lo` and `Up` behind one type, whose work runs
+/// in the run's tasks: a [`Boxed`] stack with [`RunBoxedWork`].
+pub type RunBoxed<Lo = ByteStream, Up = Top> = Boxed<Lo, Up, RunBoxedWork>;
+
+/// The work a stack handed a runner that is an async task of the run, in
+/// a [`Works`] table stepped with the `Env` of the task being polled.
+///
+/// The table's places are charged to that task's node. Dropped, it
+/// cancels its work through the `Env` lent then, as a [`Run`](crate::Run)
+/// dropped before it is done does; dropped where no `Env` is lent, its
+/// work holds what it holds until the world goes.
+pub struct TaskWorks<W: RunWork> {
+    works: Works<W>,
+    fcx: Cx,
+}
+
+impl<W: RunWork> TaskWorks<W> {
+    /// No work yet, for a runner in the run of `fcx`.
+    pub fn new(fcx: &Cx) -> TaskWorks<W> {
+        TaskWorks {
+            works: Works::new(),
+            fcx: fcx.clone(),
+        }
+    }
+
+    /// The context of the run the work runs in.
+    pub fn cx(&self) -> &Cx {
+        &self.fcx
+    }
+
+    /// How many pieces of work are running.
+    pub fn len(&self) -> usize {
+        self.works.len()
+    }
+
+    /// Whether no work is running.
+    pub fn is_empty(&self) -> bool {
+        self.works.is_empty()
+    }
+
+    /// Takes new work from `next`, as [`Works::take`] does. Returns whether
+    /// it took any.
+    ///
+    /// # Panics
+    ///
+    /// Outside the run's tasks.
+    pub fn take(&mut self, next: impl FnMut() -> Option<W>) -> bool {
+        let works = &mut self.works;
+        let took = self
+            .fcx
+            .run
+            .lend
+            .borrow(|env| works.take(env, next))
+            .unwrap_or_else(|| panic!("{OUTSIDE}"));
+        self.fcx.run.cancel_queued();
+        took
+    }
+
+    /// Steps each piece of work once, as [`Works::step`] does, and hands
+    /// each output to `done`. Returns whether any finished or was
+    /// cancelled. When none did, the work waits under `cx`'s waker too, so
+    /// a runner polled by a task other than its own is polled again when
+    /// the work can move.
+    ///
+    /// # Panics
+    ///
+    /// Outside the run's tasks.
+    pub fn step<E>(
+        &mut self,
+        cx: &Context<'_>,
+        mut done: impl FnMut(W::Output) -> Result<(), E>,
+    ) -> Result<bool, E> {
+        let works = &mut self.works;
+        let stepped = self.fcx.run.step_in(cx, |env| {
+            match works.step(env, |_, output| done(output)) {
+                Ok(false) => Poll::Pending,
+                finished => Poll::Ready(finished),
+            }
+        });
+        match stepped {
+            Poll::Ready(finished) => finished,
+            Poll::Pending => Ok(false),
+        }
+    }
+}
+
+impl<W: RunWork> Drop for TaskWorks<W> {
+    fn drop(&mut self) {
+        let works = &mut self.works;
+        let _ = self.fcx.run.lend.borrow(|env| works.cancel(env));
+    }
+}
+
+/// What the work holds of a stack's budget is part of the stack's audit.
+impl<W: RunWork + fictionet_buf::Audit> fictionet_buf::Audit for TaskWorks<W> {
+    fn audit(&self, held: &mut fictionet_buf::Held) {
+        self.works.audit(held);
     }
 }
 
