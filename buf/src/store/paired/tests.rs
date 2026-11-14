@@ -129,16 +129,19 @@ fn a_paired_arena_answers_as_an_arena_of_whole_values() {
                     }
                 }
                 8 => {
-                    let mut visited = Vec::new();
+                    let visited = std::cell::RefCell::new(Vec::new());
                     paired.change_matching(1, |id, named, rest| {
                         assert!(named.names.contains(&Some(1)));
-                        visited.push(id.index());
+                        visited.borrow_mut().push((id.index(), id.generation()));
                         *rest += 10;
                     });
                     let found: Vec<_> = model.matching(1).map(|(id, _)| id).collect();
                     assert_eq!(
-                        visited,
-                        found.iter().map(|id| id.index()).collect::<Vec<_>>()
+                        visited.into_inner(),
+                        found
+                            .iter()
+                            .map(|id| (id.index(), id.generation()))
+                            .collect::<Vec<_>>()
                     );
                     for other in found {
                         if let Some(&value) = model.get(other) {

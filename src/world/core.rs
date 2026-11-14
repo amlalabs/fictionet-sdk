@@ -1078,15 +1078,12 @@ impl Core {
         if on_links {
             // Each end it owns, changed where it is found, so that no list
             // is made: this runs at every step of a proc that waited at a
-            // link. It forgets what `unwait_at` forgets.
+            // link.
             self.links
                 .change_matching(LinkKey::Owner(id), |_, link, ends| {
                     for side in [Side::Inside, Side::Outside] {
                         if link.owner(side) == Some(id) {
-                            let at = ends.end_mut(side);
-                            at.recv_wait = false;
-                            at.send_wait = None;
-                            at.take_wait = false;
+                            ends.end_mut(side).unwait();
                         }
                     }
                 });
@@ -1138,10 +1135,7 @@ impl Core {
         #[cfg(all(verus_keep_ghost, verus_world))]
         let before = verus_exec_expr!(Ghost(self.links));
         if let Some(ends) = self.links.rest_mut(end.link) {
-            let at = ends.end_mut(end.side);
-            at.recv_wait = false;
-            at.send_wait = None;
-            at.take_wait = false;
+            ends.end_mut(end.side).unwait();
         }
         #[cfg(all(verus_keep_ghost, verus_world))]
         proof! { verus_proofs::queues_unchanged(before@, self.links, end.link); }
