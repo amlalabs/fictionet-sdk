@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use crate::{Budget, Chunk, Lease, Pool};
+use crate::{Budget, Chunk, Fork, Lease, Pool};
 
 /// `bytes` in an allocation of exactly their size that `budget` pays for.
 fn paid(budget: &Budget, bytes: &[u8]) -> Chunk {
@@ -871,7 +871,7 @@ fn a_view_made_in_a_spare_sees_only_its_own_refusals() {
     let spare = first.view();
     let mark = spare.refusals();
     assert!(spare.charge(65).is_none());
-    assert!(spare.starved_since(mark).is_some());
+    assert!(spare.refused_since(mark));
     let view = second.view_in(spare);
     let mark = view.refusals();
     let charge = view.charge(16).expect("room in the second budget");
@@ -892,7 +892,6 @@ fn a_view_made_in_a_spare_sees_only_its_own_refusals() {
         !view.refused_since(mark),
         "the charge's refusal is not the new view's"
     );
-    assert!(view.starved_since(mark).is_none());
     let held = view.charge(8).expect("room in the first budget");
     assert_eq!((first.used(), second.used()), (8, 16));
     drop((held, charge));
@@ -917,4 +916,41 @@ fn backing_payment_follows_views_and_transfers() {
     assert!(view.is_paid_by(&first));
     assert_eq!(first.used(), 4);
     assert_eq!(second.used(), 4);
+}
+
+#[test]
+fn a_paid_chunk_forks_into_its_holders_budget_with_the_same_room() {
+    let budget = Budget::unlimited();
+    let mut chunk = Chunk::block(&budget, 8, 64).unwrap();
+    chunk.extend_within(&[1, 2, 3]).unwrap();
+    let held = budget.used();
+    let fork_budget = Budget::unlimited();
+    let fork = chunk.fork_into(&fork_budget);
+    assert_eq!(&*fork, &*chunk);
+    assert_eq!(fork.headroom(), chunk.headroom());
+    assert_eq!(fork.room(), chunk.room());
+    assert!(fork.is_paid_by(&fork_budget));
+    assert!(!fork.shares(&chunk));
+    assert_eq!(fork_budget.used(), held);
+    assert_eq!(budget.used(), held);
+    drop(fork);
+    assert_eq!(fork_budget.used(), 0);
+}
+
+#[test]
+fn an_unpaid_chunk_forks_unpaid() {
+    let chunk = Chunk::unpaid(vec![1, 2, 3]);
+    let fork_budget = Budget::unlimited();
+    let fork = chunk.fork_into(&fork_budget);
+    assert_eq!(&*fork, &*chunk);
+    assert_eq!(fork.charged(), 0);
+    assert_eq!(fork_budget.used(), 0);
+}
+
+/// A chunk cannot name the budget its fork is paid by, so a holder that
+/// forks it with a plain fork fails at once.
+#[test]
+#[should_panic(expected = "must write fork_into")]
+fn a_plain_fork_of_a_chunk_is_refused() {
+    let _ = Chunk::unpaid(vec![1]).fork();
 }

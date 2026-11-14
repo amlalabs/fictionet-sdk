@@ -156,8 +156,6 @@ pub enum Property {
 pub enum Ending {
     /// `DatagramEnd::Finished`.
     Finished,
-    /// `DatagramEnd::Budget`, which the stack here never calls for.
-    Budget,
     /// `StackError::Cancelled`.
     Cancelled,
     /// `StackError::Timer`, which the stack here never calls for.
@@ -437,7 +435,7 @@ impl Layer for Server {
     }
 
     /// Queues one reply it owes, once the last one went down.
-    fn advance(&mut self, _: &mut Env<'_, ()>) -> Result<bool, Never> {
+    fn advance(&mut self, env: &mut Env<'_, ()>) -> Result<bool, Never> {
         let server = &mut lock(&self.shared).server;
         if server.owe == 0 || server.slot {
             return Ok(false);
@@ -445,6 +443,7 @@ impl Layer for Server {
         server.out.push_back(Out::Owed(server.owe));
         server.owe -= 1;
         server.slot = true;
+        env.made_output();
         Ok(true)
     }
 
@@ -546,10 +545,11 @@ async fn run(fcx: Cx, shared: Arc<Mutex<Shared>>, server: Server, wrong: Option<
     };
     let ending = match result {
         Ok(DatagramEnd::Finished) => Ending::Finished,
-        Ok(DatagramEnd::Budget(_)) => Ending::Budget,
         Err(StackError::Cancelled) => Ending::Cancelled,
         Err(StackError::Timer { .. }) => Ending::Timer,
         Err(StackError::Unmoved { .. }) => Ending::Unmoved,
+        // A panic of the explored stack is a failure of the exploration.
+        Err(StackError::Panicked(note)) => std::panic::resume_unwind(note),
         Err(StackError::Layer(never)) => match never {},
     };
     lock(&shared).run.ending = Some(ending);
@@ -849,7 +849,7 @@ impl Model for DatagramRun {
             let reason = match ending {
                 Ending::Finished => server.heard_end || server.ended,
                 Ending::Cancelled => shared.run.cancelled,
-                Ending::Budget | Ending::Timer | Ending::Unmoved => false,
+                Ending::Timer | Ending::Unmoved => false,
             };
             if !reason {
                 return Err(Property::ReturnHasReason);

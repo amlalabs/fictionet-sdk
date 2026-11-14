@@ -349,7 +349,16 @@ pub fn run(live: &Path, only: &[String]) -> Result {
     targets.sort_unstable();
     targets.dedup();
     let status = cargo(&fv)
-        .args(["run", "--release", "--quiet", "--example", "inputs", "--"])
+        .args([
+            "run",
+            "--release",
+            "--quiet",
+            "--features",
+            "reasons",
+            "--example",
+            "inputs",
+            "--",
+        ])
         .arg(&seeds)
         .arg("0")
         .args(&targets)
@@ -419,12 +428,29 @@ pub fn run(live: &Path, only: &[String]) -> Result {
         // not counted as firing.
         let run = if placed {
             let built = cargo(&fv)
-                .args(["build", "--release", "--quiet", "--example", "check"])
+                .args([
+                    "build",
+                    "--release",
+                    "--quiet",
+                    "--features",
+                    "reasons",
+                    "--example",
+                    "check",
+                ])
                 .status();
             match built {
                 Ok(b) if b.success() => Some(
                     cargo(&fv)
-                        .args(["run", "--release", "--quiet", "--example", "check", "--"])
+                        .args([
+                            "run",
+                            "--release",
+                            "--quiet",
+                            "--features",
+                            "reasons",
+                            "--example",
+                            "check",
+                            "--",
+                        ])
                         .arg(&one)
                         .arg(&r.target)
                         .output(),
@@ -448,8 +474,15 @@ pub fn run(live: &Path, only: &[String]) -> Result {
                 if err.contains(r.expect.as_str()) {
                     held += 1;
                 } else {
+                    // Say what it stopped on: the panic's message, the
+                    // line after "panicked at".
+                    let got = err
+                        .lines()
+                        .skip_while(|l| !l.contains("panicked"))
+                        .nth(1)
+                        .unwrap_or("no panic message");
                     missed.push(format!(
-                        "{}: {} stopped, but not on its check (`{}`)",
+                        "{}: {} stopped, but not on its check (`{}`): {got}",
                         r.at, r.input, r.expect
                     ));
                 }
@@ -479,7 +512,9 @@ pub fn run(live: &Path, only: &[String]) -> Result {
 /// Cargo in `fv/`, building the release profile for speed of build rather
 /// than size: every record is a rebuild, and the shipped profile's fat LTO
 /// over one codegen unit costs minutes a link. The checks and their
-/// messages are the same; `panic = "abort"` stays.
+/// messages are the same; `panic = "abort"` stays. The runs here also take
+/// the `reasons` feature, so a failed check prints its message with its
+/// values filled in, as the text a record expects may come from them.
 fn cargo(fv: &Path) -> Command {
     let mut c = Command::new("cargo");
     c.current_dir(fv)

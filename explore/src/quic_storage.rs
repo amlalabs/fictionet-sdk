@@ -139,7 +139,7 @@ impl StateKey for State {
 }
 
 /// One call by the issuer, client, or an unconstrained token-bearing peer.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Choice {
     /// Issue a new token in either version.
     Issue {

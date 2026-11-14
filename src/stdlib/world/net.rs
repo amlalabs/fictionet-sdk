@@ -157,7 +157,10 @@
 //! The limits and rules are those [`web::Sites`](fictionet::stdlib::web::Sites)
 //! documents in detail, which runs on this.
 
+use fictionet::Packet;
+use fictionet::stdlib::network::ElementKey;
 use fictionet::sync::Mutex;
+use fictionet::time::Instant;
 use std::collections::{BTreeMap, HashSet};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::atomic::AtomicU64;
@@ -185,7 +188,7 @@ mod names;
 pub use addresses::Placed;
 use addresses::{Leases, Subnet, Subnet6, check_pools};
 pub use attachments::Sandbox;
-use attachments::{Destinations, Hooks, filter, udp_packet};
+use attachments::{Destinations, Hooks, SandboxFilter, udp_packet};
 use dns::Recursive;
 use hosts::{Admission, Installation, Machines, Peers, World, host_prefix};
 pub use hosts::{
@@ -221,9 +224,18 @@ impl Wires {
         fictionet::fabric::wire(fcx, self.net, self.router, end, Role::Route(prefixes));
     }
 
-    /// Makes `end` the router's way out for packets no route matches.
-    fn fallback(self, fcx: &Cx, end: End) {
-        fictionet::fabric::wire(fcx, self.net, self.router, end, Role::Fallback);
+    /// Wires `end`, a sandbox's, to `filter`, which the fabric opens as an
+    /// element of its own and joins to `join` in `join_role`: the router,
+    /// in a route, or a LAN, as a member.
+    fn sandbox(self, fcx: &Cx, end: End, join: ElementId, join_role: Role, filter: SandboxFilter) {
+        fictionet::fabric::open(
+            fcx,
+            self.net,
+            join,
+            join_role,
+            end,
+            WorldElem::Sandbox(filter),
+        );
     }
 
     /// Makes `end` the member of LAN `lan` at `addr`, which must be an
@@ -688,7 +700,7 @@ impl Net {
             None
         };
         let caller = fcx.clone();
-        let mut net = graph::Fabric::new();
+        let mut net = graph::Fabric::<WorldElem>::new();
         // Every host is one hop from the sandbox: the router is private.
         let router = net.add(graph::Router::new().keep_ttl());
         let lans = make_lans(
@@ -700,10 +712,6 @@ impl Net {
             self.lans,
             &self.members,
         )?;
-        let wires = Wires {
-            net: fictionet::fabric::start(fcx, net),
-            router,
-        };
         let world = Arc::new(Mutex::new(World::new(self.pools)));
         let routes: Vec<(String, Prefix)> = self.routes;
         let fixed: Vec<Prefix> = routes.iter().map(|(_, p)| *p).collect();
@@ -734,22 +742,20 @@ impl Net {
         });
 
         // Everything without a better route: answered with "host unreachable".
-        let (router_side, unreachable_side) = link();
-        wires.fallback(fcx, router_side);
-        let gateways = (subnet.gateway, subnet6.map(|subnet| subnet.gateway));
-        let report = self.unreachable.clone();
-        let drop_unrouted = self.drop_unrouted;
-        let report_hooks = hooks.clone();
-        fcx.spawn(move |fcx| {
-            unreachable(
-                fcx,
-                unreachable_side,
-                gateways,
-                report,
-                drop_unrouted,
-                report_hooks,
-            )
-        });
+        let answer = net.add(WorldElem::Unreachable(UnreachableAnswer {
+            gateways: (subnet.gateway, subnet6.map(|subnet| subnet.gateway)),
+            report: self.unreachable.clone(),
+            drop_unrouted: self.drop_unrouted,
+            hooks: hooks.clone(),
+        }));
+        assert!(
+            net.join(answer, Role::Gateway, router, Role::Fallback),
+            "a new router takes a fallback, and the answerer its way to it"
+        );
+        let wires = Wires {
+            net: fictionet::fabric::start(fcx, net),
+            router,
+        };
         let shared = Arc::new(Shared {
             fcx: fcx.clone(),
             subnet,
@@ -786,20 +792,18 @@ impl Net {
                     .map(|(_, p)| *p)
                     .collect();
                 if !prefixes.is_empty() {
-                    let routed = context.routed(&fcx, sandbox, prefixes.clone());
-                    shared.wires.route(&fcx, prefixes, routed);
+                    context.attach_routed(&fcx, sandbox, prefixes);
                     continue;
                 }
                 if let Some((name, lan, addr)) =
                     members.iter().find(|(n, _, _)| n == sandbox.name())
                 {
                     if let Some(seg) = shared.lans.get(&lan.name) {
-                        context.join_lan(&fcx, name, seg.lan, *addr, sandbox);
+                        context.attach_member(&fcx, name, seg.lan, *addr, sandbox);
                     }
                     continue;
                 }
-                let context = context.clone();
-                fcx.spawn(move |fcx| filter(fcx, sandbox, context));
+                context.attach_subnet(&fcx, sandbox);
             }
         });
         Ok(net)
@@ -965,7 +969,7 @@ struct LanSeg {
 /// Adds the network's LANs to `net`: each joined to `router` through its
 /// gateway. Checks them and their members.
 fn make_lans(
-    net: &mut graph::Fabric,
+    net: &mut graph::Fabric<WorldElem>,
     router: ElementId,
     subnet: &Subnet,
     subnet6: Option<&Subnet6>,
@@ -1115,19 +1119,21 @@ pub struct Unreachable {
     pub to: IpAddr,
 }
 
-/// Answers with ICMP from the gateway's address of the same family.
-async fn unreachable(
-    fcx: Cx,
-    mut end: End,
+/// The element that answers what no route takes, joined to the router as
+/// its fallback: it reports each packet, and answers it with ICMP "host
+/// unreachable" from the gateway's address of the same family, out of the
+/// plug it came in at, unless the network drops unrouted packets.
+pub struct UnreachableAnswer {
     gateways: (Ipv4Addr, Option<Ipv6Addr>),
     report: Option<Arc<dyn Fn(Unreachable) + Send + Sync>>,
     drop_unrouted: bool,
     hooks: Arc<Hooks>,
-) -> fictionet::Result {
-    let mut run = 0;
-    while let Ok(packet) = fcx.recv(&mut end).await {
-        hooks.refused(&fcx, &packet, Refusal::NoRoute);
-        if let Some(report) = &report
+}
+
+impl graph::Element for UnreachableAnswer {
+    fn forward(&mut self, now: Instant, from: graph::Plug, packet: Packet, out: &mut graph::Out) {
+        self.hooks.refused(now, &packet, Refusal::NoRoute);
+        if let Some(report) = &self.report
             && let Some(header) = crate::stdlib::network::ip::Header::parse(&packet)
         {
             report(Unreachable {
@@ -1135,24 +1141,106 @@ async fn unreachable(
                 to: header.dst,
             });
         }
-        if !drop_unrouted {
-            let reply = match crate::stdlib::network::ip::version(&packet) {
-                Some(4) => icmp::host_unreachable(&packet, gateways.0),
-                Some(6) => gateways
-                    .1
-                    .and_then(|g| icmp::address_unreachable(&packet, g)),
-                _ => None,
-            };
-            if let Some(reply) = reply {
-                end.send(reply);
-            }
+        if self.drop_unrouted {
+            return;
         }
-        run = (run + 1) % 64;
-        if run == 0 && fcx.yield_now().await.is_err() {
-            break;
+        let reply = match crate::stdlib::network::ip::version(&packet) {
+            Some(4) => icmp::host_unreachable(&packet, self.gateways.0),
+            Some(6) => self
+                .gateways
+                .1
+                .and_then(|g| icmp::address_unreachable(&packet, g)),
+            _ => None,
+        };
+        if let Some(reply) = reply {
+            out.send(from, reply);
         }
     }
-    Ok(())
+
+    fn plug(&mut self, _: graph::Plug, role: Role, _: &mut graph::Out) -> bool {
+        role == Role::Gateway
+    }
+
+    fn closed(&mut self, _: Instant, _: graph::Plug) {}
+}
+
+/// The elements of the world's network: the stdlib's router and LANs, the
+/// answerer of what no route takes, and each sandbox's filter, which the
+/// fabric opens as the sandbox attaches.
+pub enum WorldElem {
+    /// A router or a LAN.
+    Std(graph::Elem),
+    /// The answerer of what no route takes.
+    Unreachable(UnreachableAnswer),
+    /// One sandbox's filter.
+    Sandbox(SandboxFilter),
+}
+
+impl graph::Element for WorldElem {
+    fn forward(&mut self, now: Instant, from: graph::Plug, packet: Packet, out: &mut graph::Out) {
+        match self {
+            WorldElem::Std(e) => e.forward(now, from, packet, out),
+            WorldElem::Unreachable(e) => e.forward(now, from, packet, out),
+            WorldElem::Sandbox(e) => e.forward(now, from, packet, out),
+        }
+    }
+
+    fn on_wake(&mut self, now: Instant, out: &mut graph::Out) {
+        match self {
+            WorldElem::Std(e) => e.on_wake(now, out),
+            WorldElem::Unreachable(e) => e.on_wake(now, out),
+            WorldElem::Sandbox(e) => e.on_wake(now, out),
+        }
+    }
+
+    fn plug(&mut self, plug: graph::Plug, role: Role, out: &mut graph::Out) -> bool {
+        match self {
+            WorldElem::Std(e) => e.plug(plug, role, out),
+            WorldElem::Unreachable(e) => e.plug(plug, role, out),
+            WorldElem::Sandbox(e) => e.plug(plug, role, out),
+        }
+    }
+
+    fn closed(&mut self, now: Instant, plug: graph::Plug) {
+        match self {
+            WorldElem::Std(e) => e.closed(now, plug),
+            WorldElem::Unreachable(e) => e.closed(now, plug),
+            WorldElem::Sandbox(e) => e.closed(now, plug),
+        }
+    }
+}
+
+/// A world's state that keeps the elements its fabrics open, each under
+/// the key it was rung in with, until the fabric takes it.
+pub trait Openings {
+    /// The elements waiting to be opened, by key.
+    fn openings(&mut self) -> &mut BTreeMap<ElementKey, WorldElem>;
+}
+
+/// A sandbox's filter the world keeps under its key, as the task that
+/// took the sandbox left it there ([`fictionet::fabric::open`]).
+impl<S: Openings, P> graph::Open<S, P> for WorldElem {
+    fn open(env: &mut fictionet::world::Env<'_, S, P>, key: ElementKey) -> Option<WorldElem> {
+        env.state().openings().remove(&key)
+    }
+}
+
+impl From<graph::Elem> for WorldElem {
+    fn from(element: graph::Elem) -> WorldElem {
+        WorldElem::Std(element)
+    }
+}
+
+impl From<graph::Router> for WorldElem {
+    fn from(router: graph::Router) -> WorldElem {
+        WorldElem::Std(router.into())
+    }
+}
+
+impl From<graph::Lan> for WorldElem {
+    fn from(lan: graph::Lan) -> WorldElem {
+        WorldElem::Std(lan.into())
+    }
 }
 
 #[cfg(test)]
@@ -1493,6 +1581,69 @@ mod tests {
                     sandboxes,
                     [unnamed.clone(), unnamed],
                     "a host is no sandbox, before or after the route attached"
+                );
+                fcx.cancel();
+                Ok(())
+            },
+        ))
+        .unwrap();
+    }
+
+    /// Sandboxes of each kind, one on the sandboxes' subnet, one at a
+    /// route and one LAN member, attach, carry packets to each other and
+    /// leave, again and again. Each time they leave, the network forgets
+    /// them: none stays attached, no filter waits to be opened, the next
+    /// sandbox on the subnet binds the same address, and what was routed
+    /// to the route's sandbox is answered as unreachable.
+    #[test]
+    fn sandboxes_of_each_kind_attach_and_leave_again_and_again() {
+        fictionet::block_on(fictionet::lab(
+            fictionet::Seed::from_u64(1),
+            |fcx| async move {
+                let office = Lan::new("office", "192.168.56.0/24".parse()?);
+                let (guest_at, routed_at, member_at): (IpAddr, IpAddr, IpAddr) = (
+                    "10.0.0.2".parse()?,
+                    "10.40.0.5".parse()?,
+                    "192.168.56.20".parse()?,
+                );
+                let (attacher, attachments) = fictionet::attachments();
+                let shared = Net::new(TEST_POOLS)
+                    .ipv4_only()
+                    .lan(&office)
+                    .route("routed", "10.40.0.0/24".parse()?)
+                    .member("member", &office, member_at)
+                    .launch(&fcx, attachments)?;
+                let deadline = || Some(fcx.now() + Duration::from_secs(1));
+                for _ in 0..4 {
+                    let mut sandboxes = [
+                        attacher.attach("guest")?,
+                        attacher.attach("routed")?,
+                        attacher.attach("member")?,
+                    ];
+                    let at = [guest_at, routed_at, member_at];
+                    // Guest to route, route to guest, member to guest.
+                    for (from, to) in [(0, 1), (1, 0), (2, 0)] {
+                        sandboxes[from].send(ip::packet(at[from], at[to], 253, &[1, 2, 3]));
+                        let came = fcx.race(deadline(), fcx.recv(&mut sandboxes[to])).await??;
+                        assert_eq!(
+                            (ip::source(&came), ip::destination(&came)),
+                            (Some(at[from]), Some(at[to]))
+                        );
+                    }
+                    drop(sandboxes);
+                    fcx.sleep(Duration::from_secs(1)).await?;
+                    assert!(shared.hooks.attached.lock().is_empty());
+                    let opening = fcx.run.lend.borrow(|env| env.state().opening.len());
+                    assert_eq!(opening, Some(0), "every filter was opened");
+                }
+                let mut probe = attacher.attach("guest")?;
+                probe.send(ip::packet(guest_at, routed_at, 253, &[1, 2, 3]));
+                let reply = fcx.race(deadline(), fcx.recv(&mut probe)).await??;
+                let header = ip::Header::parse(&reply).unwrap();
+                assert_eq!(
+                    (header.dst, header.protocol),
+                    (guest_at, ip::protocol::ICMP),
+                    "the route's sandbox left, and its route with it"
                 );
                 fcx.cancel();
                 Ok(())

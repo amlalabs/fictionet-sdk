@@ -692,6 +692,73 @@ fn an_end_closes_when_the_proc_it_belongs_to_retires() {
 }
 
 #[test]
+fn a_proc_waiting_for_a_take_is_readied_by_the_take_and_by_nothing_else() {
+    let mut world = logged();
+    let (mine, theirs) = world.link(None);
+    // Notes 1 each time it is stepped. It sends two packets once, and
+    // then each step waits for the other end to take one.
+    let mut sent = false;
+    spawn_with(
+        &mut world,
+        &[mine],
+        script(move |env| {
+            note(env, 1);
+            if !sent {
+                sent = true;
+                env.send(mine, Packet::new([1])).unwrap();
+                env.send(mine, Packet::new([2])).unwrap();
+            }
+            env.wait_taken(mine);
+            Poll::Pending
+        }),
+    );
+    // At 5 it does nothing but note 2. At 10 it takes a packet and notes
+    // 3. At 15 it sends a packet to the waiting proc and notes 4. At 20
+    // it closes its end and notes 5.
+    let mut turn = 0;
+    spawn_with(
+        &mut world,
+        &[theirs],
+        script(move |env| {
+            turn += 1;
+            match turn {
+                1 => {}
+                2 => note(env, 2),
+                3 => {
+                    assert!(env.recv(theirs).unwrap().is_some());
+                    note(env, 3);
+                }
+                4 => {
+                    env.send(theirs, Packet::new([3])).unwrap();
+                    note(env, 4);
+                }
+                _ => {
+                    env.close(theirs);
+                    note(env, 5);
+                    return Poll::Ready(());
+                }
+            }
+            env.wake_at(at(5 * turn)).unwrap();
+            Poll::Pending
+        }),
+    );
+    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
+    assert_eq!(world.state().tags(), [1]);
+    // A step of the other end that takes nothing does not ready it.
+    assert_eq!(world.step(at(5)), Ok(Turn::Settled));
+    assert_eq!(world.state().tags(), [1, 2]);
+    // The take readies it, in the same step.
+    assert_eq!(world.step(at(10)), Ok(Turn::Settled));
+    assert_eq!(world.state().tags(), [1, 2, 3, 1]);
+    // A packet sent to it is not what it waits for.
+    assert_eq!(world.step(at(15)), Ok(Turn::Settled));
+    assert_eq!(world.state().tags(), [1, 2, 3, 1, 4]);
+    // A close of the other end readies it.
+    assert_eq!(world.step(at(20)), Ok(Turn::Settled));
+    assert_eq!(world.state().tags(), [1, 2, 3, 1, 4, 5, 1]);
+}
+
+#[test]
 fn ends_a_proc_makes_are_its_own_until_it_hands_them_on() {
     let mut world = logged();
     let (kept, _other) = world.link(None);
@@ -771,6 +838,41 @@ fn a_reused_id_meets_no_end_of_the_proc_that_had_it() {
     assert!(world.core.owners_hold());
     world.close(open);
     assert!(world.core.owners_hold());
+}
+
+/// A link whose limit is above half of what a count holds, with its queue
+/// nearly full: a packet that would take the queue past the limit is
+/// refused, and the queue's count stays as it was.
+#[test]
+fn a_nearly_full_queue_under_a_huge_limit_refuses_what_would_pass_it() {
+    let mut world = logged();
+    let limit = usize::MAX - 1;
+    let (end, peer) = world.link(Some(limit));
+    // A queue this full would take more memory than there is, so the test
+    // sets its count. Only the link's limit is asked of it: a packet the
+    // limit refuses never reaches the budget nodes.
+    let held = limit - 8;
+    world
+        .core
+        .links
+        .rest_mut(peer.link)
+        .expect("the link is here")
+        .end_mut(peer.side)
+        .held = held;
+    spawn_with(
+        &mut world,
+        &[end],
+        script(move |env| {
+            let sent = env.send(end, Packet::new([1; 16]));
+            assert!(sent.is_err(), "the packet does not fit under the limit");
+            note(env, 1);
+            Poll::Ready(())
+        }),
+    );
+    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
+    assert_eq!(world.state().tags(), [1]);
+    let ends = world.core.links.rest(peer.link).expect("the link is here");
+    assert_eq!(ends.end(peer.side).held, held, "nothing was queued");
 }
 
 #[test]
@@ -1829,6 +1931,39 @@ fn a_fork_and_its_original_go_their_own_ways() {
     run_turns(&mut again, 1000);
     assert_eq!(fork.state().0, before);
     run_turns(&mut fork, 1000);
+    assert_eq!(fork.state(), world.state());
+}
+
+/// A charge held across a fork is given back in the fork to the fork's
+/// tree alone: its original still counts it, and its proc gives it back
+/// there too, with no misstep in either world.
+#[test]
+fn a_charge_given_back_in_a_fork_stays_held_in_its_original() {
+    let mut world: World<Trace, Part> = World::new(Trace::default());
+    world.spawn(None, boss(100, &[(1, 60, 5)]));
+    let root = world.core.root;
+    while world.core.room(root) == usize::MAX {
+        let now = world
+            .deadline()
+            .expect("the hog charges before the world ends");
+        assert_eq!(world.step(now), Ok(Turn::Settled));
+    }
+    let held = world.core.room(root);
+    assert_eq!(held, usize::MAX - 60, "the hog holds its charge");
+    let mut fork = world.fork();
+    run_turns(&mut fork, 1000);
+    assert_eq!(
+        fork.core.room(root),
+        usize::MAX,
+        "the fork gave the charge back"
+    );
+    assert_eq!(world.core.room(root), held, "the original still holds it");
+    run_turns(&mut world, 1000);
+    assert_eq!(
+        world.core.room(root),
+        usize::MAX,
+        "the original gave it back"
+    );
     assert_eq!(fork.state(), world.state());
 }
 

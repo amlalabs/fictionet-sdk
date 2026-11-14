@@ -7,7 +7,8 @@ use std::task::Poll;
 use fictionet::world::{Closed, Env, LinkEnd, ProcId, Step};
 use fictionet_buf::{Fifo, Fork, Table};
 
-use super::net::{AttachRefused, Door, FabricId};
+use super::blocks::PacketBlocks;
+use super::net::{AttachRefused, Door, FabricId, OpenRefused};
 
 /// The stdlib's part of a world's state: what its network procs share.
 /// A world keeps one in its state and says where with [`Network`].
@@ -25,6 +26,8 @@ use super::net::{AttachRefused, Door, FabricId};
 pub struct NetState {
     /// The machine the next [`add_machine`](Self::add_machine) names.
     machines: u32,
+    /// The element key the next [`add_element`](Self::add_element) names.
+    elements: u32,
     /// Each port a lease holds whole, and the lease.
     ports: Table<Port, ProcId>,
     /// Each port a socket's proc holds whole, and the end its packets go
@@ -50,9 +53,17 @@ pub struct NetState {
     full: u64,
     /// How many machine attaches the fabrics refused, by why.
     refused_attaches: Table<AttachRefused, u64>,
+    /// How many element opens the fabrics refused, by why.
+    refused_opens: Table<OpenRefused, u64>,
     /// The connections a machine accepted on each listened port, which the
     /// program that listens has not taken yet.
     accepted: Table<Port, Fifo<Accepted>>,
+    /// The connections a machine accepted whose handshake is not done,
+    /// each with its proc and the post end of the inbox of the program it
+    /// is for.
+    handshaking: Table<Flow, (ProcId, LinkEnd)>,
+    /// The blocks the procs write the packets they post in.
+    blocks: PacketBlocks,
 }
 
 impl NetState {
@@ -67,6 +78,18 @@ impl NetState {
             .checked_add(1)
             .expect("a world makes fewer than 2^32 machines");
         machine
+    }
+
+    /// A new element key: the name under which the world keeps what an
+    /// element a fabric opens while it runs is made from
+    /// ([`Open`](super::net::Open), [`Change::Open`](super::net::Change)).
+    pub fn add_element(&mut self) -> ElementKey {
+        let key = ElementKey(self.elements);
+        self.elements = self
+            .elements
+            .checked_add(1)
+            .expect("a world makes fewer than 2^32 elements");
+        key
     }
 
     /// The lease that holds `port`, if one does.
@@ -127,6 +150,9 @@ impl NetState {
     pub fn give_back(&mut self, flow: &Flow, end: LinkEnd) {
         if self.connections.get(flow) == Some(&end) {
             self.connections.remove(flow);
+            // One that ends before its handshake is done was never
+            // accepted.
+            self.handshaking.remove(flow);
         }
     }
 
@@ -225,8 +251,40 @@ impl NetState {
         self.refused_attaches.get(&why).copied().unwrap_or(0)
     }
 
+    /// Counts an element open a fabric refused for `why`.
+    pub(super) fn count_refused_open(&mut self, why: OpenRefused) {
+        match self.refused_opens.get_mut(&why) {
+            Some(count) => *count += 1,
+            None => {
+                self.refused_opens.insert(why, 1);
+            }
+        }
+    }
+
+    /// How many element opens the fabrics refused for `why`.
+    pub fn refused_opens(&self, why: OpenRefused) -> u64 {
+        self.refused_opens.get(&why).copied().unwrap_or(0)
+    }
+
+    /// Notes that the connection `proc` on `flow`, which a machine accepted
+    /// for the program whose inbox `ring` posts to, waits for its
+    /// handshake to finish.
+    pub(super) fn await_handshake(&mut self, flow: Flow, proc: ProcId, ring: LinkEnd) {
+        self.handshaking.insert(flow, (proc, ring));
+    }
+
+    /// The connection on `flow` finished its handshake: if a machine
+    /// accepted it for a program, its [`Accepted`] is queued for the
+    /// program, and the post end of the program's inbox, to ring, is
+    /// given.
+    pub(crate) fn established(&mut self, flow: &Flow) -> Option<LinkEnd> {
+        let (proc, ring) = self.handshaking.remove(flow)?;
+        self.queue_accepted(Accepted { flow: *flow, proc });
+        Some(ring)
+    }
+
     /// Queues `accepted` for the program that listens on its port.
-    pub(super) fn queue_accepted(&mut self, accepted: Accepted) {
+    fn queue_accepted(&mut self, accepted: Accepted) {
         let port = accepted.flow.port;
         match self.accepted.get_mut(&port) {
             Some(queue) => queue.push_back(accepted),
@@ -247,6 +305,11 @@ impl NetState {
             self.accepted.remove(port);
         }
         accepted
+    }
+
+    /// The blocks the procs write the packets they post in.
+    pub(crate) fn blocks(&self) -> &PacketBlocks {
+        &self.blocks
     }
 }
 
@@ -377,6 +440,12 @@ impl<S: Network, P> Step<S, P> for TakeAccepted {
 /// One machine on the network, named by [`NetState::add_machine`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Fork)]
 pub struct MachineId(u32);
+
+/// What an element a fabric opens while it runs is made from, named by
+/// [`NetState::add_element`]: the world keeps it under this key, and the
+/// element's [`Open`](super::net::Open) finds it there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Fork)]
+pub struct ElementKey(u32);
 
 /// A transport protocol with ports.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Fork)]
@@ -660,6 +729,7 @@ mod tests {
         type Own = Host;
         type Stack = crate::stdlib::NoStack<crate::stdlib::layer::ByteStream>;
         type Segments = crate::stdlib::network::tcp::NoSegments;
+        type Wake = ();
         type Socket = crate::stdlib::NoStack<crate::stdlib::layer::Datagrams<std::net::SocketAddr>>;
         type Element = crate::stdlib::network::net::Elem;
         type Machine = crate::stdlib::network::net::NoMachine;

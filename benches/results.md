@@ -208,3 +208,16 @@ thread Divan runs on; 0 means Divan saw none.
 | `xml_shared_namespaces/20000` | 10.55 ms | 360,032 |
 | `zabbix_packets/50000` | 1.12 ms | 50,001 |
 | `zabbix_packets/200000` | 4.495 ms | 200,001 |
+
+## The same-turn rule, November 14, 2026, taken under load
+
+Taken while other builds ran: the one-minute load average was 25 to 41 on 24 threads, so these times are not comparable with the quiet runs above, and a quiet rerun is to replace them. Compare the two columns with each other only.
+
+Before is `main` at `a12b2046e`, where a task the world readies waits for the next turn. After is `eb6d3c524`, where it is polled in the same turn, at most 64 times a turn. Each was one `cargo bench --locked -p fictionet --bench network -- sched::packet_round_trips sched::tcp_round_trips` (Divan, three samples), with the load read by `uptime` before and after.
+
+| Case | Before: median | Allocations | After: median | Allocations |
+| --- | ---: | ---: | ---: | ---: |
+| `sched/packet_round_trips` | 740.6 ms | 2,000,017 | 415.6 ms | 1,007,830 |
+| `sched/tcp_round_trips` | 114.6 ms | 100,021 | 102.7 ms | 80,022 |
+
+Load averages (one, five and fifteen minutes): before, 25.38, 28.41, 31.72 at the start and 35.51, 32.39, 32.65 at the end; after, 41.22, 45.31, 43.41 at the start and 37.46, 42.56, 42.62 at the end. The allocation counts do not depend on load: a packet round trip allocates about half as often as before.
