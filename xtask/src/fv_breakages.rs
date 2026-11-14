@@ -10,7 +10,8 @@
 //! ```
 //!
 //! `<line>` may instead be the name of the function that holds the text,
-//! which survives edits elsewhere in the file. `cargo xtask fv breakages
+//! `function` or `Type::method`, which survives edits elsewhere in the
+//! file. `cargo xtask fv breakages
 //! --place [target]...` finds where every record applies and builds
 //! nothing: run it before merging a change to `fv/` or the code it covers.
 //!
@@ -43,7 +44,7 @@ struct Record {
     input: String,
     /// The message of the check below the record, which its run must
     /// print: a panic of another check does not count.
-    expect: Option<String>,
+    expect: String,
 }
 
 /// How far from its recorded line a record's text may be found when the
@@ -88,53 +89,44 @@ fn place(e: &Edit, lines: &[&str]) -> std::result::Result<(usize, bool), String>
             {
                 return Ok((*n, false));
             }
-            (0..lines.len(), Some(*n))
+            ((0..lines.len()).collect(), Some(*n))
         }
         Place::Function(name) => {
-            let start = lines
+            // `Type::method` looks only inside `Type`'s impl blocks.
+            let (ty, name) = match name.rsplit_once("::") {
+                Some((ty, name)) => (Some(ty), name),
+                None => (None, name.as_str()),
+            };
+            let ranges: Vec<(usize, usize)> = match ty {
+                None => vec![(0, lines.len())],
+                Some(ty) => (0..lines.len())
+                    .filter(|&i| impl_of(lines[i]) == Some(ty))
+                    .map(|i| (i, block_end(lines, i)))
+                    .collect(),
+            };
+            // Every function of that name there, such as `sub` in both
+            // `impl Sub for T` and `impl Sub<usize> for T`: the text must
+            // be on one line of them all.
+            let mut starts: Vec<usize> = ranges
                 .iter()
-                .position(|l| {
-                    let l = l.trim_start();
-                    // Any visibility: `pub`, `pub(crate)`, `pub(super)`.
-                    let l = match l.strip_prefix("pub") {
-                        Some(r) if r.starts_with(' ') => r.trim_start(),
-                        Some(r) if r.starts_with('(') => {
-                            r.split_once(')').map_or(l, |(_, r)| r.trim_start())
-                        }
-                        _ => l,
-                    };
-                    let l = ["const ", "async ", "unsafe "]
-                        .iter()
-                        .fold(l, |l, q| l.strip_prefix(q).unwrap_or(l));
-                    l.strip_prefix("fn ")
-                        .and_then(|r| r.strip_prefix(name.as_str()))
-                        .is_some_and(|r| r.starts_with('(') || r.starts_with('<'))
-                })
-                .ok_or_else(|| format!("no function `{name}` in {}", e.path))?;
-            // The function runs until its braces close.
-            let mut depth = 0i32;
-            let mut end = lines.len();
-            let mut opened = false;
-            for (i, l) in lines.iter().enumerate().skip(start) {
-                for c in l.chars() {
-                    match c {
-                        '{' => {
-                            depth += 1;
-                            opened = true;
-                        }
-                        '}' => depth -= 1,
-                        _ => {}
-                    }
-                }
-                if opened && depth <= 0 {
-                    end = i + 1;
-                    break;
-                }
+                .flat_map(|&(from, to)| (from..to).filter(|&i| is_fn(lines[i], name)))
+                .collect();
+            starts.dedup();
+            if starts.is_empty() {
+                return Err(format!("no function `{}` in {}", e.place, e.path));
             }
-            (start..end, None)
+            let range: Vec<usize> = starts
+                .iter()
+                .flat_map(|&start| start..block_end(lines, start))
+                .collect();
+            (range, None)
         }
     };
-    let found: Vec<usize> = range.filter(|&i| has(i)).map(|i| i + 1).collect();
+    let found: Vec<usize> = range
+        .into_iter()
+        .filter(|&i| has(i))
+        .map(|i| i + 1)
+        .collect();
     let found = match near {
         Some(n) if found.len() > 1 => {
             let close: Vec<usize> = found
@@ -154,6 +146,87 @@ fn place(e: &Edit, lines: &[&str]) -> std::result::Result<(usize, bool), String>
             e.old, e.path, e.place
         )),
     }
+}
+
+/// Whether `line` declares the function `name`, with any visibility and
+/// qualifiers.
+fn is_fn(line: &str, name: &str) -> bool {
+    let l = line.trim_start();
+    // Any visibility: `pub`, `pub(crate)`, `pub(super)`.
+    let l = match l.strip_prefix("pub") {
+        Some(r) if r.starts_with(' ') => r.trim_start(),
+        Some(r) if r.starts_with('(') => r.split_once(')').map_or(l, |(_, r)| r.trim_start()),
+        _ => l,
+    };
+    let l = ["const ", "async ", "unsafe "]
+        .iter()
+        .fold(l, |l, q| l.strip_prefix(q).unwrap_or(l));
+    l.strip_prefix("fn ")
+        .and_then(|r| r.strip_prefix(name))
+        .is_some_and(|r| r.starts_with('(') || r.starts_with('<'))
+}
+
+/// The type an `impl` line implements for: the name after `for`, or after
+/// `impl` and its generics.
+fn impl_of(line: &str) -> Option<&str> {
+    let l = line.trim_start().strip_prefix("impl")?;
+    if !(l.starts_with(' ') || l.starts_with('<')) {
+        return None;
+    }
+    let l = match l.split_once(" for ") {
+        Some((_, ty)) => ty,
+        None => {
+            let l = l.trim_start();
+            if l.starts_with('<') {
+                let mut depth = 0;
+                let mut cut = l.len();
+                for (i, c) in l.char_indices() {
+                    match c {
+                        '<' => depth += 1,
+                        '>' => {
+                            depth -= 1;
+                            if depth == 0 {
+                                cut = i + 1;
+                                break;
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                &l[cut..]
+            } else {
+                l
+            }
+        }
+    };
+    let l = l.trim_start();
+    let end = l
+        .find(|c: char| !(c.is_alphanumeric() || c == '_'))
+        .unwrap_or(l.len());
+    Some(&l[..end]).filter(|t| !t.is_empty())
+}
+
+/// The line after the one where the braces opened at or after `start`
+/// close again.
+fn block_end(lines: &[&str], start: usize) -> usize {
+    let mut depth = 0i32;
+    let mut opened = false;
+    for (i, l) in lines.iter().enumerate().skip(start) {
+        for c in l.chars() {
+            match c {
+                '{' => {
+                    depth += 1;
+                    opened = true;
+                }
+                '}' => depth -= 1,
+                _ => {}
+            }
+        }
+        if opened && depth <= 0 {
+            return i + 1;
+        }
+    }
+    lines.len()
 }
 
 /// `--place`: reads every record and finds where it applies, building
@@ -180,14 +253,8 @@ pub fn place_all(root: &Path, only: &[String]) -> Result {
                 bad.push(format!("{}: {why}", r.at));
             }
         }
-        if r.expect.is_none() {
-            bad.push(format!(
-                "{}: no check message below the record to match",
-                r.at
-            ));
-        }
     }
-    println!("{n} records: {} do not place or have no message", bad.len());
+    println!("{n} records: {} do not place", bad.len());
     for b in &bad {
         println!("  {b}");
     }
@@ -335,16 +402,13 @@ pub fn run(live: &Path, only: &[String]) -> Result {
             // Fired: the target stopped on a broken property.
             Some(Ok(out)) if !out.status.success() => {
                 let err = String::from_utf8_lossy(&out.stderr);
-                match &r.expect {
-                    Some(text) if err.contains(text.as_str()) => held += 1,
-                    Some(text) => missed.push(format!(
-                        "{}: {} stopped, but not on its check (`{text}`)",
-                        r.at, r.input
-                    )),
-                    None => missed.push(format!(
-                        "{}: no check message below the record to match",
-                        r.at
-                    )),
+                if err.contains(r.expect.as_str()) {
+                    held += 1;
+                } else {
+                    missed.push(format!(
+                        "{}: {} stopped, but not on its check (`{}`)",
+                        r.at, r.input, r.expect
+                    ));
                 }
             }
             Some(Ok(_)) => missed.push(format!("{}: {} did not fire", r.at, r.input)),
@@ -411,16 +475,19 @@ fn records(src: &Path) -> Result<Vec<Record>> {
                 }
             } else if let Some(input) = line.split("input: ").nth(1) {
                 let input = input.trim().to_string();
-                let expect = message_below(&lines[n + 1..]);
-                if expect.is_none() && !waiting.is_empty() {
-                    errors.push(format!(
-                        "{at}: no check message of {MIN_MESSAGE} or more characters before the check's `);`"
-                    ));
-                }
-                for mut r in waiting.drain(..) {
-                    r.input.clone_from(&input);
-                    r.expect.clone_from(&expect);
-                    out.push(r);
+                match message_below(&lines[n + 1..]) {
+                    Ok(expect) => {
+                        for mut r in waiting.drain(..) {
+                            r.input.clone_from(&input);
+                            r.expect.clone_from(&expect);
+                            out.push(r);
+                        }
+                    }
+                    Err(why) if !waiting.is_empty() => {
+                        errors.push(format!("{at}: {why}"));
+                        waiting.clear();
+                    }
+                    Err(_) => {}
                 }
             }
         }
@@ -439,33 +506,74 @@ fn records(src: &Path) -> Result<Vec<Record>> {
 }
 
 /// The text the check below a record prints when it fails: the last
-/// string literal before the statement's closing `);`, up to its first
-/// `{`. `None` when there is none, or it is too short to tell one check
-/// from another.
-fn message_below(lines: &[&str]) -> Option<String> {
+/// string literal in the check's call, from its first `(` to the `)` that
+/// closes it, up to the literal's first `{`. The check is the first call
+/// past the control flow that leads to it (`if`, `let ... else`, `match`
+/// and its arm's pattern). An error, with why, when the
+/// call does not close within 20 lines, has no literal, or its message is
+/// too short to tell one check from another. There is no fallback.
+fn message_below(lines: &[&str]) -> std::result::Result<String, String> {
     let mut last: Option<String> = None;
+    let mut depth = 0usize;
+    let mut opened = false;
     for line in lines.iter().take(20) {
-        let code = line.trim_start();
+        let mut code = line.trim_start();
         if code.starts_with("//") {
             continue;
         }
-        let mut rest = code;
-        while let Some((_, after)) = rest.split_once('"') {
-            let Some((literal, tail)) = after.split_once('"') else {
-                break;
-            };
-            let text = literal.split('{').next().unwrap_or("").trim_end();
-            if !text.is_empty() {
-                last = Some(text.to_string());
+        if !opened {
+            // The control flow around the check is not the check.
+            if CONTROL.iter().any(|w| code.starts_with(w)) {
+                continue;
             }
-            rest = tail;
+            if let Some((_, arm)) = code.split_once("=>") {
+                code = arm;
+            }
         }
-        if code.contains(");") {
-            break;
+        let mut chars = code.chars();
+        while let Some(c) = chars.next() {
+            match c {
+                '"' => {
+                    let mut literal = String::new();
+                    while let Some(c) = chars.next() {
+                        match c {
+                            '\\' => literal.extend(chars.next()),
+                            '"' => break,
+                            c => literal.push(c),
+                        }
+                    }
+                    let text = literal.split('{').next().unwrap_or("").trim_end();
+                    if opened && !text.is_empty() {
+                        last = Some(text.to_string());
+                    }
+                }
+                '(' => {
+                    depth += 1;
+                    opened = true;
+                }
+                ')' if opened => {
+                    depth -= 1;
+                    if depth == 0 {
+                        return match last {
+                            Some(t) if t.len() >= MIN_MESSAGE => Ok(t),
+                            Some(t) => Err(format!(
+                                "the check's message `{t}` is shorter than {MIN_MESSAGE} characters"
+                            )),
+                            None => Err("the check below has no message".to_string()),
+                        };
+                    }
+                }
+                _ => {}
+            }
         }
     }
-    last.filter(|t| t.len() >= MIN_MESSAGE)
+    Err("no check call closing within 20 lines below".to_string())
 }
+
+/// Line starts that lead to a check rather than make it.
+const CONTROL: [&str; 11] = [
+    "if ", "let ", "match ", "while ", "for ", "else", "{", "}", ".", "&&", "||",
+];
 
 /// The shortest check message a record may be matched by.
 const MIN_MESSAGE: usize = 12;
@@ -473,7 +581,7 @@ const MIN_MESSAGE: usize = 12;
 /// `<path>:<line> `<old>` -> `<new>``.
 fn parse(target: &str, at: &str, rest: &str) -> Option<Record> {
     let (place, rest) = rest.split_once(' ')?;
-    let (path, line) = place.rsplit_once(':')?;
+    let (path, line) = place.split_once(':')?;
     let rest = rest.trim().strip_prefix('`')?;
     let (old, rest) = rest.split_once("` -> `")?;
     let new = rest.strip_suffix('`')?;
@@ -491,6 +599,6 @@ fn parse(target: &str, at: &str, rest: &str) -> Option<Record> {
             new: new.to_string(),
         }],
         input: String::new(),
-        expect: None,
+        expect: String::new(),
     })
 }

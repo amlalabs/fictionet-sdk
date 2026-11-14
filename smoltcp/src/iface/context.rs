@@ -33,7 +33,8 @@ impl Context {
     pub fn set_now(&mut self, now: Instant) {
         self.now = now;
     }
-    pub(crate) fn now(&self) -> Instant {
+    /// The time the context was last set to.
+    pub fn now(&self) -> Instant {
         self.now
     }
     pub(crate) fn ip_mtu(&self) -> usize {

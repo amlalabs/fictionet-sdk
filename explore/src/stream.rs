@@ -841,7 +841,7 @@ fn child(child: &mut Child, env: &mut Env<'_, ()>, wrong: Option<Wrong>) -> bool
     }
     child.waiting = true;
     if wrong != Some(Wrong::ChildNeverWakes) {
-        let waiter = child.waiter.get_or_insert_with(|| Waiter::new(env.waker()));
+        let waiter = child.waiter.get_or_insert_with(|| env.waiter());
         view.wake_when_freed(waiter, since);
     }
     false

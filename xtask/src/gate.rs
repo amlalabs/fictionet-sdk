@@ -151,8 +151,12 @@ pub fn run(args: &[String]) -> Result {
 ///
 /// It runs in two scopes. The first builds the harnesses, with Kani's
 /// `--only-codegen`, under `--build-memory-gib` (16 by default) and no time
-/// limit. The second checks them, reusing that build, under `--memory-gib`
-/// and `--timeout-secs`: those limits are the proof's.
+/// limit. The second checks them, reusing that build, under `--memory-gib`.
+/// `--timeout-secs` bounds each harness's solver run, through Kani's
+/// `--harness-timeout`; the work before the solver, Kani's linking and
+/// instrumentation of the build, has no time limit. Each phase's time is
+/// reported: the build, the work before the solver, and the solver's time
+/// for each harness as Kani reports it.
 pub fn kani(args: &[String]) -> Result {
     let mut args = args;
     let mut memory = KANI_MEMORY;
@@ -215,6 +219,7 @@ pub fn kani(args: &[String]) -> Result {
     let mut build = scoped(&cargo, build_memory);
     kani_args(&mut build);
     build.arg("--only-codegen");
+    let began = Instant::now();
     {
         let _slot = crate::kani_slot::take(root, build_memory)?;
         let status = build.status()?;
@@ -222,19 +227,45 @@ pub fn kani(args: &[String]) -> Result {
             return Err(format!("building the Kani harnesses failed: {status}").into());
         }
     }
+    println!("Kani build: {:.1?}", began.elapsed());
 
-    let mut check = if let Some(seconds) = timeout {
-        let mut command = scoped("timeout", memory);
-        // Kill the whole proof process group when its budget expires.
-        command.args(["--signal=KILL", &format!("{seconds}s")]);
-        command.arg(&cargo);
-        command
-    } else {
-        scoped(&cargo, memory)
-    };
+    let mut check = scoped(&cargo, memory);
     kani_args(&mut check);
+    if let Some(seconds) = timeout {
+        check.args([
+            "-Z",
+            "unstable-options",
+            "--harness-timeout",
+            &format!("{seconds}s"),
+        ]);
+    }
+    check.stdout(std::process::Stdio::piped());
     let _slot = crate::kani_slot::take(root, memory)?;
-    let status = check.status()?;
+    let began = Instant::now();
+    let mut child = check.spawn()?;
+    let mut solver = std::time::Duration::ZERO;
+    let mut solved = 0;
+    let stdout = child.stdout.take().ok_or("the check's output is piped")?;
+    for line in std::io::BufRead::lines(std::io::BufReader::new(stdout)) {
+        let line = line?;
+        println!("{line}");
+        if let Some(seconds) = line
+            .trim()
+            .strip_prefix("Verification Time: ")
+            .and_then(|rest| rest.strip_suffix('s'))
+            .and_then(|seconds| seconds.parse::<f64>().ok())
+        {
+            solver += std::time::Duration::from_secs_f64(seconds);
+            solved += 1;
+        }
+    }
+    let status = child.wait()?;
+    let checked = began.elapsed();
+    println!(
+        "Kani check: {checked:.1?} in all, {solver:.1?} in the solver over {solved} harnesses, \
+         {:.1?} before and around it",
+        checked.saturating_sub(solver)
+    );
     if status.success() {
         Ok(())
     } else {

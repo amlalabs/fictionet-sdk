@@ -74,16 +74,33 @@ Each `Layer.tla` control is now a mutation of the rule it dropped
 | `without_countproduced` | the acceptor's alert is not counted as emitted (`UncountedAlert`) | `Conservation` |
 | `without_fence` | a write completes at any completion (`NoFence`) | `CreditAfterDelivery` |
 | `without_takecredit` | the credit handed up stays counted (`KeepCredit`) | `ExactlyOnce` |
-| `without_checkhandshake` | a write is taken while handshaking (`WriteWhileHandshaking`) | `NoWriteBeforeHandshake` |
+| `without_checkhandshake` | a write is taken while handshaking (`WriteWhileHandshaking`), in the early data setup, whose config sends half-RTT data | `NoWriteBeforeHandshake` |
 | `without_rustlsholdsearlydata` | early data the config accepted is handed up (`TakeEarlyData`), with a resumed client sending early data | `NoReadBeforeHandshake` |
 | `without_checkclosing` | a write is taken after closing began (`WriteWhileClosing`) | `NoPlaintextAfterClose` |
 | `without_endafterdrain` | the end goes while ciphertext is out (`EndBeforeDrain`) | `EndAfterDrainInv` |
 | `without_endonce` | the end goes again (`EndAgain`) | `OneEnd` |
 | `without_abortclears` | a reset keeps the output made and the connection (`AbortKeepsOutput`) | `ResetStops` |
 | `without_creditonwritten_flush` | a completion does not complete the write (`IgnoreWritten`) | `FlushedMeansCredited` |
-| `without_creditonwritten` | the same, in the live bounds | `PendingResolves` |
+| `without_creditonwritten` | the same, in the live bounds, checking the leads-to properties alone as the old config did | `PendingResolves` |
 | `without_clearalert`, `without_clearalert_close` | a written alert is kept as pending (`KeepWrittenAlert`), in the live bounds | `FailureReported` and `CloseCompletes`, both owed on the execution found |
 | `without_readafterclose` | nothing is read once closing began (`NoReadAfterClose`), in the live bounds | `PlaintextDelivered` |
+
+A state costs about a millisecond, most of it handshake cryptography: the
+explorer reaches a state by replaying its path from the start, so every
+backtrack redoes the key exchange, the server's signature and the client's
+certificate checks (in a profile of the Layer_base run, x25519 about 23%,
+P-256 signing about 20%, verification about 9%, SHA-384 about 7%). The
+large baselines therefore start their second part from forks of quiet
+established states (below), which hold the rustls connections as they
+were. Keeping forked states for every state, not replaying paths, comes
+when the explorer moves to Stateright after M9.
+
+A write while handshaking can only happen when the config sends data
+before the client's Finished, and early data only reaches the layer when
+the config takes it, so both run in a setup whose config does both
+(`Setup::EARLY`, the `Layer_base` bounds with a resumed client that sends
+early data). A write after the end makes rustls refuse to seal it, so the
+connection fails; that failure breaks `NoPlaintextAfterClose` too.
 
 What the model had and the exploration does not: the TLS 1.2
 renegotiation input, since the rustls client never renegotiates. The budget
@@ -147,19 +164,82 @@ These ownership properties have not been replaced by the behavioral searches.
 
 ## Rust results
 
-The command completed every case without reaching a ceiling. All seventeen
-TLS adapters and the write-wake control reported their named violations.
-Times below exclude compilation and certificate-fixture construction.
+Runs on November 13, 2026, each under the explorer's 6 GB cap. Times
+exclude compilation. The old models' runs are in
+[VERIFICATION.md](VERIFICATION.md): `Layer_base` closed 19,096,165
+distinct states at depth 78, `Layer_live_base` 1,193,240 at depth 58,
+`Layer_repeat_base` 48,347,746 at depth 79, and `Write_base` 1,785,101 at
+depth 18.
 
-| Baseline | States | Time |
-| --- | ---: | ---: |
-| TLS 1.2 established | 1,909 | 677 ms |
-| TLS 1.3 established | 3,382 | 1.31 s |
-| Pending handshake | 322 | 70 ms |
-| TLS 1.2 fatal records | 74 | 24 ms |
-| TLS 1.3 fatal records | 74 | 26 ms |
-| Opened with one-byte admission | 13,984 | 87 ms |
-| Opened with whole admission | 13,984 | 56 ms |
+Writes:
+
+| Exploration | States | Depth | Time |
+| --- | ---: | ---: | ---: |
+| `Write_base` bounds, a stack that takes two bytes a write, key audited | 935 | 9 | 680 ms |
+| The same, a stack that takes one byte a write, key audited | 372 | 9 | 281 ms |
+
+The write graph is small because the code is: a write is confirmed when
+the stack takes it, with no pending write kept to confirm later. Its four
+mutations and the connection that loses wakes each found their property
+within 145 states.
+
+The TLS layer's controls, each on TLS 1.3:
+
+| Mutation | Setup | Found | States | Time |
+| --- | --- | --- | ---: | ---: |
+| `LoudAfterClose` | `Layer_base` | `NoWriteAfterEnd` | 100,780 | 127 s |
+| `AnswerAfterFailure` | `Layer_base` | `NoWriteAfterEnd` | 360 | 42 ms |
+| `UncheckedWritten` | `Layer_repeat_base` | `Bounded` | 14 | 0.1 ms |
+| `UncountedAlert` | `Layer_base` | `Conservation` | 2,264 | 1.5 s |
+| `NoFence` | `Layer_base` | `CreditAfterDelivery` | 34,692 | 33 s |
+| `KeepCredit` | `Layer_base` | `ExactlyOnce` | 34,652 | 27 s |
+| `WriteWhileHandshaking` | early data | `NoWriteBeforeHandshake` | 14,023 | 14 s |
+| `TakeEarlyData` | early data | `NoReadBeforeHandshake` | 2,954 | 2.5 s |
+| `WriteWhileClosing` | `Layer_base` | `NoPlaintextAfterClose` | 656,651 | 1,014 s |
+| `EndBeforeDrain` | `Layer_base` | `EndAfterDrainInv` | 590 | 37 ms |
+| `EndAgain` | `Layer_base` | `OneEnd` | 20 | 0.1 ms |
+| `AbortKeepsOutput` | `Layer_base` | `ResetStops` | 76 | 3 ms |
+| `IgnoreWritten` | `Layer_base` | `FlushedMeansCredited` | 34,648 | 30 s |
+| `IgnoreWritten` | `Layer_live_base`, leads-to only | `PendingResolves` | 294,219 | 330 s |
+| `KeepWrittenAlert` | `Layer_live_base`, leads-to only | `FailureReported` and `CloseCompletes` | 316,899 | 346 s |
+| `NoReadAfterClose` | `Layer_live_base`, leads-to only | `PlaintextDelivered` | 318,884 | 360 s |
+
+The baselines, one line for each deleted base config:
+
+| Deleted config | Rust run | Verdict | States | Transitions | Depth | Time |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| `Layer_live_base.cfg` | TLS 1.3, `Setup::LIVE` | holds | 318,111 | 1,258,387 | 29 | 421 s |
+| `Layer_live_base.cfg` | TLS 1.2, `Setup::LIVE` | holds | 157,450 | 611,038 | 28 | 130 s |
+| `Layer_base.cfg` | TLS 1.3, `Setup::BASE`, to the established layer and from it | no verdict | | | | |
+| `Layer_base.cfg` | TLS 1.2, `Setup::BASE`, to the established layer and from it | no verdict | | | | |
+| `Layer_repeat_base.cfg` | TLS 1.3, `Setup::REPEAT`, to the established layer and from it | no verdict | | | | |
+| `Layer_repeat_base.cfg` | TLS 1.2, `Setup::REPEAT`, to the established layer and from it | no verdict | | | | |
+| (none: `RustlsHoldsEarlyData` was a flag) | TLS 1.3, `Setup::EARLY` | no verdict | | | | |
+| `Write_base.cfg` | `Setup` of five calls, a stack that takes two bytes a write | holds | 935 | 11,820 | 9 | 680 ms |
+
+`Layer_base` and `Layer_repeat_base` run in two parts. The first covers
+every state up to a quiet established layer: the handshake done, the
+deadline gone, and nothing held each way. That run keeps a fork of each
+such state it reaches, and the second starts from those forks, so it
+replays no handshake cryptography. A fork carries the driver's entropy
+stream from where the state was. Two checks hold the split to the whole
+graph: at `Layer_live_base`, whose whole graph closes, `tls_layer::split`
+walks the whole graph and both parts and requires the whole graph's states
+to be exactly the parts' together; and
+`a_fork_steps_as_the_state_it_was_taken_from` steps forks and the states
+they were taken from side by side. With early data the layer refuses the
+data and fails, so that setup never reaches an established layer and runs
+whole.
+
+Open, with no verdict: the three Kani harnesses over the layer's write
+accounting (`kani/LayerProof.rs`),
+`a_completion_credits_the_pending_write_once_at_its_fence`,
+`a_reset_drops_what_is_owed_and_sends_only_a_reset` and
+`a_write_is_acknowledged_once_after_its_ciphertext_completes`, each end
+with CBMC timed out at 12 GiB on November 13, 2026.
+
+Depths count the exploration's own steps; one driver run is several of
+the model's `Advance` steps.
 
 The behavioral models and their configs were deleted with these checks.
 There was no trace emitter or xtask subcommand used only by those models;

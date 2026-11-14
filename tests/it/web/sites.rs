@@ -313,8 +313,10 @@ fn spoofed_and_taken_sources_are_dropped() {
 
 #[test]
 fn a_subnet_that_cannot_work_is_an_error() {
-    let result = within(Duration::from_secs(10), || {
-        block_on(lab(Seed::from_u64(1), |fcx| async move {
+    let result = lab_world(
+        Seed::from_u64(1),
+        Duration::from_secs(1),
+        |fcx| async move {
             for bad in [
                 "10.0.0.0/31",
                 "10.0.0.0/4",
@@ -345,8 +347,8 @@ fn a_subnet_that_cannot_work_is_an_error() {
             );
             assert_eq!((src, icmp[0]), (gw, 0));
             Err(fictionet::Error::from(Done))
-        }))
-    });
+        },
+    );
     assert!(result.unwrap_err().downcast_ref::<Done>().is_some());
 }
 

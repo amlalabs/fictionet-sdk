@@ -64,7 +64,7 @@ mod open;
 mod session;
 mod tunnel;
 
-pub use boxed::{BoxError, Boxed};
+pub use boxed::{BoxError, Boxed, BoxedWork, Erases};
 pub use job::{Job, Polling};
 #[cfg(feature = "explore")]
 pub use live::{StreamProbe, StreamSnapshot};

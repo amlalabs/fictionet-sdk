@@ -91,7 +91,7 @@ pub fn run_state_from(entropy: &dyn Entropy, now: Instant, start: SystemTime) ->
 /// at each later step sets the time to that time plus the world time since.
 /// [`TlsLayer`](super::TlsLayer) and the QUIC layer keep one; so does any
 /// code that drives a rustls connection in a world by hand.
-#[derive(Debug, Default)]
+#[derive(Clone, Copy, Debug, Default)]
 pub struct RunClock(Option<(UnixTime, Instant)>);
 
 impl RunClock {

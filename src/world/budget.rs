@@ -263,8 +263,9 @@ pub(super) struct Budgets {
     /// oldest wait it has no room for before that wait holds its
     /// reservation. See [`World::with_room_skip_bound`](super::World::with_room_skip_bound).
     skips: usize,
-    /// The rule the explorer has taken out, if any: the same as the
-    /// core's.
+    /// The rule the explorer has taken out of the core, if any. It is kept
+    /// here, where the budget rules read it, and the rest of the core
+    /// reads it through `Core::mutation`.
     #[cfg(feature = "explore")]
     pub(super) mutation: super::Mutation,
 }
@@ -280,6 +281,28 @@ impl Budgets {
     /// The slots of the nodes' arena, for a [`Basis`](super::Basis).
     pub(super) fn lives(&self) -> super::basis::Lives {
         super::basis::Lives::of(self.nodes.iter().map(|(id, _)| id))
+    }
+
+    /// The rule the explorer has taken out of the core, if any.
+    #[cfg(feature = "explore")]
+    pub(super) fn mutation(&self) -> super::Mutation {
+        self.mutation
+    }
+
+    /// Counts `bytes` against `id` alone, past any limit: what a refused
+    /// charge leaves behind without the rule that a refusal changes
+    /// nothing.
+    #[cfg(feature = "explore")]
+    pub(super) fn keep_refused(&mut self, id: BudgetId, bytes: usize) {
+        if let Some(&node) = self.nodes.get(id.0) {
+            self.nodes.replace(
+                id.0,
+                Node {
+                    used: node.used + bytes,
+                    ..node
+                },
+            );
+        }
     }
 
     /// Every node that has not retired: its id, its parent, its limit and
@@ -429,6 +452,11 @@ impl Budgets {
         #[cfg(all(verus_keep_ghost, verus_budget))]
         proof! { self.node_fits(id); }
         let mut room = node.limit - node.used;
+        // Without its rule, the nodes above are not asked.
+        #[cfg(feature = "explore")]
+        if without!(self, AdmitsOwnOnly) {
+            return room;
+        }
         #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_spec(progress =>
             invariant self.counts_fit(), within_limit(*node),
                 room <= node.limit as int - node.used as int,
@@ -844,6 +872,12 @@ impl Budgets {
                 return false;
             }
             at = node.parent;
+            // Without its rule, only the node the bytes are counted against
+            // is asked.
+            #[cfg(feature = "explore")]
+            if without!(self, AdmitsOwnOnly) {
+                at = None;
+            }
         }
         true
     }
@@ -1078,23 +1112,29 @@ impl Budgets {
         if self.waits.is_empty() {
             return Seq::new();
         }
-        let mut waiting: Seq<u64, WAITS> = Seq::new();
-        // Only a node with a wait under it is looked up in the index.
+        // A wait is under every node with a limit at or above its own node,
+        // so the waits under the topmost node with a limit at or above
+        // `node` are all the waits under any of them: one range of the
+        // index, oldest first, with nothing to merge or sort.
+        let mut top = None;
         let mut at = Some(node);
         for _ in 0..self.nodes.len() {
             let Some(here) = at else { break };
             let Some(of) = self.nodes.get(here.0) else {
                 break;
             };
-            if of.waits > 0 {
-                for (&(_, armed), ()) in self.under.range((here, 0)..=(here, u64::MAX)) {
-                    let place = waiting.partition_point(|&before| before < armed);
-                    if waiting.get(place) != Some(&armed) {
-                        waiting.insert(place, armed);
-                    }
-                }
+            if of.limit < usize::MAX {
+                top = Some((here, of.waits));
             }
             at = of.parent;
+        }
+        let mut waiting: Seq<u64, WAITS> = Seq::new();
+        if let Some((top, waits)) = top
+            && waits > 0
+        {
+            for (&(_, armed), ()) in self.under.range((top, 0)..=(top, u64::MAX)) {
+                waiting.push(armed);
+            }
         }
         waiting
     }

@@ -53,6 +53,13 @@ const BOUNDS: Bounds = Bounds {
     depth: 100_000,
 };
 
+/// For the explorations whose closed graphs pass [`BOUNDS`]. The 6 GB the
+/// explorer runs in is the bound that holds them: this ceiling is above it.
+const LARGE: Bounds = Bounds {
+    states: 40_000_000,
+    depth: 100_000,
+};
+
 /// The explorations, by name: each variant's name in kebab case, such as
 /// `world-core`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
@@ -378,23 +385,46 @@ impl Exploration {
                 use fictionet_explore::tls_layer::{self, LeadsTo, Property, Setup, TlsLayerModel};
                 let tls13 = &rustls::version::TLS13;
                 let mut failures = 0;
+                // The live bounds run with the key audited; the larger ones,
+                // of the same key, run past the usual ceiling without it.
                 for version in [&rustls::version::TLS12, tls13] {
+                    failures += usize::from(!audited(
+                        &format!("TLS layer {:?}, Layer_live_base", version.version),
+                        &TlsLayerModel::new(version, Setup::LIVE),
+                        Expect::Holds,
+                    ));
                     for (name, setup) in [
                         ("Layer_base", Setup::BASE),
-                        ("Layer_live_base", Setup::LIVE),
                         ("Layer_repeat_base", Setup::REPEAT),
                     ] {
-                        failures += usize::from(!audited(
-                            &format!("TLS layer {:?}, {name}", version.version),
-                            &TlsLayerModel::new(version, setup),
+                        let handshake = TlsLayerModel::new(version, setup).handshake();
+                        failures += usize::from(!check_within(
+                            &format!(
+                                "TLS layer {:?}, {name}, to the established layer",
+                                version.version
+                            ),
+                            &handshake,
                             Expect::Holds,
+                            LARGE,
+                        ));
+                        let established = handshake.established();
+                        failures += usize::from(!check_within(
+                            &format!(
+                                "TLS layer {:?}, {name}, from the {} established layers",
+                                version.version,
+                                established.starts()
+                            ),
+                            &established,
+                            Expect::Holds,
+                            LARGE,
                         ));
                     }
                 }
-                failures += usize::from(!audited(
+                failures += usize::from(!check_within(
                     "TLS layer TLSv1_3, Layer_base with early data",
                     &TlsLayerModel::new(tls13, Setup::EARLY),
                     Expect::Holds,
+                    LARGE,
                 ));
                 for (mutation, setup, property) in [
                     (
@@ -1423,6 +1453,7 @@ impl Exploration {
                     variant,
                     bound: match variant {
                         Variant::Holds => Bound::HOLDS,
+                        Variant::Reading => Bound::READING,
                         Variant::Without(_) => Bound::MUTATIONS,
                         _ => Bound::CONTROLS,
                     },
@@ -1433,6 +1464,27 @@ impl Exploration {
                     &core(Variant::Without(Mutation::None)),
                     Expect::Holds,
                 ));
+                // A proc that spins, calling `again` having done nothing, is
+                // ended by the world; without that rule it keeps the clock
+                // still for good. In the controls' bound, so the cycle is found
+                // well within the state ceiling, beside the same world with the
+                // rule kept.
+                let spinning = |mutation| WorldCore {
+                    variant: Variant::Without(mutation),
+                    bound: Bound::CONTROLS,
+                };
+                let spins = failed([
+                    check(
+                        "world core with free procs that may spin, every rule of the core kept",
+                        &spinning(Mutation::None),
+                        Expect::Holds,
+                    ),
+                    check(
+                        "world core with free procs that may spin, without the rule AgainUnchecked takes out, as LabClock without_idlewoken (control)",
+                        &spinning(Mutation::AgainUnchecked),
+                        Expect::ClockStill,
+                    ),
+                ]);
                 let without: usize = world_core::CONTROLS
                     .into_iter()
                     .map(|(mutation, broken, model)| {
@@ -1448,8 +1500,14 @@ impl Exploration {
                     })
                     .sum();
                 kept + without
+                    + spins
                     + failed([
                         check("world core", &core(Variant::Holds), Expect::Holds),
+                        check(
+                            "world core with children that read an inbox made in their node",
+                            &core(Variant::Reading),
+                            Expect::Holds,
+                        ),
                         check(
                             "world core with a proc that declares nothing (control)",
                             &core(Variant::Silent),
@@ -2819,6 +2877,17 @@ fn timed<M: Model>(model: &M) -> (Report<M::Choice, M::Violation>, Duration) {
     };
     let report = explore(model, bounds);
     (report, began.elapsed())
+}
+
+/// As [`check`], within `bounds`.
+fn check_within<M: Model>(name: &str, model: &M, expect: Expect, bounds: Bounds) -> bool {
+    let began = Instant::now();
+    let report = explore(model, bounds);
+    let took = began.elapsed();
+    let met = expect.met_by(&report.verdict);
+    let mark = if met { "ok" } else { "FAILED" };
+    println!("{mark}: {name}, expected {expect:?}, in {took:.2?}, {report}");
+    met
 }
 
 /// Explores `model`, prints the report, and says whether it met `expect`.

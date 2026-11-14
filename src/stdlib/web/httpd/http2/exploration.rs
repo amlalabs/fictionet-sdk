@@ -548,7 +548,8 @@ mod tests {
         let budget = Budget::unlimited();
         let entropy = SeededEntropy::new(Seed::from_u64(0));
         let mut discard = Discard;
-        let mut env = Env::new(now, &entropy, &budget, &mut discard);
+        let mut timers = crate::stdlib::layer::Timetable::new();
+        let mut env = Env::new(now, &entropy, &budget, &mut discard, &mut timers);
         connection
             .on_event(
                 &mut env,

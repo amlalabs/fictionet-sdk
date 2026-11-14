@@ -243,7 +243,7 @@ pub use charged::{
     Owned, Place,
 };
 pub use fictionet_buf::{
-    Audit, Budget, Budgets, Charge, Chunk, Held, Lease, Pool, Refusals, Starved, Waiter,
+    Audit, Budget, Budgets, Charge, Chunk, Held, Lease, Pool, Refusals, Starved, Waiter, WakeTarget,
 };
 pub use work::{OwnedWork, WorkOwner};
 
