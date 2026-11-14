@@ -80,6 +80,59 @@ impl Reservation {
 /// separate from what pays for the memory.
 pub trait Lease: Send + Sync + 'static {}
 
+#[cfg(feature = "explore")]
+impl crate::Exploration {
+    /// Read a view and its entire backing, including aliases and spare bytes.
+    pub fn chunk(&mut self, chunk: &Chunk) -> crate::ChunkKey {
+        crate::ChunkKey {
+            backing: chunk.backing.as_ref().map(|backing| self.backing(backing)),
+            start: chunk.start,
+            end: chunk.end,
+        }
+    }
+
+    pub(crate) fn backing(&mut self, backing: &Arc<Backing>) -> usize {
+        let (identity, fresh) = Self::identity(&mut self.backings, Arc::as_ptr(backing) as usize);
+        if !fresh {
+            return identity;
+        }
+        assert!(
+            backing.lease.is_none(),
+            "opaque chunk leases cannot be snapshotted"
+        );
+        self.key.backings.push(None);
+        let reservation = backing
+            .reservation
+            .as_ref()
+            .map(|reservation| match reservation {
+                Reservation::Own(charge) => crate::explore::Reservation::Own(self.charge(charge)),
+                Reservation::Shared(charge) => {
+                    let (identity, _) =
+                        Self::identity(&mut self.charges, Arc::as_ptr(charge) as usize);
+                    crate::explore::Reservation::Shared {
+                        identity,
+                        owners: Arc::strong_count(charge),
+                        charge: self.charge(charge),
+                    }
+                }
+            });
+        let pool = backing
+            .pool
+            .as_ref()
+            .and_then(Weak::upgrade)
+            .map(|pool| self.pool_shared(&pool, 1));
+        self.key.backings[identity] = Some(crate::explore::Backing {
+            bytes: crate::explore::Bytes::of(&backing.bytes),
+            capacity: backing.bytes.capacity(),
+            reservation,
+            pool,
+            owners: Arc::strong_count(backing),
+            weak: Arc::weak_count(backing),
+        });
+        identity
+    }
+}
+
 impl Backing {
     /// A pooled backing of `slot` bytes, empty of any payment.
     pub(crate) fn pooled(slot: usize, pool: Weak<PoolShared>) -> Backing {
@@ -126,6 +179,18 @@ impl Chunk {
         }
         room.shrink_to(bytes.capacity());
         Ok(Self::backed(bytes, Some(Reservation::Own(room)), None))
+    }
+
+    /// A copy of the bytes in an allocation of exactly their size, charged
+    /// to `budget` whether or not they fit
+    /// ([`Budget::charge_past_limit`]): what a fork of a world holds in
+    /// place of a chunk of the original. It shares no backing, and no
+    /// charge, with this chunk, so nothing either world does with its own
+    /// changes the other's.
+    pub fn fork_in(&self, budget: &Budget) -> Chunk {
+        let bytes = exact(self);
+        let charge = budget.charge_past_limit(bytes.capacity());
+        Self::backed(bytes, Some(Reservation::Own(charge)), None)
     }
 
     /// A copy of `bytes` in an allocation of exactly their size, charged to

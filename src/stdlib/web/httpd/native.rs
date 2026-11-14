@@ -14,8 +14,9 @@ use http::{HeaderValue, StatusCode, Version};
 
 use fictionet::stdlib::codec::{Fail, base64};
 use fictionet::stdlib::layer::{
-    Admit, Budget, ByteStream, Charge, ChargedBytes, Chunk, CommandOf, Env, Handoff, Handover,
-    Layer, OwnedWork, Side, StreamCommand, StreamEvent, Successor, Switch, Timers, Top, WorkOwner,
+    Admit, Armed, Budget, ByteStream, Charge, ChargedBytes, Chunk, CommandOf, Env, Handoff,
+    Handover, Layer, OwnedWork, Side, StreamCommand, StreamEvent, Successor, Switch, Top,
+    WorkOwner,
 };
 use fictionet::stdlib::network::ConnInfo;
 use fictionet::stdlib::protocols::http1::{self, Event as H1, RequestError};
@@ -50,12 +51,28 @@ const SMALL_SLOT: usize = 2048;
 const LARGE_SLOT: usize = 16384 + HEADROOM;
 
 /// HTTP/1 request deadlines.
-#[derive(Audit, Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Audit, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Timer {
     /// Waiting for the request head.
     Head,
     /// Waiting for the request body.
     Body,
+}
+/// When each of a head and a body is due, while it is waited for.
+/// A time for each of a head and a body.
+#[derive(Clone, Copy, Debug, Default)]
+struct Waits {
+    head: Option<Instant>,
+    body: Option<Instant>,
+}
+
+impl Waits {
+    fn get(&mut self, timer: Timer) -> &mut Option<Instant> {
+        match timer {
+            Timer::Head => &mut self.head,
+            Timer::Body => &mut self.body,
+        }
+    }
 }
 
 /// What [`Http1`] reports about a connection.
@@ -72,7 +89,7 @@ pub enum Report {
 }
 
 /// Why an HTTP/1 connection closed.
-#[derive(Audit, Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Audit, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Closing {
     /// An exchange said so: the request's or the handler's
     /// `Connection: close`, HTTP/1.0, a body that ends with the
@@ -122,7 +139,7 @@ impl Successor<Next> for Upgraded {
 }
 
 /// Where a connection is.
-#[derive(Audit, Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Audit, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Phase {
     /// Nothing has happened yet: the connection is not yet charged.
     Opening,
@@ -139,7 +156,7 @@ enum Phase {
 }
 
 /// How HTTP/1 field names are written.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum FieldCase {
     /// Capitalize each word in the field name.
     #[default]
@@ -149,7 +166,7 @@ pub enum FieldCase {
 }
 
 /// Where a generated field appears relative to application fields.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum FieldPosition {
     /// Before application fields. Date precedes length when both come first.
     First,
@@ -163,7 +180,7 @@ pub enum FieldPosition {
 /// Presentation of an HTTP/1 response head, independent of its semantics.
 /// Application fields keep their order, except for a date moved to the front.
 /// Framing fields are still calculated by the server from the body.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct HeadFormat {
     /// Case of all field names, including generated fields.
     pub names: FieldCase,
@@ -216,11 +233,16 @@ pub struct Http1 {
     /// Whether `Upgrade: h2c` hands the connection to HTTP/2.
     h2c: Option<crate::stdlib::layer::ScopeSource>,
     pub(super) first_head_deadline: Option<Instant>,
+    /// When the head and the body waited for now are due, if they are.
+    #[audit(skip)]
+    due: Waits,
+    /// The head and body deadlines' timers.
+    head_timer: Armed,
+    body_timer: Armed,
     stream: http1::RequestStream,
     /// Bytes past the end of HTTP, kept for what comes next.
     after: ChargedBytes,
     phase: Phase,
-    timers: Timers<Timer>,
     head: Option<Head>,
     body: Chunk,
     too_big: bool,
@@ -244,9 +266,258 @@ pub struct Http1 {
     leftover: Vec<StreamEvent>,
     charge: Option<Charge>,
     output_pools: Option<(fictionet::Pool, fictionet::Pool)>,
+    /// The rule an exploration broke, if any.
+    #[cfg(feature = "explore")]
+    #[audit(skip)]
+    control: Http1Control,
+    /// Every byte the connection took from below, in order, for an
+    /// exploration to compare with what the peer sent. It is history, not
+    /// state: [`Http1Key`] leaves it out, and an exploration that judges it
+    /// keys it itself.
+    #[cfg(feature = "explore")]
+    #[audit(skip)]
+    received: Vec<u8>,
+}
+
+/// One rule of [`Http1`]'s handoff to its successor broken, or none. Only
+/// builds with the `explore` feature have it; every other build runs the
+/// rules as they are.
+#[cfg(feature = "explore")]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Http1Control {
+    /// Every rule as it is.
+    #[default]
+    Correct,
+    /// `hand_on` drops the bytes the decoder has not read.
+    DropUnread,
+    /// `hand_on` puts the client's end before the bytes.
+    EndBeforeBytes,
+    /// `hand_on` leaves out the client's end.
+    DropEnd,
+    /// Input that comes while the staging for the successor is full is
+    /// dropped, not refused.
+    DropWhenStagingFull,
+}
+
+/// `at` as nanoseconds from `now`, as exploration keys take every time.
+#[cfg(feature = "explore")]
+fn relative(at: Instant, now: Instant) -> i128 {
+    at.since_start().as_nanos() as i128 - now.since_start().as_nanos() as i128
+}
+
+/// Every HTTP/1 field in the synchronous, unobserved handler domain.
+/// The caller supplies keys for the handler and any negotiated successor.
+#[cfg(feature = "explore")]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct Http1Key<H, N> {
+    handler: H,
+    handler_owners: usize,
+    opts: Limits,
+    dates: super::response::DatesKey,
+    head_format: HeadFormat,
+    conn: ConnInfo,
+    site: Site,
+    h2c: Option<fictionet_buf::CounterKey>,
+    first_head_deadline: Option<i128>,
+    stream: http1::RequestStreamKey,
+    after: crate::stdlib::layer::ChargedBytesKey,
+    phase: Phase,
+    /// The head and body deadlines and their timers, relative to now.
+    due: [Option<i128>; 2],
+    armed: [Option<i128>; 2],
+    head: Option<crate::stdlib::web::request::HeadKey>,
+    body: fictionet_buf::ChunkKey,
+    too_big: bool,
+    responding: Option<RespondingKey>,
+    out: Vec<CommandKey>,
+    out_capacity: usize,
+    queued: u64,
+    handed: u64,
+    written: u64,
+    work_owner: bool,
+    generation: u64,
+    peer_ended: bool,
+    client_end: Option<(bool, usize)>,
+    next: Option<N>,
+    leftover: Vec<EventKey>,
+    leftover_capacity: usize,
+    charge: Option<fictionet_buf::ChargeKey>,
+    output_pools: Option<(fictionet_buf::PoolKey, fictionet_buf::PoolKey)>,
+    control: Http1Control,
+}
+
+#[cfg(feature = "explore")]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+/// A retained byte-stream event and its storage identity.
+pub enum EventKey {
+    /// A range of a retained backing.
+    Data(fictionet_buf::ChunkKey),
+    /// Bytes completed by the transport.
+    Written(u64),
+    /// The peer ended its send direction.
+    Ended,
+    /// The connection was reset.
+    Reset,
+}
+
+#[cfg(feature = "explore")]
+impl EventKey {
+    /// Captures the event using the enclosing storage graph.
+    pub fn capture(event: &StreamEvent, storage: &mut fictionet_buf::Exploration) -> Self {
+        match event {
+            StreamEvent::Data(chunk) => Self::Data(storage.chunk(chunk)),
+            StreamEvent::Written(bytes) => Self::Written(*bytes),
+            StreamEvent::Ended => Self::Ended,
+            StreamEvent::Reset => Self::Reset,
+            StreamEvent::ReceiveReset(never) | StreamEvent::SendStopped(never) => match *never {},
+        }
+    }
+}
+
+#[cfg(feature = "explore")]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+/// A retained byte-stream command and its storage identity.
+pub enum CommandKey {
+    /// Bytes waiting for the transport.
+    Write(fictionet_buf::ChunkKey),
+    /// The local sender has ended.
+    End,
+    /// Reset the connection.
+    Reset,
+}
+
+#[cfg(feature = "explore")]
+impl CommandKey {
+    /// Captures the command using the enclosing storage graph.
+    pub fn capture(command: &StreamCommand, storage: &mut fictionet_buf::Exploration) -> Self {
+        match command {
+            StreamCommand::Write(chunk) => Self::Write(storage.chunk(chunk)),
+            StreamCommand::End => Self::End,
+            StreamCommand::Reset => Self::Reset,
+            StreamCommand::ResetSend(never) | StreamCommand::StopReceive(never) => match *never {},
+        }
+    }
+}
+
+#[cfg(feature = "explore")]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+struct RespondingKey {
+    version: Version,
+    wants: Asked,
+    alt_svc: Option<AltSvc>,
+    close: bool,
+    then: Closing,
+    chunked: bool,
+    stage: StageKey,
+    rest: fictionet_buf::ChunkKey,
+    base: u64,
+}
+
+#[cfg(feature = "explore")]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+enum StageKey {
+    Made(crate::stdlib::web::response::ResponseKey),
+    Body(Option<fictionet_buf::ChunkKey>),
 }
 
 impl Http1 {
+    /// Captures synchronous HTTP/1 state. `handler` must describe the actual
+    /// handler's state and `next` must capture every negotiated successor.
+    /// Opaque observations, futures and streamed bodies are rejected.
+    #[cfg(feature = "explore")]
+    pub fn exploration_key<H, N>(
+        &self,
+        now: Instant,
+        storage: &mut fictionet_buf::Exploration,
+        handler: impl FnOnce(&dyn Handler) -> H,
+        next: impl FnOnce(&Next, &mut fictionet_buf::Exploration) -> N,
+    ) -> Http1Key<H, N> {
+        assert!(
+            self.observe.is_none(),
+            "opaque observers need an exploration key"
+        );
+        assert!(
+            self.work.is_none(),
+            "opaque HTTP work needs an exploration key"
+        );
+        let responding = self.responding.as_ref().map(|response| {
+            assert!(
+                response.delivery.is_none(),
+                "delivery observers need an exploration key"
+            );
+            RespondingKey {
+                version: response.version,
+                wants: response.wants,
+                alt_svc: response.alt_svc,
+                close: response.close,
+                then: response.then,
+                chunked: response.chunked,
+                stage: match &response.stage {
+                    Stage::Made(response) => StageKey::Made(response.exploration_key(storage)),
+                    Stage::Body(body) => {
+                        StageKey::Body(body.as_ref().map(|body| body.exploration_key(storage)))
+                    }
+                    Stage::Making | Stage::Polling => {
+                        panic!("pending HTTP work needs an exploration key")
+                    }
+                },
+                rest: storage.chunk(&response.rest),
+                base: response.base,
+            }
+        });
+        Http1Key {
+            handler: handler(self.handler.as_ref()),
+            handler_owners: Arc::strong_count(&self.handler),
+            opts: self.opts,
+            dates: self.dates.exploration_key(now),
+            head_format: self.head_format,
+            conn: self.conn.clone(),
+            site: self.site.clone(),
+            h2c: self
+                .h2c
+                .as_ref()
+                .map(|scopes| scopes.exploration_key(storage)),
+            first_head_deadline: self.first_head_deadline.map(|at| {
+                at.since_start().as_nanos() as i128 - now.since_start().as_nanos() as i128
+            }),
+            stream: self.stream.exploration_key(storage),
+            after: self.after.exploration_key(storage),
+            phase: self.phase,
+            due: [self.due.head, self.due.body].map(|at| at.map(|at| relative(at, now))),
+            armed: [self.head_timer, self.body_timer].map(|timer| timer.exploration_key(now)),
+            head: self.head.as_ref().map(|head| head.exploration_key(storage)),
+            body: storage.chunk(&self.body),
+            too_big: self.too_big,
+            responding,
+            out: self
+                .out
+                .iter()
+                .map(|command| CommandKey::capture(command, storage))
+                .collect(),
+            out_capacity: self.out.capacity(),
+            queued: self.queued,
+            handed: self.handed,
+            written: self.written,
+            work_owner: self.work_owner.exploration_key(),
+            generation: self.generation,
+            peer_ended: self.peer_ended,
+            client_end: self.client_end.exploration_key(),
+            next: self.next.as_ref().map(|value| next(value, storage)),
+            leftover: self
+                .leftover
+                .iter()
+                .map(|event| EventKey::capture(event, storage))
+                .collect(),
+            leftover_capacity: self.leftover.capacity(),
+            charge: self.charge.as_ref().map(|charge| storage.charge(charge)),
+            output_pools: self
+                .output_pools
+                .as_ref()
+                .map(|(small, large)| (storage.pool(small), storage.pool(large))),
+            control: self.control,
+        }
+    }
+
     /// Answers with `handler`, with default options.
     pub fn new(handler: impl Handler) -> Http1 {
         Http1::with(Arc::new(handler), Limits::default())
@@ -264,12 +535,14 @@ impl Http1 {
             site: Site::connection(&ConnInfo::default()),
             h2c: None,
             first_head_deadline: None,
+            due: Waits::default(),
+            head_timer: Armed::default(),
+            body_timer: Armed::default(),
             stream: http1::RequestStream::new(http1::RequestEvents::with_limits(opts.head)),
             after: ChargedBytes::new(&Budget::unlimited()),
             charge: None,
             output_pools: None,
             phase: Phase::Opening,
-            timers: Timers::new(),
             head: None,
             body: Chunk::default(),
             too_big: false,
@@ -285,7 +558,24 @@ impl Http1 {
             client_end: ClientEnd::watched(),
             next: None,
             leftover: Vec::new(),
+            #[cfg(feature = "explore")]
+            control: Http1Control::Correct,
+            #[cfg(feature = "explore")]
+            received: Vec::new(),
         }
+    }
+
+    /// Breaks one rule of the connection, for an exploration that must then
+    /// find the property it keeps broken.
+    #[cfg(feature = "explore")]
+    pub fn exploration_control(&mut self, control: Http1Control) {
+        self.control = control;
+    }
+
+    /// Every byte the connection took from below, in order.
+    #[cfg(feature = "explore")]
+    pub fn exploration_received(&self) -> &[u8] {
+        &self.received
     }
 
     /// Sends a `Date` header with each response: `start`, the world's date
@@ -345,7 +635,7 @@ impl Http1 {
     }
 
     /// Takes the first charge and starts waiting for the first head.
-    fn open(&mut self, env: &mut Env<'_, Report>) {
+    fn open(&mut self, env: &mut Env<'_, Report, Timer>) {
         self.phase = Phase::Reading;
         // Input, heads and bodies carry their own backing reservations.
         // Only the rejected-request record and date state need separate room.
@@ -372,7 +662,45 @@ impl Http1 {
             .first_head_deadline
             .take()
             .unwrap_or(env.now() + self.opts.header_timeout);
-        self.timers.set(Timer::Head, at);
+        self.set(env, Timer::Head, at);
+    }
+
+    /// Arms `timer` for `at`. A deadline that has come already closes the
+    /// connection at once: the first head's, counted from the connection's
+    /// start, can have come by the time HTTP/1 opens, and so has one of no
+    /// time at all.
+    ///
+    /// The timer has only to fire no later than `at` ([`Armed`]): one
+    /// armed for an earlier time stays, fires, finds the wait not run out,
+    /// and arms `at` then. Each request moves the head deadline later, and
+    /// this keeps that from re-arming every time.
+    fn set(&mut self, env: &mut Env<'_, Report, Timer>, timer: Timer, at: Instant) {
+        if at <= env.now() {
+            return self.close(env, Closing::Timeout(timer));
+        }
+        *self.due.get(timer) = Some(at);
+        let _ = self.timer(timer).by(env, timer, at);
+    }
+
+    /// The timer for `timer`'s wait.
+    fn timer(&mut self, timer: Timer) -> &mut Armed {
+        match timer {
+            Timer::Head => &mut self.head_timer,
+            Timer::Body => &mut self.body_timer,
+        }
+    }
+
+    /// What `timer` was armed for has come. Its timer stays armed, and
+    /// when it fires it finds nothing waited for.
+    fn stop(&mut self, timer: Timer) {
+        *self.due.get(timer) = None;
+    }
+
+    /// Disarms both timers.
+    fn disarm_all(&mut self, env: &mut Env<'_, Report, Timer>) {
+        self.head_timer.disarm(env, &Timer::Head);
+        self.body_timer.disarm(env, &Timer::Body);
+        self.due = Waits::default();
     }
 
     /// Queues bytes whose allocation was reserved before encoding.
@@ -388,12 +716,12 @@ impl Http1 {
     }
 
     /// Starts closing: what is queued is written, then the direction ends.
-    fn close(&mut self, env: &mut Env<'_, Report>, why: Closing) {
+    fn close(&mut self, env: &mut Env<'_, Report, Timer>, why: Closing) {
         if matches!(self.phase, Phase::Closing | Phase::Closed) {
             return;
         }
         env.report(Report::Closing(why));
-        self.timers = Timers::new();
+        self.disarm_all(env);
         self.head = None;
         self.body = Chunk::default();
         self.responding = None;
@@ -407,13 +735,13 @@ impl Http1 {
 
     /// The connection holds more than its budget allows: nothing more is
     /// written, and it closes.
-    fn over_budget(&mut self, env: &mut Env<'_, Report>) {
+    fn over_budget(&mut self, env: &mut Env<'_, Report, Timer>) {
         self.out.clear();
         self.close(env, Closing::Budget);
     }
 
     /// Reads one item of the request, if one is there.
-    fn read(&mut self, env: &mut Env<'_, Report>) -> bool {
+    fn read(&mut self, env: &mut Env<'_, Report, Timer>) -> bool {
         match self.stream.next() {
             None if self.stream.is_done() => {
                 let why = if self.peer_ended
@@ -429,9 +757,7 @@ impl Http1 {
             }
             None => false,
             Some(Ok(H1::Head(head))) => {
-                self.timers.cancel(&Timer::Head);
-                self.timers
-                    .set(Timer::Body, env.now() + self.opts.body_timeout);
+                self.stop(Timer::Head);
                 if head.expects_continue() {
                     let bytes = b"HTTP/1.1 100 Continue\r\n\r\n";
                     let Some(out) = ChargedBytes::copy_of(env.budget(), bytes) else {
@@ -443,6 +769,7 @@ impl Http1 {
                 self.head = Some(head);
                 self.body = Chunk::default();
                 self.too_big = false;
+                self.set(env, Timer::Body, env.now() + self.opts.body_timeout);
                 true
             }
             Some(Ok(H1::Body(bytes))) => {
@@ -502,7 +829,13 @@ impl Http1 {
 
     /// Answers the request whose head is pending, with `body`. `close`
     /// closes the connection after the answer, for the reason `then`.
-    fn dispatch(&mut self, env: &mut Env<'_, Report>, body: Body, close: bool, then: Closing) {
+    fn dispatch(
+        &mut self,
+        env: &mut Env<'_, Report, Timer>,
+        body: Body,
+        close: bool,
+        then: Closing,
+    ) {
         let Some(head) = self.head.take() else {
             return self.close(env, Closing::Done);
         };
@@ -584,7 +917,7 @@ impl Http1 {
                 Stage::Making
             }
         };
-        self.timers.cancel(&Timer::Body);
+        self.stop(Timer::Body);
         self.responding = Some(Responding {
             delivery,
             version,
@@ -601,7 +934,7 @@ impl Http1 {
     }
 
     /// The request bytes failed to decode with `fail`.
-    fn fail(&mut self, env: &mut Env<'_, Report>, fail: Fail<RequestError>) {
+    fn fail(&mut self, env: &mut Env<'_, Report, Timer>, fail: Fail<RequestError>) {
         if matches!(&fail, Fail::Protocol(error) if error.reason() == http1::Error::Budget) {
             return self.over_budget(env);
         }
@@ -651,7 +984,7 @@ impl Http1 {
     }
 
     /// Moves the response on by one piece, once the last one is written.
-    fn respond(&mut self, env: &mut Env<'_, Report>) -> bool {
+    fn respond(&mut self, env: &mut Env<'_, Report, Timer>) -> bool {
         if !self.all_written() {
             return false;
         }
@@ -731,7 +1064,7 @@ impl Http1 {
 
     /// Writes the head of `response`, with the first piece of a body held
     /// in full.
-    fn start(&mut self, env: &mut Env<'_, Report>, mut r: Responding, response: Response) {
+    fn start(&mut self, env: &mut Env<'_, Report, Timer>, mut r: Responding, response: Response) {
         let mut parts = response;
         let body = std::mem::take(&mut parts.body);
         if let Some(delivery) = &mut r.delivery {
@@ -811,7 +1144,13 @@ impl Http1 {
     }
 
     /// Queues `bytes` of the response, of which `body` are body bytes.
-    fn piece(&mut self, _env: &mut Env<'_, Report>, mut r: Responding, bytes: Chunk, body: usize) {
+    fn piece(
+        &mut self,
+        _env: &mut Env<'_, Report, Timer>,
+        mut r: Responding,
+        bytes: Chunk,
+        body: usize,
+    ) {
         if let Some(delivery) = &mut r.delivery {
             delivery.piece(bytes.len(), body);
         }
@@ -821,7 +1160,7 @@ impl Http1 {
 
     /// The response is written: wait for the next request, close, or
     /// hand the connection on.
-    fn finish(&mut self, env: &mut Env<'_, Report>, mut r: Responding) {
+    fn finish(&mut self, env: &mut Env<'_, Report, Timer>, mut r: Responding) {
         if let Some(mut delivery) = r.delivery.take() {
             delivery.finish(self.written.saturating_sub(r.base), true);
         }
@@ -830,29 +1169,40 @@ impl Http1 {
         } else if r.close {
             self.close(env, r.then);
         } else {
-            self.timers
-                .set(Timer::Head, env.now() + self.opts.header_timeout);
             self.phase = Phase::Reading;
+            self.set(env, Timer::Head, env.now() + self.opts.header_timeout);
         }
     }
 
     /// Gathers what the successor reads first: the bytes past the request,
     /// with their charge, and the client's end if it came.
-    fn hand_on(&mut self, env: &mut Env<'_, Report>) {
-        self.timers = Timers::new();
+    fn hand_on(&mut self, env: &mut Env<'_, Report, Timer>) {
+        self.disarm_all(env);
+        let keep_unread = true;
+        #[cfg(feature = "explore")]
+        let keep_unread = keep_unread && self.control != Http1Control::DropUnread;
+        let end_last = true;
+        #[cfg(feature = "explore")]
+        let end_last = end_last && self.control != Http1Control::EndBeforeBytes;
+        if self.peer_ended && !end_last {
+            self.leftover.push(StreamEvent::Ended);
+        }
         let unread = self.stream.unread();
-        if !unread.is_empty() {
+        if !unread.is_empty() && keep_unread {
             let Some(bytes) = ChargedBytes::copy_of(env.budget(), unread) else {
                 return self.over_budget(env);
             };
             self.leftover.push(StreamEvent::Data(Chunk::from(bytes)));
         }
-        if !self.after.is_empty() {
+        if !self.after.is_empty() && keep_unread {
             let mut bytes = std::mem::replace(&mut self.after, ChargedBytes::new(env.budget()));
             bytes.trim();
             self.leftover.push(StreamEvent::Data(Chunk::from(bytes)));
         }
-        if self.peer_ended {
+        let hand_end = true;
+        #[cfg(feature = "explore")]
+        let hand_end = hand_end && self.control != Http1Control::DropEnd;
+        if self.peer_ended && end_last && hand_end {
             self.leftover.push(StreamEvent::Ended);
         }
         self.phase = Phase::Switching;
@@ -939,7 +1289,7 @@ impl Layer for Http1 {
 
     fn on_event(
         &mut self,
-        env: &mut Env<'_, Report>,
+        env: &mut Env<'_, Report, Timer>,
         event: StreamEvent,
     ) -> Result<Admit<StreamEvent>, Self::Error> {
         if self.phase == Phase::Opening {
@@ -957,12 +1307,18 @@ impl Layer for Http1 {
                     // Keep bounded staging room until Switch advances; EOF
                     // has its own final slot after preceding data.
                     if self.leftover.len() >= 4 {
+                        #[cfg(feature = "explore")]
+                        if self.control == Http1Control::DropWhenStagingFull {
+                            return Ok(Admit::Taken);
+                        }
                         return Ok(Admit::Blocked(StreamEvent::Data(chunk)));
                     }
                     if !chunk.repay(env.budget()) {
                         self.over_budget(env);
                         return Ok(Admit::Closed(StreamEvent::Data(chunk)));
                     }
+                    #[cfg(feature = "explore")]
+                    self.received.extend_from_slice(&chunk);
                     self.leftover.push(StreamEvent::Data(chunk));
                     return Ok(Admit::Taken);
                 }
@@ -985,6 +1341,8 @@ impl Layer for Http1 {
                     self.after
                         .extend_within(&chunk[..n])
                         .expect("handoff growth reserved room");
+                    #[cfg(feature = "explore")]
+                    self.received.extend_from_slice(&chunk[..n]);
                     chunk.advance(n);
                     return Ok(if chunk.is_empty() {
                         Admit::Taken
@@ -992,7 +1350,11 @@ impl Layer for Http1 {
                         Admit::Partial(StreamEvent::Data(chunk))
                     });
                 }
+                #[cfg(feature = "explore")]
+                let offered = chunk.to_vec();
                 let n = self.stream.push(&mut chunk);
+                #[cfg(feature = "explore")]
+                self.received.extend_from_slice(&offered[..n]);
                 Ok(if n == 0 {
                     Admit::Blocked(StreamEvent::Data(chunk))
                 } else if !chunk.is_empty() {
@@ -1024,7 +1386,7 @@ impl Layer for Http1 {
                 // Before the work is dropped, so what it owns can tell.
                 self.client_end.end();
                 self.out.clear();
-                self.timers = Timers::new();
+                self.disarm_all(env);
                 self.responding = None;
                 self.work = None;
                 self.work_owner.cancel();
@@ -1038,21 +1400,31 @@ impl Layer for Http1 {
 
     fn on_command(
         &mut self,
-        _: &mut Env<'_, Report>,
+        _: &mut Env<'_, Report, Timer>,
         command: CommandOf<Top>,
     ) -> Result<Admit<CommandOf<Top>>, Self::Error> {
         match command {}
     }
 
-    fn on_timer(&mut self, env: &mut Env<'_, Report>, timer: Timer) -> Result<bool, Self::Error> {
-        let fired = self.timers.fire(&timer, env.now());
-        if fired {
-            self.close(env, Closing::Timeout(timer));
+    /// A request's head or body took longer than its deadline, if it is
+    /// still waited for and its deadline has come; a timer armed for a
+    /// deadline that has since moved later arms the later one.
+    fn on_timer(
+        &mut self,
+        env: &mut Env<'_, Report, Timer>,
+        timer: Timer,
+    ) -> Result<(), Self::Error> {
+        // The driver took the timer out to fire it.
+        self.timer(timer).fired();
+        match *self.due.get(timer) {
+            Some(at) if at <= env.now() => self.close(env, Closing::Timeout(timer)),
+            Some(at) => self.set(env, timer, at),
+            None => {}
         }
-        Ok(fired)
+        Ok(())
     }
 
-    fn on_done(&mut self, env: &mut Env<'_, Report>, done: Done) -> Result<(), Self::Error> {
+    fn on_done(&mut self, env: &mut Env<'_, Report, Timer>, done: Done) -> Result<(), Self::Error> {
         if done.generation != self.generation {
             return Ok(());
         }
@@ -1096,7 +1468,7 @@ impl Layer for Http1 {
         Ok(())
     }
 
-    fn advance(&mut self, env: &mut Env<'_, Report>) -> Result<bool, Self::Error> {
+    fn advance(&mut self, env: &mut Env<'_, Report, Timer>) -> Result<bool, Self::Error> {
         let moved = match self.phase {
             Phase::Opening => {
                 self.open(env);
@@ -1109,7 +1481,10 @@ impl Layer for Http1 {
         Ok(moved)
     }
 
-    fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<StreamCommand> {
+    fn take_command(
+        &mut self,
+        _: &mut Env<'_, Self::Report, Self::Timer>,
+    ) -> Option<StreamCommand> {
         let command = self.out.pop_front()?;
         match &command {
             StreamCommand::ResetSend(error) | StreamCommand::StopReceive(error) => match *error {},
@@ -1129,10 +1504,6 @@ impl Layer for Http1 {
 
     fn take_work(&mut self) -> Option<Work> {
         self.work.take()
-    }
-
-    fn deadline(&self) -> Option<(Instant, Timer)> {
-        self.timers.next()
     }
 }
 
@@ -1539,7 +1910,7 @@ fn field_name(out: &mut impl std::io::Write, case: FieldCase, name: &[u8]) -> st
 }
 
 fn simple_output(
-    env: &Env<'_, Report>,
+    env: &Env<'_, Report, Timer>,
     version: Version,
     status: StatusCode,
     date: Option<HeaderValue>,
@@ -2188,6 +2559,61 @@ mod tests {
         fn call(&self, _: fictionet::stdlib::web::Request, _: &mut Exchange<'_>) -> Reply {
             Reply::Now(Response::new(Body::from("hello")))
         }
+    }
+
+    /// The head deadline closes the connection only while a head is waited
+    /// for, and the body deadline only while a body is: a head that came
+    /// in time is not timed out at the deadline it beat, and the next
+    /// head's deadline counts from the answer to the last request.
+    #[test]
+    fn each_request_deadline_acts_only_while_it_is_waited_for() {
+        let limits = Limits::default();
+        let mut h = Harness::new(fictionet::Seed::from_u64(0), Http1::new(Hello));
+        h.settle().unwrap();
+        let ten = Duration::from_secs(10);
+        // The head comes ten seconds in, with half its body.
+        h.advance(ten).unwrap();
+        h.push(b"POST /u HTTP/1.1\r\nHost: a\r\nContent-Length: 4\r\n\r\nab")
+            .unwrap();
+        // Past the first head deadline, at 35 s, and short of the body's, at 40 s.
+        h.advance(limits.header_timeout - ten / 2).unwrap();
+        assert!(!h.ended(), "the head came in time");
+        h.push(b"cd").unwrap();
+        assert!(h.output().starts_with(b"HTTP/1.1 200 OK\r\n"));
+        // Past the body deadline, short of the next head's.
+        h.advance(limits.header_timeout - ten / 2).unwrap();
+        assert!(!h.ended(), "the body came in time, and the next head waits");
+        h.advance(ten).unwrap();
+        assert!(h.ended(), "the next head's deadline closes the connection");
+    }
+
+    /// A first head deadline counted from the connection's start that has
+    /// passed by the time HTTP/1 opens closes the connection at once, with
+    /// nothing written.
+    #[test]
+    fn a_first_head_deadline_already_passed_closes_at_once() {
+        let mut http1 = Http1::new(Hello);
+        http1.first_head_deadline = Some(Instant::ZERO + Duration::from_secs(1));
+        let mut h = Harness::new(fictionet::Seed::from_u64(0), http1);
+        h.advance(Duration::from_secs(2)).unwrap();
+        assert!(h.ended());
+        assert!(h.output().is_empty());
+        assert!(h.driver().timers().is_empty());
+    }
+
+    /// A client that sends nothing is closed at the head deadline, not
+    /// before, with nothing written.
+    #[test]
+    fn a_silent_client_is_closed_at_the_head_deadline() {
+        let timeout = Limits::default().header_timeout;
+        let mut h = Harness::new(fictionet::Seed::from_u64(0), Http1::new(Hello));
+        h.settle().unwrap();
+        h.advance(timeout - Duration::from_millis(1)).unwrap();
+        assert!(!h.ended());
+        h.advance(Duration::from_millis(1)).unwrap();
+        assert!(h.ended());
+        assert!(h.output().is_empty());
+        assert!(h.driver().timers().is_empty());
     }
 
     #[test]

@@ -1820,8 +1820,10 @@ dependencies = [
  "clap",
  "fictionet",
  "fictionet-buf",
+ "fictionet-fv",
  "fictionet-quinn-proto",
  "fictionet-rustls",
+ "http",
  "ring",
  "smoltcp",
 ]
@@ -1866,6 +1868,20 @@ dependencies = [
  "xz2",
  "zip",
  "zstd 0.14.3",
+]
+
+[[package]]
+name = "fictionet-fv"
+version = "0.0.0"
+dependencies = [
+ "bytes",
+ "fictionet",
+ "fictionet-buf",
+ "fictionet-quinn-proto",
+ "fictionet-rustls",
+ "libfuzzer-sys",
+ "ring",
+ "smoltcp",
 ]
 
 [[package]]
@@ -3012,6 +3028,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3eaf3ede3fee6db1a4c2ee091bf8a8b4dccdc6d17f656fb07896ee72867612f2"
 
 [[package]]
+name = "libfuzzer-sys"
+version = "0.4.13"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a9fd2f41a1cba099f79a0b6b6c35656cf7c03351a7bae8ff0f28f25270f929d2"
+dependencies = [
+ "arbitrary",
+ "cc",
+]
+
+[[package]]
 name = "libloading"
 version = "0.8.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3420,6 +3446,7 @@ dependencies = [
  "bytes",
  "fictionet",
  "fictionet-buf",
+ "fictionet-extras",
  "fictionet-test-support",
  "http",
  "http-body-util",
@@ -4460,6 +4487,7 @@ name = "rapid-reset"
 version = "0.0.0"
 dependencies = [
  "fictionet",
+ "fictionet-extras",
  "serde",
  "serde_json",
  "tokio",

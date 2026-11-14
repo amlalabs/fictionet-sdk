@@ -110,6 +110,8 @@ mod dhcp;
 pub use dhcp::Dhcp;
 
 mod http1;
+#[cfg(feature = "explore")]
+pub use http1::PairingMutation;
 pub use http1::{Boundary, Http1, Http1Snapshot, body_preview};
 
 /// A TLS record's capture metadata. Its exact bytes come from the driver.

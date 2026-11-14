@@ -19,6 +19,8 @@ pub mod vm;
 use fictionet::stdlib::network::ethernet::Family;
 use fictionet::stdlib::network::ethernet::frame::Mac;
 use fictionet::{Attachments, Cx, Seed};
+use fictionet_extras::world_thread::WorldThread;
+use futures_util::FutureExt;
 pub use page::{PAGE_PORT, PageAccess};
 use std::future::Future;
 use std::io;
@@ -27,7 +29,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tokio::sync::{oneshot, watch};
-use tokio::task::{JoinHandle, JoinSet};
+use tokio::task::JoinSet;
 pub use util::{RunDir, random_uuid};
 /// The admin attachment and route.
 pub const JUMP: &str = "jump";
@@ -664,9 +666,8 @@ pub struct Run {
     vmm: vm::Vmm,
     guests: Vec<GuestHandle>,
     fcx: Arc<Mutex<Option<Cx>>>,
-    world: Option<JoinHandle<fictionet::Result>>,
+    world: Option<WorldThread>,
     jump: Option<Arc<jump::Jump>>,
-    bridges: Vec<JoinHandle<()>>,
     dir: Option<util::RunDir>,
     boot: Instant,
     setup: Arc<std::sync::atomic::AtomicBool>,
@@ -730,26 +731,22 @@ impl Run {
             }
         }
         self.jump.take();
-        if let Some(cx) = self.fcx.lock().unwrap().take() {
-            cx.cancel();
-        }
-        for bridge in self.bridges.drain(..) {
-            bridge.abort();
-            let _ = bridge.await;
+        self.fcx.lock().unwrap().take();
+        if let Some(world) = &self.world {
+            world.stop();
         }
         for guest in &mut self.guests {
             guest.backend.take();
         }
-        if let Some(mut world) = self.world.take() {
-            match tokio::time::timeout(Duration::from_secs(5), &mut world).await {
+        if let Some(world) = self.world.take() {
+            // A world still running after five seconds is left to its
+            // thread, which ends when the world does.
+            let ended = std::panic::AssertUnwindSafe(world).catch_unwind();
+            match tokio::time::timeout(Duration::from_secs(5), ended).await {
                 Ok(Ok(Ok(()))) => {}
                 Ok(Ok(Err(error))) => failures.push(format!("world failed: {error}")),
-                Ok(Err(error)) => failures.push(format!("world task failed: {error}")),
-                Err(_) => {
-                    world.abort();
-                    let _ = world.await;
-                    failures.push("world did not stop within five seconds".into());
-                }
+                Ok(Err(_)) => failures.push("world thread panicked".into()),
+                Err(_) => failures.push("world did not stop within five seconds".into()),
             }
         }
         self.mirror.lock().unwrap().take();
@@ -812,14 +809,9 @@ impl Run {
 impl Drop for Run {
     fn drop(&mut self) {
         self.stop_status();
-        if let Some(cx) = self.fcx.lock().unwrap().take() {
-            cx.cancel();
-        }
+        self.fcx.lock().unwrap().take();
         if let Some(world) = &self.world {
-            world.abort();
-        }
-        for bridge in &self.bridges {
-            bridge.abort();
+            world.stop();
         }
         // Child's kill-on-drop is also active if the caller cancels boot.
         for guest in &mut self.guests {
@@ -913,7 +905,6 @@ fn prepare<P: Software + Into<Boot>>(
         fcx: Arc::new(Mutex::new(None)),
         world: None,
         jump: None,
-        bridges: Vec::new(),
         dir: Some(util::RunDir::new(&std::env::temp_dir(), name)?),
         boot: Instant::now(),
     };
@@ -1028,43 +1019,31 @@ impl Run {
         };
         let fcx_slot = self.fcx.clone();
         let (ready, receive) = oneshot::channel();
-        let (bridge_tx, bridge_rx) = oneshot::channel();
         let options = Seed::random();
         let consoles: Vec<_> = self
             .guests
             .iter()
             .map(|g| (g.console.clone(), g.addr()))
             .collect();
-        self.world = Some(tokio::spawn(fictionet::run(
-            options,
-            move |fcx| async move {
-                *fcx_slot.lock().unwrap() = Some(fcx.clone());
-                for (console, address) in consoles {
-                    console.booting(&fcx, address);
-                }
-                let jump = jump::Jump::new(&fcx, prepared.jump_link);
-                let tasks = prepared
-                    .bridges
-                    .into_iter()
-                    .map(|b| {
-                        tokio::spawn(bridge::run(
-                            b.frames,
-                            b.queue,
-                            b.link,
-                            fcx.clone(),
-                            b.gateway,
-                            b.family,
-                            b.address,
-                        ))
-                    })
-                    .collect::<Vec<_>>();
-                let _ = bridge_tx.send(tasks);
-                let result = start(fcx, world).await;
-                let _ = ready.send(result.as_ref().map(|_| jump).map_err(|e| e.to_string()));
-                result
-            },
-        )));
-        self.bridges = bridge_rx.await.map_err(io::Error::other)?;
+        self.world = Some(WorldThread::spawn(options, move |fcx| async move {
+            *fcx_slot.lock().unwrap() = Some(fcx.clone());
+            for (console, address) in consoles {
+                console.booting(&fcx, address);
+            }
+            let jump = jump::Jump::new(&fcx, prepared.jump_link);
+            for b in prepared.bridges {
+                fcx.spawn(move |fcx| async move {
+                    bridge::run(
+                        b.frames, b.queue, b.link, fcx, b.gateway, b.family, b.address,
+                    )
+                    .await;
+                    Ok(())
+                });
+            }
+            let result = start(fcx, world).await;
+            let _ = ready.send(result.as_ref().map(|_| jump).map_err(|e| e.to_string()));
+            result
+        })?);
         let jump = receive
             .await
             .map_err(io::Error::other)?

@@ -68,7 +68,8 @@ fn charge_growth_refuses_overflow_without_allocating() {
 
 #[test]
 fn refused_handshake_descriptors_leave_the_hello_for_retry() {
-    let mut client = super::tests::client(&crate::version::TLS13);
+    let mut shared = crate::run_state::test_state_without_sessions();
+    let mut client = super::tests::client(&crate::version::TLS13, &mut shared);
     let wire = super::tests::from_client(&mut client);
     let limit = Limit::new(1 << 20);
     let mut costs = Costs::new("handshake descriptors refused before processing");
@@ -91,7 +92,7 @@ fn refused_handshake_descriptors_leave_the_hello_for_retry() {
             fixed: 0,
         },
         || {
-            assert!(acceptor.accept().unwrap().is_none());
+            assert!(acceptor.accept(&mut shared).unwrap().is_none());
             assert!(acceptor.wants_budget());
             Charged::new((), 0)
         },
@@ -100,7 +101,7 @@ fn refused_handshake_descriptors_leave_the_hello_for_retry() {
     limit.reset_most();
     costs.step(wire.len(), 0, accepting(), || {
         let accepted = acceptor
-            .accept()
+            .accept(&mut shared)
             .unwrap()
             .expect("the same hello is retained");
         assert!(!accepted.client_hello().cipher_suites().is_empty());
@@ -174,6 +175,7 @@ const JOINING: Linear = Linear {
 /// last record is held back, so that the junk is never parsed.
 #[test]
 fn a_hello_joined_from_one_byte_records_is_moved_a_few_times() {
+    let mut shared = crate::run_state::test_state_without_sessions();
     let mut records = hello_a_byte_a_record(10_000);
     records.pop();
     let input: usize = records.iter().map(Vec::len).sum();
@@ -188,7 +190,7 @@ fn a_hello_joined_from_one_byte_records_is_moved_a_few_times() {
             while !rest.is_empty() {
                 acceptor.read_tls(&mut rest).unwrap();
             }
-            assert!(acceptor.accept().unwrap().is_none());
+            assert!(acceptor.accept(&mut shared).unwrap().is_none());
         }
         Charged::new((), limit.most())
     });
@@ -293,6 +295,7 @@ fn accepting() -> Linear {
 /// through accepting and through reading what the client asked for.
 #[test]
 fn a_hello_is_charged_what_parsing_it_holds() {
+    let mut shared = crate::run_state::test_state_without_sessions();
     let mut all = Costs::new("hellos");
     for (name, wire) in large_hellos() {
         let mut costs = Costs::new(name);
@@ -305,7 +308,7 @@ fn a_hello_is_charged_what_parsing_it_holds() {
                 if !rest.is_empty() {
                     acceptor.read_tls(&mut rest).unwrap();
                 }
-                match acceptor.accept() {
+                match acceptor.accept(&mut shared) {
                     Ok(None) => assert!(!rest.is_empty(), "{name}: the hello stalled"),
                     Ok(Some(accepted)) => break accepted,
                     Err(error) => panic!("{name}: {error:?}"),
@@ -342,6 +345,7 @@ fn a_hello_is_charged_what_parsing_it_holds() {
 /// 21,346 charged when it cut the whole record at once.
 #[test]
 fn a_record_of_many_messages_is_cut_a_message_at_a_time() {
+    let mut shared = crate::run_state::test_state_without_sessions();
     let wire = hello(0, &[]);
     let mut record = Vec::from(&wire[5..]);
     for _ in 0..4_000 {
@@ -358,7 +362,7 @@ fn a_record_of_many_messages_is_cut_a_message_at_a_time() {
         let mut rest = &framed[..];
         acceptor.read_tls(&mut rest).unwrap();
         // The hello is taken, or refused with what follows it.
-        assert!(!matches!(acceptor.accept(), Ok(None)));
+        assert!(!matches!(acceptor.accept(&mut shared), Ok(None)));
         Charged::new((), limit.most())
     });
     costs.print();
@@ -387,7 +391,7 @@ fn session_slots_are_paid_once_and_a_session_costs_at_most_its_copy() {
     let size = 4;
     let limit = Limit::new(1 << 20);
     let mut costs = Costs::new("session slots");
-    let store = costs.step(
+    let mut store = costs.step(
         0,
         STORE,
         Linear {
@@ -440,6 +444,7 @@ fn session_slots_are_paid_once_and_a_session_costs_at_most_its_copy() {
 
 #[test]
 fn accepted_failure_frees_the_hello_before_refunding() {
+    let mut shared = crate::run_state::test_state_without_sessions();
     use crate::budget::{BudgetHandle, BufferBudget};
     use crate::server::IntoConnectionError;
     use crate::sync::Arc;
@@ -460,7 +465,7 @@ fn accepted_failure_frees_the_hello_before_refunding() {
         }
     }
 
-    let mut client = super::tests::client(&crate::version::TLS13);
+    let mut client = super::tests::client(&crate::version::TLS13, &mut shared);
     let wire = super::tests::from_client(&mut client);
     let limit = Limit::new(1 << 20);
     let checked = Arc::new(Checked {
@@ -478,7 +483,7 @@ fn accepted_failure_frees_the_hello_before_refunding() {
         while !input.is_empty() {
             assert!(acceptor.read_tls(&mut input).unwrap() > 0);
         }
-        let accepted = acceptor.accept().unwrap().unwrap();
+        let accepted = acceptor.accept(&mut shared).unwrap().unwrap();
         Charged::new(accepted, limit.most())
     });
     checked.previous_live.store(costs.live(), Ordering::Relaxed);
@@ -492,11 +497,11 @@ fn accepted_failure_frees_the_hello_before_refunding() {
         },
         || {
             assert!(matches!(
-                accepted.into_connection(config.clone()),
+                accepted.into_connection(config.clone(), &mut shared),
                 Err(IntoConnectionError::Failed(_))
             ));
             assert!(matches!(
-                accepted.into_connection(config),
+                accepted.into_connection(config, &mut shared),
                 Err(IntoConnectionError::Failed(
                     crate::Error::HandshakeNotComplete
                 ))

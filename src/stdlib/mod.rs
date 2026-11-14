@@ -408,6 +408,7 @@ pub mod codec;
 pub mod devices;
 pub mod layer;
 pub mod network;
+pub mod proc;
 pub mod protocols;
 pub mod services;
 pub mod test_support;
@@ -420,3 +421,5 @@ pub mod dissect;
 pub mod page;
 /// Pcapng output for packets supplied by the caller.
 pub mod pcap;
+
+pub use proc::{Proc, Procs};

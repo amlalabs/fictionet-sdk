@@ -258,7 +258,12 @@ impl Layer for Pauses {
             StreamEvent::Data(_) if self.until.is_some() => return Ok(Admit::Blocked(event)),
             StreamEvent::Data(_) if seen.0.is_none() => {
                 seen.0 = Some(env.now());
-                self.until = Some(env.now() + self.pause);
+                // A pause of nothing is no pause: the next bytes go in now.
+                if !self.pause.is_zero() {
+                    let until = env.now() + self.pause;
+                    self.until = Some(until);
+                    let _ = env.arm((), until);
+                }
             }
             StreamEvent::Ended => seen.1 = Some(env.now()),
             _ => {}
@@ -274,13 +279,9 @@ impl Layer for Pauses {
         match command {}
     }
 
-    fn on_timer(&mut self, _env: &mut Env<'_, Infallible>, _timer: ()) -> Result<bool, Infallible> {
+    fn on_timer(&mut self, _env: &mut Env<'_, Infallible>, _timer: ()) -> Result<(), Infallible> {
         self.until = None;
-        Ok(true)
-    }
-
-    fn deadline(&self) -> Option<(Instant, ())> {
-        self.until.map(|at| (at, ()))
+        Ok(())
     }
 
     fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<StreamCommand> {
@@ -381,19 +382,17 @@ impl Layer for Ticks {
 
     fn advance(&mut self, env: &mut Env<'_, Infallible>) -> Result<bool, Infallible> {
         if self.left > 0 && self.next.is_none() && !self.due {
-            self.next = Some(env.now() + self.every);
+            let next = env.now() + self.every;
+            self.next = Some(next);
+            let _ = env.arm((), next);
         }
         Ok(false)
     }
 
-    fn on_timer(&mut self, _env: &mut Env<'_, Infallible>, _timer: ()) -> Result<bool, Infallible> {
+    fn on_timer(&mut self, _env: &mut Env<'_, Infallible>, _timer: ()) -> Result<(), Infallible> {
         self.next = None;
         self.due = true;
-        Ok(true)
-    }
-
-    fn deadline(&self) -> Option<(Instant, ())> {
-        self.next.map(|at| (at, ()))
+        Ok(())
     }
 
     fn take_command(&mut self, env: &mut Env<'_, Self::Report>) -> Option<StreamCommand> {
@@ -1655,7 +1654,7 @@ impl<P: fictionet::stdlib::layer::Port> Layer for Extraction<P> {
     type Lower = P;
     type Upper = Top;
     type Report = ();
-    type Timer = Infallible;
+    type Timer = ();
     type Work = Infallible;
     type Done = Infallible;
     type Error = Infallible;
@@ -1908,7 +1907,9 @@ fn check_datagram_extraction(command: Option<DatagramCommand<SocketAddr>>) {
             WaitingDatagrams,
             layer,
             Budget::unlimited(),
-            &mut report
+            &mut report,
+            #[cfg(feature = "explore")]
+            (None, None),
         ));
         poll_fn(|cx| {
             let result = running.as_mut().poll(cx);

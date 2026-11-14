@@ -1,6 +1,11 @@
 # Budget ledger verification
 
-The exact numeric update contracts now pass over proved `fictionet-buf`
+These proofs held on the arena-based budget tree, at commit `5375c5986`.
+The tree has since been rebuilt on indexed containers with a room rule,
+and the proofs are open on it until they are carried over: see
+[README.md](README.md).
+
+The exact numeric update contracts passed over proved `fictionet-buf`
 dependencies: ancestor charging, limit preservation, release, subtree
 retirement and root transfers, under explicit caller conditions. Their
 helper implementations and loop invariants are proved too. The old opaque

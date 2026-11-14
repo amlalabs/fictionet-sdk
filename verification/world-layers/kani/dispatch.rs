@@ -36,7 +36,8 @@ fn taken_in(bytes: [u8; 28]) -> Option<CheckedIpPacket> {
     let entropy = Zeros;
     let budget = Budget::unlimited();
     let mut quiet = Quiet;
-    let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut quiet);
+    let mut timers = fictionet::stdlib::layer::Timetable::new();
+    let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut quiet, &mut timers);
     let mut layer = IpLayer::host();
     let _ = layer.on_event(
         &mut env,

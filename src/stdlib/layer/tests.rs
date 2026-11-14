@@ -18,6 +18,7 @@ use super::*;
 use fictionet::stdlib::codec::{Ending, Lines, Stream};
 use fictionet::stdlib::layer::ScopeSource;
 use fictionet::stdlib::services::stack::{BoxError, Boxed, Job};
+use fictionet::time::Instant;
 use fictionet::{Entropy, Seed, SeededEntropy};
 
 #[test]
@@ -26,7 +27,8 @@ fn directional_stream_errors_preserve_the_child_lifetime() {
     let entropy = SeededEntropy::new(Seed::from_u64(29));
     let budget = Budget::new(1 << 20);
     let mut reports = Observations::new(0);
-    let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut reports);
+    let mut timers = Timetable::new();
+    let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut reports, &mut timers);
     let mut children =
         Children::<Probe<ByteStream<u64>, Top>, Top>::new(1, 16, |_, _, _| Some(Probe::new().0));
     let mut slots = Slots::new(&ScopeSource::default(), 1);
@@ -577,7 +579,6 @@ impl Layer for Tunnel {
 /// Sends one byte every `every`, counting from when it starts.
 #[derive(Audit)]
 struct Beat {
-    timers: Timers<()>,
     every: Duration,
     started: bool,
     out: Vec<u8>,
@@ -608,13 +609,10 @@ impl Layer for Beat {
         match command {}
     }
 
-    fn on_timer(&mut self, env: &mut Env<'_, ()>, timer: ()) -> Result<bool, Infallible> {
-        let fired = self.timers.fire(&timer, env.now());
-        if fired {
-            self.out.push(b'.');
-            self.timers.set((), env.now() + self.every);
-        }
-        Ok(fired)
+    fn on_timer(&mut self, env: &mut Env<'_, ()>, (): ()) -> Result<(), Infallible> {
+        self.out.push(b'.');
+        let _ = env.arm((), env.now() + self.every);
+        Ok(())
     }
 
     fn advance(&mut self, env: &mut Env<'_, ()>) -> Result<bool, Infallible> {
@@ -622,7 +620,7 @@ impl Layer for Beat {
             return Ok(false);
         }
         self.started = true;
-        self.timers.set((), env.now() + self.every);
+        let _ = env.arm((), env.now() + self.every);
         Ok(true)
     }
 
@@ -633,10 +631,6 @@ impl Layer for Beat {
 
     fn take_event(&mut self) -> Option<Infallible> {
         None
-    }
-
-    fn deadline(&self) -> Option<(Instant, ())> {
-        self.timers.next()
     }
 }
 
@@ -1319,7 +1313,6 @@ fn charges_move_with_output_and_come_back() {
 fn timers_fire_through_a_chain_each_at_its_own_time() {
     let every = Duration::from_millis(250);
     let beat = Beat {
-        timers: Timers::new(),
         every,
         started: false,
         out: Vec::new(),
@@ -1336,24 +1329,77 @@ fn timers_fire_through_a_chain_each_at_its_own_time() {
 }
 
 #[test]
-fn timers_break_ties_by_arming_order() {
-    let at = Instant::ZERO + Duration::from_secs(1);
-    let mut timers = Timers::new();
-    timers.set('a', at);
-    timers.set('b', at);
-    timers.set('c', Instant::ZERO);
-    assert_eq!(timers.next(), Some((Instant::ZERO, 'c')));
-    assert!(timers.fire(&'c', Instant::ZERO));
-    assert_eq!(timers.next(), Some((at, 'a')));
-    assert!(!timers.fire(&'a', Instant::ZERO), "not due yet");
-    timers.set('a', at);
+fn the_timetable_fires_in_time_then_arming_order_and_refuses_now() {
+    let ms = |n: u64| Instant::ZERO + Duration::from_millis(n);
+    let mut timers = Timetable::<char>::new();
+    for (timer, at) in [('a', ms(10)), ('b', ms(10)), ('c', ms(5)), ('d', ms(10))] {
+        timers.arm(timer, at, Instant::ZERO).unwrap();
+    }
+    assert_eq!(timers.next(), Some(ms(5)));
+    assert_eq!(timers.take_due(ms(5)), Some('c'));
+    assert_eq!(timers.take_due(ms(5)), None, "the rest are not due yet");
+    // Armed again for the time it has, a timer keeps its place; armed for
+    // another time and back, it goes behind those armed before.
+    timers.arm('a', ms(10), ms(5)).unwrap();
+    timers.arm('b', ms(20), ms(5)).unwrap();
+    timers.arm('b', ms(10), ms(5)).unwrap();
+    assert!(timers.disarm(&'d'));
+    assert!(!timers.disarm(&'d'));
+    let fired: Vec<_> = std::iter::from_fn(|| timers.take_due(ms(10))).collect();
+    assert_eq!(fired, ['a', 'b']);
+    // A time not later than now is refused and changes nothing.
     assert_eq!(
-        timers.next(),
-        Some((at, 'b')),
-        "arming again moves a timer back"
+        timers.arm('e', ms(10), ms(10)),
+        Err(NotAfterNow {
+            at: ms(10),
+            now: ms(10)
+        })
     );
-    assert!(timers.cancel(&'b'));
-    assert_eq!(timers.next().map(|(_, t)| t), Some('a'));
+    assert!(timers.is_empty());
+    for timer in ['x', 'y', 'z'] {
+        timers.arm(timer, ms(30), ms(10)).unwrap();
+    }
+    timers.disarm_where(|timer| *timer != 'y');
+    assert_eq!(timers.len(), 1);
+    assert_eq!(timers.get(&'y'), Some(ms(30)));
+}
+
+#[test]
+fn an_armed_timer_fires_no_later_than_asked_and_is_armed_only_when_it_must_be() {
+    let ms = |n: u64| Instant::ZERO + Duration::from_millis(n);
+    let entropy = SeededEntropy::new(Seed::from_u64(0));
+    let budget = Budget::unlimited();
+    let mut reports = Observations::<()>::new(0);
+    let mut timers = Timetable::<()>::new();
+    let mut armed = Armed::default();
+    {
+        let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut reports, &mut timers);
+        armed.by(&mut env, (), ms(10)).unwrap();
+        // Later: the timer stays armed for the earlier time.
+        armed.by(&mut env, (), ms(20)).unwrap();
+        assert_eq!(armed.at(), Some(ms(10)));
+        // Earlier: the timer moves.
+        armed.by(&mut env, (), ms(5)).unwrap();
+        assert_eq!(armed.at(), Some(ms(5)));
+        // Not later than now: refused, and nothing changes.
+        assert!(armed.by(&mut env, (), Instant::ZERO).is_err());
+        assert_eq!(armed.at(), Some(ms(5)));
+    }
+    assert_eq!(timers.get(&()), Some(ms(5)));
+    // When the timer fires, the next time asked for is armed.
+    assert_eq!(timers.take_due(ms(5)), Some(()));
+    armed.fired();
+    {
+        let mut env = Env::new(ms(5), &entropy, &budget, &mut reports, &mut timers);
+        armed.by(&mut env, (), ms(20)).unwrap();
+    }
+    assert_eq!(timers.get(&()), Some(ms(20)));
+    {
+        let mut env = Env::new(ms(5), &entropy, &budget, &mut reports, &mut timers);
+        armed.disarm(&mut env, &());
+    }
+    assert!(timers.is_empty());
+    assert_eq!(armed.at(), None);
 }
 
 #[test]
@@ -1842,7 +1888,8 @@ fn a_later_layer_must_fit_where_its_later_sits() {
     let entropy = SeededEntropy::new(Seed::from_u64(0));
     let budget = Budget::unlimited();
     let mut reports = Observations::new(0);
-    let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut reports);
+    let mut timers = Timetable::new();
+    let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut reports, &mut timers);
     // A `Later` two levels down, as the upper part of a chain inside a
     // chain, is a level itself: what it holds may be MAX_DEPTH - 3 deep.
     let fits = MAX_DEPTH - 3;
@@ -1866,8 +1913,9 @@ fn a_later_layer_is_lent_one_level_less_and_the_stacks_waker() {
         let entropy = SeededEntropy::new(Seed::from_u64(0));
         let budget = Budget::unlimited();
         let mut reports = Observations::new(0);
+        let mut timers = Timetable::new();
         later.set(
-            &Env::new(Instant::ZERO, &entropy, &budget, &mut reports),
+            &Env::new(Instant::ZERO, &entropy, &budget, &mut reports, &mut timers),
             probe,
         );
     }
@@ -1885,6 +1933,9 @@ fn a_later_layer_is_lent_one_level_less_and_the_stacks_waker() {
     let _ = driver
         .command(StreamCommand::Write(Chunk::unpaid(b"out".to_vec())))
         .unwrap();
+    driver.run().unwrap();
+    // The probe's timer, armed in its first advance, fires once time reaches it.
+    driver.set_now(driver.deadline().expect("the probe's timer"));
     driver.run().unwrap();
     assert!(driver.take_command().is_none());
     driver.complete(()).unwrap();
