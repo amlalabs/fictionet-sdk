@@ -190,15 +190,12 @@ pub mod dissector;
 pub mod dissector_tls;
 pub mod http2_detect;
 pub mod http2_flow;
-pub mod http2_flow_rules;
-pub mod http2_goaway_rules;
 pub mod http2_layer_children;
 pub mod http2_layer_flow;
 pub mod http2_layer_streams;
 pub mod http2_refusal;
 pub mod http2_session;
 pub mod http2_session_streams;
-pub mod http2_stream_rules;
 pub mod http2_switch;
 pub mod lab;
 pub mod lab_clock;
@@ -239,6 +236,11 @@ pub mod world;
 pub mod world_core;
 pub mod world_edge;
 
+/// RFC 9113's rules, in their own crate so that the fv specifications
+/// judge by the same ones.
+pub use fictionet_http2_rules::{
+    flow as http2_flow_rules, goaway as http2_goaway_rules, streams as http2_stream_rules,
+};
 pub use search::{Bounds, Ceiling, Report, Verdict, audit, explore, explore_to_depth, replay};
 
 use std::fmt::Debug;

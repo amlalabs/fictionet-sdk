@@ -73,6 +73,21 @@ runs the input. It counts the record only if the run stops on that record's
 own check: the message in the check's call, 12 characters or more. A record
 whose check has no such message is an error.
 
+### Records fired
+
+Each row is the last full `cargo xtask fv breakages <target>` run on that
+target: records that fired their own check, of records run.
+
+| Target | Fired | Run on |
+|---|---|---|
+| `checksum` | 8 of 8 | `abd1b17dd` |
+| `tcp_stream` | 13 of 13 | `e75112d07` |
+| `sandbox` | 9 of 9 | `0596c917e` |
+| `http2` | 27 of 27 | `f8bb7e766` |
+
+The other targets are being run now, one at a time. A target joins this
+table when its run ends.
+
 ## Findings
 
 `findings/<target>/` holds inputs on which the code breaks its
