@@ -125,17 +125,29 @@ impl<T> PartialEq for Id<T> {
 #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_verify)]
 impl<T> Eq for Id<T> {}
 
+/// The comparison is written out, not taken from `cmp`. Verus checks
+/// `cmp` against the order's specification only if it reads the
+/// specification first, and a call from here to `cmp` led it to read
+/// `cmp` first (`verification/verus/README.md`, "Trust boundary"). Verus
+/// proves that both give the order of `id_order`, so they agree.
 #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_verify)]
+#[allow(clippy::non_canonical_partial_ord_impl)]
 impl<T> PartialOrd for Id<T> {
     fn partial_cmp(&self, other: &Id<T>) -> Option<Ordering> {
-        Some(self.cmp(other))
+        let ordering = (self.index, self.generation).cmp(&(other.index, other.generation));
+        #[cfg(all(verus_keep_ghost, verus_arena))]
+        proof! { verus_proofs::pair_order(*self, *other, ordering); }
+        Some(ordering)
     }
 }
 
 #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_verify)]
 impl<T> Ord for Id<T> {
     fn cmp(&self, other: &Id<T>) -> Ordering {
-        (self.index, self.generation).cmp(&(other.index, other.generation))
+        let ordering = (self.index, self.generation).cmp(&(other.index, other.generation));
+        #[cfg(all(verus_keep_ghost, verus_arena))]
+        proof! { verus_proofs::pair_order(*self, *other, ordering); }
+        ordering
     }
 }
 
@@ -614,3 +626,6 @@ mod proofs;
 #[cfg(all(verus_keep_ghost, verus_arena))]
 #[path = "../../verification/verus/buf/arena.rs"]
 mod verus_proofs;
+
+#[cfg(all(verus_keep_ghost, verus_arena))]
+pub(crate) use verus_proofs::{id_of, id_of_names, ids_concrete, ids_ordered};
