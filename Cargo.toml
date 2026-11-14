@@ -1,6 +1,5 @@
 [workspace]
 members = [
-    ".",
     "cli",
     "extras",
     "host",
@@ -27,7 +26,11 @@ members = [
     "xtask",
 ]
 default-members = [".", "buf", "cli", "explore", "codegen", "codegen/tests/golden", "codegen/tests/layouts", "xtask"]
-exclude = ["fuzz"]
+# fv/ is its own workspace, on its own toolchain. The explorer's fv example
+# depends on it by path, so it must stay excluded: that is why `members`
+# does not list ".", which would name every path under the root and
+# override `exclude`. The root package is a member without it.
+exclude = ["fuzz", "fv"]
 resolver = "3"
 
 # The SDK and the command share one version, which `fictionet --version`
