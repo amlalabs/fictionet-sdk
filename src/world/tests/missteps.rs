@@ -2,7 +2,7 @@
 //! nothing in the core and returns its neutral value, the world ends the
 //! proc with the misstep that names the rule, and the other procs go on.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use super::*;
@@ -282,6 +282,63 @@ fn a_proc_that_gives_back_a_charge_twice_is_ended() {
             let twin = charge.fork();
             env.release(charge);
             changes_nothing(env, |env| env.release(twin));
+            Poll::Ready(())
+        }),
+    );
+    ends_alone(&mut world, at(0), bad, || Misstep::ForeignCharge);
+}
+
+/// A charge given back twice is the misstep even while another charge of
+/// the same size is held on its node: the second giving back changes
+/// nothing, and the other charge is still given back.
+#[test]
+fn a_charge_given_back_twice_beside_a_like_charge_is_ended() {
+    let mut world = logged();
+    bystander(&mut world, None);
+    let bad = world.spawn(
+        None,
+        script(move |env| {
+            let charge = env.charge(10).expect("room for ten bytes");
+            let other = env.charge(10).expect("room for ten more");
+            let twin = charge.fork();
+            env.release(charge);
+            changes_nothing(env, |env| env.release(twin));
+            env.release(other);
+            Poll::Ready(())
+        }),
+    );
+    ends_alone(&mut world, at(0), bad, || Misstep::ForeignCharge);
+}
+
+/// A proc that gives back a copy of another proc's charge is the one
+/// ended: the copy gives nothing back, and the proc that made the charge
+/// gives it back later and goes on.
+#[test]
+fn a_proc_that_gives_back_another_procs_charge_is_ended() {
+    let mut world = logged();
+    let copy: Rc<RefCell<Option<Charge>>> = Rc::default();
+    let handed = copy.clone();
+    let mut held = None;
+    world.spawn(
+        None,
+        script(move |env| {
+            if env.now() < at(5) {
+                let charge = env.charge(10).expect("room for ten bytes");
+                *handed.borrow_mut() = Some(charge.fork());
+                held = Some(charge);
+                env.wake_at(at(5)).unwrap();
+                return Poll::Pending;
+            }
+            env.release(held.take().expect("made at 0"));
+            note(env, 7);
+            Poll::Ready(())
+        }),
+    );
+    let bad = world.spawn(
+        None,
+        script(move |env| {
+            let charge = copy.borrow_mut().take().expect("handed at 0");
+            changes_nothing(env, |env| env.release(charge));
             Poll::Ready(())
         }),
     );
