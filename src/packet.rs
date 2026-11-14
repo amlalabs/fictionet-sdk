@@ -137,11 +137,19 @@ impl Packet {
 /// queue counts a packet by its capacity, and a fork counts what the
 /// original counts. Until the chunk merge, the copy is paid for again
 /// when a receiver admits it.
+///
+/// A packet a holder keeps, such as a stack's, forks with
+/// [`fork_into`](Fork::fork_into) as its chunk does: paid for in the fork
+/// by the holder's budget there, if anything paid for it.
 impl Fork for Packet {
     fn fork(&self) -> Packet {
         let mut bytes = Vec::with_capacity(self.bytes.capacity().max(self.len()));
         bytes.extend_from_slice(&self.bytes);
         Packet::verified(Chunk::unpaid(bytes), self.checksums)
+    }
+
+    fn fork_into(&self, budget: &fictionet_buf::Budget) -> Packet {
+        Packet::verified(self.bytes.fork_into(budget), self.checksums)
     }
 }
 

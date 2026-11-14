@@ -411,7 +411,11 @@ pub fn start(
         .collect();
     fcx.spawn(move |fcx| async move {
         loop {
-            let sandbox = attachments.next(&fcx).await?;
+            // The relay is the sandbox's first stop, so it pays from a
+            // budget the size the network gives each sandbox.
+            let budget =
+                fcx.budget(fictionet::stdlib::world::net::Limits::default().sandbox_budget);
+            let sandbox = attachments.next(&fcx, &budget).await?;
             // A name still held by a relay that has not seen its sandbox
             // go yet is refused, and the new sandbox is cut off.
             let Ok(end) = attacher.attach(sandbox.name()) else {

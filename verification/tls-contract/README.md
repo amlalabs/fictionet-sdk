@@ -183,9 +183,9 @@ with this audit series applied. Other bounds retain their earlier strength.
 
 | Baseline | States | Transitions | Merges | Time | Verdict | Commit |
 | --- | ---: | ---: | ---: | --- | --- | --- |
-| STARTTLS Refuses | 20 | 36 | 17 | 835.73µs | Holds, key audited | 9fd7baa1f with these changes |
-| encrypted DNS with independent query encodings | 41 | 48 | 8 | 61.82ms | Holds, key audited | 9fd7baa1f with these changes |
-| encrypted DNS Dot | 9 | 8 | 0 | 37.53ms | Holds, key audited, no merges | 9fd7baa1f with these changes |
+| STARTTLS Refuses | 20 | 36 | 17 | 835.73µs | Holds, key audited | 3353fe6f3 |
+| encrypted DNS with independent query encodings | 41 | 48 | 8 | 61.82ms | Holds, key audited | 3353fe6f3 |
+| encrypted DNS Dot | 9 | 8 | 0 | 37.53ms | Holds, key audited, no merges | 3353fe6f3 |
 
 The original DoT graph has no merges. The additional baseline encodes the
 two queries in either order, then consumes both encodings in the production

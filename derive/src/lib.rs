@@ -185,7 +185,8 @@ fn audit(input: &DeriveInput) -> syn::Result<Tokens> {
 }
 
 /// Writes a `Fork` that forks each field, with the same bounds as the
-/// `Audit` derive. A field marked `#[fork(share)]` must have a type
+/// `Audit` derive, and a `fork_into` that forks each field into the budget
+/// it is given. A field marked `#[fork(share)]` must have a type
 /// written as a path ending in `Arc` with one type argument, such as
 /// `Arc<T>` or `std::sync::Arc<T>`; an alias is refused, since a derive
 /// sees only how a type is written. Its fork is a clone of the pointer,
@@ -219,22 +220,33 @@ fn fork(input: &DeriveInput) -> syn::Result<Tokens> {
         Data::Union(_) => "a union",
     };
     misplaced(&input.attrs, kind)?;
-    let body = match &input.data {
+    let (body, body_into) = match &input.data {
         Data::Struct(data) => {
-            let (pattern, forked) = fork_fields(quote!(Self), &data.fields, &mut bounds)?;
-            quote!(let #pattern = self; #forked)
+            let (pattern, forked, forked_into) =
+                fork_fields(quote!(Self), &data.fields, &mut bounds)?;
+            (
+                quote!(let #pattern = self; #forked),
+                quote!(let #pattern = self; #forked_into),
+            )
         }
-        Data::Enum(data) if data.variants.is_empty() => quote!(match *self {}),
+        Data::Enum(data) if data.variants.is_empty() => {
+            (quote!(match *self {}), quote!(match *self {}))
+        }
         Data::Enum(data) => {
             let mut arms = Vec::new();
+            let mut arms_into = Vec::new();
             for variant in &data.variants {
                 misplaced(&variant.attrs, "a variant")?;
                 let name = &variant.ident;
-                let (pattern, forked) =
+                let (pattern, forked, forked_into) =
                     fork_fields(quote!(Self::#name), &variant.fields, &mut bounds)?;
                 arms.push(quote!(#pattern => #forked,));
+                arms_into.push(quote!(#pattern => #forked_into,));
             }
-            quote!(match self { #(#arms)* })
+            (
+                quote!(match self { #(#arms)* }),
+                quote!(match self { #(#arms_into)* }),
+            )
         }
         Data::Union(data) => {
             return Err(syn::Error::new(
@@ -253,27 +265,33 @@ fn fork(input: &DeriveInput) -> syn::Result<Tokens> {
             fn fork(&self) -> Self {
                 #body
             }
+
+            fn fork_into(&self, __fork_budget: &::fictionet_buf::Budget) -> Self {
+                #body_into
+            }
         }
     })
 }
 
 /// A pattern that binds every field by reference, written with braces so
 /// it fits named, tuple and unit shapes alike, and the value built from
-/// their forks.
+/// their forks: by [`Fork::fork`], and by [`Fork::fork_into`] with the
+/// budget it is given.
 fn fork_fields(
     path: Tokens,
     fields: &Fields,
     bounds: &mut Bounds<'_>,
-) -> syn::Result<(Tokens, Tokens)> {
+) -> syn::Result<(Tokens, Tokens, Tokens)> {
     let mut parts = Vec::new();
     let mut forks = Vec::new();
+    let mut forks_into = Vec::new();
     for (index, field) in fields.iter().enumerate() {
         let binding = format_ident!("__fork_{}", index);
         let (member, named) = match &field.ident {
             Some(name) => (syn::Member::Named(name.clone()), format!("`{name}`")),
             None => (syn::Member::Unnamed(index.into()), format!("field {index}")),
         };
-        let forked = if shared(field)? {
+        let (forked, forked_into) = if shared(field)? {
             if !is_arc(&field.ty) {
                 return Err(syn::Error::new_spanned(
                     &field.ty,
@@ -288,7 +306,8 @@ fn fork_fields(
             }
             // A clone of the pointer, which a type written as `Arc<..>`
             // that is not std's `Arc` fails to match, at the field.
-            quote_spanned!(field.ty.span()=> ::fictionet_buf::__fork_share(#binding))
+            let shared = quote_spanned!(field.ty.span()=> ::fictionet_buf::__fork_share(#binding));
+            (shared.clone(), shared)
         } else {
             if is_arc(&field.ty) {
                 return Err(syn::Error::new_spanned(
@@ -301,12 +320,20 @@ fn fork_fields(
                 ));
             }
             bounds.note(&field.ty);
-            quote!(::fictionet_buf::Fork::fork(#binding))
+            (
+                quote!(::fictionet_buf::Fork::fork(#binding)),
+                quote!(::fictionet_buf::Fork::fork_into(#binding, __fork_budget)),
+            )
         };
         parts.push(quote!(#member: #binding));
         forks.push(quote!(#member: #forked));
+        forks_into.push(quote!(#member: #forked_into));
     }
-    Ok((quote!(#path { #(#parts,)* }), quote!(#path { #(#forks,)* })))
+    Ok((
+        quote!(#path { #(#parts,)* }),
+        quote!(#path { #(#forks,)* }),
+        quote!(#path { #(#forks_into,)* }),
+    ))
 }
 
 /// Whether the field is marked `#[fork(share)]`.

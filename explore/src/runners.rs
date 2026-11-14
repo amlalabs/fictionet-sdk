@@ -119,6 +119,8 @@ impl Ending {
             Err(StackError::Layer(never)) => match never {},
             Err(StackError::Timer { .. }) => Ending::Timer,
             Err(StackError::Unmoved { .. }) => Ending::Unmoved,
+            // A panic of the explored stack is a failure of the exploration.
+            Err(StackError::Panicked(note)) => std::panic::resume_unwind(note),
         }
     }
 
@@ -128,7 +130,9 @@ impl Ending {
         match self {
             Ending::Finished => !refused,
             Ending::Timer => refused,
-            Ending::Unmoved | Ending::Idle | Ending::Reset | Ending::Conn | Ending::Cancelled => false,
+            Ending::Unmoved | Ending::Idle | Ending::Reset | Ending::Conn | Ending::Cancelled => {
+                false
+            }
         }
     }
 }

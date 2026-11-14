@@ -584,4 +584,119 @@ verus! {
             }
         }
     }
+
+    /// The holdings a map holds, each value once, in the order `choose`
+    /// takes them out. A world keeps its holdings in maps, by the place
+    /// that holds each one; this is their order for the ledger.
+    pub(in crate::world) open(super) spec fn listed<K>(holdings: Map<K, (NodeKey, nat)>) -> Seq<(NodeKey, nat)>
+        decreases holdings.dom().len(),
+    {
+        let key = holdings.dom().choose();
+        if holdings.dom().contains(key) {
+            listed(holdings.remove(key)).push(holdings[key])
+        } else {
+            Seq::empty()
+        }
+    }
+
+    /// A map with nothing in it lists no holding.
+    pub(in crate::world) proof fn nothing_listed<K>()
+        ensures listed(Map::<K, (NodeKey, nat)>::empty()) == Seq::<(NodeKey, nat)>::empty(),
+    {
+        let empty = Map::<K, (NodeKey, nat)>::empty();
+        assert(!empty.dom().contains(empty.dom().choose()));
+    }
+
+    /// A set with a length holds an element, which `choose` gives.
+    pub(super) proof fn chosen<K>(keys: Set<K>)
+        requires keys.len() > 0,
+        ensures keys.contains(keys.choose()), keys.remove(keys.choose()).len() + 1 == keys.len(),
+    {
+        if !keys.contains(keys.choose()) {
+            assert forall|key: K| !keys.contains(key) by {}
+            assert(keys =~= Set::<K>::empty());
+        }
+    }
+
+    /// A map's holdings count, under any node, its holding at `key` and
+    /// the rest's.
+    pub(in crate::world) proof fn listed_without<K>(nodes: Map<NodeKey, Node>, holdings: Map<K, (NodeKey, nat)>, key: K, id: NodeKey)
+        requires holdings.dom().contains(key),
+        ensures held_under(nodes, listed(holdings), id)
+            == held_under(nodes, listed(holdings.remove(key)), id) + share(nodes, holdings[key], id),
+        decreases holdings.dom().len(),
+    {
+        let keys = holdings.dom();
+        assert(keys.len() > 0) by {
+            if keys.len() == 0 {
+                assert(keys =~= Set::<K>::empty());
+            }
+        }
+        chosen(keys);
+        let first = keys.choose();
+        let rest = holdings.remove(first);
+        assert(rest.dom() =~= keys.remove(first));
+        held_push(nodes, listed(rest), holdings[first], id);
+        if first != key {
+            listed_without(nodes, rest, key, id);
+            let other = holdings.remove(key);
+            assert(other.dom() =~= keys.remove(key));
+            assert(keys.remove(key).len() + 1 == keys.len());
+            assert(other.remove(first) =~= rest.remove(key));
+            listed_without(nodes, other, first, id);
+        }
+    }
+
+    /// A map's holdings name only nodes its values name.
+    pub(in crate::world) proof fn listed_live<K>(holdings: Map<K, (NodeKey, nat)>, live: Map<NodeKey, Node>)
+        requires forall|key: K| #[trigger] holdings.dom().contains(key) ==> live.contains_key(holdings[key].0),
+        ensures forall|i: int| 0 <= i < listed(holdings).len() ==> live.contains_key(#[trigger] listed(holdings)[i].0),
+        decreases holdings.dom().len(),
+    {
+        if holdings.dom().contains(holdings.dom().choose()) {
+            let first = holdings.dom().choose();
+            let rest = holdings.remove(first);
+            assert(rest.dom() =~= holdings.dom().remove(first));
+            listed_live(rest, live);
+            assert forall|i: int| 0 <= i < listed(holdings).len() implies live.contains_key(#[trigger] listed(holdings)[i].0) by {
+                if i < listed(rest).len() {
+                    assert(listed(holdings)[i] == listed(rest)[i]);
+                }
+            }
+        }
+    }
+
+    /// Two runs of holdings put one after the other count what each does.
+    pub(in crate::world) proof fn held_joined(nodes: Map<NodeKey, Node>, first: Seq<(NodeKey, nat)>, second: Seq<(NodeKey, nat)>, id: NodeKey)
+        ensures held_under(nodes, first + second, id) == held_under(nodes, first, id) + held_under(nodes, second, id),
+        decreases second.len(),
+    {
+        if second.len() == 0 {
+            assert(first + second =~= first);
+        } else {
+            assert((first + second).drop_last() =~= first + second.drop_last());
+            assert((first + second).last() == second.last());
+            held_joined(nodes, first, second.drop_last(), id);
+        }
+    }
+
+    impl Budgets {
+        /// Holdings that count what the ledger's holdings count under every
+        /// node, and name only live nodes, keep the ledger too.
+        pub(in crate::world) proof fn tracks_alike(&self, first: Seq<(NodeKey, nat)>, second: Seq<(NodeKey, nat)>, root: BudgetId)
+            requires self.tracks(first, root),
+                forall|id: NodeKey| held_under(self.node_map(), second, id) == held_under(self.node_map(), first, id),
+                forall|i: int| 0 <= i < second.len() ==> self.node_map().contains_key(#[trigger] second[i].0),
+            ensures self.tracks(second, root),
+        {
+            let nodes = self.node_map();
+            let top = root.identity();
+            ledger_nodes(nodes, first, top);
+            assert forall|id: NodeKey| #[trigger] nodes.contains_key(id) implies ledger_node(nodes, second, top, id) by {
+                assert(ledger_node(nodes, first, top, id));
+                assert(held_under(nodes, second, id) == held_under(nodes, first, id));
+            }
+            ledger_nodes(nodes, second, top);
+        }
+    }
 }

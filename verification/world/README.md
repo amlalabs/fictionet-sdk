@@ -257,10 +257,10 @@ with this audit series applied. Other bounds retain their earlier strength.
 
 | Baseline | States | Transitions | Merges | Time | Verdict | Commit |
 | --- | ---: | ---: | ---: | --- | --- | --- |
-| world core with an end let go while a send on it waits for room | 1,354 | 2,269 | 916 | 23.26ms | Holds, key audited | 9fd7baa1f with these changes |
-| lab clock beside a task that spins (control) | 4 | 4 | 1 | 213.98µs | ClockStill, key audited | 9fd7baa1f with these changes |
-| lab clock beside a task that sleeps | 5 | 4 | 0 | 16.87µs | Holds, key audited, no merges | 9fd7baa1f with these changes |
-| world edge | 2,410 | 6,803 | 4,394 | 419.77ms | Holds, key audited | 9fd7baa1f with these changes |
+| world core with an end let go while a send on it waits for room | 1,354 | 2,269 | 916 | 23.26ms | Holds, key audited | 3353fe6f3 |
+| lab clock beside a task that spins (control) | 4 | 4 | 1 | 213.98µs | ClockStill, key audited | 3353fe6f3 |
+| lab clock beside a task that sleeps | 5 | 4 | 0 | 16.87µs | Holds, key audited, no merges | 3353fe6f3 |
+| world edge | 2,410 | 6,803 | 4,394 | 419.77ms | Holds, key audited | 3353fe6f3 |
 
 The sleeping lab-clock graph has no merges; the spinning control audits a
 cyclic merge and retains its expected ClockStill verdict. World-core uses

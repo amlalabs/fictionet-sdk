@@ -271,7 +271,7 @@ where
             // A timer that came due while the step ran no stack waits with
             // the stack. Covered now, by the charge just taken, the proc
             // goes again; if not, the room it waits for readies it.
-            Some(_) if covers => env.again(),
+            Some(_) if !covered && covers => env.again(),
             _ => {}
         }
         Poll::Pending
@@ -532,10 +532,11 @@ fn fork_event(event: &DatagramEvent<SocketAddr>, budget: &Budget) -> DatagramEve
     }
 }
 
-/// A fork of the socket goes its own way from here: its stack, and the
-/// datagrams and packets that wait, are copies in a budget of its own, and
-/// its random stream draws what the original's would next. Its charges
-/// are the forked world's.
+/// A fork of the socket goes its own way from here. It has a budget of its
+/// own. Its stack and work are forked into that budget, so what they keep
+/// is paid for there as the original's is. The datagrams and packets that
+/// wait are copies, and its random stream draws what the original's would
+/// next. Its charges are the forked world's.
 impl<C> Fork for SocketProc<C>
 where
     C: Layer + Fork,
@@ -551,10 +552,10 @@ where
             from_net: s.from_net,
             post: s.post,
             to_net: s.to_net,
-            stack: s.stack.fork(),
+            stack: s.stack.fork_into(&budget),
             timers: s.timers.fork(),
             up: s.up.as_ref().map(|event| fork_event(event, &budget)),
-            works: s.works.fork(),
+            works: s.works.fork_into(&budget),
             out: s.out.iter().map(Fork::fork).collect(),
             sent: s.sent,
             ip_id: s.ip_id,
@@ -720,7 +721,7 @@ mod tests {
     const HOARD_TIMER: Duration = Duration::from_millis(1);
 
     /// The stack above a test socket.
-    #[derive(Audit)]
+    #[derive(Audit, Fork)]
     struct Peer {
         role: Role,
         /// The payload of every datagram heard, in order.
@@ -748,27 +749,6 @@ mod tests {
                 waiting: false,
                 sent: 0,
                 ended: false,
-            }
-        }
-    }
-
-    /// A fork's keeper holds copies of what it kept, which nothing pays
-    /// for: the tests fork no keeper.
-    impl Fork for Peer {
-        fn fork(&self) -> Peer {
-            Peer {
-                role: self.role,
-                heard: self.heard.clone(),
-                kept: self
-                    .kept
-                    .iter()
-                    .map(|c| Chunk::unpaid(c.to_vec()))
-                    .collect(),
-                out: self.out.clone(),
-                next: self.next,
-                waiting: self.waiting,
-                sent: self.sent,
-                ended: self.ended,
             }
         }
     }
@@ -1148,6 +1128,38 @@ mod tests {
         assert!(kept > 0 && kept < 64, "it kept {kept} of 64");
         assert!(keeper.0.holds() <= keeper.0.charges.bytes());
         assert!(keeper.0.charges.bytes() <= EACH);
+    }
+
+    /// A fork of a socket whose stack keeps what it got pays for what its
+    /// stack keeps with its own budget, as the original does, so the fork
+    /// holds what the original holds and its node stops it where the
+    /// original's would.
+    #[test]
+    fn a_fork_pays_for_what_its_stack_keeps() {
+        let mut world = lan(
+            vec![
+                Opening {
+                    addr: SERVER,
+                    number: SERVER_PORT,
+                    role: Role::Keep,
+                    limit: UNLIMITED,
+                },
+                Opening {
+                    addr: CLIENT,
+                    number: CLIENT_PORT,
+                    role: Role::Flood(8),
+                    limit: UNLIMITED,
+                },
+            ],
+            false,
+        );
+        assert_eq!(world.step(world.now()), Ok(Turn::Settled));
+        let fork = world.fork();
+        let keeper = socket(&world, SERVER_PORT).expect("the keeper lives");
+        let forked = socket(&fork, SERVER_PORT).expect("the fork's keeper lives");
+        assert!(!keeper.stack().kept.is_empty(), "the keeper kept datagrams");
+        assert_eq!(forked.0.budget.used(), keeper.0.budget.used());
+        assert_eq!(forked.0.holds(), keeper.0.holds());
     }
 
     /// Names two machines in the network's state.

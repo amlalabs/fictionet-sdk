@@ -1129,10 +1129,10 @@ with this audit series applied. Other bounds retain their earlier strength.
 
 | Baseline | States | Transitions | Merges | Time | Verdict | Commit |
 | --- | ---: | ---: | ---: | --- | --- | --- |
-| the datagram runner over Ignores | 42 | 43 | 2 | 332.50µs | Holds, key audited | 9fd7baa1f with these changes |
-| the stream runner over Ignores | 39 | 43 | 5 | 331.88µs | Holds, key audited | 9fd7baa1f with these changes |
-| the datagram runner over ArmsNow | 12 | 11 | 0 | 33.98µs | Holds, key audited, no merges | 9fd7baa1f with these changes |
-| the stream runner over ArmsNow | 12 | 11 | 0 | 30.62µs | Holds, key audited, no merges | 9fd7baa1f with these changes |
+| the datagram runner over Ignores | 42 | 43 | 2 | 332.50µs | Holds, key audited | 3353fe6f3 |
+| the stream runner over Ignores | 39 | 43 | 5 | 331.88µs | Holds, key audited | 3353fe6f3 |
+| the datagram runner over ArmsNow | 12 | 11 | 0 | 33.98µs | Holds, key audited, no merges | 3353fe6f3 |
+| the stream runner over ArmsNow | 12 | 11 | 0 | 30.62µs | Holds, key audited, no merges | 3353fe6f3 |
 
 Both ArmsNow graphs have no merges; their audits compare no merged
 states. Ignores supplies a merging baseline for each carrier.

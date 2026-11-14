@@ -132,6 +132,14 @@ impl<S, P> World<S, P> {
     }
 }
 
+impl<'w> View<'w> {
+    /// A view of `core`, for a step's [`Env`](super::Env) in a test.
+    #[cfg(test)]
+    pub(super) fn of(core: &'w Core) -> View<'w> {
+        View { core }
+    }
+}
+
 impl<S: Fork + Rebase, P: Fork + Rebase> World<S, P> {
     /// A fork of the world read by its [`Basis`](super::Basis): every time in it taken
     /// relative to its clock, which reads [`Basis::origin`](super::Basis::origin), every id
