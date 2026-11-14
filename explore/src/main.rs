@@ -191,8 +191,11 @@ enum Exploration {
     TlsWrite,
     /// Deferred TLS application construction and ordered plaintext.
     TlsContract,
-    /// The real TLS layer against a rustls client.
+    /// The real TLS layer against a rustls client: the live bounds, audited,
+    /// the split checked, and the controls.
     TlsLayer,
+    /// The TLS layer's large baselines, in two parts.
+    TlsLayerBaselines,
     /// STARTTLS parsing, write fence and discarded plaintext through Switch.
     TlsStarttls,
     /// Encrypted DNS application framing and response identity.
@@ -417,14 +420,57 @@ impl Exploration {
                 }
                 failures
             }
+            Exploration::TlsLayerBaselines => {
+                use fictionet_explore::tls_layer::{Setup, TlsLayerModel};
+                let tls13 = &rustls::version::TLS13;
+                let mut failures = 0;
+                for version in [&rustls::version::TLS12, tls13] {
+                    for (name, setup) in [
+                        ("Layer_base", Setup::BASE),
+                        ("Layer_repeat_base", Setup::REPEAT),
+                    ] {
+                        // The handshake part is audited, and the established
+                        // part where it fits: the key is the same in both.
+                        let handshake = TlsLayerModel::new(version, setup).handshake();
+                        failures += usize::from(!audited(
+                            &format!(
+                                "TLS layer {:?}, {name}, to the established layer",
+                                version.version
+                            ),
+                            &handshake,
+                            Expect::Holds,
+                        ));
+                        let established = handshake.established();
+                        let name = format!(
+                            "TLS layer {:?}, {name}, from the {} established layers",
+                            version.version,
+                            established.starts.len()
+                        );
+                        // TLS 1.2's established parts fit the audit; TLS
+                        // 1.3's, millions of states, run unaudited.
+                        failures +=
+                            usize::from(!if version.version == rustls::ProtocolVersion::TLSv1_2 {
+                                audited(&name, &established, Expect::Holds)
+                            } else {
+                                check_within(&name, &established, Expect::Holds, LARGE)
+                            });
+                    }
+                }
+                failures += usize::from(!audited(
+                    "TLS layer TLSv1_3, Layer_base with early data",
+                    &TlsLayerModel::new(tls13, Setup::EARLY),
+                    Expect::Holds,
+                ));
+                failures
+            }
             Exploration::TlsLayer => {
                 use fictionet::stdlib::services::tls::TlsMutation;
                 use fictionet_explore::tls_layer::{self, LeadsTo, Property, Setup, TlsLayerModel};
                 let tls13 = &rustls::version::TLS13;
                 let mut failures = 0;
-                // The live bounds first, with the key audited and the split
-                // checked state by state; then the large baselines, in their
-                // two parts, past the usual ceiling.
+                // The live bounds, with the key audited and the split checked
+                // state by state; the large baselines are
+                // `tls-layer-baselines`.
                 for version in [&rustls::version::TLS12, tls13] {
                     failures += usize::from(!audited(
                         &format!("TLS layer {:?}, Layer_live_base", version.version),
@@ -443,40 +489,6 @@ impl Exploration {
                     );
                     failures += usize::from(!split.exact);
                 }
-                for version in [&rustls::version::TLS12, tls13] {
-                    for (name, setup) in [
-                        ("Layer_base", Setup::BASE),
-                        ("Layer_repeat_base", Setup::REPEAT),
-                    ] {
-                        // The handshake part is audited; the established
-                        // part, larger and under the same key, is not.
-                        let handshake = TlsLayerModel::new(version, setup).handshake();
-                        failures += usize::from(!audited(
-                            &format!(
-                                "TLS layer {:?}, {name}, to the established layer",
-                                version.version
-                            ),
-                            &handshake,
-                            Expect::Holds,
-                        ));
-                        let established = handshake.established();
-                        failures += usize::from(!check_within(
-                            &format!(
-                                "TLS layer {:?}, {name}, from the {} established layers",
-                                version.version,
-                                established.starts.len()
-                            ),
-                            &established,
-                            Expect::Holds,
-                            LARGE,
-                        ));
-                    }
-                }
-                failures += usize::from(!audited(
-                    "TLS layer TLSv1_3, Layer_base with early data",
-                    &TlsLayerModel::new(tls13, Setup::EARLY),
-                    Expect::Holds,
-                ));
                 for (mutation, setup, property) in [
                     (
                         TlsMutation::LoudAfterClose,
