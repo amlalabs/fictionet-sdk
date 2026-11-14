@@ -74,4 +74,8 @@ pub enum Mutation {
     /// A proc that finishes retires, with its budget node and the nodes
     /// under it, without cancelling its children first.
     RetireLeavesChildren,
+    /// A paid receive whose charge is refused takes the packet all the
+    /// same, with no charge: the packet is read before there is room to
+    /// keep it ([`Env::recv_paid`](super::Env::recv_paid)).
+    PaidTakeDrops,
 }

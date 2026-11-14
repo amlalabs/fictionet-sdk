@@ -491,6 +491,53 @@ impl<'w, S, P> Env<'w, S, P> {
         }
     }
 
+    /// The next packet sent to `end`, with a charge on this proc's node for
+    /// the bytes the link's queue counted for it, which this proc gives back
+    /// when it lets the packet go. The bytes move from the link's paying
+    /// node to this proc's: the queue's count is given back as the charge
+    /// is made, so a packet that moves within one node's subtree is always
+    /// taken. A packet is taken only with its charge. When the charge would
+    /// not go through, the packet stays at the front, in its order, and the
+    /// proc waits for that room as a refused [`charge`](Self::charge) does:
+    /// `Ok(None)`. `Ok(None)` also when there is no packet yet, which
+    /// declares a wait for one, and [`Closed`] as [`recv`](Self::recv)
+    /// gives it.
+    ///
+    /// # Missteps
+    ///
+    /// [`Misstep::ForeignEnd`] if `end` belongs to another proc:
+    /// [`Closed`], and nothing is taken. [`Misstep::ArenaFull`] and
+    /// [`Misstep::ArmingMaximum`] as [`charge`](Self::charge) has them: `Ok(None)`,
+    /// nothing is taken, and no wait.
+    pub fn recv_paid(&mut self, end: LinkEnd) -> Result<Option<(Packet, Charge)>, Closed> {
+        if !self.mine(end) {
+            return Err(Closed);
+        }
+        if self.core.budgets.charges_full() {
+            self.declared.misstep(Misstep::ArenaFull(Arena::Charges));
+            return Ok(None);
+        }
+        match self.core.take_paid(self.me, end) {
+            Ok(Taken::Packet(paid)) => Ok(Some(paid)),
+            Ok(Taken::Empty) => {
+                if !without!(self.core, RecvForgetsWait) {
+                    self.core.wait_recv(self.me, end);
+                }
+                Ok(None)
+            }
+            Ok(Taken::Closed) => Err(Closed),
+            Err(need) => {
+                if self.core.arming_left() {
+                    self.core
+                        .wait_room(self.me, Want::Charge, self.budget, need);
+                } else {
+                    self.declared.misstep(Misstep::ArmingMaximum);
+                }
+                Ok(None)
+            }
+        }
+    }
+
     /// Waits for the other end of `end`'s link to take a packet from its
     /// queue: a take there readies this proc, as a close of the link does.
     /// It is the wait a refused send declares, with no packet refused, for
