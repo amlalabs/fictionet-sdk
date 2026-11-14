@@ -8,9 +8,9 @@ use crate::Result;
 use crate::work_slice::{Gib, scoped};
 
 /// The cap on checking a grouped Kani run's harnesses. Kani links and
-/// instruments the whole `fictionet` crate in the same scope as the
-/// solver, before it starts, and that takes more than 4 GiB; the solver
-/// itself is held to `--timeout-secs`.
+/// instruments the whole `fictionet` crate in the same scope as CBMC,
+/// before CBMC starts, and that takes more than 4 GiB; CBMC's run is held
+/// to `--timeout-secs`.
 const KANI_MEMORY: Gib = Gib(12);
 
 /// The cap on building a grouped Kani run's harnesses: Kani's compiler
@@ -156,11 +156,13 @@ pub fn run(args: &[String]) -> Result {
 /// `--only-codegen`, under `--build-memory-gib` (16 by default) and no time
 /// limit. The second checks them, reusing that build, under `--memory-gib`
 /// (12 by default).
-/// `--timeout-secs` bounds each harness's solver run, through Kani's
-/// `--harness-timeout`; the work before the solver, Kani's linking and
-/// instrumentation of the build, has no time limit. Each phase's time is
-/// reported: the build, the work before the solver, and the solver's time
-/// for each harness as Kani reports it.
+/// `--timeout-secs` bounds each harness's CBMC run, through Kani's
+/// `--harness-timeout`: CBMC reading the harness's program, its symbolic
+/// execution, which unwinds the loops and recursion, and the SAT solve.
+/// The work before CBMC, Kani's linking and instrumentation of the build,
+/// has no time limit. Each phase's time is reported: the build, the work
+/// around CBMC, and CBMC's time for each harness that finished, which
+/// Kani reports as its verification time.
 pub fn kani(args: &[String]) -> Result {
     let mut args = args;
     let mut memory = KANI_MEMORY;
@@ -257,21 +259,21 @@ pub fn kani(args: &[String]) -> Result {
     let status = child.wait()?;
     let checked = began.elapsed();
     let CheckLog {
-        solver,
+        cbmc,
         solved,
         timed_out,
         ..
     } = log;
     println!(
-        "Kani check: {checked:.1?} in all, {solver:.1?} in the solver over {solved} harnesses, \
+        "Kani check: {checked:.1?} in all, {cbmc:.1?} in CBMC over {solved} finished harnesses, \
          {:.1?} before and around it",
-        checked.saturating_sub(solver)
+        checked.saturating_sub(cbmc)
     );
     let limit = timeout.map_or("its".to_string(), |seconds| format!("the {seconds} s"));
     for (harness, before) in &timed_out {
         println!(
             "Kani check: {harness} timed out at {limit} limit, {before:.1?} into the check, \
-             with no time in the solver"
+             before CBMC finished"
         );
     }
     if !timed_out.is_empty() {
@@ -285,12 +287,12 @@ pub fn kani(args: &[String]) -> Result {
     }
 }
 
-/// What the check's output says, line by line: the solver's time for
+/// What the check's output says, line by line: CBMC's time for
 /// each harness that reached a verdict, and each harness whose CBMC run
 /// timed out, with how far into the check it was when it did.
 #[derive(Default)]
 struct CheckLog {
-    solver: std::time::Duration,
+    cbmc: std::time::Duration,
     solved: usize,
     /// The harness being checked, from Kani's "Checking harness" line.
     checking: Option<String>,
@@ -306,7 +308,7 @@ impl CheckLog {
             .and_then(|rest| rest.strip_suffix('s'))
             .and_then(|seconds| seconds.parse::<f64>().ok())
         {
-            self.solver += std::time::Duration::from_secs_f64(seconds);
+            self.cbmc += std::time::Duration::from_secs_f64(seconds);
             self.solved += 1;
         } else if let Some(harness) = line
             .strip_prefix("Checking harness ")
@@ -327,7 +329,7 @@ mod tests {
     use std::time::Duration;
 
     /// A harness whose CBMC run timed out is named, at the time its
-    /// timeout was read, and one that finished is not; the solver's time
+    /// timeout was read, and one that finished is not; CBMC's time
     /// counts only the one that finished.
     #[test]
     fn a_timed_out_harness_is_named() {
