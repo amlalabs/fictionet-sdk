@@ -108,11 +108,14 @@ impl<W: Job> Job for OwnedWork<W> {
 impl<W: Job> Job for ChildWork<W> {
     type Done = (ChildId, W::Done);
     fn cancelled(&self) -> bool {
-        Job::cancelled(&self.work)
+        self.work.as_ref().is_none_or(Job::cancelled)
     }
     fn poll(&mut self, fcx: Option<&Cx>, cx: &mut Context<'_>) -> Poll<Self::Done> {
+        let Some(work) = &mut self.work else {
+            return Poll::Pending;
+        };
         let waker = self.wake.waker(cx.waker());
-        let result = self.work.poll(fcx, &mut Context::from_waker(&waker));
+        let result = work.poll(fcx, &mut Context::from_waker(&waker));
         if result.is_ready() {
             self.finished = true;
         }

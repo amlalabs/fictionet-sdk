@@ -174,6 +174,23 @@ impl<T, const N: usize> Seq<T, N> {
         self.len
     }
 
+    /// Keeps the items that answer `true` to `keep`, in their order, and
+    /// drops the rest: each kept item moves down to the next free place.
+    #[cfg_attr(all(verus_keep_ghost, verus_fixed), verifier::external)]
+    pub fn retain(&mut self, mut keep: impl FnMut(&T) -> bool) {
+        let mut kept = 0;
+        for place in 0..N {
+            if place < self.len
+                && let Some(item) = self.items[place].take()
+                && keep(&item)
+            {
+                self.items[kept] = Some(item);
+                kept += 1;
+            }
+        }
+        self.len = kept;
+    }
+
     /// The items are the places up to the first empty one. Each step of
     /// the iterator looks at one place, with no loop of its own, so a
     /// loop over a sequence unrolls once per place and not once per

@@ -166,7 +166,8 @@ use std::time::{Duration, SystemTime};
 
 #[cfg(doc)]
 use fictionet::stdlib::layer::Budget;
-use fictionet::stdlib::network::route::{self, Prefix, Router};
+use fictionet::stdlib::network::net::{self as graph, ElementId, FabricId, Role};
+use fictionet::stdlib::network::route::Prefix;
 use fictionet::stdlib::network::{icmp, tcp};
 use fictionet::stdlib::services::dns::WallClock;
 use fictionet::stdlib::services::dns::resolver::Config;
@@ -202,6 +203,34 @@ const LINK_QUEUE: usize = 4 << 20;
 
 fn link() -> (End, End) {
     fictionet::pair_with_limit(LINK_QUEUE)
+}
+
+/// Where the network wires its ends: its [`graph::Fabric`], running in the
+/// run, and the router in it that every route, LAN and fallback joins.
+#[derive(Clone, Copy)]
+struct Wires {
+    net: FabricId,
+    router: ElementId,
+}
+
+impl Wires {
+    /// Routes `prefixes` to `end`, as a step of the task being polled in
+    /// `fcx`'s run. A prefix routed already moves to `end`, and an end
+    /// left with no prefix closes.
+    fn route(self, fcx: &Cx, prefixes: Vec<Prefix>, end: End) {
+        graph::run::wire(fcx, self.net, self.router, end, Role::Route(prefixes));
+    }
+
+    /// Makes `end` the router's way out for packets no route matches.
+    fn fallback(self, fcx: &Cx, end: End) {
+        graph::run::wire(fcx, self.net, self.router, end, Role::Fallback);
+    }
+
+    /// Makes `end` the member of LAN `lan` at `addr`, which must be an
+    /// address the LAN takes ([`graph::Lan::takes`]).
+    fn member(self, fcx: &Cx, lan: ElementId, addr: IpAddr, end: End) {
+        graph::run::wire(fcx, self.net, lan, end, Role::Member(addr));
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -659,18 +688,22 @@ impl Net {
             None
         };
         let caller = fcx.clone();
-        let router = route::router(fcx, Vec::<(Prefix, End)>::new());
+        let mut net = graph::Fabric::new();
         // Every host is one hop from the sandbox: the router is private.
-        router.keep_ttl();
+        let router = net.add(graph::Router::new().keep_ttl());
         let lans = make_lans(
-            fcx,
-            &router,
+            &mut net,
+            router,
             &subnet,
             subnet6.as_ref(),
             &self.pools,
             self.lans,
             &self.members,
         )?;
+        let wires = Wires {
+            net: graph::run::start(fcx, net),
+            router,
+        };
         let world = Arc::new(Mutex::new(World::new(self.pools)));
         let routes: Vec<(String, Prefix)> = self.routes;
         let fixed: Vec<Prefix> = routes.iter().map(|(_, p)| *p).collect();
@@ -702,7 +735,7 @@ impl Net {
 
         // Everything without a better route: answered with "host unreachable".
         let (router_side, unreachable_side) = link();
-        router.fallback(router_side);
+        wires.fallback(fcx, router_side);
         let gateways = (subnet.gateway, subnet6.map(|subnet| subnet.gateway));
         let report = self.unreachable.clone();
         let drop_unrouted = self.drop_unrouted;
@@ -721,7 +754,7 @@ impl Net {
             fcx: fcx.clone(),
             subnet,
             subnet6,
-            router,
+            wires,
             world,
             leases: Arc::new(Mutex::new(Leases::default())),
             gateway_tcp: Arc::new(Mutex::new(Vec::new())),
@@ -754,14 +787,14 @@ impl Net {
                     .collect();
                 if !prefixes.is_empty() {
                     let routed = context.routed(&fcx, sandbox, prefixes.clone());
-                    shared.router.add_prefixes(prefixes, routed);
+                    shared.wires.route(&fcx, prefixes, routed);
                     continue;
                 }
                 if let Some((name, lan, addr)) =
                     members.iter().find(|(n, _, _)| n == sandbox.name())
                 {
                     if let Some(seg) = shared.lans.get(&lan.name) {
-                        context.join_lan(&fcx, name, &lan.name, &seg.lan, *addr, sandbox);
+                        context.join_lan(&fcx, name, seg.lan, *addr, sandbox);
                     }
                     continue;
                 }
@@ -855,7 +888,7 @@ struct Shared {
     fcx: Cx,
     subnet: Subnet,
     subnet6: Option<Subnet6>,
-    router: Router,
+    wires: Wires,
     world: Arc<Mutex<World>>,
     leases: Arc<Mutex<Leases>>,
     gateway_tcp: Arc<Mutex<Vec<tcp::Endpoint>>>,
@@ -879,7 +912,7 @@ impl Shared {
             fcx: &self.fcx,
             subnet: self.subnet,
             subnet6: self.subnet6,
-            router: &self.router,
+            wires: self.wires,
             lans: &self.lans,
             admission: self.admission(),
             limits: self.limits,
@@ -907,7 +940,7 @@ impl Shared {
             hooks: self.hooks.clone(),
             sandbox_budget: self.limits.sandbox_budget,
             egress: self.egress.clone(),
-            router: self.router.clone(),
+            wires: self.wires,
             abort_peers: Arc::new(move |which| {
                 abort.abort_peers(which);
                 for tcp in gateway_tcp.lock().iter() {
@@ -921,18 +954,19 @@ impl Shared {
 /// One LAN of the network ([`Net::lan`]).
 struct LanSeg {
     prefix: Prefix,
-    lan: route::Lan,
+    /// Its element in the net.
+    lan: ElementId,
     /// Where its DNS answers: its first address.
     dns: IpAddr,
     /// Addresses members have, which hosts may not take.
     members: HashSet<IpAddr>,
 }
 
-/// Starts the network's LANs: each wired to the router through its
-/// gateway, with its drops recorded. Checks them and their members.
+/// Adds the network's LANs to `net`: each joined to `router` through its
+/// gateway. Checks them and their members.
 fn make_lans(
-    fcx: &Cx,
-    router: &Router,
+    net: &mut graph::Fabric,
+    router: ElementId,
     subnet: &Subnet,
     subnet6: Option<&Subnet6>,
     pools: &Pools,
@@ -973,10 +1007,11 @@ fn make_lans(
                 prefix.addr, prefix.len
             )));
         }
-        let lan = route::lan(fcx, prefix);
-        let (lan_side, router_side) = link();
-        lan.gateway(lan_side)?;
-        router.add(prefix, router_side);
+        let lan = net.add(graph::Lan::new(prefix));
+        assert!(
+            net.join(router, Role::Route(vec![prefix]), lan, Role::Gateway),
+            "a router takes a route and a LAN a gateway"
+        );
         let dns = prefix
             .nth(1)
             .ok_or_else(|| fictionet::Error::msg("a LAN has room for its DNS"))?;
@@ -1048,8 +1083,9 @@ fn start_gateway(shared: &Arc<Shared>, build: &Gateway) -> Result<(), Error> {
     for gateway in gateways {
         let host = build(Host::new("gateway"), declared.clone());
         let attach = |side| {
-            shared.router.add(host_prefix(gateway), side);
-            Ok(())
+            shared
+                .wires
+                .route(&shared.fcx, vec![host_prefix(gateway)], side)
         };
         let tcp = installation
             .gateway(gateway, &host, attach)
@@ -1058,7 +1094,7 @@ fn start_gateway(shared: &Arc<Shared>, build: &Gateway) -> Result<(), Error> {
     }
     for seg in shared.lans.values() {
         let host = build(Host::new("gateway"), declared.clone());
-        let attach = |side| seg.lan.add(seg.dns, side).map_err(|e| e.to_string());
+        let attach = |side| shared.wires.member(&shared.fcx, seg.lan, seg.dns, side);
         let tcp = installation
             .gateway(seg.dns, &host, attach)
             .map_err(failed(seg.dns))?;
@@ -1136,10 +1172,11 @@ mod tests {
             fictionet::Seed::random(),
             |fcx| async move {
                 let subnet = Subnet::new("104.18.0.0/16".parse().unwrap()).unwrap();
-                let router = route::router(&fcx, Vec::<(Prefix, End)>::new());
+                let mut net = graph::Fabric::new();
+                let router = net.add(graph::Router::new().keep_ttl());
                 let lans = make_lans(
-                    &fcx,
-                    &router,
+                    &mut net,
+                    router,
                     &subnet,
                     None,
                     &TEST_POOLS,
@@ -1175,7 +1212,10 @@ mod tests {
                     fcx: fcx.clone(),
                     subnet,
                     subnet6: None,
-                    router,
+                    wires: Wires {
+                        net: graph::run::start(&fcx, net),
+                        router,
+                    },
                     world,
                     leases: Arc::default(),
                     gateway_tcp: Arc::default(),
@@ -1271,17 +1311,26 @@ mod tests {
                 // The internet side: a router with the world behind the
                 // attachment, a machine at each client address, and a raw
                 // link for spoofed SYNs, whose SYN-ACKs have no route back.
-                let internet = route::router(&fcx, Vec::<(Prefix, End)>::new());
-                internet.add("10.40.0.0/16".parse()?, attacher.attach("internet")?);
+                let mut outside = graph::Fabric::new();
+                let router = outside.add(graph::Router::new());
+                let internet = Wires {
+                    net: graph::run::start(&fcx, outside),
+                    router,
+                };
+                internet.route(
+                    &fcx,
+                    vec!["10.40.0.0/16".parse()?],
+                    attacher.attach("internet")?.into(),
+                );
                 let (raw_side, mut raw) = link();
-                internet.add("192.0.2.1/32".parse()?, raw_side);
+                internet.route(&fcx, vec!["192.0.2.1/32".parse()?], raw_side);
                 let clients: Vec<IpAddr> = (0..200u32)
                     .map(|n| IpAddr::V4(Ipv4Addr::from(0xc612_0000 + n)))
                     .collect();
                 let mut machines = Vec::new();
                 for &addr in &clients {
                     let (router_side, side) = link();
-                    internet.add(host_prefix(addr), router_side);
+                    internet.route(&fcx, vec![host_prefix(addr)], router_side);
                     machines.push(tcp::endpoint(&fcx, side, addr));
                 }
 
@@ -1328,7 +1377,7 @@ mod tests {
 
                 // The route's sandbox detaches: its open connection is
                 // reset at once, not left to time out.
-                internet.add("10.40.0.0/16".parse()?, link().0);
+                internet.route(&fcx, vec!["10.40.0.0/16".parse()?], link().0);
                 fcx.sleep(Duration::from_secs(1)).await?;
                 assert_eq!(gone.load(Ordering::SeqCst), 1);
                 assert_eq!(net.peers.peers(), 0);
