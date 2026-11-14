@@ -197,6 +197,10 @@ pub(super) struct ProcRest {
     on_links: bool,
     /// Whether it waits for the answer to one of its asks, which say so.
     on_asks: bool,
+    /// How many link ends name it as their owner: the length of its range
+    /// in the links' owner index, kept by `hand_over` and `remove_link`,
+    /// so that a proc that owns none is not looked up there.
+    ends: usize,
 }
 
 /// What a step declared, collected by its [`Env`](super::Env) and handed
@@ -348,6 +352,7 @@ impl Core {
                 queued: false,
                 on_links: false,
                 on_asks: false,
+                ends: 0,
             },
         ))
     }
@@ -639,9 +644,14 @@ impl Core {
         }
     }
 
-    /// The link ends `id` owns, found by each end's owner.
+    /// The link ends `id` owns, found by each end's owner. A live proc
+    /// that owns none, by its count, is not looked up; a proc being
+    /// retired, which has left its slot, is.
     fn owned(&self, id: ProcId) -> Seq<LinkEnd, ENDS> {
         let mut owned = Seq::new();
+        if self.procs.rest(id.0).is_some_and(|rest| rest.ends == 0) {
+            return owned;
+        }
         for (link, of) in self.links.matching(LinkKey::Owner(id)) {
             for side in [Side::Inside, Side::Outside] {
                 if of.owner(side) == Some(id) {
@@ -1018,6 +1028,40 @@ impl Core {
         }
         if let Some(&link) = self.links.get(end.link) {
             self.links.replace(end.link, link.owned_by(end.side, to));
+            self.count_end(owner, false);
+            self.count_end(to, true);
+        }
+    }
+
+    /// Whether each live proc's count of the ends it owns is the number
+    /// of ends the links' owner index finds for it, so the two cannot
+    /// drift apart unseen.
+    #[cfg(any(test, kani))]
+    pub(super) fn owners_hold(&self) -> bool {
+        for (id, _, rest) in self.procs.iter() {
+            let mut found = 0;
+            for (_, of) in self.links.matching(LinkKey::Owner(ProcId(id))) {
+                for side in [Side::Inside, Side::Outside] {
+                    if of.owner(side) == Some(ProcId(id)) {
+                        found += 1;
+                    }
+                }
+            }
+            if found != rest.ends {
+                return false;
+            }
+        }
+        true
+    }
+
+    /// Counts an end that `owner`, if any, now owns, or no longer owns.
+    fn count_end(&mut self, owner: Option<ProcId>, owns: bool) {
+        if let Some(rest) = owner.and_then(|owner| self.procs.rest_mut(owner.0)) {
+            if owns {
+                rest.ends += 1;
+            } else {
+                rest.ends -= 1;
+            }
         }
     }
 
@@ -1297,7 +1341,11 @@ impl Core {
         // is readied, to find it gone.
         let mut waiting: Seq<ProcId, { ENDS + PROCS }> = Seq::new();
         self.forget_sends(id, &mut waiting);
-        self.links.remove(id);
+        if let Some((link, _)) = self.links.remove(id) {
+            for side in [Side::Inside, Side::Outside] {
+                self.count_end(link.owner(side), false);
+            }
+        }
         for at in 0..waiting.len() {
             self.ready(*waiting.get(at).expect("within the length"));
         }
