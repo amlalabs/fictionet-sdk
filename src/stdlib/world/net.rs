@@ -1345,6 +1345,164 @@ mod tests {
         client.join().unwrap();
     }
 
+    /// A sandbox that keeps sending packets too long for a block, none of
+    /// which its budget of one block and a byte can copy out, does not
+    /// hold the world's clock: each is dropped as it is read, a turn takes
+    /// a bounded number of them, dropped ones included, and the world's
+    /// timers fire on time.
+    ///
+    /// The test first fills the connection while nothing reads it, which
+    /// says how many packets it holds unread. While the world times its
+    /// sleeps, the senders' sends succeed more often than that, so the
+    /// world read packets during the timed sleeps. Every send succeeds or
+    /// finds the connection full, and when the sandbox leaves, the log
+    /// counts every packet sent as dropped for want of room: those reads
+    /// were drops.
+    #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
+    #[test]
+    fn a_stream_of_packets_the_budget_cannot_pay_for_lets_the_clock_move() {
+        use fictionet::relay::{self, Message, unix};
+        use std::os::fd::AsRawFd;
+        use std::sync::atomic::{AtomicBool, AtomicU64};
+        let path =
+            std::env::temp_dir().join(format!("fictionet-net-unpaid-{}.sock", std::process::id()));
+        let (attacher, attachments) = fictionet::attachments();
+        let _listening =
+            fictionet::listen(fictionet::WorldSocket::UnixSocket(path.clone()), attacher).unwrap();
+        let sent = Arc::new(AtomicU64::new(0));
+        let stop = Arc::new(AtomicBool::new(false));
+        let (filled_tx, filled_rx) = std::sync::mpsc::channel::<()>();
+        let (window_tx, window_rx) = std::sync::mpsc::channel();
+        let (dropped_tx, dropped_rx) = std::sync::mpsc::channel();
+        let world_sent = sent.clone();
+        let world = std::thread::spawn(move || {
+            fictionet::block_on(fictionet::run(
+                fictionet::Seed::from_u64(1),
+                move |fcx| async move {
+                    // The network takes the sandbox, and so reads it, only
+                    // once the test has filled its connection.
+                    let deadline = fcx.now() + Duration::from_secs(10);
+                    while filled_rx.try_recv().is_err() {
+                        assert!(fcx.now() < deadline, "the connection was never filled");
+                        fcx.sleep(Duration::from_millis(1)).await?;
+                    }
+                    let taken = Arc::new(AtomicBool::new(false));
+                    let detached: Arc<Mutex<Vec<graph::Dropped>>> = Arc::default();
+                    let (seen_taken, seen) = (taken.clone(), detached.clone());
+                    Net::new(TEST_POOLS)
+                        .ipv4_only()
+                        .limits(Limits {
+                            sandbox_budget: crate::listen::PACKET_SLOT + 1,
+                            ..Limits::default()
+                        })
+                        .on_attachment(move |fact| match fact.change {
+                            AttachmentChange::Attached => seen_taken.store(true, Ordering::Relaxed),
+                            AttachmentChange::Detached { dropped } => seen.lock().push(dropped),
+                            AttachmentChange::Bound { .. } => {}
+                        })
+                        .start(&fcx, attachments)?;
+                    let deadline = fcx.now() + Duration::from_secs(10);
+                    while !taken.load(Ordering::Relaxed) {
+                        assert!(fcx.now() < deadline, "the network never took the sandbox");
+                        fcx.sleep(Duration::from_millis(1)).await?;
+                    }
+                    // Each sleep, in host time: a world whose clock was
+                    // held by the sandbox's reads wakes late.
+                    let before = world_sent.load(Ordering::Relaxed);
+                    let mut longest = Duration::ZERO;
+                    for _ in 0..20 {
+                        let asked = std::time::Instant::now();
+                        fcx.sleep(Duration::from_millis(5)).await?;
+                        longest = longest.max(asked.elapsed());
+                    }
+                    let during = world_sent.load(Ordering::Relaxed) - before;
+                    window_tx.send((longest, during)).unwrap();
+                    let deadline = fcx.now() + Duration::from_secs(20);
+                    while detached.lock().is_empty() {
+                        assert!(fcx.now() < deadline, "the sandbox never detached");
+                        fcx.sleep(Duration::from_millis(5)).await?;
+                    }
+                    dropped_tx.send(detached.lock().clone()).unwrap();
+                    fcx.cancel();
+                    Ok(())
+                },
+            ))
+        });
+        let fd = unix::connect(&path).unwrap();
+        let hello = Message::Hello(relay::Hello {
+            version: relay::VERSION,
+            mtu: 1500,
+            kind: "tun".into(),
+            name: "agent".into(),
+        });
+        unix::send(fd.as_raw_fd(), &hello.encode(), false).unwrap();
+        let mut buf = vec![0u8; relay::MAX_MESSAGE + 1];
+        let n = unix::recv(fd.as_raw_fd(), &mut buf, false).unwrap();
+        assert_eq!(buf[..n], [relay::ACCEPT]);
+        let long = vec![0x45; 3 * crate::listen::PACKET_SLOT];
+        // What the connection holds unread.
+        let mut held = 0u64;
+        while unix::send_parts(fd.as_raw_fd(), &[&[relay::PACKET], &long], true).is_ok() {
+            held += 1;
+        }
+        sent.store(held, Ordering::Relaxed);
+        filled_tx.send(()).unwrap();
+        let fd = Arc::new(fd);
+        // Several threads send on the one connection, so it rarely runs
+        // empty. Each counts the sends the connection took.
+        let senders: Vec<_> = (0..4)
+            .map(|_| {
+                let (fd, sent, stop, long) = (fd.clone(), sent.clone(), stop.clone(), long.clone());
+                std::thread::spawn(move || -> std::io::Result<()> {
+                    while !stop.load(Ordering::Relaxed) {
+                        match unix::send_parts(fd.as_raw_fd(), &[&[relay::PACKET], &long], true) {
+                            Ok(()) => {
+                                sent.fetch_add(1, Ordering::Relaxed);
+                            }
+                            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                                std::thread::yield_now()
+                            }
+                            Err(e) => return Err(e),
+                        }
+                    }
+                    Ok(())
+                })
+            })
+            .collect();
+        let window = window_rx.recv_timeout(Duration::from_secs(30));
+        stop.store(true, Ordering::Relaxed);
+        for sender in senders {
+            sender
+                .join()
+                .unwrap()
+                .expect("a send failed while the world ran");
+        }
+        drop(fd);
+        let total = sent.load(Ordering::Relaxed);
+        let (longest, during) = window.expect("the world's timed sleeps never ended");
+        let dropped = dropped_rx
+            .recv_timeout(Duration::from_secs(30))
+            .expect("the sandbox's detach never reached the log");
+        world.join().unwrap().unwrap();
+        assert!(
+            during > held,
+            "the connection took {during} packets while the world's sleeps were timed, no more \
+             than the {held} it holds unread: the world may not have read it then"
+        );
+        assert!(
+            longest < Duration::from_secs(1),
+            "a 5 ms timer took {longest:?} while the sandbox sent packets its budget could not pay for"
+        );
+        assert_eq!(
+            dropped,
+            [graph::Dropped {
+                oversized: 0,
+                unpaid: total,
+            }],
+            "every packet the sandbox sent was read and dropped for want of room"
+        );
+    }
+
     #[test]
     fn lan_dns_endpoints_start_in_name_order() {
         fictionet::block_on(fictionet::run(
