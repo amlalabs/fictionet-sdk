@@ -327,6 +327,7 @@ impl<C: Controller> Answer for TcpServer<C> {
 /// A FINS/UDP server on a UDP socket: each datagram one frame, each reply
 /// to its sender. A datagram waits while the reply before it is unsent,
 /// or while the budget has no room for [`MOST_HELD`].
+#[derive(Audit)]
 pub struct Udp<C> {
     server: Server<C>,
     reply: Option<Datagram<SocketAddr>>,
