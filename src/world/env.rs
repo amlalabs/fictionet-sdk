@@ -297,6 +297,24 @@ impl<'w, S, P> Env<'w, S, P> {
         }
     }
 
+    /// How many packets wait to be read at `end`, an end this proc owns or
+    /// the other end of one it owns: what it has not read yet, or what it
+    /// sent that the other end has not taken. Zero once the link is gone.
+    ///
+    /// # Missteps
+    ///
+    /// [`Misstep::ForeignEnd`] if neither `end` nor the other end of its
+    /// link belongs to this proc: zero.
+    pub fn waiting(&mut self, end: LinkEnd) -> usize {
+        if !self.core.may_use(self.me, end.other()) && !self.mine(end) {
+            return 0;
+        }
+        match self.core.links.rest(end.link) {
+            Some(ends) => ends.end(end.side).inbox.len(),
+            None => 0,
+        }
+    }
+
     /// The next packet sent to `end`. `Ok(None)` when there is none yet,
     /// which declares a wait for one. [`Closed`] once the link is closed
     /// and every packet sent to `end` has been read.

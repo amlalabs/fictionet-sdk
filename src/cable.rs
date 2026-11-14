@@ -250,6 +250,35 @@ impl End {
         env.recv(end).map_err(|_| RecvError::Closed)
     }
 
+    /// Ready while fewer than `under` packets this end sent wait at the
+    /// other end to be taken. Otherwise it waits for the other end to take
+    /// one, in a step of the task polled with `cx`: a take there, or the
+    /// link closing, polls the task again. For a reader of an outside
+    /// source that sends here only what the world takes, so that what the
+    /// world does not take is left at the source.
+    ///
+    /// # Panics
+    ///
+    /// Outside the tasks of the run the end's link was made in.
+    pub(crate) fn poll_taken(
+        &mut self,
+        fcx: &Cx,
+        cx: &mut std::task::Context<'_>,
+        under: usize,
+    ) -> Poll<()> {
+        fcx.run.step_in(cx, |env| {
+            let end = self.bind(&fcx.run, env);
+            // The end is the task's while it uses it, for the rest of its
+            // step, and while it waits there, as for a receive.
+            AsyncState::hold_to_use(env, end);
+            if env.waiting(end.other()) < under {
+                return Poll::Ready(());
+            }
+            env.wait_taken(end);
+            Poll::Pending
+        })
+    }
+
     /// Sends a packet to the other end.
     ///
     /// This never waits, so it takes no context and cannot be cancelled.
