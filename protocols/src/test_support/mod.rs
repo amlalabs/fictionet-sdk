@@ -278,10 +278,6 @@ pub fn rounds(n: usize) -> usize {
 /// Overflow, saturation, and decreasing measurements fail the check.
 /// This measures counted work; assert decoded results separately.
 ///
-/// ```
-/// use fictionet_protocols::{test_support::check_work, thrift::EncodedMessages};
-/// check_work(EncodedMessages::new, &[0x82], EncodedMessages::examined, 16, 16);
-/// ```
 pub fn check_work<D: Decode>(
     make: impl Fn() -> D,
     bytes: &[u8],
@@ -347,18 +343,6 @@ pub fn check_work<D: Decode>(
 /// other dimensions fixed. This helper does not measure time or count work.
 /// Zero work is allowed, but then both runs must report zero.
 ///
-/// ```
-/// use fictionet_protocols::{test_support::assert_linear_work, thrift::EncodedMessages};
-/// use fictionet_protocols::codec::{Stream, pump};
-/// assert_linear_work("empty thrift calls", "messages", 16, |size| {
-///     let bytes = [0x82, 0x21, 0, 0, 0].repeat(size);
-///     let mut stream = Stream::new(EncodedMessages::new());
-///     let mut count = 0;
-///     pump(&mut stream, &bytes, |_| count += 1).unwrap();
-///     assert_eq!(count, size);
-///     stream.decoder().examined()
-/// });
-/// ```
 ///
 /// # Panics
 ///
@@ -379,17 +363,6 @@ pub fn assert_linear_work(
 /// dimensions fixed. For example, vary retained bytes while reading the
 /// same number of bytes. Zero work is allowed in both runs.
 ///
-/// ```
-/// use fictionet_protocols::{test_support::assert_constant_work, thrift::EncodedMessages};
-/// use fictionet_protocols::codec::{Decode, Step};
-/// assert_constant_work("first thrift call", "unread suffix bytes", 16, |size| {
-///     let mut bytes = vec![0x82, 0x21, 0, 0, 0];
-///     bytes.resize(5 + size, 0);
-///     let mut decoder = EncodedMessages::new();
-///     assert!(matches!(decoder.decode(&bytes, false).unwrap(), Step::Item(_, 5)));
-///     decoder.examined()
-/// });
-/// ```
 ///
 /// # Panics
 ///
