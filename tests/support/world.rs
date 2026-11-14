@@ -8,9 +8,9 @@
 use std::future::Future;
 use std::time::Duration;
 
-use fictionet::{Cx, block_on, lab};
+use fictionet::{Cancelled, Cx, RaceError, block_on, lab};
 
-use crate::{Done, ended_with_done, timeout};
+use crate::{Done, ended_with_done};
 
 /// Runs a closed lab world for at most `limit` of its time and requires
 /// Done.
@@ -29,17 +29,33 @@ where
     F: FnOnce(Cx) -> Fut + Send + 'static,
     Fut: Future<Output = fictionet::Result> + Send + 'static,
 {
-    let result = block_on(lab(options, move |fcx| async move {
+    let result = lab_world(options, limit, move |fcx| async move {
+        f(fcx).await?;
+        Err(fictionet::Error::from(Done))
+    });
+    ended_with_done(result).unwrap_or_else(|e| panic!("the world failed: {e}"));
+}
+
+/// Runs a lab world on this thread and returns how it ended. Its world
+/// function gets at most `limit` of world time: past that, the run ends
+/// with an error that says so. Tasks it spawns and leaves running when it
+/// returns are not limited.
+pub fn lab_world<F, Fut>(seed: fictionet::Seed, limit: Duration, f: F) -> fictionet::Result
+where
+    F: FnOnce(Cx) -> Fut + Send,
+    Fut: Future<Output = fictionet::Result> + Send + 'static,
+{
+    block_on(lab(seed, move |fcx| {
         let clock = fcx.clone();
-        match timeout(&clock, limit, f(fcx)).await {
-            Some(outcome) => outcome?,
-            None => {
-                return Err(fictionet::Error::msg(format!(
+        let world = f(fcx);
+        async move {
+            match clock.race(Some(clock.now() + limit), world).await {
+                Ok(outcome) => outcome,
+                Err(RaceError::Cancelled) => Err(Cancelled.into()),
+                Err(RaceError::Deadline) => Err(fictionet::Error::msg(format!(
                     "the world ran past its limit of {limit:?} of world time"
-                )));
+                ))),
             }
         }
-        Err(fictionet::Error::from(Done))
-    }));
-    ended_with_done(result).unwrap_or_else(|e| panic!("the world failed: {e}"));
+    }))
 }
