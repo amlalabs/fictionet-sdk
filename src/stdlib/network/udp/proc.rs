@@ -1002,6 +1002,7 @@ mod tests {
         type Own = Host;
         type Stack = NoStack<ByteStream>;
         type Segments = NoSegments;
+        type Wake = ();
         type Socket = Peer;
         type Element = fictionet::stdlib::network::net::Elem;
         type Machine = fictionet::stdlib::network::net::NoMachine;
