@@ -8,7 +8,7 @@ use self::verus_proofs::{records, within_limit};
 #[cfg(all(verus_keep_ghost, verus_budget))]
 use vstd::prelude::*;
 
-use super::core::{NODES, ProcId, WAITS};
+use super::core::{CHARGES, NODES, ProcId, WAITS};
 use super::link::{Link, LinkEnd};
 
 /// A node in the world's tree of budgets.
@@ -97,6 +97,38 @@ impl std::hash::Hash for BudgetId {
 pub struct Charge {
     node: BudgetId,
     bytes: usize,
+    /// Where the budget tree keeps it while it is not given back.
+    held: Id<Held>,
+}
+
+/// A charge not given back yet: its node and its bytes. The budget tree
+/// keeps one for each [`Charge`] it made, until that charge is given back
+/// or its node retires, so that a charge is given back once, and by
+/// whichever proc holds the charge that was made.
+#[derive(Clone, Copy, Fork, PartialEq, Eq, Hash)]
+#[cfg_attr(all(verus_keep_ghost, verus_budget), verus_verify)]
+pub(super) struct Held {
+    node: BudgetId,
+    bytes: usize,
+}
+
+/// A held charge is found by its node, so that a node's retirement finds
+/// the charges against it.
+#[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_verify)]
+impl Keys for Held {
+    type Key = BudgetId;
+    type Keys = [Option<BudgetId>; 1];
+
+    #[cfg(verus_keep_ghost)]
+    verus! {
+        closed spec fn spec_keys(&self) -> Self::Keys {
+            [Some(self.node)]
+        }
+    }
+
+    fn keys(&self) -> Self::Keys {
+        [Some(self.node)]
+    }
 }
 
 /// One node: plain integers, and what it knows of its waits for room.
@@ -108,11 +140,6 @@ pub(super) struct Node {
     /// What it holds: what was charged to it and to the nodes under it,
     /// and not given back.
     used: usize,
-    /// The bytes of the charges made to this node itself and not given
-    /// back. A charge is given back only while its node counts it, so a
-    /// charge given back twice, or one made in another world, cannot give
-    /// back bytes that a link's queue counted here.
-    charged: usize,
     parent: Option<BudgetId>,
     /// How many procs that have not retired have their own node here or
     /// under here: while any has, the node is charged and does not retire.
@@ -121,10 +148,6 @@ pub(super) struct Node {
     /// it has no room for has been passed over, or that this wait holds
     /// the node's one reservation.
     watch: Watch,
-    /// For a node with a limit: how many waits for room are under it in
-    /// the index of waits, so that a release where none is costs a look at
-    /// this count.
-    waits: usize,
 }
 
 /// Bytes promised at nodes with a limit, by node: what the readied waits
@@ -320,6 +343,8 @@ pub(super) struct Budgets {
     /// The index of the waits under each node with a limit: the node and
     /// the wait's age.
     under: Table<(BudgetId, u64), (), WAITS>,
+    /// Every charge not given back, found by its node.
+    charges: IndexedArena<Held, CHARGES>,
     /// How many times bytes of other procs may go through a node past the
     /// oldest wait it has no room for before that wait holds its
     /// reservation. See [`World::with_room_skip_bound`](super::World::with_room_skip_bound).
@@ -331,10 +356,12 @@ pub(super) struct Budgets {
     pub(super) mutation: super::Mutation,
 }
 
-/// A charge names the node it counts against.
+/// A charge names the node it counts against, and where the budget tree
+/// keeps it.
 impl super::Rebase for Charge {
     fn rebase(&mut self, basis: &mut super::Basis) {
         basis.budget(&mut self.node);
+        basis.charge(&mut self.held);
     }
 }
 
@@ -342,6 +369,12 @@ impl Budgets {
     /// The slots of the nodes' arena, for a [`Basis`](super::Basis).
     pub(super) fn lives(&self) -> super::basis::Lives {
         super::basis::Lives::of(self.nodes.iter().map(|(id, _)| id))
+    }
+
+    /// The slots of the held charges' arena, for a
+    /// [`Basis`](super::Basis).
+    pub(super) fn charge_lives(&self) -> super::basis::Lives {
+        super::basis::Lives::of(self.charges.iter().map(|(id, _)| id))
     }
 
     /// The rule the explorer has taken out of the core, if any.
@@ -423,12 +456,23 @@ impl Budgets {
             basis.budget(&mut node);
             self.under.insert((node, rank(armed)), ());
         }
+        let mut held: Seq<Id<Held>, CHARGES> = Seq::new();
+        for (id, _) in self.charges.iter() {
+            held.push(id);
+        }
+        for at in 0..held.len() {
+            let id = *held.get(at).expect("within the length");
+            let mut charge = *self.charges.get(id).expect("listed above");
+            basis.budget(&mut charge.node);
+            self.charges.replace(id, charge);
+        }
     }
 
-    /// Sets the generations of the nodes' arena to zero, once every id of
-    /// a node has been renumbered.
+    /// Sets the generations of the nodes' and the held charges' arenas to
+    /// zero, once every id of a node and of a charge has been renumbered.
     pub(super) fn renumber(&mut self) {
         self.nodes.renumber();
+        self.charges.renumber();
     }
 }
 
@@ -439,19 +483,26 @@ impl Budgets {
     #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_spec(result =>
         ensures result.0.storage_valid(), result.0.node_count() == 1, result.0.counts_fit(),
             result.0.node_is(result.1, usize::MAX, 0, None),
-            result.0.valid_tree(), result.0.tracks(vstd::seq::Seq::empty(), result.1)
+            result.0.valid_tree(), result.0.tracks(vstd::seq::Seq::empty(), result.1),
+            result.0.charges_kept(),
+            result.0.charge_holdings() == Map::<(usize, u32), ((usize, u32), nat)>::empty()
     ))]
     pub(super) fn new(skips: usize) -> (Budgets, BudgetId) {
         let mut budgets = Budgets {
             nodes: IndexedArena::new(),
             waits: IndexedTable::new(),
             under: Table::new(),
+            charges: IndexedArena::new(),
             skips,
             #[cfg(feature = "explore")]
             mutation: super::Mutation::None,
         };
         #[cfg(all(verus_keep_ghost, verus_budget))]
-        proof! { budgets.empty_fits(); budgets.empty_map(); }
+        proof! {
+            budgets.empty_fits();
+            budgets.empty_map();
+            budgets.no_charges();
+        }
         #[cfg(all(verus_keep_ghost, verus_budget))]
         let empty = verus_exec_expr!(Ghost(budgets));
         let root = budgets.add(None, usize::MAX);
@@ -476,7 +527,9 @@ impl Budgets {
             final(self).node_count() == old(self).node_count() + 1,
             forall|other: BudgetId| other.0.slot_index() != result.0.slot_index() ==>
                 final(self).lookup(other) == old(self).lookup(other),
-            final(self).added_node(*old(self), result, limit, parent)
+            final(self).added_node(*old(self), result, limit, parent),
+            final(self).charge_holdings() == old(self).charge_holdings(),
+            old(self).charges_kept() ==> final(self).charges_kept()
     ))]
     pub(super) fn add(&mut self, parent: Option<BudgetId>, limit: usize) -> BudgetId {
         #[cfg(all(verus_keep_ghost, verus_budget))]
@@ -484,11 +537,9 @@ impl Budgets {
         let id = BudgetId(self.nodes.insert(Node {
             limit,
             used: 0,
-            charged: 0,
             parent,
             held_by: 0,
             watch: Watch::Clear,
-            waits: 0,
         }));
         #[cfg(all(verus_keep_ghost, verus_budget))]
         proof! { Self::added(*old(self), *self, id); Self::added_fresh(*old(self), id); }
@@ -596,27 +647,50 @@ impl Budgets {
     }
 
     /// Counts `bytes` against `id` and every node above it, if they fit.
+    /// The charge is held until it is given back or its node retires. The
+    /// held charges' arena must have room ([`charges_full`](Self::charges_full)).
     #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_spec(result =>
-        requires old(self).valid_tree(),
+        requires old(self).valid_tree(), old(self).charges_kept(), old(self).charges_room(),
         ensures
-            final(self).valid_tree(),
+            final(self).valid_tree(), final(self).charges_kept(),
             result.is_some() ==> records(result.unwrap(), id, bytes)
-                && old(self).charged(*final(self), id, bytes),
+                && old(self).charged(*final(self), id, bytes)
+                && final(self).holds(result.unwrap()),
             result.is_none() ==> old(self).unchanged(*final(self))
     ))]
     pub(super) fn charge(&mut self, id: BudgetId, bytes: usize) -> Option<Charge> {
         if self.room(id) < bytes {
             return None;
         }
+        #[cfg(all(verus_keep_ghost, verus_budget))]
+        proof! { BudgetId::ordered(); }
         self.count(id, bytes);
-        Some(Charge { node: id, bytes })
+        #[cfg(all(verus_keep_ghost, verus_budget))]
+        let counted = verus_exec_expr!(Ghost(*self));
+        let held = self.charges.insert(Held { node: id, bytes });
+        #[cfg(all(verus_keep_ghost, verus_budget))]
+        proof! { Budgets::nodes_alike(counted@, *self); }
+        Some(Charge {
+            node: id,
+            bytes,
+            held,
+        })
+    }
+
+    /// Whether the held charges' arena has no place for another charge.
+    #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_spec(result =>
+        ensures result == !self.charges_room()
+    ))]
+    pub(super) fn charges_full(&self) -> bool {
+        self.charges.is_full()
     }
 
     /// Counts `bytes` against `id` and every node above it, whatever room
     /// they have. Only for bytes the root pays for, which always fit.
     #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_spec(
         requires old(self).valid_tree(), bytes <= old(self).room_spec(id),
-        ensures final(self).valid_tree(), old(self).charged(*final(self), id, bytes)
+        ensures final(self).valid_tree(), old(self).charged(*final(self), id, bytes),
+            final(self).charges == old(self).charges,
     ))]
     fn count(&mut self, id: BudgetId, bytes: usize) {
         #[cfg(all(verus_keep_ghost, verus_budget))]
@@ -626,6 +700,7 @@ impl Budgets {
         let own_only = without!(self, CountsOwnOnly);
         #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_spec(progress =>
             invariant self.walking(*old(self), id, bytes as int, progress.index@, progress.seq().len() as int),
+                self.charges == old(self).charges,
             invariant_except_break self.follows(at, old(self).path(id), progress.index@ as nat),
             ensures self.walked(*old(self), id, bytes as int)
         ))]
@@ -789,40 +864,61 @@ impl Budgets {
         self.nodes.is_full()
     }
 
-    /// Whether `charge` may be given back: its node has retired, which
-    /// gave its bytes back already, or its node still counts that many
-    /// bytes of charges made to it. False for a charge given back already,
-    /// or made in another world, whose bytes its node no longer counts.
-    pub(super) fn returnable(&self, charge: &Charge) -> bool {
-        self.nodes
-            .get(charge.node.0)
-            .is_none_or(|node| node.charged >= charge.bytes)
+    /// Whether the proc whose own node is `by` may give `charge` back: its
+    /// node has retired, which gave its bytes back already, or the tree
+    /// holds it as it was made and it counts against `by` or a node under
+    /// it. False, while its node is here, for a charge given back already,
+    /// one made in another world that this tree does not hold, and one
+    /// another proc made.
+    #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_spec(result =>
+        ensures result == (self.lookup(charge.node_of()).is_none() || (self.holds(*charge)
+            && (charge.node_of().identity() == by.identity()
+                || self.parents_reach(charge.node_of(), by, self.node_count()))))
+    ))]
+    pub(super) fn returnable(&self, charge: &Charge, by: BudgetId) -> bool {
+        !self.contains(charge.node)
+            || (self.holds_charge(charge) && (charge.node == by || self.is_under(charge.node, by)))
     }
 
-    /// Counts `charge`, just made, among the charges made to its node.
-    pub(super) fn note_charge(&mut self, charge: &Charge) {
-        if let Some(&node) = self.nodes.get(charge.node.0) {
-            self.nodes.replace(
-                charge.node.0,
-                Node {
-                    charged: node.charged + charge.bytes,
-                    ..node
-                },
-            );
+    /// Whether the tree holds `charge` as it was made.
+    #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_spec(result =>
+        ensures result == self.holds(*charge)
+    ))]
+    fn holds_charge(&self, charge: &Charge) -> bool {
+        match self.charges.get(charge.held) {
+            Some(held) => held.node == charge.node && held.bytes == charge.bytes,
+            None => false,
         }
     }
 
-    /// Takes `charge`, about to be given back, out of the charges made to
-    /// its node. It must be [`returnable`](Self::returnable).
-    pub(super) fn forget_charge(&mut self, charge: &Charge) {
-        if let Some(&node) = self.nodes.get(charge.node.0) {
-            self.nodes.replace(
-                charge.node.0,
-                Node {
-                    charged: node.charged - charge.bytes,
-                    ..node
-                },
-            );
+    /// Lets go of `charge`, about to be given back, if the tree holds it:
+    /// it is given back once.
+    #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_spec(
+        requires old(self).charges_kept(),
+        ensures final(self).charges_kept(), !final(self).holds(*charge),
+            old(self).let_go(*final(self), *charge),
+    ))]
+    pub(super) fn let_go_of(&mut self, charge: &Charge) {
+        if self.holds_charge(charge) {
+            #[cfg(all(verus_keep_ghost, verus_budget))]
+            proof! { BudgetId::ordered(); }
+            self.charges.remove(charge.held);
+        }
+    }
+
+    /// Lets go of every charge held against one of `gone`, the nodes about
+    /// to retire: a charge against them gives nothing back after.
+    pub(super) fn let_go_of_all(&mut self, gone: &Seq<BudgetId, NODES>) {
+        let mut held: Seq<Id<Held>, CHARGES> = Seq::new();
+        for at in 0..gone.len() {
+            let node = *gone.get(at).expect("within the length");
+            for (id, _) in self.charges.matching(node) {
+                held.push(id);
+            }
+        }
+        for at in 0..held.len() {
+            self.charges
+                .remove(*held.get(at).expect("within the length"));
         }
     }
 
@@ -1208,17 +1304,7 @@ impl Budgets {
         let limited = self.limited(through);
         for at in 0..limited.len() {
             let node = *limited.get(at).expect("within the length");
-            if self.under.insert((node, armed), ()).is_none()
-                && let Some(&found) = self.nodes.get(node.0)
-            {
-                self.nodes.replace(
-                    node.0,
-                    Node {
-                        waits: found.waits + 1,
-                        ..found
-                    },
-                );
-            }
+            self.under.insert((node, armed), ());
         }
     }
 
@@ -1231,17 +1317,7 @@ impl Budgets {
         let limited = self.limited(through);
         for at in 0..limited.len() {
             let node = *limited.get(at).expect("within the length");
-            if self.under.remove(&(node, armed)).is_some()
-                && let Some(&found) = self.nodes.get(node.0)
-            {
-                self.nodes.replace(
-                    node.0,
-                    Node {
-                        waits: found.waits - 1,
-                        ..found
-                    },
-                );
-            }
+            self.under.remove(&(node, armed));
             let watch = self.watch(node);
             if watch.armed() == Some(armed) {
                 if let Watch::Reserved { .. } = watch {
@@ -1257,8 +1333,7 @@ impl Budgets {
     /// The invariant of the index and the watches: every entry of `under`
     /// names a wait in the queue and a node with a limit at or above that
     /// wait's node, every wait that could fit is under each such node, and
-    /// every node's watch names a wait that is under it, and each node's count
-    /// of waits is the number of entries under it. `place`, `unplace`
+    /// every node's watch names a wait that is under it. `place`, `unplace`
     /// and `note` are the only writers of the two.
     #[cfg(any(test, kani))]
     pub(super) fn waits_hold(&self) -> bool {
@@ -1288,15 +1363,6 @@ impl Budgets {
             {
                 return false;
             }
-            let mut under = 0;
-            for (&(of, _), ()) in self.under.iter() {
-                if of == BudgetId(id) {
-                    under += 1;
-                }
-            }
-            if node.waits != under {
-                return false;
-            }
         }
         true
     }
@@ -1320,14 +1386,12 @@ impl Budgets {
                 break;
             };
             if of.limit < usize::MAX {
-                top = Some((here, of.waits));
+                top = Some(here);
             }
             at = of.parent;
         }
         let mut waiting: Seq<u64, WAITS> = Seq::new();
-        if let Some((top, waits)) = top
-            && waits > 0
-        {
+        if let Some(top) = top {
             for (&(_, armed), ()) in self.under.range((top, 0)..=(top, u64::MAX)) {
                 waiting.push(armed);
             }
@@ -1366,9 +1430,7 @@ impl Budgets {
     /// The age of the oldest wait under `node` that `node` itself has no
     /// room for, other than `me`'s.
     fn oldest_short(&self, node: BudgetId, me: Option<ProcId>) -> Option<u64> {
-        if self.nodes.get(node.0).is_none_or(|node| node.waits == 0) {
-            return None;
-        }
+        self.nodes.get(node.0)?;
         for (&(_, armed), ()) in self.under.range((node, 0)..=(node, u64::MAX)) {
             if let Some(wait) = self.waits.get(&armed)
                 && Some(wait.by) != me
@@ -1453,4 +1515,4 @@ impl Budgets {
 
 #[cfg(all(verus_keep_ghost, verus_budget))]
 #[path = "../../verification/verus/world/budget.rs"]
-mod verus_proofs;
+pub(super) mod verus_proofs;

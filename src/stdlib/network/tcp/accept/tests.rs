@@ -3,7 +3,7 @@
 //! HTTP request.
 
 use std::convert::Infallible;
-use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::task::Poll;
 
 use fictionet::stdlib::layer::{
@@ -26,11 +26,14 @@ use super::super::proc::{Parts, open, own_blocks};
 use super::super::{BUFFER, NoSegments, Settings, Wire};
 use super::ROOM;
 use fictionet::SeededEntropy;
-use fictionet::stdlib::network::ip::Header;
+use fictionet::stdlib::network::ip::{self, Header, protocol};
 
 /// The client's address, and the server's.
 const CLIENT: IpAddr = IpAddr::V4(Ipv4Addr::new(192, 0, 2, 1));
 const SERVER: IpAddr = IpAddr::V4(Ipv4Addr::new(10, 0, 0, 2));
+const SERVER6: IpAddr = IpAddr::V6(Ipv6Addr::new(0xfd00, 0, 0, 0, 0, 0, 0, 2));
+/// A scanner, which sends segments and answers none.
+const SCANNER: IpAddr = IpAddr::V4(Ipv4Addr::new(198, 51, 100, 9));
 /// The port the server's program listens on.
 const WEB: u16 = 80;
 /// What the program's node holds.
@@ -166,6 +169,7 @@ struct Site {
 impl Listener for Site {
     type Stack = Http;
     type Segments = NoSegments;
+    type Wake = ();
 
     fn stack(&self) -> Http {
         Http::new(None)
@@ -192,6 +196,10 @@ struct Web {
     client_proc: Option<ProcId>,
     /// The connections the program took.
     accepted: Vec<Accepted>,
+    /// What came back on the cable for no connection of the client.
+    stray: Vec<Packet>,
+    /// The datagrams the server's UDP socket received.
+    received: Vec<Packet>,
 }
 
 impl Network for Web {
@@ -246,6 +254,12 @@ enum Own {
     /// Opens the client's connection to `port` on the server, then holds
     /// it: a proc's children end with it.
     Dial { port: u16, dialed: bool },
+    /// Sends these packets out on the cable as they are, as a scanner or a
+    /// pinging host would.
+    Send(Vec<Packet>),
+    /// A UDP socket on the server: it binds `port` to its inbox, and keeps
+    /// each datagram that reaches it.
+    Socket { port: u16, inbox: Option<LinkEnd> },
 }
 
 impl Step<Web, Proc<Kinds>> for Own {
@@ -290,13 +304,43 @@ impl Step<Web, Proc<Kinds>> for Own {
                 }
                 let client = env.state().client;
                 while let Ok(Some(packet)) = env.recv(*end) {
-                    if let Some(to) = flow_to(client, &packet)
+                    match flow_to(client, &packet)
                         .and_then(|flow| env.state().network().connection(&flow))
                     {
-                        let _ = env.send(to, packet);
+                        Some(to) => {
+                            let _ = env.send(to, packet);
+                        }
+                        None => env.state().stray.push(packet),
                     }
                 }
                 Poll::Pending
+            }
+            Own::Socket { port, inbox } => {
+                let read = *inbox.get_or_insert_with(|| {
+                    let (read, post) = env.inbox(None);
+                    let port = Port {
+                        machine: env.state().server,
+                        protocol: Protocol::Udp,
+                        number: *port,
+                    };
+                    env.state()
+                        .network()
+                        .bind(port, post)
+                        .expect("the port is free");
+                    read
+                });
+                while let Ok(Some(datagram)) = env.recv(read) {
+                    env.state().received.push(datagram);
+                }
+                Poll::Pending
+            }
+            Own::Send(packets) => {
+                let to = env.state().to_cable.expect("the cable made its inbox");
+                for packet in packets.drain(..) {
+                    env.send(to, packet)
+                        .expect("the cable's inbox has no limit");
+                }
+                Poll::Ready(())
             }
             Own::Dial { port, dialed } => {
                 if *dialed {
@@ -347,6 +391,9 @@ impl Step<Web, Proc<Kinds>> for Own {
 /// The flow of a TCP segment on `machine`, by its destination.
 fn flow_to(machine: MachineId, packet: &Packet) -> Option<Flow> {
     let ip = Header::parse_whole(packet)?;
+    if ip.protocol != protocol::TCP {
+        return None;
+    }
     let t = packet.get(ip.payload)?;
     Some(Flow {
         port: Port {
@@ -359,6 +406,64 @@ fn flow_to(machine: MachineId, packet: &Packet) -> Option<Flow> {
     })
 }
 
+/// A TCP segment from `from` to `to` with sequence number `seq` and
+/// `flags`, and no data.
+fn segment(from: SocketAddr, to: SocketAddr, seq: u32, flags: u8) -> Packet {
+    let mut t = [0; 20];
+    t[0..2].copy_from_slice(&from.port().to_be_bytes());
+    t[2..4].copy_from_slice(&to.port().to_be_bytes());
+    t[4..8].copy_from_slice(&seq.to_be_bytes());
+    t[12] = 5 << 4;
+    t[13] = flags;
+    t[14..16].copy_from_slice(&1024u16.to_be_bytes());
+    let sum = ip::transport_checksum(from.ip(), to.ip(), protocol::TCP, &t);
+    t[16..18].copy_from_slice(&sum.to_be_bytes());
+    ip::packet(from.ip(), to.ip(), protocol::TCP, &t)
+}
+
+/// An ICMP echo request from `from` to `to`, over their family.
+fn ping(from: IpAddr, to: IpAddr) -> Packet {
+    let mut icmp = vec![8, 0, 0, 0, 0, 1, 0, 1, b'p', b'i', b'n', b'g'];
+    let (proto, sum) = if to.is_ipv4() {
+        (protocol::ICMP, ip::checksum(&icmp))
+    } else {
+        icmp[0] = 128;
+        (
+            protocol::ICMPV6,
+            ip::transport_checksum(from, to, protocol::ICMPV6, &icmp),
+        )
+    };
+    icmp[2..4].copy_from_slice(&sum.to_be_bytes());
+    ip::packet(from, to, proto, &icmp)
+}
+
+/// A UDP datagram from `from` to `to`.
+fn datagram(from: SocketAddr, to: SocketAddr) -> Packet {
+    let mut u = vec![0; 8];
+    u.extend_from_slice(b"hello");
+    u[0..2].copy_from_slice(&from.port().to_be_bytes());
+    u[2..4].copy_from_slice(&to.port().to_be_bytes());
+    let len = u.len() as u16;
+    u[4..6].copy_from_slice(&len.to_be_bytes());
+    let sum = ip::transport_checksum(from.ip(), to.ip(), protocol::UDP, &u);
+    u[6..8].copy_from_slice(&sum.to_be_bytes());
+    ip::packet(from.ip(), to.ip(), protocol::UDP, &u)
+}
+
+/// The type and code of each ICMP or ICMPv6 message among `packets` that
+/// came from `from`.
+fn icmp_from(packets: &[Packet], from: IpAddr) -> Vec<(u8, u8)> {
+    packets
+        .iter()
+        .filter_map(|packet| {
+            let ip = Header::parse_whole(packet)?;
+            let icmp = matches!(ip.protocol, protocol::ICMP | protocol::ICMPV6);
+            let t = packet.get(ip.payload)?;
+            (icmp && ip.src == from).then(|| (t[0], t[1]))
+        })
+        .collect()
+}
+
 /// The procs of the world: its own, connections running [`Http`], and a
 /// fabric whose machines are [`EndHost`]s.
 struct Kinds;
@@ -367,15 +472,16 @@ impl Procs for Kinds {
     type Own = Own;
     type Stack = Http;
     type Segments = NoSegments;
+    type Wake = ();
     type Socket = NoStack<Datagrams<SocketAddr>>;
     type Element = fictionet::stdlib::network::net::Elem;
     type Machine = EndHost<Site>;
 }
 
-/// A world with the server's machine on a router, the client's cable as
-/// the router's fallback, and the client dialing `port` on the server,
-/// run for a second of its time.
-fn dial(port: u16) -> World<Web, Proc<Kinds>> {
+/// A world with the server's machine on a router, at [`SERVER`] and
+/// [`SERVER6`], and the client's cable as the router's fallback, run until
+/// the server's program listens.
+fn site() -> World<Web, Proc<Kinds>> {
     let mut network = NetState::default();
     let (server, client) = (network.add_machine(), network.add_machine());
     let mut world = World::new(Web {
@@ -386,6 +492,8 @@ fn dial(port: u16) -> World<Web, Proc<Kinds>> {
         to_cable: None,
         client_proc: None,
         accepted: Vec::new(),
+        stray: Vec::new(),
+        received: Vec::new(),
     });
     let (wired, end) = world.link(None);
     let cable = world.spawn(None, Proc::Own(Own::Cable { end, inbox: None }));
@@ -395,11 +503,27 @@ fn dial(port: u16) -> World<Web, Proc<Kinds>> {
     assert!(net.attach(
         server,
         router,
-        Role::Route(vec!["10.0.0.2/32".parse().unwrap()])
+        Role::Route(vec![
+            "10.0.0.2/32".parse().unwrap(),
+            "fd00::2/128".parse().unwrap()
+        ])
     ));
     assert!(net.plug(router, wired, Role::Fallback));
     start(&mut world, net);
     assert_eq!(world.step(world.now()), Ok(Turn::Settled));
+    world
+}
+
+/// Sends `packets` out on the cable of `world`, and runs it for a second.
+fn send(world: &mut World<Web, Proc<Kinds>>, packets: Vec<Packet>) {
+    world.spawn(None, Proc::Own(Own::Send(packets)));
+    let until = world.now() + Duration::from_secs(1);
+    run_until(world, until);
+}
+
+/// A world whose client dials `port` on the server, run for a second.
+fn dial(port: u16) -> World<Web, Proc<Kinds>> {
+    let mut world = site();
     world.spawn(
         None,
         Proc::Own(Own::Dial {
@@ -460,5 +584,182 @@ fn a_syn_for_a_port_no_program_listens_on_is_reset() {
         client(&world).is_none(),
         "the client's connection was reset"
     );
+    assert!(world.state().accepted.is_empty());
+}
+
+/// The flow on the server of a scanner's segments from `port` to [`WEB`].
+fn scanned(world: &World<Web, Proc<Kinds>>, port: u16) -> Flow {
+    Flow {
+        port: Port {
+            machine: world.state().server,
+            protocol: Protocol::Tcp,
+            number: WEB,
+        },
+        local: SERVER,
+        remote: SocketAddr::new(SCANNER, port),
+    }
+}
+
+#[test]
+fn the_machine_answers_a_ping_over_each_family() {
+    let mut world = site();
+    send(
+        &mut world,
+        vec![
+            ping(SCANNER, SERVER),
+            ping("fd00::9".parse().unwrap(), SERVER6),
+        ],
+    );
+    let stray = &world.state().stray;
+    assert_eq!(icmp_from(stray, SERVER), [(0, 0)], "an echo reply");
+    assert_eq!(
+        icmp_from(stray, SERVER6),
+        [(129, 0)],
+        "an ICMPv6 echo reply"
+    );
+}
+
+#[test]
+fn a_datagram_for_a_closed_udp_port_gets_port_unreachable() {
+    let mut world = site();
+    let scanner6: IpAddr = "fd00::9".parse().unwrap();
+    send(
+        &mut world,
+        vec![
+            datagram(SocketAddr::new(SCANNER, 5000), SocketAddr::new(SERVER, 9)),
+            datagram(SocketAddr::new(scanner6, 5000), SocketAddr::new(SERVER6, 9)),
+        ],
+    );
+    let stray = &world.state().stray;
+    assert_eq!(icmp_from(stray, SERVER), [(3, 3)], "port unreachable");
+    assert_eq!(
+        icmp_from(stray, SERVER6),
+        [(1, 4)],
+        "ICMPv6 port unreachable"
+    );
+}
+
+#[test]
+fn a_datagram_for_a_bound_udp_port_reaches_its_socket_and_a_closed_one_is_unreachable() {
+    const DNS: u16 = 53;
+    let mut world = site();
+    world.spawn(
+        None,
+        Proc::Own(Own::Socket {
+            port: DNS,
+            inbox: None,
+        }),
+    );
+    assert_eq!(world.step(world.now()), Ok(Turn::Settled));
+    let scanner6: IpAddr = "fd00::9".parse().unwrap();
+    send(
+        &mut world,
+        vec![
+            datagram(SocketAddr::new(SCANNER, 5000), SocketAddr::new(SERVER, DNS)),
+            datagram(
+                SocketAddr::new(scanner6, 5000),
+                SocketAddr::new(SERVER6, DNS),
+            ),
+            datagram(SocketAddr::new(SCANNER, 5000), SocketAddr::new(SERVER, 9)),
+        ],
+    );
+    // The socket holds the port over both of the machine's addresses, and
+    // each datagram for it arrives whole.
+    let received: Vec<(IpAddr, IpAddr, Vec<u8>)> = world
+        .state()
+        .received
+        .iter()
+        .map(|packet| {
+            let ip = Header::parse_whole(packet).expect("an IP packet");
+            assert_eq!(ip.protocol, protocol::UDP);
+            let udp = packet.get(ip.payload).expect("its payload");
+            (ip.src, ip.dst, udp[8..].to_vec())
+        })
+        .collect();
+    assert_eq!(
+        received,
+        [
+            (SCANNER, SERVER, b"hello".to_vec()),
+            (scanner6, SERVER6, b"hello".to_vec())
+        ]
+    );
+    // Only the datagram for the closed port is answered.
+    let stray = &world.state().stray;
+    assert_eq!(icmp_from(stray, SERVER), [(3, 3)], "port unreachable");
+    assert!(icmp_from(stray, SERVER6).is_empty());
+}
+
+#[test]
+fn a_syn_scan_queues_nothing_and_its_half_open_connection_ends() {
+    let mut world = site();
+    let before = world.live();
+    let from = SocketAddr::new(SCANNER, 50_000);
+    send(
+        &mut world,
+        vec![segment(from, SocketAddr::new(SERVER, WEB), 1000, 0x02)],
+    );
+    let flow = scanned(&world, from.port());
+    assert!(
+        world.state().network.connection(&flow).is_some(),
+        "the SYN opened a connection"
+    );
+    assert_eq!(world.live(), before + 1);
+    assert!(
+        world.state().accepted.is_empty(),
+        "a connection whose handshake is not done is not accepted"
+    );
+    // The scanner never answers the SYN-ACK. The connection gives up by
+    // its own timer, well within ten minutes.
+    let until = world.now() + Duration::from_secs(600);
+    run_until(&mut world, until);
+    assert_eq!(world.state().network.connection(&flow), None);
+    assert_eq!(world.live(), before);
+    assert!(world.state().accepted.is_empty());
+}
+
+#[test]
+fn a_syn_with_fin_opens_nothing_and_gets_no_answer() {
+    let mut world = site();
+    let before = world.live();
+    let from = SocketAddr::new(SCANNER, 50_001);
+    send(
+        &mut world,
+        vec![segment(from, SocketAddr::new(SERVER, WEB), 1000, 0x03)],
+    );
+    assert_eq!(
+        world
+            .state()
+            .network
+            .connection(&scanned(&world, from.port())),
+        None
+    );
+    assert_eq!(world.live(), before);
+    assert!(world.state().accepted.is_empty());
+    assert!(world.state().stray.is_empty(), "the listener drops it");
+}
+
+#[test]
+fn a_reset_in_syn_received_ends_the_connection_in_its_step() {
+    let mut world = site();
+    let before = world.live();
+    let (from, to) = (
+        SocketAddr::new(SCANNER, 50_002),
+        SocketAddr::new(SERVER, WEB),
+    );
+    send(&mut world, vec![segment(from, to, 1000, 0x02)]);
+    let flow = scanned(&world, from.port());
+    assert!(world.state().network.connection(&flow).is_some());
+    // The RST is in the window: the sequence number after the SYN's.
+    world.spawn(
+        None,
+        Proc::Own(Own::Send(vec![segment(from, to, 1001, 0x04)])),
+    );
+    assert_eq!(world.step(world.now()), Ok(Turn::Settled));
+    assert_eq!(
+        world.state().network.connection(&flow),
+        None,
+        "the flow is given back"
+    );
+    assert_eq!(world.live(), before, "the connection's proc ended");
     assert!(world.state().accepted.is_empty());
 }

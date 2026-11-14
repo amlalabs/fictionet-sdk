@@ -174,3 +174,19 @@ arbitrary bytes, every split, and two partial admissions. It checks cursor
 arithmetic, byte identity, and exclusion of a selected plaintext prefix. Its
 two stubbing controls remain. These harnesses and the TLS accounting harnesses
 are unchanged and were not rerun in this lane.
+
+## Key audit baseline
+
+These baselines ran on 2026-11-14 under the 6 GiB cap, after the Layer
+contract and runner changes. The commit column names the merged source
+with this audit series applied. Other bounds retain their earlier strength.
+
+| Baseline | States | Transitions | Merges | Time | Verdict | Commit |
+| --- | ---: | ---: | ---: | --- | --- | --- |
+| STARTTLS Refuses | 20 | 36 | 17 | 835.73µs | Holds, key audited | 3353fe6f3 |
+| encrypted DNS with independent query encodings | 41 | 48 | 8 | 61.82ms | Holds, key audited | 3353fe6f3 |
+| encrypted DNS Dot | 9 | 8 | 0 | 37.53ms | Holds, key audited, no merges | 3353fe6f3 |
+
+The original DoT graph has no merges. The additional baseline encodes the
+two queries in either order, then consumes both encodings in the production
+episode. Its merges cover caller preparation, not intermediate TLS steps.

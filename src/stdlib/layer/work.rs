@@ -213,6 +213,17 @@ impl<W: Fork> Fork for Works<W> {
             charges: self.charges.iter().map(Fork::fork).collect(),
         }
     }
+
+    /// Each piece forks into `budget`, the forked holder's.
+    fn fork_into(&self, budget: &fictionet_buf::Budget) -> Works<W> {
+        let mut running = Vec::with_capacity(self.places);
+        running.extend(self.running.iter().map(|work| work.fork_into(budget)));
+        Works {
+            running,
+            places: self.places,
+            charges: self.charges.iter().map(Fork::fork).collect(),
+        }
+    }
 }
 
 /// Two works go on the same when they run the same pieces, in order, in

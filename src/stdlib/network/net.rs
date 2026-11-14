@@ -15,8 +15,10 @@
 //! another, until it leaves on an end or an element keeps or drops it. A
 //! packet an element sends goes on a work list inside the net, never into
 //! a call of the next element, so a loop of elements runs no deeper than
-//! one call. After [`TURN`] packets from one end it yields with
-//! [`Env::again`], so one busy sandbox does not hold the world.
+//! one call. After [`TURN`] packets from one end, or once it has handed on
+//! about [`TURN`] packets in all, it yields with [`Env::again`], so one
+//! busy sandbox, or a broadcast flooded to many members, does not hold the
+//! world.
 //!
 //! # Wiring
 //!
@@ -61,6 +63,7 @@ mod router;
 mod tests;
 
 use std::net::IpAddr;
+use std::ops::Bound::{Excluded, Included, Unbounded};
 use std::task::Poll;
 
 use fictionet::Packet;
@@ -69,13 +72,14 @@ use fictionet::world::{AskId, Env, LinkEnd, Step, World};
 use fictionet_buf::{Fifo, Fork, Table};
 
 use super::route::Prefix;
-use super::state::{MachineId, NetState, Network};
+use super::state::{ElementKey, MachineId, NetState, Network};
 
 pub use host::{EndHost, Listener, Programs};
 pub use lan::Lan;
 pub use router::Router;
-/// The most packets the net takes from one end in one step before it
-/// lets the rest of the world run, and steps again in the same turn.
+/// The most packets the net takes from one end in one step, and about the
+/// most it hands on in one step, before it lets the rest of the world run
+/// and steps again in the same turn.
 pub const TURN: usize = 64;
 
 /// One of an element's numbered connections: a packet comes in at a plug
@@ -132,6 +136,10 @@ pub enum Role {
     Member(IpAddr),
     /// A LAN's way out of its subnet.
     Gateway,
+    /// The end of one attached sandbox, which an element of the
+    /// author's own serves, such as a sandbox's filter. The stdlib's
+    /// router and LAN refuse it.
+    Attachment,
 }
 
 /// What an element sends in one call, and what it asks of the net.
@@ -143,6 +151,9 @@ pub struct Out {
     unplugged: Vec<Plug>,
     /// When the element asks to be woken, the earliest asked.
     wake: Option<Instant>,
+    /// The routes the element asks of the element at the other side of a
+    /// plug, by its plug.
+    routes: Vec<(Plug, Vec<Prefix>)>,
 }
 
 impl Out {
@@ -162,6 +173,14 @@ impl Out {
     pub fn wake_at(&mut self, at: Instant) {
         let wake = self.wake.get_or_insert(at);
         *wake = (*wake).min(at);
+    }
+
+    /// Asks the element joined at `plug` to route `prefixes` to this
+    /// element, as a [`Role::Route`] for its side of the join: a router
+    /// then sends packets for them in at `plug`. Nothing happens when
+    /// `plug` is not joined to an element, or that element refuses.
+    pub fn route(&mut self, plug: Plug, prefixes: Vec<Prefix>) {
+        self.routes.push((plug, prefixes));
     }
 }
 
@@ -209,7 +228,7 @@ pub trait Element {
     fn plug(&mut self, plug: Plug, role: Role, out: &mut Out) -> bool;
 
     /// What was wired at `plug` closed: the element forgets the plug.
-    fn closed(&mut self, plug: Plug);
+    fn closed(&mut self, now: Instant, plug: Plug);
 }
 
 /// A machine in a fabric: where packets for its addresses end, and where
@@ -274,6 +293,15 @@ impl Fork for NoMachine {
     }
 }
 
+/// How a fabric makes an element while it runs, from what the world keeps
+/// under an [`ElementKey`] ([`Change::Open`]), as a machine is made from
+/// the world's state ([`Machine::open`]).
+pub trait Open<S, P>: Sized {
+    /// The element the world keeps under `key`, or `None` when it keeps
+    /// none of this type there: the open is refused.
+    fn open(env: &mut Env<'_, S, P>, key: ElementKey) -> Option<Self>;
+}
+
 /// The stdlib's elements, as one enum: the element type a [`Fabric`] takes
 /// by default.
 #[derive(Fork)]
@@ -306,11 +334,19 @@ impl Element for Elem {
         }
     }
 
-    fn closed(&mut self, plug: Plug) {
+    fn closed(&mut self, now: Instant, plug: Plug) {
         match self {
-            Elem::Router(router) => router.closed(plug),
-            Elem::Lan(lan) => lan.closed(plug),
+            Elem::Router(router) => router.closed(now, plug),
+            Elem::Lan(lan) => lan.closed(now, plug),
         }
+    }
+}
+
+/// The stdlib's elements are made before a fabric runs: it opens none
+/// while it runs.
+impl<S, P> Open<S, P> for Elem {
+    fn open(_: &mut Env<'_, S, P>, _: ElementKey) -> Option<Elem> {
+        None
     }
 }
 
@@ -351,6 +387,27 @@ pub enum Change {
         /// What the machine is to the element.
         role: Role,
     },
+    /// Make an element from what the world keeps under `key` ([`Open`]),
+    /// join it to `join`, its side in [`Role::Gateway`] and `join`'s in
+    /// `join_role`, and wire `end`, which belongs to no proc, to it in
+    /// [`Role::Attachment`]. An element joined to a router in a route with
+    /// no prefix yet asks for its routes later ([`Out::route`]). When
+    /// `end` closes, the element goes, and its plug on `join` is unwired.
+    /// Nothing is made, and `end` closes, when the fabric has no element
+    /// `join`, the world keeps no element there, or an element refuses its
+    /// role.
+    Open {
+        /// What the element is made from, as the world's state names it.
+        key: ElementKey,
+        /// The element it joins.
+        join: ElementId,
+        /// What the new element is to `join`: for a router, a
+        /// [`Role::Route`], with no prefix yet if the element asks for
+        /// its routes later; for a LAN, a [`Role::Member`].
+        join_role: Role,
+        /// The end, which the net takes.
+        end: LinkEnd,
+    },
     /// Drop machine `machine`: its plug is unwired, and its inbox closes,
     /// so what its connections send from then on goes nowhere.
     Detach {
@@ -377,11 +434,23 @@ pub enum AttachRefused {
     NoMachine,
 }
 
+/// Why a fabric refused to open an element ([`NetState::refused_opens`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Fork)]
+pub enum OpenRefused {
+    /// The fabric has no element to join it to.
+    NoJoin,
+    /// The world keeps no element of the fabric's element type under the
+    /// key ([`Open::open`] gave `None`).
+    NoElement,
+    /// The new element, or the one it joins, refused its role.
+    Role,
+}
+
 impl Change {
     /// The end the change hands the net, if any.
     fn into_end(self) -> Option<LinkEnd> {
         match self {
-            Change::Plug { end, .. } => Some(end),
+            Change::Plug { end, .. } | Change::Open { end, .. } => Some(end),
             Change::Attach { .. } | Change::Detach { .. } | Change::Stop => None,
         }
     }
@@ -434,15 +503,59 @@ fn close_unowned<S, P>(env: &mut Env<'_, S, P>, end: LinkEnd) {
     env.close(end);
 }
 
-/// Turns `items` to start at `*from`, wrapped to their number, and moves
-/// `*from` one place on, for the next step to start there.
-fn rotate<T>(items: &mut [T], from: &mut usize) {
-    if items.is_empty() {
-        return;
+/// One walk round the keys of a table, from a start key to the key before
+/// it, in key order. Each next key is looked up in the table as it is
+/// then, so the walk sees what the steps between changed: a key removed
+/// before its turn is not visited, and a key's place never shifts as an
+/// index's would.
+struct Round<K> {
+    /// The key the walk started at.
+    start: K,
+    /// The key last given, if any since the walk began or wrapped.
+    at: Option<K>,
+    /// The walk has passed the last key and goes on from the first.
+    wrapped: bool,
+}
+
+impl<K: Ord + Copy> Round<K> {
+    /// A walk round `table` that starts at `from`, or at the first key after
+    /// it when `from` is gone, wrapping to the first key; at the first key
+    /// when there is no `from`. `None` for an empty table.
+    fn at<V>(table: &Table<K, V>, from: Option<K>) -> Option<Round<K>> {
+        let found = from.and_then(|from| table.range((Included(from), Unbounded)).next());
+        let (&start, _) = found.or_else(|| table.first())?;
+        Some(Round {
+            start,
+            at: None,
+            wrapped: false,
+        })
     }
-    let start = *from % items.len();
-    items.rotate_left(start);
-    *from = start + 1;
+
+    /// The key after this walk's start in `table`, where the next walk
+    /// starts when this one is not cut short; `None` wraps to the first.
+    fn following<V>(&self, table: &Table<K, V>) -> Option<K> {
+        table
+            .range((Excluded(self.start), Unbounded))
+            .next()
+            .map(|(&key, _)| key)
+    }
+
+    /// The next key of `table` in the walk.
+    fn next<V>(&mut self, table: &Table<K, V>) -> Option<K> {
+        if !self.wrapped {
+            let from = self.at.map_or(Included(self.start), Excluded);
+            if let Some((&key, _)) = table.range((from, Unbounded)).next() {
+                self.at = Some(key);
+                return Some(key);
+            }
+            self.wrapped = true;
+            self.at = None;
+        }
+        let from = self.at.map_or(Unbounded, Excluded);
+        let (&key, _) = table.range((from, Excluded(self.start))).next()?;
+        self.at = Some(key);
+        Some(key)
+    }
 }
 
 /// What a [`Fabric`] holds: elements, the table of where each plug leads, and
@@ -471,13 +584,22 @@ struct Graph<E, M> {
     wire_of: Table<MachineId, Hop>,
     /// The read end of each open machine's inbox.
     inbox_of: Table<MachineId, LinkEnd>,
+    /// Each element opened while the net runs ([`Change::Open`]), and the
+    /// plug of its sandbox's end: when that end closes, the element goes.
+    opened: Table<ElementId, Plug>,
     /// Each open machine's inbox, by its read end.
     inboxes: Table<LinkEnd, MachineId>,
-    /// Where the next step starts its reading of the inboxes and of the
-    /// ends: one place on from where the last step started, so that, when
-    /// a link they lead to fills, no inbox or end always comes first.
-    inboxes_from: usize,
-    ends_from: usize,
+    /// The inbox and the end the next step starts its reading at, by key:
+    /// the one after where the last step started, so that, when a link
+    /// they lead to fills, no inbox or end always comes first, or the one
+    /// a step cut short left a packet waiting at. A key keeps its place
+    /// when others are attached or detached. `None` starts at the first.
+    inboxes_from: Option<LinkEnd>,
+    ends_from: Option<LinkEnd>,
+    /// The packets this step has handed on, out of the net on an end or
+    /// to a machine, since it began to read: once one more packet could
+    /// take it past [`TURN`], the step takes no more.
+    sent: usize,
     /// The machines attached before the net ran, which it opens in its
     /// first step.
     unopened: Vec<MachineId>,
@@ -596,7 +718,7 @@ impl<E: Element, M> Fabric<E, M> {
     }
 }
 
-impl<S: Network, P, E: Element, M: Machine<S, P>> Step<S, P> for Fabric<E, M> {
+impl<S: Network, P, E: Element + Open<S, P>, M: Machine<S, P>> Step<S, P> for Fabric<E, M> {
     type Output = ();
 
     fn step(&mut self, env: &mut Env<'_, S, P>) -> Poll<()> {
@@ -625,9 +747,11 @@ impl<E: Element, M> Graph<E, M> {
             machines: Table::default(),
             wire_of: Table::default(),
             inbox_of: Table::default(),
+            opened: Table::default(),
             inboxes: Table::default(),
-            inboxes_from: 0,
-            ends_from: 0,
+            inboxes_from: None,
+            ends_from: None,
+            sent: 0,
             unopened: Vec::new(),
             door: None,
             ask: None,
@@ -690,7 +814,7 @@ impl<E: Element, M> Graph<E, M> {
         }
         if !self.element_mut(b).plug(b_plug, b_role, &mut b_out) {
             // What `a` gave up to take the plug is gone from it either way.
-            self.element_mut(a).closed(a_plug);
+            self.element_mut(a).closed(Instant::ZERO, a_plug);
             self.unplug_before_run(a, a_out);
             return false;
         }
@@ -732,10 +856,12 @@ impl<E: Element, M> Graph<E, M> {
 
     /// Unplugs, before the net runs, the plugs `element` gave up: their
     /// ends belong to no proc, so the net closes them in its first step.
+    /// An element told of a closed plug before the net runs is told at
+    /// [`Instant::ZERO`]: the net has no time of its own yet.
     fn unplug_before_run(&mut self, element: ElementId, out: Out) {
         for plug in out.unplugged {
             if let Some(hop) = self.graph.remove(&(element, plug))
-                && let Some(end) = self.forget(hop)
+                && let Some(end) = self.forget(hop, Instant::ZERO)
             {
                 self.unplugged.push(end);
             }
@@ -745,7 +871,7 @@ impl<E: Element, M> Graph<E, M> {
     /// Forgets the far side of a plug that was unwired: an end, or the
     /// element plug wired to it, which is told its plug closed. What it
     /// gives up in turn is unwired too.
-    fn forget(&mut self, hop: Hop) -> Option<LinkEnd> {
+    fn forget(&mut self, hop: Hop, now: Instant) -> Option<LinkEnd> {
         match hop {
             Hop::End(end) => {
                 self.ends.remove(&end);
@@ -755,7 +881,7 @@ impl<E: Element, M> Graph<E, M> {
             Hop::Element(element, plug) => {
                 self.graph.remove(&(element, plug));
                 if let Some(e) = self.elements.get_mut(&element) {
-                    e.closed(plug);
+                    e.closed(now, plug);
                 }
                 None
             }
@@ -783,7 +909,7 @@ impl<E: Element, M> Graph<E, M> {
         if let Some(Hop::Element(element, plug)) = self.wire_of.get(&machine).copied() {
             self.graph.remove(&(element, plug));
             if let Some(e) = self.elements.get_mut(&element) {
-                e.closed(plug);
+                e.closed(env.now(), plug);
             }
         }
         if let Some(inbox) = self.drop_machine(machine) {
@@ -795,7 +921,7 @@ impl<E: Element, M> Graph<E, M> {
     /// wired there, or tells the element wired there.
     fn unplug<S, P>(&mut self, env: &mut Env<'_, S, P>, element: ElementId, plug: Plug) {
         if let Some(hop) = self.graph.remove(&(element, plug))
-            && let Some(end) = self.forget(hop)
+            && let Some(end) = self.forget(hop, env.now())
         {
             env.close(end);
         }
@@ -803,7 +929,12 @@ impl<E: Element, M> Graph<E, M> {
 
     /// What `element` sent and asked for in its last call, which took a
     /// packet that had passed `hops` nodes: the packets go on, the plugs it
-    /// gave up are unplugged, and its wake is kept.
+    /// gave up are unplugged, and its wake is kept. Each route it asks for
+    /// ([`Out::route`]) is given to the element joined at that plug, in
+    /// [`Role::Route`], and what that element does as it takes it is
+    /// carried out the same way, its packets having passed the same nodes.
+    /// The asks wait on a list, so a chain of them runs no deeper than one
+    /// call.
     fn take_out<S: Network, P>(
         &mut self,
         env: &mut Env<'_, S, P>,
@@ -811,15 +942,36 @@ impl<E: Element, M> Graph<E, M> {
         out: &mut Out,
         hops: u32,
     ) {
-        for (plug, packet) in out.sent.drain(..) {
-            if let Some(hop) = self.graph.get(&(element, plug)).copied() {
-                self.send(env, hop, packet, hops);
+        let mut asks = std::collections::VecDeque::new();
+        let mut from = element;
+        loop {
+            for (plug, packet) in out.sent.drain(..) {
+                if let Some(hop) = self.graph.get(&(from, plug)).copied() {
+                    self.send(env, hop, packet, hops);
+                }
             }
+            for plug in std::mem::take(&mut out.unplugged) {
+                self.unplug(env, from, plug);
+            }
+            asks.extend(
+                out.routes
+                    .drain(..)
+                    .map(|(plug, prefixes)| (from, plug, prefixes)),
+            );
+            self.keep_wake(Node::Element(from), out.wake.take());
+            let peer = loop {
+                let Some((asker, plug, prefixes)) = asks.pop_front() else {
+                    return;
+                };
+                if let Some(Hop::Element(peer, peer_plug)) = self.graph.get(&(asker, plug)).copied()
+                    && let Some(e) = self.elements.get_mut(&peer)
+                {
+                    e.plug(peer_plug, Role::Route(prefixes), out);
+                    break peer;
+                }
+            };
+            from = peer;
         }
-        for plug in std::mem::take(&mut out.unplugged) {
-            self.unplug(env, element, plug);
-        }
-        self.keep_wake(Node::Element(element), out.wake.take());
     }
 
     /// What `machine` sent and asked for in its last call, as
@@ -852,8 +1004,12 @@ impl<E: Element, M> Graph<E, M> {
     ) {
         match hop {
             Hop::Element(next, at) => self.work.push_back(Work::Element(next, at, packet, hops)),
-            Hop::Machine(machine) => self.work.push_back(Work::Machine(machine, packet, hops)),
+            Hop::Machine(machine) => {
+                self.sent += 1;
+                self.work.push_back(Work::Machine(machine, packet, hops));
+            }
             Hop::End(end) => {
+                self.sent += 1;
                 // A packet the end's link has no room for is dropped, as a
                 // full queue drops it, and the peer sends it again. The
                 // world's state counts it.
@@ -862,6 +1018,25 @@ impl<E: Element, M> Graph<E, M> {
                 }
             }
         }
+    }
+
+    /// Takes `packet`, read from an end or an inbox, to `hop` and follows
+    /// it through the net. Returns how many packets it led the net to hand
+    /// on.
+    fn take<S: Network, P>(
+        &mut self,
+        env: &mut Env<'_, S, P>,
+        hop: Hop,
+        packet: Packet,
+        out: &mut Out,
+    ) -> usize
+    where
+        M: Machine<S, P>,
+    {
+        let before = self.sent;
+        self.send(env, hop, packet, 0);
+        self.follow(env, out);
+        self.sent - before
     }
 
     /// Keeps the wake `node` asked for in its last call, in place of the
@@ -963,11 +1138,76 @@ impl<E: Element, M> Graph<E, M> {
         }
     }
 
+    /// Makes the element the world keeps under `key`, joins it to `join`
+    /// and wires `end` to it, as [`Change::Open`] says. A refusal is
+    /// counted, and `end` closes, with what the new element sent and asked
+    /// for as it took its plugs.
+    fn open_element<S: Network, P>(
+        &mut self,
+        env: &mut Env<'_, S, P>,
+        key: ElementKey,
+        (join, join_role): (ElementId, Role),
+        end: LinkEnd,
+    ) where
+        E: Open<S, P>,
+    {
+        let refuse = |env: &mut Env<'_, S, P>, why: OpenRefused| {
+            env.state().network().count_refused_open(why);
+            close_unowned(env, end);
+        };
+        if self.elements.get(&join).is_none() {
+            return refuse(env, OpenRefused::NoJoin);
+        }
+        let Some(element) = E::open(env, key) else {
+            return refuse(env, OpenRefused::NoElement);
+        };
+        let id = self.add(element);
+        // Its way to `join`, its sandbox's end, and `join`'s plug for it.
+        let (mine, at, theirs) = (self.next_plug(id), self.next_plug(id), self.next_plug(join));
+        // What each element does is its own, so each gets an `Out`.
+        let (mut opened, mut joined) = (Out::default(), Out::default());
+        let accepted = self.element_mut(id).plug(mine, Role::Gateway, &mut opened)
+            && self.element_mut(id).plug(at, Role::Attachment, &mut opened)
+            && self.element_mut(join).plug(theirs, join_role, &mut joined);
+        if !accepted {
+            // An element that refuses changes nothing, and the new one
+            // goes, with what it did in `opened`.
+            self.elements.remove(&id);
+            self.plugs.remove(&id);
+            return refuse(env, OpenRefused::Role);
+        }
+        self.graph.insert((id, mine), Hop::Element(join, theirs));
+        self.graph.insert((join, theirs), Hop::Element(id, mine));
+        self.graph.insert((id, at), Hop::End(end));
+        env.take(end);
+        self.ends.insert(end, (id, at));
+        self.opened.insert(id, at);
+        self.take_out(env, join, &mut joined, 0);
+        self.take_out(env, id, &mut opened, 0);
+    }
+
+    /// Takes out `element`, opened while the net ran, whose sandbox's end
+    /// has closed: each of its other plugs is unwired, which tells the
+    /// element at the far side, and it is forgotten with its wake.
+    fn retire<S, P>(&mut self, env: &mut Env<'_, S, P>, element: ElementId) {
+        self.opened.remove(&element);
+        let plugs = self.plugs.get(&element).copied().unwrap_or(0);
+        for plug in 0..plugs {
+            self.unplug(env, element, Plug(plug));
+        }
+        self.elements.remove(&element);
+        self.plugs.remove(&element);
+        if let Some(at) = self.wake_of.remove(&Node::Element(element)) {
+            self.wakes.remove(&(at, Node::Element(element)));
+        }
+    }
+
     /// Empties the door inbox, notes an answer to the ask, and applies the
     /// changes queued for the net. True when one of them stops it.
     fn apply<S: Network, P>(&mut self, env: &mut Env<'_, S, P>, out: &mut Out) -> bool
     where
         M: Machine<S, P>,
+        E: Open<S, P>,
     {
         if let Some(door) = self.door {
             while let Ok(Some(ring)) = env.recv(door) {
@@ -1024,6 +1264,12 @@ impl<E: Element, M> Graph<E, M> {
                     }
                     self.take_out(env, element, out, 0);
                 }
+                Change::Open {
+                    key,
+                    join,
+                    join_role,
+                    end,
+                } => self.open_element(env, key, (join, join_role), end),
                 Change::Detach { machine } => self.detach(env, machine),
                 Change::Stop => return true,
             }
@@ -1049,6 +1295,7 @@ impl<E: Element, M> Graph<E, M> {
     fn step<S: Network, P>(&mut self, env: &mut Env<'_, S, P>) -> Poll<()>
     where
         M: Machine<S, P>,
+        E: Open<S, P>,
     {
         let mut out = Out::default();
         if self.door.is_none() {
@@ -1091,16 +1338,37 @@ impl<E: Element, M> Graph<E, M> {
         // What the changes and the wakes sent.
         self.follow(env, &mut out);
         let mut more = false;
+        // What the step reads from here hands on at most about [`TURN`]
+        // packets: it takes another only while one that hands on as many
+        // as the widest so far still fits. A packet a LAN floods to every
+        // member counts once for each, so one busy sender's broadcasts do
+        // not hold the members that take them. The next step starts at the
+        // first inbox or end this one left a packet waiting at.
+        self.sent = 0;
+        let mut widest = 0;
+        let mut full = false;
         // What the machines' connections sent, each packet in through its
         // machine's wire.
-        let mut inboxes: Vec<(LinkEnd, MachineId)> =
-            self.inboxes.iter().map(|(&end, &m)| (end, m)).collect();
-        rotate(&mut inboxes, &mut self.inboxes_from);
-        for (inbox, machine) in inboxes {
+        let mut inboxes = Round::at(&self.inboxes, self.inboxes_from);
+        self.inboxes_from = inboxes
+            .as_ref()
+            .and_then(|round| round.following(&self.inboxes));
+        while let Some(inbox) = inboxes.as_mut().and_then(|round| round.next(&self.inboxes)) {
+            let machine = self
+                .inboxes
+                .get(&inbox)
+                .copied()
+                .expect("the walk gives keys");
             let mut taken = 0;
             loop {
                 if taken == TURN {
                     more = true;
+                    break;
+                }
+                if self.sent + widest > TURN && env.queued(inbox) > 0 {
+                    self.inboxes_from = Some(inbox);
+                    more = true;
+                    full = true;
                     break;
                 }
                 // A packet followed in this loop can unplug the machine,
@@ -1113,19 +1381,35 @@ impl<E: Element, M> Graph<E, M> {
                 };
                 taken += 1;
                 if let Some(hop) = self.wire_of.get(&machine).copied() {
-                    self.send(env, hop, packet, 0);
-                    self.follow(env, &mut out);
+                    widest = widest.max(self.take(env, hop, packet, &mut out));
                 }
             }
+            if full {
+                break;
+            }
         }
-        let mut ends: Vec<(LinkEnd, (ElementId, Plug))> =
-            self.ends.iter().map(|(&end, &at)| (end, at)).collect();
-        rotate(&mut ends, &mut self.ends_from);
-        for (end, (element, plug)) in ends {
+        // A step cut short at an inbox reads no end: the next starts where
+        // the ends left off.
+        let mut ends = if full {
+            None
+        } else {
+            Round::at(&self.ends, self.ends_from)
+        };
+        if let Some(round) = &ends {
+            self.ends_from = round.following(&self.ends);
+        }
+        while let Some(end) = ends.as_mut().and_then(|round| round.next(&self.ends)) {
+            let (element, plug) = self.ends.get(&end).copied().expect("the walk gives keys");
             let mut taken = 0;
             loop {
                 if taken == TURN {
                     more = true;
+                    break;
+                }
+                if self.sent + widest > TURN && env.queued(end) > 0 {
+                    self.ends_from = Some(end);
+                    more = true;
+                    full = true;
                     break;
                 }
                 // A packet followed in this loop can unplug the end, which
@@ -1136,8 +1420,8 @@ impl<E: Element, M> Graph<E, M> {
                 match env.recv(end) {
                     Ok(Some(packet)) => {
                         taken += 1;
-                        self.send(env, Hop::Element(element, plug), packet, 0);
-                        self.follow(env, &mut out);
+                        let hop = Hop::Element(element, plug);
+                        widest = widest.max(self.take(env, hop, packet, &mut out));
                     }
                     Ok(None) => break,
                     Err(_closed) => {
@@ -1146,11 +1430,17 @@ impl<E: Element, M> Graph<E, M> {
                         self.ends.remove(&end);
                         self.graph.remove(&(element, plug));
                         if let Some(e) = self.elements.get_mut(&element) {
-                            e.closed(plug);
+                            e.closed(now, plug);
+                        }
+                        if self.opened.get(&element) == Some(&plug) {
+                            self.retire(env, element);
                         }
                         break;
                     }
                 }
+            }
+            if full {
+                break;
             }
         }
         // A node asked, in this step, to be woken at a time that has come.

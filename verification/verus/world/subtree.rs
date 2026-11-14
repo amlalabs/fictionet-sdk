@@ -282,6 +282,7 @@ verus! {
 
         /// Every entry after the first has its parent among the first
         /// `at + 1`, and the children of each of those are listed.
+        #[verifier::spinoff_prover]
         proof fn children_parents(
             &self, id: BudgetId, start: vstd::seq::Seq<BudgetId>, at: int, node: BudgetId,
             list: vstd::seq::Seq<BudgetId>,

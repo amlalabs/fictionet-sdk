@@ -23,8 +23,7 @@ fn any_instant() -> Instant {
 #[kani::proof]
 #[kani::unwind(4)]
 fn wake_at_refuses_a_time_not_after_now_and_keeps_the_earliest() {
-    let mut core = Core::new();
-    core.now = any_instant();
+    let mut core = Core::new(any_instant(), ROOM_SKIP_BOUND);
     let me = core.add_proc(None, None);
     let (mut state, mut spawned) = ((), Fifo::<(ProcId, ()), SPAWNED>::new());
     let mut declared = Declared::default();
@@ -126,7 +125,7 @@ fn waits_to_charge(core: &mut Core, waiter: ProcId, need: usize) {
 /// wait, so it holds no reservation. Returns the core and the second
 /// proc.
 fn waiting_beside(need: usize, under: bool) -> (Core, ProcId) {
-    let mut core = Core::new();
+    let mut core = Core::new(Instant::ZERO, ROOM_SKIP_BOUND);
     let limited = core.add_budget(None, LIMIT);
     let waiter = core.add_proc(None, Some(limited));
     let other = core.add_proc(None, under.then_some(limited));
@@ -163,8 +162,7 @@ fn an_unreserved_wait_allows_every_charge_that_fits() {
 #[kani::proof]
 #[kani::unwind(5)]
 fn a_reservation_holds_back_exactly_the_charges_that_eat_into_its_room() {
-    let mut core = Core::new();
-    core.budgets.set_skips(0);
+    let mut core = Core::new(Instant::ZERO, 0);
     let limited = core.add_budget(None, LIMIT);
     let waiter = core.add_proc(None, Some(limited));
     let other = core.add_proc(None, Some(limited));

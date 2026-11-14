@@ -39,12 +39,11 @@ const WAKER: &str = "TaskWaker";
 /// The only files under `src/stdlib` that may bound a state by
 /// [`WAKER`]: the handle connections. Each leaves this list when its
 /// handle goes: TCP and UDP when their connections become procs of their
-/// own (M5.T), and the opened stack and the tunnel when the stack runner
-/// becomes a step (M5.C).
-const WAKER_HOMES: [&str; 4] = [
+/// own (M5.T), and the tunnel when the stack runner hands over a
+/// connection that is a step.
+const WAKER_HOMES: [&str; 3] = [
     "network/tcp.rs",
     "network/udp.rs",
-    "services/stack/open.rs",
     "services/stack/tunnel.rs",
 ];
 

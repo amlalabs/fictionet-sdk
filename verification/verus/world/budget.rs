@@ -5,7 +5,7 @@
 use fictionet_buf::{Id, Seq};
 use vstd::prelude::*;
 
-use super::{BudgetId, Budgets, Charge, NODES, Node, Watch};
+use super::{BudgetId, Budgets, Charge, Held, NODES, Node, Watch};
 
 verus! {
     pub(super) type NodeKey = (usize, u32);
@@ -365,7 +365,7 @@ verus! {
         }
 
         pub(in crate::world) open(super) spec fn node_is(&self, id: BudgetId, limit: usize, used: usize, parent: Option<BudgetId>) -> bool {
-            self.lookup(id) == Some(Node { limit, used, charged: 0, parent, held_by: 0, watch: Watch::Clear, waits: 0 })
+            self.lookup(id) == Some(Node { limit, used, parent, held_by: 0, watch: Watch::Clear })
         }
 
         pub(in crate::world) open(super) spec fn node_map(&self) -> Map<NodeKey, Node> {
@@ -461,6 +461,60 @@ verus! {
 
         pub(in crate::world) open(super) spec fn can_add(&self) -> bool {
             self.nodes.arena().has_room()
+        }
+
+        /// The held charges' arena keeps its own invariant.
+        pub(in crate::world) open(super) spec fn charges_kept(&self) -> bool {
+            &&& self.charges.arena().valid()
+            &&& self.charges.indexed()
+        }
+
+        /// The held charges' arena has a place for another charge.
+        pub(in crate::world) open(super) spec fn charges_room(&self) -> bool {
+            self.charges.arena().has_room()
+        }
+
+        /// Two trees with the same nodes have the same map of nodes, and
+        /// one is valid exactly when the other is: the held charges and the
+        /// waits play no part in either.
+        pub(super) proof fn nodes_alike(a: Self, b: Self)
+            requires a.nodes == b.nodes,
+            ensures a.node_map() == b.node_map(), a.valid_tree() == b.valid_tree(),
+        {
+            assert(a.node_map() =~= b.node_map());
+            assert forall|id: BudgetId| a.lookup(id) == b.lookup(id) by {}
+        }
+
+        /// What letting go of `charge` leaves: everything but the held
+        /// charges as it was, and every held charge in another slot.
+        pub(in crate::world) open(super) spec fn let_go(&self, after: Self, charge: Charge) -> bool {
+            &&& after == (Budgets { charges: after.charges, ..*self })
+            &&& forall|other: Id<Held>| other.slot_index() != charge.held.slot_index() ==>
+                after.charges.arena().resolve(other) == self.charges.arena().resolve(other)
+        }
+
+        /// The tree holds `charge` as it was made: its place names its node
+        /// and its bytes.
+        pub(in crate::world) open(super) spec fn holds(&self, charge: Charge) -> bool {
+            match self.charges.arena().resolve(charge.held) {
+                Some(held) => held.node.identity() == charge.node.identity() && held.bytes == charge.bytes,
+                None => false,
+            }
+        }
+
+        /// What each held charge holds against its node, by the charge's
+        /// place.
+        pub(in crate::world) open(super) spec fn charge_holdings(&self) -> Map<(usize, u32), (NodeKey, nat)> {
+            self.charges.arena().values().map_values(|held: Held| (held.node.identity(), held.bytes as nat))
+        }
+
+        /// A tree whose charges' arena has no slots holds no charge.
+        pub(super) proof fn no_charges(&self)
+            requires self.charges_kept(), self.charges.arena().slot_view().len() == 0,
+            ensures self.charge_holdings() == Map::<NodeKey, (NodeKey, nat)>::empty(),
+        {
+            self.charges.arena().values_slots();
+            assert(self.charge_holdings() =~= Map::<NodeKey, (NodeKey, nat)>::empty());
         }
 
         pub(in crate::world) open(super) spec fn counts_fit(&self) -> bool {
@@ -900,7 +954,7 @@ verus! {
             &self, before: Self, id: BudgetId, limit: usize, parent: Option<BudgetId>,
         ) -> bool {
             &&& !before.node_map().contains_key(id.identity())
-            &&& self.node_map() == before.node_map().insert(id.identity(), Node { limit, used: 0, charged: 0, parent, held_by: 0, watch: Watch::Clear, waits: 0 })
+            &&& self.node_map() == before.node_map().insert(id.identity(), Node { limit, used: 0, parent, held_by: 0, watch: Watch::Clear })
         }
 
         /// An arena with no slots has no node.
@@ -1471,7 +1525,7 @@ verus! {
 
 /// The ledger: the counts are exactly the holdings, after every call.
 #[path = "ledger.rs"]
-mod ledger;
+pub(in crate::world) mod ledger;
 
 /// The subtree a retirement lists.
 #[path = "subtree.rs"]

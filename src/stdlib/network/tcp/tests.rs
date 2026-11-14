@@ -1157,13 +1157,21 @@ fn data_packets_cannot_spend_the_control_reserve() {
         ..Output::default()
     };
     let held = budget.charge(budget.limit() - budget.used()).unwrap();
-    assert!(output.block(100, false, |bytes| bytes.fill(0)).is_none());
+    assert!(
+        output
+            .block(100, false, None, |bytes| bytes.fill(0))
+            .is_none()
+    );
     let mut controls = Vec::new();
     for _ in 0..EGRESS_PACKETS {
-        controls.push(output.block(40, true, |bytes| bytes.fill(0)).unwrap());
+        controls.push(output.block(40, true, None, |bytes| bytes.fill(0)).unwrap());
     }
     assert!(controls.iter().all(|block| block.charged() >= block.len()));
-    assert!(output.block(40, true, |bytes| bytes.fill(0)).is_none());
+    assert!(
+        output
+            .block(40, true, None, |bytes| bytes.fill(0))
+            .is_none()
+    );
     assert!(budget.used() <= budget.limit());
     drop((controls, held, output));
     assert_eq!(budget.used(), 0);
@@ -4492,6 +4500,11 @@ fn a_handshake_reset_in_one_batch_does_not_lend_its_socket_to_another_peer() {
             Packet::new(segment(second, local, 500, 0, 0x02).into_vec()),
         );
         let isn = syn_ack_to(&egress(&mut st, now), second);
+        // The second peer's handshake is under way until its ACK, and
+        // counts against that peer, not the first.
+        let l = &st.listeners[&80];
+        assert_eq!(l.per_peer.get(&second.ip()), Some(&1));
+        assert_eq!(l.per_peer.get(&first.ip()), None);
         st.ingress(
             &fcx,
             &Budget::unlimited(),
@@ -4515,8 +4528,9 @@ fn a_handshake_reset_in_one_batch_does_not_lend_its_socket_to_another_peer() {
             .expect("the second peer's connection is ready");
         assert_eq!(st.conn(h).remote, second);
         assert_eq!(st.by_tuple.get(&(local, second)), Some(&h));
-        assert_eq!(l.per_peer.get(&second.ip()), Some(&1));
-        assert_eq!(l.per_peer.get(&first.ip()), None);
+        // Done with its handshake, it waits for accept and counts against
+        // no peer.
+        assert!(l.per_peer.is_empty());
         drop(st);
         fcx.cancel();
         Ok(())
@@ -5422,6 +5436,70 @@ mod layer {
         assert!(
             client.layer().upper().sockets.conns().next().is_none(),
             "the refused attempt leaves nothing behind"
+        );
+    }
+
+    /// A server that accepts a connection and resets it at once can have
+    /// its SYN-ACK and its RST reach the client in one batch. The
+    /// handshake finished, so the connect is not refused: the client's
+    /// connection opens and is then reset, as a socket's is.
+    #[test]
+    fn a_connect_reset_in_the_batch_that_finished_it_is_connected_then_reset() {
+        let mut server = stack(SERVER, 1, Budget::unlimited());
+        let mut client = stack(CLIENT, 2, Budget::unlimited());
+        control(
+            &mut server,
+            TcpControl::Listen {
+                port: 80,
+                backlog: None,
+                answer: None,
+            },
+        );
+        let remote: SocketAddr = format!("{SERVER}:80").parse().unwrap();
+        control(
+            &mut client,
+            TcpControl::Connect {
+                request: Request(6),
+                remote,
+            },
+        );
+        let mut seen = events(&mut client);
+        let (child, _) = opened(&mut seen);
+        let id = child.id();
+        receive(&mut server, sent(&mut client));
+        let syn_ack = sent(&mut server)
+            .into_iter()
+            .find(|p| tcp_flags(p) == Some(0x12))
+            .expect("the server answers the SYN");
+        let ip = Header::parse_whole(&syn_ack).unwrap();
+        let t = ip.payload(&syn_ack);
+        let local = SocketAddr::new(ip.dst, u16::from_be_bytes([t[2], t[3]]));
+        let seq = u32::from_be_bytes([t[4], t[5], t[6], t[7]]);
+        let ack = u32::from_be_bytes([t[8], t[9], t[10], t[11]]);
+        let rst = segment(remote, local, seq.wrapping_add(1), ack, 0x14);
+        // Both reach the client's TCP before it next brings its children
+        // up to date.
+        let entropy = SeededEntropy::new(Seed::from_u64(3));
+        let now = smoltcp::time::Instant::from_millis(0);
+        let budget = client.budget().clone();
+        let tcp = client.layer_mut().upper_mut();
+        for packet in [Packet::new(syn_ack), rst] {
+            // Neither carries data.
+            assert!(!tcp.ingress(&entropy, &budget, now, packet));
+        }
+        client.run().unwrap();
+        seen.extend(events(&mut client));
+        assert!(
+            !seen.iter().any(|e| matches!(
+                e,
+                MuxEvent::Control(MessageEvent::Message(TcpNotice::ConnectFailed { .. }))
+            )),
+            "the connect finished its handshake, so it did not fail"
+        );
+        assert!(
+            seen.iter()
+                .any(|e| matches!(e, MuxEvent::Child(c, StreamEvent::Reset) if *c == id)),
+            "the connection is reset"
         );
     }
 

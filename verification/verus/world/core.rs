@@ -20,9 +20,18 @@ use vstd::std_specs::cmp::{OrdSpec, PartialEqSpec};
 use vstd::std_specs::range::{RangeBoundsSpec, RangeInclusiveView};
 
 #[cfg(verus_world)]
-use super::{Asked, Core, Fifo, Link, PROCS, PairedArena, PostKey, ProcRest};
+use super::super::budget::verus_proofs::ledger::{listed, nothing_listed};
+#[cfg(verus_world)]
+use super::super::link::End;
+#[cfg(verus_world)]
+use super::{
+    Asked, Core, Ends, Fifo, LINKS, Link, LinkEnd, PROCS, PairedArena, PostKey, ProcRest, Queued,
+    Side,
+};
 use super::{ProcId, ProcKey, ProcKeyed};
 use crate::time::Instant;
+#[cfg(verus_world)]
+use fictionet_buf::indexed_specs::id_of;
 
 verus! {
     impl vstd::std_specs::cmp::PartialEqSpecImpl for ProcId {
@@ -92,6 +101,7 @@ verus! {
     impl ProcKey {
         /// Proc ids and the keys procs are found by obey the order laws, as
         /// the arena ids and instants in them do.
+        #[verifier::spinoff_prover]
         pub(in crate::world) proof fn ordered()
             ensures ordered::<ProcId>(), ordered::<ProcKey>(),
         {
@@ -348,11 +358,156 @@ verus! {
         assert(low.is_le(&high));
     }
 
+    /// What the packets in `queue` counted, together.
+    #[cfg(verus_world)]
+    pub open(in crate::world) spec fn queued_bytes(queue: Seq<Queued>) -> nat
+        decreases queue.len(),
+    {
+        if queue.len() == 0 {
+            0
+        } else {
+            queued_bytes(queue.drop_last()) + queue.last().counted as nat
+        }
+    }
+
+    /// The front packet's count and the rest's make the whole queue's.
+    #[cfg(verus_world)]
+    pub(super) proof fn queued_front(queue: Seq<Queued>)
+        requires queue.len() > 0,
+        ensures queued_bytes(queue)
+            == queue[0].counted as nat + queued_bytes(queue.subrange(1, queue.len() as int)),
+        decreases queue.len(),
+    {
+        let rest = queue.subrange(1, queue.len() as int);
+        if queue.len() > 1 {
+            let shorter = queue.drop_last();
+            queued_front(shorter);
+            assert(shorter.subrange(1, shorter.len() as int) =~= rest.drop_last());
+            assert(rest.last() == queue.last());
+            assert(shorter[0] == queue[0]);
+            assert(queued_bytes(rest) == queued_bytes(rest.drop_last()) + rest.last().counted as nat);
+        } else {
+            assert(queue.drop_last().len() == 0);
+            assert(queued_bytes(queue.drop_last()) == 0);
+            assert(rest.len() == 0);
+            assert(queued_bytes(rest) == 0);
+            assert(queue.last() == queue[0]);
+        }
+    }
+
+    /// An end's count is what its queued packets counted, and on a link
+    /// with a limit it is within the limit.
+    #[cfg(verus_world)]
+    pub open(in crate::world) spec fn end_kept(link: Link, end: End) -> bool {
+        &&& end.held as nat == queued_bytes(end.inbox@)
+        &&& link.limit is Some ==> end.held <= link.limit->0
+    }
+
+    /// Both ends of a link keep their counts.
+    #[cfg(verus_world)]
+    pub open(in crate::world) spec fn link_kept(link: Link, ends: Ends) -> bool {
+        &&& end_kept(link, ends.end_at(Side::Inside))
+        &&& end_kept(link, ends.end_at(Side::Outside))
+    }
+
+    /// Every link keeps its counts.
+    #[cfg(verus_world)]
+    pub open(in crate::world) spec fn links_kept(links: PairedArena<Link, Ends, LINKS>) -> bool {
+        forall|id: Id<Link>| #[trigger] links.rest_at(id) is Some
+            && links.keyed_arena().resolve(id) is Some
+            ==> link_kept(links.keyed_arena().resolve(id)->0, links.rest_at(id)->0)
+    }
+
+    /// Two ends hold the same queue and count.
+    #[cfg(verus_world)]
+    pub open(in crate::world) spec fn same_queue(before: End, after: End) -> bool {
+        after.inbox@ == before.inbox@ && after.held == before.held
+    }
+
+    /// What the ends at `side` hold against their links' paying nodes, by
+    /// the link's place.
+    #[cfg(verus_world)]
+    pub open(in crate::world) spec fn end_holdings(
+        links: PairedArena<Link, Ends, LINKS>,
+        side: Side,
+    ) -> Map<(usize, u32), ((usize, u32), nat)> {
+        Map::new(
+            links.keyed_arena().values().dom().filter(
+                |key: (usize, u32)| links.rest_at(id_of::<Link>(key)) is Some),
+            |key: (usize, u32)| (
+                links.keyed_arena().values()[key].payer.identity(),
+                links.rest_at(id_of::<Link>(key))->0.end_at(side).held as nat,
+            ),
+        )
+    }
+
+    /// A change at one link's ends that keeps both queues and counts, with
+    /// the links themselves as they were, keeps every link's counts.
+    #[cfg(verus_world)]
+    pub(super) proof fn queues_unchanged(
+        before: PairedArena<Link, Ends, LINKS>,
+        after: PairedArena<Link, Ends, LINKS>,
+        id: Id<Link>,
+    )
+        requires links_kept(before),
+            after.keyed_arena() == before.keyed_arena(),
+            forall|other: Id<Link>| other != id ==> after.rest_at(other) == before.rest_at(other),
+            (after.rest_at(id) is Some) == (before.rest_at(id) is Some),
+            after.rest_at(id) is Some ==>
+                same_queue(before.rest_at(id)->0.end_at(Side::Inside), after.rest_at(id)->0.end_at(Side::Inside))
+                && same_queue(before.rest_at(id)->0.end_at(Side::Outside), after.rest_at(id)->0.end_at(Side::Outside)),
+        ensures links_kept(after),
+            end_holdings(after, Side::Inside) == end_holdings(before, Side::Inside),
+            end_holdings(after, Side::Outside) == end_holdings(before, Side::Outside),
+    {
+        assert forall|other: Id<Link>| #[trigger] after.rest_at(other) is Some
+            && after.keyed_arena().resolve(other) is Some
+            implies link_kept(after.keyed_arena().resolve(other)->0, after.rest_at(other)->0) by {
+            assert(before.rest_at(other) is Some);
+        }
+        assert(end_holdings(after, Side::Inside) =~= end_holdings(before, Side::Inside));
+        assert(end_holdings(after, Side::Outside) =~= end_holdings(before, Side::Outside));
+    }
+
+    /// A new core keeps what every call on the core keeps: its procs, ready
+    /// queue and links are empty, its budget tree is its root alone with
+    /// nothing held, and its asks and posts are new.
+    #[cfg(verus_world)]
+    pub(super) proof fn new_kept(made: Core)
+        requires made.procs.paired(), made.procs.rest_arena().slot_view().len() == 0,
+            made.links.paired(), made.links.keyed_arena().slot_view().len() == 0,
+            made.links.rest_arena().slot_view().len() == 0,
+            made.ready@ == Seq::<ProcId>::empty(),
+            made.asks.arena().valid(), made.asks.indexed(), made.posts.indexed(),
+            made.budgets.charges_kept(),
+            made.budgets.charge_holdings() == Map::<(usize, u32), ((usize, u32), nat)>::empty(),
+            made.budgets.tracks(Seq::empty(), made.root),
+        ensures made.kept(),
+    {
+        assert forall|id: ProcId| #[trigger] made.procs.rest_at(id.0) is None by {
+            made.procs.rest_arena().resolve_slot(id_of::<ProcRest>((id.0.slot_index(), id.0.slot_generation())));
+        }
+        assert forall|id: Id<Link>| #[trigger] made.links.rest_at(id) is None by {
+            made.links.rest_arena().resolve_slot(id_of::<Ends>((id.slot_index(), id.slot_generation())));
+        }
+        made.links.paired_valid();
+        made.links.keyed_arena().values_slots();
+        let empty = Map::<(usize, u32), ((usize, u32), nat)>::empty();
+        assert(end_holdings(made.links, Side::Inside) =~= empty);
+        assert(end_holdings(made.links, Side::Outside) =~= empty);
+        nothing_listed::<(usize, u32)>();
+        assert(made.holdings() =~= Seq::<((usize, u32), nat)>::empty());
+    }
+
     #[cfg(verus_world)]
     impl Core {
         /// What every call on the core keeps: the procs' and links' paired
         /// arenas, the asks' arena and the posts table each keep their
-        /// own invariant.
+        /// own invariant, and each link end's count is what its queued
+        /// packets counted, within the link's limit. The budget tree's
+        /// held charges keep their arena's invariant, and its counts are
+        /// exactly the holdings: each held charge, and each link end's
+        /// count against its link's paying node.
         pub open(in crate::world) spec fn kept(&self) -> bool {
             &&& self.procs.paired()
             &&& self.links.paired()
@@ -360,6 +515,47 @@ verus! {
             &&& self.asks.indexed()
             &&& self.posts.indexed()
             &&& queued_kept(self.procs, self.ready@)
+            &&& links_kept(self.links)
+            &&& self.budgets.charges_kept()
+            &&& self.budgets.tracks(self.holdings(), self.root)
+        }
+
+        /// Everything held against a budget node: each held charge, and
+        /// each link end's count against its link's paying node.
+        pub open(in crate::world) spec fn holdings(&self) -> Seq<((usize, u32), nat)> {
+            listed(self.budgets.charge_holdings())
+                + listed(end_holdings(self.links, Side::Inside))
+                + listed(end_holdings(self.links, Side::Outside))
+        }
+
+        /// Whether `id` may use `end`: it belongs to `id`, or its link is
+        /// gone.
+        pub open(in crate::world) spec fn uses(&self, id: ProcId, end: LinkEnd) -> bool {
+            match self.links.keyed_arena().resolve(end.link) {
+                Some(link) => link.owner_at(end.side) == Some(id),
+                None => true,
+            }
+        }
+
+        /// Whether `id` may take `end`: it belongs to no proc or to `id`,
+        /// or its link is gone.
+        pub open(in crate::world) spec fn takes(&self, id: ProcId, end: LinkEnd) -> bool {
+            match self.links.keyed_arena().resolve(end.link) {
+                Some(link) => match link.owner_at(end.side) {
+                    Some(owner) => owner == id,
+                    None => true,
+                },
+                None => true,
+            }
+        }
+
+        /// Whether `end` is the post end of an inbox.
+        pub open(in crate::world) spec fn posts_to(&self, end: LinkEnd) -> bool {
+            &&& end.side is Outside
+            &&& match self.links.keyed_arena().resolve(end.link) {
+                Some(link) => link.inbox,
+                None => false,
+            }
         }
 
         /// Whether `id` names a proc that has not retired.
