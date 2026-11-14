@@ -266,6 +266,10 @@ pub(crate) struct RunShared {
     /// run's first turn: its setup reaches the state here, since no task
     /// is polled yet. `None` from then on.
     setup: Mutex<Option<AsyncState>>,
+    /// Connections from attach whose sandboxes the world's tasks took
+    /// since the last turn, which the next turn starts moving frames for.
+    #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
+    attached: Mutex<Vec<crate::listen::Socket>>,
 }
 
 /// What reaches a run from outside its tasks' steps, for its next turn.
@@ -434,6 +438,13 @@ impl RunShared {
         self.queue.push(|q| q.released.push(release));
     }
 
+    /// Hands the run `socket`, attached to its world by a task, to move
+    /// its frames from the next turn on.
+    #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
+    pub(crate) fn attached(&self, socket: crate::listen::Socket) {
+        self.attached.lock().push(socket);
+    }
+
     /// Hands the next turn a cancel of `region`.
     pub(crate) fn cancel_later(&self, region: RegionId, stop: bool) {
         self.queue.push(|q| q.cancels.push((region, stop)));
@@ -450,9 +461,15 @@ struct RunState {
     /// The root region, which the world function runs in, held so that it
     /// stays while the run does.
     root: Option<Arc<RegionKey>>,
-    /// The run's world has no attachments: its tasks reach sandboxes
-    /// through interfaces.
+    /// The loop's side of the world's attachments: the lanes of each
+    /// connection from attach a task took ([`Socket`](crate::listen::Socket)).
+    /// Sandboxes from [`Attacher::attach`](crate::Attacher::attach) reach
+    /// the world through ends of a [`pair`](crate::pair) instead.
     edge: Edge,
+    /// The connections from attach the world's attachments move frames
+    /// through.
+    #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
+    sockets: Vec<crate::listen::Socket>,
     /// How many tasks the last idle point woke, until a turn steps more
     /// tasks than that: a turn that steps only those tasks, which then wait
     /// for the run to go idle again, found no work, and their new idle
@@ -474,6 +491,8 @@ impl RunState {
             queue: Arc::default(),
             lend: Lend::new(),
             setup: Mutex::new(None),
+            #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
+            attached: Mutex::new(Vec::new()),
         });
         let mut tasks = AsyncState::default();
         tasks.run = Arc::downgrade(&shared);
@@ -483,6 +502,8 @@ impl RunState {
             shared,
             root: None,
             edge: Edge::new(),
+            #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
+            sockets: Vec::new(),
             idle_woken: None,
             taken: Queue::default(),
         }
@@ -518,12 +539,16 @@ impl RunState {
         };
         drop(old);
         self.begin();
+        #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
+        self.read_sockets(cx.waker());
         let before = self.world.state().tasks.stepped;
         let now = self.shared.now().max(self.world.now());
         settled(
             crate::world::turn(&mut self.world, &mut self.edge, now)
                 .expect("a run's clock never moves back"),
         );
+        #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
+        self.write_sockets();
         let stepped = self.world.state().tasks.stepped - before;
         if self.shared.mode == RunMode::Lab {
             self.shared.lab_now.set(now.since_start());
@@ -534,9 +559,15 @@ impl RunState {
             q.polling = false;
             !q.is_empty()
         };
+        // Frames that can move without time moving come in the next turn:
+        // a turn offers the world at most a turn's frames of each
+        // attachment, so a sandbox that always has more lets time pass.
+        let more = more || self.edge.busy(&self.world) || self.sockets_unread();
         let root = self.root.as_ref().expect("a run has its root region").id;
         let state = self.world.state_mut();
         if state.regions.live(root) == 0 && state.tasks.incoming.is_empty() {
+            #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
+            self.flush_sockets();
             return Poll::Ready(self.end(root));
         }
         let more = more || !state.tasks.incoming.is_empty() || state.wake_all;
@@ -645,6 +676,81 @@ impl RunState {
                 entry.waker = Some(waker);
             }
         }
+    }
+
+    /// Starts moving the frames of the connections the world's tasks
+    /// attached since the last turn, and reads each connection into its
+    /// ingress lane while the lane has room. `waker` is woken when one has
+    /// more to read.
+    #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
+    fn read_sockets(&mut self, waker: &Waker) {
+        self.place_sockets();
+        for socket in &mut self.sockets {
+            socket.read(waker);
+        }
+    }
+
+    /// Starts moving the frames of the connections the world's tasks
+    /// attached since this was last called.
+    #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
+    fn place_sockets(&mut self) {
+        let arrived = std::mem::take(&mut *self.shared.attached.lock());
+        for socket in arrived {
+            self.edge
+                .add(socket.id, socket.ingress.clone(), socket.egress.clone());
+            self.sockets.push(socket);
+        }
+    }
+
+    /// Writes out everything the world sent to its sandboxes, for a run
+    /// that has ended: no turn comes to pull it, and what the world sent
+    /// before it ended reaches the sandbox, as a send on a socket does
+    /// before the socket is closed.
+    #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
+    fn flush_sockets(&mut self) {
+        self.place_sockets();
+        loop {
+            self.edge.pull(&mut self.world);
+            let pulled = self.sockets.iter().any(|socket| !socket.egress.is_empty());
+            for socket in &mut self.sockets {
+                socket.write();
+            }
+            if !pulled {
+                return;
+            }
+        }
+    }
+
+    /// Writes what the turn pulled from the world to each connection, and
+    /// lets go of each attachment that is over: one whose world end world
+    /// code closed, and one whose sandbox has gone once every frame it
+    /// sent has been offered. Its attachment is detached, so world code
+    /// reads what came in before and then `Closed`, and its node is
+    /// retired.
+    #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
+    fn write_sockets(&mut self) {
+        let (world, edge) = (&mut self.world, &mut self.edge);
+        self.sockets.retain_mut(|socket| {
+            socket.write();
+            let over = !world.attachment_open(socket.id) || socket.done();
+            if over {
+                edge.remove(socket.id);
+                world.detach(socket.id);
+                world.retire_budget(socket.node);
+            }
+            !over
+        });
+    }
+
+    /// Whether a connection has packets to read that nothing will wake the
+    /// run for: one a task attached since the last turn, or one whose read
+    /// stopped at a full lane that the world has taken from since.
+    fn sockets_unread(&self) -> bool {
+        #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
+        return !self.shared.attached.lock().is_empty()
+            || self.sockets.iter().any(crate::listen::Socket::unread);
+        #[cfg(not(all(feature = "listen", not(target_arch = "wasm32"))))]
+        false
     }
 
     /// The end of a run whose tasks have all ended: the root region's first

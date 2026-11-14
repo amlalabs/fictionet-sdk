@@ -269,11 +269,13 @@ pub struct Limits {
     pub write_timeout: Duration,
     /// Bytes held by the service layer for one sandbox, all services
     /// together: see [`Budget`]. Excludes TCP buffers and the state rustls
-    /// keeps itself; TLS's own buffers count. The blocks the sandbox's
-    /// packets arrive in from `fictionet attach` are paid from it too, for
-    /// as long as anything keeps them, a TCP buffer included: with no room
-    /// the world reads no more of its packets until memory frees, and a
-    /// budget too small for one block (2 KiB) detaches it. Default 256 MiB.
+    /// keeps itself; TLS's own buffers count. The network takes each
+    /// sandbox with it ([`Attachments::next`]): the blocks the sandbox's
+    /// packets arrive in from `fictionet attach` are paid from it, for as
+    /// long as anything keeps them, a TCP buffer included, and the packets
+    /// that wait in the world for the network to read count against a node
+    /// of the same limit. While either has no room, the world reads no more
+    /// of the sandbox's packets. Default 256 MiB.
     pub sandbox_budget: usize,
 }
 
@@ -785,7 +787,10 @@ impl Net {
         let net = shared.clone();
         caller.spawn(move |fcx| async move {
             loop {
-                let sandbox = attachments.next(&fcx).await?;
+                // The sandbox's budget pays for its packets from the
+                // moment it is taken.
+                let budget = fcx.budget(context.sandbox_budget);
+                let sandbox = attachments.next(&fcx, &budget).await?;
                 let prefixes: Vec<Prefix> = routes
                     .iter()
                     .filter(|(n, _)| n == sandbox.name())
@@ -799,11 +804,11 @@ impl Net {
                     members.iter().find(|(n, _, _)| n == sandbox.name())
                 {
                     if let Some(seg) = shared.lans.get(&lan.name) {
-                        context.attach_member(&fcx, name, seg.lan, *addr, sandbox);
+                        context.attach_member(&fcx, name, seg.lan, *addr, sandbox, budget);
                     }
                     continue;
                 }
-                context.attach_subnet(&fcx, sandbox);
+                context.attach_subnet(&fcx, sandbox, budget);
             }
         });
         Ok(net)
