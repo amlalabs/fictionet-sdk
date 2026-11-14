@@ -29,6 +29,7 @@ use fictionet::time::{Duration, Instant};
 use crate::checksum::{pseudo_header, rfc1071};
 use crate::input::Input;
 use crate::seed::Seed;
+use crate::spec::{self, Spec, Why};
 
 // ---------------------------------------------------------------------------
 // The IPv4 header (RFC 791 section 3.1)
@@ -92,30 +93,32 @@ fn same(h: &Header, r: &V4) -> bool {
 }
 
 /// The header readers on `b` against the reference.
-fn headers(b: &[u8]) {
+fn headers(b: &[u8]) -> Result<(), Why> {
     // IPv6 has readers of its own, outside this target.
     if b.first().is_some_and(|v| v >> 4 == 6) {
         let _ = Header::check(b);
-        return;
+        return Ok(());
     }
     let parsed = Header::parse(b);
     let reference = read_v4(b, false);
     // mutant: src/stdlib/network/ip.rs:1529 `if ihl < 20 || bytes.len() < ihl || total < ihl || (!truncated && total > bytes.len()) {` -> `if ihl < 20 || bytes.len() < ihl || (!truncated && total > bytes.len()) {`
     // input: seed-0
-    assert_eq!(
+    ensure_eq!(
         parsed.is_some(),
         reference.is_some(),
         "RFC 791 3.1: which bytes are an IPv4 header"
     );
     if let (Some(h), Some(r)) = (&parsed, &reference) {
-        // mutant: src/stdlib/network/ip.rs:1533 `let fragment = (flags & 0x3fff != 0).then(|| Fragment {` -> `let fragment = (flags & 0x7fff != 0).then(|| Fragment {`
+        // mutant: src/stdlib/network/ip.rs:1533 `let fragment = (flags & 0x3fff != 0).then(|| Fragment {` -> `let fragment = (flags & 0xbfff != 0).then(|| Fragment {`
         // input: seed-0
-        assert!(same(h, r), "RFC 791 3.1: the header's fields");
+        ensure!(same(h, r), "RFC 791 3.1: the header's fields");
         let port = (r.fragment.is_none_or(|f| f.1 == 0)
             && matches!(r.protocol, 6 | 17)
             && r.payload.len() >= 4)
             .then(|| u16::from_be_bytes([b[r.payload.start + 2], b[r.payload.start + 3]]));
-        assert_eq!(
+        // mutant: src/stdlib/network/ip.rs:1501 `if self.fragment.is_some_and(|f| f.offset != 0)` -> `if self.fragment.is_some_and(|f| f.offset == 0)`
+        // input: seed-0
+        ensure_eq!(
             h.dst_port(b),
             port,
             "the destination port of a first fragment"
@@ -123,7 +126,9 @@ fn headers(b: &[u8]) {
     }
     let truncated = Header::parse_truncated(b);
     let reference = read_v4(b, true);
-    assert!(
+    // mutant: src/stdlib/network/ip.rs:1529 `(!truncated && total > bytes.len())` -> `(total > bytes.len())`
+    // input: seed-8
+    ensure!(
         truncated
             .as_ref()
             .map(|h| reference.as_ref().is_some_and(|r| same(h, r)))
@@ -135,15 +140,18 @@ fn headers(b: &[u8]) {
     // mutant: src/stdlib/network/ip.rs:1560 `(checksum(&bytes[..h.payload.start]) == 0 && !src.is_broadcast() && !src.is_multicast())` -> `(checksum(&bytes[..h.payload.start]) == 0 && !src.is_broadcast())`
     // input: seed-0
     match (&checked, &reference) {
-        (Ok(h), Some(r)) => assert!(same(h, r), "RFC 1122 3.2.1: a checked header"),
+        (Ok(h), Some(r)) => ensure!(same(h, r), "RFC 1122 3.2.1: a checked header"),
         (Err(Reject::Discard), None) => {}
-        _ => panic!("RFC 1122 3.2.1.2, 3.2.1.3: {checked:?}, where the RFC says {reference:?}"),
+        _ => fail!("RFC 1122 3.2.1.2, 3.2.1.3: {checked:?}, where the RFC says {reference:?}"),
     }
-    assert_eq!(
+    // mutant: src/stdlib/network/ip.rs:1488 `Header::check(packet).ok().filter(|h| h.fragment.is_none())` -> `Header::check(packet).ok()`
+    // input: seed-0
+    ensure_eq!(
         Header::parse_whole(b).is_some(),
         reference.is_some_and(|r| r.fragment.is_none()),
         "a whole datagram is a checked one that is not a fragment"
     );
+    Ok(())
 }
 
 /// An IPv4 header from the input, then one byte of it changed.
@@ -187,8 +195,8 @@ fn timeout(v6: bool) -> u64 {
 /// limit, `Reassembly::MOST_HELD` less the maps' roots).
 const LIMIT: usize = 4 << 20;
 
-#[derive(Clone)]
-struct Datagram {
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct Datagram {
     v6: bool,
     src: u8,
     dst: u8,
@@ -349,7 +357,7 @@ fn datagram(input: &mut Input) -> Datagram {
 /// Which datagram a fragment belongs to: RFC 791 section 3.2's source,
 /// destination, protocol and identification; RFC 8200 section 4.5's
 /// source, destination and Fragment Identification.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, Hash)]
 enum Key {
     V4([u8; 4], [u8; 4], u16, u8),
     V6([u8; 16], [u8; 16], u32),
@@ -447,13 +455,13 @@ fn rebuild(first: &[u8], data: &[u8]) -> Option<Vec<u8>> {
 }
 
 #[derive(Default)]
-struct Spec {
+struct Rfc {
     buffers: BTreeMap<Key, Buffer>,
     /// First fragments of datagrams whose time ran out, to answer.
     expired: Vec<Vec<u8>>,
 }
 
-impl Spec {
+impl Rfc {
     /// RFC 8200 section 4.5: a datagram not whole within the timeout of its
     /// first-arriving fragment is abandoned; with fragment zero received,
     /// it is answered with Time Exceeded (RFC 1122 section 3.3.2).
@@ -575,15 +583,15 @@ fn instant(ms: u64) -> Instant {
     Instant::from_since_start(Duration::from_millis(ms))
 }
 
-fn out(intake: Intake) -> Out {
-    match intake {
+fn out(intake: Intake) -> Result<Out, Why> {
+    Ok(match intake {
         Intake::Whole(p) => Out::Whole(p.to_vec()),
         Intake::Waiting => Out::Waiting,
         Intake::Discarded => Out::Discarded,
         Intake::Refused { packet, .. } => {
-            panic!("a fragment the harness built refused: {packet:?}")
+            fail!("a fragment the harness built refused: {packet:?}")
         }
-    }
+    })
 }
 
 /// The ICMP answer to a datagram whose reassembly timed out (RFC 792 type
@@ -591,7 +599,7 @@ fn out(intake: Intake) -> Out {
 /// the fragment's destination to its source, quoting as much of the
 /// fragment as fits in 576 bytes (RFC 1812 section 4.3.2.3) or the IPv6
 /// minimum MTU (RFC 4443 section 2.4 (c)), with a checksum that verifies.
-fn time_exceeded(first: &[u8]) {
+fn time_exceeded(first: &[u8]) -> Result<(), Why> {
     let answer = reassembly_time_exceeded(first);
     let v4 = first[0] >> 4 == 4;
     // What the answer says, read from its bytes: source, destination,
@@ -659,83 +667,51 @@ fn time_exceeded(first: &[u8]) {
     };
     // mutant: src/stdlib/network/ip.rs:1175 `let kind = if from.is_ipv4() { 11 } else { 3 };` -> `let kind = if from.is_ipv4() { 3 } else { 11 };`
     // input: seed-5
-    assert_eq!(
+    ensure_eq!(
         read,
         Some(want),
         "RFC 792, RFC 4443 3.3: Time Exceeded (reassembly) to the source, quoting the fragment"
     );
+    Ok(())
 }
 
-/// Datagrams from the input, their fragments and others in the order the
-/// input gives, and time passing; every step compared with the
+/// A fragment, or any packet, taken in at `now`, against the
 /// specification.
-fn reassembly(input: &mut Input) {
-    let datagrams: Vec<Datagram> = (0..1 + input.below(3)).map(|_| datagram(input)).collect();
-    let mut r = Reassembly::default();
-    let mut spec = Spec::default();
-    let mut now: u64 = 0;
-    for _ in 0..48 {
-        if input.is_empty() {
-            break;
-        }
-        let op = input.u8() % 8;
-        let d = &datagrams[input.below(datagrams.len())];
-        let packet = match op {
-            0..=4 => d.piece(input.below(d.cuts.len())),
-            5 => {
-                // Any fragment of the datagram: any offset, length and
-                // flag, its bytes changed or not.
-                let offset = usize::from(input.u16() % 8192) * 8;
-                let mut len = usize::from(input.u16()) % 600;
-                if offset == 0 {
-                    len = len.max(24);
-                }
-                let more = input.bool();
-                let change = input
-                    .bool()
-                    .then(|| (usize::from(input.u16()), input.u8() | 1));
-                d.fragment(offset, len, more, change)
-            }
-            6 => {
-                // Time passes, and the timer runs when it is due.
-                now += u64::from(input.u16()) * 4;
-                let due = r.next_expiry().is_some_and(|t| t <= instant(now));
-                if due {
-                    r.expire(instant(now));
-                    spec.expire(now);
-                }
-                after(&mut r, &mut spec, now);
-                continue;
-            }
-            _ => {
-                now += u64::from(input.u8());
-                continue;
-            }
-        };
-        let want = spec.push(&packet, now);
-        let got = out(r.push(Chunk::unpaid(packet.clone()), instant(now)));
-        // mutant: src/stdlib/network/ip.rs:780 `if let Some((o, d)) = partial.pieces.range(..=frag.offset).next_back()` -> `if let Some((o, d)) = partial.pieces.range(..frag.offset).next_back()`
-        // input: seed-3
-        // mutant: src/stdlib/network/ip.rs:906 `} else if partial.total.is_some_and(|t| end >= t) {` -> `} else if partial.total.is_some_and(|t| end > t) {`
-        // input: seed-7
-        // mutant: src/stdlib/network/ip.rs:1117 `if t > now {` -> `if t >= now {`
-        // input: seed-6
-        // mutant: src/stdlib/network/ip.rs:1268 `header[6] &= 0x40;` -> `header[6] &= 0x60;`
-        // input: seed-1
-        // mutant: src/stdlib/network/ip.rs:871 `if partial.dead {` -> `if false {`
-        // input: seed-3
-        assert_eq!(
-            got, want,
-            "RFC 791 3.2, RFC 8200 4.5, RFC 5722: the step on a fragment"
-        );
-        after(&mut r, &mut spec, now);
+fn push(r: &mut Reassembly, spec: &mut Rfc, packet: Vec<u8>, now: u64) -> Result<(), Why> {
+    let want = spec.push(&packet, now);
+    let got = out(r.push(Chunk::unpaid(packet), instant(now)))?;
+    // mutant: src/stdlib/network/ip.rs:879 `if let Some((o, d)) = partial.pieces.range(..=frag.offset).next_back()` -> `if let Some((o, d)) = partial.pieces.range(..frag.offset).next_back()`
+    // input: seed-3
+    // mutant: src/stdlib/network/ip.rs:906 `} else if partial.total.is_some_and(|t| end >= t) {` -> `} else if partial.total.is_some_and(|t| end > t) {`
+    // input: seed-7
+    // mutant: src/stdlib/network/ip.rs:1117 `if t > now {` -> `if t >= now {`
+    // input: seed-6
+    // mutant: src/stdlib/network/ip.rs:1268 `header[6] &= 0x40;` -> `header[6] &= 0x60;`
+    // input: seed-1
+    // mutant: src/stdlib/network/ip.rs:871 `if partial.dead {` -> `if false {`
+    // input: seed-3
+    ensure_eq!(
+        got,
+        want,
+        "RFC 791 3.2, RFC 8200 4.5, RFC 5722: the step on a fragment"
+    );
+    after(r, spec, now)
+}
+
+/// Time passes to `now`, and the timer runs when it is due.
+fn wait(r: &mut Reassembly, spec: &mut Rfc, now: u64) -> Result<(), Why> {
+    let due = r.next_expiry().is_some_and(|t| t <= instant(now));
+    if due {
+        r.expire(instant(now));
+        spec.expire(now);
     }
+    after(r, spec, now)
 }
 
 /// After every step: the first fragments of the datagrams that timed out
 /// are those the specification abandoned, each answered; the next deadline
 /// is the soonest buffer's; and memory is held exactly while a buffer is.
-fn after(r: &mut Reassembly, spec: &mut Spec, now: u64) {
+fn after(r: &mut Reassembly, spec: &mut Rfc, now: u64) -> Result<(), Why> {
     let mut got = Vec::new();
     while let Some(first) = r.take_expired() {
         got.push(first.to_vec());
@@ -745,29 +721,31 @@ fn after(r: &mut Reassembly, spec: &mut Spec, now: u64) {
     want.sort();
     // mutant: src/stdlib/network/ip.rs:1122 `if let (Some(header), Some(data)) = (p.header.take(), data) {` -> `if let (Some(header), Some(data)) = (p.header.take(), p.pieces.pop_last().map(|(_, d)| d)) {`
     // input: seed-5
-    assert_eq!(
-        got, want,
+    ensure_eq!(
+        got,
+        want,
         "RFC 1122 3.3.2, RFC 8200 4.5: fragment zero of each datagram that timed out"
     );
     for first in &got {
-        time_exceeded(first);
+        time_exceeded(first)?;
     }
     let soonest = spec.buffers.values().map(|b| b.deadline).min();
     // mutant: src/stdlib/network/ip.rs:959 `None => now + frag.timeout,` -> `None => now + frag.timeout + Duration::from_millis(1),`
     // input: seed-5
-    assert_eq!(
+    ensure_eq!(
         r.next_expiry(),
         soonest.map(instant),
         "RFC 8200 4.5: the timeout runs from the first-arriving fragment"
     );
     // mutant: src/stdlib/network/ip.rs:1039 `self.size -= p.size;` -> `self.size -= p.size - 1;`
     // input: seed-0
-    assert!(r.counted() <= LIMIT, "at most 4 MiB of fragments wait");
-    assert_eq!(
+    ensure!(r.counted() <= LIMIT, "at most 4 MiB of fragments wait");
+    ensure_eq!(
         r.counted() == 0,
         spec.buffers.is_empty(),
         "memory is held exactly while a datagram waits ({now} ms)"
     );
+    Ok(())
 }
 
 /// More first fragments than 4 MiB holds, each of a datagram of its own:
@@ -775,9 +753,7 @@ fn after(r: &mut Reassembly, spec: &mut Spec, now: u64) {
 /// first (the code's documented choice, which RFC 1122 section 3.3.2's
 /// "give up for want of space" leaves open), and the newest still
 /// completes.
-fn flood(input: &mut Input) {
-    let n = 1 + input.below(100);
-    let len = 40_000 + usize::from(input.u16()) % 25_000 / 8 * 8;
+fn flood(n: usize, len: usize) -> Result<(), Why> {
     let mut r = Reassembly::default();
     let datagram = |id: usize| Datagram {
         v6: false,
@@ -790,18 +766,20 @@ fn flood(input: &mut Input) {
         cuts: vec![0, len],
     };
     for id in 0..n {
-        let got = out(r.push(Chunk::unpaid(datagram(id).piece(0)), instant(id as u64)));
-        assert_eq!(got, Out::Waiting, "a first fragment waits");
+        let got = out(r.push(Chunk::unpaid(datagram(id).piece(0)), instant(id as u64)))?;
+        // mutant: src/stdlib/network/ip.rs:851 `if frag.offset == 0 && !frag.more {` -> `if frag.offset == 0 {`
+        // input: seed-9
+        ensure_eq!(got, Out::Waiting, "a first fragment waits");
         // mutant: src/stdlib/network/ip.rs:532 `const MAX_WAITING: usize = 4 << 20;` -> `const MAX_WAITING: usize = 8 << 20;`
         // input: seed-9
-        assert!(r.counted() <= LIMIT, "at most 4 MiB of fragments wait");
+        ensure!(r.counted() <= LIMIT, "at most 4 MiB of fragments wait");
     }
     let at = instant(n as u64);
     let newest = datagram(n - 1);
-    let got = out(r.push(Chunk::unpaid(newest.piece(1)), at));
+    let got = out(r.push(Chunk::unpaid(newest.piece(1)), at))?;
     // mutant: src/stdlib/network/ip.rs:961 `if !self.make_room(key, expires, fresh, added) {` -> `if !self.make_room(key, expires, fresh, added) || added > 0 {`
     // input: seed-9
-    assert_eq!(
+    ensure_eq!(
         got,
         Out::Whole(newest.whole()),
         "the newest datagram completes"
@@ -809,11 +787,12 @@ fn flood(input: &mut Input) {
     // When their data alone passes 4 MiB, the oldest went first.
     if n * len > LIMIT {
         let oldest = datagram(0);
-        let got = out(r.push(Chunk::unpaid(oldest.piece(1)), at));
+        let got = out(r.push(Chunk::unpaid(oldest.piece(1)), at))?;
         // mutant: src/stdlib/network/ip.rs:1028 `let Some(&(_, k)) = self.by_expiry.first() else {` -> `let Some(&(_, k)) = self.by_expiry.last() else {`
         // input: seed-9
-        assert_eq!(got, Out::Waiting, "the soonest to expire went to make room");
+        ensure_eq!(got, Out::Waiting, "the soonest to expire went to make room");
     }
+    Ok(())
 }
 
 /// Inputs that reach every check.
@@ -1012,14 +991,269 @@ pub fn seeds() -> Vec<Vec<u8>> {
     seeds
 }
 
-pub fn run(data: &[u8]) {
-    let mut input = Input::new(data);
-    headers(input.bytes(80));
-    let (built, changed) = built_header(&mut input);
-    headers(&built);
-    headers(&changed);
-    match input.u8() % 4 {
-        3 => flood(&mut input),
-        _ => reassembly(&mut input),
+// ---------------------------------------------------------------------------
+// The specification as a transition system
+
+/// What the environment does next.
+#[derive(Clone, Debug)]
+pub enum Choice {
+    /// Header bytes, a header built from fields, and that header with one
+    /// byte changed, each read by the header readers.
+    Headers {
+        raw: Vec<u8>,
+        built: Vec<u8>,
+        changed: Vec<u8>,
+    },
+    /// The datagrams the steps after cut into fragments.
+    Datagrams(Vec<Datagram>),
+    /// More first fragments than 4 MiB holds, of `n` datagrams of
+    /// `len + 8` bytes, then the last fragments of the newest and oldest.
+    Flood { n: usize, len: usize },
+    /// A packet taken in.
+    Push(Vec<u8>),
+    /// Time passes, and the timer runs when it is due.
+    Wait(u64),
+    /// Time passes, and the timer does not run.
+    Pause(u64),
+}
+
+/// The reassembly and the specification beside it, and the datagrams the
+/// input cuts.
+pub struct State {
+    headers: bool,
+    datagrams: Option<Vec<Datagram>>,
+    flooded: bool,
+    reassembly: Reassembly,
+    rfc: Rfc,
+    now: u64,
+    steps: usize,
+    verdict: Result<(), Why>,
+}
+
+/// The most steps after the datagrams.
+const STEPS: usize = 48;
+
+/// The key: the specification's buffers, with their deadlines counted
+/// from now, the datagrams, and what the reassembly counts and when it
+/// next expires, from now.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct Seen {
+    phase: (bool, bool),
+    verdict: Result<(), Why>,
+    datagrams: Option<Vec<Datagram>>,
+    buffers: Vec<(
+        Key,
+        bool,
+        Vec<(usize, Vec<u8>, bool)>,
+        Option<usize>,
+        Option<Vec<u8>>,
+        u64,
+    )>,
+    counted: usize,
+    next: Option<u64>,
+}
+
+/// IPv4 headers and IPv4 and IPv6 reassembly (RFC 791, RFC 1122, RFC 8200,
+/// RFC 5722).
+pub struct Reassemble;
+
+impl Spec for Reassemble {
+    type State = State;
+    type Choice = Choice;
+    type Key = Seen;
+
+    fn start(&self) -> State {
+        State {
+            headers: false,
+            datagrams: None,
+            flooded: false,
+            reassembly: Reassembly::default(),
+            rfc: Rfc::default(),
+            now: 0,
+            steps: 0,
+            verdict: Ok(()),
+        }
     }
+
+    fn choices(&self, state: &State, out: &mut Vec<Choice>) {
+        if !state.headers {
+            let ok = vec![
+                0x45, 0, 0, 24, 0, 1, 0x20, 0, 64, 17, 0x66, 0xc9, 10, 0, 0, 1, 10, 0, 0, 2, 0, 0,
+                0x30, 0x39,
+            ];
+            let mut changed = ok.clone();
+            changed[12] = 224;
+            out.push(Choice::Headers {
+                raw: vec![0x46, 0, 0, 20],
+                built: ok,
+                changed,
+            });
+            return;
+        }
+        let Some(datagrams) = &state.datagrams else {
+            if !state.flooded {
+                let one = |v6: bool, id: u32| Datagram {
+                    v6,
+                    src: 1,
+                    dst: 2,
+                    id,
+                    protocol: 17,
+                    options: if v6 { Vec::new() } else { vec![1; 4] },
+                    data: (0..72).map(|i| i as u8).collect(),
+                    cuts: vec![0, 32, 64],
+                };
+                out.push(Choice::Datagrams(vec![
+                    one(false, 1),
+                    one(true, 1),
+                    one(false, 2),
+                ]));
+                out.push(Choice::Flood { n: 70, len: 64_000 });
+            }
+            return;
+        };
+        for d in datagrams {
+            for n in 0..d.cuts.len() {
+                out.push(Choice::Push(d.piece(n)));
+            }
+            out.push(Choice::Push(d.fragment(24, 16, true, Some((0, 1)))));
+        }
+        out.push(Choice::Wait(30_000));
+        out.push(Choice::Wait(30_000 - 1));
+    }
+
+    fn decode(&self, state: &State, input: &mut Input<'_>) -> Option<Choice> {
+        // The headers and the mode read zeros from an input that has ended.
+        if !state.headers {
+            let raw = input.bytes(80).to_vec();
+            let (built, changed) = built_header(input);
+            return Some(Choice::Headers {
+                raw,
+                built,
+                changed,
+            });
+        }
+        let Some(datagrams) = &state.datagrams else {
+            if state.flooded {
+                return None;
+            }
+            return Some(match input.u8() % 4 {
+                3 => {
+                    let n = 1 + input.below(100);
+                    let len = 40_000 + usize::from(input.u16()) % 25_000 / 8 * 8;
+                    Choice::Flood { n, len }
+                }
+                _ => Choice::Datagrams((0..1 + input.below(3)).map(|_| datagram(input)).collect()),
+            });
+        };
+        if state.steps >= STEPS || input.is_empty() {
+            return None;
+        }
+        let op = input.u8() % 8;
+        let d = &datagrams[input.below(datagrams.len())];
+        Some(match op {
+            0..=4 => Choice::Push(d.piece(input.below(d.cuts.len()))),
+            5 => {
+                // Any fragment of the datagram: any offset, length and
+                // flag, its bytes changed or not.
+                let offset = usize::from(input.u16() % 8192) * 8;
+                let mut len = usize::from(input.u16()) % 600;
+                if offset == 0 {
+                    len = len.max(24);
+                }
+                let more = input.bool();
+                let change = input
+                    .bool()
+                    .then(|| (usize::from(input.u16()), input.u8() | 1));
+                Choice::Push(d.fragment(offset, len, more, change))
+            }
+            6 => Choice::Wait(u64::from(input.u16()) * 4),
+            _ => Choice::Pause(u64::from(input.u8())),
+        })
+    }
+
+    fn apply(&self, state: &mut State, choice: Choice) {
+        state.verdict = match choice {
+            Choice::Headers {
+                raw,
+                built,
+                changed,
+            } => {
+                state.headers = true;
+                headers(&raw)
+                    .and_then(|()| headers(&built))
+                    .and_then(|()| headers(&changed))
+            }
+            Choice::Datagrams(d) => {
+                state.datagrams = Some(d);
+                Ok(())
+            }
+            Choice::Flood { n, len } => {
+                state.flooded = true;
+                flood(n, len)
+            }
+            Choice::Push(packet) => {
+                state.steps += 1;
+                push(&mut state.reassembly, &mut state.rfc, packet, state.now)
+            }
+            Choice::Wait(ms) => {
+                state.steps += 1;
+                state.now += ms;
+                wait(&mut state.reassembly, &mut state.rfc, state.now)
+            }
+            Choice::Pause(ms) => {
+                state.steps += 1;
+                state.now += ms;
+                Ok(())
+            }
+        };
+    }
+
+    fn check(&self, state: &State) -> Result<(), Why> {
+        state.verdict.clone()
+    }
+
+    fn key(&self, state: &State) -> Seen {
+        let now = state.now;
+        Seen {
+            phase: (state.headers, state.flooded),
+            verdict: state.verdict.clone(),
+            datagrams: state.datagrams.clone(),
+            buffers: state
+                .rfc
+                .buffers
+                .iter()
+                .map(|(k, b)| {
+                    let pieces = b
+                        .pieces
+                        .iter()
+                        .map(|p| (p.offset, p.data.clone(), p.more))
+                        .collect();
+                    (
+                        *k,
+                        b.dead,
+                        pieces,
+                        b.total,
+                        b.first.clone(),
+                        b.deadline.saturating_sub(now),
+                    )
+                })
+                .collect(),
+            counted: state.reassembly.counted(),
+            next: state
+                .reassembly
+                .next_expiry()
+                .map(|t| (t.since_start().as_millis() as u64).saturating_sub(now)),
+        }
+    }
+
+    /// Every choice is the environment acting, so each moves the
+    /// explorer's clock: a cycle of choices is the environment repeating
+    /// itself, not the code spinning. The count is not in the key.
+    fn clock(&self, state: &State) -> u64 {
+        state.steps as u64
+    }
+}
+
+pub fn run(data: &[u8]) {
+    spec::run(&Reassemble, data);
 }

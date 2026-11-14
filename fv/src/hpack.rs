@@ -32,6 +32,7 @@ use fictionet::stdlib::protocols::hpack::{
 use fictionet::stdlib::protocols::{huffman, prefix_int};
 
 use crate::input::Input;
+use crate::spec::{self, Spec, Why};
 
 /// RFC 7541, as a decoder and an encoder read it.
 pub mod rfc {
@@ -548,7 +549,7 @@ pub mod rfc {
     /// (section 2.3.2), its size, its maximum, the acknowledged settings
     /// limit, and the least limit acknowledged below the maximum since the
     /// last size update, which the next block must start by meeting.
-    #[derive(Clone, Debug)]
+    #[derive(Clone, Debug, PartialEq, Eq, Hash)]
     pub struct Decoder {
         pub entries: Vec<(Vec<u8>, Vec<u8>)>,
         pub size: usize,
@@ -727,7 +728,8 @@ struct Lone {
 }
 
 /// The fields an encode step writes, built from the input.
-fn fields(input: &mut Input, history: &mut Vec<rfc::Field>) -> Vec<hpack::Field> {
+fn fields(input: &mut Input, history: &[rfc::Field]) -> Vec<hpack::Field> {
+    let mut history = history.to_vec();
     let count = input.below(5);
     let mut out = Vec::new();
     for _ in 0..count {
@@ -761,10 +763,19 @@ fn fields(input: &mut Input, history: &mut Vec<rfc::Field>) -> Vec<hpack::Field>
     out
 }
 
+/// Remembers the fields given, the last eight, for later blocks to repeat.
+fn remember(history: &mut Vec<rfc::Field>, given: &[hpack::Field]) {
+    for f in given {
+        if history.len() == 8 {
+            history.remove(0);
+        }
+        history.push((f.name.clone(), f.value.clone(), f.never_index));
+    }
+}
+
 /// One encoded block, read by the reference and by the decoder.
-fn encode(pair: &mut Pair, input: &mut Input, history: &mut Vec<rfc::Field>) {
-    pair.encoder.set_huffman(input.bool());
-    let given = fields(input, history);
+fn encode(pair: &mut Pair, huffman: bool, given: &[hpack::Field]) -> Result<(), Why> {
+    pair.encoder.set_huffman(huffman);
     let expected: Vec<rfc::Field> = given
         .iter()
         .map(|f| (f.name.clone(), f.value.clone(), f.never_index))
@@ -774,8 +785,8 @@ fn encode(pair: &mut Pair, input: &mut Input, history: &mut Vec<rfc::Field>) {
     // documents refusing.
     // mutant: src/stdlib/protocols/hpack.rs:1279 `if count > MAX_HEADERS` -> `if count > 2`
     // input: seed-1
-    assert!(
-        pair.encoder.encode_block(&given, &mut block).is_ok(),
+    ensure!(
+        pair.encoder.encode_block(given, &mut block).is_ok(),
         "the encoder writes any short block"
     );
 
@@ -784,7 +795,7 @@ fn encode(pair: &mut Pair, input: &mut Input, history: &mut Vec<rfc::Field>) {
     // (`block_round_trip`).
     // mutant: src/stdlib/protocols/hpack.rs:1205 `put_integer(out, 7, 0x80, index as u64)?;` -> `put_integer(out, 7, 0x80, index as u64 + 1)?;`
     // input: seed-1
-    assert_eq!(
+    ensure_eq!(
         pair.reference.block(&block),
         Some(expected.clone()),
         "the encoder's block, read as RFC 7541 reads it"
@@ -797,7 +808,7 @@ fn encode(pair: &mut Pair, input: &mut Input, history: &mut Vec<rfc::Field>) {
         .decode_block(&block[..], &mut out, &Budget::unlimited(), MAX_DECODED);
     // mutant: src/stdlib/protocols/hpack.rs:889 `let never = indexing == Indexing::Never;` -> `let never = false;`
     // input: seed-1
-    assert!(
+    ensure!(
         read.is_ok() && out.left_out() == 0 && kept(&out) == expected,
         "decode of encode is the fields given"
     );
@@ -805,7 +816,7 @@ fn encode(pair: &mut Pair, input: &mut Input, history: &mut Vec<rfc::Field>) {
     // Section 4.1: the encoder's table never holds more than its maximum.
     // mutant: src/stdlib/protocols/hpack.rs:1082 `self.table.table.evict(capacity);` -> `();`
     // input: seed-3
-    assert!(
+    ensure!(
         pair.encoder.table_size() <= pair.max,
         "the encoder's table within its maximum"
     );
@@ -814,16 +825,17 @@ fn encode(pair: &mut Pair, input: &mut Input, history: &mut Vec<rfc::Field>) {
     // RFC's are the same size, with the same number of entries.
     // mutant: src/stdlib/protocols/hpack.rs:1233 `.insert(field.name.into(), field.value.to_vec());` -> `.len();`
     // input: seed-2
-    assert!(
+    ensure!(
         pair.encoder.table_size() == pair.reference.size
             && pair.decoder.table_size() == pair.reference.size
             && pair.decoder.table_len() == pair.reference.entries.len(),
         "the tables stay in step"
     );
+    Ok(())
 }
 
 /// A block of any bytes, read by the decoder and the reference.
-fn decode(lone: &mut Lone, bytes: &[u8]) {
+fn decode(lone: &mut Lone, bytes: &[u8]) -> Result<(), Why> {
     let mut out = Fields::new();
     let read = lone
         .decoder
@@ -834,7 +846,7 @@ fn decode(lone: &mut Lone, bytes: &[u8]) {
     // than its maximum (`decode_state`).
     // mutant: src/stdlib/protocols/hpack.rs:935 `self.table.evict(self.max - size);` -> `self.table.evict(self.max);`
     // input: seed-4
-    assert!(
+    ensure!(
         lone.decoder.table_size() <= lone.decoder.table_capacity(),
         "the decoder's table within its maximum"
     );
@@ -842,7 +854,7 @@ fn decode(lone: &mut Lone, bytes: &[u8]) {
     // The decoder accepts exactly the blocks RFC 7541 accepts.
     // mutant: src/stdlib/protocols/hpack.rs:861 `if size > self.settings {` -> `if size > self.settings + 1 {`
     // input: seed-5
-    assert_eq!(
+    ensure_eq!(
         read.is_ok(),
         expected.is_some(),
         "the decoder accepts what RFC 7541 accepts"
@@ -853,7 +865,7 @@ fn decode(lone: &mut Lone, bytes: &[u8]) {
         let settings = lone.reference.settings;
         lone.decoder = Table::new(settings);
         lone.reference = rfc::Decoder::new(settings);
-        return;
+        return Ok(());
     };
 
     // The fields are the RFC's, in order; past the decoder's documented
@@ -863,12 +875,12 @@ fn decode(lone: &mut Lone, bytes: &[u8]) {
     // mutant: src/stdlib/protocols/hpack.rs:881 `Text::Raw(entry.value.into())` -> `Text::Raw(entry.name.into())`
     // input: seed-4
     if expected.len() <= MAX_HEADERS && octets <= MAX_DECODED {
-        assert!(
+        ensure!(
             out.left_out() == 0 && kept(&out) == expected,
             "the decoder's fields are the RFC's"
         );
     } else {
-        assert_eq!(
+        ensure_eq!(
             out.len() + out.left_out(),
             expected.len(),
             "every field kept or counted"
@@ -878,16 +890,17 @@ fn decode(lone: &mut Lone, bytes: &[u8]) {
     // The table is the RFC's: the same size, entries and maximum.
     // mutant: src/stdlib/protocols/hpack.rs:918 `if size > self.max {` -> `if size >= self.max {`
     // input: seed-6
-    assert!(
+    ensure!(
         lone.decoder.table_size() == lone.reference.size
             && lone.decoder.table_len() == lone.reference.entries.len()
             && lone.decoder.table_capacity() == lone.reference.max,
         "the decoder's table is the RFC's"
     );
+    Ok(())
 }
 
 /// Section 5.1 on any bytes, for every prefix width.
-fn integers(bytes: &[u8]) {
+fn integers(bytes: &[u8]) -> Result<(), Why> {
     for p in 1..=8 {
         let expected = match rfc::int(p, bytes) {
             Some(_) => rfc::bounded_int(p, bytes).ok_or(prefix_int::Error::Overflow),
@@ -906,29 +919,30 @@ fn integers(bytes: &[u8]) {
         };
         // mutant: src/stdlib/protocols/prefix_int.rs:61 `if value < mask {` -> `if value <= mask {`
         // input: seed-7
-        assert_eq!(
+        ensure_eq!(
             prefix_int::read(bytes, p),
             expected,
             "section 5.1 decoding, prefix {p}"
         );
     }
+    Ok(())
 }
 
 /// Section 5.1 for one value, every prefix width and any flags above it.
-fn integer(value: u64, flags: u8, tail: &[u8]) {
+fn integer(value: u64, flags: u8, tail: &[u8]) -> Result<(), Why> {
     for p in 1..=8u8 {
         let flags = flags & !(((1u16 << p) - 1) as u8);
         let expected = rfc::encode_int(p, flags, value);
         let mut out = Vec::new();
         // mutant: src/stdlib/protocols/prefix_int.rs:96 `out.extend([(rest & 127) as u8 | 128]);` -> `out.extend([(rest & 127) as u8]);`
         // input: seed-8
-        assert!(
+        ensure!(
             prefix_int::write(&mut out, p, flags, value).is_ok() && out == expected,
             "section 5.1 encoding, prefix {p}"
         );
         // mutant: src/stdlib/protocols/prefix_int.rs:112 `let mut n = 2;` -> `let mut n = 3;`
         // input: seed-8
-        assert_eq!(
+        ensure_eq!(
             prefix_int::len(p, value),
             expected.len(),
             "the encoded length, prefix {p}"
@@ -937,22 +951,23 @@ fn integer(value: u64, flags: u8, tail: &[u8]) {
         out.extend_from_slice(tail);
         // mutant: src/stdlib/protocols/prefix_int.rs:71 `if byte & 0x80 == 0 {` -> `if byte & 0x80 == 0 && i > 0 {`
         // input: seed-8
-        assert_eq!(
+        ensure_eq!(
             prefix_int::read(&out, p),
             Ok((value, expected.len())),
             "decode of encode, prefix {p}"
         );
     }
+    Ok(())
 }
 
 /// Section 5.2: string literals read from any bytes, and written.
-fn strings(bytes: &[u8], value: &[u8]) {
+fn strings(bytes: &[u8], value: &[u8]) -> Result<(), Why> {
     let expected = rfc::string(bytes)
         .filter(|&(_, n)| n == bytes.len())
         .map(|(v, _)| v);
     // mutant: src/stdlib/protocols/hpack.rs:195 `& 0x80 != 0;` -> `& 0x40 != 0;`
     // input: seed-9
-    assert_eq!(
+    ensure_eq!(
         StringLiteral::parse(bytes).ok().map(|s| s.0),
         expected,
         "section 5.2 decoding"
@@ -960,7 +975,7 @@ fn strings(bytes: &[u8], value: &[u8]) {
     let mut out = Vec::new();
     // mutant: src/stdlib/protocols/hpack.rs:278 `put_integer(out, 7, 0x80, len as u64)?;` -> `put_integer(out, 7, 0, len as u64)?;`
     // input: seed-10
-    assert!(
+    ensure!(
         StringLiteral(value.to_vec()).write(&mut out).is_ok()
             && rfc::string(&out) == Some((value.to_vec(), out.len())),
         "a written string, read as section 5.2 reads it"
@@ -968,7 +983,7 @@ fn strings(bytes: &[u8], value: &[u8]) {
     // Decode of encode is the string (`readStr_write`).
     // mutant: src/stdlib/protocols/hpack.rs:197 `if len > limit {` -> `if len > limit.min(4) {`
     // input: seed-10
-    assert_eq!(
+    ensure_eq!(
         StringLiteral::parse(&out).ok().map(|s| s.0),
         Some(value.to_vec()),
         "decode of encode is the string"
@@ -983,29 +998,30 @@ fn strings(bytes: &[u8], value: &[u8]) {
     let mut out = Vec::new();
     // mutant: src/stdlib/protocols/hpack.rs:392 `out.push(if self.never_index { 0x10 } else { 0 });` -> `out.push(if self.never_index { 0x10 } else { 0x10 });`
     // input: seed-15
-    assert!(
+    ensure!(
         field.write(&mut out).is_ok()
             && rfc::Decoder::new(4096).block(&out) == Some(vec![expected]),
         "a written field, read as RFC 7541 reads it"
     );
     // mutant: src/stdlib/protocols/hpack.rs:381 `never_index: first == 0x10,` -> `never_index: first == 0x11,`
     // input: seed-9
-    assert_eq!(
+    ensure_eq!(
         hpack::Field::parse(&out),
         Ok(field),
         "decode of encode is the field"
     );
+    Ok(())
 }
 
 /// Appendix B: the Huffman code, on any bytes and any string.
-fn huffman_code(bytes: &[u8], value: &[u8]) {
+fn huffman_code(bytes: &[u8], value: &[u8]) -> Result<(), Why> {
     // `decode_exact`: the decoder accepts exactly the encodings of strings,
     // with fewer than eight bits of ones after them, and no EOS.
     // mutant: src/stdlib/protocols/huffman.rs:263 `if len < 8 && code` -> `if len <= 8 && code`
     // input: seed-11
     // mutant: src/stdlib/protocols/huffman.rs:254 `if sym == 256 {` -> `if sym == 255 {`
     // input: seed-12
-    assert_eq!(
+    ensure_eq!(
         huffman::decode(bytes).ok(),
         rfc::huffman_decode(bytes, huffman::MAX_STRING),
         "Huffman decoding"
@@ -1014,13 +1030,13 @@ fn huffman_code(bytes: &[u8], value: &[u8]) {
     let mut out = Vec::new();
     // mutant: src/stdlib/protocols/huffman.rs:150 `out.extend([((acc << pad) | ((1 << pad) - 1)) as u8]);` -> `out.extend([(acc << pad) as u8]);`
     // input: seed-13
-    assert!(
+    ensure!(
         huffman::encode(value, &mut out).is_ok() && out == expected,
         "Huffman encoding"
     );
     // mutant: src/stdlib/protocols/huffman.rs:128 `Ok(bits.div_ceil(8))` -> `Ok(bits / 8)`
     // input: seed-13
-    assert_eq!(
+    ensure_eq!(
         huffman::encoded_len(value),
         Ok(expected.len()),
         "the Huffman length"
@@ -1028,89 +1044,292 @@ fn huffman_code(bytes: &[u8], value: &[u8]) {
     // `decode_encode_huffman`: decode of encode is the string.
     // mutant: src/stdlib/protocols/huffman.rs:159 `if bytes.len() > MAX_ENCODED {` -> `if bytes.len() > 8 {`
     // input: seed-13
-    assert_eq!(
+    ensure_eq!(
         huffman::decode(&out).ok(),
         Some(value.to_vec()),
         "Huffman decode of encode"
     );
+    Ok(())
 }
 
-/// Steps, each from one input byte: SETTINGS, a capacity the encoder
-/// chooses, an encoded block, a block of any bytes, integers, strings, and
-/// the Huffman code.
-pub fn run(data: &[u8]) {
-    let mut input = Input::new(data);
-    let limit = usize::from(input.u16());
-    let mut pair = Pair {
-        encoder: Encoder::new(limit),
-        decoder: Table::new(limit),
-        reference: rfc::Decoder::new(limit),
-        max: 4096.min(limit.min(MAX_TABLE)),
-        settings: limit.min(MAX_TABLE),
-    };
-    let mut lone = Lone {
-        decoder: Table::new(limit),
-        reference: rfc::Decoder::new(limit),
-    };
-    let mut history = Vec::new();
-    for _ in 0..64 {
-        if input.is_empty() {
-            break;
-        }
-        match input.u8() % 7 {
-            0 => {
-                // A SETTINGS_HEADER_TABLE_SIZE, applied by the encoder on
-                // arrival and by both decoders on its acknowledgment, before
-                // the next block (section 4.2).
-                let l = usize::from(input.u16());
-                let l = if l >= 0xff00 { MAX_TABLE + 1 + l } else { l };
-                pair.encoder.set_settings_limit(l);
-                pair.decoder.set_settings_limit(l);
-                pair.reference.ack(l);
-                pair.settings = l.min(MAX_TABLE);
-                pair.max = pair.max.min(pair.settings);
-                lone.decoder.set_settings_limit(l);
-                lone.reference.ack(l);
-            }
-            1 => {
-                // Section 6.3: the encoder may choose any maximum up to the
-                // settings limit, and no more.
-                let c = usize::from(input.u16());
-                let allowed = c <= pair.settings;
-                // mutant: src/stdlib/protocols/hpack.rs:1073 `if capacity > self.table.settings ||` -> `if capacity > self.table.settings + 1 ||`
-                // input: seed-3
-                assert_eq!(
-                    pair.encoder.set_capacity(c).is_ok(),
-                    allowed,
-                    "a maximum within the settings limit, and only that"
-                );
-                if allowed {
-                    pair.max = c;
-                }
-            }
-            2 => encode(&mut pair, &mut input, &mut history),
-            3 => {
-                let bytes = input.bytes(512);
-                decode(&mut lone, bytes);
-            }
-            4 => {
-                let bytes = input.bytes(16);
-                integers(bytes);
-                let (value, flags) = (input.u64() >> (input.u8() % 64), input.u8());
-                integer(value, flags, input.bytes(4));
-            }
-            5 => {
-                let bytes = input.bytes(64);
-                let value = input.bytes(64);
-                strings(bytes, value);
-            }
-            _ => {
-                let bytes = input.bytes(64);
-                let value = input.bytes(64);
-                huffman_code(bytes, value);
-            }
+// ---------------------------------------------------------------------------
+// The specification as a transition system
+
+/// What the environment does next: the settings limit a connection starts
+/// with, then up to 64 steps.
+#[derive(Clone, Debug)]
+pub enum Choice {
+    Start(usize),
+    /// A SETTINGS_HEADER_TABLE_SIZE, applied by the encoder on arrival and
+    /// by both decoders on its acknowledgment, before the next block
+    /// (section 4.2).
+    Settings(usize),
+    /// A maximum the encoder chooses (section 6.3).
+    Capacity(usize),
+    /// A block the encoder writes.
+    Encode {
+        huffman: bool,
+        fields: Vec<hpack::Field>,
+    },
+    /// A block of any bytes.
+    Decode(Vec<u8>),
+    /// Integers read from any bytes, and one value written.
+    Integers {
+        bytes: Vec<u8>,
+        value: u64,
+        flags: u8,
+        tail: Vec<u8>,
+    },
+    /// A string literal read from any bytes, and one written.
+    Strings {
+        bytes: Vec<u8>,
+        value: Vec<u8>,
+    },
+    /// The Huffman code on any bytes, and on one string.
+    Huffman {
+        bytes: Vec<u8>,
+        value: Vec<u8>,
+    },
+}
+
+/// The encoder, its peer decoder, the decoder fed any bytes, and the
+/// references beside them.
+pub struct State {
+    started: Option<(Pair, Lone)>,
+    history: Vec<rfc::Field>,
+    steps: usize,
+    verdict: Result<(), Why>,
+}
+
+/// The most steps a run takes.
+const STEPS: usize = 64;
+
+/// The key: the references' tables (which the checks hold the code's to),
+/// the code's table sizes, and the encoder's maximum and limit.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct Key {
+    verdict: Result<(), Why>,
+    tables: Option<(rfc::Decoder, rfc::Decoder, [usize; 7])>,
+}
+
+/// HPACK (RFC 7541).
+pub struct Hpack;
+
+impl Spec for Hpack {
+    type State = State;
+    type Choice = Choice;
+    type Key = Key;
+
+    fn start(&self) -> State {
+        State {
+            started: None,
+            history: Vec::new(),
+            steps: 0,
+            verdict: Ok(()),
         }
     }
+
+    fn choices(&self, state: &State, out: &mut Vec<Choice>) {
+        if state.started.is_none() {
+            out.extend([Choice::Start(4096), Choice::Start(64)]);
+            return;
+        }
+        out.extend([
+            Choice::Settings(0),
+            Choice::Settings(100),
+            Choice::Capacity(40),
+            Choice::Capacity(4096),
+        ]);
+        for (huffman, name, value) in [
+            (true, &b"x-a"[..], &b"1"[..]),
+            (false, &b"custom-key"[..], &b"custom-value"[..]),
+            (false, &b":method"[..], &b"GET"[..]),
+        ] {
+            let mut never = hpack::Field::new(name, value);
+            never.never_index = true;
+            out.push(Choice::Encode {
+                huffman,
+                fields: vec![hpack::Field::new(name, value)],
+            });
+            out.push(Choice::Encode {
+                huffman,
+                fields: vec![never],
+            });
+        }
+        out.extend([
+            Choice::Decode(vec![0x82]),
+            Choice::Decode(vec![0x20]),
+            Choice::Decode(vec![0x3f, 0xe1, 0x1f]),
+            Choice::Decode(vec![0x40, 1, b'a', 1, b'b']),
+            Choice::Decode(vec![0xbe]),
+            Choice::Integers {
+                bytes: vec![0xff, 0x80, 0x01],
+                value: 1337,
+                flags: 0xe0,
+                tail: vec![0x80],
+            },
+            Choice::Strings {
+                bytes: vec![0x83, 0x8c, 0x6c, 0x4f],
+                value: b"www".to_vec(),
+            },
+            Choice::Huffman {
+                bytes: vec![0xff, 0xff, 0xff, 0xff],
+                value: b"no-cache".to_vec(),
+            },
+        ]);
+    }
+
+    fn decode(&self, state: &State, input: &mut Input<'_>) -> Option<Choice> {
+        if state.started.is_none() {
+            // The limit reads zeros from an input that has ended.
+            return Some(Choice::Start(usize::from(input.u16())));
+        }
+        if state.steps >= STEPS || input.is_empty() {
+            return None;
+        }
+        Some(match input.u8() % 7 {
+            0 => {
+                let l = usize::from(input.u16());
+                Choice::Settings(if l >= 0xff00 { MAX_TABLE + 1 + l } else { l })
+            }
+            1 => Choice::Capacity(usize::from(input.u16())),
+            2 => {
+                let huffman = input.bool();
+                Choice::Encode {
+                    huffman,
+                    fields: fields(input, &state.history),
+                }
+            }
+            3 => Choice::Decode(input.bytes(512).to_vec()),
+            4 => {
+                let bytes = input.bytes(16).to_vec();
+                let (value, flags) = (input.u64() >> (input.u8() % 64), input.u8());
+                Choice::Integers {
+                    bytes,
+                    value,
+                    flags,
+                    tail: input.bytes(4).to_vec(),
+                }
+            }
+            5 => Choice::Strings {
+                bytes: input.bytes(64).to_vec(),
+                value: input.bytes(64).to_vec(),
+            },
+            _ => Choice::Huffman {
+                bytes: input.bytes(64).to_vec(),
+                value: input.bytes(64).to_vec(),
+            },
+        })
+    }
+
+    fn apply(&self, state: &mut State, choice: Choice) {
+        state.verdict = step(state, choice);
+    }
+
+    fn check(&self, state: &State) -> Result<(), Why> {
+        state.verdict.clone()
+    }
+
+    fn key(&self, state: &State) -> Key {
+        Key {
+            verdict: state.verdict.clone(),
+            tables: state.started.as_ref().map(|(pair, lone)| {
+                (
+                    pair.reference.clone(),
+                    lone.reference.clone(),
+                    [
+                        pair.max,
+                        pair.settings,
+                        pair.encoder.table_size(),
+                        pair.decoder.table_size(),
+                        pair.decoder.table_len(),
+                        lone.decoder.table_size(),
+                        lone.decoder.table_len(),
+                    ],
+                )
+            }),
+        }
+    }
+
+    /// Every choice is the environment acting, so each moves the
+    /// explorer's clock: a cycle of choices is the environment repeating
+    /// itself, not the code spinning. The count is not in the key.
+    fn clock(&self, state: &State) -> u64 {
+        state.steps as u64
+    }
+}
+
+/// One step, with the checks it is followed by.
+fn step(state: &mut State, choice: Choice) -> Result<(), Why> {
+    let Some((pair, lone)) = &mut state.started else {
+        let Choice::Start(limit) = choice else {
+            fail!("{choice:?} before the start");
+        };
+        state.started = Some((
+            Pair {
+                encoder: Encoder::new(limit),
+                decoder: Table::new(limit),
+                reference: rfc::Decoder::new(limit),
+                max: 4096.min(limit.min(MAX_TABLE)),
+                settings: limit.min(MAX_TABLE),
+            },
+            Lone {
+                decoder: Table::new(limit),
+                reference: rfc::Decoder::new(limit),
+            },
+        ));
+        return Ok(());
+    };
+    state.steps += 1;
+    match choice {
+        Choice::Start(_) => fail!("a second start"),
+        Choice::Settings(l) => {
+            pair.encoder.set_settings_limit(l);
+            pair.decoder.set_settings_limit(l);
+            pair.reference.ack(l);
+            pair.settings = l.min(MAX_TABLE);
+            pair.max = pair.max.min(pair.settings);
+            lone.decoder.set_settings_limit(l);
+            lone.reference.ack(l);
+            Ok(())
+        }
+        Choice::Capacity(c) => {
+            // Section 6.3: the encoder may choose any maximum up to the
+            // settings limit, and no more.
+            let allowed = c <= pair.settings;
+            // mutant: src/stdlib/protocols/hpack.rs:1073 `if capacity > self.table.settings ||` -> `if capacity > self.table.settings + 1 ||`
+            // input: seed-3
+            ensure_eq!(
+                pair.encoder.set_capacity(c).is_ok(),
+                allowed,
+                "a maximum within the settings limit, and only that"
+            );
+            if allowed {
+                pair.max = c;
+            }
+            Ok(())
+        }
+        Choice::Encode { huffman, fields } => {
+            remember(&mut state.history, &fields);
+            encode(pair, huffman, &fields)
+        }
+        Choice::Decode(bytes) => decode(lone, &bytes),
+        Choice::Integers {
+            bytes,
+            value,
+            flags,
+            tail,
+        } => {
+            integers(&bytes)?;
+            integer(value, flags, &tail)
+        }
+        Choice::Strings { bytes, value } => strings(&bytes, &value),
+        Choice::Huffman { bytes, value } => huffman_code(&bytes, &value),
+    }
+}
+
+pub fn run(data: &[u8]) {
+    spec::run(&Hpack, data);
 }
 
 /// An input for `run`, written step by step.
