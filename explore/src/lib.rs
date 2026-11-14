@@ -82,7 +82,8 @@
 //!   cannot stop a task from spinning, so the explorer must report a cycle
 //!   with the clock still. That one is a control, and it fails for good.
 //!   Beside it, a task that waits for nothing must be reported as a
-//!   deadlock, and a task that sleeps must hold.
+//!   deadlock, and a task that sleeps must hold. A layer stack whose layer
+//!   reports a change with nothing moved must hold too: the driver stops it.
 //! - [`world_core`]: the world core, `World<S, P>`, one proc's step at a
 //!   time, each step of each proc a free choice among the core's
 //!   primitives within a bound, keyed on the world itself.

@@ -383,7 +383,6 @@ pub struct Http3 {
     gone: bool,
     cursor: Option<ChildId>,
     send_cursor: Option<ChildId>,
-    scan: usize,
     #[audit(skip)]
     dates: Dates,
     dates_charge: Option<Charge>,
@@ -712,7 +711,6 @@ impl Http3 {
             gone: false,
             cursor: None,
             send_cursor: None,
-            scan: 0,
             dates: Dates::new(None),
             dates_charge: None,
             shutdown: None,
@@ -746,7 +744,6 @@ impl Http3 {
     /// only means QUIC accepted bytes; it cannot authorize discarding them.
     pub fn graceful_shutdown(&mut self) {
         self.shutdown.get_or_insert(self.next_request);
-        self.scan = self.channels.len();
     }
 
     fn field_limit(&self) -> u64 {
@@ -1537,6 +1534,119 @@ fn data_frame(budget: &Budget, body: &[u8]) -> Option<Chunk> {
     Some(out.into_chunk())
 }
 
+impl Http3 {
+    /// Visits the channel after the last visited, or the first: a stream
+    /// cancelled to the peer's encoder, an event handed up, or input read.
+    /// Returns whether anything moved.
+    fn visit(&mut self, env: &mut Http3Env<'_>) -> bool {
+        let next = self
+            .channels
+            .ids()
+            .find(|id| self.cursor.is_none_or(|cursor| *id > cursor))
+            .or_else(|| self.channels.ids().next());
+        let Some(id) = next else {
+            return false;
+        };
+        self.cursor = Some(id);
+        let channel = self.channels.get_mut(id).unwrap();
+        if !self.closing
+            && self.profile.limits.table_capacity() != 0
+            && channel.request.is_some()
+            && !channel.cancelled
+            && (channel.reset.is_some()
+                || (channel.lost || channel.stop_sent) && !channel.input_done)
+        {
+            if self.decoder_output.cancel_waits() {
+                return false;
+            }
+            channel.cancelled = true;
+            channel.blocked = None;
+            let stream = channel.stream;
+            self.feedback(env, qpack::DecoderInstruction::StreamCancel(stream));
+            env.made_output();
+            return true;
+        }
+        let mut moved = false;
+        if channel.lost || self.gone {
+            if let Some(exchange) = channel.exchange.take() {
+                self.exchanges.remove(exchange);
+                self.up = Some(MuxEvent::Child(
+                    exchange,
+                    ExchangeEvent::Closed {
+                        why: if channel.fin_sent && channel.reset.is_none() {
+                            Ending::Done
+                        } else {
+                            Ending::Gone
+                        },
+                        written: channel.written,
+                    },
+                ));
+            }
+            self.channels.remove(id);
+            env.disarm(&Timer::Head(id));
+            env.disarm(&Timer::Write(id));
+            // The channel's loss, or the connection's, is taken in.
+            env.took_input();
+            moved = true;
+        } else if !self.closing {
+            if let Some(exchange) = channel.exchange {
+                if let Some(code) = channel.reset {
+                    channel.exchange = None;
+                    self.exchanges.remove(exchange);
+                    self.up = Some(MuxEvent::Child(
+                        exchange,
+                        ExchangeEvent::Closed {
+                            why: Ending::ApplicationReset(code),
+                            written: channel.written,
+                        },
+                    ));
+                    env.made_output();
+                    moved = true;
+                } else if channel.app_due != 0 && !channel.finish {
+                    let amount = std::mem::take(&mut channel.app_due);
+                    channel.app_credit += amount;
+                    self.up = Some(MuxEvent::Credit(exchange, amount));
+                    env.made_output();
+                    moved = true;
+                } else if let Some(event) = channel.pending.take() {
+                    match event {
+                        ExchangeEvent::Data(mut bytes) => {
+                            if bytes.is_empty() {
+                                // An empty piece is dropped.
+                                env.took_input();
+                                moved = true;
+                            }
+                            let n = (bytes.len() as u64).min(channel.receive_credit) as usize;
+                            if n > 0 {
+                                channel.receive_credit -= n as u64;
+                                self.up = Some(MuxEvent::Child(
+                                    exchange,
+                                    ExchangeEvent::Data(bytes.split_to(n)),
+                                ));
+                                env.made_output();
+                                moved = true;
+                            }
+                            if !bytes.is_empty() {
+                                channel.pending = Some(ExchangeEvent::Data(bytes));
+                            }
+                        }
+                        event => {
+                            self.up = Some(MuxEvent::Child(exchange, event));
+                            env.made_output();
+                            moved = true;
+                        }
+                    }
+                }
+            }
+            if self.up.is_none() && self.read(env, id) {
+                env.took_input();
+                moved = true;
+            }
+        }
+        moved
+    }
+}
+
 impl Layer for Http3 {
     type Lower = Quic;
     type Upper = Mux<HttpExchange, Top, Opening>;
@@ -1551,14 +1661,7 @@ impl Layer for Http3 {
         env: &mut Http3Env<'_>,
         event: Input,
     ) -> Result<Admit<Input>, Infallible> {
-        let admitted = self.admit_event(env, event);
-        // An event taken, even in part, can make any stream ready again.
-        // One refused changes nothing, and it is offered again, so it must
-        // not keep the scan going.
-        if !matches!(admitted, Admit::Blocked(_)) {
-            self.scan = self.channels.len() + 1;
-        }
-        Ok(admitted)
+        Ok(self.admit_event(env, event))
     }
 
     fn on_command(
@@ -1593,10 +1696,6 @@ impl Layer for Http3 {
         {
             return Ok(Admit::Blocked(command));
         }
-        // A command taken can make any stream ready again. One refused
-        // changes nothing, and it is offered again, so it must not keep
-        // the scan going.
-        self.scan = self.channels.len();
         match command.into_op() {
             MuxOp::Credit(_, amount) | MuxOp::Window(_, amount, _) => {
                 let channel = self.channels.get_mut(id).unwrap();
@@ -1677,109 +1776,17 @@ impl Layer for Http3 {
         if !self.init(env.budget()) {
             return Ok(false);
         }
-        if self.up.is_some() {
-            return Ok(false);
-        }
-        let next = self
-            .channels
-            .ids()
-            .find(|id| self.cursor.is_none_or(|cursor| *id > cursor))
-            .or_else(|| self.channels.ids().next());
-        let Some(id) = next else {
-            return Ok(false);
-        };
-        self.cursor = Some(id);
-        let channel = self.channels.get_mut(id).unwrap();
-        if !self.closing
-            && self.profile.limits.table_capacity() != 0
-            && channel.request.is_some()
-            && !channel.cancelled
-            && (channel.reset.is_some()
-                || (channel.lost || channel.stop_sent) && !channel.input_done)
-        {
-            if self.decoder_output.cancel_waits() {
-                self.scan = self.scan.saturating_sub(1);
-                return Ok(self.scan > 0);
+        // The channels in turn, from the one after the last visited, each
+        // once, until one moves.
+        for _ in 0..self.channels.len() {
+            if self.up.is_some() {
+                break;
             }
-            channel.cancelled = true;
-            channel.blocked = None;
-            let stream = channel.stream;
-            self.feedback(env, qpack::DecoderInstruction::StreamCancel(stream));
-            self.scan = self.channels.len();
-            return Ok(true);
-        }
-        let mut moved = false;
-        if channel.lost || self.gone {
-            if let Some(exchange) = channel.exchange.take() {
-                self.exchanges.remove(exchange);
-                self.up = Some(MuxEvent::Child(
-                    exchange,
-                    ExchangeEvent::Closed {
-                        why: if channel.fin_sent && channel.reset.is_none() {
-                            Ending::Done
-                        } else {
-                            Ending::Gone
-                        },
-                        written: channel.written,
-                    },
-                ));
-            }
-            self.channels.remove(id);
-            env.disarm(&Timer::Head(id));
-            env.disarm(&Timer::Write(id));
-            moved = true;
-        } else if !self.closing {
-            if let Some(exchange) = channel.exchange {
-                if let Some(code) = channel.reset {
-                    channel.exchange = None;
-                    self.exchanges.remove(exchange);
-                    self.up = Some(MuxEvent::Child(
-                        exchange,
-                        ExchangeEvent::Closed {
-                            why: Ending::ApplicationReset(code),
-                            written: channel.written,
-                        },
-                    ));
-                    moved = true;
-                } else if channel.app_due != 0 && !channel.finish {
-                    let amount = std::mem::take(&mut channel.app_due);
-                    channel.app_credit += amount;
-                    self.up = Some(MuxEvent::Credit(exchange, amount));
-                    moved = true;
-                } else if let Some(event) = channel.pending.take() {
-                    match event {
-                        ExchangeEvent::Data(mut bytes) => {
-                            moved |= bytes.is_empty();
-                            let n = (bytes.len() as u64).min(channel.receive_credit) as usize;
-                            if n > 0 {
-                                channel.receive_credit -= n as u64;
-                                self.up = Some(MuxEvent::Child(
-                                    exchange,
-                                    ExchangeEvent::Data(bytes.split_to(n)),
-                                ));
-                                moved = true;
-                            }
-                            if !bytes.is_empty() {
-                                channel.pending = Some(ExchangeEvent::Data(bytes));
-                            }
-                        }
-                        event => {
-                            self.up = Some(MuxEvent::Child(exchange, event));
-                            moved = true;
-                        }
-                    }
-                }
-            }
-            if self.up.is_none() {
-                moved |= self.read(env, id);
+            if self.visit(env) {
+                return Ok(true);
             }
         }
-        if moved {
-            self.scan = self.channels.len();
-        } else {
-            self.scan = self.scan.saturating_sub(1);
-        }
-        Ok(moved || self.scan > 0)
+        Ok(false)
     }
 
     fn take_command(&mut self, env: &mut Http3Env<'_>) -> Option<Output> {
@@ -1926,7 +1933,6 @@ impl Layer for Http3 {
                 if let Some(command) = self.take_cancelled(Some(id)) {
                     return Some(command);
                 }
-                self.scan = self.channels.len();
             }
         }
         let channel = self.channels.get_mut(id).unwrap();
@@ -1980,11 +1986,7 @@ impl Layer for Http3 {
     }
 
     fn take_event(&mut self) -> Option<Up> {
-        let event = self.up.take().or_else(|| self.take_urgent());
-        if event.is_some() {
-            self.scan = self.channels.len();
-        }
-        event
+        self.up.take().or_else(|| self.take_urgent())
     }
 
     fn take_urgent(&mut self) -> Option<Up> {
@@ -2025,7 +2027,6 @@ impl Layer for Http3 {
         if channel.critical {
             self.fail(env, code::EXCESSIVE_LOAD);
         }
-        self.scan = self.channels.len();
         Ok(())
     }
 

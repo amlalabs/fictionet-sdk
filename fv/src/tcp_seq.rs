@@ -490,7 +490,7 @@ impl Run {
             && s.flags & SYN == 0
         {
             let edge = ack.wrapping_add(u32::from(s.window));
-            // mutant: smoltcp/src/socket/tcp.rs:remember_window `self.remote_win_end = Some(self.remote_win_end.map_or(end, |old| old.max(end)));` -> `self.remote_win_end = Some(end);`
+            // mutant: smoltcp/src/socket/tcp.rs:scaled_window `self.rx.window() >> self.remote_win_shift` -> `self.rx.window().saturating_sub(self.rx.len()) >> self.remote_win_shift`
             // input: seed-3
             ensure!(
                 !serial_lt(edge, self.tcb.right),
@@ -556,7 +556,7 @@ impl Run {
         let got = self.deliver(&s)?;
         let state = St::of(self.socket.state()).expect("a synchronized state");
         // mutant: smoltcp/src/socket/tcp.rs:process `&& (window_start < segment_start || segment_end > window_end || self.rx_fin_received)` -> `&& segment_end > window_end && (window_start < segment_start || segment_end > window_end || self.rx_fin_received)`
-        // input: seed-2
+        // input: seed-8
         // mutant: smoltcp/src/socket/tcp.rs:process `(State::FinWait1, TcpControl::None) => {` -> `(State::FinWait1, TcpControl::None) => { let ack_of_fin = !ack_of_fin;`
         // input: seed-3
         // mutant: smoltcp/src/socket/tcp.rs:process `let restore_listener = self.listen_endpoint.is_some();` -> `let restore_listener = self.listen_endpoint.is_none();`
@@ -591,7 +591,7 @@ impl Run {
         self.tcb.rcv_nxt = rcv_nxt;
         self.tcb.held.retain(|h| h.wrapping_sub(rcv_nxt) < 1 << 16);
         // SND.UNA: the data octets not yet acknowledged.
-        // mutant: smoltcp/src/socket/tcp.rs:process `if !matches!(` -> `if matches!(`
+        // mutant: smoltcp/src/socket/tcp.rs:process `self.tx.ack(ack_len);` -> `self.tx.ack(ack_len.saturating_sub(1));`
         // input: seed-1
         ensure_eq!(
             self.socket.send_queue() as u32,
@@ -669,7 +669,7 @@ impl Run {
         let pushed = self.socket.push(Chunk::unpaid(vec![b'z'; n as usize]));
         ensure!(pushed.is_ok(), "the send buffer has room");
         let (seq, ack) = (self.tcb.snd_nxt, self.tcb.rcv_nxt);
-        // mutant: smoltcp/src/socket/tcp.rs:send_next `self.local_seq_max` -> `self.local_seq_no`
+        // mutant: smoltcp/src/socket/tcp.rs:dispatch `seq_number: self.remote_last_seq,` -> `seq_number: self.remote_last_seq + 1,`
         // input: seed-3
         self.expect("data at SND.NXT", |r| {
             r.seq == seq
@@ -1055,6 +1055,11 @@ pub fn seeds() -> Vec<Vec<u8>> {
 
     // seed-7: numbers in order, the second before the first.
     s.u32(5).u32(3).u32(8);
+    seeds.push(s.take());
+
+    // seed-8: a FIN past a hole, inside the window: it waits for the hole.
+    open(&mut s, 1 << 31, 0xffff_fffd, 4, false);
+    seg(&mut s, 1, Q::Plus1, C::Fin, A::Una, true);
     seeds.push(s.take());
     seeds
 }

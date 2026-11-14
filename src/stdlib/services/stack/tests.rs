@@ -975,12 +975,13 @@ impl Layer for Goodbyes {
         match command {}
     }
 
-    fn advance(&mut self, _env: &mut Env<'_, Infallible>) -> Result<bool, Infallible> {
+    fn advance(&mut self, env: &mut Env<'_, Infallible>) -> Result<bool, Infallible> {
         if !self.closing || self.left == 0 || self.slot.is_some() {
             return Ok(false);
         }
         self.left -= 1;
         self.slot = Some(Datagram::new(Chunk::unpaid(b"bye".to_vec()), server_addr()));
+        env.made_output();
         Ok(true)
     }
 
@@ -2051,6 +2052,10 @@ impl<P: Ends> Layer for StopsWhenAsked<P> {
         let asked = self.stop.asked(env);
         let moved = asked && !self.stopping;
         self.stopping |= asked;
+        if moved {
+            // The ask to stop is the input it took.
+            env.took_input();
+        }
         Ok(moved)
     }
 
@@ -2440,6 +2445,9 @@ mod memory {
             }
             self.held = env.budget().charge(WANT);
             if self.held.is_some() {
+                // With its memory it ends its direction: the end is the
+                // output it now hands down.
+                env.made_output();
                 *self.got.lock() = Some(env.now());
             }
             self.held.is_some()

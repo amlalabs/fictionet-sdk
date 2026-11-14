@@ -202,7 +202,11 @@ impl Layer for Tunnel {
         shared.runner.get_or_insert_with(|| env.waker());
         if shared.budget.is_none() {
             shared.budget = Some(env.budget().clone());
-            return Ok(true);
+            // With the budget known, the takeover goes out as work.
+            if self.takeover.is_some() {
+                env.made_output();
+                return Ok(true);
+            }
         }
         Ok(false)
     }

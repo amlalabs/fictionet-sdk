@@ -34,6 +34,7 @@ follows so that such a proof means what it says are at the top of
 | `sandbox` | Frames reach only the sandbox they are addressed to; budgets hold; the world keeps answering | `SECURITY.md` |
 | `tls` | rustls: nothing read before Finished; plaintext only from authenticated records; no nonce twice; key update order; nothing sent after close | RFC 8446, `tls-rfc` TLA+ |
 | `quic` | quinn-proto: anti-amplification; no nonce twice; flow control; stream data in order | RFC 9000, RFC 9001 |
+| `ssh` | The SSH server against a client the input steers: packets of 16 to 35,000 bytes with four bytes of padding in whole blocks; sequence numbers under the MAC, with strict KEX; the exchange's order and its signed exchange hash; EXT_INFO only where allowed; no connection message before USERAUTH_SUCCESS, which needs the password, and answers in order; one reply per channel open; data within the window and maximum packet; nothing after CLOSE | RFC 4253 sections 6, 6.1, 6.4, 7, 7.1, 7.3, 8 and 10; RFC 4252 sections 5 and 5.1; RFC 4254 sections 5.1 to 5.3; RFC 8308 section 2.4; RFC 8731; `Transport.tla`, `Auth.tla`, `Close.tla`, `Window.tla` |
 
 The pure targets are written as a `Spec` (`src/spec.rs`). The same
 specification then runs under the fuzz driver and under the explorer
@@ -86,8 +87,10 @@ target: records that fired their own check, of records run.
 | `http2` | 27 of 27 | `f8bb7e766` |
 | `quic` | 21 of 21 | `9f80b3578` |
 | `budget` | 27 of 27 | `0ef4ca872` |
+| `http1_framing` | 20 of 20 | `6f2cda9ab` |
 | `tls` | 29 of 30 | `697aaae0a` |
 | `hpack` | 24 of 24 | `6f2cda9ab` |
+| `ssh` | 19 of 19 | `268e3fa63` |
 
 The one `tls` record that did not fire is `tls.rs:442` on seed-14
 (`rustls/src/vecbuf.rs:push_paid`): after close_notify a write is also

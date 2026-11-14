@@ -585,7 +585,7 @@ impl Endpoint {
     /// Joins the multicast group `group`: datagrams sent to it reach this
     /// endpoint's sockets on their ports, as datagrams to its own address
     /// do. Delivering them is the network's job: a
-    /// [`route::lan`](fictionet::stdlib::network::route::lan) floods multicast to every
+    /// [`Lan`](fictionet::stdlib::network::net::Lan) floods multicast to every
     /// member.
     ///
     /// Fails if `group` is not a multicast address of the endpoint's family.

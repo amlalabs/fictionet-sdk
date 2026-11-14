@@ -436,12 +436,14 @@ impl Layer for Echo {
                 }
             };
             written.map_err(|_| EchoError::Budget)?;
+            env.took_input();
             moved = true;
         }
         if self.ready.is_none()
             && let Some(out) = self.out.take_if(|out| !out.is_empty())
         {
             self.ready = Some(Chunk::from(out));
+            env.made_output();
             moved = true;
         }
         Ok(moved)
@@ -622,7 +624,8 @@ impl Layer for Beat {
         }
         self.started = true;
         let _ = env.arm((), env.now() + self.every);
-        Ok(true)
+        // Arming is no change.
+        Ok(false)
     }
 
     fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<StreamCommand> {
@@ -931,7 +934,7 @@ impl Layer for Toy {
         Ok(Admit::Taken)
     }
 
-    fn advance(&mut self, _env: &mut Env<'_, ()>) -> Result<bool, ToyError> {
+    fn advance(&mut self, env: &mut Env<'_, ()>) -> Result<bool, ToyError> {
         let mut moved = false;
         while self.up.len() < Toy::UP {
             let Some((kind, peer, payload, used)) = split_frame(&self.input) else {
@@ -940,6 +943,7 @@ impl Layer for Toy {
             let payload = payload.to_vec();
             self.input.drain(..used);
             self.frame_in(kind, peer, &payload)?;
+            env.took_input();
             moved = true;
         }
         Ok(moved)

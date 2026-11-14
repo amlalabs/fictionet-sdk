@@ -370,6 +370,8 @@ where
                 assert!(env.fits_below(&next), "composition is too deep");
                 self.owner = WorkOwner::new();
                 self.phase = Phase::Then(next);
+                // What `A` handed over is input the switch took.
+                env.took_input();
                 // `A` goes with its timers.
                 env.disarm_where(|timer| matches!(timer, Side::Lower(_)));
                 Ok(true)
@@ -382,13 +384,21 @@ where
                     let admit = env
                         .scoped(b, Side::Upper, Upper, |b, env| b.on_event(env, event))
                         .map_err(Side::Upper)?;
-                    moved |= feed(&mut self.below, admit);
+                    let fed = feed(&mut self.below, admit);
+                    if fed {
+                        env.took_input();
+                    }
+                    moved |= fed;
                 }
                 if let Some(command) = self.above.pop_front() {
                     let admit = env
                         .scoped(b, Side::Upper, Upper, |b, env| b.on_command(env, command))
                         .map_err(Side::Upper)?;
-                    moved |= feed(&mut self.above, admit);
+                    let fed = feed(&mut self.above, admit);
+                    if fed {
+                        env.took_input();
+                    }
+                    moved |= fed;
                 }
                 Ok(moved)
             }
