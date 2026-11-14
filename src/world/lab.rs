@@ -1,6 +1,6 @@
 //! The lab loop: a world run on a clock that jumps to its next deadline.
 
-use super::{Edge, Step, World, turn};
+use super::{Edge, Misstep, ProcId, Step, Turn, World, turn};
 
 /// Why [`lab`] stopped before every proc was done.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -9,6 +9,9 @@ pub enum LabError {
     /// move: the world has no deadline, and no lane holds a frame the
     /// world wants.
     Stalled,
+    /// A proc misstepped, and the world ended it: a bug in the world's
+    /// code, which the lab stops for.
+    Misstep(ProcId, Misstep),
 }
 
 impl std::fmt::Display for LabError {
@@ -17,6 +20,9 @@ impl std::fmt::Display for LabError {
             LabError::Stalled => f.write_str(
                 "lab stalled: live procs have nothing to wake them and no frame can move",
             ),
+            LabError::Misstep(proc, misstep) => {
+                write!(f, "lab stopped: proc {proc:?} was ended: {misstep}")
+            }
         }
     }
 }
@@ -32,6 +38,10 @@ impl std::error::Error for LabError {}
 /// [`LabError::Stalled`] if there is none while procs remain. It starts
 /// at the world's time and never moves it back.
 ///
+/// A proc that missteps is a bug in the world's code: the world ends it,
+/// and the lab stops at once with [`LabError::Misstep`], so a test run
+/// on the lab fails there.
+///
 /// It uses no thread and no system call, so it runs anywhere the world
 /// does, a browser included.
 pub fn lab<S, P: Step<S, P, Output = ()>>(
@@ -40,7 +50,10 @@ pub fn lab<S, P: Step<S, P, Output = ()>>(
 ) -> Result<(), LabError> {
     let mut now = world.now();
     loop {
-        turn(world, edge, now).expect("the lab's clock never moves back");
+        match turn(world, edge, now).expect("the lab's clock never moves back") {
+            Turn::Settled => {}
+            Turn::Ended(proc, misstep) => return Err(LabError::Misstep(proc, misstep)),
+        }
         if world.live() == 0 {
             return Ok(());
         }
@@ -82,6 +95,25 @@ mod tests {
         // It ran what it could first.
         assert_eq!(world.now(), at(5));
         assert_eq!(world.live(), 1);
+    }
+
+    #[test]
+    fn a_proc_that_missteps_stops_the_lab() {
+        let mut world = logged();
+        world.spawn(None, sleep(crate::time::ms(5)));
+        let spinner = world.spawn(
+            None,
+            script(|env| {
+                env.again();
+                Poll::Pending
+            }),
+        );
+        assert_eq!(
+            lab(&mut world, &mut Edge::new()),
+            Err(LabError::Misstep(spinner, Misstep::AgainWithoutWork))
+        );
+        assert!(!world.view().is_live(spinner), "the world ended it");
+        assert_eq!(world.now(), at(0), "the lab stopped at once");
     }
 
     #[test]

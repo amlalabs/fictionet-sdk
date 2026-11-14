@@ -281,6 +281,8 @@ impl<T: Keys, const N: usize> IndexedArena<T, N> {
                 id.slot_index() as int, (id.slot_generation(), Some(value))),
             result.is_none() ==> final(self).arena().values() == old(self).arena().values(),
             result.is_none() ==> final(self).arena().slot_view() == old(self).arena().slot_view(),
+            result.is_some() ==> old(self).arena().value_updated(final(self).arena(), id, value),
+            result.is_none() ==> old(self).arena().same_contents(final(self).arena()),
             final(self).arena().stored_live() == old(self).arena().stored_live(),
             forall|other: Id<T>| old(self).arena().retired(other) ==> final(self).arena().retired(other),
             forall|other: Id<T>| other.slot_index() != id.slot_index() ==>

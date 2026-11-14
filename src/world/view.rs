@@ -3,7 +3,7 @@
 use super::budget::Want;
 use super::core::{Core, Poster};
 use super::link::Side;
-use fictionet_buf::{Fifo, Fork};
+use fictionet_buf::Fork;
 
 use super::{AskId, AttachId, BudgetId, LinkEnd, ProcId, Rebase, World};
 use crate::time::Instant;
@@ -70,6 +70,9 @@ pub struct EndView {
     pub open: bool,
     /// How many packets sent to it wait to be read.
     pub queued: usize,
+    /// The bytes they count against the node that pays for the link: each
+    /// packet's capacity and [`PACKET_COST`](crate::PACKET_COST).
+    pub held: usize,
     /// Whether its owner found it empty and waits for a packet.
     pub recv_wait: bool,
     /// The bytes its owner waits to send from it, if a send was refused
@@ -89,8 +92,9 @@ pub struct RoomView {
     pub need: usize,
     /// The end its packet is sent from, for a wait to send on a link.
     pub from: Option<LinkEnd>,
-    /// Whether its bytes would go through now, by the core's own rule for
-    /// room and reservations, or its packet's link has closed.
+    /// Whether its bytes would go through now beside those of the older
+    /// readied waits ahead of it, by the core's own rule for room and
+    /// reservations, or its packet's link has closed.
     pub goes: bool,
 }
 
@@ -144,8 +148,6 @@ impl<S: Fork + Rebase, P: Fork + Rebase> World<S, P> {
     pub fn rebased_with<X: Rebase>(&self, mut extra: X) -> (World<S, P>, X) {
         let mut basis = self.core.basis();
         let mut world = self.fork();
-        // What the world reports to its owner is no part of the copy.
-        world.missteps = Fifo::new();
         world.core.rebase(&mut basis);
         world.state.rebase(&mut basis);
         for at in 0..world.parts.len() {
@@ -213,6 +215,7 @@ impl<'w> View<'w> {
                     owner: of.owner(side),
                     open: at.open,
                     queued: at.inbox.len(),
+                    held: at.held,
                     recv_wait: at.recv_wait,
                     send_wait: at.send_wait,
                 }
@@ -266,9 +269,10 @@ impl<'w> View<'w> {
         self.core.budgets.room(node)
     }
 
-    /// Whether a charge of `need` bytes by `id` would go through now, by
-    /// the core's own rule, which weighs its place among the waits for
-    /// room. False for a retired proc, which cannot charge.
+    /// Whether `id`, waiting to charge `need` bytes, would be readied now
+    /// by the core's own rule: the bytes fit beside those of the older
+    /// readied waits ahead of it, with the reservations. False for a
+    /// retired proc, which cannot charge.
     pub fn room_fits(&self, id: ProcId, need: usize) -> bool {
         self.core.room_fits(id, need)
     }

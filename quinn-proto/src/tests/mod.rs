@@ -24,7 +24,7 @@ use crate::{
     crypto::rustls::{QuicClientConfig, QuicServerConfig},
     frame::FrameStruct,
     transport_parameters::TransportParameters,
-    Duration, Instant,
+    Duration,
 };
 mod util;
 use util::*;
@@ -307,7 +307,7 @@ fn charged_stream_write_survives_a_lost_flight() {
 
 #[test]
 fn seeded_initials_keep_their_routing_ids() {
-    let now = Instant::now();
+    let now = crate::time::TEST_START;
     let routing = |seed| {
         let mut shared = crate::crypto::rustls::test_run_state();
         let mut endpoint_config = EndpointConfig::default();
@@ -418,7 +418,7 @@ fn version_negotiate_server() {
         true,
         None,
     );
-    let now = Instant::now();
+    let now = crate::time::TEST_START;
     let mut buf = Vec::with_capacity(server.config().get_max_udp_payload_size() as usize);
     // Long-header packet with reserved version number
     let header = hex!("80 0a1a2a3a 04 00000000 04 00000000 00");
@@ -462,14 +462,14 @@ fn version_negotiate_client() {
     );
     let (_, mut client_ch) = client
         .connect(
-            Instant::now(),
+            crate::time::TEST_START,
             client_config(),
             server_addr,
             "localhost",
             &mut shared,
         )
         .unwrap();
-    let now = Instant::now();
+    let now = crate::time::TEST_START;
     let mut buf = Vec::with_capacity(client.config().get_max_udp_payload_size() as usize);
     let opt_event = client.handle(
         now,
@@ -635,7 +635,7 @@ fn stateless_reset_limit() {
         true,
         None,
     );
-    let time = Instant::now();
+    let time = crate::time::TEST_START;
     let mut buf = Vec::new();
     let event = endpoint.handle(time, remote, None, None, [0u8; 1024][..].into(), &mut buf);
     assert!(matches!(event, Some(DatagramEvent::Response(_))));
@@ -2348,7 +2348,7 @@ fn cid_retirement() {
 
     // Server retires current active remote CIDs
     pair.server_conn_mut(server_ch)
-        .rotate_local_cid(1, Instant::now());
+        .rotate_local_cid(1, crate::time::TEST_START);
     pair.drive();
     // Any unexpected behavior may trigger TransportError::CONNECTION_ID_LIMIT_ERROR
     assert!(!pair.client_conn_mut(client_ch).is_closed());
@@ -2364,7 +2364,7 @@ fn cid_retirement() {
     pair.client_conn_mut(client_ch).ping();
     // Server retires all valid remote CIDs
     pair.server_conn_mut(server_ch)
-        .rotate_local_cid(next_retire_prior_to, Instant::now());
+        .rotate_local_cid(next_retire_prior_to, crate::time::TEST_START);
     pair.drive();
     assert!(!pair.client_conn_mut(client_ch).is_closed());
     assert!(!pair.server_conn_mut(server_ch).is_closed());
@@ -3390,7 +3390,7 @@ fn malformed_token_len() {
     );
     let mut buf = Vec::with_capacity(server.config().get_max_udp_payload_size() as usize);
     server.handle(
-        Instant::now(),
+        crate::time::TEST_START,
         client_addr,
         None,
         None,
@@ -4937,7 +4937,7 @@ fn reject_short_idcid() {
         true,
         None,
     );
-    let now = Instant::now();
+    let now = crate::time::TEST_START;
     let mut buf = Vec::with_capacity(server.config().get_max_udp_payload_size() as usize);
     // Initial header that has an empty DCID but is otherwise well-formed
     let mut initial = BytesMut::from(hex!("c4 00000001 00 00 00 3f").as_ref());

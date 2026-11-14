@@ -185,9 +185,9 @@ fn procs_run_in_spawn_order_then_in_wake_order() {
     world.spawn(None, Naps::new(1, &[10]));
     world.spawn(None, Naps::new(2, &[5]));
     world.spawn(None, Naps::new(3, &[10]));
-    world.step(at(0)).unwrap();
+    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
     // Due at 5, 10 and 10: by time, then in the order they were armed.
-    world.step(at(10)).unwrap();
+    assert_eq!(world.step(at(10)), Ok(Turn::Settled));
     assert_eq!(world.state().tags(), [1, 2, 3, 2, 1, 3]);
     assert!(world.state().0[3..].iter().all(|&(_, time)| time == at(10)));
     assert_eq!(world.live(), 0);
@@ -198,7 +198,7 @@ fn a_part_view_does_not_follow_a_retired_id_into_a_reused_slot() {
     let mut world = logged();
     let retired = world.spawn(None, Naps::new(1, &[]));
     assert!(matches!(world.part(retired), Some(Proc::Naps(_))));
-    world.step(at(0)).unwrap();
+    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
     assert!(world.part(retired).is_none());
     let replacement = world.spawn(None, Naps::new(2, &[1]));
     assert_eq!(retired.index(), replacement.index());
@@ -228,7 +228,7 @@ fn work_view_counts_core_changes_and_starts_fresh_each_step() {
             Poll::Pending
         }),
     );
-    world.step(at(0)).unwrap();
+    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
     assert_eq!(world.live(), 0);
 }
 
@@ -243,7 +243,7 @@ fn procs_spawned_in_a_step_run_after_it_in_spawn_order() {
         },
     );
     world.spawn(None, Naps::new(2, &[]));
-    world.step(at(0)).unwrap();
+    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
     // The spawned procs follow the ones already ready.
     assert_eq!(world.state().tags(), [1, 2, 11, 12]);
 }
@@ -264,9 +264,9 @@ fn a_proc_that_finishes_cancels_the_children_it_leaves() {
             Poll::Ready(())
         }),
     );
-    world.step(at(0)).unwrap();
+    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
     assert_eq!(world.live(), 2);
-    world.step(at(10)).unwrap();
+    assert_eq!(world.step(at(10)), Ok(Turn::Settled));
     assert_eq!(world.live(), 0);
     assert_eq!(world.deadline(), None);
     assert_eq!(world.state().tags(), [11]);
@@ -279,14 +279,14 @@ fn after_a_step_nothing_is_ready_and_the_deadline_is_later() {
     world.spawn(None, Naps::new(1, &[7, 3]));
     // A proc spawned from outside is due now.
     assert_eq!(world.deadline(), Some(at(0)));
-    world.step(at(0)).unwrap();
+    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
     assert_eq!(world.deadline(), Some(at(7)));
     // A step before the deadline finds nothing to do and keeps it.
-    world.step(at(5)).unwrap();
+    assert_eq!(world.step(at(5)), Ok(Turn::Settled));
     assert_eq!(world.deadline(), Some(at(7)));
-    world.step(at(7)).unwrap();
+    assert_eq!(world.step(at(7)), Ok(Turn::Settled));
     assert_eq!(world.deadline(), Some(at(10)));
-    world.step(at(12)).unwrap();
+    assert_eq!(world.step(at(12)), Ok(Turn::Settled));
     assert_eq!(world.deadline(), None);
     assert_eq!(world.state().tags(), [1, 1, 1]);
 }
@@ -294,7 +294,7 @@ fn after_a_step_nothing_is_ready_and_the_deadline_is_later() {
 #[test]
 fn a_step_earlier_than_the_last_is_refused() {
     let mut world = logged();
-    world.step(at(10)).unwrap();
+    assert_eq!(world.step(at(10)), Ok(Turn::Settled));
     assert_eq!(
         world.step(at(5)),
         Err(WorldError::Backwards {
@@ -321,7 +321,7 @@ fn wake_at_refuses_a_time_not_after_now() {
             Poll::Ready(())
         }),
     );
-    world.step(at(10)).unwrap();
+    assert_eq!(world.step(at(10)), Ok(Turn::Settled));
     assert_eq!(world.state().0.len(), 2);
 }
 
@@ -343,9 +343,9 @@ fn a_proc_has_one_wake_the_earliest_asked() {
             Poll::Pending
         }),
     );
-    world.step(at(0)).unwrap();
+    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
     assert_eq!(world.deadline(), Some(at(20)));
-    world.step(at(20)).unwrap();
+    assert_eq!(world.step(at(20)), Ok(Turn::Settled));
     // Woken once, at the earliest time, and nothing is left armed.
     assert_eq!(world.state().0, [(1, at(20))]);
     assert_eq!(world.deadline(), None);
@@ -370,9 +370,9 @@ fn a_fired_wake_is_taken_out() {
             Poll::Pending
         }),
     );
-    world.step(at(0)).unwrap();
+    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
     assert_eq!(world.deadline(), Some(at(10)));
-    world.step(at(10)).unwrap();
+    assert_eq!(world.step(at(10)), Ok(Turn::Settled));
     assert_eq!(world.deadline(), None);
 }
 
@@ -471,10 +471,10 @@ fn retiring_cancels_children_first_takes_wakes_out_and_closes_ends() {
             }
         }),
     );
-    world.step(at(0)).unwrap();
+    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
     assert_eq!(world.live(), 4);
     assert_eq!(world.deadline(), Some(at(10)));
-    world.step(at(10)).unwrap();
+    assert_eq!(world.step(at(10)), Ok(Turn::Settled));
     // The leaf is cancelled before the middle proc, its parent, and the
     // end the middle proc was handed closed with it, which the reader
     // saw.
@@ -519,15 +519,15 @@ fn a_proc_ends_a_proc_under_it_children_first() {
     world.give(end, ender);
     // Reads the packet the middle proc sends, and is done.
     spawn_with(&mut world, &[peer], recv(peer));
-    world.step(at(0)).unwrap();
+    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
     assert_eq!(world.live(), 3, "the ender, the middle proc and its leaf");
-    world.step(at(5)).unwrap();
+    assert_eq!(world.step(at(5)), Ok(Turn::Settled));
     // The note from the step that ended them comes first: the cancel
     // waits for that step to return.
     assert_eq!(world.state().tags(), [1, 3, 2]);
     assert_eq!(world.live(), 1, "the ender alone is left");
     assert!(!world.core.is_open(end));
-    world.step(at(8)).unwrap();
+    assert_eq!(world.step(at(8)), Ok(Turn::Settled));
     assert_eq!(world.state().tags(), [1, 3, 2, 4]);
 }
 
@@ -581,8 +581,8 @@ fn a_taken_end_moves_and_one_let_go_outlives_its_proc() {
             Poll::Ready(())
         }),
     );
-    world.step(at(0)).unwrap();
-    world.step(at(1)).unwrap();
+    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
+    assert_eq!(world.step(at(1)), Ok(Turn::Settled));
     assert_eq!(world.state().tags(), [1]);
     let view = world.view();
     let link = view.links().next().expect("the link is there");
@@ -591,7 +591,7 @@ fn a_taken_end_moves_and_one_let_go_outlives_its_proc() {
         !link.ends[0].recv_wait,
         "its first owner waits there no more"
     );
-    world.step(at(3)).unwrap();
+    assert_eq!(world.step(at(3)), Ok(Turn::Settled));
     assert!(world.core.is_open(end), "it belongs to no proc");
     // The world's owner closes it.
     world.close(end);
@@ -647,9 +647,9 @@ fn a_taken_end_belongs_to_its_proc_and_closes_when_it_retires() {
             Poll::Ready(())
         }),
     );
-    world.step(at(0)).unwrap();
+    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
     assert!(!world.core.is_open(end));
-    world.step(at(1)).unwrap();
+    assert_eq!(world.step(at(1)), Ok(Turn::Settled));
     assert_eq!(world.live(), 0);
 }
 
@@ -666,7 +666,7 @@ fn the_owner_cancels_a_proc_children_first() {
         },
     );
     world.give(end, middle);
-    world.step(at(0)).unwrap();
+    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
     world.cancel(middle);
     assert_eq!(world.state().tags(), [3, 2]);
     assert_eq!(world.live(), 0);
@@ -710,11 +710,11 @@ fn an_end_closes_when_the_proc_it_belongs_to_retires() {
         }),
     );
     world.give(end, owner);
-    world.step(at(0)).unwrap();
+    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
     assert!(world.core.is_open(end));
-    world.step(at(10)).unwrap();
+    assert_eq!(world.step(at(10)), Ok(Turn::Settled));
     assert!(world.core.is_open(end));
-    world.step(at(20)).unwrap();
+    assert_eq!(world.step(at(20)), Ok(Turn::Settled));
     // The proc it was handed to is done, and the end closed with it.
     assert_eq!(world.state().tags(), [1, 1, 9]);
     assert!(!world.core.is_open(end));
@@ -764,9 +764,9 @@ fn ends_a_proc_makes_are_its_own_until_it_hands_them_on() {
         }),
     );
     world.give(kept, maker);
-    world.step(at(0)).unwrap();
+    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
     assert_eq!(world.live(), 1);
-    world.step(at(5)).unwrap();
+    assert_eq!(world.step(at(5)), Ok(Turn::Settled));
     assert_eq!(world.state().tags(), [1]);
     // The end it was handed closed when it was done.
     assert!(!world.core.is_open(kept));
@@ -780,7 +780,7 @@ fn retired_owner_then_spawn(world: &mut World<Log, Proc<Log>>) -> (ProcId, ProcI
     let (handed, open) = world.link(None);
     let retired = world.spawn(None, script(|_| Poll::Ready(())));
     world.give(handed, retired);
-    world.step(at(0)).unwrap();
+    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
     assert!(!world.view().is_live(retired));
     let spawned = world.spawn(None, sleep(ms(5)));
     (retired, spawned, open)
@@ -880,9 +880,9 @@ fn a_full_link_refuses_and_a_read_wakes_the_sender() {
             }
         }),
     );
-    world.step(at(0)).unwrap();
+    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
     assert_eq!(world.state().tags(), [1]);
-    world.step(at(10)).unwrap();
+    assert_eq!(world.step(at(10)), Ok(Turn::Settled));
     // Each read made room, and the sender sent the next in the same step.
     assert_eq!(world.state().tags(), [1, 101, 2, 102, 3, 103]);
 }
@@ -921,7 +921,7 @@ fn a_closed_link_gives_what_was_sent_then_closed() {
             Poll::Ready(())
         }),
     );
-    world.step(at(0)).unwrap();
+    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
     assert_eq!(world.state().tags(), [1, 2, 9]);
 }
 
@@ -951,7 +951,7 @@ fn procs_and_the_owner_share_the_state() {
             Poll::Ready(())
         }),
     );
-    world.step(at(0)).unwrap();
+    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
     // What the proc left comes out in the order it was put in.
     assert_eq!(world.state_mut().sent.pop_front(), Some(11));
     assert_eq!(world.state_mut().sent.pop_front(), Some(21));
@@ -997,13 +997,13 @@ fn an_ask_is_answered_and_its_proc_readied() {
             Poll::Ready(())
         }),
     );
-    world.step(at(0)).unwrap();
+    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
     assert_eq!(world.deadline(), None);
     let (id, request) = world.state_mut().requests.pop_front().unwrap();
     world.state_mut().answers.push((id, u64::from(request) * 2));
     world.answer(id);
     assert_eq!(world.deadline(), Some(at(0)));
-    world.step(at(5)).unwrap();
+    assert_eq!(world.step(at(5)), Ok(Turn::Settled));
     assert_eq!(world.state().log.0, [(14, at(5))]);
     assert_eq!(world.live(), 0);
     // An answer to an ask whose proc is gone readies nothing.
@@ -1034,13 +1034,13 @@ fn an_ask_waited_on_again_keeps_its_id_and_readies_its_proc_for_each_answer() {
             Poll::Pending
         }),
     );
-    world.step(at(0)).unwrap();
+    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
     assert_eq!(world.deadline(), None, "it waits for the answer");
     let (id, _) = world.state_mut().requests.pop_front().unwrap();
     for round in 1..=3 {
         world.answer(id);
         assert_eq!(world.deadline(), Some(world.now()), "the answer readies it");
-        world.step(at(round)).unwrap();
+        assert_eq!(world.step(at(round)), Ok(Turn::Settled));
         assert_eq!(world.state().log.0.len(), round as usize);
         assert_eq!(world.deadline(), None, "it waits for the next answer");
     }
@@ -1089,11 +1089,11 @@ fn a_refused_charge_waits_until_room_frees() {
         None,
         in_budget(100, vec![charger(1, 60, at(10)), charger(2, 60, at(20))]),
     );
-    world.step(at(0)).unwrap();
+    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
     // The second charge did not fit beside the first.
     assert_eq!(world.state().0, [(1, at(0))]);
     assert_eq!(world.deadline(), Some(at(10)));
-    world.step(at(10)).unwrap();
+    assert_eq!(world.step(at(10)), Ok(Turn::Settled));
     // The first gave its charge back at 10, and the second got one then.
     assert_eq!(world.state().0, [(1, at(0)), (2, at(10))]);
     assert_eq!(world.deadline(), Some(at(20)));
@@ -1136,7 +1136,7 @@ fn the_room_fit_view_says_what_a_charge_does() {
                 .and_then(|proc| proc.room)
                 .map(|need| view.room_fits(next, need));
             let charged = world.state().tags().len();
-            assert_eq!(world.step_one(), Some(next));
+            assert_eq!(world.step_one().map(|stepped| stepped.id), Some(next));
             if let Some(fits) = fits {
                 assert_eq!(world.state().tags().len() > charged, fits);
             }
@@ -1190,16 +1190,108 @@ fn a_release_too_small_wakes_nothing_and_waiters_go_oldest_first() {
             vec![holder, waiter(1, 50), waiter(2, 50), waiter(3, 80)],
         ),
     );
-    world.step(at(0)).unwrap();
+    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
     assert_eq!(world.state().tags(), [11, 12, 13]);
     // Thirty bytes free: none of the three fits, so none is stepped.
-    world.step(at(10)).unwrap();
+    assert_eq!(world.step(at(10)), Ok(Turn::Settled));
     assert_eq!(world.state().tags(), [11, 12, 13]);
-    // A hundred: each wait fits by itself, so each is readied, oldest
-    // first. The first two take 50 each, and the third, stepped after
-    // them, finds no room and waits again.
-    world.step(at(20)).unwrap();
-    assert_eq!(world.state().tags(), [11, 12, 13, 11, 1, 12, 2, 13]);
+    // A hundred: the first two fit together and are readied, oldest
+    // first, and take 50 each. The third does not fit beside them, so it
+    // is not stepped.
+    assert_eq!(world.step(at(20)), Ok(Turn::Settled));
+    assert_eq!(world.state().tags(), [11, 12, 13, 11, 1, 12, 2]);
+}
+
+/// A proc that asks for `need` bytes each time it is stepped until it
+/// has them: it notes its tag when it gets them and 100 plus its tag
+/// each time it is refused.
+fn asker(tag: u32, need: usize) -> Proc<Log> {
+    let mut held = None;
+    script(move |env| {
+        if held.is_none() {
+            match env.charge(need) {
+                Some(got) => {
+                    note(env, tag);
+                    held = Some(got);
+                }
+                None => note(env, 100 + tag),
+            }
+        }
+        env.wake_at(at(1000)).unwrap();
+        Poll::Pending
+    })
+}
+
+#[test]
+fn a_release_readies_only_the_waiters_that_fit_together() {
+    let mut world = logged();
+    // Four askers of 60 bytes each wait behind a holder of all 100. When
+    // the holder lets go, each would fit by itself, but only one fits.
+    let parts = vec![
+        charger(9, 100, at(10)),
+        asker(1, 60),
+        asker(2, 60),
+        asker(3, 60),
+        asker(4, 60),
+    ];
+    world.spawn(None, in_budget(100, parts));
+    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
+    let before = world.state().tags().len();
+    assert_eq!(world.step(at(10)), Ok(Turn::Settled));
+    let after = world.state().tags()[before..].to_vec();
+    let refused = after.iter().filter(|&&tag| tag > 100).count();
+    assert_eq!(refused, 0, "no asker is stepped only to be refused");
+    assert_eq!(after, [1], "the oldest asker gets its bytes");
+}
+
+#[test]
+fn a_readied_waiter_that_gives_up_readies_the_next() {
+    let mut world = logged();
+    // The first asker is readied when the holder lets go, then gives up
+    // without charging: the room it would have taken goes to the second.
+    let mut asked = false;
+    let quitter = script(move |env| {
+        if !asked {
+            asked = true;
+            assert!(env.charge(60).is_none());
+            return Poll::Pending;
+        }
+        note(env, 1);
+        env.wake_at(at(1000)).unwrap();
+        Poll::Pending
+    });
+    let parts = vec![charger(9, 100, at(10)), quitter, asker(2, 60)];
+    world.spawn(None, in_budget(100, parts));
+    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
+    assert_eq!(world.step(at(10)), Ok(Turn::Settled));
+    assert!(world.state().tags().ends_with(&[1, 2]));
+}
+
+#[test]
+fn a_readied_waiter_that_charges_less_readies_the_next() {
+    let mut world = logged();
+    // The first asker is readied for 60 bytes but takes 30: the 60 the
+    // second asks for fit beside them.
+    let mut asked = false;
+    let mut held = None;
+    let smaller = script(move |env| {
+        if !asked {
+            asked = true;
+            assert!(env.charge(60).is_none());
+            return Poll::Pending;
+        }
+        if held.is_none() {
+            held = env.charge(30);
+            note(env, 1);
+        }
+        env.wake_at(at(1000)).unwrap();
+        Poll::Pending
+    });
+    let parts = vec![charger(9, 100, at(10)), smaller, asker(2, 60)];
+    world.spawn(None, in_budget(100, parts));
+    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
+    assert_eq!(world.step(at(10)), Ok(Turn::Settled));
+    assert!(world.state().tags().ends_with(&[1, 2]));
 }
 
 #[test]
@@ -1225,9 +1317,9 @@ fn a_charge_larger_than_the_whole_limit_waits_for_its_own_timer() {
         Poll::Pending
     });
     world.spawn(None, in_budget(100, vec![part]));
-    world.step(at(0)).unwrap();
+    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
     assert_eq!(world.deadline(), Some(at(50)));
-    world.step(at(50)).unwrap();
+    assert_eq!(world.step(at(50)), Ok(Turn::Settled));
     // Nothing refused it: it waited, and its timer ended the wait.
     assert_eq!(world.state().0, [(2, at(50))]);
 }
@@ -1269,7 +1361,7 @@ fn what_a_link_queues_counts_against_the_node_of_the_proc_that_made_it() {
         Poll::Pending
     });
     world.spawn(None, in_budget(3 * each, vec![part]));
-    world.step(at(0)).unwrap();
+    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
     // Three went, and the node had no room left for the charge.
     assert_eq!(world.state().tags(), [3, 0]);
 }
@@ -1307,7 +1399,7 @@ fn large_under_small_traffic(skips: usize) -> Vec<Instant> {
     });
     world.spawn(None, in_budget(100, vec![small(0), small(1), big]));
     while let Some(now) = world.deadline().filter(|&now| now < at(200)) {
-        world.step(now).unwrap();
+        assert_eq!(world.step(now), Ok(Turn::Settled));
     }
     world.state().0.iter().map(|&(_, when)| when).collect()
 }
@@ -1359,7 +1451,7 @@ impl Step<Asks, Asker> for Asker {
 fn a_fork_whose_owner_answers_its_asks_in_flight_goes_on() {
     let mut world: World<Asks, Asker> = World::new(Asks::default());
     world.spawn(None, Asker(None));
-    world.step(at(0)).unwrap();
+    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
     // The owner took the request before the fork.
     let request = world.state_mut().requests.pop().unwrap();
     let mut fork = world.fork();
@@ -1376,16 +1468,18 @@ fn a_fork_whose_owner_answers_its_asks_in_flight_goes_on() {
 }
 
 /// Steps `world` at zero, and checks that it ended proc `id`, and only it,
-/// for calling `again` in a step that did no work, and that the step
-/// returned.
+/// for calling `again` in a step that did no work, and that the turn
+/// then settles.
 fn ended_for_again_without_work<S, P: Step<S, P, Output = ()>>(
     world: &mut World<S, P>,
     id: ProcId,
 ) {
-    world.step(at(0)).unwrap();
+    assert_eq!(
+        world.step(at(0)),
+        Ok(Turn::Ended(id, Misstep::AgainWithoutWork))
+    );
     assert!(!world.view().is_live(id), "the proc was ended");
-    assert_eq!(world.take_misstep(), Some((id, Misstep::AgainWithoutWork)));
-    assert_eq!(world.take_misstep(), None);
+    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
 }
 
 #[test]
@@ -1445,15 +1539,15 @@ fn a_child_node_counts_in_its_parent_and_retiring_it_gives_its_bytes_back() {
             Poll::Pending
         }),
     );
-    world.step(at(0)).unwrap();
+    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
     let outer = world.state().outer.unwrap();
     // The inner node's charge counts in the outer one.
     assert_eq!(world.core.room(outer), 20);
     // The proc that made the inner node is done at 10, which retires its
     // own node and the inner one under it, and gives the 80 back.
-    world.step(at(10)).unwrap();
+    assert_eq!(world.step(at(10)), Ok(Turn::Settled));
     assert_eq!(world.core.room(outer), 100);
-    world.step(at(20)).unwrap();
+    assert_eq!(world.step(at(20)), Ok(Turn::Settled));
     assert_eq!(world.live(), 0);
 }
 
@@ -1539,7 +1633,7 @@ fn again_after_work_steps_once_more_in_the_same_step() {
             Poll::Pending
         }),
     );
-    world.step(at(0)).unwrap();
+    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
     assert_eq!(world.state().tags(), [3, 2, 1]);
     assert_eq!(world.live(), 0);
 }
@@ -1733,7 +1827,7 @@ fn run_turns<S, P: Step<S, P, Output = ()>>(world: &mut World<S, P>, turns: usiz
         let Some(now) = world.deadline() else {
             return turn;
         };
-        world.step(now).unwrap();
+        assert_eq!(world.step(now), Ok(Turn::Settled));
     }
     turns
 }
@@ -1787,7 +1881,7 @@ fn a_fork_of_a_paying_budget_goes_on_as_the_straight_run() {
 #[test]
 fn a_fork_and_its_original_go_their_own_ways() {
     let mut world = forking(|_| {});
-    world.step(at(0)).unwrap();
+    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
     let mut fork = world.fork();
     run_turns(&mut world, 1000);
     // None of that reached the fork.
@@ -1839,7 +1933,7 @@ fn a_full_node_does_not_hold_back_a_sibling_while_their_parent_has_room() {
             vec![in_budget(100, vec![full]), in_budget(100, vec![sibling])],
         ),
     );
-    world.step(at(0)).unwrap();
+    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
     // The first waits for room in its own node; the parent has room, so
     // the sibling's charges go through.
     assert_eq!(world.state().tags(), [2, 2]);
@@ -1856,9 +1950,9 @@ fn a_small_charge_passes_a_large_waiter_at_the_shared_parent() {
         in_budget(1000, vec![charger(3, 30, at(30))]),
     ];
     world.spawn(None, in_budget(100, parts));
-    world.step(at(0)).unwrap();
+    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
     assert_eq!(world.state().0, [(1, at(0)), (3, at(0))]);
-    world.step(at(10)).unwrap();
+    assert_eq!(world.step(at(10)), Ok(Turn::Settled));
     assert_eq!(world.state().0, [(1, at(0)), (3, at(0)), (2, at(10))]);
 }
 
@@ -1933,11 +2027,14 @@ fn a_release_readies_the_waits_that_now_fit_oldest_first() {
         assert!(charge_in(&mut core, who, need).is_none());
     }
     // Forty free: the two small waits fit, in the order they came; the
-    // large one, older than both, does not.
+    // large one, older than both, does not. Each steps as it leaves the
+    // queue, as in a world.
     core.release(given);
-    assert_eq!(readied(&mut core), [first, second]);
+    assert_eq!(core.next_ready(), Some(first));
     let first_charge = charge_in(&mut core, first, 20).unwrap();
+    assert_eq!(core.next_ready(), Some(second));
     let second_charge = charge_in(&mut core, second, 20).unwrap();
+    assert_eq!(readied(&mut core), []);
     core.release(kept);
     assert_eq!(readied(&mut core), [], "sixty free is not eighty");
     core.release(first_charge);
@@ -2219,7 +2316,7 @@ fn what_a_link_in_a_childs_node_holds_counts_against_that_node() {
             Poll::Pending
         }),
     );
-    world.step(at(0)).unwrap();
+    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
     assert_eq!(world.state().tags(), [2]);
 }
 
@@ -2305,10 +2402,10 @@ fn mail(room: usize, reads: &[u64], posters: &[u8]) -> World<Mail, Proc<Mail>> {
 #[test]
 fn many_procs_post_to_one_inbox_and_its_reader_reads_them_in_order() {
     let mut world = mail(10, &[1, 2, 3], &[1, 2, 3]);
-    world.step(at(0)).unwrap();
+    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
     assert_eq!(world.state().log.tags(), [101, 102, 103]);
     for time in 1..=3 {
-        world.step(at(time)).unwrap();
+        assert_eq!(world.step(at(time)), Ok(Turn::Settled));
     }
     assert_eq!(world.state().log.tags(), [101, 102, 103, 1, 2, 3]);
 }
@@ -2317,14 +2414,14 @@ fn many_procs_post_to_one_inbox_and_its_reader_reads_them_in_order() {
 fn posters_to_a_full_inbox_wait_and_are_readied_oldest_first() {
     // Room for one packet: the first post goes in, and the next two wait.
     let mut world = mail(1, &[5, 10, 15], &[1, 2, 3]);
-    world.step(at(0)).unwrap();
+    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
     assert_eq!(world.state().log.tags(), [101]);
     // Each read makes room for one, and readies the oldest that waits.
-    world.step(at(5)).unwrap();
+    assert_eq!(world.step(at(5)), Ok(Turn::Settled));
     assert_eq!(world.state().log.tags(), [101, 1, 102]);
-    world.step(at(10)).unwrap();
+    assert_eq!(world.step(at(10)), Ok(Turn::Settled));
     assert_eq!(world.state().log.tags(), [101, 1, 102, 2, 103]);
-    world.step(at(15)).unwrap();
+    assert_eq!(world.step(at(15)), Ok(Turn::Settled));
     assert_eq!(world.state().log.tags(), [101, 1, 102, 2, 103, 3]);
 }
 
@@ -2347,9 +2444,9 @@ fn a_poster_that_gives_up_its_turn_readies_the_next() {
         }),
     );
     world.spawn(None, poster(3));
-    world.step(at(0)).unwrap();
+    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
     assert_eq!(world.state().log.tags(), [101]);
-    world.step(at(5)).unwrap();
+    assert_eq!(world.step(at(5)), Ok(Turn::Settled));
     assert_eq!(world.state().log.tags(), [101, 1, 103]);
     assert_eq!(world.live(), 1, "only the reader is left");
 }
@@ -2357,13 +2454,13 @@ fn a_poster_that_gives_up_its_turn_readies_the_next() {
 #[test]
 fn an_inbox_closes_with_its_reader_and_readies_its_posters() {
     let mut world = mail(1, &[], &[1, 2]);
-    world.step(at(0)).unwrap();
+    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
     assert_eq!(world.state().log.tags(), [101]);
     assert_eq!(world.live(), 2);
     // The reader is done at 1000: the inbox closes, and the waiting
     // poster is readied, and its post dropped, as a send into a closed
     // link is.
-    world.step(at(1000)).unwrap();
+    assert_eq!(world.step(at(1000)), Ok(Turn::Settled));
     let read = world.state().inbox.unwrap().0;
     assert!(!world.core.is_open(read));
     assert_eq!(world.state().log.tags(), [101, 102]);
@@ -2374,7 +2471,7 @@ fn an_inbox_closes_with_its_reader_and_readies_its_posters() {
 #[should_panic(expected = "an end that belongs to it")]
 fn only_the_reader_reads_an_inbox() {
     let mut world = mail(1, &[], &[]);
-    world.step(at(0)).unwrap();
+    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
     world.spawn(
         None,
         script::<Mail>(|env| {

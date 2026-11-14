@@ -11,6 +11,7 @@ pub mod ethernet;
 pub mod icmp;
 pub mod ip;
 mod link;
+pub mod net;
 pub mod observer;
 pub mod packet;
 pub mod ports;

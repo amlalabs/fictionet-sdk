@@ -379,6 +379,8 @@ impl<T: Keys, const N: usize> IndexedArena<T, N> {
                 id.slot_index() as int, (id.slot_generation(), Some(value))),
             result.is_none() ==> final(self).arena().values() == old(self).arena().values(),
             result.is_none() ==> final(self).arena().slot_view() == old(self).arena().slot_view(),
+            result.is_some() ==> old(self).arena().value_updated(final(self).arena(), id, value),
+            result.is_none() ==> old(self).arena().same_contents(final(self).arena()),
             final(self).arena().stored_live() == old(self).arena().stored_live(),
             forall|other: Id<T>| old(self).arena().retired(other) ==> final(self).arena().retired(other),
             forall|other: Id<T>| other.slot_index() != id.slot_index() ==>
@@ -502,6 +504,7 @@ impl<T: Keys, const N: usize> IndexedArena<T, N> {
     #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(result =>
         requires self.arena().valid(), self.indexed(), super::super::indexed::verus_proofs::ordered::<T::Key>(),
         ensures vstd::std_specs::iter::IteratorSpec::obeys_prophetic_iter_laws(&result),
+            vstd::std_specs::iter::IteratorSpec::decrease(&result).is_some(),
             verus_proofs::found_ids(vstd::std_specs::iter::IteratorSpec::remaining(&result))
                 == verus_proofs::named_ids(self.arena(), key),
             verus_proofs::resolved(self.arena(), vstd::std_specs::iter::IteratorSpec::remaining(&result))
