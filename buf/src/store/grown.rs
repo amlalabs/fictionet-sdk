@@ -404,4 +404,4 @@ impl<K: Ord, V, const N: usize> Default for Table<K, V, N> {
 
 #[cfg(all(verus_keep_ghost, verus_store))]
 #[path = "../../../verification/verus/buf/store/grown.rs"]
-mod verus_proofs;
+pub(crate) mod verus_proofs;
