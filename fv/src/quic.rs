@@ -751,7 +751,7 @@ fn sent(sender: Sender, datagram: &[u8]) -> Vec<[u8; 8]> {
             // made, at the nonce of its packet number: the IV XORed with
             // the packet number, with the header as associated data.
             let opened = log.open_sent(side, bytes, pn_offset, largest, first);
-            // mutant: rustls/src/crypto/ring/quic.rs:147 `Nonce::new(&self.iv, packet_number)` -> `Nonce::new(&self.iv, packet_number + 1)`
+            // mutant: rustls/src/crypto/ring/quic.rs:PacketKey::encrypt_in_place `Nonce::new(&self.iv, packet_number)` -> `Nonce::new(&self.iv, packet_number + 1)`
             // input: seed-0
             let Some((h, k, opened)) = opened else {
                 panic!(
@@ -785,7 +785,7 @@ fn sent(sender: Sender, datagram: &[u8]) -> Vec<[u8; 8]> {
             if kind != Kind::Initial {
                 let k = &log.keys[key];
                 let used = (k.key.clone(), nonce(&k.iv, pn));
-                // mutant: rustls/src/quic.rs:668 `KeyBuilder::new(secret,` -> `KeyBuilder::new(&OkmBlock::new(&[7; 32]),`
+                // mutant: rustls/src/quic.rs:DirectionalKeys::new `KeyBuilder::new(secret,` -> `KeyBuilder::new(&OkmBlock::new(&[7; 32]),`
                 // input: seed-0
                 assert!(log.nonces.insert(used), "a (key, nonce) pair is used twice");
             }
@@ -865,7 +865,7 @@ fn sent(sender: Sender, datagram: &[u8]) -> Vec<[u8; 8]> {
                             .final_size
                             .get(&id)
                             .is_none_or(|&f| high <= f && (!fin || end == f));
-                        // mutant: quinn-proto/src/frame.rs:494 `if self.fin {` -> `if true {`
+                        // mutant: quinn-proto/src/frame.rs:StreamMeta::encode `if self.fin {` -> `if true {`
                         // input: seed-0
                         assert!(fixed, "the final size changes or data goes past it");
                     }
@@ -928,7 +928,7 @@ fn received(side: Side, datagram: &[u8]) -> Vec<Arrived> {
                     let reference = key.open(pn, &header, sealed);
                     let rustls = key.rustls_open(pn, &header, sealed);
                     // An authentic packet is not refused.
-                    // mutant: rustls/src/crypto/ring/quic.rs:187 `Nonce::new(&self.iv, packet_number)` -> `Nonce::new(&self.iv, packet_number + 1)`
+                    // mutant: rustls/src/crypto/ring/quic.rs:PacketKey::decrypt_in_place `Nonce::new(&self.iv, packet_number)` -> `Nonce::new(&self.iv, packet_number + 1)`
                     // input: seed-0
                     assert!(
                         reference.is_none() || rustls.is_some(),
@@ -937,7 +937,7 @@ fn received(side: Side, datagram: &[u8]) -> Vec<Arrived> {
                     // RFC 9001 section 5.3: plaintext only from a packet
                     // that authenticates under the key and the nonce of
                     // its packet number.
-                    // mutant: rustls/src/crypto/ring/quic.rs:190 `.map_err(|_| Error::DecryptError)?;` -> `.ok();`
+                    // mutant: rustls/src/crypto/ring/quic.rs:PacketKey::decrypt_in_place `.map_err(|_| Error::DecryptError)?;` -> `.ok();`
                     // input: seed-0
                     assert!(
                         rustls.is_none() || rustls == reference,
@@ -1313,7 +1313,7 @@ impl World {
         // answered with one; section 17.2.5: nor is a Retry, which only a
         // client may receive.
         if matches!(first, Some(Kind::VersionNegotiation | Kind::Retry)) {
-            // mutant: quinn-proto/src/packet.rs:639 `if version == 0 {` -> `if false {`
+            // mutant: quinn-proto/src/packet.rs:ProtectedHeader::decode `if version == 0 {` -> `if false {`
             // input: seed-14
             assert!(
                 !answers

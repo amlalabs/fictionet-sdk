@@ -2,7 +2,7 @@
 //! router and echo replies. Every test wires cables made with `pair()` and
 //! runs under `lab()` on simulated time.
 
-use fictionet_test_support::within;
+use fictionet_test_support::world::lab_world;
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -15,18 +15,16 @@ use fictionet::prelude::*;
 use fictionet::stdlib::network::route::{Prefix, lan, router};
 use fictionet::stdlib::network::{bottleneck, delay, icmp, ip, udp};
 use fictionet::time::ms;
-use fictionet::{Cx, End, Interface, Packet, RecvError, block_on, lab, pair};
+use fictionet::{Cx, End, Interface, Packet, RecvError, pair};
 
-/// Runs a world to the end, within 10 seconds.
+/// Runs a world to the end, within a minute of world time: its longest
+/// waits are a few seconds.
 fn world<F, Fut>(f: F)
 where
     F: FnOnce(Cx) -> Fut + Send + 'static,
     Fut: std::future::Future<Output = fictionet::Result> + Send + 'static,
 {
-    within(Duration::from_secs(10), move || {
-        block_on(lab(fictionet::Seed::from_u64(1), f))
-    })
-    .unwrap();
+    lab_world(fictionet::Seed::from_u64(1), Duration::from_secs(60), f).unwrap();
 }
 
 /// Waits up to 5 s for a packet on `end`.
@@ -1594,8 +1592,10 @@ fn a_ping_loop_answers_through_split_protocols() {
 fn every_task_stops_when_its_region_is_cancelled() {
     // The world fails while every kind of task is running with its cables
     // still open. The run then ends with the error instead of waiting.
-    let result = within(Duration::from_secs(5), || {
-        block_on(lab(fictionet::Seed::from_u64(1), |fcx| async move {
+    let result = lab_world(
+        fictionet::Seed::from_u64(1),
+        Duration::from_secs(1),
+        |fcx| async move {
             let mut keep = Vec::new();
             let (a, b) = pair();
             keep.push(a);
@@ -1624,7 +1624,7 @@ fn every_task_stops_when_its_region_is_cancelled() {
             fcx.idle().await?;
             let _keep = (keep, r, l);
             Err(fictionet::Error::msg("stop"))
-        }))
-    });
+        },
+    );
     assert_eq!(result.unwrap_err().to_string(), "stop");
 }

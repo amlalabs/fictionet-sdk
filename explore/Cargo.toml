@@ -18,6 +18,7 @@ bytes = "1"
 clap = { version = "4", features = ["derive"] }
 fictionet = { path = "..", features = ["explore"] }
 fictionet-buf = { path = "../buf" }
+http = "1"
 quinn-proto = { package = "fictionet-quinn-proto", path = "../quinn-proto", default-features = false, features = ["explore"] }
 ring = "0.17"
 rustls = { package = "fictionet-rustls", path = "../rustls", default-features = false, features = ["explore", "std", "ring", "tls12"] }

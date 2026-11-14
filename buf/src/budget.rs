@@ -1,9 +1,10 @@
 use std::ops::RangeInclusive;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
-use std::sync::{Arc, Weak};
 use std::task::Waker;
 
 use crate::sync::Mutex;
+use crate::wake::WakeTarget;
 
 /// Bytes that connections may hold, shared by everything charged to it:
 /// one sandbox's connections in a world, or one stack's.
@@ -58,10 +59,11 @@ struct BudgetInner {
     /// release after it registered that leaves room for the least refused
     /// charge. One whose owner dropped it leaves at the next registration.
     ///
-    /// The list does not own its waiters: a waiter's wakers can reach the
-    /// stack that holds this budget, and an owned waiter would make the
-    /// budget's drop reach its own type again.
-    waiters: Mutex<Vec<Weak<Node>>>,
+    /// The list keeps each node it holds alive; a waiter whose owner
+    /// dropped it says so in its plain `gone` flag, which the list reads.
+    /// It holds no weak references: upgrading one retries a
+    /// compare-and-swap that a proof cannot bound.
+    waiters: Mutex<Vec<Arc<Node>>>,
 }
 
 /// One asker's record on a shared count: a stack's, or one child's.
@@ -78,8 +80,8 @@ struct View {
     need: AtomicUsize,
 }
 
-/// What a budget wakes when memory frees after a refusal: a stack, or one
-/// child of a stack, with the waker that gets it run again.
+/// What a budget wakes when memory frees after a refusal: a stack, one
+/// child of a stack, or a task, as its [`WakeTarget`] says.
 ///
 /// Its owner makes it once and keeps it, so asking again while it waits
 /// adds nothing to the budget's list. Dropping it takes it off: it is
@@ -88,33 +90,12 @@ struct View {
 /// the last registration.
 pub struct Waiter {
     inner: Arc<Node>,
-    waker: Waker,
 }
 
-/// What waking a waiter wakes.
-enum Wakes {
-    /// One waker.
-    One(Waker),
-    /// A first waker, then a second.
-    Both(Waker, Waker),
-}
-
-impl Wakes {
-    fn wake(&self) {
-        match self {
-            Wakes::One(waker) => waker.wake_by_ref(),
-            Wakes::Both(first, then) => {
-                first.wake_by_ref();
-                then.wake_by_ref();
-            }
-        }
-    }
-}
-
-/// A waiter's shared part: what waking it does, and whether its owner
+/// A waiter's shared part: what waking it wakes, and whether its owner
 /// dropped it.
 struct Node {
-    wakes: Wakes,
+    target: WakeTarget,
     gone: AtomicBool,
 }
 
@@ -122,7 +103,7 @@ impl Node {
     /// Wakes it, unless its owner dropped it.
     fn wake(&self) {
         if !self.gone() {
-            self.wakes.wake();
+            self.target.wake();
         }
     }
 
@@ -136,54 +117,26 @@ impl Node {
     }
 }
 
-/// The waker of a waiter made by [`Waiter::chained`] is its node.
-impl std::task::Wake for Node {
-    fn wake(self: Arc<Self>) {
-        self.wakes.wake();
-    }
-
-    fn wake_by_ref(self: &Arc<Self>) {
-        self.wakes.wake();
-    }
-}
-
-/// A listed waiter, woken unless its owner dropped it, or it is gone
-/// altogether.
-fn wake_listed(waiter: &Weak<Node>) {
-    if let Some(node) = waiter.upgrade() {
-        node.wake();
-    }
-}
-
 impl Waiter {
-    /// A waiter that wakes `waker`.
-    pub fn new(waker: Waker) -> Waiter {
+    /// A waiter that wakes `target`.
+    pub fn new(target: WakeTarget) -> Waiter {
         Waiter {
             inner: Arc::new(Node {
-                wakes: Wakes::One(waker.clone()),
+                target,
                 gone: AtomicBool::new(false),
             }),
-            waker,
-        }
-    }
-
-    /// A waiter that wakes `first`, then `then`, when woken, and whose
-    /// [`waker`](Self::waker) wakes both too: for an owner that makes the
-    /// waker only to wait with it, as a child of a multiplexing layer does.
-    pub fn chained(first: Waker, then: Waker) -> Waiter {
-        let node = Arc::new(Node {
-            wakes: Wakes::Both(first, then),
-            gone: AtomicBool::new(false),
-        });
-        Waiter {
-            waker: Waker::from(node.clone()),
-            inner: node,
         }
     }
 
     /// What it wakes.
-    pub fn waker(&self) -> &Waker {
-        &self.waker
+    pub fn target(&self) -> &WakeTarget {
+        &self.inner.target
+    }
+
+    /// Whether it is a task's waiter that wakes `task`: a task that waits
+    /// again with a different waker makes a new waiter.
+    pub fn wakes_task(&self, task: &Waker) -> bool {
+        matches!(self.target(), WakeTarget::Task(own) if own.will_wake(task))
     }
 }
 
@@ -460,17 +413,14 @@ impl Budget {
             };
             drop(waiting);
             for other in &others {
-                wake_listed(other);
+                other.wake();
             }
             waiter.inner.wake();
             return;
         }
-        waiting.retain(|w| w.upgrade().is_some_and(|node| !node.gone()));
-        if !waiting
-            .iter()
-            .any(|w| std::ptr::eq(w.as_ptr(), Arc::as_ptr(&waiter.inner)))
-        {
-            waiting.push(Arc::downgrade(&waiter.inner));
+        waiting.retain(|w| !w.gone());
+        if !waiting.iter().any(|w| Arc::ptr_eq(w, &waiter.inner)) {
+            waiting.push(waiter.inner.clone());
         }
     }
 
@@ -573,7 +523,7 @@ impl Budget {
             std::mem::take(&mut *waiting)
         };
         for waiter in &waiting {
-            wake_listed(waiter);
+            waiter.wake();
         }
     }
 }
@@ -600,6 +550,47 @@ pub struct BudgetSnapshot {
 pub struct Charge {
     budget: Budget,
     now: usize,
+}
+
+#[cfg(feature = "explore")]
+impl crate::Exploration {
+    /// Read a budget and its view without losing their sharing identities.
+    pub fn budget(&mut self, budget: &Budget) -> crate::BudgetKey {
+        let waiters = budget.inner.waiters.lock();
+        assert!(
+            waiters.is_empty(),
+            "opaque budget waiters cannot be snapshotted"
+        );
+        let (count, fresh) = Self::identity(&mut self.counts, Arc::as_ptr(&budget.inner) as usize);
+        if fresh {
+            self.key.counts.push(crate::explore::Count {
+                used: budget.inner.used.load(Ordering::Acquire),
+                limit: budget.inner.limit,
+                wanted: budget.inner.wanted.load(Ordering::Acquire),
+                wakes: budget.inner.wakes.load(Ordering::Acquire),
+                owners: Arc::strong_count(&budget.inner),
+                waiter_capacity: waiters.capacity(),
+            });
+        }
+        let (view, fresh) = Self::identity(&mut self.views, Arc::as_ptr(&budget.view) as usize);
+        if fresh {
+            self.key.views.push(crate::explore::View {
+                refused: budget.view.refused.load(Ordering::Acquire),
+                starved: budget.view.starved.load(Ordering::Acquire),
+                need: budget.view.need.load(Ordering::Acquire),
+                owners: Arc::strong_count(&budget.view),
+            });
+        }
+        crate::BudgetKey { count, view }
+    }
+
+    /// Read both the reservation and the budget view that releases it.
+    pub fn charge(&mut self, charge: &Charge) -> crate::ChargeKey {
+        crate::ChargeKey {
+            budget: self.budget(charge.budget()),
+            bytes: charge.bytes(),
+        }
+    }
 }
 
 impl std::fmt::Debug for Charge {
@@ -1047,7 +1038,7 @@ mod tests {
 
     /// A waiter whose wakes `count` counts.
     fn waiter(count: &Arc<Count>) -> Waiter {
-        Waiter::new(Waker::from(count.clone()))
+        Waiter::new(WakeTarget::Task(Waker::from(count.clone())))
     }
 
     #[test]
