@@ -64,7 +64,20 @@ Open on the current core, each with what it needs:
   keys' order from the link ids' and armings'. `World::step`, `step_one`, and the
   core's `install` and `clear_waits` are left out until every call on
   their call graphs has a contract: the core's calls on links, posts,
-  asks and waits for room. The proc's own step and cancel have their
+  asks and waits for room. A step lent to a proc is the same step by
+  another caller, so it waits on the same two calls: `World::enter`
+  and `stepped`, which `step_one` and `enter` share, are left out with
+  them, and `Env::enter` has no contract yet. What its contract will
+  say is `kept` before and after, given a body that keeps `kept` as a
+  proc's step does, with the entered proc's waits cleared before the
+  body and what the body declared installed for that proc after it,
+  and the caller's own declarations unchanged but for the procs the
+  body ended and a misstep it made. Until then the world's tests state
+  it (`a_step_lent_to_a_proc_charges_and_waits_as_that_proc` and
+  `the_owner_enters_a_proc_it_keeps_for_what_it_holds`, in
+  `src/world/tests.rs`). `World`'s fork has a test and no contract:
+  that the fork's tree holds exactly the charges its procs hold
+  (`a_charge_given_back_in_a_fork_stays_held_in_its_original`). The proc's own step and cancel have their
   trusted contract (see "Trust boundary"), and the env a step is handed
   is made by a proved `Env::new`.
 - Twenty-four calls on the env have no contract yet. Each waits on one

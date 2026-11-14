@@ -41,7 +41,9 @@ pub enum Mutation {
     /// waits there.
     CloseSkipsPeer,
     /// A receive that finds its end empty does not note that the proc
-    /// waits there.
+    /// waits there. A larger break than the race the old cable model took
+    /// out, where a packet sent between the receiver's look and its park
+    /// was slept on: here every wait at an empty end is forgotten.
     RecvForgetsWait,
     /// A send to a queue full to its link's limit drops the packet and
     /// says it went, instead of handing it back.

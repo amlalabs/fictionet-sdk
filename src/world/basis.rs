@@ -21,7 +21,9 @@ use crate::time::Instant;
 /// gone is renumbered by the order it is first met in, so it stays apart
 /// from the live value in its slot and from other gone ones. Two worlds
 /// that differ only in how many values their slots held before read
-/// alike.
+/// alike. A held charge is also given its slot afresh, by its node and
+/// its bytes, so two worlds that differ only in which other charges were
+/// held when each of theirs was made read alike too.
 ///
 /// [`World::rebased`](super::World::rebased) reads a world through one,
 /// and every type with times or ids in it says where they are, through
@@ -33,7 +35,26 @@ pub struct Basis {
     nodes: Lives,
     attachments: Lives,
     asks: Lives,
-    charges: Lives,
+    charges: Places,
+}
+
+/// Where each held charge sits once rebased, and the gone ones met so
+/// far. A held charge's slot says only which charges were held when it
+/// was made, so the live ones are placed afresh, in an order read from
+/// the charges themselves ([`Budgets::charge_places`](super::budget::Budgets::charge_places)).
+pub(super) struct Places {
+    live: Table<Id<Held>, Id<Held>>,
+    gone: Lives,
+}
+
+impl Places {
+    /// The places of the live charges: each id, and the id it reads as.
+    pub(super) fn of(live: Table<Id<Held>, Id<Held>>) -> Places {
+        Places {
+            live,
+            gone: Lives::default(),
+        }
+    }
 }
 
 /// The slots of one arena: the generation of the value in each, if there
@@ -87,7 +108,7 @@ impl Basis {
         nodes: Lives,
         attachments: Lives,
         asks: Lives,
-        charges: Lives,
+        charges: Places,
     ) -> Basis {
         Basis {
             now,
@@ -148,6 +169,9 @@ impl Basis {
 
     /// Renumbers where the budget tree holds a charge.
     pub(super) fn charge(&mut self, id: &mut Id<Held>) {
-        *id = self.charges.relabel(*id);
+        *id = match self.charges.live.get(id) {
+            Some(&placed) => placed,
+            None => self.charges.gone.relabel(*id),
+        };
     }
 }

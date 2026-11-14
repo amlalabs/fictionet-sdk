@@ -305,25 +305,6 @@ impl Keys for Wait {
     }
 }
 
-#[cfg(verus_keep_ghost)]
-verus! {
-    impl Wait {
-        /// The keys a wait names, as a specification.
-        closed spec fn key_places(&self) -> [Option<WaitKey>; 4] {
-            [
-                Some(WaitKey::By(self.by)),
-                Some(WaitKey::For(self.by, self.want)),
-                Some(WaitKey::Through(self.through)),
-                match self.want {
-                    Want::Charge => None,
-                    Want::Send(end) => Some(WaitKey::On(end.link)),
-                    Want::Post(link) => Some(WaitKey::On(link)),
-                },
-            ]
-        }
-    }
-}
-
 /// What retiring a node ended: the procs whose waits for room named one
 /// of the nodes that went, and the nodes above them whose reservation one
 /// of those waits held.
@@ -384,10 +365,35 @@ impl Budgets {
         super::basis::Lives::of(self.nodes.iter().map(|(id, _)| id))
     }
 
-    /// The slots of the held charges' arena, for a
-    /// [`Basis`](super::Basis).
-    pub(super) fn charge_lives(&self) -> super::basis::Lives {
-        super::basis::Lives::of(self.charges.iter().map(|(id, _)| id))
+    /// The held charges by node, then bytes, then slot: an order that
+    /// does not change with which other charges were held when each was
+    /// made, but for charges alike in node and bytes.
+    fn charges_in_order(&self) -> Seq<Id<Held>, CHARGES> {
+        let place = |held: &Held| (held.node.0.index(), held.bytes);
+        let mut order: Seq<Id<Held>, CHARGES> = Seq::new();
+        for (id, held) in self.charges.iter() {
+            let at = order.partition_point(|&before| {
+                place(self.charges.get(before).expect("listed from the arena")) <= place(held)
+            });
+            order.insert(at, id);
+        }
+        order
+    }
+
+    /// Where each held charge sits once rebased, for a
+    /// [`Basis`](super::Basis): the first of [`charges_in_order`](Self::charges_in_order)
+    /// in the first slot, and so on, as [`rebase`](Self::rebase) then
+    /// places them.
+    pub(super) fn charge_places(&self) -> super::basis::Places {
+        let order = self.charges_in_order();
+        let mut placed: IndexedArena<Held, CHARGES> = IndexedArena::new();
+        let mut places = Table::new();
+        for at in 0..order.len() {
+            let id = *order.get(at).expect("within the length");
+            let held = *self.charges.get(id).expect("listed from the arena");
+            places.insert(id, placed.insert(held));
+        }
+        super::basis::Places::of(places)
     }
 
     /// The rule the explorer has taken out of the core, if any.
@@ -423,7 +429,8 @@ impl Budgets {
     }
 
     /// Renumbers every id in the nodes and the waits as `basis` reads ids,
-    /// and the ages of the waits by `rank`.
+    /// and the ages of the waits by `rank`, and places the held charges
+    /// where `basis` reads them ([`charge_places`](Self::charge_places)).
     pub(super) fn rebase(&mut self, basis: &mut super::Basis, rank: impl Fn(u64) -> u64) {
         let mut ids: Seq<Id<Node>, NODES> = Seq::new();
         for (id, _) in self.nodes.iter() {
@@ -469,23 +476,22 @@ impl Budgets {
             basis.budget(&mut node);
             self.under.insert((node, rank(armed)), ());
         }
-        let mut held: Seq<Id<Held>, CHARGES> = Seq::new();
-        for (id, _) in self.charges.iter() {
-            held.push(id);
-        }
-        for at in 0..held.len() {
-            let id = *held.get(at).expect("within the length");
-            let mut charge = *self.charges.get(id).expect("listed above");
+        let order = self.charges_in_order();
+        let mut placed = IndexedArena::new();
+        for at in 0..order.len() {
+            let id = *order.get(at).expect("within the length");
+            let mut charge = *self.charges.get(id).expect("listed from the arena");
             basis.budget(&mut charge.node);
-            self.charges.replace(id, charge);
+            placed.insert(charge);
         }
+        self.charges = placed;
     }
 
-    /// Sets the generations of the nodes' and the held charges' arenas to
-    /// zero, once every id of a node and of a charge has been renumbered.
+    /// Sets the generations of the nodes' arena to zero, once every id of
+    /// a node has been renumbered. The held charges were placed afresh as
+    /// they were rebased.
     pub(super) fn renumber(&mut self) {
         self.nodes.renumber();
-        self.charges.renumber();
     }
 }
 

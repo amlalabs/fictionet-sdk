@@ -312,26 +312,6 @@ impl Keys for Link {
     }
 }
 
-#[cfg(verus_keep_ghost)]
-verus! {
-    impl Link {
-        /// The keys a link names, as a specification.
-        closed spec fn key_places(&self) -> [Option<LinkKey>; 3] {
-            [
-                match self.owners[0] {
-                    Some(owner) => Some(LinkKey::Owner(owner)),
-                    None => None,
-                },
-                match self.owners[1] {
-                    Some(owner) => Some(LinkKey::Owner(owner)),
-                    None => None,
-                },
-                Some(LinkKey::Payer(self.payer)),
-            ]
-        }
-    }
-}
-
 #[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_verify)]
 impl Link {
     /// A link whose ends belong to no proc yet.

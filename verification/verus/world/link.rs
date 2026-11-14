@@ -129,4 +129,21 @@ verus! {
             assert(vstd::laws_cmp::obeys_cmp::<LinkKey>());
         }
     }
+
+    impl Link {
+        /// The keys a link names, as a specification.
+        pub(super) open spec fn key_places(&self) -> [Option<LinkKey>; 3] {
+            [
+                match self.owners[0] {
+                    Some(owner) => Some(LinkKey::Owner(owner)),
+                    None => None,
+                },
+                match self.owners[1] {
+                    Some(owner) => Some(LinkKey::Owner(owner)),
+                    None => None,
+                },
+                Some(LinkKey::Payer(self.payer)),
+            ]
+        }
+    }
 }
