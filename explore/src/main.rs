@@ -1438,6 +1438,7 @@ impl Exploration {
                     variant,
                     bound: match variant {
                         Variant::Holds => Bound::HOLDS,
+                        Variant::Reading => Bound::READING,
                         Variant::Without(_) => Bound::MUTATIONS,
                         _ => Bound::CONTROLS,
                     },
@@ -1474,6 +1475,11 @@ impl Exploration {
                     + spins
                     + failed([
                         check("world core", &core(Variant::Holds), Expect::Holds),
+                        check(
+                            "world core with children that read an inbox made in their node",
+                            &core(Variant::Reading),
+                            Expect::Holds,
+                        ),
                         check(
                             "world core with a proc that declares nothing (control)",
                             &core(Variant::Silent),

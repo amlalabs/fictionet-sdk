@@ -843,7 +843,9 @@ impl Default for Settings {
 }
 
 /// TCP socket settings and option layout, independent of an operating system.
-pub use smoltcp::socket::tcp::{KeepAlivePayload, Settings as SocketSettings, SynMss as Mss};
+pub use smoltcp::socket::tcp::{
+    KeepAlivePayload, NoSegments, SegmentOptions, Settings as SocketSettings, SynMss as Mss,
+};
 
 /// What a stack's segments show of it beyond the socket settings: the
 /// IPv4 header fields of what it sends, the MSS it advertises, and the
