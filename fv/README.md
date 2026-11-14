@@ -93,12 +93,23 @@ target: records that fired their own check, of records run.
 | `ssh` | 19 of 19 | `268e3fa63` |
 | `websocket` | 24 of 24 | `42a955b0b` |
 | `dns` | 19 of 19 | `15a83ebc7` |
+| `tcp_seq` | 22 of 24 | `683fe8d0e` |
+| `mptcp` | 25 of 26 | `3a06c0a73` |
+| `ip_reassembly` | 12 of 19 | `6f2cda9ab` |
 
 The one `tls` record that did not fire is `tls.rs:442` on seed-14
 (`rustls/src/vecbuf.rs:push_paid`): after close_notify a write is also
 refused by `check_writable` and `send_appdata_encrypt`, so that one edit
 never reached the check. It is now one grouped record over all three
 refusals and waits for its run.
+
+Of the records that did not fire: `tcp_seq.rs:594` (one octet too few
+taken off the send queue per ACK) did not fire on seed-1; `tcp_seq.rs:672`
+fired its own check, but the runner then built without the `reasons`
+feature, so the message printed unfilled and did not match (fixed in the
+runner since); `mptcp.rs:820` stopped first on the Data ACK check; and the
+seven `ip_reassembly` records are rewritten in `4315fcaa8`, after that run.
+Each of these targets is being run again.
 
 Main has moved `budget`'s refusal code since its run (`95ea001e0`), so
 four of its records were repointed in `4315fcaa8` and have not run yet;
