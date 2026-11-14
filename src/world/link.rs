@@ -43,6 +43,23 @@ impl LinkEnd {
             side: self.side.other(),
         }
     }
+
+    /// The two ends a call that made no link returns: they name no link,
+    /// and never will ([`Id::detached`]), so each reads [`Closed`], and a
+    /// packet sent from either is dropped.
+    pub(super) fn detached() -> (LinkEnd, LinkEnd) {
+        let link = Id::detached();
+        (
+            LinkEnd {
+                link,
+                side: Side::Inside,
+            },
+            LinkEnd {
+                link,
+                side: Side::Outside,
+            },
+        )
+    }
 }
 
 /// Which end of a link: the two are alike, apart from an attachment's

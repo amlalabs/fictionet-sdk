@@ -343,7 +343,8 @@ where
     /// Runs the stack until nothing more moves.
     ///
     /// Panics if a layer arms a timer for a time not later than now
-    /// ([`DriverError::Timer`]): that is a fault in the layer under test,
+    /// ([`DriverError::Timer`]) or reports a change with nothing moved
+    /// ([`DriverError::Unmoved`]): that is a fault in the layer under test,
     /// not something its peer did.
     fn run(&mut self) -> Result<(), L::Error> {
         if let Some(now) = self.worker.as_ref().and_then(|worker| worker.now()) {
@@ -386,6 +387,9 @@ where
                 Err(DriverError::Layer(e)) => return Err(e),
                 Err(DriverError::Timer { layer, refused }) => {
                     panic!("{layer} armed {refused}")
+                }
+                Err(DriverError::Unmoved { layer }) => {
+                    panic!("{layer} reported a change with nothing moved")
                 }
             };
             let Harness {
