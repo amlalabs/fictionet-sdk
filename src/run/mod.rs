@@ -14,12 +14,16 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::task::{Context, Poll, Waker};
 
 use crate::time::{Duration, Instant};
-use crate::world::{Edge, Env, LinkEnd, Turn, World};
+use crate::world::{AskId, Edge, Env, LinkEnd, Turn, World};
 use crate::{Cx, Result, Seed};
 
+pub mod fabric;
 mod lend;
 mod region;
 mod task;
+
+mod job;
+pub use self::job::{JobRegion, JobStart, Spawn, Spawned};
 
 pub(crate) use self::lend::Lend;
 pub(crate) use self::region::{RegionId, RegionKey};
@@ -198,6 +202,7 @@ where
 {
     let mut state = RunState::new(seed, mode);
     let root = state.world.state_mut().regions.add(None);
+    state.world.state_mut().root = Some(root);
     let key = RegionKey::new(root, &state.world.state().regions, &state.shared);
     state.root = Some(key.clone());
     let shared = state.shared.clone();
@@ -249,6 +254,9 @@ struct Queue {
     /// Tasks woken, by their place in spawn order, in the order they were
     /// woken.
     woken: Vec<u64>,
+    /// Asks of steps that are not tasks, answered by the wakers of their
+    /// jobs ([`Spawned`]), in the order they were answered.
+    asks: Vec<AskId>,
     /// Handles dropped where the run's state was out of reach.
     released: Vec<Release>,
     /// Regions cancelled where the run's state was out of reach, and
@@ -263,7 +271,10 @@ struct Queue {
 
 impl Queue {
     fn is_empty(&self) -> bool {
-        self.woken.is_empty() && self.released.is_empty() && self.cancels.is_empty()
+        self.woken.is_empty()
+            && self.asks.is_empty()
+            && self.released.is_empty()
+            && self.cancels.is_empty()
     }
 }
 
@@ -296,6 +307,12 @@ impl Inbox {
     /// ask.
     pub(super) fn schedule(&self, seq: u64) {
         self.push(|q| q.woken.push(seq));
+    }
+
+    /// Notes that ask `ask` of a step that is not a task was answered,
+    /// for the next turn to hand the world.
+    pub(super) fn answer(&self, ask: AskId) {
+        self.push(|q| q.asks.push(ask));
     }
 }
 
@@ -438,10 +455,12 @@ impl RunState {
             lend: Lend::new(),
             setup: Mutex::new(None),
         });
+        let mut tasks = AsyncState::default();
+        tasks.run = Arc::downgrade(&shared);
         RunState {
             wait: Arc::default(),
+            world: World::new(tasks),
             shared,
-            world: World::new(AsyncState::default()),
             root: None,
             edge: Edge::new(),
             idle_woken: None,
@@ -472,6 +491,7 @@ impl RunState {
             };
             q.polling = true;
             std::mem::swap(&mut q.woken, &mut self.taken.woken);
+            std::mem::swap(&mut q.asks, &mut self.taken.asks);
             std::mem::swap(&mut q.released, &mut self.taken.released);
             std::mem::swap(&mut q.cancels, &mut self.taken.cancels);
             old
@@ -578,6 +598,9 @@ impl RunState {
             if let Some(ask) = ask {
                 self.world.answer(ask);
             }
+        }
+        for ask in self.taken.asks.drain(..) {
+            self.world.answer(ask);
         }
         let state = self.world.state_mut();
         if std::mem::take(&mut state.wake_all) {
