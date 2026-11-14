@@ -200,11 +200,11 @@ macro_rules! protocol_states {
                 }
             }
 
-            fn handle_decrypt_error(&self) {
+            fn handle_decrypt_error(&self, shared: &mut crate::RunState) {
                 use crate::common_state::Transition;
                 match self {
                     Self::Empty(..) => (),
-                    $( $(#[$attr])* Self::$variant(state) => state.handle_decrypt_error(), )*
+                    $( $(#[$attr])* Self::$variant(state) => state.handle_decrypt_error(shared), )*
                 }
             }
 
@@ -252,6 +252,7 @@ mod tests {
 
     #[test]
     fn state_construction_reaches_the_exact_bound_and_refuses_one_short() {
+        let mut shared = crate::run_state::test_state();
         let config = server_config();
         for limit in [
             0,
@@ -264,6 +265,7 @@ mod tests {
                 let server = ServerConnection::with_budget(
                     config.clone(),
                     crate::budget::BudgetHandle::from_shared(room.clone()),
+                    &mut shared,
                 );
                 assert_eq!(server.is_ok(), limit == crate::budget::SERVER_STATE_BYTES);
                 if let Ok(server) = &server {
@@ -286,6 +288,7 @@ mod tests {
 
     #[test]
     fn unbuffered_server_admission_reaches_the_exact_bound_and_refuses_one_short() {
+        let mut shared = crate::run_state::test_state();
         let config = server_config();
         for limit in [
             0,
@@ -298,6 +301,7 @@ mod tests {
                 let server = crate::server::UnbufferedServerConnection::with_budget(
                     config.clone(),
                     crate::budget::BudgetHandle::from_shared(room.clone()),
+                    &mut shared,
                 );
                 let admitted = limit == crate::budget::SERVER_STATE_BYTES;
                 assert_eq!(server.is_ok(), admitted);
@@ -316,6 +320,7 @@ mod tests {
 
     #[test]
     fn client_admission_precedes_extensions_and_crypto() {
+        let mut shared = crate::run_state::test_state();
         let mut config = crate::ClientConfig::builder_with_provider(crate::sync::Arc::new(
             crate::crypto::ring::default_provider(),
         ))
@@ -344,10 +349,12 @@ mod tests {
                         config.clone(),
                         name,
                         budget,
+                        &mut shared,
                     )
                     .map(drop)
                 } else {
-                    crate::ClientConnection::with_budget(config.clone(), name, budget).map(drop)
+                    crate::ClientConnection::with_budget(config.clone(), name, budget, &mut shared)
+                        .map(drop)
                 };
                 assert!(matches!(client, Err(Error::BudgetExhausted)));
                 assert_eq!(room.used(), 0);
@@ -359,6 +366,7 @@ mod tests {
 
     #[test]
     fn state_dispatch_failure_frees_storage_and_payment() {
+        let mut shared = crate::run_state::test_state();
         let room = Limit::new(crate::budget::CLIENT_STATE_BYTES);
         let account: Account = Some(crate::budget::BudgetHandle::from_shared(room.clone()));
         let mut costs = Costs::new("client state dispatch failure");
@@ -374,6 +382,7 @@ mod tests {
         let mut data = crate::client::ClientConnectionData::new();
         costs.step(1, room.used(), NO_REQUESTS, || {
             let mut cx = Context {
+                shared: &mut shared,
                 common: &mut common,
                 data: &mut data,
                 sendable_plaintext: None,
@@ -397,6 +406,7 @@ mod tests {
 
     #[test]
     fn full_and_resumed_handshakes_keep_both_state_allocations_through_kernel_export() {
+        let mut shared = crate::run_state::test_state();
         for version in [&crate::version::TLS12, &crate::version::TLS13] {
             let mut config = (*server_config()).clone();
             config.enable_secret_extraction = true;
@@ -418,12 +428,14 @@ mod tests {
                     let mut server = ServerConnection::with_budget(
                         config.clone(),
                         crate::budget::BudgetHandle::from_shared(server_room.clone()),
+                        &mut shared,
                     )
                     .unwrap();
                     let mut client = crate::ClientConnection::with_budget(
                         client_config.clone(),
                         pki_types::ServerName::try_from("testserver.com").unwrap(),
                         crate::budget::BudgetHandle::from_shared(client_room.clone()),
+                        &mut shared,
                     )
                     .unwrap();
                     let server_address =
@@ -434,8 +446,8 @@ mod tests {
                             .cast::<()>();
                     for _ in 0..8 {
                         let wire = from_client(&mut client);
-                        to_server(&mut server, &wire, 1);
-                        to_client(&mut server, &mut client);
+                        to_server(&mut server, &wire, 1, &mut shared);
+                        to_client(&mut server, &mut client, &mut shared);
                         assert_eq!(
                             core::ptr::from_ref(&*server.core.state.as_ref().unwrap().inner)
                                 .cast::<()>(),
@@ -500,6 +512,7 @@ mod tests {
 
     #[test]
     fn kernel_conversion_failure_releases_the_state() {
+        let mut shared = crate::run_state::test_state();
         for missing_version in [false, true] {
             let room = Limit::new(1 << 20);
             let mut config = (*server_config()).clone();
@@ -508,13 +521,14 @@ mod tests {
                 let mut server = ServerConnection::with_budget(
                     crate::sync::Arc::new(config),
                     crate::budget::BudgetHandle::from_shared(room.clone()),
+                    &mut shared,
                 )
                 .unwrap();
-                let mut client = client(&crate::version::TLS13);
+                let mut client = client(&crate::version::TLS13, &mut shared);
                 for _ in 0..8 {
                     let wire = from_client(&mut client);
-                    to_server(&mut server, &wire, 1000);
-                    to_client(&mut server, &mut client);
+                    to_server(&mut server, &wire, 1000, &mut shared);
+                    to_client(&mut server, &mut client, &mut shared);
                     if !server.is_handshaking() && !client.is_handshaking() {
                         break;
                     }

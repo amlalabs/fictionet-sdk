@@ -118,7 +118,11 @@
 //! Memory is counted in a tree of [budget nodes](BudgetId), plain
 //! integers in the core. A proc charges its node with [`Env::charge`], or
 //! with the [`charge`] step, which waits until the bytes fit; a charge is
-//! a node and a byte count, given back with [`Env::release`]. The
+//! a node and a byte count, given back with [`Env::release`]. A charge
+//! that fits goes through, and one that does not waits alone, as a packet
+//! sent on a link whose paying node is full does; a release readies the
+//! waits that now fit, oldest first, and a wait passed over too often
+//! holds its node's reservation ([`World::with_room_skip_bound`]). The
 //! queues of an attachment count their frames against the node that pays
 //! for it, so the world holds no more of a sandbox's frames than that
 //! node has room for. A fork of a world forks the tree with its counts.
@@ -133,6 +137,23 @@
 //! [`World::egress`] only while the egress lane has room. A full lane
 //! holds its device back.
 
+/// Whether `$core`, a [`Core`](self::core::Core), runs without the rule
+/// that [`Mutation::$rule`](Mutation) takes out: only ever in a build with
+/// the `explore` feature, and false in every other build.
+#[cfg(feature = "explore")]
+macro_rules! without {
+    ($core:expr, $rule:ident) => {
+        $core.mutation() == $crate::world::Mutation::$rule
+    };
+}
+
+#[cfg(not(feature = "explore"))]
+macro_rules! without {
+    ($core:expr, $rule:ident) => {
+        false
+    };
+}
+
 mod ask;
 mod attach;
 mod basis;
@@ -144,6 +165,8 @@ mod held;
 mod lab;
 mod lane;
 mod link;
+#[cfg(feature = "explore")]
+mod mutation;
 #[cfg(not(target_arch = "wasm32"))]
 #[allow(unsafe_code, reason = "the real loop's epoll wait and eventfd bell")]
 mod poll;
@@ -165,20 +188,22 @@ pub use self::combinators::{
     select, then, timeout,
 };
 pub use self::core::ProcId;
-pub use self::env::{Env, NotAfterNow};
+pub use self::env::{Env, NotAfterNow, Room};
 pub use self::held::{GiveBack, Rebase};
 pub use self::lab::{LabError, lab};
 pub use self::lane::{Edge, LANE, Lane, Popped, Pushed, TURN};
 pub use self::link::{Closed, LinkEnd};
+#[cfg(feature = "explore")]
+pub use self::mutation::Mutation;
 pub use self::primitives::{Charging, Recv, SendPacket, Sleep, charge, recv, send, sleep};
 #[cfg(not(target_arch = "wasm32"))]
 pub use self::real::{Bell, Real, RealError};
 pub use self::real::{RealClock, turn};
 pub use self::step::Step;
-pub use self::view::{AskView, EndView, LinkView, ProcView, View};
+pub use self::view::{AskView, EndView, LinkView, NodeView, PostView, ProcView, RoomView, View};
 pub use fictionet_derive::steps;
 
-use self::core::{Core, PROCS};
+use self::core::{Core, Declared, PROCS};
 use crate::AttachError;
 use crate::time::Instant;
 
@@ -192,7 +217,7 @@ use vstd::prelude::*;
 /// and their cores are, so a checker can take the world itself as the key
 /// of a state.
 #[derive(Fork, PartialEq, Eq, Hash)]
-#[cfg_attr(all(verus_keep_ghost, verus_world), verifier::verify)]
+#[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
 pub struct World<S, P> {
     core: Core,
     state: S,
@@ -203,7 +228,7 @@ pub struct World<S, P> {
 
 /// Why [`World::step`] refused a time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(all(verus_keep_ghost, verus_world), verifier::verify)]
+#[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
 pub enum WorldError {
     /// The time is earlier than the last step's: a world's clock never
     /// moves back.
@@ -230,8 +255,13 @@ impl std::fmt::Display for WorldError {
 
 impl std::error::Error for WorldError {}
 
+/// The room skip bound a world has unless it is built with another, by
+/// [`World::with_room_skip_bound`].
+pub const ROOM_SKIP_BOUND: usize = 4;
+
 impl<S, P> World<S, P> {
-    /// An empty world with state `state`, its clock at zero.
+    /// An empty world with state `state`, its clock at zero, and the room
+    /// skip bound [`ROOM_SKIP_BOUND`].
     pub fn new(state: S) -> World<S, P> {
         World {
             core: Core::new(),
@@ -240,9 +270,48 @@ impl<S, P> World<S, P> {
         }
     }
 
+    /// The world, with `skips` as its room skip bound: how many charges
+    /// may pass the oldest wait for room in a node before that wait holds
+    /// the node's reservation. Set it where the world is built, before any
+    /// proc waits.
+    ///
+    /// A charge that fits goes through, and one that does not waits, so a
+    /// large charge under steady small ones could wait until its own timer
+    /// ends it. The bound is the count of passes after which it does not:
+    /// once charges of other procs, or packets of theirs counted against
+    /// the node, none of whose own waits is older, have gone through a
+    /// node with a limit `skips` times while the oldest wait under it that
+    /// it had no room for waited, that wait holds the node's one
+    /// reservation. Then no bytes of another proc may go through the node
+    /// into the room the wait needs, while bytes that leave that room
+    /// still go through. The reservation goes when its wait is served or
+    /// ends: its proc's step does not ask for that room again, or its proc
+    /// retires. With `0`, the oldest such wait holds the reservation as
+    /// soon as it waits. A count, not a time, so that a world with no
+    /// traffic reserves nothing, and a run's reservations follow from its
+    /// calls alone.
+    ///
+    /// A reservation stands until its wait ends, and nothing else ends it.
+    /// So a proc that waits for room with no timer of its own, at a node
+    /// where room frees only when another proc's charge goes through,
+    /// holds that node for good once it has the reservation: give every
+    /// wait for room a timer ([`timeout`]) where that can happen.
+    pub fn with_room_skip_bound(mut self, skips: usize) -> World<S, P> {
+        self.core.budgets.set_skips(skips);
+        self
+    }
+
     /// The world's state.
     pub fn state(&self) -> &S {
         &self.state
+    }
+
+    /// The part of a proc that has not retired, read only.
+    pub fn part(&self, id: ProcId) -> Option<&P> {
+        self.core
+            .is_live(id)
+            .then(|| self.parts.get(id.index()))??
+            .as_ref()
     }
 
     /// The world's state, to change. A proc whose wait the change ends
@@ -270,6 +339,13 @@ impl<S, P> World<S, P> {
     /// closes.
     pub fn give(&mut self, end: LinkEnd, to: ProcId) {
         self.core.give(end, to);
+    }
+
+    /// Closes `end`, and the link with it, whichever proc it belongs to, as
+    /// [`Env::close`] does: for an end held by something outside the procs'
+    /// steps when that goes away.
+    pub fn close(&mut self, end: LinkEnd) {
+        self.core.close(end);
     }
 
     /// A new budget node under the world's root, of at most `limit`
@@ -383,7 +459,7 @@ impl<S, P> World<S, P> {
         verus_spec(returns self.deadline()),
     )]
     pub fn deadline(&self) -> Option<Instant> {
-        if !self.core.ready.is_empty() {
+        if !self.core.ready.is_empty() && !without!(self.core, DeadlineIgnoresReady) {
             return Some(self.core.now);
         }
         self.core.first_wake()
@@ -397,6 +473,13 @@ impl<S, P> World<S, P> {
     /// How many procs have not retired.
     pub fn live(&self) -> usize {
         self.core.live()
+    }
+
+    /// Runs the world from now on without the rule `mutation` takes out,
+    /// or with every rule for [`Mutation::None`].
+    #[cfg(feature = "explore")]
+    pub fn set_mutation(&mut self, mutation: Mutation) {
+        self.core.budgets.mutation = mutation;
     }
 }
 
@@ -449,9 +532,9 @@ impl<S, P: Step<S, P, Output = ()>> World<S, P> {
     /// built on them keeps the guarantee `step` asserts only if it calls
     /// `advance` again once no proc is ready, and not before: time stands
     /// still while procs are ready.
-    #[cfg_attr(all(verus_keep_ghost, verus_world), verifier::verify)]
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
     pub fn advance(&mut self, now: Instant) -> Result<(), WorldError> {
-        if now < self.core.now {
+        if now < self.core.now && !without!(self.core, MovesBack) {
             return Err(WorldError::Backwards {
                 last: self.core.now,
                 now,
@@ -466,7 +549,7 @@ impl<S, P: Step<S, P, Output = ()>> World<S, P> {
     /// and returns its id, or `None` if no proc is ready. Its waits and
     /// its wake are registered, or it retires if it is done, before this
     /// returns, and the procs it spawned are ready behind the others.
-    #[cfg_attr(all(verus_keep_ghost, verus_world), verifier::verify)]
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
     pub fn step_one(&mut self) -> Option<ProcId> {
         let id = self.core.next_ready()?;
         self.core.clear_waits(id);
@@ -476,9 +559,16 @@ impl<S, P: Step<S, P, Output = ()>> World<S, P> {
             .and_then(Option::as_mut)
             .expect("a proc that has not retired has its part");
         let mut spawned = Fifo::new();
-        let mut env = Env::new(&mut self.core, &mut self.state, &mut spawned, id, false);
+        let mut declared = Declared::default();
+        let mut env = Env::new(
+            &mut self.core,
+            &mut self.state,
+            &mut spawned,
+            &mut declared,
+            id,
+            false,
+        );
         let poll = part.step(&mut env);
-        let declared = env.finish();
         debug_assert!(
             !declared.again || declared.worked,
             "a {} called again() in a step in which it took no packet, queued \
@@ -489,6 +579,15 @@ impl<S, P: Step<S, P, Output = ()>> World<S, P> {
         for _ in 0..spawned.len() {
             let (child, part) = spawned.pop_front().expect("within the length");
             self.place(child, part);
+        }
+        for at in 0..declared.ended.len() {
+            let ended = *declared.ended.get(at).expect("within the length");
+            self.cancel(ended);
+        }
+        // Without its rule, ending a proc under this one ends the rest of
+        // this one's children with it.
+        if !declared.ended.is_empty() && without!(self.core, CancelsSiblings) {
+            self.cancel_children(id);
         }
         match poll {
             Poll::Pending => self.core.install(id, declared),
@@ -511,9 +610,8 @@ impl<S, P: Step<S, P, Output = ()>> World<S, P> {
     /// takes out its part and its slot, which closes its link ends and
     /// retires its budget node.
     fn retire(&mut self, id: ProcId) {
-        let children = self.core.children(id);
-        for at in 0..children.len() {
-            self.cancel(*children.get(at).expect("within the length"));
+        if !without!(self.core, RetireLeavesChildren) {
+            self.cancel_children(id);
         }
         if let Some(part) = self.parts.get_mut(id.index()) {
             *part = None;
@@ -522,19 +620,41 @@ impl<S, P: Step<S, P, Output = ()>> World<S, P> {
     }
 
     /// Cancels `id` and retires it: its children first, then its part's
-    /// [`cancel`](Step::cancel).
-    fn cancel(&mut self, id: ProcId) {
+    /// [`cancel`](Step::cancel). A proc that has retired already is passed
+    /// over.
+    pub fn cancel(&mut self, id: ProcId) {
+        let parent_first = without!(self.core, ParentFirst);
+        if !parent_first {
+            self.cancel_children(id);
+        }
+        if let Some(part) = self.parts.get_mut(id.index()).and_then(Option::take)
+            && !without!(self.core, DropsCancelled)
+        {
+            let mut spawned = Fifo::new();
+            let mut declared = Declared::default();
+            let mut env = Env::new(
+                &mut self.core,
+                &mut self.state,
+                &mut spawned,
+                &mut declared,
+                id,
+                true,
+            );
+            part.cancel(&mut env);
+            // What a proc being retired declares, retiring it forgets.
+        }
+        if parent_first {
+            self.cancel_children(id);
+        }
+        self.core.retire_proc(id);
+    }
+
+    /// Cancels each of `id`'s children.
+    fn cancel_children(&mut self, id: ProcId) {
         let children = self.core.children(id);
         for at in 0..children.len() {
             self.cancel(*children.get(at).expect("within the length"));
         }
-        if let Some(part) = self.parts.get_mut(id.index()).and_then(Option::take) {
-            let mut spawned = Fifo::new();
-            let mut env = Env::new(&mut self.core, &mut self.state, &mut spawned, id, true);
-            part.cancel(&mut env);
-            // What a proc being retired declares, retiring it forgets.
-        }
-        self.core.retire_proc(id);
     }
 }
 

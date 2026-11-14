@@ -7,8 +7,13 @@
 (* stalled_since. NoteStalls is Response::note_stall after advance, for   *)
 (* every stream, including ones blocked by another stream's frame.       *)
 (* WindowUpdate is the client's WINDOW_UPDATE; withholding one needs no  *)
-(* action. Timer is stalled/on_timer, dropping timed out streams with    *)
-(* CANCEL. Tick follows Http2::deadline and the runner's timer deadline.  *)
+(* action. Timer is the reset in settle_stalls, dropping a timed out      *)
+(* stream with CANCEL. armed is the stall timer (Timer::Stalled, an       *)
+(* Armed): Settle is settle_stalls arming it, which arms only a time      *)
+(* earlier than the one it holds and disarms it when no wait is under     *)
+(* way. Fire is the timer going off, which forgets its time and settles   *)
+(* again. Tick moves time no later than the armed timer, as the driver    *)
+(* does.                                                                  *)
 (* ReceiveData, Deliver and ReturnCredit are data/read, deliver and       *)
 (* release: accepted DATA spends both receive windows; only bytes no     *)
 (* longer held can earn WINDOW_UPDATE. Over-window input is refused and  *)
@@ -42,11 +47,11 @@ Sum(s) == IF s = <<>> THEN 0 ELSE Head(s) + Sum(Tail(s))
 
 VARIABLES queue, credit, bodyLeft, window, connectionWindow, since, live,
           stores, received, recvWindow, recvConnection, recvLeft,
-          returnable, receiveStore, now
+          returnable, receiveStore, now, armed
 
 vars == <<queue, credit, bodyLeft, window, connectionWindow, since, live,
           stores, received, recvWindow, recvConnection, recvLeft,
-          returnable, receiveStore, now>>
+          returnable, receiveStore, now, armed>>
 
 \* The configs use two streams; this sum also admits arbitrary finite Ids.
 RECURSIVE Held(_)
@@ -57,6 +62,20 @@ Held(ids) == IF ids = {} THEN 0
 NoteStalls(q, w, c, old) ==
     [i \in Ids |-> IF q[i] = <<>> \/ (w[i] > 0 /\ c > 0) THEN None
                   ELSE IF old[i] = None THEN now ELSE old[i]]
+
+\* When the first wait under way in s runs out, or None.
+NextStall(s) ==
+    LET due == {s[i] + WriteTimeout : i \in {j \in Ids : s[j] # None}}
+    IN IF due = {} THEN None ELSE CHOOSE d \in due : \A e \in due : d <= e
+
+\* The stall timer after settle_stalls, from the time it held: disarmed
+\* when no wait is under way, else armed for the next wait to run out
+\* unless it already fires no later. Without StallDeadline it is never
+\* armed.
+Settle(held, s) ==
+    LET next == NextStall(s)
+    IN IF ~StallDeadline \/ next = None THEN None
+       ELSE IF held # None /\ held <= next THEN held ELSE next
 
 Init ==
     /\ queue = [i \in Ids |-> <<>>]
@@ -74,6 +93,7 @@ Init ==
     /\ returnable = [i \in Ids |-> 0]
     /\ receiveStore = Store(ReceiveWindow)
     /\ now = 0
+    /\ armed = None
 
 \* The child has permission and reserves before making its chunk. The
 \* reservation here includes its outstanding permission and queued bytes.
@@ -84,6 +104,7 @@ ChildData(i, n) ==
     /\ bodyLeft' = [bodyLeft EXCEPT ![i] = @ - n]
     /\ stores' = [stores EXCEPT ![i] = Grow(Begin(@), n)]
     /\ since' = NoteStalls(queue', window, connectionWindow, since)
+    /\ armed' = Settle(armed, since')
     /\ UNCHANGED <<window, connectionWindow, live, received, recvWindow,
                    recvConnection, recvLeft, returnable, receiveStore, now>>
 
@@ -104,6 +125,7 @@ SendOne(i) ==
           /\ stores' = [stores EXCEPT ![i] = Reserve(freed, more)]
           /\ since' = NoteStalls(queue', window', connectionWindow',
                                   [since EXCEPT ![i] = None])
+          /\ armed' = Settle(armed, since')
     /\ UNCHANGED <<bodyLeft, live, received, recvWindow, recvConnection,
                    recvLeft, returnable, receiveStore, now>>
 
@@ -117,6 +139,7 @@ WindowUpdate ==
                   /\ connectionWindow' = connectionWindow + n
            /\ UNCHANGED window
     /\ since' = NoteStalls(queue, window', connectionWindow', since)
+    /\ armed' = Settle(armed, since')
     /\ UNCHANGED <<queue, credit, bodyLeft, live, stores, received,
                    recvWindow, recvConnection, recvLeft, returnable,
                    receiveStore, now>>
@@ -128,6 +151,7 @@ Timer(i) ==
     /\ credit' = [credit EXCEPT ![i] = 0]
     /\ live' = [live EXCEPT ![i] = FALSE]
     /\ since' = [since EXCEPT ![i] = None]
+    /\ armed' = Settle(armed, since')
     \* The queue's chunks go, then their charge and the credit.
     /\ stores' = [stores EXCEPT ![i] =
            Release(Shrink(Begin(@), Sum(queue[i])), @.reserved)]
@@ -138,14 +162,25 @@ Timer(i) ==
     /\ UNCHANGED <<bodyLeft, window, connectionWindow, recvWindow,
                    recvConnection, recvLeft, now>>
 
+\* The stall timer goes off. The driver took it out, so it holds no time,
+\* and settling arms it again for the waits still under way. A wait that
+\* ran out arms it for a time already come, so it goes off again, and time
+\* stands until Timer has reset that stream.
+Fire ==
+    /\ armed # None /\ now >= armed
+    /\ armed' = Settle(None, since)
+    /\ UNCHANGED <<queue, credit, bodyLeft, window, connectionWindow, since,
+                   live, stores, received, recvWindow, recvConnection,
+                   recvLeft, returnable, receiveStore, now>>
+
+\* Time moves on no later than the armed timer.
 Tick ==
     /\ now < TimeLimit
-    /\ ~StallDeadline \/
-          \A i \in Ids : since[i] = None \/ now + 1 <= since[i] + WriteTimeout
+    /\ armed = None \/ now + 1 <= armed
     /\ now' = now + 1
     /\ UNCHANGED <<queue, credit, bodyLeft, window, connectionWindow, since,
                    live, stores, received, recvWindow, recvConnection,
-                   recvLeft, returnable, receiveStore>>
+                   recvLeft, returnable, receiveStore, armed>>
 
 ReceiveData(i, n) ==
     /\ live[i] /\ n <= recvLeft[i] /\ n <= recvWindow[i] /\ n <= recvConnection
@@ -157,7 +192,7 @@ ReceiveData(i, n) ==
     /\ returnable' = IF ReturnCreditWhenFreed THEN returnable
                      ELSE [returnable EXCEPT ![i] = @ + n]
     /\ UNCHANGED <<queue, credit, bodyLeft, window, connectionWindow,
-                   since, live, stores, now>>
+                   since, live, stores, now, armed>>
 
 Deliver(i, n) ==
     /\ n <= received[i]
@@ -166,7 +201,8 @@ Deliver(i, n) ==
                      THEN [returnable EXCEPT ![i] = @ + n] ELSE returnable
     /\ receiveStore' = Shrink(Begin(receiveStore), n)
     /\ UNCHANGED <<queue, credit, bodyLeft, window, connectionWindow,
-                   since, live, stores, recvWindow, recvConnection, recvLeft, now>>
+                   since, live, stores, recvWindow, recvConnection, recvLeft, now,
+                   armed>>
 
 \* A batch may return any earned credit. The real half-window batching
 \* only delays this action and cannot increase held DATA. In the control,
@@ -180,11 +216,11 @@ ReturnCredit(i, n) ==
     \* connection must be able to hold: its reservation rises to it.
     /\ receiveStore' = ReserveTo(Begin(receiveStore), Held(Ids) + recvConnection')
     /\ UNCHANGED <<queue, credit, bodyLeft, window, connectionWindow,
-                   since, live, stores, received, recvLeft, now>>
+                   since, live, stores, received, recvLeft, now, armed>>
 
 Next == \/ \E i \in Ids, n \in 1..BodyUnits : ChildData(i, n)
         \/ \E i \in Ids : SendOne(i) \/ Timer(i)
-        \/ WindowUpdate \/ Tick
+        \/ WindowUpdate \/ Fire \/ Tick
         \/ \E i \in Ids, n \in 1..ReceiveUnits :
                ReceiveData(i, n) \/ Deliver(i, n) \/ ReturnCredit(i, n)
 
@@ -195,6 +231,10 @@ ReceivePaid == Paid(receiveStore)
 ReceiveWithinWindow == WithinLimit(receiveStore, ReceiveWindow)
 QueuesTrack == \A i \in Ids : Tracks(stores[i], Sum(queue[i]))
 ReceiveTracks == Tracks(receiveStore, Held(Ids))
+\* The stall timer fires no later than any wait under way runs out.
+ArmedInTime == StallDeadline =>
+    \A i \in Ids : since[i] # None =>
+        armed # None /\ armed <= since[i] + WriteTimeout
 HoldBounded == \A i \in Ids :
     (queue[i] # <<>> /\ (window[i] <= 0 \/ connectionWindow <= 0)) =>
         (since[i] # None /\ now - since[i] <= WriteTimeout)

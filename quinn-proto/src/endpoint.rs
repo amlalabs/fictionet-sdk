@@ -491,6 +491,7 @@ impl Endpoint {
         config: ClientConfig,
         remote: SocketAddr,
         server_name: &str,
+        shared: &mut rustls::RunState,
     ) -> Result<(ConnectionHandle, Connection), ConnectError> {
         if self.cids_exhausted() {
             return Err(ConnectError::CidsExhausted);
@@ -537,7 +538,7 @@ impl Endpoint {
         let started = config
             .crypto
             .clone()
-            .start_session(config.version, server_name, negotiation.params())
+            .start_session(config.version, server_name, negotiation.params(), shared)
             .and_then(|tls| {
                 let keys = tls.initial_keys(config.version, &remote_id, Side::Client)?;
                 Ok((tls, keys))
@@ -779,6 +780,7 @@ impl Endpoint {
         buf: &mut Vec<u8>,
         server_config: Option<Arc<ServerConfig>>,
         budget: Option<&fictionet_buf::Budget>,
+        shared: &mut rustls::RunState,
     ) -> Result<(ConnectionHandle, Connection), AcceptError> {
         let remote_address_validated = incoming.remote_address_validated();
         incoming.improper_drop_warner.dismiss();
@@ -902,6 +904,7 @@ impl Endpoint {
                 params,
                 preference: supported,
             },
+            shared,
         );
         let Ok(initial_keys) = server_config.crypto.initial_keys(version, &dst_cid) else {
             unreachable!("the first packet was read with this version");
@@ -941,12 +944,16 @@ impl Endpoint {
             first_packet_len,
             incoming.packet,
             incoming.rest,
+            shared,
         ) {
             Ok(()) => {
                 trace!(id = ch.0, icid = %dst_cid, "new connection");
 
                 for event in incoming_buffer.datagrams {
-                    conn.handle_event(ConnectionEvent(ConnectionEventInner::Datagram(event)))
+                    conn.handle_event(
+                        ConnectionEvent(ConnectionEventInner::Datagram(event)),
+                        shared,
+                    )
                 }
 
                 Ok((ch, conn))

@@ -37,6 +37,12 @@ impl RealClock {
     pub fn now(&self) -> Instant {
         Instant::from_since_start(self.start.elapsed())
     }
+
+    /// Time left until a world deadline, measured at one host instant.
+    pub(crate) fn remaining(&self, at: Instant, now: crate::sys::Instant) -> std::time::Duration {
+        at.since_start()
+            .saturating_sub(now.duration_since(self.start))
+    }
 }
 
 impl Default for RealClock {

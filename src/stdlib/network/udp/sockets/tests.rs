@@ -6,7 +6,7 @@ use core::convert::Infallible;
 use std::sync::Arc;
 
 use fictionet::stdlib::layer::{
-    Budget, Chain, Child, Children, Closing, Driver, MuxCommand, ScopeSource, Side, Top,
+    Budget, Chain, Child, Children, Closing, Driver, MuxCommand, ScopeSource, Side, Timetable, Top,
 };
 use fictionet::stdlib::network::ip::Header;
 use fictionet::stdlib::network::packet::{Ingress, IpLayer, NetworkInput, Scope, Scopes};
@@ -153,7 +153,8 @@ fn send_completions_follow_handoff_and_pass_receive_credit() {
     let entropy = SeededEntropy::new(Seed::from_u64(11));
     let budget = Budget::unlimited();
     let mut reports = fictionet::stdlib::layer::Observations::new(0);
-    let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut reports);
+    let mut timers: Timetable<()> = Timetable::new();
+    let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut reports, &mut timers);
     let mut udp = UdpLayer::new(&ScopeSource::default(), HOST.parse().unwrap(), &entropy);
     assert!(matches!(
         udp.on_command(

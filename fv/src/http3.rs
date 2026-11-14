@@ -41,14 +41,14 @@ use fictionet::stdlib::layer::{
 use fictionet::stdlib::services::quic::{
     Control, ControlCommand, ControlEvent, Dir, Stream, VarInt,
 };
-use fictionet::stdlib::web::httpd::{Http3, Limits};
+use fictionet::stdlib::web::httpd::{ExchangeEvent, Http3, Limits};
 use fictionet::time::Instant;
 use fictionet::{Seed as EntropySeed, SeededEntropy};
 
 use crate::input::Input;
 use crate::qpack::rfc as qrfc;
 use crate::seed::Seed;
-use crate::spec::Spec;
+use crate::spec::{Spec, Why};
 
 /// RFC 9114, as a server reads its client.
 pub mod rfc {
@@ -501,10 +501,12 @@ pub mod rfc {
             self.streams[i].buf.drain(..start + len as usize);
             let layout = layout(t, &payload);
             let placement = self.placement(i, t, control);
+            // A frame out of place whose payload is also bad breaks two
+            // MUSTs at once; either error answers it.
             if !placement.is_empty() {
                 let mut c = placement;
                 c.extend(missing);
-                c.extend(layout.iter().map(|l| l.1));
+                c.extend(payload_codes(t, &payload));
                 self.must(Rule::Placement, &c, optional);
                 self.streams[i].done = true;
                 return true;
@@ -512,7 +514,7 @@ pub mod rfc {
             if first && t != frame::SETTINGS {
                 // Section 6.2.1: the first frame is SETTINGS.
                 let mut c = vec![code::MISSING_SETTINGS];
-                c.extend(layout.iter().map(|l| l.1));
+                c.extend(payload_codes(t, &payload));
                 self.must(Rule::Settings, &c, false);
                 return true;
             }
@@ -664,11 +666,17 @@ pub mod rfc {
                         self.must(Rule::Ids, &[code::ID_ERROR], false);
                     }
                     // Section 7: "Failure to parse the Priority Field Value
-                    // MAY be treated as a connection error ... of type
-                    // H3_GENERAL_PROTOCOL_ERROR"; a value outside visible
-                    // ASCII, space and tab never parses.
-                    if value.iter().any(|b| !matches!(b, b'\t' | 0x20..=0x7e)) {
-                        self.must(Rule::Layout, &[code::GENERAL_PROTOCOL_ERROR], true);
+                    // MAY be treated as a connection error"; a value outside
+                    // visible ASCII, space and tab never parses. The RFC
+                    // names H3_GENERAL_PROTOCOL_ERROR for it; the error is a
+                    // MAY, so H3_FRAME_ERROR for the same value breaks no
+                    // MUST.
+                    if !priority_value(value) {
+                        self.must(
+                            Rule::Layout,
+                            &[code::GENERAL_PROTOCOL_ERROR, code::FRAME_ERROR],
+                            true,
+                        );
                     }
                 }
                 // Section 9: unknown and reserved frame types are ignored.
@@ -821,6 +829,52 @@ pub mod rfc {
         }
     }
 
+    /// RFC 9218 section 7.2: a Priority Field Value is ASCII text; one with
+    /// a byte outside visible ASCII, space and tab cannot parse.
+    fn priority_value(v: &[u8]) -> bool {
+        v.iter().all(|b| matches!(b, b'\t' | 0x20..=0x7e))
+    }
+
+    /// Every connection error a frame's payload alone may call for, MUST
+    /// or MAY, wherever the frame is: its layout (section 7.1), its
+    /// settings (section 7.2.4), and its PRIORITY_UPDATE fields (RFC 9218
+    /// section 7.2).
+    pub fn payload_codes(t: u64, p: &[u8]) -> Vec<u64> {
+        let mut out: Vec<u64> = layout(t, p).iter().map(|l| l.1).collect();
+        match t {
+            frame::SETTINGS => {
+                let mut at = 0;
+                let mut seen = BTreeSet::new();
+                while at < p.len() {
+                    let Some((id, a)) = varint(&p[at..]) else {
+                        out.push(code::FRAME_ERROR);
+                        break;
+                    };
+                    let Some((value, b)) = varint(&p[at + a..]) else {
+                        out.push(code::FRAME_ERROR);
+                        break;
+                    };
+                    at += a + b;
+                    if http2_setting(id) || !seen.insert(id) || (id == 0x08 && value > 1) {
+                        out.push(code::SETTINGS_ERROR);
+                    }
+                }
+            }
+            frame::PRIORITY_UPDATE_REQUEST | frame::PRIORITY_UPDATE_PUSH => {
+                if let Some((id, n)) = varint(p) {
+                    if t == frame::PRIORITY_UPDATE_PUSH || id % 4 != 0 {
+                        out.push(code::ID_ERROR);
+                    }
+                    if !priority_value(&p[n..]) {
+                        out.extend([code::GENERAL_PROTOCOL_ERROR, code::FRAME_ERROR]);
+                    }
+                }
+            }
+            _ => {}
+        }
+        out
+    }
+
     /// Section 7.1 and each frame's definition: a payload that holds more
     /// or less than its fields is H3_FRAME_ERROR.
     pub fn layout(t: u64, p: &[u8]) -> Vec<(Rule, u64)> {
@@ -915,17 +969,19 @@ pub struct State {
     steps: usize,
     driver: Driver<Http3>,
     lower: Slots<()>,
+    /// The exchanges the layer handed up, which the harness reads.
+    exchanges: Vec<Child>,
     peers: Vec<Peer>,
     locals: Vec<Local>,
     next_uni: u64,
     next_bidi: u64,
     closed: Option<u64>,
     reference: rfc::Conn,
-    broken: Option<String>,
+    broken: Option<Why>,
 }
 
 impl State {
-    fn fail(&mut self, why: String) {
+    fn fail(&mut self, why: Why) {
         if self.broken.is_none() {
             self.broken = Some(why);
         }
@@ -987,8 +1043,28 @@ impl Http3Spec {
     fn pump(&self, s: &mut State) {
         for _ in 0..ROUNDS {
             let mut moved = s.driver.run().unwrap_or(false);
-            while s.driver.layer_mut().take_event().is_some() {
+            // Above the layer, an application that reads every request
+            // body as it comes: it grants each exchange a window when it
+            // opens and grants again for each chunk it takes, so the layer
+            // is never held back from reading a stream.
+            while let Some(event) = s.driver.layer_mut().take_event() {
                 moved = true;
+                let grant = match event {
+                    MuxEvent::Opened(child, _, _) => {
+                        let command = child.grant(WINDOW);
+                        s.exchanges.push(child);
+                        Some(command)
+                    }
+                    MuxEvent::Child(id, ExchangeEvent::Data(bytes)) => s
+                        .exchanges
+                        .iter()
+                        .find(|c| c.id() == id)
+                        .map(|c| c.grant(bytes.len() as u64)),
+                    _ => None,
+                };
+                if let Some(command) = grant {
+                    let _ = s.driver.command(command);
+                }
             }
             while let Some(command) = s.driver.take_command() {
                 moved = true;
@@ -1106,75 +1182,106 @@ impl Http3Spec {
             // RFC 9114 section 8 and the sections each rule cites: no
             // connection error where the RFC calls for none, unless it lets
             // the server raise one.
+            // mutant: src/stdlib/protocols/http3.rs:accept_frame `other @ Frame::Unknown { .. } => Ok(Event::Unknown(other.clone())),` -> `Frame::Unknown { .. } => Err(Error::UnexpectedFrame(t)),`
+            // input: seed-0
             if let Some(c) = closed
                 && !verdict.may.contains(&c)
             {
-                s.fail(format!(
-                    "the server closes with {c:#x} where RFC 9114 calls for no connection error"
+                s.fail(why!(
+                    "the server closes where RFC 9114 calls for no connection error: {c:#x}"
                 ));
             }
             return;
         };
         let ok = closed.is_some_and(|c| codes.contains(&c));
-        let why = || {
-            format!(
-                "{rule:?}: the RFC requires a connection error with {codes:x?}; the server closes with {closed:x?}"
-            )
-        };
         match rule {
             // Sections 6.2 and 6.2.2, RFC 9204 section 4.2: push streams
             // from a client, and second control or QPACK streams.
             rfc::Rule::StreamType => {
+                // mutant: src/stdlib/web/httpd/http3.rs:551 `wire::StreamHeader::Push(_) => return Err(code::STREAM_CREATION_ERROR),` -> `wire::StreamHeader::Push(_) => return Ok(false),`
+                // input: seed-2
                 if !ok {
-                    s.fail(why());
+                    s.fail(why!(
+                        "a client stream type calls for a connection error: codes {codes:x?}, the server closes with {closed:x?}"
+                    ));
                 }
             }
             // Section 6.2.1, RFC 9204 section 4.2: a critical stream
             // closed.
             rfc::Rule::Critical => {
+                // mutant: src/stdlib/web/httpd/http3.rs:admit_event `if channel.critical {` -> `if false {`
+                // input: seed-25
                 if !ok {
-                    s.fail(why());
+                    s.fail(why!(
+                        "a closed critical stream calls for a connection error: codes {codes:x?}, the server closes with {closed:x?}"
+                    ));
                 }
             }
             // Sections 6.2.1 and 7.2.4: SETTINGS first, and settings
             // HTTP/3 forbids.
             rfc::Rule::Settings => {
+                // mutant: src/stdlib/protocols/http3.rs:accept `return Err(Error::MissingSettings);` -> `return Ok(());`
+                // input: seed-4
                 if !ok {
-                    s.fail(why());
+                    s.fail(why!(
+                        "the client's SETTINGS call for a connection error: codes {codes:x?}, the server closes with {closed:x?}"
+                    ));
                 }
             }
             // Sections 4.1 and 7.2, RFC 9218 section 7.2: frames where
             // they may not be.
             rfc::Rule::Placement => {
+                // mutant: src/stdlib/protocols/http3.rs:forbidden_frame `matches!(t, 2 | 6 | 8 | 9)` -> `matches!(t, 6 | 8 | 9)`
+                // input: seed-8
                 if !ok {
-                    s.fail(why());
+                    s.fail(why!(
+                        "a frame out of place calls for a connection error: codes {codes:x?}, the server closes with {closed:x?}"
+                    ));
                 }
             }
             // Section 7.1: frames whose payload is not their fields, and
             // frames cut short.
             rfc::Rule::Layout => {
+                // mutant: src/stdlib/web/httpd/http3.rs:read `if channel.request.is_some() {` -> `if false {`
+                // input: seed-12
                 if !ok {
-                    s.fail(why());
+                    s.fail(why!(
+                        "a frame's layout calls for a connection error: codes {codes:x?}, the server closes with {closed:x?}"
+                    ));
                 }
             }
             // Sections 5.2, 7.2.3 and 7.2.7, RFC 9218 section 7.2: push and
             // stream IDs.
             rfc::Rule::Ids => {
+                // mutant: src/stdlib/web/httpd/http3.rs:item `} => self.fail(env, code::ID_ERROR),` -> `} => {}`
+                // input: seed-16
+                // mutant: src/stdlib/protocols/http3.rs:accept `if self.goaway.is_some_and(|old| *id > old) {` -> `if self.goaway.is_some_and(|old| *id > old + 100) {`
+                // input: seed-13
                 if !ok {
-                    s.fail(why());
+                    s.fail(why!(
+                        "a push or stream ID calls for a connection error: codes {codes:x?}, the server closes with {closed:x?}"
+                    ));
                 }
             }
             // RFC 9204 sections 2.1.2, 2.2.3, 4.3 and 4.4: the QPACK
             // streams and field sections.
             rfc::Rule::Qpack => {
+                // mutant: src/stdlib/web/httpd/http3.rs:item `if self.decoder.apply(instruction).is_err() {` -> `if false {`
+                // input: seed-19
                 if !ok {
-                    s.fail(why());
+                    s.fail(why!(
+                        "QPACK input calls for a connection error: codes {codes:x?}, the server closes with {closed:x?}"
+                    ));
                 }
             }
             // Section 10.5: the documented limits.
             rfc::Rule::Limit => {
+                // mutant: src/stdlib/protocols/http3.rs:frame_header `if len > limit {` -> `if len > limit + (1 << 40) {`
+                // input: seed-26
                 if !ok {
-                    s.fail(why());
+                    s.fail(why!(
+                        "a documented limit calls for a connection error: codes {codes:x?}, the server closes with {closed:x?}"
+                    ));
                 }
             }
         }
@@ -1203,7 +1310,7 @@ fn frames(mut b: &[u8]) -> (Vec<(u64, Vec<u8>)>, bool) {
 
 /// What the server wrote on its own streams, against RFC 9114 section 6.2
 /// and RFC 9204 section 4.2.
-fn own_streams(s: &State) -> Result<(), String> {
+fn own_streams(s: &State) -> Result<(), Why> {
     let mut kinds = BTreeMap::new();
     for l in &s.locals {
         let Some((t, n)) = rfc::varint(&l.bytes) else {
@@ -1214,8 +1321,10 @@ fn own_streams(s: &State) -> Result<(), String> {
         // Section 6.2.1: "The sender MUST NOT close the control stream";
         // RFC 9204 section 4.2: "The sender MUST NOT close either of these
         // streams".
+        // mutant: src/stdlib/web/httpd/http3.rs:take_command `let finish = matches!(local, Local::Reserved(_));` -> `let finish = true;`
+        // input: seed-0
         if critical && l.ended && s.closed.is_none() {
-            return Err(format!("the server closes its critical stream of type {t}"));
+            return Err(why!("the server closes its critical stream of type {t}"));
         }
         let rest = &l.bytes[n..];
         match t {
@@ -1226,14 +1335,17 @@ fn own_streams(s: &State) -> Result<(), String> {
                 let mut table = qrfc::Table::new(s.reference.peer_capacity);
                 let mut b = rest;
                 while !b.is_empty() {
-                    let qrfc::Read::Got(ins, used) = qrfc::encoder_instruction(b) else {
-                        return Err(format!("the server's encoder stream holds {b:02x?}"));
+                    let used = match qrfc::encoder_instruction(b) {
+                        qrfc::Read::Got(ins, used) if table.apply(&ins).is_some() => Some(used),
+                        _ => None,
                     };
-                    if table.apply(&ins).is_none() {
-                        return Err(format!(
-                            "the server's encoder sends {ins:?} past the client's maximum"
+                    // mutant: src/stdlib/protocols/qpack.rs:2159 `EncoderInstruction::SetCapacity(c) => put_integer(out, 5, 0x20, *c)?,` -> `EncoderInstruction::SetCapacity(c) => put_integer(out, 5, 0x00, *c)?,`
+                    // input: seed-0
+                    let Some(used) = used else {
+                        return Err(why!(
+                            "the server's encoder stream is not instructions the client takes: {b:02x?}"
                         ));
-                    }
+                    };
                     b = &b[used..];
                 }
             }
@@ -1254,14 +1366,17 @@ fn own_streams(s: &State) -> Result<(), String> {
                 };
                 let mut b = rest;
                 while !b.is_empty() {
-                    let qrfc::Read::Got(ins, used) = qrfc::decoder_instruction(b) else {
-                        return Err(format!("the server's decoder stream holds {b:02x?}"));
+                    let used = match qrfc::decoder_instruction(b) {
+                        qrfc::Read::Got(ins, used) if known.apply(ins).is_ok() => Some(used),
+                        _ => None,
                     };
-                    if known.apply(ins).is_err() {
-                        return Err(format!(
-                            "the server sends {ins:?}, which the client's encoder must refuse"
+                    // mutant: src/stdlib/protocols/qpack.rs:take_increment `let increment = count.saturating_sub(self.reported.get());` -> `let increment = count.saturating_sub(self.reported.get()) + 1;`
+                    // input: seed-0
+                    let Some(used) = used else {
+                        return Err(why!(
+                            "the server's decoder stream is not instructions the client takes: {b:02x?}"
                         ));
-                    }
+                    };
                     b = &b[used..];
                 }
             }
@@ -1272,41 +1387,50 @@ fn own_streams(s: &State) -> Result<(), String> {
     // RFC 9204 section 4.2: at most one encoder and one decoder stream;
     // section 4.6: a server pushes only what a client allowed, and this
     // client allows nothing.
+    // mutant: src/stdlib/web/httpd/http3.rs:165 `&[Local::Control, Local::Encoder, Local::Decoder]` -> `&[Local::Control, Local::Control, Local::Decoder]`
+    // input: seed-0
     if kinds.get(&0x00) != Some(&1) && s.closed.is_none() {
-        return Err(format!(
+        return Err(why!(
             "the server opens {:?} control streams",
             kinds.get(&0x00)
         ));
     }
+    // mutant: src/stdlib/web/httpd/http3.rs:165 `&[Local::Control, Local::Encoder, Local::Decoder]` -> `&[Local::Control, Local::Encoder, Local::Encoder]`
+    // input: seed-0
     if kinds.get(&0x02).is_some_and(|n| *n > 1) || kinds.get(&0x03).is_some_and(|n| *n > 1) {
-        return Err("the server opens a second QPACK stream".into());
+        return Err(why!("the server opens a second QPACK stream"));
     }
+    // mutant: src/stdlib/web/httpd/http3.rs:take_command `Local::Encoder => Chunk::copy_of(env.budget(), &[2])?,` -> `Local::Encoder => Chunk::copy_of(env.budget(), &[1])?,`
+    // input: seed-0
     if kinds.contains_key(&0x01) {
-        return Err("the server opens a push stream".into());
+        return Err(why!("the server opens a push stream"));
     }
     Ok(())
 }
 
 /// The server's control stream (sections 6.2.1 and 7.2).
-fn control(bytes: &[u8]) -> Result<(), String> {
+fn control(bytes: &[u8]) -> Result<(), Why> {
     let (frames, _) = frames(bytes);
     // Section 6.2.1: SETTINGS is the first frame; section 7.2.4: "it MUST
     // NOT be sent subsequently".
+    // mutant: src/stdlib/web/httpd/http3.rs:take_command `frame.write(out)` -> `wire::Frame::MaxPushId(0).write(out)?; frame.write(out)`
+    // input: seed-0
     if let Some((t, _)) = frames.first()
         && *t != rfc::frame::SETTINGS
     {
-        return Err(format!(
+        return Err(why!(
             "the server's control stream starts with frame type {t:#x}"
         ));
     }
+    // mutant: src/stdlib/web/httpd/http3.rs:take_command `frame.write(out)` -> `frame.write(out)?; frame.write(out)`
+    // input: seed-0
     if frames
         .iter()
         .skip(1)
         .any(|(t, _)| *t == rfc::frame::SETTINGS)
     {
-        return Err("the server sends a second SETTINGS".into());
+        return Err(why!("the server sends a second SETTINGS"));
     }
-    let mut goaway: Option<u64> = None;
     for (t, p) in &frames {
         match *t {
             rfc::frame::SETTINGS => {
@@ -1314,16 +1438,16 @@ fn control(bytes: &[u8]) -> Result<(), String> {
                 let mut seen = BTreeSet::new();
                 let mut b = &p[..];
                 while !b.is_empty() {
-                    let (Some((id, a)), true) = (rfc::varint(b), true) else {
-                        return Err("the server's SETTINGS is cut short".into());
+                    let entry = rfc::varint(b)
+                        .and_then(|(id, a)| rfc::varint(&b[a..]).map(|(_, v)| (id, a + v)))
+                        .filter(|&(id, _)| !rfc::http2_setting(id) && seen.insert(id));
+                    // mutant: src/stdlib/web/httpd/http3.rs:take_command `(wire::setting::MAX_FIELD_SECTION_SIZE, self.field_limit())` -> `(4, self.field_limit())`
+                    // and: src/stdlib/protocols/http3.rs:1767 `check_setting(entry.id, entry.value).map_err(|_| Error::Unwritable)?;` -> `let _ = check_setting(entry.id, entry.value);`
+                    // input: seed-0
+                    let Some((_, used)) = entry else {
+                        return Err(why!("the server sends a SETTINGS it must not: {b:02x?}"));
                     };
-                    let Some((_, v)) = rfc::varint(&b[a..]) else {
-                        return Err("the server's SETTINGS is cut short".into());
-                    };
-                    if rfc::http2_setting(id) || !seen.insert(id) {
-                        return Err(format!("the server sends setting {id:#x} it must not"));
-                    }
-                    b = &b[a + v..];
+                    b = &b[used..];
                 }
             }
             // Sections 7.2.1, 7.2.2, 7.2.5: not on a control stream;
@@ -1341,19 +1465,12 @@ fn control(bytes: &[u8]) -> Result<(), String> {
             | 0x02
             | 0x06
             | 0x08
+            // mutant: src/stdlib/web/httpd/http3.rs:take_command `frame.write(out)` -> `frame.write(out)?; wire::Frame::MaxPushId(0).write(out)`
+            // input: seed-0
             | 0x09 => {
-                return Err(format!(
+                return Err(why!(
                     "the server sends frame type {t:#x} on its control stream"
                 ));
-            }
-            // Section 5.2: a client-initiated bidirectional stream ID, never
-            // larger than the last.
-            rfc::frame::GOAWAY => {
-                let id = rfc::varint(p).map(|v| v.0).unwrap_or(1);
-                if id % 4 != 0 || goaway.is_some_and(|g| id > g) {
-                    return Err(format!("the server sends GOAWAY {id} after {goaway:?}"));
-                }
-                goaway = Some(id);
             }
             _ => {}
         }
@@ -1388,6 +1505,7 @@ impl Spec for Http3Spec {
             steps: 0,
             driver,
             lower: Slots::new(&scopes, 64),
+            exchanges: Vec::new(),
             peers: Vec::new(),
             locals: Vec::new(),
             next_uni: 2,
@@ -1565,12 +1683,11 @@ impl Spec for Http3Spec {
         self.compare(s);
     }
 
-    fn check(&self, s: &State) -> Result<(), String> {
+    fn check(&self, s: &State) -> Result<(), Why> {
         own_streams(s)?;
-        match &s.broken {
-            Some(why) => Err(why.clone()),
-            None => Ok(()),
-        }
+        // A `&'static str` in the proved build, a `String` with reasons.
+        #[allow(clippy::clone_on_copy)]
+        s.broken.clone().map_or(Ok(()), Err)
     }
 
     /// HTTP/3 here has no timers that run: the clock never moves, every
