@@ -552,16 +552,16 @@ impl Core {
             proc.on_links = false;
             proc.on_asks = false;
         }
-        let mut posts: Seq<(Id<Link>, u64), PROCS> = Seq::new();
-        for (at, _) in self.posts.matching(id) {
-            posts.push(at);
-        }
-        for at in 0..posts.len() {
-            let (link, armed) = *posts.get(at).expect("within the length");
-            self.posts.remove(&(link, armed));
+        // Its posts, each looked up afresh as the last goes, so that no
+        // list is made: a proc waits to post to few inboxes.
+        for _ in 0..self.posts.len() {
+            let Some((at, _)) = self.posts.matching(id).next() else {
+                break;
+            };
+            self.posts.remove(&at);
             // It may have been readied for room it will not use: the
             // posters behind it get their turn at that room.
-            self.ready_posters(link);
+            self.ready_posters(at.0);
         }
         if on_links {
             let mine = self.owned(id);
@@ -570,12 +570,12 @@ impl Core {
             }
         }
         if on_asks {
-            let mut mine: Seq<Id<Asked>, ASKS> = Seq::new();
-            for (ask, _) in self.asks.matching(id) {
-                mine.push(ask);
-            }
-            for at in 0..mine.len() {
-                let ask = *mine.get(at).expect("within the length");
+            // Each ask it waits for, looked up afresh as the last is
+            // cleared, so that no list is made.
+            for _ in 0..self.asks.len() {
+                let Some((ask, _)) = self.asks.matching(id).find(|(_, ask)| ask.waited) else {
+                    break;
+                };
                 self.asks.get_mut(ask).expect("found above").waited = false;
             }
         }
