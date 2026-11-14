@@ -33,8 +33,9 @@
 //!   names a proc that has retired.
 //! - **RoomFits.** A proc waiting for room, for a charge or for a packet
 //!   its link's paying node had no room for, is ready once the core says
-//!   its bytes go through ([`View::rooms`]), by the core's own rule
-//!   with its reservations; one waiting to send on a full link is ready
+//!   its bytes fit beside those of the older readied waits ahead of it
+//!   ([`View::rooms`]), by the core's own rule with its reservations; one
+//!   waiting to send on a full link is ready
 //!   once the core says its packet fits ([`View::fits`]); and so is a
 //!   proc that says in the world's state what it waits for.
 //! - **NoStarvation.** In the shared node's variants, the large wait is
@@ -2067,11 +2068,12 @@ fn tree(lab: &Lab, view: &View<'_>) -> Result<(), Broken> {
     Ok(())
 }
 
-/// RoomFits for room: a proc waiting for room by the core's account, for
-/// a charge or for a packet it sends, is ready once the core says its
-/// bytes go through ([`View::rooms`]); and a proc that says in the
-/// world's state what charge it waits for is ready once the core says
-/// that charge would go through ([`View::room_fits`]).
+/// RoomFits for room: a waiter whose charge fits beside the older readied
+/// waiters ahead of it is ready. A proc waiting for room by the core's
+/// account, for a charge or for a packet it sends, is ready once the core
+/// says so of its wait ([`View::rooms`]); and a proc that says in the
+/// world's state what charge it waits for is ready once the core says so
+/// of that charge ([`View::room_fits`]).
 fn room_fits(lab: &Lab, view: &View<'_>) -> Result<(), Broken> {
     for room in view.rooms() {
         if !view.is_live(room.by) {
