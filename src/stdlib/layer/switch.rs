@@ -130,6 +130,21 @@ where
         }
     }
 
+    /// What the switch holds besides its layers, for explorations: whether
+    /// it owes the drop of a refused event from before the switch, and the
+    /// events and commands it holds for the successor.
+    #[cfg(feature = "explore")]
+    #[allow(clippy::type_complexity)]
+    pub fn held(
+        &self,
+    ) -> (
+        bool,
+        &VecDeque<EventOf<A::Lower>>,
+        &VecDeque<CommandOf<A::Upper>>,
+    ) {
+        (self.owed, &self.below, &self.above)
+    }
+
     /// The successor, once it runs.
     pub fn then(&self) -> Option<&B> {
         match &self.phase {

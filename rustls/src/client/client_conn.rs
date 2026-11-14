@@ -1075,4 +1075,9 @@ impl crate::conn::SideData for ClientConnectionData {}
 
 impl crate::conn::sealed::Side for ClientConnectionData {
     type State = super::state::NextState<'static>;
+
+    #[cfg(feature = "explore")]
+    fn explore_state(state: &Self::State) -> crate::explore::StateId {
+        crate::explore::StateId::Client(mem::discriminant(state))
+    }
 }
