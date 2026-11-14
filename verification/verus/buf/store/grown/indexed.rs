@@ -28,6 +28,8 @@ use crate::arena::{id_of, id_of_names, ids_concrete, ids_ordered};
 use crate::{Arena, Id};
 
 verus! {
+    broadcast use crate::arena::valid_fits;
+
     impl<I: PartialEq> vstd::std_specs::cmp::PartialEqSpecImpl for Edge<I> {
         open(super) spec fn obeys_eq_spec() -> bool {
             I::obeys_eq_spec()
@@ -806,5 +808,78 @@ verus! {
         broadcast use held_and_keyed;
         least_is_least(pairs_of(arena));
         pairs_of_contains(arena, (key, id));
+    }
+
+    /// The pairs of key and id the entries' values name.
+    pub open spec fn listed_pairs<'a, T: Keys>(items: Seq<(Id<T>, &'a T)>) -> Set<(T::Key, Id<T>)>
+        decreases items.len(),
+    {
+        if items.len() == 0 {
+            Set::empty()
+        } else {
+            listed_pairs(items.drop_last()) + keys_at(Some(*items.last().1), items.last().0)
+        }
+    }
+
+    /// Taking one more entry adds the pairs of its value.
+    pub(super) proof fn listed_next<'a, T: Keys>(items: Seq<(Id<T>, &'a T)>, at: int)
+        requires 0 <= at < items.len(),
+        ensures listed_pairs(items.take(at + 1)) == listed_pairs(items.take(at)) + keys_at(Some(*items[at].1), items[at].0),
+    {
+        assert(items.take(at + 1).drop_last() =~= items.take(at));
+    }
+
+    /// A pair is listed exactly when one entry's value names it.
+    pub(super) proof fn listed_contains<'a, T: Keys>(items: Seq<(Id<T>, &'a T)>, pair: (T::Key, Id<T>))
+        ensures listed_pairs(items).contains(pair) <==>
+            exists|k: int| 0 <= k < items.len() && #[trigger] keys_at(Some(*items[k].1), items[k].0).contains(pair),
+        decreases items.len(),
+    {
+        if items.len() > 0 {
+            let front = items.drop_last();
+            listed_contains(front, pair);
+            if exists|k: int| 0 <= k < items.len() && #[trigger] keys_at(Some(*items[k].1), items[k].0).contains(pair) {
+                let k = choose|k: int| 0 <= k < items.len() && #[trigger] keys_at(Some(*items[k].1), items[k].0).contains(pair);
+                if k < items.len() - 1 {
+                    assert(front[k] == items[k]);
+                }
+            }
+            if listed_pairs(front).contains(pair) {
+                let k = choose|k: int| 0 <= k < front.len() && #[trigger] keys_at(Some(*front[k].1), front[k].0).contains(pair);
+                assert(items[k] == front[k]);
+            }
+        }
+    }
+
+    /// The entries of a walk of the whole arena list the pairs its values
+    /// name.
+    pub(super) proof fn listed_all<'a, T: Keys, const N: usize>(arena: Arena<T, N>, items: Seq<(Id<T>, &'a T)>)
+        requires arena.fits(), arena.iteration_from(items, 0),
+        ensures listed_pairs(items.take(items.len() as int)) == pairs_of(arena),
+    {
+        broadcast use keyed_contains, id_of_names;
+        assert(items.take(items.len() as int) =~= items);
+        assert forall|pair: (T::Key, Id<T>)| listed_pairs(items).contains(pair) <==> pairs_of(arena).contains(pair) by {
+            listed_contains(items, pair);
+            pairs_of_contains(arena, pair);
+            let id = pair.1;
+            arena.generation_resolves(id);
+            if listed_pairs(items).contains(pair) {
+                let k = choose|k: int| 0 <= k < items.len() && #[trigger] keys_at(Some(*items[k].1), items[k].0).contains(pair);
+                assert(items[k].0 == id);
+            }
+            if let Some(value) = arena.resolve(id) {
+                arena.resolve_slot(id);
+                let k = choose|k: int| 0 <= k < items.len() && items[k].0.slot_index() == id.slot_index();
+                arena.generation_resolves(items[k].0);
+                assert(id_of::<T>((id.slot_index(), id.slot_generation())) == id);
+                assert(id_of::<T>((items[k].0.slot_index(), items[k].0.slot_generation())) == items[k].0);
+                assert(items[k].0 == id);
+                if pairs_of(arena).contains(pair) {
+                    assert(keys_at(Some(*items[k].1), items[k].0).contains(pair));
+                }
+            }
+        }
+        assert(listed_pairs(items) =~= pairs_of(arena));
     }
 }

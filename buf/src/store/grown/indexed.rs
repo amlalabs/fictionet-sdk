@@ -469,11 +469,31 @@ impl<T: Keys, const N: usize> IndexedArena<T, N> {
 
     /// Sets every generation to zero, as [`Arena::renumber`] does, and
     /// finds each value under its renumbered id.
-    #[cfg_attr(all(verus_keep_ghost, verus_arena), verifier::external)]
+    #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(
+        requires old(self).arena().valid(), super::super::indexed::verus_proofs::ordered::<T::Key>(),
+        ensures final(self).arena().stored_live() == old(self).arena().stored_live(),
+            final(self).arena().slot_view() =~= old(self).arena().slot_view().map_values(
+                |slot: (u32, Option<T>)| (0u32, slot.1)),
+            final(self).indexed()
+    ))]
     pub fn renumber(&mut self) {
+        #[cfg(all(verus_keep_ghost, verus_arena))]
+        proof! { verus_proofs::ids_and_keys_ordered::<T>(); crate::arena::valid_fits(self.values); }
         self.values.renumber();
         self.index = Index::new();
-        for (id, value) in self.values.iter() {
+        let walk = self.values.scan();
+        #[cfg(all(verus_keep_ghost, verus_arena))]
+        let entries = verus_exec_expr!(Ghost(walk.entries_left()));
+        #[cfg(all(verus_keep_ghost, verus_arena))]
+        proof! { walk.entries_are_remaining(); verus_proofs::listed_all(self.values, entries@); }
+        #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(progress =>
+            invariant verus_proofs::ordered_pairs::<T::Key, Id<T>>(), self.index.only_at(),
+                progress.seq() == entries@, vstd::std_specs::iter::IteratorSpec::obeys_prophetic_iter_laws(&progress.iter),
+                self.index.held() == verus_proofs::listed_pairs(entries@.take(progress.index())),
+        ))]
+        for (id, value) in walk {
+            #[cfg(all(verus_keep_ghost, verus_arena))]
+            proof! { verus_proofs::listed_next(entries@, progress.index()); }
             self.index.add(value.keys(), id);
         }
     }

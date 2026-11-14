@@ -18,6 +18,8 @@ use crate::arena::{id_of, id_of_names};
 use crate::{Arena, Id};
 
 verus! {
+    broadcast use crate::arena::valid_fits;
+
     /// Values of `E` compare as their order says, and compare equal only
     /// when they are the same value.
     pub open spec fn ordered<E: Ord>() -> bool {
@@ -380,7 +382,7 @@ verus! {
     /// A pair is named by the live values exactly when its id resolves to
     /// a value that names its key.
     pub proof fn pairs_of_contains<T: Keys, const N: usize>(arena: Arena<T, N>, pair: (T::Key, Id<T>))
-        requires arena.valid(),
+        requires arena.fits(),
         ensures pairs_of(arena).contains(pair) <==> keys_at(arena.resolve(pair.1), pair.1).contains(pair),
     {
         broadcast use keyed_contains, id_of_names;
@@ -388,8 +390,7 @@ verus! {
         let sets = |slot: (usize, u32)| keys_at(Some(arena.values()[slot]), id_of::<T>(slot));
         let id = pair.1;
         let slot = (id.slot_index(), id.slot_generation());
-        arena.values_facts(id);
-        arena.values_slots();
+        arena.values_resolve(id);
         slots.map(sets).lemma_flatten_contains(pair);
         slots.lemma_map_contains(sets, keys_at(Some(arena.values()[slot]), id));
         if pairs_of(arena).contains(pair) {

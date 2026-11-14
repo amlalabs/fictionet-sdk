@@ -357,20 +357,28 @@ impl<T: Keys, const N: usize> IndexedArena<T, N> {
 
     /// Every value that names `key`, in id order.
     #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(result =>
-        requires self.arena().valid(), verus_proofs::equal_keys::<T::Key>(),
+        requires self.arena().valid(), super::super::indexed::verus_proofs::ordered::<T::Key>(),
         ensures vstd::std_specs::iter::IteratorSpec::obeys_prophetic_iter_laws(&result),
             vstd::std_specs::iter::IteratorSpec::decrease(&result).is_some(),
             self.arena().iteration_from(result.scanned(), 0),
             vstd::std_specs::iter::IteratorSpec::remaining(&result)
-                == verus_proofs::named_in(result.scanned(), key)
+                == verus_proofs::named_in(result.scanned(), key),
+            super::super::indexed::verus_proofs::found_ids(vstd::std_specs::iter::IteratorSpec::remaining(&result))
+                == super::super::indexed::verus_proofs::named_ids(self.arena(), key),
+            super::super::indexed::verus_proofs::resolved(self.arena(), vstd::std_specs::iter::IteratorSpec::remaining(&result))
     ))]
     pub fn matching(&self, key: T::Key) -> Matching<'_, T, N> {
+        #[cfg(all(verus_keep_ghost, verus_arena))]
+        proof! { crate::arena::valid_fits(self.values); }
         let found = Matching {
             values: self.values.scan(),
             key,
         };
         #[cfg(all(verus_keep_ghost, verus_arena))]
-        proof! { found.inner_is_remaining(); }
+        proof! {
+            found.inner_is_remaining();
+            verus_proofs::named_in_ids(self.values, found.scanned(), key);
+        }
         found
     }
 
