@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::task::{Context, Poll, Waker};
 
-use crate::run::{AsyncState, RegionKey, Release, RunProc, RunShared};
+use crate::run::{AsyncState, OUTSIDE, RegionKey, Release, RunProc, RunShared};
 use crate::time::{Duration, Instant};
 use crate::world::Step;
 
@@ -346,6 +346,22 @@ impl Cx {
             run: self.run.clone(),
             step: Some(step),
         }
+    }
+
+    /// Calls `with` with the budget node in the run's world of the task
+    /// being polled, as a step of that task reaches it: a stack driven in
+    /// the task charges it through [`Driver::within`](crate::stdlib::layer::Driver::within).
+    /// A charge that does not fit there makes the task wait for room, and
+    /// it is polled again once the charge fits.
+    ///
+    /// # Panics
+    ///
+    /// Outside the run's tasks, where no step of a task is being taken.
+    pub fn room<R>(&self, with: impl FnOnce(crate::world::Room<'_>) -> R) -> R {
+        self.run
+            .lend
+            .borrow(|env| with(env.room()))
+            .unwrap_or_else(|| panic!("{OUTSIDE}"))
     }
 
     /// Waits until the run's clock reaches `deadline`.

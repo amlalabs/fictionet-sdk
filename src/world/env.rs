@@ -56,16 +56,76 @@ pub struct Env<'w, S, P> {
     spawned: &'w mut Fifo<(ProcId, P), SPAWNED>,
     me: ProcId,
     budget: BudgetId,
-    declared: Declared,
+    declared: &'w mut Declared,
     cancelling: bool,
 }
 
+/// A proc's budget node, as one step of the proc reaches it: for code
+/// that charges for what it holds but sees neither the world's state nor
+/// its procs, such as a layer of a connection's stack, which reaches it
+/// through its own environment. It is [`Env::charge`] and
+/// [`Env::release`] with no type parameters, and what it declares is the
+/// step's: a refused charge makes the proc wait for room.
+pub struct Room<'w> {
+    core: &'w mut Core,
+    me: ProcId,
+    budget: BudgetId,
+    declared: &'w mut Declared,
+}
+
+impl Room<'_> {
+    /// The time of the step.
+    pub fn now(&self) -> Instant {
+        self.core.now
+    }
+
+    /// A charge of `bytes` to the proc's budget node, as
+    /// [`Env::charge`]: `None` when it does not fit, which declares a wait
+    /// for room for `bytes`.
+    pub fn charge(&mut self, bytes: usize) -> Option<Charge> {
+        match self.core.charge(self.me, bytes) {
+            Some(charge) => {
+                self.declared.worked |= bytes > 0;
+                Some(charge)
+            }
+            None => {
+                self.core
+                    .wait_room(self.me, Want::Charge, self.budget, bytes);
+                None
+            }
+        }
+    }
+
+    /// Gives back a charge, as [`Env::release`].
+    ///
+    /// # Panics
+    ///
+    /// If the charge was given back already, or was made in another
+    /// world.
+    pub fn release(&mut self, charge: Charge) {
+        self.declared.worked |= self.core.release(charge);
+    }
+
+    /// This view again, for a shorter time: what a call that hands it on
+    /// and keeps it after gives away.
+    pub fn reborrow(&mut self) -> Room<'_> {
+        Room {
+            core: &mut *self.core,
+            me: self.me,
+            budget: self.budget,
+            declared: &mut *self.declared,
+        }
+    }
+}
+
 impl<'w, S, P> Env<'w, S, P> {
-    /// An env for one step of `me`, or for its cancel.
+    /// An env for one step of `me`, or for its cancel, which declares
+    /// what the step waits for in `declared`.
     pub(super) fn new(
         core: &'w mut Core,
         state: &'w mut S,
         spawned: &'w mut Fifo<(ProcId, P), SPAWNED>,
+        declared: &'w mut Declared,
         me: ProcId,
         cancelling: bool,
     ) -> Env<'w, S, P> {
@@ -78,14 +138,20 @@ impl<'w, S, P> Env<'w, S, P> {
             spawned,
             me,
             budget,
-            declared: Declared::default(),
+            declared,
             cancelling,
         }
     }
 
-    /// What the step declared.
-    pub(super) fn finish(self) -> Declared {
-        self.declared
+    /// The proc's budget node, for code that charges it without the
+    /// world's state or procs.
+    pub fn room(&mut self) -> Room<'_> {
+        Room {
+            core: &mut *self.core,
+            me: self.me,
+            budget: self.budget,
+            declared: &mut *self.declared,
+        }
     }
 
     /// The time of this step.
@@ -365,17 +431,7 @@ impl<'w, S, P> Env<'w, S, P> {
     /// whole limit waits until the step's own timer ends the wait, and
     /// holds no one back.
     pub fn charge(&mut self, bytes: usize) -> Option<Charge> {
-        match self.core.charge(self.me, bytes) {
-            Some(charge) => {
-                self.declared.worked |= bytes > 0;
-                Some(charge)
-            }
-            None => {
-                self.core
-                    .wait_room(self.me, Want::Charge, self.budget, bytes);
-                None
-            }
-        }
+        self.room().charge(bytes)
     }
 
     /// Gives back a charge, and readies whoever waits for the room it
@@ -386,7 +442,7 @@ impl<'w, S, P> Env<'w, S, P> {
     /// If the charge was given back already, or was made in another
     /// world: its node holds fewer bytes than it.
     pub fn release(&mut self, charge: Charge) {
-        self.declared.worked |= self.core.release(charge);
+        self.room().release(charge);
     }
 
     /// A new budget node under this proc's, of at most `limit` bytes.
