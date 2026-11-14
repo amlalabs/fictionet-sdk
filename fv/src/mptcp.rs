@@ -1505,7 +1505,7 @@ fn keys(key: u64, peer: u64, r_own: u32, r_peer: u32) -> Result<(), Why> {
         let Ok(bytes) = MptcpOption::Join(join).to_bytes() else {
             fail!("RFC 8684 3.2: a join with a truncated HMAC writes");
         };
-        // mutant: src/stdlib/protocols/mptcp.rs:574 `r.skip(1).map_err(short)?;` -> `r.skip(2).map_err(short)?;`
+        // mutant: src/stdlib/protocols/mptcp.rs:parse `24 => {` -> `24 => { r.skip(1).map_err(short)?;`
         // input: seed-0
         ensure_eq!(
             MptcpOption::parse(&bytes),

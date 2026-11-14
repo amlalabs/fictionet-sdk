@@ -439,7 +439,11 @@ fn sent(side: Side, record: &[u8]) {
         assert!(!s.failed, "a record is protected after a fatal error");
         // RFC 8446 section 6.1, Record.tla NoSendAfterClose: close_notify
         // says the sender will send no more messages.
-        // mutant: rustls/src/vecbuf.rs:push_paid `if self.ended {` -> `if false {`
+        // A write after close_notify passes three refusals: the writer's,
+        // the encrypter's, and the send queue's after the final alert.
+        // mutant: rustls/src/conn.rs:check_writable `match self.core.common_state.sending_closed() {` -> `match self.core.common_state.sending_closed() && !self.core.common_state.has_sent_close_notify {`
+        // and: rustls/src/common_state.rs:CommonState::send_appdata_encrypt `if self.sending_closed {` -> `if self.sending_closed && !self.has_sent_close_notify {`
+        // and: rustls/src/vecbuf.rs:push_paid `if self.ended {` -> `if false {`
         // input: seed-14
         assert!(!s.sent_close, "a record is protected after close_notify");
         // RFC 8446 section 5.2: a protected record opens under one of the
