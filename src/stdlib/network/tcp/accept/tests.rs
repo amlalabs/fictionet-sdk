@@ -197,6 +197,8 @@ struct Web {
     accepted: Vec<Accepted>,
     /// What came back on the cable for no connection of the client.
     stray: Vec<Packet>,
+    /// The datagrams the server's UDP socket received.
+    received: Vec<Packet>,
 }
 
 impl Network for Web {
@@ -254,6 +256,9 @@ enum Own {
     /// Sends these packets out on the cable as they are, as a scanner or a
     /// pinging host would.
     Send(Vec<Packet>),
+    /// A UDP socket on the server: it binds `port` to its inbox, and keeps
+    /// each datagram that reaches it.
+    Socket { port: u16, inbox: Option<LinkEnd> },
 }
 
 impl Step<Web, Proc<Kinds>> for Own {
@@ -306,6 +311,25 @@ impl Step<Web, Proc<Kinds>> for Own {
                         }
                         None => env.state().stray.push(packet),
                     }
+                }
+                Poll::Pending
+            }
+            Own::Socket { port, inbox } => {
+                let read = *inbox.get_or_insert_with(|| {
+                    let (read, post) = env.inbox(None);
+                    let port = Port {
+                        machine: env.state().server,
+                        protocol: Protocol::Udp,
+                        number: *port,
+                    };
+                    env.state()
+                        .network()
+                        .bind(port, post)
+                        .expect("the port is free");
+                    read
+                });
+                while let Ok(Some(datagram)) = env.recv(read) {
+                    env.state().received.push(datagram);
                 }
                 Poll::Pending
             }
@@ -467,6 +491,7 @@ fn site() -> World<Web, Proc<Kinds>> {
         client_proc: None,
         accepted: Vec::new(),
         stray: Vec::new(),
+        received: Vec::new(),
     });
     let (wired, end) = world.link(None);
     let cable = world.spawn(None, Proc::Own(Own::Cable { end, inbox: None }));
@@ -610,6 +635,56 @@ fn a_datagram_for_a_closed_udp_port_gets_port_unreachable() {
         [(1, 4)],
         "ICMPv6 port unreachable"
     );
+}
+
+#[test]
+fn a_datagram_for_a_bound_udp_port_reaches_its_socket_and_a_closed_one_is_unreachable() {
+    const DNS: u16 = 53;
+    let mut world = site();
+    world.spawn(
+        None,
+        Proc::Own(Own::Socket {
+            port: DNS,
+            inbox: None,
+        }),
+    );
+    assert_eq!(world.step(world.now()), Ok(Turn::Settled));
+    let scanner6: IpAddr = "fd00::9".parse().unwrap();
+    send(
+        &mut world,
+        vec![
+            datagram(SocketAddr::new(SCANNER, 5000), SocketAddr::new(SERVER, DNS)),
+            datagram(
+                SocketAddr::new(scanner6, 5000),
+                SocketAddr::new(SERVER6, DNS),
+            ),
+            datagram(SocketAddr::new(SCANNER, 5000), SocketAddr::new(SERVER, 9)),
+        ],
+    );
+    // The socket holds the port over both of the machine's addresses, and
+    // each datagram for it arrives whole.
+    let received: Vec<(IpAddr, IpAddr, Vec<u8>)> = world
+        .state()
+        .received
+        .iter()
+        .map(|packet| {
+            let ip = Header::parse_whole(packet).expect("an IP packet");
+            assert_eq!(ip.protocol, protocol::UDP);
+            let udp = packet.get(ip.payload).expect("its payload");
+            (ip.src, ip.dst, udp[8..].to_vec())
+        })
+        .collect();
+    assert_eq!(
+        received,
+        [
+            (SCANNER, SERVER, b"hello".to_vec()),
+            (scanner6, SERVER6, b"hello".to_vec())
+        ]
+    );
+    // Only the datagram for the closed port is answered.
+    let stray = &world.state().stray;
+    assert_eq!(icmp_from(stray, SERVER), [(3, 3)], "port unreachable");
+    assert!(icmp_from(stray, SERVER6).is_empty());
 }
 
 #[test]
