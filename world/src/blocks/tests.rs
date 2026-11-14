@@ -57,16 +57,29 @@ fn with<T>(world: &mut World<(), Proc>, proc: ProcId, body: impl FnOnce(&mut Roo
         .expect("the proc has not retired")
 }
 
-#[test]
-fn the_node_holds_exactly_what_the_blocks_are_charged_through_every_call() {
+/// Walks `blocks` through every call, with lengths of several classes,
+/// and checks after each that the node holds exactly what the blocks are
+/// charged, and that a refusal changed nothing.
+fn the_ledger_holds<S: Source>(mut blocks: Blocks<S>) {
     let (mut world, node, proc) = world(1 << 20);
-    let mut blocks = Blocks::new();
     let mut pieces = Vec::new();
     // A fixed walk over every call, with lengths of several classes.
     for round in 0..200usize {
         let len = (round * 37) % 700;
         with(&mut world, proc, |room| match round % 7 {
-            0..=2 => pieces.push(blocks.take(room, len).expect("the node has room")),
+            0..=2 => {
+                let before = (blocks.out(), blocks.spare());
+                match blocks.take(room, len) {
+                    Ok(piece) => pieces.push(piece),
+                    // The node has room, so only the source refuses: it
+                    // took back the free blocks to look for room, and
+                    // nothing handed out changed.
+                    Err(Refused { .. }) => {
+                        assert_eq!(blocks.out(), before.0);
+                        assert!(blocks.spare() <= before.1);
+                    }
+                }
+            }
             3 => {
                 if let Some(piece) = pieces.last() {
                     let half = piece.len() / 2;
@@ -98,6 +111,51 @@ fn the_node_holds_exactly_what_the_blocks_are_charged_through_every_call() {
     assert_eq!(blocks.out(), 0);
     with(&mut world, proc, |room| blocks.shrink(room));
     assert_eq!(used(&world, node), 0);
+}
+
+#[test]
+fn the_node_holds_exactly_what_blocks_from_the_heap_are_charged() {
+    the_ledger_holds(Blocks::new());
+}
+
+#[test]
+fn the_node_holds_exactly_what_blocks_from_a_region_are_charged() {
+    // A region small enough that it refuses some takes of the walk.
+    the_ledger_holds(Blocks::over(Region::new(8 << 10)));
+}
+
+#[test]
+fn a_region_with_no_room_refuses_and_the_charge_is_as_it_was() {
+    let (mut world, node, proc) = world(1 << 20);
+    let mut blocks = Blocks::over(Region::new(1024));
+    let kept = with(&mut world, proc, |room| blocks.take(room, 600)).unwrap();
+    let charged = used(&world, node);
+    assert!(with(&mut world, proc, |room| blocks.take(room, 600)).is_err());
+    assert_eq!(used(&world, node), charged);
+    assert_eq!(blocks.charged(), charged);
+    // Once the first block is back, the region has the room.
+    blocks.give(kept);
+    let again = with(&mut world, proc, |room| blocks.take(room, 600)).unwrap();
+    assert_eq!(used(&world, node), charged);
+    blocks.give(again);
+}
+
+#[test]
+fn free_blocks_of_one_size_make_room_in_a_region_for_another() {
+    let (mut world, _, proc) = world(1 << 20);
+    let mut blocks = Blocks::over(Region::new(1024));
+    // Fill the region with small blocks, and give them all back: they
+    // wait in the free lists, and the region itself has nothing left.
+    let small: Vec<Piece> = (0..16)
+        .map(|_| with(&mut world, proc, |room| blocks.take(room, 64)).unwrap())
+        .collect();
+    assert_eq!(blocks.source().free(), 0);
+    for piece in small {
+        blocks.give(piece);
+    }
+    let large = with(&mut world, proc, |room| blocks.take(room, 1000)).unwrap();
+    assert_eq!(large.len(), 1000);
+    blocks.give(large);
 }
 
 #[test]

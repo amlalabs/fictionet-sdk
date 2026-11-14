@@ -216,8 +216,8 @@ mod host {
 
         use super::super::super::tests::{logged, note, script, spawn_with};
         use super::super::super::*;
-        use crate::Packet;
         use crate::Discard;
+        use crate::Packet;
 
         #[test]
         fn the_real_loop_hands_on_a_misstep_and_keeps_running() {

@@ -40,7 +40,8 @@
 //! A layer keeps its timers as plain data, usually a [`Timetable`], and
 //! says when the first is due with [`Layer::deadline`]. The driver calls
 //! [`Layer::on_time`] once that time has come. A layer that has more to
-//! do right away says so with [`Env::again`].
+//! do right away says so by returning `true` from [`Layer::advance`].
+//! Time and progress are what a layer returns, never a call it makes.
 //!
 //! The example to copy is `tests/echo.rs`: a framer and an echo, chained,
 //! run by a proc of a plain world.
