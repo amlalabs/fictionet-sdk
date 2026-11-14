@@ -6,7 +6,6 @@
 #![no_main]
 
 use fictionet::stdlib::layer::Harness;
-use fictionet::stdlib::services::stack::Polling;
 use fictionet::stdlib::web::httpd::{Body, Exchange, Handler, Http1, Reply};
 use libfuzzer_sys::fuzz_target;
 
@@ -46,8 +45,7 @@ fn run(chunks: &[&[u8]]) -> (Vec<u8>, usize, bool) {
     let mut h = Harness::new(
         fictionet::Seed::from_u64(0),
         Http1::new(Pages(calls.clone())),
-    )
-    .with_worker(Polling::new());
+    );
     for chunk in chunks {
         h.push(chunk).unwrap();
     }

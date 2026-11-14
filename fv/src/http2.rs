@@ -74,7 +74,6 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::time::Duration;
 
 use fictionet::stdlib::layer::{Harness, ScopeSource};
-use fictionet::stdlib::services::stack::Polling;
 use fictionet::stdlib::web::httpd::{
     Body, Exchange, Handler, Http2Server, Limits, Reply, Responder, text,
 };
@@ -2387,8 +2386,7 @@ impl Spec for Http2 {
             Responder::new(Echo)
                 .limits(limits())
                 .http2(&ScopeSource::default()),
-        )
-        .with_worker(Polling::new());
+        );
         State {
             server,
             model: Model::new(),

@@ -9,11 +9,10 @@ use fictionet::stdlib::layer::{
 use fictionet::stdlib::network::{ConnError, Read};
 #[cfg(feature = "explore")]
 use fictionet::time::Instant;
-use fictionet::{Cx, RunConnection, Timer};
+use fictionet::{Cx, RunConnection, RunWork, TaskWorks, Timer};
 
-use super::job::Jobs;
 use super::lifetime::{Expiry, Lifetime, Outstanding};
-use super::{Job, StackError, StreamEnd, StreamLimits};
+use super::{StackError, StreamEnd, StreamLimits};
 
 /// How big each read is. The buffer is charged to the connection's budget
 /// before anything is read into it, and kept from read to read.
@@ -45,7 +44,7 @@ pub struct StreamSnapshot {
     idled: bool,
     memory: bool,
     stopped: Option<super::StreamEnd>,
-    jobs: usize,
+    works: usize,
     exhausted: bool,
     /// The instant the runner's timer is registered to wake it at.
     wake: Option<i64>,
@@ -66,7 +65,7 @@ impl std::hash::Hash for StreamSnapshot {
             .hash(state);
         (self.idle_from, self.stalled_since, self.wake).hash(state);
         (self.input_over, self.output_over, self.idled, self.memory).hash(state);
-        (self.stopped.is_some(), self.jobs, self.exhausted).hash(state);
+        (self.stopped.is_some(), self.works, self.exhausted).hash(state);
     }
 }
 
@@ -147,10 +146,13 @@ pub(crate) enum Halt {
 /// [`stream`](super::stream) polls one until its stack is done;
 /// [`Opened`](super::Opened) polls one whenever its connection is read,
 /// written or flushed.
-pub(super) struct Live<L: Layer<Lower = ByteStream>, C> {
+pub(super) struct Live<L: Layer<Lower = ByteStream>, C>
+where
+    L::Work: RunWork,
+{
     conn: C,
     driver: Driver<L>,
-    jobs: Jobs<L::Work>,
+    works: TaskWorks<L::Work>,
     /// The read buffer, [`READ`] bytes paid for: `None` before the first
     /// read and once it went to the stack with bytes there was no room to
     /// pay a copy of, until the budget has room for a new one.
@@ -181,7 +183,7 @@ pub(super) struct Live<L: Layer<Lower = ByteStream>, C> {
 impl<L, C> Live<L, C>
 where
     L: Layer<Lower = ByteStream>,
-    L::Work: Job<Done = L::Done>,
+    L::Work: RunWork<Output = L::Done>,
     C: RunConnection,
 {
     /// Leaves a copy of the runner's state in `probe`.
@@ -214,7 +216,7 @@ where
             idled: self.lifetime.idled(),
             memory: self.memory,
             stopped: self.stopped,
-            jobs: self.jobs.len(),
+            works: self.works.len(),
             exhausted: self.driver.exhausted(),
             wake: self
                 .timer
@@ -239,7 +241,7 @@ where
         let driver = Driver::new(stack, Arc::new(fcx.clone()), budget, fcx.now());
         Live {
             conn,
-            jobs: Jobs::new(driver.budget()),
+            works: TaskWorks::new(fcx),
             driver,
             stopped: None,
             buf: None,
@@ -281,7 +283,7 @@ where
         Outstanding {
             output: self.writing(),
             input: self.input.is_some(),
-            work: !self.jobs.is_empty(),
+            work: !self.works.is_empty(),
             memory: self.memory,
         }
     }
@@ -392,17 +394,13 @@ where
                 }
                 moved |= self.input.is_some() && !stream_mutation!(self.mutation, ReadWhileHeld);
             }
-            if self.driver.layer().is_terminal()
-                || (self.lifetime.input_over() && self.lifetime.output_over())
-            {
-                self.jobs.close_completed();
-            }
             let driver = &mut self.driver;
             moved |= self
-                .jobs
-                .poll(Some(fcx), cx, |done| driver.complete(done))
+                .works
+                .step(cx, |done| driver.complete(done))
                 .map_err(StackError::Layer)?;
-            moved |= self.jobs.take(&mut self.driver);
+            let driver = &mut self.driver;
+            moved |= self.works.take(|| driver.take_work());
             if self.unreported > 0
                 && !matches!(
                     self.driver

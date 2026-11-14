@@ -639,10 +639,9 @@ impl<'w, S, P> Env<'w, S, P> {
     /// Gives back a charge, and readies whoever waits for the room it
     /// frees, oldest wait first.
     ///
-    /// # Panics
+    /// # Missteps
     ///
-    /// If the charge was given back already, or was made in another
-    /// world: its node holds fewer bytes than it.
+    /// As [`Room::release`].
     pub fn release(&mut self, charge: Charge) {
         self.room().release(charge);
     }

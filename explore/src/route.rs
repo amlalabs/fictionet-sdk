@@ -410,7 +410,7 @@ impl Layer for Part {
     type Report = ();
     type Timer = ();
     type Work = Infallible;
-    type Done = Infallible;
+    type Done = ();
     type Error = Infallible;
 
     fn on_event(&mut self, _: &mut Env<'_, ()>, event: Up) -> Result<Admit<Up>, Infallible> {
@@ -860,6 +860,9 @@ where
                 let Some(handover) = a.handover() else {
                     return Ok(moved);
                 };
+                // What `A` handed over is input the switch took, as the real
+                // switch notes it.
+                env.took_input();
                 self.below.extend(handover.below);
                 if self.flaw != SwitchFlaw::DropsCommands {
                     self.above.extend(handover.above);
@@ -877,7 +880,10 @@ where
                     let admit = env
                         .scoped(b, Side::Upper, UpperSide, |b, env| b.on_event(env, event))
                         .map_err(Side::Upper)?;
-                    moved |= Self::feed(&mut self.below, admit, rest_last);
+                    if Self::feed(&mut self.below, admit, rest_last) {
+                        env.took_input();
+                        moved = true;
+                    }
                 }
                 if let Some(command) = self.above.pop_front() {
                     let admit = env
@@ -885,7 +891,10 @@ where
                             b.on_command(env, command)
                         })
                         .map_err(Side::Upper)?;
-                    moved |= Self::feed(&mut self.above, admit, rest_last);
+                    if Self::feed(&mut self.above, admit, rest_last) {
+                        env.took_input();
+                        moved = true;
+                    }
                 }
                 Ok(moved)
             }
@@ -1518,7 +1527,7 @@ impl Layer for Lower {
     type Report = ();
     type Timer = ();
     type Work = Infallible;
-    type Done = Infallible;
+    type Done = ();
     type Error = Infallible;
 
     fn on_event(
@@ -1563,7 +1572,7 @@ impl Layer for Upper {
     type Report = ();
     type Timer = ();
     type Work = Infallible;
-    type Done = Infallible;
+    type Done = ();
     type Error = Infallible;
 
     /// Takes data only once it has seen the completion, which it passes

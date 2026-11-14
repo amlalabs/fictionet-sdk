@@ -1,6 +1,6 @@
 # TLS layer
 
-Run `cargo xtask explore tls-layer tls-write`. The explorations run the
+Run `cargo xtask explore tls-layer tls-layer-baselines tls-write`. The explorations run the
 production `TlsLayer` under the `Driver`, with a real rustls client as the
 peer, and the production `Opened` for writes. Baselines must finish with
 `Holds`. Every control breaks one rule of the production code, behind the
@@ -208,12 +208,12 @@ The baselines, one line for each deleted base config:
 
 | Deleted config | Rust run | Verdict | States | Transitions | Depth | Time |
 | --- | --- | --- | ---: | ---: | ---: | ---: |
-| `Layer_live_base.cfg` | TLS 1.3, `Setup::LIVE`, key audited | holds, with the hello in the key (the audit failed under the earlier key at 320,947 states; see below) | 321,736 | 1,273,110 | 29 | 3,558 s |
-| `Layer_live_base.cfg` | TLS 1.2, `Setup::LIVE`, key audited | holds | 160,189 | 622,423 | 28 | 842 s |
+| `Layer_live_base.cfg` | TLS 1.3, `Setup::LIVE`, key audited | rerun pending (the audit failed under the earlier key at 320,947 states; see below) | | | | |
+| `Layer_live_base.cfg` | TLS 1.2, `Setup::LIVE`, key audited | rerun pending | | | | |
 | `Layer_base.cfg` | TLS 1.3, `Setup::BASE`, to the established layer | rerun pending | | | | |
 | | TLS 1.3, `Setup::BASE`, from its 160 established layers | rerun pending | | | | |
-| `Layer_base.cfg` | TLS 1.2, `Setup::BASE`, to the established layer | rerun pending | | | | |
-| | TLS 1.2, `Setup::BASE`, from its 80 established layers | rerun pending | | | | |
+| `Layer_base.cfg` | TLS 1.2, `Setup::BASE`, to the established layer, key audited, at 5fb4aaf9a | holds | 149,592 | 611,659 | 26 | 482 s |
+| | TLS 1.2, `Setup::BASE`, from its 80 established layers, key audited, at 5fb4aaf9a | holds | 412,574 | 1,657,625 | 24 | 593 s |
 | `Layer_repeat_base.cfg` | TLS 1.3, `Setup::REPEAT`, to the established layer | rerun pending | | | | |
 | | TLS 1.3, `Setup::REPEAT`, from its 160 established layers | rerun pending | | | | |
 | `Layer_repeat_base.cfg` | TLS 1.2, `Setup::REPEAT`, to the established layer | rerun pending | | | | |
@@ -230,10 +230,12 @@ the explore snapshot of an accepted connection left its hello out.
 Answered with the config, the first fails and the second goes on. The
 snapshot now carries the hello as read (`HeldHello`), and
 `a_flipped_hello_held_is_another_state` replays the two paths. Every
-baseline above ran under the key that missed it, so each is pending a
-rerun with the audit on, one run at a time; the TLS 1.2 audit had held
+baseline above ran under the key that missed it, or before the
+`Layer::advance` contract changed the layer's step (e8bf17837), so each
+is pending a rerun on the current code, and each row names the commit it
+ran on; the TLS 1.2 audit had held
 under that key, and its rows are rerun with the rest. The controls
-stand: each reports a path the explorer replays to a broken rule.
+ran on older code too, and are rerun with `tls-layer`.
 The audit is the slow part of the live runs: on TLS 1.2 the audited
 run took 1,019 s and the split walk of the same graph, unaudited,
 283 s. It replays each state that merged into one already seen, steps
@@ -256,10 +258,8 @@ they were taken from side by side. With early data the layer refuses the
 data and fails, so that setup never reaches an established layer and runs
 whole.
 
-The split checked exactly at `Layer_live_base`, TLS 1.2, with the hello
-in the key: 160,189 states whole, 101,698 up to the established layer and
-58,547 from its 56 starts, the whole graph's states exactly the parts'
-together (255 s). TLS 1.3: rerun pending.
+The split check at `Layer_live_base`, TLS 1.2 and TLS 1.3: rerun
+pending.
 
 Under the earlier key, `Layer_base` on TLS 1.2 closed at 562,166 states in its two parts where
 TLC closed `Layer_base.cfg` at 19,096,165; the parts reach exactly the
