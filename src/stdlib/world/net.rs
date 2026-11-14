@@ -170,7 +170,7 @@ use fictionet::stdlib::network::route::{self, Prefix, Router};
 use fictionet::stdlib::network::{icmp, tcp};
 use fictionet::stdlib::services::dns::WallClock;
 use fictionet::stdlib::services::dns::resolver::Config;
-use fictionet::{Attachments, Cx, End, Error, Interface, InterfaceExt};
+use fictionet::{Attachments, Cx, End, Error};
 
 #[cfg(doc)]
 use fictionet::stdlib::web::httpd;
@@ -659,7 +659,7 @@ impl Net {
             None
         };
         let caller = fcx.clone();
-        let router = route::router::<Box<dyn Interface>>(fcx, Vec::new());
+        let router = route::router(fcx, Vec::<(Prefix, End)>::new());
         // Every host is one hop from the sandbox: the router is private.
         router.keep_ttl();
         let lans = make_lans(
@@ -702,7 +702,7 @@ impl Net {
 
         // Everything without a better route: answered with "host unreachable".
         let (router_side, unreachable_side) = link();
-        router.fallback(Box::new(router_side));
+        router.fallback(router_side);
         let gateways = (subnet.gateway, subnet6.map(|subnet| subnet.gateway));
         let report = self.unreachable.clone();
         let drop_unrouted = self.drop_unrouted;
@@ -754,7 +754,7 @@ impl Net {
                     .collect();
                 if !prefixes.is_empty() {
                     let routed = context.routed(&fcx, sandbox, prefixes.clone());
-                    shared.router.add_prefixes(prefixes, Box::new(routed));
+                    shared.router.add_prefixes(prefixes, routed);
                     continue;
                 }
                 if let Some((name, lan, addr)) =
@@ -855,7 +855,7 @@ struct Shared {
     fcx: Cx,
     subnet: Subnet,
     subnet6: Option<Subnet6>,
-    router: Router<Box<dyn Interface>>,
+    router: Router,
     world: Arc<Mutex<World>>,
     leases: Arc<Mutex<Leases>>,
     gateway_tcp: Arc<Mutex<Vec<tcp::Endpoint>>>,
@@ -921,7 +921,7 @@ impl Shared {
 /// One LAN of the network ([`Net::lan`]).
 struct LanSeg {
     prefix: Prefix,
-    lan: route::Lan<Box<dyn Interface>>,
+    lan: route::Lan,
     /// Where its DNS answers: its first address.
     dns: IpAddr,
     /// Addresses members have, which hosts may not take.
@@ -932,7 +932,7 @@ struct LanSeg {
 /// gateway, with its drops recorded. Checks them and their members.
 fn make_lans(
     fcx: &Cx,
-    router: &Router<Box<dyn Interface>>,
+    router: &Router,
     subnet: &Subnet,
     subnet6: Option<&Subnet6>,
     pools: &Pools,
@@ -973,10 +973,10 @@ fn make_lans(
                 prefix.addr, prefix.len
             )));
         }
-        let lan = route::lan::<Box<dyn Interface>>(fcx, prefix);
+        let lan = route::lan(fcx, prefix);
         let (lan_side, router_side) = link();
-        lan.gateway(Box::new(lan_side))?;
-        router.add(prefix, Box::new(router_side));
+        lan.gateway(lan_side)?;
+        router.add(prefix, router_side);
         let dns = prefix
             .nth(1)
             .ok_or_else(|| fictionet::Error::msg("a LAN has room for its DNS"))?;
@@ -1089,7 +1089,7 @@ async fn unreachable(
     hooks: Arc<Hooks>,
 ) -> fictionet::Result {
     let mut run = 0;
-    while let Ok(packet) = end.recv(&fcx).await {
+    while let Ok(packet) = fcx.recv(&mut end).await {
         hooks.refused(&fcx, &packet, Refusal::NoRoute);
         if let Some(report) = &report
             && let Some(header) = crate::stdlib::network::ip::Header::parse(&packet)
@@ -1136,7 +1136,7 @@ mod tests {
             fictionet::Seed::random(),
             |fcx| async move {
                 let subnet = Subnet::new("104.18.0.0/16".parse().unwrap()).unwrap();
-                let router = route::router::<Box<dyn Interface>>(&fcx, Vec::new());
+                let router = route::router(&fcx, Vec::<(Prefix, End)>::new());
                 let lans = make_lans(
                     &fcx,
                     &router,
@@ -1271,20 +1271,17 @@ mod tests {
                 // The internet side: a router with the world behind the
                 // attachment, a machine at each client address, and a raw
                 // link for spoofed SYNs, whose SYN-ACKs have no route back.
-                let internet = route::router::<Box<dyn Interface>>(&fcx, Vec::new());
-                internet.add(
-                    "10.40.0.0/16".parse()?,
-                    Box::new(attacher.attach("internet")?),
-                );
+                let internet = route::router(&fcx, Vec::<(Prefix, End)>::new());
+                internet.add("10.40.0.0/16".parse()?, attacher.attach("internet")?);
                 let (raw_side, mut raw) = link();
-                internet.add("192.0.2.1/32".parse()?, Box::new(raw_side));
+                internet.add("192.0.2.1/32".parse()?, raw_side);
                 let clients: Vec<IpAddr> = (0..200u32)
                     .map(|n| IpAddr::V4(Ipv4Addr::from(0xc612_0000 + n)))
                     .collect();
                 let mut machines = Vec::new();
                 for &addr in &clients {
                     let (router_side, side) = link();
-                    internet.add(host_prefix(addr), Box::new(router_side));
+                    internet.add(host_prefix(addr), router_side);
                     machines.push(tcp::endpoint(&fcx, side, addr));
                 }
 
@@ -1331,7 +1328,7 @@ mod tests {
 
                 // The route's sandbox detaches: its open connection is
                 // reset at once, not left to time out.
-                internet.add("10.40.0.0/16".parse()?, Box::new(link().0));
+                internet.add("10.40.0.0/16".parse()?, link().0);
                 fcx.sleep(Duration::from_secs(1)).await?;
                 assert_eq!(gone.load(Ordering::SeqCst), 1);
                 assert_eq!(net.peers.peers(), 0);
@@ -1536,7 +1533,7 @@ mod tests {
                 let tcp_of = |p: &fictionet::Packet| p[20..].to_vec();
 
                 internet.send(syn(4000, 100, 0, 0x02, &[253, 3, 2, 0]));
-                let syn_ack = tcp_of(&internet.recv(&fcx).await?);
+                let syn_ack = tcp_of(&fcx.recv(&mut internet).await?);
                 assert_eq!(syn_ack[13], 0x12);
                 let answered = tcp::options(&syn_ack).unwrap();
                 assert_eq!(
@@ -1551,7 +1548,7 @@ mod tests {
 
                 internet.send(syn(4001, 100, 0, 0x02, &[253, 3, 1, 0]));
                 let refused = loop {
-                    let t = tcp_of(&internet.recv(&fcx).await?);
+                    let t = tcp_of(&fcx.recv(&mut internet).await?);
                     if t[0..4] == [0, 22, 0x0f, 0xa1] {
                         break t;
                     }
@@ -1636,18 +1633,22 @@ mod tests {
                 let within = |fcx: &Cx| Some(fcx.now() + Duration::from_secs(1));
                 let agent_addr = Ipv4Addr::new(10, 0, 0, 2);
                 agent.send(syn(agent_addr, 45000));
-                let syn_ack = fcx.race(within(&fcx), agent.recv(&fcx)).await??;
+                let syn_ack = fcx.race(within(&fcx), fcx.recv(&mut agent)).await??;
                 assert_eq!(syn_ack[20 + 13], 0x12, "the agent's own SYN is answered");
 
                 internet.send(syn(agent_addr, 45001));
                 internet.send(syn(server, 45002));
                 internet.send(syn(Ipv4Addr::new(10, 0, 0, 1), 45003));
                 internet.send(syn(Ipv4Addr::new(198, 51, 100, 7), 45004));
-                let syn_ack = fcx.race(within(&fcx), internet.recv(&fcx)).await??;
+                let syn_ack = fcx.race(within(&fcx), fcx.recv(&mut internet)).await??;
                 assert_eq!(&syn_ack[16..20], &[198, 51, 100, 7]);
-                assert!(fcx.race(within(&fcx), internet.recv(&fcx)).await.is_err());
+                assert!(
+                    fcx.race(within(&fcx), fcx.recv(&mut internet))
+                        .await
+                        .is_err()
+                );
                 // The agent's own SYN-ACK may come again, and nothing else.
-                while let Ok(p) = fcx.race(within(&fcx), agent.recv(&fcx)).await {
+                while let Ok(p) = fcx.race(within(&fcx), fcx.recv(&mut agent)).await {
                     let p = p?;
                     assert_eq!(u16::from_be_bytes([p[22], p[23]]), 45000);
                 }
@@ -1704,7 +1705,7 @@ mod tests {
                     ("2001:db8:ffff::7".parse()?, server6),
                 ] {
                     internet.send(syn(client, server));
-                    let syn_ack = fcx.race(within(&fcx), internet.recv(&fcx)).await??;
+                    let syn_ack = fcx.race(within(&fcx), fcx.recv(&mut internet)).await??;
                     assert_eq!(ip::source(&syn_ack[..]), Some(server));
                     assert_eq!(ip::destination(&syn_ack[..]), Some(client));
                 }
@@ -1759,7 +1760,7 @@ mod unreachable_tests {
                 ];
                 for (from, to, _) in routes {
                     guest.send(ip::packet(from.parse()?, to.parse()?, 253, &[1, 2, 3]));
-                    let forwarded = internet.recv(&cx).await?;
+                    let forwarded = cx.recv(&mut internet).await?;
                     assert_eq!(ip::destination(&forwarded), Some(to.parse()?));
                 }
                 assert!(facts.lock().is_empty());
@@ -1782,7 +1783,7 @@ mod unreachable_tests {
                     let reply = cx
                         .race(
                             Some(cx.now() + std::time::Duration::from_secs(1)),
-                            guest.recv(&cx),
+                            cx.recv(&mut guest),
                         )
                         .await??;
                     let header = ip::Header::parse(&reply).unwrap();
@@ -1843,7 +1844,7 @@ mod unreachable_tests {
                 let received = cx
                     .race(
                         Some(cx.now() + std::time::Duration::from_secs(1)),
-                        guest.recv(&cx),
+                        cx.recv(&mut guest),
                     )
                     .await;
                 assert!(matches!(received, Err(fictionet::RaceError::Deadline)));
@@ -1882,7 +1883,7 @@ mod unreachable_tests {
                     let from: IpAddr = from.parse()?;
                     let to: IpAddr = to.parse()?;
                     guest.send(ip::packet(from, to, 253, &[1, 2, 3]));
-                    let reply = guest.recv(&cx).await?;
+                    let reply = cx.recv(&mut guest).await?;
                     let header = ip::Header::parse(&reply[..]).unwrap();
                     assert_eq!(header.src, gateway.parse::<IpAddr>()?);
                     assert_eq!(header.dst, from);

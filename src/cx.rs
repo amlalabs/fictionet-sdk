@@ -97,7 +97,7 @@ use crate::world::Step;
 /// [`running`](crate::guide::running#cancellation-is-cooperative) shows.
 ///
 /// Stdlib tasks stop when their region is cancelled, or when they have
-/// nothing left to do because the [`Interface`](crate::Interface)s they
+/// nothing left to do because the [`End`](crate::End)s they
 /// read from have closed. Packets still in flight when a task stops are
 /// lost, as they would be on a real network link that is unplugged.
 #[derive(Clone)]
@@ -348,6 +348,23 @@ impl Cx {
         }
     }
 
+    /// Waits for the next packet sent to `end` from the other end of its
+    /// link, as a step run with [`run`](Self::run).
+    ///
+    /// Returns [`RecvError::Closed`](crate::RecvError::Closed) once the
+    /// other end is gone and every packet it sent has been received.
+    /// Returns early with [`RecvError::Cancelled`](crate::RecvError::Cancelled)
+    /// if this `Cx`'s [region](Cx#regions) is cancelled. So a loop that
+    /// waits on `recv` stops on its own when its region is cancelled, with
+    /// no extra code.
+    ///
+    /// # Panics
+    ///
+    /// Outside the tasks of the run the end's link was made in.
+    pub fn recv<'a>(&'a self, end: &'a mut crate::End) -> Run<crate::Recv<'a>> {
+        self.run(crate::Recv::new(self, end))
+    }
+
     /// Calls `with` with the budget node in the run's world of the task
     /// being polled, as a step of that task reaches it: a stack driven in
     /// the task charges it through [`Driver::within`](crate::stdlib::layer::Driver::within).
@@ -416,7 +433,7 @@ impl Cx {
     ///
     /// All of a run's tasks share one thread, and a task keeps that thread
     /// until it waits. A loop that always has more to do, such as one reading
-    /// a busy [`Interface`](crate::Interface), calls this now and then so it
+    /// a busy [`End`](crate::End), calls this now and then so it
     /// cannot starve the rest of the run. Stdlib tasks yield after at most 64
     /// packets or messages in a row.
     ///

@@ -1,8 +1,8 @@
 //! How each attach type becomes IP packets.
 //!
 //! A world only ever sees IP packets. Each sandbox reaches it as an
-//! [`Attachment`](crate::Attachment), an [`Interface`](crate::Interface)
-//! that carries IPv4 and IPv6 packets and nothing else. But a sandbox does
+//! [`Attachment`](crate::Attachment), which carries an [`End`](crate::End)
+//! of a link that carries IPv4 and IPv6 packets and nothing else. But a sandbox does
 //! not always speak in IP packets. A network namespace does, through a TUN
 //! device. A virtual machine sends Ethernet frames. A program behind a
 //! proxy sends a `CONNECT` request and then a stream of bytes. Each
@@ -29,10 +29,10 @@
 //! `packet` message of the [relay protocol](crate::guide::proto): a byte that
 //! says the message is a packet, then the packet's bytes, as one datagram
 //! on the Unix `SOCK_SEQPACKET` socket (`relay::unix::send_parts`
-//! in the crate's source). On the world's side, the sandbox's
+//! in the crate's source). On the world's side, a task of the sandbox's
 //! `Attachment` reads each datagram from the connection that
-//! [`listen`](crate::listen) accepted, and returns the packet from
-//! [`recv`](crate::InterfaceExt::recv). Packets from the world go back the same
+//! [`listen`](crate::listen) accepted, and the world receives the packet on
+//! its end with [`Cx::recv`](crate::Cx::recv). Packets from the world go back the same
 //! way, one message each. There is no other kind of message after the
 //! handshake, so DHCP, neighbor discovery and DNS travel as ordinary
 //! packets when they travel at all.
@@ -50,8 +50,8 @@
 //! | `http_proxy`, `socks5` | always 1500 | nothing to set: attach's own TCP sends packets of at most 1,500 bytes. `--mtu` is refused. |
 //!
 //! When the socket is full, the types differ in one way. Packets from the
-//! world wait in a queue inside the world, with a budget of 32 MiB (see
-//! [`Interface::send`](crate::Interface::send)). Packets toward the world
+//! world wait in a queue inside the world, with a budget of 32 MiB.
+//! Packets toward the world
 //! from `tun` and `tap` are dropped when the socket is full, as a full
 //! network card queue drops them, and attach counts them and prints the
 //! count when it ends normally. The proxy types queue them instead,
@@ -299,7 +299,7 @@
 //! name or an IPv4 address, and a port.
 //!
 //! **The lowering.** Attach runs a TCP/IP stack of its own, the same one
-//! worlds use. `Stack::new` takes the world socket as an `Interface`
+//! worlds use. `Stack::new` takes the world socket as an `End`
 //! (`proxy/link.rs`), splits it with
 //! [`ip::split_protocols`](crate::stdlib::network::ip::split_protocols), and starts
 //! [`tcp::endpoint`](crate::stdlib::network::tcp::endpoint) and

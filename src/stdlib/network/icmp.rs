@@ -5,16 +5,15 @@
 //! no context. Nothing answers pings unless the world does it, so a machine
 //! with no ICMP loop looks silent to `ping`.
 //!
-//! Answering pings takes a short loop on the ICMP interface that
+//! Answering pings takes a short loop on the ICMP end that
 //! [`ip::split_protocols`] returns. It
 //! receives each ICMP packet, builds the reply with [`echo_reply`], and
 //! sends it back:
 //!
 //! ```
-//! # use fictionet::prelude::*;
-//! # use fictionet::{Cx, Interface, stdlib::network::icmp};
-//! # async fn answer(fcx: Cx, mut icmp: impl Interface, addr: std::net::IpAddr) {
-//! while let Ok(packet) = icmp.recv(&fcx).await {
+//! # use fictionet::{Cx, End, stdlib::network::icmp};
+//! # async fn answer(fcx: Cx, mut icmp: End, addr: std::net::IpAddr) {
+//! while let Ok(packet) = fcx.recv(&mut icmp).await {
 //!     if let Some(reply) = icmp::echo_reply(&packet, addr) {
 //!         icmp.send(reply);
 //!     }

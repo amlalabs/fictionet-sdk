@@ -462,7 +462,7 @@
 //! # Observation
 //!
 //! A world reports its own typed facts from its handlers. To inspect packets,
-//! wrap an interface with [`network::tap`](crate::stdlib::network::tap) and use
+//! wrap an end with [`network::tap`](crate::stdlib::network::tap) and use
 //! the stdlib dissectors on the copies.
 //!
 //! # Details
