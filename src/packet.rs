@@ -294,3 +294,11 @@ mod proofs;
 #[cfg(all(verus_keep_ghost, any(verus_world, verus_budget)))]
 #[path = "../verification/verus/packet.rs"]
 mod verus_proofs;
+
+/// What a queued packet costs against a limit beyond its bytes: its
+/// backing's record ([`Chunk::HEADER`](crate::Chunk::HEADER))
+/// and its place in the queue, the packet beside the word that says its
+/// slot is written and its share of the block of slots it sits in, at most
+/// two words. So a flood of tiny packets is bounded by what it keeps alive
+/// too.
+pub const PACKET_COST: usize = crate::Chunk::HEADER + size_of::<Packet>() + 2 * size_of::<usize>();

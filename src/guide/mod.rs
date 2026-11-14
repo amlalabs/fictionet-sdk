@@ -4,8 +4,6 @@
 //! [Where to go next](crate#where-to-go-next) gives the order to read them
 //! in.
 
-pub mod getting_started;
 pub mod lowering;
 pub mod proto;
 pub mod roadmap;
-pub mod running;
