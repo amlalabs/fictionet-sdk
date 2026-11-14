@@ -6,25 +6,6 @@ use std::sync::Arc;
 
 use fictionet::stdlib::network::tcp::Handshake;
 use fictionet::stdlib::world::net::Sandbox;
-/// How a connection's bytes travel.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum Transport {
-    /// A byte stream: TCP, or TLS over it.
-    #[default]
-    Tcp,
-    /// Datagrams: UDP.
-    Udp,
-}
-
-impl Transport {
-    /// `tcp` or `udp`.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Transport::Tcp => "tcp",
-            Transport::Udp => "udp",
-        }
-    }
-}
 
 /// What is known about a connection, or a UDP port's socket, when it
 /// arrives: who it is between, how its bytes travel, and what its
