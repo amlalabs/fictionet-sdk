@@ -90,7 +90,7 @@ explorer reaches a state by replaying its path from the start, so every
 backtrack redoes the key exchange, the server's signature and the client's
 certificate checks (in a profile of the Layer_base run, x25519 about 23%,
 P-256 signing about 20%, verification about 9%, SHA-384 about 7%). The
-large baselines therefore start their second part from forks of quiet
+large baselines therefore start their second part from forks of
 established states (below), which hold the rustls connections as they
 were. Keeping forked states for every state, not replaying paths, comes
 when the explorer moves to Stateright after M9.
@@ -218,11 +218,13 @@ The baselines, one line for each deleted base config:
 | `Write_base.cfg` | `Setup` of five calls, a stack that takes two bytes a write | holds | 935 | 11,820 | 9 | 680 ms |
 
 `Layer_base` and `Layer_repeat_base` run in two parts. The first covers
-every state up to a quiet established layer: the handshake done, the
-deadline gone, and nothing held each way. That run keeps a fork of each
-such state it reaches, and the second starts from those forks, so it
-replays no handshake cryptography. A fork carries the driver's entropy
-stream from where the state was. Two checks hold the split to the whole
+every state up to the first established layer: the handshake done, the
+deadline gone, no failure or reset, and no command held by the driver.
+That run keeps a fork of each such state it reaches, and the second
+starts from those forks, so it replays no handshake cryptography. A fork
+copies the bytes the layer holds each way into chunks of its own and
+carries the driver's entropy stream from where the state was. Two checks
+hold the split to the whole
 graph: at `Layer_live_base`, whose whole graph closes, `tls_layer::split`
 walks the whole graph and both parts and requires the whole graph's states
 to be exactly the parts' together; and
@@ -231,12 +233,11 @@ they were taken from side by side. With early data the layer refuses the
 data and fails, so that setup never reaches an established layer and runs
 whole.
 
-The split checked exactly at `Layer_live_base`: TLS 1.3, 320,947 states
-whole, 270,429 to the established layer and 136,427 from its 7,000 starts,
-the whole graph's states exactly the parts' together (1,000 s); TLS 1.2,
-160,189 whole, 129,814 and 49,963 from 2,144 starts (278 s). The live
-state counts above are these walks'; they include the pick in the key,
-which earlier runs left out.
+The split checked exactly at `Layer_live_base`, TLS 1.3: 320,947 states
+whole, 125,768 up to the established layer and 195,291 from its 112
+starts, the whole graph's states exactly the parts' together (565 s). The
+live state counts above are these walks'; they include the pick in the
+key, which earlier runs left out.
 
 Open, with no verdict: the three Kani harnesses over the layer's write
 accounting (`kani/LayerProof.rs`),
