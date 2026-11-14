@@ -232,7 +232,7 @@ mod tests {
         let mut next = walk(7);
         let mut out: Vec<Span> = Vec::new();
         for _ in 0..2000 {
-            if next() % 3 != 0 {
+            if !next().is_multiple_of(3) {
                 let capacity = (next() % 300) as usize + 1;
                 let before = region.free();
                 match region.take(capacity) {
