@@ -704,28 +704,23 @@ verus! {
     /// on the core keeps.
     #[cfg(verus_world)]
     pub(super) proof fn attach_kept(
-        before: Core, after: Core, id: AttachId, link: Id<Link>, payer: BudgetId,
+        before: Core, after: Core, name: &str, mtu: u16, payer: BudgetId, id: AttachId,
     )
         requires before.kept(),
             before.budgets.node_map().contains_key(payer.identity()),
-            after == (Core { links: after.links, attachments: after.attachments, ..before }),
+            attach_done(before, after, name, mtu, payer, Ok(id)),
             after.links.paired(), after.attachments.valid(),
-            after.attachments.resolve(id.0) is Some,
-            named(before.attachments, after.attachments.resolve(id.0)->0.name@, None),
-            after.attachments.values() == before.attachments.values().insert(
-                (id.0.slot_index(), id.0.slot_generation()), after.attachments.resolve(id.0)->0),
-            forall|other: Id<Link>| before.links.keyed_arena().resolve(other) is Some ==>
-                other.slot_index() != link.slot_index(),
-            after.links.keyed_arena().values() == before.links.keyed_arena().values().insert(
-                (link.slot_index(), link.slot_generation()), attachment_link(id, payer)),
-            after.links.keyed_arena().resolve(link) == Some(attachment_link(id, payer)),
-            after.links.rest_at(link) is Some, after.links.rest_at(link)->0.hold_nothing(),
-            forall|other: Id<Link>| other.slot_index() != link.slot_index() ==>
-                after.links.keyed_arena().resolve(other) == before.links.keyed_arena().resolve(other)
-                && after.links.rest_at(other) == before.links.rest_at(other),
+            ({
+                let link = after.attachments.resolve(id.0)->0.link;
+                &&& forall|other: Id<Link>| before.links.keyed_arena().resolve(other) is Some ==>
+                    other.slot_index() != link.slot_index()
+                &&& after.links.keyed_arena().values() == before.links.keyed_arena().values().insert(
+                    (link.slot_index(), link.slot_generation()), attachment_link(id, payer))
+            }),
         ensures after.kept(),
     {
         broadcast use fictionet_buf::indexed_specs::id_of_names;
+        let link = after.attachments.resolve(id.0)->0.link;
         let key = (link.slot_index(), link.slot_generation());
         arena_fits(before.attachments);
         before.attachments.values_resolve(id.0);
