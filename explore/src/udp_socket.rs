@@ -7,7 +7,6 @@
 use fictionet::stdlib::network::udp::SocketMutation;
 use fictionet::stdlib::network::udp::exploration::{Lab, LabState, Move, Net, Part, Violation};
 use fictionet::time::Instant;
-use fictionet_buf::Fork;
 
 use crate::world::Snapshot;
 use crate::{Model, StateKey};
@@ -70,8 +69,6 @@ impl Model for SocketCharges {
     }
 
     fn copy(&self, state: &State) -> Option<State> {
-        Some(State(LabState {
-            world: state.0.world.fork(),
-        }))
+        Some(State(state.0.fork()))
     }
 }
