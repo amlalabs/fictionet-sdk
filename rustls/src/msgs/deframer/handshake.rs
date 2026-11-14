@@ -146,6 +146,13 @@ impl HandshakeDeframer {
         }
     }
 
+    /// How far into the input the messages held reach, and how many are
+    /// held, for explorations.
+    #[cfg(feature = "explore")]
+    pub(crate) fn explore_extent(&self) -> (usize, usize) {
+        (self.outer_discard, self.spans.len())
+    }
+
     /// Returns a `BufferProgress` that skips over unprocessed handshake data.
     pub(crate) fn progress(&self) -> BufferProgress {
         BufferProgress::new(self.outer_discard)

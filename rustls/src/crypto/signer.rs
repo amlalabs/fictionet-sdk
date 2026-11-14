@@ -96,7 +96,15 @@ pub trait Signer: Debug + Send + Sync {
     /// Keep scratch paid until it is freed, and retain the output payment on
     /// the returned signature until that storage is freed. Errors must not
     /// retain unpaid heap.
-    fn sign(&self, message: &[u8], room: &mut CryptoRoom) -> Result<CryptoBytes, Error>;
+    ///
+    /// A scheme that needs randomness, such as an RSA-PSS salt, draws it
+    /// from `random`, the run's stream.
+    fn sign(
+        &self,
+        message: &[u8],
+        room: &mut CryptoRoom,
+        random: &mut dyn crate::crypto::SecureRandom,
+    ) -> Result<CryptoBytes, Error>;
 
     /// Reveals which scheme will be used when you call [`Self::sign()`].
     fn scheme(&self) -> SignatureScheme;
@@ -104,7 +112,8 @@ pub trait Signer: Debug + Send + Sync {
     /// A copy of this signer for a fork of the connection that holds it.
     ///
     /// A signer is fixed once chosen: the copy signs as this one does, with
-    /// the same key, which it may share.
+    /// the same key, which it may share. Neither holds a random source: the
+    /// stream comes with each call to [`Self::sign()`].
     fn fork(&self) -> alloc::boxed::Box<dyn Signer>;
 }
 

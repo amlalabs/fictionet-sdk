@@ -46,6 +46,60 @@ struct Above {
     unwritten: u64,
     ended: bool,
     reset: bool,
+    /// The rule an exploration broke on purpose, if any.
+    #[cfg(feature = "explore")]
+    mutation: WriteMutation,
+}
+
+/// Whether writes run without the rule [`WriteMutation::$rule`] takes
+/// out: only ever in a build with the `explore` feature.
+#[cfg(feature = "explore")]
+macro_rules! without {
+    ($above:expr, $rule:ident) => {
+        $above.mutation == WriteMutation::$rule
+    };
+}
+
+#[cfg(not(feature = "explore"))]
+macro_rules! without {
+    ($above:expr, $rule:ident) => {
+        false
+    };
+}
+
+/// A rule of [`Opened::poll_write`] taken out, chosen at run time with
+/// [`Opened::mutate`]. The explorer runs writes with each, and must
+/// find the property the rule keeps broken.
+#[cfg(feature = "explore")]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum WriteMutation {
+    /// Every rule kept.
+    #[default]
+    None,
+    /// A write the stack took in part is confirmed whole.
+    ConfirmWhole,
+    /// A completion from the stack settles every byte outstanding, not
+    /// the bytes it reports.
+    SettleAll,
+    /// A write the stack took is not remembered as outstanding.
+    ForgetWrite,
+    /// A write looks at the earlier write before it runs the stack.
+    LookFirst,
+}
+
+/// What an [`Opened`] holds besides its stack, for explorations: the
+/// runner's state, what came up and was not read, how many written bytes
+/// are outstanding, how it ended, and whether it is closing.
+#[cfg(feature = "explore")]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct OpenedSnapshot {
+    stream: Option<super::StreamSnapshot>,
+    bytes: Vec<Vec<u8>>,
+    unwritten: u64,
+    ended: bool,
+    reset: bool,
+    closing: bool,
+    mutation: WriteMutation,
 }
 
 impl Above {
@@ -57,6 +111,10 @@ impl Above {
             StreamEvent::Data(chunk) => {
                 self.len += chunk.len();
                 self.bytes.push_back(chunk);
+                Admit::Taken
+            }
+            StreamEvent::Written(_) if without!(self, SettleAll) => {
+                self.unwritten = 0;
                 Admit::Taken
             }
             StreamEvent::Written(n) => {
@@ -95,6 +153,36 @@ where
             live: Live::new(fcx, conn, stack, budget, limits),
             above: Above::default(),
             closing: false,
+        }
+    }
+
+    /// Runs writes from now on without the rule `mutation` takes out, or
+    /// with every rule for [`WriteMutation::None`].
+    #[cfg(feature = "explore")]
+    pub fn mutate(&mut self, mutation: WriteMutation) {
+        self.above.mutation = mutation;
+    }
+
+    /// What it holds besides the stack, with times taken from `now`, for
+    /// explorations.
+    #[cfg(feature = "explore")]
+    pub fn snapshot(&self, now: fictionet::time::Instant) -> OpenedSnapshot {
+        let probe = super::StreamProbe::default();
+        self.live.observe(&probe);
+        OpenedSnapshot {
+            // An opened stack has no limits, so no horizon applies.
+            stream: probe.snapshot(now, std::time::Duration::ZERO),
+            bytes: self
+                .above
+                .bytes
+                .iter()
+                .map(|chunk| chunk.to_vec())
+                .collect(),
+            unwritten: self.above.unwritten,
+            ended: self.above.ended,
+            reset: self.above.reset,
+            closing: self.closing,
+            mutation: self.above.mutation,
         }
     }
 
@@ -198,6 +286,9 @@ where
         if fcx.is_cancelled() {
             return Poll::Ready(Err(ConnError::Cancelled));
         }
+        if without!(self.above, LookFirst) && self.above.unwritten > 0 {
+            return Poll::Pending;
+        }
         self.pump(fcx, cx)?;
         if self.closing {
             return Poll::Ready(Err(ConnError::Closed));
@@ -215,12 +306,15 @@ where
         let command = StreamCommand::Write(Chunk::from(bytes));
         let taken = match self.live.driver().command(command).map_err(Into::into)? {
             Admit::Taken => n,
+            Admit::Partial(StreamCommand::Write(_)) if without!(self.above, ConfirmWhole) => n,
             Admit::Partial(StreamCommand::Write(rest)) => n - rest.len(),
             Admit::Closed(_) => return Poll::Ready(Err(ConnError::Closed)),
             Admit::Blocked(_) => return Poll::Pending,
             Admit::Partial(_) => return Poll::Ready(Err(ConnError::Broken)),
         };
-        self.above.unwritten += taken as u64;
+        if !without!(self.above, ForgetWrite) {
+            self.above.unwritten += taken as u64;
+        }
         Poll::Ready(Ok(taken))
     }
 

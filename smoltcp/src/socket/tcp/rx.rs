@@ -3,7 +3,7 @@
 
 use std::collections::VecDeque;
 
-use fictionet_buf::{Budget, Chunk, Pool};
+use fictionet_buf::{Budget, Chunk, Fork, Pool};
 
 /// The most chunks one direction of a connection retains: what it is
 /// charged for when it opens.
@@ -48,6 +48,34 @@ pub(crate) struct RxStore {
     waiting: VecDeque<(usize, Chunk)>,
     budget: Budget,
     pool: Pool,
+}
+
+/// `chunks` in a queue with room for [`SEGMENTS`] of them, as a store
+/// keeps its chunks from the start.
+pub(crate) fn copies<T>(chunks: impl Iterator<Item = T>) -> VecDeque<T> {
+    let mut queue = VecDeque::with_capacity(SEGMENTS);
+    queue.extend(chunks);
+    queue
+}
+
+/// A store with the same bytes, each chunk copied and charged to the
+/// store's budget, sharing nothing with this one: see
+/// [`Socket`](super::Socket)'s fork.
+impl Fork for RxStore {
+    fn fork(&self) -> RxStore {
+        RxStore {
+            capacity: self.capacity,
+            unread: self.unread,
+            ready: copies(self.ready.iter().map(|c| c.fork_in(&self.budget))),
+            waiting: copies(
+                self.waiting
+                    .iter()
+                    .map(|(at, c)| (*at, c.fork_in(&self.budget))),
+            ),
+            budget: self.budget.clone(),
+            pool: self.pool.clone(),
+        }
+    }
 }
 
 impl RxStore {

@@ -1,6 +1,5 @@
 use super::carrier::CreditLease;
 use super::charged::charge_places;
-use super::driver::Stuck;
 use super::env::Wakes;
 use std::cell::OnceCell;
 use std::collections::VecDeque;
@@ -12,11 +11,10 @@ use std::task::{Wake, Waker};
 
 use fictionet::stdlib::layer::{
     Admit, Audit, Budget, Charge, ChargedDeque, Child, ChildId, Closing, CommandOf, Credited, Env,
-    EventOf, Held, Layer, Mux, MuxCommand, MuxEvent, OwnedWork, Port, Refusals, Starved,
-    TimerFault, Top, Waiter, WorkOwner,
+    EventOf, Held, Layer, Mux, MuxCommand, MuxEvent, Nest, NotAfterNow, OwnedWork, Port, Refusals,
+    Refused, Starved, Top, Waiter, WorkOwner,
 };
 use fictionet::sync::Mutex;
-use fictionet::time::Instant;
 use slab::Slab;
 
 /// How many commands wait for the mux, and how many of those places only
@@ -82,11 +80,10 @@ type ChildBudget<O> = dyn FnMut(ChildId, &O, &Budget) -> Budget + Send;
 /// timers and work, when the child closes. Its timers and work are keyed by
 /// its [`ChildId`], so a result for a closed child reaches nothing, even if
 /// a new child has its slot. A child that fails is closed and reported
-/// ([`ChildReport::Failed`]), as is a child that does nothing for its due
-/// timer or is terminal and reports a deadline ([`ChildReport::Timer`]). Its
-/// siblings go on. When a child's timer no longer applies while a
-/// sibling's is due, the router's [`on_timer`](Layer::on_timer) answers
-/// `true`, since its own deadline is still due.
+/// ([`ChildReport::Failed`]), as is a child that arms a timer for a time
+/// not later than now ([`ChildReport::Timer`]). Its siblings go on. A
+/// child's timers are the stack's, named by its id ([`Nest`]), and are
+/// disarmed when it closes.
 ///
 /// Every child gets `window` credit units for its events. A child that stops
 /// reading holds at most `window` units plus bounded item and completion
@@ -101,10 +98,8 @@ type ChildBudget<O> = dyn FnMut(ChildId, &O, &Budget) -> Budget + Send;
 /// returned credit, and goes back to the end while its visits move or find
 /// the mux's queue full. An advance visits the children ready when it
 /// starts, in queue order, at most 64 of them. A child that was called
-/// waits in the work queue until its layer has no work to hand over. Its
-/// deadline, read after each call, waits in a heap ordered by time and then
-/// by when it was armed, so of children due together the one whose timer
-/// fired last comes last. At most 4096 children can be configured. Byte
+/// waits in the work queue until its layer has no work to hand over. At
+/// most 4096 children can be configured. Byte
 /// receive credit returns when its backing is released; atomic message
 /// credit returns on admission, independently of memory.
 ///
@@ -151,8 +146,6 @@ where
     ready: List,
     /// Children whose layers may have work to hand over.
     work: List,
-    /// How many deadlines have been armed, to order those due together.
-    armed: u64,
     limit: usize,
     window: u64,
     /// How many open children wait for memory.
@@ -163,7 +156,7 @@ where
 
 /// The router's storage, paid for as one: its two queues, and for each
 /// child place a place in every table, which are the children, their ids
-/// in order, the deadline heap, the wake queue, a closing place in the
+/// in order, the wake queue, a closing place in the
 /// command queue, and what a closed child leaves for the next ([`Spare`]).
 /// The places grow only here, every table together or none: the growth is
 /// charged first, as a charged queue grows, by doubling when the budget
@@ -174,9 +167,6 @@ struct Places<B: Layer, K: Port> {
     kids: Slab<Kid<B>>,
     /// Their ids and keys, in id order.
     order: Vec<(ChildId, usize)>,
-    /// The keys of children with a deadline, a binary heap with the first
-    /// due at the top. Each child knows where it is.
-    timers: Vec<usize>,
     /// The children something outside a call reached ([`ChildWake`]).
     woken: Arc<Woken>,
     /// Commands for the mux: [`QUEUE`] places, and one more for each child
@@ -220,7 +210,6 @@ impl<B: Layer, K: Port> Places<B, K> {
         Places {
             kids: Slab::new(),
             order: Vec::new(),
-            timers: Vec::new(),
             woken: Arc::new(Woken {
                 any: AtomicBool::new(false),
                 keys: Mutex::new(Vec::new()),
@@ -240,10 +229,10 @@ impl<B: Layer, K: Port> Places<B, K> {
 
     /// One child place: the child itself, a vacant place's next key
     /// included, its wake state with its two counts, its place in the wake
-    /// queue, its id in order, its place in the deadline heap, its closing
-    /// place in the command queue, and its place among the spares with
-    /// what a child's other parts hold behind their counts: its budget's
-    /// record, its work's lifetime and its receive window's charge.
+    /// queue, its id in order, its closing place in the command queue, and
+    /// its place among the spares with what a child's other parts hold
+    /// behind their counts: its budget's record, its work's lifetime and
+    /// its receive window's charge.
     fn place_bytes() -> usize {
         let counted = |bytes: usize| 2 * size_of::<usize>() + bytes;
         size_of::<Kid<B>>()
@@ -251,7 +240,6 @@ impl<B: Layer, K: Port> Places<B, K> {
             + counted(size_of::<ChildWake>())
             + size_of::<usize>()
             + size_of::<(ChildId, usize)>()
-            + size_of::<usize>()
             + size_of::<MuxCommand<B::Lower, K>>()
             + size_of::<Spare>()
             + Budget::VIEW_BYTES
@@ -318,7 +306,6 @@ impl<B: Layer, K: Port> Places<B, K> {
     fn grow_to(&mut self, count: usize) {
         self.kids.reserve_exact(count - self.kids.len());
         self.order.reserve_exact(count - self.order.len());
-        self.timers.reserve_exact(count - self.timers.len());
         // Only open children wait in the wake queue, fewer than `count`.
         let mut keys = self.woken.keys.lock();
         let queued = keys.len();
@@ -356,7 +343,6 @@ impl<B: Layer, K: Port> Places<B, K> {
         };
         self.kids = Slab::with_capacity(count);
         self.order = Vec::with_capacity(count);
-        self.timers = Vec::with_capacity(count);
         // Closed children left the wake queue, so it is empty.
         *self.woken.keys.lock() = Vec::with_capacity(count);
         self.down.shrink_to(QUEUE + count);
@@ -459,13 +445,11 @@ struct Kid<B: Layer> {
     waiter: ChildWaker,
     /// Its places in the ready and work lists.
     links: [Link; 2],
-    /// Its deadline after its last call, the arming number that orders it
-    /// among deadlines at the same moment, and where it is in the heap.
-    // A timer's name is a protocol identifier and holds no charge.
+    /// The names of the timers it asked to arm and has not disarmed, or
+    /// seen fire: what closing it disarms. Names are fixed protocol
+    /// identifiers, a handful per layer, and hold no charge.
     #[audit(skip)]
-    due: Option<(Instant, B::Timer)>,
-    armed: u64,
-    heap: Option<usize>,
+    timers: Vec<B::Timer>,
     /// What pays for the memory of the bytes in its receive window, shared
     /// by every chunk that waits in it.
     window: Arc<Charge>,
@@ -523,9 +507,7 @@ impl<B: Layer> Kid<B> {
             wake,
             waiter,
             links: _,
-            due,
-            armed: _,
-            heap: _,
+            timers: _,
             mut window,
             lent: _,
             max_command: _,
@@ -538,7 +520,7 @@ impl<B: Layer> Kid<B> {
         owner.cancel();
         // The rest of the child goes first, its layer and its chunks among
         // them, so a window nothing else holds after is the router's alone.
-        drop((urgent, layer, inbox, waiter, due, outbox));
+        drop((urgent, layer, inbox, waiter, outbox));
         let kept = match Arc::get_mut(&mut window) {
             Some(charge) => {
                 *charge = Charge::nothing(idle);
@@ -776,13 +758,23 @@ impl ChildWaker {
     /// The waiter, made now to wake `around`'s waker if there is none yet.
     pub(super) fn waiter(&self, around: impl FnOnce() -> Waker) -> &Waiter {
         self.made.get_or_init(|| {
-            let child = self.child.clone();
-            let around = around();
-            Waiter::from_fn(move || {
-                child.notify();
-                around.wake_by_ref();
-            })
+            let child = Waker::from(Arc::new(ChildNotice(self.child.clone())));
+            Waiter::chained(child, around())
         })
+    }
+}
+
+/// The child's part of a waiter's wake: the child is queued to be
+/// visited, and the waker around it does the rest.
+struct ChildNotice(Arc<ChildWake>);
+
+impl Wake for ChildNotice {
+    fn wake(self: Arc<Self>) {
+        self.0.notify();
+    }
+
+    fn wake_by_ref(self: &Arc<Self>) {
+        self.0.notify();
     }
 }
 
@@ -826,18 +818,68 @@ pub enum ChildReport<E, X> {
     /// A child was not taken, or broke its limits once taken, and was
     /// closed at once for the cause given, the one its close carried.
     Refused(ChildId, Closing),
-    /// A child's layer, or a part of it, broke the deadline rule
-    /// ([`Layer::deadline`]). The child was closed as failed; its siblings
-    /// go on.
+    /// A child's layer, or a part of it, armed a timer for a time not
+    /// later than now ([`Env::arm`]). The child was closed as failed; its
+    /// siblings go on.
     Timer {
         /// The child.
         id: ChildId,
-        /// The type name of the layer that broke the rule.
+        /// The type name of the layer that armed it.
         layer: &'static str,
-        /// How it broke it.
-        fault: TimerFault,
+        /// The time it asked for, and the time of its call.
+        #[audit(skip)]
+        refused: NotAfterNow,
     },
 }
+
+/// A child's timers among its router's: named by the child's id.
+impl<Q> Nest<(ChildId, Q), Q> for ChildId {
+    fn wrap(&self, timer: Q) -> (ChildId, Q) {
+        (*self, timer)
+    }
+
+    fn unwrap<'t>(&self, (id, timer): &'t (ChildId, Q)) -> Option<&'t Q> {
+        (id == self).then_some(timer)
+    }
+}
+
+/// A child's place among its router's timers: named by the child's id,
+/// keeping the names the child arms, so closing the child disarms them
+/// without a look through every timer of the stack.
+struct Named<'k, Q> {
+    id: ChildId,
+    names: &'k mut Vec<Q>,
+}
+
+impl<'k, Q> Named<'k, Q> {
+    fn new(id: ChildId, names: &'k mut Vec<Q>) -> Named<'k, Q> {
+        Named { id, names }
+    }
+}
+
+impl<Q: Copy + Eq> Nest<(ChildId, Q), Q> for Named<'_, Q> {
+    fn wrap(&self, timer: Q) -> (ChildId, Q) {
+        (self.id, timer)
+    }
+
+    fn unwrap<'t>(&self, (id, timer): &'t (ChildId, Q)) -> Option<&'t Q> {
+        (*id == self.id).then_some(timer)
+    }
+
+    fn armed(&mut self, timer: &Q) {
+        if !self.names.contains(timer) {
+            self.names.push(*timer);
+        }
+    }
+
+    fn disarmed(&mut self, timer: &Q) {
+        self.names.retain(|name| name != timer);
+    }
+}
+
+/// The router's environment: its reports and its children's timers.
+type RouterEnv<'e, B> =
+    Env<'e, ChildReport<<B as Layer>::Report, <B as Layer>::Error>, (ChildId, <B as Layer>::Timer)>;
 
 /// The mux sent a child more than the credit granted for it: a broken mux,
 /// so the whole connection stops. Memory never stops it: what the budget
@@ -882,7 +924,6 @@ where
             close_finished: false,
             ready: List::new(List::READY),
             work: List::new(List::WORK),
-            armed: 0,
             limit,
             window,
             waiting: 0,
@@ -920,7 +961,8 @@ where
         Some(self.places.order[at].1)
     }
 
-    fn remove(&mut self, id: ChildId) -> Option<Kid<B>> {
+    /// Takes child `id` out, with its timers.
+    fn remove(&mut self, env: &mut RouterEnv<'_, B>, id: ChildId) -> Option<Kid<B>> {
         let at = self
             .places
             .order
@@ -929,10 +971,10 @@ where
         let key = self.places.order.remove(at).1;
         self.ready.unlink(&mut self.places.kids, key);
         self.work.unlink(&mut self.places.kids, key);
-        if let Some(place) = self.places.kids[key].heap {
-            self.unschedule(place);
+        let mut kid = self.places.kids.remove(key);
+        for name in kid.timers.drain(..) {
+            env.disarm(&(id, name));
         }
-        let kid = self.places.kids.remove(key);
         kid.wake.close();
         self.waiting -= usize::from(kid.memory);
         Some(kid)
@@ -954,94 +996,46 @@ where
     }
 
     /// Takes child `id` out and retires it, handing back its handle.
-    fn close(&mut self, id: ChildId) -> Option<Child> {
-        let kid = self.remove(id)?;
+    fn close(&mut self, env: &mut RouterEnv<'_, B>, id: ChildId) -> Option<Child> {
+        let kid = self.remove(env, id)?;
         Some(self.retire(kid))
     }
 
-    /// Child `key` was called: its layer may have work, its deadline is
-    /// read again, and with `ready` it needs a visit. A timer that `fired`
-    /// is armed again even at the same moment, behind the others.
-    fn called(&mut self, key: usize, ready: bool, fired: bool) {
+    /// Child `key` was called: its layer may have work, and with `ready` it
+    /// needs a visit.
+    fn called(&mut self, key: usize, ready: bool) {
         if ready {
             self.ready.push(&mut self.places.kids, key);
         }
         self.work.push(&mut self.places.kids, key);
-        let due = self.places.kids[key].layer.deadline();
-        self.schedule(key, due, fired);
     }
 
-    /// Sets child `key`'s deadline in the heap.
-    fn schedule(&mut self, key: usize, due: Option<(Instant, B::Timer)>, fired: bool) {
-        let kid = &mut self.places.kids[key];
-        if !fired && kid.due == due {
-            return;
+    /// After a call into child `id`, at `key`, that began with its budget's
+    /// refusals at `since` and ended with `result`, and in which `refused`
+    /// was the timer it armed for a time not later than now, if any: a
+    /// child that failed or armed such a timer is closed and reported, one
+    /// whose charge needed more than its whole limit is refused, and any
+    /// other is readied.
+    fn after_call(
+        &mut self,
+        env: &mut RouterEnv<'_, B>,
+        (id, key): (ChildId, usize),
+        since: Refusals,
+        result: Result<(), B::Error>,
+        refused: Option<Refused>,
+    ) {
+        if let Err(e) = result {
+            self.fail(env, id, ChildReport::Failed(id, e));
+        } else if let Some(Refused { layer, refused }) = refused {
+            self.fail(env, id, ChildReport::Timer { id, layer, refused });
+        } else if self.places.kids[key]
+            .wait_for_memory(since, env.wakes(), false, &mut self.waiting)
+            .is_some()
+        {
+            self.refuse(env, id, Closing::Failed);
+        } else {
+            self.called(key, true);
         }
-        let place = kid.heap;
-        kid.due = due;
-        if kid.due.is_none() {
-            if let Some(place) = place {
-                self.unschedule(place);
-            }
-            return;
-        }
-        self.armed += 1;
-        kid.armed = self.armed;
-        let place = place.unwrap_or_else(|| {
-            self.places.timers.push(key);
-            self.places.timers.len() - 1
-        });
-        let place = self.sift_up(place);
-        self.sift_down(place);
-    }
-
-    /// Takes the deadline at `place` out of the heap.
-    fn unschedule(&mut self, place: usize) {
-        let key = self.places.timers.swap_remove(place);
-        self.places.kids[key].heap = None;
-        if place < self.places.timers.len() {
-            let place = self.sift_up(place);
-            self.sift_down(place);
-        }
-    }
-
-    /// When the child at heap `place` is due, and its arming number.
-    fn due_at(&self, place: usize) -> (Instant, u64) {
-        let kid = &self.places.kids[self.places.timers[place]];
-        let (at, _) = kid.due.as_ref().expect("a scheduled child has a deadline");
-        (*at, kid.armed)
-    }
-
-    fn sift_up(&mut self, mut place: usize) -> usize {
-        while place > 0 {
-            let parent = (place - 1) / 2;
-            if self.due_at(parent) <= self.due_at(place) {
-                break;
-            }
-            self.places.timers.swap(parent, place);
-            self.places.kids[self.places.timers[place]].heap = Some(place);
-            place = parent;
-        }
-        self.places.kids[self.places.timers[place]].heap = Some(place);
-        place
-    }
-
-    fn sift_down(&mut self, mut place: usize) {
-        loop {
-            let mut first = place;
-            for child in [2 * place + 1, 2 * place + 2] {
-                if child < self.places.timers.len() && self.due_at(child) < self.due_at(first) {
-                    first = child;
-                }
-            }
-            if first == place {
-                break;
-            }
-            self.places.timers.swap(first, place);
-            self.places.kids[self.places.timers[place]].heap = Some(place);
-            place = first;
-        }
-        self.places.kids[self.places.timers[place]].heap = Some(place);
     }
 
     /// Readies the children something reached from outside a call, in id
@@ -1079,14 +1073,14 @@ where
     }
 
     /// Closes a failed child and reports `why`: its error, or the part of
-    /// it that broke the deadline rule.
+    /// it that asked for a timer at a time not later than now.
     fn fail(
         &mut self,
-        env: &mut Env<'_, ChildReport<B::Report, B::Error>>,
+        env: &mut RouterEnv<'_, B>,
         id: ChildId,
         why: ChildReport<B::Report, B::Error>,
     ) {
-        if let Some(handle) = self.close(id) {
+        if let Some(handle) = self.close(env, id) {
             // Closing is bounded by the mux's own limit on children: the
             // mux keeps the slot until it takes this command.
             self.places.down.push_back(handle.close(Closing::Failed));
@@ -1096,13 +1090,8 @@ where
 
     /// Closes a child that broke its limits, for the cause `why`, and
     /// reports it with that cause. Dropping it cancels its work.
-    fn refuse(
-        &mut self,
-        env: &mut Env<'_, ChildReport<B::Report, B::Error>>,
-        id: ChildId,
-        why: Closing,
-    ) {
-        if let Some(handle) = self.close(id) {
+    fn refuse(&mut self, env: &mut RouterEnv<'_, B>, id: ChildId, why: Closing) {
+        if let Some(handle) = self.close(env, id) {
             self.places.down.push_back(handle.close(why));
             env.report(ChildReport::Refused(id, why));
         }
@@ -1124,14 +1113,21 @@ where
     /// command out, and credit granted again. Returns whether anything
     /// moved. The child stays ready if something moved or if the mux's
     /// queue had no room for what it has to send.
-    fn visit(&mut self, env: &mut Env<'_, ChildReport<B::Report, B::Error>>, key: usize) -> bool {
+    fn visit(&mut self, env: &mut RouterEnv<'_, B>, key: usize) -> bool {
         self.ready.unlink(&mut self.places.kids, key);
         let since = self.places.kids[key].budget.refusals();
-        let Some((moved, waiting)) = self.visit_kid(env, key) else {
+        let id = self.places.kids[key].id;
+        // A timer the child arms for a time not later than now ends the
+        // child, not the stack.
+        let (visited, refused) = env.noted(|env| self.visit_kid(env, key));
+        let Some((moved, waiting)) = visited else {
             return true;
         };
+        if let Some(Refused { layer, refused }) = refused {
+            self.fail(env, id, ChildReport::Timer { id, layer, refused });
+            return true;
+        }
         let kid = &mut self.places.kids[key];
-        let id = kid.id;
         if kid
             .wait_for_memory(since, env.wakes(), true, &mut self.waiting)
             .is_some()
@@ -1139,25 +1135,26 @@ where
             self.refuse(env, id, Closing::Failed);
             return true;
         }
-        self.called(key, moved || waiting, false);
+        self.called(key, moved || waiting);
         moved
     }
 
     /// The visit itself: whether anything moved and whether the child waits
     /// for room in the mux's queue, or `None` if the child was closed.
-    fn visit_kid(
-        &mut self,
-        env: &mut Env<'_, ChildReport<B::Report, B::Error>>,
-        key: usize,
-    ) -> Option<(bool, bool)> {
+    fn visit_kid(&mut self, env: &mut RouterEnv<'_, B>, key: usize) -> Option<(bool, bool)> {
         let kid = &mut self.places.kids[key];
         let id = kid.id;
         let report = move |e| ChildReport::Event(id, e);
         // Until `take_released` below. A closed child takes nothing more.
         kid.wake.enter();
-        let mut moved = match env.scoped_child(&kid.budget, &kid.waiter, report, |env| {
-            kid.layer.advance(env)
-        }) {
+        let mut moved = match env.scoped_child(
+            &kid.budget,
+            &kid.waiter,
+            &mut kid.layer,
+            report,
+            Named::new(id, &mut kid.timers),
+            |layer, env| layer.advance(env),
+        ) {
             Ok(moved) => moved,
             Err(e) => {
                 self.fail(env, id, ChildReport::Failed(id, e));
@@ -1165,9 +1162,14 @@ where
             }
         };
         if let Some(event) = kid.urgent.take() {
-            match env.scoped_child(&kid.budget, &kid.waiter, report, |env| {
-                kid.layer.on_event(env, event)
-            }) {
+            match env.scoped_child(
+                &kid.budget,
+                &kid.waiter,
+                &mut kid.layer,
+                report,
+                Named::new(id, &mut kid.timers),
+                |layer, env| layer.on_event(env, event),
+            ) {
                 Ok(Admit::Taken | Admit::Closed(_)) => moved = true,
                 Ok(Admit::Blocked(event) | Admit::Partial(event)) => kid.urgent = Some(event),
                 Err(e) => {
@@ -1178,9 +1180,14 @@ where
         }
         if let Some((event, retained)) = kid.inbox.pop_front() {
             let cost = event.credit();
-            match env.scoped_child(&kid.budget, &kid.waiter, report, |env| {
-                kid.layer.on_event(env, event)
-            }) {
+            match env.scoped_child(
+                &kid.budget,
+                &kid.waiter,
+                &mut kid.layer,
+                report,
+                Named::new(id, &mut kid.timers),
+                |layer, env| layer.on_event(env, event),
+            ) {
                 Ok(Admit::Taken | Admit::Closed(_)) => {
                     if !retained {
                         kid.owed += cost;
@@ -1204,9 +1211,14 @@ where
             }
         }
         if kid.outbox.is_none() {
-            kid.outbox = env.scoped_child(&kid.budget, &kid.waiter, report, |env| {
-                kid.layer.take_command(env)
-            });
+            kid.outbox = env.scoped_child(
+                &kid.budget,
+                &kid.waiter,
+                &mut kid.layer,
+                report,
+                Named::new(id, &mut kid.timers),
+                |layer, env| layer.take_command(env),
+            );
             moved |= kid.outbox.is_some();
         }
         let output_idle = kid.outbox.is_none();
@@ -1224,7 +1236,12 @@ where
             } else if self.places.down.len() < QUEUE - RESERVE {
                 match command.admit_credit(kid.credit) {
                     Ok((prefix, rest)) => {
-                        kid.credit -= prefix.credit();
+                        // A carrier that admits more than the credit it was
+                        // given breaks its own type's contract, in every
+                        // build: no peer input can cause it.
+                        kid.credit = kid.credit.checked_sub(prefix.credit()).expect(
+                            "Credited::admit_credit admitted a prefix larger than its units",
+                        );
                         self.places.down.push_back(kid.handle.send(prefix));
                         kid.outbox = rest;
                         moved = true;
@@ -1259,7 +1276,7 @@ where
         }
         if self.close_finished && output_idle && kid.layer.is_terminal() {
             if self.places.down.len() < QUEUE {
-                let handle = self.close(id).expect("visited child");
+                let handle = self.close(env, id).expect("visited child");
                 self.places.down.push_back(handle.close(Closing::Done));
                 return None;
             }
@@ -1286,7 +1303,7 @@ where
 
     fn on_event(
         &mut self,
-        env: &mut Env<'_, Self::Report>,
+        env: &mut RouterEnv<'_, B>,
         event: MuxEvent<B::Lower, K, O>,
     ) -> Result<Admit<MuxEvent<B::Lower, K, O>>, Overrun> {
         if !self.places.reserve(env.budget()) {
@@ -1369,7 +1386,6 @@ where
                 };
                 let mut owner = owner;
                 owner.renew();
-                let due = layer.deadline();
                 assert!(env.fits_below(&layer), "composition is too deep");
                 let place = self.places.kids.vacant_entry();
                 let key = place.key();
@@ -1381,9 +1397,7 @@ where
                     id,
                     handle: child,
                     links: [Link::default(); 2],
-                    due: None,
-                    armed: 0,
-                    heap: None,
+                    timers: Vec::new(),
                     layer,
                     inbox: ChargedDeque::new(&budget, QUEUE),
                     budget,
@@ -1408,20 +1422,30 @@ where
                 self.places.order.insert(at, (id, key));
                 self.ready.push(&mut self.places.kids, key);
                 self.work.push(&mut self.places.kids, key);
-                self.schedule(key, due, false);
             }
             MuxEvent::Child(id, mut event) => {
                 // Reset ends this lifetime immediately. Notify the child, then
                 // discard its refused input, output, credit and work together.
                 if event.terminal_reset() {
-                    if let Some(mut kid) = self.remove(id) {
+                    if let Some(mut kid) = self.remove(env, id) {
                         kid.owner.cancel();
-                        if let Err(error) = env.scoped_child(
-                            &kid.budget,
-                            &kid.waiter,
-                            |event| ChildReport::Event(id, event),
-                            |env| kid.layer.on_event(env, event),
-                        ) {
+                        // The child is gone: what it arms in its last call
+                        // goes with it, and a timer it asks for at a time
+                        // not later than now ends nothing else.
+                        let (heard, _) = env.noted(|env| {
+                            env.scoped_child(
+                                &kid.budget,
+                                &kid.waiter,
+                                &mut kid.layer,
+                                |event| ChildReport::Event(id, event),
+                                Named::new(id, &mut kid.timers),
+                                |layer, env| layer.on_event(env, event),
+                            )
+                        });
+                        for name in kid.timers.drain(..) {
+                            env.disarm(&(id, name));
+                        }
+                        if let Err(error) = heard {
                             env.report(ChildReport::Failed(id, error));
                         }
                         let handle = self.retire(kid);
@@ -1503,7 +1527,7 @@ where
             }
             MuxEvent::Closed(id) => {
                 // The mux closed it: its handle has nothing left to say.
-                self.close(id);
+                self.close(env, id);
             }
             MuxEvent::Control(event) => {
                 if self.places.up.len() >= QUEUE {
@@ -1517,7 +1541,7 @@ where
 
     fn on_command(
         &mut self,
-        env: &mut Env<'_, Self::Report>,
+        env: &mut RouterEnv<'_, B>,
         command: CommandOf<K>,
     ) -> Result<Admit<CommandOf<K>>, Overrun> {
         if !self.places.reserve(env.budget()) || self.places.down.len() >= QUEUE {
@@ -1527,63 +1551,41 @@ where
         Ok(Admit::Taken)
     }
 
+    /// The timer goes to the child that armed it. A child that has closed
+    /// has none: its timers went with it.
     fn on_timer(
         &mut self,
-        env: &mut Env<'_, Self::Report>,
+        env: &mut RouterEnv<'_, B>,
         (id, timer): Self::Timer,
-    ) -> Result<bool, Overrun> {
-        // The router answers for itself, not for the child: a child whose
-        // timer no longer applies, or is gone, leaves the router's deadline
-        // due when a sibling's is.
+    ) -> Result<(), Overrun> {
         let Some(key) = self.key(id) else {
-            return Ok(env.is_due(self));
+            return Ok(());
         };
         let kid = &mut self.places.kids[key];
+        // The driver took the timer out to fire it.
+        kid.timers.retain(|armed| *armed != timer);
         let since = kid.budget.refusals();
-        let layer = &mut kid.layer;
-        // A part of the child that broke the deadline rule is noted in the
-        // child's call. It ends the child, not the stack.
-        let (result, stuck) = env.noted(|env| {
+        // A timer the child arms for a time not later than now ends the
+        // child, not the stack.
+        let (result, refused) = env.noted(|env| {
             kid.wake.call(|| {
                 env.scoped_child(
                     &kid.budget,
                     &kid.waiter,
+                    &mut kid.layer,
                     move |e| ChildReport::Event(id, e),
-                    |env| layer.on_timer(env, timer),
+                    Named::new(id, &mut kid.timers),
+                    |layer, env| layer.on_timer(env, timer),
                 )
             })
         });
-        match result {
-            Ok(fired) => {
-                // A child that breaks the deadline rule, or holds a part that
-                // does, is closed and reported; its siblings go on.
-                let child = &self.places.kids[key].layer;
-                if let Some(Stuck { layer, fault }) =
-                    stuck.or_else(|| Stuck::check(child, env.now(), !fired))
-                {
-                    self.fail(env, id, ChildReport::Timer { id, layer, fault });
-                    return Ok(true);
-                }
-                if self.places.kids[key]
-                    .wait_for_memory(since, env.wakes(), false, &mut self.waiting)
-                    .is_some()
-                {
-                    self.refuse(env, id, Closing::Failed);
-                } else {
-                    self.called(key, true, true);
-                }
-                Ok(fired || env.is_due(self))
-            }
-            Err(e) => {
-                self.fail(env, id, ChildReport::Failed(id, e));
-                Ok(true)
-            }
-        }
+        self.after_call(env, (id, key), since, result, refused);
+        Ok(())
     }
 
     fn on_done(
         &mut self,
-        env: &mut Env<'_, Self::Report>,
+        env: &mut RouterEnv<'_, B>,
         (id, done): Self::Done,
     ) -> Result<(), Overrun> {
         let Some(key) = self.key(id) else {
@@ -1591,32 +1593,23 @@ where
         };
         let kid = &mut self.places.kids[key];
         let since = kid.budget.refusals();
-        let layer = &mut kid.layer;
-        let result = kid.wake.call(|| {
-            env.scoped_child(
-                &kid.budget,
-                &kid.waiter,
-                move |e| ChildReport::Event(id, e),
-                |env| layer.on_done(env, done),
-            )
+        let (result, refused) = env.noted(|env| {
+            kid.wake.call(|| {
+                env.scoped_child(
+                    &kid.budget,
+                    &kid.waiter,
+                    &mut kid.layer,
+                    move |e| ChildReport::Event(id, e),
+                    Named::new(id, &mut kid.timers),
+                    |layer, env| layer.on_done(env, done),
+                )
+            })
         });
-        match result {
-            Ok(()) => {
-                if self.places.kids[key]
-                    .wait_for_memory(since, env.wakes(), false, &mut self.waiting)
-                    .is_some()
-                {
-                    self.refuse(env, id, Closing::Failed);
-                } else {
-                    self.called(key, true, false);
-                }
-            }
-            Err(e) => self.fail(env, id, ChildReport::Failed(id, e)),
-        }
+        self.after_call(env, (id, key), since, result, refused);
         Ok(())
     }
 
-    fn advance(&mut self, env: &mut Env<'_, Self::Report>) -> Result<bool, Overrun> {
+    fn advance(&mut self, env: &mut RouterEnv<'_, B>) -> Result<bool, Overrun> {
         // The queues are the router's fixed state: an idle connection holds
         // them from its first step. Until they are paid for, no child is
         // open, so nothing can move.
@@ -1641,7 +1634,7 @@ where
         Ok(moved)
     }
 
-    fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<MuxCommand<B::Lower, K>> {
+    fn take_command(&mut self, _: &mut RouterEnv<'_, B>) -> Option<MuxCommand<B::Lower, K>> {
         self.places.down.pop_front()
     }
 
@@ -1665,7 +1658,7 @@ where
             // Handing work over can change the layer, as a session's idle
             // timer stops while its work runs. The child goes to the end of
             // the work list, behind its siblings.
-            self.called(key, true, false);
+            self.called(key, true);
             return Some(work);
         }
         None
@@ -1694,12 +1687,6 @@ where
     fn waits_for_memory(&self) -> bool {
         self.waiting > 0
     }
-
-    fn deadline(&self) -> Option<(Instant, Self::Timer)> {
-        let kid = &self.places.kids[*self.places.timers.first()?];
-        let (at, timer) = kid.due.clone()?;
-        Some((at, (kid.id, timer)))
-    }
 }
 
 #[cfg(test)]
@@ -1713,6 +1700,7 @@ mod tests {
     };
     use bytes::Bytes;
     use fictionet::stdlib::layer::ScopeSource;
+    use fictionet::time::Instant;
     use std::convert::Infallible;
 
     #[derive(Default)]
@@ -1725,7 +1713,8 @@ mod tests {
         work: bool,
         productive: bool,
         timer: bool,
-        fired: usize,
+        armed: bool,
+        fired: Vec<Instant>,
         terminal: bool,
     }
 
@@ -1778,12 +1767,19 @@ mod tests {
         fn take_work(&mut self) -> Option<()> {
             self.work.then_some(())
         }
-        fn deadline(&self) -> Option<(Instant, ())> {
-            self.timer.then_some((Instant::ZERO, ()))
+        /// With `timer`, arms a timer a millisecond on whenever it has none.
+        fn advance(&mut self, env: &mut Env<'_, ()>) -> Result<bool, Infallible> {
+            if self.timer && !self.armed {
+                self.armed = env
+                    .arm((), env.now() + std::time::Duration::from_millis(1))
+                    .is_ok();
+            }
+            Ok(false)
         }
-        fn on_timer(&mut self, _: &mut Env<'_, ()>, _: ()) -> Result<bool, Infallible> {
-            self.fired += 1;
-            Ok(true)
+        fn on_timer(&mut self, env: &mut Env<'_, ()>, (): ()) -> Result<(), Infallible> {
+            self.fired.push(env.now());
+            self.armed = false;
+            Ok(())
         }
     }
 
@@ -3198,24 +3194,50 @@ mod tests {
         );
     }
 
+    fn ms(n: u64) -> Instant {
+        Instant::ZERO + std::time::Duration::from_millis(n)
+    }
+
     /// What an [`Alarm`] does when its timer fires.
     #[derive(Clone, Copy)]
     enum Fire {
         /// Notes the time and arms its next one.
         Acts,
-        /// Breaks the deadline rule: does nothing and keeps the timer due.
+        /// Asks for its timer again at the time that has come, which is
+        /// refused: it would be due for ever.
         Stalls,
-        /// Its timers no longer apply: it disarms them and answers `false`.
-        Lapses,
+        /// Does nothing: its timers' purpose has gone, and it drops them.
+        Ignores,
     }
 
     /// A child that arms its timer at each of `times` in turn and does
-    /// what `fire` says when one fires, noting when it acted.
+    /// what `fire` says when one fires, noting when it acted. A `busy` one
+    /// has work on every visit, so it is visited in every advance.
     struct Alarm {
         times: VecDeque<Instant>,
         fired: Arc<std::sync::Mutex<Vec<(usize, Instant)>>>,
         name: usize,
         fire: Fire,
+        armed: bool,
+        busy: bool,
+    }
+
+    impl Alarm {
+        fn new(
+            name: usize,
+            times: impl IntoIterator<Item = Instant>,
+            fire: Fire,
+            fired: &Arc<std::sync::Mutex<Vec<(usize, Instant)>>>,
+        ) -> Alarm {
+            Alarm {
+                times: times.into_iter().collect(),
+                fired: fired.clone(),
+                name,
+                fire,
+                armed: false,
+                busy: false,
+            }
+        }
     }
 
     impl Layer for Alarm {
@@ -3246,50 +3268,51 @@ mod tests {
         fn take_event(&mut self) -> Option<Infallible> {
             None
         }
-        fn deadline(&self) -> Option<(Instant, ())> {
-            self.times.front().map(|at| (*at, ()))
+        fn advance(&mut self, env: &mut Env<'_, ()>) -> Result<bool, Infallible> {
+            if !self.armed
+                && let Some(&at) = self.times.front()
+            {
+                self.armed = env.arm((), at).is_ok();
+            }
+            Ok(self.busy)
         }
-        fn on_timer(&mut self, env: &mut Env<'_, ()>, (): ()) -> Result<bool, Infallible> {
+        fn on_timer(&mut self, env: &mut Env<'_, ()>, (): ()) -> Result<(), Infallible> {
+            self.armed = false;
             match self.fire {
                 Fire::Acts => {
                     let at = self.times.pop_front().expect("an armed timer");
                     assert!(env.now() >= at, "a timer fired early");
                     self.fired.lock().unwrap().push((self.name, at));
-                    Ok(true)
+                    if let Some(&next) = self.times.front() {
+                        self.armed = env.arm((), next).is_ok();
+                    }
                 }
-                Fire::Stalls => Ok(false),
-                Fire::Lapses => {
-                    self.times.clear();
-                    Ok(false)
+                Fire::Stalls => {
+                    let _ = env.arm((), env.now());
                 }
+                Fire::Ignores => self.times.clear(),
             }
+            Ok(())
         }
     }
 
-    #[test]
-    fn child_timers_fire_in_time_order_as_children_rearm_and_close() {
-        let fired = Arc::new(std::sync::Mutex::new(Vec::new()));
-        let ms = |n: u64| Instant::ZERO + std::time::Duration::from_millis(n);
-        // Interleaved deadlines, some shared, so the heap moves entries both
-        // ways as each child arms its next one.
-        let plans: Vec<Vec<u64>> = vec![
-            vec![5, 40, 41],
-            vec![3, 3, 90],
-            vec![7, 20, 60],
-            vec![1, 50],
-            vec![9, 10, 11, 12],
-            vec![30],
-        ];
-        let made = plans.clone();
+    /// A router over alarms, one opened for each of `plans`, named by its
+    /// place there, with the driver run once.
+    fn alarms(
+        plans: Vec<(Vec<u64>, Fire)>,
+        fired: &Arc<std::sync::Mutex<Vec<(usize, Instant)>>>,
+    ) -> (Driver<Children<Alarm, Top, usize>>, Vec<ChildId>) {
+        let count = plans.len();
         let record = fired.clone();
         let children: Children<Alarm, Top, usize> =
             Children::new(8, 8, move |_, name: usize, _| {
-                Some(Alarm {
-                    times: made[name].iter().map(|n: &u64| ms(*n)).collect(),
-                    fired: record.clone(),
+                let (times, fire) = &plans[name];
+                Some(Alarm::new(
                     name,
-                    fire: Fire::Acts,
-                })
+                    times.iter().map(|n| ms(*n)),
+                    *fire,
+                    &record,
+                ))
             });
         let mut driver = Driver::new(
             children,
@@ -3299,11 +3322,37 @@ mod tests {
         );
         let mut slots = Slots::new(&ScopeSource::default(), 8);
         let mut ids = Vec::new();
-        for name in 0..plans.len() {
+        for name in 0..count {
             let child = slots.insert(()).unwrap();
             ids.push(child.id());
             let _ = driver.deliver(MuxEvent::Opened(child, name, 8)).unwrap();
         }
+        driver.run().unwrap();
+        (driver, ids)
+    }
+
+    /// Every timer of an open child fires once, at its time, in time order
+    /// across the children, as they arm their next ones; a child that
+    /// closes takes its timers with it.
+    #[test]
+    fn child_timers_fire_in_time_order_as_children_rearm_and_close() {
+        let fired = Arc::new(std::sync::Mutex::new(Vec::new()));
+        // Interleaved times, some shared between children.
+        let plans: Vec<Vec<u64>> = vec![
+            vec![5, 40, 41],
+            vec![3, 9, 90],
+            vec![7, 20, 60],
+            vec![1, 50],
+            vec![9, 10, 11, 12],
+            vec![30],
+        ];
+        let (mut driver, ids) = alarms(
+            plans
+                .iter()
+                .map(|plan| (plan.clone(), Fire::Acts))
+                .collect(),
+            &fired,
+        );
         // Children 2 and 5 close at 25 ms, with timers still armed.
         for now in 0..=100 {
             driver.set_now(ms(now));
@@ -3312,11 +3361,11 @@ mod tests {
                 for gone in [ids[2], ids[5]] {
                     let _ = driver.deliver(MuxEvent::Closed(gone)).unwrap();
                 }
+                driver.run().unwrap();
             }
         }
         assert_eq!(driver.deadline(), None);
         let fired = fired.lock().unwrap();
-        // Every timer of an open child fired once, at its time, in order.
         assert!(fired.windows(2).all(|w| w[0].1 <= w[1].1));
         for (name, plan) in plans.iter().enumerate() {
             let times: Vec<_> = fired
@@ -3333,42 +3382,18 @@ mod tests {
         }
     }
 
-    /// A child that does nothing for its due timer is closed as failed and
-    /// reported with its layer named. Its siblings' timers fire at their
-    /// times, the one due with it and the one due later.
+    /// A child that asks for its timer at a time that has come is closed as
+    /// failed and reported with its layer named. Its siblings' timers fire
+    /// at their times, the one due with it and the one due later.
     #[test]
     fn a_child_stuck_on_its_timer_fails_alone() {
         let fired = Arc::new(std::sync::Mutex::new(Vec::new()));
-        let ms = |n: u64| Instant::ZERO + std::time::Duration::from_millis(n);
-        let plans = [
+        let plans = vec![
             (vec![1], Fire::Stalls),
             (vec![1], Fire::Acts),
             (vec![5], Fire::Acts),
         ];
-        let record = fired.clone();
-        let children: Children<Alarm, Top, usize> =
-            Children::new(8, 8, move |_, name: usize, _| {
-                let (times, fire) = &plans[name];
-                Some(Alarm {
-                    times: times.iter().map(|n| ms(*n)).collect(),
-                    fired: record.clone(),
-                    name,
-                    fire: *fire,
-                })
-            });
-        let mut driver = Driver::new(
-            children,
-            Arc::new(SeededEntropy::new(Seed::from_u64(97))),
-            Budget::new(1 << 20),
-            Instant::ZERO,
-        );
-        let mut slots = Slots::new(&ScopeSource::default(), 8);
-        let mut ids = Vec::new();
-        for name in 0..3 {
-            let child = slots.insert(()).unwrap();
-            ids.push(child.id());
-            let _ = driver.deliver(MuxEvent::Opened(child, name, 8)).unwrap();
-        }
+        let (mut driver, ids) = alarms(plans, &fired);
         let mut closes = Vec::new();
         for now in 0..=100 {
             driver.set_now(ms(now));
@@ -3383,31 +3408,38 @@ mod tests {
         let reports: Vec<_> = driver.observations().drain().collect();
         assert!(matches!(
             reports.as_slice(),
-            [ChildReport::Timer { id, layer, fault: TimerFault::DueAndIdle }]
-                if *id == ids[0] && layer.ends_with("::Alarm")
+            [ChildReport::Timer { id, layer, refused }]
+                if *id == ids[0] && layer.ends_with("::Alarm") && refused.at == ms(1)
         ));
         assert_eq!(*fired.lock().unwrap(), [(1, ms(1)), (2, ms(5))]);
         assert_eq!(driver.deadline(), None);
     }
 
-    /// What a [`Beat`] does when its timer fires.
-    #[derive(Clone, Copy, Debug)]
-    enum Pulse {
-        /// Disarms the timer.
-        Acts,
-        /// Breaks the deadline rule: does nothing and keeps the timer due.
-        Stalls,
-        /// Breaks the deadline rule the first time it fires, and acts the
-        /// next.
-        StallsOnce,
+    /// A child that does nothing for its timer holds up no sibling: its
+    /// timer is gone once it fired, and the others fire at their times.
+    #[test]
+    fn a_child_that_ignores_its_timer_holds_up_no_sibling() {
+        let fired = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let plans = vec![
+            (vec![1], Fire::Ignores),
+            (vec![2], Fire::Acts),
+            (vec![9], Fire::Acts),
+        ];
+        let (mut driver, _) = alarms(plans, &fired);
+        driver.set_now(ms(5));
+        driver.run().unwrap();
+        assert_eq!(*fired.lock().unwrap(), [(1, ms(2))]);
+        assert_eq!(driver.deadline(), Some(ms(9)));
+        assert!(driver.observations().drain().next().is_none());
     }
 
-    /// A byte-stream layer with one timer, due at `at`, that does what
-    /// `pulse` says when it fires.
+    /// A byte-stream layer with one timer, armed in its first advance for
+    /// `at`, that asks for it again at the time that has come when it
+    /// fires if it `stalls`, and does nothing else.
     struct Beat {
         at: Option<Instant>,
-        pulse: Pulse,
-        stalled: bool,
+        stalls: bool,
+        fired: bool,
     }
 
     impl Layer for Beat {
@@ -3438,43 +3470,45 @@ mod tests {
         fn take_event(&mut self) -> Option<StreamEvent> {
             None
         }
-        fn deadline(&self) -> Option<(Instant, ())> {
-            self.at.map(|at| (at, ()))
-        }
-        fn on_timer(&mut self, _: &mut Env<'_, ()>, (): ()) -> Result<bool, Infallible> {
-            match self.pulse {
-                Pulse::Stalls => Ok(false),
-                Pulse::StallsOnce if !self.stalled => {
-                    self.stalled = true;
-                    Ok(false)
-                }
-                Pulse::Acts | Pulse::StallsOnce => {
-                    self.at = None;
-                    Ok(true)
-                }
+        fn advance(&mut self, env: &mut Env<'_, ()>) -> Result<bool, Infallible> {
+            if let Some(at) = self.at.take() {
+                let _ = env.arm((), at);
             }
+            Ok(false)
+        }
+        fn on_timer(&mut self, env: &mut Env<'_, ()>, (): ()) -> Result<(), Infallible> {
+            self.fired = true;
+            if self.stalls {
+                let _ = env.arm((), env.now());
+            }
+            Ok(())
         }
     }
 
     type BeatPart = crate::stdlib::layer::Chain<Beat, Alarm>;
     type Kids = Children<BeatPart, Top, usize>;
-    /// A child's plan: the time and pulse of its beat, if it has one, and
-    /// the times its alarm acts.
-    type Plan = (Option<(u64, Pulse)>, Vec<u64>);
+    /// A child's plan: the time of its beat and whether it stalls, if it
+    /// has one, and the times its alarm acts.
+    type Plan = (Option<(u64, bool)>, Vec<u64>);
 
-    /// A layer of two parts side by side, a chain and a router, that fires
-    /// every part that is due in one call to its timer, each through its
-    /// own scoped environment, and checks each part it fired.
+    /// A layer of two parts side by side, a chain and a router, each
+    /// called through its own scoped environment, its timers by side.
     struct Both {
         part: BeatPart,
         kids: Kids,
     }
 
+    type BothEnv<'e> = Env<
+        'e,
+        crate::stdlib::layer::Side<(), <Kids as Layer>::Report>,
+        crate::stdlib::layer::Side<<BeatPart as Layer>::Timer, <Kids as Layer>::Timer>,
+    >;
+
     impl Layer for Both {
         type Lower = <Kids as Layer>::Lower;
         type Upper = Top;
         type Report = crate::stdlib::layer::Side<(), <Kids as Layer>::Report>;
-        type Timer = ();
+        type Timer = crate::stdlib::layer::Side<<BeatPart as Layer>::Timer, <Kids as Layer>::Timer>;
         type Work = <Kids as Layer>::Work;
         type Done = <Kids as Layer>::Done;
         type Error = Overrun;
@@ -3490,25 +3524,26 @@ mod tests {
         }
         fn on_event(
             &mut self,
-            env: &mut Env<'_, Self::Report>,
+            env: &mut BothEnv<'_>,
             event: EventOf<Self::Lower>,
         ) -> Result<Admit<EventOf<Self::Lower>>, Overrun> {
-            use crate::stdlib::layer::Side;
-            env.scoped(Side::Upper, |env| self.kids.on_event(env, event))
+            use crate::stdlib::layer::{Side, Upper};
+            env.scoped(&mut self.kids, Side::Upper, Upper, |kids, env| {
+                kids.on_event(env, event)
+            })
         }
         fn on_command(
             &mut self,
-            _: &mut Env<'_, Self::Report>,
+            _: &mut BothEnv<'_>,
             command: Infallible,
         ) -> Result<Admit<Infallible>, Overrun> {
             match command {}
         }
-        fn take_command(
-            &mut self,
-            env: &mut Env<'_, Self::Report>,
-        ) -> Option<CommandOf<Self::Lower>> {
-            use crate::stdlib::layer::Side;
-            env.scoped(Side::Upper, |env| self.kids.take_command(env))
+        fn take_command(&mut self, env: &mut BothEnv<'_>) -> Option<CommandOf<Self::Lower>> {
+            use crate::stdlib::layer::{Side, Upper};
+            env.scoped(&mut self.kids, Side::Upper, Upper, |kids, env| {
+                kids.take_command(env)
+            })
         }
         fn take_event(&mut self) -> Option<Infallible> {
             None
@@ -3516,98 +3551,90 @@ mod tests {
         fn take_work(&mut self) -> Option<Self::Work> {
             self.kids.take_work()
         }
-        fn on_done(
-            &mut self,
-            env: &mut Env<'_, Self::Report>,
-            done: Self::Done,
-        ) -> Result<(), Overrun> {
-            use crate::stdlib::layer::Side;
-            env.scoped(Side::Upper, |env| self.kids.on_done(env, done))
+        fn on_done(&mut self, env: &mut BothEnv<'_>, done: Self::Done) -> Result<(), Overrun> {
+            use crate::stdlib::layer::{Side, Upper};
+            env.scoped(&mut self.kids, Side::Upper, Upper, |kids, env| {
+                kids.on_done(env, done)
+            })
         }
-        fn advance(&mut self, env: &mut Env<'_, Self::Report>) -> Result<bool, Overrun> {
-            use crate::stdlib::layer::Side;
+        /// The part first, then the router.
+        fn advance(&mut self, env: &mut BothEnv<'_>) -> Result<bool, Overrun> {
+            use crate::stdlib::layer::{Lower, Side, Upper};
             let part = env
-                .scoped(|_| Side::Lower(()), |env| self.part.advance(env))
+                .scoped(
+                    &mut self.part,
+                    |_| Side::Lower(()),
+                    Lower,
+                    |part, env| part.advance(env),
+                )
                 .unwrap_or_else(|e| match e {
                     Side::Lower(e) => match e {},
                     Side::Upper(e) => match e {},
                 });
-            Ok(part | env.scoped(Side::Upper, |env| self.kids.advance(env))?)
+            let kids = env.scoped(&mut self.kids, Side::Upper, Upper, |kids, env| {
+                kids.advance(env)
+            })?;
+            Ok(part | kids)
         }
-        fn deadline(&self) -> Option<(Instant, ())> {
-            let part = self.part.deadline().map(|(at, _)| at);
-            let kids = self.kids.deadline().map(|(at, _)| at);
-            part.into_iter().chain(kids).min().map(|at| (at, ()))
-        }
-        fn on_timer(&mut self, env: &mut Env<'_, Self::Report>, (): ()) -> Result<bool, Overrun> {
-            use crate::stdlib::layer::Side;
-            let now = env.now();
-            let mut fired = false;
-            if let Some((at, timer)) = self.part.deadline()
-                && at <= now
-            {
-                let acted = env
-                    .scoped(|_| Side::Lower(()), |env| self.part.on_timer(env, timer))
+        fn on_timer(&mut self, env: &mut BothEnv<'_>, timer: Self::Timer) -> Result<(), Overrun> {
+            use crate::stdlib::layer::{Lower, Side, Upper};
+            match timer {
+                Side::Lower(timer) => env
+                    .scoped(
+                        &mut self.part,
+                        |_| Side::Lower(()),
+                        Lower,
+                        |part, env| part.on_timer(env, timer),
+                    )
                     .unwrap_or_else(|e| match e {
                         Side::Lower(e) => match e {},
                         Side::Upper(e) => match e {},
-                    });
-                env.check_timer(&self.part, acted);
-                fired |= acted;
+                    }),
+                Side::Upper(timer) => {
+                    env.scoped(&mut self.kids, Side::Upper, Upper, |kids, env| {
+                        kids.on_timer(env, timer)
+                    })?
+                }
             }
-            if let Some((at, timer)) = self.kids.deadline()
-                && at <= now
-            {
-                let acted = env.scoped(Side::Upper, |env| self.kids.on_timer(env, timer))?;
-                env.check_timer(&self.kids, acted);
-                fired |= acted;
-            }
-            Ok(fired || env.is_due(self))
+            Ok(())
         }
     }
 
-    /// A driver over a [`Both`] whose part is a [`Beat`] that does what
-    /// `pulse` says at `beat_ms` below an [`Alarm`] with no timer, and whose
+    /// A driver over a [`Both`] whose part is a [`Beat`] at `beat_ms`,
+    /// stalling if `stalls`, below an [`Alarm`] with no timer, and whose
     /// router has a child for each of `plans`, opened. Each child is a chain
-    /// too: a [`Beat`] that, when the plan gives one, does what its pulse
-    /// says at its time, below an [`Alarm`] that acts at each of the plan's
-    /// times and notes when it does in `fired`.
+    /// too: a [`Beat`] when the plan gives one, below an [`Alarm`] that
+    /// acts at each of the plan's times, notes when it does in `fired`, and
+    /// is busy on every visit when `busy`.
     fn both(
-        pulse: Pulse,
+        stalls: bool,
         beat_ms: u64,
         plans: Vec<Plan>,
+        busy: bool,
         fired: &Arc<std::sync::Mutex<Vec<(usize, Instant)>>>,
     ) -> (Driver<Both>, Vec<ChildId>) {
-        let ms = |n: u64| Instant::ZERO + std::time::Duration::from_millis(n);
         let record = fired.clone();
+        let count = plans.len();
         let kids: Kids = Children::new(8, 8, move |_, name: usize, _| {
             let (beat, times) = &plans[name];
+            let mut alarm = Alarm::new(name, times.iter().map(|n| ms(*n)), Fire::Acts, &record);
+            alarm.busy = busy;
             Some(crate::stdlib::layer::Chain::new(
                 Beat {
                     at: beat.map(|(at, _)| ms(at)),
-                    pulse: beat.map_or(Pulse::Acts, |(_, pulse)| pulse),
-                    stalled: false,
+                    stalls: beat.is_some_and(|(_, stalls)| stalls),
+                    fired: false,
                 },
-                Alarm {
-                    times: times.iter().map(|n| ms(*n)).collect(),
-                    fired: record.clone(),
-                    name,
-                    fire: Fire::Acts,
-                },
+                alarm,
             ))
         });
         let part = crate::stdlib::layer::Chain::new(
             Beat {
                 at: Some(ms(beat_ms)),
-                pulse,
-                stalled: false,
+                stalls,
+                fired: false,
             },
-            Alarm {
-                times: VecDeque::new(),
-                fired: Arc::default(),
-                name: usize::MAX,
-                fire: Fire::Acts,
-            },
+            Alarm::new(usize::MAX, [], Fire::Acts, &Arc::default()),
         );
         let mut driver = Driver::new(
             Both { part, kids },
@@ -3617,7 +3644,7 @@ mod tests {
         );
         let mut slots = Slots::new(&ScopeSource::default(), 8);
         let mut ids = Vec::new();
-        for name in 0..3 {
+        for name in 0..count {
             let child = slots.insert(()).unwrap();
             ids.push(child.id());
             let _ = driver.deliver(MuxEvent::Opened(child, name, 8)).unwrap();
@@ -3632,7 +3659,7 @@ mod tests {
         closes: &mut Vec<(ChildId, Closing)>,
     ) -> Result<(), crate::stdlib::layer::DriverError<Overrun>> {
         for now in 0..=10 {
-            driver.set_now(Instant::ZERO + std::time::Duration::from_millis(now));
+            driver.set_now(ms(now));
             let ran = driver.run();
             while let Some(command) = driver.take_command() {
                 if let super::super::MuxOp::Close(id, why) = command.into_op() {
@@ -3644,61 +3671,48 @@ mod tests {
         Ok(())
     }
 
-    /// A layer that fires two parts in one call: a chain whose lower part
-    /// breaks the deadline rule, and then a router whose child is due at
-    /// the same time. The router fires its healthy child and closes
-    /// nothing, since the fault was found in the other part's call. The
-    /// driver ends the stack, naming the chain's part, whether that part
-    /// stalls for good or only once.
+    /// A layer whose part asks for its timer at a time that has come, and
+    /// whose router then, in the same run, visits a busy child: the router
+    /// closes nothing, since the refusal was the other part's. The driver
+    /// ends the stack, naming the chain's part.
     #[test]
     fn a_fault_in_another_part_is_not_blamed_on_a_child() {
         use crate::stdlib::layer::{DriverError, Side};
-        let ms = |n: u64| Instant::ZERO + std::time::Duration::from_millis(n);
-        for pulse in [Pulse::Stalls, Pulse::StallsOnce] {
-            let fired = Arc::new(std::sync::Mutex::new(Vec::new()));
-            let plans = vec![(None, vec![3]), (None, vec![5]), (None, vec![])];
-            let (mut driver, _) = both(pulse, 3, plans, &fired);
-            let mut closes = Vec::new();
-            let ended = run_to_10ms(&mut driver, &mut closes);
-            match ended {
-                Err(DriverError::Timer { layer, fault }) => {
-                    assert!(layer.ends_with("::Beat"), "{pulse:?}: {layer}");
-                    assert_eq!(fault, TimerFault::DueAndIdle, "{pulse:?}");
-                }
-                other => panic!("{pulse:?}: the stuck part must end the stack: {other:?}"),
+        let fired = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let plans = vec![(None, vec![5]), (None, vec![]), (None, vec![])];
+        let (mut driver, _) = both(true, 3, plans, true, &fired);
+        let mut closes = Vec::new();
+        match run_to_10ms(&mut driver, &mut closes) {
+            Err(DriverError::Timer { layer, refused }) => {
+                assert!(layer.ends_with("::Beat"), "{layer}");
+                assert_eq!(refused.at, ms(3));
             }
-            assert_eq!(driver.now(), ms(3), "{pulse:?}");
-            assert!(closes.is_empty(), "{pulse:?}: {closes:?}");
-            let reports: Vec<_> = driver.observations().drain().collect();
-            assert!(
-                !reports.iter().any(|report| matches!(
-                    report,
-                    Side::Upper(ChildReport::Timer { .. } | ChildReport::Failed(..))
-                )),
-                "{pulse:?}: no child is blamed"
-            );
-            assert_eq!(*fired.lock().unwrap(), [(0, ms(3))], "{pulse:?}");
+            other => panic!("the stuck part must end the stack: {other:?}"),
         }
+        assert_eq!(driver.now(), ms(3));
+        assert!(closes.is_empty(), "{closes:?}");
+        let reports: Vec<_> = driver.observations().drain().collect();
+        assert!(
+            !reports.iter().any(|report| matches!(
+                report,
+                Side::Upper(ChildReport::Timer { .. } | ChildReport::Failed(..))
+            )),
+            "no child is blamed"
+        );
+        assert!(fired.lock().unwrap().is_empty());
     }
 
     /// A router under a layer that calls it through a scoped environment,
-    /// beside another part, closes a child with a part stuck on its timer,
-    /// and only that child. The child is a chain that answers for itself,
-    /// so only the note its chain made of the stuck part, carried up
-    /// through the child's environment, can tell the router. The stack
-    /// goes on, and the other part and the child's siblings act at their
-    /// times.
+    /// beside another part, closes a child whose part asks for its timer at
+    /// a time that has come, and only that child, naming the part. The
+    /// stack goes on, and the other part and the child's siblings act at
+    /// their times.
     #[test]
     fn a_stuck_child_under_a_scoped_router_fails_alone() {
         use crate::stdlib::layer::Side;
-        let ms = |n: u64| Instant::ZERO + std::time::Duration::from_millis(n);
         let fired = Arc::new(std::sync::Mutex::new(Vec::new()));
-        let plans = vec![
-            (Some((3, Pulse::Stalls)), vec![]),
-            (None, vec![3]),
-            (None, vec![5]),
-        ];
-        let (mut driver, ids) = both(Pulse::Acts, 2, plans, &fired);
+        let plans = vec![(Some((3, true)), vec![]), (None, vec![3]), (None, vec![5])];
+        let (mut driver, ids) = both(false, 2, plans, false, &fired);
         let mut closes = Vec::new();
         let ended = run_to_10ms(&mut driver, &mut closes);
         assert!(ended.is_ok(), "a stuck child ends only itself: {ended:?}");
@@ -3707,89 +3721,20 @@ mod tests {
         assert!(
             matches!(
                 reports.as_slice(),
-                [Side::Upper(ChildReport::Timer { id, layer, fault: TimerFault::DueAndIdle })]
-                    if *id == ids[0] && layer.ends_with("::Beat")
+                [Side::Upper(ChildReport::Timer { id, layer, refused })]
+                    if *id == ids[0] && layer.ends_with("::Beat") && refused.at == ms(3)
             ),
             "{reports:?}"
         );
         assert_eq!(*fired.lock().unwrap(), [(1, ms(3)), (2, ms(5))]);
-        assert!(driver.layer().part.lower().at.is_none(), "the beat acted");
+        assert!(driver.layer().part.lower().fired, "the beat acted");
         assert_eq!(driver.deadline(), None);
     }
 
-    /// The router answers a timer for itself. A child whose timer no longer
-    /// applies answers `false`; the router answers `true` while a sibling's
-    /// timer is due, and `false` once none is. A driver then fires the
-    /// sibling's timer at the same time and ends the run with no fault.
+    /// Children whose timers are due together fire in the order they were
+    /// armed, each once at each time, and arm again for the next.
     #[test]
-    fn a_child_whose_timer_lapses_leaves_the_router_answering_for_itself() {
-        let ms = |n: u64| Instant::ZERO + std::time::Duration::from_millis(n);
-        let opened = |fired: &Arc<std::sync::Mutex<Vec<(usize, Instant)>>>| {
-            let plans = [
-                (ms(1), Fire::Lapses),
-                (ms(2), Fire::Acts),
-                (ms(9), Fire::Acts),
-            ];
-            let record = fired.clone();
-            let children: Children<Alarm, Top, usize> =
-                Children::new(8, 8, move |_, name: usize, _| {
-                    let (at, fire) = plans[name];
-                    Some(Alarm {
-                        times: VecDeque::from([at]),
-                        fired: record.clone(),
-                        name,
-                        fire,
-                    })
-                });
-            let mut driver = Driver::new(
-                children,
-                Arc::new(SeededEntropy::new(Seed::from_u64(99))),
-                Budget::new(1 << 20),
-                Instant::ZERO,
-            );
-            let mut slots = Slots::new(&ScopeSource::default(), 8);
-            let mut ids = Vec::new();
-            for name in 0..3 {
-                let child = slots.insert(()).unwrap();
-                ids.push(child.id());
-                let _ = driver.deliver(MuxEvent::Opened(child, name, 8)).unwrap();
-            }
-            driver.run().unwrap();
-            (driver, ids)
-        };
-        let entropy = SeededEntropy::new(Seed::from_u64(99));
-        let budget = Budget::new(1 << 20);
-        // At 5 ms the sibling due at 2 ms is still due after the lapse; at
-        // 1 ms it is not.
-        for (now, sibling_due) in [(ms(5), true), (ms(1), false)] {
-            let fired = Arc::new(std::sync::Mutex::new(Vec::new()));
-            let (mut driver, ids) = opened(&fired);
-            let router = driver.layer_mut();
-            let (_, timer) = router.deadline().unwrap();
-            assert_eq!(timer.0, ids[0]);
-            let mut observer = crate::stdlib::layer::Discard;
-            let mut env = Env::new(now, &entropy, &budget, &mut observer);
-            let (answer, stuck) = env.noted(|env| router.on_timer(env, timer));
-            assert!(stuck.is_none());
-            let answer = answer.unwrap();
-            assert_eq!(answer, sibling_due, "at {now:?}");
-            assert_eq!(
-                router.deadline().is_some_and(|(at, _)| at <= now),
-                sibling_due
-            );
-            assert!(fired.lock().unwrap().is_empty());
-        }
-        let fired = Arc::new(std::sync::Mutex::new(Vec::new()));
-        let (mut driver, _) = opened(&fired);
-        driver.set_now(ms(5));
-        driver.run().expect("a timer that lapses is not a fault");
-        assert_eq!(*fired.lock().unwrap(), [(1, ms(2))]);
-        assert_eq!(driver.deadline(), Some(ms(9)));
-        assert!(driver.observations().drain().next().is_none());
-    }
-
-    #[test]
-    fn equally_due_child_timers_rotate_even_when_they_rearm_immediately() {
+    fn equally_due_child_timers_fire_once_each_in_arming_order() {
         let mut driver = driver(|_, _, _| Reader {
             timer: true,
             ..Reader::default()
@@ -3802,13 +3747,94 @@ mod tests {
             let _ = driver.deliver(MuxEvent::Opened(child, "timer", 8)).unwrap();
         }
         driver.run().unwrap();
-        let counts: Vec<_> = ids
-            .into_iter()
-            .map(|id| driver.layer().child(id).unwrap().fired)
-            .collect();
-        assert!(counts.iter().all(|n| *n > 0));
-        assert!(counts.iter().max().unwrap() - counts.iter().min().unwrap() <= 1);
-        assert!(driver.exhausted());
+        for now in 1..=3 {
+            driver.set_now(ms(now));
+            driver.run().unwrap();
+            assert!(!driver.exhausted());
+        }
+        for id in ids {
+            assert_eq!(
+                driver.layer().child(id).unwrap().fired,
+                [ms(1), ms(2), ms(3)]
+            );
+        }
+        assert_eq!(driver.deadline(), Some(ms(4)));
+    }
+
+    /// A command whose carrier breaks [`Credited::admit_credit`]'s
+    /// contract: it admits itself whole whatever credit it is given.
+    #[derive(Debug)]
+    struct Greedy(u64);
+
+    impl Credited for Greedy {
+        fn credit(&self) -> u64 {
+            self.0
+        }
+        fn admit_credit(self, _units: u64) -> Result<(Self, Option<Self>), Self> {
+            Ok((self, None))
+        }
+    }
+
+    impl Audit for Greedy {
+        fn audit(&self, _: &mut Held) {}
+    }
+
+    /// A port whose commands are [`Greedy`].
+    struct GreedyPort;
+    impl Port for GreedyPort {
+        type Event = StreamEvent;
+        type Command = Greedy;
+    }
+
+    /// A child that has one greedy command of five units to send, within
+    /// the largest command its opening allows.
+    struct Sends(Option<Greedy>);
+    impl Layer for Sends {
+        type Lower = GreedyPort;
+        type Upper = Top;
+        type Report = ();
+        type Timer = ();
+        type Work = ();
+        type Done = ();
+        type Error = Infallible;
+        fn on_event(
+            &mut self,
+            _: &mut Env<'_, ()>,
+            _: StreamEvent,
+        ) -> Result<Admit<StreamEvent>, Infallible> {
+            Ok(Admit::Taken)
+        }
+        fn on_command(
+            &mut self,
+            _: &mut Env<'_, ()>,
+            c: Infallible,
+        ) -> Result<Admit<Infallible>, Infallible> {
+            match c {}
+        }
+        fn take_command(&mut self, _: &mut Env<'_, ()>) -> Option<Greedy> {
+            self.0.take()
+        }
+        fn take_event(&mut self) -> Option<Infallible> {
+            None
+        }
+    }
+
+    /// A carrier that admits more credit than its child was granted breaks
+    /// its type's contract, and the router stops on it in every build
+    /// rather than let the child's credit wrap.
+    #[test]
+    fn a_carrier_that_admits_more_than_its_credit_is_stopped() {
+        let mut driver = Driver::new(
+            Children::<Sends, Top>::new(1, 8, |_, (), _| Some(Sends(Some(Greedy(5))))),
+            Arc::new(SeededEntropy::new(Seed::from_u64(3))),
+            Budget::new(1 << 20),
+            Instant::ZERO,
+        );
+        let mut slots = Slots::new(&ScopeSource::default(), 1);
+        let child = slots.insert(()).unwrap();
+        let _ = driver.deliver(MuxEvent::Opened(child, (), 8)).unwrap();
+        let ran = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| driver.run()));
+        assert!(ran.is_err(), "the broken contract went unnoticed");
     }
 
     #[test]
@@ -3891,7 +3917,6 @@ mod tests {
             let count = places.count;
             assert!(places.kids.capacity() >= count);
             assert!(places.order.capacity() >= count);
-            assert!(places.timers.capacity() >= count);
             assert!(places.woken.keys.lock().capacity() >= count);
             assert!(places.down.capacity() >= QUEUE + count);
             assert_eq!(

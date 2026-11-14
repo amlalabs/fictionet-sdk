@@ -54,7 +54,7 @@ use fictionet::stdlib::protocols::qpack::{
 
 use crate::input::Input;
 use crate::seed::Seed;
-use crate::spec::Spec;
+use crate::spec::{Spec, Why};
 
 /// RFC 9204, as an encoder and a decoder read it.
 pub mod rfc {
@@ -806,11 +806,11 @@ pub struct State {
     clean_encoder: bool,
     clean_decoder: bool,
     /// The first broken property.
-    broken: Option<String>,
+    broken: Option<Why>,
 }
 
 impl State {
-    fn fail(&mut self, why: String) {
+    fn fail(&mut self, why: Why) {
         if self.broken.is_none() {
             self.broken = Some(why);
         }
@@ -848,10 +848,10 @@ impl Qpack {
             parse_whole(&bytes, rfc::encoder_instruction).and_then(|p| s.mirror.apply(&p));
         // RFC 9204 sections 3.2.2, 3.2.3 and 4.3: what the encoder sends is
         // one instruction, which a decoder with its table takes.
-        // mutant: src/stdlib/protocols/qpack.rs:747 `max_capacity: max_capacity.min(MAX_TABLE_CAPACITY),` -> `max_capacity: max_capacity.min(MAX_TABLE_CAPACITY) + 32,`
+        // mutant: src/stdlib/protocols/qpack.rs:784 `max_capacity: max_capacity.min(MAX_TABLE_CAPACITY),` -> `max_capacity: max_capacity.min(MAX_TABLE_CAPACITY) + 32,`
         // input: seed-1
         let Some(evicted) = evicted else {
-            s.fail(format!(
+            s.fail(why!(
                 "the encoder sends {ins:?} as {bytes:02x?}, which a decoder must refuse"
             ));
             return;
@@ -859,20 +859,20 @@ impl Qpack {
         // RFC 9204 sections 2.1.1 and 3.2.2, QpackSync ReferencesRetained
         // and UnreceivedRetained: "The encoder MUST NOT cause a dynamic
         // table entry to be evicted unless that entry is evictable".
-        // mutant: src/stdlib/protocols/qpack.rs:1627 `.min(self.known_received)` -> `.min(u64::MAX)`
+        // mutant: src/stdlib/protocols/qpack.rs:evict_limit `referenced.min(received)` -> `referenced`
         // input: seed-16
         if let Some(abs) = evicted.iter().find(|a| !s.known.evictable(**a)) {
-            s.fail(format!(
+            s.fail(why!(
                 "the encoder's {ins:?} evicts entry {abs}, which is not evictable (known {}, outstanding {:?})",
                 s.known.known, s.known.outstanding
             ));
         }
         // The encoder's own table is the one the RFC builds from what it
         // sent.
-        // mutant: src/stdlib/protocols/qpack.rs:1707 `let relative = self.table.insert_count() - 1 - index;` -> `let relative = self.table.insert_count() - index;`
+        // mutant: src/stdlib/protocols/qpack.rs:duplicate `let relative = self.table.insert_count() - 1 - index;` -> `let relative = self.table.insert_count() - index;`
         // input: seed-0
         if !same(&s.mirror, s.encoder.table()) {
-            s.fail(format!(
+            s.fail(why!(
                 "the encoder's table is not what its instructions build: {:?} from {before:?}",
                 ins
             ));
@@ -908,10 +908,10 @@ impl Qpack {
             // RFC 9204 sections 2.2.3, 3.1, 3.2.2, 3.2.3 and 4.3: the
             // decoder reads each instruction the reference reads, and
             // fails the connection exactly where the reference must.
-            // mutant: src/stdlib/protocols/qpack.rs:850 `if capacity > self.max_capacity {` -> `if capacity >= self.max_capacity {`
+            // mutant: src/stdlib/protocols/qpack.rs:899 `if check && capacity > self.max_capacity {` -> `if check && capacity >= self.max_capacity {`
             // input: seed-4
             if code != reference {
-                s.fail(format!(
+                s.fail(why!(
                     "the decoder's encoder stream: code {code:?}, RFC {reference:?}"
                 ));
                 return;
@@ -935,10 +935,10 @@ impl Qpack {
 
     /// RFC 9204 section 3.2: the decoder's table is the reference's.
     fn compare_tables(&self, s: &mut State) {
-        // mutant: src/stdlib/protocols/qpack.rs:873 `self.evict_to(self.capacity - size);` -> `self.evict_to(0);`
+        // mutant: src/stdlib/protocols/qpack.rs:931 `self.evict_to(self.capacity.saturating_sub(size));` -> `self.evict_to(0);`
         // input: seed-4
         if !same(&s.ref_table, &s.table) {
-            s.fail(format!(
+            s.fail(why!(
                 "the decoder's table {:?} is not the RFC's {:?}",
                 s.table.snapshot(),
                 s.ref_table
@@ -960,10 +960,10 @@ impl Qpack {
             // Insert Count becomes greater than or equal to the Required
             // Insert Count for all encoded field sections the decoder has
             // started reading from the stream", and not before.
-            // mutant: src/stdlib/protocols/qpack.rs:2424 `first && s.required_insert_count() <= table.insert_count()` -> `first && s.required_insert_count() < table.insert_count()`
+            // mutant: src/stdlib/protocols/qpack.rs:next_ready `first && s.required_insert_count() <= table.insert_count()` -> `first && s.required_insert_count() < table.insert_count()`
             // input: seed-2
             if code.as_ref().map(|c| c.0) != ref_stream {
-                s.fail(format!(
+                s.fail(why!(
                     "the code unblocks stream {:?}, the RFC {ref_stream:?}",
                     code.map(|c| c.0)
                 ));
@@ -991,21 +991,21 @@ impl Qpack {
                 // RFC 9204 sections 4.5.2 to 4.5.6: the fields the RFC
                 // reads, in order.
                 let got: Vec<rfc::Line> = fields.iter().map(line).collect();
-                // mutant: src/stdlib/protocols/qpack.rs:1440 `=> Field::new(static_(index)?.0, static_(index)?.1),` -> `=> Field::new(static_(index)?.0, static_(index)?.0),`
+                // mutant: src/stdlib/protocols/qpack.rs:1499 `=> Field::new(static_(index)?.0, static_(index)?.1),` -> `=> Field::new(static_(index)?.0, static_(index)?.0),`
                 // input: seed-7
                 if got != lines {
-                    s.fail(format!(
-                        "stream {stream} decodes to {got:?}, the RFC to {lines:?}"
+                    s.fail(why!(
+                        "a decoded section's fields differ from the RFC's: stream {stream} reads {got:?}, the RFC {lines:?}"
                     ));
                 }
                 // Section 4.4.1: a Section Acknowledgment after a section
                 // whose Required Insert Count is not zero, and only then.
                 let want = (ric != 0).then_some(DecoderInstruction::SectionAck(stream));
-                // mutant: src/stdlib/protocols/qpack.rs:2273 `let ack = (prefix.required_insert_count != 0)` -> `let ack = (prefix.required_insert_count != 1)`
+                // mutant: src/stdlib/protocols/qpack.rs:section_fields `let ack = (prefix.required_insert_count != 0)` -> `let ack = (prefix.required_insert_count != 1)`
                 // input: seed-7
                 if ack != want {
-                    s.fail(format!(
-                        "stream {stream} acknowledges {ack:?}, the RFC {want:?}"
+                    s.fail(why!(
+                        "a Section Acknowledgment differs from the RFC's: stream {stream} sends {ack:?}, the RFC {want:?}"
                     ));
                 }
                 if let Some(a) = ack {
@@ -1013,10 +1013,10 @@ impl Qpack {
                 }
             }
             (None, rfc::Section::Bad) => s.decoder_failed = true,
-            // mutant: src/stdlib/protocols/qpack.rs:1501 `if required != largest.map_or(0, |l| l + 1) {` -> `if required < largest.map_or(0, |l| l + 1) {`
+            // mutant: src/stdlib/protocols/qpack.rs:decode_fields `if required != largest.map_or(0, |l| l + 1) {` -> `if required < largest.map_or(0, |l| l + 1) {`
             // input: seed-4
-            (code, reference) => s.fail(format!(
-                "stream {stream}: code {:?}, RFC {reference:?}",
+            (code, reference) => s.fail(why!(
+                "a section is taken or refused unlike the RFC: stream {stream}, code {:?}, RFC {reference:?}",
                 code.map(|c| matches!(c, SectionResult::Blocked(_)))
             )),
         }
@@ -1035,10 +1035,10 @@ impl Qpack {
         // RFC 9204 sections 4.4.1 to 4.4.3, QpackFeedback: the decoder
         // writes one decoder instruction, which, while every section and
         // insert came from the encoder, that encoder takes.
-        // mutant: src/stdlib/protocols/qpack.rs:922 `let increment = count.saturating_sub(self.reported.get());` -> `let increment = count.saturating_sub(self.reported.get()) + 1;`
+        // mutant: src/stdlib/protocols/qpack.rs:take_increment `let increment = count.saturating_sub(self.reported.get());` -> `let increment = count.saturating_sub(self.reported.get()) + 1;`
         // input: seed-0
         if !valid {
-            s.fail(format!(
+            s.fail(why!(
                 "the decoder sends {ins:?} as {bytes:02x?}, which its encoder must refuse"
             ));
         }
@@ -1053,11 +1053,11 @@ impl Qpack {
         let ref_blocks = matches!(reference, rfc::Section::Blocked { .. });
         // RFC 9204 section 2.2.1: a section blocks exactly when its
         // Required Insert Count is above the decoder's Insert Count.
-        // mutant: src/stdlib/protocols/qpack.rs:2333 `if prefix.required_insert_count > table.insert_count() {` -> `if prefix.required_insert_count >= table.insert_count() {`
+        // mutant: src/stdlib/protocols/qpack.rs:decode_section_with_limit `if prefix.required_insert_count > table.insert_count() {` -> `if prefix.required_insert_count >= table.insert_count() {`
         // input: seed-0
         if code_blocks != ref_blocks {
-            s.fail(format!(
-                "stream {stream}: the code blocks {code_blocks}, the RFC {ref_blocks}"
+            s.fail(why!(
+                "a section blocks unlike the RFC: stream {stream}, the code {code_blocks}, the RFC {ref_blocks}"
             ));
             return;
         }
@@ -1070,11 +1070,11 @@ impl Qpack {
                 // to SETTINGS_QPACK_BLOCKED_STREAMS, and "If a decoder
                 // encounters more blocked streams than it promised to
                 // support, it MUST treat this as a connection error".
-                // mutant: src/stdlib/protocols/qpack.rs:2384 `max_streams: max_streams.min(MAX_BLOCKED_STREAMS),` -> `max_streams: max_streams.min(MAX_BLOCKED_STREAMS) - 1,`
+                // mutant: src/stdlib/protocols/qpack.rs:2547 `max_streams: max_streams.min(MAX_BLOCKED_STREAMS),` -> `max_streams: max_streams.min(MAX_BLOCKED_STREAMS) - 1,`
                 // input: seed-2
                 if code_takes != ref_takes {
-                    s.fail(format!(
-                        "stream {stream} blocks with {} streams blocked: code takes it {code_takes}, the RFC {ref_takes}",
+                    s.fail(why!(
+                        "the blocked-stream limit is kept unlike the RFC: stream {stream} with {} blocked, code takes it {code_takes}, the RFC {ref_takes}",
                         streams.len()
                     ));
                 } else if code_takes {
@@ -1114,10 +1114,10 @@ impl Qpack {
             // CancellationPreservesCount: the encoder reads each decoder
             // instruction as the RFC does, fails where it must, and keeps
             // the same Known Received Count.
-            // mutant: src/stdlib/protocols/qpack.rs:1875 `if k > self.table.insert_count() {` -> `if k > self.table.insert_count() + 1 {`
+            // mutant: src/stdlib/protocols/qpack.rs:2001 `let exceeds = k > self.table.insert_count();` -> `let exceeds = k > self.table.insert_count() + 1;`
             // input: seed-13
             if code != reference {
-                s.fail(format!(
+                s.fail(why!(
                     "the encoder's decoder stream: code {code:?}, RFC {reference:?}"
                 ));
                 return;
@@ -1129,10 +1129,10 @@ impl Qpack {
                     return;
                 }
                 Some(true) => {
-                    // mutant: src/stdlib/protocols/qpack.rs:1866 `self.known_received = self.known_received.max(o.required);` -> `self.known_received = o.required;`
+                    // mutant: src/stdlib/protocols/qpack.rs:1988 `self.known_received = self.known_received.max(o.required);` -> `self.known_received = o.required;`
                     // input: seed-0
                     if s.encoder.known_received_count() != s.known.known {
-                        s.fail(format!(
+                        s.fail(why!(
                             "the encoder's Known Received Count is {}, the RFC's {}",
                             s.encoder.known_received_count(),
                             s.known.known
@@ -1163,6 +1163,10 @@ fn parse_whole<T>(bytes: &[u8], read: fn(&[u8]) -> rfc::Read<T>) -> Option<T> {
     }
 }
 
+/// The encoder stream, the decoder stream, and each request stream's
+/// sections, as bytes in flight.
+type Streams = (Vec<u8>, Vec<u8>, Vec<(u64, Vec<Vec<u8>>)>);
+
 /// Everything the explorer tells states apart by.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Key {
@@ -1174,7 +1178,7 @@ pub struct Key {
     known: rfc::Known,
     ref_table: rfc::Table,
     buffers: (Vec<u8>, Vec<u8>),
-    streams: (Vec<u8>, Vec<u8>, Vec<(u64, Vec<Vec<u8>>)>),
+    streams: Streams,
     closed: Vec<u64>,
     clean: (bool, bool),
     broken: bool,
@@ -1228,8 +1232,8 @@ impl Spec for Qpack {
             out.push(Choice::DeliverEncoder(1));
             out.push(Choice::DeliverEncoder(usize::MAX));
         }
-        for i in 0..2 {
-            if !state.requests[&STREAMS[i]].is_empty() {
+        for (i, stream) in STREAMS.iter().enumerate().take(2) {
+            if !state.requests[stream].is_empty() {
                 out.push(Choice::DeliverSection(i as u8));
             }
         }
@@ -1298,12 +1302,12 @@ impl Spec for Qpack {
                     let newest = s.mirror.get(abs).cloned();
                     // The entry the encoder says it inserted is the one
                     // the RFC inserts.
-                    // mutant: src/stdlib/protocols/qpack.rs:1695 `Ok((abs, ins))` -> `Ok((abs + 1, ins))`
+                    // mutant: src/stdlib/protocols/qpack.rs:1804 `Ok((abs, ins))` -> `Ok((abs + 1, ins))`
                     // input: seed-0
                     if newest != Some((f.name.clone(), f.value.clone()))
                         || abs + 1 != s.mirror.inserted
                     {
-                        s.fail(format!(
+                        s.fail(why!(
                             "the encoder inserts {f:?} at {abs}, the RFC table has {newest:?}"
                         ));
                     }
@@ -1316,12 +1320,10 @@ impl Spec for Qpack {
                     self.encoder_sent(s, &ins, bytes);
                     // Section 4.3.4: a Duplicate inserts a copy of the
                     // entry.
-                    // mutant: src/stdlib/protocols/qpack.rs:1709 `Ok((abs, EncoderInstruction::Duplicate(relative)))` -> `Ok((abs + 1, EncoderInstruction::Duplicate(relative)))`
+                    // mutant: src/stdlib/protocols/qpack.rs:duplicate `Ok((abs, EncoderInstruction::Duplicate(relative)))` -> `Ok((abs + 1, EncoderInstruction::Duplicate(relative)))`
                     // input: seed-0
                     if s.mirror.get(copy).cloned() != source || source.is_none() {
-                        s.fail(format!(
-                            "the duplicate of {abs} at {copy} is not a copy of it"
-                        ));
+                        s.fail(why!("the duplicate of {abs} at {copy} is not a copy of it"));
                     }
                 }
             }
@@ -1348,12 +1350,10 @@ impl Spec for Qpack {
                 // with the encoder's table reads the section as the fields
                 // the encoder was given, in order ("QPACK preserves the
                 // ordering of field lines"), never-indexed ones marked so.
-                // mutant: src/stdlib/protocols/qpack.rs:1811 `index: required - 1 - a,` -> `index: required - a,`
+                // mutant: src/stdlib/protocols/qpack.rs:1924 `index: required - 1 - a,` -> `index: required - a,`
                 // input: seed-0
                 if !matches!(&read, rfc::Section::Fields(got, _, _) if *got == want) {
-                    s.fail(format!(
-                        "the encoder's section for {want:?} reads as {read:?}"
-                    ));
+                    s.fail(why!("the encoder's section for {want:?} reads as {read:?}"));
                     return;
                 }
                 let rfc::Section::Fields(_, ric, refs) = read else {
@@ -1365,10 +1365,10 @@ impl Spec for Qpack {
                 // at all times." The encoder is not told that setting, so
                 // it keeps it for every peer, 0 included: no section needs
                 // an insert the decoder has not acknowledged.
-                // mutant: src/stdlib/protocols/qpack.rs:1759 `(absolute < self.known_received` -> `(absolute <= self.known_received`
+                // mutant: src/stdlib/protocols/qpack.rs:1868 `let acknowledged = absolute < self.known_received;` -> `let acknowledged = absolute <= self.known_received;`
                 // input: seed-0
                 if ric > s.known.known {
-                    s.fail(format!(
+                    s.fail(why!(
                         "the encoder's section needs {ric} inserts; the decoder has acknowledged {}",
                         s.known.known
                     ));
@@ -1411,10 +1411,10 @@ impl Spec for Qpack {
                 s.closed.insert(stream);
                 // Section 4.4.2: a decoder with a maximum capacity sends a
                 // Stream Cancellation for the stream.
-                // mutant: src/stdlib/protocols/qpack.rs:2436 `(table.max_capacity() > 0).then_some` -> `(table.max_capacity() > 1000).then_some`
+                // mutant: src/stdlib/protocols/qpack.rs:cancel `(table.max_capacity() > 0).then_some` -> `(table.max_capacity() > 1000).then_some`
                 // input: seed-3
                 if ins != Some(DecoderInstruction::StreamCancel(stream)) {
-                    s.fail(format!(
+                    s.fail(why!(
                         "the decoder abandons stream {stream} and sends {ins:?}"
                     ));
                 }
@@ -1453,32 +1453,32 @@ impl Spec for Qpack {
                 // decoding are the RFC's.
                 let code = qpack::encode_insert_count(ric, max_entries);
                 let want = (ric == 0 || max_entries > 0).then(|| rfc::encode_ric(ric, max_entries));
-                // mutant: src/stdlib/protocols/qpack.rs:1072 `Some(required % full + 1)` -> `Some(required % full)`
+                // mutant: src/stdlib/protocols/qpack.rs:encode_insert_count `Some(required % full + 1)` -> `Some(required % full)`
                 // input: seed-18
                 if code != want {
-                    s.fail(format!("Required Insert Count {ric}, MaxEntries {max_entries}: encoded {code:?}, the RFC {want:?}"));
+                    s.fail(why!("Required Insert Count {ric}, MaxEntries {max_entries}: encoded {code:?}, the RFC {want:?}"));
                 }
                 let code = qpack::decode_insert_count(encoded, max_entries, total).ok();
                 let want = rfc::decode_ric(encoded, max_entries, total);
-                // mutant: src/stdlib/protocols/qpack.rs:1093 `let max_wrapped = max_value / full * full;` -> `let max_wrapped = max_value / full * full + full;`
+                // mutant: src/stdlib/protocols/qpack.rs:decode_insert_count `let max_wrapped = max_value / full * full;` -> `let max_wrapped = max_value / full * full + full;`
                 // input: seed-18
                 if code != want {
-                    s.fail(format!("EncodedInsertCount {encoded}, MaxEntries {max_entries}, {total} inserts: decoded {code:?}, the RFC {want:?}"));
+                    s.fail(why!("EncodedInsertCount {encoded}, MaxEntries {max_entries}, {total} inserts: decoded {code:?}, the RFC {want:?}"));
                 }
             }
             _ => {}
         }
     }
 
-    fn check(&self, s: &State) -> Result<(), String> {
+    fn check(&self, s: &State) -> Result<(), Why> {
         // RFC 9204 sections 3.2.1 to 3.2.3: the size is at most the
         // capacity, and the capacity at most the maximum.
         for (side, t) in [("decoder", &s.table), ("encoder", s.encoder.table())] {
-            // mutant: src/stdlib/protocols/qpack.rs:854 `self.evict_to(capacity);` -> `let _ = capacity;`
+            // mutant: src/stdlib/protocols/qpack.rs:903 `self.evict_to(capacity);` -> `let _ = capacity;`
             // input: seed-4
             if t.size() > t.capacity() || t.capacity() > t.max_capacity() {
-                return Err(format!(
-                    "the {side}'s table holds {} in a capacity of {} with maximum {}",
+                return Err(why!(
+                    "a dynamic table outgrows its capacity or maximum: the {side}'s holds {} in {} of {}",
                     t.size(),
                     t.capacity(),
                     t.max_capacity()
@@ -1493,11 +1493,11 @@ impl Spec for Qpack {
             .iter()
             .map(|b| b.stream)
             .collect();
-        // mutant: src/stdlib/protocols/qpack.rs:2384 `max_streams: max_streams.min(MAX_BLOCKED_STREAMS),` -> `max_streams: max_streams.min(MAX_BLOCKED_STREAMS) + 1,`
+        // mutant: src/stdlib/protocols/qpack.rs:2547 `max_streams: max_streams.min(MAX_BLOCKED_STREAMS),` -> `max_streams: max_streams.min(MAX_BLOCKED_STREAMS) + 1,`
         // input: seed-2
         if blocked.len() > BLOCKED_STREAMS {
-            return Err(format!(
-                "{} streams blocked, of {BLOCKED_STREAMS} allowed",
+            return Err(why!(
+                "more streams blocked than allowed: {} of {BLOCKED_STREAMS}",
                 blocked.len()
             ));
         }
@@ -1507,10 +1507,10 @@ impl Spec for Qpack {
             // send an Increment value that increases the Known Received
             // Count to the total number of dynamic table insertions and
             // duplications processed so far").
-            // mutant: src/stdlib/protocols/qpack.rs:922 `let increment = count.saturating_sub(self.reported.get());` -> `let increment = count.saturating_sub(self.reported.get()) + 1;`
+            // mutant: src/stdlib/protocols/qpack.rs:take_increment `let increment = count.saturating_sub(self.reported.get());` -> `let increment = count.saturating_sub(self.reported.get()) + 1;`
             // input: seed-17
             if s.feedback.known > s.table.insert_count() {
-                return Err(format!(
+                return Err(why!(
                     "the decoder's feedback acknowledges {} inserts; it has {}",
                     s.feedback.known,
                     s.table.insert_count()
@@ -1518,20 +1518,19 @@ impl Spec for Qpack {
             }
             // QpackFeedback FeedbackAccounts: after an Insert Count
             // Increment it accounts for every insert.
-            // mutant: src/stdlib/protocols/qpack.rs:922 `let increment = count.saturating_sub(self.reported.get());` -> `let increment = count.saturating_sub(self.reported.get() + 1);`
+            // mutant: src/stdlib/protocols/qpack.rs:take_increment `let increment = count.saturating_sub(self.reported.get());` -> `let increment = count.saturating_sub(self.reported.get() + 1);`
             // input: seed-0
             if s.just_incremented && s.feedback.known != s.table.insert_count() {
-                return Err(format!(
+                return Err(why!(
                     "after an Insert Count Increment the decoder's feedback acknowledges {} of {} inserts",
                     s.feedback.known,
                     s.table.insert_count()
                 ));
             }
         }
-        match &s.broken {
-            Some(why) => Err(why.clone()),
-            None => Ok(()),
-        }
+        // A `&'static str` in the proved build, a `String` with reasons.
+        #[allow(clippy::clone_on_copy)]
+        s.broken.clone().map_or(Ok(()), Err)
     }
 
     /// QPACK has no timers: every step is the environment acting, and a

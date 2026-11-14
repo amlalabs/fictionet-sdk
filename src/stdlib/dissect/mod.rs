@@ -22,7 +22,9 @@ pub mod tls;
 mod transport;
 
 pub use conversation::{Conversation, SelectionState};
-pub use present::{Observed, ObservedSnapshot, Place, Placement, Present};
+#[cfg(feature = "explore")]
+pub use present::StreamMutation;
+pub use present::{Observed, ObservedSnapshot, PacketPlacement, Place, Placement, Present};
 pub use registry::{Context, Match, Pair, PairSnapshot, Protocol, Registry, Selection};
 use transport::{IcmpMessage, TcpHeader, UdpHeader, endpoint};
 
@@ -1242,9 +1244,8 @@ impl Dissector {
                     let place = Place {
                         stream_start: watched.delivered[i],
                         buf: 0,
-                        offset: source
-                            .filter(|source| Some(source.packet) == packet)
-                            .map(|source| source.offset),
+                        offset: PacketPlacement::new(packet, self.packets)
+                            .offset(source.map(|source| (source.packet, source.offset))),
                         len: bytes.len(),
                     };
                     watched.delivered[i] = watched.delivered[i].saturating_add(bytes.len() as u64);
@@ -1262,13 +1263,9 @@ impl Dissector {
                     d.note(notes, "Missing bytes", missing);
                 }
                 ObservedEvent::End { cause, .. } => {
-                    let cut = watched
-                        .conversation
-                        .as_ref()
-                        .is_some_and(|c| c.waiting(reverse));
-                    if let Some(conversation) = &mut watched.conversation {
-                        conversation.end(reverse, cause, d);
-                    }
+                    let cut = watched.conversation.as_mut().is_some_and(|conversation| {
+                        conversation.end_captured(reverse, cause, d)
+                    });
                     let why = match cause {
                         Termination::Fin => continue,
                         Termination::Reset => "reset",
@@ -1282,7 +1279,6 @@ impl Dissector {
                     let mut end = format!("{}: {why}", way());
                     if cut {
                         end.push_str(", cutting a message short");
-                        d.tag("incomplete");
                     }
                     d.note(notes, "Stream end", end);
                 }

@@ -75,7 +75,7 @@ use fictionet::stdlib::codec::Wire;
 use fictionet::stdlib::codec::base64::{self, Padding};
 use fictionet::stdlib::layer::{
     Admit, Chain, Charge, Decoded, Env, Framed, Framing, Layer, MessageCommand, MessageEvent,
-    Owned, OwnedWork, Timers, Top, WorkOwner,
+    Owned, OwnedWork, Top, WorkOwner,
 };
 use fictionet::stdlib::network::{ConnInfo, Transport};
 use fictionet::stdlib::protocols::dns::op::Message;
@@ -88,7 +88,6 @@ use fictionet::stdlib::services::dns::Client;
 use fictionet::stdlib::services::stack::{self, Boxed, Job, StreamEnd, StreamLimits};
 use fictionet::stdlib::services::tls::{self, CertifiedKey};
 use fictionet::stdlib::web::httpd::{self, Body, Exchange, Handler, Reply};
-use fictionet::time::Instant;
 
 use super::super::{Application, Arrival, Host, Limits, Opening, Port, PortStack, Sni};
 use super::ResolverHandle;
@@ -159,6 +158,8 @@ pub struct Fronts<Q = ResolverHandle> {
     at: Option<IpAddr>,
     date: Option<SystemTime>,
     fallback: Option<Arc<dyn Handler>>,
+    #[cfg(feature = "explore")]
+    mutation: DnsMutation,
 }
 
 impl<Q> Clone for Fronts<Q> {
@@ -171,6 +172,8 @@ impl<Q> Clone for Fronts<Q> {
             at: self.at,
             date: self.date,
             fallback: self.fallback.clone(),
+            #[cfg(feature = "explore")]
+            mutation: self.mutation,
         }
     }
 }
@@ -191,6 +194,8 @@ impl<Q: QueryService> Fronts<Q> {
             at: None,
             date: None,
             fallback: None,
+            #[cfg(feature = "explore")]
+            mutation: DnsMutation::None,
         }
     }
 
@@ -199,6 +204,14 @@ impl<Q: QueryService> Fronts<Q> {
     /// that listener; certificate selection remains per name.
     pub fn tls_layer(mut self, factory: tls::Factory) -> Self {
         self.tls_layer = factory;
+        self
+    }
+
+    /// Runs every DNS over TLS connection without the rule `mutation`
+    /// takes out, or with every rule for [`DnsMutation::None`].
+    #[cfg(feature = "explore")]
+    pub fn mutate(mut self, mutation: DnsMutation) -> Self {
+        self.mutation = mutation;
         self
     }
 
@@ -213,6 +226,8 @@ impl<Q: QueryService> Fronts<Q> {
             at: self.at,
             date: self.date,
             fallback: self.fallback,
+            #[cfg(feature = "explore")]
+            mutation: self.mutation,
         }
     }
 
@@ -338,6 +353,8 @@ impl<Q: QueryService> Fronts<Q> {
         Front {
             resolver: self.resolver.clone(),
             at: self.at,
+            #[cfg(feature = "explore")]
+            mutation: self.mutation,
         }
     }
 }
@@ -346,6 +363,39 @@ impl<Q: QueryService> Fronts<Q> {
 struct Front {
     resolver: Arc<dyn QueryService>,
     at: Option<IpAddr>,
+    #[cfg(feature = "explore")]
+    mutation: DnsMutation,
+}
+
+/// A rule of a DNS over TLS connection taken out, chosen at run time
+/// with [`Fronts::mutate`]. The explorer runs the fronts with each, and
+/// must find the property the rule keeps broken.
+#[cfg(feature = "explore")]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum DnsMutation {
+    /// Every rule kept.
+    #[default]
+    None,
+    /// A query answered stays counted as with the resolver.
+    KeepAsked,
+    /// The newest answer goes down first.
+    NewestFirst,
+}
+
+/// Whether the connection runs without the rule [`DnsMutation::$rule`]
+/// takes out: only ever in a build with the `explore` feature.
+#[cfg(feature = "explore")]
+macro_rules! without {
+    ($front:expr, $rule:ident) => {
+        $front.mutation == DnsMutation::$rule
+    };
+}
+
+#[cfg(not(feature = "explore"))]
+macro_rules! without {
+    ($front:expr, $rule:ident) => {
+        false
+    };
 }
 
 impl Front {
@@ -440,7 +490,7 @@ impl From<Dot> for Port {
 type QueryPort = Framing<Queries, StreamMessage>;
 
 /// The timer of a DNS over TLS connection with no query waiting.
-#[derive(Audit, Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Audit, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 struct Quiet;
 
 /// One DNS over TLS connection's queries: each goes to the resolver as it
@@ -477,7 +527,8 @@ struct Queried {
     work: VecDeque<OwnedWork<Ask>>,
     /// Answers the framing below has not taken yet, in the order they came.
     answers: VecDeque<Owned<StreamMessage>>,
-    timers: Timers<Quiet>,
+    /// The idle time has started: the [`Quiet`] timer is armed.
+    quiet_armed: bool,
     /// No more queries are read: the client's input is over, the
     /// connection was quiet too long, or an answer did not fit.
     over: bool,
@@ -497,16 +548,23 @@ impl Queried {
             asking: Vec::new(),
             work: VecDeque::new(),
             answers: VecDeque::new(),
-            timers: Timers::new(),
+            quiet_armed: false,
             over: false,
             end_sent: false,
         }
     }
 
     /// Reads no more queries.
-    fn stop(&mut self) {
+    fn stop(&mut self, env: &mut Env<'_, Infallible, Quiet>) {
         self.over = true;
-        self.timers.cancel(&Quiet);
+        self.not_quiet(env);
+    }
+
+    /// Stops the idle time: a query is waiting, or none will be read.
+    fn not_quiet(&mut self, env: &mut Env<'_, Infallible, Quiet>) {
+        if std::mem::take(&mut self.quiet_armed) {
+            env.disarm(&Quiet);
+        }
     }
 
     /// Whether no query is waiting: none with the resolver, and no answer
@@ -531,7 +589,7 @@ impl Layer for Queried {
 
     fn on_event(
         &mut self,
-        _env: &mut Env<'_, Infallible>,
+        env: &mut Env<'_, Infallible, Quiet>,
         event: MessageEvent<Decoded<Queries>>,
     ) -> Result<Admit<MessageEvent<Decoded<Queries>>>, Infallible> {
         if self.over {
@@ -542,7 +600,7 @@ impl Layer for Queried {
                 if self.asking.len() + self.answers.len() >= QUERIES {
                     return Ok(Admit::Blocked(MessageEvent::Message(Ok(query))));
                 }
-                self.timers.cancel(&Quiet);
+                self.not_quiet(env);
                 let Some(client) = self.client.clone() else {
                     return Ok(Admit::Taken);
                 };
@@ -563,46 +621,48 @@ impl Layer for Queried {
             }
             // A stream of DNS messages fails only cut short: what came
             // whole is still answered.
-            MessageEvent::Message(Err(_)) | MessageEvent::Ended => self.stop(),
+            MessageEvent::Message(Err(_)) | MessageEvent::Ended => self.stop(env),
         }
         Ok(Admit::Taken)
     }
 
     fn on_command(
         &mut self,
-        _env: &mut Env<'_, Infallible>,
+        _env: &mut Env<'_, Infallible, Quiet>,
         command: Infallible,
     ) -> Result<Admit<Infallible>, Infallible> {
         match command {}
     }
 
+    /// The connection was quiet for the idle time: it reads no more.
     fn on_timer(
         &mut self,
-        _env: &mut Env<'_, Infallible>,
-        timer: Quiet,
-    ) -> Result<bool, Infallible> {
-        let mut fired = self.timers.cancel(&timer);
+        env: &mut Env<'_, Infallible, Quiet>,
+        _: Quiet,
+    ) -> Result<(), Infallible> {
+        self.quiet_armed = false;
         if !self.over && self.quiet() {
-            self.stop();
-            fired = true;
+            self.stop(env);
         }
-        Ok(fired)
+        Ok(())
     }
 
     fn on_done(
         &mut self,
-        _env: &mut Env<'_, Infallible>,
+        env: &mut Env<'_, Infallible, Quiet>,
         done: Answered,
     ) -> Result<(), Infallible> {
         let Some(at) = self.asking.iter().position(|g| *g == done.generation) else {
             return Ok(());
         };
-        self.asking.swap_remove(at);
+        if !without!(self.front, KeepAsked) {
+            self.asking.swap_remove(at);
+        }
         match done.outcome {
             Outcome::Answer(answer) => self.answers.push_back(answer),
             Outcome::Unanswered => {}
             Outcome::Budget => {
-                self.stop();
+                self.stop(env);
                 self.owner.cancel();
                 self.owner = WorkOwner::new();
                 self.work.clear();
@@ -613,18 +673,23 @@ impl Layer for Queried {
     }
 
     /// Starts the idle time once no query is waiting.
-    fn advance(&mut self, env: &mut Env<'_, Infallible>) -> Result<bool, Infallible> {
-        if !self.over && self.quiet() && self.timers.get(&Quiet).is_none() {
-            self.timers.set(Quiet, env.now() + self.idle);
+    fn advance(&mut self, env: &mut Env<'_, Infallible, Quiet>) -> Result<bool, Infallible> {
+        if !self.over && self.quiet() && !self.quiet_armed {
+            self.quiet_armed = true;
+            let _ = env.arm(Quiet, env.now() + self.idle);
         }
         Ok(false)
     }
 
     fn take_command(
         &mut self,
-        _: &mut Env<'_, Self::Report>,
+        _: &mut Env<'_, Self::Report, Quiet>,
     ) -> Option<MessageCommand<Owned<StreamMessage>>> {
-        if let Some(answer) = self.answers.pop_front() {
+        let answer = match without!(self.front, NewestFirst) {
+            true => self.answers.pop_back(),
+            false => self.answers.pop_front(),
+        };
+        if let Some(answer) = answer {
             return Some(MessageCommand::Send(answer));
         }
         if self.over && self.asking.is_empty() && !self.end_sent {
@@ -640,10 +705,6 @@ impl Layer for Queried {
 
     fn take_work(&mut self) -> Option<OwnedWork<Ask>> {
         self.work.pop_front()
-    }
-
-    fn deadline(&self) -> Option<(Instant, Quiet)> {
-        self.timers.next()
     }
 }
 
@@ -981,6 +1042,8 @@ mod tests {
         let front = Arc::new(Front {
             resolver: Arc::new(Recursive::new(Config::new(), clock).handle()),
             at: None,
+            #[cfg(feature = "explore")]
+            mutation: DnsMutation::None,
         });
         let local = "192.0.2.1:853".parse().unwrap();
         let peer = "198.51.100.7:40000".parse().unwrap();

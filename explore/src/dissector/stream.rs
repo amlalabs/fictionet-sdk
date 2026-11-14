@@ -2,9 +2,10 @@
 
 use crate::{Model, StateKey};
 use fictionet::stdlib::codec::{Decode, Step};
+pub use fictionet::stdlib::dissect::StreamMutation as Mutation;
 use fictionet::stdlib::dissect::{
-    Conversation, Decoded, KeyLog, Layer, Match, Observed, ObservedSnapshot, Pair, PairSnapshot,
-    Place, Present, Protocol, Registry, Selection, SelectionState,
+    Conversation, Decoded, KeyLog, Layer, Match, PacketPlacement, Pair, PairSnapshot, Place,
+    Present, Protocol, Registry, Selection, SelectionState,
 };
 use fictionet::stdlib::layer::Termination;
 use fictionet::stdlib::network::Transport;
@@ -23,13 +24,6 @@ pub struct Reader {
     kind: Kind,
     stopped: bool,
     seeking: bool,
-    reset: Reset,
-}
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-enum Reset {
-    Correct,
-    KeepReading,
-    KeepAlignment,
 }
 impl Decode for Reader {
     type Item = Vec<u8>;
@@ -71,8 +65,8 @@ impl Present for Reader {
     }
     fn fields(_: &Vec<u8>, _: &[u8], _: &mut Layer) {}
     fn reset(&mut self) {
-        self.stopped |= self.kind == Kind::Stop && self.reset != Reset::KeepReading;
-        self.seeking = self.kind == Kind::Head && self.reset != Reset::KeepAlignment;
+        self.stopped |= self.kind == Kind::Stop;
+        self.seeking = self.kind == Kind::Head;
     }
 }
 
@@ -108,88 +102,8 @@ pub enum Choice {
     End(End),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Adapter {
-    Correct,
-    OmitGap,
-    DiscardFin,
-    FinishReset,
-    KeepReading,
-    KeepAlignment,
-    KeepBuffer,
-    KeepPlacement,
-    LastPacket,
-    OmitEarlyEnd,
-}
-
-enum Driver {
-    Pair(Pair<Reader>),
-    Wrong([Option<Observed<Reader>>; 2]),
-}
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-enum DriverKey {
-    Pair(PairSnapshot<Reader>),
-    Wrong([Option<ObservedSnapshot<Reader>>; 2]),
-}
-impl Driver {
-    fn key(&self) -> DriverKey {
-        match self {
-            Self::Pair(pair) => DriverKey::Pair(pair.exploration_key()),
-            Self::Wrong(dirs) => DriverKey::Wrong(
-                dirs.each_ref()
-                    .map(|dir| dir.as_ref().map(Observed::exploration_key)),
-            ),
-        }
-    }
-    fn data(&mut self, reverse: bool, bytes: &[u8], at: Place, packet: &mut Decoded) {
-        match self {
-            Self::Pair(pair) => pair.data(reverse, bytes, at, packet),
-            Self::Wrong(dirs) => dirs[reverse as usize]
-                .as_mut()
-                .unwrap()
-                .data(bytes, at, packet),
-        }
-    }
-    fn waiting(&self, reverse: bool) -> bool {
-        match self {
-            Self::Pair(pair) => pair.waiting(reverse),
-            Self::Wrong(dirs) => dirs[reverse as usize].as_ref().unwrap().waiting(),
-        }
-    }
-    fn lost(&mut self, reverse: bool, adapter: Adapter) {
-        match self {
-            Self::Pair(pair) => pair.lost(reverse),
-            Self::Wrong(dirs) => {
-                let dir = &mut dirs[reverse as usize];
-                if adapter == Adapter::KeepBuffer {
-                    dir.as_mut().unwrap().decoder().reset();
-                } else {
-                    *dir = dir.take().map(Observed::reset);
-                }
-            }
-        }
-    }
-    fn end(&mut self, reverse: bool, how: Termination, packet: &mut Decoded, adapter: Adapter) {
-        if !how.is_clean() {
-            self.lost(reverse, adapter);
-            return;
-        }
-        match self {
-            Self::Pair(pair) => pair.end(reverse, how, packet),
-            Self::Wrong(dirs) => {
-                let dir = dirs[reverse as usize].as_mut().unwrap();
-                if adapter != Adapter::KeepPlacement {
-                    dir.placement().packet(Place::default());
-                }
-                dir.end(packet);
-            }
-        }
-    }
-}
-
 struct Shared {
-    pair: Arc<Mutex<Driver>>,
-    adapter: Adapter,
+    pair: Arc<Mutex<Pair<Reader>>>,
 }
 impl Protocol for Shared {
     fn data(&mut self, reverse: bool, bytes: &[u8], at: Place, packet: &mut Decoded) {
@@ -199,24 +113,16 @@ impl Protocol for Shared {
         self.pair.lock().unwrap().waiting(reverse)
     }
     fn lost(&mut self, reverse: bool) {
-        self.pair.lock().unwrap().lost(reverse, self.adapter);
+        self.pair.lock().unwrap().lost(reverse);
     }
     fn end(&mut self, reverse: bool, how: Termination, packet: &mut Decoded) {
-        let mut pair = self.pair.lock().unwrap();
-        if how.is_clean() && self.adapter == Adapter::DiscardFin {
-            pair.lost(reverse, self.adapter);
-        } else if !how.is_clean() && self.adapter == Adapter::FinishReset {
-            pair.end(reverse, Termination::Fin, packet, self.adapter);
-        } else {
-            pair.end(reverse, how, packet, self.adapter);
-        }
+        self.pair.lock().unwrap().end(reverse, how, packet);
     }
 }
 
 pub struct Stream {
     pub kind: Kind,
-    pub adapter: Adapter,
-    pub property: Option<Violation>,
+    pub mutation: Mutation,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -239,12 +145,12 @@ struct Environment {
     chosen: bool,
     ended: Option<End>,
     close_shown: bool,
-    failure: Option<Violation>,
+    failures: Vec<Violation>,
 }
 
 pub struct State {
     conversation: Conversation,
-    pair: Arc<Mutex<Driver>>,
+    pair: Arc<Mutex<Pair<Reader>>>,
     choose: Arc<Mutex<bool>>,
     environment: Environment,
 }
@@ -252,7 +158,7 @@ pub struct State {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Key {
     selection: SelectionState,
-    pair: DriverKey,
+    pair: PairSnapshot<Reader>,
     choose: bool,
     environment: Environment,
 }
@@ -262,7 +168,7 @@ impl StateKey for State {
     fn key(&self) -> Key {
         Key {
             selection: self.conversation.selection_state(),
-            pair: self.pair.lock().unwrap().key(),
+            pair: self.pair.lock().unwrap().exploration_key(),
             choose: *self.choose.lock().unwrap(),
             environment: self.environment.clone(),
         }
@@ -272,8 +178,8 @@ impl StateKey for State {
 
 impl Stream {
     fn fail(&self, env: &mut Environment, violation: Violation) {
-        if self.property.is_none_or(|property| property == violation) {
-            env.failure = Some(violation);
+        if !env.failures.contains(&violation) {
+            env.failures.push(violation);
         }
     }
     fn total(&self) -> u8 {
@@ -341,7 +247,11 @@ impl Stream {
         {
             self.fail(env, Violation::FinFinishesHeld);
         }
-        if end.is_some_and(|end| end != End::Fin) && shown {
+        if end.is_some_and(|end| end != End::Fin)
+            && (shown
+                || packet.tags.contains(&"malformed")
+                || (waiting && !packet.tags.contains(&"incomplete")))
+        {
             self.fail(env, Violation::OthersDiscardHeld);
         }
     }
@@ -350,7 +260,7 @@ impl Stream {
 impl Model for Stream {
     type State = State;
     type Choice = Choice;
-    type Violation = Violation;
+    type Violation = Vec<Violation>;
     fn start(&self) -> State {
         let kind = self.kind;
         let selection = Selection {
@@ -360,30 +270,20 @@ impl Model for Stream {
             protocol: None,
             alpn: None,
         };
-        let reset = match self.adapter {
-            Adapter::KeepReading => Reset::KeepReading,
-            Adapter::KeepAlignment => Reset::KeepAlignment,
-            _ => Reset::Correct,
-        };
         let make = move |_: Selection<'_>| {
             std::array::from_fn(|_| Reader {
                 kind,
                 stopped: false,
                 seeking: false,
-                reset,
             })
         };
-        let driver = if matches!(self.adapter, Adapter::KeepBuffer | Adapter::KeepPlacement) {
-            Driver::Wrong(make(selection).map(|reader| Some(Observed::with_buffer(reader, 16))))
-        } else {
-            Driver::Pair(Pair::new(selection, 16, make))
-        };
-        let pair = Arc::new(Mutex::new(driver));
+        let pair = Arc::new(Mutex::new(
+            Pair::new(selection, 16, make).with_mutation(self.mutation),
+        ));
         let choose = Arc::new(Mutex::new(false));
         let mut registry = Registry::new();
         let matching = choose.clone();
         let factory = pair.clone();
-        let adapter = self.adapter;
         registry.register_protocol(
             "tokens",
             move |_| {
@@ -396,12 +296,12 @@ impl Model for Stream {
             move |_, _| {
                 Box::new(Shared {
                     pair: factory.clone(),
-                    adapter,
                 })
             },
         );
         State {
-            conversation: Conversation::new(1, 2, registry, KeyLog::default()),
+            conversation: Conversation::new(1, 2, registry, KeyLog::default())
+                .with_mutation(self.mutation),
             pair,
             choose,
             environment: Environment {
@@ -413,7 +313,7 @@ impl Model for Stream {
                 chosen: false,
                 ended: None,
                 close_shown: false,
-                failure: None,
+                failures: Vec::new(),
             },
         }
     }
@@ -479,12 +379,12 @@ impl Model for Stream {
                 for byte in &raw {
                     state.environment.source[*byte as usize - 1] = source;
                 }
-                let shown = if self.adapter == Adapter::LastPacket {
-                    state.environment.last
-                } else {
-                    state.environment.packet
-                };
-                let offset = (source == shown).then_some(0);
+                let offset = PacketPlacement::new(
+                    (state.environment.packet != 0).then_some(u64::from(state.environment.packet)),
+                    u64::from(state.environment.last),
+                )
+                .with_mutation(self.mutation)
+                .offset(Some((u64::from(source), 0)));
                 state.conversation.data(
                     false,
                     &raw,
@@ -511,9 +411,7 @@ impl Model for Stream {
             Choice::Gap => {
                 state.environment.gap = Some(state.environment.next);
                 state.environment.next += 1;
-                if self.adapter != Adapter::OmitGap || state.environment.chosen {
-                    state.conversation.lost(false);
-                }
+                state.conversation.lost(false);
             }
             Choice::Packet => {
                 state.environment.last += 1;
@@ -523,16 +421,23 @@ impl Model for Stream {
             Choice::End(how) => {
                 state.environment.ended = Some(how);
                 end = Some(how);
-                if self.adapter != Adapter::OmitEarlyEnd || state.environment.chosen {
-                    state
-                        .conversation
-                        .end(false, how.termination(), &mut packet);
-                }
+                state
+                    .conversation
+                    .end_captured(false, how.termination(), &mut packet);
             }
         }
         self.inspect(state, &packet, &raw, end, waiting);
-        if end.is_some() && state.conversation.waiting(false) {
-            self.fail(&mut state.environment, Violation::FinFinishesHeld);
+        if let Some(end) = end
+            && state.conversation.waiting(false)
+        {
+            self.fail(
+                &mut state.environment,
+                if end == End::Fin {
+                    Violation::FinFinishesHeld
+                } else {
+                    Violation::OthersDiscardHeld
+                },
+            );
         }
         if self.kind == Kind::Close
             && state.environment.chosen
@@ -542,8 +447,12 @@ impl Model for Stream {
             self.fail(&mut state.environment, Violation::FinFinishesHeld);
         }
     }
-    fn check(&self, state: &State) -> Result<(), Violation> {
-        state.environment.failure.map_or(Ok(()), Err)
+    fn check(&self, state: &State) -> Result<(), Vec<Violation>> {
+        if state.environment.failures.is_empty() {
+            Ok(())
+        } else {
+            Err(state.environment.failures.clone())
+        }
     }
     fn settled(&self, _: &State) -> bool {
         true
@@ -553,15 +462,14 @@ impl Model for Stream {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Bounds, Verdict, explore};
+    use crate::{Bounds, Verdict, Watch, explore};
     #[test]
     fn selected_streams_preserve_boundaries_and_placement() {
         for kind in [Kind::Stop, Kind::Head, Kind::Close] {
             let report = explore(
                 &Stream {
                     kind,
-                    adapter: Adapter::Correct,
-                    property: None,
+                    mutation: Mutation::Correct,
                 },
                 Bounds {
                     states: 2_000_000,
@@ -573,47 +481,55 @@ mod tests {
         }
     }
     #[test]
-    fn wrong_protocol_adapters_violate_the_named_boundary() {
-        for (kind, adapter, expected) in [
-            (Kind::Close, Adapter::DiscardFin, Violation::FinFinishesHeld),
+    fn production_boundary_mutations_violate_the_named_property() {
+        for (kind, mutation, expected) in [
             (
                 Kind::Close,
-                Adapter::FinishReset,
+                Mutation::DiscardFin,
+                Violation::FinFinishesHeld,
+            ),
+            (
+                Kind::Head,
+                Mutation::FinishReset,
                 Violation::OthersDiscardHeld,
             ),
-            (Kind::Stop, Adapter::OmitGap, Violation::StopsAfterGap),
+            (
+                Kind::Close,
+                Mutation::FinishReset,
+                Violation::OthersDiscardHeld,
+            ),
+            (Kind::Stop, Mutation::OmitGap, Violation::StopsAfterGap),
             (
                 Kind::Stop,
-                Adapter::KeepReading,
+                Mutation::KeepReading,
                 Violation::ItemsAreMessages,
             ),
             (
                 Kind::Head,
-                Adapter::KeepAlignment,
+                Mutation::KeepAlignment,
                 Violation::ItemsAreMessages,
             ),
-            (Kind::Head, Adapter::KeepBuffer, Violation::NoJoinAcrossGap),
+            (Kind::Head, Mutation::KeepBuffer, Violation::NoJoinAcrossGap),
             (
                 Kind::Close,
-                Adapter::KeepPlacement,
+                Mutation::KeepPlacement,
                 Violation::PointsOnlyIntoItsPacket,
             ),
             (
                 Kind::Head,
-                Adapter::LastPacket,
+                Mutation::LastPacket,
                 Violation::PointsOnlyIntoItsPacket,
             ),
             (
                 Kind::Close,
-                Adapter::OmitEarlyEnd,
+                Mutation::OmitEarlyEnd,
                 Violation::FinFinishesHeld,
             ),
         ] {
             let report = explore(
-                &Stream {
-                    kind,
-                    adapter,
-                    property: Some(expected),
+                &Watch {
+                    model: &Stream { kind, mutation },
+                    property: expected,
                 },
                 Bounds {
                     states: 2_000_000,

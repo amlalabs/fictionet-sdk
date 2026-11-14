@@ -14,7 +14,9 @@ use fictionet::stdlib::services::ca::Ca;
 use fictionet::stdlib::services::tls;
 use fictionet::{Seed, block_on, lab};
 
-use super::{Client, KeyObserver, Tap, client_config, server_config, tapped_pair};
+use super::{
+    Client, KeyObserver, Tap, client_config, run_state, server_config, start, tapped_pair,
+};
 
 const REQUEST: &[u8] = b"GET /secret HTTP/1.1\r\nHost: example.test\r\n\r\n";
 const RESPONSE: &[u8] = b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\nok";
@@ -28,12 +30,16 @@ fn session() -> (Vec<(bool, Vec<u8>)>, Vec<KeyLine>) {
     let (server_log, wire) = (keys.clone(), tap.clone());
     block_on(lab(Seed::from_u64(11), move |cx| async move {
         let ca = Ca::new(&cx, "Test CA")?;
-        let mut config = (*server_config(&cx, &ca, "example.test", &[b"http/1.1"])).clone();
+        let selected = server_config(&cx, &ca, "example.test", &[b"http/1.1"]);
+        let mut config = (*selected.config).clone();
         config.key_log = server_log;
-        let config = Arc::new(config);
+        let config = tls::SelectedConfig {
+            config: Arc::new(config),
+            ..selected
+        };
         let (server_side, client_side) = tapped_pair(&wire);
         let server = cx.spawn(move |cx| async move {
-            let mut conn = tls::server(&cx, server_side)
+            let mut conn = tls::server(&cx, start(), server_side)
                 .await?
                 .finish(&cx, config)
                 .await?;
@@ -51,8 +57,15 @@ fn session() -> (Vec<(bool, Vec<u8>)>, Vec<KeyLine>) {
             conn.shutdown(&cx).await?;
             Ok(())
         });
-        let client_config = client_config(&cx, &ca, &[b"http/1.1"]);
-        let mut client = Client::connect(&cx, client_side, client_config, "example.test").await?;
+        let client_config = client_config(&ca, &[b"http/1.1"]);
+        let mut client = Client::connect(
+            &cx,
+            client_side,
+            client_config,
+            "example.test",
+            run_state(&cx),
+        )
+        .await?;
         client.write_all(&cx, REQUEST).await?;
         let mut response = Vec::new();
         let mut buf = [0; 256];

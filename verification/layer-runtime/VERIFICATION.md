@@ -178,7 +178,7 @@ Each property of the model is a check on every state:
 | `ResetHeardOnBreak` | a run that ends because the connection broke offered the stack one reset; any other end offered none |
 | `EndsAreEarned` | a finished or idle run has the connection shut, an idle end came from the idle limit, a reset end from the stack's reset, a budget end from a need past the whole limit |
 | `FinishNeedsInput` | a finished or idle run has the stack's input over |
-| `Terminates` | on the graph: a lab that stops with the run still going is a deadlock, unless the others hold the memory it waits for; no cycle keeps the clock still |
+| `Terminates` | `Model::eventually` requires an actual runner result on every fair execution, including cycles that repeatedly reach idle points while time advances |
 | (new) `CancelEnds` | a run whose region is cancelled ends with `StackError::Cancelled` before every task waits again |
 
 The configurations became three setups. The base: two bytes, idle and
@@ -191,9 +191,22 @@ its own when its 1 ms timer fires. `StreamRunner_halfclose.cfg` checked
 checks with the rest.
 
 The key is everything the stack, the connection, the peer and the budget
-hold, the times the properties measure from, and the moves of the last
-3 ms with how long ago they were made; the module's documentation says why
-that fixes the runner's own state.
+hold, the times the properties measure from, and the runner's own state,
+which the production runner leaves in a `StreamProbe` after each poll
+behind the `explore` feature: what it holds each way, its read buffer,
+what it has not flushed or reported, its idle and write clocks, the ends
+of both directions, its memory flag, its work, how it stopped and the
+instant its timer wakes it, every time relative to now. A clock older
+than the longest limit reads as that limit, since the runner only asks
+whether a limit has run out. The key holds no move at a point where every
+task waits. Which tasks the lab has woken cannot be read, so between two
+such points the key holds the point the last move left, the move and the
+turns since. `cargo xtask explore stream` runs the stream explorations
+with `audit`: every state that merged with a kept one is replayed, must
+offer the same choices, and must reach the same key and verdicts under
+each of them. The audit found what the key lacked: whether the child holds
+a view of the budget and a waiter, and, between idle points, which tasks
+the lab had woken. The key holds them now.
 
 ## The datagram runner, explored: `explore/src/datagrams.rs`
 
@@ -222,7 +235,7 @@ them one per round through one slot.
 | `SentInOrder` | what went out before the stack's close is exactly what the stack handed down, in order; when every task waits the stack has nothing left to hand down unless it waits for memory |
 | `NothingAfterEnd` | nothing goes out after the stack handed down its close |
 | `CloseFlushes` | a run that finished because the socket closed has the stack owing nothing and holding nothing |
-| `TimerFires`, `CloseEnds` | on the graph: a lab that stops with the run still going is a deadlock, unless the socket is open with no timer armed, or the others hold the memory the run waits for |
+| `TimerFires`, `CloseEnds` | `Model::recurring` requires a runner result or an open socket with no armed timer; finite executions must end there too |
 | (new) `CancelEnds` | a run whose region is cancelled ends with `StackError::Cancelled` before every task waits again |
 
 The runner keeps no clock of its own, so the key is what the stack, the
@@ -253,7 +266,11 @@ that settled had no refusal and the stack waits for no memory of a view of
 its own (`Layer::waits_for_memory`); otherwise the runner waits for the
 release, as it does on an open socket.
 
-## The runners' results, November 13, 2026
+## Historical runner results, November 13, 2026
+
+The counts below predate the eventuality check and standing production
+mutations. They record the earlier runs, not validation of the current
+implementation.
 
 `cargo xtask explore stream datagrams`, release build, on the workstation
 under load:
@@ -270,20 +287,17 @@ under load:
 | stream, the stack says it is terminal once its End went out (control) | breaks `FinishNeedsInput` | 800 | 859 | 5 ms |
 | datagrams | holds | 4,680 | 5,773 | 33 ms |
 
-Each control is one wrong part outside the runner: in the stack, through
+The first five controls are one wrong part outside the runner: in the stack, through
 the `Layer` trait, or in the limits. The deadline rule's exploration
 (`cargo xtask explore runners`) keeps the datagram model's
 `_without_deadlineinwait` control: a layer that never declares its timer
 is a deadlock under both runners.
 
-The other controls of the two models turned off a rule inside the
-runners' own code (`live.rs`, `lifetime.rs`, `run_datagrams`). No wrong
-part outside the runner can break those: the stack, the connection, the
-socket and the budget reach the runner only through `Layer`,
-`Connection`, `DatagramSocket` and `Budget`, and none of them can make the
-runner read while it holds input or forget a report. So each rule was
-turned off once in the runner itself, by hand, the exploration of its
-setup was run, and the change was not kept:
+The following table records the earlier manual mutations inside
+`live.rs`, `lifetime.rs` and `run_datagrams`. These rules now have standing
+mutations behind the `explore` feature, run by the ordinary stream and
+datagram exploration commands. The historical counts are retained as
+historical measurements only.
 
 | Model control | Rule turned off in the runner | Setup | Found | States | Path |
 | --- | --- | --- | --- | ---: | ---: |
@@ -310,9 +324,58 @@ waits as movement while it holds input, so it never waits and the peer
 never acts again; the run above turned off the rule and kept a waiting
 read from counting, which is what the model's control did.
 
-`_without_oneconversation` has no Rust control: `datagrams` takes its
-stack by value and has no way to make another, so a fresh stack per
-datagram cannot be written against it.
+`_without_oneconversation` now uses `datagrams::Wrong::FreshConversation`:
+the exploration entry point makes the production runner replace its
+driver and stack on each receive. The recreated server loses its
+conversation state, and `InOrderOnce` detects that loss.
+
+The stream mutations, in table order, are `ReadWhileHeld`, `KeepReported`,
+`DropPartial`, `KeepWriteClock`, `KeepIdleOnRead`, `KeepIdleOnWrite`,
+`KeepIdleWhileBusy`, `IdleWhileMemory`, `OmitReset` and `IgnoreStarvation`.
+The datagram mutations are `EndOnRefusal`, `SendAfterEnd`,
+`ReceiveWhileHeld`, `KeepClosed`, `DropSend`, `EndBeforeSettled` and
+`IgnoreDeadline`. Each command requires the intended property or
+deadlock result, rather than accepting any failure.
+
+`Wrong::RearmsForever` adds a separate termination control. It drives the
+real stream runner through the public layer interface with a stack that
+rearms its pause after every timer firing. A standing test replays the
+reported cycle repeatedly, verifies that time advances and idle points
+recur, and checks that the runner never returns. This is a control on the
+termination statement's finite-pause assumption, not a claim that an
+arbitrary layer must terminate.
+
+The recurring target of the datagram runner and of the deadline rule's
+exploration has a control of the same kind. `datagrams::Wrong::RearmsForever`
+is a time server that arms its timer again each time it fires, and
+`runners::Kind::RearmsForever` a layer that does the same under both
+runners. The runner fires every one of those timers and time moves, but a
+timer is always armed, so each must be reported as a recurrence failure.
+
+The deleted configurations used two stream bytes, one byte of stack
+capacity, idle and write limits of two ticks, and at most one pause. The
+base pause lasted three ticks; memory disabled pauses and resets and
+allowed a fill, starvation and a child waiting for memory; speaks used
+a one-tick pause. The Rust setups retain those bounds in milliseconds.
+The half-close configuration's property is checked by the base setup.
+The datagram configuration used three datagrams, three queued closing
+replies, two rounds per yield and a two-tick timer. Rust retains three
+datagrams and the timer, but uses the production limit of 64 rounds and
+65 closing replies to cross that boundary. Both deleted modules and all
+their configurations were read from history; neither was restored.
+
+Termination assumes that time advances and other connections eventually
+release their memory. It does not assume that the peer sends, reads or
+closes. Datagram recurrence is equivalent to the two historical response
+properties within the finite datagram bound: after the last new timer,
+an armed timer must clear or the runner must end, and a closed socket
+cannot return to the open target. The timer-family exploration uses the
+same recurring target. Idle points remain acceptable for deadlock
+checking but cannot discharge these temporal obligations.
+
+These are finite explorations, not proofs for arbitrary traffic or all
+layer implementations. The model did not cover jobs; these explorations do
+not establish arbitrary job scheduling correctness either.
 
 The first runs found two gaps in the explorations, both fixed before the
 table above. Without a move that lets a millisecond pass, the peer could
@@ -328,6 +391,43 @@ and the `ROUNDS` and `FAIR` yields, which only let the world run.
 Bytes are a few and the stack's room is one byte, so large reads and
 writes are not explored; `Framed`'s Kani proofs cover its byte handling.
 `Opened`, which runs `Live` under a `Connection`, is not explored here.
+
+## Under pushed timers, November 13, 2026
+
+Timers are now pushed: a layer arms its timer through its environment,
+the stack's driver keeps it in its table, and the driver takes it out when
+it fires. `Layer::deadline` is gone. So in the stream exploration the
+stack arms its pause in the call after the explorer asks for it, and in
+the datagram exploration the stack arms its timer when a datagram tells it
+to. Each keeps a note of what it armed, which the key reads, as before.
+A layer can no longer keep a timer due: the runners exploration
+(`cargo xtask explore runners`) now has a layer that does nothing when its
+timer fires, which finishes, and a layer that asks for a timer at the time
+of its call, which its driver ends with `StackError::Timer`. Both hold
+under both runners. Its control, a layer that never gives its timer to
+its environment, is still a deadlock.
+
+`cargo xtask explore stream datagrams runners`, release build, on the
+workstation under load. The stream and datagram explorations meet the
+same verdicts with the same state counts as before:
+
+| Exploration | Expected | States | Transitions |
+| --- | --- | ---: | ---: |
+| stream, base | holds | 254,144 | 293,061 |
+| stream, memory | holds | 172,595 | 216,978 |
+| stream, speaks | holds | 63,502 | 78,947 |
+| stream, End before writes (control) | breaks `EndAfterWrites` | 12 | 12 |
+| stream, hidden child wait (control) | breaks `IdleNeedsQuiet` | 2,310 | 2,676 |
+| stream, child with no waiter (control) | deadlock | 177,324 | 222,277 |
+| stream, no write limit (control) | deadlock | 616,861 | 711,638 |
+| stream, terminal while reading (control) | breaks `FinishNeedsInput` | 800 | 859 |
+| datagrams | holds | 4,680 | 5,773 |
+| runners, a layer that answers its timer, each runner | holds | 40 | 39 and 42 |
+| runners, a layer that ticks twice, each runner | holds | 53 | 56 and 62 |
+| runners, a layer that does nothing when its timer fires, each runner | holds | 36 | 37 and 40 |
+| runners, the same, armed after an input, each runner | holds | 35 | 35 and 38 |
+| runners, a layer that asks for a timer now, each runner | holds | 10 | 9 |
+| runners, a layer that never arms its timer (control), each runner | deadlock | 19 | 18 |
 
 ## Bugs 4 and 5: found by porting the serving engine's tests
 
@@ -528,31 +628,37 @@ complete; only the completed vector-backed run is counted here.
 ### The PLC server: `kani/plc.rs`
 
 Included from `demos/nuclear/world/src/plc.rs`. The harnesses drive the
-real `PlcServer` through a `Driver`, over a real `Plant` (built with
-`Config::default()`), offering whole frames as `Framed` hands them up.
+real `PlcServer` through a `Driver`, offering whole frames as `Framed`
+hands them up. Its plant is `Untouched`, a `Process` that fails the
+proof if it is read or written.
 Two requests each, with any data byte, transaction and unit, and one
 function code per harness: 0x00, 0x03 (a read the controller serves),
 0x07 (one it does not), 0x10 (a write it serves), 0x2B (device
 identification) and 0x83 (exception flag). No read or write fits in a
 PDU of one or two bytes, so each request is answered from
-`Request::parse`, an exception or the device identification, and the
-plant's physics never run under the solver.
+`Request::parse`, an exception or the device identification, and none
+reaches the plant.
 
 | Harness | Proves | Result |
 | --- | --- | --- |
 | `each_request_gets_one_answer_in_order_<function>_pdu_<1,2>`, 12 harnesses | each request gets exactly one answer, in order, with its own transaction and unit and its function (or the exception of it); the server keeps its side open while frames may come, ends it once the client's frames are over, sends nothing after its end, and ends once | all 12 verified, 45 to 66 s each |
 | `a_pipelined_request_waits_for_the_answer_before_it_<function>`, 6 harnesses | the same, with the second request offered before the first answer was taken: it is refused as `Blocked` and handed back unchanged | all 6 verified, 48 to 65 s each |
 
-Building the plant runs loops of up to 32 iterations (one per sensor), so
-these run with a global unwinding bound of 8 and the plant's four loops
-unwound to 40 by `--unwindset`, from [`kani/plant.unwindset`](kani/plant.unwindset).
-The loop ids carry the crate's hash; if a rebuild changes it, an
-unwinding failure names the loop, and its id is in the harness's
-`*.pretty_name_map.json` under `target/kani`.
+The results above are from when the harnesses built a real `Plant`.
+Building one runs loops of up to 32 iterations, one per sensor, past
+the harnesses' unwinding bound of 8, so those runs unwound them to 40
+by an `--unwindset` of loop ids that carried the crate's hash. Once a
+rebuild changed the hash, the harnesses failed their unwinding checks.
+Building the plant alone took 27 s under Kani. So the server now takes
+its plant as a parameter, and the harnesses give it `Untouched`.
 
-On the merged foundation all 18 were rerun with the command in the
-README, the same `plant.unwindset` (the crate's hash had not changed)
-and a 12 GB memory cap, and all verified, in 45 to 57 s each.
+On November 13, 2026, `each_request_gets_one_answer_in_order_zero_pdu_1`
+ran this way (`cargo xtask kani --memory-gib 4`) and was stopped after
+12 minutes, still unwinding, at 1.7 GB. Most of its unwinding is in the
+budget: `Budget::release`'s retry loop, the futex lock under it, and
+the drops of its `Arc<dyn Waits>`. The single-pass form the budget
+takes under `cfg(kani)` replaces these. Until it lands, these harnesses
+do not finish within 60 s, and the other 17 were not rerun.
 
 What it leaves out: Modbus bytes. Driving `Chain<Framed, PlcServer>` from
 bytes in one harness ran out of 10 GiB, as did one symbolic function code

@@ -19,7 +19,7 @@ web-proxy = ["fictionet/web-proxy"]
 
 [dependencies]
 clap = { version = "4", features = ["derive"] }
-fictionet = { path = "..", default-features = false, features = ["tokio"] }
+fictionet = { path = "..", default-features = false, features = ["listen", "tokio"] }
 libc = "0.2.189"
 tokio = { version = "1", default-features = false, features = ["rt-multi-thread", "net", "time", "sync", "io-util"] }
 

@@ -210,7 +210,7 @@ fn read_world(p: &[u8]) -> Option<Seen> {
     // Every segment the world sends is well formed: an IPv4 header of its
     // length, with its total length, from the world to the peer, whose
     // checksum checks (RFC 791).
-    // mutant: src/stdlib/network/tcp/engine.rs:275 `stamp.apply(bytes);` -> `stamp.apply(bytes); bytes[10] ^= 1;`
+    // mutant: src/stdlib/network/tcp/engine.rs:emit `stamp.apply(bytes);` -> `stamp.apply(bytes); bytes[10] ^= 1;`
     // input: seed-1
     assert!(
         p.len() >= 20
@@ -232,7 +232,7 @@ fn read_world(p: &[u8]) -> Option<Seen> {
     let off = usize::from(t.get(12).map_or(0, |b| b >> 4)) * 4;
     // Every segment the world sends is well formed: a TCP header within
     // the segment, whose checksum checks (RFC 9293 section 3.1).
-    // mutant: smoltcp/src/wire/tcp.rs:552 `self.set_checksum(checksum)` -> `self.set_checksum(checksum ^ 1)`
+    // mutant: smoltcp/src/wire/tcp.rs:fill_checksum `self.set_checksum(checksum)` -> `self.set_checksum(checksum ^ 1)`
     // input: seed-1
     assert!(
         t.len() >= 20 && (20..=t.len()).contains(&off) && rfc1071(&covered) == 0,
@@ -394,13 +394,10 @@ impl Model {
         if w.flags & (SYN | ACK) == SYN | ACK {
             // The SYN-ACK acknowledges a SYN the peer sent, with a right
             // checksum: the receiver checks it and drops the segment when
-            // it is wrong (RFC 9293 section 3.1, MUST-3). The libFuzzer
-            // build (`--cfg fuzzing`) breaks this: the vendored smoltcp's
-            // `verify_checksum` in `wire/tcp.rs` and `wire/ipv4.rs` then
-            // passes every segment.
-            // mutant: smoltcp/src/socket/tcp.rs:2256 `self.remote_seq_no = repr.seq_number + 1;` -> `self.remote_seq_no = repr.seq_number + 2;`
+            // it is wrong (RFC 9293 section 3.1, MUST-3).
+            // mutant: smoltcp/src/socket/tcp.rs:process `self.local_seq_max = self.local_seq_no;` -> `self.local_seq_max = self.local_seq_no; self.remote_seq_no = repr.seq_number + 2;`
             // input: seed-1
-            // mutant: smoltcp/src/wire/tcp.rs:328 `if cfg!(fuzzing) {` -> `if true {`
+            // mutant: smoltcp/src/wire/tcp.rs:parse_with `if sum == Sum::Check && !packet.verify_checksum(src_addr, dst_addr) {` -> `if false {`
             // input: findings/tcp_stream/syn-with-bad-checksum-answered
             assert!(
                 self.syns.contains(&w.ack.wrapping_sub(1)),
@@ -436,7 +433,7 @@ impl Model {
             let at = start + j as i64;
             // The world sends only bytes the application wrote, each at
             // its place.
-            // mutant: src/stdlib/network/tcp.rs:2497 `Chunk::unpaid(data[..n].to_vec())` -> `Chunk::unpaid(data[..n].iter().map(|b| b ^ 1).collect::<Vec<u8>>())`
+            // mutant: src/stdlib/network/tcp.rs:poll_write `Chunk::unpaid(data[..n].to_vec())` -> `Chunk::unpaid(data[..n].iter().map(|b| b ^ 1).collect::<Vec<u8>>())`
             // input: seed-1
             assert!(
                 at >= 0 && (at as u64) < self.written && b == pattern(at as u64),
@@ -453,11 +450,11 @@ impl Model {
         }
         if w.flags & FIN != 0 {
             // A FIN only after a shutdown, after the last byte written.
-            // mutant: smoltcp/src/socket/tcp.rs:2993 `State::FinWait1 | State::LastAck | State::Closing` -> `s if matches!(s, State::FinWait1 | State::LastAck | State::Closing) || (s == State::Established && !repr.payload.is_empty())`
+            // mutant: smoltcp/src/socket/tcp.rs:dispatch `State::FinWait1 | State::LastAck | State::Closing` -> `State::FinWait1 | State::LastAck | State::Closing | State::Established`
             // input: seed-1
             assert!(
                 self.shut && end == self.written as i64,
-                "a FIN at {end} with {} written, shut down: {}",
+                "a FIN comes only after a shutdown and the last byte written: at {end} with {} written, shut down: {}",
                 self.written,
                 self.shut
             );
@@ -495,7 +492,7 @@ impl Model {
     fn read_bytes(&mut self, bytes: &[u8]) {
         if bytes.is_empty() {
             // The stream ends only where the peer sent a FIN.
-            // mutant: src/stdlib/network/tcp.rs:2401 `Verdict::Wait => {}` -> `Verdict::Wait => return Poll::Ready(Ok(end)),`
+            // mutant: src/stdlib/network/tcp.rs:poll_take `Verdict::Wait => {}` -> `Verdict::Wait => return Poll::Ready(Ok(end)),`
             // input: seed-2
             assert!(
                 self.eof || self.fins.contains(&self.read),
@@ -508,9 +505,9 @@ impl Model {
         for &b in bytes {
             // The stream is the peer's bytes: each at its place, in
             // order, once, and only from a segment in the window.
-            // mutant: src/stdlib/network/tcp.rs:1572 `buf[n..n + take].copy_from_slice(&chunk[..take]);` -> `buf[n..n + take].copy_from_slice(&chunk[..take]); if take > 1 { buf[n] ^= 1; }`
+            // mutant: src/stdlib/network/tcp.rs:read `buf[n..n + take].copy_from_slice(&chunk[..take]);` -> `buf[n..n + take].copy_from_slice(&chunk[..take]); if take > 1 { buf[n] ^= 1; }`
             // input: seed-1
-            // mutant: smoltcp/src/socket/tcp.rs:1291 `.min(self.remote_seq_no + self.rx.capacity())` -> `.max(self.remote_seq_no + self.rx.capacity() + 1000)`
+            // mutant: smoltcp/src/socket/tcp.rs:receive_window_end `.min(self.remote_seq_no + self.rx.capacity())` -> `.max(self.remote_seq_no + self.rx.capacity() + 1000)`
             // input: seed-3
             assert!(
                 self.stream
@@ -558,7 +555,7 @@ fn ended(model: &Model, error: ConnError) -> bool {
     if error == ConnError::Reset {
         // A RST is honored only per RFC 5961: one at the next sequence
         // number expected.
-        // mutant: smoltcp/src/socket/tcp.rs:2112 `&& segment_start != window_start` -> `&& !(window_start <= segment_start && segment_start < window_end)`
+        // mutant: smoltcp/src/socket/tcp.rs:process `&& segment_start != window_start` -> `&& !(window_start <= segment_start && segment_start < window_end)`
         // input: seed-2
         assert!(
             model.rst_ok,
@@ -661,7 +658,7 @@ async fn world(fcx: Cx, ops: Vec<Op>, isn: u32) {
                         // No reading before the handshake: a connection
                         // is accepted only after the peer acknowledged the
                         // SYN-ACK.
-                        // mutant: src/stdlib/network/tcp/engine.rs:1691 `TcpState::SynReceived | TcpState::Listen | TcpState::Closed` -> `TcpState::Listen | TcpState::Closed`
+                        // mutant: src/stdlib/network/tcp/engine.rs:ingress `TcpState::SynReceived | TcpState::Listen | TcpState::Closed` -> `TcpState::Listen | TcpState::Closed`
                         // input: seed-1
                         assert!(
                             model.void || model.handshake_acked(),
@@ -747,12 +744,12 @@ async fn world(fcx: Cx, ops: Vec<Op>, isn: u32) {
     if dead {
         return;
     }
-    // What the application wrote reaches the peer, in order, as
-    // acknowledged: every byte the peer did not acknowledge itself.
-    // mutant: smoltcp/src/socket/tcp.rs:2097 `ack_number.partial_cmp(&self.local_seq_max),` -> `ack_number.partial_cmp(&(self.local_seq_max + 1000)),`
-    // input: seed-4
     let missing = (0..model.written)
         .find(|&at| at >= model.acked && model.got.get(at as usize) != Some(&true));
+    // What the application wrote reaches the peer, in order, as
+    // acknowledged: every byte the peer did not acknowledge itself.
+    // mutant: smoltcp/src/socket/tcp.rs:process `ack_number.partial_cmp(&self.local_seq_max),` -> `ack_number.partial_cmp(&(self.local_seq_max + 1000)),`
+    // input: seed-4
     assert_eq!(
         missing, None,
         "a byte written never reached the peer, of {} written; it acknowledged {}",
@@ -931,7 +928,7 @@ pub fn run(data: &[u8]) {
     ));
     // The world does not fail on its own: the run ends only when the
     // harness ends it.
-    // mutant: src/run.rs:642 `Ok(due) => due,` -> `Ok(_) => return Poll::Ready(Err(crate::Error::msg("mutant"))),`
+    // mutant: src/run/mod.rs:poll `self.shared.lab_now.set(at.since_start());` -> `return Poll::Ready(Err(std::io::Error::other("mutant").into()));`
     // input: seed-1
     assert_eq!(
         result.map_err(|e| e.to_string()),

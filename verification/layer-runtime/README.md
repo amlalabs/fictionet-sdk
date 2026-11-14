@@ -20,8 +20,10 @@ export CARGO_BUILD_JOBS=4 CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0
 # Use a dedicated CARGO_TARGET_DIR for this worktree.
 # The explorations. The stream runner must hold in its three setups and
 # its five controls must each find what they name; the datagram runner
-# must hold; the deadline rule's exploration of both runners must hold,
-# and its control must be a deadlock.
+# must hold; both runners over the family of timer layers must hold, the
+# layer that does nothing for its timer and the one whose timer is
+# refused included, and the layer that never arms its timer must be a
+# deadlock.
 cargo xtask explore stream datagrams runners
 
 # Kani. A --harness filter matches by
@@ -35,9 +37,8 @@ systemd-run --user --scope -q --slice=fictionet-work.slice -p MemoryMax=10G -p M
   --harness a_decoded_allocation_keeps_its_charge_outside_the_layer \
   --harness a_reply_comes_only_for_a_request --harness a_header_of_mode_0_6_or_7 \
   --harness connections_are_counted_up_to_the_maximum
-systemd-run --user --scope -q --slice=fictionet-work.slice -p MemoryMax=10G -p MemorySwapMax=0 env CARGO_BUILD_JOBS=6 CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0 CARGO_TARGET_DIR=/home/souvik/Projects/amlalabs/.fictionet-comp-work/target-reviewfix cargo kani -p nuclear-world --output-format terse -j 1 --harness each_request_gets_one_answer_in_order \
-  --harness a_pipelined_request_waits -Z unstable-options \
-  --cbmc-args --unwindset "$(cat verification/layer-runtime/kani/plant.unwindset)"
+# The PLC harnesses, one call each, for each name in kani/plc.rs.
+cargo xtask kani --memory-gib 4 nuclear-world lib plc::proofs::each_request_gets_one_answer_in_order_zero_pdu_1
 systemd-run --user --scope -q --slice=fictionet-work.slice -p MemoryMax=10G -p MemorySwapMax=0 env CARGO_BUILD_JOBS=6 CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0 CARGO_TARGET_DIR=/home/souvik/Projects/amlalabs/.fictionet-comp-work/target-reviewfix cargo kani -p web-world --output-format terse -Z stubbing -j 1 --harness the_time_server \
   --harness one_conversation_answers_each_request_in_turn
 
@@ -325,12 +326,10 @@ The bench's client half (hyper, h2, the sandbox `TlsClient` over
 packet driver and its connection stacks are about 50.
 
 The mutexes are one lock per packet or per poll, spread over the sandbox
-transports (`Ports`, the cable, the connection table in `Host`), the
-timer wheel, the region's cancel registration and the run queue. None is
-contended; the cost is the atomic read-modify-write on each side. The
-cable is a single-producer, single-consumer queue per direction and could
-be lock-free; `register_cancel` locks the region on every pending poll to
-compare wakers. Neither was changed in this pass.
+transports (`Ports`, the connection table in `Host`) and, since M3 of the
+Step conversion, the lend of each task's `Env` and the run's queue of
+wakes. None is contended; the cost is the atomic read-modify-write on
+each side.
 
 ### Packet buffers: Linux's design and what pays here
 
