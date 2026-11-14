@@ -125,8 +125,8 @@ struct Connection<C: Layer, O> {
     /// The stack's random stream, its own.
     entropy: Stream,
     /// What its stack charges the bytes it makes to, and what its socket's
-    /// stores and its output take blocks from: its own, with no limit, since
-    /// its node's charges stand for what they hold.
+    /// stores take blocks from: its own, with no limit, since its node's
+    /// charges stand for what they hold.
     budget: Budget,
     /// What it holds, charged to its node: each charge with its bytes. A
     /// charge is given back whole, so the node may stand for up to one
@@ -865,9 +865,13 @@ where
     fn fork(&self) -> ConnectionProc<C, O> {
         let c = &*self.0;
         let (budget, pool) = own_blocks();
+        // The context reads the original's clock exactly, before the start
+        // of the world's time too, as a copy read relative to now does.
+        let mut cx = c.sequences.context(c.local.ip(), unsmol(c.cx.now()));
+        cx.set_now(c.cx.now());
         ConnectionProc(Box::new(Connection {
             socket: c.socket.fork_in(budget.clone(), &pool),
-            cx: c.sequences.context(c.local.ip(), unsmol(c.cx.now())),
+            cx,
             sequences: c.sequences.clone(),
             local: c.local,
             remote: c.remote,
@@ -898,6 +902,165 @@ where
             budget,
             charges: c.charges.fork(),
         }))
+    }
+}
+
+/// What decides how an event held for the stack goes on: its kind, its
+/// bytes and its count.
+#[cfg(feature = "explore")]
+fn event_key(event: &Option<StreamEvent>) -> Option<(u8, &[u8], u64)> {
+    event.as_ref().map(|event| match event {
+        StreamEvent::Data(chunk) => (0, &chunk[..], 0),
+        StreamEvent::Written(n) => (1, &[][..], *n),
+        StreamEvent::Ended => (2, &[][..], 0),
+        StreamEvent::Reset => (3, &[][..], 0),
+        StreamEvent::ReceiveReset(never) | StreamEvent::SendStopped(never) => match *never {},
+    })
+}
+
+/// What decides how a command waiting for the socket goes on: its kind
+/// and its bytes.
+#[cfg(feature = "explore")]
+fn command_key(command: &Option<StreamCommand>) -> Option<(u8, &[u8])> {
+    command.as_ref().map(|command| match command {
+        StreamCommand::Write(chunk) => (0, &chunk[..]),
+        StreamCommand::End => (1, &[][..]),
+        StreamCommand::Reset => (2, &[][..]),
+        StreamCommand::ResetSend(never) | StreamCommand::StopReceive(never) => match *never {},
+    })
+}
+
+/// Two connection procs are equal when they go on the same: the same
+/// socket, read relative to the time of their last step, and that time;
+/// the same ends, flow and settings; the same segments unposted; the same
+/// stack, timers, work and what waits between the stack and the socket;
+/// the same flags, random stream, bytes drawn on their own budget, and
+/// charges. The machine's key for initial sequence numbers is not read:
+/// it is the same for every connection of a machine, and a connection
+/// whose handshake is done draws no more from it.
+///
+/// A socket with a timestamp clock has no state relative to a time, so
+/// this panics on one: see [`stcp::Socket::explore_state`].
+#[cfg(feature = "explore")]
+impl<C, O> PartialEq for ConnectionProc<C, O>
+where
+    C: Layer + PartialEq,
+    C::Work: PartialEq,
+    O: stcp::SegmentOptions,
+{
+    fn eq(&self, other: &ConnectionProc<C, O>) -> bool {
+        let (a, b) = (&*self.0, &*other.0);
+        a.cx.now() == b.cx.now()
+            && a.socket.explore_state(a.cx.now()) == b.socket.explore_state(b.cx.now())
+            && a.local == b.local
+            && a.remote == b.remote
+            && a.flow == b.flow
+            && a.from_net == b.from_net
+            && a.post == b.post
+            && a.to_net == b.to_net
+            && a.ecn == b.ecn
+            && a.congestion_echo == b.congestion_echo
+            && a.closed_port == b.closed_port
+            && a.ignore_malformed_options == b.ignore_malformed_options
+            && a.orphan_timeout == b.orphan_timeout
+            && a.gives_up == b.gives_up
+            && a.output == b.output
+            && a.stack == b.stack
+            && a.timers == b.timers
+            && event_key(&a.up) == event_key(&b.up)
+            && command_key(&a.down) == command_key(&b.down)
+            && a.works == b.works
+            && a.written == b.written
+            && a.ended_up == b.ended_up
+            && a.reset_up == b.reset_up
+            && a.shut == b.shut
+            && a.closed == b.closed
+            && a.broken == b.broken
+            && a.given_up == b.given_up
+            && a.entropy == b.entropy
+            && a.budget.used() == b.budget.used()
+            && a.charges == b.charges
+    }
+}
+
+#[cfg(feature = "explore")]
+impl<C, O> Eq for ConnectionProc<C, O>
+where
+    C: Layer + Eq,
+    C::Work: Eq,
+    O: stcp::SegmentOptions,
+{
+}
+
+#[cfg(feature = "explore")]
+impl<C, O> std::hash::Hash for ConnectionProc<C, O>
+where
+    C: Layer + std::hash::Hash,
+    C::Timer: std::hash::Hash,
+    C::Work: std::hash::Hash,
+    O: stcp::SegmentOptions,
+{
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        let c = &*self.0;
+        c.cx.now().total_micros().hash(state);
+        c.socket.explore_state(c.cx.now()).hash(state);
+        c.flow.hash(state);
+        c.from_net.hash(state);
+        c.post.hash(state);
+        c.to_net.hash(state);
+        c.gives_up.hash(state);
+        c.output.hash(state);
+        c.stack.hash(state);
+        c.timers.hash(state);
+        event_key(&c.up).hash(state);
+        command_key(&c.down).hash(state);
+        c.works.hash(state);
+        c.written.hash(state);
+        (
+            c.ended_up, c.reset_up, c.shut, c.closed, c.broken, c.given_up,
+        )
+            .hash(state);
+        c.entropy.hash(state);
+        c.budget.used().hash(state);
+        c.charges.hash(state);
+    }
+}
+
+/// Its ends, its times, its charges' node and its stack's and work's own
+/// go to the basis. The socket counts time in microseconds from the
+/// world's start, which has no room for the basis's far origin, so its
+/// instants and its context's clock move in its own count instead: the
+/// world's now reads as zero there, as it reads as the origin in the
+/// world's.
+#[cfg(feature = "explore")]
+impl<C, O> fictionet::world::Rebase for ConnectionProc<C, O>
+where
+    C: Layer + fictionet::world::Rebase,
+    C::Work: fictionet::world::Rebase,
+    O: stcp::SegmentOptions,
+{
+    fn rebase(&mut self, basis: &mut fictionet::world::Basis) {
+        let c = &mut *self.0;
+        // How long before the world's now the proc last stepped.
+        let stepped = unsmol(c.cx.now());
+        let mut rebased = stepped;
+        basis.time(&mut rebased);
+        let origin = fictionet::world::Basis::origin().since_start().as_micros();
+        let before = (origin as i128 - rebased.since_start().as_micros() as i128) as i64;
+        let now = c.cx.now().total_micros() + before;
+        let shift = |at: smoltcp::time::Instant| {
+            smoltcp::time::Instant::from_micros(at.total_micros() - now)
+        };
+        c.socket.shift_times(shift);
+        c.cx.set_now(shift(c.cx.now()));
+        c.from_net.rebase(basis);
+        c.post.rebase(basis);
+        c.to_net.rebase(basis);
+        c.gives_up.rebase(basis);
+        c.stack.rebase(basis);
+        c.timers.rebase(basis);
+        c.works.rebase(basis);
+        c.charges.rebase(basis);
     }
 }
 
