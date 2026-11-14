@@ -145,7 +145,9 @@ fn in_world(o: Options) -> Result<(), String> {
         let outcome = std::sync::Arc::new(std::sync::Mutex::new(Ok(())));
         let out = outcome.clone();
         WorldThread::spawn(Seed::from_u64(SEED), move |fcx| async move {
-            let attachment = attachments.get(&fcx, "target").await?;
+            let budget =
+                fcx.budget(fictionet::stdlib::world::net::Limits::default().sandbox_budget);
+            let attachment = attachments.get(&fcx, "target", &budget).await?;
             let endpoint = tcp::endpoint(&fcx, attachment, target::WORLD_ADDR.parse()?);
             let mut w = World {
                 fcx: fcx.clone(),

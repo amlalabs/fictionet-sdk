@@ -125,7 +125,7 @@ fn packets_cross_both_ways_and_refuse_and_world_close_end_attach() {
             let mut abc = fcx
                 .race(
                     Some(fcx.now() + Duration::from_secs(10)),
-                    attachments.get(&fcx, "abc"),
+                    attachments.get(&fcx, "abc", &fcx.unlimited_budget()),
                 )
                 .await
                 .map_err(|err| match err {
@@ -246,7 +246,9 @@ fn resolv_conf_flag_picks_the_file_and_a_failed_write_names_it() {
     fictionet::block_on(fictionet::run(
         fictionet::Seed::random(),
         move |fcx| async move {
-            let abc = attachments.get(&fcx, "good").await?;
+            let abc = attachments
+                .get(&fcx, "good", &fcx.unlimited_budget())
+                .await?;
             poll::until(Duration::from_secs(5), "sandbox resolver file", || {
                 written.exists()
             });
@@ -297,7 +299,7 @@ fn hold_until(attachments: fictionet::Attachments, name: &'static str, done: std
     fictionet::block_on(fictionet::run(
         fictionet::Seed::random(),
         move |fcx| async move {
-            let held = attachments.get(&fcx, name).await?;
+            let held = attachments.get(&fcx, name, &fcx.unlimited_budget()).await?;
             poll::until(Duration::from_secs(10), "sandbox completion file", || {
                 done.exists()
             });

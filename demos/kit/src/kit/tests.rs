@@ -59,7 +59,14 @@ async fn two_guests_have_separate_resources_and_shared_trust() {
     }
     fictionet::lab(Seed::from_u64(1), move |fcx| async move {
         for name in [JUMP, "workstation", "server"] {
-            assert_eq!(prepared.attachments.next(&fcx).await?.name(), name);
+            assert_eq!(
+                prepared
+                    .attachments
+                    .next(&fcx, &fcx.unlimited_budget())
+                    .await?
+                    .name(),
+                name
+            );
         }
         drop(prepared);
         Ok(())
@@ -390,7 +397,10 @@ async fn host_connections_and_guest_frames_cross_the_world_boundary() {
     let address = Ipv4Addr::new(10, 10, 5, 30);
     run.start_world(
         move |fcx, mut world| async move {
-            let jump = world.attachments.get(&fcx, JUMP).await?;
+            let jump = world
+                .attachments
+                .get(&fcx, JUMP, &fcx.unlimited_budget())
+                .await?;
             let endpoint = tcp::endpoint(&fcx, jump, address.into());
             let mut listener = endpoint.listen(22)?;
             fcx.spawn(move |fcx| async move {
@@ -400,7 +410,10 @@ async fn host_connections_and_guest_frames_cross_the_world_boundary() {
                 connection.shutdown().await?;
                 Ok(())
             });
-            let mut station = world.attachments.get(&fcx, "station").await?;
+            let mut station = world
+                .attachments
+                .get(&fcx, "station", &fcx.unlimited_budget())
+                .await?;
             fcx.spawn(move |fcx| async move {
                 let packet = fcx.recv(station.end()).await?;
                 let header = ip::Header::parse(&packet).unwrap();

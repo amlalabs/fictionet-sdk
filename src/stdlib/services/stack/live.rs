@@ -181,7 +181,7 @@ impl StreamProbe {
 
 /// `at` in microseconds from the start of the run.
 #[cfg(feature = "explore")]
-fn micros(at: Instant) -> i64 {
+pub(super) fn micros(at: Instant) -> i64 {
     i64::try_from(at.since_start().as_micros()).expect("an explored run is short")
 }
 
@@ -440,6 +440,9 @@ impl<L: Layer<Lower = ByteStream>, C> Live<L, C> {
             // left behind.
             let mut read_failed = None;
             let mut moved = false;
+            // The stack handed the input back because a charge it made for
+            // it was refused: the input waits for memory.
+            let mut input_waits_for_memory = false;
             if (self.input.is_none() || stream_mutation!(self.mutation, ReadWhileHeld))
                 && !self.lifetime.input_over()
             {
@@ -491,6 +494,7 @@ impl<L: Layer<Lower = ByteStream>, C> Live<L, C> {
             }
             if let Some(event) = self.input.take() {
                 let ended = matches!(event, StreamEvent::Ended);
+                let offered = self.driver.refusals();
                 match self.driver.deliver(event).map_err(StackError::Layer)? {
                     Admit::Taken => {
                         if ended {
@@ -504,7 +508,10 @@ impl<L: Layer<Lower = ByteStream>, C> Live<L, C> {
                         }
                         moved = true;
                     }
-                    Admit::Blocked(event) => self.input = Some(event),
+                    Admit::Blocked(event) => {
+                        input_waits_for_memory = self.driver.budget().refused_since(offered);
+                        self.input = Some(event);
+                    }
                     Admit::Closed(_) => {
                         self.lifetime.end_input();
                         moved = true;
@@ -599,8 +606,11 @@ impl<L: Layer<Lower = ByteStream>, C> Live<L, C> {
             // stack wait for memory below, from the stack or from the
             // runner's own read buffer or table of work; with nothing else
             // outstanding that wait is idle, so a charge that never fits
-            // ends with the idle limit.
-            self.lifetime.settle(now, self.outstanding());
+            // ends with the idle limit. Input the stack handed back for want
+            // of memory is part of that wait, not input it has yet to take.
+            let mut outstanding = self.outstanding();
+            outstanding.input &= !input_waits_for_memory;
+            self.lifetime.settle(now, outstanding);
             match self.lifetime.due(now) {
                 Some(Expiry::Stalled) => {
                     self.lifetime.expire(Expiry::Stalled);
