@@ -19,8 +19,10 @@ use clap::{Parser, ValueEnum};
 use fictionet::stdlib::codec::Side;
 use fictionet::stdlib::protocols::qpack::{SyncMutation, TableMutation};
 use fictionet::world::Mutation;
+use fictionet_buf::budget_protocol::WakeMutation;
 use fictionet_explore::arena::ArenaCalls;
 use fictionet_explore::budget_retry::{self, BudgetRetry, Case, Swap};
+use fictionet_explore::budget_wake::{BudgetWake, Case as WakeCase, Owed};
 use fictionet_explore::children::{self, ChildrenOverMux};
 
 use fictionet_explore::datagrams::{self, DatagramRun};
@@ -72,6 +74,10 @@ enum Exploration {
     /// order of their steps, which must hold in each case, and a count
     /// whose compare-exchange is a plain store, which must lose an update.
     BudgetRetry,
+    /// The budget's wake protocol with runners on real threads, one atomic
+    /// operation at a time in every order, which must hold in each case
+    /// and with a spurious compare-exchange failure, and its controls.
+    BudgetWake,
     /// Both runners over the whole family of layers, every one of which
     /// must hold, the one that does nothing for its timer included, and
     /// over the layer that never arms its timer, which must be a deadlock.
@@ -1427,15 +1433,14 @@ impl Exploration {
                 usize::from(!met)
             }
             Exploration::BudgetRetry => {
-                let cases = Case::ALL.into_iter().map(|case| {
-                    check(
-                        &format!("two budget retries on one count, {case:?}"),
-                        &BudgetRetry {
-                            case,
-                            swap: Swap::CompareExchange,
-                        },
-                        Expect::Holds,
-                    )
+                let cases = Case::ALL.into_iter().flat_map(|case| {
+                    [Swap::CompareExchange, Swap::SpuriousOnce].map(|swap| {
+                        check(
+                            &format!("two budget retries on one count, {case:?}, {swap:?}"),
+                            &BudgetRetry { case, swap },
+                            Expect::Holds,
+                        )
+                    })
                 });
                 let controls = [Case::BothFit, Case::OneFits].map(|case| {
                     breaks(
@@ -1449,6 +1454,77 @@ impl Exploration {
                     )
                 });
                 cases.chain(controls).filter(|met| !met).count()
+            }
+            Exploration::BudgetWake => {
+                let wake = |case, mutation, spurious| BudgetWake {
+                    case,
+                    mutation,
+                    spurious,
+                };
+                // The protocol as it ships, on a count whose weak
+                // compare-exchange never fails spuriously and on one where
+                // it fails once.
+                // FourRunners has over four million states; the others are
+                // small enough to explore again with a spurious failure and
+                // with each rule taken out.
+                let cases = WakeCase::ALL.into_iter().flat_map(|case| {
+                    let spurious: &[bool] = if case == WakeCase::FourRunners {
+                        &[false]
+                    } else {
+                        &[false, true]
+                    };
+                    spurious.iter().map(move |&spurious| {
+                        check_within(
+                            &format!("the budget's wake, {case:?}, a spurious failure {spurious}"),
+                            &wake(case, WakeMutation::None, spurious),
+                            Expect::Holds,
+                            LARGE,
+                        )
+                    })
+                });
+                // The last try and the asker's look at the room each close
+                // the race of a release between a refusal and its note, so
+                // either alone holds; without both, a wake is lost.
+                let alone = [WakeMutation::NoLastTry, WakeMutation::NoRoomCheck]
+                    .into_iter()
+                    .flat_map(|mutation| {
+                        WakeCase::SMALL.map(|case| {
+                            check_within(
+                                &format!("the budget's wake, {mutation:?} alone, {case:?}"),
+                                &wake(case, mutation, false),
+                                Expect::Holds,
+                                LARGE,
+                            )
+                        })
+                    });
+                let lost_wake = |name: &str, case, mutation| {
+                    let model = wake(case, mutation, false);
+                    stalls(name, &model, Expect::Deadlock, Owed::LostWake, |state| {
+                        model.owed(state)
+                    })
+                };
+                let controls = [
+                    lost_wake(
+                        "the budget's wake without the last try and the room check, TakerAndReleaser (control)",
+                        WakeCase::TakerAndReleaser,
+                        WakeMutation::NoRecheck,
+                    ),
+                    lost_wake(
+                        "the budget's wake ignoring a wake since the mark, ThreeRunners (control)",
+                        WakeCase::ThreeRunners,
+                        WakeMutation::NoWokenMark,
+                    ),
+                    check(
+                        "the budget's wake without the owed wake, TwoRunners (control)",
+                        &wake(WakeCase::TwoRunners, WakeMutation::NoOwedWake, false),
+                        Expect::ClockStill,
+                    ),
+                ];
+                cases
+                    .chain(alone)
+                    .chain(controls)
+                    .filter(|met| !met)
+                    .count()
             }
             Exploration::Runners => {
                 let family: usize = Kind::ALL
