@@ -110,6 +110,24 @@
 //! ([`Real::run`]) hands the misstep to its caller and goes on, and the
 //! async runtime panics, since its tasks cannot misstep.
 //!
+//! A proc that breaks another rule of its calls on the [`Env`], such as
+//! using an end that belongs to another proc, is ended the same way, with
+//! the [`Misstep`] that names the rule; the call that broke it changes
+//! nothing. A misstep in a proc's [`Step::cancel`] is reported the same
+//! way, by the next [`World::step`], though its proc was retiring
+//! already.
+//!
+//! # Maxima
+//!
+//! A world numbers the waits it arms, for wakes, for room and to post, to
+//! order them: it arms at most `u64::MAX` over its life. Its procs, links,
+//! asks and budget nodes are each kept in an arena of at most `u32::MAX`
+//! slots ([`Arena`]). A step that would arm a wait past the first maximum,
+//! or make a value in a full arena, is ended with
+//! [`Misstep::ArmingMaximum`] or [`Misstep::ArenaFull`], and its call
+//! makes nothing: a wait is not armed, and a call that returns an id
+//! returns one that names nothing in the world.
+//!
 //! [`World::advance`] and [`World::step_one`] are the two halves of
 //! `step`, for a checker that looks at the world between one proc's step
 //! and the next, such as the explorer, which reads the core through
@@ -222,9 +240,9 @@ use vstd::prelude::*;
 /// A whole world in one value: its state `S`, its procs, each a `P`, and
 /// the [core](self) they share.
 ///
-/// Two worlds are equal, and hash alike, when their states, their procs
-/// and their cores are, so a checker can take the world itself as the key
-/// of a state.
+/// Two worlds are equal, and hash alike, when their states, their procs,
+/// their cores and the missteps they have yet to report are, so a checker
+/// can take the world itself as the key of a state.
 #[derive(Fork)]
 #[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
 pub struct World<S, P> {
@@ -233,11 +251,17 @@ pub struct World<S, P> {
     /// Each proc's part, at its id's index: `None` where the proc in that
     /// slot has retired.
     parts: Seq<Option<P>, PROCS>,
+    /// The missteps made in procs' cancels, oldest first, which
+    /// [`step`](Self::step) has yet to report.
+    missteps: Fifo<(ProcId, Misstep), PROCS>,
 }
 
 impl<S: PartialEq, P: PartialEq> PartialEq for World<S, P> {
     fn eq(&self, other: &World<S, P>) -> bool {
-        self.core == other.core && self.state == other.state && self.parts == other.parts
+        self.core == other.core
+            && self.state == other.state
+            && self.parts == other.parts
+            && self.missteps == other.missteps
     }
 }
 
@@ -248,6 +272,7 @@ impl<S: std::hash::Hash, P: std::hash::Hash> std::hash::Hash for World<S, P> {
         self.core.hash(hasher);
         self.state.hash(hasher);
         self.parts.hash(hasher);
+        self.missteps.hash(hasher);
     }
 }
 
@@ -305,8 +330,17 @@ pub struct Stepped {
     pub misstep: Option<Misstep>,
 }
 
-/// Why the world ended a proc that broke a rule of its steps, which
-/// [`World::step`] reports in [`Turn::Ended`].
+/// Why the world ended a proc that broke a rule of its steps, or that
+/// asked for more than the world has, which [`World::step`] reports in
+/// [`Turn::Ended`].
+///
+/// The call that breaks the rule changes nothing in the world and
+/// returns a neutral value, which each call's documentation names, so
+/// the step goes on to its end. Then the world ends the proc, as
+/// [`World::cancel`] ends it, and reports the first misstep the step
+/// made. A misstep in a proc's [`cancel`](Step::cancel) changes nothing
+/// either: the proc retires as it would have, and the next
+/// [`World::step`] reports it, or [`World::next_misstep`] gives it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Fork)]
 #[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
 pub enum Misstep {
@@ -315,6 +349,48 @@ pub enum Misstep {
     /// took or gave back no charge. Stepped again at once, it would do
     /// the same for good, and keep the clock still.
     AgainWithoutWork,
+    /// It used, handed on, let go of or took an end that belongs to
+    /// another proc.
+    ForeignEnd(LinkEnd),
+    /// It took the post end of an inbox, which belongs to no proc: any
+    /// proc sends through it, and it closes with the read end.
+    PostEndTaken(LinkEnd),
+    /// It named a budget node that is neither its own nor under its own,
+    /// to pay for a link or an inbox, to spawn into, or to retire.
+    NodeOutsideTree(BudgetId),
+    /// It cancelled a live proc that is not under it.
+    CancelOutsideTree(ProcId),
+    /// It retired a budget node that a live proc still charges: one
+    /// spawned into it, or into a node under it.
+    RetiredCharged(BudgetId),
+    /// Its cancel spawned a proc: a proc being retired starts nothing.
+    SpawnWhileCancelling,
+    /// It gave back a charge that a node no longer holds: given back
+    /// already, or made in another world.
+    ForeignCharge,
+    /// It would have armed a wait, for room, to post, or to wake, after
+    /// the world had armed the most it numbers: `u64::MAX` of them.
+    ArmingMaximum,
+    /// It would have made a proc, a link, an ask or a budget node in an
+    /// arena that holds the most it can.
+    ArenaFull(Arena),
+}
+
+/// One of the arenas a world keeps. Each has at most `u32::MAX` slots,
+/// and a slot is used up once its generation reaches `u32::MAX`, so each
+/// holds at most `u32::MAX` values at once, fewer once slots are used up
+/// ([`Misstep::ArenaFull`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Fork)]
+#[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
+pub enum Arena {
+    /// The procs.
+    Procs,
+    /// The links, inboxes included.
+    Links,
+    /// The asks in flight.
+    Asks,
+    /// The budget nodes, one of which each proc has.
+    BudgetNodes,
 }
 
 impl std::fmt::Display for Misstep {
@@ -322,6 +398,36 @@ impl std::fmt::Display for Misstep {
         match self {
             Misstep::AgainWithoutWork => {
                 f.write_str("a proc called again() in a step that did no work")
+            }
+            Misstep::ForeignEnd(end) => {
+                write!(f, "a proc used {end:?}, which belongs to another proc")
+            }
+            Misstep::PostEndTaken(end) => {
+                write!(f, "a proc took {end:?}, the post end of an inbox")
+            }
+            Misstep::NodeOutsideTree(node) => write!(
+                f,
+                "a proc named {node:?}, which is neither its own budget node nor under it"
+            ),
+            Misstep::CancelOutsideTree(proc) => {
+                write!(f, "a proc cancelled {proc:?}, which is not under it")
+            }
+            Misstep::RetiredCharged(node) => write!(
+                f,
+                "a proc retired {node:?}, which a live proc still charges"
+            ),
+            Misstep::SpawnWhileCancelling => f.write_str("a proc spawned in its cancel"),
+            Misstep::ForeignCharge => {
+                f.write_str("a proc gave back a charge its node no longer holds")
+            }
+            Misstep::ArmingMaximum => {
+                f.write_str("a proc armed a wait after the world had armed the most it numbers")
+            }
+            Misstep::ArenaFull(arena) => {
+                write!(
+                    f,
+                    "a proc made a value in the {arena:?} arena, which is full"
+                )
             }
         }
     }
@@ -341,6 +447,7 @@ impl<S, P> World<S, P> {
             core: Core::new(),
             state,
             parts: Seq::new(),
+            missteps: Fifo::new(),
         }
     }
 
@@ -548,6 +655,14 @@ impl<S, P> World<S, P> {
         self.core.live()
     }
 
+    /// The oldest misstep made in a proc's [`cancel`](Step::cancel) that
+    /// the world has not reported yet, with its proc, which has retired.
+    /// [`step`](Self::step) reports each in a [`Turn::Ended`]; a loop
+    /// built on [`step_one`](Self::step_one) takes them here.
+    pub fn next_misstep(&mut self) -> Option<(ProcId, Misstep)> {
+        self.missteps.pop_front()
+    }
+
     /// Runs the world from now on without the rule `mutation` takes out,
     /// or with every rule for [`Mutation::None`].
     #[cfg(feature = "explore")]
@@ -586,7 +701,13 @@ impl<S, P: Step<S, P, Output = ()>> World<S, P> {
         self.advance(now)?;
         // The one loop not bounded by a length: a world whose procs keep
         // readying each other at one time never ends its step.
-        while let Some(stepped) = self.step_one() {
+        loop {
+            if let Some((id, misstep)) = self.next_misstep() {
+                return Ok(Turn::Ended(id, misstep));
+            }
+            let Some(stepped) = self.step_one() else {
+                break;
+            };
             if let Some(misstep) = stepped.misstep {
                 return Ok(Turn::Ended(stepped.id, misstep));
             }
@@ -657,6 +778,7 @@ impl<S, P: Step<S, P, Output = ()>> World<S, P> {
         // at once, do the same, and keep the clock still for good: the world
         // ends it, and reports why.
         let spun = declared.again && !declared.worked && !without!(self.core, AgainUnchecked);
+        let noted = declared.misstep;
         for _ in 0..spawned.len() {
             let (child, part) = spawned.pop_front().expect("within the length");
             self.place(child, part);
@@ -671,17 +793,23 @@ impl<S, P: Step<S, P, Output = ()>> World<S, P> {
             self.cancel_children(id);
         }
         let misstep = match poll {
-            Poll::Pending if spun => {
-                self.cancel(id);
-                Some(Misstep::AgainWithoutWork)
-            }
             Poll::Pending => {
-                self.core.install(id, declared);
-                None
+                let misstep = match noted {
+                    Some(misstep) => Some(misstep),
+                    None if spun => Some(Misstep::AgainWithoutWork),
+                    None if !self.core.install(id, declared) => Some(Misstep::ArmingMaximum),
+                    None => None,
+                };
+                if misstep.is_some() {
+                    self.cancel(id);
+                }
+                misstep
             }
+            // A proc that is done retires as it would have, and a rule it
+            // broke on the way is still reported.
             Poll::Ready(()) => {
                 self.retire(id);
-                None
+                noted
             }
         };
         // In the tests, every step leaves each proc's count of its ends
@@ -736,7 +864,11 @@ impl<S, P: Step<S, P, Output = ()>> World<S, P> {
                 true,
             );
             part.cancel(&mut env);
-            // What a proc being retired declares, retiring it forgets.
+            // What a proc being retired declares, retiring it forgets, but
+            // for a rule it broke, which the world reports.
+            if let Some(misstep) = declared.misstep {
+                self.missteps.push_back((id, misstep));
+            }
         }
         if parent_first {
             self.cancel_children(id);
