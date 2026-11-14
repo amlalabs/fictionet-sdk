@@ -400,7 +400,10 @@ pub use listen::{Listening, ParseWorldSocketError, WorldSocket, listen};
 pub use packet::{Checksums, Packet};
 pub use run::lab;
 pub use run::run;
-pub use run::{Async, AsyncProcs, AsyncState, RunMode, RunProc};
+pub use run::{
+    Async, AsyncProcs, AsyncState, BoxedConnection, Relend, RunConnection, RunDatagramSocket,
+    RunMode, RunProc, TaskWaker,
+};
 pub use sys::random_bytes;
 
 /// The result type of a world, and of most Fictionet functions that can

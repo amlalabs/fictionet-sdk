@@ -430,7 +430,6 @@ where
 mod tests {
     use super::*;
     use fictionet::stdlib::layer::{Admit, Budget, Env, Top, WorkOwner};
-    use fictionet::stdlib::network::poll_unless_cancelled;
     use fictionet::world::Env as WorldEnv;
     use fictionet::{Seed, SeededEntropy};
     use std::sync::atomic::AtomicUsize;
@@ -1135,7 +1134,7 @@ mod tests {
                 );
                 std::future::poll_fn(|cx| {
                     assert!(
-                        poll_unless_cancelled(&region, cx, |env| opened
+                        region.poll_unless_cancelled(cx, |env| opened
                             .poll_read(env, &mut [0; 1]))
                         .is_pending()
                     );

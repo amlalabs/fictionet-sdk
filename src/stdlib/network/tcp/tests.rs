@@ -6,7 +6,7 @@ use fictionet::stdlib::layer::ScopeSource;
 use fictionet::stdlib::layer::Timetable;
 use fictionet::stdlib::network::ip::{set_header_checksum, transport_checksum};
 use fictionet::stdlib::network::ports::{Event, Ports};
-use fictionet::stdlib::network::{ConnectionExt, poll_unless_cancelled};
+use fictionet::stdlib::network::ConnectionExt;
 use fictionet::stdlib::test_support::rounds;
 use fictionet::{Packet, Seed, block_on, lab, pair, run};
 
@@ -1670,11 +1670,11 @@ fn local_reset_wakes_watches_before_rst_egress() {
             }
             if let Some(conn) = &mut conn {
                 assert!(matches!(
-                    poll_unless_cancelled(&fcx, cx, |env| conn.poll_read(env, &mut [0])),
+                    fcx.poll_unless_cancelled(cx, |env| conn.poll_read(env, &mut [0])),
                     Poll::Ready(Err(ConnError::Reset))
                 ));
                 assert!(matches!(
-                    poll_unless_cancelled(&fcx, cx, |env| conn.poll_write(env, b"x")),
+                    fcx.poll_unless_cancelled(cx, |env| conn.poll_write(env, b"x")),
                     Poll::Ready(Err(ConnError::Reset))
                 ));
             }
@@ -1741,11 +1741,11 @@ fn stop_wakes_watches_with_retained_connection() {
             assert!(watch.poll_gone(cx).is_ready());
         }
         assert!(matches!(
-            poll_unless_cancelled(&fcx, cx, |env| conn.poll_read(env, &mut [0])),
+            fcx.poll_unless_cancelled(cx, |env| conn.poll_read(env, &mut [0])),
             Poll::Ready(Err(ConnError::Closed))
         ));
         assert!(matches!(
-            poll_unless_cancelled(&fcx, cx, |env| conn.poll_write(env, b"x")),
+            fcx.poll_unless_cancelled(cx, |env| conn.poll_write(env, b"x")),
             Poll::Ready(Err(ConnError::Closed))
         ));
         {

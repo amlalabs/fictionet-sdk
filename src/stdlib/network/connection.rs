@@ -11,12 +11,11 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 use std::task::Poll;
 
-use fictionet::run::RunProc;
+use fictionet::Cancelled;
 use fictionet::stdlib::layer::Chunk;
 use fictionet::stdlib::network::tcp::Handshake;
 use fictionet::stdlib::world::net::Sandbox;
 use fictionet::world::{Env, Step};
-use fictionet::{AsyncState, Cancelled};
 
 /// How a connection's bytes travel.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -107,15 +106,16 @@ impl ConnInfo {
 }
 
 /// A datagram socket, as the [datagram runner](fictionet::stdlib::services::stack::datagrams)
-/// uses it, in the world whose state is `S` and whose procs are `P`: by
-/// default the world of a [`run`](fictionet::run).
+/// uses it, in the world whose state is `S` and whose procs are `P`. In
+/// the world of a [`run`](fictionet::run) it is a
+/// [`RunDatagramSocket`](fictionet::RunDatagramSocket).
 ///
 /// Its calls are moves of a [`Step`]: each takes the step's [`Env`], and
 /// one that finds nothing to do now returns `Pending` having declared
 /// through the `Env` what it waits for. A step calls them directly; async
 /// code runs [`DatagramSocketExt::recv`] with
 /// [`Cx::until_cancelled`](fictionet::Cx::until_cancelled).
-pub trait DatagramSocket<S = AsyncState, P = RunProc>: Send + 'static {
+pub trait DatagramSocket<S, P>: Send + 'static {
     /// The next datagram's bytes and its sender. Drains queued datagrams
     /// before returning [`fictionet::RecvError::Closed`].
     fn poll_recv(
@@ -165,13 +165,13 @@ impl<S, P, D: DatagramSocket<S, P> + ?Sized> Step<S, P> for Receiving<'_, D, S, 
 /// that serves HTTP does not care whether TLS is underneath.
 ///
 /// `S` and `P` are the state and proc type of the world the connection is
-/// used in, as for a [`Step`]: by default the world of a
-/// [`run`](fictionet::run). A connection that works in any world, such as
-/// one carried on a link, implements `Connection<S, P>` for every `S` and
-/// `P`. A connection of a run whose bytes come from outside the world's
-/// core, such as a TCP endpoint driven by its own task, implements it for
-/// the run's world, and waits on
-/// [`Env::task_waker`](fictionet::world::Env::task_waker).
+/// used in, as for a [`Step`]. In the world of a [`run`](fictionet::run)
+/// it is a [`RunConnection`](fictionet::RunConnection). A connection that
+/// works in any world, such as one carried on a link, implements
+/// `Connection<S, P>` for every `S` and `P`. A connection whose bytes come
+/// from outside the world's core, such as a TCP endpoint driven by its own
+/// task, implements it for every world whose state is a
+/// [`TaskWaker`](fictionet::TaskWaker), and waits on the task's waker.
 ///
 /// # Using a connection
 ///
@@ -203,7 +203,7 @@ impl<S, P, D: DatagramSocket<S, P> + ?Sized> Step<S, P> for Receiving<'_, D, S, 
 /// [`TcpConnection::peer_addr`](fictionet::stdlib::network::tcp::TcpConnection::peer_addr).
 ///
 /// Dropping a connection closes it.
-pub trait Connection<S = AsyncState, P = RunProc>: Send + 'static {
+pub trait Connection<S, P>: Send + 'static {
     /// Reads into `buf`. `Ok(0)` means the other side will send nothing
     /// more.
     fn poll_read(
@@ -474,23 +474,6 @@ impl<S, P, C: Connection<S, P> + ?Sized> Step<S, P> for ShuttingDown<'_, C, S, P
     fn step(&mut self, env: &mut Env<'_, S, P>) -> Poll<Self::Output> {
         self.conn.poll_shutdown(env)
     }
-}
-
-/// Moves a call of a connection on in the task being polled, for a future
-/// written by hand around one, such as a stack's runner or the tokio
-/// adapter: [`ConnError::Cancelled`] instead once `fcx`'s
-/// [region](fictionet::Cx#regions) is cancelled, so the future stops on
-/// its own then, as one run with
-/// [`Cx::until_cancelled`](fictionet::Cx::until_cancelled) does.
-pub(crate) fn poll_unless_cancelled<T>(
-    fcx: &fictionet::Cx,
-    cx: &mut std::task::Context<'_>,
-    with: impl for<'a, 'w> FnOnce(&'a mut Env<'w, AsyncState, RunProc>) -> Poll<Result<T, ConnError>>,
-) -> Poll<Result<T, ConnError>> {
-    if fcx.is_cancelled() {
-        return Poll::Ready(Err(ConnError::Cancelled));
-    }
-    fcx.poll_with(cx, with)
 }
 
 /// Why a connection operation failed.

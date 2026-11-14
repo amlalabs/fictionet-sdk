@@ -1,4 +1,5 @@
 use super::*;
+use fictionet::{RunConnection};
 use fictionet::stdlib::world::net::Limits;
 
 // ---------------------------------------------------------------------------
@@ -397,7 +398,7 @@ fn the_gateway_answers_pings_and_counts_toward_the_peer_limit() {
     });
 }
 
-pub(super) async fn read_exact<C: Connection>(fcx: &Cx, conn: &mut C, buf: &mut [u8]) {
+pub(super) async fn read_exact<C: RunConnection>(fcx: &Cx, conn: &mut C, buf: &mut [u8]) {
     let mut at = 0;
     while at < buf.len() {
         let n = fcx

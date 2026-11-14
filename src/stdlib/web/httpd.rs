@@ -174,10 +174,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime};
 
 use fictionet::stdlib::layer::{Budget, Charge, Side, Switch};
-use fictionet::stdlib::network::{ConnInfo, Connection};
+use fictionet::stdlib::network::ConnInfo;
 use fictionet::stdlib::protocols::http1;
 use fictionet::stdlib::services::stack::{self, StackError, StreamLimits};
-use fictionet::{Cancelled, Cx};
+use fictionet::{Cancelled, Cx, RunConnection};
 
 mod body;
 mod detect;
@@ -660,7 +660,7 @@ pub fn http_for(
 /// Returns `Ok(())` when the connection ended, however it ended: a
 /// connection's failure ends that connection. Returns [`Cancelled`] if `fcx`'s
 /// [region](fictionet::Cx#regions) is cancelled first.
-pub async fn serve_connection<C: Connection + Unpin>(
+pub async fn serve_connection<C: RunConnection + Unpin>(
     fcx: &Cx,
     conn: C,
     info: ConnInfo,
