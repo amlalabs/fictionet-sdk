@@ -1180,39 +1180,6 @@ pub mod rfc {
         &[],
     ];
 
-    /// The SETTINGS frames that, sent first, open the connection: those
-    /// whose values every endpoint may announce. Every other first frame
-    /// ends it.
-    pub const OPENING: [&[(u16, u32)]; 5] = [
-        SETTINGS[0],
-        SETTINGS[1],
-        SETTINGS[2],
-        SETTINGS[4],
-        SETTINGS[7],
-    ];
-
-    /// The paths of the first two choices of `connection`, and the shorter
-    /// ones that end, as [`crate::http2_session::prefixes`] gives them:
-    /// with `first`, those that begin with SETTINGS of those values; with
-    /// none, those that begin with any frame but one of [`OPENING`]. The
-    /// explorations from all of them together explore the connection.
-    pub fn prefixes(
-        connection: &Connection,
-        first: Option<&'static [(u16, u32)]>,
-    ) -> Vec<Vec<Choice>> {
-        let opens = |choice: &Choice| match *choice {
-            Choice::Client(&Send::Settings(values)) => match first {
-                Some(first) => values == first,
-                None => OPENING.contains(&values),
-            },
-            _ => false,
-        };
-        crate::http2_session::prefixes(connection, 2)
-            .into_iter()
-            .filter(|prefix| prefix.first().is_some_and(opens) == first.is_some())
-            .collect()
-    }
-
     /// The increments: 0, 1, what takes a window of 65,535 to 2^31 - 1
     /// exactly, and 2^31 - 1, which takes any open window past it.
     pub const INCREMENTS: [u32; 4] = [0, 1, TOP - 65_535, TOP];
