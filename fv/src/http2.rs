@@ -467,6 +467,8 @@ pub struct Model {
     excused: bool,
     /// How many RST_STREAMs the client sent.
     client_resets: usize,
+    /// The bytes of the PINGs the server sent, oldest first.
+    server_pings: Vec<[u8; 8]>,
     /// The clock moved this step.
     waited: bool,
     /// Milliseconds since the start.
@@ -507,6 +509,7 @@ impl Model {
             allow_stream: BTreeMap::new(),
             excused: false,
             client_resets: 0,
+            server_pings: Vec::new(),
             waited: false,
             now: 0,
             broken: None,
@@ -1268,15 +1271,15 @@ impl Model {
             match self.server_frame(t, flags, stream, &payload, seen) {
                 Ok(()) => {}
                 Err((Rule::Layout, why)) => {
-                    // mutant: src/stdlib/web/httpd/http2.rs:Http2::goaway `self.control(env, 7, 0, &goaway_payload(last, code));` -> `self.stream_control(env, 7, 0, 1, &goaway_payload(last, code));`
-                    // input: seed-4
+                    // mutant: src/stdlib/web/httpd/http2.rs:Http2::on_control `self.control(env, 6, 1, &ping.opaque);` -> `self.control(env, 6, 1, &ping.opaque[..4]);`
+                    // input: seed-1
                     self.fail(why!(
                         "6: the server's frame breaks its type's layout: {why}"
                     ));
                 }
                 Err((Rule::State, why)) => {
-                    // mutant: src/stdlib/web/httpd/http2.rs:Http2::written `self.end_stream(id, Ending::Done);` -> `{}`
-                    // input: seed-1
+                    // mutant: src/stdlib/web/httpd/http2.rs:Http2::on_block `if draining || full {` -> `if full {`
+                    // input: seed-5
                     self.fail(why!(
                         "5.1: the server's frame is not one its stream's state allows: {why}"
                     ));
@@ -1308,7 +1311,7 @@ impl Model {
                     ));
                 }
                 Err((Rule::Head, why)) => {
-                    // mutant: src/stdlib/web/httpd/handlers.rs:text `fields.push_in_place(b"content-type", b"text/plain; charset=utf-8");` -> `fields.push_in_place(b"Content-Type", b"text/plain; charset=utf-8");`
+                    // mutant: src/stdlib/web/httpd/http2.rs:HeadIter::next `return Some(hpack::FieldRef::new(b":status", status.as_bytes()));` -> `return Some(hpack::FieldRef::new(b":stat", status.as_bytes()));`
                     // input: seed-1
                     self.fail(why!(
                         "8.1 to 8.3: the server's response head breaks HTTP/2's rules: {why}"
@@ -1376,10 +1379,13 @@ impl Model {
             ty::SETTINGS => self.server_settings(flags, payload, seen),
             ty::PING => {
                 layout(payload.len() == 8, why!("6.7: a PING that is not 8 bytes"))?;
+                let mut data = [0; 8];
+                data.copy_from_slice(payload);
                 if flags & flag::ACK != 0 {
-                    let mut data = [0; 8];
-                    data.copy_from_slice(payload);
                     seen.ping_acks.push(data);
+                } else {
+                    // 6.7: the client owes it an ACK with these bytes.
+                    self.server_pings.push(data);
                 }
                 Ok(())
             }
@@ -1950,7 +1956,7 @@ impl Http2 {
             let calm = c == code::ENHANCE_YOUR_CALM && m.client_resets > PENDING_RESETS;
             let allowed = m.allow_stream.get(&stream).is_some_and(|a| a.has(c));
             // mutant: src/stdlib/web/httpd/http2.rs:Http2::written `self.write_reset(env, id, ErrorCode::NoError);` -> `self.write_reset(env, id, ErrorCode::ProtocolError);`
-            // input: seed-6
+            // input: seed-8
             if !(finished || cancel || calm || allowed) {
                 return m.fail(why!(
                     "5.4.2: a RST_STREAM that nothing the client did calls for, code {c} on stream {stream}"
@@ -1982,7 +1988,7 @@ impl Http2 {
                         .any(|&(s, c)| s == stream && codes.has(c));
                     // mutant: src/stdlib/web/httpd/http2.rs:valid_value `!value.first().is_some_and(whitespace)` -> `!value.first().is_some_and(whitespace) || true`
                     // and: src/stdlib/web/httpd/http2.rs:valid_value `&& !value.last().is_some_and(whitespace)` -> `&& (true || !value.last().is_some_and(whitespace))`
-                    // input: value-whitespace
+                    // input: findings/http2/value-whitespace
                     if !(reset || failed) {
                         return m.fail(why!(
                             "5.4.2: the stream error the client's bytes call for did not come: {codes:?} on stream {stream}"
@@ -2010,11 +2016,10 @@ impl Http2 {
                 },
             }
         }
-        // The shutdown PING the server sends is its own; its ACK would come
-        // from the client. Any other PING ACK answers none.
-        // mutant: src/stdlib/web/httpd/http2.rs:Http2::on_control `self.control(env, 6, 1, &ping.opaque);` -> `self.control(env, 6, 1, &[9; 8]);`
-        // input: seed-1
-        if pings.iter().any(|p| *p != [0; 8]) {
+        // A PING ACK answers a PING the client sent.
+        // mutant: src/stdlib/web/httpd/http2.rs:Http2::on_control `Control::Ping(ping) if ping.flags & 1 == 0 => {` -> `Control::Ping(ping) => {`
+        // input: seed-9
+        if !pings.is_empty() {
             return m.fail(why!("6.7: a PING ACK for no PING the client sent"));
         }
         // The connection ends only for a fault of the client's, a shutdown,
@@ -2131,7 +2136,7 @@ fn check_response(s: &Stream, body_timeout: Duration, now: u64) -> Result<(), Wh
         .map(|(n, v)| (n.as_slice(), v.as_slice()))
         .collect();
     let expected = echo(&method, &path, &fields, &r.body);
-    // mutant: src/stdlib/protocols/hpack.rs:Table::read_block `(Text::Raw(entry.name.into()), Text::Raw(entry.value.into()));` -> `(Text::Raw(entry.name.into()), Text::Raw(entry.name.into()));`
+    // mutant: src/stdlib/protocols/hpack.rs:DynamicTable::get `.and_then(|n| STATIC_TABLE.get(n))` -> `.and_then(|n| STATIC_TABLE.get(n + 1))`
     // input: seed-1
     ensure!(
         r.response_body == expected,
@@ -2237,6 +2242,14 @@ impl Spec for Http2 {
                 payload: vec![b'd'; DEFAULT_FRAME - 1],
             },
         ]);
+        // The client's ACK of the server's first PING, if it sent one.
+        let ping = m.server_pings.first().copied().unwrap_or_default();
+        out.push(Choice::Frame {
+            ty: ty::PING,
+            flags: flag::ACK,
+            stream: 0,
+            payload: ping.to_vec(),
+        });
         if !state.shut {
             out.push(Choice::Shutdown);
         }
@@ -2750,8 +2763,8 @@ pub fn seeds() -> Vec<Vec<u8>> {
     // 4: DATA on stream 0, a connection error.
     seeds.push(menu(&[0, 0, 1, 10]));
     // 5: a response stalled on a one-byte window, then the server shuts
-    // down.
-    seeds.push(menu(&[0, 0, 1, 2, 4, 14]));
+    // down, the client acknowledges its PING, and opens one more stream.
+    seeds.push(menu(&[0, 0, 1, 2, 4, 15, 14, 4]));
     // 6: an open request, and a little time.
     let mut s = Seed::new();
     s.raw(&menu(&[0, 0, 1, 5])).u8(13).u16(1);
@@ -2760,6 +2773,19 @@ pub fn seeds() -> Vec<Vec<u8>> {
     let mut s = Seed::new();
     open(&mut s);
     request_seed(&mut s, true, &[(b"x-a", b"a b"), (b"accept", b"*/*")]);
+    seeds.push(s.take());
+    // 8: an open request past its body timeout.
+    let mut s = Seed::new();
+    s.raw(&menu(&[0, 0, 1, 5])).u8(13).u16(250);
+    seeds.push(s.take());
+    // 9: the client acknowledges a PING the server never sent.
+    let mut s = Seed::new();
+    s.raw(&menu(&[0, 0, 1]))
+        .u8(3)
+        .u8(0)
+        .raw(&[7; 8])
+        .u8(255)
+        .u8(255);
     seeds.push(s.take());
     seeds
 }
