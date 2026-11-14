@@ -133,7 +133,8 @@ fn https_in_one_chain_means_the_same_however_its_input_is_cut() {
         let mut answers = Vec::new();
         for seed in 0..8 {
             let cuts = SeededEntropy::new(Seed::from_u64(seed));
-            let mut server = Harness::new(Seed::from_u64(32), https(config.clone(), handler()));
+            let mut server = Harness::new(Seed::from_u64(32), https(config.clone(), handler()))
+                .with_worker(fictionet::TaskWorks::new(&fcx));
             let mut client = client(client_config.clone());
             handshake(&mut server, &mut client, &cuts);
             client
@@ -167,7 +168,8 @@ fn https_that_closes_is_terminal_once_its_close_notify_is_down() {
         let ca = Ca::new(&fcx, "Test CA")?;
         let config = server_config(&fcx, &ca, "example.test", &[b"http/1.1"]);
         let cuts = SeededEntropy::new(Seed::from_u64(43));
-        let mut server = Harness::new(Seed::from_u64(44), https(config, handler()));
+        let mut server = Harness::new(Seed::from_u64(44), https(config, handler()))
+            .with_worker(fictionet::TaskWorks::new(&fcx));
         let mut client = client(client_config(&ca, &[b"http/1.1"]));
         handshake(&mut server, &mut client, &cuts);
         assert!(!server.layer().is_terminal());
@@ -209,7 +211,8 @@ fn a_reset_after_tls_establishes_terminates_the_application_session() {
                 fcx.now(),
             ))
         });
-        let mut server = Harness::new(Seed::from_u64(41), secure);
+        let mut server =
+            Harness::new(Seed::from_u64(41), secure).with_worker(fictionet::TaskWorks::new(&fcx));
         let mut client = client(client_config(&ca, &[b"http/1.1"]));
         for _ in 0..32 {
             server.push(&ciphertext(&mut client))?;
@@ -249,7 +252,7 @@ fn https_in_one_chain_loses_nothing_when_its_writes_are_held_back() {
         let client_config = client_config(&ca, &[b"http/1.1"]);
         let cuts = SeededEntropy::new(Seed::from_u64(34));
         let mut server = Harness::new(Seed::from_u64(35), https(config, handler()))
-;
+        .with_worker(fictionet::TaskWorks::new(&fcx));
         let mut client = client(client_config);
         handshake(&mut server, &mut client, &cuts);
         // Two pipelined requests while the transport takes nothing.
@@ -302,9 +305,15 @@ fn a_connect_inside_tls_hands_its_bytes_on_under_backpressure() {
         client.writer().write_all(&sent)?;
         let first = ciphertext(&mut client);
         server.push(&first)?;
+        // The tunnel's code runs as a task of the run: it takes its turn
+        // between the harness's calls.
+        fcx.yield_now().await?;
+        server.settle()?;
         for piece in payload[1000..].chunks(16 << 10) {
             client.writer().write_all(piece)?;
             server.push(&ciphertext(&mut client))?;
+            fcx.yield_now().await?;
+            server.settle()?;
         }
         assert!(
             server.output().is_empty(),
@@ -314,15 +323,27 @@ fn a_connect_inside_tls_hands_its_bytes_on_under_backpressure() {
             server.unread() > 0,
             "the stack stops taking input it has no room for"
         );
-        let mut wire = Vec::new();
+        let answer = b"HTTP/1.1 200 OK\r\n\r\n";
+        let mut plaintext = Vec::new();
         for _ in 0..256 {
             server.allow(1 + cuts.random_below(5000) as usize)?;
-            wire.extend(server.take_output());
+            plaintext.extend(decrypt(&mut client, &server.take_output()));
+            fcx.yield_now().await?;
+            server.settle()?;
         }
+        // The rest goes out as fast as the code echoes it. A round in which
+        // nothing comes back ends the run, and the check below says what
+        // was missing.
         server.allow_all()?;
-        wire.extend(server.take_output());
-        let plaintext = decrypt(&mut client, &wire);
-        let answer = b"HTTP/1.1 200 OK\r\n\r\n";
+        loop {
+            fcx.yield_now().await?;
+            server.settle()?;
+            let more = decrypt(&mut client, &server.take_output());
+            if more.is_empty() {
+                break;
+            }
+            plaintext.extend(more);
+        }
         assert_eq!(&plaintext[..answer.len()], answer, "the answer comes first");
         let back = &plaintext[answer.len()..];
         assert!(
