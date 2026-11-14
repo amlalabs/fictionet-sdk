@@ -156,7 +156,7 @@ mod tests {
 
     #[test]
     fn does_not_panic_on_bad_instant() {
-        let old_instant = Instant::now();
+        let old_instant = crate::time::TEST_START;
         let new_instant = old_instant + Duration::from_micros(15);
         let rtt = Duration::from_micros(400);
 
@@ -176,7 +176,7 @@ mod tests {
         let window = 2_000_000;
         let mtu = 1500;
         let rtt = Duration::from_millis(50);
-        let now = Instant::now();
+        let now = crate::time::TEST_START;
 
         let pacer = Pacer::new(rtt, window, mtu, now);
         assert_eq!(
@@ -199,7 +199,7 @@ mod tests {
         let window = 2_000_000;
         let mtu = 1500;
         let rtt = Duration::from_millis(50);
-        let now = Instant::now();
+        let now = crate::time::TEST_START;
 
         let mut pacer = Pacer::new(rtt, window, mtu, now);
         assert_eq!(
@@ -238,7 +238,7 @@ mod tests {
         let window = 2_000_000u64;
         let mtu = 1000;
         let rtt = Duration::from_millis(50);
-        let old_instant = Instant::now();
+        let old_instant = crate::time::TEST_START;
 
         let mut pacer = Pacer::new(rtt, window, mtu, old_instant);
         let packet_capacity = pacer.capacity / mtu as u64;

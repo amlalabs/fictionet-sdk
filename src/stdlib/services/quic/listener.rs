@@ -127,7 +127,7 @@ impl<T: Copy> Transmission<T> {
 /// Compose with `Children` to serve a fresh application on each connection,
 /// and attach that stack with `Host::udp_stack` or the datagram socket runner.
 /// Construction allocates no connection storage; the first step reserves it
-/// through `Env`. `epoch` corresponds to the world's monotonic zero. `local`
+/// through `Env`. `local`
 /// supplies socket metadata that the datagram carrier itself does not carry.
 ///
 /// The endpoint routes by connection ID, including rotated identifiers and
@@ -162,9 +162,9 @@ impl<T: Copy> Transmission<T> {
 ///     web::httpd::Responder,
 /// };
 /// # fn build(scopes: &ScopeSource, budgets: &Budgets, config: ListenerConfig,
-/// #          epoch: std::time::Instant, local: Option<std::net::SocketAddr>,
+/// #          local: Option<std::net::SocketAddr>,
 /// #          responder: Responder) {
-/// let listener = Listener::new(scopes, budgets, config.clone(), epoch, local);
+/// let listener = Listener::new(scopes, budgets, config.clone(), local);
 /// let scopes = scopes.clone();
 /// let applications = Children::new(config.connections, 0, move |_, accepted: Accepted, _| {
 ///     Some(responder.clone().conn(accepted.info).http3(&scopes))
@@ -182,7 +182,6 @@ pub struct Listener {
     /// What makes each connection's budget.
     budgets: Budgets,
     config: ListenerConfig,
-    epoch: EngineInstant,
     local: Option<SocketAddr>,
     endpoint: Option<Endpoint>,
     sessions: Slots<Session>,
@@ -224,7 +223,6 @@ impl Listener {
         scopes: &ScopeSource,
         budgets: &Budgets,
         config: ListenerConfig,
-        epoch: EngineInstant,
         local: Option<SocketAddr>,
     ) -> Self {
         Self {
@@ -233,7 +231,6 @@ impl Listener {
             sessions: Slots::new(scopes, config.connections),
             released: None,
             config,
-            epoch,
             local,
             endpoint: None,
             initialized: false,
@@ -291,10 +288,8 @@ impl Listener {
         true
     }
 
-    fn now(&self, env: &ListenerEnv<'_>) -> Result<EngineInstant, Error> {
-        self.epoch
-            .checked_add(env.now().since_start())
-            .ok_or(Error::Time)
+    fn now(&self, env: &ListenerEnv<'_>) -> EngineInstant {
+        EngineInstant::from_duration(env.now().since_start())
     }
 
     fn routed(&self, handle: ConnectionHandle) -> Option<ChildId> {
@@ -426,7 +421,7 @@ impl Layer for Listener {
                     // block the shared carrier on storage held by unread streams.
                     return Ok(Admit::Taken);
                 };
-                let now = self.now(env)?;
+                let now = self.now(env);
                 let event = response
                     .fill(|buf| {
                         Ok::<_, ()>(self.endpoint.as_mut().unwrap().handle_buffer(
@@ -463,7 +458,6 @@ impl Layer for Listener {
                         } else if let Some((share, channels)) = self.admit(env) {
                             let mut layer = QuicLayer::with_channels(
                                 None,
-                                self.epoch,
                                 channels,
                                 self.config.cancel,
                                 (self.config.run_state)(env.entropy(), env.now()),

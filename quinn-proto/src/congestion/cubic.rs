@@ -264,7 +264,7 @@ mod tests {
 
     #[test]
     fn fast_convergence_reduces_w_max_without_double_reducing_window() {
-        let now = Instant::now();
+        let now = crate::time::TEST_START;
         let config = CubicConfig::default();
         let mut cubic = Cubic::new(config, now, BASE_DATAGRAM_SIZE as u16);
         let window = 8 * BASE_DATAGRAM_SIZE;
@@ -285,7 +285,7 @@ mod tests {
 
     #[test]
     fn congestion_avoidance_does_not_overflow_after_long_lossless_period() {
-        let now = Instant::now();
+        let now = crate::time::TEST_START;
         let rtt = RttEstimator::new(Duration::from_millis(100));
         let config = CubicConfig::default();
         let mut cubic = Cubic::new(config, now, BASE_DATAGRAM_SIZE as u16);
