@@ -234,9 +234,6 @@ impl<const INHERIT: bool> Layer for Success<INHERIT> {
     fn depth(&self) -> usize {
         self.secure.depth()
     }
-    fn waits_for_memory(&self) -> bool {
-        self.secure.waits_for_memory()
-    }
     fn take_urgent(&mut self) -> Option<Infallible> {
         self.secure.take_urgent()
     }

@@ -18,7 +18,9 @@ pub trait Count {
     /// The value now.
     fn load(&self) -> usize;
 
-    /// Sets the value.
+    /// Sets the value. Only the one-pass update that proofs and tests
+    /// run in place of the retry writes this way.
+    #[cfg(any(kani, test))]
     fn store(&self, value: usize);
 
     /// Takes `value` off, and returns the value before.
@@ -37,6 +39,7 @@ impl Count for AtomicUsize {
         AtomicUsize::load(self, Ordering::SeqCst)
     }
 
+    #[cfg(any(kani, test))]
     fn store(&self, value: usize) {
         AtomicUsize::store(self, value, Ordering::SeqCst);
     }

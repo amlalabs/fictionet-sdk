@@ -106,7 +106,7 @@ impl StateKey for State {
 }
 
 /// The peer chooses a frame and any subsequent transport fragment boundary.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Choice {
     /// Select the frame before transmitting it.
     Frame(Case),

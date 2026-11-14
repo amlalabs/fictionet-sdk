@@ -45,6 +45,36 @@ fn control(variant: Variant) -> WorldCore {
     }
 }
 
+#[test]
+fn shifted_clocks_have_the_same_keys_and_steps() {
+    let model = control(Variant::LetsGo);
+    let after_sleep = |elapsed| {
+        replay(
+            &model,
+            &[
+                Choice::Act(Action::Done),
+                Choice::Act(Action::Sleep(ms(1))),
+                Choice::Next,
+                Choice::Advance(ms(elapsed)),
+                Choice::Act(Action::Sleep(ms(1))),
+                Choice::Next,
+            ],
+        )
+    };
+    let early = after_sleep(1);
+    let late = after_sleep(2);
+    assert_ne!(early.world.now(), late.world.now());
+    assert_eq!(choices(&model, &early), choices(&model, &late));
+    assert_eq!(early.key(), late.key());
+    for choice in choices(&model, &early) {
+        let mut early = model.copy(&early).expect("world copies");
+        let mut late = model.copy(&late).expect("world copies");
+        model.apply(&mut early, choice);
+        model.apply(&mut late, choice);
+        assert_eq!(early.key(), late.key());
+    }
+}
+
 /// One path the explorer may choose takes each wait the properties are
 /// about: a send waits for room on the link, a read waits for a packet,
 /// a child waits for room in the node it shares, a post waits for room in
@@ -119,7 +149,8 @@ fn the_free_procs_take_every_wait_the_properties_check() {
         .world()
         .deadline()
         .expect("every proc waits with a wake");
-    take(&model, &mut lab, Choice::Advance(at));
+    let after = at.since_start() - lab.world().now().since_start();
+    take(&model, &mut lab, Choice::Advance(after));
     assert_eq!(lab.fired, [(second, at)]);
     assert_eq!(front(&lab), second);
 
@@ -267,8 +298,11 @@ fn a_lab_that_moves_time_with_procs_ready_breaks_wake_once() {
     // The step before the last fired the wake, and the last moved time
     // with that proc still ready.
     let (last, before) = path.split_last().expect("a path to a violation");
-    assert_eq!(*last, Choice::Advance(moved_to));
     let lab = replay(&model, before);
+    assert_eq!(
+        *last,
+        Choice::Advance(moved_to.since_start() - lab.world().now().since_start())
+    );
     assert!(lab.world().view().ready().any(|ready| ready == proc));
     assert_eq!(lab.world().now(), wake);
 }
