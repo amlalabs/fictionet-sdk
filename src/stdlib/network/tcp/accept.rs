@@ -209,8 +209,11 @@ pub(crate) fn refuse<S: Network, P>(
     }
     let (ip, tcp) = stcp::Socket::<NoSegments>::rst_reply(&ip_repr, &repr);
     let mut output = Output::for_connection(Wire::default());
+    let blocks = env.state().network().blocks().clone();
     let mut ids = || env.state().network().next_ipv4_id(machine);
-    output.emit_with(ip, tcp, None, &mut ids).ok()?;
+    output
+        .emit_with(ip, tcp, None, &mut ids, Some(&blocks))
+        .ok()?;
     output.ready_sent(|_| {});
     output.take_ready()
 }

@@ -1979,16 +1979,45 @@ pub fn packet_with(
     fields: Fields,
     payload: &[u8],
 ) -> Packet {
-    let mut p;
+    let header = header_len(src);
+    let mut p = vec![0; header + payload.len()];
+    write_header(src, dst, protocol, fields, payload.len(), &mut p[..header]);
+    p[header..].copy_from_slice(payload);
+    Packet::new(p)
+}
+
+/// The length of the header [`write_header`] writes for a packet from
+/// `src`: 20 bytes for IPv4, 40 for IPv6.
+pub fn header_len(src: IpAddr) -> usize {
+    match src {
+        IpAddr::V4(_) => 20,
+        IpAddr::V6(_) => 40,
+    }
+}
+
+/// Writes the header [`packet_with`] puts in front of a payload of
+/// `payload` bytes into `out`, which is [`header_len`] bytes long, for a
+/// caller that writes the payload after it in place.
+///
+/// # Panics
+///
+/// As [`packet`], or if `out` is not the header's length.
+pub fn write_header(
+    src: IpAddr,
+    dst: IpAddr,
+    protocol: u8,
+    fields: Fields,
+    payload: usize,
+    out: &mut [u8],
+) {
+    assert_eq!(out.len(), header_len(src), "room for the header alone");
     match (src, dst) {
         (IpAddr::V4(s), IpAddr::V4(d)) => {
-            let total =
-                u16::try_from(20 + payload.len()).expect("a payload that fits one IPv4 packet");
-            p = Vec::with_capacity(20 + payload.len());
-            p.extend_from_slice(&[0x45, fields.tos]);
-            p.extend_from_slice(&total.to_be_bytes());
-            p.extend_from_slice(&fields.id.to_be_bytes());
-            p.extend_from_slice(&[
+            let total = u16::try_from(20 + payload).expect("a payload that fits one IPv4 packet");
+            out[..2].copy_from_slice(&[0x45, fields.tos]);
+            out[2..4].copy_from_slice(&total.to_be_bytes());
+            out[4..6].copy_from_slice(&fields.id.to_be_bytes());
+            out[6..12].copy_from_slice(&[
                 if fields.dont_fragment { 0x40 } else { 0 },
                 0,
                 fields.ttl,
@@ -1996,23 +2025,20 @@ pub fn packet_with(
                 0,
                 0,
             ]);
-            p.extend_from_slice(&s.octets());
-            p.extend_from_slice(&d.octets());
-            set_header_checksum(&mut p);
+            out[12..16].copy_from_slice(&s.octets());
+            out[16..20].copy_from_slice(&d.octets());
+            set_header_checksum(out);
         }
         (IpAddr::V6(s), IpAddr::V6(d)) => {
-            let len = u16::try_from(payload.len()).expect("a payload that fits one IPv6 packet");
-            p = Vec::with_capacity(40 + payload.len());
-            p.extend_from_slice(&[0x60 | fields.tos >> 4, fields.tos << 4, 0, 0]);
-            p.extend_from_slice(&len.to_be_bytes());
-            p.extend_from_slice(&[protocol, fields.ttl]);
-            p.extend_from_slice(&s.octets());
-            p.extend_from_slice(&d.octets());
+            let len = u16::try_from(payload).expect("a payload that fits one IPv6 packet");
+            out[..4].copy_from_slice(&[0x60 | fields.tos >> 4, fields.tos << 4, 0, 0]);
+            out[4..6].copy_from_slice(&len.to_be_bytes());
+            out[6..8].copy_from_slice(&[protocol, fields.ttl]);
+            out[8..24].copy_from_slice(&s.octets());
+            out[24..40].copy_from_slice(&d.octets());
         }
         _ => panic!("an IP packet from {src} to {dst}: the addresses are of two families"),
     }
-    p.extend_from_slice(payload);
-    Packet::new(p)
 }
 
 /// Build an IPv4 packet carrying typed options. `dst` is the wire destination;
