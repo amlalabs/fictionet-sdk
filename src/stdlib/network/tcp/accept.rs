@@ -28,23 +28,36 @@ use super::{BUFFER, Settings, Wire};
 /// The bytes an accepted connection's inbox holds: as many as its window.
 pub(crate) const ROOM: usize = BUFFER;
 
-/// A machine's key for the initial sequence numbers of the connections it
-/// accepts, which each connection keeps a copy of.
-pub(crate) struct Keys(Sequences);
+/// A machine's keys for the connections it accepts: the key of their
+/// initial sequence numbers, which each connection keeps a copy of, and
+/// the secret their timestamp offsets come from, when the settings derive
+/// one.
+pub(crate) struct Keys {
+    sequences: Sequences,
+    secret: [u8; 32],
+}
 
 impl Keys {
-    /// A key drawn from `entropy`, the machine's random stream.
+    /// Keys drawn from `entropy`, the machine's random stream.
     pub(crate) fn new(entropy: &mut Stream) -> Keys {
         let mut seed = [0; 32];
         entropy.fill(&mut seed);
-        Keys(Sequences::new(&SeededEntropy::new(Seed(seed))))
+        let mut secret = [0; 32];
+        entropy.fill(&mut secret);
+        Keys {
+            sequences: Sequences::new(&SeededEntropy::new(Seed(seed))),
+            secret,
+        }
     }
 }
 
-/// A fork uses the same key: a key is never changed.
+/// A fork uses the same keys: a key is never changed.
 impl Fork for Keys {
     fn fork(&self) -> Keys {
-        Keys(self.0.clone())
+        Keys {
+            sequences: self.sequences.clone(),
+            secret: self.secret,
+        }
     }
 }
 
@@ -62,7 +75,11 @@ pub(crate) struct Accept<C, O> {
     pub(crate) stack: C,
     /// The options it puts on its segments, if any.
     pub(crate) segments: Option<O>,
-    /// Its stack's random stream.
+    /// Its TCP settings, and what its segments show of the stack.
+    pub(crate) settings: Settings,
+    pub(crate) wire: Wire,
+    /// Its random stream: its stack's, and its IPv4 identification's
+    /// when the settings draw one.
     pub(crate) entropy: Stream,
 }
 
@@ -86,8 +103,16 @@ where
     C: Layer,
     O: SegmentOptions,
 {
-    let settings = Settings::default();
-    let wire = Wire::default();
+    let Accept {
+        to_net,
+        node,
+        room,
+        stack,
+        segments,
+        settings,
+        wire,
+        mut entropy,
+    } = into;
     let sum = match syn.checksums().transport {
         true => TcpSum::Verified,
         false => TcpSum::Check,
@@ -105,25 +130,29 @@ where
         sum,
     )
     .ok()?;
-    // SYN, with neither ACK nor RST.
-    if t[13] & 0x16 != 0x02 {
+    // A SYN alone among SYN, FIN, RST and ACK: a listening socket drops a
+    // SYN with FIN, as Linux does.
+    if t[13] & 0x17 != 0x02 {
         return None;
     }
     repr.ignore_extensions(wire.window_scale, wire.sack);
     let local = SocketAddr::new(flow.local, flow.port.number);
     let (budget, pool) = own_blocks();
-    let mut socket = new_socket(BUFFER, &budget, &pool).with_options(into.segments);
-    // The default settings set no IPv4 identification and no timestamp
-    // offset, which the engine's sockets take from its own key.
+    let mut socket = new_socket(BUFFER, &budget, &pool).with_options(segments);
     socket.set_settings(settings.socket);
     socket.set_syn_mss(wire.mss);
+    if let Some(id) = settings.ipv4_id {
+        let mut seed = [0; 32];
+        entropy.fill(&mut seed);
+        socket.set_ipv4_identification(id(&SeededEntropy::new(Seed(seed))));
+    }
     socket.set_timeout(settings.timeout.map(Into::into));
     socket.set_keep_alive(settings.keep_alive.map(Into::into));
     socket.set_tsval_generator(settings.timestamp_clock);
     socket
         .listen(local.port())
         .expect("a new socket listens on any port");
-    let mut cx = keys.0.context(local.ip(), env.now());
+    let mut cx = keys.sequences.context(local.ip(), env.now());
     if !socket.accepts(&mut cx, &ip_repr, &repr) {
         return None;
     }
@@ -135,21 +164,24 @@ where
     if socket.state() != TcpState::SynReceived {
         return None;
     }
+    if let Some(offset) = settings.timestamp_offset {
+        socket.set_timestamp_offset(offset(&keys.secret, local.ip(), flow.remote.ip()));
+    }
     let parts = Parts {
         socket,
-        sequences: keys.0.clone(),
+        sequences: keys.sequences.clone(),
         local,
         remote: flow.remote,
         flow,
-        to_net: into.to_net,
+        to_net,
         ecn: false,
         settings,
         wire,
-        stack: into.stack,
-        entropy: into.entropy,
+        stack,
+        entropy,
         budget,
     };
-    open(env, into.node, into.room, parts).ok()
+    open(env, node, room, parts).ok()
 }
 
 /// The RST that answers `segment`, which arrived at `machine` for a port

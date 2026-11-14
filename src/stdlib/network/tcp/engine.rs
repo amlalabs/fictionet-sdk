@@ -1838,6 +1838,17 @@ impl TcpLayer {
             }
             let after = self.get(h).state();
             let c = self.sockets.conn_mut(h).unwrap();
+            // This segment finished the handshake of a connect: the
+            // connection is live from here, even if a later segment in the
+            // same batch resets it before the child is next brought up to
+            // date. Its connect then succeeds, and its stream is reset.
+            if before == Some(TcpState::SynSent)
+                && !matches!(after, TcpState::SynSent | TcpState::Closed)
+                && c.child.is_some()
+                && c.open
+            {
+                c.live = true;
+            }
             if (rst || after == TcpState::Closed)
                 && before != Some(after)
                 && matches!(after, TcpState::Closed | TcpState::Listen)
@@ -3075,6 +3086,9 @@ impl TcpLayer {
         }
         match self.get(h).state() {
             TcpState::SynSent | TcpState::SynReceived => Verdict::Wait,
+            // The handshake finished before it closed: the connect
+            // succeeded, and the stream says how it ended.
+            TcpState::Closed if self.conn(h).live => Verdict::Done,
             TcpState::Closed => Verdict::Failed(match self.closed_reason(h) {
                 ConnError::Reset => ConnError::Refused,
                 e => e,
