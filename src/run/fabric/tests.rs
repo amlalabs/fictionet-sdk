@@ -166,7 +166,7 @@ async fn read_some<C: ConnectionExt<AsyncState, RunProc> + Unpin>(
 fn a_task_takes_a_connection_its_machine_accepted_and_talks_over_it() {
     block_on(lab(Seed::from_u64(7), |fcx| async move {
         let Net { server, client, .. } = network(&fcx);
-        let mut accepting = accepting(&fcx, web(server))?;
+        let mut accepting = accepting(&fcx, web(server), None)?;
         let served = fcx.spawn(move |fcx| async move {
             let (flow, mut conn) = accepting.accept(&fcx).await?;
             assert_eq!(flow.remote.ip(), CLIENT);
@@ -210,7 +210,7 @@ fn a_listener_that_refuses_a_peer_resets_its_syn_and_a_dropped_one_frees_the_por
         let slot = Arc::new(Mutex::new(None));
         let fill = slot.clone();
         fcx.spawn(move |fcx| async move {
-            *fill.lock() = Some(accepting(&fcx, web(server))?);
+            *fill.lock() = Some(accepting(&fcx, web(server), None)?);
             Ok(())
         })
         .join(&fcx)
@@ -234,7 +234,7 @@ fn a_syn_flood_that_never_finishes_a_handshake_leaves_nothing_with_the_listener(
         let net = network(&fcx);
         let mut flooder = flooder(&fcx, &net);
         let Net { server, client, .. } = net;
-        let mut accepting = accepting(&fcx, web(server))?;
+        let mut accepting = accepting(&fcx, web(server), None)?;
         let to = SocketAddr::new(SERVER, 80);
         let flows: Vec<Flow> = (0..64)
             .map(|i| Flow {
@@ -289,7 +289,7 @@ fn a_connection_reset_before_accept_and_its_tuple_reused_are_each_taken_as_thems
     block_on(lab(Seed::from_u64(10), |fcx| async move {
         let net = network(&fcx);
         let mut flooder = flooder(&fcx, &net);
-        let mut accepting = accepting(&fcx, web(net.server))?;
+        let mut accepting = accepting(&fcx, web(net.server), None)?;
         let (from, to) = (
             SocketAddr::new(FLOODER, 40_000),
             SocketAddr::new(SERVER, 80),
@@ -316,6 +316,57 @@ fn a_connection_reset_before_accept_and_its_tuple_reused_are_each_taken_as_thems
         let (second, mut live) = accepting.accept(&fcx).await?;
         assert_eq!(second.remote, from);
         assert_eq!(read_some(&fcx, &mut live, 3).await, b"two");
+        fcx.cancel();
+        Ok(())
+    }))
+    .unwrap();
+}
+
+/// The TCP flags and options of the segment `packet`.
+fn flags_and_options(packet: &Packet) -> (u8, Vec<tcp::TcpOption>) {
+    let header = ip::Header::parse_whole(packet).expect("an IP packet");
+    let segment = &packet[header.payload];
+    let options = tcp::options(segment).expect("a whole TCP header");
+    (segment[13], options)
+}
+
+/// A listener's answer has its say in the handshakes the run's machine
+/// answers: what it adds goes on the SYN-ACK after the socket's own
+/// options, and a SYN it refuses gets a RST with its options.
+#[test]
+fn a_listeners_answer_has_its_say_in_the_handshakes_of_the_runs_machine() {
+    block_on(lab(Seed::from_u64(11), |fcx| async move {
+        let net = network(&fcx);
+        let mut flooder = flooder(&fcx, &net);
+        let mark = tcp::TcpOption::Unknown {
+            kind: 253,
+            data: vec![1],
+        };
+        let refused = SocketAddr::new(FLOODER, 4001);
+        let added = mark.clone();
+        let answer: Box<tcp::DynAnswer> = Box::new(move |syn: &tcp::Syn<'_>| {
+            if syn.from == refused {
+                tcp::SynAnswer::Refuse(vec![added.clone()])
+            } else {
+                tcp::SynAnswer::Accept(vec![added.clone()])
+            }
+        });
+        let _accepting = accepting(&fcx, web(net.server), Some(answer))?;
+        let to = SocketAddr::new(SERVER, 80);
+
+        flooder.send(syn(SocketAddr::new(FLOODER, 4000), to));
+        let (flags, options) = flags_and_options(&fcx.recv(&mut flooder).await?);
+        assert_eq!(flags & 0x17, 0x12, "a SYN-ACK");
+        assert!(matches!(
+            options.first(),
+            Some(tcp::TcpOption::MaxSegmentSize(_))
+        ));
+        assert_eq!(options.last(), Some(&mark), "what the answer added");
+
+        flooder.send(syn(refused, to));
+        let (flags, options) = flags_and_options(&fcx.recv(&mut flooder).await?);
+        assert_eq!(flags & 0x04, 0x04, "a RST");
+        assert_eq!(options, [mark], "with the refusal's options alone");
         fcx.cancel();
         Ok(())
     }))
