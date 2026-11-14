@@ -8,18 +8,23 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Weak};
 use std::task::{Context, Poll, Wake, Waker};
 
+use super::fabric::{Handover, RunListener};
 use super::region::{Join, RegionId, Regions};
 use super::{Inbox, RunProc, RunShared};
 use crate::JoinError;
 use crate::cx::is_cancel;
 use crate::stdlib::layer::{ByteStream, Datagrams, Top};
+use crate::stdlib::network::net::{EndHost, Programs};
 use crate::stdlib::network::tcp::NoSegments;
-use crate::stdlib::network::{ConnectionWake, NetState, Network};
+use crate::stdlib::network::{
+    Accepted, ConnectionWake, Listened, Listeners, MachineId, NetState, Network, Port,
+};
 use crate::stdlib::proc::Procs;
 use crate::stdlib::services::stack::Boxed;
 use crate::time::Instant;
 use crate::world::{AskId, Env, LinkEnd, ProcId, Step};
-use fictionet_buf::{StackWake, TaskHold};
+use crate::{Seed, Stream};
+use fictionet_buf::{StackWake, Table, TaskHold};
 use std::convert::Infallible;
 use std::net::SocketAddr;
 
@@ -61,6 +66,11 @@ pub struct AsyncState {
     /// its work ([`TaskWorks`](super::TaskWorks)): the runner's region, not
     /// that of the task that polls the runner.
     pub(crate) job_parent: Option<super::JobRegion>,
+    /// The listeners of the run's machines, by port.
+    listeners: Table<Port, Listened<RunListener>>,
+    /// The seed of each machine of the run's ([`fabric::machine`](super::fabric::machine)),
+    /// which its random stream starts from when a fabric opens it.
+    pub(super) machines: BTreeMap<MachineId, Seed>,
     /// What the run's fabrics open as their own elements, each under the
     /// key a task rang it in with ([`fabric::open`](super::fabric::open)),
     /// until the fabric takes it.
@@ -71,6 +81,24 @@ pub struct AsyncState {
 impl Network for AsyncState {
     fn network(&mut self) -> &mut NetState {
         &mut self.network
+    }
+}
+
+impl Listeners<RunListener> for AsyncState {
+    fn listeners(&mut self) -> &mut Table<Port, Listened<RunListener>> {
+        &mut self.listeners
+    }
+}
+
+/// A run's machine has no programs for the world to start: its programs
+/// are the run's tasks, which listen on it from outside ([`fabric::listen`](super::fabric::listen)).
+/// Starting it gives its random stream.
+impl Programs<RunProc> for AsyncState {
+    fn start(env: &mut Env<'_, AsyncState, RunProc>, machine: MachineId) -> Option<Stream> {
+        env.state()
+            .machines
+            .get(&machine)
+            .map(|&seed| Stream::new(seed))
     }
 }
 
@@ -86,12 +114,16 @@ impl crate::stdlib::world::net::Openings for AsyncState {
 /// What gets a connection proc of the run stepped again when a layer it
 /// runs is woken: an ask the proc keeps ([`Env::ask_again`]), a waker that
 /// has the run answer it, and the proc's hold on that waker, which the
-/// layers' environment wakes.
+/// layers' environment wakes. For a connection a task takes through a
+/// bridge ([`fabric::accepting`](super::fabric::accepting)), it also holds
+/// the task's end of the bridge until the handshake is done.
 pub struct RunWake {
     hold: TaskHold,
     stack: Arc<StackWake>,
     /// The ask, once the first step made it.
     ask: Option<AskId>,
+    /// What it hands the listener at the end of the handshake.
+    handover: Option<Handover>,
 }
 
 impl Default for RunWake {
@@ -102,31 +134,37 @@ impl Default for RunWake {
             hold,
             stack,
             ask: None,
+            handover: None,
+        }
+    }
+}
+
+impl RunWake {
+    /// A wake that hands `handover` to its listener once the handshake is
+    /// done.
+    pub(super) fn handing(handover: Handover) -> RunWake {
+        RunWake {
+            handover: Some(handover),
+            ..RunWake::default()
         }
     }
 }
 
 impl<P> ConnectionWake<AsyncState, P> for RunWake {
     /// Takes an answer that came, and waits for the next. The first time,
-    /// and if the core no longer keeps the ask, it asks anew. After the
-    /// run has gone, it waits for nothing.
+    /// and if the core no longer keeps the ask, it asks anew, with a waker
+    /// from [`Waking::answering`](super::Waking::answering).
     fn arm(&mut self, env: &mut Env<'_, AsyncState, P>) {
         if let Some(ask) = self.ask
             && env.ask_again(ask).is_some()
         {
             return;
         }
-        let Some(run) = env.state().run.upgrade() else {
-            return;
-        };
         let ask = env.ask();
         // A new ask has no answer: this declares the wait for its first.
         let kept = env.ask_again(ask);
         debug_assert_eq!(kept, Some(false), "a new ask has no answer");
-        let waker = Waker::from(Arc::new(Answers {
-            ask,
-            queue: run.queue.clone(),
-        }));
+        let waker = super::Waking::answering(env.state(), ask);
         self.hold.set(&waker);
         self.ask = Some(ask);
     }
@@ -140,22 +178,11 @@ impl<P> ConnectionWake<AsyncState, P> for RunWake {
             env.forget(ask);
         }
     }
-}
 
-/// A waker that answers one ask each time it is woken, for a proc that
-/// keeps the ask ([`Env::ask_again`]).
-struct Answers {
-    ask: AskId,
-    queue: Arc<Inbox>,
-}
-
-impl Wake for Answers {
-    fn wake(self: Arc<Self>) {
-        self.wake_by_ref()
-    }
-
-    fn wake_by_ref(self: &Arc<Self>) {
-        self.queue.answer(self.ask);
+    fn established(&mut self, env: &mut Env<'_, AsyncState, P>, accepted: &Accepted) {
+        if let Some(handover) = self.handover.take() {
+            handover.hand(env.state(), accepted);
+        }
     }
 }
 
@@ -723,7 +750,9 @@ impl Procs for AsyncProcs {
     /// its connections do.
     type Socket = Boxed<Datagrams<SocketAddr>, Top, Infallible>;
     type Element = crate::stdlib::world::net::WorldElem;
-    type Machine = crate::stdlib::network::net::NoMachine;
+    /// A run's machines are the stdlib's, whose programs are the run's
+    /// tasks.
+    type Machine = EndHost<RunListener>;
 }
 
 impl From<Async> for RunProc {
