@@ -15,20 +15,17 @@ use fictionet::{Cx, End};
 use crate::stdlib::network::net::{Change, ElementId, Fabric, FabricId, Ring, Role, Start};
 
 /// Starts `fabric` in `fcx`'s run, as a step of the task being polled,
-/// and returns its name, for [`wire`]. It runs until `fcx`'s region is
-/// cancelled: it then stops, and every end it holds closes.
+/// and returns its name, for [`wire`]. It is a proc under no task, so it
+/// is no task the run waits for: it runs as long as the run. When the
+/// tasks that hold the far ends of its wires end, as when their region is
+/// cancelled, those ends close, the fabric forgets them, and it holds
+/// nothing more.
 ///
 /// # Panics
 ///
 /// Outside the tasks of `fcx`'s run.
 pub fn start(fcx: &Cx, fabric: Fabric) -> FabricId {
-    let id = now(fcx, Start::new(fabric));
-    fcx.spawn(move |fcx| async move {
-        fcx.cancelled().await;
-        now(&fcx, Ring::new(id, Change::Stop));
-        Ok(())
-    });
-    id
+    now(fcx, Start::new(fabric))
 }
 
 /// Wires `end`, a task's end in `fcx`'s run, to `element` of fabric

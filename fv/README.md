@@ -85,6 +85,14 @@ target: records that fired their own check, of records run.
 | `sandbox` | 9 of 9 | `0596c917e` |
 | `http2` | 27 of 27 | `f8bb7e766` |
 | `quic` | 21 of 21 | `9f80b3578` |
+| `budget` | 27 of 27 | `0ef4ca872` |
+| `tls` | 29 of 30 | `697aaae0a` |
+
+The one `tls` record that did not fire is `tls.rs:442` on seed-14
+(`rustls/src/vecbuf.rs:push_paid`): after close_notify a write is also
+refused by `check_writable` and `send_appdata_encrypt`, so that one edit
+never reached the check. It is now one grouped record over all three
+refusals and waits for its run.
 
 The other targets are being run now, one at a time. A target joins this
 table when its run ends.
