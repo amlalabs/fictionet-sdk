@@ -1,9 +1,9 @@
-//! The indexed containers in their scan form, for the provers: the values
-//! alone, and no set beside them. Each lookup by key is a scan of the
-//! values for the next pair of key and id after the last one given, a loop
-//! over every slot of the arena, or over the table's places, with no
-//! closures and no iterator adapters. Kani and Verus both see this form;
-//! the tree form is held to it by the comparison tests.
+//! The indexed containers in their scan form, for Kani: the values alone,
+//! and no set beside them. Each lookup by key is a scan of the values for
+//! the next pair of key and id after the last one given, a loop over every
+//! slot of the arena, or over the table's places, with no closures and no
+//! iterator adapters. Verus proves this form and the tree form against the
+//! same contracts, and the comparison tests run the two side by side.
 
 use std::fmt;
 use std::hash::{Hash, Hasher};
