@@ -187,6 +187,30 @@ receive window and application are allocated; the `Budget` and
 child-budget tests check allocation order, payload refusal, factory
 refusal, reservation release and independent sibling admission.
 
+## The budget's wake: `cargo xtask explore budget-wake`
+
+The exploration runs the real `take_with`, `release` and
+`wake_when_freed` (`buf/src/budget/protocol.rs`) for runners that charge
+through views of their own, sleep when refused, hold, may keep their
+bytes for good, and release. Every atomic operation of the protocol is a
+step the explorer orders. It replaced the TLA+ model of the wake, and its
+checks carry that model's properties:
+
+- `WithinLimit` and no charge lost or counted twice: checked on every
+  state.
+- `StarvedNeverWaits`: checked on every state.
+- `AllServed` and `WakeWhenRoom`: a run that stops with a runner asleep
+  while its need fits is a deadlock, which the controls name a lost wake.
+  Runners that keep their bytes for good are among the choices, as the
+  model's `SpinSpec` allowed.
+- `NoSpin`: the clock is the number of releases, and a cycle that keeps
+  it still fails.
+
+Its controls: without the last try a wake is lost; an asker that ignores
+a wake since its mark loses one; an asker that wakes itself at once
+instead of waiting spins. Counts and the room check that went are in
+[VERIFICATION.md](VERIFICATION.md).
+
 ## The memory models
 
 Each `.tla` has `*_base.cfg` configs of the code as it is, which must
