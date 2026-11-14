@@ -30,7 +30,15 @@ Open on the current core, each with what it needs:
   (`queued_kept`), and each link end's count is the sum of what its
   queued packets counted, within the link's limit if it has one
   (`links_kept`). Each queued packet carries the count it was queued
-  with, and a take gives back that count. The wake keys' order is proved from the
+  with, and a take gives back that count. The attachments' arena keeps
+  its invariant, and no two attachments have the same name
+  (`names_unique`). `Core::attached_as` finds the attachment called a
+  name, or proves none is (`named`), and `Core::attach` is proved
+  whole: it keeps `Core::kept`, and either makes the attachment and its
+  new link, paid for by the node it is given, holding nothing, with
+  both ends belonging to no proc, or changes nothing and says why
+  (`attach_done`): a bad name, a name taken, or a full arena of links
+  or of attachments. The wake keys' order is proved from the
   instants' and the proc ids'; the links' keys' order from the proc ids'
   and budget ids' ([world/link.rs](world/link.rs)); and the posts table's
   keys' order from the link ids' and armings'. `World::step`, `step_one`, and the
@@ -220,7 +228,8 @@ The trusted items are those in "Trust boundary" below that the selection
 compiles; the budget and world selections add the two `Duration`
 contracts, the `one_duration` axiom, the opaque packet and the `Keys`
 contract as an implementation in the SDK Verus does not read keeps it,
-and the world selection adds `Poll`'s shape and the `Step` contract.
+and the world selection adds `str_eq`, `Poll`'s shape and the `Step`
+contract.
 
 The count is a diagnostic, not a measure of correctness coverage. The
 contracts and exclusions below define what was checked.
@@ -612,6 +621,11 @@ library keeps a duration as whole seconds and the nanoseconds under one
 second. `Instant`'s equality then is the values' own equality
 (`Instant::ordered`), which the procs' wake keys need to obey their
 order laws, as every call on the procs' arena requires.
+
+The world selection adds one more standard-library contract,
+`str_eq` (`world/core.rs`): two `&str` are equal exactly when they hold
+the same characters, as vstd's own contract says of `String`.
+`Core::attached_as` compares attachment names with it.
 
 The world selection states `Poll`'s shape (`world/world.rs`): its two
 variants, as vstd states `Option`'s and `Result`'s, so that

@@ -540,12 +540,7 @@ impl<'w, S, P> Env<'w, S, P> {
         mtu: u16,
         limit: usize,
     ) -> Result<(super::AttachId, BudgetId, LinkEnd), crate::AttachError> {
-        let stale = self
-            .core
-            .attachments
-            .iter()
-            .find(|(_, attached)| attached.name == name)
-            .map(|(id, _)| super::AttachId(id));
+        let stale = self.core.attached_as(name);
         if let Some(arena) = self.core.outside_full(stale.is_some()) {
             self.declared.misstep(Misstep::ArenaFull(arena));
             return Err(crate::AttachError::ArenaFull(arena));

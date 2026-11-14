@@ -306,6 +306,7 @@ impl std::fmt::Debug for Attacher {
 
 /// Why [`Attacher::attach`] refused a name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(all(verus_keep_ghost, verus_world), vstd::prelude::verus_verify)]
 pub enum AttachError {
     /// A sandbox with this name is attached.
     Taken,
