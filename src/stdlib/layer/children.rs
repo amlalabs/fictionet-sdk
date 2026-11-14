@@ -1275,6 +1275,7 @@ where
             // Closing is bounded by the mux's own limit on children: the
             // mux keeps the slot until it takes this command.
             self.places.down.push_back(handle.close(Closing::Failed));
+            env.made_output();
             env.report(why);
         }
     }
@@ -1284,6 +1285,7 @@ where
     fn refuse(&mut self, env: &mut RouterEnv<'_, B>, id: ChildId, why: Closing) {
         if let Some(handle) = self.close(env, id) {
             self.places.down.push_back(handle.close(why));
+            env.made_output();
             env.report(ChildReport::Refused(id, why));
         }
     }
@@ -1303,8 +1305,8 @@ where
     /// One visit to child `key`: its internal work, one event in, one
     /// command out, and credit granted again. Returns whether anything
     /// moved. The child stays ready if something moved or if the mux's
-    /// queue had no room for what it has to send.
-    fn visit(&mut self, env: &mut RouterEnv<'_, B>, key: usize) -> bool {
+    /// queue had no room for what it has to send, and returns that too.
+    fn visit(&mut self, env: &mut RouterEnv<'_, B>, key: usize) -> (bool, bool) {
         self.ready.unlink(&mut self.places.kids, key);
         let since = self.places.kids[key].budget.refusals();
         let id = self.places.kids[key].id;
@@ -1312,15 +1314,15 @@ where
         // child, not the stack.
         let (visited, refused) = env.noted(|env| self.visit_kid(env, key));
         let Some((moved, waiting)) = visited else {
-            return true;
+            return (true, false);
         };
         if let Some(Refused { layer, refused }) = refused {
             self.fail(env, id, ChildReport::Timer { id, layer, refused });
-            return true;
+            return (true, false);
         }
         self.places.kids[key].wake_when_freed(since, env.wakes());
         self.called(key, moved || waiting);
-        moved
+        (moved, moved || waiting)
     }
 
     /// The visit itself: whether anything moved and whether the child waits
@@ -1354,7 +1356,10 @@ where
                 Named::new(id, &mut kid.timers),
                 |layer, env| layer.on_event(env, event),
             ) {
-                Ok(Admit::Taken | Admit::Closed(_)) => moved = true,
+                Ok(Admit::Taken | Admit::Closed(_)) => {
+                    env.took_input();
+                    moved = true;
+                }
                 Ok(Admit::Blocked(event) | Admit::Partial(event)) => kid.urgent = Some(event),
                 Err(e) => {
                     self.fail(env, id, ChildReport::Failed(id, e));
@@ -1376,6 +1381,7 @@ where
                     if !retained {
                         kid.owed += cost;
                     }
+                    env.took_input();
                     moved = true;
                 }
                 Ok(Admit::Partial(rest)) => {
@@ -1383,6 +1389,7 @@ where
                         kid.owed += cost - rest.credit().min(cost);
                     }
                     assert!(kid.inbox.push_front((rest, retained)).is_ok());
+                    env.took_input();
                     moved = true;
                 }
                 Ok(Admit::Blocked(event)) => {
@@ -1403,7 +1410,10 @@ where
                 Named::new(id, &mut kid.timers),
                 |layer, env| layer.take_command(env),
             );
-            moved |= kid.outbox.is_some();
+            if kid.outbox.is_some() {
+                env.took_input();
+                moved = true;
+            }
         }
         let output_idle = kid.outbox.is_none();
         let mut waiting = false;
@@ -1415,7 +1425,7 @@ where
             if !command.reserve(&kid.budget) {
                 // Its budget cannot pay for the command now: the command
                 // waits in the outbox, and the child for memory
-                // (`wait_for_memory`, after the visit).
+                // (`wake_when_freed`, after the visit).
                 kid.outbox = Some(command);
             } else if self.places.down.len() < QUEUE - RESERVE {
                 match command.admit_credit(kid.credit) {
@@ -1428,6 +1438,7 @@ where
                         );
                         self.places.down.push_back(kid.handle.send(prefix));
                         kid.outbox = rest;
+                        env.made_output();
                         moved = true;
                     }
                     // Credit from the mux gets the child visited again.
@@ -1453,6 +1464,7 @@ where
                 self.places.down.push_back(grant);
                 kid.granted += kid.owed;
                 kid.owed = 0;
+                env.made_output();
                 moved = true;
             } else {
                 waiting = true;
@@ -1462,6 +1474,7 @@ where
             if self.places.down.len() < QUEUE {
                 let handle = self.close(env, id).expect("visited child");
                 self.places.down.push_back(handle.close(Closing::Done));
+                env.made_output();
                 return None;
             }
             waiting = true;
@@ -1801,18 +1814,25 @@ where
             return Ok(false);
         }
         self.collect_wakes();
-        // The children ready now, in list order, at most QUEUE of them. One
-        // that stays ready goes to the end and waits for the next advance.
+        // The children ready now, in list order, each once, until QUEUE of
+        // them stayed ready. One that stays ready goes to the end and waits
+        // for the next advance. A visit that leaves the child no longer
+        // ready does not count, so a sweep with nothing moved stops only
+        // at children that wait for room in the mux's queue, which output
+        // taken below frees, and the advance reports a change only when a
+        // child moved.
+        let mut stayed = 0;
         let mut moved = false;
-        for visits in 0..self.ready.len {
-            if visits == QUEUE {
-                self.places.release();
-                return Ok(true);
+        for _ in 0..self.ready.len {
+            if stayed == QUEUE {
+                break;
             }
             let Some(key) = self.ready.head else {
                 break;
             };
-            moved |= self.visit(env, key);
+            let (visit_moved, stays) = self.visit(env, key);
+            moved |= visit_moved;
+            stayed += usize::from(stays);
         }
         self.places.release();
         Ok(moved)
@@ -2711,7 +2731,8 @@ mod tests {
             }
             self.tries += 1;
             self.held = env.budget().charge(self.want);
-            Ok(self.held.is_some())
+            // A charge alone is no change.
+            Ok(false)
         }
         fn on_event(
             &mut self,
@@ -3307,6 +3328,8 @@ mod tests {
         fire: Fire,
         armed: bool,
         busy: bool,
+        /// The byte a busy alarm wrote, until the router takes it.
+        out: Option<StreamCommand>,
     }
 
     impl Alarm {
@@ -3323,6 +3346,7 @@ mod tests {
                 fire,
                 armed: false,
                 busy: false,
+                out: None,
             }
         }
     }
@@ -3350,7 +3374,7 @@ mod tests {
             match c {}
         }
         fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<StreamCommand> {
-            None
+            self.out.take()
         }
         fn take_event(&mut self) -> Option<Infallible> {
             None
@@ -3361,7 +3385,13 @@ mod tests {
             {
                 self.armed = env.arm((), at).is_ok();
             }
-            Ok(self.busy)
+            // A busy alarm writes a byte whenever its last one was taken.
+            let busy = self.busy && self.out.is_none();
+            if busy {
+                self.out = Some(StreamCommand::Write(Chunk::unpaid(vec![0])));
+                env.made_output();
+            }
+            Ok(busy)
         }
         fn on_timer(&mut self, env: &mut Env<'_, ()>, (): ()) -> Result<(), Infallible> {
             self.armed = false;
@@ -3733,8 +3763,11 @@ mod tests {
         let mut ids = Vec::new();
         for name in 0..count {
             let child = slots.insert(()).unwrap();
-            ids.push(child.id());
+            let id = child.id();
+            ids.push(id);
             let _ = driver.deliver(MuxEvent::Opened(child, name, 8)).unwrap();
+            // Room for the bytes a busy child writes.
+            let _ = driver.deliver(MuxEvent::Credit(id, 1 << 16)).unwrap();
         }
         (driver, ids)
     }

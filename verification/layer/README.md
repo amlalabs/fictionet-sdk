@@ -221,14 +221,32 @@ a step and with that reduction.
 Its bounds against the model's: the model ran four runners on a limit
 of 3, needing 3, 1, 2 and 4, each charging twice. The exploration runs
 those four once each (116,783 states), and the three that fit the limit
-twice each (14,555,530 states), both holding. Four runners twice each
-is open: it passes the 6 GB the explorer runs in before it closes (it
-reached 5.3 GB under a 22-million-state ceiling with no verdict), and it
-is estimated at about 50 million states. Every case runs again with a
-weak compare-exchange that fails spuriously once, except three runners
-twice, which would pass 6 GB with it; that case is open too, estimated at
-about 70 million states. Both are for the explorer after its move to
-Stateright. Counts and the room check that went are in
+twice each (14,555,530 states), both holding on the graph walk, which
+also finds any cycle with the clock still. Every case runs again with a
+weak compare-exchange that fails spuriously once. The graph walk keeps
+about 240 bytes a state, so the two largest cases take the set walk
+(`explore_set`), which keeps only a 16-byte fingerprint a state and the
+path it is on.
+
+The set walk checks safety and deadlock only: every state, and every
+lost wake at a dead end. It keeps no graph and finds no cycle, so
+liveness (no runner woken in a loop while nothing frees, the model's
+`NoSpin`) is open at those two bounds. The graph walk carries it below
+them: three runners twice each without a spurious failure (14,555,530
+states), and four runners once each with one (618,561 states).
+
+- Three runners twice each with a spurious failure: holds on the set
+  walk, safety and deadlock only, at 109,172,142 states. Liveness open.
+- Four runners twice each, as the model ran them: holds on the set walk,
+  safety and deadlock only, at 76,293,347 states. Liveness open.
+
+The next step for liveness at those bounds: the set walk's depth-first
+search can find every cycle by also keeping the fingerprints of the path
+it is on, as a back edge to that path is a cycle. In this model the
+clock, the number of releases, follows from the key, so any such cycle
+keeps the clock still.
+
+Counts and the room check that went are in
 [VERIFICATION.md](VERIFICATION.md).
 
 ## The memory models

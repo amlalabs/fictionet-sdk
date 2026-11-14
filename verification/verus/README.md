@@ -36,6 +36,23 @@ Open on the current core, each with what it needs:
   asks and waits for room. The proc's own step and cancel have their
   trusted contract (see "Trust boundary"), and the env a step is handed
   is made by a proved `Env::new`.
+- Twenty-three calls on the env have no contract yet. Each waits on one
+  of three groups, by what it needs proved first:
+  1. `room`, `recv` and `send`: the core's `take` and `put`.
+  2. `link`, `link_in`, `inbox`, `inbox_in`, `close`, `give`, `take`,
+     `take_over` and `let_go`: `Core::kept` saying that every link
+     end's owner and every receive wait names a live proc.
+  3. `charge`, `release`, `child_budget`, `retire`, `cancel`, `spawn`,
+     `spawn_in`, `spawn_free`, `ask`, and `Room`'s `charge` and
+     `release`: `Core::kept` saying the ledger tracks, and a contract
+     on `end_waits`.
+
+  A call that breaks a rule of the env records a `Misstep` and changes
+  nothing in the core; its contract will say so. A call that must hand
+  back an id but made nothing returns `Id::detached()`, whose slot
+  index is `u32::MAX`: Verus proves it resolves in no arena that fits
+  (`detached_never_resolves`, in [buf/arena.rs](buf/arena.rs)), and
+  `Arena::insert`'s contract says it never gives it out.
 
 Earlier negative adoption trials are described in [budget.md](budget.md)
 and [world.md](world.md).

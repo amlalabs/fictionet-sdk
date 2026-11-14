@@ -199,6 +199,12 @@ pub enum StackError<E> {
         /// The time it asked for, and the time of its call.
         refused: NotAfterNow,
     },
+    /// A layer reported a change with nothing moved, and the driver ended
+    /// the stack ([`DriverError::Unmoved`]).
+    Unmoved {
+        /// The type name of the stack, for the report.
+        layer: &'static str,
+    },
     /// The run's [region](fictionet::Cx#regions) was cancelled.
     Cancelled,
 }
@@ -208,6 +214,9 @@ impl<E: core::fmt::Display> core::fmt::Display for StackError<E> {
         match self {
             StackError::Layer(e) => e.fmt(f),
             StackError::Timer { layer, refused } => write!(f, "{layer} armed {refused}"),
+            StackError::Unmoved { layer } => {
+                write!(f, "{layer} reported a change with nothing moved")
+            }
             StackError::Cancelled => f.write_str("cancelled"),
         }
     }
@@ -217,7 +226,7 @@ impl<E: core::error::Error + 'static> core::error::Error for StackError<E> {
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             StackError::Layer(e) => Some(e),
-            StackError::Timer { .. } => None,
+            StackError::Timer { .. } | StackError::Unmoved { .. } => None,
             StackError::Cancelled => Some(&Cancelled),
         }
     }
@@ -228,6 +237,7 @@ impl<E> From<DriverError<E>> for StackError<E> {
         match error {
             DriverError::Layer(e) => StackError::Layer(e),
             DriverError::Timer { layer, refused } => StackError::Timer { layer, refused },
+            DriverError::Unmoved { layer } => StackError::Unmoved { layer },
         }
     }
 }

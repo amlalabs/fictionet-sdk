@@ -528,9 +528,9 @@ feature run the rule as before. Each is registered with `breaks` (or
 | `Http2Rfc_without_takeack` | `RefusesAwaitedAck` (`begin`, SETTINGS ACK), two | breaks `AckHandling`: 13 states |
 | `Http2Rfc_without_checkfirst` | `ActsBeforeSettings` (`begin`), one | breaks `FirstFrameSettings`, client to server: 12 states |
 | `Http2Rfc_without_checkfirst_update` | the same variant, server to client only | breaks `FirstFrameSettings`, server to client: 98 states |
-| `Http2Rfc_without_framecap` | none | open: see below |
+| `Http2Rfc_without_framecap` | Kani: `a_frame_fits_both_windows_and_the_frame_size` (`kani/flow.rs`) proves `sendable`, which `send_one` frames with, never exceeds the frame size (`n <= frame`) for every input | proved; its run on `sendable` without the frame term is to follow |
 | `Http2Rfc_without_sendcheck` | `SendsPastStreamWindow` (`send_one`, `sendable`'s stream window, `has_frame`), three | breaks `SendWithinWindows`: 123 states |
-| `Http2Rfc_without_positivecredit` | none | open: see below |
+| `Http2Rfc_without_positivecredit` | Kani: `credit_back_tops_the_window_up_to_the_room` (`kani/flow.rs`) proves the credit `release` writes is positive (`back > 0`) for every window and room | proved; its run on `credit_back` without `back > 0` is to follow |
 | `Http2Rfc_without_zeroreset` | `IgnoresZeroIncrement` (`refused`'s stream arm, one line), three | breaks `WindowUpdateZero`: 1,751 states |
 | `Http2Rfc_without_checkidle` | `TakesIdleFrames`, the stream-rules part's variant, which breaks the same idle check in `idle()` | breaks `WindowUpdateIdle`: 103 states |
 | `Http2Rfc_without_checkconnoverflow` | `TakesConnectionCreditPastMaximum` (WINDOW_UPDATE arm), two | breaks `ConnWindowUpdate`: 101 states |
@@ -595,13 +595,13 @@ whose signatures are unchanged.
   frames on a narrow alphabet. `Http2Rfc.tla`, its configs, and
   `RfcFlow.tla`, which it instances, are kept until five client frames are
   run to a verdict.
-- **`Http2Rfc_without_framecap` has no control.** `send_one` caps a DATA
+- **`Http2Rfc_without_framecap` has no exploration control; the Kani harness in its row checks the rule.** Why no exploration can: `send_one` caps a DATA
   frame at the client's frame size, but a child's queued piece is at most
   `SEND_CREDIT`, 16,384 bytes, the least frame size any client may set:
   with the cap removed no frame can pass it, so a mutation of the cap
   cannot be found by any exploration. The variant was written, found
   unobservable by this reasoning, and removed.
-- **`Http2Rfc_without_positivecredit` has no control.** `release` returns
+- **`Http2Rfc_without_positivecredit` has no exploration control; the Kani harness in its row checks the rule.** Why no exploration can: `release` returns
   credit only where `credit_back` finds it positive and at least half the
   window. On the connection the room is 65,535 less the bytes held for
   children that have no credit, and children grant a whole window when they

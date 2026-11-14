@@ -818,9 +818,14 @@ impl Layer for Respond {
         self.arm_body(env);
         if matches!(self.stage, Stage::Collecting) && self.ended && self.head.is_some() {
             self.dispatch(env, Received::Complete);
+            env.took_input();
             return Ok(true);
         }
-        Ok(self.respond())
+        let responded = self.respond();
+        if responded {
+            env.made_output();
+        }
+        Ok(responded)
     }
 
     fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<ExchangeCommand> {

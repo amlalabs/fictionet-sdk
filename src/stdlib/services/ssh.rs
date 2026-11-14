@@ -981,7 +981,11 @@ impl<H: Handler> Server<H> {
                     Ended::Conn(crate::stdlib::network::ConnError::Reset)
                 }
                 Err(stack::StackError::Cancelled) => Ended::Cancelled,
-                Err(stack::StackError::Layer(_) | stack::StackError::Timer { .. }) => Ended::Failed,
+                Err(
+                    stack::StackError::Layer(_)
+                    | stack::StackError::Timer { .. }
+                    | stack::StackError::Unmoved { .. },
+                ) => Ended::Failed,
             };
             handler.observe(
                 &Context {
@@ -2306,6 +2310,7 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
                 ssh::DisconnectReason::ByApplication,
                 b"Connection closed by application",
             )?;
+            env.made_output();
             return Ok(true);
         }
         if self.ended || self.out_pending() || self.up.len() >= 4 || self.flights.len() >= 120 {
@@ -2322,6 +2327,7 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
                 let _ = env.arm(Timer::Login, env.now() + self.config.login_grace);
             }
             self.started = true;
+            env.made_output();
             return Ok(true);
         }
         if matches!(self.transport.state(), TransportState::Established { .. }) {
@@ -2342,8 +2348,9 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
                             )
                         })?;
                     }
+                    env.made_output();
+                    return Ok(true);
                 }
-                return Ok(true);
             }
             // RFC 4252 section 5: requests sent without waiting are
             // answered in turn, so nothing more is read until the delayed
@@ -2359,7 +2366,10 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
                 // back to the front, unparsed and unchanged.
                 let (sequence, payload) = self.pending_packets.pop_front().unwrap();
                 return match self.packet(sequence, &payload, env)? {
-                    Handled::Done => Ok(true),
+                    Handled::Done => {
+                        env.took_input();
+                        Ok(true)
+                    }
                     Handled::Waiting => {
                         self.pending_packets
                             .push_front((sequence, payload))
@@ -2415,6 +2425,7 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
                     channel.granted = units;
                     self.raise(MuxEvent::Credit(id, units))?;
                 }
+                env.made_output();
                 return Ok(true);
             }
             if self.transport.needs_rekey() {
@@ -2422,6 +2433,7 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
                     return Ok(false);
                 }
                 self.written(|transport, out| transport.rekey(out))??;
+                env.made_output();
                 return Ok(true);
             }
         }
@@ -2451,6 +2463,8 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
         let polled = fill(&mut self.out, &mut self.transport, |transport, out| {
             transport.poll(env.budget(), out, &mut observe)
         })?;
+        // What the transport read is taken in, whatever it was: a failure
+        // is told to the peer, and an event is acted on.
         let event = match polled {
             Ok(Some(event)) => event,
             Ok(None) => return Ok(false),
@@ -2468,9 +2482,11 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
                     transport::Failure::Protocol(error) => return Err(error.into()),
                 };
                 self.farewell(env, fault, Ended::Failed)?;
+                env.took_input();
                 return Ok(true);
             }
         };
+        env.took_input();
         if let transport::Event::End = event {
             self.close(env, Ended::Eof);
             return Ok(true);
