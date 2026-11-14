@@ -257,7 +257,7 @@ pub use carrier::{
 pub use chain::Chain;
 pub use children::{ChildReport, ChildWork, Children, Overrun};
 pub use choice::Later;
-pub use driver::{Driver, DriverError, Observations};
+pub use driver::{Driver, DriverError, Observations, Within};
 pub use env::{Discard, Env, Observe};
 pub use fictionet::world::NotAfterNow;
 pub use framed::{
