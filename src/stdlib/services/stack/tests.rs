@@ -2575,15 +2575,17 @@ mod memory {
         .unwrap();
     }
 
-    /// A stack that waits for memory is not waiting for its peer: an idle
-    /// limit far shorter than the wait does not end its input, and the
-    /// release, with no packet or timer, gets it run at once.
+    /// A stack that waits for memory with nothing else outstanding is
+    /// idle: an idle limit far shorter than the wait ends its input, and
+    /// the run ends as an idle one does, before the memory comes.
     #[test]
-    fn a_stack_waiting_for_memory_is_not_idle() {
+    fn a_stack_waiting_for_memory_is_idle() {
         block_on(lab(Seed::from_u64(7), |fcx| async move {
             let (budget, hog) = tight();
             let got = Got::default();
             let stack = Hungry::new(got.clone());
+            let ended: Got = Got::default();
+            let ended_at = ended.clone();
             let run = fcx.spawn(move |fcx| async move {
                 let limits = StreamLimits {
                     idle: Some(Duration::from_millis(10)),
@@ -2591,20 +2593,18 @@ mod memory {
                 };
                 let info = ConnInfo::default();
                 let end = stream(&fcx, Silent, &info, stack, budget, limits, |_| {}).await;
-                assert_eq!(
-                    end.ok(),
-                    Some(StreamEnd::Finished),
-                    "the idle limit never ran while the stack waited for memory"
-                );
+                *ended_at.lock() = Some(fcx.now());
+                assert_eq!(end.ok(), Some(StreamEnd::Idle));
                 Ok(())
             });
             let freed = free_after_refusal(&fcx, hog, &got).await?;
-            assert_eq!(
-                *got.lock(),
-                Some(freed),
-                "the release woke the run, with no timer"
-            );
             run.join(&fcx).await?;
+            let ended = (*ended.lock()).expect("the run ended");
+            assert!(
+                ended < freed,
+                "the run ended at {ended:?}, after the memory came at {freed:?}"
+            );
+            assert!(got.lock().is_none(), "the stack never got its memory");
             Ok(())
         }))
         .unwrap();
@@ -2839,13 +2839,13 @@ mod memory {
     }
 
     /// A child of `Children` asks through a view of its own, which the
-    /// runner's view does not see. While the child waits for memory the
-    /// connection is not waiting for its peer either: an idle limit far
-    /// shorter than the wait does not end the input before the release
-    /// that gets the child its memory, which wakes the run with no packet
-    /// or timer.
+    /// runner's view does not see. While the child waits for memory with
+    /// nothing else outstanding the connection is idle: an idle limit far
+    /// shorter than the wait ends the input before the release, and the
+    /// release still gets the child its memory, waking the run with no
+    /// packet or timer.
     #[test]
-    fn a_child_waiting_for_memory_keeps_the_run_from_idling() {
+    fn a_child_waiting_for_memory_leaves_the_run_idle() {
         run_waiting_child(listening);
     }
 
@@ -2891,8 +2891,8 @@ mod memory {
             );
             let ended = (*heard.lock()).expect("the idle limit ended the input");
             assert!(
-                ended >= freed,
-                "the input ended at {ended:?}, while the child waited for memory until {freed:?}"
+                ended < freed,
+                "the input ended at {ended:?}, after the memory came at {freed:?}"
             );
             Ok(())
         }))
