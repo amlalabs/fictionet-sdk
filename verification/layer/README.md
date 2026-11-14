@@ -5,10 +5,13 @@ How `Chain`, `Switch` and the `Driver` route items between layers, and how
 children live in `Slots`, are checked by exploring the real code with
 `fictionet-explore`: `cargo xtask explore route` (`explore/src/route.rs`)
 and `cargo xtask explore children` (`explore/src/children.rs`). Here are
-the TLA+ models of the memory rules (`tla/BudgetWake.tla`,
-`tla/ChildMemory.tla`, `tla/Growth.tla`) and the Kani proofs over `Slots`,
+the TLA+ models of the memory rules (`tla/ChildMemory.tla`,
+`tla/Growth.tla`) and the Kani proofs over `Slots`,
 `Budget` and `Charge`, the driver's `Timetable` and `WorkOwner`
-(`kani/mod.rs`). The code is in `src/stdlib/layer/`. What each model
+(`kani/mod.rs`). The budget's wake, which runners rely on to be woken
+once memory frees, is explored on the real code by `cargo xtask explore
+budget-wake` (`explore/src/budget_wake.rs`). The code is in
+`src/stdlib/layer/`. What each model
 covered and found, including the routing and `Children` models the
 explorations replaced, is in [VERIFICATION.md](VERIFICATION.md).
 
@@ -192,12 +195,6 @@ and name the property TLC must then violate.
 
 | Config | Checks |
 | --- | --- |
-| `BudgetWake_base.cfg` | the budget's wake, one atomic step at a time, four runners on views of one budget (one needing more than the limit), every runner holding only for a while: `WithinLimit`, `StarvedNeverWaits`, `AllServed` |
-| `BudgetWake_spin_base.cfg` | the same where a runner may hold its memory for ever: `NoSpin` (no runner is woken over and over while nothing frees) and `WakeWhenRoom` (no runner is left asleep for good while the room covers its need) |
-| `BudgetWake_without_owedwake.cfg` | `wake_when_freed` as it was before this pass, waking only the asker when the room already covers the least refused need: violates `NoSpin` |
-| `BudgetWake_without_wokenmark.cfg` | the asker ignores a release that woke the runners since its mark: violates `WakeWhenRoom` |
-| `BudgetWake_without_recheck.cfg` | no last try after noting the need and no room check when asking: violates `WakeWhenRoom` |
-| `BudgetWake_lasttry_alone.cfg`, `BudgetWake_roomcheck_alone.cfg` | each of the two without the other: both pass, each covers the race the other closes |
 | `ChildMemory_base.cfg` | `Children`'s memory rules for three children on views of one budget (one needing more than the limit), with other connections charging and releasing: `CauseMatches`, `MemoryClosesNothing`, `StarvedClosesAlone`, `WaitTold`, `ChildWakes`, `TellEnds` |
 | `ChildMemory_without_waitonrefusal.cfg` | a refusal within the limit closes the child, as before the leftovers: violates `MemoryClosesNothing` |
 | `ChildMemory_without_ownview.cfg` | children charge the stack's view: a child's need past the limit ends the run: violates `StarvedClosesAlone` |
@@ -209,7 +206,7 @@ Run one with TLC (JDK 11 or later):
 
 ```sh
 cd verification/layer/tla
-systemd-run --user --scope -p MemoryMax=8G -p MemorySwapMax=0 ~/.cache/adorably-fv/jdk/bin/java -Xmx6g -cp ~/.cache/adorably-fv/tla2tools.jar tlc2.TLC -workers 4 -metadir ~/.cache/adorably-fv/wake-states -config BudgetWake_base.cfg BudgetWake.tla
+systemd-run --user --scope -p MemoryMax=8G -p MemorySwapMax=0 ~/.cache/adorably-fv/jdk/bin/java -Xmx6g -cp ~/.cache/adorably-fv/tla2tools.jar tlc2.TLC -workers 4 -metadir ~/.cache/adorably-fv/child-states -config ChildMemory_base.cfg ChildMemory.tla
 ```
 
 `CHECK_DEADLOCK FALSE` is set because a state where every runner has
