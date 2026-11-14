@@ -1089,8 +1089,9 @@ good, as a long-lived connection does, and release.
 
 - No charge is lost or counted twice, and the count stays within the
   limit.
-- A need past the limit never waits: its runner ends, never joins the
-  list, and its need is never the least refused need.
+- A need past the limit is refused and waits like any other: its runner
+  joins the list and is woken to try again by every release that meets
+  a smaller need. Its connection's idle limit, not the budget, ends it.
 - No wake is lost: a run that stops with a runner asleep has no room for
   its need. The explorer reports such a stop as a deadlock, and the
   controls name it a lost wake (`Owed::LostWake`). This carries the
@@ -1110,18 +1111,29 @@ check went, with the owed wake in it. Without it no asker wakes itself
 while a need is noted and no wake came since its mark, so the loop the
 owed wake stopped cannot happen.
 
+The counts below are with a need past the limit waiting, which
+multiplies the states of every case with such a runner. Four runners
+once each went from 116,783 states to 5,566,315, so the cases of four
+runners and of three runners twice each take the set walk, and the
+largest three do not finish under the explorer's 6 GB. The graph walk's
+cycle check, which carries `NoSpin`, now covers cases up to three
+runners once each and a runner past the limit beside two others.
+
 | Case or control | States | Result |
 | --- | ---: | --- |
 | a taker and a releaser | 883 | holds |
 | two runners, one charging twice | 1,009 | holds |
-| a runner past the limit beside two others | 335 | holds |
+| a runner past the limit beside two others | 4,991 | holds |
 | three runners, needing 3, 1 and 2 | 35,369 | holds |
-| four runners, needing 3, 1, 2 and 4 | 116,783 | holds |
-| three runners, needing 3, 1 and 2, each charging twice | 14,555,530 | holds |
-| four runners, each charging twice, as the model ran them | | open: passes the 6 GB the explorer runs in |
-| the first five, a weak compare-exchange failing spuriously once | 3,054; 3,493; 862; 189,039; 618,561 | hold |
-| three runners twice each, a weak compare-exchange failing spuriously once | | open: passes 6 GB |
+| the first four, a weak compare-exchange failing spuriously once | 3,054; 3,493; 17,617; 189,039 | hold |
+| four runners, needing 3, 1, 2 and 4, on the set walk | 5,566,315 | holds for safety and deadlock only; liveness open |
+| four runners, a weak compare-exchange failing spuriously once, on the set walk | 34,480,208 | holds for safety and deadlock only; liveness open |
+| three runners, needing 3, 1 and 2, each charging twice, on the set walk | passes 6 GB | does not finish; open |
+| three runners twice each, a weak compare-exchange failing spuriously once, on the set walk | not reached | open |
+| four runners, each charging twice, as the model ran them, on the set walk | not reached | open |
 | three runners, the places a run stops, every operation a step and with the reduction | 17 and 17 | the same |
+| three runners, every operation a step of its own | 97,727 | holds |
+| three runners with a spurious failure, the set walk against the graph walk | 189,039 and 189,039, 484,900 transitions each | the same |
 | without the last try, a taker and a releaser | 485 | a wake is lost |
 | ignoring a wake since the mark, three runners | 35,140 | a wake is lost |
 | an asker that wakes itself at once instead of waiting, two runners | 1,376 | a runner woken in a loop while nothing frees |

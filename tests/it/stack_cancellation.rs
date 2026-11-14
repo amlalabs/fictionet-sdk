@@ -470,6 +470,7 @@ fn terminal_run(
         let result = result.map_err(|e| match e {
             StackError::Layer(e) => StackError::Layer(fictionet::ErrorChain(&e).to_string()),
             StackError::Timer { layer, refused } => StackError::Timer { layer, refused },
+            StackError::Unmoved { layer } => StackError::Unmoved { layer },
             StackError::Cancelled => StackError::Cancelled,
         });
         assert!(!fcx.is_cancelled(), "the caller's region is untouched");

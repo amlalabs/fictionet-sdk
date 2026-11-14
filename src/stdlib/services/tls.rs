@@ -181,6 +181,13 @@ pub enum HandshakeError {
         /// The time it asked for, and the time of its call.
         refused: NotAfterNow,
     },
+    /// A layer of the stack reported a change with nothing moved
+    /// ([`Layer::advance`](fictionet::stdlib::layer::Layer::advance)), and
+    /// the stack was ended.
+    Unmoved {
+        /// The type name of the stack, for the report.
+        layer: &'static str,
+    },
     /// The [region](fictionet::Cx#regions) of the `Cx` passed to the call was
     /// cancelled while it waited.
     Cancelled,
@@ -200,6 +207,9 @@ impl std::fmt::Display for HandshakeError {
             HandshakeError::TimedOut => f.write_str("the handshake did not finish in time"),
             HandshakeError::Conn(_) => f.write_str("the connection failed during the handshake"),
             HandshakeError::Timer { layer, refused } => write!(f, "{layer} armed {refused}"),
+            HandshakeError::Unmoved { layer } => {
+                write!(f, "{layer} reported a change with nothing moved")
+            }
             HandshakeError::Cancelled => f.write_str("the handshake stopped"),
         }
     }
@@ -250,6 +260,7 @@ impl From<StackError<HandshakeError>> for HandshakeError {
         match e {
             StackError::Layer(e) => e,
             StackError::Timer { layer, refused } => HandshakeError::Timer { layer, refused },
+            StackError::Unmoved { layer } => HandshakeError::Unmoved { layer },
             StackError::Cancelled => HandshakeError::Cancelled,
         }
     }

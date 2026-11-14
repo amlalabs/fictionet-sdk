@@ -244,33 +244,39 @@ impl<A: Layer, B: Layer<Lower = A::Upper>> Layer for Chain<A, B> {
     fn advance(&mut self, env: &mut ChainEnv<'_, A, B>) -> Result<bool, Self::Error> {
         let mut moved = Self::below(&mut self.lower, env, |a, env| a.advance(env))?;
         moved |= Self::above(&mut self.upper, env, |b, env| b.advance(env))?;
+        let mut shifted = false;
         // An urgent event goes first, then whatever `A` has.
         if self.urgent.is_none() {
             self.urgent = self.lower.take_urgent();
         }
         if let Some(event) = self.urgent.take() {
             let admit = Self::above(&mut self.upper, env, |b, env| b.on_event(env, event))?;
-            moved |= offer(&mut self.urgent, admit);
+            shifted |= offer(&mut self.urgent, admit);
         }
         if self.up.is_none() {
             self.up = self.lower.take_event();
-            moved |= self.up.is_some();
+            shifted |= self.up.is_some();
         }
         if let Some(event) = self.up.take() {
             let admit = Self::above(&mut self.upper, env, |b, env| b.on_event(env, event))?;
-            moved |= offer(&mut self.up, admit);
+            shifted |= offer(&mut self.up, admit);
         }
         if self.down.is_none() {
             self.down = env.scoped(&mut self.upper, Side::Upper, Upper, |b, env| {
                 b.take_command(env)
             });
-            moved |= self.down.is_some();
+            shifted |= self.down.is_some();
         }
         if let Some(command) = self.down.take() {
             let admit = Self::below(&mut self.lower, env, |a, env| a.on_command(env, command))?;
-            moved |= offer(&mut self.down, admit);
+            shifted |= offer(&mut self.down, admit);
         }
-        Ok(moved)
+        // An item taken from one part, or admitted by the other, is input
+        // the chain took.
+        if shifted {
+            env.took_input();
+        }
+        Ok(moved || shifted)
     }
 
     fn take_command(&mut self, env: &mut ChainEnv<'_, A, B>) -> Option<CommandOf<A::Lower>> {
@@ -461,7 +467,9 @@ mod tests {
             };
             let mut driver = driver(chain);
             let error = run_to_100ms(&mut driver).unwrap_err();
-            let DriverError::Timer { layer, refused } = error;
+            let DriverError::Timer { layer, refused } = error else {
+                panic!("the stack ended for another reason: {error:?}");
+            };
             assert!(layer.ends_with("::Tick"), "the part is named: {layer}");
             assert_eq!((refused.at, refused.now), (ms(3), ms(3)));
             assert_eq!(driver.now(), ms(3));
@@ -497,6 +505,9 @@ mod tests {
                     assert_eq!(refused.at, ms(3));
                 }
                 Err(DriverError::Layer(_)) => panic!("a layer failed"),
+                Err(DriverError::Unmoved { layer }) => {
+                    panic!("{layer} reported a change with nothing moved")
+                }
                 Ok(()) => panic!("the stuck part did not end the stack"),
             }
             assert_eq!(driver.now(), ms(3));
