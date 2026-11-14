@@ -1820,9 +1820,9 @@ fn in_step<T>(
     core.clear_waits(who);
     let mut state = ();
     let mut spawned = fictionet_buf::Fifo::<(ProcId, ()), { super::core::SPAWNED }>::new();
-    let mut env = Env::new(core, &mut state, &mut spawned, who, false);
+    let mut declared = super::core::Declared::default();
+    let mut env = Env::new(core, &mut state, &mut spawned, &mut declared, who, false);
     let out = body(&mut env);
-    let declared = env.finish();
     core.install(who, declared);
     assert!(
         core.budgets.waits_hold(),
