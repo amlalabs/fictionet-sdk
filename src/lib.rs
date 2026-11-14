@@ -80,7 +80,8 @@
 //! use fictionet::{Attachments, Cx, Result, stdlib, time::ms};
 //!
 //! async fn world(fcx: Cx, mut attachments: Attachments) -> Result {
-//!     let agent = attachments.get(&fcx, "agent").await?;
+//!     let budget = fcx.budget(256 << 20); // what the sandbox may hold in the world
+//!     let agent = attachments.get(&fcx, "agent", &budget).await?;
 //!     let link = stdlib::network::delay(&fcx, ms(50), agent);
 //!     let (v4, v6, _) = stdlib::network::ip::split_versions(&fcx, link);
 //!     // route v4 and v6 through a stdlib::network::net::Fabric

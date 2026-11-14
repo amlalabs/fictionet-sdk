@@ -647,6 +647,23 @@ impl Core {
         self.budgets.is_full().then_some(super::Arena::BudgetNodes)
     }
 
+    /// The arena among the budget nodes', the links' and the attachments'
+    /// that is full, if one is: an attachment from outside the world needs
+    /// a place in each, but it takes the attachments' place of a stale one
+    /// it `replaces`.
+    #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
+    pub(super) fn outside_full(&self, replaces: bool) -> Option<super::Arena> {
+        if self.budgets.is_full() {
+            Some(super::Arena::BudgetNodes)
+        } else if self.links.is_full() {
+            Some(super::Arena::Links)
+        } else if !replaces && self.attachments.is_full() {
+            Some(super::Arena::Attachments)
+        } else {
+            None
+        }
+    }
+
     /// The arena among the procs' and the budget nodes' that is full, if
     /// one is: a new proc needs a place in each.
     pub(super) fn procs_full(&self) -> Option<super::Arena> {
@@ -1059,10 +1076,20 @@ impl Core {
             self.ready_posters(at.link);
         }
         if on_links {
-            let mine = self.owned(id);
-            for at in 0..mine.len() {
-                self.unwait_at(*mine.get(at).expect("within the length"));
-            }
+            // Each end it owns, changed where it is found, so that no list
+            // is made: this runs at every step of a proc that waited at a
+            // link. It forgets what `unwait_at` forgets.
+            self.links
+                .change_matching(LinkKey::Owner(id), |_, link, ends| {
+                    for side in [Side::Inside, Side::Outside] {
+                        if link.owner(side) == Some(id) {
+                            let at = ends.end_mut(side);
+                            at.recv_wait = false;
+                            at.send_wait = None;
+                            at.take_wait = false;
+                        }
+                    }
+                });
         }
         if on_asks {
             // Each ask it waits for, looked up afresh as the last is
@@ -2060,6 +2087,12 @@ impl Core {
             .any(|(_, attached)| attached.name == name)
         {
             return Err(AttachError::Taken);
+        }
+        if self.links.is_full() {
+            return Err(AttachError::ArenaFull(super::Arena::Links));
+        }
+        if self.attachments.is_full() {
+            return Err(AttachError::ArenaFull(super::Arena::Attachments));
         }
         let link = self
             .links

@@ -4,12 +4,10 @@ use std::future::poll_fn;
 use std::sync::Arc;
 use std::task::{Context, Poll, Waker};
 
-#[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
-use crate::Budget;
 use crate::cable::pair_with_guard;
 #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
 use crate::listen::SocketLink;
-use crate::{Cancelled, Cx, End};
+use crate::{Budget, Cancelled, Cx, End};
 
 /// One attached sandbox: its name, and the [`End`] that carries its
 /// packets.
@@ -27,10 +25,11 @@ use crate::{Cancelled, Cx, End};
 ///
 /// An attachment turns into its [`End`] with `End::from`, so stdlib
 /// functions take it directly, and [`end`](Attachment::end) reaches the end
-/// in place. A sandbox that came through [`listen`](crate::listen) reaches
-/// that end through a task, started in the region of the `Cx` that took
-/// the attachment, which carries packets between attach's connection and
-/// the end.
+/// in place. For a sandbox that came through [`listen`](crate::listen),
+/// that end is the world end of an attachment of the run's world: the run
+/// moves packets between it and attach's connection each turn, and reads
+/// the connection only while the sandbox's budget has room for what waits
+/// in the world.
 ///
 /// Dropping an `Attachment` closes it: the sandbox is cut off, and its
 /// name is free to attach again.
@@ -45,11 +44,6 @@ pub struct Attachment {
     name: Arc<str>,
     mtu: u16,
     end: End,
-    /// Where the budget given with [`pay_from`](Attachment::pay_from) goes
-    /// for the task that reads attach's connection, which takes it before
-    /// it reads again.
-    #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
-    pay: Option<Arc<Mutex<Option<Budget>>>>,
 }
 
 /// A sandbox that has attached and that the world has not taken yet.
@@ -88,21 +82,6 @@ impl Attachment {
     pub fn end(&mut self) -> &mut End {
         &mut self.end
     }
-
-    /// Pays for the sandbox's packets from now on with `budget`, the
-    /// sandbox's own: the blocks a connection from attach reads them into,
-    /// and so every piece of them a stack keeps. When it has no room, the
-    /// connection reads nothing until memory frees. An end from
-    /// [`Attacher::attach`] carries packets as their sender made them, and
-    /// whoever keeps one pays for it. A build without `listen`, such as the
-    /// browser's, has no connections from attach, so it has nothing to pay
-    /// and no such method.
-    #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
-    pub(crate) fn pay_from(&mut self, budget: &Budget) {
-        if let Some(pay) = &self.pay {
-            *pay.lock() = Some(budget.clone());
-        }
-    }
 }
 
 impl From<Attachment> for End {
@@ -131,41 +110,31 @@ impl Arrival {
         }
     }
 
-    /// The attachment the world takes, in `fcx`'s region: a connection
-    /// from attach gets its task there.
+    /// The attachment the world takes, as a step of the task being polled
+    /// in `fcx`'s run, paid for by `budget`. A connection from attach
+    /// becomes an attachment of the run's world, whose frames waiting
+    /// there count against a node of `budget`'s limit and whose blocks
+    /// `budget` pays for ([`listen::attach`](crate::listen::attach)). An
+    /// end from [`Attacher::attach`] is a [`pair`](crate::pair)'s, whose
+    /// packets are made and kept by tasks of the world, and whoever keeps
+    /// one pays for it, so `budget` pays for nothing there.
     #[cfg_attr(
         not(all(feature = "listen", not(target_arch = "wasm32"))),
         expect(
             unused_variables,
-            reason = "only a connection from attach needs the Cx"
+            reason = "only a connection from attach is paid for at take"
         )
     )]
-    fn take(self, fcx: &Cx) -> Attachment {
+    fn take(self, fcx: &Cx, budget: &Budget) -> Attachment {
         let Arrival { name, mtu, link } = self;
-        match link {
-            Link::Cable(end) => Attachment {
-                name,
-                mtu,
-                end,
-                #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
-                pay: None,
-            },
-            #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
-            Link::Socket(link) => {
-                let (end, inner) = crate::pair();
-                let pay = Arc::new(Mutex::new(None));
-                fcx.spawn({
-                    let pay = pay.clone();
-                    move |fcx| crate::listen::carry(fcx, link, inner, pay)
-                });
-                Attachment {
-                    name,
-                    mtu,
-                    end,
-                    pay: Some(pay),
-                }
-            }
-        }
+        #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
+        let end = match link {
+            Link::Cable(end) => end,
+            Link::Socket(link) => crate::listen::attach(fcx, &name, mtu, budget, link),
+        };
+        #[cfg(not(all(feature = "listen", not(target_arch = "wasm32"))))]
+        let Link::Cable(end) = link;
+        Attachment { name, mtu, end }
     }
 }
 
@@ -342,14 +311,20 @@ pub enum AttachError {
     Taken,
     /// The name is empty or longer than 255 bytes.
     BadName,
+    /// The world holds the most links or attachments it can. Only an
+    /// attach to a [`World`](crate::world::World) fails this way.
+    ArenaFull(crate::world::Arena),
 }
 
 impl std::fmt::Display for AttachError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(match self {
-            AttachError::Taken => "name is already attached",
-            AttachError::BadName => "name must be 1 to 255 bytes",
-        })
+        match self {
+            AttachError::Taken => f.write_str("name is already attached"),
+            AttachError::BadName => f.write_str("name must be 1 to 255 bytes"),
+            AttachError::ArenaFull(arena) => {
+                write!(f, "the world's {arena:?} arena is full")
+            }
+        }
     }
 }
 
@@ -363,13 +338,15 @@ impl std::error::Error for AttachError {}
 ///
 /// Each attachment is handed out once: either by [`get`](Attachments::get),
 /// which waits for a given name, or by [`next`](Attachments::next), which
-/// takes them in arrival order. Both take a `&Cx`, like every other wait.
+/// takes them in arrival order. Both take a `&Cx`, like every other wait,
+/// and the sandbox's budget, which pays for its packets.
 /// A world that serves every sandbox the same way loops over `next`:
 ///
 /// ```
 /// # async fn world(fcx: fictionet::Cx, mut attachments: fictionet::Attachments) -> fictionet::Result {
 /// loop {
-///     let sandbox = attachments.next(&fcx).await?;
+///     let budget = fcx.budget(256 << 20);
+///     let sandbox = attachments.next(&fcx, &budget).await?;
 ///     // wire `sandbox` into the world
 /// #   drop(sandbox);
 /// }
@@ -396,21 +373,38 @@ impl Attachments {
     /// detaches and attaches again under the same name, the new one is
     /// returned.
     ///
-    /// Returns early with [`Cancelled`] if `fcx`'s [region](Cx#regions) is
-    /// cancelled.
-    pub async fn get(&mut self, fcx: &Cx, name: &str) -> Result<Attachment, Cancelled> {
-        let arrival = poll_fn(|cx| self.poll_take(fcx, cx, |a| &*a.name == name)).await?;
-        Ok(arrival.take(fcx))
-    }
-
-    /// Waits for the next sandbox that has not been handed out yet, in the
-    /// order they attached.
+    /// `budget` is the sandbox's own, made for it with [`Cx::budget`]. It
+    /// pays for the sandbox's packets from the moment the world takes it:
+    /// for a sandbox that came through [`listen`](crate::listen), the
+    /// packets that wait in the world for world code to read, or for the
+    /// sandbox to take, and the blocks its packets are read into, which
+    /// every piece of them a stack keeps holds. While it has no room, the
+    /// world reads nothing more from the sandbox, which finds its socket
+    /// full. A sandbox from [`Attacher::attach`] is played by a task of the
+    /// world, which makes and keeps its packets, so `budget` pays for
+    /// nothing there.
     ///
     /// Returns early with [`Cancelled`] if `fcx`'s [region](Cx#regions) is
     /// cancelled.
-    pub async fn next(&mut self, fcx: &Cx) -> Result<Attachment, Cancelled> {
+    pub async fn get(
+        &mut self,
+        fcx: &Cx,
+        name: &str,
+        budget: &Budget,
+    ) -> Result<Attachment, Cancelled> {
+        let arrival = poll_fn(|cx| self.poll_take(fcx, cx, |a| &*a.name == name)).await?;
+        Ok(arrival.take(fcx, budget))
+    }
+
+    /// Waits for the next sandbox that has not been handed out yet, in the
+    /// order they attached, paid for by `budget` as [`get`](Self::get)
+    /// says.
+    ///
+    /// Returns early with [`Cancelled`] if `fcx`'s [region](Cx#regions) is
+    /// cancelled.
+    pub async fn next(&mut self, fcx: &Cx, budget: &Budget) -> Result<Attachment, Cancelled> {
         let arrival = poll_fn(|cx| self.poll_take(fcx, cx, |_| true)).await?;
-        Ok(arrival.take(fcx))
+        Ok(arrival.take(fcx, budget))
     }
 
     /// Takes the first pending attachment that `wanted` picks.

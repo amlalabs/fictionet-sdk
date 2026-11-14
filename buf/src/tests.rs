@@ -75,11 +75,12 @@ fn repaying_within_one_budget_never_refuses_or_raises_what_it_holds() {
     drop((head, whole));
     assert_eq!(budget.used(), 0);
 
-    // Spare capacity the chunk alone holds goes back.
+    // Spare capacity the chunk alone holds stays, and stays paid for.
     let budget = Budget::new(64);
     let mut chunk = paid_with_room(&budget, &[1, 2], 64);
+    let (allocation, held) = (chunk.as_ptr(), budget.used());
     assert!(chunk.repay(&budget));
-    assert!(budget.used() < 64);
+    assert_eq!((chunk.as_ptr(), budget.used()), (allocation, held));
     assert_eq!(chunk.charged(), chunk.capacity());
     assert_eq!(budget.used(), chunk.charged());
     assert_eq!(&*chunk, &[1, 2]);
@@ -179,19 +180,19 @@ fn repaying_unique_whole_backing_reuses_its_allocation() {
 }
 
 #[test]
-fn repaying_spare_capacity_pays_for_it_first_then_keeps_only_the_bytes() {
+fn repaying_spare_capacity_pays_for_all_the_allocation_holds() {
     let mut bytes = Vec::with_capacity(64);
     bytes.extend_from_slice(&[1, 2]);
     let mut chunk = Chunk::unpaid(bytes);
     let (allocation, room) = (chunk.as_ptr(), chunk.capacity());
-    // The allocation is paid for whole before it shrinks: room for less is
-    // refused, and nothing moves.
+    // The allocation is paid for whole: room for less is refused, and
+    // nothing moves.
     assert!(!chunk.repay(&Budget::new(room - 1)));
     assert_eq!((chunk.as_ptr(), chunk.capacity()), (allocation, room));
     assert_eq!(chunk.charged(), 0);
     let budget = Budget::new(room);
     assert!(chunk.repay(&budget));
-    assert!(chunk.capacity() < room);
+    assert_eq!((chunk.as_ptr(), chunk.capacity()), (allocation, room));
     assert_eq!(chunk.charged(), chunk.capacity());
     assert_eq!(budget.used(), chunk.charged());
     assert_eq!(&*chunk, &[1, 2]);
@@ -231,14 +232,14 @@ fn repaying_whole_unique_bytes_moves_the_charge_without_copying() {
 }
 
 #[test]
-fn repaying_spare_capacity_elsewhere_keeps_only_the_bytes_charged() {
+fn repaying_spare_capacity_elsewhere_moves_the_whole_allocation() {
     let from = Budget::new(64);
     let mut chunk = paid_with_room(&from, &[1, 2], 64);
+    let held = from.used();
     let to = Budget::new(64);
     assert!(chunk.repay(&to));
     assert_eq!(&*chunk, &[1, 2]);
-    assert_eq!(from.used(), 0);
-    assert!(to.used() < 64);
+    assert_eq!((from.used(), to.used()), (0, held));
     assert_eq!(chunk.charged(), to.used());
     assert_eq!(chunk.charged(), chunk.capacity());
     drop(chunk);
@@ -308,6 +309,29 @@ fn moving_into_a_window_keeps_unique_unpooled_bytes_in_place() {
     sibling.move_into_window(window);
     assert!(!sibling.shares(&chunk), "shared bytes are copied");
     assert_eq!(&*sibling, &[1, 2, 3]);
+}
+
+/// A window pays for the bytes it is credited, so a chunk that moves into
+/// it keeps no more memory than those bytes, whatever its allocation held
+/// before.
+#[test]
+fn moving_into_a_window_keeps_no_more_than_the_window_pays_for() {
+    const LARGE: usize = 64 * 1024;
+    let budget = Budget::new(2 * LARGE);
+    let mut chunk = paid_with_room(&budget, &[1, 2], LARGE);
+    assert!(chunk.capacity() >= LARGE);
+    let window = Arc::new(budget.charge(chunk.len()).unwrap());
+    chunk.move_into_window(window.clone());
+    assert_eq!(&*chunk, &[1, 2]);
+    assert!(
+        chunk.capacity() <= window.bytes(),
+        "the chunk keeps {} bytes of which the window pays for {}",
+        chunk.capacity(),
+        window.bytes()
+    );
+    // A fork of the moved chunk keeps what the original keeps.
+    let fork = chunk.fork_into(&Budget::unlimited());
+    assert_eq!(fork.capacity(), chunk.capacity());
 }
 
 /// A value that counts how many of its kind are alive.
@@ -929,6 +953,7 @@ fn a_paid_chunk_forks_into_its_holders_budget_with_the_same_room() {
     assert_eq!(&*fork, &*chunk);
     assert_eq!(fork.headroom(), chunk.headroom());
     assert_eq!(fork.room(), chunk.room());
+    assert_eq!(fork.capacity(), chunk.capacity());
     assert!(fork.is_paid_by(&fork_budget));
     assert!(!fork.shares(&chunk));
     assert_eq!(fork_budget.used(), held);
