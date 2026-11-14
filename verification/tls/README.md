@@ -76,7 +76,7 @@ Each `Layer.tla` control is now a mutation of the rule it dropped
 | `without_takecredit` | the credit handed up stays counted (`KeepCredit`) | `ExactlyOnce` |
 | `without_checkhandshake` | a write is taken while handshaking (`WriteWhileHandshaking`), in the early data setup, whose config sends half-RTT data | `NoWriteBeforeHandshake` |
 | `without_rustlsholdsearlydata` | early data the config accepted is handed up (`TakeEarlyData`), with a resumed client sending early data | `NoReadBeforeHandshake` |
-| `without_checkclosing` | a write is taken after closing began (`WriteWhileClosing`) | `NoPlaintextAfterClose` |
+| `without_checkclosing` | a write is taken after closing began (`WriteWhileClosing`), run through the two parts | `NoPlaintextAfterClose`, from the established layers |
 | `without_endafterdrain` | the end goes while ciphertext is out (`EndBeforeDrain`) | `EndAfterDrainInv` |
 | `without_endonce` | the end goes again (`EndAgain`) | `OneEnd` |
 | `without_abortclears` | a reset keeps the output made and the connection (`AbortKeepsOutput`) | `ResetStops` |
@@ -195,7 +195,7 @@ The TLS layer's controls, each on TLS 1.3:
 | `KeepCredit` | `Layer_base` | `ExactlyOnce` | 34,652 | 27 s |
 | `WriteWhileHandshaking` | early data | `NoWriteBeforeHandshake` | 14,023 | 14 s |
 | `TakeEarlyData` | early data | `NoReadBeforeHandshake` | 2,954 | 2.5 s |
-| `WriteWhileClosing` | `Layer_base` | `NoPlaintextAfterClose` | 656,651 | 1,014 s |
+| `WriteWhileClosing` | `Layer_base`, whole graph (the two-part run is in the runner) | `NoPlaintextAfterClose` | 656,651 | 1,014 s |
 | `EndBeforeDrain` | `Layer_base` | `EndAfterDrainInv` | 590 | 37 ms |
 | `EndAgain` | `Layer_base` | `OneEnd` | 20 | 0.1 ms |
 | `AbortKeepsOutput` | `Layer_base` | `ResetStops` | 76 | 3 ms |
@@ -208,12 +208,14 @@ The baselines, one line for each deleted base config:
 
 | Deleted config | Rust run | Verdict | States | Transitions | Depth | Time |
 | --- | --- | --- | ---: | ---: | ---: | ---: |
-| `Layer_live_base.cfg` | TLS 1.3, `Setup::LIVE` | holds | 320,947 | | | |
-| `Layer_live_base.cfg` | TLS 1.2, `Setup::LIVE` | holds | 160,189 | | | |
+| `Layer_live_base.cfg` | TLS 1.3, `Setup::LIVE`, key audited | no verdict | | | | |
+| `Layer_live_base.cfg` | TLS 1.2, `Setup::LIVE`, key audited | holds | 160,189 | 622,423 | 28 | 562 s |
 | `Layer_base.cfg` | TLS 1.3, `Setup::BASE`, to the established layer and from it | no verdict | | | | |
-| `Layer_base.cfg` | TLS 1.2, `Setup::BASE`, to the established layer and from it | no verdict | | | | |
+| `Layer_base.cfg` | TLS 1.2, `Setup::BASE`, to the established layer | holds | 149,592 | 611,659 | 26 | 62 s |
+| | TLS 1.2, `Setup::BASE`, from its 80 established layers | holds | 412,574 | 1,657,625 | 24 | 68 s |
 | `Layer_repeat_base.cfg` | TLS 1.3, `Setup::REPEAT`, to the established layer and from it | no verdict | | | | |
-| `Layer_repeat_base.cfg` | TLS 1.2, `Setup::REPEAT`, to the established layer and from it | no verdict | | | | |
+| `Layer_repeat_base.cfg` | TLS 1.2, `Setup::REPEAT`, to the established layer | holds | 280,398 | 1,181,561 | 27 | 113 s |
+| | TLS 1.2, `Setup::REPEAT`, from its 80 established layers | holds | 814,794 | 3,381,144 | 25 | 212 s |
 | (none: `RustlsHoldsEarlyData` was a flag) | TLS 1.3, `Setup::EARLY` | no verdict | | | | |
 | `Write_base.cfg` | `Setup` of five calls, a stack that takes two bytes a write | holds | 935 | 11,820 | 9 | 680 ms |
 
@@ -235,9 +237,39 @@ whole.
 
 The split checked exactly at `Layer_live_base`, TLS 1.3: 320,947 states
 whole, 125,768 up to the established layer and 195,291 from its 112
-starts, the whole graph's states exactly the parts' together (565 s). The
-live state counts above are these walks'; they include the pick in the
-key, which earlier runs left out.
+starts, the whole graph's states exactly the parts' together (565 s).
+
+`Layer_base` on TLS 1.2 closes at 562,166 states in its two parts where
+TLC closed `Layer_base.cfg` at 19,096,165; the parts reach exactly the
+states the whole graph does, and a fork shares nothing with the state it
+was taken from but the read-only configs and the client's hello, so the
+difference is in what a state and a step are.
+
+- **A driver run is one step.** `Layer.tla` took `advance` one call at a
+  time (`Advance`), and let the peer, the application and the carrier act
+  between any two calls. The real driver runs the layer until nothing
+  moves, with nothing in between (`Driver::run`), so the model's states
+  between two calls of one run do not exist here.
+- **A command is offered and taken in one step.** The model offered a
+  command (`UpperOffers`) and took it later (`UpperCommand`); here the
+  application's call is the offer, as it is in the runner.
+- **The carrier splits a command once.** The model's carrier took any
+  number of units of a write, `k \in 1..n`; here it takes the first byte or
+  the rest, as the peer's input is split once in both.
+- **rustls is real.** The model chose what each delivery did freely
+  (progress, done, a ticket, a failure with or without an alert,
+  plaintext, `close_notify`, a key update, a renegotiation); here the
+  client's bytes decide it, so one input has one outcome.
+- **A step that changes nothing is a stutter**, not a state of its own,
+  as in TLA+; only the choices known to change nothing are kept, in the
+  state.
+
+Where the handshake part ends, the recurring predicate is taken as met:
+the end owes nothing in that part, and whatever it still owes (a write
+not yet reported, bytes still to deliver) the established part checks
+from its first state, the fork of that end, on. `Choice::Begin`, which
+picks the start, is not in the fair group (`fair_choice` is the driver's
+moves), and no execution comes back to the root, so it adds no cycle.
 
 Open, with no verdict: the three Kani harnesses over the layer's write
 accounting (`kani/LayerProof.rs`),
