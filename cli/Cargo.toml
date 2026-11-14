@@ -15,11 +15,11 @@ path = "src/main.rs"
 doc = false
 
 [features]
-web-proxy = ["fictionet/web-proxy"]
+web-proxy = []
 
 [dependencies]
 clap = { version = "4", features = ["derive"] }
-fictionet = { path = "..", default-features = false, features = ["listen", "tokio"] }
+fictionet = { path = "..", default-features = false, features = ["listen"] }
 libc = "0.2.189"
 tokio = { version = "1", default-features = false, features = ["rt-multi-thread", "net", "time", "sync", "io-util"] }
 
@@ -30,17 +30,12 @@ axum = { version = "0.8", default-features = false, features = ["ws"] }
 bytes = "1"
 divan = "0.1.21"
 etherparse = "0.21"
-fictionet-test-support = { path = "../tests/support" }
 http = "1.5.0"
 http-body-util = "0.1"
 hyper = { version = "1.11.1", features = ["client", "http1", "http2"] }
 rustls = { version = "0.23", default-features = false, features = ["std", "ring", "tls12"] }
 tokio = { version = "1", features = ["macros"] }
 tower-service = "0.3.3"
-
-[[bench]]
-name = "services"
-harness = false
 
 # Tests that need user namespaces, root or a tun device. They run only when
 # named: `cargo nextest run --test host`.

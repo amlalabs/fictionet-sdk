@@ -19,4 +19,3 @@ ring = "0.17"
 quiche = "=0.30.1"
 tempfile = "3"
 http = "1"
-fictionet-test-support = { path = "../support" }
