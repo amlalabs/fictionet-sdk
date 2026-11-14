@@ -289,8 +289,10 @@ pub struct Dropped {
 /// attached to: what it sends ([`MachineOut::send`]) goes in there. The
 /// fabric makes each machine an inbox as it opens it, and gives the
 /// machine its post end. Its connections post the packets they send
-/// there, and the fabric reads it and sends each packet in through the
-/// machine's wire, as it does a packet the machine sends itself. A machine
+/// there, and the fabric reads it and hands each packet to the machine
+/// ([`Machine::depart`]), so the machine's own IP layer sees what leaves
+/// as well as what arrives. What the machine sends then goes in through
+/// its wire. A machine
 /// that is detached ([`Change::Detach`]), or whose plug its element gives
 /// up, is dropped, and its inbox closes.
 pub trait Machine<S, P>: Sized {
@@ -302,6 +304,14 @@ pub trait Machine<S, P>: Sized {
 
     /// Takes `packet`, which the fabric sent to the machine.
     fn arrive(&mut self, env: &mut Env<'_, S, P>, packet: Packet, out: &mut MachineOut);
+
+    /// Takes `packet`, which one of the machine's connections posted to its
+    /// inbox, on its way out: what the machine sends goes in through its
+    /// wire. The default sends it as it is.
+    fn depart(&mut self, env: &mut Env<'_, S, P>, packet: Packet, out: &mut MachineOut) {
+        let _ = env;
+        out.send(packet);
+    }
 
     /// Called at the time the machine last asked for with
     /// [`MachineOut::wake_at`].
@@ -1045,9 +1055,33 @@ impl<E: Element, M> Graph<E, M> {
         }
     }
 
-    /// Takes `packet`, read from an end or an inbox, to `hop` and follows
-    /// it through the net. Returns how many packets it led the net to hand
-    /// on.
+    /// Hands `packet`, which `machine`'s connections posted to its inbox,
+    /// to the machine on its way out ([`Machine::depart`]), and follows what
+    /// the machine sends in through its wire. Returns how many packets it
+    /// led the net to hand on.
+    fn depart<S: Network, P>(
+        &mut self,
+        env: &mut Env<'_, S, P>,
+        machine: MachineId,
+        packet: Packet,
+        out: &mut Out,
+    ) -> usize
+    where
+        M: Machine<S, P>,
+    {
+        let before = self.sent;
+        let Some(m) = self.machines.get_mut(&machine) else {
+            return 0;
+        };
+        let mut machine_out = MachineOut::default();
+        m.depart(env, packet, &mut machine_out);
+        self.take_machine_out(env, machine, &mut machine_out, 0);
+        self.follow(env, out);
+        self.sent - before
+    }
+
+    /// Takes `packet`, read from an end, to `hop` and follows it through
+    /// the net. Returns how many packets it led the net to hand on.
     fn take<S: Network, P>(
         &mut self,
         env: &mut Env<'_, S, P>,
@@ -1375,8 +1409,9 @@ impl<E: Element, M> Graph<E, M> {
         self.sent = 0;
         let mut widest = 0;
         let mut full = false;
-        // What the machines' connections sent, each packet in through its
-        // machine's wire.
+        // What the machines' connections sent, each packet handed to its
+        // machine on its way out, and what the machine sends in through its
+        // wire.
         let mut inboxes = Round::at(&self.inboxes, self.inboxes_from);
         self.inboxes_from = inboxes
             .as_ref()
@@ -1408,9 +1443,7 @@ impl<E: Element, M> Graph<E, M> {
                     break;
                 };
                 taken += 1;
-                if let Some(hop) = self.wire_of.get(&machine).copied() {
-                    widest = widest.max(self.take(env, hop, packet, &mut out));
-                }
+                widest = widest.max(self.depart(env, machine, packet, &mut out));
             }
             if full {
                 break;
