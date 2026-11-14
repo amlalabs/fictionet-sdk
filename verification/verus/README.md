@@ -28,8 +28,9 @@ Open on the current core, each with what it needs:
   ([world/core.rs](world/core.rs)). `World::step`, `step_one`, and the
   core's `install` and `clear_waits` are left out until every call on
   their call graphs has a contract: the core's calls on links, posts,
-  asks and waits for room, and the proc's own step and cancel, whose
-  trusted contract is still to be written.
+  asks and waits for room. The proc's own step and cancel have their
+  trusted contract (see "Trust boundary"), and the env a step is handed
+  is made by a proved `Env::new`.
 
 Earlier negative adoption trials are described in [budget.md](budget.md)
 and [world.md](world.md).
@@ -55,8 +56,9 @@ For each selection the runner prints Verus's own count of verified items
 and errors, one line for each crate Verus checked, and fails a run that
 reports none. It then prints what the selection rests on without proof:
 each axiom, standard-library contract (`external_fn_specification` or
-`assume_specification`), opaque type and external body in the sources
-the selection compiles, and each `assume` or `admit` in their Verus code. Last, it lists the items the selection leaves out
+`assume_specification`), opaque type and external body,
+and each trait contract an implementation Verus does not read keeps,
+in the sources the selection compiles, and each `assume` or `admit` in their Verus code. Last, it lists the items the selection leaves out
 (`verifier::external`): they have no contract, and verified code cannot
 call them, so no result rests on them. It finds both lists by reading the
 sources from the crate roots through every module whose `cfg` holds for
@@ -141,16 +143,17 @@ selection's packages first:
 
 | Selection | Runner wall time | Result | Trusted items | Left out |
 | --- | ---: | --- | ---: | ---: |
-| `store` (normal containers, with `Keys` and `Places`) | 6.050 s | 34 verified, no errors. | 9 | 2 |
-| `fixed` (array containers) | 9.097 s | 45 verified, no errors; partial method coverage. | 9 | 8 |
-| `arena` (`Arena`, both forms of `IndexedArena` and `IndexedTable`, and `PairedArena`) | 35.254 s | 265 verified, no errors. | 12 | 6 |
-| `budget` | 151.797 s | 166 verified, no errors, with the ledger and `retire`. Its dependency pass verifies `fictionet-buf` (297 verified, no errors). | 16 | 6 |
-| `world` | 161.342 s | 188 verified, no errors, for the first part named under "Where it stands". Its dependency pass verifies `fictionet-buf` (297 verified, no errors). | 17 | 10 |
+| `store` (normal containers, with `Keys` and `Places`) | 10.015 s | 34 verified, no errors. | 9 | 3 |
+| `fixed` (array containers) | 13.101 s | 45 verified, no errors; partial method coverage. | 9 | 10 |
+| `arena` (`Arena`, both forms of `IndexedArena` and `IndexedTable`, and `PairedArena`) | 30.641 s | 265 verified, no errors. | 12 | 7 |
+| `budget` | 119.848 s | 166 verified, no errors, with the ledger and `retire`. Its dependency pass verifies `fictionet-buf` (297 verified, no errors). | 17 | 7 |
+| `world` | 229.199 s | 190 verified, no errors, for the first part named under "Where it stands". Its dependency pass verifies `fictionet-buf` (297 verified, no errors). | 19 | 11 |
 
 The trusted items are those in "Trust boundary" below that the selection
 compiles; the budget and world selections add the two `Duration`
-contracts, the `one_duration` axiom and the opaque packet, and the world
-selection adds `Poll`'s shape.
+contracts, the `one_duration` axiom, the opaque packet and the `Keys`
+contract as an implementation in the SDK Verus does not read keeps it,
+and the world selection adds `Poll`'s shape and the `Step` contract.
 
 The count is a diagnostic, not a measure of correctness coverage. The
 contracts and exclusions below define what was checked.
@@ -532,6 +535,35 @@ variants, as vstd states `Option`'s and `Result`'s, so that
 `World::step_one` can match on what a proc's step returns. It trusts no
 behavior of `Poll`'s methods; the world's code calls none of them.
 
+The world selection trusts the contract on the `Step` trait's `step` and
+`cancel` (`src/world/step.rs`), since Verus does not read the procs'
+steps: under the SDK's trust model, the world's code is trusted, and
+only the agent in a sandbox is not. The contract states two things of a
+step handed `&mut Env`. Before and after, the env's core keeps what
+every call on the core keeps (`Core::kept`, in
+[world/core.rs](world/core.rs): now the procs' arena's pairing). And the
+env lands where it was made: what its core, state, spawned procs and
+declarations end with is what the places `Env::new` was given end with
+(`Env::landing`, in [world/env.rs](world/env.rs)), so a step does not
+put another env in its place. A step reaches the core only through the
+env's methods, which keep the first; the proof that each of them does is
+part of the remaining work. `Env::new` and the lemma `Env::resolved`,
+which says an env that is gone has left in its places what it reached,
+are proved.
+
+The runner lists a trait's contract as trusted wherever an
+implementation of the trait in the sources it reads is one Verus does
+not read: `Step`'s, whose implementations are the procs, and `Keys`'s,
+which the timer table in `src/stdlib/layer/timers.rs` implements outside
+Verus. Every implementation of `Keys` in the world's core is read and
+checked against the contract.
+
+Verus cannot be told `Duration`'s two fields in place of the
+`one_duration` axiom: this release refuses a type specification with
+private fields for a type whose fields it reads ("private fields not
+supported for transparent datatypes"), and vstd already states
+`Duration` as an opaque type. So `one_duration` stays a trusted fact.
+
 These are trusted standard-library assumptions, not proved
 standard-library functions. No Fictionet collection operation is given an
 assumed behavioral contract.
@@ -565,7 +597,7 @@ different from the trusted items above. These remain, each open:
 - The fixed `Seq::new`, `Seq::with_capacity` and `Fifo::new`: this Verus
   release does not support the array expression `[const { None }; N]`
   (see "Array containers").
-- `Seq::partition_point`, in both forms: its predicate is a generic
+- `Seq::partition_point` and `Seq::retain`, in both forms: each one's predicate is a generic
   `FnMut`, which has no specification here.
 - The fixed `Seq::iter` and `Fifo::iter`: they are built from standard
   iterator adapters (`map_while`, `filter`) that vstd does not specify.

@@ -544,7 +544,9 @@ impl Core {
     }
 
     /// The budget node `id` charges, if it has not retired.
-    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(result =>
+        ensures result.is_some() == self.has_proc(id),
+    ))]
     pub(super) fn budget_of(&self, id: ProcId) -> Option<BudgetId> {
         Some(self.procs.rest(id.0)?.budget)
     }
