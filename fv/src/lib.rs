@@ -43,6 +43,7 @@ pub mod quic;
 pub mod sandbox;
 pub mod seed;
 pub mod spec;
+pub mod ssh;
 pub mod tcp_seq;
 pub mod tcp_stream;
 pub mod tls;
@@ -61,6 +62,11 @@ pub struct Target {
 
 /// Every fuzz target, as `fuzz_targets/` and `Cargo.toml` name them.
 pub const TARGETS: &[Target] = &[
+    Target {
+        name: "ssh",
+        run: ssh::run,
+        seeds: ssh::seeds,
+    },
     Target {
         name: "checksum",
         run: checksum::run,

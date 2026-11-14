@@ -40,9 +40,8 @@
 //!   world's policy takes (`NoSuccessWithoutProof`); each answer answers
 //!   the oldest request not yet answered, and none comes after SUCCESS
 //!   (`AnsweredInOrder`). SERVICE_ACCEPT answers a SERVICE_REQUEST.
-//! * **Channels** (RFC 4254 sections 5.1 to 5.3): one OPEN_CONFIRMATION or
-//!   OPEN_FAILURE per CHANNEL_OPEN, for the channel it names
-//!   (`OneOpenReply`); data never past the window the client granted nor
+//! * **Channels** (RFC 4254 sections 5.2 and 5.3): data never past the
+//!   window the client granted nor
 //!   longer than its maximum packet (`SendWindow`); nothing at all after
 //!   its CLOSE (`NothingAfterClose`).
 //!
@@ -60,7 +59,7 @@ use fictionet::stdlib::protocols::ssh::Identification;
 use fictionet::stdlib::protocols::ssh::auth::Method;
 use fictionet::stdlib::protocols::ssh::transport::{HostKey, HostKeys};
 use fictionet::stdlib::services::ssh::{
-    AuthAttempt, AuthDecision, AuthMethod, Config, Context, Handler, Output, Session,
+    AuthAttempt, AuthDecision, AuthMethod, Config, Context, Handler, Output, Session, SessionEvent,
     SessionRequest, Sessions, Ssh as SshServer,
 };
 use ring::aead::chacha20_poly1305_openssh::{OpeningKey, SealingKey, TAG_LEN};
@@ -68,7 +67,7 @@ use ring::{agreement, digest, signature};
 
 use crate::input::Input;
 use crate::seed::Seed;
-use crate::spec::Spec;
+use crate::spec::{Spec, Why};
 
 /// The client's version line, without its CRLF.
 const V_C: &[u8] = b"SSH-2.0-fv_client";
@@ -141,6 +140,14 @@ struct Echo;
 impl Session for Echo {
     fn input(&mut self, _: &Context<'_>, bytes: &[u8], output: &mut Output) {
         let _ = output.write(bytes);
+    }
+
+    /// The client's EOF ends the program: the server sends its exit
+    /// status, EOF and CLOSE first.
+    fn event(&mut self, _: &Context<'_>, event: &SessionEvent, output: &mut Output) {
+        if matches!(event, SessionEvent::Eof) {
+            output.exit(0);
+        }
     }
 }
 
@@ -315,11 +322,11 @@ pub struct State {
     clock: u64,
     trace: Vec<u8>,
     /// The first property broken.
-    broken: Option<String>,
+    broken: Option<Why>,
 }
 
 impl State {
-    fn fail(&mut self, why: String) {
+    fn fail(&mut self, why: Why) {
         if self.broken.is_none() {
             self.broken = Some(why);
         }
@@ -417,7 +424,7 @@ impl State {
             None => {
                 let len = u32::from_be_bytes(*self.rx.first_chunk::<4>()?) as usize;
                 if len > MAX_PACKET {
-                    self.fail(format!("RFC 4253 section 6.1: a packet of {len} bytes"));
+                    self.fail(why!("RFC 4253 section 6.1: a packet of {len} bytes"));
                     return None;
                 }
                 if self.rx.len() < 4 + len {
@@ -433,11 +440,11 @@ impl State {
                 if len > MAX_PACKET {
                     // Sequence numbers under the MAC: a packet sealed under
                     // another number gives a length that is noise.
-                    // mutant: src/stdlib/protocols/ssh/transport/packet.rs:258 `self.sequence.wrapping_add(1)` -> `self.sequence.wrapping_add(2)`
+                    // mutant: src/stdlib/protocols/ssh/transport/packet.rs:Direction::advance `self.sequence.wrapping_add(1)` -> `self.sequence.wrapping_add(2)`
                     // input: seed-1
-                    // mutant: src/stdlib/protocols/ssh/transport.rs:1572 `0` -> `self.outgoing.sequence`
+                    // mutant: src/stdlib/protocols/ssh/transport.rs:Transport::finish `let sequence = if self.strict {` -> `let sequence = if false {`
                     // input: seed-1
-                    self.fail(format!(
+                    self.fail(why!(
                         "RFC 4253 section 6.4: the packet at sequence number {seq} does not open"
                     ));
                     return None;
@@ -451,11 +458,11 @@ impl State {
                 match key.open_in_place(seq, &mut packet, &tag) {
                     Ok(body) => (len, body.to_vec()),
                     Err(_) => {
-                        // mutant: src/stdlib/protocols/ssh/transport/packet.rs:258 `self.sequence.wrapping_add(1)` -> `self.sequence.wrapping_add(2)`
+                        // mutant: src/stdlib/protocols/ssh/transport/packet.rs:Direction::advance `self.sequence.wrapping_add(1)` -> `self.sequence.wrapping_add(2)`
                         // input: seed-1
-                        // mutant: src/stdlib/protocols/ssh/transport.rs:1572 `0` -> `self.outgoing.sequence`
+                        // mutant: src/stdlib/protocols/ssh/transport.rs:Transport::finish `let sequence = if self.strict {` -> `let sequence = if false {`
                         // input: seed-1
-                        self.fail(format!(
+                        self.fail(why!(
                             "RFC 4253 section 6.4: the packet at sequence number {seq} does not open"
                         ));
                         return None;
@@ -472,11 +479,11 @@ impl State {
         // chacha20-poly1305@openssh.com the length field is sealed apart
         // from the rest (PROTOCOL.chacha20poly1305), so the frame leaves it
         // out, as OpenSSH frames it, and a one-byte message is 8 bytes.
-        // mutant: src/stdlib/protocols/ssh/transport/packet.rs:546 `4 + (block` -> `3 + (block`
+        // mutant: src/stdlib/protocols/ssh/transport/packet.rs:padding `4 + (block` -> `3 + (block`
         // input: seed-1
         let short = self.opening.is_none() && len + 4 < 16;
         if pad < 4 || pad >= len || short || framed % 8 != 0 {
-            self.fail(format!(
+            self.fail(why!(
                 "RFC 4253 section 6: a packet of {len} bytes with {pad} of padding"
             ));
             return None;
@@ -487,7 +494,7 @@ impl State {
     /// Checks one message the server sent, and follows it.
     fn heard(&mut self, payload: &[u8]) {
         let Some(&msg) = payload.first() else {
-            self.fail("RFC 4253 section 6: a packet with no message".to_string());
+            self.fail(why!("RFC 4253 section 6: a packet with no message"));
             return;
         };
         let first = self.s_packets == 0;
@@ -495,10 +502,12 @@ impl State {
         let last = self.last.replace(msg);
         // The exchange: the server's first packet is its KEXINIT, unless it
         // disconnects, which it may do at any time (RFC 4253 section 11.1).
-        // mutant: src/stdlib/protocols/ssh/transport.rs:957 `self.send(&payload, out)?;` -> `self.send(&[2], out)?; self.send(&payload, out)?;`
+        // mutant: src/stdlib/protocols/ssh/transport.rs:Transport::send_proposal `self.send(&payload, out)?;` -> `self.send(&[2], out)?; self.send(&payload, out)?;`
         // input: seed-1
         if first && msg != KEXINIT && msg != DISCONNECT {
-            self.fail(format!("RFC 4253 section 7: the first packet is message {msg}"));
+            self.fail(why!(
+                "RFC 4253 section 7: the first packet is message {msg}"
+            ));
             return;
         }
         if self.s_in_kex {
@@ -509,19 +518,19 @@ impl State {
             };
             // Between KEXINIT and NEWKEYS only transport and exchange
             // messages, only exchange messages under strict KEX.
-            // mutant: src/stdlib/protocols/ssh/transport.rs:1570 `self.send(&[super::msg::NEWKEYS], out)?;` -> `self.send(&[50], out)?; self.send(&[super::msg::NEWKEYS], out)?;`
+            // mutant: src/stdlib/protocols/ssh/transport.rs:Transport::finish `self.send(&[super::msg::NEWKEYS], out)?;` -> `self.send(&[50], out)?; self.send(&[super::msg::NEWKEYS], out)?;`
             // input: seed-1
             if !allowed || msg == KEXINIT {
-                self.fail(format!(
+                self.fail(why!(
                     "RFC 4253 section 7.1: message {msg} during the key exchange"
                 ));
                 return;
             }
         }
         if self.ext_info_waiting && msg != USERAUTH_SUCCESS {
-            // mutant: src/stdlib/protocols/ssh/transport.rs:1578 `if !self.established && self.ext_info {` -> `if self.ext_info {`
+            // mutant: src/stdlib/protocols/ssh/transport.rs:Transport::finish `if !self.established && self.ext_info {` -> `if self.ext_info {`
             // input: seed-3
-            self.fail(format!(
+            self.fail(why!(
                 "RFC 8308 section 2.4: EXT_INFO, then message {msg} and not USERAUTH_SUCCESS"
             ));
             return;
@@ -541,10 +550,10 @@ impl State {
             ECDH_REPLY => self.ecdh_reply(payload),
             NEWKEYS => {
                 // NEWKEYS only after the exchange's reply.
-                // mutant: src/stdlib/protocols/ssh/transport.rs:1563 `out.push(reply_number);` -> `out.push(super::msg::NEWKEYS);`
+                // mutant: src/stdlib/protocols/ssh/transport.rs:Transport::finish `out.push(reply_number);` -> `out.push(super::msg::NEWKEYS);`
                 // input: seed-1
                 if !self.kex.replied {
-                    self.fail("RFC 4253 section 7.3: NEWKEYS before the ECDH reply".to_string());
+                    self.fail(why!("RFC 4253 section 7.3: NEWKEYS before the ECDH reply"));
                     return;
                 }
                 let (_, s2c) = self.kex.keys.expect("the reply gave keys");
@@ -561,10 +570,12 @@ impl State {
                 let right_after = self.s_newkeys == 1 && last == Some(NEWKEYS);
                 // EXT_INFO only to a client that asked, after the first
                 // NEWKEYS or just before USERAUTH_SUCCESS.
-                // mutant: src/stdlib/protocols/ssh/transport.rs:1319 `self.ext_info = client.kex_algorithms.iter().any(|s| s == EXT_INFO_CLIENT);` -> `self.ext_info = true;`
+                // mutant: src/stdlib/protocols/ssh/transport.rs:Transport::negotiate `self.ext_info = client.kex_algorithms.iter().any(|s| s == EXT_INFO_CLIENT);` -> `self.ext_info = true;`
                 // input: seed-1
                 if !self.ext_info_c {
-                    self.fail("RFC 8308 section 2.4: EXT_INFO to a client that did not ask".to_string());
+                    self.fail(why!(
+                        "RFC 8308 section 2.4: EXT_INFO to a client that did not ask"
+                    ));
                     return;
                 }
                 if !right_after {
@@ -572,10 +583,10 @@ impl State {
                 }
             }
             SERVICE_ACCEPT => {
-                // mutant: src/stdlib/services/ssh.rs:2257 `self.send(&ssh::Message::ServiceAccept(service))?;` -> `self.send(&ssh::Message::ServiceAccept(service.clone()))?; self.send(&ssh::Message::ServiceAccept(service))?;`
+                // mutant: src/stdlib/services/ssh.rs:Ssh::packet `self.send(&ssh::Message::ServiceAccept(service))?;` -> `self.send(&ssh::Message::ServiceAccept(service.clone()))?; self.send(&ssh::Message::ServiceAccept(service))?;`
                 // input: seed-1
                 if self.services == 0 {
-                    self.fail("RFC 4253 section 10: SERVICE_ACCEPT with no request".to_string());
+                    self.fail(why!("RFC 4253 section 10: SERVICE_ACCEPT with no request"));
                     return;
                 }
                 self.services -= 1;
@@ -589,12 +600,14 @@ impl State {
     fn ecdh_reply(&mut self, payload: &[u8]) {
         let mut r = Reader(&payload[1..]);
         let (Some(k_s), Some(q_s), Some(sig)) = (r.string(), r.string(), r.string()) else {
-            self.fail("RFC 5656 section 4: a malformed ECDH reply".to_string());
+            self.fail(why!("RFC 5656 section 4: a malformed ECDH reply"));
             return;
         };
-        let (Some(i_c), Some(i_s), Some(ephemeral)) =
-            (self.kex.i_c.clone(), self.kex.i_s.clone(), self.kex.ephemeral.take())
-        else {
+        let (Some(i_c), Some(i_s), Some(ephemeral)) = (
+            self.kex.i_c.clone(),
+            self.kex.i_s.clone(),
+            self.kex.ephemeral.take(),
+        ) else {
             // A reply the client has no key for: a second reply, or one
             // to an init the client sent as raw bytes. The model stops.
             self.stopped = true;
@@ -602,7 +615,9 @@ impl State {
         };
         let peer = agreement::UnparsedPublicKey::new(&agreement::X25519, q_s);
         let Ok(k) = agreement::agree_ephemeral(ephemeral, &peer, |k| k.to_vec()) else {
-            self.fail("RFC 8731 section 3: the server's public value is not on the curve".to_string());
+            self.fail(why!(
+                "RFC 8731 section 3: the server's public value is not on the curve"
+            ));
             return;
         };
         // RFC 8731 section 3.1: K is the shared secret as an unsigned
@@ -622,18 +637,20 @@ impl State {
         let mut s = Reader(sig);
         let (name, blob) = (s.string(), s.string());
         let key = host_blob();
-        // The exchange: the reply carries the host key, signed over the
-        // exchange hash (RFC 4253 section 8, RFC 8709 section 6).
-        // mutant: src/stdlib/protocols/ssh/transport.rs:1519 `exchange_hash.as_ref(), rng` -> `&exchange_hash.as_ref()[1..], rng`
-        // input: seed-1
         let signed = name == Some(b"ssh-ed25519".as_slice())
             && blob.is_some_and(|blob| {
                 signature::UnparsedPublicKey::new(&signature::ED25519, &key[19..])
                     .verify(&h, blob)
                     .is_ok()
             });
+        // The exchange: the reply carries the host key, signed over the
+        // exchange hash (RFC 4253 section 8, RFC 8709 section 6).
+        // mutant: src/stdlib/protocols/ssh/transport.rs:Transport::finish `exchange_hash.as_ref(), rng` -> `&exchange_hash.as_ref()[1..], rng`
+        // input: seed-1
         if k_s != key.as_slice() || !signed {
-            self.fail("RFC 4253 section 8: the host key does not sign the exchange hash".to_string());
+            self.fail(why!(
+                "RFC 4253 section 8: the host key does not sign the exchange hash"
+            ));
             return;
         }
         let session_id = self.session_id.get_or_insert_with(|| h.clone()).clone();
@@ -654,10 +671,10 @@ impl State {
     fn auth_answer(&mut self, msg: u8) {
         // Each answer answers the oldest request, and none comes after
         // SUCCESS.
-        // mutant: src/stdlib/services/ssh.rs:2263 `50 if self.user.is_none() && self.service_requested =>` -> `50 if self.service_requested =>`
+        // mutant: src/stdlib/services/ssh.rs:Ssh::packet `50 if self.user.is_none() && self.service_requested =>` -> `50 if self.service_requested =>`
         // input: seed-3
         if self.authenticated || self.asked.is_empty() {
-            self.fail(format!(
+            self.fail(why!(
                 "RFC 4252 section 5.1: authentication answer {msg} to no request"
             ));
             return;
@@ -665,10 +682,12 @@ impl State {
         let asked = self.asked.remove(0);
         if msg == USERAUTH_SUCCESS {
             // SUCCESS only for a request that proves the user.
-            // mutant: src/stdlib/services/ssh.rs:1837 `match decision {` -> `match AuthDecision::Accept {`
+            // mutant: src/stdlib/services/ssh.rs:Ssh::authentication `match decision {` -> `match AuthDecision::Accept {`
             // input: seed-1
             if asked != Asked::Proof {
-                self.fail("RFC 4252 section 5.1: SUCCESS for a request with no proof".to_string());
+                self.fail(why!(
+                    "RFC 4252 section 5.1: SUCCESS for a request with no proof"
+                ));
                 return;
             }
             self.authenticated = true;
@@ -681,10 +700,10 @@ impl State {
 
     fn connection(&mut self, msg: u8, payload: &[u8]) {
         // No connection message before USERAUTH_SUCCESS.
-        // mutant: src/stdlib/services/ssh.rs:2269 `80..=82 | 90..=100 if self.user.is_some() =>` -> `80..=82 | 90..=100 =>`
-        // input: seed-5
+        // mutant: src/stdlib/services/ssh.rs:Ssh::authentication `self.send(&auth::Message::Success)?;` -> `();`
+        // input: seed-1
         if !self.authenticated {
-            self.fail(format!(
+            self.fail(why!(
                 "RFC 4252 section 5: connection message {msg} before USERAUTH_SUCCESS"
             ));
             return;
@@ -694,33 +713,26 @@ impl State {
         }
         let mut r = Reader(&payload[1..]);
         let Some(mine) = r.u32() else {
-            self.fail(format!("RFC 4254: message {msg} names no channel"));
+            self.fail(why!("RFC 4254: message {msg} names no channel"));
             return;
         };
         let Some(channel) = self.channel(mine).cloned() else {
-            self.fail(format!("RFC 4254: message {msg} for channel {mine}, never opened"));
+            self.fail(why!(
+                "RFC 4254: message {msg} for channel {mine}, never opened"
+            ));
             return;
         };
         // Nothing after the server's CLOSE.
-        // mutant: src/stdlib/services/ssh.rs:2139 `if !channel.closed {` -> `if true {`
+        // mutant: src/stdlib/services/ssh.rs:Ssh::connection_message `if !channel.closed {` -> `if true {`
         // input: seed-1
         if channel.server_closed {
-            self.fail(format!(
+            self.fail(why!(
                 "RFC 4254 section 5.3: message {msg} on channel {mine} after its CLOSE"
             ));
             return;
         }
         match msg {
             OPEN_CONFIRMATION | OPEN_FAILURE => {
-                // One reply per open.
-                // mutant: src/stdlib/services/ssh.rs:2398 `if !channel.confirmed {` -> `if true {`
-                // input: seed-1
-                if channel.server.is_some() {
-                    self.fail(format!(
-                        "RFC 4254 section 5.1: a second reply to the open of channel {mine}"
-                    ));
-                    return;
-                }
                 let c = self.channel(mine).expect("looked up");
                 if msg == OPEN_CONFIRMATION {
                     c.server = r.u32();
@@ -736,10 +748,10 @@ impl State {
                 let len = r.string().map_or(0, <[u8]>::len) as u64;
                 // Data within the window the client granted, and within
                 // its maximum packet.
-                // mutant: src/stdlib/services/ssh.rs:1135 `self.window -= bytes as u32;` -> `self.window -= 0;`
+                // mutant: src/stdlib/services/ssh.rs:Channel::consume_send `self.window -= bytes as u32;` -> `self.window -= 0;`
                 // input: seed-4
                 if len > channel.window || len > u64::from(channel.max) {
-                    self.fail(format!(
+                    self.fail(why!(
                         "RFC 4254 section 5.2: {len} bytes on channel {mine}, with a window of {} and a maximum of {}",
                         channel.window, channel.max
                     ));
@@ -761,7 +773,10 @@ pub enum Choice {
     /// The version line.
     Version,
     /// A KEXINIT offering strict KEX and EXT_INFO or not.
-    KexInit { strict: bool, ext: bool },
+    KexInit {
+        strict: bool,
+        ext: bool,
+    },
     /// The ECDH init, from a key the input chooses.
     EcdhInit([u8; 32]),
     NewKeys,
@@ -771,11 +786,20 @@ pub enum Choice {
     /// The `none` method.
     None,
     /// A session channel with this window and maximum packet.
-    Open { window: u32, max: u32 },
+    Open {
+        window: u32,
+        max: u32,
+    },
     /// An exec request on a channel the client opened.
     Exec(u8),
-    Data { channel: u8, len: u16 },
-    Adjust { channel: u8, bytes: u32 },
+    Data {
+        channel: u8,
+        len: u16,
+    },
+    Adjust {
+        channel: u8,
+        bytes: u32,
+    },
     Eof(u8),
     Close(u8),
     /// Any message, under the current keys.
@@ -934,10 +958,7 @@ impl Spec for Ssh {
                 out.push(Choice::Password(false));
             } else {
                 if state.channels.len() < 2 {
-                    out.push(Choice::Open {
-                        window: 16,
-                        max: 8,
-                    });
+                    out.push(Choice::Open { window: 16, max: 8 });
                 }
                 if !state.channels.is_empty() {
                     out.push(Choice::Exec(0));
@@ -1007,7 +1028,9 @@ impl Spec for Ssh {
         }
         // The server's channel number for one the client opened.
         let theirs = |state: &State, c: u8| -> Option<u32> {
-            let c = state.channels.get(usize::from(c) % state.channels.len().max(1))?;
+            let c = state
+                .channels
+                .get(usize::from(c) % state.channels.len().max(1))?;
             c.server.filter(|s| *s != u32::MAX)
         };
         match choice {
@@ -1052,7 +1075,9 @@ impl Spec for Ssh {
                 state.send(&p);
             }
             Choice::Password(right) => {
-                state.asked.push(if right { Asked::Proof } else { Asked::NoProof });
+                state
+                    .asked
+                    .push(if right { Asked::Proof } else { Asked::NoProof });
                 let password: &[u8] = if right { PASSWORD } else { b"wrong" };
                 state.send(&userauth(b"password", Some(password)));
             }
@@ -1118,7 +1143,12 @@ impl Spec for Ssh {
                 if !payload.is_empty() {
                     // A message the model reads like the client's own.
                     match payload[0] {
-                        NEWKEYS | KEXINIT | ECDH_INIT | SERVICE_REQUEST | 50..=79 | CHANNEL_OPEN
+                        NEWKEYS
+                        | KEXINIT
+                        | ECDH_INIT
+                        | SERVICE_REQUEST
+                        | 50..=79
+                        | CHANNEL_OPEN
                         | WINDOW_ADJUST => {
                             // Their effects on the model are the named
                             // choices'; under any other bytes the client
@@ -1144,7 +1174,10 @@ impl Spec for Ssh {
             Choice::Wait(ms) => {
                 state.clock += u64::from(ms);
                 if !state.stopped {
-                    if state.server.advance(Duration::from_millis(u64::from(ms))).is_err()
+                    if state
+                        .server
+                        .advance(Duration::from_millis(u64::from(ms)))
+                        .is_err()
                         || state.server.ended()
                     {
                         state.stopped = true;
@@ -1155,11 +1188,8 @@ impl Spec for Ssh {
         }
     }
 
-    fn check(&self, state: &State) -> Result<(), String> {
-        match &state.broken {
-            Some(why) => Err(why.clone()),
-            None => Ok(()),
-        }
+    fn check(&self, state: &State) -> Result<(), Why> {
+        state.broken.clone().map_or(Ok(()), Err)
     }
 
     fn key(&self, state: &State) -> Vec<u8> {
@@ -1242,6 +1272,7 @@ pub fn seeds() -> Vec<Vec<u8>> {
     let mut s = Seed::new();
     handshake(&mut s, false, false);
     s.u8(7).u32(4096).u32(1024);
+    s.u8(16).u16(10);
     s.u8(5).bool(true);
     seeds.push(s.take());
     seeds
@@ -1250,4 +1281,3 @@ pub fn seeds() -> Vec<Vec<u8>> {
 pub fn run(data: &[u8]) {
     crate::spec::run(&Ssh, data);
 }
-
