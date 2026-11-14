@@ -804,6 +804,17 @@ verus! {
         ensures (#[trigger] id.slot_index()) <= u32::MAX,
     {}
 
+    /// The detached id (`Id::detached`), whose slot index is `u32::MAX`,
+    /// resolves to nothing in any arena that fits, and so in every valid
+    /// arena: each has at most `u32::MAX` slots, numbered from zero.
+    /// `insert` never gives it out, as its contract says.
+    pub proof fn detached_never_resolves<T, const N: usize>(arena: Arena<T, N>, id: Id<T>)
+        requires arena.fits(), id.slot_index() == u32::MAX,
+        ensures arena.resolve(id).is_none(),
+    {
+        arena.resolve_slot(id);
+    }
+
     /// An arena whose contents stay the same stays shaped alike.
     pub broadcast proof fn same_alike<T, U, const N: usize>(
         arena: Arena<T, N>, after: Arena<T, N>, other: Arena<U, N>,

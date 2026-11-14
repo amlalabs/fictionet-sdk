@@ -440,15 +440,16 @@ impl Exploration {
                         ("Layer_base", Setup::BASE),
                         ("Layer_repeat_base", Setup::REPEAT),
                     ] {
+                        // The handshake part is audited; the established
+                        // part, larger and under the same key, is not.
                         let handshake = TlsLayerModel::new(version, setup).handshake();
-                        failures += usize::from(!check_within(
+                        failures += usize::from(!audited(
                             &format!(
                                 "TLS layer {:?}, {name}, to the established layer",
                                 version.version
                             ),
                             &handshake,
                             Expect::Holds,
-                            LARGE,
                         ));
                         let established = handshake.established();
                         failures += usize::from(!check_within(
@@ -463,11 +464,10 @@ impl Exploration {
                         ));
                     }
                 }
-                failures += usize::from(!check_within(
+                failures += usize::from(!audited(
                     "TLS layer TLSv1_3, Layer_base with early data",
                     &TlsLayerModel::new(tls13, Setup::EARLY),
                     Expect::Holds,
-                    LARGE,
                 ));
                 for (mutation, setup, property) in [
                     (
@@ -2446,6 +2446,10 @@ const PIECE: Bounds = Bounds {
     depth: usize::MAX,
 };
 
+/// The property a control expects broken, and the test of a violation
+/// that says it was that one.
+type Breaks<'a, V> = (&'a str, &'a dyn Fn(&V) -> bool);
+
 /// Explores `model` in pieces from `starts` ([`explore_in_pieces`]), each
 /// within `bounds`, prints the summary, and says whether every piece holds
 /// (`breaks` is `None`) or the first piece that does not reaches a state
@@ -2456,7 +2460,7 @@ fn in_pieces<M: Model>(
     model: &M,
     starts: Vec<Vec<M::Choice>>,
     bounds: Bounds,
-    breaks: Option<(&str, &dyn Fn(&M::Violation) -> bool)>,
+    breaks: Option<Breaks<'_, M::Violation>>,
 ) -> bool {
     let began = Instant::now();
     let pieces = explore_in_pieces(model, starts, bounds);

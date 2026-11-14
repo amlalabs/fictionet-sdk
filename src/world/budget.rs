@@ -32,6 +32,14 @@ use super::link::{Link, LinkEnd};
 #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_verify)]
 pub struct BudgetId(pub(super) Id<Node>);
 
+impl BudgetId {
+    /// The id a call that made no node returns: it names no node, and
+    /// never will ([`Id::detached`]).
+    pub(super) fn detached() -> BudgetId {
+        BudgetId(Id::detached())
+    }
+}
+
 /// Ids order as their arena ids do.
 #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_verify)]
 impl Ord for BudgetId {
@@ -768,6 +776,37 @@ impl Budgets {
     /// under it.
     pub(super) fn held(&self, id: BudgetId) -> bool {
         self.nodes.get(id.0).is_some_and(|node| node.held_by > 0)
+    }
+
+    /// Whether the nodes' arena has no place for another node.
+    pub(super) fn is_full(&self) -> bool {
+        self.nodes.is_full()
+    }
+
+    /// Whether `charge` may be given back: its node has retired, which
+    /// gave its bytes back already, or its node and every node above it
+    /// that it counted in still hold its bytes. False for a charge given
+    /// back already, or made in another world, whose bytes a node no
+    /// longer holds.
+    pub(super) fn returnable(&self, charge: &Charge) -> bool {
+        #[cfg(feature = "explore")]
+        let own_only = without!(self, CountsOwnOnly);
+        let mut at = Some(charge.node);
+        for _ in 0..self.nodes.len() {
+            let Some(node) = at.and_then(|id| self.nodes.get(id.0)) else {
+                return true;
+            };
+            if node.used < charge.bytes {
+                return false;
+            }
+            at = node.parent;
+            // Without its rule, a charge counts at its own node alone.
+            #[cfg(feature = "explore")]
+            if own_only {
+                at = None;
+            }
+        }
+        true
     }
 
     /// Ends every wait for room that names one of `gone`, the nodes about
