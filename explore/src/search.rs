@@ -107,9 +107,11 @@ pub enum Verdict<C, V> {
         /// The most choices from the start to a state explored.
         depth: usize,
     },
-    /// From [`explore_set`]: every state reached passed the check and no
-    /// state is a deadlock. That walk keeps no graph, so it did not look
-    /// for cycles, eventuality or recurrence.
+    /// From [`explore_set`]: every state reached passed the check, no
+    /// state is a deadlock, and no cycle it found on its path kept the
+    /// clock still or stayed among unsettled states. It keeps no graph, so
+    /// it did not check eventuality or recurrence, and its cycle check is
+    /// complete only where the clock follows from the key.
     HoldsBySet,
     /// The exploration reached a bound with nothing found. No verdict.
     Unfinished {
@@ -199,7 +201,7 @@ impl<C: fmt::Debug, V: fmt::Debug> fmt::Display for Report<C, V> {
             Verdict::HoldsBySet => {
                 writeln!(
                     f,
-                    "holds, every state checked, no deadlock, cycles not looked for: {counts}"
+                    "holds, every state checked, no deadlock, no cycle on the path: {counts}"
                 )
             }
             Verdict::Unfinished { ceiling } => {
@@ -241,47 +243,69 @@ pub fn explore_to_depth<M: Model>(
 /// Explores every state of `model` within `bounds` keeping only the
 /// fingerprint of each state's key and the path it is walking: no node, no
 /// edge. Each state is checked as [`explore`] checks it, and a state with
-/// no choice that is not settled is a deadlock. With no graph kept there
-/// is nothing to read cycles from, so a walk that finds nothing is
-/// [`Verdict::HoldsBySet`]: the clock-still, livelock, eventuality and
-/// recurrence checks need [`explore`]. It keeps a fingerprint, 16 bytes,
-/// in a hash set for each state, where [`explore`] keeps a node and its
-/// edges. It walks depth first and never shortens a path, so the
-/// report's depth is the longest path walked, not a shortest one, and
-/// reaching [`Bounds::depth`] here does not mean the model is that deep:
-/// a state first met at the end of a long path may lie near the start.
+/// no choice that is not settled is a deadlock.
+///
+/// It also looks for cycles on the path it walks: a choice that leads back
+/// to a state still on the path closes a cycle. One that keeps the clock
+/// still is [`Verdict::ClockStill`], and one that moves the clock through
+/// states none of which is settled is [`Verdict::Livelock`]. A walk finds a
+/// cycle in this way whenever the graph has one, but the cycle it finds
+/// may not be the one that keeps the clock still while another does. So
+/// its cycle check is complete only for a model whose clock follows from
+/// its key, where every cycle keeps the clock still (budget-wake's clock,
+/// its count of releases, does). It does not check eventuality or
+/// recurrence: a walk that finds nothing is [`Verdict::HoldsBySet`].
+///
+/// It keeps a fingerprint, 16 bytes, in a hash set for each state, where
+/// [`explore`] keeps a node and its edges. It walks depth first and never
+/// shortens a path, so the report's depth is the longest path walked, not
+/// a shortest one, and reaching [`Bounds::depth`] here does not mean the
+/// model is that deep: a state first met at the end of a long path may lie
+/// near the start.
 pub fn explore_set<M: Model>(model: &M, bounds: Bounds) -> Report<M::Choice, M::Violation> {
     /// A state on the path, with its choices and the next one to take.
-    struct Frame<S, C> {
+    struct Frame<S, C, T> {
         /// Taken out for the last choice, which needs no copy.
         state: Option<S>,
+        print: Fingerprint,
+        clock: T,
+        settled: bool,
         choices: Vec<C>,
         next: usize,
     }
     // Room for the whole bound at once, so the set never grows by copying
     // itself, which would hold the old table and the new together.
     let mut seen: HashSet<Fingerprint> = HashSet::with_capacity(bounds.states + 1);
+    // Where on the path each state on it stands.
+    let mut on_path: HashMap<Fingerprint, usize> = HashMap::new();
     let mut transitions = 0;
     let mut deepest = 0;
     let mut path: Vec<M::Choice> = Vec::new();
     let verdict = 'walk: {
         let start = model.start();
-        seen.insert(fingerprint(&start.key()));
+        let print = fingerprint(&start.key());
+        seen.insert(print);
         if let Err(violation) = model.check(&start) {
             break 'walk Verdict::Violated { path, violation };
         }
         let mut choices = Vec::new();
         model.choices(&start, &mut choices);
-        if choices.is_empty() && !model.settled(&start) {
+        let settled = model.settled(&start);
+        if choices.is_empty() && !settled {
             break 'walk Verdict::Deadlock { path };
         }
+        on_path.insert(print, 0);
         let mut stack = vec![Frame {
+            clock: start.clock(),
             state: Some(start),
+            print,
+            settled,
             choices,
             next: 0,
         }];
         while let Some(top) = stack.last_mut() {
             let Some(choice) = top.choices.get(top.next).cloned() else {
+                on_path.remove(&top.print);
                 stack.pop();
                 path.pop();
                 continue;
@@ -301,7 +325,20 @@ pub fn explore_set<M: Model>(model: &M, bounds: Bounds) -> Report<M::Choice, M::
             model.apply(&mut state, choice.clone());
             transitions += 1;
             path.push(choice);
-            if !seen.insert(fingerprint(&state.key())) {
+            let print = fingerprint(&state.key());
+            if !seen.insert(print) {
+                if let Some(&at) = on_path.get(&print) {
+                    let cycle = path[at..].to_vec();
+                    let back = &stack[at..];
+                    if state.clock() == back[0].clock {
+                        path.truncate(at);
+                        break 'walk Verdict::ClockStill { path, cycle };
+                    }
+                    if back.iter().all(|frame| !frame.settled) {
+                        path.truncate(at);
+                        break 'walk Verdict::Livelock { path, cycle };
+                    }
+                }
                 path.pop();
                 continue;
             }
@@ -321,15 +358,20 @@ pub fn explore_set<M: Model>(model: &M, bounds: Bounds) -> Report<M::Choice, M::
             }
             let mut choices = Vec::new();
             model.choices(&state, &mut choices);
+            let settled = model.settled(&state);
             if choices.is_empty() {
-                if !model.settled(&state) {
+                if !settled {
                     break 'walk Verdict::Deadlock { path };
                 }
                 path.pop();
                 continue;
             }
+            on_path.insert(print, stack.len());
             stack.push(Frame {
+                clock: state.clock(),
                 state: Some(state),
+                print,
+                settled,
                 choices,
                 next: 0,
             });
@@ -349,12 +391,106 @@ pub fn explore_set<M: Model>(model: &M, bounds: Bounds) -> Report<M::Choice, M::
 /// must offer the same choices, and each choice must take both to states
 /// with one key and the same verdicts. A key that merges states with
 /// different futures is [`Verdict::KeyMerges`]. Each merge is replayed
-/// once for every choice, so this costs more than [`explore`].
+/// from the start once, and the state it reaches is copied for each of its
+/// choices ([`Model::copy`], which [`copies_step_alike`] checks); a model
+/// that makes no copy is replayed once for every choice. Either way this
+/// costs more than [`explore`].
 pub fn audit<M: Model>(model: &M, bounds: Bounds) -> Report<M::Choice, M::Violation>
 where
     M::Choice: PartialEq,
 {
     search(model, bounds, Walk::Audited, |search| search.audit())
+}
+
+/// As [`explore_to_depth`], breadth first within `depth` choices of the
+/// start and at most `states` states, with the key audited as [`audit`]
+/// audits it: every merge within the depth must step alike with the state
+/// it merged with. A step from a state at the depth reaches no kept state
+/// and is not compared. For a model explored to a depth because its state
+/// has no end, so that its audit covers the same states as its baseline.
+pub fn audit_to_depth<M: Model>(
+    model: &M,
+    states: usize,
+    depth: usize,
+) -> Report<M::Choice, M::Violation>
+where
+    M::Choice: PartialEq,
+{
+    search(
+        model,
+        Bounds { states, depth },
+        Walk::AuditedBreadth,
+        |search| search.audit(),
+    )
+}
+
+/// A state whose copy steps apart from it, from [`copies_step_alike`].
+#[derive(Debug)]
+pub struct CopyApart<C> {
+    /// The choices from the start to the state.
+    pub path: Vec<C>,
+    /// The choice after which the copy and the state differ, or none when
+    /// they differ before any.
+    pub after: Option<C>,
+}
+
+/// Checks that `model`'s copies ([`Model::copy`]) step as the states they
+/// were copied from, on its first `states` distinct states: for each one,
+/// reached again from the start, the copy has the same key, the same
+/// check, the same choices, and after each choice the same key and check
+/// as the state replayed and stepped. The explorer and [`audit`] go on
+/// from copies where a model makes them, so a copy that drifts would
+/// change what they find. Returns how many states had a copy to compare,
+/// or the path to the first state whose copy steps apart, with the
+/// choice after which it does, if any.
+pub fn copies_step_alike<M: Model>(model: &M, states: usize) -> Result<usize, CopyApart<M::Choice>>
+where
+    M::Choice: PartialEq,
+    M::Violation: PartialEq,
+{
+    let mut seen = HashSet::new();
+    let mut todo = vec![Vec::new()];
+    let mut compared = 0;
+    while let Some(path) = todo.pop() {
+        if seen.len() == states {
+            break;
+        }
+        let state = replay(model, &path);
+        if !seen.insert(fingerprint(&state.key())) {
+            continue;
+        }
+        let mut choices = Vec::new();
+        model.choices(&state, &mut choices);
+        if let Some(copy) = model.copy(&state) {
+            compared += 1;
+            let mut offered = Vec::new();
+            model.choices(&copy, &mut offered);
+            if copy.key() != state.key()
+                || model.check(&copy) != model.check(&state)
+                || offered != choices
+            {
+                return Err(CopyApart { path, after: None });
+            }
+            for choice in &choices {
+                let mut stepped = replay(model, &path);
+                model.apply(&mut stepped, choice.clone());
+                let mut copied = model.copy(&state).expect("it copied once");
+                model.apply(&mut copied, choice.clone());
+                if copied.key() != stepped.key() || model.check(&copied) != model.check(&stepped) {
+                    return Err(CopyApart {
+                        path,
+                        after: Some(choice.clone()),
+                    });
+                }
+            }
+        }
+        for choice in choices.into_iter().rev() {
+            let mut longer = path.clone();
+            longer.push(choice);
+            todo.push(longer);
+        }
+    }
+    Ok(compared)
 }
 
 /// How the graph is built.
@@ -366,6 +502,9 @@ enum Walk {
     Breadth,
     /// Depth first, keeping every transition and every merge for the audit.
     Audited,
+    /// Breadth first to a depth, keeping every transition and every merge
+    /// for the audit.
+    AuditedBreadth,
 }
 
 /// Builds the graph, then looks with `more` before reading it for liveness.
@@ -383,18 +522,18 @@ fn search<M: Model>(
         merges: Vec::new(),
         transitions: 0,
         ceiling: None,
-        every_edge: walk == Walk::Audited,
-        arrows: (walk != Walk::Breadth).then(Vec::new),
+        every_edge: matches!(walk, Walk::Audited | Walk::AuditedBreadth),
+        arrows: matches!(walk, Walk::Depth | Walk::Audited).then(Vec::new),
     };
     let walked = match walk {
-        Walk::Breadth => search.walk_breadth(bounds),
+        Walk::Breadth | Walk::AuditedBreadth => search.walk_breadth(bounds),
         Walk::Depth | Walk::Audited => search.walk(bounds),
     };
     let verdict = match walked {
         Ok(()) => match more(&search).unwrap_or_else(|| search.liveness()) {
             Verdict::Unfinished {
                 ceiling: Ceiling::Depth,
-            } if walk == Walk::Breadth => Verdict::HoldsToDepth {
+            } if matches!(walk, Walk::Breadth | Walk::AuditedBreadth) => Verdict::HoldsToDepth {
                 depth: bounds.depth,
             },
             verdict => verdict,
@@ -1023,7 +1162,13 @@ where
                 let Some(&to) = next.get(&(edge.to, index)) else {
                     continue;
                 };
-                let mut stepped = replay(self.model, &path);
+                // The merged state, reached once above, copied for each
+                // choice where the model copies its states; replayed from
+                // the start again where it does not.
+                let mut stepped = self
+                    .model
+                    .copy(&merged)
+                    .unwrap_or_else(|| replay(self.model, &path));
                 self.model.apply(&mut stepped, choice.clone());
 
                 if fingerprint(&stepped.key()) != self.nodes[to].print || !agrees(&stepped, to) {
@@ -1291,6 +1436,34 @@ pub fn explore_in_pieces<M: Model>(
     starts: Vec<Vec<M::Choice>>,
     bounds: Bounds,
 ) -> Pieces<M::Choice, M::Violation> {
+    in_pieces(model, starts, bounds, |piece, bounds| {
+        explore(piece, bounds)
+    })
+}
+
+/// As [`explore_in_pieces`], with each piece's key audited ([`audit`]):
+/// wherever a state merged with one already kept, the two must step alike,
+/// and a key that merges states with different futures stops it with
+/// [`Verdict::KeyMerges`].
+pub fn audit_in_pieces<M: Model>(
+    model: &M,
+    starts: Vec<Vec<M::Choice>>,
+    bounds: Bounds,
+) -> Pieces<M::Choice, M::Violation>
+where
+    M::Choice: PartialEq,
+{
+    in_pieces(model, starts, bounds, |piece, bounds| audit(piece, bounds))
+}
+
+/// The pieces of [`explore_in_pieces`], each explored with `walk`. Each
+/// piece prints a line when it ends, as a pieced run can take hours.
+fn in_pieces<M: Model>(
+    model: &M,
+    starts: Vec<Vec<M::Choice>>,
+    bounds: Bounds,
+    walk: impl Fn(&After<'_, M>, Bounds) -> Report<M::Choice, M::Violation>,
+) -> Pieces<M::Choice, M::Violation> {
     let mut pieces = Pieces {
         runs: 0,
         states: 0,
@@ -1327,7 +1500,14 @@ pub fn explore_in_pieces<M: Model>(
             model,
             prefix: prefix.clone(),
         };
-        let report = explore(&piece, bounds);
+        let began = std::time::Instant::now();
+        let report = walk(&piece, bounds);
+        print!(
+            "  piece {} after {} choices {prefix:?}, in {:.2?}: {report}",
+            pieces.runs + 1,
+            prefix.len(),
+            began.elapsed()
+        );
         pieces.runs += 1;
         pieces.states += report.states;
         pieces.transitions += report.transitions;
@@ -1572,6 +1752,84 @@ mod tests {
         let mut choices = Vec::new();
         model.choices(&state, &mut choices);
         assert!(choices.is_empty() && !model.settled(&state));
+    }
+
+    /// The audit to a depth stops at the depth it is given: a chain longer
+    /// than the depth holds to that depth, and no kept state lies past it.
+    #[test]
+    fn the_audit_to_a_depth_stops_at_that_depth() {
+        let rows: Vec<(u8, u8, u32)> = (0..9).map(|n| (n, n + 1, 1)).collect();
+        let model = table(&rows, &(0..10).collect::<Vec<u8>>());
+        for depth in [2, 5] {
+            let report = audit_to_depth(&model, 1000, depth);
+            assert!(
+                matches!(report.verdict, Verdict::HoldsToDepth { depth: reached } if reached == depth),
+                "{report}"
+            );
+            assert_eq!(report.depth, depth, "{report}");
+            assert_eq!(report.states, explore_to_depth(&model, 1000, depth).states);
+        }
+    }
+
+    /// A table's copies step as its states replayed, and the audit goes on
+    /// from them to the same verdict as from replays.
+    #[test]
+    fn a_copy_steps_alike_and_the_audit_agrees_with_and_without_copies() {
+        let rows = [(0, 1, 0), (1, 2, 1), (2, 1, 1), (0, 2, 0)];
+        let copying = Table {
+            copies: true,
+            ..table(&rows, &[1])
+        };
+        assert!(copies_step_alike(&copying, 100).is_ok_and(|compared| compared > 0));
+        let (with, without) = (audit(&copying, WIDE), audit(&table(&rows, &[1]), WIDE));
+        assert!(matches!(with.verdict, Verdict::Holds), "{with}");
+        assert!(matches!(without.verdict, Verdict::Holds), "{without}");
+        assert_eq!(
+            (with.states, with.transitions),
+            (without.states, without.transitions)
+        );
+    }
+
+    /// The set walk finds the same verdicts as the graph walk on the
+    /// loops above, with a path and a cycle that go round as they say.
+    #[test]
+    fn the_set_walk_finds_loops_on_its_path() {
+        let passes = table(&[(0, 1, 0), (1, 2, 1), (2, 1, 1)], &[1]);
+        let report = explore_set(&passes, WIDE);
+        assert!(matches!(report.verdict, Verdict::HoldsBySet), "{report}");
+        assert_eq!(report.states, 3);
+
+        let still = table(&[(0, 1, 0), (1, 2, 0), (2, 1, 0), (1, 3, 5)], &[1, 3]);
+        let report = explore_set(&still, WIDE);
+        let Verdict::ClockStill { path, cycle } = &report.verdict else {
+            panic!("{report}");
+        };
+        assert_eq!(goes_round(&still, path, cycle), (true, false));
+
+        let to_itself = table(&[(0, 1, 1), (1, 1, 0)], &[1]);
+        let report = explore_set(&to_itself, WIDE);
+        let Verdict::ClockStill { path, cycle } = &report.verdict else {
+            panic!("{report}");
+        };
+        assert_eq!(cycle.len(), 1);
+        assert_eq!(goes_round(&to_itself, path, cycle), (true, false));
+
+        let unsettled = table(&[(0, 1, 0), (1, 2, 1), (2, 1, 1), (0, 3, 0)], &[3]);
+        let report = explore_set(&unsettled, WIDE);
+        let Verdict::Livelock { path, cycle } = &report.verdict else {
+            panic!("{report}");
+        };
+        assert_eq!(goes_round(&unsettled, path, cycle), (true, true));
+
+        let stuck = table(&[(0, 1, 0), (0, 2, 0)], &[1]);
+        let report = explore_set(&stuck, WIDE);
+        let Verdict::Deadlock { path } = &report.verdict else {
+            panic!("{report}");
+        };
+        let state = replay(&stuck, path);
+        let mut choices = Vec::new();
+        stuck.choices(&state, &mut choices);
+        assert!(choices.is_empty() && !stuck.settled(&state));
     }
 
     #[test]

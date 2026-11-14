@@ -429,3 +429,13 @@ fn a_proc_that_ends_before_its_children_breaks_children_first() {
     let lab = replay(&model, path);
     assert_eq!(lab.world().state().ended, [Role::Branch, Role::BranchTwig]);
 }
+
+/// A copy of a lab, which the explorer and the audit go on from, steps as
+/// the lab replayed from the start, on the first states of the bound the
+/// world must hold in.
+#[test]
+fn a_copy_steps_as_the_lab_it_was_taken_from() {
+    let compared =
+        crate::copies_step_alike(&holds(Bound::HOLDS), 2_000).expect("a copy steps apart");
+    assert!(compared > 0, "some lab was copied");
+}
