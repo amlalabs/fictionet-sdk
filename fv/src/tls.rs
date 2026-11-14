@@ -1111,6 +1111,11 @@ fn check(me: &Party, peer: &Party, name_ok: bool) {
     if !me.read.is_empty() {
         // Handshake.tla NoDataBeforeFinished: no application data reaches
         // the application before the peer's Finished.
+        // No change to rustls alone breaks this. A side takes application
+        // data only in its traffic state, which it enters on the peer's
+        // Finished, and the client's traffic keys come from a transcript
+        // that holds the server's. So the record below changes the
+        // harness's reading of the log, not rustls.
         // mutant: fv/src/tls.rs:300 `const FINISHED: u8 = 20;` -> `const FINISHED: u8 = 21;`
         // input: seed-0
         assert!(
@@ -1120,6 +1125,11 @@ fn check(me: &Party, peer: &Party, name_ok: bool) {
         if me.side == Side::Client {
             // RFC 8446 sections 4.4.2 and 4.4.3: the client reads only
             // from a server that proved it holds the certificate's key.
+            // This sees only that a CertificateVerify went over the wire.
+            // The client cannot reach Finished without taking one, and a
+            // client that takes one without checking its signature still
+            // passes here. So no change to rustls breaks it, and the record
+            // below changes the harness.
             // mutant: fv/src/tls.rs:299 `const CERTIFICATE_VERIFY: u8 = 15;` -> `const CERTIFICATE_VERIFY: u8 = 16;`
             // input: seed-0
             assert!(
