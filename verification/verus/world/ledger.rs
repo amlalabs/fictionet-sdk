@@ -102,7 +102,7 @@ verus! {
             requires self.tracks(holdings, root),
             ensures forall|i: int| 0 <= i < holdings.len() ==> self.node_map().contains_key(#[trigger] holdings[i].0),
                 self.node_map().contains_key(root.identity()),
-                self.storage_valid(),
+                self.storage_valid(), self.counts_fit(),
         {
             ledger_nodes(self.node_map(), holdings, root.identity());
         }
