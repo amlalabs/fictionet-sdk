@@ -73,7 +73,6 @@ use super::state::{NetState, Network};
 
 pub use lan::Lan;
 pub use router::Router;
-
 /// The most packets the net takes from one end in one step before it
 /// lets the rest of the world run, and steps again in the same turn.
 pub const TURN: usize = 64;
@@ -115,11 +114,27 @@ pub enum Hop {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Fork)]
 pub struct MachineNode(u32);
 
-/// A node of a fabric, for what the fabric keeps of each kind alike.
+/// A node of a fabric: an element or a machine.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Fork)]
-enum Node {
+pub enum Node {
+    /// An element.
     Element(ElementId),
+    /// A machine.
     Machine(MachineNode),
+}
+
+/// What a fabric reports in the world's state
+/// ([`NetState::fabric_event`]): something it dropped that a correct
+/// world does not make it drop.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Fork)]
+pub enum FabricEvent {
+    /// A packet on its way to this node had passed more nodes than the
+    /// fabric has wires, so it was going around a loop, and was dropped.
+    Looped(Node),
+    /// This node asked to be woken at a time that had come, and when it
+    /// was woken the fabric did no work in that step: its wake was
+    /// dropped, since waking it again would hold the clock still.
+    Idle(Node),
 }
 
 /// What a plug is to the element it joins.
@@ -412,10 +427,10 @@ struct Graph<E, M> {
 /// A packet on its way to a node.
 #[derive(Fork)]
 enum Work {
-    /// In at a plug of an element.
-    Element(ElementId, Plug, Packet),
-    /// To a machine.
-    Machine(MachineNode, Packet),
+    /// In at a plug of an element, having passed this many nodes.
+    Element(ElementId, Plug, Packet, u32),
+    /// To a machine, having passed this many nodes.
+    Machine(MachineNode, Packet, u32),
 }
 
 /// The network proc: elements and machines, the table of where each plug
@@ -701,13 +716,19 @@ impl<E: Element, M> Graph<E, M> {
         }
     }
 
-    /// What `element` sent and asked for in its last call: the packets go
-    /// on the work list, the plugs it gave up are unplugged, and its wake
-    /// is kept.
-    fn take_out<S, P>(&mut self, env: &mut Env<'_, S, P>, element: ElementId, out: &mut Out) {
+    /// What `element` sent and asked for in its last call, which took a
+    /// packet that had passed `hops` nodes: the packets go on, the plugs it
+    /// gave up are unplugged, and its wake is kept.
+    fn take_out<S, P>(
+        &mut self,
+        env: &mut Env<'_, S, P>,
+        element: ElementId,
+        out: &mut Out,
+        hops: u32,
+    ) {
         for (plug, packet) in out.sent.drain(..) {
             if let Some(hop) = self.graph.get(&(element, plug)).copied() {
-                self.send(env, hop, packet);
+                self.send(env, hop, packet, hops);
             }
         }
         for plug in std::mem::take(&mut out.unplugged) {
@@ -716,31 +737,33 @@ impl<E: Element, M> Graph<E, M> {
         self.keep_wake(Node::Element(element), out);
     }
 
-    /// What `machine` sent and asked for in its last call: the packets go
-    /// in through its wire, whatever plug they were sent out of, and its
-    /// wake is kept. A machine has no plugs to unplug.
+    /// What `machine` sent and asked for in its last call, as
+    /// [`take_out`](Self::take_out) does: the packets go in through its
+    /// wire, whatever plug they were sent out of. A machine has no plugs to
+    /// unplug.
     fn take_machine_out<S, P>(
         &mut self,
         env: &mut Env<'_, S, P>,
         machine: MachineNode,
         out: &mut Out,
+        hops: u32,
     ) {
         let wire = self.wire_of.get(&machine).copied();
         for (_, packet) in out.sent.drain(..) {
             if let Some(hop) = wire {
-                self.send(env, hop, packet);
+                self.send(env, hop, packet, hops);
             }
         }
         out.unplugged.clear();
         self.keep_wake(Node::Machine(machine), out);
     }
 
-    /// Sends `packet` to `hop`: on the work list for a node, or on its link
-    /// for an end.
-    fn send<S, P>(&mut self, env: &mut Env<'_, S, P>, hop: Hop, packet: Packet) {
+    /// Sends `packet`, which has passed `hops` nodes, to `hop`: on the work
+    /// list for a node, or on its link for an end.
+    fn send<S, P>(&mut self, env: &mut Env<'_, S, P>, hop: Hop, packet: Packet, hops: u32) {
         match hop {
-            Hop::Element(next, at) => self.work.push_back(Work::Element(next, at, packet)),
-            Hop::Machine(machine) => self.work.push_back(Work::Machine(machine, packet)),
+            Hop::Element(next, at) => self.work.push_back(Work::Element(next, at, packet, hops)),
+            Hop::Machine(machine) => self.work.push_back(Work::Machine(machine, packet, hops)),
             Hop::End(end) => {
                 // A packet the end's link has no room for is dropped, as a
                 // full queue drops it, and the peer sends it again.
@@ -760,33 +783,45 @@ impl<E: Element, M> Graph<E, M> {
         }
     }
 
-    /// Follows the packets on the work list through the nodes, at most
-    /// [`TURN`] calls of a node. True when packets are left on it, such as
-    /// one that goes around a loop of routes that keep its TTL: they go on
-    /// in the net's next step.
-    fn follow<S, P>(&mut self, env: &mut Env<'_, S, P>, out: &mut Out) -> bool
+    /// Follows the packets on the work list through the nodes until none
+    /// is left. A packet that has passed more nodes than the net has wires
+    /// went around a loop, such as of routes that keep its TTL: it is
+    /// dropped and reported ([`FabricEvent::Looped`]), so it ends in the
+    /// step it started in.
+    fn follow<S: Network, P>(&mut self, env: &mut Env<'_, S, P>, out: &mut Out)
     where
         M: Machine<S, P>,
     {
         let now = env.now();
-        for _ in 0..TURN {
-            match self.work.pop_front() {
-                None => return false,
-                Some(Work::Element(element, plug, packet)) => {
+        while let Some(work) = self.work.pop_front() {
+            let wires = self.graph.len() + self.wire_of.len();
+            match work {
+                Work::Element(element, _, _, hops) if hops as usize > wires => {
+                    self.report(env, FabricEvent::Looped(Node::Element(element)));
+                }
+                Work::Machine(machine, _, hops) if hops as usize > wires => {
+                    self.report(env, FabricEvent::Looped(Node::Machine(machine)));
+                }
+                Work::Element(element, plug, packet, hops) => {
                     if let Some(e) = self.elements.get_mut(&element) {
                         e.forward(now, plug, packet, out);
-                        self.take_out(env, element, out);
+                        self.take_out(env, element, out, hops + 1);
                     }
                 }
-                Some(Work::Machine(machine, packet)) => {
+                Work::Machine(machine, packet, hops) => {
                     if let Some(m) = self.machines.get_mut(&machine) {
                         m.arrive(env, packet, out);
-                        self.take_machine_out(env, machine, out);
+                        self.take_machine_out(env, machine, out, hops + 1);
                     }
                 }
             }
         }
-        !self.work.is_empty()
+    }
+
+    /// Reports `event` in the world's state, under the net's name.
+    fn report<S: Network, P>(&self, env: &mut Env<'_, S, P>, event: FabricEvent) {
+        let fabric = self.id.expect("a net runs once started");
+        env.state().network().report(fabric, event);
     }
 
     /// Takes the ends wired before the net ran, makes each machine's inbox
@@ -853,7 +888,7 @@ impl<E: Element, M> Graph<E, M> {
                         }
                         None => env.close(end),
                     }
-                    self.take_out(env, element, out);
+                    self.take_out(env, element, out, 0);
                 }
                 Change::Stop => return true,
             }
@@ -890,45 +925,54 @@ impl<E: Element, M> Graph<E, M> {
             return Poll::Ready(());
         }
         let now = env.now();
+        // The wakes that have come, taken before any is called: a node that
+        // asks again for now is woken in the next step, not in this one.
+        let mut due = Vec::new();
         while let Some((&(at, node), _)) = self.wakes.first() {
             if at > now {
                 break;
             }
             self.wakes.remove(&(at, node));
             self.wake_of.remove(&node);
+            due.push(node);
+        }
+        for node in due {
             match node {
                 Node::Element(element) => {
                     if let Some(e) = self.elements.get_mut(&element) {
                         e.on_wake(now, &mut out);
-                        self.take_out(env, element, &mut out);
+                        self.take_out(env, element, &mut out, 0);
                     }
                 }
                 Node::Machine(machine) => {
                     if let Some(m) = self.machines.get_mut(&machine) {
                         m.on_wake(env, &mut out);
-                        self.take_machine_out(env, machine, &mut out);
+                        self.take_machine_out(env, machine, &mut out, 0);
                     }
                 }
             }
         }
-        // What the changes and the wakes sent, and what a loop of
-        // elements left from the last step.
-        let mut more = self.follow(env, &mut out);
+        // What the changes and the wakes sent.
+        self.follow(env, &mut out);
+        let mut more = false;
         // What the machines' connections sent, each packet in through its
         // machine's wire.
         let inboxes: Vec<(LinkEnd, MachineNode)> =
             self.inboxes.iter().map(|(&end, &m)| (end, m)).collect();
         for (inbox, machine) in inboxes {
             let mut taken = 0;
-            while let Ok(Some(packet)) = env.recv(inbox) {
-                if let Some(hop) = self.wire_of.get(&machine).copied() {
-                    self.send(env, hop, packet);
-                    more |= self.follow(env, &mut out);
-                }
-                taken += 1;
+            loop {
                 if taken == TURN {
                     more = true;
                     break;
+                }
+                let Ok(Some(packet)) = env.recv(inbox) else {
+                    break;
+                };
+                taken += 1;
+                if let Some(hop) = self.wire_of.get(&machine).copied() {
+                    self.send(env, hop, packet, 0);
+                    self.follow(env, &mut out);
                 }
             }
         }
@@ -944,8 +988,8 @@ impl<E: Element, M> Graph<E, M> {
                 match env.recv(end) {
                     Ok(Some(packet)) => {
                         taken += 1;
-                        self.work.push_back(Work::Element(element, plug, packet));
-                        more |= self.follow(env, &mut out);
+                        self.send(env, Hop::Element(element, plug), packet, 0);
+                        self.follow(env, &mut out);
                     }
                     Ok(None) => break,
                     Err(_closed) => {
@@ -961,14 +1005,24 @@ impl<E: Element, M> Graph<E, M> {
                 }
             }
         }
-        match self.wakes.first() {
-            // An element asked, in this step, to be woken at a time that
-            // has come: the net steps again in this turn.
-            Some((&(at, _), _)) if at <= now => more = true,
-            Some((&(at, _), _)) => env.wake_at(at).expect("a time after now"),
-            None => {}
+        // A node asked, in this step, to be woken at a time that has come.
+        // After work the net steps again in this turn. A step that did no
+        // work would only ask again, holding the clock still: those wakes
+        // are dropped and reported, as the world reports a misstep.
+        while let Some((&(at, node), _)) = self.wakes.first() {
+            if at > now {
+                env.wake_at(at).expect("a time after now");
+                break;
+            }
+            if env.worked() {
+                more = true;
+                break;
+            }
+            self.wakes.remove(&(at, node));
+            self.wake_of.remove(&node);
+            self.report(env, FabricEvent::Idle(node));
         }
-        if more {
+        if more && env.worked() {
             env.again();
         }
         Poll::Pending
