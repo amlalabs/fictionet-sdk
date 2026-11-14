@@ -218,7 +218,7 @@ The baselines, one line for each deleted base config:
 | | TLS 1.3, `Setup::REPEAT`, from its 160 established layers, not audited (4,423,305 states), at 5fb4aaf9a | holds | 4,423,305 | 18,740,750 | 26 | 1,523 s |
 | `Layer_repeat_base.cfg` | TLS 1.2, `Setup::REPEAT`, to the established layer, key audited, at 5fb4aaf9a | holds | 280,398 | 1,181,561 | 27 | 905 s |
 | | TLS 1.2, `Setup::REPEAT`, from its 80 established layers, key audited, at 5fb4aaf9a | holds | 814,794 | 3,381,144 | 25 | 1,344 s |
-| (none: `RustlsHoldsEarlyData` was a flag) | TLS 1.3, `Setup::EARLY`, whole: the layer refuses the early data and never establishes | rerun pending | | | | |
+| (none: `RustlsHoldsEarlyData` was a flag) | TLS 1.3, `Setup::EARLY`, whole: the layer refuses the early data and never establishes | not run at 5fb4aaf9a: the baselines run was stopped before it, for the fv wiring; rerun pending | | | | |
 | `Write_base.cfg` | `Setup` of five calls, a stack that takes two bytes a write | holds | 935 | 11,820 | 9 | 680 ms |
 
 The audit of `Layer_live_base` on TLS 1.3 failed (2026-11-14, on
