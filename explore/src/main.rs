@@ -1433,6 +1433,14 @@ impl Exploration {
                     &core(Variant::Without(Mutation::None)),
                     Expect::Holds,
                 ));
+                // A proc that spins, calling `again` having done nothing, is
+                // ended by the world; without that rule it keeps the clock
+                // still for good.
+                let spins = usize::from(!check(
+                    "world core with the tree, without the rule AgainUnchecked takes out, as LabClock without_idlewoken (control)",
+                    &core(Variant::Without(Mutation::AgainUnchecked)),
+                    Expect::ClockStill,
+                ));
                 let without: usize = world_core::CONTROLS
                     .into_iter()
                     .map(|(mutation, broken, model)| {
@@ -1448,6 +1456,7 @@ impl Exploration {
                     })
                     .sum();
                 kept + without
+                    + spins
                     + failed([
                         check("world core", &core(Variant::Holds), Expect::Holds),
                         check(
