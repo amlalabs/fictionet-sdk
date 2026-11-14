@@ -561,8 +561,8 @@ pub fn sha256(message: &[u8]) -> [u8; 32] {
     m.extend_from_slice(&((message.len() as u64) * 8).to_be_bytes());
     for block in m.chunks(64) {
         let mut w = [0u32; 64];
-        for t in 0..16 {
-            w[t] = be32(block, t * 4);
+        for (t, word) in w.iter_mut().take(16).enumerate() {
+            *word = be32(block, t * 4);
         }
         for t in 16..64 {
             let s0 = w[t - 15].rotate_right(7) ^ w[t - 15].rotate_right(18) ^ (w[t - 15] >> 3);
@@ -638,7 +638,7 @@ fn stream_byte(offset: u64) -> u8 {
 }
 
 /// The stream's bytes from `offset`, `len` of them: a slice of `pattern`.
-fn stream<'a>(pattern: &'a [u8], offset: u64, len: usize) -> &'a [u8] {
+fn stream(pattern: &[u8], offset: u64, len: usize) -> &[u8] {
     let at = (offset % 251) as usize;
     &pattern[at..at + len]
 }
@@ -1275,12 +1275,12 @@ impl Spec for Mptcp {
                 // Every 64th segment (and every one, when delivered) reads
                 // its own shape: new data, or a retransmission within the
                 // window.
-                if !c.deliver && c.n % 64 != 0 {
+                if !c.deliver && !c.n.is_multiple_of(64) {
                     return Some(Choice::Segment(None));
                 }
-                let retransmit = input.u8() % 4 == 0 && c.sent > 0;
+                let retransmit = input.u8().is_multiple_of(4) && c.sent > 0;
                 let size = usize::from(input.u16()) % (most(c.deliver).1 + 1);
-                let end_now = input.u8() % 8 == 0;
+                let end_now = input.u8().is_multiple_of(8);
                 let back = retransmit.then(|| input.u64());
                 Choice::Segment(Some((back, size, end_now)))
             }
@@ -1505,7 +1505,7 @@ fn keys(key: u64, peer: u64, r_own: u32, r_peer: u32) -> Result<(), Why> {
         let Ok(bytes) = MptcpOption::Join(join).to_bytes() else {
             fail!("RFC 8684 3.2: a join with a truncated HMAC writes");
         };
-        // mutant: src/stdlib/protocols/mptcp.rs:574 `r.skip(1).map_err(short)?;` -> `r.skip(2).map_err(short)?;`
+        // mutant: src/stdlib/protocols/mptcp.rs:parse `24 => {` -> `24 => { r.skip(1).map_err(short)?;`
         // input: seed-0
         ensure_eq!(
             MptcpOption::parse(&bytes),
