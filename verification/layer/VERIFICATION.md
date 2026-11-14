@@ -1136,7 +1136,7 @@ those bounds is open until they are run again.
 | four runners, a weak compare-exchange failing spuriously once, on the set walk with the cycle check (6c30249ba) | 34,480,208 | holds: every state checked, no lost wake, no runner woken in a loop |
 | three runners, needing 3, 1 and 2, each charging twice, on the set walk with the cycle check (6c30249ba) | 14,555,530 | holds: every state checked, no lost wake, no runner woken in a loop |
 | three runners twice each, a weak compare-exchange failing spuriously once, on the set walk with the cycle check (6c30249ba) | 109,172,142 | holds: every state checked, no lost wake, no runner woken in a loop |
-| four runners, each charging twice, as the model ran them, on the set walk | not reached | open |
+| four runners, each charging twice, as the model ran them, on the set walk with the cycle check (6c30249ba) | 230,000,000, the bound | no verdict; nothing found within the bound; open |
 | three runners, the places a run stops, every operation a step and with the reduction | 17 and 17 | the same |
 | three runners, every operation a step of its own | 97,727 | holds |
 | three runners with a spurious failure, the set walk against the graph walk | 189,039 and 189,039, 484,900 transitions each | the same |

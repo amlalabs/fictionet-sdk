@@ -80,9 +80,12 @@
 //!   of layers, some of which do nothing when their timer fires and one of
 //!   which asks for a timer at the time of its call. The property is that
 //!   no cycle keeps the clock still, that the lab never stalls while a
-//!   layer has a timer armed, and that a run ends the way its layer calls
-//!   for. A layer that never gives its timer to its environment is the
-//!   control, and the explorer must report it as a deadlock.
+//!   layer has a timer armed, that the datagram runner's idle limit never
+//!   ends a run while the layer's timer is due, and that a run ends the
+//!   way its layer calls for. A layer that never gives its timer to its
+//!   environment is the control: under the datagram runner the explorer
+//!   must report its timer's wake lost, and under the stream runner a
+//!   deadlock.
 //! - [`lab_clock`]: a lab with a task that wakes itself on every poll. A lab
 //!   cannot stop a task from spinning, so the explorer must report a cycle
 //!   with the clock still. That one is a control, and it fails for good.
@@ -135,7 +138,9 @@
 //!   may close, under a stack the shape of the Search time server. Every
 //!   datagram is taken in order once, what the stack sends goes out at
 //!   once in order and nothing after its close, a closed socket gets
-//!   everything the stack has, timers fire and every run ends.
+//!   everything the stack has and then ends the run at once, the idle
+//!   limit ends a run only after the whole limit with nothing moving,
+//!   timers fire and every run ends.
 //! - [`websocket_messages`], [`websocket_assembly`] and [`websocket_echo`]:
 //!   receive rules on the message decoder, measured assembly allocations,
 //!   and the asynchronous echo handlers used by the transport tests.
