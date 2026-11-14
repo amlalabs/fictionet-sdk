@@ -113,31 +113,58 @@ relative to what they name, as the key of a state. Run them with
 
 The controls above are wrong procs or a wrong lab. The core itself is
 checked too: built with the `explore` feature, `World::set_mutation`
-takes one rule out of it, and `world-core` runs the free procs and the
-tree (two procs, one spawn, four steps) on the core without each rule in
-turn. Each must break the property `world_core::CONTROLS` names for it,
-and the same world with every rule kept must hold (358,168 states, depth
-18). In that world alone the lab also reads the clock once to use late,
-closes a waiting end from outside, and keeps the order wakes at one
-instant were armed in, and the free procs keep an account of their reads,
-so that the run with every rule kept and each control see the same
-choices. The Holds run has none of these, and its key none of their
-state. The rules are those the deleted runtime and cable models' controls
-took out, on the new core:
+takes one rule out of it, and `world-core` runs a world on the core
+without each rule in turn. That world is the free procs in
+`Bound::MUTATIONS` (two procs on the link, two spawns, four steps), the
+tree, and a node of 10 bytes with two allocators that each charge 8, the
+second refused while the first holds. Each run must break the property
+`world_core::CONTROLS` names for its rule. The same world with every rule
+kept must hold: 1,269,510 states, 2,137,732 transitions, depth 28.
 
-| Rule taken out (`Mutation`) | Breaks | The deleted model's control |
-| --- | --- | --- |
-| `DeadlineIgnoresReady`: the deadline is the earliest wake while a proc is ready | OuterIsWoken | `Executor_without_morewake` |
-| `KeepsQueued`: taking a proc off the ready queue leaves its queued flag | WakeOnce | `Executor_without_resetqueued` |
-| `KeepsArming`: a wake armed again keeps its old arming number | WakesInOrder | `LabClock_without_freshid` |
-| `MovesBack`: `advance` takes a time before the last | Monotonic | `LabClock_without_max` |
-| `DropsCancelled`: a cancelled part is dropped without its `cancel` | CancelSeen | `Region_without_cancelfirst` |
-| `EndsLeftOpen`: a retired proc's ends stay open | EndsClose | `Region_without_donewake` |
-| `ParentFirst`: a proc's cancel runs before its children's | ChildrenFirst | `Region_without_finishfirst` |
-| `CloseSkipsOwner`: a close does not ready the closed end's waiting owner | NoLostWake | `Timers_without_closenotify` |
-| `FireSkipsReady`: a wake that comes does not ready its proc | WakeOnce | `Timers_without_notify` |
-| `CloseSkipsPeer`: a close does not ready the other end's waiting owner | NoLostWake | `Cable_dropsilent` |
-| `RecvForgetsWait`: a receive that finds nothing notes no wait | NoLostWake | `Cable_norecheck` |
+In that world alone, the lab also reads the clock once to use late,
+closes a waiting end from outside, and keeps the order wakes at one
+instant were armed in. The free procs keep an account of their reads,
+and a proc refused a charge says so. So the run with every rule kept and
+each control see the same choices. The Holds run has none of these, and
+its key none of their state.
+
+The rules are those the deleted runtime, cable and region tree models'
+controls took out, and those round 5 of the verification review asked
+for, on the new core. "States" is how many states the run kept when it
+found the break.
+
+| Rule taken out (`Mutation`) | Breaks | States | The control it stands for |
+| --- | --- | ---: | --- |
+| `DeadlineIgnoresReady`: the deadline is the earliest wake while a proc is ready | OuterIsWoken | 0 (the first state) | `Executor_without_morewake` |
+| `KeepsQueued`: taking a proc off the ready queue leaves its queued flag | WakeOnce | 11 | `Executor_without_resetqueued` |
+| `KeepsArming`: a wake armed again keeps its old arming number | WakesInOrder | 42,566 | `LabClock_without_freshid` |
+| `MovesBack`: `advance` takes a time before the last | Monotonic | 28 | `LabClock_without_max` |
+| `DropsCancelled`: a cancelled part is dropped without its `cancel` | CancelSeen | 11 | `Region_without_cancelfirst` |
+| `EndsLeftOpen`: a retired proc's ends stay open | EndsClose | 1 | `Region_without_donewake` |
+| `ParentFirst`: a proc's cancel runs before its children's | ChildrenFirst | 11 | `Region_without_finishfirst` |
+| `CloseSkipsOwner`: a close does not ready the closed end's waiting owner | NoLostWake | 443,061 | `Timers_without_closenotify` |
+| `FireSkipsReady`: a wake that comes does not ready its proc | WakeOnce | 11 | `Timers_without_notify` |
+| `CloseSkipsPeer`: a close does not ready the other end's waiting owner | NoLostWake | 443,033 | `Cable_dropsilent` |
+| `RecvForgetsWait`: a receive that finds nothing notes no wait | NoLostWake | 207,379 | `Cable_norecheck` |
+| `FullLinkDrops`: a send to a full link drops the packet and says it went | Delivered | 213,870 | a send to a full link dropped without a refusal |
+| `TakeSkipsSender`: a take does not ready the proc waiting to send to it | RoomFits | 495,378 | a waiter not rechecked when room frees |
+| `CancelsSiblings`: ending a proc ends its siblings too | CancelIsolated | 11 | `RegionTree_without_errorisolation` |
+| `CountsOwnOnly`: a charge counts against its own node only | Counts | 7 | `RegionTree_without_ancestorcounts` |
+| `AdmitsOwnOnly`: a charge goes through when its own node has room | Counts | 8 | `RegionTree_without_ancestoradmission` |
+| `RefusalKeepsCount`: a refused charge stays counted against the proc's node | Rollback | 8 | `RegionTree_without_rollback` |
+| `ReusesIds`: a proc spawned into a retired proc's slot gets its id | FreshIds | 1,136 | a retired proc's id reused |
+| `RetireLeavesChildren`: a proc that finishes retires before its children are cancelled | NodesHeld | 15 | a proc that finishes retires before its children |
+
+`JobContext_without_borrow` has no mutation: the rule it took out, that
+a job's context is not retired while it is lent, is held by the borrow
+of `Env`, which lends a step the core for the length of the step and no
+longer, so the compiler refuses a program that keeps it.
+
+`LabClock_without_idlewoken` has no row yet. The rule it took out, that a
+task waiting for idle in a loop does not keep the clock still, is
+`step_one`'s refusal of `again()` after a step that did no work. That
+refusal is a `debug_assert!`, whose panic ends the whole exploration
+rather than giving a verdict, and which a release build does not have.
 
 ### Beside the runtime's TLC models
 

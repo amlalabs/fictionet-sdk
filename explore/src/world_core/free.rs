@@ -197,6 +197,8 @@ impl Free {
             }
             Action::Charge(bytes) => {
                 self.held = env.charge(bytes);
+                // Refused, by its own account, which the lab takes at once.
+                env.state().refused = self.held.is_none();
                 return Waits::from(self.held.is_none());
             }
             Action::Release => env.release(self.held.take().expect("a proc gives back a charge")),

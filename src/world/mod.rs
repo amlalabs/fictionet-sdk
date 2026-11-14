@@ -143,7 +143,7 @@
 #[cfg(feature = "explore")]
 macro_rules! without {
     ($core:expr, $rule:ident) => {
-        $core.mutation == $crate::world::Mutation::$rule
+        $core.mutation() == $crate::world::Mutation::$rule
     };
 }
 
@@ -479,7 +479,6 @@ impl<S, P> World<S, P> {
     /// or with every rule for [`Mutation::None`].
     #[cfg(feature = "explore")]
     pub fn set_mutation(&mut self, mutation: Mutation) {
-        self.core.mutation = mutation;
         self.core.budgets.mutation = mutation;
     }
 }
@@ -611,7 +610,9 @@ impl<S, P: Step<S, P, Output = ()>> World<S, P> {
     /// takes out its part and its slot, which closes its link ends and
     /// retires its budget node.
     fn retire(&mut self, id: ProcId) {
-        self.cancel_children(id);
+        if !without!(self.core, RetireLeavesChildren) {
+            self.cancel_children(id);
+        }
         if let Some(part) = self.parts.get_mut(id.index()) {
             *part = None;
         }
