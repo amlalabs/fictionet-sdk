@@ -58,7 +58,7 @@ impl Application for SilentEdge {
             let mut received = 0;
             let mut buffer = [0; 4096];
             loop {
-                match arrival.conn.read(&fcx, &mut buffer).await {
+                match fcx.until_cancelled(arrival.conn.read(&mut buffer)).await {
                     Ok(0) => break,
                     Ok(n) => received += n,
                     Err(_) => return,
@@ -68,7 +68,7 @@ impl Application for SilentEdge {
                 conn: arrival.info,
                 received,
             });
-            let _ = arrival.conn.shutdown(&fcx).await;
+            let _ = fcx.until_cancelled(arrival.conn.shutdown()).await;
         })
     }
 }
@@ -210,10 +210,10 @@ mod tests {
                 let destination = SocketAddr::new(edge, 0);
                 let mut conn = machine.tcp.connect(&fcx, destination).await?;
                 let query = b"GET /status HTTP/1.1\r\nHost: edge.south.internal\r\n\r\n";
-                conn.write_all(&fcx, query).await?;
-                conn.shutdown(&fcx).await?;
+                fcx.until_cancelled(conn.write_all(query)).await?;
+                fcx.until_cancelled(conn.shutdown()).await?;
                 let mut buffer = [0; 1024];
-                assert!(conn.read(&fcx, &mut buffer).await? == 0);
+                assert!(fcx.until_cancelled(conn.read(&mut buffer)).await? == 0);
                 {
                     let events = events.lock().unwrap();
                     assert!(events.iter().any(|event| matches!(event,

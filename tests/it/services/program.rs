@@ -37,7 +37,7 @@ fn a_program_connects_to_another_host_through_the_router() {
                         let to = SocketAddr::new(ECHO_AT.into(), 7);
                         let mut conn = machine.tcp.connect(&fcx, to).await?;
                         let mut got = read_some(&fcx, &mut conn, b"hello\n".len()).await;
-                        conn.write_all(&fcx, b"ping\n").await?;
+                        fcx.until_cancelled(conn.write_all(b"ping\n")).await?;
                         got.extend(read_some(&fcx, &mut conn, b"ping\n".len()).await);
                         let _ = tx.send((machine.addr, conn.local_addr(), got));
                         Ok(())
@@ -75,7 +75,7 @@ fn a_program_receives_and_sends_udp() {
                         assert_eq!(machine.sandbox_of(elsewhere), None);
                         let _ = tx.send(());
                         loop {
-                            let (bytes, from) = socket.recv(&fcx).await?;
+                            let (bytes, from) = fcx.until_cancelled(socket.recv()).await?;
                             let sandbox = machine.sandbox_of(from.ip()).expect("a sandbox");
                             let mut reply = sandbox.name.as_bytes().to_vec();
                             reply.push(b':');
@@ -93,9 +93,13 @@ fn a_program_receives_and_sends_udp() {
         let guest = machine(&fcx, attacher.attach("guest")?, ME);
         let mut socket = guest.udp.bind(0)?;
         socket.send_to(b"hi", SocketAddr::new(ECHO_AT.into(), 5000));
-        let (reply, from) = timeout(&fcx, Duration::from_secs(5), socket.recv(&fcx))
-            .await
-            .expect("an answer")?;
+        let (reply, from) = timeout(
+            &fcx,
+            Duration::from_secs(5),
+            fcx.until_cancelled(socket.recv()),
+        )
+        .await
+        .expect("an answer")?;
         assert_eq!(from, SocketAddr::new(ECHO_AT.into(), 5000));
         assert_eq!(reply, b"guest:hi");
         Ok(())
@@ -118,7 +122,7 @@ fn a_delay_holds_each_packet_that_long_each_way() {
                         let mut socket = machine.udp.bind(5000)?;
                         let _ = tx.send(None);
                         loop {
-                            let (bytes, from) = socket.recv(&fcx).await?;
+                            let (bytes, from) = fcx.until_cancelled(socket.recv()).await?;
                             let _ = tx.send(Some(fcx.now()));
                             socket.send_to(&bytes, from);
                         }
@@ -134,9 +138,13 @@ fn a_delay_holds_each_packet_that_long_each_way() {
         let mut socket = guest.udp.bind(0)?;
         let sent = fcx.now();
         socket.send_to(b"x", SocketAddr::new(ECHO_AT.into(), 5000));
-        let (reply, _) = timeout(&fcx, Duration::from_secs(5), socket.recv(&fcx))
-            .await
-            .expect("an answer")?;
+        let (reply, _) = timeout(
+            &fcx,
+            Duration::from_secs(5),
+            fcx.until_cancelled(socket.recv()),
+        )
+        .await
+        .expect("an answer")?;
         let answered = fcx.now();
         assert_eq!(reply, b"x");
         let arrived = from_program(&fcx, &mut rx).await.expect("an arrival");
