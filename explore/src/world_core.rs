@@ -362,6 +362,9 @@ pub struct Seen {
     /// said it went. The lab takes it as the step returns, so no state
     /// holds it.
     pub sent: Option<LinkEnd>,
+    /// Whether the free procs keep an account of the end they wait to read
+    /// at: only in the world the core's mutations run in.
+    pub accounts: bool,
 }
 
 /// A proc of the tree, by where it is in it.
@@ -1282,6 +1285,7 @@ impl Model for WorldCore {
         let mut world = World::new(Seen {
             spawns_left: spawns,
             steps_left: steps,
+            accounts: self.extras(),
             ..Seen::default()
         })
         .with_room_skip_bound(self.skip_bound());
@@ -1334,23 +1338,25 @@ impl Model for WorldCore {
             if let Some(at) = deadline {
                 out.extend([at, at + ms(1), at + ms(2)].map(Choice::Advance));
             }
-            // Between turns, a loop reads the clock; once in a run, it
-            // steps the world at that reading after the clock moved on.
-            match lab.reading {
-                Reading::Unread if deadline.is_some() => out.push(Choice::Read),
-                Reading::Read(at) if at < lab.world.now() => out.push(Choice::Late(at)),
-                Reading::Unread | Reading::Read(_) | Reading::Used => {}
-            }
-            // The outside may close an end of the free procs' link while
-            // its owner waits to read there, with nothing else to wake it
-            // but the close or a packet.
-            for end in view.links().flat_map(|link| link.ends) {
-                if let Some(at) = end.end
-                    && (at == lab.link.0 || at == lab.link.1)
-                    && end.open
-                    && end.recv_wait
-                {
-                    out.push(Choice::HangUp(at));
+            if self.extras() {
+                // Between turns, a loop reads the clock; once in a run, it
+                // steps the world at that reading after the clock moved on.
+                match lab.reading {
+                    Reading::Unread if deadline.is_some() => out.push(Choice::Read),
+                    Reading::Read(at) if at < lab.world.now() => out.push(Choice::Late(at)),
+                    Reading::Unread | Reading::Read(_) | Reading::Used => {}
+                }
+                // The outside may close an end of the free procs' link
+                // while its owner waits to read there, with nothing else to
+                // wake it but the close or a packet.
+                for end in view.links().flat_map(|link| link.ends) {
+                    if let Some(at) = end.end
+                        && (at == lab.link.0 || at == lab.link.1)
+                        && end.open
+                        && end.recv_wait
+                    {
+                        out.push(Choice::HangUp(at));
+                    }
                 }
             }
         }
@@ -1401,7 +1407,10 @@ impl Model for WorldCore {
                 lab.world
                     .advance(at)
                     .expect("the lab's clock never moves back");
-                note_order(lab, &before);
+                if self.extras() {
+                    note_order(lab, &before);
+                    prune_armed(lab);
+                }
             }
             Choice::Answer(id) => lab.world.answer(id),
             Choice::Read => lab.reading = Reading::Read(lab.world.now()),
@@ -1470,17 +1479,47 @@ impl WorldCore {
         let sent = lab.world.state_mut().sent.take();
         if let Some(id) = stepped {
             lab.fired.retain(|&(proc, _)| proc != id);
-            // Its step took out the wake it had, and armed any it has now.
-            lab.armed.retain(|&proc| proc != id);
-            if proc(&lab.world.view(), id).is_some_and(|proc| proc.wake.is_some()) {
-                lab.armed.push(id);
+            if self.extras() {
+                // Its step took out the wake it had, and armed any it has
+                // now.
+                lab.armed.retain(|&proc| proc != id);
+                if proc(&lab.world.view(), id).is_some_and(|proc| proc.wake.is_some()) {
+                    lab.armed.push(id);
+                }
             }
         }
         let view = lab.world.view();
         lab.fired.retain(|&(proc, _)| view.is_live(proc));
-        lab.armed.retain(|&proc| view.is_live(proc));
+        prune_armed(lab);
         sent
     }
+
+    /// Whether the lab does more than step, move time and answer: in the
+    /// world the core's mutations run in, it also reads the clock once to
+    /// use late, closes a waiting end from outside, keeps the order wakes
+    /// were armed in, and the free procs keep an account of their reads.
+    fn extras(&self) -> bool {
+        matches!(self.variant, Variant::Without(_))
+    }
+}
+
+/// Keeps, of the order wakes were armed in, only the procs whose wake is
+/// due at the same instant as another's: only those can come out of order.
+/// A proc left out was armed before every proc kept at its instant, since
+/// it was alone there when it was armed or when its peers left.
+fn prune_armed(lab: &mut Lab) {
+    let view = lab.world.view();
+    let wakes: Vec<(ProcId, Instant)> = view
+        .procs()
+        .filter_map(|proc| Some((proc.id, proc.wake?)))
+        .collect();
+    let shared = |id: ProcId| {
+        wakes
+            .iter()
+            .find(|&&(proc, _)| proc == id)
+            .is_some_and(|&(_, at)| wakes.iter().any(|&(other, time)| other != id && time == at))
+    };
+    lab.armed.retain(|&proc| shared(proc));
 }
 
 /// After an advance, with `before` the procs that were ready before it:
