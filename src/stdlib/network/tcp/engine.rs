@@ -2860,6 +2860,18 @@ impl TcpLayer {
     /// output is full. A step that leaves nothing to do yet reports a time
     /// that has come did nothing for it: that time is armed all the same,
     /// and its refusal ends the stack.
+    /// What a step can move, to tell whether one moved anything: the
+    /// packets made for below, the events made for above, and the
+    /// connections still held.
+    fn moves(&self) -> (usize, usize, usize, usize) {
+        (
+            self.output.out.len() + self.output.tx.len(),
+            self.up.len(),
+            self.urgent.len(),
+            self.sockets.live,
+        )
+    }
+
     fn step(&mut self, env: &mut Env<'_, ()>) {
         loop {
             let next = self.step_once(smol(env.now()));
@@ -3279,13 +3291,21 @@ impl Layer for TcpLayer {
         {
             self.work = true;
         }
-        if !self.work {
-            let before = (self.up.len(), self.urgent.len());
+        // What a step moves: packets made for below, events made for
+        // above, or a connection let go when its time came. A step asked
+        // for that moves none of them, as one after room freed below with
+        // nothing to send, is no change.
+        let before = self.moves();
+        if self.work {
+            self.step(env);
+        } else {
             self.refresh_all();
-            return Ok(before != (self.up.len(), self.urgent.len()));
         }
-        self.step(env);
-        Ok(true)
+        let moved = self.moves() != before;
+        if moved {
+            env.made_output();
+        }
+        Ok(moved)
     }
 
     fn take_command(&mut self, env: &mut Env<'_, Self::Report>) -> Option<CommandOf<Self::Lower>> {

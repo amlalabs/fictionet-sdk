@@ -228,6 +228,8 @@ impl Layer for Fragmented {
             self.packets.push_front(packet);
             return Ok(false);
         }
+        // The packet went to the framing part.
+        env.took_input();
         Ok(true)
     }
     fn take_command(&mut self, env: &mut Env<'_, Self::Report>) -> Option<StreamCommand> {

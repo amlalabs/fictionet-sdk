@@ -118,25 +118,31 @@ pub enum Case {
     FourRunners,
     /// The runners of `ThreeRunners`, each charging twice.
     ThreeRunnersTwice,
+    /// The runners of `FourRunners`, each charging twice, as the TLA+
+    /// model of the wake ran them.
+    FourRunnersTwice,
 }
 
 impl Case {
     /// Every case.
-    pub const ALL: [Case; 6] = [
+    pub const ALL: [Case; 7] = [
         Case::TakerAndReleaser,
         Case::TwoRunners,
         Case::Starved,
         Case::ThreeRunners,
         Case::FourRunners,
         Case::ThreeRunnersTwice,
+        Case::FourRunnersTwice,
     ];
 
     fn limit(self) -> usize {
         match self {
             Case::TakerAndReleaser | Case::Starved => 2,
-            Case::TwoRunners | Case::ThreeRunners | Case::FourRunners | Case::ThreeRunnersTwice => {
-                3
-            }
+            Case::TwoRunners
+            | Case::ThreeRunners
+            | Case::FourRunners
+            | Case::ThreeRunnersTwice
+            | Case::FourRunnersTwice => 3,
         }
     }
 
@@ -158,6 +164,12 @@ impl Case {
                 runner(4, 1, 0),
             ],
             Case::ThreeRunnersTwice => vec![runner(3, 2, 0), runner(1, 2, 0), runner(2, 2, 0)],
+            Case::FourRunnersTwice => vec![
+                runner(3, 2, 0),
+                runner(1, 2, 0),
+                runner(2, 2, 0),
+                runner(4, 2, 0),
+            ],
         }
     }
 }
@@ -215,10 +227,12 @@ impl Op {
     ///   refusal past the limit, that need), which no other runner reaches;
     /// - taking or adding a waiter while `runner` holds the list's lock
     ///   (`lock`), as only the holder reaches the list;
-    /// - reading the wakes under that lock, as only the holder counts them
-    ///   (`Violation::WakesOutsideLock` checks that);
+    /// - reading the wakes under that lock, as only the holder counts them;
     /// - letting go of the lock, which only another runner's lock waits on,
     ///   and none can take it until then.
+    ///
+    /// `Violation::OutsideLock` checks that no runner counts the wakes or
+    /// touches the list without the lock.
     pub fn reaches_no_other(self, runner: u8, lock: Option<u8>) -> bool {
         let own = |cell| matches!(cell, Cell::Refused(r) | Cell::Starved(r) | Cell::Need(r) if r == runner);
         let holds = lock == Some(runner);
@@ -317,10 +331,10 @@ pub struct Key {
     list: Vec<u8>,
     /// Whether a weak compare-exchange may still fail spuriously.
     spurious_left: bool,
-    /// Whether the wakes were counted by a runner without the waiter
-    /// list's lock, which the explorer's reading of them under the lock
-    /// relies on never happening.
-    wakes_outside_lock: bool,
+    /// Whether a runner counted the wakes, or took or added a waiter,
+    /// without the waiter list's lock, which the explorer's making those
+    /// at once under the lock relies on never happening.
+    outside_lock: bool,
     runners: Vec<RunnerState>,
 }
 
@@ -494,7 +508,7 @@ fn perform(state: &mut State, me: u8, op: Op, spurious: bool) -> Got {
         }
         Op::FetchAddOne(cell) => {
             if cell == Cell::Wakes && key.lock != Some(me) {
-                key.wakes_outside_lock = true;
+                key.outside_lock = true;
             }
             let before = key.get(cell);
             *key.cell(cell) = before + 1;
@@ -520,8 +534,16 @@ fn perform(state: &mut State, me: u8, op: Op, spurious: bool) -> Got {
             key.lock = None;
             Got::Done
         }
-        Op::TakeWaiters => Got::Taken(std::mem::take(&mut key.list)),
+        Op::TakeWaiters => {
+            if key.lock != Some(me) {
+                key.outside_lock = true;
+            }
+            Got::Taken(std::mem::take(&mut key.list))
+        }
         Op::AddWaiter(runner) => {
+            if key.lock != Some(me) {
+                key.outside_lock = true;
+            }
             if !key.list.contains(&runner) {
                 key.list.push(runner);
             }
@@ -876,8 +898,9 @@ pub enum Violation {
     StarvedWaits { runner: u8 },
     /// The protocol panicked on a runner.
     Panicked { runner: u8 },
-    /// The wakes were counted without the waiter list's lock.
-    WakesOutsideLock,
+    /// A runner counted the wakes, or took or added a waiter, without the
+    /// waiter list's lock.
+    OutsideLock,
 }
 
 /// The property a violation breaks, without its values.
@@ -891,8 +914,8 @@ pub enum Property {
     StarvedNeverWaits,
     /// The protocol does not panic.
     NoPanic,
-    /// The wakes change only under the waiter list's lock.
-    WakesUnderLock,
+    /// The wakes and the list change only under the list's lock.
+    UnderLock,
 }
 
 impl Violation {
@@ -903,7 +926,7 @@ impl Violation {
             Violation::OverLimit { .. } => Property::WithinLimit,
             Violation::StarvedWaits { .. } => Property::StarvedNeverWaits,
             Violation::Panicked { .. } => Property::NoPanic,
-            Violation::WakesOutsideLock => Property::WakesUnderLock,
+            Violation::OutsideLock => Property::UnderLock,
         }
     }
 }
@@ -1010,7 +1033,7 @@ impl Model for BudgetWake {
                 lock: None,
                 list: Vec::new(),
                 spurious_left: self.spurious,
-                wakes_outside_lock: false,
+                outside_lock: false,
                 runners: runners
                     .iter()
                     .map(|runner| RunnerState {
@@ -1106,8 +1129,8 @@ impl Model for BudgetWake {
                 return Err(Violation::Panicked { runner: me });
             }
         }
-        if key.wakes_outside_lock {
-            return Err(Violation::WakesOutsideLock);
+        if key.outside_lock {
+            return Err(Violation::OutsideLock);
         }
         let held = as_u64(key.runners.iter().map(RunnerState::held).sum());
         if key.used != held {

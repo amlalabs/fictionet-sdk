@@ -271,6 +271,15 @@ impl<K: Keys, R, const N: usize> PairedArena<K, R, N> {
         self.keyed.len()
     }
 
+    /// Whether [`insert`](Self::insert) has nowhere to put a value, as
+    /// [`Arena::is_full`] says.
+    #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(result =>
+        ensures result == !self.keyed_arena().has_room()
+    ))]
+    pub fn is_full(&self) -> bool {
+        self.keyed.is_full()
+    }
+
     /// Whether no value is here.
     #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(result =>
         ensures result == (self.keyed_arena().stored_live() == 0)

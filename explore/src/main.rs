@@ -56,7 +56,7 @@ use fictionet_explore::world_core::{self, Bound, Variant, WorldCore};
 use fictionet_explore::world_edge::{self, Adapter, Device, WorldEdge};
 use fictionet_explore::{
     After, Bounds, Expect, Model, Report, Verdict, Watch, audit, explore, explore_in_pieces,
-    prefixes, replay,
+    explore_set, prefixes, replay,
 };
 use fictionet_explore::{qpack_feedback, qpack_storage, qpack_sync, qpack_table};
 
@@ -70,6 +70,14 @@ const BOUNDS: Bounds = Bounds {
 /// explorer runs in is the bound that holds them: this ceiling is above it.
 const LARGE: Bounds = Bounds {
     states: 40_000_000,
+    depth: 100_000,
+};
+
+/// For the set walk ([`explore_set`]), which keeps a 16-byte fingerprint a
+/// state in a set made at its full size: 230 million fingerprints take a
+/// table of 2^28 places, 4.3 GB, inside the 6 GB the explorer runs in.
+const SET: Bounds = Bounds {
+    states: 230_000_000,
     depth: 100_000,
 };
 
@@ -1539,24 +1547,56 @@ impl Exploration {
                 };
                 // The protocol as it ships, on a count whose weak
                 // compare-exchange never fails spuriously and on one where
-                // it fails once. ThreeRunnersTwice has over fourteen million
-                // states, and a spurious failure would take it past the 6 GB
-                // the explorer runs in, so it runs once (an open case).
+                // it fails once. The graph walk keeps about 240 bytes a
+                // state, and two of these pass the 6 GB the explorer runs
+                // in on it: FourRunnersTwice, and ThreeRunnersTwice with a
+                // spurious failure. They take the set walk, which checks
+                // every state and every dead end but finds no cycle; the
+                // cycle check stays on the graph walk of the others.
+                // FourRunnersTwice with a spurious failure is not run.
                 let cases = WakeCase::ALL.into_iter().flat_map(|case| {
-                    let spurious: &[bool] = if case == WakeCase::ThreeRunnersTwice {
+                    let spurious: &[bool] = if case == WakeCase::FourRunnersTwice {
                         &[false]
                     } else {
                         &[false, true]
                     };
                     spurious.iter().map(move |&spurious| {
-                        check_within(
-                            &format!("the budget's wake, {case:?}, a spurious failure {spurious}"),
-                            &wake(case, WakeMutation::None, spurious),
-                            Expect::Holds,
-                            LARGE,
-                        )
+                        let name =
+                            format!("the budget's wake, {case:?}, a spurious failure {spurious}");
+                        let model = wake(case, WakeMutation::None, spurious);
+                        match (case, spurious) {
+                            (WakeCase::FourRunnersTwice, _)
+                            | (WakeCase::ThreeRunnersTwice, true) => check_set(&name, &model, SET),
+                            _ => check_within(&name, &model, Expect::Holds, LARGE),
+                        }
                     })
                 });
+                // The set walk reaches the same states as the graph walk.
+                let same_states = {
+                    let model = wake(WakeCase::ThreeRunners, WakeMutation::None, true);
+                    let (graph, set) = (explore(&model, LARGE), explore_set(&model, LARGE));
+                    let met = matches!(graph.verdict, Verdict::Holds)
+                        && matches!(set.verdict, Verdict::HoldsBySet)
+                        && graph.states == set.states
+                        && graph.transitions == set.transitions;
+                    let mark = if met { "ok" } else { "FAILED" };
+                    println!(
+                        "{mark}: the budget's wake, ThreeRunners, a spurious failure true, the set walk and the graph walk see {} and {} states, {} and {} transitions",
+                        set.states, graph.states, set.transitions, graph.transitions
+                    );
+                    met
+                };
+                // The reduction's verdict checked against every operation
+                // as a step of its own, on every state.
+                let every = check_within(
+                    "the budget's wake, ThreeRunners, every operation a step",
+                    &BudgetWake {
+                        steps: Steps::Every,
+                        ..wake(WakeCase::ThreeRunners, WakeMutation::None, false)
+                    },
+                    Expect::Holds,
+                    LARGE,
+                );
                 let lost_wake = |name: &str, case, mutation| {
                     let model = wake(case, mutation, false);
                     stalls(name, &model, Expect::Deadlock, Owed::LostWake, |state| {
@@ -1605,7 +1645,7 @@ impl Exploration {
                 };
                 cases
                     .chain(controls)
-                    .chain([same_endings])
+                    .chain([same_states, every, same_endings])
                     .filter(|met| !met)
                     .count()
             }
@@ -1634,7 +1674,14 @@ impl Exploration {
                     &LabClock { task: Task::Sleeps },
                     Expect::Holds,
                 );
-                failed([spins, hangs, sleeps])
+                // Without the driver ending the stack this is a cycle with the
+                // clock still.
+                let claims = check(
+                    "lab clock beside a stack whose layer claims a change for nothing, which the driver ends (control)",
+                    &LabClock { task: Task::Claims },
+                    Expect::Holds,
+                );
+                failed([spins, hangs, sleeps, claims])
             }
             Exploration::WorldCore => {
                 let core = |variant| WorldCore {
@@ -3165,6 +3212,19 @@ fn check_within<M: Model>(name: &str, model: &M, expect: Expect, bounds: Bounds)
     let met = expect.met_by(&report.verdict);
     let mark = if met { "ok" } else { "FAILED" };
     println!("{mark}: {name}, expected {expect:?}, in {took:.2?}, {report}");
+    met
+}
+
+/// Walks every state of `model` within `bounds` with the set walk
+/// ([`explore_set`]), prints the report, and says whether every state
+/// passed the check with no deadlock.
+fn check_set<M: Model>(name: &str, model: &M, bounds: Bounds) -> bool {
+    let began = Instant::now();
+    let report = explore_set(model, bounds);
+    let took = began.elapsed();
+    let met = Expect::HoldsBySet.met_by(&report.verdict);
+    let mark = if met { "ok" } else { "FAILED" };
+    println!("{mark}: {name}, set walk, expected HoldsBySet, in {took:.2?}, {report}");
     met
 }
 
