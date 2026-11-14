@@ -60,7 +60,11 @@ rustdoc-args = ["--cfg", "docsrs"]
 verify = true
 
 [features]
-explore = ["fictionet-buf/explore", "smoltcp/explore"]
+default = ["listen"]
+# `fictionet::listen`: worlds that `fictionet attach` reaches over a Unix
+# socket. Without it no socket system call is linked in.
+listen = []
+explore =["fictionet-buf/explore", "smoltcp/explore"]
 tokio = ["dep:tokio"]
 web-proxy = []
 page = ["tokio", "dep:axum", "dep:serde", "dep:tokio-stream"]
@@ -163,6 +167,10 @@ harness = false
 
 [[bench]]
 name = "decoders"
+harness = false
+
+[[bench]]
+name = "world"
 harness = false
 
 # Keep development and test artifacts compatible, including dependency debug info.

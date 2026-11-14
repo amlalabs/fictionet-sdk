@@ -20,6 +20,8 @@ axum = { version = "0.8", default-features = false, features = ["http1", "tokio"
 
 # The viewer and integration tests serve the control room page.
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "signal"] }
+# The viewer runs its world on a thread of its own.
+fictionet-extras = { path = "../../../extras" }
 
 [[bin]]
 name = "viewer"

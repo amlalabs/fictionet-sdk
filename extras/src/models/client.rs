@@ -435,13 +435,26 @@ mod tests {
             );
             axum::serve(server, router).await.unwrap();
         });
-        fictionet::run(fictionet::Seed::from_u64(8), |cx| async move {
-            let client = Https::at(&cx, format!("http://{address}").parse()?, "/v1/responses")?;
-            let body = br#"{"tools":[{"type":"web_search_preview"}],"input":[{"type":"input_image","image_url":"https://remote.invalid/img"}],"tools":[{"type":"function","name":"local","parameters":{}}],"input":"local text"}"#;
-            assert_eq!(client.post(&cx, vec![], body.to_vec()).await.map_err(Error::msg)?.0, 200);
-            Ok(())
-        }).await.unwrap();
+        let result = crate::world_thread::WorldThread::spawn(
+            fictionet::Seed::from_u64(8),
+            move |cx| async move {
+                let client = Https::at(&cx, format!("http://{address}").parse()?, "/v1/responses")?;
+                let body = br#"{"tools":[{"type":"web_search_preview"}],"input":[{"type":"input_image","image_url":"https://remote.invalid/img"}],"tools":[{"type":"function","name":"local","parameters":{}}],"input":"local text"}"#;
+                assert_eq!(
+                    client
+                        .post(&cx, vec![], body.to_vec())
+                        .await
+                        .map_err(Error::msg)?
+                        .0,
+                    200
+                );
+                Ok(())
+            },
+        )
+        .unwrap()
+        .await;
         work.abort();
+        result.unwrap();
     }
 
     #[test]

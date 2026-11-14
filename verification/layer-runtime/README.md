@@ -20,8 +20,10 @@ export CARGO_BUILD_JOBS=4 CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0
 # Use a dedicated CARGO_TARGET_DIR for this worktree.
 # The explorations. The stream runner must hold in its three setups and
 # its five controls must each find what they name; the datagram runner
-# must hold; the deadline rule's exploration of both runners must hold,
-# and its control must be a deadlock.
+# must hold; both runners over the family of timer layers must hold, the
+# layer that does nothing for its timer and the one whose timer is
+# refused included, and the layer that never arms its timer must be a
+# deadlock.
 cargo xtask explore stream datagrams runners
 
 # Kani. A --harness filter matches by
@@ -325,12 +327,10 @@ The bench's client half (hyper, h2, the sandbox `TlsClient` over
 packet driver and its connection stacks are about 50.
 
 The mutexes are one lock per packet or per poll, spread over the sandbox
-transports (`Ports`, the cable, the connection table in `Host`), the
-timer wheel, the region's cancel registration and the run queue. None is
-contended; the cost is the atomic read-modify-write on each side. The
-cable is a single-producer, single-consumer queue per direction and could
-be lock-free; `register_cancel` locks the region on every pending poll to
-compare wakers. Neither was changed in this pass.
+transports (`Ports`, the connection table in `Host`) and, since M3 of the
+Step conversion, the lend of each task's `Env` and the run's queue of
+wakes. None is contended; the cost is the atomic read-modify-write on
+each side.
 
 ### Packet buffers: Linux's design and what pays here
 

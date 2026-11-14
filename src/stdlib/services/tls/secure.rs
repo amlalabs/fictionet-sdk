@@ -1,9 +1,8 @@
 use super::{Handshake, Negotiation, TlsLayer};
 use fictionet::stdlib::layer::{
-    Admit, ByteStream, Chain, CommandOf, Env, EventOf, Later, Layer, Side, StreamCommand,
-    StreamEvent, Successor,
+    Admit, ByteStream, Chain, CommandOf, Env, EventOf, Later, Layer, Lower, Side, StreamCommand,
+    StreamEvent, Successor, Upper,
 };
-use fictionet::time::Instant;
 use fictionet_buf::Audit;
 
 /// A TLS negotiation layer with the layer above it made once the handshake is done,
@@ -102,7 +101,7 @@ where
 
     fn on_event(
         &mut self,
-        env: &mut Env<'_, Self::Report>,
+        env: &mut Env<'_, Self::Report, Self::Timer>,
         event: StreamEvent,
     ) -> Result<Admit<StreamEvent>, Self::Error> {
         if self.refused {
@@ -113,7 +112,7 @@ where
 
     fn on_command(
         &mut self,
-        env: &mut Env<'_, Self::Report>,
+        env: &mut Env<'_, Self::Report, Self::Timer>,
         command: CommandOf<U::Upper>,
     ) -> Result<Admit<CommandOf<U::Upper>>, Self::Error> {
         if self.refused {
@@ -124,25 +123,30 @@ where
 
     fn on_timer(
         &mut self,
-        env: &mut Env<'_, Self::Report>,
+        env: &mut Env<'_, Self::Report, Self::Timer>,
         timer: Self::Timer,
-    ) -> Result<bool, Self::Error> {
+    ) -> Result<(), Self::Error> {
         self.chain.on_timer(env, timer)
     }
 
     fn on_done(
         &mut self,
-        env: &mut Env<'_, Self::Report>,
+        env: &mut Env<'_, Self::Report, Self::Timer>,
         done: Self::Done,
     ) -> Result<(), Self::Error> {
         self.chain.on_done(env, done)
     }
 
-    fn advance(&mut self, env: &mut Env<'_, Self::Report>) -> Result<bool, Self::Error> {
+    fn advance(
+        &mut self,
+        env: &mut Env<'_, Self::Report, Self::Timer>,
+    ) -> Result<bool, Self::Error> {
         if self.refused {
             return Ok(false);
         }
-        let lower = env.scoped(Side::Lower, |env| self.chain.lower_mut().step(env));
+        let lower = env.scoped(self.chain.lower_mut(), Side::Lower, Lower, |driven, env| {
+            driven.step(env)
+        });
         let mut moved = lower.as_ref().copied().unwrap_or(false);
         match self.tls().handshake() {
             Handshake::Pending => return lower.map_err(Side::Lower),
@@ -162,11 +166,15 @@ where
                 if let Some(make) = self.make.take() {
                     let Some(upper) = make(self.tls()) else {
                         self.refused = true;
+                        // A refused connection has nothing left to time.
+                        env.disarm_where(|_| true);
                         return Ok(true);
                     };
                     // The chain calls the `Later` one level down, on its upper side.
                     let later = self.chain.upper_mut();
-                    env.scoped(Side::Upper, |env| later.set(env, upper));
+                    env.scoped(later, Side::Upper, Upper, |later, env| {
+                        later.set(env, upper)
+                    });
                     moved = true;
                 }
             }
@@ -178,7 +186,10 @@ where
         Ok(upper? || moved)
     }
 
-    fn take_command(&mut self, env: &mut Env<'_, Self::Report>) -> Option<CommandOf<ByteStream>> {
+    fn take_command(
+        &mut self,
+        env: &mut Env<'_, Self::Report, Self::Timer>,
+    ) -> Option<CommandOf<ByteStream>> {
         if self.refused {
             return (!std::mem::replace(&mut self.reset_sent, true))
                 .then_some(StreamCommand::Reset);
@@ -199,13 +210,6 @@ where
             return None;
         }
         self.chain.take_work()
-    }
-
-    fn deadline(&self) -> Option<(Instant, Self::Timer)> {
-        if self.refused {
-            return None;
-        }
-        self.chain.deadline()
     }
 }
 
@@ -238,7 +242,7 @@ struct Driven<T> {
 }
 
 impl<T: Negotiation> Driven<T> {
-    fn step(&mut self, env: &mut Env<'_, T::Report>) -> Result<bool, T::Error> {
+    fn step(&mut self, env: &mut Env<'_, T::Report, T::Timer>) -> Result<bool, T::Error> {
         let advanced = self.tls.advance(env);
         let mut moved = false;
         if self.urgent.is_none() {
@@ -280,7 +284,7 @@ impl<T: Negotiation> Layer for Driven<T> {
 
     fn on_event(
         &mut self,
-        env: &mut Env<'_, Self::Report>,
+        env: &mut Env<'_, Self::Report, Self::Timer>,
         event: StreamEvent,
     ) -> Result<Admit<StreamEvent>, Self::Error> {
         self.tls.on_event(env, event)
@@ -288,7 +292,7 @@ impl<T: Negotiation> Layer for Driven<T> {
 
     fn on_command(
         &mut self,
-        env: &mut Env<'_, Self::Report>,
+        env: &mut Env<'_, Self::Report, Self::Timer>,
         command: StreamCommand,
     ) -> Result<Admit<StreamCommand>, Self::Error> {
         self.tls.on_command(env, command)
@@ -296,21 +300,24 @@ impl<T: Negotiation> Layer for Driven<T> {
 
     fn on_timer(
         &mut self,
-        env: &mut Env<'_, Self::Report>,
+        env: &mut Env<'_, Self::Report, Self::Timer>,
         timer: Self::Timer,
-    ) -> Result<bool, Self::Error> {
+    ) -> Result<(), Self::Error> {
         self.tls.on_timer(env, timer)
     }
 
     fn on_done(
         &mut self,
-        env: &mut Env<'_, Self::Report>,
+        env: &mut Env<'_, Self::Report, Self::Timer>,
         done: Self::Done,
     ) -> Result<(), Self::Error> {
         self.tls.on_done(env, done)
     }
 
-    fn take_command(&mut self, env: &mut Env<'_, Self::Report>) -> Option<StreamCommand> {
+    fn take_command(
+        &mut self,
+        env: &mut Env<'_, Self::Report, Self::Timer>,
+    ) -> Option<StreamCommand> {
         self.tls.take_command(env)
     }
 
@@ -325,10 +332,6 @@ impl<T: Negotiation> Layer for Driven<T> {
     fn take_work(&mut self) -> Option<Self::Work> {
         self.tls.take_work()
     }
-
-    fn deadline(&self) -> Option<(Instant, Self::Timer)> {
-        self.tls.deadline()
-    }
 }
 
 #[cfg(test)]
@@ -341,6 +344,7 @@ mod tests {
     use super::*;
     use fictionet::Seed;
     use fictionet::stdlib::layer::{Harness, StreamCommand, Top};
+    use fictionet::time::Instant;
 
     #[derive(fictionet_buf::Audit, Debug)]
     struct Select;
@@ -354,8 +358,11 @@ mod tests {
         FailWithError,
     }
 
-    #[derive(Clone, Debug, PartialEq, Eq)]
+    #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
     struct Deadline;
+
+    /// When the replacement's handshake times out.
+    const DUE: Duration = Duration::from_secs(1);
 
     #[derive(Debug, PartialEq, Eq)]
     struct Expired;
@@ -387,6 +394,18 @@ mod tests {
         }
     }
 
+    impl Replacement {
+        /// Keeps the handshake's timer armed while the handshake is
+        /// pending, and disarmed once it is not.
+        fn keep_deadline(&self, env: &mut Env<'_, Selected, Deadline>) {
+            if matches!(self.state, Handshake::Pending) {
+                let _ = env.arm(Deadline, Instant::ZERO + DUE);
+            } else {
+                env.disarm(&Deadline);
+            }
+        }
+    }
+
     impl Negotiation for Replacement {
         fn handshake(&self) -> Handshake<'_> {
             self.state
@@ -408,7 +427,7 @@ mod tests {
 
         fn on_event(
             &mut self,
-            _: &mut Env<'_, Selected>,
+            _: &mut Env<'_, Selected, Deadline>,
             event: StreamEvent,
         ) -> Result<Admit<StreamEvent>, Expired> {
             if self.event.is_some() {
@@ -420,7 +439,7 @@ mod tests {
 
         fn on_command(
             &mut self,
-            _: &mut Env<'_, Selected>,
+            _: &mut Env<'_, Selected, Deadline>,
             command: StreamCommand,
         ) -> Result<Admit<StreamCommand>, Expired> {
             Ok(Admit::Blocked(command))
@@ -428,7 +447,7 @@ mod tests {
 
         fn on_done(
             &mut self,
-            env: &mut Env<'_, Selected>,
+            env: &mut Env<'_, Selected, Deadline>,
             selected: Selected,
         ) -> Result<(), Expired> {
             self.state = match selected {
@@ -452,28 +471,40 @@ mod tests {
                 }
             };
             env.report(selected);
+            self.keep_deadline(env);
             Ok(())
         }
 
-        fn advance(&mut self, _: &mut Env<'_, Selected>) -> Result<bool, Expired> {
-            if std::mem::take(&mut self.fail_on_advance) {
+        fn advance(&mut self, env: &mut Env<'_, Selected, Deadline>) -> Result<bool, Expired> {
+            let failed = std::mem::take(&mut self.fail_on_advance);
+            if failed {
                 self.state = Handshake::Failed;
-                if std::mem::take(&mut self.fail_with_error) {
-                    Err(Expired)
-                } else {
-                    Ok(true)
-                }
-            } else {
-                Ok(false)
             }
+            self.keep_deadline(env);
+            if failed && std::mem::take(&mut self.fail_with_error) {
+                return Err(Expired);
+            }
+            Ok(failed)
         }
 
-        fn on_timer(&mut self, _: &mut Env<'_, Selected>, _: Deadline) -> Result<bool, Expired> {
+        /// A handshake still pending when its timer goes off fails the
+        /// connection.
+        fn on_timer(
+            &mut self,
+            _: &mut Env<'_, Selected, Deadline>,
+            _: Deadline,
+        ) -> Result<(), Expired> {
+            if !matches!(self.state, Handshake::Pending) {
+                return Ok(());
+            }
             self.state = Handshake::Failed;
             Err(Expired)
         }
 
-        fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<StreamCommand> {
+        fn take_command(
+            &mut self,
+            _: &mut Env<'_, Self::Report, Self::Timer>,
+        ) -> Option<StreamCommand> {
             None
         }
 
@@ -490,11 +521,6 @@ mod tests {
 
         fn take_work(&mut self) -> Option<Select> {
             self.select.take()
-        }
-
-        fn deadline(&self) -> Option<(Instant, Deadline)> {
-            matches!(self.state, Handshake::Pending)
-                .then_some((Instant::ZERO + Duration::from_secs(1), Deadline))
         }
     }
 
@@ -519,7 +545,7 @@ mod tests {
 
         fn on_event(
             &mut self,
-            _: &mut Env<'_, Infallible>,
+            _: &mut Env<'_, Infallible, Infallible>,
             event: StreamEvent,
         ) -> Result<Admit<StreamEvent>, Infallible> {
             if !self.ready.load(Ordering::Relaxed) {
@@ -540,13 +566,16 @@ mod tests {
 
         fn on_command(
             &mut self,
-            _: &mut Env<'_, Infallible>,
+            _: &mut Env<'_, Infallible, Infallible>,
             command: Infallible,
         ) -> Result<Admit<Infallible>, Infallible> {
             match command {}
         }
 
-        fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<StreamCommand> {
+        fn take_command(
+            &mut self,
+            _: &mut Env<'_, Self::Report, Self::Timer>,
+        ) -> Option<StreamCommand> {
             None
         }
 
@@ -607,7 +636,10 @@ mod tests {
         assert_eq!(builds.load(Ordering::Relaxed), 1);
         let reports: Vec<_> = h.driver().observations().drain().collect();
         assert_eq!(reports, [Side::Lower(Selected::Accept)]);
-        assert!(h.layer().deadline().is_none());
+        assert!(
+            h.driver().timers().is_empty(),
+            "an established handshake has no deadline"
+        );
     }
 
     #[test]
@@ -738,15 +770,13 @@ mod tests {
             Replacement::new(),
             application(builds.clone(), Arc::new(AtomicBool::new(true))),
         );
-        assert_eq!(
-            secure.deadline(),
-            Some((
-                Instant::ZERO + Duration::from_secs(1),
-                Side::Lower(Deadline)
-            ))
-        );
         let mut h = Harness::new(Seed::from_u64(44), secure);
-        assert_eq!(h.advance(Duration::from_secs(1)), Err(Side::Lower(Expired)));
+        h.settle().unwrap();
+        assert_eq!(
+            h.driver().timers().get(&Side::Lower(Deadline)),
+            Some(Instant::ZERO + DUE)
+        );
+        assert_eq!(h.advance(DUE), Err(Side::Lower(Expired)));
         assert_eq!(builds.load(Ordering::Relaxed), 0);
         assert!(h.layer().upper().is_none());
         assert_eq!(h.layer().tls().handshake(), Handshake::Failed);

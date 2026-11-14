@@ -30,7 +30,7 @@ use fictionet::stdlib::web::httpd::Body;
 
 mod tls;
 
-use tls::TlsStream;
+use tls::{Sessions, TlsStream};
 
 /// An HTTP/1.1 client using host DNS, pooled sockets and verified TLS.
 /// It works with any executor; its runtime only drives host I/O.
@@ -83,7 +83,7 @@ impl Client {
         exchanges: usize,
     ) -> Result<Self, Error> {
         tls.alpn_protocols = vec![b"http/1.1".to_vec()];
-        tls.resumption = rustls::client::Resumption::store(client_session_store(budget)?);
+        let sessions = Sessions::new(client_session_store(budget)?);
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(1)
             .enable_all()
@@ -100,6 +100,7 @@ impl Client {
             .build(Connector {
                 tcp,
                 tls: Arc::new(tls),
+                sessions,
                 budget: budget.clone(),
                 timeout,
             });
@@ -320,6 +321,7 @@ type BoxError = Box<dyn std::error::Error + Send + Sync>;
 struct Connector {
     tcp: HttpConnector,
     tls: Arc<rustls::ClientConfig>,
+    sessions: Sessions,
     budget: Budget,
     timeout: Duration,
 }
@@ -352,6 +354,7 @@ impl Service<http::Uri> for Connector {
         };
         let connect = self.tcp.call(uri);
         let tls = self.tls.clone();
+        let sessions = self.sessions.clone();
         let budget = self.budget.clone();
         let timeout = self.timeout;
         Box::pin(async move {
@@ -359,9 +362,9 @@ impl Service<http::Uri> for Connector {
                 let tcp = connect.await?;
                 Ok::<_, BoxError>(match name {
                     None => Socket::Plain(tcp),
-                    Some(name) => {
-                        Socket::Tls(Box::new(TlsStream::connect(tcp, tls, name, &budget).await?))
-                    }
+                    Some(name) => Socket::Tls(Box::new(
+                        TlsStream::connect(tcp, tls, name, &budget, &sessions).await?,
+                    )),
                 })
             })
             .await??;

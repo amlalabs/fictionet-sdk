@@ -7,10 +7,10 @@ use super::{FIXED_PLACES, fixed, grown};
 use crate::{Audit, Budget, Charge, Fork, Held};
 
 /// The smaller proof size the comparisons also run at.
-const SMALL: usize = 2;
+pub(super) const SMALL: usize = 2;
 
 /// Calls `run` with every sequence of `steps` numbers below `kinds`.
-fn every_sequence(kinds: u32, steps: u32, mut run: impl FnMut(&[u32])) -> u32 {
+pub(super) fn every_sequence(kinds: u32, steps: u32, mut run: impl FnMut(&[u32])) -> u32 {
     let mut calls = vec![0; steps as usize];
     let mut count = 0;
     for code in 0..kinds.pow(steps) {
@@ -183,7 +183,8 @@ fn queues_compare<const N: usize>() {
 /// that is never there, taking the first entry, empty or not, or a change
 /// through `get_mut` under every key. The answers are what each call
 /// returns, and after it the length, the value under every key, the first
-/// entry and the entries in key order.
+/// entry and the entries in key order, and after the last call the entries in
+/// every range of keys.
 #[test]
 fn the_array_table_answers_as_a_btree_map_does() {
     tables_agree::<FIXED_PLACES>();
@@ -260,6 +261,14 @@ fn tables_agree<const N: usize>() {
             }
             assert_eq!(std.first(), fixed.first());
             assert!(std.iter().eq(fixed.iter()));
+        }
+        // After the last call, every range of keys, empty ones included.
+        for low in 0..=KEYS + 1 {
+            for high in low..=KEYS + 1 {
+                assert!(std.range(low..high).eq(fixed.range(low..high)));
+                assert!(std.range(low..=high).eq(fixed.range(low..=high)));
+            }
+            assert!(std.range(low..).eq(fixed.range(low..)));
         }
     });
     assert_eq!(runs, KINDS.pow(5));

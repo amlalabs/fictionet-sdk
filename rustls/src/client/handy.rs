@@ -1,3 +1,4 @@
+use fictionet_buf::Fork;
 use pki_types::ServerName;
 
 use crate::budget::BudgetHandle;
@@ -7,31 +8,37 @@ use crate::sync::Arc;
 use crate::{client, sign, NamedGroup};
 
 /// An implementer of `ClientSessionStore` which does nothing.
-#[derive(Debug)]
-pub(super) struct NoClientSessionStorage;
+#[derive(Debug, Fork)]
+pub(crate) struct NoClientSessionStorage;
 
 impl client::ClientSessionStore for NoClientSessionStorage {
+    fn fork(&self) -> alloc::boxed::Box<dyn client::ClientSessionStore> {
+        alloc::boxed::Box::new(Fork::fork(self))
+    }
     fn budget(&self) -> Option<BudgetHandle> {
         None
     }
 
-    fn set_kx_hint(&self, _: &ServerName<'_>, _: NamedGroup) {}
+    fn set_kx_hint(&mut self, _: &ServerName<'_>, _: NamedGroup) {}
 
     fn kx_hint(&self, _: &ServerName<'_>) -> Option<NamedGroup> {
         None
     }
 
-    fn set_tls12_session(&self, _: &ServerName<'_>, _: persist::Tls12ClientSessionValue) {}
+    fn set_tls12_session(&mut self, _: &ServerName<'_>, _: persist::Tls12ClientSessionValue) {}
 
     fn tls12_session(&self, _: &ServerName<'_>) -> Option<persist::Tls12ClientSessionValue> {
         None
     }
 
-    fn remove_tls12_session(&self, _: &ServerName<'_>) {}
+    fn remove_tls12_session(&mut self, _: &ServerName<'_>) {}
 
-    fn insert_tls13_ticket(&self, _: &ServerName<'_>, _: persist::Tls13ClientSessionValue) {}
+    fn insert_tls13_ticket(&mut self, _: &ServerName<'_>, _: persist::Tls13ClientSessionValue) {}
 
-    fn take_tls13_ticket(&self, _: &ServerName<'_>) -> Option<persist::Tls13ClientSessionValue> {
+    fn take_tls13_ticket(
+        &mut self,
+        _: &ServerName<'_>,
+    ) -> Option<persist::Tls13ClientSessionValue> {
         None
     }
 }
@@ -44,9 +51,9 @@ mod cache {
     use pki_types::ServerName;
 
     use crate::budget::{Account, BudgetHandle, Paid};
-    use crate::lock::Mutex;
     use crate::msgs::persist;
     use crate::NamedGroup;
+    use fictionet_buf::Fork;
 
     const MAX_TLS13_TICKETS_PER_SERVER: usize = 8;
 
@@ -66,6 +73,19 @@ mod cache {
         /// The name's copy and the tickets' array; freed before it is
         /// given back. Each session pays for itself.
         _paid: Paid,
+    }
+
+    impl Fork for ServerData {
+        fn fork(&self) -> Self {
+            Self {
+                name: self.name.clone(),
+                kx_hint: self.kx_hint,
+                #[cfg(feature = "tls12")]
+                tls12: self.tls12.fork(),
+                tls13: self.tls13.fork(),
+                _paid: self._paid.fork(),
+            }
+        }
     }
 
     impl ServerData {
@@ -101,6 +121,17 @@ mod cache {
         account: Account,
         /// The array; freed before it is given back.
         _paid: Paid,
+    }
+
+    impl Fork for Servers {
+        fn fork(&self) -> Self {
+            Self {
+                list: self.list.fork(),
+                max: self.max,
+                account: None,
+                _paid: self._paid.fork(),
+            }
+        }
     }
 
     impl Servers {
@@ -149,8 +180,9 @@ mod cache {
     /// in memory.
     ///
     /// It enforces a limit on the number of entries to bound memory usage.
+    #[derive(Fork)]
     pub struct ClientSessionMemoryCache {
-        servers: Mutex<Servers>,
+        servers: Servers,
     }
 
     impl ClientSessionMemoryCache {
@@ -164,13 +196,10 @@ mod cache {
         /// For example, `new(100)` remembers up to 13 servers. Any `size`
         /// from 1 to 8 remembers one server, and a `size` of 0 remembers
         /// none.
-        #[cfg(feature = "std")]
         pub fn new(size: usize) -> Self {
             Self {
-                servers: Mutex::new(
-                    Servers::new(Self::max_servers(size), None)
-                        .expect("an unbudgeted cache is made"),
-                ),
+                servers: Servers::new(Self::max_servers(size), None)
+                    .expect("an unbudgeted cache is made"),
             }
         }
 
@@ -184,7 +213,7 @@ mod cache {
         #[cfg(feature = "std")]
         pub fn with_budget(size: usize, budget: BudgetHandle) -> Option<Self> {
             Some(Self {
-                servers: Mutex::new(Servers::new(Self::max_servers(size), Some(budget))?),
+                servers: Servers::new(Self::max_servers(size), Some(budget))?,
             })
         }
 
@@ -198,16 +227,6 @@ mod cache {
         /// For example, `new(100)` remembers up to 13 servers. Any `size`
         /// from 1 to 8 remembers one server, and a `size` of 0 remembers
         /// none.
-        #[cfg(not(feature = "std"))]
-        pub fn new<M: crate::lock::MakeMutex>(size: usize) -> Self {
-            Self {
-                servers: Mutex::new::<M>(
-                    Servers::new(Self::max_servers(size), None)
-                        .expect("an unbudgeted cache is made"),
-                ),
-            }
-        }
-
         fn max_servers(size: usize) -> usize {
             // Round up so that any non-zero size holds at least one server.
             size.saturating_add(MAX_TLS13_TICKETS_PER_SERVER - 1) / MAX_TLS13_TICKETS_PER_SERVER
@@ -215,34 +234,29 @@ mod cache {
     }
 
     impl super::client::ClientSessionStore for ClientSessionMemoryCache {
+        fn fork(&self) -> alloc::boxed::Box<dyn super::client::ClientSessionStore> {
+            alloc::boxed::Box::new(Fork::fork(self))
+        }
         fn budget(&self) -> Option<BudgetHandle> {
-            self.servers.lock().unwrap().account.clone()
+            self.servers.account.clone()
         }
 
-        fn set_kx_hint(&self, server_name: &ServerName<'_>, group: NamedGroup) {
+        fn set_kx_hint(&mut self, server_name: &ServerName<'_>, group: NamedGroup) {
             self.servers
-                .lock()
-                .unwrap()
                 .edit(server_name, |data| data.kx_hint = Some(group));
         }
 
         fn kx_hint(&self, server_name: &ServerName<'_>) -> Option<NamedGroup> {
-            self.servers
-                .lock()
-                .unwrap()
-                .get(server_name)
-                .and_then(|sd| sd.kx_hint)
+            self.servers.get(server_name).and_then(|sd| sd.kx_hint)
         }
 
         fn set_tls12_session(
-            &self,
+            &mut self,
             _server_name: &ServerName<'_>,
             _value: persist::Tls12ClientSessionValue,
         ) {
             #[cfg(feature = "tls12")]
             self.servers
-                .lock()
-                .unwrap()
                 .edit(_server_name, |data| data.tls12 = Some(_value));
         }
 
@@ -255,25 +269,23 @@ mod cache {
 
             #[cfg(feature = "tls12")]
             self.servers
-                .lock()
-                .unwrap()
                 .get(_server_name)
                 .and_then(|sd| sd.tls12.clone())
         }
 
-        fn remove_tls12_session(&self, _server_name: &ServerName<'_>) {
+        fn remove_tls12_session(&mut self, _server_name: &ServerName<'_>) {
             #[cfg(feature = "tls12")]
-            if let Some(data) = self.servers.lock().unwrap().get_mut(_server_name) {
+            if let Some(data) = self.servers.get_mut(_server_name) {
                 data.tls12 = None;
             }
         }
 
         fn insert_tls13_ticket(
-            &self,
+            &mut self,
             server_name: &ServerName<'_>,
             value: persist::Tls13ClientSessionValue,
         ) {
-            self.servers.lock().unwrap().edit(server_name, |data| {
+            self.servers.edit(server_name, |data| {
                 if data.tls13.len() == MAX_TLS13_TICKETS_PER_SERVER {
                     data.tls13.remove(0);
                 }
@@ -282,12 +294,10 @@ mod cache {
         }
 
         fn take_tls13_ticket(
-            &self,
+            &mut self,
             server_name: &ServerName<'_>,
         ) -> Option<persist::Tls13ClientSessionValue> {
             self.servers
-                .lock()
-                .unwrap()
                 .get_mut(server_name)
                 .and_then(|data| data.tls13.pop())
         }
@@ -390,7 +400,7 @@ mod tests {
 
     #[test]
     fn test_noclientsessionstorage_does_nothing() {
-        let c = NoClientSessionStorage {};
+        let mut c = NoClientSessionStorage {};
         let name = ServerName::try_from("example.com").unwrap();
         let now = UnixTime::now();
         let server_cert_verifier: Arc<dyn ServerCertVerifier> = Arc::new(DummyServerCertVerifier);
@@ -517,7 +527,7 @@ mod tests {
     #[test]
     fn test_clientsessionmemorycache_small_sizes_retain_server() {
         for size in 1..=8 {
-            let c = ClientSessionMemoryCache::new(size);
+            let mut c = ClientSessionMemoryCache::new(size);
             let name = ServerName::try_from("example.com").unwrap();
 
             c.set_kx_hint(&name, NamedGroup::X25519);
@@ -533,7 +543,7 @@ mod tests {
     #[cfg(feature = "std")]
     #[test]
     fn test_clientsessionmemorycache_evicts_oldest_server() {
-        let c = ClientSessionMemoryCache::new(9);
+        let mut c = ClientSessionMemoryCache::new(9);
         let first = ServerName::try_from("first.example.com").unwrap();
         let second = ServerName::try_from("second.example.com").unwrap();
         let third = ServerName::try_from("third.example.com").unwrap();

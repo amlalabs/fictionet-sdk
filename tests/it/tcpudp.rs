@@ -1176,54 +1176,6 @@ fn is_port_unreachable(reply: &Packet, sent: &Packet) -> bool {
     }
 }
 
-/// A connection handed to tokio code with `into_tokio`, served from tokio
-/// tasks on other threads while a tokio runtime polls the run. It has no
-/// wall-clock limit of its own, so a loaded machine cannot fail it;
-/// nextest's slow-timeout (`.config/nextest.toml`) stops a run that hangs.
-#[cfg(feature = "tokio")]
-#[test]
-fn tcp_through_tokio_io() {
-    use fictionet::run;
-    use fictionet_test_support::Done;
-    use tokio::io::{AsyncReadExt, AsyncWriteExt};
-    let rt = tokio::runtime::Builder::new_multi_thread()
-        .worker_threads(2)
-        .enable_all()
-        .build()
-        .unwrap();
-    let result = rt.block_on(async {
-        run(fictionet::Seed::random(), |fcx| async move {
-            let (ea, eb) = two_tcp(&fcx, A, B);
-            let mut listener = eb.listen(80)?;
-            let server_fcx = fcx.clone();
-            let server = tokio::spawn(async move {
-                let conn = listener.accept(&server_fcx).await.unwrap();
-                let mut io = conn.into_tokio(&server_fcx);
-                let mut data = Vec::new();
-                io.read_to_end(&mut data).await.unwrap();
-                io.write_all(&data).await.unwrap();
-                io.shutdown().await.unwrap();
-            });
-            let conn = ea.connect(&fcx, SocketAddr::new(ip(B), 80)).await?;
-            let client_fcx = fcx.clone();
-            let client = tokio::spawn(async move {
-                let mut io = conn.into_tokio(&client_fcx);
-                let data = pattern(1_000_000, 9);
-                io.write_all(&data).await.unwrap();
-                io.shutdown().await.unwrap();
-                let mut back = Vec::new();
-                io.read_to_end(&mut back).await.unwrap();
-                assert!(back == data);
-            });
-            server.await?;
-            client.await?;
-            Err(fictionet::Error::from(Done))
-        })
-        .await
-    });
-    assert!(result.unwrap_err().downcast_ref::<Done>().is_some());
-}
-
 /// Relays packets between two cables, dropping the ones `drop_it` picks.
 fn lossy_relay(
     fcx: &Cx,

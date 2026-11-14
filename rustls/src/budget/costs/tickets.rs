@@ -3,6 +3,7 @@
 //! keeps them paid from its own budget, never from the connection that
 //! received them.
 
+use ::alloc::boxed::Box;
 use ::alloc::vec;
 use ::alloc::vec::Vec;
 use core::sync::atomic::{AtomicBool, AtomicI64, Ordering};
@@ -16,7 +17,7 @@ use crate::budget::testing::Limit;
 use crate::budget::tests::{server_chain, TrustAnything};
 use crate::budget::ticket::{self, Issue, Lookup};
 use crate::budget::{BudgetHandle, BufferBudget};
-use crate::client::{ClientSessionMemoryCache, ClientSessionStore, Resumption};
+use crate::client::{ClientSessionMemoryCache, ClientSessionStore};
 use crate::crypto::ring::{default_provider, Ticketer};
 use crate::enums::{CipherSuite, ProtocolVersion};
 use crate::msgs::codec::Codec;
@@ -43,19 +44,23 @@ fn connect(
     server_budget: BudgetHandle,
     resumption_data: &[u8],
     server_step: &mut dyn FnMut(usize, &mut dyn FnMut()),
+    shared: &mut crate::RunState,
 ) -> (ClientConnection, ServerConnection) {
     let mut client = None;
     client_step(&mut || {
         client = Some(match client_budget.clone() {
-            Some(budget) => ClientConnection::with_budget(client_config.clone(), name(), budget),
-            None => ClientConnection::new(client_config.clone(), name()),
+            Some(budget) => {
+                ClientConnection::with_budget(client_config.clone(), name(), budget, shared)
+            }
+            None => ClientConnection::new(client_config.clone(), name(), shared),
         });
     });
     let mut client = client.unwrap().unwrap();
     let mut server = None;
     server_step(0, &mut || {
         let mut made =
-            ServerConnection::with_budget(server_config.clone(), server_budget.clone()).unwrap();
+            ServerConnection::with_budget(server_config.clone(), server_budget.clone(), shared)
+                .unwrap();
         // The application's own data, as large as it sets it.
         alloc::unmeasured(|| made.set_resumption_data(resumption_data));
         server = Some(made);
@@ -74,7 +79,7 @@ fn connect(
             let mut rest = &wire[..];
             while !rest.is_empty() {
                 assert!(server.read_tls(&mut rest).unwrap() > 0);
-                server.process_new_packets().unwrap();
+                server.process_new_packets(shared).unwrap();
             }
         });
         wire.clear();
@@ -87,7 +92,7 @@ fn connect(
             let mut rest = &wire[..];
             while !rest.is_empty() {
                 assert!(client.read_tls(&mut rest).unwrap() > 0);
-                client.process_new_packets().unwrap();
+                client.process_new_packets(shared).unwrap();
             }
         });
         if !client.is_handshaking()
@@ -226,25 +231,26 @@ impl BufferBudget for Payer {
 /// one in TLS 1.3, both trusting one another.
 fn client_and_server(
     version: &'static SupportedProtocolVersion,
-    store: Arc<dyn ClientSessionStore>,
-) -> (Arc<ClientConfig>, Arc<ServerConfig>) {
+    store: Box<dyn ClientSessionStore>,
+) -> (Arc<ClientConfig>, Arc<ServerConfig>, crate::RunState) {
     alloc::unmeasured(|| {
+        let mut shared = crate::run_state::test_state();
         let mut server = ServerConfig::builder_with_provider(Arc::new(default_provider()))
             .with_protocol_versions(&[version])
             .unwrap()
             .with_no_client_auth()
             .with_single_cert(server_chain(), key())
             .unwrap();
-        server.ticketer = Ticketer::new().unwrap();
+        shared.ticketer = Ticketer::new(shared.random.as_mut(), shared.now).unwrap();
         server.send_tls13_tickets = 1;
-        let mut client = ClientConfig::builder_with_provider(Arc::new(default_provider()))
+        let client = ClientConfig::builder_with_provider(Arc::new(default_provider()))
             .with_protocol_versions(&[version])
             .unwrap()
             .dangerous()
             .with_custom_certificate_verifier(Arc::new(TrustAnything::default()))
             .with_no_client_auth();
-        client.resumption = Resumption::store(store);
-        (Arc::new(client), Arc::new(server))
+        shared.client_sessions = store;
+        (Arc::new(client), Arc::new(server), shared)
     })
 }
 
@@ -262,8 +268,8 @@ fn a_kept_ticket_never_holds_its_connection_charged() {
         let store = payers.step(owner, || {
             ClientSessionMemoryCache::with_budget(16, payers.handle(true)).unwrap()
         });
-        let store = alloc::unmeasured(|| Arc::new(store));
-        let (client_config, server_config) = client_and_server(version, store.clone());
+        let store = alloc::unmeasured(|| Box::new(store));
+        let (client_config, server_config, mut shared) = client_and_server(version, store);
         for kind in [HandshakeKind::Full, HandshakeKind::Resumed] {
             payers.connection_gone.store(false, Ordering::Relaxed);
             let (client, server) = connect(
@@ -274,6 +280,7 @@ fn a_kept_ticket_never_holds_its_connection_charged() {
                 unmeasured_server(),
                 &[],
                 &mut |_, f| alloc::unmeasured(f),
+                &mut shared,
             );
             assert_eq!(client.handshake_kind(), Some(kind), "{version:?}");
             alloc::unmeasured(|| drop(server));
@@ -286,7 +293,7 @@ fn a_kept_ticket_never_holds_its_connection_charged() {
         }
         payers.step(owner, || {
             drop(client_config);
-            drop(store);
+            drop(shared);
             drop(server_config);
         });
         assert_eq!(payers.store.used(), 0);
@@ -307,8 +314,8 @@ fn a_store_keeps_a_session_only_with_room_for_it() {
             let store = payers.step(owner, || {
                 ClientSessionMemoryCache::with_budget(1, payers.handle(true)).unwrap()
             });
-            let store = alloc::unmeasured(|| Arc::new(store));
-            let (client_config, server_config) = client_and_server(version, store.clone());
+            let store = alloc::unmeasured(|| Box::new(store));
+            let (client_config, server_config, mut shared) = client_and_server(version, store);
             let (client, server) = connect(
                 &client_config,
                 Some(payers.handle(false)),
@@ -317,16 +324,19 @@ fn a_store_keeps_a_session_only_with_room_for_it() {
                 unmeasured_server(),
                 &[],
                 &mut |_, f| alloc::unmeasured(f),
+                &mut shared,
             );
             alloc::unmeasured(|| drop(server));
             payers.step(owner, || drop(client));
             payers.connection_gone();
             let used = payers.store.used();
             let found = payers.step(owner, || match version.version {
-                ProtocolVersion::TLSv1_3 => store.take_tls13_ticket(&name()).is_some(),
-                _ => store.tls12_session(&name()).is_some(),
+                ProtocolVersion::TLSv1_3 => {
+                    shared.client_sessions.take_tls13_ticket(&name()).is_some()
+                }
+                _ => shared.client_sessions.tls12_session(&name()).is_some(),
             });
-            payers.step(owner, || drop((client_config, store, server_config)));
+            payers.step(owner, || drop((client_config, shared, server_config)));
             assert_eq!(payers.live(), 0);
             (found, used)
         };
@@ -354,8 +364,9 @@ fn client_chain() -> Vec<CertificateDer<'static>> {
 fn sealing_or_storing(
     version: &'static SupportedProtocolVersion,
     seal: bool,
-) -> (Arc<ClientConfig>, Arc<ServerConfig>) {
+) -> (Arc<ClientConfig>, Arc<ServerConfig>, crate::RunState) {
     alloc::unmeasured(|| {
+        let mut shared = crate::run_state::test_state();
         let schemes = default_provider()
             .signature_verification_algorithms
             .supported_schemes();
@@ -370,15 +381,17 @@ fn sealing_or_storing(
         .unwrap();
         match seal {
             true => {
-                server.ticketer = Ticketer::new().unwrap();
-                server.session_storage = Arc::new(NoServerSessionStorage {});
+                shared.ticketer = Ticketer::new(shared.random.as_mut(), shared.now).unwrap();
+                shared.server_sessions = Box::new(NoServerSessionStorage {});
             }
             false => {
-                server.session_storage = ServerSessionSlots::with_budget(
-                    4,
-                    BudgetHandle::from_shared(Limit::new(usize::MAX)),
-                )
-                .unwrap();
+                shared.server_sessions = Box::new(
+                    ServerSessionSlots::with_budget(
+                        4,
+                        BudgetHandle::from_shared(Limit::new(usize::MAX)),
+                    )
+                    .unwrap(),
+                );
             }
         }
         server.send_tls13_tickets = 2;
@@ -391,7 +404,7 @@ fn sealing_or_storing(
             true => client.with_client_auth_cert(client_chain(), key()).unwrap(),
             false => client.with_no_client_auth(),
         };
-        (Arc::new(client), Arc::new(server))
+        (Arc::new(client), Arc::new(server), shared)
     })
 }
 
@@ -406,7 +419,7 @@ fn a_server_makes_and_opens_tickets_in_paid_storage() {
         for seal in [true, false] {
             // A slot keeps a session of at most a kilobyte.
             let data = vec![7u8; if seal { 3000 } else { 300 }];
-            let (client_config, server_config) = sealing_or_storing(version, seal);
+            let (client_config, server_config, mut shared) = sealing_or_storing(version, seal);
             // The step that makes tickets copies the session they hold,
             // kept from earlier steps, four times a ticket: its encoding,
             // the sealed ticket, the message around it and the records it
@@ -435,6 +448,7 @@ fn a_server_makes_and_opens_tickets_in_paid_storage() {
                     BudgetHandle::from_shared(budget.clone()),
                     &data,
                     &mut |input, f| budget.step(&mut costs, input, step, f),
+                    &mut shared,
                 );
                 assert_eq!(server.handshake_kind(), Some(kind), "{version:?} {seal}");
                 if kind == HandshakeKind::Resumed {
@@ -481,36 +495,61 @@ fn session<'a>(
 fn a_ticket_takes_exactly_its_room() {
     let name = DnsName::try_from("testserver.com").unwrap();
     let chain = client_chain();
-    let ticketer = Ticketer::new().unwrap();
-    let slots =
+    let mut shared = crate::run_state::test_state();
+    let mut ticketer = Ticketer::new(shared.random.as_mut(), shared.now).unwrap();
+    let mut slots =
         ServerSessionSlots::with_budget(4, BudgetHandle::from_shared(Limit::new(1 << 20))).unwrap();
-    let random = default_provider().secure_random;
-    let cases: [(Issue<'_>, Lookup<'_>, Option<&[CertificateDer<'_>]>); 2] = [
-        (
-            Issue::Seal(&*ticketer),
-            Lookup::Unseal(&*ticketer),
-            Some(&chain),
-        ),
-        (Issue::Store(&*slots), Lookup::Take(&*slots), None),
-    ];
-    for (issue, lookup, chain) in cases {
+    for seal in [true, false] {
+        let chain = seal.then_some(&chain[..]);
         let session = session(&name, chain, b"data");
         let nonce = [9; ticket::TICKET_NONCE];
-        let room = ticket::ticket_room(issue, nonce.len(), session.encoded_len()).unwrap();
+        let room = ticket::ticket_room(
+            &if seal {
+                Issue::Seal(ticketer.as_mut())
+            } else {
+                Issue::Store(&mut slots)
+            },
+            nonce.len(),
+            session.encoded_len(),
+        )
+        .unwrap();
         let budget = Checked::new(room - 1);
         let mut costs = Costs::new("a ticket in its room");
         let account = Some(BudgetHandle::from_shared(budget.clone()));
         budget.step(&mut costs, 0, STEP, || {
-            let made = ticket::make_ticket(&account, &session, issue, &nonce, &*random).unwrap();
+            let made = ticket::make_ticket(
+                &account,
+                &session,
+                if seal {
+                    Issue::Seal(ticketer.as_mut())
+                } else {
+                    Issue::Store(&mut slots)
+                },
+                &nonce,
+                shared.random.as_mut(),
+                shared.now,
+            )
+            .unwrap();
             assert!(made.is_none(), "a byte short, no ticket");
         });
         assert_eq!((budget.room.used(), budget.room.most()), (0, 0));
 
         budget.room.set_limit(room);
         let made = budget.step(&mut costs, 0, STEP, || {
-            ticket::make_ticket(&account, &session, issue, &nonce, &*random)
-                .unwrap()
-                .unwrap()
+            ticket::make_ticket(
+                &account,
+                &session,
+                if seal {
+                    Issue::Seal(ticketer.as_mut())
+                } else {
+                    Issue::Store(&mut slots)
+                },
+                &nonce,
+                shared.random.as_mut(),
+                shared.now,
+            )
+            .unwrap()
+            .unwrap()
         });
         assert_eq!(
             budget.room.most(),
@@ -522,22 +561,46 @@ fn a_ticket_takes_exactly_its_room() {
         budget.step(&mut costs, 0, STEP, || drop(made));
         assert_eq!(budget.room.used(), 0);
 
-        let most = match lookup {
-            Lookup::Unseal(_) => ticket.len(),
-            Lookup::Take(store) | Lookup::Get(store) => store.most_value(),
+        let most = if seal {
+            ticket.len()
+        } else {
+            crate::server::StoresServerSessions::most_value(&slots)
         };
         budget.room.set_limit(most - 1);
         budget.step(&mut costs, 0, STEP, || {
-            assert!(ticket::open_ticket(&account, &ticket, lookup).is_none());
+            assert!(ticket::open_ticket(
+                &account,
+                &ticket,
+                if seal {
+                    Lookup::Unseal(ticketer.as_mut())
+                } else {
+                    Lookup::Take(&mut slots)
+                },
+                shared.random.as_mut(),
+                shared.now
+            )
+            .is_none());
         });
         assert_eq!(budget.room.used(), 0);
-        if let Lookup::Take(store) = lookup {
-            let kept = alloc::unmeasured(|| store.get(&ticket));
+        if !seal {
+            let kept =
+                alloc::unmeasured(|| crate::server::StoresServerSessions::get(&slots, &ticket));
             assert!(kept.is_some(), "a refused take leaves the session");
         }
         budget.room.set_limit(most);
         budget.step(&mut costs, 0, STEP, || {
-            let plain = ticket::open_ticket(&account, &ticket, lookup).unwrap();
+            let plain = ticket::open_ticket(
+                &account,
+                &ticket,
+                if seal {
+                    Lookup::Unseal(ticketer.as_mut())
+                } else {
+                    Lookup::Take(&mut slots)
+                },
+                shared.random.as_mut(),
+                shared.now,
+            )
+            .unwrap();
             let opened = ServerSessionValue::read_bytes(&plain).unwrap();
             assert_eq!(opened.sni.as_ref(), Some(&name));
             // The check's own copies are not the open's.
@@ -567,7 +630,7 @@ fn a_cache_replaces_a_server_within_one_servers_room() {
     let kept = |limit: usize| {
         let budget = Checked::new(limit);
         let mut costs = Costs::new("one server's room");
-        let cache = budget.step(&mut costs, 0, STEP, || {
+        let mut cache = budget.step(&mut costs, 0, STEP, || {
             ClientSessionMemoryCache::with_budget(1, BudgetHandle::from_shared(budget.clone()))
                 .unwrap()
         });

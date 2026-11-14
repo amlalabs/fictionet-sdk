@@ -121,13 +121,19 @@ pub struct Report<C, V> {
     pub states: usize,
     /// Choices applied, including those that led to a state already kept.
     pub transitions: usize,
+    /// The most choices on a shortest path from the start to a state
+    /// kept, which is how TLC counts the depth of its search.
+    pub depth: usize,
     /// What it found.
     pub verdict: Verdict<C, V>,
 }
 
 impl<C: fmt::Debug, V: fmt::Debug> fmt::Display for Report<C, V> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let counts = format!("{} states, {} transitions", self.states, self.transitions);
+        let counts = format!(
+            "{} states, {} transitions, depth {}",
+            self.states, self.transitions, self.depth
+        );
         let steps = |f: &mut fmt::Formatter<'_>, title: &str, steps: &[C]| {
             writeln!(f, "  {title} ({} choices):", steps.len())?;
             steps
@@ -262,6 +268,7 @@ fn search<M: Model>(
         transitions: 0,
         ceiling: None,
         every_edge: walk == Walk::Audited,
+        arrows: (walk != Walk::Breadth).then(Vec::new),
     };
     let walked = match walk {
         Walk::Breadth => search.walk_breadth(bounds),
@@ -281,6 +288,7 @@ fn search<M: Model>(
     Report {
         states: search.nodes.len(),
         transitions: search.transitions,
+        depth: search.depth(),
         verdict,
     }
 }
@@ -354,6 +362,11 @@ struct Search<'m, M: Model> {
     ceiling: Option<Ceiling>,
     /// Keep every transition, not only those a liveness check reads.
     every_edge: bool,
+    /// Every transition between kept states, as from and to, for the depth
+    /// of a depth first search, whose nodes keep the depth they were first
+    /// met at rather than their shortest. A breadth first search meets each
+    /// node first by a shortest path, so it needs none.
+    arrows: Option<Vec<(u32, u32)>>,
 }
 
 type Found<M> = Verdict<<M as Model>::Choice, <M as Model>::Violation>;
@@ -378,14 +391,18 @@ impl<M: Model> Search<'_, M> {
         let mut state = self.begin()?;
         // The node the live state is a state of, if any.
         let mut live = Some(0);
-        // Each node on the current path, with the index of its next choice.
-        let mut stack = vec![(0usize, 0usize)];
-        while let Some(&(node, next)) = stack.last() {
+        // Each node on the current path, with the index of its next choice,
+        // and a copy of its state to go back to, if the model makes one.
+        let mut stack: Vec<(usize, usize, Option<M::State>)> = vec![(0, 0, None)];
+        while let Some(&mut (node, next, ref mut saved)) = stack.last_mut() {
             if self.nodes[node].choices.is_none() {
                 // A node is expanded right after it is added, while the
                 // live state is still its state.
                 debug_assert_eq!(live, Some(node));
                 self.expand(node, &state);
+                if self.choices(node).len() > 1 {
+                    *saved = self.model.copy(&state);
+                }
             }
             if next == self.choices(node).len() {
                 stack.pop();
@@ -396,13 +413,20 @@ impl<M: Model> Search<'_, M> {
                 top.1 += 1;
             }
             if live != Some(node) {
-                state = self.rebuild(node)?;
+                let copy = stack
+                    .last()
+                    .and_then(|(_, _, saved)| saved.as_ref())
+                    .and_then(|saved| self.model.copy(saved));
+                state = match copy {
+                    Some(copy) => copy,
+                    None => self.rebuild(node)?,
+                };
             }
             match self.step(node, next, &mut state, bounds)? {
                 // Same key, same meaning: the live state serves as `to`'s.
                 Reached::Known(to) => live = Some(to),
                 Reached::New(to) => {
-                    stack.push((to, 0));
+                    stack.push((to, 0, None));
                     live = Some(to);
                 }
                 Reached::Cut => live = None,
@@ -416,7 +440,8 @@ impl<M: Model> Search<'_, M> {
     /// [`walk`](Self::walk) does.
     fn walk_breadth(&mut self, bounds: Bounds) -> Result<(), Found<M>> {
         // The start state serves the start node; every other node's state
-        // is reached again from the start, once for each of its choices.
+        // is reached again from the start, or copied when the model makes
+        // copies, once for each of its choices.
         let mut start = Some(self.begin()?);
         let mut queue = VecDeque::from([0]);
         while let Some(node) = queue.pop_front() {
@@ -425,11 +450,19 @@ impl<M: Model> Search<'_, M> {
                 None => self.rebuild(node)?,
             };
             self.expand(node, &state);
+            // A copy of the node's state for each choice after the first,
+            // if the model makes one, or else the state reached again.
+            let saved = (self.choices(node).len() > 1)
+                .then(|| self.model.copy(&state))
+                .flatten();
             let mut live = Some(state);
             for next in 0..self.choices(node).len() {
                 let mut state = match live.take() {
                     Some(state) => state,
-                    None => self.rebuild(node)?,
+                    None => match saved.as_ref().and_then(|saved| self.model.copy(saved)) {
+                        Some(copy) => copy,
+                        None => self.rebuild(node)?,
+                    },
                 };
                 if let Reached::New(to) = self.step(node, next, &mut state, bounds)? {
                     queue.push_back(to);
@@ -496,6 +529,7 @@ impl<M: Model> Search<'_, M> {
             if self.link(edge(to, choice)) {
                 self.merges.push(self.edges.len() - 1);
             }
+            self.arrow(node, to);
             return Ok(Reached::Known(to));
         }
         let depth = self.nodes[node].depth + 1;
@@ -515,7 +549,16 @@ impl<M: Model> Search<'_, M> {
         }
         let to = self.add(state, print, Some((node, choice.clone())), depth);
         self.link(edge(to, choice));
+        self.arrow(node, to);
         Ok(Reached::New(to))
+    }
+
+    /// Notes a transition between kept states for the depth.
+    fn arrow(&mut self, from: usize, to: usize) {
+        if let Some(arrows) = &mut self.arrows {
+            let index = |node: usize| u32::try_from(node).expect("fewer than 2^32 states");
+            arrows.push((index(from), index(to)));
+        }
     }
 
     /// Whether `state` has the verdicts kept for `node`, beside its key.
@@ -595,6 +638,37 @@ impl<M: Model> Search<'_, M> {
         } else {
             Err(Verdict::Nondeterministic { path })
         }
+    }
+
+    /// The most choices on a shortest path from the start to a node. A
+    /// breadth first walk kept each node at that distance; after a depth
+    /// first walk it is found breadth first over every transition.
+    fn depth(&self) -> usize {
+        let Some(arrows) = &self.arrows else {
+            return self.nodes.iter().map(|node| node.depth).max().unwrap_or(0);
+        };
+        let mut out: Vec<Vec<u32>> = vec![Vec::new(); self.nodes.len()];
+        for &(from, to) in arrows {
+            out[from as usize].push(to);
+        }
+        let mut distance = vec![None; self.nodes.len()];
+        let mut queue = VecDeque::new();
+        if !self.nodes.is_empty() {
+            distance[0] = Some(0);
+            queue.push_back(0);
+        }
+        let mut deepest = 0;
+        while let Some(node) = queue.pop_front() {
+            let at = distance[node].expect("a queued node has a distance");
+            deepest = at;
+            for to in out[node].iter().map(|&to| to as usize) {
+                if distance[to].is_none() {
+                    distance[to] = Some(at + 1);
+                    queue.push_back(to);
+                }
+            }
+        }
+        deepest
     }
 
     /// Reads the finished graph for deadlocks and cycles.
@@ -873,6 +947,10 @@ mod tests {
         /// When set to `(calls, n)`, the `n`th call of `apply` lands 100
         /// states further on, so one path does not always reach one state.
         flaky: Option<(Cell<u32>, u32)>,
+        /// Whether it copies its states.
+        copies: bool,
+        /// How many times it started.
+        starts: Cell<u32>,
     }
 
     #[derive(Debug)]
@@ -900,6 +978,7 @@ mod tests {
         type Choice = usize;
         type Violation = Bad;
         fn start(&self) -> At {
+            self.starts.set(self.starts.get() + 1);
             At { node: 0, clock: 0 }
         }
         fn choices(&self, state: &At, out: &mut Vec<usize>) {
@@ -933,6 +1012,12 @@ mod tests {
         }
         fn settled(&self, state: &At) -> bool {
             self.settled.contains(&state.node)
+        }
+        fn copy(&self, state: &At) -> Option<At> {
+            self.copies.then_some(At {
+                node: state.node,
+                clock: state.clock,
+            })
         }
         fn eventually(&self, state: &At) -> bool {
             self.eventually
@@ -979,6 +1064,8 @@ mod tests {
             bad_after: None,
             eventually_after: None,
             flaky: None,
+            copies: false,
+            starts: Cell::new(0),
         }
     }
 
@@ -1084,6 +1171,39 @@ mod tests {
         assert!(matches!(report.verdict, Verdict::Holds), "{report}");
         assert_eq!(report.states, 7);
         assert_eq!(report.transitions, 8, "each choice is applied once");
+    }
+
+    /// A model that copies its states is gone back to by its copies, not
+    /// started again, and is explored as one that does not.
+    #[test]
+    fn a_model_that_copies_its_states_is_not_started_again() {
+        let rows = [(0, 1, 0), (0, 2, 1), (1, 3, 0), (2, 3, 1), (3, 4, 0)];
+        let runs = [false, true].map(|copies| {
+            let model = Table {
+                copies,
+                ..table(&rows, &[4])
+            };
+            let report = explore(&model, WIDE);
+            assert!(matches!(report.verdict, Verdict::Holds), "{report}");
+            (report.states, report.transitions, model.starts.get())
+        });
+        let [
+            (states, transitions, replays),
+            (copied_states, copied_transitions, starts),
+        ] = runs;
+        assert_eq!((states, transitions), (copied_states, copied_transitions));
+        assert!(replays > 1, "without copies the explorer replays");
+        assert_eq!(starts, 1, "with copies it starts once");
+    }
+
+    #[test]
+    fn the_depth_is_the_longest_shortest_path() {
+        // Depth first finds 3 through 1 and 2 first, three choices from
+        // the start, though one choice reaches it.
+        let model = table(&[(0, 1, 0), (0, 3, 0), (1, 2, 0), (2, 3, 0)], &[3]);
+        let report = explore(&model, WIDE);
+        assert!(matches!(report.verdict, Verdict::Holds), "{report}");
+        assert_eq!(report.depth, 2, "2 is two choices from the start");
     }
 
     #[test]

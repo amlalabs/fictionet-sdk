@@ -82,7 +82,7 @@ use std::time::Duration;
 
 use fictionet::stdlib::layer::{
     Admit, Budget, ByteStream, Chunk, Datagram, DatagramCommand, DatagramEvent, Datagrams, Driver,
-    DriverError, Layer, Starved, TimerFault, Top,
+    DriverError, Layer, NotAfterNow, Starved, Top,
 };
 use fictionet::stdlib::network::{ConnError, ConnInfo, Connection, DatagramSocket, Transport};
 use fictionet::sync::Mutex;
@@ -197,14 +197,14 @@ pub enum StreamEnd {
 pub enum StackError<E> {
     /// The stack gave up on its connection with this error.
     Layer(E),
-    /// A layer of the stack broke the deadline rule
-    /// ([`Layer::deadline`]), and the driver ended the stack
-    /// ([`DriverError::Timer`]).
+    /// A layer of the stack armed a timer for a time not later than now
+    /// ([`Env::arm`](fictionet::stdlib::layer::Env::arm)), and the driver
+    /// ended the stack ([`DriverError::Timer`]).
     Timer {
-        /// The type name of the layer that broke the rule.
+        /// The type name of the layer that armed it.
         layer: &'static str,
-        /// How it broke it.
-        fault: TimerFault,
+        /// The time it asked for, and the time of its call.
+        refused: NotAfterNow,
     },
     /// The run's [region](fictionet::Cx#regions) was cancelled.
     Cancelled,
@@ -214,7 +214,7 @@ impl<E: core::fmt::Display> core::fmt::Display for StackError<E> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             StackError::Layer(e) => e.fmt(f),
-            StackError::Timer { layer, fault } => write!(f, "{layer} {fault}"),
+            StackError::Timer { layer, refused } => write!(f, "{layer} armed {refused}"),
             StackError::Cancelled => f.write_str("cancelled"),
         }
     }
@@ -234,7 +234,7 @@ impl<E> From<DriverError<E>> for StackError<E> {
     fn from(error: DriverError<E>) -> StackError<E> {
         match error {
             DriverError::Layer(e) => StackError::Layer(e),
-            DriverError::Timer { layer, fault } => StackError::Timer { layer, fault },
+            DriverError::Timer { layer, refused } => StackError::Timer { layer, refused },
         }
     }
 }
