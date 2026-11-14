@@ -214,22 +214,27 @@ fn tables_agree<const N: usize>() {
     });
 }
 
-/// A change that panics still leaves the value under the keys it names
-/// when the guard drops, and a fork keeps its own pairs.
+/// A replaced value is found under the keys it names after the change,
+/// and a fork taken before keeps its own pairs.
 #[test]
-fn a_change_that_unwinds_leaves_the_value_under_its_new_keys() {
+fn a_replaced_value_is_found_under_its_new_keys_and_a_fork_keeps_the_old() {
     let mut tree = grown::IndexedArena::<Named, FIXED_PLACES>::new();
     let id = tree.insert(Named {
         names: [Some(0), Some(0), None],
         payload: 7,
     });
     let original = tree.fork();
-    let unwound = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let mut value = tree.get_mut(id).expect("it is here");
-        value.names = [Some(2), Some(1), None];
-        panic!("the change unwinds");
-    }));
-    assert!(unwound.is_err());
+    let replaced = tree.replace(
+        id,
+        Named {
+            names: [Some(2), Some(1), None],
+            payload: 7,
+        },
+    );
+    assert_eq!(
+        replaced.map(|value| value.names),
+        Some([Some(0), Some(0), None])
+    );
     assert!(tree.matching(0).next().is_none());
     assert_eq!(tree.matching(1).map(|(at, _)| at).collect::<Vec<_>>(), [id]);
     assert_eq!(tree.matching(2).map(|(at, _)| at).collect::<Vec<_>>(), [id]);
@@ -256,7 +261,13 @@ fn a_gone_value_is_found_by_no_key() {
         payload: 1,
     });
     assert_eq!(next.index(), gone.index());
-    assert!(tree.get_mut(gone).is_none() && tree.remove(gone).is_none());
+    let stale = Named {
+        names: [Some(0), None, None],
+        payload: 9,
+    };
+    assert!(tree.replace(gone, stale).is_none() && tree.remove(gone).is_none());
+    assert_eq!(tree.get(next).map(|value| value.payload), Some(1));
+    assert!(tree.matching(0).next().is_none());
     assert_eq!(tree.first().map(|(_, at, _)| at), Some(next));
     tree.renumber();
     assert_eq!(tree.first().map(|(_, at, _)| at), Some(next.renumbered(0)));

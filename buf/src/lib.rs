@@ -52,7 +52,7 @@ pub use fork::Fork;
 pub use fork::share as __fork_share;
 pub use pool::Pool;
 pub use store::{
-    Changing, FIXED_PLACES, Fifo, IndexedArena, IndexedTable, Keys, Places, Seq, Table,
+    FIXED_PLACES, Fifo, IndexedArena, IndexedTable, Keys, PairedArena, Places, Seq, Table,
 };
 
 #[cfg(test)]

@@ -24,7 +24,7 @@ use vstd::prelude::*;
 pub struct AskId(pub(super) Id<Asked>);
 
 /// What the core keeps of an ask until its proc learns it was answered.
-#[derive(Fork, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Fork, PartialEq, Eq, Hash)]
 #[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_verify)]
 pub(super) struct Asked {
     /// The proc that asked.
