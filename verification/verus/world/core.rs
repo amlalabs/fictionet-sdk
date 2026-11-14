@@ -10,7 +10,7 @@ use std::ops::{Bound, RangeInclusive};
 #[cfg(verus_world)]
 use fictionet_buf::Id;
 #[cfg(verus_world)]
-use fictionet_buf::indexed_specs::bounds_cross;
+use fictionet_buf::indexed_specs::{arena_fits, bounds_cross};
 use fictionet_buf::indexed_specs::{first_of, ordered, pairs_of};
 use vstd::prelude::*;
 #[cfg(verus_world)]
@@ -20,18 +20,30 @@ use vstd::std_specs::cmp::{OrdSpec, PartialEqSpec};
 use vstd::std_specs::range::{RangeBoundsSpec, RangeInclusiveView};
 
 #[cfg(verus_world)]
-use super::super::budget::verus_proofs::ledger::{listed, nothing_listed};
+use super::super::Arena as WorldArena;
+#[cfg(verus_world)]
+use super::super::budget::verus_proofs::held_under;
+#[cfg(verus_world)]
+use super::super::budget::verus_proofs::ledger::{
+    held_joined, listed, listed_nothing_added, nothing_listed,
+};
 #[cfg(verus_world)]
 use super::super::link::End;
 #[cfg(verus_world)]
+use super::BudgetId;
+#[cfg(verus_world)]
 use super::{
-    Asked, Core, Ends, Fifo, LINKS, Link, LinkEnd, PROCS, PairedArena, PostKey, ProcRest, Queued,
-    Side,
+    ATTACHMENTS, Arena, Asked, AttachId, Attached, Core, Ends, Fifo, LINKS, Link, LinkEnd, PROCS,
+    PairedArena, PostKey, ProcRest, Queued, Side,
 };
 use super::{ProcId, ProcKey, ProcKeyed};
+#[cfg(verus_world)]
+use crate::AttachError;
 use crate::time::Instant;
 #[cfg(verus_world)]
 use fictionet_buf::indexed_specs::id_of;
+#[cfg(verus_world)]
+use vstd::string::StringSliceAdditionalSpecFns;
 
 verus! {
     impl vstd::std_specs::cmp::PartialEqSpecImpl for ProcId {
@@ -469,9 +481,303 @@ verus! {
         assert(end_holdings(after, Side::Outside) =~= end_holdings(before, Side::Outside));
     }
 
+    /// Trusted standard library contract: two strings are equal exactly
+    /// when they hold the same characters, as vstd's own contract says of
+    /// `String`.
+    #[cfg(verus_world)]
+    #[verifier::external_fn_specification]
+    pub fn str_eq(a: &str, b: &str) -> (equal: bool)
+        ensures equal == (a@ == b@),
+    {
+        <str as PartialEq>::eq(a, b)
+    }
+
+    /// No two attachments have the same name.
+    #[cfg(verus_world)]
+    pub open(in crate::world) spec fn names_unique(attachments: Arena<Attached, ATTACHMENTS>) -> bool {
+        forall|a: (usize, u32), b: (usize, u32)|
+            #[trigger] attachments.values().contains_key(a) && #[trigger] attachments.values().contains_key(b)
+            && attachments.values()[a].name@ == attachments.values()[b].name@ ==> a == b
+    }
+
+    /// `found` is the attachment called `name`, or, if it is none, no
+    /// attachment is called `name`.
+    #[cfg(verus_world)]
+    pub open(in crate::world) spec fn named(
+        attachments: Arena<Attached, ATTACHMENTS>,
+        name: Seq<char>,
+        found: Option<AttachId>,
+    ) -> bool {
+        match found {
+            Some(id) => attachments.resolve(id.0) is Some && attachments.resolve(id.0)->0.name@ == name,
+            None => forall|id: Id<Attached>| #[trigger] attachments.resolve(id) is Some
+                ==> attachments.resolve(id)->0.name@ != name,
+        }
+    }
+
+    /// A walk over every attachment that found none called `name` finds
+    /// that none is.
+    #[cfg(verus_world)]
+    pub(super) broadcast proof fn none_named(
+        attachments: Arena<Attached, ATTACHMENTS>,
+        items: Seq<(Id<Attached>, &Attached)>,
+        name: Seq<char>,
+    )
+        ensures #[trigger] attachments.iteration_from(items, 0)
+            && (forall|k: int| 0 <= k < items.len() ==> (#[trigger] items[k]).1.name@ != name)
+            ==> #[trigger] named(attachments, name, None),
+    {
+        if attachments.iteration_from(items, 0)
+            && (forall|k: int| 0 <= k < items.len() ==> (#[trigger] items[k]).1.name@ != name) {
+            assert forall|id: Id<Attached>| #[trigger] attachments.resolve(id) is Some
+                implies attachments.resolve(id)->0.name@ != name by {
+                attachments.resolve_slot(id);
+                let k = choose|k: int| 0 <= k < items.len() && items[k].0.slot_index() == id.slot_index();
+                attachments.resolve_slot(items[k].0);
+                assert(attachments.resolve(items[k].0) == Some(*items[k].1));
+            }
+        }
+    }
+
+    /// An attachment with a name no other has keeps the names unique.
+    #[cfg(verus_world)]
+    pub(super) proof fn names_kept(
+        before: Arena<Attached, ATTACHMENTS>,
+        after: Arena<Attached, ATTACHMENTS>,
+        key: (usize, u32),
+        attached: Attached,
+    )
+        requires names_unique(before), before.fits(), named(before, attached.name@, None),
+            after.values() == before.values().insert(key, attached),
+        ensures names_unique(after),
+    {
+        assert forall|a: (usize, u32)| #[trigger] before.values().contains_key(a)
+            implies before.values()[a].name@ != attached.name@ by {
+            before.values_id(a);
+            let id = choose|id: Id<Attached>| id.slot_index() == a.0 && id.slot_generation() == a.1
+                && before.resolve(id) == Some(before.values()[a]);
+            assert(before.resolve(id) is Some);
+        }
+    }
+
+    /// A new link whose ends hold nothing, paid for by a live node, keeps
+    /// the ledger: each side's map of holdings gains a holding of nothing.
+    #[cfg(verus_world)]
+    pub(super) proof fn empty_link_tracks(before: Core, after: Core, key: (usize, u32), payer: (usize, u32))
+        requires before.budgets.tracks(before.holdings(), before.root),
+            after.budgets == before.budgets, after.root == before.root,
+            before.budgets.node_map().contains_key(payer),
+            !end_holdings(before.links, Side::Inside).dom().contains(key),
+            !end_holdings(before.links, Side::Outside).dom().contains(key),
+            end_holdings(after.links, Side::Inside)
+                == end_holdings(before.links, Side::Inside).insert(key, (payer, 0nat)),
+            end_holdings(after.links, Side::Outside)
+                == end_holdings(before.links, Side::Outside).insert(key, (payer, 0nat)),
+        ensures after.budgets.tracks(after.holdings(), after.root),
+    {
+        let nodes = before.budgets.node_map();
+        let charges = listed(before.budgets.charge_holdings());
+        let (inside, outside) = (end_holdings(before.links, Side::Inside), end_holdings(before.links, Side::Outside));
+        let (first, second) = (listed(inside), listed(outside));
+        let (more_first, more_second) = (listed(inside.insert(key, (payer, 0nat))), listed(outside.insert(key, (payer, 0nat))));
+        assert(before.holdings() == charges + first + second);
+        assert(after.holdings() == charges + more_first + more_second);
+        listed_nothing_added(nodes, inside, key, payer);
+        listed_nothing_added(nodes, outside, key, payer);
+        assert forall|id: (usize, u32)| held_under(nodes, after.holdings(), id)
+            == #[trigger] held_under(nodes, before.holdings(), id) by {
+            held_joined(nodes, charges + first, second, id);
+            held_joined(nodes, charges, first, id);
+            held_joined(nodes, charges + more_first, more_second, id);
+            held_joined(nodes, charges, more_first, id);
+        }
+        let all = before.holdings();
+        before.budgets.tracks_live(all, before.root);
+        assert forall|i: int| 0 <= i < first.len() implies nodes.contains_key(#[trigger] first[i].0) by {
+            assert(all[charges.len() + i] == first[i]);
+        }
+        assert forall|i: int| 0 <= i < second.len() implies nodes.contains_key(#[trigger] second[i].0) by {
+            assert(all[charges.len() + first.len() + i] == second[i]);
+        }
+        let more = after.holdings();
+        assert forall|i: int| 0 <= i < more.len() implies nodes.contains_key(#[trigger] more[i].0) by {
+            if i < charges.len() {
+                assert(more[i] == all[i]);
+            } else if i < charges.len() + more_first.len() {
+                assert(more[i] == more_first[i - charges.len()]);
+            } else {
+                assert(more[i] == more_second[i - charges.len() - more_first.len()]);
+            }
+        }
+        before.budgets.tracks_alike(before.holdings(), after.holdings(), before.root);
+    }
+
+    /// Whether `name` is one an attachment may have: 1 to 255 bytes, as
+    /// `str::len` counts them.
+    #[cfg(verus_world)]
+    pub open(in crate::world) spec fn name_fits(name: &str) -> bool {
+        name@.len() != 0 && name.spec_bytes().len() as usize <= 255
+    }
+
+    /// Why `core` refuses to attach `name`, if it does: a name that does not
+    /// fit, a name taken, then a full arena of links or of attachments.
+    #[cfg(verus_world)]
+    pub open(in crate::world) spec fn attach_refused(core: Core, name: &str) -> Option<AttachError> {
+        if !name_fits(name) {
+            Some(AttachError::BadName)
+        } else if !named(core.attachments, name@, None) {
+            Some(AttachError::Taken)
+        } else if !core.links.keyed_arena().has_room() {
+            Some(AttachError::ArenaFull(WorldArena::Links))
+        } else if !core.attachments.has_room() {
+            Some(AttachError::ArenaFull(WorldArena::Attachments))
+        } else {
+            None
+        }
+    }
+
+    /// The arena among the budget nodes', the links' and the attachments'
+    /// that is full, if one is, for an attachment from outside the world:
+    /// the attachments' does not count when it `replaces` a stale one.
+    #[cfg(verus_world)]
+    pub open(in crate::world) spec fn outside_full(core: Core, replaces: bool) -> Option<WorldArena> {
+        if !core.budgets.can_add() {
+            Some(WorldArena::BudgetNodes)
+        } else if !core.links.keyed_arena().has_room() {
+            Some(WorldArena::Links)
+        } else if !replaces && !core.attachments.has_room() {
+            Some(WorldArena::Attachments)
+        } else {
+            None
+        }
+    }
+
+    /// The full arena that refuses an attachment from outside called
+    /// `name`, if one does: a stale attachment of that name gives up its
+    /// place in the attachments' arena.
+    #[cfg(verus_world)]
+    pub open(in crate::world) spec fn outside_refused(core: Core, name: &str) -> Option<WorldArena> {
+        outside_full(core, !named(core.attachments, name@, None))
+    }
+
+    /// The link of a new attachment `id`, paid for by `payer`: its ends
+    /// belong to no proc, and it has no limit.
+    #[cfg(verus_world)]
+    pub open(in crate::world) spec fn attachment_link(id: AttachId, payer: BudgetId) -> Link {
+        Link { limit: None, owners: [None, None], payer, inbox: false, attachment: Some(id) }
+    }
+
+    /// What attaching `name` with `mtu`, paid for by `payer`, leaves of
+    /// `before` in `after`: when nothing refuses it, a new attachment `id`
+    /// of that name and MTU, whose new link is paid for by `payer`, holds
+    /// nothing, and has ends that belong to no proc; and the rest of the
+    /// core as it was. When something refuses it, the core as it was and
+    /// the refusal.
+    #[cfg(verus_world)]
+    pub open(in crate::world) spec fn attach_done(
+        before: Core, after: Core, name: &str, mtu: u16, payer: BudgetId, result: Result<AttachId, AttachError>,
+    ) -> bool {
+        match result {
+            Err(error) => after == before && attach_refused(before, name) == Some(error),
+            Ok(id) => {
+                let attached = after.attachments.resolve(id.0)->0;
+                &&& attach_refused(before, name) is None
+                &&& after.attachments.resolve(id.0) is Some
+                &&& attached.name@ == name@ && attached.mtu == mtu
+                &&& attached.refused is None && attached.dropped == 0
+                &&& after.attachments.values() == before.attachments.values().insert(
+                    (id.0.slot_index(), id.0.slot_generation()), attached)
+                &&& before.links.keyed_arena().resolve(attached.link) is None
+                &&& after.links.keyed_arena().resolve(attached.link) == Some(attachment_link(id, payer))
+                &&& after.links.rest_at(attached.link) is Some
+                &&& after.links.rest_at(attached.link)->0.hold_nothing()
+                &&& forall|other: Id<Link>| other.slot_index() != attached.link.slot_index() ==>
+                    after.links.keyed_arena().resolve(other) == before.links.keyed_arena().resolve(other)
+                    && after.links.rest_at(other) == before.links.rest_at(other)
+                &&& after == (Core { links: after.links, attachments: after.attachments, ..before })
+            },
+        }
+    }
+
+    /// A new attachment, with a name no other has, and its new link, which
+    /// holds nothing and is paid for by a live node, keep what every call
+    /// on the core keeps.
+    #[cfg(verus_world)]
+    pub(super) proof fn attach_kept(
+        before: Core, after: Core, id: AttachId, link: Id<Link>, payer: BudgetId,
+    )
+        requires before.kept(),
+            before.budgets.node_map().contains_key(payer.identity()),
+            after == (Core { links: after.links, attachments: after.attachments, ..before }),
+            after.links.paired(), after.attachments.valid(),
+            after.attachments.resolve(id.0) is Some,
+            named(before.attachments, after.attachments.resolve(id.0)->0.name@, None),
+            after.attachments.values() == before.attachments.values().insert(
+                (id.0.slot_index(), id.0.slot_generation()), after.attachments.resolve(id.0)->0),
+            forall|other: Id<Link>| before.links.keyed_arena().resolve(other) is Some ==>
+                other.slot_index() != link.slot_index(),
+            after.links.keyed_arena().values() == before.links.keyed_arena().values().insert(
+                (link.slot_index(), link.slot_generation()), attachment_link(id, payer)),
+            after.links.keyed_arena().resolve(link) == Some(attachment_link(id, payer)),
+            after.links.rest_at(link) is Some, after.links.rest_at(link)->0.hold_nothing(),
+            forall|other: Id<Link>| other.slot_index() != link.slot_index() ==>
+                after.links.keyed_arena().resolve(other) == before.links.keyed_arena().resolve(other)
+                && after.links.rest_at(other) == before.links.rest_at(other),
+        ensures after.kept(),
+    {
+        broadcast use fictionet_buf::indexed_specs::id_of_names;
+        let key = (link.slot_index(), link.slot_generation());
+        arena_fits(before.attachments);
+        before.attachments.values_resolve(id.0);
+        names_kept(before.attachments, after.attachments,
+            (id.0.slot_index(), id.0.slot_generation()), after.attachments.resolve(id.0)->0);
+        // Every link keeps its counts: the new one holds nothing.
+        assert forall|other: Id<Link>| #[trigger] after.links.rest_at(other) is Some
+            && after.links.keyed_arena().resolve(other) is Some
+            implies link_kept(after.links.keyed_arena().resolve(other)->0, after.links.rest_at(other)->0) by {
+            if other.slot_index() == link.slot_index() {
+                after.links.keyed_arena().resolve_slot(other);
+                after.links.keyed_arena().resolve_slot(link);
+                assert(other.slot_generation() == link.slot_generation());
+                assert(id_of::<Link>((other.slot_index(), other.slot_generation())) == other);
+                assert(id_of::<Link>((link.slot_index(), link.slot_generation())) == link);
+                assert(queued_bytes(Seq::<Queued>::empty()) == 0);
+            } else {
+                assert(before.links.rest_at(other) is Some);
+            }
+        }
+        // Each side's holdings gain the new link's, of nothing.
+        before.links.paired_valid();
+        after.links.paired_valid();
+        arena_fits(before.links.keyed_arena());
+        before.links.keyed_arena().values_slots();
+        after.links.keyed_arena().values_slots();
+        assert forall|other: (usize, u32)| #[trigger] before.links.keyed_arena().values().contains_key(other)
+            implies other.0 != link.slot_index() by {
+            before.links.keyed_arena().values_id(other);
+            let found = choose|found: Id<Link>| found.slot_index() == other.0
+                && found.slot_generation() == other.1
+                && before.links.keyed_arena().resolve(found) == Some(before.links.keyed_arena().values()[other]);
+            assert(before.links.keyed_arena().resolve(found) is Some);
+        }
+        assert forall|other: (usize, u32)| #[trigger] before.links.keyed_arena().values().contains_key(other)
+            implies after.links.rest_at(id_of::<Link>(other)) == before.links.rest_at(id_of::<Link>(other)) by {
+            assert(other.0 <= u32::MAX);
+            fictionet_buf::indexed_specs::id_of_names::<Link>(other, link);
+            assert(id_of::<Link>(other).slot_index() != link.slot_index());
+        }
+        assert(id_of::<Link>(key) == link);
+        assert(!before.links.keyed_arena().values().contains_key(key));
+        assert(end_holdings(after.links, Side::Inside) =~= end_holdings(before.links, Side::Inside)
+            .insert(key, (payer.identity(), 0nat)));
+        assert(end_holdings(after.links, Side::Outside) =~= end_holdings(before.links, Side::Outside)
+            .insert(key, (payer.identity(), 0nat)));
+        empty_link_tracks(before, after, key, payer.identity());
+    }
+
     /// A new core keeps what every call on the core keeps: its procs, ready
-    /// queue and links are empty, its budget tree is its root alone with
-    /// nothing held, and its asks and posts are new.
+    /// queue, links and attachments are empty, its budget tree is its root
+    /// alone with nothing held, and its asks and posts are new.
     #[cfg(verus_world)]
     pub(super) proof fn new_kept(made: Core)
         requires made.procs.paired(), made.procs.rest_arena().slot_view().len() == 0,
@@ -482,8 +788,11 @@ verus! {
             made.budgets.charges_kept(),
             made.budgets.charge_holdings() == Map::<(usize, u32), ((usize, u32), nat)>::empty(),
             made.budgets.tracks(Seq::empty(), made.root),
+            made.attachments.valid(), made.attachments.slot_view().len() == 0,
         ensures made.kept(),
     {
+        made.attachments.values_slots();
+        assert(made.attachments.values() =~= Map::<(usize, u32), Attached>::empty());
         assert forall|id: ProcId| #[trigger] made.procs.rest_at(id.0) is None by {
             made.procs.rest_arena().resolve_slot(id_of::<ProcRest>((id.0.slot_index(), id.0.slot_generation())));
         }
@@ -507,10 +816,13 @@ verus! {
         /// packets counted, within the link's limit. The budget tree's
         /// held charges keep their arena's invariant, and its counts are
         /// exactly the holdings: each held charge, and each link end's
-        /// count against its link's paying node.
+        /// count against its link's paying node. The attachments' arena
+        /// keeps its invariant, and no two attachments have the same name.
         pub open(in crate::world) spec fn kept(&self) -> bool {
             &&& self.procs.paired()
             &&& self.links.paired()
+            &&& self.attachments.valid()
+            &&& names_unique(self.attachments)
             &&& self.asks.arena().valid()
             &&& self.asks.indexed()
             &&& self.posts.indexed()

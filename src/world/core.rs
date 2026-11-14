@@ -537,6 +537,13 @@ pub(super) struct Core {
     pub(super) posts: IndexedTable<PostKey, Poster, PROCS>,
 }
 
+// A walk over every attachment that found none called a name finds that
+// none is (`Core::attached_as`).
+#[cfg(all(verus_keep_ghost, verus_world))]
+verus! {
+    broadcast use verus_proofs::none_named;
+}
+
 /// Puts `id` on the ready queue, unless it is there already or gone.
 #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(
     ensures old(procs).paired() ==> final(procs).paired(),
@@ -2058,12 +2065,47 @@ impl Core {
 
     // Attachments.
 
+    /// The attachment called `name`, if one is.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(result =>
+        requires self.attachments.valid(),
+        ensures verus_proofs::named(self.attachments, name@, result),
+    ))]
+    pub(super) fn attached_as(&self, name: &str) -> Option<AttachId> {
+        #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(progress =>
+            invariant vstd::std_specs::iter::IteratorSpec::obeys_prophetic_iter_laws(&progress.iter),
+                self.attachments.iteration_from(progress.seq(), 0),
+                forall|k: int| 0 <= k < progress.index() ==> (#[trigger] progress.seq()[k]).1.name@ != name@,
+            ensures verus_proofs::named(self.attachments, name@, None),
+        ))]
+        for (id, attached) in self.attachments.iter() {
+            if attached.name.as_str().eq(name) {
+                return Some(AttachId(id));
+            }
+        }
+        None
+    }
+
+    /// A new attachment called `name`, whose largest packet is `mtu`
+    /// bytes, paid for by `payer`: its link holds nothing, and both of its
+    /// ends belong to no proc. Refused, with nothing changed, if the name
+    /// is empty or longer than 255 bytes, if an attachment has it, or if
+    /// the links' or the attachments' arena is full.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(result =>
+        requires old(self).kept(), old(self).budgets.node_map().contains_key(payer.identity()),
+        ensures final(self).kept(),
+            verus_proofs::attach_done(*old(self), *final(self), name, mtu, payer, result),
+    ))]
     pub(super) fn attach(
         &mut self,
         name: &str,
         mtu: u16,
         payer: BudgetId,
     ) -> Result<AttachId, AttachError> {
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! {
+            self.budgets.tracks_live(self.holdings(), self.root);
+            self.budgets.lookup_map(payer);
+        }
         assert!(
             self.budgets.contains(payer),
             "an attachment is paid for by a budget node that is there"
@@ -2071,11 +2113,7 @@ impl Core {
         if name.is_empty() || name.len() > 255 {
             return Err(AttachError::BadName);
         }
-        if self
-            .attachments
-            .iter()
-            .any(|(_, attached)| attached.name == name)
-        {
+        if self.attached_as(name).is_some() {
             return Err(AttachError::Taken);
         }
         if self.links.is_full() {
@@ -2084,6 +2122,10 @@ impl Core {
         if self.attachments.is_full() {
             return Err(AttachError::ArenaFull(super::Arena::Attachments));
         }
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        let before = verus_exec_expr!(Ghost(*self));
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! { LinkKey::ordered(); Link::keys_compare(); }
         let link = self
             .links
             .insert(Link::new(None, payer, false), Ends::new());
@@ -2102,6 +2144,13 @@ impl Core {
                 ..made
             },
         );
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! {
+            let key = (link.slot_index(), link.slot_generation());
+            assert(self.links.keyed_arena().values() =~= before@.links.keyed_arena().values()
+                .insert(key, verus_proofs::attachment_link(id, payer)));
+            verus_proofs::attach_kept(before@, *self, id, link, payer);
+        }
         Ok(id)
     }
 

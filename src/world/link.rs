@@ -175,7 +175,13 @@ pub(super) struct Queued {
     pub(super) counted: usize,
 }
 
+// Verus reads the constructors' blocks: a contract on an associated
+// function with no `self` needs a block it reads.
+#[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_verify)]
 impl End {
+    #[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_spec(result =>
+        ensures result.inbox@ == vstd::seq::Seq::<Queued>::empty(), result.held == 0
+    ))]
     fn new() -> End {
         End {
             inbox: Fifo::new(),
@@ -186,7 +192,9 @@ impl End {
             take_wait: false,
         }
     }
+}
 
+impl End {
     /// Whether the owner waits for anything here.
     pub(super) fn waited(&self) -> bool {
         self.recv_wait || self.send_wait.is_some() || self.take_wait
@@ -311,8 +319,12 @@ verus! {
     }
 }
 
+#[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_verify)]
 impl Link {
     /// A link whose ends belong to no proc yet.
+    #[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_spec(result =>
+        ensures result == (Link { limit, owners: [None, None], payer, inbox, attachment: None })
+    ))]
     pub(super) fn new(limit: Option<usize>, payer: BudgetId, inbox: bool) -> Link {
         Link {
             limit,
@@ -322,7 +334,9 @@ impl Link {
             attachment: None,
         }
     }
+}
 
+impl Link {
     /// The proc the end at `side` belongs to, if any.
     #[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_spec(result =>
         ensures result == self.owners[verus_proofs::place(side) as int]
@@ -338,14 +352,20 @@ impl Link {
     }
 }
 
+#[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_verify)]
 impl Ends {
     /// Two open, empty queues.
+    #[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_spec(result =>
+        ensures result.hold_nothing()
+    ))]
     pub(super) fn new() -> Ends {
         Ends {
             ends: [End::new(), End::new()],
         }
     }
+}
 
+impl Ends {
     /// The end at `side`.
     #[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_spec(result =>
         ensures *result == self.end_at(side)

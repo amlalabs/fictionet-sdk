@@ -372,7 +372,7 @@ verus! {
             self.nodes.arena().values()
         }
 
-        pub(super) proof fn lookup_map(&self, id: BudgetId)
+        pub(in crate::world) proof fn lookup_map(&self, id: BudgetId)
             requires self.storage_valid(),
             ensures self.lookup(id).is_some() == self.node_map().contains_key(id.identity()),
                 self.lookup(id).is_some() ==> self.lookup(id).unwrap() == self.node_map()[id.identity()],
