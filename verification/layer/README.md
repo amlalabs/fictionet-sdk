@@ -257,9 +257,9 @@ cycle check.
 - Four runners once each, on 6c30249ba with the cycle check: holds on
   the set walk at 5,566,315 states and 16,674,219 transitions (97 s):
   every state checked, no lost wake, no runner woken in a loop.
-- Four runners once each with a spurious failure: holds on the set walk
-  at 34,480,208 states, safety and deadlock only, from before the cycle
-  check. Liveness open.
+- Four runners once each with a spurious failure, on 6c30249ba with the
+  cycle check: holds on the set walk at 34,480,208 states and 106,803,937
+  transitions (903 s), with the same three checks.
 - Three runners twice each, with and without a spurious failure, and
   four runners twice each, as the model ran them: these do not finish
   under the 6 GB the explorer runs in. Three runners twice each without
