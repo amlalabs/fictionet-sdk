@@ -1931,6 +1931,30 @@ fn the_owner_rings_a_proc_for_what_it_put_in_the_state() {
 }
 
 #[test]
+fn a_charge_folded_into_another_counts_what_the_two_did() {
+    let mut world = logged();
+    let part = script(|env| {
+        let mut kept = env.charge(30).unwrap();
+        let more = env.charge(50).unwrap();
+        assert!(env.absorb(&mut kept, more).is_ok());
+        assert_eq!(kept.bytes(), 80);
+        // The node of 100 holds 80, as before the fold.
+        assert!(env.room().try_charge(21).is_none());
+        let beside = env.room().try_charge(20).unwrap();
+        env.release(beside);
+        // The one charge gives back what the two held.
+        env.release(kept);
+        let whole = env.room().try_charge(100).unwrap();
+        env.release(whole);
+        note(env, 1);
+        Poll::Ready(())
+    });
+    world.spawn(None, in_budget(100, vec![part]));
+    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
+    assert_eq!(world.state().tags(), [1]);
+}
+
+#[test]
 fn a_charge_resized_counts_its_new_bytes_and_no_others() {
     let mut world = logged();
     let part = script(|env| {

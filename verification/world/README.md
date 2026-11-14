@@ -121,14 +121,17 @@ second refused while the first holds. The free procs share a node with
 room for one packet and a byte (`World::spawn_in`), so one's paid read
 is refused while the other, or a child, holds a charge. Each run must
 break the property `world_core::CONTROLS` names for its rule. The same
-world with every rule kept must hold: 1,329,811 states, 2,288,464
+world with every rule kept must hold: 1,339,603 states, 2,308,691
 transitions, depth 28.
 
 In that world alone, the lab also reads the clock once to use late,
 closes a waiting end from outside, and keeps the order wakes at one
 instant were armed in. After a free proc's paid read it checks Paid: the
-proc holds a charge exactly when one packet fewer waits at its end, and
-otherwise as many wait as before. The free procs keep an account of their reads,
+proc holds more bytes than before exactly when one packet fewer waits at
+its end, and otherwise as many wait as before and it holds what it held.
+A proc that holds a charge when it reads folds the packet's charge into
+it (`Env::absorb`), so Paid also says that a fold keeps the bytes of
+both. The free procs keep an account of their reads,
 and a proc refused a charge says so. So the run with every rule kept and
 each control see the same choices. The Holds run has none of these, and
 its key none of their state.
@@ -152,9 +155,10 @@ found the break.
 | `CloseSkipsPeer`: a close does not ready the other end's waiting owner | NoLostWake | 445,653 | `Cable_dropsilent` |
 | `RecvForgetsWait`: a receive that finds nothing notes no wait | NoLostWake | 208,367 | `Cable_norecheck` |
 | `FullLinkDrops`: a send to a full link drops the packet and says it went | Delivered | 215,013 | a send to a full link dropped without a refusal |
-| `TakeSkipsSender`: a take does not ready the proc waiting to send to it | RoomFits | 501,753 | a waiter not rechecked when room frees |
-| `TakeSkipsTaker`: a take does not ready the proc waiting for a take there (`Env::wait_taken`) | NoLostWake | 502,000 | a proc waiting for a take not readied by the take |
-| `PaidTakeDrops`: a paid read refused its charge takes the packet all the same (`Env::recv_paid`) | Paid | 719,536 | a packet read before there is room to keep it |
+| `TakeSkipsSender`: a take does not ready the proc waiting to send to it | RoomFits | 502,083 | a waiter not rechecked when room frees |
+| `TakeSkipsTaker`: a take does not ready the proc waiting for a take there (`Env::wait_taken`) | NoLostWake | 502,330 | a proc waiting for a take not readied by the take |
+| `PaidTakeDrops`: a paid read refused its charge takes the packet all the same (`Env::recv_paid`) | Paid | 490,300 | a packet read before there is room to keep it |
+| `FoldDropsBytes`: a charge folded into another goes without its bytes going to the one that took it (`Env::absorb`) | Paid | 490,234 | a charge folded into another without its bytes |
 | `CancelsSiblings`: ending a proc ends its siblings too | CancelIsolated | 11 | `RegionTree_without_errorisolation` |
 | `CountsOwnOnly`: a charge counts against its own node only | Counts | 7 | `RegionTree_without_ancestorcounts` |
 | `AdmitsOwnOnly`: a charge goes through when its own node has room | Counts | 8 | `RegionTree_without_ancestoradmission` |

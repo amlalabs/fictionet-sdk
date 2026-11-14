@@ -14,7 +14,7 @@
 
 use vstd::prelude::*;
 
-use super::super::{BudgetId, Budgets, Node};
+use super::super::{BudgetId, Budgets, Charge, Held, Node};
 use super::{NodeKey, ancestor, held_under, ledger, released_tree, retired_tree, within_limit};
 
 verus! {
@@ -94,6 +94,40 @@ verus! {
             &&& self.valid_tree()
             &&& ledger(self.node_map(), holdings, root.identity())
             &&& forall|i: int| 0 <= i < holdings.len() ==> self.node_map().contains_key(#[trigger] holdings[i].0)
+        }
+
+        /// A tree that keeps the ledger is valid, so with its queue of
+        /// waits in order it keeps what every call on it keeps.
+        pub(in crate::world) proof fn tracks_kept(&self, holdings: Seq<(NodeKey, nat)>, root: BudgetId)
+            requires self.tracks(holdings, root), self.waits_kept(),
+            ensures self.kept(),
+        {}
+
+        /// A call on the waits keeps the ledger: no count, parent or limit
+        /// changes.
+        pub(in crate::world) proof fn rewatched_tracks(&self, after: Self, holdings: Seq<(NodeKey, nat)>, root: BudgetId)
+            requires self.tracks(holdings, root), self.rewatched(after), after.kept(),
+            ensures after.tracks(holdings, root),
+        {
+            let (before, now) = (self.node_map(), after.node_map());
+            let top = root.identity();
+            ledger_nodes(before, holdings, top);
+            assert forall|id: NodeKey| #[trigger] now.contains_key(id) implies ledger_node(now, holdings, top, id) by {
+                assert(before.contains_key(id));
+                assert(ledger_node(before, holdings, top, id));
+                assert forall|i: int| 0 <= i < holdings.len() implies
+                    ancestor(before, #[trigger] holdings[i].0, id, before.dom().len())
+                        == ancestor(now, holdings[i].0, id, now.dom().len()) by {
+                    super::ancestor_parent_frame(before, now, holdings[i].0, id, before.dom().len());
+                }
+                held_same(before, now, holdings, id);
+                super::ancestor_parent_frame(before, now, id, top, before.dom().len());
+                if now[id].parent.is_some() {
+                    super::ancestor_parent_frame(before, now, now[id].parent.unwrap().identity(), id, before.dom().len());
+                }
+            }
+            assert(before.contains_key(top));
+            ledger_nodes(now, holdings, top);
         }
 
         /// The ledger names only live nodes, and its root is one, in a tree
@@ -655,6 +689,111 @@ verus! {
             assert(keys.remove(key).len() + 1 == keys.len());
             assert(other.remove(first) =~= rest.remove(key));
             listed_without(nodes, other, first, id);
+        }
+    }
+
+    /// Two maps of holdings that agree but at `key` count, under any node,
+    /// the same apart from what each holds at `key`.
+    pub(in crate::world) proof fn listed_apart<K>(
+        nodes: Map<NodeKey, Node>, before: Map<K, (NodeKey, nat)>, after: Map<K, (NodeKey, nat)>, key: K, id: NodeKey,
+    )
+        requires before.remove(key) == after.remove(key),
+        ensures held_under(nodes, listed(before), id)
+                + (if after.dom().contains(key) { share(nodes, after[key], id) } else { 0 })
+            == held_under(nodes, listed(after), id)
+                + (if before.dom().contains(key) { share(nodes, before[key], id) } else { 0 }),
+    {
+        if before.dom().contains(key) {
+            listed_without(nodes, before, key, id);
+        } else {
+            assert(before.remove(key) =~= before);
+        }
+        if after.dom().contains(key) {
+            listed_without(nodes, after, key, id);
+        } else {
+            assert(after.remove(key) =~= after);
+        }
+    }
+
+    /// Each holding a map holds names a node the ledger's list names.
+    pub(in crate::world) proof fn listed_names<K>(holdings: Map<K, (NodeKey, nat)>, live: Map<NodeKey, Node>, key: K)
+        requires holdings.dom().contains(key),
+            forall|i: int| 0 <= i < listed(holdings).len() ==> live.contains_key(#[trigger] listed(holdings)[i].0),
+        ensures live.contains_key(holdings[key].0),
+    {
+        listed_covers(holdings, key);
+        let i = choose|i: int| 0 <= i < listed(holdings).len() && listed(holdings)[i] == holdings[key];
+        assert(live.contains_key(listed(holdings)[i].0));
+    }
+
+    impl Budgets {
+        /// Folding one held charge into another on its node keeps the
+        /// ledger: the two count together what the one now counts.
+        pub(in crate::world) proof fn absorb_tracks(
+            before: Self, after: Self, into: Charge, from: Charge, grown: Charge,
+            rest: Seq<(NodeKey, nat)>, root: BudgetId,
+        )
+            requires before.tracks(listed(before.charge_holdings()) + rest, root),
+                before.charges_kept(), before.absorbed(after, into, from, grown),
+            ensures after.tracks(listed(after.charge_holdings()) + rest, root),
+                after.unchanged_but_charges(before),
+        {
+            let nodes = before.node_map();
+            let (old, new) = (before.charge_holdings(), after.charge_holdings());
+            let (at, gone) = (Self::place_of(into), Self::place_of(from));
+            let node = into.node.identity();
+            let between = old.remove(gone);
+            before.charges.arena().values_facts(into.held);
+            before.charges.arena().values_facts(from.held);
+            assert(old[gone] == (node, from.bytes as nat));
+            assert(old[at] == (node, into.bytes as nat));
+            assert(new =~= between.insert(at, (node, (into.bytes + from.bytes) as nat)));
+            assert(between.remove(at) =~= new.remove(at));
+            let first = listed(old) + rest;
+            let second = listed(new) + rest;
+            assert forall|id: NodeKey| held_under(nodes, second, id) == held_under(nodes, first, id) by {
+                listed_without(nodes, old, gone, id);
+                listed_apart(nodes, between, new, at, id);
+                held_joined(nodes, listed(old), rest, id);
+                held_joined(nodes, listed(new), rest, id);
+            }
+            assert forall|i: int| 0 <= i < first.len() implies nodes.contains_key(#[trigger] first[i].0) by {}
+            assert forall|i: int| 0 <= i < listed(old).len() implies nodes.contains_key(#[trigger] listed(old)[i].0) by {
+                assert(first[i] == listed(old)[i]);
+            }
+            listed_names(old, nodes, at);
+            assert forall|key: (usize, u32)| #[trigger] new.dom().contains(key) implies nodes.contains_key(new[key].0) by {
+                if key != at {
+                    assert(old.dom().contains(key) && old[key] == new[key]);
+                    listed_names(old, nodes, key);
+                }
+            }
+            listed_live(new, nodes);
+            assert forall|i: int| 0 <= i < second.len() implies nodes.contains_key(#[trigger] second[i].0) by {
+                if i >= listed(new).len() {
+                    assert(second[i] == rest[i - listed(new).len()]);
+                    assert(first[listed(old).len() + (i - listed(new).len())] == rest[i - listed(new).len()]);
+                } else {
+                    assert(second[i] == listed(new)[i]);
+                }
+            }
+            before.tracks_alike(first, second, root);
+            Self::nodes_alike(before, after);
+        }
+
+        /// Everything but the held charges is as in `before`.
+        pub(in crate::world) open(super) spec fn unchanged_but_charges(&self, before: Self) -> bool {
+            *self == (Budgets { charges: self.charges, ..before })
+        }
+
+        /// A tree that differs only in its held charges has the nodes and
+        /// the waits it had.
+        pub(in crate::world) proof fn charges_alone(&self, before: Self)
+            requires self.unchanged_but_charges(before),
+            ensures before.unchanged(*self), self.waits_kept() == before.waits_kept(),
+                self.valid_tree() == before.valid_tree(),
+        {
+            Self::nodes_alike(before, *self);
         }
     }
 

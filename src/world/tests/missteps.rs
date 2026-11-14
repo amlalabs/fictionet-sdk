@@ -357,6 +357,26 @@ fn a_proc_that_gives_back_a_charge_twice_is_ended() {
 }
 
 #[test]
+fn a_proc_that_folds_a_charge_into_itself_is_ended() {
+    let mut world = logged();
+    bystander(&mut world, None);
+    let bad = world.spawn(
+        None,
+        script(move |env| {
+            let mut charge = env.charge(10).expect("room for ten bytes");
+            // A copy of a charge is the same charge, held once.
+            let twin = charge.fork();
+            changes_nothing(env, |env| {
+                let back = env.absorb(&mut charge, twin).expect_err("one charge");
+                assert_eq!((charge.bytes(), back.bytes()), (10, 10));
+            });
+            Poll::Ready(())
+        }),
+    );
+    ends_alone(&mut world, at(0), bad, || Misstep::ForeignCharge);
+}
+
+#[test]
 fn a_proc_that_resizes_a_charge_it_gave_back_is_ended() {
     let mut world = logged();
     bystander(&mut world, None);

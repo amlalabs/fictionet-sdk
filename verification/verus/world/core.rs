@@ -209,6 +209,19 @@ verus! {
             ==> (procs.rest_at(id.0)->0.queued <==> ready.contains(id))
     }
 
+    /// What readying procs leaves of them: the same procs, each as it was
+    /// but for whether it is queued.
+    #[cfg(verus_world)]
+    pub open(super) spec fn readied(
+        before: PairedArena<ProcKeyed, ProcRest, PROCS>,
+        after: PairedArena<ProcKeyed, ProcRest, PROCS>,
+    ) -> bool {
+        &&& after.keyed_arena() == before.keyed_arena()
+        &&& forall|id: Id<ProcKeyed>| (#[trigger] after.rest_at(id) is Some) == (before.rest_at(id) is Some)
+        &&& forall|id: Id<ProcKeyed>| #[trigger] after.rest_at(id) is Some ==>
+            after.rest_at(id)->0 == (ProcRest { queued: after.rest_at(id)->0.queued, ..before.rest_at(id)->0 })
+    }
+
     /// A change at one proc keeps the ready queue's invariant: the rests
     /// of the other procs and whether the queue names them stay as they
     /// were, the proc stays live or gone, and if live, it is queued
@@ -780,7 +793,7 @@ verus! {
             made.links.rest_arena().slot_view().len() == 0,
             made.ready@ == Seq::<ProcId>::empty(),
             made.asks.arena().valid(), made.asks.indexed(), made.posts.indexed(),
-            made.budgets.charges_kept(),
+            made.budgets.charges_kept(), made.budgets.waits_kept(),
             made.budgets.charge_holdings() == Map::<(usize, u32), ((usize, u32), nat)>::empty(),
             made.budgets.tracks(Seq::empty(), made.root),
             made.attachments.valid(), made.attachments.slot_view().len() == 0,
@@ -824,7 +837,77 @@ verus! {
             &&& queued_kept(self.procs, self.ready@)
             &&& links_kept(self.links)
             &&& self.budgets.charges_kept()
+            &&& self.budgets.waits_kept()
             &&& self.budgets.tracks(self.holdings(), self.root)
+        }
+
+        /// What a call that makes, renews or ends waits for room leaves of
+        /// the core: the procs as they were but for which are queued, the
+        /// budget tree as a call on its waits leaves it, and the rest as
+        /// it was. Such a call takes and gives back no byte.
+        pub open(in crate::world) spec fn roomed(&self, after: Core) -> bool {
+            &&& after == (Core {
+                arming: after.arming, procs: after.procs, ready: after.ready, budgets: after.budgets, ..*self })
+            &&& readied(self.procs, after.procs)
+            &&& self.budgets.rewatched(after.budgets)
+        }
+
+        /// The core as it is, is the core as such a call leaves it.
+        pub(super) proof fn roomed_same(&self)
+            ensures self.roomed(*self),
+        {
+            self.budgets.rewatched_same();
+        }
+
+        /// Such a call after another leaves what one leaves.
+        pub(super) proof fn roomed_on(&self, between: Core, after: Core)
+            requires self.roomed(between), between.roomed(after),
+            ensures self.roomed(after),
+        {
+            self.budgets.rewatched_on(between.budgets, after.budgets);
+            assert forall|id: Id<ProcKeyed>| #[trigger] after.procs.rest_at(id) is Some implies
+                after.procs.rest_at(id)->0
+                    == (ProcRest { queued: after.procs.rest_at(id)->0.queued, ..self.procs.rest_at(id)->0 }) by {
+                assert(between.procs.rest_at(id) is Some);
+            }
+        }
+
+        /// A call on the budget tree's waits alone keeps what every call
+        /// on the core keeps, and leaves the core as a call for room does.
+        pub(super) proof fn rewaited(&self, after: Core)
+            requires self.kept(), after == (Core { budgets: after.budgets, ..*self }),
+                self.budgets.rewatched(after.budgets), after.budgets.kept(),
+            ensures after.kept(), self.roomed(after),
+        {
+            after.budgets.kept_parts();
+            self.budgets.rewatched_holds(after.budgets);
+            self.budgets.rewatched_tracks(after.budgets, self.holdings(), self.root);
+            assert(after.holdings() == self.holdings());
+        }
+
+        /// Folding one held charge into another on its node keeps what
+        /// every call on the core keeps.
+        pub(super) proof fn absorb_kept(
+            &self, after: Core, into: super::super::Charge, from: super::super::Charge, grown: super::super::Charge,
+        )
+            requires self.kept(), after == (Core { budgets: after.budgets, ..*self }),
+                self.budgets.absorbed(after.budgets, into, from, grown), after.budgets.charges_kept(),
+            ensures after.kept(),
+        {
+            let rest = listed(end_holdings(self.links, Side::Inside)) + listed(end_holdings(self.links, Side::Outside));
+            assert(self.holdings() =~= listed(self.budgets.charge_holdings()) + rest);
+            super::super::budget::Budgets::absorb_tracks(self.budgets, after.budgets, into, from, grown, rest, self.root);
+            after.budgets.charges_alone(self.budgets);
+            assert(after.holdings() =~= listed(after.budgets.charge_holdings()) + rest);
+        }
+
+        /// Readying a proc leaves the core as a call for room does.
+        pub(super) proof fn readied_roomed(&self, after: Core)
+            requires after == (Core { procs: after.procs, ready: after.ready, ..*self }),
+                readied(self.procs, after.procs),
+            ensures self.roomed(after),
+        {
+            self.budgets.rewatched_same();
         }
 
         /// Everything held against a budget node: each held charge, and

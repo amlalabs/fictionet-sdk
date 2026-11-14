@@ -74,9 +74,10 @@ pub enum Action {
     /// Ends, which cancels its children.
     Done,
     /// Reads a packet from its end of the link it holds with the packet's
-    /// charge (`Env::recv_paid`), when it holds no charge: it then holds
-    /// that one. Only in the world the core's mutations run in, where the
-    /// lab checks that a packet goes only with its charge.
+    /// charge (`Env::recv_paid`): it then holds that charge, folded into
+    /// the one it held if it held one (`Env::absorb`). Only in the world
+    /// the core's mutations run in, where the lab checks that a packet
+    /// goes only with its charge and that a fold keeps the bytes of both.
     RecvPaid,
     /// Waits for the other end of the link it holds to take a packet it
     /// sent, if one waits there. Only in the world the core's mutations run
@@ -146,9 +147,9 @@ impl Free {
         }
     }
 
-    /// Whether it holds a charge.
-    pub fn holds(&self) -> bool {
-        self.held.is_some()
+    /// The bytes of the charge it holds, if it holds one.
+    pub fn held(&self) -> usize {
+        self.held.as_ref().map_or(0, Charge::bytes)
     }
 
     /// The end `action` closes, if it closes one.
@@ -206,9 +207,7 @@ impl Free {
             out.extend([Action::Recv, Action::Send, Action::Close]);
             if seen.accounts {
                 out.push(Action::WaitTaken);
-                if self.held.is_none() {
-                    out.push(Action::RecvPaid);
-                }
+                out.push(Action::RecvPaid);
             }
         }
         if self.inbox.is_some() {
@@ -248,7 +247,13 @@ impl Free {
             }
             Action::Recv => return self.recv(self.end(), env),
             Action::RecvPaid => match env.recv_paid(self.end()) {
-                Ok(Some((_, charge))) => self.held = Some(charge),
+                Ok(Some((_, charge))) => match &mut self.held {
+                    Some(held) => {
+                        let folded = env.absorb(held, charge);
+                        assert!(folded.is_ok(), "two charges on its own node fold");
+                    }
+                    None => self.held = Some(charge),
+                },
                 Ok(None) => return Waits::For,
                 Err(_) => return Waits::Idle,
             },

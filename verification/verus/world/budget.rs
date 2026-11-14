@@ -2,9 +2,16 @@
 //! contracts and loop invariants sit on the methods in `src/world/budget.rs`;
 //! each proof step there calls a lemma here.
 
+use std::cmp::Ordering;
+use std::ops::RangeInclusive;
+
 use fictionet_buf::{Id, Seq};
 use vstd::prelude::*;
+use vstd::std_specs::cmp::{OrdSpec, PartialEqSpec, PartialOrdIs};
+use vstd::std_specs::range::{RangeBoundsSpec, RangeInclusiveView};
 
+use super::super::core::{ProcId, ProcKey, ProcKeyed};
+use super::super::link::Link;
 use super::{BudgetId, Budgets, Charge, Held, NODES, Node, Wait, WaitKey, Want, Watch};
 
 verus! {
@@ -1534,10 +1541,9 @@ verus! {
     }
     impl Wait {
         /// The keys a wait names, as a specification.
-        pub(super) open spec fn key_places(&self) -> [Option<WaitKey>; 4] {
+        pub(super) open spec fn key_places(&self) -> [Option<WaitKey>; 3] {
             [
                 Some(WaitKey::By(self.by)),
-                Some(WaitKey::For(self.by, self.want)),
                 Some(WaitKey::Through(self.through)),
                 match self.want {
                     Want::Charge => None,
@@ -1545,6 +1551,276 @@ verus! {
                     Want::Post(link) => Some(WaitKey::On(link)),
                 },
             ]
+        }
+
+        /// Two waits' keys compare equal exactly when they are the same.
+        pub(super) proof fn keys_compare()
+            ensures vstd::laws_eq::obeys_concrete_eq::<[Option<WaitKey>; 3]>(),
+        {
+            WaitKey::ordered();
+            reveal(vstd::laws_eq::obeys_concrete_eq);
+            broadcast use vstd::laws_eq::group_laws_eq;
+            assert(vstd::laws_eq::obeys_concrete_eq::<Option<WaitKey>>());
+            assert forall|x: [Option<WaitKey>; 3], y: [Option<WaitKey>; 3]|
+                PartialEqSpec::eq_spec(&x, &y) <==> x == y by {
+                assert(x =~= y <==> x[0] == y[0] && x[1] == y[1] && x[2] == y[2]);
+            }
+        }
+    }
+
+    /// The order of two wait keys: every proc before every node, and every
+    /// node before every link, each by its id.
+    pub open(in crate::world) spec fn wait_key_order(first: WaitKey, second: WaitKey) -> Ordering {
+        match (first, second) {
+            (WaitKey::By(by), WaitKey::By(other)) => OrdSpec::cmp_spec(&by.0, &other.0),
+            (WaitKey::By(_), _) => Ordering::Less,
+            (WaitKey::Through(_), WaitKey::By(_)) => Ordering::Greater,
+            (WaitKey::Through(node), WaitKey::Through(other)) => OrdSpec::cmp_spec(&node.0, &other.0),
+            (WaitKey::Through(_), WaitKey::On(_)) => Ordering::Less,
+            (WaitKey::On(link), WaitKey::On(other)) => OrdSpec::cmp_spec(&link, &other),
+            (WaitKey::On(_), _) => Ordering::Greater,
+        }
+    }
+
+    impl vstd::std_specs::cmp::PartialEqSpecImpl for WaitKey {
+        open spec fn obeys_eq_spec() -> bool { true }
+        open(in crate::world) spec fn eq_spec(&self, other: &Self) -> bool {
+            match (*self, *other) {
+                (WaitKey::By(by), WaitKey::By(other)) => PartialEqSpec::eq_spec(&by, &other),
+                (WaitKey::Through(node), WaitKey::Through(other)) => PartialEqSpec::eq_spec(&node, &other),
+                (WaitKey::On(link), WaitKey::On(other)) => PartialEqSpec::eq_spec(&link, &other),
+                _ => false,
+            }
+        }
+    }
+
+    impl vstd::std_specs::cmp::PartialOrdSpecImpl for WaitKey {
+        open spec fn obeys_partial_cmp_spec() -> bool { true }
+        open(in crate::world) spec fn partial_cmp_spec(&self, other: &Self) -> Option<Ordering> {
+            Some(wait_key_order(*self, *other))
+        }
+    }
+
+    impl vstd::std_specs::cmp::OrdSpecImpl for WaitKey {
+        open spec fn obeys_cmp_spec() -> bool { true }
+        open(in crate::world) spec fn cmp_spec(&self, other: &Self) -> Ordering {
+            wait_key_order(*self, *other)
+        }
+    }
+
+    impl WaitKey {
+        /// The keys waits are found by obey the order laws, as the proc
+        /// ids, budget ids and link ids in them do.
+        pub(in crate::world) proof fn ordered()
+            ensures fictionet_buf::indexed_specs::ordered::<WaitKey>(),
+        {
+            ProcKey::ordered();
+            fictionet_buf::indexed_specs::ids_in_order::<ProcKeyed>();
+            fictionet_buf::indexed_specs::ids_in_order::<Node>();
+            fictionet_buf::indexed_specs::ids_in_order::<Link>();
+            BudgetId::ordered();
+            broadcast use vstd::laws_cmp::group_laws_cmp;
+            reveal(vstd::laws_eq::obeys_concrete_eq);
+            reveal(vstd::laws_eq::obeys_eq_spec_properties);
+            reveal(vstd::laws_cmp::obeys_partial_cmp_spec_properties);
+            reveal(vstd::laws_cmp::obeys_cmp_partial_ord);
+            reveal(vstd::laws_cmp::obeys_cmp_ord);
+            assert(fictionet_buf::indexed_specs::ordered::<ProcId>());
+            assert forall|x: WaitKey, y: WaitKey| PartialEqSpec::eq_spec(&x, &y) <==> x == y by {
+                match (x, y) {
+                    (WaitKey::By(a), WaitKey::By(b)) =>
+                        assert(PartialEqSpec::eq_spec(&a, &b) <==> a == b),
+                    (WaitKey::Through(a), WaitKey::Through(b)) =>
+                        assert(PartialEqSpec::eq_spec(&a, &b) <==> a == b),
+                    (WaitKey::On(a), WaitKey::On(b)) =>
+                        assert(PartialEqSpec::eq_spec(&a, &b) <==> a == b),
+                    _ => {},
+                }
+            }
+            assert(vstd::laws_eq::obeys_concrete_eq::<WaitKey>());
+            assert(vstd::laws_cmp::obeys_cmp::<WaitKey>());
+        }
+    }
+
+    /// The order laws the queue of waits and its index under the nodes
+    /// need: of the waits' ages, of the keys waits are found by, and of the
+    /// pairs of node and age the index is kept by.
+    pub open(in crate::world) spec fn waits_laws() -> bool {
+        &&& fictionet_buf::indexed_specs::ordered::<u64>()
+        &&& fictionet_buf::indexed_specs::ordered::<WaitKey>()
+        &&& vstd::laws_eq::obeys_concrete_eq::<[Option<WaitKey>; 3]>()
+        &&& fictionet_buf::indexed_specs::ordered::<(BudgetId, u64)>()
+    }
+
+    /// Those laws hold.
+    pub(in crate::world) proof fn waits_ordered()
+        ensures waits_laws(),
+    {
+        WaitKey::ordered();
+        Wait::keys_compare();
+        BudgetId::ordered();
+        broadcast use vstd::laws_cmp::group_laws_cmp;
+        reveal(vstd::laws_eq::obeys_concrete_eq);
+        assert(vstd::laws_cmp::obeys_cmp::<u64>());
+        assert(vstd::laws_cmp::obeys_cmp::<(BudgetId, u64)>());
+        assert forall|x: (BudgetId, u64), y: (BudgetId, u64)|
+            PartialEqSpec::eq_spec(&x, &y) <==> x == y by {}
+    }
+
+    /// The range of the index from a node's first age to its last is in
+    /// order, so its bounds do not cross.
+    pub(super) proof fn under_bounds(node: BudgetId, range: RangeInclusive<(BudgetId, u64)>)
+        requires range@ == (RangeInclusiveView {
+            start: (node, 0u64), end: (node, u64::MAX), exhausted: false }),
+        ensures waits_laws(),
+            !fictionet_buf::indexed_specs::bounds_cross(range.spec_start_bound(), range.spec_end_bound()),
+    {
+        waits_ordered();
+        broadcast use vstd::std_specs::range::axiom_range_inclusive_out_of_order;
+        reveal(vstd::laws_cmp::obeys_cmp_partial_ord);
+        reveal(vstd::laws_cmp::obeys_cmp_ord);
+        let (low, high) = ((node, 0u64), (node, u64::MAX));
+        assert(OrdSpec::cmp_spec(&node, &node) == Ordering::Equal);
+        assert(low.is_le(&high));
+    }
+
+    impl Budgets {
+        /// The queue of waits keeps its own invariant.
+        pub(in crate::world) open(super) spec fn waits_kept(&self) -> bool {
+            self.waits.indexed()
+        }
+
+        /// What every call on the tree keeps: the tree is valid, and the
+        /// queue of waits keeps its invariant.
+        pub(in crate::world) open(super) spec fn kept(&self) -> bool {
+            self.valid_tree() && self.waits_kept()
+        }
+
+        /// What a call on the waits leaves of the tree: the held charges,
+        /// and every node as it was but for what it knows of its waits.
+        pub(in crate::world) open(super) spec fn rewatched(&self, after: Self) -> bool {
+            &&& after.charges == self.charges
+            &&& after.skips == self.skips
+            &&& after.node_map().dom() == self.node_map().dom()
+            &&& forall|key: NodeKey| #[trigger] self.node_map().contains_key(key) ==>
+                after.node_map()[key] == (Node { watch: after.node_map()[key].watch, ..self.node_map()[key] })
+        }
+
+        /// A tree with the same nodes and held charges is the tree as it
+        /// was, whatever its waits.
+        pub(super) proof fn same_kept(&self, after: Self)
+            requires self.valid_tree(), after.nodes == self.nodes, after.charges == self.charges,
+                after.skips == self.skips,
+            ensures after.valid_tree(), self.rewatched(after),
+        {
+            Self::nodes_alike(*self, after);
+        }
+
+        /// A call on the waits after another leaves what one such call
+        /// leaves.
+        pub(in crate::world) proof fn rewatched_on(&self, between: Self, after: Self)
+            requires self.rewatched(between), between.rewatched(after),
+            ensures self.rewatched(after),
+        {
+            assert forall|key: NodeKey| #[trigger] self.node_map().contains_key(key) implies
+                after.node_map()[key] == (Node { watch: after.node_map()[key].watch, ..self.node_map()[key] }) by {
+                assert(between.node_map().contains_key(key));
+            }
+        }
+
+        /// A tree whose nodes differ only in what they know of their waits
+        /// is as valid as it was.
+        pub(in crate::world) proof fn rewatched_valid(&self, after: Self)
+            requires self.valid_tree(), self.rewatched(after), after.storage_valid(),
+            ensures after.valid_tree(),
+        {
+            let (before, now) = (self.node_map(), after.node_map());
+            self.map_counts_fit();
+            assert forall|id: BudgetId| after.lookup(id).is_some() implies within_limit(after.lookup(id).unwrap()) by {
+                after.lookup_map(id);
+                assert(before.contains_key(id.identity()));
+            }
+            assert forall|key: NodeKey| now.contains_key(key) && now[key].parent.is_some() implies {
+                let parent = now[key].parent.unwrap().identity();
+                now.contains_key(parent) && !ancestor(now, parent, key, now.dom().len())
+            } by {
+                assert(before.contains_key(key));
+                let parent = now[key].parent.unwrap().identity();
+                ancestor_parent_frame(before, now, parent, key, before.dom().len());
+            }
+        }
+
+        /// Where the tree keeps `charge`.
+        pub(in crate::world) open(super) spec fn place_of(charge: Charge) -> (usize, u32) {
+            (charge.held.slot_index(), charge.held.slot_generation())
+        }
+
+        /// What folding `from` into `into` leaves: the nodes and the waits
+        /// as they were, `from` held no more, and `into` held as `grown`,
+        /// which stands for the bytes of both on their one node.
+        pub(in crate::world) open(super) spec fn absorbed(
+            &self, after: Self, into: Charge, from: Charge, grown: Charge,
+        ) -> bool {
+            &&& after == (Budgets { charges: after.charges, ..*self })
+            &&& self.holds(into) && self.holds(from)
+            &&& Self::place_of(into) != Self::place_of(from)
+            &&& into.node.identity() == from.node.identity()
+            &&& into.bytes + from.bytes <= usize::MAX
+            &&& grown == (Charge { bytes: (into.bytes + from.bytes) as usize, ..into })
+            &&& after.holds(grown) && !after.holds(from)
+            &&& after.charges.arena().values() == self.charges.arena().values()
+                .remove(Self::place_of(from))
+                .insert(Self::place_of(into), Held { node: into.node, bytes: grown.bytes })
+        }
+
+        /// Two held charges with different ids are in different slots.
+        pub(super) proof fn held_apart(&self, first: Id<Held>, second: Id<Held>)
+            requires self.charges.arena().resolve(first) is Some, self.charges.arena().resolve(second) is Some,
+                first != second,
+            ensures first.slot_index() != second.slot_index(),
+        {
+            self.charges.arena().resolve_slot(first);
+            self.charges.arena().resolve_slot(second);
+            fictionet_buf::indexed_specs::ids_in_order::<Held>();
+            reveal(vstd::laws_eq::obeys_concrete_eq);
+            if first.slot_index() == second.slot_index() {
+                assert(first.slot_generation() == second.slot_generation());
+                assert(PartialEqSpec::eq_spec(&first, &second));
+            }
+        }
+
+        /// What a tree that keeps what every call on it keeps, keeps.
+        pub(in crate::world) proof fn kept_parts(&self)
+            requires self.kept(),
+            ensures self.valid_tree(), self.waits_kept(),
+        {}
+
+        /// The tree as it is, is the tree as a call on the waits leaves it.
+        pub(in crate::world) proof fn rewatched_same(&self)
+            ensures self.rewatched(*self),
+        {}
+
+        /// What a call on the waits leaves holds every charge the tree
+        /// held, and no other.
+        pub(in crate::world) proof fn rewatched_holds(&self, after: Self)
+            requires self.rewatched(after),
+            ensures after.charge_holdings() == self.charge_holdings(),
+                after.charges_kept() == self.charges_kept(),
+                forall|charge: Charge| after.holds(charge) == self.holds(charge),
+        {}
+
+        /// A node whose watch alone is replaced leaves the tree as a call
+        /// on the waits leaves it.
+        pub(super) proof fn watch_set(&self, after: Self, id: BudgetId, watch: Watch)
+            requires self.kept(), self.lookup(id).is_some(), after.storage_valid(),
+                after == (Budgets { nodes: after.nodes, ..*self }),
+                after.node_map() == self.node_map().insert(
+                    id.identity(), Node { watch, ..self.lookup(id).unwrap() }),
+            ensures after.kept(), self.rewatched(after),
+        {
+            self.lookup_map(id);
+            assert(after.node_map().dom() =~= self.node_map().dom());
+            self.rewatched_valid(after);
         }
     }
 }

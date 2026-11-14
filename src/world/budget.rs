@@ -9,7 +9,7 @@ use self::verus_proofs::{records, within_limit};
 use vstd::prelude::*;
 
 use super::core::{CHARGES, NODES, ProcId, WAITS};
-use super::link::{Link, LinkEnd};
+use super::link::{Link, LinkEnd, Side};
 
 /// A node in the world's tree of budgets.
 ///
@@ -182,7 +182,33 @@ pub(super) enum Watch {
     Reserved { armed: u64 },
 }
 
+#[cfg_attr(all(verus_keep_ghost, verus_budget), verus_verify)]
 impl Watch {
+    /// Whether `other` is the same watch, as `==` says. It is written out
+    /// so that Verus reads it.
+    fn same(self, other: Watch) -> bool {
+        match (self, other) {
+            (Watch::Clear, Watch::Clear) => true,
+            (
+                Watch::Passed { armed, times },
+                Watch::Passed {
+                    armed: other,
+                    times: other_times,
+                },
+            ) => armed == other && times == other_times,
+            (Watch::Reserved { armed }, Watch::Reserved { armed: other }) => armed == other,
+            _ => false,
+        }
+    }
+
+    /// Whether it names the wait armed at `armed`.
+    fn names(self, armed: u64) -> bool {
+        match self.armed() {
+            Some(named) => named == armed,
+            None => false,
+        }
+    }
+
     /// The age of the wait it names, if any.
     fn armed(self) -> Option<u64> {
         match self {
@@ -214,7 +240,7 @@ impl Keys for Node {
 
 /// What a proc waits for room for: the call that was refused, which ends
 /// the wait when it goes through.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Fork)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Fork)]
 #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_verify)]
 pub(super) enum Want {
     /// A charge to its own node.
@@ -235,6 +261,23 @@ impl Want {
             Want::Charge => None,
             Want::Send(end) => Some(end.link),
             Want::Post(link) => Some(link),
+        }
+    }
+
+    /// Whether `other` is the same want, as `==` says. It is written out
+    /// so that Verus reads it.
+    fn same(self, other: Want) -> bool {
+        match (self, other) {
+            (Want::Charge, Want::Charge) => true,
+            (Want::Send(end), Want::Send(other)) => {
+                end.link == other.link
+                    && matches!(
+                        (end.side, other.side),
+                        (Side::Inside, Side::Inside) | (Side::Outside, Side::Outside)
+                    )
+            }
+            (Want::Post(link), Want::Post(other)) => link == other,
+            _ => false,
         }
     }
 }
@@ -258,24 +301,75 @@ pub(super) struct Wait {
     pub(super) asked: bool,
 }
 
-/// What a wait for room is found by: the proc that waits, that proc and
-/// what it wants, the node its bytes count against, or the link its
-/// packet goes on. `By` finds all of a proc's waits by one exact key.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+/// What a wait for room is found by: the proc that waits, the node its
+/// bytes count against, or the link its packet goes on.
+#[derive(Clone, Copy, Eq)]
 #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_verify)]
 pub(super) enum WaitKey {
     By(ProcId),
-    For(ProcId, Want),
     Through(BudgetId),
     On(Id<Link>),
 }
 
-/// A wait for room is found by its proc, by its proc and what it wants,
-/// by its node and by its link, each read from the wait itself.
+// Wait keys compare and order as a derive would: every proc before every
+// node, and every node before every link, each by its id. They are written
+// out so that Verus checks them against their specification
+// (`verification/verus/world/budget.rs`).
+#[cfg_attr(all(verus_keep_ghost, verus_budget), verus_verify)]
+impl PartialEq for WaitKey {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (WaitKey::By(by), WaitKey::By(other)) => by == other,
+            (WaitKey::Through(node), WaitKey::Through(other)) => node == other,
+            (WaitKey::On(link), WaitKey::On(other)) => link == other,
+            _ => false,
+        }
+    }
+}
+
+#[cfg_attr(all(verus_keep_ghost, verus_budget), verus_verify)]
+impl WaitKey {
+    /// The order of two keys, which `cmp` and `partial_cmp` both give.
+    #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_spec(result =>
+        ensures result == verus_proofs::wait_key_order(*self, *other)
+    ))]
+    fn order(&self, other: &Self) -> std::cmp::Ordering {
+        match (self, other) {
+            (WaitKey::By(by), WaitKey::By(other)) => by.0.cmp(&other.0),
+            (WaitKey::By(_), _) => std::cmp::Ordering::Less,
+            (WaitKey::Through(_), WaitKey::By(_)) => std::cmp::Ordering::Greater,
+            (WaitKey::Through(node), WaitKey::Through(other)) => node.0.cmp(&other.0),
+            (WaitKey::Through(_), WaitKey::On(_)) => std::cmp::Ordering::Less,
+            (WaitKey::On(link), WaitKey::On(other)) => link.cmp(other),
+            (WaitKey::On(_), _) => std::cmp::Ordering::Greater,
+        }
+    }
+}
+
+#[cfg_attr(all(verus_keep_ghost, verus_budget), verus_verify)]
+impl Ord for WaitKey {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        self.order(other)
+    }
+}
+
+#[cfg_attr(all(verus_keep_ghost, verus_budget), verus_verify)]
+#[allow(
+    clippy::non_canonical_partial_ord_impl,
+    reason = "Verus checks `cmp` against its specification only if it reads the specification first, and a call of `cmp` here led it to read `cmp` first"
+)]
+impl PartialOrd for WaitKey {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.order(other))
+    }
+}
+
+/// A wait for room is found by its proc, by its node and by its link, each
+/// read from the wait itself.
 #[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_verify)]
 impl Keys for Wait {
     type Key = WaitKey;
-    type Keys = [Option<WaitKey>; 4];
+    type Keys = [Option<WaitKey>; 3];
 
     #[cfg(verus_keep_ghost)]
     verus! {
@@ -291,7 +385,6 @@ impl Keys for Wait {
     fn keys(&self) -> Self::Keys {
         let keys = [
             Some(WaitKey::By(self.by)),
-            Some(WaitKey::For(self.by, self.want)),
             Some(WaitKey::Through(self.through)),
             match self.want {
                 Want::Charge => None,
@@ -308,6 +401,7 @@ impl Keys for Wait {
 /// What retiring a node ended: the procs whose waits for room named one
 /// of the nodes that went, and the nodes above them whose reservation one
 /// of those waits held.
+#[cfg_attr(all(verus_keep_ghost, verus_budget), verus_verify)]
 pub(super) struct Retired {
     pub(super) waiters: Seq<ProcId, WAITS>,
     pub(super) freed: Seq<BudgetId, NODES>,
@@ -503,7 +597,7 @@ impl Budgets {
         ensures result.0.storage_valid(), result.0.node_count() == 1, result.0.counts_fit(),
             result.0.node_is(result.1, usize::MAX, 0, None),
             result.0.valid_tree(), result.0.tracks(vstd::seq::Seq::empty(), result.1),
-            result.0.charges_kept(),
+            result.0.charges_kept(), result.0.waits_kept(),
             result.0.charge_holdings() == Map::<(usize, u32), ((usize, u32), nat)>::empty()
     ))]
     pub(super) fn new(skips: usize) -> (Budgets, BudgetId) {
@@ -550,7 +644,8 @@ impl Budgets {
                 final(self).lookup(other) == old(self).lookup(other),
             final(self).added_node(*old(self), result, limit, parent),
             final(self).charge_holdings() == old(self).charge_holdings(),
-            old(self).charges_kept() ==> final(self).charges_kept()
+            old(self).charges_kept() ==> final(self).charges_kept(),
+            old(self).waits_kept() ==> final(self).waits_kept()
     ))]
     pub(super) fn add(&mut self, parent: Option<BudgetId>, limit: usize) -> BudgetId {
         #[cfg(all(verus_keep_ghost, verus_budget))]
@@ -620,43 +715,52 @@ impl Budgets {
     }
 
     /// The most a charge to `id` could ever take: the least limit of `id`
-    /// and every node above it. None if the node is gone.
+    /// and every node above it. Nothing if the node is gone.
+    #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_verify)]
     pub(super) fn whole(&self, id: BudgetId) -> usize {
-        let Some(mut node) = self.nodes.get(id.0) else {
+        if !self.contains(id) {
             return 0;
-        };
-        let mut whole = node.limit;
+        }
+        let mut whole = usize::MAX;
+        let mut at = Some(id);
         for _ in 0..self.nodes.len() {
-            let Some(parent) = node.parent.and_then(|parent| self.nodes.get(parent.0)) else {
+            let Some((_, node)) = self.found(at) else {
                 break;
             };
-            whole = whole.min(parent.limit);
-            node = parent;
+            whole = whole.min(node.limit);
+            at = node.parent;
         }
         whole
     }
 
     /// Whether `id` itself, apart from the nodes above it, has room for
     /// `bytes` more.
+    #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_spec(
+        requires self.counts_fit(),
+    ))]
     fn has_room(&self, id: BudgetId, bytes: usize) -> bool {
-        self.nodes
-            .get(id.0)
-            .is_some_and(|node| node.limit - node.used >= bytes)
+        #[cfg(all(verus_keep_ghost, verus_budget))]
+        proof! { self.node_fits(id); }
+        match self.nodes.get(id.0) {
+            Some(node) => node.limit - node.used >= bytes,
+            None => false,
+        }
     }
 
     /// The parent of `id`, if it has one and is there.
+    #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_verify)]
     pub(super) fn parent(&self, id: BudgetId) -> Option<BudgetId> {
         self.nodes.get(id.0)?.parent
     }
 
     /// The nodes with a limit among `id` and the nodes above it, `id`
     /// first: the nodes a charge to `id` needs room in.
+    #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_verify)]
     pub(super) fn limited(&self, id: BudgetId) -> Seq<BudgetId, NODES> {
         let mut limited = Seq::new();
         let mut at = Some(id);
         for _ in 0..self.nodes.len() {
-            let Some(here) = at else { break };
-            let Some(node) = self.nodes.get(here.0) else {
+            let Some((here, node)) = self.found(at) else {
                 break;
             };
             if node.limit < usize::MAX {
@@ -809,6 +913,47 @@ impl Budgets {
         );
         #[cfg(all(verus_keep_ghost, verus_budget))]
         proof! { Budgets::nodes_alike(counted@, *self); }
+        true
+    }
+
+    /// Folds `from` into `into`, two charges the tree holds on one node:
+    /// `into` stands for the bytes of both, and the tree holds `from` no
+    /// more. No node's count changes, so no room is taken and none is
+    /// freed. False, with nothing changed, if the tree does not hold both,
+    /// if they are on different nodes, or if they are one charge.
+    #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_spec(result =>
+        requires old(self).charges_kept(),
+        ensures final(self).charges_kept(),
+            result ==> old(self).absorbed(*final(self), *old(into), *from, *final(into)),
+            !result ==> *final(self) == *old(self) && *final(into) == *old(into)
+    ))]
+    pub(super) fn absorb(&mut self, into: &mut Charge, from: &Charge) -> bool {
+        let Some(bytes) = into.bytes.checked_add(from.bytes) else {
+            return false;
+        };
+        if into.held == from.held
+            || into.node != from.node
+            || !self.holds_charge(into)
+            || !self.holds_charge(from)
+        {
+            return false;
+        }
+        #[cfg(all(verus_keep_ghost, verus_budget))]
+        proof! { BudgetId::ordered(); Node::keys_compare(); old(self).held_apart(into.held, from.held); }
+        self.charges.remove(from.held);
+        // Without its rule, the charge that took the bytes stays as it was.
+        #[cfg(feature = "explore")]
+        if without!(self, FoldDropsBytes) {
+            return true;
+        }
+        into.bytes = bytes;
+        self.charges.replace(
+            into.held,
+            Held {
+                node: into.node,
+                bytes,
+            },
+        );
         true
     }
 
@@ -1026,22 +1171,39 @@ impl Budgets {
     /// Ends every wait for room that names one of `gone`, the nodes about
     /// to retire: they are still here, for the waits to find their places
     /// in the index by. Returns what the waits that ended leave to do.
+    #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_spec(
+        requires old(self).kept(),
+        ensures final(self).kept(), old(self).rewatched(*final(self)),
+    ))]
     pub(super) fn end_waits(&mut self, gone: &Seq<BudgetId, NODES>) -> Retired {
+        #[cfg(all(verus_keep_ghost, verus_budget))]
+        proof! { verus_proofs::waits_ordered(); old(self).same_kept(*self); }
         let mut retired = Retired {
             waiters: Seq::new(),
             freed: Seq::new(),
         };
         let mut ended: Seq<u64, WAITS> = Seq::new();
-        if !self.waits.is_empty() {
+        if !self.none_wait() {
+            #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_spec(
+                invariant self.waits_kept(), verus_proofs::waits_laws(),
+            ))]
             for at in 0..gone.len() {
                 let node = *gone.get(at).expect("within the length");
+                #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_spec(walk =>
+                    invariant vstd::std_specs::iter::IteratorSpec::obeys_prophetic_iter_laws(&walk.iter),
+                ))]
                 for (armed, _) in self.waits.matching(WaitKey::Through(node)) {
                     ended.push(armed);
                 }
             }
         }
+        #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_spec(
+            invariant self.kept(), old(self).rewatched(*self),
+        ))]
         for at in 0..ended.len() {
             let armed = *ended.get(at).expect("within the length");
+            #[cfg(all(verus_keep_ghost, verus_budget))]
+            let before = verus_exec_expr!(Ghost(*self));
             if let Some((wait, freed)) = self.unwait(armed) {
                 retired.waiters.push(wait.by);
                 for at in 0..freed.len() {
@@ -1050,6 +1212,8 @@ impl Budgets {
                         .push(*freed.get(at).expect("within the length"));
                 }
             }
+            #[cfg(all(verus_keep_ghost, verus_budget))]
+            proof! { old(self).rewatched_on(before@, *self); }
         }
         retired
     }
@@ -1202,6 +1366,9 @@ impl Budgets {
     /// another proc whose room they would eat into. A node that has
     /// retired admits anything: a wait that named it ended, and its proc
     /// tries again against the root.
+    #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_spec(
+        requires self.counts_fit(),
+    ))]
     pub(super) fn admits(&self, me: Option<ProcId>, through: BudgetId, bytes: usize) -> bool {
         self.admits_beside(me, through, bytes, &Seq::new())
     }
@@ -1209,6 +1376,9 @@ impl Budgets {
     /// [`admits`](Self::admits), with the room of each node in `promised`
     /// smaller by the bytes promised there: whether the bytes go through
     /// beside them.
+    #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_spec(
+        requires self.counts_fit(),
+    ))]
     pub(super) fn admits_beside(
         &self,
         me: Option<ProcId>,
@@ -1220,28 +1390,23 @@ impl Budgets {
             return true;
         }
         let mut at = Some(through);
+        #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_spec(
+            invariant self.counts_fit(),
+        ))]
         for _ in 0..self.nodes.len() {
-            let Some(node) = at.and_then(|id| self.nodes.get(id.0)) else {
+            let Some((here, node)) = self.found(at) else {
                 break;
             };
-            let here = at.expect("found above");
+            #[cfg(all(verus_keep_ghost, verus_budget))]
+            proof! { self.node_fits(here); }
             let mut room = node.limit - node.used;
             for place in 0..promised.len() {
-                let &(of, bytes) = promised.get(place).expect("within the length");
+                let &(of, taken) = promised.get(place).expect("within the length");
                 if of == here {
-                    room = room.saturating_sub(bytes);
+                    room = room.saturating_sub(taken);
                 }
             }
-            if room < bytes {
-                return false;
-            }
-            // Nothing eats into a reservation's room but bytes.
-            if bytes > 0
-                && let Watch::Reserved { armed } = node.watch
-                && let Some(held) = self.waits.get(&armed)
-                && Some(held.by) != me
-                && bytes.checked_add(held.need).is_none_or(|both| room < both)
-            {
+            if room < bytes || self.reserved_from(node.watch, me, bytes, room) {
                 return false;
             }
             at = node.parent;
@@ -1255,14 +1420,42 @@ impl Budgets {
         true
     }
 
+    /// Whether a node whose watch is `watch`, with `room` left, holds a
+    /// reservation for a wait of a proc other than `me` that `bytes` more
+    /// would eat into. Nothing eats into a reservation's room but bytes.
+    #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_verify)]
+    fn reserved_from(&self, watch: Watch, me: Option<ProcId>, bytes: usize, room: usize) -> bool {
+        if bytes == 0 {
+            return false;
+        }
+        let Watch::Reserved { armed } = watch else {
+            return false;
+        };
+        let Some(held) = self.waits.get(&armed) else {
+            return false;
+        };
+        if Self::is_by(held, me) {
+            return false;
+        }
+        match bytes.checked_add(held.need) {
+            Some(both) => room < both,
+            None => true,
+        }
+    }
+
     /// Adds `wait`'s bytes to what is promised at each node with a limit
     /// at or above its node.
+    #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_verify)]
     pub(super) fn promise(&self, wait: &Wait, promised: &mut Promised) {
         let limited = self.limited(wait.through);
         for at in 0..limited.len() {
             let node = *limited.get(at).expect("within the length");
             let mut found = false;
-            for place in 0..promised.len() {
+            let places = promised.len();
+            #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_spec(
+                invariant promised@.len() == places,
+            ))]
+            for place in 0..places {
                 let entry = promised.get_mut(place).expect("within the length");
                 if entry.0 == node {
                     entry.1 = entry.1.saturating_add(wait.need);
@@ -1284,6 +1477,7 @@ impl Budgets {
     }
 
     /// The wait for room armed at `armed`.
+    #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_verify)]
     pub(super) fn wait_at(&self, armed: u64) -> Option<&Wait> {
         self.waits.get(&armed)
     }
@@ -1293,33 +1487,59 @@ impl Budgets {
         self.waits.iter().map(|(&armed, wait)| (armed, wait))
     }
 
+    /// Whether no proc waits for room: the common case on a packet's path,
+    /// read from the queue's length with no look in its index.
+    #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_verify)]
+    pub(super) fn none_wait(&self) -> bool {
+        self.waits.is_empty()
+    }
+
     /// `by`'s waits for room, oldest first.
+    #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_spec(result =>
+        requires self.waits_kept(),
+        ensures vstd::std_specs::iter::IteratorSpec::obeys_prophetic_iter_laws(&result),
+            vstd::std_specs::iter::IteratorSpec::decrease(&result) is Some,
+    ))]
     pub(super) fn waits_of(&self, by: ProcId) -> impl Iterator<Item = (u64, &Wait)> {
-        self.matching(WaitKey::By(by))
+        #[cfg(all(verus_keep_ghost, verus_budget))]
+        proof! { verus_proofs::waits_ordered(); }
+        self.waits.matching(WaitKey::By(by))
     }
 
     /// `by`'s wait for room for `want`, if it waits for it.
-    pub(super) fn wait_for(&self, by: ProcId, want: Want) -> Option<(u64, &Wait)> {
-        self.matching(WaitKey::For(by, want)).next()
+    #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_spec(
+        requires self.waits_kept(),
+    ))]
+    pub(super) fn wait_for(&self, by: ProcId, want: Want) -> Option<(u64, Wait)> {
+        if self.none_wait() {
+            return None;
+        }
+        #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_spec(walk =>
+            invariant vstd::std_specs::iter::IteratorSpec::obeys_prophetic_iter_laws(&walk.iter),
+        ))]
+        for (armed, wait) in self.waits_of(by) {
+            if wait.want.same(want) {
+                return Some((armed, *wait));
+            }
+        }
+        None
     }
 
     /// The waits for room to send or post on `link`, oldest first.
+    #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_spec(result =>
+        requires self.waits_kept(),
+        ensures vstd::std_specs::iter::IteratorSpec::obeys_prophetic_iter_laws(&result),
+            vstd::std_specs::iter::IteratorSpec::decrease(&result) is Some,
+    ))]
     pub(super) fn waits_on(&self, link: Id<Link>) -> impl Iterator<Item = (u64, &Wait)> {
-        self.matching(WaitKey::On(link))
-    }
-
-    /// The waits that name `key`. With no wait in the world, which is the
-    /// common case on a packet's path, that is the queue's length, read
-    /// once, and no look in its index.
-    fn matching(&self, key: WaitKey) -> impl Iterator<Item = (u64, &Wait)> {
-        (!self.waits.is_empty())
-            .then(|| self.waits.matching(key))
-            .into_iter()
-            .flatten()
+        #[cfg(all(verus_keep_ghost, verus_budget))]
+        proof! { verus_proofs::waits_ordered(); }
+        self.waits.matching(WaitKey::On(link))
     }
 
     /// Whether `wait`'s bytes could ever go through: they are no more than
     /// the least limit at or above its node.
+    #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_verify)]
     fn could_fit(&self, wait: &Wait) -> bool {
         wait.need <= self.whole(wait.through)
     }
@@ -1327,21 +1547,41 @@ impl Budgets {
     /// Puts `wait`, armed at `armed`, in the queue, under each node with a
     /// limit at or above its node unless it could never fit there, and
     /// brings those nodes' watches up to date.
+    #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_spec(
+        requires old(self).kept(),
+        ensures final(self).kept(), old(self).rewatched(*final(self)),
+    ))]
     pub(super) fn wait(&mut self, armed: u64, wait: Wait) {
+        #[cfg(all(verus_keep_ghost, verus_budget))]
+        proof! { verus_proofs::waits_ordered(); }
         let fits = self.could_fit(&wait);
         self.waits.insert(armed, wait);
         if fits {
             self.place(wait.through, armed);
         }
+        #[cfg(all(verus_keep_ghost, verus_budget))]
+        let placed = verus_exec_expr!(Ghost(*self));
+        #[cfg(all(verus_keep_ghost, verus_budget))]
+        proof! { old(self).same_kept(placed@); }
         self.watch_above(wait.through, None);
+        #[cfg(all(verus_keep_ghost, verus_budget))]
+        proof! { old(self).rewatched_on(placed@, *self); }
     }
 
     /// Notes that the step of the proc of the wait armed at `armed` asked
     /// for it again, and sets what it needs to `need`. It keeps its age,
     /// and its reservations while it could still fit. Returns the nodes
     /// whose reservation it gave up.
+    #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_spec(
+        requires old(self).kept(),
+        ensures final(self).kept(), old(self).rewatched(*final(self)),
+    ))]
     pub(super) fn renew(&mut self, armed: u64, need: usize) -> Seq<BudgetId, NODES> {
+        #[cfg(all(verus_keep_ghost, verus_budget))]
+        proof! { verus_proofs::waits_ordered(); }
         let Some(&waited) = self.waits.get(&armed) else {
+            #[cfg(all(verus_keep_ghost, verus_budget))]
+            proof! { old(self).same_kept(*self); }
             return Seq::new();
         };
         let wait = Wait {
@@ -1350,27 +1590,55 @@ impl Budgets {
             ..waited
         };
         self.waits.replace(&armed, wait);
+        #[cfg(all(verus_keep_ghost, verus_budget))]
+        let replaced = verus_exec_expr!(Ghost(*self));
+        #[cfg(all(verus_keep_ghost, verus_budget))]
+        proof! { old(self).same_kept(replaced@); }
         let freed = if self.could_fit(&wait) {
             self.place(wait.through, armed);
+            #[cfg(all(verus_keep_ghost, verus_budget))]
+            proof! { old(self).same_kept(*self); }
             Seq::new()
         } else {
-            self.unplace(wait.through, armed)
+            let freed = self.unplace(wait.through, armed);
+            #[cfg(all(verus_keep_ghost, verus_budget))]
+            proof! { old(self).rewatched_on(replaced@, *self); }
+            freed
         };
+        #[cfg(all(verus_keep_ghost, verus_budget))]
+        let unplaced = verus_exec_expr!(Ghost(*self));
         self.watch_above(wait.through, None);
+        #[cfg(all(verus_keep_ghost, verus_budget))]
+        proof! { old(self).rewatched_on(unplaced@, *self); }
         freed
     }
 
     /// Ends the step of `by` for its waits for room: each wait the step
     /// asked for stays, and the others end. Returns the nodes whose
     /// reservation one of those held.
+    #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_spec(
+        requires old(self).kept(),
+        ensures final(self).kept(), old(self).rewatched(*final(self)),
+    ))]
     pub(super) fn settle(&mut self, by: ProcId) -> Seq<BudgetId, NODES> {
+        #[cfg(all(verus_keep_ghost, verus_budget))]
+        proof! { verus_proofs::waits_ordered(); }
         let mut mine: Seq<(u64, bool), WAITS> = Seq::new();
+        #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_spec(walk =>
+            invariant vstd::std_specs::iter::IteratorSpec::obeys_prophetic_iter_laws(&walk.iter),
+        ))]
         for (armed, wait) in self.waits_of(by) {
             mine.push((armed, wait.asked));
         }
         let mut freed: Seq<BudgetId, NODES> = Seq::new();
+        #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_spec(
+            invariant self.kept(), old(self).rewatched(*self),
+                verus_proofs::waits_laws(),
+        ))]
         for at in 0..mine.len() {
             let (armed, asked) = *mine.get(at).expect("within the length");
+            #[cfg(all(verus_keep_ghost, verus_budget))]
+            let before = verus_exec_expr!(Ghost(*self));
             if asked {
                 if let Some(&wait) = self.waits.get(&armed) {
                     self.waits.replace(
@@ -1381,11 +1649,15 @@ impl Budgets {
                         },
                     );
                 }
+                #[cfg(all(verus_keep_ghost, verus_budget))]
+                proof! { before@.same_kept(*self); }
             } else if let Some((_, left)) = self.unwait(armed) {
                 for at in 0..left.len() {
                     freed.push(*left.get(at).expect("within the length"));
                 }
             }
+            #[cfg(all(verus_keep_ghost, verus_budget))]
+            proof! { old(self).rewatched_on(before@, *self); }
         }
         freed
     }
@@ -1393,16 +1665,41 @@ impl Budgets {
     /// Takes the wait armed at `armed` out of the queue, and returns it
     /// with the nodes whose reservation it held, whose watches now name the
     /// next wait.
+    #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_spec(
+        requires old(self).kept(),
+        ensures final(self).kept(), old(self).rewatched(*final(self)),
+    ))]
     pub(super) fn unwait(&mut self, armed: u64) -> Option<(Wait, Seq<BudgetId, NODES>)> {
-        let wait = self.waits.remove(&armed)?;
+        #[cfg(all(verus_keep_ghost, verus_budget))]
+        proof! { verus_proofs::waits_ordered(); }
+        let Some(wait) = self.waits.remove(&armed) else {
+            #[cfg(all(verus_keep_ghost, verus_budget))]
+            proof! { old(self).same_kept(*self); }
+            return None;
+        };
+        #[cfg(all(verus_keep_ghost, verus_budget))]
+        let removed = verus_exec_expr!(Ghost(*self));
+        #[cfg(all(verus_keep_ghost, verus_budget))]
+        proof! { old(self).same_kept(removed@); }
         let freed = self.unplace(wait.through, armed);
+        #[cfg(all(verus_keep_ghost, verus_budget))]
+        proof! { old(self).rewatched_on(removed@, *self); }
         Some((wait, freed))
     }
 
     /// Puts the wait armed at `armed` under each node with a limit at or
     /// above `through`.
+    #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_spec(
+        ensures *final(self) == (Budgets { under: final(self).under, ..*old(self) }),
+    ))]
     fn place(&mut self, through: BudgetId, armed: u64) {
+        #[cfg(all(verus_keep_ghost, verus_budget))]
+        proof! { verus_proofs::waits_ordered(); }
         let limited = self.limited(through);
+        #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_spec(
+            invariant *self == (Budgets { under: self.under, ..*old(self) }),
+                verus_proofs::waits_laws(),
+        ))]
         for at in 0..limited.len() {
             let node = *limited.get(at).expect("within the length");
             self.under.insert((node, armed), ());
@@ -1413,19 +1710,42 @@ impl Budgets {
     /// at or above `through`, and out of each of their watches that names
     /// it, which then name the next wait. Returns the nodes whose
     /// reservation it held.
+    #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_spec(
+        requires old(self).kept(),
+        ensures final(self).kept(), old(self).rewatched(*final(self)),
+    ))]
     fn unplace(&mut self, through: BudgetId, armed: u64) -> Seq<BudgetId, NODES> {
+        #[cfg(all(verus_keep_ghost, verus_budget))]
+        proof! { verus_proofs::waits_ordered(); }
         let mut freed = Seq::new();
         let limited = self.limited(through);
+        #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_spec(
+            invariant self.kept(), old(self).rewatched(*self),
+                verus_proofs::waits_laws(),
+        ))]
         for at in 0..limited.len() {
             let node = *limited.get(at).expect("within the length");
+            #[cfg(all(verus_keep_ghost, verus_budget))]
+            let start = verus_exec_expr!(Ghost(*self));
             self.under.remove(&(node, armed));
+            #[cfg(all(verus_keep_ghost, verus_budget))]
+            let removed = verus_exec_expr!(Ghost(*self));
+            #[cfg(all(verus_keep_ghost, verus_budget))]
+            proof! { start@.same_kept(removed@); old(self).rewatched_on(start@, removed@); }
             let watch = self.watch(node);
-            if watch.armed() == Some(armed) {
+            if watch.names(armed) {
                 if let Watch::Reserved { .. } = watch {
                     freed.push(node);
                 }
                 self.set_watch(node, Watch::Clear);
+                #[cfg(all(verus_keep_ghost, verus_budget))]
+                let cleared = verus_exec_expr!(Ghost(*self));
                 self.note(node, None, false);
+                #[cfg(all(verus_keep_ghost, verus_budget))]
+                proof! {
+                    old(self).rewatched_on(removed@, cleared@);
+                    old(self).rewatched_on(cleared@, *self);
+                }
             }
         }
         freed
@@ -1471,52 +1791,73 @@ impl Budgets {
     /// The ages of every wait under a node with a limit at or above
     /// `node`, each once, oldest first: the waits that room freed at `node`
     /// may serve.
+    #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_verify)]
     pub(super) fn waiting(&self, node: BudgetId) -> Seq<u64, WAITS> {
-        if self.waits.is_empty() {
-            return Seq::new();
+        let mut waiting: Seq<u64, WAITS> = Seq::new();
+        if self.none_wait() {
+            return waiting;
         }
         // A wait is under every node with a limit at or above its own node,
         // so the waits under the topmost node with a limit at or above
         // `node` are all the waits under any of them: one range of the
         // index, oldest first, with nothing to merge or sort.
-        let mut top = None;
-        let mut at = Some(node);
-        for _ in 0..self.nodes.len() {
-            let Some(here) = at else { break };
-            let Some(of) = self.nodes.get(here.0) else {
-                break;
-            };
-            if of.limit < usize::MAX {
-                top = Some(here);
-            }
-            at = of.parent;
+        let limited = self.limited(node);
+        if limited.is_empty() {
+            return waiting;
         }
-        let mut waiting: Seq<u64, WAITS> = Seq::new();
-        if let Some(top) = top {
-            for (&(_, armed), ()) in self.under.range((top, 0)..=(top, u64::MAX)) {
-                waiting.push(armed);
-            }
+        let top = *limited.get(limited.len() - 1).expect("within the length");
+        let under = self.under_node(top);
+        #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_spec(walk =>
+            invariant vstd::std_specs::iter::IteratorSpec::obeys_prophetic_iter_laws(&walk.iter),
+        ))]
+        for (under, _) in under {
+            waiting.push(under.1);
         }
         waiting
     }
 
-    /// What `node` knows of its oldest wait it has no room for.
-    fn watch(&self, node: BudgetId) -> Watch {
-        self.nodes
-            .get(node.0)
-            .map_or(Watch::Clear, |node| node.watch)
+    /// The index's entries for the waits under `node`, oldest first.
+    #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_spec(result =>
+        ensures vstd::std_specs::iter::IteratorSpec::obeys_prophetic_iter_laws(&result),
+            vstd::std_specs::iter::IteratorSpec::decrease(&result) is Some,
+    ))]
+    fn under_node(&self, node: BudgetId) -> impl Iterator<Item = (&(BudgetId, u64), &())> {
+        let all = (node, 0)..=(node, u64::MAX);
+        #[cfg(all(verus_keep_ghost, verus_budget))]
+        proof! { verus_proofs::under_bounds(node, all); }
+        self.under.range(all)
     }
 
-    fn set_watch(&mut self, node: BudgetId, watch: Watch) {
-        if let Some(&found) = self.nodes.get(node.0)
-            && found.watch != watch
-        {
-            self.nodes.replace(node.0, Node { watch, ..found });
+    /// What `node` knows of its oldest wait it has no room for.
+    #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_verify)]
+    fn watch(&self, node: BudgetId) -> Watch {
+        match self.nodes.get(node.0) {
+            Some(node) => node.watch,
+            None => Watch::Clear,
         }
     }
 
-    /// The node `at` names, with its id, if it has not retired: a copy, to
-    /// change and put back with `replace`.
+    #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_spec(
+        requires old(self).kept(),
+        ensures final(self).kept(), old(self).rewatched(*final(self)),
+    ))]
+    fn set_watch(&mut self, node: BudgetId, watch: Watch) {
+        #[cfg(all(verus_keep_ghost, verus_budget))]
+        proof! { old(self).same_kept(*self); }
+        let Some(&found) = self.nodes.get(node.0) else {
+            return;
+        };
+        if found.watch.same(watch) {
+            return;
+        }
+        #[cfg(all(verus_keep_ghost, verus_budget))]
+        proof! { BudgetId::ordered(); Node::keys_compare(); }
+        self.nodes.replace(node.0, Node { watch, ..found });
+        #[cfg(all(verus_keep_ghost, verus_budget))]
+        proof! { old(self).watch_set(*self, node, watch); }
+    }
+
+    /// The node at `at`, if `at` names one that is there.
     #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_spec(result =>
         ensures result.is_some() == (at.is_some() && self.lookup(at.unwrap()).is_some()),
             result.is_some() ==> result.unwrap().0 == at.unwrap()
@@ -1530,25 +1871,55 @@ impl Budgets {
 
     /// The age of the oldest wait under `node` that `node` itself has no
     /// room for, other than `me`'s.
+    #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_spec(
+        requires self.counts_fit(),
+    ))]
     fn oldest_short(&self, node: BudgetId, me: Option<ProcId>) -> Option<u64> {
-        self.nodes.get(node.0)?;
-        for (&(_, armed), ()) in self.under.range((node, 0)..=(node, u64::MAX)) {
-            if let Some(wait) = self.waits.get(&armed)
-                && Some(wait.by) != me
-                && !self.has_room(node, wait.need)
-            {
-                return Some(armed);
+        if !self.contains(node) {
+            return None;
+        }
+        let under = self.under_node(node);
+        #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_spec(walk =>
+            invariant vstd::std_specs::iter::IteratorSpec::obeys_prophetic_iter_laws(&walk.iter),
+                self.counts_fit(),
+        ))]
+        for (under, _) in under {
+            let Some(wait) = self.waits.get(&under.1) else {
+                continue;
+            };
+            if !Self::is_by(wait, me) && !self.has_room(node, wait.need) {
+                return Some(under.1);
             }
         }
         None
     }
 
+    /// Whether `wait` is `me`'s.
+    #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_verify)]
+    fn is_by(wait: &Wait, me: Option<ProcId>) -> bool {
+        match me {
+            Some(me) => wait.by == me,
+            None => false,
+        }
+    }
+
     /// Brings the watch of each node with a limit at or above `through` up
     /// to date.
+    #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_spec(
+        requires old(self).kept(),
+        ensures final(self).kept(), old(self).rewatched(*final(self)),
+    ))]
     fn watch_above(&mut self, through: BudgetId, me: Option<ProcId>) {
         let limited = self.limited(through);
+        #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_spec(
+            invariant self.kept(), old(self).rewatched(*self),
+        ))]
         for at in 0..limited.len() {
+            #[cfg(all(verus_keep_ghost, verus_budget))]
+            let before = verus_exec_expr!(Ghost(*self));
             self.note(*limited.get(at).expect("within the length"), me, false);
+            #[cfg(all(verus_keep_ghost, verus_budget))]
+            proof! { old(self).rewatched_on(before@, *self); }
         }
     }
 
@@ -1557,6 +1928,10 @@ impl Budgets {
     /// if `passed`, and a wait passed over as many times as the skip bound
     /// takes the node's reservation. A reservation stands until its wait
     /// ends.
+    #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_spec(
+        requires old(self).kept(),
+        ensures final(self).kept(), old(self).rewatched(*final(self)),
+    ))]
     fn note(&mut self, node: BudgetId, me: Option<ProcId>, passed: bool) {
         let watch = self.watch(node);
         if let Watch::Reserved { .. } = watch {
@@ -1570,7 +1945,11 @@ impl Budgets {
             Watch::Passed { armed: was, times } if was == armed => times,
             _ => 0,
         };
-        let times = before + usize::from(passed);
+        let times = if passed {
+            before.saturating_add(1)
+        } else {
+            before
+        };
         let watch = if times >= self.skips {
             Watch::Reserved { armed }
         } else {
@@ -1583,33 +1962,59 @@ impl Budgets {
     /// node with a limit at or above it whose oldest wait it has no room
     /// for is older than every wait of `me`'s has seen that wait passed
     /// over once more.
+    #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_spec(
+        requires old(self).kept(),
+        ensures final(self).kept(), old(self).rewatched(*final(self)),
+    ))]
     pub(super) fn passed(&mut self, me: ProcId, through: BudgetId) {
         // With no wait for room there is nothing to pass, and no node to
         // walk to.
-        if self.waits.is_empty() {
+        if self.none_wait() {
             return;
         }
         // The age of `me`'s oldest wait, looked up once, and only for a
         // node that has a wait to pass.
         let mut mine: Option<Option<u64>> = None;
-        let mut at = Some(through);
-        for _ in 0..self.nodes.len() {
-            let Some(node) = at.and_then(|id| self.nodes.get(id.0)) else {
-                break;
-            };
-            let (here, limited, parent) = (
-                at.expect("found above"),
-                node.limit < usize::MAX,
-                node.parent,
-            );
-            if limited && let Some(armed) = self.oldest_short(here, Some(me)) {
-                let mine =
-                    *mine.get_or_insert_with(|| self.waits_of(me).next().map(|(armed, _)| armed));
-                if mine.is_none_or(|mine| armed < mine) {
+        let limited = self.limited(through);
+        #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_spec(
+            invariant self.kept(), old(self).rewatched(*self),
+        ))]
+        for at in 0..limited.len() {
+            let here = *limited.get(at).expect("within the length");
+            if let Some(armed) = self.oldest_short(here, Some(me)) {
+                let oldest = match mine {
+                    Some(oldest) => oldest,
+                    None => self.oldest_of(me),
+                };
+                mine = Some(oldest);
+                let older = match oldest {
+                    Some(oldest) => armed < oldest,
+                    None => true,
+                };
+                if older {
+                    #[cfg(all(verus_keep_ghost, verus_budget))]
+                    let before = verus_exec_expr!(Ghost(*self));
                     self.note(here, Some(me), true);
+                    #[cfg(all(verus_keep_ghost, verus_budget))]
+                    proof! { old(self).rewatched_on(before@, *self); }
                 }
             }
-            at = parent;
+        }
+    }
+
+    /// The age of `by`'s oldest wait for room, if it has one.
+    #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_spec(
+        requires self.waits_kept(),
+    ))]
+    #[allow(
+        clippy::manual_map,
+        reason = "Verus reads a match, and not a closure passed to map"
+    )]
+    fn oldest_of(&self, by: ProcId) -> Option<u64> {
+        let mut mine = self.waits_of(by);
+        match mine.next() {
+            Some((armed, _)) => Some(armed),
+            None => None,
         }
     }
 }

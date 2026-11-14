@@ -78,4 +78,9 @@ pub enum Mutation {
     /// same, with no charge: the packet is read before there is room to
     /// keep it ([`Env::recv_paid`](super::Env::recv_paid)).
     PaidTakeDrops,
+    /// A charge folded into another goes out of the tree's held charges
+    /// without its bytes going to the charge that took it: the proc holds
+    /// fewer bytes than the two charges did
+    /// ([`Env::absorb`](super::Env::absorb)).
+    FoldDropsBytes,
 }
