@@ -4,8 +4,8 @@
 use std::collections::BTreeMap;
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Weak};
 use std::task::{Context, Poll, Wake, Waker};
 
 use super::region::{Join, RegionId, Regions};
@@ -52,6 +52,13 @@ pub struct AsyncState {
     /// The stdlib's network state, which its steps reach through
     /// [`Network`].
     network: NetState,
+    /// The run's shared part, which a step that is not a task reaches to
+    /// start a job's task ([`Spawn`](super::Spawn)). Set when the run
+    /// starts.
+    pub(crate) run: Weak<RunShared>,
+    /// The run's root region, where a job started outside any task runs.
+    /// Set when the run starts.
+    pub(crate) root: Option<RegionId>,
 }
 
 impl Network for AsyncState {
