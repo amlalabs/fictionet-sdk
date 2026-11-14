@@ -1447,15 +1447,46 @@ where
 /// steps, each sending one frame, or, for a TLS step, what the client
 /// gives in at most [`ROUNDS`] (64) writes, cut into TCP segments of at
 /// most 1,400 bytes; the other sandbox sends one query or one segment at
-/// a time. The turns each frame causes are finite but not bounded in the
-/// code: a layer driver that used its steps re-wakes itself
-/// (`Driver::run`, `exhausted`, src/stdlib/layer/driver.rs), children
-/// woken for memory are visited again (`Kid::wait_for_memory`,
-/// src/stdlib/layer/children.rs), stdlib tasks yield after 64 packets in
-/// a row and run again, and timers due at the instant fire. `plain_halts`
-/// on the proved form requires showing that each of those repeats only
-/// finitely often. The check here does not show it: [`MAX_TURNS`] is a
-/// test-run limit, measured, not proved.
+/// a time. The turns each frame causes come from four sources that
+/// repeat at one instant. What goes down each turn, where the code has it:
+///
+/// - Timers due at the instant fire, and that goes down: firing takes a
+///   timer out (`take_due`, src/stdlib/layer/driver.rs:434; the world's
+///   wakes, src/world/mod.rs:96-98), a timer armed in a run is not due in
+///   it (src/stdlib/layer/driver.rs:430-431), and a wake must be later than
+///   now (`Env::wake_at`, src/world/env.rs:174-180). The `runners`
+///   exploration's `RearmsForever` control shows a timer re-armed for ever
+///   moves the clock rather than stopping it.
+/// - Stdlib tasks yield after 64 packets in a row (`BUDGET`,
+///   src/stdlib/network/ports.rs:17, :179-181) and run again: the packets
+///   queued on their ports go down, but only while no more arrive, and at
+///   one instant more come from the other procs, so this measure rests on
+///   the others.
+/// - Children woken for memory (`Kid::wait_for_memory`,
+///   src/stdlib/layer/children.rs) are visited again. Since the
+///   budget-wake merge (c67ba4411) an asker with a noted need waits on the
+///   list unless a wake came since its refusal (`wake_when_freed`,
+///   buf/src/budget/protocol.rs:240-269), and a wake comes only from a
+///   release that leaves room for the least need noted (`release`,
+///   buf/src/budget/protocol.rs:219-235). So each wake is paid for by such
+///   a release; `budget-wake`'s clock-still check counts them and finds no
+///   cycle of wakes without releases. Releases at an instant end only if
+///   the charges taken at it do: no quantity in the budget goes down by
+///   itself, and the spin fixed by 314d9a728 was exactly a take and a
+///   release in each turn.
+/// - A layer driver that used its steps re-wakes itself (`exhausted`,
+///   src/stdlib/layer/driver.rs:428-455). The `Layer` contract asks only
+///   that `advance` do "a bounded amount of internal work" and return
+///   "whether anything changed" (src/stdlib/layer/mod.rs:495-497): no
+///   quantity in the code goes down with each such step, so a layer whose
+///   state changes for ever at one instant meets the contract. The
+///   `lab-clock` exploration's `Task::Spins` control shows the lab cannot
+///   stop such a task.
+///
+/// `plain_halts` on the proved form requires those to end. The first has
+/// its measure; the other three do not, in the code as it is: that is the
+/// open obligation of this target. The check here does not discharge it:
+/// [`MAX_TURNS`] is a test-run limit, measured, not proved.
 #[cfg(not(feature = "proved"))]
 fn settles<F, Fut>(seed: Seed, world: F) -> fictionet::Result
 where
