@@ -211,6 +211,8 @@ impl tcp::Segments for Stamp {
 }
 
 impl Answer for DropOrStamp {
+    type Segments = Box<dyn fictionet::stdlib::network::tcp::Segments>;
+
     fn syn(&mut self, _: &tcp::Syn<'_>) -> SynAnswer {
         SynAnswer::Accept(Vec::new())
     }

@@ -50,7 +50,7 @@ where
     let inner = port.answer.take();
     let shareable = inner.as_ref().is_none_or(AnswerFor::shareable);
     let timestamp = Arc::new(timestamp);
-    let make = move || -> Box<dyn tcp::Answer> {
+    let make = move || -> Box<tcp::DynAnswer> {
         Box::new(Ipv4Answers {
             inner: inner.as_ref().map(AnswerFor::make),
             timestamp: timestamp.clone(),
@@ -65,11 +65,13 @@ where
 }
 
 struct Ipv4Answers<F> {
-    inner: Option<Box<dyn tcp::Answer>>,
+    inner: Option<Box<tcp::DynAnswer>>,
     timestamp: Arc<F>,
 }
 
 impl<F: Fn() -> u32 + Send + Sync> tcp::Answer for Ipv4Answers<F> {
+    type Segments = Box<dyn fictionet::stdlib::network::tcp::Segments>;
+
     fn syn(&mut self, syn: &tcp::Syn<'_>) -> tcp::SynAnswer {
         self.inner.as_mut().map_or_else(
             || tcp::SynAnswer::Accept(Vec::new()),

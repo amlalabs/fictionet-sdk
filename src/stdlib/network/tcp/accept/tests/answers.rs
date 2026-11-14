@@ -65,6 +65,8 @@ fn answer_of(world: &World<Web, Proc<Kinds>>) -> &Says {
 }
 
 impl tcp::Answer for Says {
+    type Segments = Stamp;
+
     fn syn(&mut self, _: &Syn<'_>) -> SynAnswer {
         self.syn.clone()
     }
@@ -83,13 +85,21 @@ impl tcp::Answer for Says {
         self.ack.clone()
     }
 
-    fn segments(&mut self, _: &Handshake) -> Option<Box<dyn Segments>> {
-        self.stamp.then(|| Box::new(Stamp) as Box<dyn Segments>)
+    fn segments(&mut self, _: &Handshake) -> Option<Stamp> {
+        self.stamp.then_some(Stamp)
     }
 }
 
 /// Puts [`mark`]`(7)` on every segment.
-struct Stamp;
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Stamp;
+
+/// A world that forks forks its answers' options with each connection.
+impl fictionet_buf::Fork for Stamp {
+    fn fork(&self) -> Stamp {
+        *self
+    }
+}
 
 impl Segments for Stamp {
     fn room(&self) -> usize {
@@ -466,5 +476,33 @@ fn another_listener_on_the_port_never_answers_a_handshake_it_did_not_start() {
     assert_eq!(
         world.state().network.connection(&scanned(&world, 50_107)),
         None
+    );
+}
+
+/// The options a world's own answer gives are its own type, so a
+/// connection that carries them forks with the world.
+#[test]
+fn the_options_of_a_world_s_own_answer_fork() {
+    fn forks<T: fictionet_buf::Fork>(options: &T) -> T {
+        options.fork()
+    }
+    let mut answer = Says {
+        stamp: true,
+        ..Says::takes()
+    };
+    let handshake = Handshake::default();
+    let mut options =
+        tcp::Answered(tcp::Answer::segments(&mut answer, &handshake).expect("it stamps"));
+    let mut forked = forks(&options);
+    let sent = Sent {
+        seq: 1,
+        payload: &[],
+        fin: false,
+        ack: None,
+    };
+    assert_eq!(
+        forked.0.sent(&sent),
+        options.0.sent(&sent),
+        "the fork stamps as the original does"
     );
 }
