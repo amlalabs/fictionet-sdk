@@ -86,6 +86,14 @@ impl SeededEntropy {
     }
 }
 
+/// A fork draws the same bytes next as the original.
+impl fictionet_buf::Fork for SeededEntropy {
+    fn fork(&self) -> Self {
+        let stream = self.0.lock();
+        Self(Mutex::new(fictionet_buf::Fork::fork(&*stream)))
+    }
+}
+
 /// A ChaCha20 random stream, read in order. A proc of a
 /// [`World`](crate::world::World) that draws holds its own.
 ///
