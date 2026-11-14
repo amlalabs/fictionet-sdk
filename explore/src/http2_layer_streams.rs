@@ -29,7 +29,7 @@
 use crate::http2_stream_rules::{
     Broken, Code, Flaw, Frame, Kind, Reaction, Rule, State as Rfc, Streams,
 };
-use crate::{Bounds, Ceiling, Model, Report, StateKey, Verdict, explore};
+use crate::{Model, StateKey};
 use fictionet::stdlib::layer::{
     Admit, Budget, Child, ChildId, Chunk, Closing, Discard, Env, Layer, MuxEvent, ScopeSource,
     StreamCommand, StreamEvent, Timetable,
@@ -383,10 +383,6 @@ pub struct H2Streams {
     pub control: Http2Control,
     /// The client sends no block HPACK cannot decode.
     pub decodable_only: bool,
-    /// Moves made before the exploration starts, to split it by its first
-    /// moves ([`H2Streams::explore_in_pieces`]). Empty explores from the
-    /// connection's start.
-    pub prefix: Vec<Choice>,
     /// How many frames the client sends, if not as many as the setup has:
     /// a control finds its broken rule within fewer, in a smaller space.
     pub frames: Option<u8>,
@@ -1035,11 +1031,6 @@ impl Model for H2Streams {
         }) {
             s.broken = Some(Found::Rules(broken));
         }
-        for &choice in &self.prefix {
-            if s.broken.is_none() {
-                self.apply(&mut s, choice);
-            }
-        }
         s
     }
 
@@ -1112,98 +1103,18 @@ impl Model for H2Streams {
     }
 }
 
-/// What exploring a configuration in pieces found.
-pub struct Pieces {
-    /// How many explorations ran.
-    pub runs: usize,
-    /// Their distinct states, added up.
-    pub states: usize,
-    /// Their transitions, added up.
-    pub transitions: usize,
-    /// The longest prefix explored from.
-    pub deepest: usize,
-    /// The first exploration whose verdict was not that every rule holds,
-    /// with the prefix it started after.
-    pub found: Option<(Vec<Choice>, Report<Choice, Found>)>,
-}
-
-impl H2Streams {
-    /// Explores this configuration in pieces that each fit in `ceiling`
-    /// states, and together cover it: from its start, and, for any piece
-    /// that reaches the ceiling, once from after each of the moves its
-    /// prefix allows next, one move longer. A piece is explored from the
-    /// state after its prefix, which is checked like any other. Stops at
-    /// the first piece with another verdict: a broken rule, or a ceiling
-    /// reached by a piece that cannot be split.
-    pub fn explore_in_pieces(&self, ceiling: usize) -> Pieces {
-        let mut pieces = Pieces {
-            runs: 0,
-            states: 0,
-            transitions: 0,
-            deepest: 0,
-            found: None,
-        };
-        let mut todo = vec![self.prefix.clone()];
-        while let Some(prefix) = todo.pop() {
-            let piece = H2Streams {
-                setup: self.setup,
-                control: self.control,
-                decodable_only: self.decodable_only,
-                prefix: prefix.clone(),
-                frames: self.frames,
-                refines: self.refines,
-            };
-            let report = explore(
-                &piece,
-                Bounds {
-                    states: ceiling,
-                    depth: usize::MAX,
-                },
-            );
-            pieces.runs += 1;
-            pieces.states += report.states;
-            pieces.transitions += report.transitions;
-            pieces.deepest = pieces.deepest.max(prefix.len());
-            match report.verdict {
-                Verdict::Holds => {}
-                Verdict::Unfinished {
-                    ceiling: Ceiling::States,
-                } => {
-                    let mut next = Vec::new();
-                    piece.choices(&piece.start(), &mut next);
-                    if next.is_empty() {
-                        pieces.found = Some((prefix, report));
-                        return pieces;
-                    }
-                    // In reverse, so the first move is explored first.
-                    for choice in next.into_iter().rev() {
-                        let mut longer = prefix.clone();
-                        longer.push(choice);
-                        todo.push(longer);
-                    }
-                }
-                _ => {
-                    pieces.found = Some((prefix, report));
-                    return pieces;
-                }
-            }
-        }
-        pieces
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::http2_flow_rules::Rule as FlowRule;
     use crate::http2_layer_flow::{self as flow, Direction, Violation};
+    use crate::{Bounds, Verdict, explore};
 
     fn run(control: Http2Control) -> H2Streams {
         H2Streams {
             setup: Setup::Run,
             control,
             decodable_only: false,
-            prefix: Vec::new(),
             frames: None,
             refines: true,
         }

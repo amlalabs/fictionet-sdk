@@ -561,8 +561,8 @@ pub fn sha256(message: &[u8]) -> [u8; 32] {
     m.extend_from_slice(&((message.len() as u64) * 8).to_be_bytes());
     for block in m.chunks(64) {
         let mut w = [0u32; 64];
-        for t in 0..16 {
-            w[t] = be32(block, t * 4);
+        for (t, word) in w.iter_mut().take(16).enumerate() {
+            *word = be32(block, t * 4);
         }
         for t in 16..64 {
             let s0 = w[t - 15].rotate_right(7) ^ w[t - 15].rotate_right(18) ^ (w[t - 15] >> 3);
@@ -638,7 +638,7 @@ fn stream_byte(offset: u64) -> u8 {
 }
 
 /// The stream's bytes from `offset`, `len` of them: a slice of `pattern`.
-fn stream<'a>(pattern: &'a [u8], offset: u64, len: usize) -> &'a [u8] {
+fn stream(pattern: &[u8], offset: u64, len: usize) -> &[u8] {
     let at = (offset % 251) as usize;
     &pattern[at..at + len]
 }
@@ -817,7 +817,7 @@ impl Connection {
             "a mapped in-order stream neither fails nor falls back"
         );
         let want: Vec<u8> = (0..c.sent).map(stream_byte).collect();
-        // mutant: src/stdlib/protocols/mptcp.rs:deliver `next = next.advance(count as u64);` -> `next = next.advance(count as u64 + 1);`
+        // mutant: src/stdlib/protocols/mptcp.rs:deliver `self.next = self.next.advance(count as u64);` -> `self.next = self.next.advance(count as u64 + 1);`
         // input: seed-8
         ensure_eq!(c.received, want, "RFC 8684 3.3: the stream in order, whole");
         // mutant: src/stdlib/protocols/mptcp.rs:Receiver::received `answer |= fin;` -> `answer |= !fin;`
@@ -857,7 +857,7 @@ impl Connection {
             .and_then(|d| d.data_ack);
         if c.a.error().is_none() {
             // mutant: src/stdlib/protocols/mptcp.rs:DataLevel::new `next: remote.advance(1),` -> `next: remote,`
-            // input: seed-8
+            // input: seed-12
             ensure_eq!(
                 ack,
                 Some(Sequence::Long(DataSequence::new(c.idsn_b.wrapping_add(1)))),
@@ -1027,6 +1027,29 @@ pub fn seeds() -> Vec<Vec<u8>> {
     s.u64(key_a).u64(key_b).u32(1).u32(2);
     s.u32(3).u16(4).bytes(b"even");
     no_data(&mut s);
+    seeds.push(s.take());
+
+    // seed-11: an unassigned subtype read, which writes nothing back, then
+    // ADD_ADDR, IPv4 echo with a port, written: the write alone checks the
+    // echo flag.
+    s.bytes(&[0x90, 0]);
+    s.u8(3)
+        .u8(9)
+        .bool(false)
+        .u32(0x0a00_0001)
+        .bool(true)
+        .u16(8080)
+        .bool(false);
+    middle(&mut s);
+    no_data(&mut s);
+    seeds.push(s.take());
+
+    // seed-12: a delivered connection with no segments: A's Data ACK is
+    // its first, from nothing B sent.
+    s.bytes(&[0x50]).u8(5).bool(false);
+    middle(&mut s);
+    s.u64(key_a).u64(key_b).u32(5).u32(6).bool(true).bool(false);
+    s.u32(0).u16(0);
     seeds.push(s.take());
     seeds
 }
@@ -1275,12 +1298,12 @@ impl Spec for Mptcp {
                 // Every 64th segment (and every one, when delivered) reads
                 // its own shape: new data, or a retransmission within the
                 // window.
-                if !c.deliver && c.n % 64 != 0 {
+                if !c.deliver && !c.n.is_multiple_of(64) {
                     return Some(Choice::Segment(None));
                 }
-                let retransmit = input.u8() % 4 == 0 && c.sent > 0;
+                let retransmit = input.u8().is_multiple_of(4) && c.sent > 0;
                 let size = usize::from(input.u16()) % (most(c.deliver).1 + 1);
-                let end_now = input.u8() % 8 == 0;
+                let end_now = input.u8().is_multiple_of(8);
                 let back = retransmit.then(|| input.u64());
                 Choice::Segment(Some((back, size, end_now)))
             }
@@ -1398,7 +1421,7 @@ fn write(value: &MptcpOption) -> Result<(), Why> {
     // mutant: src/stdlib/protocols/mptcp.rs:write `if c.version == 0 && !matches!(c.keys, Keys::Sender(_) | Keys::Both { .. }) {` -> `if false {`
     // input: seed-1
     // mutant: src/stdlib/protocols/mptcp.rs:write `b.extend_from_slice(&[sub | u8::from(a.hmac.is_none()), a.address_id]);` -> `b.extend_from_slice(&[sub | u8::from(a.hmac.is_some()), a.address_id]);`
-    // input: seed-2
+    // input: seed-11
     ensure_eq!(
         written,
         encode(value),
@@ -1519,7 +1542,7 @@ fn keys(key: u64, peer: u64, r_own: u32, r_peer: u32) -> Result<(), Why> {
 
 /// The DSS checksum over any data.
 fn checksum(near: u64, ssn: u32, length: u16, covered: &[u8]) -> Result<(), Why> {
-    // mutant: src/stdlib/protocols/mptcp.rs:dss_checksum `header[12..14].copy_from_slice(&data_level_length.to_be_bytes());` -> `header[14..16].copy_from_slice(&data_level_length.to_be_bytes());`
+    // mutant: src/stdlib/protocols/mptcp.rs:dss_checksum `header[12..14].copy_from_slice(&data_level_length.to_be_bytes());` -> `header[12..14].copy_from_slice(&data_level_length.to_le_bytes());`
     // input: seed-6
     ensure_eq!(
         dss_checksum(DataSequence::new(near), ssn, length, covered),

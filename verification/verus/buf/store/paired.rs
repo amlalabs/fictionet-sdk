@@ -44,6 +44,26 @@ verus! {
         {}
     }
 
+    /// Every id other than `id` names, in the other arena, a slot or a
+    /// generation other than `at`'s, which names `id`'s.
+    pub(super) proof fn others_apart<K, R>(id: Id<K>, at: Id<R>)
+        requires at.slot_index() == id.slot_index(), at.slot_generation() == id.slot_generation(),
+        ensures forall|other: Id<K>| other != id ==> ({
+            let named = #[trigger] crate::arena::id_of::<R>((other.slot_index(), other.slot_generation()));
+            named.slot_index() != at.slot_index() || named.slot_generation() != at.slot_generation()
+        }),
+    {
+        assert forall|other: Id<K>| other != id implies ({
+            let named = #[trigger] crate::arena::id_of::<R>((other.slot_index(), other.slot_generation()));
+            named.slot_index() != at.slot_index() || named.slot_generation() != at.slot_generation()
+        }) by {
+            crate::arena::id_of_names::<K>((other.slot_index(), other.slot_generation()), other);
+            crate::arena::id_of_names::<K>((id.slot_index(), id.slot_generation()), id);
+            crate::arena::id_fits(other);
+            crate::arena::id_of_names::<R>((other.slot_index(), other.slot_generation()), at);
+        }
+    }
+
     /// The other arena's id for the same slot and generation names it.
     pub(super) proof fn rest_names<K, R>(id: Id<K>, other: Id<R>)
         requires other.slot_index() == id.slot_index(), other.slot_generation() == id.slot_generation(),

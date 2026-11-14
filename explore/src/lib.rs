@@ -85,7 +85,8 @@
 //!   cannot stop a task from spinning, so the explorer must report a cycle
 //!   with the clock still. That one is a control, and it fails for good.
 //!   Beside it, a task that waits for nothing must be reported as a
-//!   deadlock, and a task that sleeps must hold.
+//!   deadlock, and a task that sleeps must hold. A layer stack whose layer
+//!   reports a change with nothing moved must hold too: the driver stops it.
 //! - [`world_core`]: the world core, `World<S, P>`, one proc's step at a
 //!   time, each step of each proc a free choice among the core's
 //!   primitives within a bound, keyed on the world itself.
@@ -245,7 +246,8 @@ pub use fictionet_http2_rules::{
     flow as http2_flow_rules, goaway as http2_goaway_rules, streams as http2_stream_rules,
 };
 pub use search::{
-    Bounds, Ceiling, Report, Verdict, audit, explore, explore_set, explore_to_depth, replay,
+    After, Begun, Bounds, Ceiling, FromStates, Pieces, Report, Then, Verdict, audit, explore,
+    explore_in_pieces, explore_set, explore_to_depth, prefixes, replay,
 };
 
 use std::fmt::Debug;

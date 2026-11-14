@@ -101,6 +101,18 @@ impl<T> Id<T> {
     pub const fn renumbered(self, generation: u32) -> Id<T> {
         Id::new(self.index, generation)
     }
+
+    /// An id that names nothing in any arena: its slot index is
+    /// `u32::MAX`, one past the last slot an arena can have, since an
+    /// arena has at most `u32::MAX` slots, numbered from zero. No arena
+    /// gives it out, and it resolves to nothing in every arena. For a
+    /// call that must hand back an id but made nothing.
+    #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(result =>
+        ensures result.slot_index() == u32::MAX
+    ))]
+    pub const fn detached() -> Id<T> {
+        Id::new(u32::MAX, 0)
+    }
 }
 
 impl<T> Clone for Id<T> {
@@ -324,6 +336,7 @@ impl<T, const N: usize> Arena<T, N> {
                 old(self).slot_view().update(result.slot_index() as int, (result.slot_generation(), Some(value)))
             } else { old(self).slot_view().push((result.slot_generation(), Some(value))) }),
             final(self).resolve(result) == Some(value),
+            result.slot_index() < u32::MAX,
             final(self).stored_live() == old(self).stored_live() + 1,
             forall|id: Id<T>| old(self).retired(id) ==> final(self).retired(id),
             forall|id: Id<T>| old(self).resolve(id).is_some() ==>
@@ -388,10 +401,12 @@ impl<T, const N: usize> Arena<T, N> {
                 (id.slot_index(), id.slot_generation()), *final(result.unwrap())),
             result.is_none() ==> final(self).values() == old(self).values(),
             result.is_none() ==> old(self).same_contents(*final(self)),
+            result.is_none() ==> final(self).resolve(id) == old(self).resolve(id),
             old(self).valid() ==> final(self).valid(),
             final(self).stored_live() == old(self).stored_live(),
             forall|other: Id<T>| old(self).retired(other) ==> final(self).retired(other),
-            forall|other: Id<T>| other.slot_index() != id.slot_index() ==>
+            forall|other: Id<T>| other.slot_index() != id.slot_index()
+                    || other.slot_generation() != id.slot_generation() ==>
                 final(self).resolve(other) == old(self).resolve(other)
     ))]
     pub fn get_mut(&mut self, id: Id<T>) -> Option<&mut T> {
@@ -510,6 +525,16 @@ impl<T, const N: usize> Arena<T, N> {
     ))]
     pub fn len(&self) -> usize {
         self.live as usize
+    }
+
+    /// Whether every one of the `u32::MAX` slots an arena can have is in
+    /// use or used up, so that [`insert`](Self::insert) has nowhere to
+    /// put a value.
+    #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(result =>
+        ensures result == !self.has_room()
+    ))]
+    pub fn is_full(&self) -> bool {
+        self.free.is_empty() && self.slots.len() >= u32::MAX as usize
     }
 
     /// Whether no value is here.
