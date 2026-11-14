@@ -327,10 +327,6 @@ impl<A: Layer, B: Layer<Lower = A::Upper>> Layer for Chain<A, B> {
     fn is_terminal(&self) -> bool {
         self.lower.is_terminal() && self.upper.is_terminal()
     }
-
-    fn waits_for_memory(&self) -> bool {
-        self.lower.waits_for_memory() || self.upper.waits_for_memory()
-    }
 }
 
 #[cfg(test)]
