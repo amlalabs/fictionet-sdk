@@ -9,7 +9,7 @@ type Client = RustlsClient;
 /// A layer whose test picks its config by hand, and that refuses every
 /// name when nothing does.
 fn refusing() -> tls::TlsLayer {
-    tls::TlsLayer::selecting(|_, _| async { None }, seeded(10))
+    tls::TlsLayer::selecting(|_| tls::Pick::Now(None), seeded(10))
 }
 
 fn client_output(client: &mut rustls::ClientConnection) -> Vec<u8> {

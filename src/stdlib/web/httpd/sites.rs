@@ -9,13 +9,12 @@ use crate::stdlib::web::Request;
 use http::StatusCode;
 
 use fictionet::Cx;
-use fictionet::RunBoxed;
 use fictionet::stdlib::network::ConnInfo;
 use fictionet::stdlib::services::tls::{self, CertifiedKey};
 use fictionet::stdlib::world::net::{
-    Application, Arrival, CertificateFor, CertificateFuture, Host, Opening, Port, PortStack,
-    PreparedShare, Sni,
+    Application, Arrival, CertificateFor, Host, Opening, Port, PortStack, PreparedShare, Sni,
 };
+use fictionet::{RunBoxed, RunStep};
 
 use super::http3_sites::{Http3Sites, PickNow};
 use super::{
@@ -321,7 +320,7 @@ impl Certificates {
         match self {
             Certificates::Now(pick) => {
                 let pick = pick.clone();
-                Arc::new(move |fcx| Box::pin(std::future::ready(pick(fcx))) as CertificateFuture)
+                Arc::new(move |fcx| tls::Pick::Now(pick(fcx)))
             }
             Certificates::Later(pick) => pick.clone(),
         }
@@ -486,20 +485,20 @@ impl Server {
         Ok(self)
     }
 
-    /// [`tls_with`](Self::tls_with) with a certificate that may take time to
-    /// select: each handshake waits for its own, up to its deadline, while
-    /// the world goes on. This serves no HTTP/3, whose handshake cannot
-    /// wait for a certificate.
-    pub fn tls_when<F>(
+    /// [`tls_with`](Self::tls_with) with a certificate picked at once or
+    /// after a step ([`tls::Pick`]): each handshake waits for its own, up
+    /// to its deadline, while the world goes on. This serves no HTTP/3,
+    /// whose handshake cannot wait for a certificate.
+    pub fn tls_when<W>(
         mut self,
-        certificate_for: impl Fn(&Cx) -> F + Send + Sync + 'static,
+        certificate_for: impl Fn(&Cx) -> tls::Pick<Arc<CertifiedKey>, W> + Send + Sync + 'static,
     ) -> Server
     where
-        F: Future<Output = Arc<CertifiedKey>> + Send + 'static,
+        W: RunStep<Output = Arc<CertifiedKey>> + Send + 'static,
     {
         self.vhost.https = true;
         self.tls = Some(Certificates::Later(Arc::new(move |fcx| {
-            Box::pin(certificate_for(fcx)) as CertificateFuture
+            certificate_for(fcx).boxed()
         })));
         self
     }
@@ -538,8 +537,7 @@ impl Server {
             ),
             _ => host,
         };
-        let pick = certificates.later();
-        host.tls_accept_when(443, Sni::Names, move |fcx| pick(fcx), server)
+        host.tls_for(443, Sni::Names, certificates.later(), server)
     }
 }
 

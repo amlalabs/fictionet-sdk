@@ -37,16 +37,17 @@ fn copied() -> tls::Factory {
     tls::Factory::new(|opening| {
         let shared = tls::run_state(&opening.cx, SystemTime::UNIX_EPOCH);
         fictionet_copied_tls::TlsLayer::selecting(
-            move |cx, hello| {
-                let selected = (opening.select)(cx, hello.server_name().map(str::to_owned));
+            move |hello| {
                 let budget = opening.budget.clone();
-                async move {
-                    let selected = selected.await?;
-                    Some(tls::SelectedConfig {
-                        config: Arc::new(selected.rustls_config().ok()?),
-                        sessions: Some(tls::session_store(&budget).ok()?),
+                (opening.select)(hello.server_name())
+                    .map(move |selected| {
+                        let selected = selected?;
+                        Some(tls::SelectedConfig {
+                            config: Arc::new(selected.rustls_config().ok()?),
+                            sessions: Some(tls::session_store(&budget).ok()?),
+                        })
                     })
-                }
+                    .boxed()
             },
             shared,
         )

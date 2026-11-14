@@ -1202,7 +1202,7 @@ fn https_responses_advertise_http3_when_the_site_serves_it() {
             )
             .add_host(
                 page()
-                    .tls_when(move |_| std::future::ready(picked_later.clone()))
+                    .tls_when(move |_| tls::Pick::<_, tls::AtOnce<_>>::Now(picked_later.clone()))
                     .served_by(Host::new("later").dns_name("later.test").at(later)),
             )
             .start(&fcx, attachments)?;

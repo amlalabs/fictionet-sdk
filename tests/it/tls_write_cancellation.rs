@@ -120,10 +120,10 @@ fn scenario_mode(mode: u8) {
                 client(&fcx, conn, client_cfg, d, got).await
             });
             let conn = listener.accept(&fcx).await?;
-            let mut conn = tls::server(&fcx, SystemTime::now(), conn)
-                .await?
-                .finish(&fcx, server_cfg)
+            let hello = fcx
+                .until_cancelled(crate::tls::tls_server(&fcx, SystemTime::now(), conn))
                 .await?;
+            let mut conn = fcx.until_cancelled(hello.finish(server_cfg)).await?;
             // Write until a write is pending, then drop that write's future,
             // as a timeout or select! would.
             let chunk = vec![b'A'; 16 << 10];
@@ -318,12 +318,11 @@ mod contract {
         }));
         let transport = Transport(peer.clone());
         let conn: BoxedConnection = if server {
-            let conn = tls::server(fcx, start, transport)
-                .await
-                .unwrap()
-                .finish(fcx, config)
+            let hello = fcx
+                .until_cancelled(crate::tls::tls_server(fcx, start, transport))
                 .await
                 .unwrap();
+            let conn = fcx.until_cancelled(hello.finish(config)).await.unwrap();
             assert!(!conn.inner().0.lock().unwrap().tls.is_handshaking());
             Box::new(conn)
         } else {

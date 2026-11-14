@@ -53,17 +53,23 @@ fuzz_target!(|data: &[u8]| {
             vec![input.piece; input.bytes.len() / input.piece + 1]
         };
         let conn = MemConn::new(input.bytes, pieces);
-        let Ok(hello) =
-            tls::server(&fcx, UNIX_EPOCH + Duration::from_secs(1_900_000_000), conn).await
+        let Ok(hello) = fcx
+            .until_cancelled(tls::server(
+                Arc::new(fcx.clone()),
+                UNIX_EPOCH + Duration::from_secs(1_900_000_000),
+                conn,
+                fcx.unlimited_budget(),
+            ))
+            .await
         else {
             return;
         };
         let _ = hello.alpn();
         if !input.any_name && hello.server_name() != Some("site.test") {
-            let _ = hello.reject(&fcx).await;
+            let _ = fcx.until_cancelled(hello.reject()).await;
             return;
         }
-        let Ok(mut conn) = hello.finish(&fcx, config).await else {
+        let Ok(mut conn) = fcx.until_cancelled(hello.finish(config)).await else {
             return;
         };
         let mut buf = [0u8; 4096];

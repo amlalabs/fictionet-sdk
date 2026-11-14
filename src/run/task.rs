@@ -66,6 +66,9 @@ pub struct AsyncState {
     /// until the fabric takes it.
     pub(crate) opening:
         BTreeMap<crate::stdlib::network::ElementKey, crate::stdlib::world::net::WorldElem>,
+    /// The outside work steps handed the run ([`Outside`](super::Outside)),
+    /// until the run takes it at the start of its next turn.
+    pub(crate) outside: super::outside::Asked,
 }
 
 impl Network for AsyncState {

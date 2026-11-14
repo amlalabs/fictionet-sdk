@@ -585,8 +585,10 @@ fn a_tls_connection_that_only_writes_finishes_while_its_client_sends() {
             let from_client: Vec<u8> = (0..(256u32 << 10)).map(|n| (n % 239) as u8).collect();
             let (sent, expected) = (from_server.clone(), from_client.clone());
             let server = fcx.spawn(move |fcx| async move {
-                let hello = tls::server(&fcx, start(), server_side).await?;
-                let mut conn = hello.finish(&fcx, config).await?;
+                let hello = fcx
+                    .until_cancelled(tls_server(&fcx, start(), server_side))
+                    .await?;
+                let mut conn = fcx.until_cancelled(hello.finish(config)).await?;
                 fcx.until_cancelled(conn.write_all(&sent)).await?;
                 let mut got = vec![0u8; expected.len()];
                 let mut at = 0;

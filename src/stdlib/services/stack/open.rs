@@ -7,7 +7,7 @@ use fictionet::stdlib::layer::{
 };
 use fictionet::stdlib::network::{ConnError, Connection};
 use fictionet::world::Env;
-use fictionet::{Cx, RunWork, Waking};
+use fictionet::{Entropy, Waking};
 
 use super::live::{Halt, Live};
 use super::{StackError, StreamEnd, StreamLimits};
@@ -35,16 +35,13 @@ const WRITE: usize = 16 * 1024;
 ///
 /// The runner moves on in the step of whoever reads, writes or flushes,
 /// with that step's `Env`, and a wake from outside the core wakes that
-/// proc. The stack's work runs there too, and is cancelled when the
-/// connection is dropped in a task of the run it was opened in.
-pub struct Opened<L: Layer<Lower = ByteStream, Upper = ByteStream>, C>
-where
-    L::Work: RunWork,
-{
+/// proc. The stack's work runs there too. [`cancel`](Self::cancel) gives
+/// back what the work holds, and [`rest`](Self::rest) lets go of the wake
+/// it waits on while its user does not move it. Dropped, it has the world
+/// forget that wake; work it still has holds what it holds until the proc
+/// that stepped it retires.
+pub struct Opened<L: Layer<Lower = ByteStream, Upper = ByteStream>, C> {
     live: Live<L, C>,
-    /// The context it was opened in, through which a drop cancels the
-    /// stack's work.
-    fcx: Cx,
     above: Above,
     /// End went to the stack.
     closing: bool,
@@ -150,23 +147,37 @@ impl Above {
 impl<L, C> Opened<L, C>
 where
     L: Layer<Lower = ByteStream, Upper = ByteStream>,
-    L::Work: RunWork,
     L::Error: Into<ConnError>,
 {
-    /// Runs `stack` over `conn` in the world of `fcx`, charging `budget`,
-    /// with no idle or write limit: the connection's user decides how long
-    /// to wait.
-    pub fn new(fcx: &Cx, conn: C, stack: L, budget: Budget) -> Opened<L, C> {
+    /// Runs `stack` over `conn`, drawing from `entropy` and charging
+    /// `budget`, with no idle or write limit: the connection's user decides
+    /// how long to wait.
+    pub fn new(entropy: Arc<dyn Entropy>, conn: C, stack: L, budget: Budget) -> Opened<L, C> {
         let limits = StreamLimits {
             idle: None,
             write_timeout: None,
         };
         Opened {
-            live: Live::new(Arc::new(fcx.clone()), conn, stack, budget, limits),
-            fcx: fcx.clone(),
+            live: Live::new(entropy, conn, stack, budget, limits),
             above: Above::default(),
             closing: false,
         }
+    }
+
+    /// Ends it before it is done, in the step of `env`: cancels the
+    /// stack's work, which gives back what it holds.
+    pub fn cancel<S, P>(&mut self, env: &mut Env<'_, S, P>)
+    where
+        L::Work: LayerWork<S, P>,
+    {
+        self.live.cancel(env);
+    }
+
+    /// Lets go of the wake it waits on, in the step of `env`: for a stack
+    /// its user stops moving for now. The next call that moves it waits
+    /// anew.
+    pub fn rest<S, P>(&mut self, env: &mut Env<'_, S, P>) {
+        self.live.rebind(env);
     }
 
     /// Runs writes from now on without the rule `mutation` takes out, or
@@ -202,6 +213,12 @@ where
     /// The stack.
     pub fn stack(&self) -> &L {
         self.live.stack()
+    }
+
+    /// The stack, to change. What it then has to move moves in the next
+    /// call that runs it.
+    pub fn stack_mut(&mut self) -> &mut L {
+        self.live.driver().layer_mut()
     }
 
     /// The connection underneath.
@@ -278,7 +295,7 @@ where
 impl<L, C, S: Waking, P> Connection<S, P> for Opened<L, C>
 where
     L: Layer<Lower = ByteStream, Upper = ByteStream> + Send + 'static,
-    L::Work: RunWork + LayerWork<S, P, Output = L::Done>,
+    L::Work: LayerWork<S, P, Output = L::Done> + Send,
     L::Error: Into<ConnError>,
     L::Report: Send,
     C: Connection<S, P>,
@@ -373,19 +390,5 @@ where
     /// Asks the connection underneath.
     fn poll_gone(&self, env: &mut Env<'_, S, P>) -> Poll<()> {
         self.live.conn().poll_gone(env)
-    }
-}
-
-/// Dropped in a task of the run it was opened in, it cancels the stack's
-/// work there, which gives back what it holds. Dropped elsewhere, the work
-/// holds what it holds until the run goes.
-impl<L, C> Drop for Opened<L, C>
-where
-    L: Layer<Lower = ByteStream, Upper = ByteStream>,
-    L::Work: RunWork,
-{
-    fn drop(&mut self) {
-        let live = &mut self.live;
-        let _ = self.fcx.run.lend.borrow(|env| live.cancel(env));
     }
 }

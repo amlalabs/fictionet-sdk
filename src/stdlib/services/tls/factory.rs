@@ -7,12 +7,10 @@ use fictionet::stdlib::layer::{Audit, Budget, ByteStream, Layer, Side};
 use fictionet::stdlib::network::ConnInfo;
 use fictionet::stdlib::services::stack::BoxError;
 use fictionet::time::Instant;
-use fictionet::{RunBoxed, RunWork};
+use fictionet::{RunBoxed, RunPickStep, RunWork};
 
-use super::{HandshakeError, Secure, SelectedConfig, TlsLayer};
+use super::{HandshakeError, Pick, Secure, SelectedConfig, TlsLayer};
 use rustls_pki_types::{CertificateDer, PrivateKeyDer};
-use std::future::Future;
-use std::pin::Pin;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Authoritative negotiation state. Failure must remain failure even after
@@ -79,12 +77,11 @@ impl Selected {
     }
 }
 
-/// An asynchronous certificate selection. `None` refuses the name.
-/// Dropping the future cancels selection.
-pub type Selecting = Pin<Box<dyn Future<Output = Option<Selected>> + Send>>;
-
-/// Selects certificate material by the name in the client's hello.
-pub type Selection = Arc<dyn Fn(Cx, Option<String>) -> Selecting + Send + Sync>;
+/// Selects certificate material by the name in the client's hello, at
+/// once or after a step. `None` refuses the name.
+pub type Selection = Arc<
+    dyn Fn(Option<&str>) -> Pick<Option<Selected>, RunPickStep<Option<Selected>>> + Send + Sync,
+>;
 
 /// What a TLS factory receives for one accepted connection, before
 /// negotiation.
@@ -235,14 +232,11 @@ impl Factory {
             let (configure, cache) = (configure.clone(), cache.clone());
             let shared = super::run_state(&opening.cx, start);
             TlsLayer::selecting(
-                move |cx, hello| {
-                    let selected = (opening.select)(cx, hello.server_name().map(str::to_owned));
+                move |hello| {
                     let (configure, cache, cx) =
                         (configure.clone(), cache.clone(), opening.cx.clone());
-                    async move {
-                        let selected = selected.await?;
-                        cache.lock().get(&cx, &selected, &*configure).ok()
-                    }
+                    (opening.select)(hello.server_name())
+                        .map(move |selected| cache.lock().get(&cx, &selected?, &*configure).ok())
                 },
                 shared,
             )

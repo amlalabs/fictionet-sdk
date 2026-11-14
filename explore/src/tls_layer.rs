@@ -485,7 +485,7 @@ pub struct State {
     client: rustls::ClientConnection,
     /// The client's randomness, time and sessions.
     client_state: rustls::RunState,
-    pick: Option<tls::Pick>,
+    pick: Option<tls::Choosing>,
     /// The stream the driver draws from, kept so a fork draws on from
     /// where this state is.
     entropy: Arc<SeededEntropy>,
