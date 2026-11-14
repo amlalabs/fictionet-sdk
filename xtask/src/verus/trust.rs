@@ -43,16 +43,28 @@ impl Kind {
         self != Kind::LeftOut
     }
 
-    fn of_verifier_attribute(name: &str) -> Option<Kind> {
+    /// What a `verifier::` attribute marks. An attribute the runner does
+    /// not know is an error, so a new way to leave code unproved cannot
+    /// pass unlisted.
+    fn of_verifier_attribute(name: &str) -> std::result::Result<Option<Kind>, String> {
         match name {
-            "external_body" => Some(Kind::ExternalBody),
-            "external_fn_specification" => Some(Kind::StdContract),
-            "external_type_specification" => Some(Kind::StdType),
-            "external" => Some(Kind::LeftOut),
-            _ => None,
+            "external_body" => Ok(Some(Kind::ExternalBody)),
+            "external_fn_specification" => Ok(Some(Kind::StdContract)),
+            "external_type_specification" => Ok(Some(Kind::StdType)),
+            "external" => Ok(Some(Kind::LeftOut)),
+            _ if CHECKED.contains(&name) => Ok(None),
+            _ => Err(format!(
+                "unknown attribute verifier::{name}: list it in xtask/src/verus/trust.rs, \
+                 as a mark of unproved code or as one that leaves the proof whole"
+            )),
         }
     }
 }
+
+/// The `verifier::` attributes that change how Verus checks an item and
+/// leave nothing unproved: which recursive types it accepts, what a loop
+/// sees of the code before it, and which solver process checks a function.
+const CHECKED: &[&str] = &["accept_recursive_types", "loop_isolation", "spinoff_prover"];
 
 impl fmt::Display for Kind {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -152,7 +164,7 @@ impl Scan<'_> {
                     if let Some(TokenTree::Group(group)) = tokens.get(next)
                         && group.delimiter() == Delimiter::Bracket
                     {
-                        self.attribute(group.stream(), &mut pending);
+                        self.attribute(group.stream(), &mut pending, shown)?;
                         at = next + 1;
                         continue;
                     }
@@ -254,11 +266,12 @@ impl Scan<'_> {
         }
     }
 
-    /// Adds what the attribute with these tokens says to `pending`.
-    fn attribute(&self, tokens: TokenStream, pending: &mut Vec<Attribute>) {
+    /// Adds what the attribute with these tokens, in the file shown as
+    /// `shown`, says to `pending`.
+    fn attribute(&self, tokens: TokenStream, pending: &mut Vec<Attribute>, shown: &Path) -> Result {
         let tokens: Vec<TokenTree> = tokens.into_iter().collect();
         let Some(TokenTree::Ident(head)) = tokens.first() else {
-            return;
+            return Ok(());
         };
         match head.to_string().as_str() {
             "cfg" => {
@@ -273,7 +286,7 @@ impl Scan<'_> {
                         && self.holds(predicate)
                     {
                         for attribute in parts {
-                            self.attribute(attribute, pending);
+                            self.attribute(attribute, pending, shown)?;
                         }
                     }
                 }
@@ -287,12 +300,14 @@ impl Scan<'_> {
             "verifier" => {
                 if let Some(TokenTree::Ident(name)) = tokens.get(3)
                     && let Some(kind) = Kind::of_verifier_attribute(&name.to_string())
+                        .map_err(|error| format!("{}: {error}", shown.display()))?
                 {
                     pending.push(Attribute::Mark(kind));
                 }
             }
             _ => {}
         }
+        Ok(())
     }
 
     /// Whether a cfg predicate holds for the selection.
@@ -484,6 +499,34 @@ mod tests {
         assert!(holds("(any(verus_world, verus_arena))"));
         assert!(!holds("(not(verus_arena))"));
         assert!(!holds("(feature = \"verus\")"));
+    }
+
+    #[test]
+    fn an_unknown_verifier_attribute_fails_the_scan() {
+        let scan = |source: &str| {
+            let tokens = TokenStream::from_str(source).expect("source lexes");
+            scan_with(&["verus_keep_ghost", "verus_arena"]).stream(
+                tokens,
+                Path::new("a.rs"),
+                Path::new("a.rs"),
+                Path::new("."),
+                false,
+            )
+        };
+        assert!(scan("verus! { #[verifier::truncate] fn cut() {} }").is_err());
+        assert!(
+            scan(
+                "#[cfg_attr(all(verus_keep_ghost, verus_arena), verifier::rlimit(100))] fn slow() {}"
+            )
+            .is_err()
+        );
+        assert!(scan("#[cfg_attr(verus_fixed, verifier::rlimit(100))] fn elsewhere() {}").is_ok());
+        assert!(
+            scan(
+                "#[cfg_attr(all(verus_keep_ghost, verus_arena), verifier::spinoff_prover)] fn alone() {}"
+            )
+            .is_ok()
+        );
     }
 
     #[test]
