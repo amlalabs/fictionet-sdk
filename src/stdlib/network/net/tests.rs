@@ -942,6 +942,61 @@ fn a_loop_of_two_routers_drops_the_packet_and_the_fabric_lives_on() {
     }
 }
 
+/// Ends that each send more than a full link has room for, toward that
+/// one link, each get some of it over a run of turns: the fabric does not
+/// read its ends from the same first one every step. What finds the link
+/// full is dropped and counted.
+#[test]
+fn ends_contending_for_one_full_link_each_get_a_share_and_the_drops_are_counted() {
+    const SENDERS: u8 = 4;
+    const TURNS: usize = 40;
+    let mut world = Wiring::new(Wired::default());
+    let senders: Vec<(AttachId, LinkEnd)> = (0..SENDERS)
+        .map(|i| attach(&mut world, &format!("s{i}")))
+        .collect();
+    // The sink's node has room for a few packets only.
+    let small = world.budget(4096);
+    let sink = world.attach("sink", 1500, small).unwrap();
+    let sink_end = world.end(sink).unwrap();
+    let mut net = Fabric::new();
+    let router = net.add(Router::new());
+    for (i, &(_, end)) in senders.iter().enumerate() {
+        let route = Role::Route(vec![prefix(&format!("10.0.1.{i}/32"))]);
+        assert!(net.plug(router, end, route));
+    }
+    assert!(net.plug(router, sink_end, Role::Fallback));
+    start(&mut world, net);
+    assert_eq!(world.step(world.now()), Ok(Turn::Settled));
+    let mut got = [0usize; SENDERS as usize];
+    for _ in 0..TURNS {
+        for frame in taken(&mut world, sink) {
+            let std::net::IpAddr::V4(src) = ip::source(&frame).unwrap() else {
+                unreachable!("the senders send IPv4")
+            };
+            got[usize::from(src.octets()[3])] += 1;
+        }
+        for (i, &(id, _)) in senders.iter().enumerate() {
+            for _ in 0..TURN / 4 {
+                world
+                    .input(Input::Packet {
+                        attachment: id,
+                        frame: packet(&format!("10.0.1.{i}"), "198.51.100.7", 64),
+                    })
+                    .unwrap();
+            }
+        }
+        assert_eq!(world.step(world.now()), Ok(Turn::Settled));
+    }
+    assert!(
+        got.iter().all(|&n| n > 0),
+        "each sender got some of the link: {got:?}"
+    );
+    assert!(
+        world.state_mut().network().full() > 0,
+        "the packets that found it full are counted"
+    );
+}
+
 /// An element that asks to be woken at the time it is, again and again,
 /// does not stop the fabric: once a step does no work but wake it, its
 /// wake is dropped and counted.
