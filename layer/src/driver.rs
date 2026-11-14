@@ -71,8 +71,7 @@ impl<L: Layer> Driver<L> {
     /// Runs the stack: offers the held event again, tells the stack the
     /// time has come if its deadline has, and moves it on until nothing
     /// moves, for at most [`TURN`] passes. Returns whether the proc should
-    /// go again at once: the stack still moved in its last pass, or a
-    /// layer asked.
+    /// go again at once: the stack still moved in its last pass.
     pub fn run(&mut self, env: &mut Env<'_>) -> Result<bool, L::Error> {
         if let Some(event) = self.held.take()
             && let Admit::Blocked(event) = self.layer.on_event(env, event)?
@@ -89,7 +88,7 @@ impl<L: Layer> Driver<L> {
                 break;
             }
         }
-        Ok(moving || env.wants_again())
+        Ok(moving)
     }
 
     /// The next command for the carrier below the stack.

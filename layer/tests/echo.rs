@@ -70,7 +70,8 @@ impl Framer {
             };
             let n = (frame.len() - *filled).min(input.len() - at);
             let bytes = env.bytes(&input)[at..at + n].to_vec();
-            env.bytes_mut(frame).expect("the frame is its block's only piece")[*filled..*filled + n]
+            env.bytes_mut(frame)
+                .expect("the frame is its block's only piece")[*filled..*filled + n]
                 .copy_from_slice(&bytes);
             *filled += n;
             at += n;
@@ -290,15 +291,13 @@ impl Step<Seen, Proc> for Server {
                 }
             }
             let event = match self.arrived.take() {
-                Some((bytes, charge)) => {
-                    match self.blocks.adopt(&mut env.room(), bytes, charge) {
-                        Ok(piece) => Some(StreamEvent::Bytes(piece)),
-                        Err(kept) => {
-                            self.arrived = Some(kept);
-                            None
-                        }
+                Some((bytes, charge)) => match self.blocks.adopt(&mut env.room(), bytes, charge) {
+                    Ok(piece) => Some(StreamEvent::Bytes(piece)),
+                    Err(kept) => {
+                        self.arrived = Some(kept);
+                        None
                     }
-                }
+                },
                 None if self.ended && stack.ready() => {
                     // Told once: the end closes below when the stack
                     // shuts down.
@@ -420,7 +419,8 @@ impl Step<Seen, Proc> for Holder {
         match self.held.take() {
             None => {
                 self.held = Some(env.charge(self.bytes).expect("the node starts with room"));
-                env.wake_at(env.now() + self.time).expect("the time is ahead");
+                env.wake_at(env.now() + self.time)
+                    .expect("the time is ahead");
                 Poll::Pending
             }
             Some(charge) => {

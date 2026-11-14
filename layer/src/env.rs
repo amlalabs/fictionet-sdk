@@ -6,40 +6,27 @@ use fictionet_world::blocks::{Blocks, Piece, Refused};
 use fictionet_world::time::Instant;
 use fictionet_world::world::Room;
 
-/// What a layer reaches in the step its proc runs it in: the time, the
-/// proc's blocks, and a way to ask for another step. A proc makes one in
+/// What a layer reaches in the step its proc runs it in: the time and
+/// the proc's blocks. A layer asks for nothing here: when it next needs a
+/// step is what [`Layer::deadline`](crate::Layer::deadline) returns, and
+/// whether it has more to do now is what
+/// [`Layer::advance`](crate::Layer::advance) returns. A proc makes one in
 /// its step from its own [`Blocks`] and its world [`Env`](fictionet_world::world::Env)'s
 /// room.
 pub struct Env<'a> {
     blocks: &'a mut Blocks,
     room: Room<'a>,
-    again: bool,
 }
 
 impl<'a> Env<'a> {
     /// The environment of one step, over the proc's `blocks` and `room`.
     pub fn new(blocks: &'a mut Blocks, room: Room<'a>) -> Env<'a> {
-        Env {
-            blocks,
-            room,
-            again: false,
-        }
+        Env { blocks, room }
     }
 
     /// The world's time in this step.
     pub fn now(&self) -> Instant {
         self.room.now()
-    }
-
-    /// Asks for the proc to be stepped again in this turn: the layer has
-    /// more to do that waits for nothing.
-    pub fn again(&mut self) {
-        self.again = true;
-    }
-
-    /// Whether a layer asked to be stepped again.
-    pub fn wants_again(&self) -> bool {
-        self.again
     }
 
     /// A block of `len` zeroed bytes, paid for before it is made. A

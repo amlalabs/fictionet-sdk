@@ -4,23 +4,31 @@
 //! of bytes the proc keeps comes from it and goes back to it. It is the
 //! only thing in the proc that allocates and frees, and the only thing
 //! that changes the proc's charge in the world's budget tree. So what the
-//! proc holds is always paid for, and the proof of it is one line: the
-//! charge stands for exactly the blocks the `Blocks` holds, handed out or
-//! free.
+//! proc holds is always paid for, and the reason is one line: the charge
+//! stands for exactly the blocks the `Blocks` holds, handed out or free.
 //!
 //! Its inputs are few. [`take`](Blocks::take) asks for a block of some
 //! length, and gives a [`Piece`] of one or refuses, saying how many bytes
-//! it had no room for; the refusal has already told the world the proc
-//! waits for that room, so the proc returns `Pending` and asks again when
-//! it is stepped. [`give`](Blocks::give) takes a piece back, and its block
-//! becomes free once no piece of it is out. [`shrink`](Blocks::shrink)
-//! frees the free blocks and gives their bytes back to the budget.
-//! [`adopt`](Blocks::adopt) takes in bytes that arrived with their charge,
-//! as a packet read with [`Env::recv_paid`](crate::world::Env::recv_paid)
-//! does, and [`part_with`](Blocks::part_with) lets a block leave, as the
-//! bytes of a packet the proc sends: those two are the only ways payment
-//! for bytes crosses from one proc to another, and both are a packet
-//! crossing a link.
+//! it had no room for. A refusal by the budget has already told the world
+//! the proc waits for that room, so the proc returns `Pending` and asks
+//! again when it is stepped. [`give`](Blocks::give) takes a piece back,
+//! and its block becomes free once no piece of it is out.
+//! [`shrink`](Blocks::shrink) frees the free blocks and gives their bytes
+//! back to the budget. [`adopt`](Blocks::adopt) takes in bytes that
+//! arrived with their charge, as a packet read with
+//! [`Env::recv_paid`](crate::world::Env::recv_paid) does, and
+//! [`part_with`](Blocks::part_with) lets a block leave, as the bytes of a
+//! packet the proc sends: those two are the only ways payment for bytes
+//! crosses from one proc to another, and both are a packet crossing a
+//! link.
+//!
+//! # Where the bytes come from
+//!
+//! A `Blocks` is made over a [`Source`]. [`Heap`] is the host's allocator,
+//! asked once the charge is in. [`Region`] is one fixed region of memory
+//! taken when the proc is made, with no call to the host's allocator
+//! after. The budget says whether bytes are allowed and the source says
+//! whether they exist: with a region both must say yes.
 //!
 //! A layer inside the proc never allocates. It asks the proc's `Blocks`
 //! for a block before it keeps bytes, and a limit of its own, such as the
@@ -31,57 +39,51 @@
 //! everything back with [`retire`](Blocks::retire), or is retired by the
 //! world, which gives back what its node held.
 
+mod source;
+
 use std::collections::BTreeMap;
 use std::ops::Range;
 
 use fictionet_buf::Fork;
 
+pub use self::source::{Heap, Region, Source, Span};
 use crate::world::{Charge, Room};
 
-/// The smallest block. A block for a few bytes and a block for a header
-/// are then the same size, and one can be used again for the other.
+/// The smallest block made. A take of fewer bytes gets a block this long.
 const SMALLEST: usize = 64;
 
-/// What a block costs beside its bytes: its place in the table.
-pub const BLOCK_COST: usize = size_of::<Slot>();
+/// What each block costs beside its bytes: its place in the table of
+/// blocks, the block and the count of its pieces.
+pub const BLOCK_COST: usize = 3 * size_of::<usize>();
 
-/// What one block is charged: its capacity and its place in the table.
-/// `None` past what a count can hold, which no budget has room for.
+/// What a block of `capacity` bytes costs. `None` past what a count holds.
 fn cost(capacity: usize) -> Option<usize> {
     capacity.checked_add(BLOCK_COST)
 }
 
-/// The capacity of the block a request for `len` bytes is given: the next
-/// power of two, so that blocks given back fit later requests of about
-/// the same size. `None` past the largest power of two.
+/// The capacity of the block a take of `len` bytes gets: the next power
+/// of two, so that a block given back fits the next take of about its
+/// size.
 fn class(len: usize) -> Option<usize> {
     len.max(SMALLEST).checked_next_power_of_two()
 }
 
-/// One place in the table.
-enum Slot {
-    /// A block with pieces out.
-    Out {
-        bytes: Box<[u8]>,
-        /// How many pieces of it are out. At least one.
-        pieces: u32,
-    },
-    /// No block. The place is used again.
+/// One place in the table of blocks.
+#[derive(Clone)]
+enum Slot<B> {
+    /// A block with `pieces` pieces of it out.
+    Out { block: B, pieces: u32 },
+    /// No block.
     Vacant,
 }
 
-/// A run of bytes in one block of a [`Blocks`]: what a layer keeps in
-/// place of the bytes themselves. It is read through the `Blocks` it came
-/// from, and goes back with [`Blocks::give`]. It is not `Clone`: a second
-/// piece of the same block is made with [`Blocks::share`] or
-/// [`Blocks::split`], so the `Blocks` knows of every piece.
+/// Part of a block a [`Blocks`] handed out: plain data that names the
+/// block and a range of its bytes. It is read and given back through the
+/// `Blocks` it came from, and means nothing to any other.
 #[must_use = "a piece is given back with Blocks::give, not dropped"]
 #[derive(Debug, PartialEq, Eq, Hash)]
 pub struct Piece {
-    /// Its block's place in the table.
     slot: u32,
-    /// Which block in that place: a place is used again, and a piece of
-    /// the block that was there before names nothing.
     generation: u32,
     start: u32,
     end: u32,
@@ -93,14 +95,13 @@ impl Piece {
         (self.end - self.start) as usize
     }
 
-    /// Whether it is no bytes.
+    /// Whether it has no bytes.
     pub fn is_empty(&self) -> bool {
         self.start == self.end
     }
 }
 
-/// A piece forks as itself: it names a place in its proc's `Blocks`,
-/// which forks with the same places.
+/// A fork of a piece names the same bytes in the fork of its `Blocks`.
 impl Fork for Piece {
     fn fork(&self) -> Piece {
         Piece {
@@ -112,8 +113,8 @@ impl Fork for Piece {
     }
 }
 
-/// Why a [`Blocks`] gave no block: the budget had no room for `need` more
-/// bytes. The world has been told the proc waits for that room.
+/// A take there was no room for: `need` more bytes, in the budget or in
+/// the source.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Refused {
     /// The bytes there was no room for.
@@ -121,80 +122,106 @@ pub struct Refused {
 }
 
 /// The memory of one proc. See the [module](self).
-#[derive(Default)]
-pub struct Blocks {
-    /// The proc's one charge, for every block here, out or free: `None`
-    /// while there is none.
+pub struct Blocks<S: Source = Heap> {
+    source: S,
+    /// The proc's one charge, for [`charged`](Self::charged) bytes.
     charge: Option<Charge>,
-    /// The table of blocks.
-    slots: Vec<Slot>,
-    /// Each place's generation: how many blocks have left it.
+    slots: Vec<Slot<S::Block>>,
+    /// How often each slot's block has gone, so a piece of a block that
+    /// has gone names nothing.
     generations: Vec<u32>,
-    /// The vacant places, last vacated first.
     vacant: Vec<u32>,
-    /// The free blocks, by capacity.
-    free: BTreeMap<usize, Vec<Box<[u8]>>>,
-    /// What the blocks with pieces out cost.
+    /// Blocks given back and kept for the next take, by capacity.
+    free: BTreeMap<usize, Vec<S::Block>>,
+    /// What the blocks handed out cost.
     out: usize,
     /// What the free blocks cost.
     spare: usize,
 }
 
-impl Blocks {
-    /// A `Blocks` that holds nothing and is charged nothing.
-    pub fn new() -> Blocks {
+impl Default for Blocks<Heap> {
+    fn default() -> Blocks<Heap> {
+        Blocks::over(Heap)
+    }
+}
+
+impl Blocks<Heap> {
+    /// Blocks from the host's allocator.
+    pub fn new() -> Blocks<Heap> {
         Blocks::default()
     }
+}
 
-    /// The bytes the proc is charged for its blocks: what the blocks with
-    /// pieces out cost, and what the free ones cost.
+impl<S: Source> Blocks<S> {
+    /// Blocks from `source`.
+    pub fn over(source: S) -> Blocks<S> {
+        Blocks {
+            source,
+            charge: None,
+            slots: Vec::new(),
+            generations: Vec::new(),
+            vacant: Vec::new(),
+            free: BTreeMap::new(),
+            out: 0,
+            spare: 0,
+        }
+    }
+
+    /// The source.
+    pub fn source(&self) -> &S {
+        &self.source
+    }
+
+    /// What the proc is charged for its blocks: handed out and free.
     pub fn charged(&self) -> usize {
         self.out + self.spare
     }
 
-    /// What the blocks with pieces out cost.
+    /// What the blocks handed out cost.
     pub fn out(&self) -> usize {
         self.out
     }
 
-    /// What the free blocks cost: what [`shrink`](Self::shrink) gives
-    /// back.
+    /// What the free blocks cost.
     pub fn spare(&self) -> usize {
         self.spare
     }
 
-    /// A piece of `len` zero bytes, in a block of its own. A free block of
-    /// the right size is used again. Otherwise the charge grows by what a
-    /// new block costs, and the block is allocated only once the charge is
-    /// in. Refused, with nothing changed, when the budget has no room for
-    /// it: the proc then waits for that room.
+    /// A block of `len` zeroed bytes: a free one if one fits, a new one
+    /// otherwise, paid for before it is made. A refusal changes nothing.
     pub fn take(&mut self, room: &mut Room<'_>, len: usize) -> Result<Piece, Refused> {
-        let end = u32::try_from(len).map_err(|_| Refused { need: len })?;
-        let capacity = class(len).ok_or(Refused { need: len })?;
-        let price = cost(capacity).ok_or(Refused { need: len })?;
-        let mut bytes = match self.free.get_mut(&capacity) {
+        let refused = Refused { need: len };
+        let end = u32::try_from(len).map_err(|_| refused)?;
+        let capacity = class(len).ok_or(refused)?;
+        let price = cost(capacity).ok_or(refused)?;
+        let mut block = match self.free.get_mut(&capacity) {
             Some(blocks) => {
-                let bytes = blocks
+                let block = blocks
                     .pop()
                     .expect("a capacity is listed while it has a block");
                 if blocks.is_empty() {
                     self.free.remove(&capacity);
                 }
                 self.spare -= price;
-                bytes
+                block
             }
             None => {
                 self.pay(room, price)?;
-                vec![0; capacity].into_boxed_slice()
+                match self.made(capacity) {
+                    Some(block) => block,
+                    None => {
+                        self.settle(room);
+                        return Err(Refused { need: price });
+                    }
+                }
             }
         };
-        bytes[..len].fill(0);
+        self.source.bytes_mut(&mut block)[..len].fill(0);
         self.out += price;
-        Ok(self.place(bytes, end))
+        Ok(self.place(block, end))
     }
 
-    /// A piece that holds a copy of `bytes`, as [`take`](Self::take) makes
-    /// one.
+    /// A block holding a copy of `bytes`, as [`take`](Self::take).
     pub fn copy_of(&mut self, room: &mut Room<'_>, bytes: &[u8]) -> Result<Piece, Refused> {
         let mut piece = self.take(room, bytes.len())?;
         self.bytes_mut(&mut piece)
@@ -203,16 +230,11 @@ impl Blocks {
         Ok(piece)
     }
 
-    /// Takes in `bytes`, which arrived with `paid`, a charge on this
-    /// proc's node for them: a packet's bytes, read with its charge
-    /// ([`Env::recv_paid`](crate::world::Env::recv_paid)). The bytes become
-    /// a block here, whole, and `paid` becomes part of the proc's one
-    /// charge, which then stands for the block's cost as for any other.
-    ///
-    /// Refused, with both handed back as they were, when `paid` is less
-    /// than the block costs and the budget has no room for the rest, or
-    /// when `bytes` is longer than a piece can be: the proc waits for
-    /// that room, or drops the packet and gives `paid` back.
+    /// Takes in `bytes` that arrived with the charge `paid` for them, as
+    /// a packet read with a paid receive: the charge joins the proc's
+    /// one, and what it held past the block's cost goes back to the
+    /// budget. Refused, with both handed back as they were, when the
+    /// charge is too small and cannot grow, or the source has no room.
     pub fn adopt(
         &mut self,
         room: &mut Room<'_>,
@@ -222,29 +244,29 @@ impl Blocks {
         let (Ok(end), Some(price)) = (u32::try_from(bytes.len()), cost(bytes.len())) else {
             return Err((bytes, paid));
         };
-        // `paid` must cover what the block costs before it joins the
-        // proc's charge, so a refusal leaves both as they were.
         if paid.bytes() < price && !room.resize(&mut paid, price) {
             return Err((bytes, paid));
         }
+        let block = match self.source.adopt(bytes) {
+            Ok(block) => block,
+            Err(bytes) => return Err((bytes, paid)),
+        };
         match &mut self.charge {
             None => self.charge = Some(paid),
             Some(charge) => {
                 if let Err(paid) = room.absorb(charge, paid) {
-                    return Err((bytes, paid));
+                    return Err((self.source.part_with(block), paid));
                 }
             }
         }
-        // `paid` may have been more than the block costs: what is over
-        // goes back.
         self.out += price;
-        self.settle(room, self.charged());
-        Ok(self.place(bytes, end))
+        self.settle(room);
+        Ok(self.place(block, end))
     }
 
-    /// Another piece of `piece`'s block: the bytes of `piece` in `range`,
-    /// counted from the start of `piece`. `None` if `range` is not within
-    /// `piece`, or `piece` is of no block here.
+    /// Another piece of the same block, over `range` of `piece`. It costs
+    /// nothing. `None` when the range is not within the piece, or the
+    /// piece names no block.
     pub fn share(&mut self, piece: &Piece, range: Range<usize>) -> Option<Piece> {
         if range.start > range.end || range.end > piece.len() {
             return None;
@@ -261,91 +283,112 @@ impl Blocks {
         })
     }
 
-    /// Cuts `piece` in two at `at` bytes: `piece` keeps the bytes before
-    /// it, and the piece returned is the rest. `None`, with `piece` whole,
-    /// if `at` is past its end or it is of no block here.
+    /// Cuts `piece` at `at`: it keeps the front, and the rest is returned.
     pub fn split(&mut self, piece: &mut Piece, at: usize) -> Option<Piece> {
         let rest = self.share(piece, at..piece.len())?;
         piece.end = piece.start + at as u32;
         Some(rest)
     }
 
-    /// The bytes of `piece`. None, as an empty run, if it is of no block
-    /// here.
+    /// The bytes of `piece`: none if it names no block.
     pub fn bytes(&self, piece: &Piece) -> &[u8] {
         match self.slot(piece) {
-            Some(Slot::Out { bytes, .. }) => &bytes[piece.start as usize..piece.end as usize],
+            Some(Slot::Out { block, .. }) => {
+                &self.source.bytes(block)[piece.start as usize..piece.end as usize]
+            }
             _ => &[],
         }
     }
 
-    /// The bytes of `piece`, to write, if it is its block's only piece:
-    /// bytes another piece also reads are not written under it.
+    /// The bytes of `piece` to change, when it is its block's only piece.
     pub fn bytes_mut(&mut self, piece: &mut Piece) -> Option<&mut [u8]> {
-        let (start, end) = (piece.start as usize, piece.end as usize);
-        match self.slot_mut(piece) {
-            Some(Slot::Out { bytes, pieces: 1 }) => Some(&mut bytes[start..end]),
+        let (at, start, end) = (
+            piece.slot as usize,
+            piece.start as usize,
+            piece.end as usize,
+        );
+        if self.generations.get(at) != Some(&piece.generation) {
+            return None;
+        }
+        match self.slots.get_mut(at) {
+            Some(Slot::Out { block, pieces: 1 }) => {
+                Some(&mut self.source.bytes_mut(block)[start..end])
+            }
             _ => None,
         }
     }
 
-    /// Takes `piece` back. Once no piece of its block is out, the block is
-    /// free: kept, and still charged, for the next [`take`](Self::take)
-    /// of its size, until [`shrink`](Self::shrink). The charge does not
-    /// change, so giving a piece back never waits.
+    /// Takes `piece` back. Once no piece of its block is out, the block
+    /// is free for the next take of its size, with no change to the
+    /// charge.
     pub fn give(&mut self, piece: Piece) {
-        if let Some(bytes) = self.let_go(&piece) {
-            let capacity = bytes.len();
+        if let Some(block) = self.let_go(&piece) {
+            let capacity = self.source.len(&block);
             self.out -= capacity + BLOCK_COST;
-            // Bytes taken in whole are whatever size they came in, and a
-            // later request is given a block of its class only. A block
-            // of no class is of no use to one, so it is freed now.
             if class(capacity) == Some(capacity) {
                 self.spare += capacity + BLOCK_COST;
-                self.free.entry(capacity).or_default().push(bytes);
+                self.free.entry(capacity).or_default().push(block);
+            } else {
+                self.source.give(block);
             }
         }
     }
 
-    /// Lets the block of `piece` leave the proc, whole: its bytes are
-    /// handed over, and the proc's charge shrinks by what the block cost.
-    /// It is how bytes go into a packet the proc sends, whose link counts
-    /// them from then on. Only a block's sole piece that covers the whole
-    /// block parts with it: any other is handed back.
+    /// Lets the whole block of `piece` leave the proc, as the bytes of a
+    /// packet it sends: the proc's charge shrinks by the block's cost.
+    /// Handed back when `piece` is not the only piece of its whole block.
     pub fn part_with(&mut self, room: &mut Room<'_>, piece: Piece) -> Result<Box<[u8]>, Piece> {
         let whole = match self.slot(&piece) {
-            Some(Slot::Out { bytes, pieces: 1 }) => piece.start == 0 && piece.len() == bytes.len(),
+            Some(Slot::Out { block, pieces: 1 }) => {
+                piece.start == 0 && piece.len() == self.source.len(block)
+            }
             _ => false,
         };
         if !whole {
             return Err(piece);
         }
-        let bytes = self
+        let block = self
             .let_go(&piece)
             .expect("the sole piece of a block frees it");
-        self.out -= bytes.len() + BLOCK_COST;
-        self.settle(room, self.charged());
-        Ok(bytes)
+        self.out -= self.source.len(&block) + BLOCK_COST;
+        self.settle(room);
+        Ok(self.source.part_with(block))
     }
 
-    /// Frees every free block, and gives their bytes back to the budget.
+    /// Gives the free blocks back to the source, and their bytes to the
+    /// budget.
     pub fn shrink(&mut self, room: &mut Room<'_>) {
-        self.free.clear();
-        self.spare = 0;
-        self.settle(room, self.charged());
+        self.spare_to_source();
+        self.settle(room);
     }
 
-    /// Ends the `Blocks`: every block is freed, whoever holds pieces of
-    /// it, and the charge is given back. What a proc does with its
-    /// `Blocks` when it is done or cancelled.
+    /// Ends it, giving the whole charge back.
     pub fn retire(mut self, room: &mut Room<'_>) {
         if let Some(charge) = self.charge.take() {
             room.release(charge);
         }
     }
 
-    /// Grows the charge by `more` bytes, or refuses, with the wait for
-    /// that room declared.
+    /// A new block of `capacity` bytes from the source. If the source has
+    /// none, the free blocks go back to it first, since a fixed region may
+    /// have the room in them.
+    fn made(&mut self, capacity: usize) -> Option<S::Block> {
+        self.source.take(capacity).or_else(|| {
+            self.spare_to_source();
+            self.source.take(capacity)
+        })
+    }
+
+    /// Gives every free block back to the source. The charge still counts
+    /// them until [`settle`](Self::settle).
+    fn spare_to_source(&mut self) {
+        for block in std::mem::take(&mut self.free).into_values().flatten() {
+            self.source.give(block);
+        }
+        self.spare = 0;
+    }
+
+    /// Grows the charge by `more` bytes.
     fn pay(&mut self, room: &mut Room<'_>, more: usize) -> Result<(), Refused> {
         let refused = Refused { need: more };
         match &mut self.charge {
@@ -364,9 +407,9 @@ impl Blocks {
         }
     }
 
-    /// Brings the charge down to `bytes`, which it is at least: giving
-    /// bytes back is never refused.
-    fn settle(&mut self, room: &mut Room<'_>, bytes: usize) {
+    /// Brings the charge down to what the blocks cost now.
+    fn settle(&mut self, room: &mut Room<'_>) {
+        let bytes = self.charged();
         match self.charge.take() {
             Some(charge) if bytes == 0 => room.release(charge),
             Some(mut charge) => {
@@ -378,10 +421,9 @@ impl Blocks {
         }
     }
 
-    /// Puts `bytes` in a place of the table, with one piece out: all of
-    /// it up to `end`.
-    fn place(&mut self, bytes: Box<[u8]>, end: u32) -> Piece {
-        let block = Slot::Out { bytes, pieces: 1 };
+    /// Puts `block` in the table and gives its first piece, `end` bytes.
+    fn place(&mut self, block: S::Block, end: u32) -> Piece {
+        let block = Slot::Out { block, pieces: 1 };
         let slot = match self.vacant.pop() {
             Some(slot) => {
                 self.slots[slot as usize] = block;
@@ -401,8 +443,7 @@ impl Blocks {
         }
     }
 
-    /// The place `piece` names, if its block is still there.
-    fn slot(&self, piece: &Piece) -> Option<&Slot> {
+    fn slot(&self, piece: &Piece) -> Option<&Slot<S::Block>> {
         let at = piece.slot as usize;
         match self.slots.get(at) {
             Some(slot @ Slot::Out { .. }) if self.generations[at] == piece.generation => Some(slot),
@@ -410,8 +451,7 @@ impl Blocks {
         }
     }
 
-    /// The place `piece` names, to change, if its block is still there.
-    fn slot_mut(&mut self, piece: &Piece) -> Option<&mut Slot> {
+    fn slot_mut(&mut self, piece: &Piece) -> Option<&mut Slot<S::Block>> {
         let at = piece.slot as usize;
         match self.slots.get_mut(at) {
             Some(slot @ Slot::Out { .. }) if self.generations[at] == piece.generation => Some(slot),
@@ -419,9 +459,9 @@ impl Blocks {
         }
     }
 
-    /// Counts `piece` as no longer out. Gives its block's bytes, with the
-    /// block's place vacated, if it was the last piece.
-    fn let_go(&mut self, piece: &Piece) -> Option<Box<[u8]>> {
+    /// Counts one piece of `piece`'s block back, and takes the block out
+    /// of the table if that was its last.
+    fn let_go(&mut self, piece: &Piece) -> Option<S::Block> {
         let at = piece.slot as usize;
         match self.slot_mut(piece)? {
             Slot::Out { pieces, .. } if *pieces > 1 => {
@@ -429,38 +469,29 @@ impl Blocks {
                 None
             }
             slot => {
-                let Slot::Out { bytes, .. } = std::mem::replace(slot, Slot::Vacant) else {
+                let Slot::Out { block, .. } = std::mem::replace(slot, Slot::Vacant) else {
                     unreachable!("a piece names only a place that holds a block")
                 };
-                // A place whose generations have run out is not used
-                // again, so no piece ever names a later block.
+                // A place whose count of blocks is used up is not used
+                // again, so a piece never names a later block.
                 if let Some(next) = self.generations[at].checked_add(1) {
                     self.generations[at] = next;
                     self.vacant.push(piece.slot);
                 }
-                Some(bytes)
+                Some(block)
             }
         }
     }
 }
 
-/// A fork copies every block, and its charge names the same bytes in the
-/// fork's budget tree, which forks with its counts.
-impl Fork for Blocks {
-    fn fork(&self) -> Blocks {
+/// A fork holds the same blocks with the same bytes, in a source of its
+/// own, and the fork of each piece names the same bytes there.
+impl<S: Source> Fork for Blocks<S> {
+    fn fork(&self) -> Blocks<S> {
         Blocks {
+            source: self.source.fork(),
             charge: self.charge.as_ref().map(Fork::fork),
-            slots: self
-                .slots
-                .iter()
-                .map(|slot| match slot {
-                    Slot::Out { bytes, pieces } => Slot::Out {
-                        bytes: bytes.clone(),
-                        pieces: *pieces,
-                    },
-                    Slot::Vacant => Slot::Vacant,
-                })
-                .collect(),
+            slots: self.slots.clone(),
             generations: self.generations.clone(),
             vacant: self.vacant.clone(),
             free: self.free.clone(),
