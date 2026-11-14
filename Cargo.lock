@@ -1823,6 +1823,7 @@ dependencies = [
  "fictionet-fv",
  "fictionet-quinn-proto",
  "fictionet-rustls",
+ "http",
  "ring",
  "smoltcp",
 ]

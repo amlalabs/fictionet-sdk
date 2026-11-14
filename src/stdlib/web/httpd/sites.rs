@@ -24,7 +24,7 @@ use super::{
 };
 
 /// How [`VirtualHosts`] selected a request's handler.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum Routing {
     /// The requested host matched a registered name after normalization.
@@ -38,7 +38,7 @@ pub enum Routing {
 
 /// A response selected by virtual-host routing before reaching a site's handler.
 /// Present in that response's `answer` field; absent for a handler's own answer.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Answer {
     /// The request did not name a host.
     NoHost,

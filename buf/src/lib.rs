@@ -33,6 +33,8 @@ mod audit;
 mod budget;
 mod budgets;
 mod chunk;
+#[cfg(feature = "explore")]
+mod explore;
 mod fork;
 mod plain;
 mod pool;
@@ -46,6 +48,8 @@ pub use budget::BudgetSnapshot;
 pub use budget::{Budget, Charge, Refusals, Starved, Waiter};
 pub use budgets::{Budgets, Counting, StillCharged};
 pub use chunk::{Chunk, Lease};
+#[cfg(feature = "explore")]
+pub use explore::{BudgetKey, ChargeKey, ChunkKey, CounterKey, Exploration, PoolKey, StorageKey};
 pub use fictionet_derive::{Audit, Fork};
 pub use fork::Fork;
 #[doc(hidden)]

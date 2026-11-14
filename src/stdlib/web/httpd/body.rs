@@ -44,6 +44,19 @@ pub enum Body {
     Stream(Pin<Box<dyn BodyStream>>),
 }
 impl Body {
+    /// Captures a complete body without polling it. Opaque streams must be
+    /// represented by their owner's exploration rather than merged here.
+    #[cfg(feature = "explore")]
+    pub(crate) fn exploration_key(
+        &self,
+        storage: &mut fictionet_buf::Exploration,
+    ) -> fictionet_buf::ChunkKey {
+        match self {
+            Self::Full(chunk) => storage.chunk(chunk),
+            Self::Stream(_) => panic!("opaque body streams need an exploration key"),
+        }
+    }
+
     /// No bytes and no allocation.
     pub fn empty() -> Self {
         Self::Full(Chunk::default())

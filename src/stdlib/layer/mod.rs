@@ -255,6 +255,12 @@ pub use carrier::{
     MuxOp, ScopeSource, Slots, SlotsKey, StreamCommand, StreamEvent,
 };
 pub use chain::Chain;
+#[cfg(feature = "explore")]
+pub use chain::ChainKey;
+#[cfg(feature = "explore")]
+pub use charged::{ChargedBytesKey, ChargedDequeKey, ChargedSegmentsKey, ChargedVecKey};
+#[cfg(feature = "explore")]
+pub use children::{ChildrenControl, ChildrenKey};
 pub use children::{ChildReport, ChildWork, Children, Overrun};
 pub use choice::Later;
 pub use driver::{Driver, DriverError, Observations, Within};
@@ -266,6 +272,8 @@ pub use framed::{
 pub use harness::{Harness, Worker};
 pub use observed::{Direction, ObservedEvent, ObservedStream, Source, Termination};
 pub use packet::{PacketCommand, PacketEvent, Packets, Whole};
+#[cfg(feature = "explore")]
+pub use switch::{SwitchControl, SwitchKey};
 pub use switch::{Handoff, Handover, Successor, Switch};
 pub use timers::{Armed, Lower, Nest, Refused, Same, Timetable, Upper};
 

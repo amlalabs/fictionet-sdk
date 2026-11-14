@@ -19,6 +19,122 @@ use std::ops::{Deref, DerefMut, RangeBounds, RangeInclusive};
 use super::{Audit, Budget, Charge, Chunk, WriteFailure};
 use fictionet::stdlib::codec::{Assembly, Pieces};
 
+/// Allocated bytes together with the charge and its budget identity.
+#[cfg(feature = "explore")]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct ChargedBytesKey {
+    bytes: Vec<u8>,
+    capacity: usize,
+    charge: fictionet_buf::ChargeKey,
+}
+
+/// Queue contents, allocation and growth limit.
+#[cfg(feature = "explore")]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct ChargedDequeKey<T> {
+    items: Vec<T>,
+    capacity: usize,
+    charge: fictionet_buf::ChargeKey,
+    most: usize,
+}
+
+/// Vector contents, allocation and growth limit.
+#[cfg(feature = "explore")]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct ChargedVecKey<T> {
+    items: Vec<T>,
+    capacity: usize,
+    charge: fictionet_buf::ChargeKey,
+    most: usize,
+}
+
+/// Every segment's allocation and the retained assembly policy.
+#[cfg(feature = "explore")]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct ChargedSegmentsKey {
+    segments: ChargedVecKey<(Vec<u8>, usize)>,
+    charge: fictionet_buf::ChargeKey,
+    len: usize,
+    most: usize,
+    floor: usize,
+    first: usize,
+}
+
+#[cfg(feature = "explore")]
+impl ChargedBytes {
+    /// Read every retained byte, allocation capacity and reservation.
+    pub fn exploration_key(&self, storage: &mut fictionet_buf::Exploration) -> ChargedBytesKey {
+        ChargedBytesKey {
+            bytes: self.bytes.clone(),
+            capacity: self.bytes.capacity(),
+            charge: storage.charge(&self.charge),
+        }
+    }
+}
+
+#[cfg(feature = "explore")]
+impl<T> ChargedDeque<T> {
+    /// Read queue order, allocated places, growth limit and reservation.
+    pub fn exploration_key<K>(
+        &self,
+        storage: &mut fictionet_buf::Exploration,
+        mut map: impl FnMut(&T, &mut fictionet_buf::Exploration) -> K,
+    ) -> ChargedDequeKey<K> {
+        ChargedDequeKey {
+            items: self.items.iter().map(|item| map(item, storage)).collect(),
+            capacity: self.items.capacity(),
+            charge: storage.charge(&self.charge),
+            most: self.most,
+        }
+    }
+}
+
+#[cfg(feature = "explore")]
+impl<T> ChargedVec<T> {
+    /// Read contents, allocated places, growth limit and reservation.
+    pub fn exploration_key<K>(
+        &self,
+        storage: &mut fictionet_buf::Exploration,
+        mut map: impl FnMut(&T, &mut fictionet_buf::Exploration) -> K,
+    ) -> ChargedVecKey<K> {
+        ChargedVecKey {
+            items: self.items.iter().map(|item| map(item, storage)).collect(),
+            capacity: self.items.capacity(),
+            charge: storage.charge(&self.charge),
+            most: self.most,
+        }
+    }
+}
+
+#[cfg(feature = "explore")]
+impl ChargedSegments {
+    /// Read every segment and the policy governing retained allocation.
+    pub fn exploration_key(&self, storage: &mut fictionet_buf::Exploration) -> ChargedSegmentsKey {
+        ChargedSegmentsKey {
+            segments: self
+                .segments
+                .exploration_key(storage, |bytes, _| (bytes.clone(), bytes.capacity())),
+            charge: storage.charge(&self.charge),
+            len: self.len,
+            most: self.most,
+            floor: self.floor,
+            first: self.first,
+        }
+    }
+}
+
+#[cfg(feature = "explore")]
+impl<T> Owned<T> {
+    /// Read the owned value with the reservation that follows it.
+    pub fn exploration_key<K>(
+        &self,
+        storage: &mut fictionet_buf::Exploration,
+        map: impl FnOnce(&T, &mut fictionet_buf::Exploration) -> K,
+    ) -> (K, fictionet_buf::ChargeKey) {
+        (map(&self.value, storage), storage.charge(&self.charge))
+    }
+}
+
 /// Bytes whose allocation is paid for: its capacity is its charge.
 ///
 /// They are made from a charge, never paired with one afterwards: no
