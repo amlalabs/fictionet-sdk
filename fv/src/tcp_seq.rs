@@ -555,9 +555,9 @@ impl Run {
         let (want, low, high) = self.tcb.arrive(&s);
         let got = self.deliver(&s)?;
         let state = St::of(self.socket.state()).expect("a synchronized state");
-        // mutant: smoltcp/src/socket/tcp.rs:2391 `if control == TcpControl::Fin` -> `if control == TcpControl::Fin && segment_end > window_end`
+        // mutant: smoltcp/src/socket/tcp.rs:2649 `if control == TcpControl::Fin` -> `if control == TcpControl::Fin && segment_end > window_end`
         // input: seed-2
-        // mutant: smoltcp/src/socket/tcp.rs:2485 `if ack_of_fin {` -> `if !ack_of_fin {`
+        // mutant: smoltcp/src/socket/tcp.rs:2743 `if ack_of_fin {` -> `if !ack_of_fin {`
         // input: seed-3
         // mutant: smoltcp/src/socket/tcp.rs:2407 `let restore_listener = self.listen_endpoint.is_some();` -> `let restore_listener = self.listen_endpoint.is_none();`
         // input: seed-4
@@ -591,7 +591,7 @@ impl Run {
         self.tcb.rcv_nxt = rcv_nxt;
         self.tcb.held.retain(|h| h.wrapping_sub(rcv_nxt) < 1 << 16);
         // SND.UNA: the data octets not yet acknowledged.
-        // mutant: smoltcp/src/socket/tcp.rs:2279 `if !matches!(` -> `if matches!(`
+        // mutant: smoltcp/src/socket/tcp.rs:2537 `if !matches!(` -> `if matches!(`
         // input: seed-1
         ensure_eq!(
             self.socket.send_queue() as u32,
@@ -641,7 +641,7 @@ impl Run {
             ),
             // mutant: smoltcp/src/socket/tcp.rs:2109 `if cx.now() < self.challenge_ack_timer {` -> `if cx.now() <= self.challenge_ack_timer {`
             // input: seed-1
-            // mutant: smoltcp/src/socket/tcp.rs:2207 `return self.challenge_ack_reply(cx, ip_repr, repr);` -> `return None;`
+            // mutant: smoltcp/src/socket/tcp.rs:2465 `return self.challenge_ack_reply(cx, ip_repr, repr);` -> `return None;`
             // input: seed-0
             (want, got) => {
                 fail!("RFC 9293 3.10.7.4: {got:?}, where the RFC says {want:?}, after {s:?}")
@@ -761,7 +761,7 @@ impl Run {
                 .listen(LOCAL_PORT)
                 .expect("a closed socket listens");
             let reply = run.deliver(&syn)?;
-            // mutant: smoltcp/src/socket/tcp.rs:2446 `self.remote_seq_no = repr.seq_number + 1;` -> `self.remote_seq_no = repr.seq_number + 2;`
+            // mutant: smoltcp/src/socket/tcp.rs:2704 `self.remote_seq_no = repr.seq_number + 1;` -> `self.remote_seq_no = repr.seq_number + 2;`
             // input: seed-4
             ensure_eq!(
                 reply.map(|r| (r.seq, r.ack, r.flags)),
