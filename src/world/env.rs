@@ -176,13 +176,16 @@ impl<'w, S, P> Env<'w, S, P> {
     /// has one wake time: called more than once in a step, the earliest
     /// time asked for is kept.
     #[cfg_attr(all(verus_keep_ghost, verus_world), vstd::prelude::verus_spec(result =>
-        ensures super::verus_proofs::wake_request(
-            old(self).time(),
-            old(self).declared_wake(),
-            at,
-            final(self).declared_wake(),
-            result,
-        ),
+        requires old(self).kept(),
+        ensures final(self).kept(), old(self).framed(&*final(self)),
+            final(self).reached().0 == old(self).reached().0,
+            super::verus_proofs::wake_request(
+                old(self).time(),
+                old(self).declared_wake(),
+                at,
+                final(self).declared_wake(),
+                result,
+            ),
     ))]
     pub fn wake_at(&mut self, at: Instant) -> Result<(), NotAfterNow> {
         if at <= self.core.now {
