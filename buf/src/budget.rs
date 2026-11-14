@@ -1,6 +1,6 @@
 use std::ops::RangeInclusive;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
-use std::sync::{Arc, Weak};
 use std::task::Waker;
 
 use crate::sync::Mutex;
@@ -58,10 +58,11 @@ struct BudgetInner {
     /// release after it registered that leaves room for the least refused
     /// charge. One whose owner dropped it leaves at the next registration.
     ///
-    /// The list does not own its waiters: a waiter's wakers can reach the
-    /// stack that holds this budget, and an owned waiter would make the
-    /// budget's drop reach its own type again.
-    waiters: Mutex<Vec<Weak<Node>>>,
+    /// The list keeps each node it holds alive; a waiter whose owner
+    /// dropped it says so in its plain `gone` flag, which the list reads.
+    /// It holds no weak references: upgrading one retries a
+    /// compare-and-swap that a proof cannot bound.
+    waiters: Mutex<Vec<Arc<Node>>>,
 }
 
 /// One asker's record on a shared count: a stack's, or one child's.
@@ -144,14 +145,6 @@ impl std::task::Wake for Node {
 
     fn wake_by_ref(self: &Arc<Self>) {
         self.wakes.wake();
-    }
-}
-
-/// A listed waiter, woken unless its owner dropped it, or it is gone
-/// altogether.
-fn wake_listed(waiter: &Weak<Node>) {
-    if let Some(node) = waiter.upgrade() {
-        node.wake();
     }
 }
 
@@ -473,17 +466,14 @@ impl Budget {
             };
             drop(waiting);
             for other in &others {
-                wake_listed(other);
+                other.wake();
             }
             waiter.inner.wake();
             return;
         }
-        waiting.retain(|w| w.upgrade().is_some_and(|node| !node.gone()));
-        if !waiting
-            .iter()
-            .any(|w| std::ptr::eq(w.as_ptr(), Arc::as_ptr(&waiter.inner)))
-        {
-            waiting.push(Arc::downgrade(&waiter.inner));
+        waiting.retain(|w| !w.gone());
+        if !waiting.iter().any(|w| Arc::ptr_eq(w, &waiter.inner)) {
+            waiting.push(waiter.inner.clone());
         }
     }
 
@@ -586,7 +576,7 @@ impl Budget {
             std::mem::take(&mut *waiting)
         };
         for waiter in &waiting {
-            wake_listed(waiter);
+            waiter.wake();
         }
     }
 }
