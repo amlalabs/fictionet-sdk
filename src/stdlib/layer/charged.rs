@@ -1462,7 +1462,6 @@ mod tests {
     use super::*;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
-    use std::task::{Wake, Waker};
 
     use fictionet::stdlib::layer::{Refusals, Waiter};
     use fictionet::{Entropy, Seed, SeededEntropy};
@@ -1490,15 +1489,6 @@ mod tests {
     /// A runner's waker that counts its wakes.
     #[derive(Default)]
     struct Count(AtomicUsize);
-
-    impl Wake for Count {
-        fn wake(self: Arc<Self>) {
-            self.wake_by_ref();
-        }
-        fn wake_by_ref(self: &Arc<Self>) {
-            self.0.fetch_add(1, Ordering::Relaxed);
-        }
-    }
 
     struct Runner {
         count: Arc<Count>,
@@ -1636,34 +1626,6 @@ mod tests {
     }
 
     impl Model {
-        fn new(seed: u64) -> Model {
-            let rng = SeededEntropy::new(Seed::from_u64(seed));
-            let limit = |rng: &SeededEntropy| 64 + rng.random_below(448) as usize;
-            let budgets = [Budget::new(limit(&rng)), Budget::new(limit(&rng))];
-            let runners = (0..4)
-                .map(|_| {
-                    let count = Arc::new(Count::default());
-                    Runner {
-                        waiter: Waiter::task(&Waker::from(count.clone())),
-                        count,
-                        woken: 0,
-                    }
-                })
-                .collect();
-            let askers = [0, 1].map(|b| [budgets[b].view(), budgets[b].view()]);
-            Model {
-                rng,
-                budgets,
-                askers,
-                records: Default::default(),
-                held: Vec::new(),
-                waits: Default::default(),
-                runners,
-                stale: [None, None],
-                reached: Reached::default(),
-            }
-        }
-
         fn below(&self, n: usize) -> usize {
             self.rng.random_below(n as u64) as usize
         }

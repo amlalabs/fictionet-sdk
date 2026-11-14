@@ -41,7 +41,6 @@ use fictionet::stdlib::protocols::enip::{
     PROTOCOL_VERSION, Packet, PathSegment, RegisterSession, SendData, encap_status, item, service,
     status,
 };
-use fictionet::stdlib::world::net::Host;
 
 use super::identity::{Device, State};
 use super::process::Shared;

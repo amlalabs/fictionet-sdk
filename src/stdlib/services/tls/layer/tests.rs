@@ -10,7 +10,7 @@ use super::*;
 use fictionet::stdlib::layer::{Budget, Harness};
 use fictionet::stdlib::protocols::x509;
 use fictionet::stdlib::services::ca::Ca;
-use fictionet::{Cx, Seed};
+use fictionet::Seed;
 
 /// What the client sends, written out.
 fn from_client(client: &mut rustls::ClientConnection) -> Vec<u8> {
@@ -233,14 +233,6 @@ fn sealed(
     .unwrap();
     record.extend_from_slice(&body);
     record
-}
-
-fn lab_test(seed: u64, test: impl FnOnce(Cx) + Send + 'static) {
-    fictionet::block_on(fictionet::lab(Seed::from_u64(seed), |cx| async move {
-        test(cx);
-        Ok(())
-    }))
-    .unwrap();
 }
 
 /// Records whole in one chunk are decrypted where they lie and go up as

@@ -13,7 +13,7 @@ use fictionet::stdlib::layer::{
 };
 use fictionet::stdlib::network::charges::Charges;
 use fictionet::stdlib::network::packet::CheckedIpPacket;
-use fictionet::stdlib::network::{ConnError, ConnectionWake, Flow, InUse, Network};
+use fictionet::stdlib::network::{ConnError, Flow, InUse, Network};
 #[cfg(test)]
 use fictionet::time::Duration;
 use fictionet::time::Instant;
@@ -2366,48 +2366,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn two_connection_procs_in_a_run_hold_a_conversation_and_give_their_flows_back() {
-        fictionet::block_on(fictionet::lab(Seed::from_u64(3), |fcx| async move {
-            let sequences = Sequences::new(&mut Stream::new(Seed::from_u64(7)));
-            let client = SocketAddr::new(CLIENT, Pair::ECHO.client_port);
-            let server = SocketAddr::new(SERVER, ECHO_PORT);
-            let (c, s) = established::<Answered>(&sequences, client, server, fcx.now());
-            let [client_machine, server_machine] = fcx.run(Machines).await;
-            let (read, to_net) = fcx.run(Inbox).await;
-            let stack = |role| -> fictionet::RunBoxed { fictionet::RunBoxed::new(Peer::new(role)) };
-            for (side, ends, machine, role) in [
-                (c, (client, server), client_machine, Role::Talk),
-                (s, (server, client), server_machine, Role::Echo),
-            ] {
-                let parts = parts(side, ends, machine, to_net, &sequences, stack(role));
-                fcx.run(Start::<_, _, fictionet::RunWake>(
-                    Some(parts),
-                    std::marker::PhantomData,
-                ))
-                .await
-                .expect("the flow is free");
-            }
-            let machines = [(CLIENT, client_machine), (SERVER, server_machine)];
-            let from_echo = fcx
-                .run(Carry {
-                    read,
-                    machines,
-                    until: fcx.now() + Duration::from_secs(600),
-                    from_echo: Vec::new(),
-                })
-                .await;
-            assert_eq!(from_echo, SAID.concat());
-            let flows = [
-                flow(client_machine, client, server),
-                flow(server_machine, server, client),
-            ];
-            assert_eq!(fcx.run(Held(flows)).await, 0);
-            Ok(())
-        }))
-        .unwrap();
-    }
-
     /// What a [`Poked`] stack shares with a task: the bytes the task has
     /// it write, and the waker it got from its environment.
     #[derive(Default)]
@@ -2449,12 +2407,6 @@ mod tests {
             match command {}
         }
 
-        fn advance(&mut self, env: &mut LayerEnv<'_, Infallible>) -> Result<bool, Infallible> {
-            let mut poke = self.0.lock().unwrap();
-            poke.waker.get_or_insert_with(|| env.waker());
-            Ok(false)
-        }
-
         fn take_command(&mut self, _: &mut LayerEnv<'_, Infallible>) -> Option<StreamCommand> {
             let bytes = std::mem::take(&mut self.0.lock().unwrap().write);
             (!bytes.is_empty()).then(|| StreamCommand::Write(Chunk::unpaid(bytes)))
@@ -2469,58 +2421,4 @@ mod tests {
         }
     }
 
-    /// A task outside a run's connection proc hands its stack bytes and
-    /// wakes the waker the stack got. The wake alone steps the proc: the
-    /// connection is idle, with no timer due for far longer than the bytes
-    /// take to go out, be echoed and come back.
-    #[test]
-    fn a_layers_waker_steps_its_connection_proc_in_a_run() {
-        fictionet::block_on(fictionet::lab(Seed::from_u64(4), |fcx| async move {
-            let sequences = Sequences::new(&mut Stream::new(Seed::from_u64(8)));
-            let client = SocketAddr::new(CLIENT, Pair::ECHO.client_port);
-            let server = SocketAddr::new(SERVER, ECHO_PORT);
-            let (c, s) = established::<Answered>(&sequences, client, server, fcx.now());
-            let [client_machine, server_machine] = fcx.run(Machines).await;
-            let (read, to_net) = fcx.run(Inbox).await;
-            let poke = std::sync::Arc::new(std::sync::Mutex::new(Poke::default()));
-            let stacks: [fictionet::RunBoxed; 2] = [
-                fictionet::RunBoxed::new(Poked(poke.clone())),
-                fictionet::RunBoxed::new(Peer::new(Role::Echo)),
-            ];
-            for ((side, ends, machine), stack) in [
-                (c, (client, server), client_machine),
-                (s, (server, client), server_machine),
-            ]
-            .into_iter()
-            .zip(stacks)
-            {
-                let parts = parts(side, ends, machine, to_net, &sequences, stack);
-                fcx.run(Start::<_, _, fictionet::RunWake>(
-                    Some(parts),
-                    std::marker::PhantomData,
-                ))
-                .await
-                .expect("the flow is free");
-            }
-            fcx.sleep(Duration::from_millis(1)).await?;
-            let waker = {
-                let mut poke = poke.lock().unwrap();
-                poke.write = b"poke".to_vec();
-                poke.waker.clone().expect("the stack kept its waker")
-            };
-            waker.wake();
-            let machines = [(CLIENT, client_machine), (SERVER, server_machine)];
-            let from_echo = fcx
-                .run(Carry {
-                    read,
-                    machines,
-                    until: fcx.now() + Duration::from_millis(5),
-                    from_echo: Vec::new(),
-                })
-                .await;
-            assert_eq!(from_echo, b"poke");
-            Ok(())
-        }))
-        .unwrap();
-    }
 }

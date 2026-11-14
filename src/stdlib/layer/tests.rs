@@ -15,7 +15,6 @@ use std::convert::Infallible;
 use std::time::Duration;
 
 use super::*;
-use fictionet::RunBoxed;
 use fictionet::Seed;
 use fictionet::stdlib::codec::{Ending, Lines, Stream};
 use fictionet::stdlib::layer::ScopeSource;
@@ -1704,82 +1703,6 @@ fn a_mux_refuses_commands_for_a_child_that_is_gone() {
 }
 
 #[test]
-fn repeated_runs_assign_the_same_child_ids() {
-    use super::probe::Probe;
-    use fictionet::stdlib::network::ip;
-    use fictionet::stdlib::network::observer::{Limits, Observer};
-    use fictionet::stdlib::network::packet::{Ingress, ObservedIpPacket};
-    use fictionet::stdlib::network::transport::ObservedConnection;
-    use std::sync::Arc;
-
-    fn run(seed: Seed) -> [Vec<ChildId>; 2] {
-        let ids = Arc::new(fictionet::sync::Mutex::new([Vec::new(), Vec::new()]));
-        let captured = ids.clone();
-        fictionet::block_on(fictionet::lab(seed, move |cx| async move {
-            let mut stacks = [0, 1].map(|index| {
-                let captured = captured.clone();
-                let children = Children::<Probe<ObservedStream, Top>, Top, ObservedConnection>::new(
-                    4,
-                    64,
-                    move |id, _, _| {
-                        captured.lock()[index].push(id);
-                        Some(Probe::new().0)
-                    },
-                );
-                Driver::new(
-                    Chain::new(
-                        Observer::new(cx.child_scopes(), Limits::default()),
-                        children,
-                    ),
-                    cx.stream(fictionet::Label::Named("stack test")),
-                    Budget::new(1 << 20),
-                    cx.now(),
-                )
-            });
-            let ports = [40000_u16, 40001];
-            for port in ports {
-                let mut segment = vec![0; 20];
-                segment[..2].copy_from_slice(&port.to_be_bytes());
-                segment[2..4].copy_from_slice(&80_u16.to_be_bytes());
-                segment[12] = 0x50;
-                segment[13] = 0x18;
-                segment.extend_from_slice(b"hello");
-                let packet = ip::packet(
-                    "192.0.2.1".parse().unwrap(),
-                    "192.0.2.2".parse().unwrap(),
-                    ip::protocol::TCP,
-                    &segment,
-                )
-                .into_vec();
-                for driver in &mut stacks {
-                    let packet = ObservedIpPacket::observed(
-                        Chunk::unpaid(packet.clone()),
-                        Ingress::default(),
-                    );
-                    assert!(matches!(
-                        cx.room(|room| driver.deliver(room, PacketEvent::Packet(packet))),
-                        Ok(Admit::Taken)
-                    ));
-                    cx.room(|room| driver.run(room)).unwrap();
-                }
-            }
-            let captured = captured.lock();
-            for opened in captured.iter() {
-                assert_eq!(opened.len(), ports.len());
-                assert_eq!(opened.iter().collect::<BTreeSet<_>>().len(), ports.len());
-            }
-            assert!(captured[0].iter().all(|id| !captured[1].contains(id)));
-            Ok(())
-        }))
-        .unwrap();
-        ids.lock().clone()
-    }
-
-    let seed = Seed::from_u64(41);
-    assert_eq!(run(seed), run(seed));
-}
-
-#[test]
 fn slots_never_answer_to_a_stale_or_foreign_id() {
     let child_scopes = ScopeSource::default();
     let mut slots = Slots::new(&child_scopes, 2);
@@ -1995,77 +1918,6 @@ fn a_later_layer_must_fit_where_its_later_sits() {
         }));
         assert!(set.is_err(), "a layer one level too deep was set");
     });
-}
-
-#[test]
-fn a_later_layer_is_lent_one_level_less_and_the_stacks_waker() {
-    use super::probe::{Call, Probe, Task};
-    let (probe, notes) = Probe::<ByteStream, ByteStream>::new();
-    let mut later = Later::new();
-    {
-        let mut entropy = fictionet::Stream::new(Seed::from_u64(0));
-        let budget = Budget::unlimited();
-        let mut reports = Observations::new(0);
-        let mut timers = Timetable::new();
-        LayerWorld::new(budget.limit()).enter(Instant::ZERO, |room| {
-            later.set(
-                &Env::new(
-                    Instant::ZERO,
-                    &mut entropy,
-                    &budget,
-                    &mut reports,
-                    &mut timers,
-                    room,
-                ),
-                probe,
-            )
-        });
-    }
-    let mut driver = Driver::new(
-        later,
-        fictionet::Stream::new(Seed::from_u64(1)),
-        Budget::unlimited(),
-        Instant::ZERO,
-    );
-    let mut world = crate::stdlib::layer::LayerWorld::new(driver.budget().limit());
-    let (task, waker) = Task::new();
-    driver.set_waker(&waker);
-    let _ = world
-        .enter(driver.now(), |room| {
-            driver.deliver(room, StreamEvent::Data(Chunk::unpaid(b"in".to_vec())))
-        })
-        .unwrap();
-    let _ = world
-        .enter(driver.now(), |room| {
-            driver.command(room, StreamCommand::Write(Chunk::unpaid(b"out".to_vec())))
-        })
-        .unwrap();
-    world.enter(driver.now(), |room| driver.run(room)).unwrap();
-    // The probe's timer, armed in its first advance, fires once time reaches it.
-    driver.set_now(driver.deadline().expect("the probe's timer"));
-    world.enter(driver.now(), |room| driver.run(room)).unwrap();
-    assert!(
-        world
-            .enter(driver.now(), |room| driver.take_command(room))
-            .is_none()
-    );
-    world
-        .enter(driver.now(), |room| driver.complete(room, ()))
-        .unwrap();
-    // The part sits one level below the `Later`, at the top of the stack.
-    let room = MAX_DEPTH - (driver.layer().depth() - 1);
-    notes.assert_lent(
-        &[
-            Call::Event,
-            Call::Command,
-            Call::Timer,
-            Call::Advance,
-            Call::TakeCommand,
-            Call::Done,
-        ],
-        room,
-        &task,
-    );
 }
 
 /// What [`Holding`] does with the charge it takes for each byte it reads.

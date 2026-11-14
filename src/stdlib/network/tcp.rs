@@ -64,10 +64,7 @@ use fictionet_buf::Fork;
 
 mod accept;
 mod answer;
-pub use answer::{Answer, DynAnswer, Offer, Question, Reply, Request, RunAnswerWork, boxed};
-mod application;
-mod connection;
-mod facade;
+pub use answer::{Answer, Offer, Question, Reply, Request};
 mod factory;
 mod layer;
 mod proc;
@@ -75,15 +72,7 @@ mod socket;
 
 pub(crate) use accept::{Accept as AcceptWith, Attempt, Keys, ROOM, accept, refuse, cookie};
 pub use accept::CookieProc;
-pub(crate) use application::Application;
-pub(crate) use connection::ConnectionRecord;
-pub use connection::{GoneWatch, TcpConnection};
-#[cfg(feature = "explore")]
-pub use facade::Bindings;
-pub use facade::{
-    Accept, Connect, Endpoint, Listener, Prepared, endpoint, endpoint_with, prepare_endpoint,
-};
-pub use factory::{Build, Factory, Native, Opening, Stack, Transport};
+pub use factory::{Build, Native, Opening, Transport};
 pub use layer::TcpLayer;
 pub(crate) use proc::connect_in;
 pub use proc::{ConnectionChange, ConnectionProc};

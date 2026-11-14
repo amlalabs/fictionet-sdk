@@ -163,24 +163,6 @@ pub trait Answer: Send {
     }
 }
 
-/// Audited runtime work for one listener decision.
-pub type RunAnswerWork = fictionet::RunPickStep<Reply<Box<dyn Segments>>>;
-
-/// A runtime policy with typed work and erased segment options.
-pub type DynAnswer = dyn Answer<Segments = Box<dyn Segments>, Work = RunAnswerWork>;
-
-impl Answer for Box<DynAnswer> {
-    type Segments = Box<dyn Segments>;
-    type Work = RunAnswerWork;
-
-    fn answer(&mut self, request: Request) -> Pick<Reply<Self::Segments>, Self::Work> {
-        (**self).answer(request)
-    }
-    fn retransmit_ipv4_options(&mut self, handshake: &Handshake) -> Option<Vec<Ipv4Option>> {
-        (**self).retransmit_ipv4_options(handshake)
-    }
-}
-
 impl<F: FnMut(&Syn<'_>) -> SynAnswer + Send> Answer for F {
     type Segments = Box<dyn Segments>;
     type Work = AtOnce<Reply<Self::Segments>>;
@@ -193,54 +175,3 @@ impl<F: FnMut(&Syn<'_>) -> SynAnswer + Send> Answer for F {
     }
 }
 
-struct Erased<A>(A);
-struct EraseReply<W>(W);
-
-impl<W: Audit> Audit for EraseReply<W> {
-    fn audit(&self, held: &mut Held) {
-        self.0.audit(held);
-    }
-}
-impl<W, G> Step<fictionet::AsyncState, fictionet::RunProc> for EraseReply<W>
-where
-    W: Step<fictionet::AsyncState, fictionet::RunProc, Output = Reply<G>>,
-    G: Segments + 'static,
-{
-    type Output = Reply<Box<dyn Segments>>;
-    fn step(
-        &mut self,
-        env: &mut Env<'_, fictionet::AsyncState, fictionet::RunProc>,
-    ) -> Poll<Self::Output> {
-        self.0.step(env).map(Reply::erase)
-    }
-    fn cancel(self, env: &mut Env<'_, fictionet::AsyncState, fictionet::RunProc>) {
-        self.0.cancel(env);
-    }
-}
-
-impl<A: Answer> Answer for Erased<A>
-where
-    A::Segments: 'static,
-    A::Work: Step<fictionet::AsyncState, fictionet::RunProc, Output = Reply<A::Segments>> + 'static,
-{
-    type Segments = Box<dyn Segments>;
-    type Work = RunAnswerWork;
-    fn answer(&mut self, request: Request) -> Pick<Reply<Self::Segments>, Self::Work> {
-        match self.0.answer(request) {
-            Pick::Now(reply) => Pick::Now(reply.erase()),
-            Pick::Step(work) => Pick::Step(fictionet::RunPickStep::new(EraseReply(work))),
-        }
-    }
-    fn retransmit_ipv4_options(&mut self, handshake: &Handshake) -> Option<Vec<Ipv4Option>> {
-        self.0.retransmit_ipv4_options(handshake)
-    }
-}
-
-/// Erases a runtime policy while preserving its typed work and audit.
-pub fn boxed<A: Answer + 'static>(answer: A) -> Box<DynAnswer>
-where
-    A::Segments: 'static,
-    A::Work: Step<fictionet::AsyncState, fictionet::RunProc, Output = Reply<A::Segments>> + 'static,
-{
-    Box::new(Erased(answer))
-}

@@ -291,31 +291,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_clock_keeps_a_shared_plant_to_the_clock_of_a_run_until_it_is_cancelled() {
-        fictionet::block_on(fictionet::lab(
-            fictionet::Seed::from_u64(1),
-            |fcx| async move {
-                let scans = shared(Vec::new());
-                let plant = shared(
-                    Plant::new(Tank::default(), ms(50)).device(shared(Scans(scans.clone()))),
-                );
-                let clock = Clock::new(plant.clone(), ms(50));
-                fcx.spawn(move |fcx| async move {
-                    let _ = fcx.race(None, fcx.run(clock)).await;
-                    Ok(())
-                });
-                fcx.sleep(ms(125)).await?;
-                assert_eq!(plant.lock().now(), Instant::ZERO + ms(100));
-                assert_eq!(*scans.lock(), [Instant::ZERO, Instant::ZERO + ms(50)]);
-                // The lab ends only if the clock's task ends with the cancel.
-                fcx.cancel();
-                Ok(())
-            },
-        ))
-        .unwrap();
-    }
-
     /// A world's state with the times its plant was advanced to.
     #[derive(Default, Fork)]
     struct Line {

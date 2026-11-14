@@ -7,7 +7,7 @@ use fictionet::stdlib::layer::{
     StreamCommand, StreamEvent,
 };
 use fictionet::time::Instant;
-use fictionet::{RunWork, Seed, TaskWorks};
+use fictionet::Seed;
 
 /// A standalone world for driving a layer under a real resource owner.
 /// Tests and explorations enter it for each transition; charges, refusals
@@ -111,43 +111,6 @@ pub trait Worker<L: Layer>: Send + Audit {
     /// moves it.
     fn now(&self) -> Option<Instant> {
         None
-    }
-}
-
-/// Steps the stack's work in the run's task that calls the harness. Work
-/// not done waits for the next call.
-///
-/// # Panics
-///
-/// When the harness runs the stack outside the run's tasks.
-impl<L> Worker<L> for TaskWorks<L::Work>
-where
-    L: Layer,
-    L::Work: RunWork<Output = L::Done> + Audit,
-{
-    fn drive(
-        &mut self,
-        driver: &mut Driver<L>,
-        call: &mut dyn FnMut(&mut Driver<L>, crate::world::Room<'_>) -> Result<bool, L::Error>,
-    ) -> Result<bool, L::Error> {
-        self.turn(|env, works| {
-            let mut moved = call(driver, env.room())?;
-            moved |= works.take(env, |env| driver.take_work(env.room()));
-            moved |= works.step(env, |env, done| driver.complete(env.room(), done))?;
-            Ok(moved)
-        })
-    }
-
-    fn running(&self) -> usize {
-        self.len()
-    }
-
-    fn entropy(&self) -> Option<fictionet::Stream> {
-        Some(self.cx().stream(fictionet::Label::Named("harness")))
-    }
-
-    fn now(&self) -> Option<Instant> {
-        Some(self.cx().now())
     }
 }
 

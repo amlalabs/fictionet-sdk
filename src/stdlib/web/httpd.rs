@@ -184,22 +184,16 @@ mod http2;
 mod http3;
 #[cfg(feature = "explore")]
 pub use http3::exploration as http3_explore;
-mod http3_sites;
-pub use http3_sites::Http3Site;
 mod native;
 mod response;
-mod sites;
 
-pub use crate::run::{Later, UpgradeHandler};
 #[cfg(feature = "explore")]
 pub(crate) use body::BodyKey;
 pub use body::{Body, BodyStream};
 pub use detect::{Detect, Http, MakeVersion, Versions};
 #[cfg(feature = "explore")]
 pub use detect::{DetectControl, DetectKey};
-pub use handlers::{
-    AltSvc, BadGateway, ClientEnd, ClientEnded, Exchange, Handler, Reply, Reset, Responses, text,
-};
+pub use handlers::{AltSvc, BadGateway, Exchange, Handler, Reply, Reset, Responses, text};
 
 #[cfg(feature = "explore")]
 pub use http2::{
@@ -234,8 +228,7 @@ pub type Http3Server<A = AsyncAnswers> = fictionet::stdlib::layer::Chain<
 pub type Http3Listener<D, W = (), A = AsyncAnswers> =
     fictionet::stdlib::services::quic::Listening<D, Http3Server<A>, W>;
 
-pub use crate::run::http::AsyncAnswers;
-pub use answering::{Answers, Making, Reading, Steps};
+pub use answering::{Answers, Making, Steps};
 use fictionet_buf::Audit;
 pub use native::{
     Closing, Done as Http1Done, FieldCase, FieldPosition, HeadFormat, Http1, Next,
@@ -247,7 +240,6 @@ pub use native::{
 };
 use response::Dates;
 pub use response::{date_header, http_date};
-pub use sites::{Answer, HTTP3_CONNECTIONS, Routing, Server, Sites, VHost, VirtualHosts};
 
 /// How receipt of a request ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

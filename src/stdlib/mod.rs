@@ -412,8 +412,6 @@ pub mod world;
 
 /// Opt-in packet dissection built on the stdlib decoders.
 pub mod dissect;
-#[cfg(feature = "page")]
-pub mod page;
 /// Pcapng output for packets supplied by the caller.
 pub mod pcap;
 

@@ -20,7 +20,6 @@
 //! ```
 
 use fictionet::stdlib::network::{icmp, packet, tcp, udp};
-use fictionet::stdlib::world::net::Host;
 
 /// A protocol a device serves on a TCP or UDP port.
 pub trait View: Send + 'static {

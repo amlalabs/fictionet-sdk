@@ -1157,30 +1157,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_bind_in_a_run_holds_its_port_until_its_end_closes_with_its_task() {
-        fictionet::block_on(fictionet::lab(
-            fictionet::Seed::from_u64(1),
-            |fcx| async move {
-                let machine = fcx.run(AddMachine).await;
-                let task = fcx.spawn(move |fcx| async move {
-                    fcx.run(Bind::new(web(machine))).await?;
-                    assert_eq!(
-                        fcx.run(Bind::new(web(machine))).await,
-                        Err(InUse::Port(web(machine)))
-                    );
-                    Ok(())
-                });
-                task.join(&fcx).await?;
-                // The task's end closed when it ended, and the lease saw
-                // it and gave the port back.
-                fcx.run(Bind::new(web(machine))).await?;
-                Ok(())
-            },
-        ))
-        .unwrap();
-    }
-
     /// A world that forks, with the network state and what its procs saw.
     #[derive(Default, Fork)]
     struct Hosts {

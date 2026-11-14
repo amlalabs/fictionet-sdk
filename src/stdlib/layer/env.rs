@@ -1,11 +1,9 @@
 use std::sync::Arc;
-use std::task::Waker;
 
 use fictionet::Stream;
 use fictionet::stdlib::layer::{Budget, Layer, MAX_DEPTH, Waiter, WakeTarget};
 use fictionet::time::Instant;
 use fictionet::world::{NotAfterNow, Room};
-use fictionet_buf::StackWake;
 
 use super::children::ChildWaker;
 use super::timers::{Nest, Nested, Refused, Sink, Timetable};
@@ -125,14 +123,6 @@ impl Wakes<'_> {
         }
     }
 
-    /// The target as a std waker, for the task system: one that wakes
-    /// nothing outside a driver.
-    pub(super) fn waker(&self) -> Waker {
-        match self.target() {
-            Some(target) => target.waker(),
-            None => Waker::noop().clone(),
-        }
-    }
 }
 
 impl<'a, E, T: Ord + Copy> Env<'a, E, T> {
@@ -285,17 +275,6 @@ impl<'a, E, T: Ord + Copy> Env<'a, E, T> {
         let found = self.refused.take();
         *self.refused = before;
         (result, found)
-    }
-
-    /// Gets this layer called again: for state that changes outside the
-    /// layer's calls, such as a request another task makes. Waking it
-    /// wakes whatever runs the stack, which then runs it
-    /// ([`Driver::run`](super::Driver::run)), and a child of
-    /// [`Children`](super::Children) is visited in that run. The waker
-    /// stays good for as long as the layer runs in this stack, so a layer
-    /// may keep the first one it gets.
-    pub fn waker(&self) -> Waker {
-        self.wakes.waker()
     }
 
     /// A waiter on a budget that wakes what [`waker`](Self::waker) wakes,

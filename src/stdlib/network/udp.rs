@@ -1,11 +1,9 @@
 //! UDP sockets and datagram encoding. Each bound socket runs as its own proc.
 
-mod facade;
 mod proc;
 mod queue;
 mod wire;
 
-pub use facade::{Endpoint, Prepared, Socket, endpoint, prepare_endpoint};
 pub use proc::SocketProc;
 pub use proc::{Parts, open};
 #[cfg(feature = "explore")]
