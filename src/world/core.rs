@@ -863,6 +863,7 @@ impl Core {
             return None;
         }
         let charge = self.budgets.charge(node, bytes)?;
+        self.budgets.note_charge(&charge);
         if bytes > 0 {
             self.budgets.passed(id, node);
         }
@@ -1843,8 +1844,10 @@ impl Core {
 
     /// Gives `charge` back, and readies whoever waits for the room. True if
     /// that freed room: false for a charge of nothing, or one whose node
-    /// has retired.
+    /// has retired. The charge must be
+    /// [`returnable`](Budgets::returnable).
     pub(super) fn release(&mut self, charge: super::Charge) -> bool {
+        self.budgets.forget_charge(&charge);
         match self.budgets.release(charge) {
             Some(node) => {
                 self.rooms_freed(node);
