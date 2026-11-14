@@ -4,7 +4,8 @@ use super::{Hooks, LanSeg, Limits, link, normalize};
 use fictionet::stdlib::layer::{
     Admit, Budget, ByteStream, CommandOf, Datagrams, Env, EventOf, Layer, Observe, Top,
 };
-use fictionet::stdlib::network::route::{Prefix, Router};
+use fictionet::stdlib::network::net as graph;
+use fictionet::stdlib::network::route::Prefix;
 use fictionet::stdlib::network::transport::Retirement;
 use fictionet::stdlib::network::{ConnError, Connection, icmp, tcp, udp};
 use fictionet::stdlib::network::{ConnInfo, Transport};
@@ -1407,7 +1408,7 @@ pub(super) struct Installation<'a> {
     pub(super) fcx: &'a Cx,
     pub(super) subnet: Subnet,
     pub(super) subnet6: Option<Subnet6>,
-    pub(super) router: &'a Router,
+    pub(super) wires: super::Wires,
     pub(super) lans: &'a BTreeMap<String, LanSeg>,
     pub(super) admission: Admission,
     pub(super) limits: Limits,
@@ -1479,8 +1480,11 @@ impl Installation<'_> {
             .collect::<Result<Vec<_>, String>>()?;
         for (mut machine, ports) in prepared {
             if let Some(side) = machine.route.take() {
-                self.router
-                    .add(host_prefix(machine.machine.addr), self.wire(side, &host));
+                self.wires.route(
+                    self.fcx,
+                    vec![host_prefix(machine.machine.addr)],
+                    self.wire(side, &host),
+                );
             }
             machine.commit(world, ports, &host.programs);
         }
@@ -1533,14 +1537,14 @@ impl Installation<'_> {
                 .find(|a| free(*a) && !world.machines.contains_key(a))
                 .ok_or_else(|| format!("LAN {name} has no free address left"))?,
         };
+        if !graph::Lan::takes(seg.prefix, addr) {
+            return Err(format!("{addr} is not a member address of LAN {name}"));
+        }
         let mut machine = Machine::stage(self, addr, world.machines.get(&addr), host);
         let ports = machine.machine.prepare(host)?;
-        // Joining is the last fallible step. No service or program has
-        // started. A delay's task ends when a failed join drops its link.
         if let Some(side) = machine.route.take() {
-            seg.lan
-                .add(addr, self.wire(side, host))
-                .map_err(|e| e.to_string())?;
+            self.wires
+                .member(self.fcx, seg.lan, addr, self.wire(side, host));
         }
         machine.commit(world, ports, &host.programs);
         Ok(match addr {
@@ -1565,12 +1569,12 @@ impl Installation<'_> {
         &self,
         addr: IpAddr,
         host: &Host,
-        attach: impl FnOnce(End) -> Result<(), String>,
+        attach: impl FnOnce(End),
     ) -> Result<tcp::Endpoint, String> {
         let mut machine = Machine::stage(self, addr, None, host);
         let ports = machine.machine.prepare(host)?;
         if let Some(side) = machine.route.take() {
-            attach(self.wire(side, host))?;
+            attach(self.wire(side, host));
         }
         if let Some(start) = machine.start.take() {
             start();
@@ -2708,27 +2712,24 @@ mod tests {
 
     struct EndedConnection;
 
-    impl Connection for EndedConnection {
+    impl<S: 'static, P: 'static> Connection<S, P> for EndedConnection {
         fn poll_read(
             &mut self,
-            _: &Cx,
-            _: &mut std::task::Context<'_>,
+            _: &mut fictionet::world::Env<'_, S, P>,
             _: &mut [u8],
         ) -> std::task::Poll<Result<usize, ConnError>> {
             std::task::Poll::Ready(Ok(0))
         }
         fn poll_write(
             &mut self,
-            _: &Cx,
-            _: &mut std::task::Context<'_>,
+            _: &mut fictionet::world::Env<'_, S, P>,
             data: &[u8],
         ) -> std::task::Poll<Result<usize, ConnError>> {
             std::task::Poll::Ready(Ok(data.len()))
         }
         fn poll_shutdown(
             &mut self,
-            _: &Cx,
-            _: &mut std::task::Context<'_>,
+            _: &mut fictionet::world::Env<'_, S, P>,
         ) -> std::task::Poll<Result<(), ConnError>> {
             std::task::Poll::Ready(Ok(()))
         }

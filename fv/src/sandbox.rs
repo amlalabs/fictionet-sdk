@@ -59,6 +59,8 @@ use std::io::{Read, Write};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::pin::pin;
 use std::sync::Arc;
+#[cfg(not(feature = "proved"))]
+use std::sync::OnceLock;
 use std::task::Poll;
 use std::time::Duration;
 
@@ -94,6 +96,15 @@ const B_ID: u16 = 0xb000;
 /// The other sandbox's TCP connection to the site comes from this port.
 const B_TCP: u16 = 40_000;
 const OPS: usize = 64;
+/// A limit for test runs, not part of any proved statement: the most
+/// turns a native, libFuzzer or breakage run lets the lab take at one
+/// instant of its clock before it calls the world stalled. Measured, not
+/// derived: the seeds take at most 329 (seed-1: 45 of the agent's steps
+/// with no wait between them, each about 7 turns), and 1,024 random
+/// inputs at most 200. 64 steps with no wait take about 470; this is
+/// twenty times that. See [`settles`].
+#[cfg(not(feature = "proved"))]
+const MAX_TURNS: u64 = 10_000;
 const MAX_WAIT_MS: u64 = 30_000;
 /// The most times a loop over what a client has to send or read goes
 /// round, in one step.
@@ -1227,9 +1238,8 @@ async fn world(fcx: Cx, budget: usize, ops: Vec<Op>) {
                 let _ = fcx.sleep(ms(t)).await;
             }
             _ => {
-                // The world does not stall: each of the agent's steps ends.
-                // A world that spins at one instant never comes back here,
-                // so the check of this is that the target halts (seed-4).
+                // The world does not stall: each of the agent's steps ends,
+                // which `run` checks at every instant of the lab.
                 for frame in s.agent.frames(&op) {
                     s.a.send(Packet::new(frame));
                 }
@@ -1368,10 +1378,7 @@ pub fn seeds() -> Vec<Vec<u8>> {
     seeds.push(s);
     // seed-4: at a 64 KiB budget, one ClientHello, whose answer the
     // agent's budget cannot pay. The world must go on until the
-    // handshake's timer ends the connection. Until 314d9a728 it ran
-    // forever at one instant: the server's flight was charged in two
-    // parts, and giving the first back when the second was refused woke
-    // the stack to try again at once.
+    // handshake's timer ends the connection.
     let mut s = head(3, 1);
     s.extend(dns(false, 0, 1, 7000));
     s.extend(tls_open(false, false));
@@ -1400,13 +1407,10 @@ pub fn run(data: &[u8]) {
     // fit the larger sizes.
     let budget = (32 << 10) << (input.u8() % 6);
     let ops = parse(&mut input);
-    let result = fictionet::block_on(fictionet::lab(
-        Seed::from_u64(seed),
-        move |fcx| async move {
-            world(fcx, budget, ops).await;
-            Err::<(), fictionet::Error>(fictionet::Error::msg("done"))
-        },
-    ));
+    let result = settles(Seed::from_u64(seed), move |fcx| async move {
+        world(fcx, budget, ops).await;
+        Err::<(), fictionet::Error>(fictionet::Error::msg("done"))
+    });
     // The world does not fail on its own: the run ends only when the
     // harness ends it.
     // mutant: src/run/mod.rs:poll `self.shared.lab_now.set(at.since_start());` -> `return Poll::Ready(Err(std::io::Error::other("mutant").into()));`
@@ -1416,4 +1420,115 @@ pub fn run(data: &[u8]) {
         Err("done".to_string()),
         "the world failed on its own"
     );
+}
+
+/// Runs the lab to its end. In the proved form (feature `proved`) that is
+/// all: the world settling at each instant (SECURITY.md: the agent must
+/// not stall the world) is already part of the statement that the target
+/// halts on every input, since a world that spins at one instant never
+/// halts.
+#[cfg(feature = "proved")]
+fn settles<F, Fut>(seed: Seed, world: F) -> fictionet::Result
+where
+    F: FnOnce(Cx) -> Fut + Send,
+    Fut: Future<Output = fictionet::Result> + Send + 'static,
+{
+    fictionet::block_on(fictionet::lab(seed, world))
+}
+
+/// Runs the lab to its end, and in native, libFuzzer and breakage runs
+/// fails by name where the proved form would not halt: when one instant
+/// of the lab's clock takes more than [`MAX_TURNS`] turns. This check is
+/// not in the proved form (feature `proved`), and neither is the clock
+/// read it needs.
+///
+/// Why an instant ends, in a correct world. The frames that reach the
+/// world at one instant are bounded: at most [`OPS`] (64) of the agent's
+/// steps, each sending one frame, or, for a TLS step, what the client
+/// gives in at most [`ROUNDS`] (64) writes, cut into TCP segments of at
+/// most 1,400 bytes; the other sandbox sends one query or one segment at
+/// a time. The turns each frame causes come from four sources that
+/// repeat at one instant. What goes down each turn, where the code has it:
+///
+/// - Timers due at the instant fire, and that goes down: firing takes a
+///   timer out (`take_due`, src/stdlib/layer/driver.rs:434; the world's
+///   wakes, src/world/mod.rs:96-98), a timer armed in a run is not due in
+///   it (src/stdlib/layer/driver.rs:430-431), and a wake must be later than
+///   now (`Env::wake_at`, src/world/env.rs:174-180). The `runners`
+///   exploration's `RearmsForever` control shows a timer re-armed for ever
+///   moves the clock rather than stopping it.
+/// - Stdlib tasks yield after 64 packets in a row (`BUDGET`,
+///   src/stdlib/network/ports.rs:17, :179-181) and run again: the packets
+///   queued on their ports go down, but only while no more arrive, and at
+///   one instant more come from the other procs, so this measure rests on
+///   the others.
+/// - Children woken for memory (`Kid::wait_for_memory`,
+///   src/stdlib/layer/children.rs) are visited again. Since the
+///   budget-wake merge (c67ba4411) an asker with a noted need waits on the
+///   list unless a wake came since its refusal (`wake_when_freed`,
+///   buf/src/budget/protocol.rs:240-269), and a wake comes only from a
+///   release that leaves room for the least need noted (`release`,
+///   buf/src/budget/protocol.rs:219-235). So each wake is paid for by such
+///   a release; `budget-wake`'s clock-still check counts them and finds no
+///   cycle of wakes without releases. Releases at an instant end only if
+///   the charges taken at it do: no quantity in the budget goes down by
+///   itself, and the spin fixed by 314d9a728 was exactly a take and a
+///   release in each turn.
+/// - A layer driver that used its steps re-wakes itself (`exhausted`,
+///   src/stdlib/layer/driver.rs:428-455). The `Layer` contract asks only
+///   that `advance` do "a bounded amount of internal work" and return
+///   "whether anything changed" (src/stdlib/layer/mod.rs:495-497): no
+///   quantity in the code goes down with each such step, so a layer whose
+///   state changes for ever at one instant meets the contract. The
+///   `lab-clock` exploration's `Task::Spins` control shows the lab cannot
+///   stop such a task.
+///
+/// `plain_halts` on the proved form requires those to end. The first has
+/// its measure; the other three do not, in the code as it is: that is the
+/// open obligation of this target. The check here does not discharge it:
+/// [`MAX_TURNS`] is a test-run limit, measured, not proved.
+#[cfg(not(feature = "proved"))]
+fn settles<F, Fut>(seed: Seed, world: F) -> fictionet::Result
+where
+    F: FnOnce(Cx) -> Fut + Send,
+    Fut: Future<Output = fictionet::Result> + Send + 'static,
+{
+    // The lab's clock, read between its turns: the world's context, set
+    // once when the world starts.
+    let clock: Arc<OnceLock<Cx>> = Arc::default();
+    let held = clock.clone();
+    let lab = fictionet::lab(seed, move |fcx| {
+        let _ = held.set(fcx.clone());
+        world(fcx)
+    });
+    let mut lab = pin!(lab);
+    // Each poll of the lab is one turn of the world. Count the turns at
+    // each instant of its clock.
+    let (mut at, mut turns) = (None, 0u64);
+    let settled = fictionet::block_on(poll_fn(|cx| {
+        let polled = lab.as_mut().poll(cx);
+        let now = clock.get().map(Cx::now);
+        if now == at {
+            turns += 1;
+        } else {
+            (at, turns) = (now, 1);
+        }
+        if turns > MAX_TURNS {
+            return Poll::Ready(None);
+        }
+        polled.map(Some)
+    }));
+    // The world does not stall (SECURITY.md): at each instant it goes
+    // idle, or its clock moves, within MAX_TURNS turns. seed-4 is one
+    // ClientHello at a 64 KiB budget, whose answer the budget cannot pay;
+    // charging the server's room in two parts, and giving the first back
+    // when the second is refused, wakes the stack to try again at once,
+    // forever (fixed by 314d9a728).
+    // mutant: rustls/src/common_state.rs:CommonState::reserve_output `.reserve_with(bytes, records, encoding.checked_add(more)?)?;` -> `.reserve_with(bytes, records, more)?; if !self.encoding_room.grow_by(encoding) { self.sendable_tls.release_reserve(); return None; }`
+    // and: rustls/src/common_state.rs:CommonState::reserve_output `let encoding = paid.split_off(encoding);` -> `let encoding = paid.split_off(0);`
+    // input: seed-4
+    let Some(result) = settled else {
+        panic!("the world settles at each instant: no stall (SECURITY.md)");
+    };
+    result
 }

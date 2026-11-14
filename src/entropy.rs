@@ -149,6 +149,26 @@ impl fictionet_buf::Fork for Stream {
     }
 }
 
+/// Two streams are equal when they draw the same bytes from here on: the
+/// same generator at the same place, and the same bytes left of its last
+/// block.
+impl PartialEq for Stream {
+    fn eq(&self, other: &Stream) -> bool {
+        self.rng == other.rng && self.bytes[self.at..] == other.bytes[other.at..]
+    }
+}
+
+impl Eq for Stream {}
+
+impl std::hash::Hash for Stream {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.rng.get_seed().hash(state);
+        self.rng.get_stream().hash(state);
+        self.rng.get_word_pos().hash(state);
+        self.bytes[self.at..].hash(state);
+    }
+}
+
 /// A stream holds no charge.
 impl fictionet_buf::Audit for Stream {
     fn audit(&self, _: &mut fictionet_buf::Held) {}

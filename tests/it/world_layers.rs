@@ -120,7 +120,7 @@ async fn greeting(fcx: &fictionet::Cx, conn: &mut tcp::TcpConnection) -> fiction
     let mut hello = [0; 6];
     let mut used = 0;
     while used < hello.len() {
-        let n = conn.read(fcx, &mut hello[used..]).await?;
+        let n = fcx.until_cancelled(conn.read(&mut hello[used..])).await?;
         assert!(n > 0, "the echo ended before its greeting");
         used += n;
     }
@@ -172,7 +172,7 @@ fn a_tcp_that_refuses_commands_for_now_keeps_the_peer_count_and_resets() {
         let refused = fcx
             .race(
                 Some(fcx.now() + Duration::from_secs(1)),
-                second.read(&fcx, &mut [0; 1]),
+                fcx.until_cancelled(second.read(&mut [0; 1])),
             )
             .await;
         assert!(
@@ -180,11 +180,11 @@ fn a_tcp_that_refuses_commands_for_now_keeps_the_peer_count_and_resets() {
             "the peer's second connection was not reset: {refused:?}"
         );
         // The first is still served.
-        first.write_all(&fcx, b"ping\n").await?;
+        fcx.until_cancelled(first.write_all(b"ping\n")).await?;
         let mut echo = [0; 5];
         let mut used = 0;
         while used < echo.len() {
-            let n = first.read(&fcx, &mut echo[used..]).await?;
+            let n = fcx.until_cancelled(first.read(&mut echo[used..])).await?;
             assert!(n > 0, "the admitted connection ended");
             used += n;
         }

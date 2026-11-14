@@ -65,7 +65,7 @@ fn run<T: 'static>(
 fn done_is_ready_at_once_with_its_value() {
     let mut world = logged();
     run(&mut world, &[], done(7u32), |value| value);
-    world.step(at(0)).unwrap();
+    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
     assert_eq!(world.state().0, [(7, at(0))]);
 }
 
@@ -307,14 +307,14 @@ fn gives_back<T: 'static>(
             }
         }),
     );
-    world.step(at(0)).unwrap();
+    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
     let full = usize::MAX;
     assert_eq!(
         room_of(&world, id),
         full - BYTES,
         "the program holds its charge"
     );
-    world.step(at(5)).unwrap();
+    assert_eq!(world.step(at(5)), Ok(Turn::Settled));
     assert_eq!(room_of(&world, id), full, "cancelling gave the charge back");
 }
 
@@ -408,7 +408,7 @@ fn a_done_cancelled_before_it_is_stepped_gives_back_its_value() {
             }
         }),
     );
-    world.step(at(0)).unwrap();
+    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
     assert_eq!(world.state().tags(), [1], "the sleep won");
     assert_eq!(
         room_of(&world, id),
@@ -441,7 +441,7 @@ impl Rebase for Nap {
 fn sleeping(start: u64, millis: u64) -> World<(), Nap> {
     let mut world = World::new(());
     world.spawn(None, Nap(timeout(ms(millis + 5), sleep(ms(millis)))));
-    world.step(at(start)).unwrap();
+    assert_eq!(world.step(at(start)), Ok(Turn::Settled));
     world
 }
 
@@ -464,10 +464,10 @@ fn worlds_that_differ_only_in_when_they_are_rebase_alike() {
 fn worlds_that_differ_only_in_what_their_slots_held_rebase_alike() {
     let mut used: World<(), Nap> = World::new(());
     used.spawn(None, Nap(timeout(ms(5), sleep(ms(0)))));
-    used.step(at(0)).unwrap();
+    assert_eq!(used.step(at(0)), Ok(Turn::Settled));
     assert_eq!(used.live(), 0, "the first nap ended at once");
     used.spawn(None, Nap(timeout(ms(8), sleep(ms(3)))));
-    used.step(at(0)).unwrap();
+    assert_eq!(used.step(at(0)), Ok(Turn::Settled));
     assert!(
         used != sleeping(0, 3),
         "unrebased, the slots' history differs"
@@ -668,7 +668,7 @@ fn run_turns(world: &mut World<Seen, Programs>, turns: usize) -> usize {
         let Some(now) = world.deadline() else {
             return turn;
         };
-        world.step(now).unwrap();
+        assert_eq!(world.step(now), Ok(Turn::Settled));
     }
     turns
 }
@@ -746,9 +746,9 @@ fn the_service_holds_its_room_across_the_work_and_gives_it_back() {
         let server = view.procs().next().expect("the server is spawned first");
         view.room(server.budget)
     };
-    world.step(at(0)).unwrap();
+    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
     assert_eq!(room(&world), usize::MAX - 32);
-    world.step(at(2)).unwrap();
+    assert_eq!(world.step(at(2)), Ok(Turn::Settled));
     assert_eq!(room(&world), usize::MAX);
 }
 

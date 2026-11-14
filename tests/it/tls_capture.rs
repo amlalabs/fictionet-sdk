@@ -46,15 +46,15 @@ fn session() -> (Vec<(bool, Vec<u8>)>, Vec<KeyLine>) {
             let mut request = Vec::new();
             let mut buf = [0; 256];
             while !request.ends_with(b"\r\n\r\n") {
-                let n = conn.read(&cx, &mut buf).await?;
+                let n = cx.until_cancelled(conn.read(&mut buf)).await?;
                 if n == 0 {
                     break;
                 }
                 request.extend_from_slice(&buf[..n]);
             }
             assert_eq!(request, REQUEST);
-            conn.write_all(&cx, RESPONSE).await?;
-            conn.shutdown(&cx).await?;
+            cx.until_cancelled(conn.write_all(RESPONSE)).await?;
+            cx.until_cancelled(conn.shutdown()).await?;
             Ok(())
         });
         let client_config = client_config(&ca, &[b"http/1.1"]);

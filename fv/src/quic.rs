@@ -50,25 +50,24 @@
 //! (key, nonce) pair is used twice; frames only where RFC 9000 section
 //! 12.4 allows them, and NEW_TOKEN and HANDSHAKE_DONE only from a server.
 //!
-//! The run is deterministic but for one thing: quinn-proto's API takes
-//! `std::time::Instant` (quinn-proto/src/lib.rs), whose only constructor
-//! is `Instant::now()`, so the run reads the clock once for an epoch and
-//! uses only times relative to it. Its random numbers come from seeds in
-//! the input, rustls's through the run state of `tls.rs`, and the wall
-//! clock its tokens use is fixed.
+//! The run is deterministic. It reads no clock: its time counts from zero
+//! in the steps the input chooses, and quinn-proto takes it as its own
+//! `Instant`, a time since a zero the caller chooses. Its random numbers
+//! come from seeds in the input, rustls's through the run state of
+//! `tls.rs`, and the wall clock its tokens use is fixed.
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4};
 use std::sync::{Arc, OnceLock};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use bytes::BytesMut;
 use fictionet_buf::Fork;
 use quinn_proto::crypto::rustls::{QuicClientConfig, QuicServerConfig};
 use quinn_proto::{
     ClientConfig, Connection, ConnectionHandle, DatagramEvent, Dir, Endpoint, EndpointConfig,
-    ServerConfig, StreamId, TimeSource, TransportConfig, VarInt,
+    Instant, ServerConfig, StreamId, TimeSource, TransportConfig, VarInt,
 };
 use ring::aead;
 use rustls::crypto::CipherSuiteCommon;
@@ -1028,11 +1027,11 @@ struct Peer {
 }
 
 struct World {
-    epoch: Instant,
     /// The run state both endpoints' TLS sessions draw on: random numbers
     /// from the input's seed, and a fixed time.
     shared: RunState,
-    /// Milliseconds since the epoch.
+    /// The run's clock: milliseconds since its zero, where quinn-proto's
+    /// instants count from too.
     now: u64,
     retry: bool,
     server: Peer,
@@ -1070,7 +1069,7 @@ fn pattern(side: usize, id: StreamId, at: usize) -> u8 {
 
 impl World {
     fn time(&self) -> Instant {
-        self.epoch + Duration::from_millis(self.now)
+        Instant::from_duration(Duration::from_millis(self.now))
     }
 
     /// The client sends what it has.
@@ -1446,13 +1445,12 @@ impl World {
 
     /// Moves time to the next timer of either side, if any.
     fn next_timer(&mut self) {
-        let epoch = self.epoch;
         let next = [&mut self.client, &mut self.server]
             .into_iter()
             .flat_map(|p| p.conns.values_mut().filter_map(|c| c.poll_timeout()))
             .min();
         if let Some(t) = next {
-            let at = t.saturating_duration_since(epoch).as_millis() as u64;
+            let at = t.since_zero().as_millis() as u64;
             let ms = at.saturating_sub(self.now) + 1;
             self.advance(ms.min(60_000));
         }
@@ -1690,10 +1688,9 @@ pub fn run(data: &[u8]) {
     let mut client = Endpoint::new(endpoint_config, None, false, Some(endpoint_seed));
     let mut shared = run_state(random);
 
-    let epoch = Instant::now();
     let mut conns = BTreeMap::new();
     if let Ok((ch, conn)) = client.connect(
-        epoch,
+        Instant::default(),
         client_config,
         server_addr(),
         crate::tls::NAME,
@@ -1702,7 +1699,6 @@ pub fn run(data: &[u8]) {
         conns.insert(ch, conn);
     }
     let mut world = World {
-        epoch,
         shared,
         now: 0,
         retry: config & 1 == 1,

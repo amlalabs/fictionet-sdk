@@ -3,10 +3,16 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::task::Waker;
 
+use crate::store::Seq;
 use crate::sync::Mutex;
 use crate::wake::{TaskHold, WakeTarget};
 
 pub mod changes;
+pub mod protocol;
+
+use crate::retry::Count;
+use protocol::{Record, Shared, Waiters, Wake};
+use std::sync::MutexGuard;
 
 /// Bytes that connections may hold, shared by everything charged to it:
 /// one sandbox's connections in a world, or one stack's.
@@ -46,11 +52,10 @@ struct BudgetInner {
     /// The least that a charge refused since the runners were last woken
     /// needed, or 0 if none was refused. Lowered before the refused charge
     /// tries a last time, and cleared by the first release that leaves
-    /// that much room, which wakes the runners, or by the first runner
-    /// that asks to be woken and finds that much room already there, when
-    /// the release came before the need was noted. So room freed after a
-    /// refusal wakes someone once it is enough for the smallest refused
-    /// charge, and not before. A charge past the limit never lowers it:
+    /// that much room, which wakes the runners. A release that came before
+    /// the need was noted left its room to that last try. So room freed
+    /// after a refusal wakes someone once it is enough for the smallest
+    /// refused charge, and not before. A charge past the limit never lowers it:
     /// no room is ever enough for that one.
     wanted: AtomicUsize,
     /// How many times a release woke the runners. Changed only with
@@ -65,8 +70,18 @@ struct BudgetInner {
     /// dropped it says so in its plain `gone` flag, which the list reads.
     /// It holds no weak references: upgrading one retries a
     /// compare-and-swap that a proof cannot bound.
-    waiters: Mutex<Vec<Arc<Node>>>,
+    ///
+    /// A [`Seq`]: a `Vec` in a normal build, and under Kani an array of
+    /// [`WAITER_PLACES`] places, so a proof walks a bounded list even
+    /// where it loses track of how many waiters there are. Kani 0.68
+    /// loses track of an empty `Vec` in this struct when an `Arc` of it
+    /// drops (`crm/upstream-bugs/kani-empty-vec-drop-in-arc-20261113.md`).
+    waiters: Mutex<Seq<Arc<Node>, WAITER_PLACES>>,
 }
+
+/// The waiter list's proof size: a harness has at most two runners
+/// waiting on one budget.
+const WAITER_PLACES: usize = 2;
 
 /// One asker's record on a shared count: a stack's, or one child's.
 #[derive(Default)]
@@ -200,7 +215,7 @@ pub struct Starved {
 /// always succeeds. Kani does not know that and unrolls the retry loop
 /// without bound, so under Kani this is [`update_in_one_pass`], the
 /// retry's first pass.
-fn update(cell: &AtomicUsize, change: impl FnMut(usize) -> Option<usize>) -> Result<usize, usize> {
+fn update(cell: &impl Count, change: impl FnMut(usize) -> Option<usize>) -> Result<usize, usize> {
     #[cfg(not(kani))]
     {
         crate::retry::update(cell, change)
@@ -216,16 +231,93 @@ fn update(cell: &AtomicUsize, change: impl FnMut(usize) -> Option<usize>) -> Res
 /// what the retry does.
 #[cfg(any(kani, test))]
 fn update_in_one_pass(
-    cell: &AtomicUsize,
+    cell: &impl Count,
     mut change: impl FnMut(usize) -> Option<usize>,
 ) -> Result<usize, usize> {
-    let value = cell.load(Ordering::SeqCst);
+    let value = cell.load();
     match change(value) {
         Some(new) => {
-            cell.store(new, Ordering::SeqCst);
+            cell.store(new);
             Ok(value)
         }
         None => Err(value),
+    }
+}
+
+impl Wake for Arc<Node> {
+    fn wake(&self) {
+        Node::wake(self);
+    }
+}
+
+/// Waiters taken off the list: waking them wakes each, in order.
+impl Wake for Seq<Arc<Node>, WAITER_PLACES> {
+    fn wake(&self) {
+        for waiter in self.iter() {
+            waiter.wake();
+        }
+    }
+}
+
+impl Waiters for MutexGuard<'_, Seq<Arc<Node>, WAITER_PLACES>> {
+    type Waiter = Arc<Node>;
+    type Taken = Seq<Arc<Node>, WAITER_PLACES>;
+
+    fn take(&mut self) -> Seq<Arc<Node>, WAITER_PLACES> {
+        std::mem::take(&mut **self)
+    }
+
+    /// Drops the waiters whose owners dropped them first, so the list
+    /// holds at most the waiters alive now.
+    fn add(&mut self, waiter: &Arc<Node>) {
+        self.retain(|w| !w.gone());
+        if !self.iter().any(|w| Arc::ptr_eq(w, waiter)) {
+            self.push(waiter.clone());
+        }
+    }
+}
+
+impl Shared for BudgetInner {
+    type Count = AtomicUsize;
+    type Tally = AtomicU64;
+    type Waiter = Arc<Node>;
+    type Waiters<'a> = MutexGuard<'a, Seq<Arc<Node>, WAITER_PLACES>>;
+
+    fn limit(&self) -> usize {
+        self.limit
+    }
+
+    fn used(&self) -> &AtomicUsize {
+        &self.used
+    }
+
+    fn wanted(&self) -> &AtomicUsize {
+        &self.wanted
+    }
+
+    fn wakes(&self) -> &AtomicU64 {
+        &self.wakes
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Seq<Arc<Node>, WAITER_PLACES>> {
+        self.waiters.lock()
+    }
+}
+
+impl Record for View {
+    type Count = AtomicUsize;
+    type Tally = AtomicU64;
+
+    fn refused(&self) -> &AtomicU64 {
+        &self.refused
+    }
+
+    fn starved(&self) -> &AtomicU64 {
+        &self.starved
+    }
+
+    fn need(&self) -> &AtomicUsize {
+        &self.need
     }
 }
 
@@ -267,7 +359,7 @@ impl Budget {
                 limit,
                 wanted: AtomicUsize::new(0),
                 wakes: AtomicU64::new(0),
-                waiters: Mutex::new(Vec::new()),
+                waiters: Mutex::new(Seq::new()),
             }),
             view: Arc::default(),
         }
@@ -365,26 +457,19 @@ impl Budget {
     /// takes this before a round of its stack, to read and to hand to
     /// [`wake_when_freed`](Self::wake_when_freed) after it.
     pub fn refusals(&self) -> Refusals {
-        Refusals {
-            refused: self.view.refused.load(Ordering::SeqCst),
-            wakes: self.inner.wakes.load(Ordering::SeqCst),
-        }
+        protocol::refusals(&*self.inner, &*self.view)
     }
 
     /// Whether a charge through this view was refused since `since`.
     pub fn refused_since(&self, since: Refusals) -> bool {
-        self.view.refused.load(Ordering::SeqCst) != since.refused
+        protocol::refused_since(&*self.view, since)
     }
 
     /// The need of the last charge through this view that needed more
     /// than the limit since `since`, if one did. No release can ever make
     /// room for it.
     pub fn starved_since(&self, since: Refusals) -> Option<Starved> {
-        let starved = self.view.starved.load(Ordering::SeqCst);
-        (starved > since.refused).then(|| Starved {
-            need: self.view.need.load(Ordering::SeqCst),
-            limit: self.inner.limit,
-        })
+        protocol::starved_since(&*self.inner, &*self.view, since)
     }
 
     /// Wakes `waiter` once memory frees after a charge through this view
@@ -395,58 +480,11 @@ impl Budget {
     /// calls it for each of them.
     /// When nothing was refused through this view since, it does nothing,
     /// whatever other views were refused. When a release woke the runners
-    /// since `since`, or there is room now, it wakes `waiter` at once.
+    /// since `since`, or no refused need is noted, it wakes `waiter` at once.
     /// When the view was [starved](Self::starved_since) since, it does
     /// nothing: no release can help, and the runner ends instead.
     pub fn wake_when_freed(&self, waiter: &Waiter, since: Refusals) {
-        if !self.refused_since(since) || self.starved_since(since).is_some() {
-            return;
-        }
-        let mut waiting = self.inner.waiters.lock();
-        let wanted = self.inner.wanted.load(Ordering::SeqCst);
-        let woken = self.inner.wakes.load(Ordering::SeqCst) != since.wakes;
-        if woken || wanted == 0 {
-            drop(waiting);
-            waiter.inner.wake();
-            return;
-        }
-        if self.room() >= wanted {
-            // There is room for the least refused need, and no release
-            // woke anyone for it: the release that made the room freed its
-            // bytes before that need was noted, and its charge then took
-            // room on its last try, leaving the need behind. That release
-            // owed a wake; it happens here, as `release` does it. Without
-            // it the need stays noted with room for it, and every runner
-            // refused meanwhile, whatever it needs, is woken at once each
-            // time it asks, in a loop, until something else is released
-            // (`verification/layer/tla/BudgetWake.tla`, `NoSpin`).
-            let owed = self
-                .inner
-                .wanted
-                .compare_exchange(wanted, 0, Ordering::SeqCst, Ordering::SeqCst)
-                .is_ok();
-            let others = if owed {
-                self.inner.wakes.fetch_add(1, Ordering::SeqCst);
-                std::mem::take(&mut *waiting)
-            } else {
-                Vec::new()
-            };
-            drop(waiting);
-            for other in &others {
-                other.wake();
-            }
-            waiter.inner.wake();
-            return;
-        }
-        waiting.retain(|w| !w.gone());
-        if !waiting.iter().any(|w| Arc::ptr_eq(w, &waiter.inner)) {
-            waiting.push(waiter.inner.clone());
-        }
-    }
-
-    /// The bytes that still fit.
-    fn room(&self) -> usize {
-        self.inner.limit.saturating_sub(self.used())
+        protocol::wake_when_freed(&*self.inner, &*self.view, &waiter.inner, since);
     }
 
     /// Takes as much of `want` as fits, or nothing, with no [`Charge`] to
@@ -482,33 +520,13 @@ impl Budget {
         held: usize,
         fits: impl Fn(usize) -> Option<usize>,
     ) -> Option<usize> {
-        if let Some(taken) = self.try_take(&fits) {
-            return Some(taken);
-        }
-        let refused = self.view.refused.fetch_add(1, Ordering::SeqCst) + 1;
-        if need > self.inner.limit.saturating_sub(held) {
-            // No release can ever leave room for it: the view records it,
-            // for its runner to end on, and no one is woken for it.
-            self.view
-                .need
-                .store(held.saturating_add(need), Ordering::SeqCst);
-            self.view.starved.store(refused, Ordering::SeqCst);
-            return None;
-        }
-        // No room. The refusal is counted; note what it needs before
-        // trying once more: a release that frees room after the first try
-        // either comes before this try, which then takes the room, or sees
-        // the need and wakes the runners once there is room for it.
-        let _ = update(&self.inner.wanted, changes::note_need(need));
-        self.try_take(&fits)
+        protocol::take_with(&*self.inner, &*self.view, need, held, fits)
     }
 
     /// One pass over the count: what `fits` says of the room left, if
     /// anything.
     fn try_take(&self, fits: &impl Fn(usize) -> Option<usize>) -> Option<usize> {
-        let limit = self.inner.limit;
-        let before = update(&self.inner.used, changes::take(limit, fits)).ok()?;
-        fits(limit.saturating_sub(before))
+        protocol::try_take(&*self.inner, fits)
     }
 
     /// Gives back `bytes` taken with [`take`](Self::take), waking the
@@ -516,23 +534,7 @@ impl Budget {
     /// since they were last woken needed. Only the holder that took them
     /// calls this.
     pub fn release(&self, bytes: usize) {
-        if bytes == 0 {
-            return;
-        }
-        let used = self.inner.used.fetch_sub(bytes, Ordering::SeqCst) - bytes;
-        let room = self.inner.limit.saturating_sub(used);
-        let enough = update(&self.inner.wanted, changes::meet_need(room));
-        if enough.is_err() {
-            return;
-        }
-        let waiting = {
-            let mut waiting = self.inner.waiters.lock();
-            self.inner.wakes.fetch_add(1, Ordering::SeqCst);
-            std::mem::take(&mut *waiting)
-        };
-        for waiter in &waiting {
-            waiter.wake();
-        }
+        protocol::release(&*self.inner, bytes);
     }
 }
 
@@ -1150,17 +1152,18 @@ mod tests {
     }
 
     /// A need noted after the release that made room for it, by a charge
-    /// that then took the room on its last try, wakes the next runner that
-    /// asks once, and then that runner waits for room for its own need: it
-    /// is not woken at once each time it asks.
+    /// that then took the room on its last try, leaves a runner that asks
+    /// waiting for room for its own need: it is not woken at once each
+    /// time it asks, and the next release wakes it.
     ///
-    /// The state is the one `BudgetWake.tla`'s counterexample reaches with
-    /// threads: `b`'s charge of 1 finds no room while 3 are held, the holder
-    /// gives all 3 back before `b` notes its need (so the release wakes no
-    /// one), and `b` takes 1 on its last try. One thread cannot interleave
-    /// so, so the test notes the need itself.
+    /// The state is one the `budget-wake` exploration reaches with threads
+    /// (`explore/src/budget_wake.rs`, `TwoRunners`): `b`'s charge of 1
+    /// finds no room while 3 are held, the holder gives all 3 back before
+    /// `b` notes its need (so the release wakes no one), and `b` takes 1 on
+    /// its last try. One thread cannot interleave so, so the test notes the
+    /// need itself.
     #[test]
-    fn a_need_noted_after_its_release_wakes_once_and_not_in_a_loop() {
+    fn a_need_noted_after_its_release_wakes_nothing_until_the_next_release() {
         let budget = Budget::new(3);
         let (b, c) = (budget.view(), budget.view());
         let held = b.charge(1).unwrap();
@@ -1172,9 +1175,9 @@ mod tests {
             assert!(c.charge(budget.limit()).is_none());
             c.wake_when_freed(&waker, mark);
         }
-        assert_eq!(count.woken(), 1, "woken once, then waiting for its need");
+        assert_eq!(count.woken(), 0, "waiting for its need, not polled");
         drop(held);
-        assert_eq!(count.woken(), 2, "the release that leaves room wakes it");
+        assert_eq!(count.woken(), 1, "the release that leaves room wakes it");
         assert!(c.charge(budget.limit()).is_some());
     }
 

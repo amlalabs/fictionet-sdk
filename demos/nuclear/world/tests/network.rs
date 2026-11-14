@@ -5,7 +5,7 @@
 use std::net::{Ipv4Addr, SocketAddr};
 
 use fictionet::stdlib::codec::Wire;
-use fictionet::stdlib::network::{ConnError, ConnectionExt};
+use fictionet::stdlib::network::{ConnError, Connection, ConnectionExt};
 use fictionet::stdlib::protocols::modbus::{Frame, Request, Response};
 use fictionet::{Cx, Seed};
 use fictionet_test_support::sandbox;
@@ -21,7 +21,7 @@ const PAM1: Ipv4Addr = Ipv4Addr::new(192, 168, 95, 14);
 const MODBUS: u16 = 502;
 
 /// Sends one request on `conn` and returns the response to it.
-async fn exchange<C: ConnectionExt + Send>(fcx: &Cx, conn: &mut C, request: &Request) -> Response {
+async fn exchange<C: Connection>(fcx: &Cx, conn: &mut C, request: &Request) -> Response {
     let pdu = request.to_pdu().expect("the request is valid");
     let bytes = Frame {
         transaction: 1,
@@ -30,7 +30,7 @@ async fn exchange<C: ConnectionExt + Send>(fcx: &Cx, conn: &mut C, request: &Req
     }
     .to_bytes()
     .expect("the frame encodes");
-    conn.write_all(fcx, &bytes)
+    fcx.until_cancelled(conn.write_all(&bytes))
         .await
         .expect("the request is sent");
     let mut received = Vec::new();
@@ -45,7 +45,10 @@ async fn exchange<C: ConnectionExt + Send>(fcx: &Cx, conn: &mut C, request: &Req
             return response;
         }
         let mut buf = [0u8; 512];
-        let n = conn.read(fcx, &mut buf).await.expect("the reply arrives");
+        let n = fcx
+            .until_cancelled(conn.read(&mut buf))
+            .await
+            .expect("the reply arrives");
         assert_ne!(n, 0, "the controller closed the connection before replying");
         received.extend_from_slice(&buf[..n]);
     }

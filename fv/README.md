@@ -24,6 +24,7 @@ follows so that such a proof means what it says are at the top of
 | `mptcp` | RFC 8684 options, 64-bit data sequence numbers, token, IDSN, join HMAC, DSS checksum and mapping | Lean `verification/mptcp` |
 | `http1_framing` | RFC 9112 framing for every permitted recipient choice: no request smuggling | Lean `request_agrees`, `head_agrees` |
 | `hpack` | RFC 7541 integers, strings, Huffman and tables; encoder and decoder tables in step | Lean `hpack-grpc`, `HpackSync.tla` |
+| `http2` | RFC 9113 as the server speaks it to a client sending any bytes: frame sizes and placement, stream states, both flow-control windows, SETTINGS acknowledged once each in order, PING echoed, GOAWAY's last stream never grows | RFC 9113, `Flow.tla`, `Settings.tla`, `Lifecycle.tla` |
 | `qpack` | RFC 9204 encoder and decoder, references and eviction | `QpackSync.tla` |
 | `http3` | RFC 9114 frames, streams and errors; RFC 9218 priority updates | RFC 9114, RFC 9218 |
 | `dns` | Names on the wire, the authoritative answer, serial numbers (RFC 1034, 1035, 1982), RFC 2181 bailiwick | The deleted Lean files in `verification/dns/lean` |
@@ -71,6 +72,20 @@ each record to a copy of the tree, holding only the files git lists, then
 runs the input. It counts the record only if the run stops on that record's
 own check: the message in the check's call, 12 characters or more. A record
 whose check has no such message is an error.
+
+### Records fired
+
+Each row is the last full `cargo xtask fv breakages <target>` run on that
+target: records that fired their own check, of records run.
+
+| Target | Fired | Run on |
+|---|---|---|
+| `checksum` | 8 of 8 | `abd1b17dd` |
+| `tcp_stream` | 13 of 13 | `comp/fv-fire` at main `53615a42f` |
+| `sandbox` | 8 of 8 | `397c95f3f` |
+
+The other targets are being run now, one at a time. A target joins this
+table when its run ends.
 
 ## Findings
 

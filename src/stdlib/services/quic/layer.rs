@@ -1,14 +1,8 @@
+/// The engine's clock: quinn-proto's instants count from the run's zero, as
+/// the run's own clock does, so neither reads a clock.
+use quinn_proto::Instant as EngineInstant;
 use std::net::SocketAddr;
 use std::sync::Arc;
-#[cfg(not(all(target_family = "wasm", target_os = "unknown")))]
-use std::time::Instant as EngineInstant;
-#[cfg(all(target_family = "wasm", target_os = "unknown"))]
-use web_time::Instant as EngineInstant;
-
-/// The engine's monotonic clock. Any reading of it serves as the epoch a
-/// layer or listener takes: the run's zero, from which the run's clock
-/// counts. The engine reads no clock of its own.
-pub type Epoch = EngineInstant;
 
 use quinn_proto::{Connection, ConnectionHandle, Dir, Endpoint, StreamId, VarInt};
 
@@ -99,8 +93,6 @@ pub struct Stream {
 pub enum Error {
     /// Adapter storage could not be reserved.
     Budget,
-    /// The caller's monotonic epoch cannot represent the supplied time.
-    Time,
     /// Starting a client connection failed.
     Connect(quinn_proto::ConnectError),
     /// A command exceeded the credit issued to its stream.
@@ -174,7 +166,6 @@ pub struct QuicLayer {
     clock: RunClock,
     endpoint: Option<Endpoint>,
     connection: Option<(ConnectionHandle, Connection)>,
-    epoch: EngineInstant,
     channels: Slots<Channel>,
     cursor: Option<ChildId>,
     scan: usize,
@@ -251,9 +242,9 @@ impl DatagramSend {
     }
 }
 
-/// The time `at` on the engine's clock, which started at `epoch`.
-fn engine_now(epoch: EngineInstant, at: Instant) -> Result<EngineInstant, Error> {
-    epoch.checked_add(at.since_start()).ok_or(Error::Time)
+/// The time `at` on the engine's clock, which counts from the run's zero.
+fn engine_now(at: Instant) -> EngineInstant {
+    EngineInstant::from_duration(at.since_start())
 }
 
 /// One tracked send can be outside the layer at a time. Preparing a packet
@@ -384,8 +375,7 @@ impl Audit for QuicLayer {
 
 impl QuicLayer {
     /// Build a server or an initially unconnected client. Reserve adapter
-    /// slots before drawing entropy or constructing the endpoint. `epoch`
-    /// corresponds to the run's zero, not the time of this call. `cancel`
+    /// slots before drawing entropy or constructing the endpoint. `cancel`
     /// supplies the application's error code for generic child closure;
     /// QUIC defines no universal mapping for these causes. `run_state` is
     /// the connection's TLS run state, handed to rustls on every step.
@@ -395,7 +385,6 @@ impl QuicLayer {
         env: &mut Env<'_, ()>,
         config: Arc<quinn_proto::EndpointConfig>,
         server: Option<Arc<quinn_proto::ServerConfig>>,
-        epoch: EngineInstant,
         streams: usize,
         cancel: fn(Closing) -> VarInt,
         run_state: rustls::RunState,
@@ -407,7 +396,6 @@ impl QuicLayer {
         endpoint.set_budget(env.budget());
         Ok(Self::with_channels(
             Some(endpoint),
-            epoch,
             channels,
             cancel,
             run_state,
@@ -416,7 +404,6 @@ impl QuicLayer {
 
     fn with_channels(
         endpoint: Option<Endpoint>,
-        epoch: EngineInstant,
         channels: Slots<Channel>,
         cancel: fn(Closing) -> VarInt,
         tls: rustls::RunState,
@@ -426,7 +413,6 @@ impl QuicLayer {
             clock: RunClock::default(),
             endpoint,
             connection: None,
-            epoch,
             channels,
             cursor: None,
             scan: 0,
@@ -474,7 +460,7 @@ impl QuicLayer {
         server_name: &str,
     ) -> Result<(), Error> {
         assert!(self.connection.is_none() && !self.ending);
-        let now = self.now(env)?;
+        let now = self.now(env);
         self.clock.tick(&mut self.tls, env.now());
         self.connection = Some(
             self.endpoint
@@ -487,8 +473,8 @@ impl QuicLayer {
         Ok(())
     }
 
-    fn now(&self, env: &Env<'_, ()>) -> Result<EngineInstant, Error> {
-        engine_now(self.epoch, env.now())
+    fn now(&self, env: &Env<'_, ()>) -> EngineInstant {
+        engine_now(env.now())
     }
 
     /// Hands the connection an event from its endpoint, with the run
@@ -538,7 +524,7 @@ impl QuicLayer {
                     // it so a timeout the engine did not serve is refused.
                     env.disarm(&());
                 }
-                let at = Instant::from_since_start(at.saturating_duration_since(self.epoch));
+                let at = Instant::from_since_start(at.since_zero());
                 // A refused time is noted in the environment, which ends
                 // the stack.
                 let _ = env.arm((), at);
@@ -827,7 +813,7 @@ impl Layer for QuicLayer {
                     // block the shared carrier on storage held by unread streams.
                     return Ok(Admit::Taken);
                 };
-                let now = self.now(env)?;
+                let now = self.now(env);
                 let event = response
                     .fill(|buf| {
                         Ok::<_, ()>(
@@ -909,7 +895,7 @@ impl Layer for QuicLayer {
         if self.ending {
             return Ok(Admit::Closed(command));
         }
-        let now = self.now(env)?;
+        let now = self.now(env);
         let Some((_, connection)) = self.connection.as_mut() else {
             return Ok(Admit::Blocked(command));
         };
@@ -1075,7 +1061,7 @@ impl Layer for QuicLayer {
 
     fn advance(&mut self, env: &mut Env<'_, ()>) -> Result<bool, Error> {
         self.clock.tick(&mut self.tls, env.now());
-        let now = self.now(env)?;
+        let now = self.now(env);
         let mut moved = false;
         if let Some((handle, connection)) = self.connection.as_mut() {
             if let Some(endpoint) = self.endpoint.as_mut()
@@ -1225,7 +1211,7 @@ impl Layer for QuicLayer {
         }
         if self.down.is_none() {
             self.connection.as_ref()?;
-            let now = self.now(env).ok()?;
+            let now = self.now(env);
             let mut bytes = self.wire(env.budget())?;
             let (_, connection) = self.connection.as_mut()?;
             let transmit = bytes
@@ -1299,7 +1285,7 @@ impl Layer for QuicLayer {
     /// The engine's timeout has come: it runs, and the timer is armed for
     /// the engine's next. Once the carrier is over it does nothing.
     fn on_timer(&mut self, env: &mut Env<'_, ()>, _: ()) -> Result<(), Error> {
-        let now = self.now(env)?;
+        let now = self.now(env);
         self.schedule(env, now);
         Ok(())
     }

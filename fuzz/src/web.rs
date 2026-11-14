@@ -5,6 +5,7 @@ use std::net::Ipv4Addr;
 use std::sync::Arc;
 
 use bytes::Bytes;
+use fictionet::stdlib::network::DatagramSocketExt;
 use fictionet::stdlib::web::Response;
 use rustls::pki_types::CertificateDer;
 
@@ -143,7 +144,7 @@ impl Client {
             RecordType::A,
         ));
         socket.send_to(&m.to_vec().ok()?, "10.0.0.1:53".parse().unwrap());
-        let (reply, _) = socket.recv(fcx).await.ok()?;
+        let (reply, _) = fcx.until_cancelled(socket.recv()).await.ok()?;
         let reply = Message::from_vec(&reply).ok()?;
         reply.answers.iter().find_map(|r| match &r.data {
             RData::A(a) => Some(a.0),

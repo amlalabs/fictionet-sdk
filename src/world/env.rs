@@ -164,10 +164,10 @@ impl<'w, S, P> Env<'w, S, P> {
     /// time asked for is kept.
     #[cfg_attr(all(verus_keep_ghost, verus_world), vstd::prelude::verus_spec(result =>
         ensures super::verus_proofs::wake_request(
-            old(self).core.now,
-            old(self).declared.wake,
+            old(self).time(),
+            old(self).declared_wake(),
             at,
-            final(self).declared.wake,
+            final(self).declared_wake(),
             result,
         ),
     ))]
@@ -178,6 +178,8 @@ impl<'w, S, P> Env<'w, S, P> {
                 now: self.core.now,
             });
         }
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! { super::verus_proofs::instants_equal(); }
         let wake = self.declared.wake.get_or_insert(at);
         *wake = (*wake).min(at);
         Ok(())
@@ -185,8 +187,9 @@ impl<'w, S, P> Env<'w, S, P> {
 
     /// Asks to be stepped again in this turn: "I did work and have more".
     /// A step that did no work does not call it: the world ends a proc that
-    /// does, and reports it as [`Misstep::AgainWithoutWork`] through
-    /// [`World::take_misstep`](super::World::take_misstep).
+    /// does, and reports it as [`Misstep::AgainWithoutWork`] in the
+    /// [`Turn`](super::Turn) that [`World::step`](super::World::step)
+    /// returns.
     ///
     /// [`Misstep::AgainWithoutWork`]: super::Misstep::AgainWithoutWork
     pub fn again(&mut self) {
@@ -625,3 +628,7 @@ impl<'w, S, P> Env<'w, S, P> {
         Some(answered)
     }
 }
+
+#[cfg(all(verus_keep_ghost, verus_world))]
+#[path = "../../verification/verus/world/env.rs"]
+mod verus_proofs;

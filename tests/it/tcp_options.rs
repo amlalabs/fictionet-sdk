@@ -216,7 +216,7 @@ async fn read_n(fcx: &Cx, conn: &mut tcp::TcpConnection, n: usize) -> fictionet:
     let mut got = Vec::new();
     let mut buf = [0; 64];
     while got.len() < n {
-        let k = conn.read(fcx, &mut buf).await?;
+        let k = fcx.until_cancelled(conn.read(&mut buf)).await?;
         if k == 0 {
             break;
         }
@@ -579,7 +579,7 @@ fn configured_cookies_decline_timestamps_and_ecn_without_retaining_state() {
             conn.handshake().unwrap().origin,
             tcp::HandshakeOrigin::Cookie
         );
-        conn.write_all(&fcx, b"hello").await?;
+        fcx.until_cancelled(conn.write_all(b"hello")).await?;
         let data = next(&fcx, &mut raw)
             .await
             .expect("data without negotiated extensions");
@@ -963,7 +963,7 @@ fn an_answer_drops_at_the_ack_or_stamps_the_segments() {
         raw.send(segment(4001, 1001, iss.wrapping_add(1), ACK, &[]));
         let mut conn = listener.accept(&fcx).await?;
         assert_eq!(conn.peer_addr().port(), 4001, "the dropped one never came");
-        conn.write_all(&fcx, b"hi").await?;
+        fcx.until_cancelled(conn.write_all(b"hi")).await?;
         let data = next(&fcx, &mut raw).await.expect("data");
         let t = tcp_of(&data);
         // RFC 9293 permits options on any octet boundary.
@@ -1137,7 +1137,8 @@ fn hostile_syn_options_get_well_formed_answers() {
             conn.handshake().unwrap().syn.as_deref(),
             Some(&linux_syn_options()[..])
         );
-        conn.write_all(&fcx, b"SSH-2.0-OpenSSH_9.6\r\n").await?;
+        fcx.until_cancelled(conn.write_all(b"SSH-2.0-OpenSSH_9.6\r\n"))
+            .await?;
         Ok(())
     });
 }
@@ -1212,7 +1213,7 @@ fn syns_past_the_backlog_get_syn_cookies() {
             (None, None)
         );
         assert_eq!(read_n(&fcx, &mut conn, 2).await?, b"hi");
-        conn.write_all(&fcx, b"ok").await?;
+        fcx.until_cancelled(conn.write_all(b"ok")).await?;
         let reply = loop {
             let p = next(&fcx, &mut raw).await.expect("the reply");
             let t = tcp_of(&p);

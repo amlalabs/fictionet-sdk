@@ -16,16 +16,19 @@
 
 use std::collections::VecDeque;
 use std::convert::Infallible;
+use std::future::poll_fn;
+use std::pin::Pin;
 use std::sync::{Arc, Mutex};
-use std::task::{Context, Poll, Waker};
+use std::task::{Poll, Waker};
 
 use fictionet::stdlib::layer::{
     Admit, Budget, ByteStream, Chunk, Env, Layer, StreamCommand, StreamEvent,
 };
-use fictionet::stdlib::network::{ConnError, Connection};
+use fictionet::stdlib::network::{ConnError, Connection, ConnectionExt};
 use fictionet::stdlib::services::stack::{Opened, OpenedSnapshot, WriteMutation};
-use fictionet::{Cx, Seed};
+use fictionet::{AsyncState, Cx, RunProc, Seed, world};
 
+use crate::lab::{IdlePoint, LabRun};
 use crate::{Model, StateKey};
 
 /// The most calls a caller makes (`MaxCalls`).
@@ -57,22 +60,20 @@ pub struct Carrier {
 impl Connection for Carrier {
     fn poll_read(
         &mut self,
-        _: &Cx,
-        _: &mut Context<'_>,
+        _: &mut world::Env<'_, AsyncState, RunProc>,
         _: &mut [u8],
     ) -> Poll<Result<usize, ConnError>> {
         Poll::Pending
     }
     fn poll_write(
         &mut self,
-        _: &Cx,
-        cx: &mut Context<'_>,
+        env: &mut world::Env<'_, AsyncState, RunProc>,
         bytes: &[u8],
     ) -> Poll<Result<usize, ConnError>> {
         let mut wire = self.wire.lock().unwrap();
         if wire.room == 0 {
             if self.wakes {
-                wire.waiter = Some(cx.waker().clone());
+                wire.waiter = Some(env.task_waker());
             }
             return Poll::Pending;
         }
@@ -85,7 +86,10 @@ impl Connection for Carrier {
         wire.room -= n;
         Poll::Ready(Ok(n))
     }
-    fn poll_shutdown(&mut self, _: &Cx, _: &mut Context<'_>) -> Poll<Result<(), ConnError>> {
+    fn poll_shutdown(
+        &mut self,
+        _: &mut world::Env<'_, AsyncState, RunProc>,
+    ) -> Poll<Result<(), ConnError>> {
         Poll::Ready(Ok(()))
     }
 }
@@ -214,9 +218,13 @@ pub enum Violation {
 }
 
 pub struct State {
-    opened: Opened<Transfer, Carrier>,
+    opened: Arc<Mutex<Opened<Transfer, Carrier>>>,
     cx: Cx,
-    _lab: crate::lab::LabRun,
+    lab: LabRun,
+    /// Where the lab's task waits for the next call.
+    idle: IdlePoint,
+    /// The call the lab's task makes next, and the answer to the last.
+    call: Arc<Mutex<Call>>,
     wire: Arc<Mutex<Wire>>,
     calls: u8,
     rooms: u8,
@@ -245,9 +253,10 @@ impl StateKey for State {
     type Clock = ();
     fn key(&self) -> Key {
         let wire = self.wire.lock().unwrap();
-        let stack = self.opened.stack();
+        let opened = self.opened.lock().unwrap();
+        let stack = opened.stack();
         Key {
-            opened: self.opened.snapshot(self.cx.now()),
+            opened: opened.snapshot(self.cx.now()),
             stack: (stack.command.as_ref().map(|c| c.to_vec()), stack.credit),
             room: wire.room,
             waiter: wire.waiter.is_some(),
@@ -271,18 +280,91 @@ pub struct Writes {
     pub mutation: WriteMutation,
 }
 
-fn context() -> (Cx, crate::lab::LabRun) {
-    let saved = Arc::new(Mutex::new(None));
-    let slot = saved.clone();
-    let mut lab = crate::lab::LabRun::new(Seed::from_u64(0), move |cx| async move {
-        *slot.lock().unwrap() = Some(cx.clone());
-        cx.idle().await?;
-        std::future::pending().await
-    });
-    lab.turn();
-    let cx = saved.lock().unwrap().take().unwrap();
-    assert!(!cx.is_cancelled());
-    (cx, lab)
+/// A call of the opened stream.
+#[derive(Clone, Copy, Debug)]
+enum Ask {
+    Write(Bytes),
+    Flush,
+}
+
+/// What a call of the opened stream returned.
+enum Answer {
+    Wrote(Poll<Result<usize, ConnError>>),
+    Flushed(Poll<Result<(), ConnError>>),
+}
+
+/// The call the lab's task makes next, and the answer to the last one.
+#[derive(Default)]
+struct Call {
+    next: Option<Ask>,
+    answer: Option<Answer>,
+}
+
+impl Writes {
+    /// A lab whose one task makes the explorer's calls of the opened
+    /// stream, since a connection is called with the `Env` of the task
+    /// that steps it. Each call is one poll of the stream, as a caller's
+    /// poll is, and the task waits at its idle point between calls.
+    fn lab(&self, wire: &Arc<Mutex<Wire>>) -> State {
+        let (call, idle) = (Arc::new(Mutex::new(Call::default())), IdlePoint::default());
+        let saved = Arc::new(Mutex::new(None));
+        let world = {
+            let (slot, call, idle) = (saved.clone(), call.clone(), idle.clone());
+            let carrier = Carrier {
+                wire: wire.clone(),
+                wakes: self.wakes,
+            };
+            let layer = Transfer {
+                limit: self.admission,
+                command: None,
+                credit: 0,
+                wire: wire.clone(),
+            };
+            let mutation = self.mutation;
+            move |cx: Cx| async move {
+                let mut opened = Opened::new(&cx, carrier, layer, Budget::new(1024 * 1024));
+                opened.mutate(mutation);
+                let opened = Arc::new(Mutex::new(opened));
+                *slot.lock().unwrap() = Some((cx.clone(), opened.clone()));
+                loop {
+                    idle.wait(&cx).await?;
+                    let Some(ask) = call.lock().unwrap().next.take() else {
+                        continue;
+                    };
+                    let answer = poll_fn(|task| {
+                        let mut opened = opened.lock().unwrap();
+                        Poll::Ready(match ask {
+                            Ask::Write(bytes) => Answer::Wrote(
+                                Pin::new(&mut cx.run(opened.write(bytes.as_slice()))).poll(task),
+                            ),
+                            Ask::Flush => {
+                                Answer::Flushed(Pin::new(&mut cx.run(opened.flush())).poll(task))
+                            }
+                        })
+                    })
+                    .await;
+                    call.lock().unwrap().answer = Some(answer);
+                }
+            }
+        };
+        let mut lab = LabRun::new(Seed::from_u64(0), world);
+        lab.turn();
+        let (cx, opened) = saved.lock().unwrap().take().unwrap();
+        assert!(!cx.is_cancelled());
+        assert!(idle.reached(), "the lab's task waits for the first call");
+        State {
+            opened,
+            cx,
+            lab,
+            idle,
+            call,
+            wire: wire.clone(),
+            calls: 0,
+            rooms: 0,
+            drained: false,
+            failure: None,
+        }
+    }
 }
 
 /// The safety properties, checked on every state.
@@ -305,10 +387,26 @@ pub fn check(state: &State) -> Result<(), Violation> {
 }
 
 impl State {
-    fn write(&mut self, bytes: &[u8]) {
-        let mut cx = Context::from_waker(Waker::noop());
+    /// Has the lab's task make `ask`, in one turn, and gives its answer.
+    fn ask(&mut self, ask: Ask) -> Answer {
         self.wire.lock().unwrap().waiter = None;
-        match self.opened.poll_write(&self.cx, &mut cx, bytes) {
+        self.call.lock().unwrap().next = Some(ask);
+        self.idle.clear();
+        self.lab.turn();
+        self.call
+            .lock()
+            .unwrap()
+            .answer
+            .take()
+            .expect("the lab's task answers a call in the turn it is made")
+    }
+
+    fn write(&mut self, written: Bytes) {
+        let Answer::Wrote(answer) = self.ask(Ask::Write(written)) else {
+            unreachable!("a write is answered as a write");
+        };
+        let bytes = written.as_slice();
+        match answer {
             Poll::Ready(Ok(n)) => {
                 let mut wire = self.wire.lock().unwrap();
                 if n > bytes.len() || n > wire.unconfirmed.len() {
@@ -335,9 +433,10 @@ impl State {
     }
 
     fn flush(&mut self) {
-        let mut cx = Context::from_waker(Waker::noop());
-        self.wire.lock().unwrap().waiter = None;
-        match self.opened.poll_flush(&self.cx, &mut cx) {
+        let Answer::Flushed(answer) = self.ask(Ask::Flush) else {
+            unreachable!("a flush is answered as a flush");
+        };
+        match answer {
             Poll::Ready(Ok(())) => {
                 if !self.wire.lock().unwrap().taken.is_empty() {
                     self.failure = Some(Violation::FlushFence);
@@ -360,34 +459,7 @@ impl Model for Writes {
     type Choice = Choice;
     type Violation = Violation;
     fn start(&self) -> State {
-        let (cx, lab) = context();
-        let wire = Arc::new(Mutex::new(Wire::default()));
-        let layer = Transfer {
-            limit: self.admission,
-            command: None,
-            credit: 0,
-            wire: wire.clone(),
-        };
-        let mut opened = Opened::new(
-            &cx,
-            Carrier {
-                wire: wire.clone(),
-                wakes: self.wakes,
-            },
-            layer,
-            Budget::new(1024 * 1024),
-        );
-        opened.mutate(self.mutation);
-        State {
-            opened,
-            cx,
-            _lab: lab,
-            wire,
-            calls: 0,
-            rooms: 0,
-            drained: false,
-            failure: None,
-        }
+        self.lab(&Arc::new(Mutex::new(Wire::default())))
     }
     fn choices(&self, s: &State, out: &mut Vec<Choice>) {
         if s.drained || s.failure.is_some() {
@@ -406,7 +478,7 @@ impl Model for Writes {
         match choice {
             Choice::Write(bytes) => {
                 s.calls += 1;
-                s.write(bytes.as_slice());
+                s.write(bytes);
             }
             Choice::Room(n) => {
                 s.rooms += 1;

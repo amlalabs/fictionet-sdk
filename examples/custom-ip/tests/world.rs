@@ -42,7 +42,7 @@ fn an_external_ip_policy_carries_the_same_http_application() {
         let (send, capture) = std::sync::mpsc::sync_channel(256);
         let client = machine(
             &cx,
-            tap(attacher.attach("client")?, send),
+            tap(&cx, attacher.attach("client")?, send),
             Ipv4Addr::new(10, 0, 0, 2),
         );
         for address in [standard, custom] {

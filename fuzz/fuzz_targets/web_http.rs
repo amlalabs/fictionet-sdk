@@ -63,7 +63,7 @@ async fn read_quiet(
     buf: &mut [u8],
 ) -> Option<Result<usize, ConnError>> {
     for _ in 0..64 {
-        if let Some(r) = poll_once(conn.read(fcx, buf)).await {
+        if let Some(r) = poll_once(fcx.until_cancelled(conn.read(buf))).await {
             return Some(r);
         }
         settle(fcx, 1).await;
@@ -76,7 +76,7 @@ async fn write_quiet(fcx: &Cx, conn: &mut TcpConnection, mut data: &[u8]) -> boo
         if data.is_empty() {
             return true;
         }
-        match poll_once(conn.write(fcx, data)).await {
+        match poll_once(fcx.until_cancelled(conn.write(data))).await {
             Some(Ok(n)) => data = &data[n..],
             Some(Err(_)) => return false,
             None => settle(fcx, 1).await,
@@ -174,7 +174,7 @@ fuzz_target!(|data: &[u8]| {
                 settle(&fcx, 2).await;
             }
             if input.half_close {
-                let _ = conn.shutdown(&fcx).await;
+                let _ = fcx.until_cancelled(conn.shutdown()).await;
             }
             let mut buf = vec![0u8; 64 * 1024];
             while let Some(Ok(n)) = read_quiet(&fcx, &mut conn, &mut buf).await {

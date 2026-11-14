@@ -234,7 +234,7 @@ fn the_idle_clock_restarts_after_work() {
             Ok(())
         });
         let mut conn = client.connect(&fcx, server).await?;
-        conn.write_all(&fcx, b"work\n").await?;
+        fcx.until_cancelled(conn.write_all(b"work\n")).await?;
         // The work outlasts the idle limit; the runner waits for it, not
         // the client.
         fcx.sleep(idle + idle).await?;
@@ -249,7 +249,7 @@ fn the_idle_clock_restarts_after_work() {
             gate.waker.take()
         };
         waker.expect("the runner polled the work").wake();
-        assert_eq!(conn.read(&fcx, &mut [0; 8]).await?, 0);
+        assert_eq!(fcx.until_cancelled(conn.read(&mut [0; 8])).await?, 0);
         let (end, at) = ended.lock().unwrap().take().expect("the run ended");
         assert_eq!(end, Ok(StreamEnd::Idle));
         assert_eq!(

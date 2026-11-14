@@ -3030,7 +3030,6 @@ impl Layer for Http2 {
         Ok(())
     }
 
-
     fn advance(&mut self, env: &mut Env<'_, Report, Timer>) -> Result<bool, Infallible> {
         let mut moved = false;
         if self.phase == Phase::Opening {
@@ -3517,19 +3516,19 @@ mod proofs;
 mod tests {
     use super::super::{Body, Exchange, Handler, HttpOptions, Reply, text};
     use super::*;
-    use fictionet::Cx;
     use fictionet::stdlib::layer::{Budget, Harness, ScopeSource};
     use fictionet::stdlib::network::ConnInfo;
     use fictionet::stdlib::network::{ConnError, Connection};
     use fictionet::stdlib::protocols::http2::Frame;
     use fictionet::stdlib::services::stack::Polling;
     use fictionet::sync::Mutex;
+    use fictionet::world::Env as WorldEnv;
     use http::{HeaderName, Method, StatusCode, Version};
     use std::collections::VecDeque;
     use std::future::{Future, poll_fn};
     use std::pin::pin;
     use std::sync::Arc;
-    use std::task::{Context, Poll};
+    use std::task::Poll;
     use std::time::Duration;
 
     struct StalledBody {
@@ -3537,11 +3536,10 @@ mod tests {
         output: Arc<Mutex<Vec<u8>>>,
     }
 
-    impl Connection for StalledBody {
+    impl<S: 'static, P: 'static> Connection<S, P> for StalledBody {
         fn poll_read(
             &mut self,
-            _: &Cx,
-            _: &mut Context<'_>,
+            _: &mut WorldEnv<'_, S, P>,
             buf: &mut [u8],
         ) -> Poll<Result<usize, ConnError>> {
             if self.input.is_empty() {
@@ -3554,15 +3552,14 @@ mod tests {
 
         fn poll_write(
             &mut self,
-            _: &Cx,
-            _: &mut Context<'_>,
+            _: &mut WorldEnv<'_, S, P>,
             data: &[u8],
         ) -> Poll<Result<usize, ConnError>> {
             self.output.lock().extend_from_slice(data);
             Poll::Ready(Ok(data.len()))
         }
 
-        fn poll_shutdown(&mut self, _: &Cx, _: &mut Context<'_>) -> Poll<Result<(), ConnError>> {
+        fn poll_shutdown(&mut self, _: &mut WorldEnv<'_, S, P>) -> Poll<Result<(), ConnError>> {
             Poll::Ready(Ok(()))
         }
     }

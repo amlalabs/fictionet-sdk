@@ -19,7 +19,7 @@ use fictionet::stdlib::layer::{Budget, Closing, Datagrams};
 use fictionet::stdlib::network::ConnInfo;
 use fictionet::stdlib::protocols::http3::error_code as code;
 use fictionet::stdlib::services::quic::{
-    AddressValidation, EndpointConfig, Epoch, Listener, ListenerConfig, ServerConfig, VarInt,
+    AddressValidation, EndpointConfig, Listener, ListenerConfig, ServerConfig, VarInt,
 };
 use fictionet::stdlib::services::stack::Boxed;
 use fictionet::stdlib::services::tls::{self, CertifiedKey};
@@ -193,7 +193,6 @@ impl DatagramServer for Http3Sites {
             fcx.child_scopes(),
             fcx.budgets(),
             self.config(fcx, local, &budget),
-            Epoch::now(),
             Some(local),
         );
         let stack = Responder::shared(handler)

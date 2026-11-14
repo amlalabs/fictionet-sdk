@@ -41,6 +41,8 @@ libfuzzer = ["libfuzzer-sys/link_libfuzzer", "reasons"]
 # Failure reasons formatted with the values they name, for the explorer
 # and libFuzzer. The proved binaries format nothing.
 reasons = []
+# The form the binary proofs are about; leaves out test-run limits.
+proved = []
 
 # Not part of the SDK's workspace.
 [workspace]

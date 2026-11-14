@@ -14,7 +14,8 @@ use fictionet::stdlib::{
     network::{ConnError, Connection},
     protocols::websocket::{Frame, Header, Message, Opcode},
 };
-use fictionet::{Cx, Seed};
+use fictionet::world::Env;
+use fictionet::{AsyncState, Cx, RunProc, Seed};
 use std::{
     future::Future,
     pin::Pin,
@@ -89,8 +90,7 @@ impl Drop for Pipe {
 impl Connection for Pipe {
     fn poll_read(
         &mut self,
-        _: &Cx,
-        _: &mut Context<'_>,
+        _: &mut Env<'_, AsyncState, RunProc>,
         buf: &mut [u8],
     ) -> Poll<Result<usize, ConnError>> {
         let mut io = self.0.lock().unwrap();
@@ -105,8 +105,7 @@ impl Connection for Pipe {
     }
     fn poll_write(
         &mut self,
-        _: &Cx,
-        _: &mut Context<'_>,
+        _: &mut Env<'_, AsyncState, RunProc>,
         data: &[u8],
     ) -> Poll<Result<usize, ConnError>> {
         let mut io = self.0.lock().unwrap();
@@ -120,7 +119,10 @@ impl Connection for Pipe {
         io.pending_write = data.len() - n;
         Poll::Ready(Ok(n))
     }
-    fn poll_shutdown(&mut self, _: &Cx, _: &mut Context<'_>) -> Poll<Result<(), ConnError>> {
+    fn poll_shutdown(
+        &mut self,
+        _: &mut Env<'_, AsyncState, RunProc>,
+    ) -> Poll<Result<(), ConnError>> {
         Poll::Ready(Ok(()))
     }
 }
@@ -377,7 +379,7 @@ pub mod controls {
     async fn wrong(cx: &Cx, mut conn: Box<dyn Connection>, part: Wrong) -> fictionet::Result {
         let mut buf = [0; 4096];
         loop {
-            let n = conn.read(cx, &mut buf).await?;
+            let n = cx.until_cancelled(conn.read(&mut buf)).await?;
             if n == 0 {
                 return Ok(());
             }
@@ -400,7 +402,8 @@ pub mod controls {
                 if frame.opcode == Opcode::Ping {
                     frame.opcode = Opcode::Pong;
                 }
-                conn.write_all(cx, &frame.to_bytes()?).await?;
+                cx.until_cancelled(conn.write_all(&frame.to_bytes()?))
+                    .await?;
                 if frame.opcode == Opcode::Close {
                     match part {
                         Wrong::LazyReturn => std::future::pending::<()>().await,

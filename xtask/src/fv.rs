@@ -104,6 +104,9 @@ pub fn run(args: &[String]) -> Result {
             "-Zbuild-std=std,panic_abort",
             "--target",
             TARGET,
+            // The form the binary proofs are about: no test-run limits.
+            "--features",
+            "proved",
         ])
         .env(
             "CARGO_TARGET_RISCV64GC_UNKNOWN_LINUX_MUSL_RUSTFLAGS",
