@@ -686,7 +686,17 @@ pub(crate) struct SocketLink {
 /// Carries packets between attach's connection `link` and `end`, the far
 /// end of the world's attachment, until either closes or the task's
 /// region is cancelled. Reads the connection into blocks paid from the
-/// budget the world gives through `pay`, from the next read on.
+/// budget the world gives through `pay`, from the next read on. Reads it
+/// only while fewer than a turn's packets wait at the world's end, so a
+/// sandbox that sends faster than the world takes is held back at its
+/// socket, not queued in the world.
+///
+/// It is an async task, gated by [`End::poll_taken`], while the run's
+/// other async code is; it becomes a step of a proc when that code is
+/// converted. The gate is a step toward the network's own ingress, not
+/// its end state: the pair `carry` sends into, and the filter task that
+/// reads it in `stdlib::world::net`, go once the filter and the
+/// unreachable answerer are elements of the fabric.
 pub(crate) async fn carry(
     fcx: Cx,
     mut link: SocketLink,
@@ -705,8 +715,14 @@ pub(crate) async fn carry(
                 Poll::Pending => break,
             }
         }
-        // The connection yields on its own after a run of packets.
+        // The connection yields on its own after a run of packets. It is
+        // read only while the world takes what it was sent: while a turn's
+        // packets wait at the world's end, the rest stay in attach's
+        // connection, and its sender finds the socket full.
         loop {
+            if end.poll_taken(&fcx, cx, BUDGET as usize).is_pending() {
+                return Poll::Pending;
+            }
             match link.poll_recv(&fcx, cx) {
                 Poll::Ready(Ok(packet)) => end.send(packet),
                 Poll::Ready(Err(_)) => return Poll::Ready(()),
@@ -1389,6 +1405,72 @@ mod tests {
             slot.watch_out(&mut out, &shared, false).unwrap();
             assert!(!out.want_out);
             assert_eq!(MODS.load(Ordering::SeqCst), 4);
+            Ok(())
+        }))
+        .unwrap();
+    }
+
+    /// A sandbox whose packets the world does not take is held back at its
+    /// socket: carry reads no more than a turn's packets ahead of the world,
+    /// so the sandbox's sends fill the socket and are refused there, and
+    /// the world holds no more than a turn's packets for it. Once the world
+    /// takes them, carry reads again, and the sandbox can send again.
+    #[test]
+    fn a_sandbox_the_world_does_not_read_is_held_back_at_its_socket() {
+        let (attacher, _attachments) = attachments();
+        let listening = listen(socket("held-back"), attacher).unwrap();
+        let (link, client) = socket_link(&listening);
+        let packet = vec![0x45; 100];
+        // Sends until the socket refuses one, and says how many it took.
+        let fill = move |client: &Client| {
+            let mut taken = 0usize;
+            loop {
+                match unix::send_parts(client.0.as_raw_fd(), &[&[relay::PACKET], &packet], true) {
+                    Ok(_) => taken += 1,
+                    Err(e) if e.kind() == io::ErrorKind::WouldBlock => return taken,
+                    Err(e) => panic!("the socket failed: {e}"),
+                }
+            }
+        };
+        block_on(run(Seed::from_u64(0), move |fcx| async move {
+            let (mut end, inner) = crate::pair();
+            let pay = Arc::new(Mutex::new(None));
+            fcx.spawn(move |fcx| carry(fcx, link, inner, pay));
+            // The sandbox sends until its socket is full, and the world
+            // takes turns, but reads nothing from the end.
+            let mut refused_at_once = 0;
+            for _ in 0..50 {
+                if fill(&client) == 0 {
+                    refused_at_once += 1;
+                }
+                fcx.sleep(Duration::from_millis(1)).await?;
+            }
+            assert!(
+                refused_at_once > 0,
+                "the socket kept taking packets the world did not read"
+            );
+            // The world holds no more than a turn's packets for it: what
+            // waits at the end, read in one poll, with no turn between.
+            let waiting = poll_fn(|cx| {
+                let mut waiting = 0usize;
+                while let Poll::Ready(Ok(_)) = fcx.poll_recv(&mut end, cx) {
+                    waiting += 1;
+                }
+                Poll::Ready(waiting)
+            })
+            .await;
+            assert!(waiting > 0, "carry read nothing");
+            assert!(
+                waiting <= BUDGET as usize,
+                "carry read past what the world took"
+            );
+            // The world took them: carry reads again, and the socket takes
+            // more of the sandbox's packets.
+            fcx.sleep(Duration::from_millis(5)).await?;
+            assert!(
+                fill(&client) > 0,
+                "the socket stayed full after the world read"
+            );
             Ok(())
         }))
         .unwrap();

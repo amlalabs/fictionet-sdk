@@ -293,3 +293,14 @@ running, and no harness or unwinding bound was weakened.
 These bounded Rust checks do not compare against tshark or another external
 dissector. Real-peer comparisons are outside this change. No finite search
 claims correctness for arbitrary stream lengths or arbitrary peer behavior.
+
+## Key audit baseline
+
+These baselines ran on 2026-11-14 under the 6 GiB cap, after the Layer
+contract and runner changes. The commit column names the merged source
+with this audit series applied. Other bounds retain their earlier strength.
+
+| Baseline | States | Transitions | Merges | Time | Verdict | Commit |
+| --- | ---: | ---: | ---: | --- | --- | --- |
+| HTTP pairing methods 0000, a queue of 64, prefill 0 | 163 | 473 | 311 | 4.75ms | Holds, key audited | 3353fe6f3 |
+| TLS records through two key updates | 10,274 | 19,864 | 9,591 | 1.62s | Holds, key audited | 3353fe6f3 |

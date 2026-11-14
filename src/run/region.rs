@@ -273,33 +273,6 @@ impl Regions {
             self.collect(parent);
         }
     }
-
-    /// Makes `id`, whose tasks have all ended and which no other context
-    /// names, the region of a new job in `parent`, the region it was made
-    /// in: no error, no tasks, admission open, and cancelled only if
-    /// `parent` is. The regions made in it before are no longer in it, so
-    /// its new job's cancel does not reach them. Returns whether it could.
-    pub(crate) fn renew(&mut self, id: RegionId, parent: RegionId) -> bool {
-        let cancelled = self.is_cancelled(parent);
-        let region = self.get_mut(id);
-        if region.parent != Some(parent) || region.live != 0 {
-            return false;
-        }
-        let old = std::mem::take(&mut region.children);
-        region.cancelled.store(cancelled, Ordering::Release);
-        region.stopped = false;
-        region.error = None;
-        region.cancel_ended = false;
-        region.completed = false;
-        region.done = None;
-        for child in old {
-            if let Some(child) = self.regions.get_mut(child) {
-                child.parent = None;
-            }
-            self.collect(child);
-        }
-        true
-    }
 }
 
 impl AsyncState {

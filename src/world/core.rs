@@ -62,6 +62,14 @@ pub(super) const WAITS: usize = PROCS;
 )]
 pub(super) const NODES: usize = 4;
 
+/// Charges not given back: the room harnesses' two procs hold at most one
+/// each at a time.
+#[cfg_attr(
+    all(verus_keep_ghost, any(verus_world, verus_budget)),
+    vstd::prelude::verus_verify
+)]
+pub(super) const CHARGES: usize = PROCS;
+
 /// Links: no harness makes one, and one keeps the type usable.
 #[cfg_attr(
     all(verus_keep_ghost, any(verus_world, verus_budget)),
@@ -1072,6 +1080,7 @@ impl Core {
             let at = ends.end_mut(end.side);
             at.recv_wait = false;
             at.send_wait = None;
+            at.take_wait = false;
         }
     }
 
@@ -1176,6 +1185,19 @@ impl Core {
         }
         #[cfg(all(verus_keep_ghost, verus_world))]
         proof! { verus_proofs::rest_changed(before@, self.procs, self.ready@, id); }
+    }
+
+    /// Notes that `id` waits for the other end of `end` to take a packet
+    /// from its queue: the send-wait with no packet refused. A take there
+    /// readies `id`, as a close of the link does. What else it waits for
+    /// at `end`, such as a packet sent to it, it still waits for.
+    pub(super) fn wait_taken(&mut self, id: ProcId, end: LinkEnd) {
+        if let Some(ends) = self.links.rest_mut(end.link) {
+            ends.end_mut(end.side).take_wait = true;
+        }
+        if let Some(rest) = self.procs.rest_mut(id.0) {
+            rest.on_links = true;
+        }
     }
 
     /// Notes that `id`, refused a packet that needs `need` bytes because
@@ -1301,6 +1323,7 @@ impl Core {
             self.budgets.lives(),
             Lives::of(self.attachments.iter().map(|(id, _)| id)),
             Lives::of(self.asks.iter().map(|(id, _)| id)),
+            self.budgets.charge_lives(),
         )
     }
 
@@ -1628,8 +1651,9 @@ impl Core {
         Taken::Packet(packet)
     }
 
-    /// Readies the owner of the other end of `to`'s link if it waits to
-    /// send to `to` and its packet fits under the link's limit now.
+    /// Readies the owner of the other end of `to`'s link, after a take at
+    /// `to`, if it waits to send to `to` and its packet fits under the
+    /// link's limit now, or if it waits for a take there.
     fn ready_sender(&mut self, to: LinkEnd) {
         let from = LinkEnd {
             link: to.link,
@@ -1638,9 +1662,12 @@ impl Core {
         let (Some(link), Some(ends)) = (self.links.get(to.link), self.links.rest(to.link)) else {
             return;
         };
-        if let (Some(owner), Some(need)) = (link.owner(from.side), ends.end(from.side).send_wait)
-            && self.fits_link(from, need)
-        {
+        let Some(owner) = link.owner(from.side) else {
+            return;
+        };
+        let at = ends.end(from.side);
+        let takes = at.take_wait && !without!(self, TakeSkipsTaker);
+        if takes || at.send_wait.is_some_and(|need| self.fits_link(from, need)) {
             self.ready(owner);
         }
     }
@@ -1843,8 +1870,10 @@ impl Core {
 
     /// Gives `charge` back, and readies whoever waits for the room. True if
     /// that freed room: false for a charge of nothing, or one whose node
-    /// has retired.
+    /// has retired. The charge must be
+    /// [`returnable`](Budgets::returnable).
     pub(super) fn release(&mut self, charge: super::Charge) -> bool {
+        self.budgets.let_go_of(&charge);
         match self.budgets.release(charge) {
             Some(node) => {
                 self.rooms_freed(node);
@@ -1876,6 +1905,7 @@ impl Core {
             }
         }
         let retired = self.budgets.end_waits(&gone);
+        self.budgets.let_go_of_all(&gone);
         self.budgets.retire(node, &gone);
         // Their procs try again, against the root.
         for at in 0..retired.waiters.len() {
@@ -1909,7 +1939,7 @@ impl Core {
         for side in [Side::Inside, Side::Outside] {
             let end = LinkEnd { link, side };
             if let (Some(of), Some(ends)) = (self.links.get(link), self.links.rest(link))
-                && ends.end(side).send_wait.is_some()
+                && (ends.end(side).send_wait.is_some() || ends.end(side).take_wait)
                 && let Some(owner) = of.owner(side)
             {
                 waiting.push(owner);

@@ -23,12 +23,14 @@ mod region;
 mod task;
 
 mod job;
-pub use self::job::{JobRegion, JobStart, Spawn, Spawned};
+pub use self::job::{
+    JobRegion, JobStart, RunBoxed, RunBoxedWork, RunWork, Spawn, Spawned, TaskWorks,
+};
 
 pub(crate) use self::lend::Lend;
 pub(crate) use self::region::{RegionId, RegionKey};
 pub(crate) use self::task::TaskWaker;
-pub use self::task::{Async, AsyncProcs, AsyncState};
+pub use self::task::{Async, AsyncProcs, AsyncState, RunWake};
 
 /// The proc type of the run's world: the stdlib's proc enum, with the
 /// run's tasks as its own procs and boxed stacks above its connections.
@@ -95,14 +97,32 @@ pub enum RunMode {
 ///
 /// # Taking turns
 ///
-/// Each poll of the future is one turn of the world: the tasks woken since
-/// the last turn are stepped in the order they were woken, then the tasks
-/// spawned since, in the order they were spawned. A task gives the thread
-/// back whenever it waits. A task that always has more to do, such as a
-/// loop on a busy [`End`](crate::End) whose [`Cx::recv`](crate::Cx::recv) is always
-/// ready, calls [`Cx::yield_now`](crate::Cx::yield_now) now and then.
-/// Every stdlib task yields after at most 64 packets or messages in a row.
-/// Code that blocks the thread stops every task in the run.
+/// Each poll of the future is one turn of the world. A turn starts with the
+/// tasks woken since the last turn, in the order they were woken, then the
+/// tasks spawned since, in the order they were spawned. A task the world
+/// readies during the turn, as a packet sent to its [`End`](crate::End)
+/// does, is polled in that same turn, in the order the world readied it,
+/// so a packet crosses a chain of tasks in one turn. What a waker wakes,
+/// such as a join, a timer, [`Cx::yield_now`](crate::Cx::yield_now) or
+/// work outside the run, is polled in the next turn, since a waker can
+/// fire from any thread.
+///
+/// A turn is not a length of time. A lab moves its clock only when no
+/// task is ready, and a real run reads its clock once a turn, so which
+/// turn a packet arrives in says nothing about when. A packet takes time
+/// only where the world gives it some: a link made with
+/// [`delay`](crate::stdlib::network::delay) or
+/// [`bottleneck`](crate::stdlib::network::bottleneck) adds its delay, and
+/// an end from [`pair`](crate::pair) adds none.
+///
+/// A task gives the thread back whenever it waits. The run polls a task at
+/// most 64 times in one turn for the world's readies, and then leaves it
+/// for the next turn, so two tasks that answer each other forever still
+/// let the run read its clock and apply cancels from outside. A task that
+/// always has more to do, such as a loop on a busy `End` whose
+/// [`Cx::recv`](crate::Cx::recv) is always ready, calls `yield_now` now
+/// and then. Every stdlib task yields after at most 64 packets or messages
+/// in a row. Code that blocks the thread stops every task in the run.
 ///
 /// When no task is ready, the future returns pending without waking
 /// itself. It reports its next deadline to [`block_on`](crate::block_on),
@@ -202,7 +222,6 @@ where
 {
     let mut state = RunState::new(seed, mode);
     let root = state.world.state_mut().regions.add(None);
-    state.world.state_mut().root = Some(root);
     let key = RegionKey::new(root, &state.world.state().regions, &state.shared);
     state.root = Some(key.clone());
     let shared = state.shared.clone();
@@ -576,6 +595,7 @@ impl RunState {
     /// The start of a turn: what came from outside the tasks' steps since
     /// the last turn, then the tasks spawned since.
     fn begin(&mut self) {
+        self.world.state_mut().tasks.turn += 1;
         for release in self.taken.released.drain(..) {
             let state = self.world.state_mut();
             match release {
@@ -619,10 +639,9 @@ impl RunState {
             let task = Async::new(&self.shared, new.seq, new.future);
             let waker = task.waker().clone();
             let id = self.world.spawn(None, task);
-            let tasks = &mut self.world.state_mut().tasks;
-            if let Some(entry) = tasks.live.get_mut(&new.seq) {
+            if let Some(entry) = self.world.state_mut().tasks.live.get_mut(&new.seq) {
                 entry.proc = Some(id);
-                tasks.wakers.insert(id, waker);
+                entry.waker = Some(waker);
             }
         }
     }

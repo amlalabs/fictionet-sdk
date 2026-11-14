@@ -234,12 +234,26 @@ and a runner past the limit beside two others from 335 to 4,991 (862 to
 The graph walk keeps about 240 bytes a state, so the cases of four
 runners and of three runners twice each take the set walk
 (`explore_set`), which keeps only a 16-byte fingerprint a state, in a
-table of 2^28 places, and the path it is on. The set walk checks safety
-and deadlock only: every state, and every lost wake at a dead end. It
-keeps no graph and finds no cycle, so liveness (no runner woken in a
-loop while nothing frees, the model's `NoSpin`) is carried by the graph
-walk only up to three runners once each and a runner past the limit
-beside two others, with and without a spurious failure.
+table of 2^28 places, and the path it is on. The graph walk carries
+every property up to three runners once each and a runner past the
+limit beside two others, with and without a spurious failure.
+
+The set walk checks every state, and every lost wake at a dead end. It
+keeps no graph, but it keeps the fingerprints of the path it is on, and a
+choice that leads back to a state on that path closes a cycle: one that
+keeps the clock still is a runner woken in a loop while nothing frees
+(the model's `NoSpin`). A depth-first walk finds a cycle this way
+whenever the graph has one, but not always the one that keeps the clock
+still, so this check is complete only where the clock follows from the
+key: then every cycle keeps the clock still. It is claimed for one model,
+budget-wake, whose clock is its count of releases, which each runner's
+stage in the key fixes. Its control, an asker that wakes itself at once
+instead of waiting, is found on the set walk as a cycle with the clock
+still.
+
+The verdicts below came from the set walk before it had the cycle check,
+so they are safety and deadlock only, and liveness at these bounds is
+open until they are run again with it.
 
 - Four runners once each: holds on the set walk, safety and deadlock
   only, at 5,566,315 states, and at 34,480,208 with a spurious failure.
@@ -250,12 +264,6 @@ beside two others, with and without a spurious failure.
   a spurious failure passes 6 GB on the set walk and is ended there, so
   the other two are not reached. Safety, deadlock and liveness are open
   at those bounds.
-
-The next step for liveness at those bounds: the set walk's depth-first
-search can find every cycle by also keeping the fingerprints of the path
-it is on, as a back edge to that path is a cycle. In this model the
-clock, the number of releases, follows from the key, so any such cycle
-keeps the clock still.
 
 Counts and the room check that went are in
 [VERIFICATION.md](VERIFICATION.md).
@@ -447,3 +455,20 @@ the deque and the vector, the harnesses prove the refusal, and the unit
 test `a_growth_is_paid_for_while_the_old_places_are_live` the growth.
 With 16-byte items, the deque's tight harness passed once (270.7 s) and
 once ran out of 14 GiB, so its items are `u64`s.
+
+## Key audit baseline
+
+These baselines ran on 2026-11-14 under the 6 GiB cap, after the Layer
+contract and runner changes. The commit column names the merged source
+with this audit series applied. Other bounds retain their earlier strength.
+
+| Baseline | States | Transitions | Merges | Time | Verdict | Commit |
+| --- | ---: | ---: | ---: | --- | --- | --- |
+| children over a mux, RefuseFull | 96 | 175 | 80 | 5.58ms | Holds, key audited | 3353fe6f3 |
+| children over a mux, Queue | 57 | 56 | 0 | 333.51µs | Holds, key audited, no merges | 3353fe6f3 |
+| two budget retries on one count, Needs, CompareExchange | 12 | 14 | 3 | 38.57µs | Holds, key audited | 3353fe6f3 |
+| the budget's wake, TakerAndReleaser, a spurious failure false | 883 | 1,556 | 674 | 95.81ms | Holds, key audited | 3353fe6f3 |
+| the datagram runner | 5,111 | 6,100 | 990 | 95.16ms | Holds, key audited | 3353fe6f3 |
+| urgent edge | 8 | 9 | 2 | 69.17µs | Holds, key audited | 3353fe6f3 |
+
+Queue has no merges; RefuseFull supplies the merging children baseline.

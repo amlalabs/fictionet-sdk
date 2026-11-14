@@ -14,11 +14,11 @@
 //!   one conversation for the socket's whole life.
 //!
 //! Both drive the stack with a [`Driver`]: the world's time, the world's
-//! entropy, and timers when the stack names them. Both poll the stack's
-//! [`Work`](Layer::Work) as a [`Job`] and give back what finished, and both
-//! hand the stack's [reports](Layer::Report) to a function the caller
-//! gives. [`Polling`] does the same work for a
-//! [`Harness`](fictionet::stdlib::layer::Harness), with or without a world.
+//! entropy, and timers when the stack names them. Both step the stack's
+//! [`Work`](Layer::Work) in a [`TaskWorks`] and give back what finished, and
+//! both hand the stack's [reports](Layer::Report) to a function the
+//! caller gives. A [`TaskWorks`] does the same work for a
+//! [`Harness`](fictionet::stdlib::layer::Harness) called in a run's task.
 //!
 //! Two pieces join stacks to code written against a [`Connection`](fictionet::stdlib::network::Connection):
 //! [`Tunnel`] is a layer that hands the rest of a byte stream to such code,
@@ -57,15 +57,13 @@ macro_rules! datagram_mutation {
 }
 
 mod boxed;
-mod job;
 mod lifetime;
 mod live;
 mod open;
 mod session;
 mod tunnel;
 
-pub use boxed::{BoxError, Boxed, BoxedWork, Erases};
-pub use job::{Job, Polling};
+pub use boxed::{BoxError, BoxResults, Boxed, ErasedWork, Erases};
 #[cfg(feature = "explore")]
 pub use live::{StreamProbe, StreamSnapshot};
 pub use open::Opened;
@@ -88,12 +86,11 @@ use fictionet::stdlib::layer::{
 };
 use fictionet::stdlib::network::{ConnError, ConnInfo, Transport};
 use fictionet::sync::Mutex;
-use fictionet::{Cancelled, Cx, RecvError, RunConnection, RunDatagramSocket};
+use fictionet::{Cancelled, Cx, RecvError, RunConnection, RunDatagramSocket, RunWork, TaskWorks};
 
 #[cfg(feature = "explore")]
 use fictionet::time::Instant;
 use fictionet_buf::Audit;
-pub(crate) use job::Jobs;
 use lifetime::{Expiry, Lifetime, Outstanding};
 pub(crate) use live::Halt;
 use live::Live;
@@ -364,7 +361,7 @@ pub async fn stream<L, C>(
 ) -> Result<StreamEnd, StackError<L::Error>>
 where
     L: Layer<Lower = ByteStream, Upper = Top>,
-    L::Work: Job<Done = L::Done>,
+    L::Work: RunWork<Output = L::Done>,
     C: RunConnection,
 {
     run_stream(
@@ -395,7 +392,7 @@ pub async fn stream_explored<L, C>(
 ) -> Result<StreamEnd, StackError<L::Error>>
 where
     L: Layer<Lower = ByteStream, Upper = Top>,
-    L::Work: Job<Done = L::Done>,
+    L::Work: RunWork<Output = L::Done>,
     C: RunConnection,
 {
     run_stream(
@@ -424,7 +421,7 @@ async fn run_stream<L, C>(
 ) -> Result<StreamEnd, StackError<L::Error>>
 where
     L: Layer<Lower = ByteStream, Upper = Top>,
-    L::Work: Job<Done = L::Done>,
+    L::Work: RunWork<Output = L::Done>,
     C: RunConnection,
 {
     let running = in_region(fcx, move |fcx| async move {
@@ -607,7 +604,7 @@ pub async fn datagrams<L, D>(
 ) -> Result<DatagramEnd, StackError<L::Error>>
 where
     L: Layer<Lower = Datagrams<SocketAddr>, Upper = Top>,
-    L::Work: Job<Done = L::Done>,
+    L::Work: RunWork<Output = L::Done>,
     D: RunDatagramSocket,
 {
     datagrams_inner(
@@ -638,7 +635,7 @@ pub async fn datagrams_explored<L, D>(
 ) -> Result<DatagramEnd, StackError<L::Error>>
 where
     L: Layer<Lower = Datagrams<SocketAddr>, Upper = Top>,
-    L::Work: Job<Done = L::Done>,
+    L::Work: RunWork<Output = L::Done>,
     D: RunDatagramSocket,
 {
     let (limits, mutation, probe) = limits;
@@ -673,7 +670,7 @@ pub async fn datagrams_recreated<L, D>(
 ) -> Result<DatagramEnd, StackError<L::Error>>
 where
     L: Layer<Lower = Datagrams<SocketAddr>, Upper = Top>,
-    L::Work: Job<Done = L::Done>,
+    L::Work: RunWork<Output = L::Done>,
     D: RunDatagramSocket,
 {
     let (stack, recreate) = stack;
@@ -708,7 +705,7 @@ async fn datagrams_inner<L, D>(
 ) -> Result<DatagramEnd, StackError<L::Error>>
 where
     L: Layer<Lower = Datagrams<SocketAddr>, Upper = Top>,
-    L::Work: Job<Done = L::Done>,
+    L::Work: RunWork<Output = L::Done>,
     D: RunDatagramSocket,
 {
     let info = ConnInfo {
@@ -743,7 +740,7 @@ async fn run_datagrams<L, D>(
 ) -> Result<DatagramEnd, StackError<L::Error>>
 where
     L: Layer<Lower = Datagrams<SocketAddr>, Upper = Top>,
-    L::Work: Job<Done = L::Done>,
+    L::Work: RunWork<Output = L::Done>,
     D: RunDatagramSocket,
 {
     #[cfg(feature = "explore")]
@@ -761,7 +758,7 @@ where
         }
     };
     let mut driver = Driver::new(stack, std::sync::Arc::new(fcx.clone()), budget, fcx.now());
-    let mut jobs = Jobs::new(driver.budget());
+    let mut works = TaskWorks::new(fcx);
     let mut input: Option<DatagramEvent<SocketAddr>> = None;
     let mut completion = None;
     let mut socket_closed = false;
@@ -773,14 +770,9 @@ where
     });
     loop {
         driver.set_now(fcx.now());
-        if driver.layer().is_terminal() {
-            jobs.close_completed();
-        }
         // Poll work even while a productive layer keeps the runner busy.
         poll_fn(|cx| {
-            Poll::Ready(jobs.poll(Some(fcx), cx, |done| {
-                driver.complete(done).map_err(StackError::Layer)
-            }))
+            Poll::Ready(works.step(cx, |done| driver.complete(done).map_err(StackError::Layer)))
         })
         .await?;
         let mut ended = false;
@@ -794,7 +786,7 @@ where
             // settles is tried again when memory frees.
             refusals = driver.refusals();
             let mut moved = false;
-            moved |= jobs.take(&mut driver);
+            moved |= works.take(|| driver.take_work());
             if let Some(event) = completion.take() {
                 match driver.deliver(event).map_err(StackError::Layer)? {
                     Admit::Taken | Admit::Closed(_) => moved = true,
@@ -853,9 +845,8 @@ where
                 && !datagram_mutation!(mutation, KeepClosed)
                 && input.is_none()
                 && completion.is_none()
-                && jobs.is_empty())
+                && works.is_empty())
         {
-            jobs.close_completed();
             // As the stream runner does, a cancel that landed meanwhile wins.
             if fcx.is_cancelled() {
                 return Err(StackError::Cancelled);
@@ -878,11 +869,10 @@ where
             Outstanding {
                 output: false,
                 input: (input.is_some() && !input_waits_for_memory) || completion.is_some(),
-                work: !jobs.is_empty(),
+                work: !works.is_empty(),
             },
         );
         if lifetime.due(now) == Some(Expiry::Idle) {
-            jobs.close_completed();
             return Ok(DatagramEnd::Idle);
         }
         // Memory freed after a refusal marks the stack woken, which ends
@@ -908,12 +898,8 @@ where
                 if cancelled.as_mut().poll(cx).is_ready() {
                     return Poll::Ready(Err(StackError::Cancelled));
                 }
-                if driver.layer().is_terminal() {
-                    jobs.close_completed();
-                }
-                let done = jobs.poll(Some(fcx), cx, |done| {
-                    driver.complete(done).map_err(StackError::Layer)
-                })?;
+                let done =
+                    works.step(cx, |done| driver.complete(done).map_err(StackError::Layer))?;
                 if receive && let Poll::Ready(r) = fcx.poll_with(cx, |env| socket.poll_recv(env)) {
                     return Poll::Ready(Ok(Some(r)));
                 }
@@ -942,7 +928,7 @@ where
                     let budget = driver.budget().clone();
                     driver =
                         Driver::new(stack, std::sync::Arc::new(fcx.clone()), budget, fcx.now());
-                    jobs = Jobs::new(driver.budget());
+                    works = TaskWorks::new(fcx);
                 }
                 // What the socket received is paid for as it is taken in.
                 let mut bytes = Chunk::unpaid(bytes);

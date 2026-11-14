@@ -7,6 +7,7 @@ use std::task::Poll;
 use fictionet::world::{Closed, Env, LinkEnd, ProcId, Step};
 use fictionet_buf::{Fifo, Fork, Table};
 
+use super::blocks::PacketBlocks;
 use super::net::{AttachRefused, Door, FabricId};
 
 /// The stdlib's part of a world's state: what its network procs share.
@@ -53,6 +54,12 @@ pub struct NetState {
     /// The connections a machine accepted on each listened port, which the
     /// program that listens has not taken yet.
     accepted: Table<Port, Fifo<Accepted>>,
+    /// The connections a machine accepted whose handshake is not done,
+    /// each with its proc and the post end of the inbox of the program it
+    /// is for.
+    handshaking: Table<Flow, (ProcId, LinkEnd)>,
+    /// The blocks the procs write the packets they post in.
+    blocks: PacketBlocks,
 }
 
 impl NetState {
@@ -127,6 +134,9 @@ impl NetState {
     pub fn give_back(&mut self, flow: &Flow, end: LinkEnd) {
         if self.connections.get(flow) == Some(&end) {
             self.connections.remove(flow);
+            // One that ends before its handshake is done was never
+            // accepted.
+            self.handshaking.remove(flow);
         }
     }
 
@@ -225,8 +235,25 @@ impl NetState {
         self.refused_attaches.get(&why).copied().unwrap_or(0)
     }
 
+    /// Notes that the connection `proc` on `flow`, which a machine accepted
+    /// for the program whose inbox `ring` posts to, waits for its
+    /// handshake to finish.
+    pub(super) fn await_handshake(&mut self, flow: Flow, proc: ProcId, ring: LinkEnd) {
+        self.handshaking.insert(flow, (proc, ring));
+    }
+
+    /// The connection on `flow` finished its handshake: if a machine
+    /// accepted it for a program, its [`Accepted`] is queued for the
+    /// program, and the post end of the program's inbox, to ring, is
+    /// given.
+    pub(crate) fn established(&mut self, flow: &Flow) -> Option<LinkEnd> {
+        let (proc, ring) = self.handshaking.remove(flow)?;
+        self.queue_accepted(Accepted { flow: *flow, proc });
+        Some(ring)
+    }
+
     /// Queues `accepted` for the program that listens on its port.
-    pub(super) fn queue_accepted(&mut self, accepted: Accepted) {
+    fn queue_accepted(&mut self, accepted: Accepted) {
         let port = accepted.flow.port;
         match self.accepted.get_mut(&port) {
             Some(queue) => queue.push_back(accepted),
@@ -247,6 +274,11 @@ impl NetState {
             self.accepted.remove(port);
         }
         accepted
+    }
+
+    /// The blocks the procs write the packets they post in.
+    pub(crate) fn blocks(&self) -> &PacketBlocks {
+        &self.blocks
     }
 }
 
@@ -660,6 +692,7 @@ mod tests {
         type Own = Host;
         type Stack = crate::stdlib::NoStack<crate::stdlib::layer::ByteStream>;
         type Segments = crate::stdlib::network::tcp::NoSegments;
+        type Wake = ();
         type Socket = crate::stdlib::NoStack<crate::stdlib::layer::Datagrams<std::net::SocketAddr>>;
         type Element = crate::stdlib::network::net::Elem;
         type Machine = crate::stdlib::network::net::NoMachine;

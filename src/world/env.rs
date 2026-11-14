@@ -87,7 +87,13 @@ impl Room<'_> {
     ///
     /// [`Misstep::ArmingMaximum`] if it does not fit once the world has
     /// armed the most waits it numbers: `None`, and no wait.
+    /// [`Misstep::ArenaFull`] if the world holds the most charges it
+    /// can: `None`, and no wait.
     pub fn charge(&mut self, bytes: usize) -> Option<Charge> {
+        if self.core.budgets.charges_full() {
+            self.declared.misstep(Misstep::ArenaFull(Arena::Charges));
+            return None;
+        }
         match self.core.charge(self.me, bytes) {
             Some(charge) => {
                 self.declared.worked |= bytes > 0;
@@ -109,10 +115,11 @@ impl Room<'_> {
     ///
     /// # Missteps
     ///
-    /// [`Misstep::ForeignCharge`] if the charge was given back already, or
-    /// was made in another world: nothing is given back.
+    /// [`Misstep::ForeignCharge`] if the charge was given back already, was
+    /// made in another world, or counts against a node other than this
+    /// proc's own node and the nodes under it: nothing is given back.
     pub fn release(&mut self, charge: Charge) {
-        if !self.core.budgets.returnable(&charge) {
+        if !self.core.budgets.returnable(&charge, self.budget) {
             self.declared.misstep(Misstep::ForeignCharge);
             return;
         }
@@ -297,6 +304,24 @@ impl<'w, S, P> Env<'w, S, P> {
         }
     }
 
+    /// How many packets wait to be read at `end`, an end this proc owns or
+    /// the other end of one it owns: what it has not read yet, or what it
+    /// sent that the other end has not taken. Zero once the link is gone.
+    ///
+    /// # Missteps
+    ///
+    /// [`Misstep::ForeignEnd`] if neither `end` nor the other end of its
+    /// link belongs to this proc: zero.
+    pub fn waiting(&mut self, end: LinkEnd) -> usize {
+        if !self.core.may_use(self.me, end.other()) && !self.mine(end) {
+            return 0;
+        }
+        match self.core.links.rest(end.link) {
+            Some(ends) => ends.end(end.side).inbox.len(),
+            None => 0,
+        }
+    }
+
     /// The next packet sent to `end`. `Ok(None)` when there is none yet,
     /// which declares a wait for one. [`Closed`] once the link is closed
     /// and every packet sent to `end` has been read.
@@ -321,6 +346,23 @@ impl<'w, S, P> Env<'w, S, P> {
                 Ok(None)
             }
             Taken::Closed => Err(Closed),
+        }
+    }
+
+    /// Waits for the other end of `end`'s link to take a packet from its
+    /// queue: a take there readies this proc, as a close of the link does.
+    /// It is the wait a refused send declares, with no packet refused, for
+    /// a proc that holds back what it would send until the other end takes
+    /// what it sent before. It keeps any other wait at `end`, such as one
+    /// for a packet sent to it.
+    ///
+    /// # Missteps
+    ///
+    /// [`Misstep::ForeignEnd`] if `end` belongs to another proc: no wait is
+    /// declared.
+    pub fn wait_taken(&mut self, end: LinkEnd) {
+        if self.mine(end) {
+            self.core.wait_taken(self.me, end);
         }
     }
 
@@ -597,6 +639,10 @@ impl<'w, S, P> Env<'w, S, P> {
     /// and ends with a step that does not. A charge larger than a node's
     /// whole limit waits until the step's own timer ends the wait, and
     /// holds no one back.
+    ///
+    /// # Missteps
+    ///
+    /// As [`Room::charge`].
     pub fn charge(&mut self, bytes: usize) -> Option<Charge> {
         self.room().charge(bytes)
     }
@@ -604,10 +650,9 @@ impl<'w, S, P> Env<'w, S, P> {
     /// Gives back a charge, and readies whoever waits for the room it
     /// frees, oldest wait first.
     ///
-    /// # Panics
+    /// # Missteps
     ///
-    /// If the charge was given back already, or was made in another
-    /// world: its node holds fewer bytes than it.
+    /// As [`Room::release`].
     pub fn release(&mut self, charge: Charge) {
         self.room().release(charge);
     }

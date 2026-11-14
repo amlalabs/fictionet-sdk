@@ -39,7 +39,6 @@ use fictionet::stdlib::network::transport::TcpControl;
 use fictionet::stdlib::network::{ConnInfo, tcp};
 use fictionet::stdlib::protocols::{fields, hpack, http2};
 use fictionet::stdlib::services::ca::Ca;
-use fictionet::stdlib::services::stack::Polling;
 use fictionet::stdlib::web::httpd::{Http1, Responder};
 use fictionet::time::Instant;
 use fictionet::{Seed, SeededEntropy, block_on, lab};
@@ -254,8 +253,7 @@ fn http1_holds_no_heap_its_budget_does_not_cover() {
     let budget = Budget::new(512 << 10);
     let mut oracle = Oracle::new("HTTP/1", &budget);
     let mut h = oracle.step(|| {
-        let mut h = Harness::with_budget(Seed::from_u64(1), Http1::new(handler), budget.clone())
-            .with_worker(Polling::new());
+        let mut h = Harness::with_budget(Seed::from_u64(1), Http1::new(handler), budget.clone());
         h.settle().unwrap();
         h
     });
@@ -372,8 +370,7 @@ fn http2_holds_no_heap_its_budget_does_not_cover() {
             Seed::from_u64(1),
             Responder::new(handler).http2(&ScopeSource::default()),
             budget.clone(),
-        )
-        .with_worker(Polling::new());
+        );
         h.settle().unwrap();
         h
     });

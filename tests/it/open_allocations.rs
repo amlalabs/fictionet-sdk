@@ -1,19 +1,19 @@
 //! What starting a job costs a stack that is already running: the job's
-//! own value, and nothing in the table that runs it or in the context it
-//! runs in, whether jobs come one after another or many at once. And what
+//! own value, and nothing in the table that runs it, whether jobs come one
+//! after another or many at once. And what
 //! opening a child of a multiplexed connection costs: nothing, once
 //! children have come and gone.
 
 use std::convert::Infallible;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::task::{Context, Poll};
+use std::task::Poll;
 
 use fictionet::stdlib::layer::{
-    Admit, ByteStream, Env, Harness, Layer, StreamCommand, StreamEvent, Top,
+    Admit, ByteStream, Env, Harness, Layer, LayerWork, StreamCommand, StreamEvent, Top,
 };
-use fictionet::stdlib::services::stack::{Job, Polling};
-use fictionet::{Cx, Seed, block_on, lab};
+use fictionet::world::{Env as WorldEnv, Step};
+use fictionet::{Seed, TaskWorks, block_on, lab};
 
 use crate::common::alloc::allocations;
 
@@ -32,11 +32,10 @@ struct Numbered {
     counts: Arc<Counts>,
 }
 
-impl Job for Numbered {
-    type Done = ();
+impl<S, P> Step<S, P> for Numbered {
+    type Output = ();
 
-    fn poll(&mut self, fcx: Option<&Cx>, _: &mut Context<'_>) -> Poll<()> {
-        assert!(fcx.is_some_and(|fcx| !fcx.is_cancelled()));
+    fn step(&mut self, _: &mut WorldEnv<'_, S, P>) -> Poll<()> {
         if self.index < self.counts.allowed.load(Ordering::Relaxed) {
             Poll::Ready(())
         } else {
@@ -44,6 +43,8 @@ impl Job for Numbered {
         }
     }
 }
+
+impl<S, P> LayerWork<S, P> for Numbered {}
 
 /// Hands over jobs as the test wants them, and counts those done.
 #[derive(fictionet_buf::Audit)]
@@ -118,8 +119,7 @@ fn steady(running: usize, steps: usize) -> usize {
             made: 0,
             done: 0,
         };
-        let mut harness =
-            Harness::new(Seed::from_u64(41), stack).with_worker(Polling::in_world(fcx.clone()));
+        let mut harness = Harness::new(Seed::from_u64(41), stack).with_worker(TaskWorks::new(&fcx));
         let step = |harness: &mut Harness<Jobs>| {
             counts.allowed.fetch_add(1, Ordering::Relaxed);
             counts.wanted.fetch_add(1, Ordering::Relaxed);
@@ -144,15 +144,14 @@ fn steady(running: usize, steps: usize) -> usize {
 }
 
 /// Jobs that come and go one at a time allocate nothing once the first
-/// has run: the table's places and the job's context are used again.
+/// has run: the table's places are used again.
 #[test]
 fn jobs_one_after_another_allocate_nothing() {
     assert_eq!(steady(0, 200), 0);
 }
 
 /// The same with many jobs running at once: as one ends and another
-/// starts, the table keeps its places and the ended job's context goes to
-/// the next.
+/// starts, the table keeps its places.
 #[test]
 fn jobs_many_at_once_allocate_nothing_as_they_come_and_go() {
     for running in [1, 5, 10, 40] {
