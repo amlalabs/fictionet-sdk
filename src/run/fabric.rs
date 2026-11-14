@@ -1,4 +1,5 @@
-//! A [`Fabric`] in an async run: started and wired by the run's tasks.
+//! The run world's glue for the stdlib's network [`Fabric`]: a fabric
+//! started and wired by the run's tasks.
 //!
 //! A task's end reaches the fabric as a link end that belongs to no proc
 //! ([`End::into_link`]), and the fabric learns of it as a [`Change`] rung

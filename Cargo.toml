@@ -19,6 +19,7 @@ members = [
     "derive",
     "explore",
     "rfc/http2",
+    "rfc/tls",
     "smoltcp",
     "rustls",
     "quinn-proto",

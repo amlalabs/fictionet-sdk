@@ -208,18 +208,37 @@ The baselines, one line for each deleted base config:
 
 | Deleted config | Rust run | Verdict | States | Transitions | Depth | Time |
 | --- | --- | --- | ---: | ---: | ---: | ---: |
-| `Layer_live_base.cfg` | TLS 1.3, `Setup::LIVE`, key audited | no verdict (the split walk reaches 320,947 states and checks no property) | | | | |
-| `Layer_live_base.cfg` | TLS 1.2, `Setup::LIVE`, key audited | holds | 160,189 | 622,423 | 28 | 562 s |
-| `Layer_base.cfg` | TLS 1.3, `Setup::BASE`, to the established layer | holds | 210,649 | 842,499 | 26 | 245 s |
-| | TLS 1.3, `Setup::BASE`, from its 160 established layers | holds | 2,235,827 | 9,191,184 | 25 | 1,018 s |
-| `Layer_base.cfg` | TLS 1.2, `Setup::BASE`, to the established layer | holds | 149,592 | 611,659 | 26 | 62 s |
-| | TLS 1.2, `Setup::BASE`, from its 80 established layers | holds | 412,574 | 1,657,625 | 24 | 68 s |
-| `Layer_repeat_base.cfg` | TLS 1.3, `Setup::REPEAT`, to the established layer | holds | 395,003 | 1,630,403 | 27 | 496 s |
-| | TLS 1.3, `Setup::REPEAT`, from its 160 established layers | holds | 4,423,305 | 18,740,750 | 26 | 2,188 s |
-| `Layer_repeat_base.cfg` | TLS 1.2, `Setup::REPEAT`, to the established layer | holds | 280,398 | 1,181,561 | 27 | 113 s |
-| | TLS 1.2, `Setup::REPEAT`, from its 80 established layers | holds | 814,794 | 3,381,144 | 25 | 212 s |
-| (none: `RustlsHoldsEarlyData` was a flag) | TLS 1.3, `Setup::EARLY`, whole: the layer refuses the early data and never establishes | holds | 238,569 | 945,852 | 26 | 1,129 s |
+| `Layer_live_base.cfg` | TLS 1.3, `Setup::LIVE`, key audited | fails the audit: one key for states that step apart (see below); rerun pending | 320,947 | 1,270,119 | 29 | 3,483 s |
+| `Layer_live_base.cfg` | TLS 1.2, `Setup::LIVE`, key audited | holds | 160,189 | 622,423 | 28 | 842 s |
+| `Layer_base.cfg` | TLS 1.3, `Setup::BASE`, to the established layer | rerun pending | | | | |
+| | TLS 1.3, `Setup::BASE`, from its 160 established layers | rerun pending | | | | |
+| `Layer_base.cfg` | TLS 1.2, `Setup::BASE`, to the established layer | rerun pending | | | | |
+| | TLS 1.2, `Setup::BASE`, from its 80 established layers | rerun pending | | | | |
+| `Layer_repeat_base.cfg` | TLS 1.3, `Setup::REPEAT`, to the established layer | rerun pending | | | | |
+| | TLS 1.3, `Setup::REPEAT`, from its 160 established layers | rerun pending | | | | |
+| `Layer_repeat_base.cfg` | TLS 1.2, `Setup::REPEAT`, to the established layer | rerun pending | | | | |
+| | TLS 1.2, `Setup::REPEAT`, from its 80 established layers | rerun pending | | | | |
+| (none: `RustlsHoldsEarlyData` was a flag) | TLS 1.3, `Setup::EARLY`, whole: the layer refuses the early data and never establishes | rerun pending | | | | |
 | `Write_base.cfg` | `Setup` of five calls, a stack that takes two bytes a write | holds | 935 | 11,820 | 9 | 680 ms |
+
+The audit of `Layer_live_base` on TLS 1.3 failed (2026-11-14, on
+main's runner): two paths of 14 choices reached one key and stepped
+apart. One sent the client's hello with its last byte flipped, the
+other sent it whole; both servers held the same hello work and the
+same names, but the accepted connection held a different hello, and
+the explore snapshot of an accepted connection left its hello out.
+Answered with the config, the first fails and the second goes on. The
+snapshot now carries the hello as read (`HeldHello`), and
+`a_flipped_hello_held_is_another_state` replays the two paths. Every
+baseline above ran under the key that missed it, so each is pending a
+rerun with the audit on, one run at a time; the TLS 1.2 audit had held
+under that key, and its rows are rerun with the rest. The controls
+stand: each reports a path the explorer replays to a broken rule.
+The audit is the slow part of the live runs: on TLS 1.2 the audited
+run took 1,019 s and the split walk of the same graph, unaudited,
+283 s. It replays each state that merged into one already seen, steps
+it beside that one, and requires the same choices, and the same key
+and verdict under each.
 
 `Layer_base` and `Layer_repeat_base` run in two parts. The first covers
 every state up to the first established layer: the handshake done, the
@@ -237,13 +256,12 @@ they were taken from side by side. With early data the layer refuses the
 data and fails, so that setup never reaches an established layer and runs
 whole.
 
-The split checked exactly at `Layer_live_base`, TLS 1.3: 320,947 states
-whole, 125,768 up to the established layer and 195,291 from its 112
-starts, the whole graph's states exactly the parts' together (565 s). The
-explorer's own run of the check on TLS 1.2: 160,189 states whole, 101,698
-up to the established layer and 58,547 from its 56 starts, exact (287 s).
+The split checked exactly at `Layer_live_base`, TLS 1.2, with the hello
+in the key: 160,189 states whole, 101,698 up to the established layer and
+58,547 from its 56 starts, the whole graph's states exactly the parts'
+together (255 s). TLS 1.3: rerun pending.
 
-`Layer_base` on TLS 1.2 closes at 562,166 states in its two parts where
+Under the earlier key, `Layer_base` on TLS 1.2 closed at 562,166 states in its two parts where
 TLC closed `Layer_base.cfg` at 19,096,165; the parts reach exactly the
 states the whole graph does, and a fork shares nothing with the state it
 was taken from but the read-only configs and the client's hello, so the

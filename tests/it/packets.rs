@@ -11,8 +11,9 @@ use std::task::Poll;
 use std::time::Duration;
 
 use etherparse::PacketBuilder;
+use fictionet::fabric;
 use fictionet::stdlib::network::Network;
-use fictionet::stdlib::network::net::{ElementId, Fabric, FabricId, Lan, Role, Router, run};
+use fictionet::stdlib::network::net::{ElementId, Fabric, FabricId, Lan, Role, Router};
 use fictionet::stdlib::network::route::Prefix;
 use fictionet::stdlib::network::{bottleneck, delay, icmp, ip, udp};
 use fictionet::time::ms;
@@ -668,7 +669,7 @@ impl Routed {
         let mut fabric = Fabric::new();
         let router = fabric.add(router);
         let routed = Routed {
-            fabric: run::start(fcx, fabric),
+            fabric: fabric::start(fcx, fabric),
             router,
         };
         for (prefix, end) in routes {
@@ -679,7 +680,7 @@ impl Routed {
 
     /// Routes `prefix` to `end`.
     fn add(self, fcx: &Cx, prefix: Prefix, end: End) {
-        run::wire(
+        fabric::wire(
             fcx,
             self.fabric,
             self.router,
@@ -702,7 +703,7 @@ impl Joined {
         let mut fabric = Fabric::new();
         let lan = fabric.add(Lan::new(subnet));
         Joined {
-            fabric: run::start(fcx, fabric),
+            fabric: fabric::start(fcx, fabric),
             lan,
         }
     }
@@ -710,12 +711,12 @@ impl Joined {
     /// Makes `end` the member at `addr`.
     fn add(self, fcx: &Cx, addr: &str, end: End) {
         let addr = addr.parse().expect("an address");
-        run::wire(fcx, self.fabric, self.lan, end, Role::Member(addr));
+        fabric::wire(fcx, self.fabric, self.lan, end, Role::Member(addr));
     }
 
     /// Makes `end` the gateway.
     fn gateway(self, fcx: &Cx, end: End) {
-        run::wire(fcx, self.fabric, self.lan, end, Role::Gateway);
+        fabric::wire(fcx, self.fabric, self.lan, end, Role::Gateway);
     }
 }
 
