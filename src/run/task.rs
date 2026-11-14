@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Weak};
 use std::task::{Context, Poll, Wake, Waker};
 
-use super::fabric::RunListener;
+use super::fabric::{Handover, RunListener};
 use super::region::{Join, RegionId, Regions};
 use super::{Inbox, RunProc, RunShared};
 use crate::JoinError;
@@ -17,7 +17,7 @@ use crate::stdlib::layer::{ByteStream, Datagrams, Top};
 use crate::stdlib::network::net::{EndHost, Programs};
 use crate::stdlib::network::tcp::NoSegments;
 use crate::stdlib::network::{
-    ConnectionWake, Listened, Listeners, MachineId, NetState, Network, Port,
+    ConnectionWake, Flow, Listened, Listeners, MachineId, NetState, Network, Port,
 };
 use crate::stdlib::proc::Procs;
 use crate::stdlib::services::stack::Boxed;
@@ -100,12 +100,16 @@ impl Programs<RunProc> for AsyncState {
 /// What gets a connection proc of the run stepped again when a layer it
 /// runs is woken: an ask the proc keeps ([`Env::ask_again`]), a waker that
 /// has the run answer it, and the proc's hold on that waker, which the
-/// layers' environment wakes.
+/// layers' environment wakes. For a connection a task takes through a
+/// bridge ([`fabric::accepting`](super::fabric::accepting)), it also holds
+/// the task's end of the bridge until the handshake is done.
 pub struct RunWake {
     hold: TaskHold,
     stack: Arc<StackWake>,
     /// The ask, once the first step made it.
     ask: Option<AskId>,
+    /// What it hands the listener at the end of the handshake.
+    handover: Option<Handover>,
 }
 
 impl Default for RunWake {
@@ -116,6 +120,18 @@ impl Default for RunWake {
             hold,
             stack,
             ask: None,
+            handover: None,
+        }
+    }
+}
+
+impl RunWake {
+    /// A wake that hands `handover` to its listener once the handshake is
+    /// done.
+    pub(super) fn handing(handover: Handover) -> RunWake {
+        RunWake {
+            handover: Some(handover),
+            ..RunWake::default()
         }
     }
 }
@@ -146,6 +162,12 @@ impl<P> ConnectionWake<AsyncState, P> for RunWake {
     fn forget(&mut self, env: &mut Env<'_, AsyncState, P>) {
         if let Some(ask) = self.ask.take() {
             env.forget(ask);
+        }
+    }
+
+    fn established(&mut self, env: &mut Env<'_, AsyncState, P>, flow: &Flow) {
+        if let Some(handover) = self.handover.take() {
+            handover.hand(env.state(), flow);
         }
     }
 }

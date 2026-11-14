@@ -74,8 +74,8 @@ impl Fork for Keys {
 }
 
 /// What an accepted connection is made with: where its segments go, the
-/// node it counts in, and what runs above it.
-pub(crate) struct Accept<C> {
+/// node it counts in, what runs above it, and what wakes it.
+pub(crate) struct Accept<C, W> {
     /// The post end of the machine's inbox in the network.
     pub(crate) to_net: LinkEnd,
     /// The node of the program that listens, where the connection's proc
@@ -85,6 +85,9 @@ pub(crate) struct Accept<C> {
     pub(crate) room: usize,
     /// The stack above it.
     pub(crate) stack: C,
+    /// What gets its proc stepped when a layer of the stack is woken, and
+    /// what it hands the program once its handshake is done.
+    pub(crate) wake: W,
     /// Its TCP settings, and what its segments show of the stack.
     pub(crate) settings: Settings,
     pub(crate) wire: Wire,
@@ -113,12 +116,12 @@ pub(crate) enum Attempt {
 /// ([`SegmentsIn::answer`]), is asked of the SYN once the socket would take
 /// it, as the engine asks it: what it adds goes on the SYN-ACK and its
 /// IPv4 header, and a refusal is answered with a RST.
-pub(crate) fn accept<S, P, C, O, W: Default>(
+pub(crate) fn accept<S, P, C, O, W>(
     env: &mut Env<'_, S, P>,
     keys: &Keys,
     flow: Flow,
     syn: Packet,
-    into: Accept<C>,
+    into: Accept<C, W>,
 ) -> Attempt
 where
     S: Network,
@@ -131,6 +134,7 @@ where
         node,
         room,
         stack,
+        wake,
         settings,
         wire,
         mut entropy,
@@ -233,7 +237,7 @@ where
         budget,
         handshaking,
     };
-    match open(env, node, room, parts) {
+    match open(env, node, room, parts, wake) {
         Ok(proc) => Attempt::Opened(proc),
         Err(_) => Attempt::Dropped,
     }

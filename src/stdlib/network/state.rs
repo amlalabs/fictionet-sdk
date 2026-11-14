@@ -307,6 +307,12 @@ impl NetState {
         accepted
     }
 
+    /// How many connections accepted on `port` wait for the program that
+    /// listens there to take them.
+    pub fn accepted(&self, port: &Port) -> usize {
+        self.accepted.get(port).map_or(0, |queue| queue.len())
+    }
+
     /// The blocks the procs write the packets they post in.
     pub(crate) fn blocks(&self) -> &PacketBlocks {
         &self.blocks
