@@ -271,7 +271,7 @@ where
             // A timer that came due while the step ran no stack waits with
             // the stack. Covered now, by the charge just taken, the proc
             // goes again; if not, the room it waits for readies it.
-            Some(_) if covers => env.again(),
+            Some(_) if !covered && covers => env.again(),
             _ => {}
         }
         Poll::Pending
