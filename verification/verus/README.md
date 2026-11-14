@@ -53,6 +53,12 @@ Open on the current core, each with what it needs:
   index is `u32::MAX`: Verus proves it resolves in no arena that fits
   (`detached_never_resolves`, in [buf/arena.rs](buf/arena.rs)), and
   `Arena::insert`'s contract says it never gives it out.
+- The budget tree holds each charge not given back, and a proc gives
+  back only a charge the tree holds, against its own node or one under
+  it (`Budgets::returnable`, proved). Still open: a charge copied from
+  a forked world names the same place as its twin in the fork, and
+  nothing tells the two apart, so giving it back in the fork gives the
+  twin back.
 
 Earlier negative adoption trials are described in [budget.md](budget.md)
 and [world.md](world.md).
