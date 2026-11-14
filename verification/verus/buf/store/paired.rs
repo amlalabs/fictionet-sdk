@@ -42,6 +42,17 @@ verus! {
             requires self.paired(),
             ensures self.keyed_arena().valid(), self.rest_arena().valid(),
         {}
+
+        /// The rest of a value is here exactly when its keyed part is.
+        pub proof fn both_parts(&self, id: Id<K>)
+            requires self.paired(),
+            ensures self.rest_at(id) is Some <==> self.keyed_arena().resolve(id) is Some,
+        {
+            let at = crate::arena::id_of::<R>((id.slot_index(), id.slot_generation()));
+            crate::arena::id_fits(id);
+            crate::arena::id_of_names::<R>((id.slot_index(), id.slot_generation()), at);
+            self.keyed_arena().resolves_alike(self.rest, id, at);
+        }
     }
 
     /// The rest an arena of rests holds at the slot and generation of `id`.

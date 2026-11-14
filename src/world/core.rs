@@ -1254,15 +1254,25 @@ impl Core {
     /// wake: it is about to be stepped, or retired. Its waits for room it
     /// keeps, each with its age and any reservation, until its bytes go
     /// through or a step of it ends without asking for that room again.
-    #[cfg_attr(all(verus_keep_ghost, verus_world), verifier::external)]
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(
+        requires old(self).kept(),
+        ensures final(self).kept(), old(self).unwaited(*final(self)),
+    ))]
     pub(super) fn clear_waits(&mut self, id: ProcId) {
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! { ProcKey::ordered(); ProcKeyed::keys_compare(); }
         let keeps_arming = without!(self, KeepsArming);
-        let Some((&keyed, rest)) = self.procs.parts_mut(id.0) else {
+        let Some(&keyed) = self.procs.get(id.0) else {
+            return;
+        };
+        let Some(rest) = self.procs.rest_mut(id.0) else {
             return;
         };
         let (on_links, on_asks) = (rest.on_links, rest.on_asks);
         rest.on_links = false;
         rest.on_asks = false;
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! { verus_proofs::rest_changed(old(self).procs, self.procs, self.ready@, id); }
         // The wake is a key: it is put back only when there is one to take.
         if keyed.wake.is_some() && !keeps_arming {
             self.procs.replace(
@@ -1273,8 +1283,46 @@ impl Core {
                 },
             );
         }
-        // Its posts, each looked up afresh as the last goes, so that no
-        // list is made: a proc waits to post to few inboxes.
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        let unwoken = verus_exec_expr!(Ghost(*self));
+        self.clear_posts(id);
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        let unposted = verus_exec_expr!(Ghost(*self));
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! { old(self).unwaited_on(unwoken@, unposted@); }
+        if on_links {
+            self.clear_ends(id);
+        }
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        let unlinked = verus_exec_expr!(Ghost(*self));
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! {
+            if on_links {
+                old(self).unwaited_on(unposted@, unlinked@);
+            }
+        }
+        if on_asks {
+            self.clear_asks(id);
+            #[cfg(all(verus_keep_ghost, verus_world))]
+            proof! { old(self).unwaited_on(unlinked@, *self); }
+        }
+    }
+
+    /// Takes `id` out of every inbox's line of posters. Each post is
+    /// looked up afresh as the last goes, so that no list is made: a proc
+    /// waits to post to few inboxes.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(
+        requires old(self).kept(),
+        ensures final(self).kept(), old(self).unwaited(*final(self)),
+    ))]
+    fn clear_posts(&mut self, id: ProcId) {
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! { ProcKey::ordered(); PostKey::ordered(); }
+        #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(
+            invariant self.kept(), old(self).unwaited(*self),
+                fictionet_buf::indexed_specs::ordered::<ProcId>(),
+                fictionet_buf::indexed_specs::ordered::<PostKey>(),
+        ))]
         for _ in 0..self.posts.len() {
             let Some((at, _)) = self.posts.matching(id).next() else {
                 break;
@@ -1282,37 +1330,95 @@ impl Core {
             self.posts.remove(&at);
             // It may have been readied for room it will not use: the
             // posters behind it get their turn at that room.
+            #[cfg(all(verus_keep_ghost, verus_world))]
+            let before = verus_exec_expr!(Ghost(*self));
             self.ready_posters(at.link);
+            #[cfg(all(verus_keep_ghost, verus_world))]
+            proof! { old(self).unwaited_roomed(before@, *self); }
         }
-        if on_links {
-            // Each end it owns, changed where it is found, so that no list
-            // is made: this runs at every step of a proc that waited at a
-            // link.
-            self.links
-                .change_matching(LinkKey::Owner(id), |_, link, ends| {
-                    for side in [Side::Inside, Side::Outside] {
-                        if link.owner(side) == Some(id) {
-                            ends.end_mut(side).unwait();
-                        }
-                    }
-                });
+    }
+
+    /// Forgets what `id` waits for at each end it owns. Each end is
+    /// changed where it is found, so that no list is made: this runs at
+    /// every step of a proc that waited at a link.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(
+        requires old(self).kept(),
+        ensures final(self).kept(), old(self).unwaited(*final(self)),
+    ))]
+    fn clear_ends(&mut self, id: ProcId) {
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! { LinkKey::ordered(); }
+        self.links.change_matching(
+            LinkKey::Owner(id),
+            #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(done =>
+                ensures verus_proofs::same_queue(old(ends).end_at(Side::Inside), final(ends).end_at(Side::Inside)),
+                    verus_proofs::same_queue(old(ends).end_at(Side::Outside), final(ends).end_at(Side::Outside)),
+            ))]
+            |_link: Id<Link>, link: &Link, ends: &mut Ends| -> () {
+                if link.owner(Side::Inside) == Some(id) {
+                    ends.end_mut(Side::Inside).unwait();
+                }
+                if link.owner(Side::Outside) == Some(id) {
+                    ends.end_mut(Side::Outside).unwait();
+                }
+            },
+        );
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! {
+            assert forall|link: Id<Link>| (#[trigger] self.links.rest_at(link) is Some)
+                == (old(self).links.rest_at(link) is Some) by {
+                self.links.both_parts(link);
+                old(self).links.both_parts(link);
+            }
+            verus_proofs::queues_kept(old(self).links, self.links);
         }
-        if on_asks {
-            // Each ask it waits for, looked up afresh as the last is
-            // cleared, so that no list is made.
-            for _ in 0..self.asks.len() {
-                let Some((ask, &asked)) = self.asks.matching(id).find(|(_, ask)| ask.waited) else {
-                    break;
-                };
-                self.asks.replace(
-                    ask,
-                    Asked {
-                        waited: false,
-                        ..asked
-                    },
-                );
+    }
+
+    /// Forgets that `id` waits for the answer to any ask. Each ask is
+    /// looked up afresh as the last is cleared, so that no list is made.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(
+        requires old(self).kept(),
+        ensures final(self).kept(), old(self).unwaited(*final(self)),
+    ))]
+    fn clear_asks(&mut self, id: ProcId) {
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! { ProcKey::ordered(); Asked::keys_compare(); }
+        #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(
+            invariant self.kept(), old(self).unwaited(*self),
+                fictionet_buf::indexed_specs::ordered::<ProcId>(),
+                vstd::laws_eq::obeys_concrete_eq::<[Option<ProcId>; 1]>(),
+        ))]
+        for _ in 0..self.asks.len() {
+            let Some((ask, asked)) = self.waited_ask(id) else {
+                break;
+            };
+            self.asks.replace(
+                ask,
+                Asked {
+                    waited: false,
+                    ..asked
+                },
+            );
+        }
+    }
+
+    /// An ask of `id`'s that it waits for the answer to, if it waits for
+    /// any.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(
+        requires self.kept(),
+    ))]
+    fn waited_ask(&self, id: ProcId) -> Option<(Id<Asked>, Asked)> {
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! { ProcKey::ordered(); Asked::keys_compare(); }
+        #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(walk =>
+            invariant vstd::std_specs::iter::IteratorSpec::obeys_prophetic_iter_laws(&walk.iter),
+        ))]
+        for (ask, asked) in self.asks.matching(id) {
+            if asked.waited {
+                return Some((ask, *asked));
             }
         }
+        None
     }
 
     /// The link ends `id` owns, found by each end's owner. A live proc
@@ -1355,54 +1461,67 @@ impl Core {
     /// room, those the step did not ask for again end. False if the step
     /// asked for a wake once the world had armed the most it numbers: no
     /// wake is armed then, and the rest is registered.
-    #[cfg_attr(all(verus_keep_ghost, verus_world), verifier::external)]
-    pub(super) fn install(&mut self, id: ProcId, declared: Declared) -> bool {
-        if !self.is_live(id) {
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(
+        requires old(self).kept(),
+        ensures final(self).kept(),
+            *final(self) == (Core {
+                arming: final(self).arming, procs: final(self).procs, ready: final(self).ready,
+                budgets: final(self).budgets, ..*old(self) }),
+    ))]
+    pub(super) fn install(&mut self, id: ProcId, wake: Option<Instant>, again: bool) -> bool {
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! { ProcKey::ordered(); ProcKeyed::keys_compare(); }
+        let Some(&keyed) = self.procs.get(id.0) else {
             return true;
-        }
+        };
         // Without its rule, a wake armed again keeps the number of the wake
         // the step began with, which `clear_waits` left in place.
-        let kept = match self.procs.get(id.0) {
-            Some(proc) if without!(self, KeepsArming) => proc.wake,
-            _ => None,
+        let kept = if without!(self, KeepsArming) {
+            keyed.wake
+        } else {
+            None
         };
         let mut armed = true;
-        let wake = match (declared.wake, kept) {
+        let wake = match (wake, kept) {
             (Some(at), Some(kept)) => Some(Wake {
                 at,
                 arming: kept.arming,
             }),
-            (Some(at), None) if self.arming_left() => Some(Wake {
-                at,
-                arming: self.next_arming(),
-            }),
-            (Some(_), None) => {
-                armed = false;
-                None
+            (Some(at), None) => {
+                if self.arming_left() {
+                    Some(Wake {
+                        at,
+                        arming: self.next_arming(),
+                    })
+                } else {
+                    armed = false;
+                    None
+                }
             }
             (None, _) => None,
         };
         if wake.is_some() || kept.is_some() {
-            let keyed = *self.procs.get(id.0).expect("checked above");
             self.procs.replace(id.0, ProcKeyed { wake, ..keyed });
         }
         // The bytes promised to its waits while it was ready are no longer
         // promised: the waits behind them may now go.
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! { self.budgets.tracks_kept(self.holdings(), self.root); }
         let mut through: Seq<BudgetId, NODES> = Seq::new();
+        #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(walk =>
+            invariant vstd::std_specs::iter::IteratorSpec::obeys_prophetic_iter_laws(&walk.iter),
+        ))]
         for (_, wait) in self.budgets.waits_of(id) {
-            if !through.iter().any(|&node| node == wait.through) {
-                through.push(wait.through);
-            }
+            through.push(wait.through);
         }
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        let waited = verus_exec_expr!(Ghost(*self));
         let freed = self.budgets.settle(id);
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! { waited@.rewaited(*self); }
         self.reservations_freed(&freed);
-        for at in 0..through.len() {
-            let node = *through.get(at).expect("within the length");
-            if self.budgets.contains(node) {
-                self.rooms_freed(node);
-            }
-        }
-        if declared.again {
+        self.reservations_freed(&through);
+        if again {
             self.ready(id);
         }
         armed
@@ -1510,15 +1629,26 @@ impl Core {
     /// first, as many as the room under its limit now takes: the first
     /// whose packet does not fit, and those after it, wait on. Room in the
     /// paying node is waited for as a charge's is ([`wait_room`](Self::wait_room)).
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(
+        requires old(self).kept(),
+        ensures final(self).kept(), old(self).roomed(*final(self)),
+            final(self).arming == old(self).arming, final(self).budgets == old(self).budgets,
+    ))]
     fn ready_posters(&mut self, link: Id<Link>) {
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! { old(self).roomed_same(); PostKey::ordered(); }
         let (Some(of), Some(ends)) = (self.links.get(link), self.links.rest(link)) else {
             return;
         };
         let held = ends.end(Side::Inside).held;
-        let mut left = of
-            .limit
-            .map_or(usize::MAX, |limit| limit.saturating_sub(held));
+        let mut left = match of.limit {
+            Some(limit) => limit.saturating_sub(held),
+            None => usize::MAX,
+        };
         let mut fit: Seq<ProcId, PROCS> = Seq::new();
+        #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(walk =>
+            invariant vstd::std_specs::iter::IteratorSpec::obeys_prophetic_iter_laws(&walk.iter),
+        ))]
         for (_, poster) in self.posts.range(PostKey::all_of(link)) {
             if poster.need > left {
                 break;
@@ -1526,8 +1656,16 @@ impl Core {
             left -= poster.need;
             fit.push(poster.by);
         }
+        #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(
+            invariant self.kept(), old(self).roomed(*self),
+                self.arming == old(self).arming, self.budgets == old(self).budgets,
+        ))]
         for at in 0..fit.len() {
+            #[cfg(all(verus_keep_ghost, verus_world))]
+            let before = verus_exec_expr!(Ghost(*self));
             self.ready(*fit.get(at).expect("within the length"));
+            #[cfg(all(verus_keep_ghost, verus_world))]
+            proof! { before@.readied_roomed(*self); old(self).roomed_on(before@, *self); }
         }
     }
 

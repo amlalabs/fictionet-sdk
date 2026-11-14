@@ -876,7 +876,9 @@ impl<S, P: Step<S, P, Output = ()>> World<S, P> {
         } else {
             let misstep = match noted {
                 Some(misstep) => Some(misstep),
-                None if !self.core.install(id, declared) => Some(Misstep::ArmingMaximum),
+                None if !self.core.install(id, declared.wake, declared.again) => {
+                    Some(Misstep::ArmingMaximum)
+                }
                 None => None,
             };
             if misstep.is_some() {
