@@ -662,7 +662,7 @@ impl Flat {
         }
         for (b, (budget, limit)) in self.budgets.iter().enumerate() {
             // Within its limit.
-            // mutant: buf/src/budget.rs:485 `self.inner.used.fetch_sub(bytes, Ordering::SeqCst) - bytes` -> `self.inner.used.fetch_add(bytes, Ordering::SeqCst) + bytes`
+            // mutant: buf/src/budget.rs:release `self.inner.used.fetch_sub(bytes, Ordering::SeqCst) - bytes` -> `self.inner.used.fetch_add(bytes, Ordering::SeqCst) + bytes`
             // input: seed-3
             assert!(
                 budget.used() <= *limit,
@@ -670,7 +670,7 @@ impl Flat {
             );
             // Tracks: the budget counts what its holders hold, as the
             // model and the containers' allocations say.
-            // mutant: buf/src/budget.rs:631 `self.budget.release(freed);` -> `self.budget.release(freed / 2);`
+            // mutant: buf/src/budget.rs:shrink_to `self.budget.release(freed);` -> `self.budget.release(freed / 2);`
             // input: seed-3
             assert_eq!(budget.used(), self.model(b), "Tracks: budget {b}'s count");
             // Tracks, as the holders report it in an audit.
@@ -713,13 +713,13 @@ impl Flat {
                 };
                 if charge.is_none() {
                     // A refused charge changes nothing.
-                    // mutant: buf/src/budget.rs:440 `let refused = self.view.refused.fetch_add(1, Ordering::SeqCst) + 1;` -> `let refused = self.view.refused.fetch_add(1, Ordering::SeqCst) + 1; self.inner.used.fetch_add(1, Ordering::SeqCst);`
+                    // mutant: buf/src/budget.rs:take_with `let refused = self.view.refused.fetch_add(1, Ordering::SeqCst) + 1;` -> `let refused = self.view.refused.fetch_add(1, Ordering::SeqCst) + 1; self.inner.used.fetch_add(1, Ordering::SeqCst);`
                     // input: seed-11
                     assert_eq!(self.counts(), before, "a refused charge changed a count");
                 }
                 // A charge is made exactly when the start of what it wants
                 // fits, and takes as much of it as there is room for.
-                // mutant: buf/src/budget.rs:410 `(take >= *want.start())` -> `(take > *want.start())`
+                // mutant: buf/src/budget.rs:take `(take >= *want.start())` -> `(take > *want.start())`
                 // input: seed-3
                 assert_eq!(
                     charge.as_ref().map(Charge::bytes),
@@ -750,7 +750,7 @@ impl Flat {
                 };
                 if made.is_none() {
                     // A refused container changes nothing.
-                    // mutant: buf/src/budget.rs:440 `let refused = self.view.refused.fetch_add(1, Ordering::SeqCst) + 1;` -> `let refused = self.view.refused.fetch_add(1, Ordering::SeqCst) + 1; self.inner.used.fetch_add(1, Ordering::SeqCst);`
+                    // mutant: buf/src/budget.rs:take_with `let refused = self.view.refused.fetch_add(1, Ordering::SeqCst) + 1;` -> `let refused = self.view.refused.fetch_add(1, Ordering::SeqCst) + 1; self.inner.used.fetch_add(1, Ordering::SeqCst);`
                     // input: seed-8
                     assert_eq!(self.counts(), before, "a refused container changed a count");
                 }
@@ -808,13 +808,13 @@ impl Flat {
                         "a refused growth changed its holder"
                     );
                     // and not a count.
-                    // mutant: buf/src/budget.rs:440 `let refused = self.view.refused.fetch_add(1, Ordering::SeqCst) + 1;` -> `let refused = self.view.refused.fetch_add(1, Ordering::SeqCst) + 1; self.inner.used.fetch_add(1, Ordering::SeqCst);`
+                    // mutant: buf/src/budget.rs:take_with `let refused = self.view.refused.fetch_add(1, Ordering::SeqCst) + 1;` -> `let refused = self.view.refused.fetch_add(1, Ordering::SeqCst) + 1; self.inner.used.fetch_add(1, Ordering::SeqCst);`
                     // input: seed-9
                     assert_eq!(self.counts(), before, "a refused growth changed a count");
                 }
                 // A growth is made exactly when the budget has room for
                 // it.
-                // mutant: src/stdlib/layer/charged.rs:355 `size, moving)` -> `size, 0)`
+                // mutant: src/stdlib/layer/charged.rs:charge_places `size, moving)` -> `size, 0)`
                 // input: seed-6
                 assert_eq!(
                     grew, fits,
@@ -862,7 +862,7 @@ impl Flat {
                     let hb = *hb;
                     let split = c.split(amount);
                     // A split moves bytes the charge holds, and only those.
-                    // mutant: buf/src/budget.rs:638 `if bytes > self.now {` -> `if bytes >= self.now {`
+                    // mutant: buf/src/budget.rs:split `if bytes > self.now {` -> `if bytes >= self.now {`
                     // input: seed-6
                     assert_eq!(
                         split.is_some(),
@@ -898,13 +898,13 @@ impl Flat {
                             Ok(()) => {
                                 // A charge absorbs only one of its own
                                 // budget, whose count then does not change.
-                                // mutant: buf/src/budget.rs:652 `if !self.budget.same(&other.budget) {` -> `if false {`
+                                // mutant: buf/src/budget.rs:absorb `if !self.budget.same(&other.budget) {` -> `if false {`
                                 // input: seed-11
                                 assert!(same, "a charge absorbed one of another budget");
                                 *im += tm;
                             }
                             Err(back) => {
-                                // mutant: buf/src/budget.rs:652 `if !self.budget.same(&other.budget) {` -> `if self.budget.same(&other.budget) {`
+                                // mutant: buf/src/budget.rs:absorb `if !self.budget.same(&other.budget) {` -> `if self.budget.same(&other.budget) {`
                                 // input: seed-3
                                 assert!(!same, "a charge refused one of its own budget");
                                 self.holders.push(Holder::Plain(tb, back, tm));
@@ -928,13 +928,13 @@ impl Flat {
                 };
                 if moved.is_none() {
                     // A refused transfer changes nothing.
-                    // mutant: buf/src/budget.rs:440 `let refused = self.view.refused.fetch_add(1, Ordering::SeqCst) + 1;` -> `let refused = self.view.refused.fetch_add(1, Ordering::SeqCst) + 1; self.inner.used.fetch_add(1, Ordering::SeqCst);`
+                    // mutant: buf/src/budget.rs:take_with `let refused = self.view.refused.fetch_add(1, Ordering::SeqCst) + 1;` -> `let refused = self.view.refused.fetch_add(1, Ordering::SeqCst) + 1; self.inner.used.fetch_add(1, Ordering::SeqCst);`
                     // input: seed-7
                     assert_eq!(self.counts(), before, "a refused transfer changed a count");
                 }
                 // A transfer is made exactly when the new budget has room,
                 // and always within one budget.
-                // mutant: buf/src/budget.rs:667 `if to.take(self.now..=self.now).is_none() {` -> `if to.take(0..=self.now).is_none() {`
+                // mutant: buf/src/budget.rs:transfer `if to.take(self.now..=self.now).is_none() {` -> `if to.take(0..=self.now).is_none() {`
                 // input: seed-3
                 assert_eq!(
                     moved.is_some(),
@@ -948,7 +948,7 @@ impl Flat {
                     let got = self.budgets[b].0.take(0..=amount);
                     // A take with no charge takes as much as there is
                     // room for, and counts it.
-                    // mutant: buf/src/budget.rs:409 `let take = (*want.end()).min(room);` -> `let take = (*want.end()).min(room).saturating_sub(1);`
+                    // mutant: buf/src/budget.rs:take `let take = (*want.end()).min(room);` -> `let take = (*want.end()).min(room).saturating_sub(1);`
                     // input: seed-10
                     assert_eq!(got, Some(amount.min(room)), "a take of up to {amount}");
                     self.taken[b] += got.unwrap_or(0);

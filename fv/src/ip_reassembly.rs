@@ -101,7 +101,7 @@ fn headers(b: &[u8]) -> Result<(), Why> {
     }
     let parsed = Header::parse(b);
     let reference = read_v4(b, false);
-    // mutant: src/stdlib/network/ip.rs:1529 `if ihl < 20 || bytes.len() < ihl || total < ihl || (!truncated && total > bytes.len()) {` -> `if ihl < 20 || bytes.len() < ihl || (!truncated && total > bytes.len()) {`
+    // mutant: src/stdlib/network/ip.rs:v4 `if ihl < 20 || bytes.len() < ihl || total < ihl || (!truncated && total > bytes.len()) {` -> `if ihl < 20 || bytes.len() < ihl || (!truncated && total > bytes.len()) {`
     // input: seed-0
     ensure_eq!(
         parsed.is_some(),
@@ -109,14 +109,14 @@ fn headers(b: &[u8]) -> Result<(), Why> {
         "RFC 791 3.1: which bytes are an IPv4 header"
     );
     if let (Some(h), Some(r)) = (&parsed, &reference) {
-        // mutant: src/stdlib/network/ip.rs:1533 `let fragment = (flags & 0x3fff != 0).then(|| Fragment {` -> `let fragment = (flags & 0xbfff != 0).then(|| Fragment {`
+        // mutant: src/stdlib/network/ip.rs:v4 `let fragment = (flags & 0x3fff != 0).then(|| Fragment {` -> `let fragment = (flags & 0xbfff != 0).then(|| Fragment {`
         // input: seed-0
         ensure!(same(h, r), "RFC 791 3.1: the header's fields");
         let port = (r.fragment.is_none_or(|f| f.1 == 0)
             && matches!(r.protocol, 6 | 17)
             && r.payload.len() >= 4)
             .then(|| u16::from_be_bytes([b[r.payload.start + 2], b[r.payload.start + 3]]));
-        // mutant: src/stdlib/network/ip.rs:1501 `if self.fragment.is_some_and(|f| f.offset != 0)` -> `if self.fragment.is_some_and(|f| f.offset == 0)`
+        // mutant: src/stdlib/network/ip.rs:dst_port `if self.fragment.is_some_and(|f| f.offset != 0)` -> `if self.fragment.is_some_and(|f| f.offset == 0)`
         // input: seed-0
         ensure_eq!(
             h.dst_port(b),
@@ -126,7 +126,7 @@ fn headers(b: &[u8]) -> Result<(), Why> {
     }
     let truncated = Header::parse_truncated(b);
     let reference = read_v4(b, true);
-    // mutant: src/stdlib/network/ip.rs:1529 `(!truncated && total > bytes.len())` -> `(total > bytes.len())`
+    // mutant: src/stdlib/network/ip.rs:v4 `(!truncated && total > bytes.len())` -> `(total > bytes.len())`
     // input: seed-8
     ensure!(
         truncated
@@ -137,14 +137,14 @@ fn headers(b: &[u8]) -> Result<(), Why> {
     );
     let checked = Header::check(b);
     let reference = check_v4(b);
-    // mutant: src/stdlib/network/ip.rs:1560 `(checksum(&bytes[..h.payload.start]) == 0 && !src.is_broadcast() && !src.is_multicast())` -> `(checksum(&bytes[..h.payload.start]) == 0 && !src.is_broadcast())`
+    // mutant: src/stdlib/network/ip.rs:v4_checked `(checksum(&bytes[..h.payload.start]) == 0 && !src.is_broadcast() && !src.is_multicast())` -> `(checksum(&bytes[..h.payload.start]) == 0 && !src.is_broadcast())`
     // input: seed-0
     match (&checked, &reference) {
         (Ok(h), Some(r)) => ensure!(same(h, r), "RFC 1122 3.2.1: a checked header"),
         (Err(Reject::Discard), None) => {}
         _ => fail!("RFC 1122 3.2.1.2, 3.2.1.3: {checked:?}, where the RFC says {reference:?}"),
     }
-    // mutant: src/stdlib/network/ip.rs:1488 `Header::check(packet).ok().filter(|h| h.fragment.is_none())` -> `Header::check(packet).ok()`
+    // mutant: src/stdlib/network/ip.rs:parse_whole `Header::check(packet).ok().filter(|h| h.fragment.is_none())` -> `Header::check(packet).ok()`
     // input: seed-0
     ensure_eq!(
         Header::parse_whole(b).is_some(),
@@ -665,7 +665,7 @@ fn time_exceeded(first: &[u8]) -> Result<(), Why> {
             0,
         )
     };
-    // mutant: src/stdlib/network/ip.rs:1175 `let kind = if from.is_ipv4() { 11 } else { 3 };` -> `let kind = if from.is_ipv4() { 3 } else { 11 };`
+    // mutant: src/stdlib/network/ip.rs:reassembly_time_exceeded `let kind = if from.is_ipv4() { 11 } else { 3 };` -> `let kind = if from.is_ipv4() { 3 } else { 11 };`
     // input: seed-5
     ensure_eq!(
         read,
@@ -682,13 +682,13 @@ fn push(r: &mut Reassembly, spec: &mut Rfc, packet: Vec<u8>, now: u64) -> Result
     let got = out(r.push(Chunk::unpaid(packet), instant(now)))?;
     // mutant: src/stdlib/network/ip.rs:879 `if let Some((o, d)) = partial.pieces.range(..=frag.offset).next_back()` -> `if let Some((o, d)) = partial.pieces.range(..frag.offset).next_back()`
     // input: seed-3
-    // mutant: src/stdlib/network/ip.rs:906 `} else if partial.total.is_some_and(|t| end >= t) {` -> `} else if partial.total.is_some_and(|t| end > t) {`
+    // mutant: src/stdlib/network/ip.rs:push_fragment `} else if partial.total.is_some_and(|t| end >= t) {` -> `} else if partial.total.is_some_and(|t| end > t) {`
     // input: seed-7
-    // mutant: src/stdlib/network/ip.rs:1117 `if t > now {` -> `if t >= now {`
+    // mutant: src/stdlib/network/ip.rs:expire `if t > now {` -> `if t >= now {`
     // input: seed-6
-    // mutant: src/stdlib/network/ip.rs:1268 `header[6] &= 0x40;` -> `header[6] &= 0x60;`
+    // mutant: src/stdlib/network/ip.rs:finish `header[6] &= 0x40;` -> `header[6] &= 0x60;`
     // input: seed-1
-    // mutant: src/stdlib/network/ip.rs:871 `if partial.dead {` -> `if false {`
+    // mutant: src/stdlib/network/ip.rs:push_fragment `if partial.dead {` -> `if false {`
     // input: seed-3
     ensure_eq!(
         got,
@@ -719,7 +719,7 @@ fn after(r: &mut Reassembly, spec: &mut Rfc, now: u64) -> Result<(), Why> {
     let mut want = std::mem::take(&mut spec.expired);
     got.sort();
     want.sort();
-    // mutant: src/stdlib/network/ip.rs:1122 `if let (Some(header), Some(data)) = (p.header.take(), data) {` -> `if let (Some(header), Some(data)) = (p.header.take(), p.pieces.pop_last().map(|(_, d)| d)) {`
+    // mutant: src/stdlib/network/ip.rs:expire `if let (Some(header), Some(data)) = (p.header.take(), data) {` -> `if let (Some(header), Some(data)) = (p.header.take(), p.pieces.pop_last().map(|(_, d)| d)) {`
     // input: seed-5
     ensure_eq!(
         got,
@@ -730,14 +730,14 @@ fn after(r: &mut Reassembly, spec: &mut Rfc, now: u64) -> Result<(), Why> {
         time_exceeded(first)?;
     }
     let soonest = spec.buffers.values().map(|b| b.deadline).min();
-    // mutant: src/stdlib/network/ip.rs:959 `None => now + frag.timeout,` -> `None => now + frag.timeout + Duration::from_millis(1),`
+    // mutant: src/stdlib/network/ip.rs:push_fragment `None => now + frag.timeout,` -> `None => now + frag.timeout + Duration::from_millis(1),`
     // input: seed-5
     ensure_eq!(
         r.next_expiry(),
         soonest.map(instant),
         "RFC 8200 4.5: the timeout runs from the first-arriving fragment"
     );
-    // mutant: src/stdlib/network/ip.rs:1039 `self.size -= p.size;` -> `self.size -= p.size - 1;`
+    // mutant: src/stdlib/network/ip.rs:take `self.size -= p.size;` -> `self.size -= p.size - 1;`
     // input: seed-0
     ensure!(r.counted() <= LIMIT, "at most 4 MiB of fragments wait");
     ensure_eq!(
@@ -767,7 +767,7 @@ fn flood(n: usize, len: usize) -> Result<(), Why> {
     };
     for id in 0..n {
         let got = out(r.push(Chunk::unpaid(datagram(id).piece(0)), instant(id as u64)))?;
-        // mutant: src/stdlib/network/ip.rs:851 `if frag.offset == 0 && !frag.more {` -> `if frag.offset == 0 {`
+        // mutant: src/stdlib/network/ip.rs:push_fragment `if frag.offset == 0 && !frag.more {` -> `if frag.offset == 0 {`
         // input: seed-9
         ensure_eq!(got, Out::Waiting, "a first fragment waits");
         // mutant: src/stdlib/network/ip.rs:532 `const MAX_WAITING: usize = 4 << 20;` -> `const MAX_WAITING: usize = 8 << 20;`
@@ -777,7 +777,7 @@ fn flood(n: usize, len: usize) -> Result<(), Why> {
     let at = instant(n as u64);
     let newest = datagram(n - 1);
     let got = out(r.push(Chunk::unpaid(newest.piece(1)), at))?;
-    // mutant: src/stdlib/network/ip.rs:961 `if !self.make_room(key, expires, fresh, added) {` -> `if !self.make_room(key, expires, fresh, added) || added > 0 {`
+    // mutant: src/stdlib/network/ip.rs:push_fragment `if !self.make_room(key, expires, fresh, added) {` -> `if !self.make_room(key, expires, fresh, added) || added > 0 {`
     // input: seed-9
     ensure_eq!(
         got,
@@ -788,7 +788,7 @@ fn flood(n: usize, len: usize) -> Result<(), Why> {
     if n * len > LIMIT {
         let oldest = datagram(0);
         let got = out(r.push(Chunk::unpaid(oldest.piece(1)), at))?;
-        // mutant: src/stdlib/network/ip.rs:1028 `let Some(&(_, k)) = self.by_expiry.first() else {` -> `let Some(&(_, k)) = self.by_expiry.last() else {`
+        // mutant: src/stdlib/network/ip.rs:make_room `let Some(&(_, k)) = self.by_expiry.first() else {` -> `let Some(&(_, k)) = self.by_expiry.last() else {`
         // input: seed-9
         ensure_eq!(got, Out::Waiting, "the soonest to expire went to make room");
     }

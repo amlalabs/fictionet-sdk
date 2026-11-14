@@ -794,7 +794,7 @@ impl Connection {
             Some(want),
             "RFC 8684 3.3.1: the mapping of stream bytes {offset}+{size}"
         );
-        // mutant: src/stdlib/protocols/mptcp.rs:1608 `data_fin: fin,` -> `data_fin: false,`
+        // mutant: src/stdlib/protocols/mptcp.rs:sent `data_fin: fin,` -> `data_fin: false,`
         // input: seed-8
         ensure_eq!(dss.data_fin, fin, "RFC 8684 3.3.3: DATA_FIN as sent");
         if retransmit {
@@ -817,7 +817,7 @@ impl Connection {
             "a mapped in-order stream neither fails nor falls back"
         );
         let want: Vec<u8> = (0..c.sent).map(stream_byte).collect();
-        // mutant: src/stdlib/protocols/mptcp.rs:1198 `next = next.advance(count as u64);` -> `next = next.advance(count as u64 + 1);`
+        // mutant: src/stdlib/protocols/mptcp.rs:deliver `next = next.advance(count as u64);` -> `next = next.advance(count as u64 + 1);`
         // input: seed-8
         ensure_eq!(c.received, want, "RFC 8684 3.3: the stream in order, whole");
         // mutant: src/stdlib/protocols/mptcp.rs:1367 `answer |= fin;` -> `answer |= !fin;`
@@ -1368,13 +1368,13 @@ impl Spec for Mptcp {
 /// An option's data read as the figures say, and written back.
 fn read(bytes: &[u8]) -> Result<(), Why> {
     let read = MptcpOption::parse(bytes);
-    // mutant: src/stdlib/protocols/mptcp.rs:599 `Some(n) if rest.len() == 1 + ack_len + n + 6 => false,` -> `Some(n) if rest.len() == 1 + ack_len + n + 4 => false,`
+    // mutant: src/stdlib/protocols/mptcp.rs:parse `Some(n) if rest.len() == 1 + ack_len + n + 6 => false,` -> `Some(n) if rest.len() == 1 + ack_len + n + 4 => false,`
     // input: seed-1
-    // mutant: src/stdlib/protocols/mptcp.rs:546 `if algorithms == 0 {` -> `if algorithms == 0x1f {`
+    // mutant: src/stdlib/protocols/mptcp.rs:parse `if algorithms == 0 {` -> `if algorithms == 0x1f {`
     // input: seed-4
     ensure_eq!(read, decode(bytes), "RFC 8684 figures: the option read");
     if let Ok(value) = &read {
-        // mutant: src/stdlib/protocols/mptcp.rs:807 `b.extend_from_slice(&[sub, flags]);` -> `b.extend_from_slice(&[sub | 1, flags]);`
+        // mutant: src/stdlib/protocols/mptcp.rs:write `b.extend_from_slice(&[sub, flags]);` -> `b.extend_from_slice(&[sub | 1, flags]);`
         // input: seed-1
         ensure_eq!(
             value.to_bytes().as_deref(),
@@ -1391,13 +1391,13 @@ fn read(bytes: &[u8]) -> Result<(), Why> {
 fn write(value: &MptcpOption) -> Result<(), Why> {
     let written = value.to_bytes();
     if let Ok(bytes) = &written {
-        // mutant: src/stdlib/protocols/mptcp.rs:834 `address_ids.len() > MAX_REMOVE_IDS` -> `address_ids.len() > MAX_REMOVE_IDS + 3`
+        // mutant: src/stdlib/protocols/mptcp.rs:write `address_ids.len() > MAX_REMOVE_IDS` -> `address_ids.len() > MAX_REMOVE_IDS + 3`
         // input: seed-4
         ensure!(bytes.len() + 2 <= MAX_LEN, "an option fits a TCP header");
     }
-    // mutant: src/stdlib/protocols/mptcp.rs:730 `if c.version == 0 && !matches!(c.keys, Keys::Sender(_) | Keys::Both { .. }) {` -> `if false {`
+    // mutant: src/stdlib/protocols/mptcp.rs:write `if c.version == 0 && !matches!(c.keys, Keys::Sender(_) | Keys::Both { .. }) {` -> `if false {`
     // input: seed-1
-    // mutant: src/stdlib/protocols/mptcp.rs:821 `b.extend_from_slice(&[sub | u8::from(a.hmac.is_none()), a.address_id]);` -> `b.extend_from_slice(&[sub | u8::from(a.hmac.is_some()), a.address_id]);`
+    // mutant: src/stdlib/protocols/mptcp.rs:write `b.extend_from_slice(&[sub | u8::from(a.hmac.is_none()), a.address_id]);` -> `b.extend_from_slice(&[sub | u8::from(a.hmac.is_some()), a.address_id]);`
     // input: seed-2
     ensure_eq!(
         written,
@@ -1405,7 +1405,7 @@ fn write(value: &MptcpOption) -> Result<(), Why> {
         "RFC 8684 figures: the option written"
     );
     if let Ok(bytes) = &written {
-        // mutant: src/stdlib/protocols/mptcp.rs:687 `if length != 12 {` -> `if length != 11 {`
+        // mutant: src/stdlib/protocols/mptcp.rs:parse `if length != 12 {` -> `if length != 11 {`
         // input: seed-3
         ensure_eq!(
             MptcpOption::parse(bytes).as_ref(),
@@ -1420,14 +1420,14 @@ fn write(value: &MptcpOption) -> Result<(), Why> {
 /// Serial order, advance, and the expansion of a 4-octet DSN.
 fn serial(near: u64, low: u32, other: u64) -> Result<(), Why> {
     let n = DataSequence::new(near);
-    // mutant: src/stdlib/protocols/mptcp.rs:330 `(distance != i64::MIN).then_some(distance)` -> `Some(distance)`
+    // mutant: src/stdlib/protocols/mptcp.rs:offset_from `(distance != i64::MIN).then_some(distance)` -> `Some(distance)`
     // input: seed-6
     ensure_eq!(
         DataSequence::new(other).offset_from(n),
         serial_offset(other, near),
         "RFC 1982: the serial distance, none at 2^63"
     );
-    // mutant: src/stdlib/protocols/mptcp.rs:337 `.is_some_and(|distance| distance <= 0)` -> `.is_some_and(|distance| distance < 0)`
+    // mutant: src/stdlib/protocols/mptcp.rs:at_or_before `.is_some_and(|distance| distance <= 0)` -> `.is_some_and(|distance| distance < 0)`
     // input: seed-10
     ensure_eq!(
         DataSequence::new(other).at_or_before(n),
@@ -1435,21 +1435,21 @@ fn serial(near: u64, low: u32, other: u64) -> Result<(), Why> {
         "RFC 1982: at or before"
     );
     let step = other >> 1;
-    // mutant: src/stdlib/protocols/mptcp.rs:324 `Self(self.0.wrapping_add(bytes))` -> `Self(self.0.wrapping_add(bytes | 1))`
+    // mutant: src/stdlib/protocols/mptcp.rs:advance `Self(self.0.wrapping_add(bytes))` -> `Self(self.0.wrapping_add(bytes | 1))`
     // input: seed-10
     ensure_eq!(
         n.advance(step).to_bits(),
         near.wrapping_add(step),
         "RFC 1982 section 3.1: addition modulo 2^64"
     );
-    // mutant: src/stdlib/protocols/mptcp.rs:346 `let distance = low.wrapping_sub(self.short()) as i32;` -> `let distance = low.wrapping_sub(self.short()).wrapping_sub(1) as i32;`
+    // mutant: src/stdlib/protocols/mptcp.rs:expand `let distance = low.wrapping_sub(self.short()) as i32;` -> `let distance = low.wrapping_sub(self.short()).wrapping_sub(1) as i32;`
     // input: seed-6
     ensure_eq!(
         n.expand(Sequence::Short(low)).to_bits(),
         expand(near, low),
         "RFC 8684 3.3.1: a 4-octet DSN expanded near the expected one"
     );
-    // mutant: src/stdlib/protocols/mptcp.rs:344 `Sequence::Long(full) => full,` -> `Sequence::Long(full) => Self(full.0 ^ 1),`
+    // mutant: src/stdlib/protocols/mptcp.rs:expand `Sequence::Long(full) => full,` -> `Sequence::Long(full) => Self(full.0 ^ 1),`
     // input: seed-0
     ensure_eq!(
         n.expand(Sequence::Long(DataSequence::new(other))).to_bits(),
@@ -1463,14 +1463,14 @@ fn serial(near: u64, low: u32, other: u64) -> Result<(), Why> {
 /// The token, IDSN and join HMAC of a key.
 fn keys(key: u64, peer: u64, r_own: u32, r_peer: u32) -> Result<(), Why> {
     let digest = sha256(&key.to_be_bytes());
-    // mutant: src/stdlib/protocols/mptcp.rs:887 `u32::from_be_bytes([d[0], d[1], d[2], d[3]])` -> `u32::from_be_bytes([d[1], d[2], d[3], d[4]])`
+    // mutant: src/stdlib/protocols/mptcp.rs:token `u32::from_be_bytes([d[0], d[1], d[2], d[3]])` -> `u32::from_be_bytes([d[1], d[2], d[3], d[4]])`
     // input: seed-6
     ensure_eq!(
         token(key),
         be32(&digest, 0),
         "RFC 8684 3.1: the token is the high 32 bits of SHA-256(key)"
     );
-    // mutant: src/stdlib/protocols/mptcp.rs:901 `low.copy_from_slice(&d[24..]);` -> `low.copy_from_slice(&d[..8]);`
+    // mutant: src/stdlib/protocols/mptcp.rs:idsn `low.copy_from_slice(&d[24..]);` -> `low.copy_from_slice(&d[..8]);`
     // input: seed-6
     ensure_eq!(
         idsn(key).to_bits(),
@@ -1482,7 +1482,7 @@ fn keys(key: u64, peer: u64, r_own: u32, r_peer: u32) -> Result<(), Why> {
     let mut message = r_own.to_be_bytes().to_vec();
     message.extend_from_slice(&r_peer.to_be_bytes());
     let mac = hmac_sha256(&hmac_key, &message);
-    // mutant: src/stdlib/protocols/mptcp.rs:923 `message[..4].copy_from_slice(&own_random.to_be_bytes());` -> `message[..4].copy_from_slice(&peer_random.to_be_bytes());`
+    // mutant: src/stdlib/protocols/mptcp.rs:join_hmac `message[..4].copy_from_slice(&own_random.to_be_bytes());` -> `message[..4].copy_from_slice(&peer_random.to_be_bytes());`
     // input: seed-6
     ensure_eq!(
         join_hmac(key, peer, r_own, r_peer),
@@ -1519,7 +1519,7 @@ fn keys(key: u64, peer: u64, r_own: u32, r_peer: u32) -> Result<(), Why> {
 
 /// The DSS checksum over any data.
 fn checksum(near: u64, ssn: u32, length: u16, covered: &[u8]) -> Result<(), Why> {
-    // mutant: src/stdlib/protocols/mptcp.rs:955 `header[12..14].copy_from_slice(&data_level_length.to_be_bytes());` -> `header[14..16].copy_from_slice(&data_level_length.to_be_bytes());`
+    // mutant: src/stdlib/protocols/mptcp.rs:dss_checksum `header[12..14].copy_from_slice(&data_level_length.to_be_bytes());` -> `header[14..16].copy_from_slice(&data_level_length.to_be_bytes());`
     // input: seed-6
     ensure_eq!(
         dss_checksum(DataSequence::new(near), ssn, length, covered),

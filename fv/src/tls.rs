@@ -433,19 +433,19 @@ fn sent(side: Side, record: &[u8]) {
         assert!(!s.failed, "a record is protected after a fatal error");
         // RFC 8446 section 6.1, Record.tla NoSendAfterClose: close_notify
         // says the sender will send no more messages.
-        // mutant: rustls/src/vecbuf.rs:342 `if self.ended {` -> `if false {`
+        // mutant: rustls/src/vecbuf.rs:push_paid `if self.ended {` -> `if false {`
         // input: seed-14
         assert!(!s.sent_close, "a record is protected after close_notify");
         // RFC 8446 section 5.2: a protected record opens under one of the
         // side's keys at the nonce of section 5.3 for its sequence number.
-        // mutant: rustls/src/crypto/ring/tls13.rs:307 `Nonce::new(&self.iv, seq)` -> `Nonce::new(&self.iv, seq + 1)`
+        // mutant: rustls/src/crypto/ring/tls13.rs:encrypt `Nonce::new(&self.iv, seq)` -> `Nonce::new(&self.iv, seq + 1)`
         // input: seed-0
         let Some((i, at, (typ, content))) = found else {
             panic!("a protected record opens under the RFC's nonce to what was sent");
         };
         // RFC 8446 section 4.6.3, Record.tla KUOrder: every record after a
         // KeyUpdate is protected under the new key.
-        // mutant: rustls/src/tls13/key_schedule.rs:558 `.set_message_encrypter(encrypter, self.ks.suite.common.confidentiality_limit);` -> `.encrypted_len(0); drop(encrypter);`
+        // mutant: rustls/src/tls13/key_schedule.rs:request_key_update_and_update_encrypter `.set_message_encrypter(encrypter, self.ks.suite.common.confidentiality_limit);` -> `.encrypted_len(0); drop(encrypter);`
         // input: seed-0
         assert!(
             !s.send[i].retired,
@@ -464,7 +464,7 @@ fn sent(side: Side, record: &[u8]) {
         }
         // RFC 8446 section 5.3, Record.tla NoGap: the sequence number is 0
         // for the first record under a key and goes up by one per record.
-        // mutant: rustls/src/record_layer.rs:136 `self.write_seq += 1;` -> `self.write_seq += 2;`
+        // mutant: rustls/src/record_layer.rs:encrypt_outgoing `self.write_seq += 1;` -> `self.write_seq += 2;`
         // input: seed-0
         assert_eq!(at, n, "the sequence number of a record sent");
         s.send_at = Some(i);
@@ -472,7 +472,7 @@ fn sent(side: Side, record: &[u8]) {
         e.next = n + 1;
         // RFC 8446 section 5.3, Record.tla NonceUnique: no (key, nonce)
         // pair protects two records.
-        // mutant: rustls/src/tls13/key_schedule.rs:553 `derive_encrypter(&secret,` -> `derive_encrypter(self.current_secret(common.side),`
+        // mutant: rustls/src/tls13/key_schedule.rs:request_key_update_and_update_encrypter `derive_encrypter(&secret,` -> `derive_encrypter(self.current_secret(common.side),`
         // input: seed-0
         assert!(
             nonces.insert((e.key.clone(), nonce(&e.iv, n))),
@@ -480,7 +480,7 @@ fn sent(side: Side, record: &[u8]) {
         );
         // RFC 8446 section 5.2: the record is TLSCiphertext, of type
         // application_data and version 0x0303.
-        // mutant: rustls/src/crypto/ring/tls13.rs:317 `ContentType::ApplicationData,` -> `ContentType::Handshake,`
+        // mutant: rustls/src/crypto/ring/tls13.rs:encrypt `ContentType::ApplicationData,` -> `ContentType::Handshake,`
         // input: seed-0
         assert_eq!(
             record.get(..3),
@@ -511,7 +511,7 @@ fn sent(side: Side, record: &[u8]) {
                 // RFC 8446 section 4.6.3, Record.tla KUReplyFirst: the
                 // answer to update_requested goes before the next
                 // application data record.
-                // mutant: rustls/src/server/tls13.rs:1436 `if common.should_update_key(key_update_request)? {` -> `if common.should_update_key(key_update_request)? && false {`
+                // mutant: rustls/src/server/tls13.rs:handle_key_update `if common.should_update_key(key_update_request)? {` -> `if common.should_update_key(key_update_request)? && false {`
                 // input: seed-0
                 assert!(
                     !s.reply_owed,
@@ -557,7 +557,7 @@ fn received(side: Side, record: &[u8]) -> bool {
                 // Record.tla NoFalseReject: a record that authenticates
                 // under the current key at the next sequence number, and
                 // is within the limits of section 5.2, is not refused.
-                // mutant: rustls/src/crypto/ring/tls13.rs:377 `Nonce::new(&self.iv, seq)` -> `Nonce::new(&self.iv, seq + 1)`
+                // mutant: rustls/src/crypto/ring/tls13.rs:decrypt `Nonce::new(&self.iv, seq)` -> `Nonce::new(&self.iv, seq + 1)`
                 // input: seed-0
                 assert!(
                     c.len() > 1 << 14 || record.len() - 5 > (1 << 14) + 256,
@@ -568,7 +568,7 @@ fn received(side: Side, record: &[u8]) -> bool {
                 // RFC 8446 sections 5.2 and 5.3, Record.tla
                 // AuthBeforeDeliver: a record yields plaintext only if it
                 // authenticates under the read key at the sequence number.
-                // mutant: rustls/src/crypto/ring/tls13.rs:377 `Nonce::new(&self.iv, seq).0` -> `Nonce::new(&self.iv, if self.dec_key.open_in_place(aead::Nonce::assume_unique_for_key(Nonce::new(&self.iv, seq).0), aead::Aad::from(make_tls13_aad(payload.len())), &mut payload.to_vec()).is_ok() { seq } else { seq.saturating_sub(1) }).0`
+                // mutant: rustls/src/crypto/ring/tls13.rs:decrypt `Nonce::new(&self.iv, seq).0` -> `Nonce::new(&self.iv, if self.dec_key.open_in_place(aead::Nonce::assume_unique_for_key(Nonce::new(&self.iv, seq).0), aead::Aad::from(make_tls13_aad(payload.len())), &mut payload.to_vec()).is_ok() { seq } else { seq.saturating_sub(1) }).0`
                 // input: seed-6
                 assert_eq!(
                     reference, rustls,
@@ -598,7 +598,7 @@ fn received(side: Side, record: &[u8]) -> bool {
                     .is_some_and(|k| j == k + 1);
                 if updated {
                     let new = &peer.send[j];
-                    // mutant: rustls/src/server/tls13.rs:1441 `self.key_schedule.update_decrypter(common)?;` -> `let _ = &mut self.key_schedule;`
+                    // mutant: rustls/src/server/tls13.rs:handle_key_update `self.key_schedule.update_decrypter(common)?;` -> `let _ = &mut self.key_schedule;`
                     // input: seed-0
                     assert!(
                         s.recv[a + 1..]
@@ -912,11 +912,11 @@ impl Party {
                 // Data written after close_notify: rustls refuses it twice
                 // over, in the writer and where it seals, so the mutant
                 // takes two lines:
-                // mutant: rustls/src/conn.rs:394 `match self.core.common_state.sending_closed() {` -> `match false {`
+                // mutant: rustls/src/conn.rs:check_writable `match self.core.common_state.sending_closed() {` -> `match false {`
                 // and: rustls/src/common_state.rs:send_appdata_encrypt `if self.sending_closed {` -> `if false {`
                 // input: seed-14
                 // The reply to a KeyUpdate request after close_notify:
-                // mutant: rustls/src/common_state.rs:1391 `Ok(!self.sending_closed && self.queued_key_update_message.is_none())` -> `Ok(self.queued_key_update_message.is_none())`
+                // mutant: rustls/src/common_state.rs:should_update_key `Ok(!self.sending_closed && self.queued_key_update_message.is_none())` -> `Ok(self.queued_key_update_message.is_none())`
                 // input: seed-20
                 assert_eq!(
                     on_wire,
@@ -1026,7 +1026,7 @@ fn check(me: &Party, peer: &Party, name_ok: bool) {
     // Record.tla AuthBeforeDeliver, Layer.tla ordered plaintext: every
     // byte the application reads is the peer's, in the order written,
     // once.
-    // mutant: rustls/src/vecbuf.rs:567 `self.consume(used);` -> `self.consume(used.saturating_sub(1));`
+    // mutant: rustls/src/vecbuf.rs:read `self.consume(used);` -> `self.consume(used.saturating_sub(1));`
     // input: seed-0
     assert!(
         peer.written.starts_with(&me.read),
@@ -1063,7 +1063,7 @@ fn check(me: &Party, peer: &Party, name_ok: bool) {
     if me.side == Side::Client && !name_ok {
         // RFC 8446 section 4.4.2.2: a certificate that is not for the
         // name fails the handshake: the client never sends its Finished.
-        // mutant: rustls/src/webpki/server_verifier.rs:263 `verify_server_name(&cert, server_name)?;` -> `let _ = (&cert, server_name);`
+        // mutant: rustls/src/webpki/server_verifier.rs:verify_server_cert `verify_server_name(&cert, server_name)?;` -> `let _ = (&cert, server_name);`
         // input: seed-4
         assert!(
             !me_log(&|s| s.sent_finished),
@@ -1078,7 +1078,7 @@ fn check(me: &Party, peer: &Party, name_ok: bool) {
             // RFC 8446 section 4.1.4, ServerHs.tla OneHrr: at most one
             // HelloRetryRequest.
             let answers: Vec<&Clear> = outbound.iter().filter(|m| m.typ == SERVER_HELLO).collect();
-            // mutant: rustls/src/server/tls13.rs:234 `if self.previous_hello.is_some() {` -> `if false {`
+            // mutant: rustls/src/server/tls13.rs:handle_client_hello `if self.previous_hello.is_some() {` -> `if false {`
             // input: seed-13
             assert!(
                 answers.iter().filter(|m| is_hrr(m)).count() <= 1,
@@ -1090,7 +1090,7 @@ fn check(me: &Party, peer: &Party, name_ok: bool) {
             // is to the n-th ClientHello.
             let hellos: Vec<&Clear> = inbound.iter().filter(|m| m.typ == CLIENT_HELLO).collect();
             if let Some(n) = answers.iter().position(|m| !is_hrr(m)) {
-                // mutant: rustls/src/common_state.rs:779 `if !self.aligned_handshake {` -> `if false {`
+                // mutant: rustls/src/common_state.rs:check_aligned_handshake `if !self.aligned_handshake {` -> `if false {`
                 // input: seed-10
                 assert!(
                     hellos.get(n).is_some_and(|m| m.aligned),
@@ -1106,8 +1106,8 @@ fn check(me: &Party, peer: &Party, name_ok: bool) {
             if server_hellos.len() >= 2 && is_hrr(server_hellos[0]) && is_hrr(server_hellos[1]) {
                 // rustls refuses a repeated HelloRetryRequest twice over, by its state and by the
                 // offered-group rule, so the mutant takes two lines:
-                // mutant: rustls/src/client/hs.rs:1091 `Ok(if supported_versions.tls13 && retryreq.is_none() {` -> `Ok(if supported_versions.tls13 {`
-                // and: rustls/src/client/hs.rs:1467 `if req_group == offered_key_share.group() || Some(req_group) == offered_hybrid {` -> `if false {`
+                // mutant: rustls/src/client/hs.rs:emit_client_hello_for_retry `Ok(if supported_versions.tls13 && retryreq.is_none() {` -> `Ok(if supported_versions.tls13 {`
+                // and: rustls/src/client/hs.rs:handle_hello_retry_request `if req_group == offered_key_share.group() || Some(req_group) == offered_hybrid {` -> `if false {`
                 // input: seed-12
                 assert!(
                     me.failed,
@@ -1117,7 +1117,7 @@ fn check(me: &Party, peer: &Party, name_ok: bool) {
             // RFC 8446 section 5.1: a ServerHello precedes a key change, so
             // it ends its record, or the client takes no keys from it.
             if server_hellos.iter().any(|m| !is_hrr(m) && !m.aligned) {
-                // mutant: rustls/src/client/tls13.rs:216 `cx.common.check_aligned_handshake()?;` -> `let _ = &cx;`
+                // mutant: rustls/src/client/tls13.rs:handle_server_hello `cx.common.check_aligned_handshake()?;` -> `let _ = &cx;`
                 // input: seed-11
                 assert!(
                     with_log(|log| log.sides[0].send.is_empty() && log.sides[0].recv.is_empty()),
@@ -1139,9 +1139,9 @@ fn check(me: &Party, peer: &Party, name_ok: bool) {
                 let late = finished_at.is_some_and(|f| f < protected_before);
                 let early = me.side == Side::Server && !handshake_before;
                 if late || early {
-                    // mutant: rustls/src/conn.rs:1443 `&& !self.common_state.may_receive_application_data` -> `&& true`
+                    // mutant: rustls/src/conn.rs:process_msg `&& !self.common_state.may_receive_application_data` -> `&& true`
                     // input: seed-8, seed-19
-                    // mutant: rustls/src/conn.rs:1444 `&& self.common_state.is_tls13()` -> `&& true`
+                    // mutant: rustls/src/conn.rs:process_msg `&& self.common_state.is_tls13()` -> `&& true`
                     // input: seed-9
                     assert!(
                         me.failed,

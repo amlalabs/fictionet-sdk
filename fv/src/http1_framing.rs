@@ -620,7 +620,7 @@ fn check_head(input: &[u8], seen: &Seen) -> Result<(), Why> {
     let bytes = &input[seen.start..];
     for c in rfc::Choices::all(MAX_EMPTY_LINES) {
         let Some(head) = rfc::request_head(c, bytes) else {
-            // mutant: src/stdlib/protocols/http1.rs:2031 `if transfer && length {` -> `if false {`
+            // mutant: src/stdlib/protocols/http1.rs:check_framing_fields `if transfer && length {` -> `if false {`
             // input: seed-13
             ensure!(
                 may_refuse(c),
@@ -628,14 +628,14 @@ fn check_head(input: &[u8], seen: &Seen) -> Result<(), Why> {
             );
             continue;
         };
-        // mutant: src/stdlib/protocols/http1.rs:1696 `return Ok(Some(self.scanned));` -> `return Ok(Some(self.scanned - 1));`
+        // mutant: src/stdlib/protocols/http1.rs:head `return Ok(Some(self.scanned));` -> `return Ok(Some(self.scanned - 1));`
         // input: seed-14
         ensure_eq!(
             seen.start + head.end,
             seen.head_end,
             "where the head ends, for {c:?}"
         );
-        // mutant: src/stdlib/protocols/http1.rs:2368 `Span::at(0, method.len()),` -> `Span::at(0, method.len() - 1),`
+        // mutant: src/stdlib/protocols/http1.rs:request_line `Span::at(0, method.len()),` -> `Span::at(0, method.len() - 1),`
         // input: seed-14
         ensure_eq!(head.method, seen.method, "the method, for {c:?}");
     }
@@ -648,7 +648,7 @@ fn check_request(input: &[u8], seen: &Seen, end: usize) -> Result<(), Why> {
     let bytes = &input[seen.start..];
     for c in rfc::Choices::all(MAX_EMPTY_LINES) {
         let Some(request) = rfc::request(c, bytes) else {
-            // mutant: src/stdlib/protocols/http1.rs:1940 `number(b, 16, Error::ChunkSize)` -> `number(trim(b), 16, Error::ChunkSize)`
+            // mutant: src/stdlib/protocols/http1.rs:chunk_size `number(b, 16, Error::ChunkSize)` -> `number(trim(b), 16, Error::ChunkSize)`
             // input: seed-15
             ensure!(
                 may_refuse(c),
@@ -656,7 +656,7 @@ fn check_request(input: &[u8], seen: &Seen, end: usize) -> Result<(), Why> {
             );
             continue;
         };
-        // mutant: src/stdlib/protocols/http1.rs:1722 `Framing::Length(n) => State::Length(n),` -> `Framing::Length(n) => State::Length(n + 1),`
+        // mutant: src/stdlib/protocols/http1.rs:begin `Framing::Length(n) => State::Length(n),` -> `Framing::Length(n) => State::Length(n + 1),`
         // input: seed-14
         ensure_eq!(request.body, seen.body, "the body, for {c:?}");
         // mutant: src/stdlib/protocols/http1.rs:1753 `Step::Item(BorrowedEvent::Done, 0)` -> `Step::Item(BorrowedEvent::Done, 1)`
@@ -676,17 +676,17 @@ fn check_whole(input: &[u8], seen: &Seen, end: usize) -> Result<(), Why> {
     let bytes = &input[seen.start..];
     for c in rfc::Choices::all(MAX_EMPTY_LINES) {
         let Some(request) = rfc::request(c, bytes) else {
-            // mutant: src/stdlib/protocols/http1.rs:2031 `if transfer && length {` -> `if false {`
+            // mutant: src/stdlib/protocols/http1.rs:check_framing_fields `if transfer && length {` -> `if false {`
             // input: seed-4
-            // mutant: src/stdlib/protocols/http1.rs:2022 `if length.is_some_and(|old| old != n) {` -> `if false {`
+            // mutant: src/stdlib/protocols/http1.rs:content_length `if length.is_some_and(|old| old != n) {` -> `if false {`
             // input: seed-5
-            // mutant: src/stdlib/protocols/http1.rs:2053 `result.chunked = value.eq_ignore_ascii_case(b"chunked");` -> `result.chunked = true;`
+            // mutant: src/stdlib/protocols/http1.rs:transfer_encoding `result.chunked = value.eq_ignore_ascii_case(b"chunked");` -> `result.chunked = true;`
             // input: seed-6
-            // mutant: src/stdlib/protocols/http1.rs:2038 `if version == Version::Http10 {` -> `if false {`
+            // mutant: src/stdlib/protocols/http1.rs:transfer_encoding `if version == Version::Http10 {` -> `if false {`
             // input: seed-7
-            // mutant: src/stdlib/protocols/http1.rs:1144 `if self.empty_lines >= MAX_EMPTY_LINES {` -> `if self.empty_lines > MAX_EMPTY_LINES {`
+            // mutant: src/stdlib/protocols/http1.rs:scan_request `if self.empty_lines >= MAX_EMPTY_LINES {` -> `if self.empty_lines > MAX_EMPTY_LINES {`
             // input: seed-8
-            // mutant: src/stdlib/protocols/http1.rs:1940 `number(b, 16, Error::ChunkSize)` -> `number(trim(b), 16, Error::ChunkSize)`
+            // mutant: src/stdlib/protocols/http1.rs:chunk_size `number(b, 16, Error::ChunkSize)` -> `number(trim(b), 16, Error::ChunkSize)`
             // input: seed-9
             ensure!(
                 may_refuse(c),
@@ -694,7 +694,7 @@ fn check_whole(input: &[u8], seen: &Seen, end: usize) -> Result<(), Why> {
             );
             continue;
         };
-        // mutant: src/stdlib/protocols/http1.rs:1722 `Framing::Length(n) => State::Length(n),` -> `Framing::Length(n) => State::Length(n + 1),`
+        // mutant: src/stdlib/protocols/http1.rs:begin `Framing::Length(n) => State::Length(n),` -> `Framing::Length(n) => State::Length(n + 1),`
         // input: seed-2
         ensure_eq!(request.body, seen.body, "the whole body, for {c:?}");
         // mutant: src/stdlib/protocols/http1.rs:1331 `return Ok(Step::Item((head, body), used));` -> `return Ok(Step::Item((head, body), used + 1));`
@@ -858,10 +858,10 @@ where
 /// What a decoder holds between pushes: nothing outside its buffer, and a
 /// buffer within twice its limit.
 fn held(held: usize, allocated: usize, capacity: usize) -> Result<(), Why> {
-    // mutant: src/stdlib/codec/mod.rs:379 `0` -> `1`
+    // mutant: src/stdlib/codec/mod.rs:held `0` -> `1`
     // input: seed-1
     ensure_eq!(held, 0, "nothing held outside the buffer");
-    // mutant: src/stdlib/codec/buffer.rs:261 `.min(self.limit.saturating_mul(2))` -> `.min(self.limit.saturating_mul(2)).max(self.limit * 3)`
+    // mutant: src/stdlib/codec/buffer.rs:size `.min(self.limit.saturating_mul(2))` -> `.min(self.limit.saturating_mul(2)).max(self.limit * 3)`
     // input: seed-1
     ensure!(
         allocated <= 2 * capacity,
@@ -883,7 +883,7 @@ fn check_complete(events: &[Seen], whole: &[Seen]) -> Result<(), Why> {
         if whole.next().is_none() {
             // mutant: src/stdlib/protocols/http1.rs:1306 `self.head_bytes = Some(n);` -> `self.head_bytes = Some(n.saturating_sub(2));`
             // input: seed-1
-            // mutant: src/stdlib/protocols/http1.rs:1379 `body.extend_from_slice(data);` -> `body.extend_from_slice(&data[1..]);`
+            // mutant: src/stdlib/protocols/http1.rs:collect_body `body.extend_from_slice(data);` -> `body.extend_from_slice(&data[1..]);`
             // input: seed-2
             // mutant: src/stdlib/protocols/http1.rs:1297 `let window = &input[..input.len().min(self.wire_limit)];` -> `let window = &input[..input.len().min(64)];`
             // input: seed-2

@@ -770,7 +770,7 @@ fn sent(sender: Sender, datagram: &[u8]) -> Vec<[u8; 8]> {
             // so under one key too.
             if let Some(c) = context {
                 let last = log.last_pn.insert(c, pn);
-                // mutant: quinn-proto/src/connection/spaces.rs:163 `self.next_packet_number += 1;` -> `self.next_packet_number += 0;`
+                // mutant: quinn-proto/src/connection/spaces.rs:get_tx_number `self.next_packet_number += 1;` -> `self.next_packet_number += 0;`
                 // input: seed-0
                 assert!(
                     last.is_none_or(|l| l < pn),
@@ -803,7 +803,7 @@ fn sent(sender: Sender, datagram: &[u8]) -> Vec<[u8; 8]> {
                 // only PADDING, PING, ACK, CRYPTO and CONNECTION_CLOSE of
                 // type 0x1c.
                 if matches!(kind, Kind::Initial | Kind::Handshake) {
-                    // mutant: quinn-proto/src/connection/mod.rs:590 `space == SpaceId::Data && self.peer_supports_ack_frequency();` -> `self.peer_supports_ack_frequency();`
+                    // mutant: quinn-proto/src/connection/mod.rs:poll_transmit `space == SpaceId::Data && self.peer_supports_ack_frequency();` -> `self.peer_supports_ack_frequency();`
                     // input: seed-2
                     assert!(
                         matches!(frame, Frame::Other(0x00..=0x03 | 0x06 | 0x1c)),
@@ -836,7 +836,7 @@ fn sent(sender: Sender, datagram: &[u8]) -> Vec<[u8; 8]> {
                             .get(&id)
                             .copied()
                             .unwrap_or(STREAM_WINDOW);
-                        // mutant: quinn-proto/src/connection/streams/send.rs:72 `let budget = self.max_data - self.pending.offset();` -> `let budget = self.max_data + 100 - self.pending.offset();`
+                        // mutant: quinn-proto/src/connection/streams/send.rs:write `let budget = self.max_data - self.pending.offset();` -> `let budget = self.max_data + 100 - self.pending.offset();`
                         // input: seed-0
                         assert!(end <= limit, "stream data past MAX_STREAM_DATA");
                         let high = me.stream_end.entry(id).or_default();
@@ -845,14 +845,14 @@ fn sent(sender: Sender, datagram: &[u8]) -> Vec<[u8; 8]> {
                         // Section 4.1: the sum of the highest offsets sent on
                         // all streams stays within MAX_DATA.
                         let total: u64 = me.stream_end.values().sum();
-                        // mutant: quinn-proto/src/connection/streams/state.rs:848 `(self.max_data - self.data_sent)` -> `(self.max_data + 3000 - self.data_sent)`
+                        // mutant: quinn-proto/src/connection/streams/state.rs:write_limit `(self.max_data - self.data_sent)` -> `(self.max_data + 3000 - self.data_sent)`
                         // input: seed-10
                         assert!(total <= me.max_data, "stream data past MAX_DATA");
                         // Section 4.6: a stream is opened only within
                         // MAX_STREAMS.
                         if initiated_by(id, side) {
                             let uni = usize::from(id & 2 != 0);
-                            // mutant: quinn-proto/src/connection/streams/mod.rs:53 `>= self.state.max[dir as usize]` -> `> self.state.max[dir as usize]`
+                            // mutant: quinn-proto/src/connection/streams/mod.rs:open `>= self.state.max[dir as usize]` -> `> self.state.max[dir as usize]`
                             // input: seed-8
                             assert!(id >> 2 < me.max_streams[uni], "a stream past MAX_STREAMS");
                         }
@@ -1139,7 +1139,7 @@ impl World {
                 // connection started on, until the path is validated, at
                 // most three times what came from that address.
                 if self.origin.get(&c) != Some(&to) && !path_ok {
-                    // mutant: quinn-proto/src/connection/mod.rs:1258 `if remote == self.path.remote {` -> `if true {`
+                    // mutant: quinn-proto/src/connection/mod.rs:handle_event `if remote == self.path.remote {` -> `if true {`
                     // input: seed-17
                     assert!(
                         sent[&to] <= 3 * from(&to),
@@ -1154,7 +1154,7 @@ impl World {
                 // connection (Version Negotiation, Retry, a stateless
                 // reset, a refusal) is less than three times the datagram
                 // it answers.
-                // mutant: quinn-proto/src/endpoint.rs:338 `if datagram_len < MIN_INITIAL_SIZE as usize {` -> `if false {`
+                // mutant: quinn-proto/src/endpoint.rs:handle_buffer `if datagram_len < MIN_INITIAL_SIZE as usize {` -> `if false {`
                 // input: seed-11
                 assert!(
                     datagram.len() < 3 * answers,
@@ -1329,7 +1329,7 @@ impl World {
             .iter()
             .any(|k| matches!(k, Kind::VersionNegotiation | Kind::Retry))
         {
-            // mutant: quinn-proto/src/endpoint.rs:338 `if datagram_len < MIN_INITIAL_SIZE as usize {` -> `if false {`
+            // mutant: quinn-proto/src/endpoint.rs:handle_buffer `if datagram_len < MIN_INITIAL_SIZE as usize {` -> `if false {`
             // input: seed-13
             assert!(
                 datagram.len() >= 1200,
@@ -1526,7 +1526,7 @@ impl World {
                     Ok(Some(chunk)) => {
                         // RFC 9000 section 2.2: stream data reaches the
                         // application in order, each byte once.
-                        // mutant: quinn-proto/src/connection/assembler.rs:133 `self.bytes_read += chunk.bytes.len() as u64;` -> `self.bytes_read += chunk.bytes.len() as u64 + 1;`
+                        // mutant: quinn-proto/src/connection/assembler.rs:read `self.bytes_read += chunk.bytes.len() as u64;` -> `self.bytes_read += chunk.bytes.len() as u64 + 1;`
                         // input: seed-0
                         assert_eq!(
                             chunk.offset,
@@ -1534,7 +1534,7 @@ impl World {
                             "an ordered read does not continue the stream"
                         );
                         flow.read.extend_from_slice(&chunk.bytes);
-                        // mutant: quinn-proto/src/frame.rs:714 `self.bytes.get_var()? }` -> `self.bytes.get_var()? - 1 }`
+                        // mutant: quinn-proto/src/frame.rs:try_next `self.bytes.get_var()? }` -> `self.bytes.get_var()? - 1 }`
                         // input: seed-0
                         assert!(
                             flow.written.starts_with(&flow.read),
@@ -1543,7 +1543,7 @@ impl World {
                     }
                     Ok(None) => {
                         // The end of the stream is the end the writer set.
-                        // mutant: quinn-proto/src/connection/streams/recv.rs:428 `if size == Some(rs.end) && rs.assembler.bytes_read() == rs.end {` -> `if size == Some(rs.end) {`
+                        // mutant: quinn-proto/src/connection/streams/recv.rs:next `if size == Some(rs.end) && rs.assembler.bytes_read() == rs.end {` -> `if size == Some(rs.end) {`
                         // input: seed-15
                         assert!(
                             flow.finished && flow.read == flow.written,
@@ -1582,7 +1582,7 @@ impl World {
 fn client_sends(sender: Sender, datagram: &[u8]) {
     sent(sender, datagram);
     for k in packets(datagram).iter().map(|p| p.kind) {
-        // mutant: quinn-proto/src/endpoint.rs:331 `if self.server_config.is_none() {` -> `if false {`
+        // mutant: quinn-proto/src/endpoint.rs:handle_buffer `if self.server_config.is_none() {` -> `if false {`
         // input: seed-12
         assert!(
             !matches!(k, Kind::VersionNegotiation | Kind::Retry),

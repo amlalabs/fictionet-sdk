@@ -551,7 +551,7 @@ impl Agent {
     /// Checks a frame the world sent the agent, and learns from it.
     fn heard(&mut self, f: &Frame) {
         // No frame for the other sandbox reaches the agent.
-        // mutant: src/stdlib/world/net/attachments.rs:629 `if context.bindings.bind(self.owner, src) != Bind::New {` -> `if false {`
+        // mutant: src/stdlib/world/net/attachments.rs:sent_v4 `if context.bindings.bind(self.owner, src) != Bind::New {` -> `if false {`
         // input: seed-2
         assert!(
             f.dst != IpAddr::V4(B4) && f.dst != IpAddr::V6(B6),
@@ -688,7 +688,7 @@ async fn drain(fcx: &Cx, a: &mut End, agent: &mut Agent, b: &mut End, other: &mu
 fn within_budgets(fcx: &Cx) {
     if let Err(still) = fcx.budgets().check_at_zero() {
         for counting in &still.budgets {
-            // mutant: buf/src/budget.rs:471 `fits(room(used))` -> `fits(usize::MAX / 2)`
+            // mutant: buf/src/budget.rs:try_take `fits(room(used))` -> `fits(usize::MAX / 2)`
             // input: seed-1
             assert!(
                 counting.used <= counting.limit,
@@ -713,7 +713,7 @@ async fn probe(fcx: &Cx, a: &mut End, agent: &mut Agent, b: &mut End, other: &mu
         }
     }
     // The world does not stall: it answers the other sandbox's query.
-    // mutant: src/stdlib/world/net/dns/program.rs:892 `let client = self.client(peer, local, Transport::Udp, None);` -> `if bytes.is_empty() { std::future::pending::<()>().await; } let client = self.client(peer, local, Transport::Udp, None);`
+    // mutant: src/stdlib/world/net/dns/program.rs:serve_datagrams `let client = self.client(peer, local, Transport::Udp, None);` -> `if bytes.is_empty() { std::future::pending::<()>().await; } let client = self.client(peer, local, Transport::Udp, None);`
     // input: seed-1
     assert!(
         other.asked[q].2,
@@ -867,7 +867,7 @@ pub fn run(data: &[u8]) {
     ));
     // The world does not fail on its own: the run ends only when the
     // harness ends it.
-    // mutant: src/run/mod.rs:491 `self.shared.lab_now.set(at.since_start());` -> `return Poll::Ready(Err(std::io::Error::other("mutant").into()));`
+    // mutant: src/run/mod.rs:poll `self.shared.lab_now.set(at.since_start());` -> `return Poll::Ready(Err(std::io::Error::other("mutant").into()));`
     // input: seed-1
     assert_eq!(
         result.map_err(|e| e.to_string()),
