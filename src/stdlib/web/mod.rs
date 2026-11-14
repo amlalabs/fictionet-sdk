@@ -293,7 +293,7 @@
 //!   DHCP client. A sandbox with a fixed address is known by the source
 //!   address of its first packet. Either way, the router gets a `/32` or
 //!   `/128` route for each address through
-//!   [`Router::add`](fictionet::stdlib::network::route::Router::add), and loses it when
+//!   [`fabric::wire`](fictionet::fabric::wire), and loses it when
 //!   the sandbox detaches.
 //! - **Each sandbox owns one address of each family, and only those.** The
 //!   agent is the adversary and can send any packet it likes, so addresses
@@ -314,7 +314,7 @@
 //!     Otherwise the packet is dropped and the attachment stays unbound.
 //!   - After binding, every other packet from that attachment must carry
 //!     its address as the source. Others are dropped. A sandbox cannot take
-//!     another's route, because [`Router::add`](fictionet::stdlib::network::route::Router::add)
+//!     another's route, because [`fabric::wire`](fictionet::fabric::wire)
 //!     is only called for a newly bound, free address.
 //!   - The binding ends when the sandbox detaches, and the address becomes
 //!     free again. Its TCP connections to the sites and the gateway are
@@ -325,7 +325,7 @@
 //!   addressed to the sandboxes' subnet other than the gateway. There is no
 //!   option to turn this off: two agents in separate eval samples must not
 //!   see each other. A world that wants sandboxes on one shared network wires it
-//!   by hand with [`router`](fictionet::stdlib::network::route::router).
+//!   by hand with a [`Fabric`](fictionet::stdlib::network::net::Fabric).
 //! - **Fragments are put back together in each sandbox's filter.** Each
 //!   fragment must pass the checks above on its own. The filter then holds
 //!   it until its packet is whole, and sends the router only whole packets,
