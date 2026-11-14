@@ -168,6 +168,21 @@ impl Room<'_> {
         false
     }
 
+    /// Folds `from` into `into`, as [`Env::absorb`].
+    ///
+    /// # Missteps
+    ///
+    /// [`Misstep::ForeignCharge`] unless both are charges the world holds
+    /// on this proc's own node, and two charges: `from` is handed back,
+    /// and nothing changes.
+    pub fn absorb(&mut self, into: &mut Charge, from: Charge) -> Result<(), Charge> {
+        if into.node() != self.budget || !self.core.absorb(into, &from) {
+            self.declared.misstep(Misstep::ForeignCharge);
+            return Err(from);
+        }
+        Ok(())
+    }
+
     /// This view again, for a shorter time: what a call that hands it on
     /// and keeps it after gives away.
     pub fn reborrow(&mut self) -> Room<'_> {
@@ -960,6 +975,20 @@ impl<'w, S, P> Env<'w, S, P> {
     /// As [`Room::resize`].
     pub fn resize(&mut self, charge: &mut Charge, bytes: usize) -> bool {
         self.room().resize(charge, bytes)
+    }
+
+    /// Folds `from` into `into`, two charges on this proc's own node:
+    /// `into` then stands for the bytes of both, and `from` is gone. No
+    /// count changes in any node, so the fold never waits, is never
+    /// refused for room, and readies no proc that waits for room: unlike
+    /// giving `from` back and growing `into`, which lets an older wait
+    /// take the bytes in between.
+    ///
+    /// # Missteps
+    ///
+    /// As [`Room::absorb`].
+    pub fn absorb(&mut self, into: &mut Charge, from: Charge) -> Result<(), Charge> {
+        self.room().absorb(into, from)
     }
 
     /// A new budget node under this proc's, of at most `limit` bytes.

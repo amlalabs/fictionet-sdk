@@ -246,6 +246,7 @@ verus! {
         }
 
         /// Each child of `node` lies under `id`, through `node`.
+        #[verifier::spinoff_prover]
         proof fn children_under(
             &self, id: BudgetId, start: vstd::seq::Seq<BudgetId>, at: int, node: BudgetId,
             list: vstd::seq::Seq<BudgetId>,

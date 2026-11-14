@@ -521,6 +521,7 @@ verus! {
         final(procs).keyed_arena() == old(procs).keyed_arena(),
         verus_proofs::queued_kept(*old(procs), old(ready)@)
             ==> verus_proofs::queued_kept(*final(procs), final(ready)@),
+        verus_proofs::readied(*old(procs), *final(procs)),
 ))]
 #[allow(
     clippy::collapsible_if,
@@ -725,6 +726,7 @@ impl Core {
             final(self).procs.keyed_arena() == old(self).procs.keyed_arena(),
             *final(self) == (Core { procs: final(self).procs, ready: final(self).ready, ..*old(self) }),
             final(self).now == old(self).now,
+            verus_proofs::readied(old(self).procs, final(self).procs),
     ))]
     pub(super) fn ready(&mut self, id: ProcId) {
         ready_in(&mut self.procs, &mut self.ready, id);
@@ -823,32 +825,51 @@ impl Core {
     /// to older readied waits: its packet's link has closed, so that the
     /// packet would be dropped, or its node admits the bytes beside them
     /// by the rule for room.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(
+        requires self.kept(),
+    ))]
     fn goes(&self, wait: &Wait, promised: &Promised) -> bool {
-        wait.want
-            .link()
-            .is_some_and(|link| self.links.rest(link).is_none_or(|ends| !ends.open()))
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! { self.budgets.tracks_live(self.holdings(), self.root); }
+        let closed = match wait.want.link() {
+            Some(link) => match self.links.rest(link) {
+                Some(ends) => !ends.open(),
+                None => true,
+            },
+            None => false,
+        };
+        closed
             || self
                 .budgets
                 .admits_beside(Some(wait.by), wait.through, wait.need, promised)
     }
 
     /// Whether a proc is in the ready queue.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
     fn queued(&self, id: ProcId) -> bool {
-        self.procs.rest(id.0).is_some_and(|rest| rest.queued)
+        match self.procs.rest(id.0) {
+            Some(rest) => rest.queued,
+            None => false,
+        }
     }
 
     /// Whether the wait for room armed at `armed` goes through beside the
     /// older waits that share a node with it and whose procs are ready:
     /// the rule by which a release readies waits.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(
+        requires self.kept(),
+    ))]
     pub(super) fn wait_goes(&self, armed: u64) -> bool {
         let Some(&wait) = self.budgets.wait_at(armed) else {
             return false;
         };
-        self.goes(&wait, &self.promised_before(wait.by, wait.through, armed))
+        let promised = self.promised_before(wait.by, wait.through, armed);
+        self.goes(&wait, &promised)
     }
 
     /// The bytes promised to the waits of procs other than `by` that are
     /// ready, share a node with `node` and were armed before `armed`.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
     fn promised_before(&self, by: ProcId, node: BudgetId, armed: u64) -> Promised {
         let mut promised = Promised::new();
         let sharing = self.budgets.waiting(node);
@@ -857,10 +878,10 @@ impl Core {
             if older >= armed {
                 break;
             }
-            if let Some(&before) = self.budgets.wait_at(older)
-                && before.by != by
-                && self.queued(before.by)
-            {
+            let Some(&before) = self.budgets.wait_at(older) else {
+                continue;
+            };
+            if before.by != by && self.queued(before.by) {
                 self.budgets.promise(&before, &mut promised);
             }
         }
@@ -871,22 +892,38 @@ impl Core {
     /// the rule for room: the bytes fit beside those of the older waits
     /// ahead of its own whose procs are ready, and beside those of every
     /// such wait if it has none. False for a retired proc.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(
+        requires self.kept(),
+    ))]
     pub(super) fn room_fits(&self, id: ProcId, bytes: usize) -> bool {
-        self.procs.rest(id.0).is_some_and(|proc| {
-            let armed = self
-                .budgets
-                .wait_for(id, Want::Charge)
-                .map_or(u64::MAX, |(armed, _)| armed);
-            let promised = self.promised_before(id, proc.budget, armed);
-            self.budgets
-                .admits_beside(Some(id), proc.budget, bytes, &promised)
-        })
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! { self.budgets.tracks_live(self.holdings(), self.root); }
+        let Some(proc) = self.procs.rest(id.0) else {
+            return false;
+        };
+        let armed = match self.budgets.wait_for(id, Want::Charge) {
+            Some((armed, _)) => armed,
+            None => u64::MAX,
+        };
+        let promised = self.promised_before(id, proc.budget, armed);
+        self.budgets
+            .admits_beside(Some(id), proc.budget, bytes, &promised)
     }
 
     /// The bytes `id` waits to charge to its own node, if a charge was
     /// refused.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(
+        requires self.kept(),
+    ))]
+    #[allow(
+        clippy::manual_map,
+        reason = "Verus reads a match, and not a closure passed to map"
+    )]
     pub(super) fn charge_wait(&self, id: ProcId) -> Option<usize> {
-        Some(self.budgets.wait_for(id, Want::Charge)?.1.need)
+        match self.budgets.wait_for(id, Want::Charge) {
+            Some((_, wait)) => Some(wait.need),
+            None => None,
+        }
     }
 
     /// A charge of `bytes` to `id`'s own node, if it goes through by the
@@ -934,8 +971,14 @@ impl Core {
 
     /// Ends `id`'s wait for room for `want`, if it waits: its bytes went
     /// through.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(
+        requires old(self).kept(),
+        ensures final(self).kept(), old(self).roomed(*final(self)),
+    ))]
     fn served(&mut self, id: ProcId, want: Want) {
-        if let Some(armed) = self.budgets.wait_for(id, want).map(|(armed, _)| armed) {
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! { old(self).roomed_same(); }
+        if let Some((armed, _)) = self.budgets.wait_for(id, want) {
             self.end_wait(armed);
         }
     }
@@ -943,33 +986,90 @@ impl Core {
     /// Ends the wait for room armed at `armed`, and gives the waits behind
     /// it the room it held: any reservation, and, if its proc was ready,
     /// the bytes promised to it.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(
+        requires old(self).kept(),
+        ensures final(self).kept(), old(self).roomed(*final(self)),
+            final(self).arming == old(self).arming,
+    ))]
     fn end_wait(&mut self, armed: u64) {
-        if let Some((wait, freed)) = self.budgets.unwait(armed) {
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! { self.budgets.tracks_kept(self.holdings(), self.root); }
+        let ended = self.budgets.unwait(armed);
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        let unwaited = verus_exec_expr!(Ghost(*self));
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! { old(self).rewaited(unwaited@); }
+        if let Some((wait, freed)) = ended {
             self.reservations_freed(&freed);
+            #[cfg(all(verus_keep_ghost, verus_world))]
+            let freed = verus_exec_expr!(Ghost(*self));
             if self.budgets.contains(wait.through) {
                 self.rooms_freed(wait.through);
+            }
+            #[cfg(all(verus_keep_ghost, verus_world))]
+            proof! {
+                if *self == freed@ {
+                    freed@.roomed_same();
+                }
+                unwaited@.roomed_on(freed@, *self);
+                old(self).roomed_on(unwaited@, *self);
             }
         }
     }
 
     /// Ends every wait for room of `id`'s.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(
+        requires old(self).kept(),
+        ensures final(self).kept(), old(self).roomed(*final(self)),
+    ))]
     fn end_waits(&mut self, id: ProcId) {
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! { old(self).roomed_same(); self.budgets.tracks_kept(self.holdings(), self.root); }
         let mut ended: Seq<u64, WAITS> = Seq::new();
+        #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(walk =>
+            invariant vstd::std_specs::iter::IteratorSpec::obeys_prophetic_iter_laws(&walk.iter),
+        ))]
         for (armed, _) in self.budgets.waits_of(id) {
             ended.push(armed);
         }
+        #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(
+            invariant self.kept(), old(self).roomed(*self),
+        ))]
         for at in 0..ended.len() {
+            #[cfg(all(verus_keep_ghost, verus_world))]
+            let before = verus_exec_expr!(Ghost(*self));
             self.end_wait(*ended.get(at).expect("within the length"));
+            #[cfg(all(verus_keep_ghost, verus_world))]
+            proof! { old(self).roomed_on(before@, *self); }
         }
     }
 
     /// Readies the waits that room held for a reservation at each of
     /// `nodes` may now serve.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(
+        requires old(self).kept(),
+        ensures final(self).kept(), old(self).roomed(*final(self)),
+            final(self).arming == old(self).arming,
+    ))]
     fn reservations_freed(&mut self, nodes: &Seq<BudgetId, NODES>) {
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! { old(self).roomed_same(); }
+        #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(
+            invariant self.kept(), old(self).roomed(*self), self.arming == old(self).arming,
+        ))]
         for at in 0..nodes.len() {
             let node = *nodes.get(at).expect("within the length");
+            #[cfg(all(verus_keep_ghost, verus_world))]
+            let before = verus_exec_expr!(Ghost(*self));
             if self.budgets.contains(node) {
                 self.rooms_freed(node);
+            }
+            #[cfg(all(verus_keep_ghost, verus_world))]
+            proof! {
+                if *self == before@ {
+                    before@.roomed_same();
+                }
+                old(self).roomed_on(before@, *self);
             }
         }
     }
@@ -977,21 +1077,35 @@ impl Core {
     /// Readies every wait for room that bytes freed at `node` may serve:
     /// each wait under a node with a limit at or above it whose bytes now
     /// go through, oldest first.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(
+        requires old(self).kept(),
+        ensures final(self).kept(), old(self).roomed(*final(self)),
+            final(self).arming == old(self).arming,
+    ))]
     fn rooms_freed(&mut self, node: BudgetId) {
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! { old(self).roomed_same(); }
         let waiting = self.budgets.waiting(node);
         // What the readied waits older than the next one will take, as the
         // walk goes: every wait that shares a node with the next is in
         // this list, so the walk asks what `wait_goes` asks.
         let mut promised = Promised::new();
+        #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(
+            invariant self.kept(), old(self).roomed(*self), self.arming == old(self).arming,
+        ))]
         for at in 0..waiting.len() {
             let armed = *waiting.get(at).expect("within the length");
-            let Some(wait) = self.budgets.wait_at(armed).copied() else {
+            let Some(&wait) = self.budgets.wait_at(armed) else {
                 continue;
             };
             let queued = self.queued(wait.by);
             if queued || self.goes(&wait, &promised) {
                 if !queued {
+                    #[cfg(all(verus_keep_ghost, verus_world))]
+                    let before = verus_exec_expr!(Ghost(*self));
                     self.ready(wait.by);
+                    #[cfg(all(verus_keep_ghost, verus_world))]
+                    proof! { before@.readied_roomed(*self); old(self).roomed_on(before@, *self); }
                 }
                 self.budgets.promise(&wait, &mut promised);
             }
@@ -1004,15 +1118,17 @@ impl Core {
     /// again in the same step, it waits for the smaller of the two needs,
     /// and in a later step, for the new one. The proc is readied at once if
     /// the bytes would go through already.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(
+        requires old(self).kept(), old(self).arming < u64::MAX,
+        ensures final(self).kept(), old(self).roomed(*final(self)),
+    ))]
     pub(super) fn wait_room(&mut self, id: ProcId, want: Want, through: BudgetId, need: usize) {
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! { old(self).roomed_same(); self.budgets.tracks_kept(self.holdings(), self.root); }
         if !self.is_live(id) {
             return;
         }
-        let found = self
-            .budgets
-            .wait_for(id, want)
-            .map(|(armed, wait)| (armed, *wait));
-        let armed = match found {
+        let armed = match self.budgets.wait_for(id, want) {
             Some((armed, wait)) if wait.through == through => {
                 let need = if wait.asked {
                     wait.need.min(need)
@@ -1020,14 +1136,30 @@ impl Core {
                     need
                 };
                 let freed = self.budgets.renew(armed, need);
+                #[cfg(all(verus_keep_ghost, verus_world))]
+                let renewed = verus_exec_expr!(Ghost(*self));
+                #[cfg(all(verus_keep_ghost, verus_world))]
+                proof! { old(self).rewaited(renewed@); }
                 self.reservations_freed(&freed);
+                #[cfg(all(verus_keep_ghost, verus_world))]
+                proof! { old(self).roomed_on(renewed@, *self); }
                 armed
             }
             found => {
                 if let Some((armed, _)) = found {
                     self.end_wait(armed);
                 }
+                #[cfg(all(verus_keep_ghost, verus_world))]
+                proof! {
+                    if *self == *old(self) {
+                        old(self).roomed_same();
+                    }
+                }
                 let armed = self.next_arming();
+                #[cfg(all(verus_keep_ghost, verus_world))]
+                let ended = verus_exec_expr!(Ghost(*self));
+                #[cfg(all(verus_keep_ghost, verus_world))]
+                proof! { self.budgets.tracks_kept(self.holdings(), self.root); }
                 self.budgets.wait(
                     armed,
                     Wait {
@@ -1038,11 +1170,17 @@ impl Core {
                         asked: true,
                     },
                 );
+                #[cfg(all(verus_keep_ghost, verus_world))]
+                proof! { ended@.rewaited(*self); old(self).roomed_on(ended@, *self); }
                 armed
             }
         };
         if self.wait_goes(armed) {
+            #[cfg(all(verus_keep_ghost, verus_world))]
+            let before = verus_exec_expr!(Ghost(*self));
             self.ready(id);
+            #[cfg(all(verus_keep_ghost, verus_world))]
+            proof! { before@.readied_roomed(*self); old(self).roomed_on(before@, *self); }
         }
     }
 
@@ -2028,6 +2166,31 @@ impl Core {
         if let Some(node) = self.budgets.release(charge) {
             self.rooms_freed(node);
         }
+    }
+
+    /// Folds `from` into `into`, two charges the tree holds on one node:
+    /// `into` stands for the bytes of both, and `from` is held no more. No
+    /// node's count changes, so no room is freed and no proc is readied.
+    /// False, with nothing changed, if the tree does not hold both as two
+    /// charges on one node.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(result =>
+        requires old(self).kept(),
+        ensures final(self).kept(),
+            *final(self) == (Core { budgets: final(self).budgets, ..*old(self) }),
+            result ==> old(self).budgets.absorbed(final(self).budgets, *old(into), *from, *final(into)),
+            !result ==> *final(self) == *old(self) && *final(into) == *old(into),
+    ))]
+    pub(super) fn absorb(&mut self, into: &mut super::Charge, from: &super::Charge) -> bool {
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        let before = verus_exec_expr!(Ghost(*into));
+        let absorbed = self.budgets.absorb(into, from);
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! {
+            if absorbed {
+                old(self).absorb_kept(*self, before@, *from, *into);
+            }
+        }
+        absorbed
     }
 
     /// A new budget node of at most `limit` bytes under `parent`, or under

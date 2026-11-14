@@ -73,7 +73,8 @@
 //!   ways, finds one more packet waiting at the other end.
 //! - **Paid.** A free proc's paid read takes a packet exactly when it
 //!   gets that packet's charge: one packet fewer waits at its end if it
-//!   holds a charge after the step, and as many as before if not.
+//!   holds more bytes after the step, folded into the charge it held if
+//!   it held one, and as many wait as before, with what it held, if not.
 //! - **Rollback.** A step in which a proc says a charge of its was refused
 //!   changes no node's count.
 //! - **FreshIds.** The id of a proc of the tree whose cancel was noted
@@ -256,7 +257,7 @@ pub enum Variant {
 /// Each rule the core's [`Mutation`]s take out, with the property the free
 /// procs break without it, and the deleted model's control that took out
 /// the same rule.
-pub const CONTROLS: [(Mutation, Property, &str); 21] = [
+pub const CONTROLS: [(Mutation, Property, &str); 22] = [
     (
         Mutation::DeadlineIgnoresReady,
         Property::OuterIsWoken,
@@ -331,6 +332,11 @@ pub const CONTROLS: [(Mutation, Property, &str); 21] = [
         Mutation::PaidTakeDrops,
         Property::Paid,
         "a packet read before there is room to keep it",
+    ),
+    (
+        Mutation::FoldDropsBytes,
+        Property::Paid,
+        "a charge folded into another without its bytes",
     ),
     (
         Mutation::CancelsSiblings,
@@ -1533,7 +1539,7 @@ impl Model for WorldCore {
                 // before it.
                 let reading = front_free(lab).and_then(|(id, free)| {
                     let at = free.reads_paid(action)?;
-                    Some((id, at, waiting_at(&lab.world.view(), at)))
+                    Some((id, at, waiting_at(&lab.world.view(), at), free.held()))
                 });
                 let unchanged = front_free(lab)
                     .is_some_and(|(_, free)| changes_nothing(&lab.world.view(), free, action));
@@ -1548,8 +1554,8 @@ impl Model for WorldCore {
                 if let Some((sender, from, before)) = sending {
                     note_delivered(lab, sender, from, before, sent);
                 }
-                if let Some((reader, at, before)) = reading {
-                    note_paid(lab, reader, at, before);
+                if let Some((reader, at, before, held)) = reading {
+                    note_paid(lab, reader, at, before, held);
                 }
             }
             Choice::Next => {
@@ -1823,13 +1829,18 @@ fn waiting_at(view: &View<'_>, end: LinkEnd) -> usize {
         .map_or(0, |at| at.queued)
 }
 
-/// Paid, after `reader`'s paid read at `at` with `before` packets waiting
-/// there: it holds a charge now exactly when one packet fewer waits.
-fn note_paid(lab: &mut Lab, reader: ProcId, at: LinkEnd, before: usize) {
-    let holds = matches!(lab.world.part(reader), Some(Part::Free(free)) if free.holds());
+/// Paid, after `reader`'s paid read at `at`, with `before` packets waiting
+/// there and `held` bytes in the charge it held: it holds more bytes now
+/// exactly when one packet fewer waits, and otherwise as many wait as
+/// before.
+fn note_paid(lab: &mut Lab, reader: ProcId, at: LinkEnd, before: usize, held: usize) {
+    let holds = match lab.world.part(reader) {
+        Some(Part::Free(free)) => free.held(),
+        _ => 0,
+    };
     let after = waiting_at(&lab.world.view(), at);
     let taken = before.checked_sub(1) == Some(after);
-    if holds != taken || (!holds && after != before) {
+    if (holds > held) != taken || (!taken && (after != before || holds != held)) {
         lab.broken.get_or_insert(Broken::Unpaid { reader });
     }
 }

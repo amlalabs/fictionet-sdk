@@ -882,6 +882,7 @@ impl<K: Ord + Copy, V: Keys, const N: usize> IndexedTable<K, V, N> {
         requires self.indexed(), super::super::indexed::verus_proofs::ordered::<K>(),
             super::super::indexed::verus_proofs::ordered::<V::Key>(),
         ensures vstd::std_specs::iter::IteratorSpec::obeys_prophetic_iter_laws(&result),
+            vstd::std_specs::iter::IteratorSpec::decrease(&result) is Some,
             super::super::indexed::verus_proofs::found_keys(vstd::std_specs::iter::IteratorSpec::remaining(&result))
                 == super::super::indexed::verus_proofs::named_keys(self.table(), key),
             super::super::indexed::verus_proofs::stored(self.table(), vstd::std_specs::iter::IteratorSpec::remaining(&result))
