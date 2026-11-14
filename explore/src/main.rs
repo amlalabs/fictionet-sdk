@@ -1898,6 +1898,7 @@ impl Exploration {
                             property,
                         ),
                     ])
+                    + world_buffers()
             }
             Exploration::WorldEdge => {
                 let property = |broken: &world_edge::Broken| broken.property();
@@ -2323,6 +2324,40 @@ fn http2() -> usize {
 }
 
 /// How many of `met` are false.
+/// The world's buffer table under two holders, and its three wrong
+/// holders; returns how many did not give their verdict.
+fn world_buffers() -> usize {
+    use fictionet_explore::world_core::buffers::{Broken, Buffers, Property, Wrong};
+    let table = |wrong| Buffers { wrong, steps: 7 };
+    let property = |broken: &Broken| broken.property;
+    failed([
+        check_within(
+            "world buffers: every order of seven calls on the buffer table by two holders",
+            &table(Wrong::None),
+            Expect::Holds,
+            LARGE,
+        ),
+        breaks(
+            "world buffers with a holder that lets the old payer go before it pays (control)",
+            &table(Wrong::ReleasesFirst),
+            Property::Paid,
+            property,
+        ),
+        breaks(
+            "world buffers with a holder that keeps a piece it did not admit (control)",
+            &table(Wrong::KeepsUnadmitted),
+            Property::OnePayer,
+            property,
+        ),
+        breaks(
+            "world buffers with an owner that returns credit at hand-off and again at release (control)",
+            &table(Wrong::CreditTwice),
+            Property::CreditOnce,
+            property,
+        ),
+    ])
+}
+
 fn failed<const N: usize>(met: [bool; N]) -> usize {
     met.into_iter().filter(|met| !met).count()
 }
