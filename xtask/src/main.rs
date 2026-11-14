@@ -198,6 +198,20 @@ fn target_dir(root: &std::path::Path) -> std::path::PathBuf {
         .unwrap_or_else(|| root.join("target"))
 }
 
+/// What `cargo metadata` says of the workspace packages at `root`, without
+/// their dependencies, read as `T`.
+fn workspace_metadata<T: serde::de::DeserializeOwned>(root: &std::path::Path) -> Result<T> {
+    let output =
+        std::process::Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
+            .args(["metadata", "--no-deps", "--format-version=1"])
+            .current_dir(root)
+            .output()?;
+    if !output.status.success() {
+        return Err("cargo metadata failed".into());
+    }
+    Ok(serde_json::from_slice(&output.stdout)?)
+}
+
 /// Reserve a run directory without overwriting another invocation's artifacts.
 fn verification_run(parent: &std::path::Path) -> Result<std::path::PathBuf> {
     std::fs::create_dir_all(parent)?;

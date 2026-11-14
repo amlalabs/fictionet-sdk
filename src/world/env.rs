@@ -553,26 +553,67 @@ impl<'w, S, P> Env<'w, S, P> {
     /// [`Misstep::ArenaFull`] if the budget nodes', the links' or the
     /// attachments' arena is full, the last unless a stale attachment
     /// gives up its place: nothing changes, and the error names the arena.
+    ///
+    /// Verus proves the two steps it is made of, `attach_room` and
+    /// `attach_paid`, and leaves it out, with the core's `detach` and
+    /// `retire_budget` it calls between them, until those have contracts
+    /// (groups 2 and 3 in `verification/verus/README.md`).
     #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verifier::external)]
     pub(crate) fn attach_outside(
         &mut self,
         name: &str,
         mtu: u16,
         limit: usize,
     ) -> Result<(super::AttachId, BudgetId, LinkEnd), crate::AttachError> {
-        let stale = self
-            .core
-            .attachments
-            .iter()
-            .find(|(_, attached)| attached.name == name)
-            .map(|(id, _)| super::AttachId(id));
+        if let Some(stale) = self.attach_room(name)? {
+            self.core.detach(stale);
+        }
+        match self.attach_paid(name, mtu, limit) {
+            Ok(made) => Ok(made),
+            Err((node, error)) => {
+                self.core.retire_budget(node);
+                Err(error)
+            }
+        }
+    }
+
+    /// The stale attachment called `name`, if one is, once the budget
+    /// nodes', the links' and the attachments' arenas have room for an
+    /// attachment from outside, the last unless the stale one gives up its
+    /// place. If one is full, the step has misstepped with
+    /// [`Misstep::ArenaFull`], and the error names the arena.
+    #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
+    #[cfg_attr(all(verus_keep_ghost, verus_world), vstd::prelude::verus_spec(result =>
+        requires old(self).kept(),
+        ensures final(self).kept(), old(self).attach_roomed(&*final(self), name, result),
+    ))]
+    fn attach_room(&mut self, name: &str) -> Result<Option<super::AttachId>, crate::AttachError> {
+        let stale = self.core.attached_as(name);
         if let Some(arena) = self.core.outside_full(stale.is_some()) {
             self.declared.misstep(Misstep::ArenaFull(arena));
             return Err(crate::AttachError::ArenaFull(arena));
         }
-        if let Some(stale) = stale {
-            self.core.detach(stale);
-        }
+        Ok(stale)
+    }
+
+    /// A new node of `limit` bytes under the root, and an attachment
+    /// called `name`, whose largest packet is `mtu` bytes, paid for by it:
+    /// the attachment, the node, and the attachment's world end. If the
+    /// core refuses the attachment, the node and the refusal, for the
+    /// caller to retire the node. The step has worked either way.
+    #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
+    #[cfg_attr(all(verus_keep_ghost, verus_world), vstd::prelude::verus_spec(result =>
+        requires old(self).kept(), old(self).core.budgets.can_add(),
+        ensures final(self).kept(),
+            old(self).attach_paid_done(&*final(self), name, mtu, limit, result),
+    ))]
+    fn attach_paid(
+        &mut self,
+        name: &str,
+        mtu: u16,
+        limit: usize,
+    ) -> Result<(super::AttachId, BudgetId, LinkEnd), (BudgetId, crate::AttachError)> {
         self.declared.worked = true;
         let node = self.core.add_budget(None, limit);
         match self.core.attach(name, mtu, node) {
@@ -580,10 +621,7 @@ impl<'w, S, P> Env<'w, S, P> {
                 let end = self.core.end(id).expect("the attachment was just made");
                 Ok((id, node, end))
             }
-            Err(error) => {
-                self.core.retire_budget(node);
-                Err(error)
-            }
+            Err(error) => Err((node, error)),
         }
     }
 

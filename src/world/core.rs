@@ -537,6 +537,13 @@ pub(super) struct Core {
     pub(super) posts: IndexedTable<PostKey, Poster, PROCS>,
 }
 
+// A walk over every attachment that found none called a name finds that
+// none is (`Core::attached_as`).
+#[cfg(all(verus_keep_ghost, verus_world))]
+verus! {
+    broadcast use verus_proofs::none_named;
+}
+
 /// Puts `id` on the ready queue, unless it is there already or gone.
 #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(
     ensures old(procs).paired() ==> final(procs).paired(),
@@ -652,6 +659,9 @@ impl Core {
     /// a place in each, but it takes the attachments' place of a stale one
     /// it `replaces`.
     #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(result =>
+        ensures result == verus_proofs::outside_full(*self, replaces),
+    ))]
     pub(super) fn outside_full(&self, replaces: bool) -> Option<super::Arena> {
         if self.budgets.is_full() {
             Some(super::Arena::BudgetNodes)
@@ -1988,8 +1998,32 @@ impl Core {
 
     /// A new budget node of at most `limit` bytes under `parent`, or under
     /// the root.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(result =>
+        requires old(self).kept(), old(self).budgets.can_add(),
+            match parent {
+                Some(parent) => old(self).budgets.node_map().contains_key(parent.identity()),
+                None => true,
+            },
+        ensures final(self).kept(),
+            *final(self) == (Core { budgets: final(self).budgets, ..*old(self) }),
+            final(self).budgets.added_node(old(self).budgets, result, limit,
+                Some(match parent { Some(parent) => parent, None => old(self).root })),
+            final(self).budgets.node_map().contains_key(result.identity()),
+    ))]
     pub(super) fn add_budget(&mut self, parent: Option<BudgetId>, limit: usize) -> BudgetId {
-        self.budgets.add(Some(parent.unwrap_or(self.root)), limit)
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        let before = verus_exec_expr!(Ghost(*self));
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! { self.budgets.tracks_live(self.holdings(), self.root); }
+        let parent = parent.unwrap_or(self.root);
+        let node = self.budgets.add(Some(parent), limit);
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! {
+            assert(self.holdings() == before@.holdings());
+            self.budgets.added_live(before@.budgets, node, limit, Some(parent));
+            Budgets::add_tracks(before@.budgets, self.budgets, self.holdings(), self.root, node, limit, parent);
+        }
+        node
     }
 
     /// Retires `node` and every node under it. A link paid for by one of
@@ -1997,6 +2031,10 @@ impl Core {
     /// root from now on, which takes on what its queues hold. A wait for
     /// room that names one of them ends, with any reservation it held, and
     /// its proc is readied: a packet's next try counts against the root.
+    ///
+    /// Verus leaves it out until the contract on `Budgets::end_waits`
+    /// lands (group 3 in `verification/verus/README.md`).
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verifier::external)]
     pub(super) fn retire_budget(&mut self, node: BudgetId) {
         let parent = self.budgets.parent(node);
         let mut moved: Seq<Id<Link>, LINKS> = Seq::new();
@@ -2062,12 +2100,47 @@ impl Core {
 
     // Attachments.
 
+    /// The attachment called `name`, if one is.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(result =>
+        requires self.attachments.valid(),
+        ensures verus_proofs::named(self.attachments, name@, result),
+    ))]
+    pub(super) fn attached_as(&self, name: &str) -> Option<AttachId> {
+        #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(progress =>
+            invariant vstd::std_specs::iter::IteratorSpec::obeys_prophetic_iter_laws(&progress.iter),
+                self.attachments.iteration_from(progress.seq(), 0),
+                forall|k: int| 0 <= k < progress.index() ==> (#[trigger] progress.seq()[k]).1.name@ != name@,
+            ensures verus_proofs::named(self.attachments, name@, None),
+        ))]
+        for (id, attached) in self.attachments.iter() {
+            if attached.name.as_str().eq(name) {
+                return Some(AttachId(id));
+            }
+        }
+        None
+    }
+
+    /// A new attachment called `name`, whose largest packet is `mtu`
+    /// bytes, paid for by `payer`: its link holds nothing, and both of its
+    /// ends belong to no proc. Refused, with nothing changed, if the name
+    /// is empty or longer than 255 bytes, if an attachment has it, or if
+    /// the links' or the attachments' arena is full.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(result =>
+        requires old(self).kept(), old(self).budgets.node_map().contains_key(payer.identity()),
+        ensures final(self).kept(),
+            verus_proofs::attach_done(*old(self), *final(self), name, mtu, payer, result),
+    ))]
     pub(super) fn attach(
         &mut self,
         name: &str,
         mtu: u16,
         payer: BudgetId,
     ) -> Result<AttachId, AttachError> {
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! {
+            self.budgets.tracks_live(self.holdings(), self.root);
+            self.budgets.lookup_map(payer);
+        }
         assert!(
             self.budgets.contains(payer),
             "an attachment is paid for by a budget node that is there"
@@ -2075,11 +2148,7 @@ impl Core {
         if name.is_empty() || name.len() > 255 {
             return Err(AttachError::BadName);
         }
-        if self
-            .attachments
-            .iter()
-            .any(|(_, attached)| attached.name == name)
-        {
+        if self.attached_as(name).is_some() {
             return Err(AttachError::Taken);
         }
         if self.links.is_full() {
@@ -2088,6 +2157,10 @@ impl Core {
         if self.attachments.is_full() {
             return Err(AttachError::ArenaFull(super::Arena::Attachments));
         }
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        let before = verus_exec_expr!(Ghost(*self));
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! { LinkKey::ordered(); Link::keys_compare(); }
         let link = self
             .links
             .insert(Link::new(None, payer, false), Ends::new());
@@ -2106,9 +2179,22 @@ impl Core {
                 ..made
             },
         );
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! {
+            let key = (link.slot_index(), link.slot_generation());
+            assert(self.links.keyed_arena().values() =~= before@.links.keyed_arena().values()
+                .insert(key, verus_proofs::attachment_link(id, payer)));
+            verus_proofs::attach_kept(before@, *self, id, link, payer);
+        }
         Ok(id)
     }
 
+    /// Detaches attachment `id`, as [`World::detach`](super::World::detach)
+    /// says.
+    ///
+    /// Verus leaves it out until the contract on `Core::close` lands
+    /// (group 2 in `verification/verus/README.md`).
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verifier::external)]
     pub(super) fn detach(&mut self, id: AttachId) {
         let Some(attached) = self.attachments.get(id.0) else {
             return;
@@ -2134,6 +2220,12 @@ impl Core {
     }
 
     /// The world's end of an attachment's link.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(result =>
+        ensures result == match self.attachments.resolve(id.0) {
+            Some(attached) => Some(LinkEnd { link: attached.link, side: Side::Inside }),
+            None => None,
+        },
+    ))]
     pub(super) fn end(&self, id: AttachId) -> Option<LinkEnd> {
         let attached = self.attachments.get(id.0)?;
         Some(LinkEnd {
@@ -2343,4 +2435,4 @@ impl Core {
 
 #[cfg(all(verus_keep_ghost, any(verus_world, verus_budget)))]
 #[path = "../../verification/verus/world/core.rs"]
-mod verus_proofs;
+pub(super) mod verus_proofs;

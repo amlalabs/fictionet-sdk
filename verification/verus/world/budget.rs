@@ -372,7 +372,7 @@ verus! {
             self.nodes.arena().values()
         }
 
-        pub(super) proof fn lookup_map(&self, id: BudgetId)
+        pub(in crate::world) proof fn lookup_map(&self, id: BudgetId)
             requires self.storage_valid(),
             ensures self.lookup(id).is_some() == self.node_map().contains_key(id.identity()),
                 self.lookup(id).is_some() ==> self.lookup(id).unwrap() == self.node_map()[id.identity()],
@@ -956,6 +956,12 @@ verus! {
             &&& !before.node_map().contains_key(id.identity())
             &&& self.node_map() == before.node_map().insert(id.identity(), Node { limit, used: 0, parent, held_by: 0, watch: Watch::Clear })
         }
+
+        /// The node added is live.
+        pub(in crate::world) proof fn added_live(&self, before: Self, id: BudgetId, limit: usize, parent: Option<BudgetId>)
+            requires self.added_node(before, id, limit, parent),
+            ensures self.node_map().contains_key(id.identity()),
+        {}
 
         /// An arena with no slots has no node.
         pub(super) proof fn empty_map(&self)

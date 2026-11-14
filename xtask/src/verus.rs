@@ -1,5 +1,6 @@
 //! Runs the pinned Verus release against the shipping containers, budgets and world.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
@@ -284,16 +285,26 @@ fn pass_through(from: impl std::io::Read, mut to: impl Write) -> Vec<String> {
 /// out, as the sources it compiles say.
 fn report_trust(root: &Path, subject: Subject) -> Result {
     let mut roots = vec![root.join("buf/src/lib.rs")];
+    let mut packages = vec!["fictionet-buf"];
     if subject.package() == "fictionet" {
         roots.push(root.join("src/lib.rs"));
+        packages.push("fictionet");
     }
     let mut cfgs = vec![
-        "verus_keep_ghost",
-        "debug_assertions",
-        "verus_store",
-        subject.cfg(),
+        "verus_keep_ghost".to_owned(),
+        "debug_assertions".to_owned(),
+        "verus_store".to_owned(),
+        subject.cfg().to_owned(),
     ];
-    cfgs.extend(subject.under());
+    cfgs.extend(subject.under().iter().map(|cfg| (*cfg).to_owned()));
+    // Cargo Verus builds for the host, with each package's default
+    // features.
+    cfgs.push(format!("target_arch=\"{}\"", std::env::consts::ARCH));
+    cfgs.push(format!("target_os=\"{}\"", std::env::consts::OS));
+    for feature in default_features(root, &packages)? {
+        cfgs.push(format!("feature=\"{feature}\""));
+    }
+    let cfgs: Vec<&str> = cfgs.iter().map(String::as_str).collect();
     let items = trust::scan(root, &roots, &cfgs)?;
     let selection = subject.cfg();
     let (trusted, left_out): (Vec<_>, Vec<_>) =
@@ -319,6 +330,43 @@ fn report_trust(root: &Path, subject: Subject) -> Result {
         println!("  {} ({}:{})", item.name, item.file.display(), item.line);
     }
     Ok(())
+}
+
+/// The features a build of `packages` with their default features turns
+/// on: `default`'s, and every feature those turn on in turn.
+fn default_features(root: &Path, packages: &[&str]) -> Result<BTreeSet<String>> {
+    #[derive(serde::Deserialize)]
+    struct Metadata {
+        packages: Vec<Package>,
+    }
+    #[derive(serde::Deserialize)]
+    struct Package {
+        name: String,
+        features: BTreeMap<String, Vec<String>>,
+    }
+    let metadata: Metadata = crate::workspace_metadata(root)?;
+    let mut on = BTreeSet::new();
+    for package in metadata.packages {
+        if !packages.contains(&package.name.as_str()) {
+            continue;
+        }
+        // A name that is not one of the package's features, such as
+        // `dep:name` or `crate/feature`, turns on none of its own.
+        let mut next: Vec<&String> = package
+            .features
+            .get("default")
+            .into_iter()
+            .flatten()
+            .collect();
+        while let Some(feature) = next.pop() {
+            if let Some(turned_on) = package.features.get(feature)
+                && on.insert(feature.clone())
+            {
+                next.extend(turned_on);
+            }
+        }
+    }
+    Ok(on)
 }
 
 fn executable() -> Result<PathBuf> {

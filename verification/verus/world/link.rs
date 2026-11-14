@@ -9,7 +9,7 @@ use vstd::std_specs::cmp::{OrdSpec, PartialEqSpec};
 
 use super::super::budget::Node;
 use super::super::core::{ProcKey, ProcKeyed};
-use super::{BudgetId, End, Ends, Link, LinkKey, ProcId, Side};
+use super::{BudgetId, End, Ends, Link, LinkKey, ProcId, Queued, Side};
 
 verus! {
     /// Where the end at `side` sits in a link's two places: the inside
@@ -25,6 +25,14 @@ verus! {
         /// The end at `side`.
         pub open(super) spec fn end_at(&self, side: Side) -> End {
             self.ends[place(side)]
+        }
+
+        /// Both ends hold nothing.
+        pub open(in crate::world) spec fn hold_nothing(&self) -> bool {
+            &&& self.end_at(Side::Inside).inbox@ == Seq::<Queued>::empty()
+            &&& self.end_at(Side::Inside).held == 0
+            &&& self.end_at(Side::Outside).inbox@ == Seq::<Queued>::empty()
+            &&& self.end_at(Side::Outside).held == 0
         }
     }
 
@@ -72,6 +80,22 @@ verus! {
         open spec fn obeys_cmp_spec() -> bool { true }
         open(in crate::world) spec fn cmp_spec(&self, other: &Self) -> Ordering {
             link_key_order(*self, *other)
+        }
+    }
+
+    impl Link {
+        /// Two links' keys compare equal exactly when they are the same.
+        pub(in crate::world) proof fn keys_compare()
+            ensures vstd::laws_eq::obeys_concrete_eq::<[Option<LinkKey>; 3]>(),
+        {
+            LinkKey::ordered();
+            reveal(vstd::laws_eq::obeys_concrete_eq);
+            broadcast use vstd::laws_eq::group_laws_eq;
+            assert(vstd::laws_eq::obeys_concrete_eq::<Option<LinkKey>>());
+            assert forall|x: [Option<LinkKey>; 3], y: [Option<LinkKey>; 3]|
+                PartialEqSpec::eq_spec(&x, &y) <==> x == y by {
+                assert(x =~= y <==> x[0] == y[0] && x[1] == y[1] && x[2] == y[2]);
+            }
         }
     }
 

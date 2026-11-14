@@ -30,7 +30,29 @@ Open on the current core, each with what it needs:
   (`queued_kept`), and each link end's count is the sum of what its
   queued packets counted, within the link's limit if it has one
   (`links_kept`). Each queued packet carries the count it was queued
-  with, and a take gives back that count. The wake keys' order is proved from the
+  with, and a take gives back that count. The attachments' arena keeps
+  its invariant, and no two attachments have the same name
+  (`names_unique`). `Core::attached_as` finds the attachment called a
+  name, or proves none is (`named`), and `Core::attach` is proved
+  whole: it keeps `Core::kept`, and either makes the attachment and its
+  new link, paid for by the node it is given, holding nothing, with
+  both ends belonging to no proc, or changes nothing and says why
+  (`attach_done`): a bad name, a name taken, or a full arena of links
+  or of attachments. `Core::add_budget` keeps `Core::kept` and adds a
+  node, of the limit asked for, under the parent asked for or the root,
+  changing nothing else; `Core::end` gives an attachment's inside end.
+  `Env::attach_outside` is proved in its two steps. `attach_room`
+  finds the stale attachment under the name, and when the budget
+  nodes', the links' or the attachments' arena is full (the last unless
+  a stale attachment gives up its place) it is the step's
+  `Misstep::ArenaFull`, with nothing else changed. `attach_paid` marks
+  the step as worked, adds a node of the limit under the root, and is
+  then exactly `Core::attach` paid for by that node, giving back the
+  attachment, the node and the inside end, or the node and the refusal.
+  The step between them, detaching the stale attachment, and retiring
+  the node on a refusal, rest on `Core::detach` and
+  `Core::retire_budget`, which are left out (see the `verifier::external` list under "Trust boundary").
+  The wake keys' order is proved from the
   instants' and the proc ids'; the links' keys' order from the proc ids'
   and budget ids' ([world/link.rs](world/link.rs)); and the posts table's
   keys' order from the link ids' and armings'. `World::step`, `step_one`, and the
@@ -39,15 +61,17 @@ Open on the current core, each with what it needs:
   asks and waits for room. The proc's own step and cancel have their
   trusted contract (see "Trust boundary"), and the env a step is handed
   is made by a proved `Env::new`.
-- Twenty-three calls on the env have no contract yet. Each waits on one
+- Twenty-four calls on the env have no contract yet. Each waits on one
   of three groups, by what it needs proved first:
   1. `room`, `recv` and `send`: the core's `take` and `put`.
   2. `link`, `link_in`, `inbox`, `inbox_in`, `close`, `give`, `take`,
      `take_over` and `let_go`: `Core::kept` saying that every link
      end's owner and every receive wait names a live proc.
   3. `charge`, `release`, `child_budget`, `retire`, `cancel`, `spawn`,
-     `spawn_in`, `spawn_free`, `ask`, and `Room`'s `charge` and
-     `release`: a contract on `end_waits`. `Core::kept` already says
+     `spawn_in`, `spawn_free`, `ask`, and `Room`'s `charge`,
+     `try_charge` and `release`: a contract on `end_waits`, and for the
+     charges, on `Core::charge`, which ends the proc's own wait for a
+     charge through `end_wait`. `Core::kept` already says
      the ledger tracks: the budget tree's counts are exactly the
      holdings, each held charge and each link end's count against its
      link's paying node (`Core::holdings`, listed from those maps by
@@ -128,7 +152,8 @@ in the sources the selection compiles, and each `assume` or `admit` in their Ver
 (`verifier::external`): they have no contract, and verified code cannot
 call them, so no result rests on them. It finds both lists by reading the
 sources from the crate roots through every module whose `cfg` holds for
-the selection. A `verifier::` attribute it does not know fails the run, so
+the selection, as Cargo Verus builds it: for the host's architecture and
+system, with each package's default features. A `verifier::` attribute it does not know fails the run, so
 code cannot be left unproved by an attribute the lists do not show.
 
 The container selections use Cargo Verus focus mode on `fictionet-buf`.
@@ -205,22 +230,24 @@ Times are measured for complete module proof runs, not estimated per-method
 times. Runner wall time includes Cargo work and contention with other builds.
 The solver time is Verus's aggregate SMT time.
 
-Every selection as last run, on 2026-11-13, with the runner cleaning each
-selection's packages first:
+Every selection as last run, with the runner cleaning each selection's
+packages first: `store` and `fixed` on 2026-11-13, and `arena`, `budget`
+and `world` on 2026-11-14:
 
 | Selection | Runner wall time | Result | Trusted items | Left out |
 | --- | ---: | --- | ---: | ---: |
 | `store` (normal containers, with `Keys` and `Places`) | 5.310 s | 36 verified, no errors. | 12 | 2 |
 | `fixed` (array containers) | 13.101 s | 45 verified, no errors; partial method coverage. | 9 | 10 |
-| `arena` (`Arena`, both forms of `IndexedArena` and `IndexedTable`, and `PairedArena`) | 10.073 s | 267 verified, no errors. | 15 | 5 |
-| `budget` | 123.127 s | 175 verified, no errors, with the ledger and `retire`. Its dependency pass verifies `fictionet-buf` (300 verified, no errors). | 20 | 5 |
-| `world` | 137.316 s | 229 verified, no errors, for the part named under "Where it stands". Its dependency pass verifies `fictionet-buf` (301 verified, no errors). | 22 | 9 |
+| `arena` (`Arena`, both forms of `IndexedArena` and `IndexedTable`, and `PairedArena`) | 9.744 s | 273 verified, no errors. | 15 | 5 |
+| `budget` | 72.000 s | 200 verified, no errors, with the ledger and `retire`. Its dependency pass verifies `fictionet-buf` (307 verified, no errors). | 20 | 5 |
+| `world` | 121.135 s | 284 verified, no errors, for the part named under "Where it stands". Its dependency pass verifies `fictionet-buf` (307 verified, no errors). | 23 | 13 |
 
 The trusted items are those in "Trust boundary" below that the selection
 compiles; the budget and world selections add the two `Duration`
 contracts, the `one_duration` axiom, the opaque packet and the `Keys`
 contract as an implementation in the SDK Verus does not read keeps it,
-and the world selection adds `Poll`'s shape and the `Step` contract.
+and the world selection adds `str_eq`, `Poll`'s shape and the `Step`
+contract.
 
 The count is a diagnostic, not a measure of correctness coverage. The
 contracts and exclusions below define what was checked.
@@ -613,6 +640,11 @@ second. `Instant`'s equality then is the values' own equality
 (`Instant::ordered`), which the procs' wake keys need to obey their
 order laws, as every call on the procs' arena requires.
 
+The world selection adds one more standard-library contract,
+`str_eq` (`world/core.rs`): two `&str` are equal exactly when they hold
+the same characters, as vstd's own contract says of `String`.
+`Core::attached_as` compares attachment names with it.
+
 The world selection states `Poll`'s shape (`world/world.rs`): its two
 variants, as vstd states `Option`'s and `Result`'s, so that
 `World::step_one` can match on what a proc's step returns. It trusts no
@@ -691,9 +723,16 @@ different from the trusted items above. These remain, each open:
   shape invariant does not yet follow. Neither is called from verified
   code yet. `PairedArena::first` carries the tree form's `first`
   contract.
+- `PairedArena::change_matching`: its `change` is a generic `FnMut`,
+  which has no specification here. `Core::clear_waits`, itself left
+  out, is its one caller.
 - `World::step`, `World::step_one`, `Core::install` and
   `Core::clear_waits`, until every call on their call graphs has a
   contract (see "Where it stands").
+- `Core::detach`, until `Core::close` has a contract (group 2), and
+  `Core::retire_budget`, until `Budgets::end_waits` has one (group 3).
+- `Env::attach_outside`, which calls those two between its proved
+  steps `attach_room` and `attach_paid`.
 
 ## Toolchain
 
