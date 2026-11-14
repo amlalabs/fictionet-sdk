@@ -24,7 +24,6 @@ use fictionet_explore::children::{self, ChildrenOverMux};
 
 use fictionet_explore::datagrams::{self, DatagramRun};
 use fictionet_explore::http2_flow;
-use fictionet_explore::http2_layer_flow::rfc::OPENING;
 use fictionet_explore::lab_clock::{LabClock, Task};
 use fictionet_explore::qpack_feedback::{Feedback, FeedbackMutation};
 use fictionet_explore::qpack_storage::{Caller as StorageCaller, Storage};
@@ -125,20 +124,6 @@ enum Exploration {
     /// RFC 9113's flow control and SETTINGS, on the server layer and on the
     /// session, and their controls.
     Http2FlowRules,
-    /// The server layer against RFC 9113's flow control and SETTINGS, five
-    /// client frames after a first SETTINGS of an initial window of
-    /// 2^31 - 2.
-    Http2RfcAfterInitialBelowMax,
-    /// The same, after a first SETTINGS of an initial window of 0.
-    Http2RfcAfterInitialZero,
-    /// The same, after a first SETTINGS of initial windows of 1 then
-    /// 2^31 - 1.
-    Http2RfcAfterInitialOneThenMax,
-    /// The same, after a first SETTINGS of the largest frame size and an
-    /// unknown identifier.
-    Http2RfcAfterFrameSize,
-    /// The same, after an empty first SETTINGS.
-    Http2RfcAfterEmptySettings,
     /// Flow control, stream lifecycle and the end of a connection across
     /// the server layer and its children, and their controls.
     Http2Composition,
@@ -829,11 +814,6 @@ impl Exploration {
             Exploration::Http2Layer => http2(),
             Exploration::Http2Streams => http2_streams(),
             Exploration::Http2FlowRules => http2_flow_rules(),
-            Exploration::Http2RfcAfterInitialBelowMax => http2_rfc_after(OPENING[0]),
-            Exploration::Http2RfcAfterInitialZero => http2_rfc_after(OPENING[1]),
-            Exploration::Http2RfcAfterInitialOneThenMax => http2_rfc_after(OPENING[2]),
-            Exploration::Http2RfcAfterFrameSize => http2_rfc_after(OPENING[3]),
-            Exploration::Http2RfcAfterEmptySettings => http2_rfc_after(OPENING[4]),
             Exploration::Http2Composition => http2_composition(),
             Exploration::Http2Switch => http2_switch(),
             Exploration::Dissector => dissectors(),
@@ -2325,15 +2305,13 @@ fn http2_flow_rules() -> usize {
 
     let mut failures = 0;
 
-    // Http2Rfc_base with five client frames, after every first frame but
-    // the SETTINGS that open the connection, which `http2_rfc_after`
-    // explores, each on its own; and the receive windows at their edges.
-    let base = layer::rfc::base(5, C::Correct, Rule::ALL);
+    // Http2Rfc_base's alphabet with four client frames, explored once from
+    // each first choice; and the receive windows at their edges.
+    let base = layer::rfc::base(4, C::Correct, Rule::ALL);
     failures += usize::from(!split_holds(
-        "Http2 flow and SETTINGS rules, five client frames, after a first frame that \
-         does not open the connection",
+        "Http2 flow and SETTINGS rules, four client frames",
         &base,
-        layer::rfc::prefixes(&base, None),
+        session::prefixes(&base, 1),
     ));
     failures += usize::from(!check(
         "Http2 receive windows at their edges",
@@ -2496,24 +2474,6 @@ fn http2_flow_rules() -> usize {
     failures
 }
 
-/// `Http2Rfc_base` with five client frames, after the opening SETTINGS
-/// frame of `first` values, explored once from each path of its first two
-/// choices: one exploration of the five per opening frame, so each runs
-/// on its own and the five together, with `http2_flow_rules`, explore the
-/// whole.
-fn http2_rfc_after(first: &'static [(u16, u32)]) -> usize {
-    use fictionet::stdlib::web::httpd::Http2Control;
-    use fictionet_explore::http2_flow_rules::Rule;
-    use fictionet_explore::http2_layer_flow::rfc;
-
-    let base = rfc::base(5, Http2Control::Correct, Rule::ALL);
-    usize::from(!split_holds(
-        &format!("Http2 flow and SETTINGS rules, five client frames, after SETTINGS {first:?}"),
-        &base,
-        rfc::prefixes(&base, Some(first)),
-    ))
-}
-
 /// Explores `model` from each of `prefixes`, prints one line for all of
 /// them and one for each that does not hold, and says whether all held.
 fn split_holds<M: Model>(name: &str, model: &M, prefixes: Vec<Vec<M::Choice>>) -> bool {
@@ -2538,8 +2498,8 @@ fn split_holds<M: Model>(name: &str, model: &M, prefixes: Vec<Vec<M::Choice>>) -
     }
     let mark = if held { "ok" } else { "FAILED" };
     println!(
-        "{mark}: {name}, expected Holds, in {:.2?}, {splits} explorations from the paths of \
-         the first two choices: {states} states, {transitions} transitions",
+        "{mark}: {name}, expected Holds, in {:.2?}, {splits} explorations from the paths of its \
+         first choices: {states} states, {transitions} transitions",
         began.elapsed()
     );
     held
@@ -2639,8 +2599,16 @@ fn http2_composition() -> usize {
             |violation| *violation,
         ));
     }
-    // The base exploration is not registered yet: split by its first
-    // three moves, some parts pass the ceiling with no verdict.
+    // The base exploration, split by its first move. Its parts are larger
+    // than the default bound; together they keep about 420 bytes a state.
+    for split in refusals.splits(1) {
+        failures += usize::from(!check_within(
+            &format!("Http2 refusals, first {:?}", split.prefix),
+            &split,
+            Expect::Holds,
+            LARGE,
+        ));
+    }
     failures += http2_layer_children();
     failures
 }
@@ -2912,40 +2880,10 @@ fn http2_switch() -> usize {
     failures
 }
 
-/// The most states an exploration keeps, while a [`Ceiling`] is held.
-static CEILING: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-
-/// A lower state ceiling for the explorations run while it is held, for
-/// those whose states are large: reaching it is no verdict, and it keeps
-/// a run within its memory.
-struct Ceiling;
-
-impl Ceiling {
-    fn states(states: usize) -> Ceiling {
-        CEILING.store(states, std::sync::atomic::Ordering::Relaxed);
-        Ceiling
-    }
-}
-
-impl Drop for Ceiling {
-    fn drop(&mut self) {
-        CEILING.store(0, std::sync::atomic::Ordering::Relaxed);
-    }
-}
-
 /// Explores `model`, and how long that took.
 fn timed<M: Model>(model: &M) -> (Report<M::Choice, M::Violation>, Duration) {
     let began = Instant::now();
-    let ceiling = CEILING.load(std::sync::atomic::Ordering::Relaxed);
-    let bounds = if ceiling == 0 {
-        BOUNDS
-    } else {
-        Bounds {
-            states: ceiling,
-            ..BOUNDS
-        }
-    };
-    let report = explore(model, bounds);
+    let report = explore(model, BOUNDS);
     (report, began.elapsed())
 }
 

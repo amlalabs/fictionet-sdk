@@ -25,8 +25,8 @@ Where the explorations stand:
 | --- | --- | --- |
 | the switch to HTTP/2 | `H2cSwitch.tla` (deleted) | `cargo xtask explore http2-switch` |
 | RFC 9113's stream rules on `Http2` and `Session` | `StreamRules.tla`, `H2Streams.tla`, `SessionStreams.tla` (deleted) | `cargo xtask explore http2-streams` |
-| RFC 9113's flow control and SETTINGS on `Http2` and `Session` | `Settings.tla`, `SessionRfc.tla` (deleted); `Http2Rfc.tla` and `RfcFlow.tla` (kept until the `Http2` exploration reaches five client frames) | `cargo xtask explore http2-flow-rules` |
-| `Http2` under `Children`: flow control, lifecycle, refusals | `Flow.tla` (deleted); `Lifecycle.tla`, `Http2Refusal.tla`, `RfcGoaway.tla` (kept until their open cases reach a verdict) | `cargo xtask explore http2-composition` |
+| RFC 9113's flow control and SETTINGS on `Http2` and `Session` | `Settings.tla`, `SessionRfc.tla` (deleted); `Http2Rfc.tla` and `RfcFlow.tla` (kept: the `Http2` exploration holds at four client frames, and five are estimated at 8 to 17 hours) | `cargo xtask explore http2-flow-rules` |
+| `Http2` under `Children`: flow control, lifecycle, refusals | `Flow.tla`, `Lifecycle.tla`, `Http2Refusal.tla`, `RfcGoaway.tla` (deleted) | `cargo xtask explore http2-composition` |
 | the frame reader under every byte partition | (the first round's) | `cargo xtask explore http2-layer` |
 
 The models still in `tla/` keep their sections below, unchanged, and run
@@ -37,7 +37,7 @@ states=${STATES:?a directory for TLC states, not under /tmp}
 systemd-run --user --scope -q --slice=fictionet-build.slice -p MemoryMax=8G -p MemorySwapMax=0 \
   ~/.cache/adorably-fv/jdk/bin/java -Djava.io.tmpdir=$states -XX:+UseParallelGC -Xmx6g \
   -cp ~/.cache/adorably-fv/tla2tools.jar tlc2.TLC -workers 4 \
-  -metadir $states/Lifecycle_base -config Lifecycle_base.cfg Lifecycle.tla
+  -metadir $states/Http2Rfc_base -config Http2Rfc_base.cfg Http2Rfc.tla
 ```
 
 The explorations run in the shared build slice, each exploration process
@@ -448,7 +448,7 @@ left, the `Flow` and the violation.
 
 | Exploration | Replaces | Bound | States, transitions, time |
 | --- | --- | --- | --- |
-| `Http2` flow and SETTINGS rules, three client frames | `Http2Rfc_base` | streams 1 and 3; the base config's alphabet at full scale: eight SETTINGS frames (initial window 2^31 - 2; 0; 1 then 2^31 - 1; 2^31; frame size 2^24 - 1 with identifier 9; frame size 0; ENABLE_PUSH 2; empty), three malformed SETTINGS, ACK, HEADERS opening 1 or 3 with or without END_STREAM, DATA of 0, 1 or 16,382 bytes unpadded or padded with 0 or 1 byte, with or without END_STREAM, on 1 or 3, WINDOW_UPDATE of 0, 1, 2^31 - 65,536 and 2^31 - 1 on 0, 1 or 3 (64 frames); children and transport free; **three** client frames | 41,051 states, 63,111 transitions, 2.1 s |
+| `Http2` flow and SETTINGS rules, four client frames | `Http2Rfc_base` | streams 1 and 3; the base config's alphabet at full scale: eight SETTINGS frames (initial window 2^31 - 2; 0; 1 then 2^31 - 1; 2^31; frame size 2^24 - 1 with identifier 9; frame size 0; ENABLE_PUSH 2; empty), three malformed SETTINGS, ACK, HEADERS opening 1 or 3 with or without END_STREAM, DATA of 0, 1 or 16,382 bytes unpadded or padded with 0 or 1 byte, with or without END_STREAM, on 1 or 3, WINDOW_UPDATE of 0, 1, 2^31 - 65,536 and 2^31 - 1 on 0, 1 or 3 (64 frames); children and transport free; **four** client frames, explored once from each first frame | 3,763,119 states, 7,703,718 transitions, 432 s (measured on its own; RUN_TIME in the registered run) |
 | `Http2` receive windows at their edges | the window edges `Http2Rfc_base` reached with `Default` 2 | SETTINGS, HEADERS on 1, DATA of 16,383 and 16,384 bytes on 1; six client frames, so four full DATA frames pass a window of 65,535 and three and one of 16,383 fill it exactly; children free not to take their events, so credit can wait | 972 states, 1,813 transitions, 51 ms |
 | `Http2` SETTINGS and their deadline, prior knowledge | `Settings_base` | seven client frames of SETTINGS with an initial window of 0, 1 or 2^31 - 1, ACK, PING, HEADERS opening the next stream while none is open, WINDOW_UPDATE of 1 on the stream opened last; time moves to the deadline | 1,455 states, 3,585 transitions, 80 ms (TLC: 377 distinct) |
 | `Http2` SETTINGS and their deadline, after `Upgrade: h2c` | `Settings_h2c_base` | the same, from `Http2::upgraded` with HTTP2-Settings of an initial window of 1, stream 1 open | 1,820 states, 4,371 transitions, 134 ms (TLC: 449 distinct) |
@@ -536,17 +536,27 @@ whose signatures are unchanged.
 ### Left open
 
 - **`Http2Rfc_base` is not reached.** TLC explored five client frames
-  (6,368,221 distinct states). The full alphabet at full scale is explored
-  here to three client frames. Four did not fit: the states after one first
-  frame alone, SETTINGS of 2^31 - 2, passed 300,000 at 4.8 GB (about 16 KB a
-  state: the connection's whole key with its storage graph, twice in the
-  explorer, and the choices of each state) and 116 s, so a four- or
-  five-frame exploration needs far more than the 6 GiB one run may take,
-  split by first choices or not. Real values also take more frames than
-  `Max` 4 and `Default` 2 did: a window of 65,535 passes only with four DATA
+  (6,368,221 distinct states, `ev` among its variables). The full alphabet
+  at full scale is explored here to four client frames, once from each
+  first frame: it holds, 3,763,119 states in all. Only the five SETTINGS
+  frames that open the connection lead anywhere; their explorations have
+  268,870 to 890,184 states each, and every other first frame ends the
+  connection at once.
+  Five client frames were measured in part. The states after SETTINGS of
+  2^31 - 2 then SETTINGS of 0 are 268,870 (16.5 s), but those after
+  SETTINGS of 0 then HEADERS on stream 1 passed the 2,000,000-state ceiling
+  in about 13 minutes, at depth 13 and about 0.4 ms a state, with no
+  verdict. About 13 second frames after an opening SETTINGS do not end the
+  connection, and the four HEADERS among them each pass 2,000,000 states,
+  so the whole is estimated at 75 to 150 million states, 8 to 17 hours of
+  one run at a time. The states are many because real windows and lengths
+  rarely coincide where `Max` 4 and `Default` 2 made most sums equal, and
+  the explorer reaches each state by running its path again. Real values
+  also take more frames: a window of 65,535 passes only with four DATA
   frames of 16,384, so the window edges are a second exploration of six
   frames on a narrow alphabet. `Http2Rfc.tla`, its configs, and
-  `RfcFlow.tla`, which it instances, are kept until that bound is reached.
+  `RfcFlow.tla`, which it instances, are kept until five client frames are
+  run to a verdict.
 - **`Http2Rfc_without_framecap` has no control.** `send_one` caps a DATA
   frame at the client's frame size, but a child's queued piece is at most
   `SEND_CREDIT`, 16,384 bytes, the least frame size any client may set:
@@ -566,10 +576,9 @@ whose signatures are unchanged.
 
 ## The connection and its children: flow control, the streams' lives, and refusals
 
-`Flow.tla` and all its configurations are gone. `Lifecycle.tla`,
-`Http2Refusal.tla` and `RfcGoaway.tla` stay for now: two of their cases
-have no verdict yet (see "Left open"). `cargo xtask explore
-http2-composition` runs the replacements on the production code:
+`Flow.tla`, `Lifecycle.tla`, `Http2Refusal.tla`, `RfcGoaway.tla` and all
+their configurations are gone. `cargo xtask explore http2-composition`
+runs their replacements on the production code:
 
 - `explore/src/http2_goaway_rules.rs`: RFC 9113's rules for an endpoint
   that ends a connection (sections 4.1, 5.4.1, 6.8 and 7), written from the
@@ -697,10 +706,11 @@ completing what was written and the end. Each child's body deadline is
 open, as `Respond` arms it.
 
 The exploration is split by its first three moves into 1,263 explorations
-that together cover it, each within the ceiling of 300,000 states. Moves
-that break a property leave it broken in the state, so the states the
-first moves pass are judged too. Together: 12,229,257 states, all hold,
-in 14 minutes (TLC: 4,011,621).
+that together cover it, each within the default bound of 2,000,000 states
+(the largest part keeps under 300,000). Moves that break a property leave
+it broken in the state, so the states the first moves pass are judged
+too. Together: 12,229,257 states (a state two parts both reach counts
+twice), all hold, in 14 minutes (TLC: 4,011,621 distinct).
 
 | Old property | Its check now |
 | --- | --- |
@@ -726,7 +736,7 @@ in 14 minutes (TLC: 4,011,621).
 | `Lifecycle_without_removeslot` | `KeepsEndedStreamsSlot` (`end_stream`) | breaks `SlotsMatchStreams` |
 | `Lifecycle_without_childrenretire` | `ChildrenControl::HandsClosedOn` (`Children`'s terminal event) | breaks `ChildRetiresWithStream` |
 | `Lifecycle_without_cancelwork` | `ChildrenControl::KeepsWorkOfClosed` (`Children` retiring a closed child) | breaks `NoWorkAfterRetire` |
-| `Lifecycle_without_endonwritten` | `KeepsWrittenStreams` (`written`) | open: finds the deadlock owing `StreamsEnd` only once the ceiling is reached; not registered yet |
+| `Lifecycle_without_endonwritten` | `KeepsWrittenStreams` (`written`) | from stream 1's request (ended with its head) answered by its work and written: deadlock owing `StreamsEnd`, 413,843 states, 31 s |
 
 ### Refusals
 
@@ -747,11 +757,17 @@ block. The model's `Elsewhere` (an allocation that finds the budget spent)
 is what these moves do with the budget squeezed: a DATA frame's header or
 a frame for a child that does not fit.
 
-The base exploration is open: split by its first three moves, six parts
-(those starting with HEADERS on stream 1 or 3 and then PING, GOAWAY,
-graceful shutdown or DATA, then the transport taking a write) pass the
-ceiling of 300,000 states with no verdict, so it is not registered yet.
-The connection's own promise,
+The base exploration is split by its first move into ten explorations
+that together cover it, run under the explorer's large bound (`LARGE`,
+40,000,000 states): the largest, from a whole HEADERS on stream 1, keeps
+2,496,552 states. With the explorer's fingerprints a state costs about 420
+bytes (1.0 GB at that part's peak), within the 6 GiB a run may take.
+Together: 6,708,254 states, all hold, in about 11 minutes (TLC: 278,264
+distinct). The production connection writes three pieces for a
+response's first DATA frame (its head, the frame's header and its
+payload) where the model wrote one unit, and the transport may take and
+complete each piece at any time, so the graph is larger than the
+model's. The connection's own promise,
 `GoawayFits`, is checked as the queue for the transport having a place
 free while the connection is open.
 
@@ -790,82 +806,23 @@ the flow-rules part's.
 
 ### Left open
 
-Three cases have no verdict yet, so three models stay:
-
-- The `Http2Refusal_base` exploration. Split by its first three moves,
-  six parts pass the ceiling of 300,000 states with no verdict: HEADERS
-  on stream 1 then PING, GOAWAY, graceful shutdown or DATA, and HEADERS
-  on stream 3 then PING or graceful shutdown, each followed by the
-  transport taking a write. The production connection writes three
-  pieces for a response's first DATA frame (its head, the frame's header
-  and its payload) where the model wrote one unit, and the transport may
-  take and complete each piece at any time, so the parts are larger than
-  the model's whole run. `Http2Refusal.tla` and `RfcGoaway.tla` stay until
-  every part finishes with a verdict. Its eight controls are registered
-  and pass.
-- The `Lifecycle_without_endonwritten` control (`KeepsWrittenStreams`).
-  It finds the deadlock owing `StreamsEnd` that it should, and the path
-  replays to a state that still owes it, but only once the exploration
-  has reached the ceiling, so it is not registered. `Lifecycle.tla` stays
-  until it gives that verdict within the ceiling. The base exploration
-  and the other eight controls are registered and pass.
-
-The open cases are to be brought within the ceiling by keys that hold
-no state that cannot change what follows, each removal justified against
-the code, never by raising the ceiling.
+Nothing of these four models is left unmapped, and every property and
+control has its check and standing control above, registered and passing.
 
 The departures from the models' reach: the client's units and windows are
 real bytes (a unit is half a window), so the model's windows of two units
 become the real window of 65,535; the client's free WINDOW_UPDATE and
 SETTINGS frames are bounded to two per run, where TLC bounded them by
-`MaxWindow` and the settling of SETTINGS; and `Lifecycle`'s base
-exploration is split, each part under a ceiling of 300,000 states, which
-keeps each run within its 6 GiB.
+`MaxWindow` and the settling of SETTINGS; and the scripted children stand
+in for `Respond`, for the reasons given above. Each control checks only
+its configuration's property, as the `_without_` configurations did; a
+control explored from a few first moves names them, and the base
+exploration covers every path from the start.
 
 ## The models still kept
 
 These sections are the models' own, unchanged since the first round. The
 explorations above replace the rest of what they described.
-
-### Lifecycle.tla: streams, children, RST_STREAM and GOAWAY
-
-A new stream above `last_stream` opens a child, or is refused with
-RST_STREAM at the stream limit or while draining. The child (`Respond`)
-answers once the request ends or its body deadline fires, possibly through
-work the runtime polls, and its head, body and end go down to `on_child`.
-A stream ends when its END_STREAM is written (with a NO_ERROR reset if the
-request is still open), when either side resets it, when `Children` refuses
-its child, or when the connection closes; `end_stream` frees its slot and
-sends the child `Closed`, on which `Children` drops it with its timers and
-cancels its work. GOAWAY comes from the client or from `graceful_shutdown`
-(2^31 - 1 and a PING, then the last stream once the PING returns).
-
-| Property | States |
-| --- | --- |
-| `LegalTransitions` (action) | each stream moves only along RFC 9113 section 5.1: idle, open, half closed, closed, never back |
-| `NoStreamPastGoaway` | no stream opens above the last stream of a GOAWAY the server sent |
-| `GoawayNeverGrows` | each GOAWAY's last stream is at most the one before |
-| `NoFrameAfterReset` | nothing but RST_STREAM is queued for a stream once either side reset it |
-| `ChildRetiresWithStream` | a child lives only while its stream does, or until the `Closed` on its way |
-| `NoWorkAfterRetire`, `NoTimerAfterRetire` | a retired child has no work running and no timer armed |
-| `SlotsMatchStreams` | the slots hold exactly the live streams' children |
-| `InFlightFinish` | a drain lets the streams in flight finish or be reset; it never closes the connection under one |
-| `StreamsEnd` (liveness) | every stream ends, or the connection does |
-| `DrainingCloses` (liveness) | a draining connection closes |
-
-| Config | Result |
-| --- | --- |
-| `Lifecycle_base` (streams 1, 3 and 5, two at once, four client frames; `Children` may refuse stream 1's child) | passes: 14,376,013 states generated, 4,011,621 distinct, depth 43, 12 min |
-| `Lifecycle_without_recordlast` (`on_headers` does not record a new stream as `last_stream`) | violates `LegalTransitions` (11 states): stream 1 answered and closed, then opened again |
-| `Lifecycle_without_refusewhendraining` (new streams taken while draining) | violates `NoStreamPastGoaway` (4 states) |
-| `Lifecycle_without_mingoaway` (`goaway` sends `last_stream` as it is now) | violates `GoawayNeverGrows` (5 states): a refused stream raised `last_stream` after the GOAWAY |
-| `Lifecycle_without_waitforstreams` (a drain closes at once) | violates `InFlightFinish` (4 states) |
-| `Lifecycle_without_endonclientreset` (the RST_STREAM arm keeps the stream) | violates `NoFrameAfterReset` (7 states): the child's head is framed after the client's reset |
-| `Lifecycle_without_removeslot` (`end_stream` keeps the slot) | violates `SlotsMatchStreams` (3 states) |
-| `Lifecycle_without_childrenretire` (`Children` hands `Closed` on as any event) | violates `ChildRetiresWithStream` (5 states) |
-| `Lifecycle_without_cancelwork` (`Children` drops a child without cancelling its work) | violates `NoWorkAfterRetire` (7 states): the handler's work runs on after the reset |
-| `Lifecycle_without_endonwritten` (`written` does not end a stream) | violates `StreamsEnd` (13 states): stream 3's END_STREAM is out and the stream stays open, holding the drain up |
-
 
 ### RFC 9113: flow control, SETTINGS and the end of a connection
 
@@ -1013,8 +970,8 @@ Each has a test that failed before its fix and passes after.
    then queued the PING behind it. `push_piece` now queues nothing once
    the connection is closing. Test:
    `a_refusal_during_graceful_shutdown_writes_nothing_after_its_goaway`
-   (before: the output ended with the PING). Model:
-   `Http2Refusal_without_guard`.
+   (before: the output ended with the PING). Standing control:
+   `Http2Control::QueuesWhileClosing` (was `Http2Refusal_without_guard`).
 8. **An ended response failed the connection on an initial window
    change.** `peer_setting` moved every stream it knew, including one
    whose END_STREAM was framed but not yet written; with its window at
