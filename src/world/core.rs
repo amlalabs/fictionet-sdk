@@ -2243,9 +2243,9 @@ impl Core {
     /// has no room for it under the link's limit, or the link's paying
     /// node has none by the rule for room, which counts a packet as it
     /// counts a charge.
-    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(result =>
         requires old(self).kept(),
-        ensures final(self).kept(),
+        ensures final(self).kept(), old(self).put_left(*final(self), from, packet, result),
     ))]
     pub(super) fn put(
         &mut self,
@@ -2329,9 +2329,9 @@ impl Core {
     /// link is gone or the end has closed: a closed end holds no packet.
     /// The caller has checked that the count fits under the link's limit,
     /// if it has one.
-    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(result =>
         requires old(self).kept(), old(self).fits_limit(to, counted),
-        ensures final(self).kept(),
+        ensures final(self).kept(), old(self).queue_left(*final(self), to, packet, counted, result),
     ))]
     fn queue(&mut self, to: LinkEnd, packet: Packet, counted: usize) -> Result<(), Packet> {
         #[cfg(all(verus_keep_ghost, verus_world))]

@@ -145,10 +145,21 @@ Open on the current core, each with what it needs:
   counting what it counted less that packet's count, or no packet and
   both queues as they were. `after_take` and `ready_sender` ready procs
   and change nothing else. `put` takes the packet's cost from its
-  caller, `Env::send`, since Verus does not read a packet. Not proved
-  of `put`: what its contract should say of the packet's place at the
-  back and of each refusal. The core's calls that make, hand over and
-  close links are proved to keep `Core::kept`. `link` and `inbox` put in
+  caller, `Env::send`, since Verus does not read a packet. Both say
+  what they leave. A packet `queue` takes is at the back of the end's
+  queue, behind the packets that were there in their order, with the
+  end counting that much more and every other queue as it was; one it
+  does not take, because the link is gone, the end has closed or the
+  paying node refused the count, leaves every queue, count and proc as
+  it was, and is handed back in the last case (`Core::queue_left`). A
+  packet `put` refuses is handed back with every queue and count as it
+  was, and with nothing changed at all when the link's limit refused
+  it; one it takes is dropped with nothing changed, or is at the back
+  of the other end's queue (`Core::put_left`). Not stated of `put`:
+  which of the two a taken packet meets, since the rule for room it
+  asks (`Budgets::admits`) has no contract on its answer. The core's
+  calls that make, hand over and close links are proved to keep
+  `Core::kept`. `link` and `inbox` put in
   a link that holds nothing, with both ends open and belonging to no
   proc, paid for by the node asked for, and leave every other link and
   the rest of the core as they were (`linked`). `hand_over`, with

@@ -1460,6 +1460,77 @@ verus! {
             }
         }
 
+        /// What queueing `packet` for `to` with the count `counted` leaves.
+        /// If `to`'s link is there, the end is open and the paying node
+        /// took the count, the packet is at the back of `to`'s queue behind
+        /// the packets that were there, in their order, the end counts
+        /// `counted` more, and every other queue is as it was. If not,
+        /// nothing is queued or counted, no proc is readied, and the
+        /// packet is handed back when the node refused the count.
+        pub open(in crate::world) spec fn queue_left(
+            &self, after: Core, to: LinkEnd, packet: crate::Packet, counted: usize, result: Result<(), crate::Packet>,
+        ) -> bool {
+            let (was, now) = (self.links.rest_at(to.link), after.links.rest_at(to.link));
+            let lands = self.links.keyed_arena().resolve(to.link) is Some && was is Some
+                && was->0.end_at(to.side).open && result is Ok;
+            &&& after == (Core {
+                links: after.links, budgets: after.budgets, procs: after.procs, ready: after.ready, ..*self })
+            &&& after.links.keyed_arena() == self.links.keyed_arena()
+            &&& readied(self.procs, after.procs)
+            &&& result is Err ==> result->Err_0 == packet
+            &&& if lands {
+                &&& now is Some
+                &&& now->0.end_at(to.side).inbox@ == was->0.end_at(to.side).inbox@.push(Queued { packet, counted })
+                &&& now->0.end_at(to.side).held == was->0.end_at(to.side).held + counted
+                &&& forall|side: Side| side != to.side ==>
+                    same_queue(#[trigger] was->0.end_at(side), now->0.end_at(side))
+                &&& forall|other: Id<Link>| other != to.link ==>
+                    #[trigger] after.links.rest_at(other) == self.links.rest_at(other)
+            } else {
+                &&& after.budgets == self.budgets
+                &&& after.procs == self.procs
+                &&& after.ready == self.ready
+                &&& queues_same(self.links, after.links, to.link)
+            }
+        }
+
+        /// What a packet sent from `from` leaves. Refused, it is handed
+        /// back with every queue and count as it was: for the link's
+        /// limit, with nothing changed at all. Taken, it is dropped with
+        /// nothing changed, or it is at the back of the other end's queue
+        /// behind the packets that were there, in their order, with every
+        /// other queue as it was.
+        pub open(in crate::world) spec fn put_left(
+            &self, after: Core, from: LinkEnd, packet: crate::Packet, result: Result<(), super::Refused>,
+        ) -> bool {
+            let to = LinkEnd {
+                link: from.link,
+                side: match from.side { Side::Inside => Side::Outside, Side::Outside => Side::Inside },
+            };
+            let (was, now) = (self.links.rest_at(to.link), after.links.rest_at(to.link));
+            match result {
+                Err(super::Refused::Link { packet: back, need }) => back == packet && after == *self,
+                Err(super::Refused::Room { packet: back, need, want, through }) => {
+                    &&& back == packet
+                    &&& after == (Core { links: after.links, ..*self })
+                    &&& after.links.keyed_arena() == self.links.keyed_arena()
+                    &&& queues_same(self.links, after.links, to.link)
+                },
+                Ok(()) => after == *self || {
+                    &&& was is Some
+                    &&& now is Some
+                    &&& after.links.keyed_arena() == self.links.keyed_arena()
+                    &&& now->0.end_at(to.side).inbox@ == was->0.end_at(to.side).inbox@.push(
+                        now->0.end_at(to.side).inbox@.last())
+                    &&& now->0.end_at(to.side).inbox@.last().packet == packet
+                    &&& forall|side: Side| side != to.side ==>
+                        same_queue(#[trigger] was->0.end_at(side), now->0.end_at(side))
+                    &&& forall|other: Id<Link>| other != to.link ==>
+                        #[trigger] after.links.rest_at(other) == self.links.rest_at(other)
+                },
+            }
+        }
+
         /// The place a link's holdings are kept under in each side's map.
         pub open(in crate::world) spec fn link_place(at: LinkEnd) -> (usize, u32) {
             (at.link.slot_index(), at.link.slot_generation())
