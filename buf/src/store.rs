@@ -47,7 +47,7 @@ pub use fixed::indexed::Changing;
 #[cfg(kani)]
 pub use fixed::{Fifo, IndexedArena, IndexedTable, Seq, Table};
 
-pub use indexed::Keys;
+pub use indexed::{Keys, Places};
 
 /// How many items a container holds under Kani when its declaration names
 /// no other proof size. The arena's harnesses need five slots, so this is

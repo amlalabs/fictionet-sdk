@@ -70,8 +70,8 @@ fn hash(value: &impl Hash) -> u64 {
 
 /// Every sequence of five calls gives the same answers from both forms of
 /// the arena. A call puts in a value with each kind of names, takes out
-/// the first or last value put in, changes every value put in to name
-/// other keys or none, renumbers, or forks. After each call: the length,
+/// the first or last value put in, replaces every value put in with one
+/// that names other keys or none, renumbers, or forks. After each call: the length,
 /// every value and generation, the values in order, the first pair, every
 /// key's values, and every range of keys.
 #[test]
@@ -105,15 +105,12 @@ fn arenas_agree<const N: usize>() {
                 }
                 6 | 7 => {
                     for &id in &put {
-                        let change = |value: &mut Named| {
-                            value.payload += 1;
-                            value.names = names(call - 4);
+                        let payload = tree.get(id).map_or(0, |value| value.payload + 1);
+                        let changed = || Named {
+                            names: names(call - 4),
+                            payload,
                         };
-                        let changed = tree.get_mut(id).map(|mut value| change(&mut value));
-                        assert_eq!(
-                            changed,
-                            scan.get_mut(id).map(|mut value| change(&mut value))
-                        );
+                        assert_eq!(tree.replace(id, changed()), scan.replace(id, changed()));
                     }
                 }
                 8 => {
@@ -154,7 +151,7 @@ fn arenas_agree<const N: usize>() {
 /// Every sequence of five calls gives the same answers from both forms of
 /// the table. A call puts a value with each kind of names under one of two
 /// keys, replacing what was there, takes out the value under either key or
-/// the lowest, changes the value under each key to name other keys, or
+/// the lowest, replaces the value under each key with one that names other keys, or
 /// forks. After each call: the length, the entries in order, the first,
 /// and every key's values.
 #[test]
@@ -186,15 +183,12 @@ fn tables_agree<const N: usize>() {
                 10 => assert_eq!(tree.pop_first(), scan.pop_first()),
                 11 => {
                     for at in 0..2 {
-                        let change = |value: &mut Named| {
-                            value.payload += 1;
-                            value.names = names(value.payload);
+                        let payload = tree.get(&at).map_or(0, |value| value.payload + 1);
+                        let changed = || Named {
+                            names: names(payload),
+                            payload,
                         };
-                        let changed = tree.get_mut(&at).map(|mut value| change(&mut value));
-                        assert_eq!(
-                            changed,
-                            scan.get_mut(&at).map(|mut value| change(&mut value))
-                        );
+                        assert_eq!(tree.replace(&at, changed()), scan.replace(&at, changed()));
                     }
                 }
                 _ => {

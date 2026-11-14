@@ -6,7 +6,7 @@ use super::core::QUEUED;
 use super::{AttachId, BudgetId, ProcId};
 use crate::Packet;
 
-#[cfg(all(verus_keep_ghost, verus_world))]
+#[cfg(all(verus_keep_ghost, any(verus_world, verus_budget)))]
 use vstd::prelude::*;
 
 /// One end of a link made by [`World::link`](super::World::link) or
@@ -29,7 +29,7 @@ use vstd::prelude::*;
 /// to it and then [`Closed`], and packets sent either way after that are
 /// dropped.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Audit, Fork)]
-#[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
+#[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_verify)]
 pub struct LinkEnd {
     pub(super) link: Id<Link>,
     pub(super) side: Side,
@@ -49,7 +49,7 @@ impl LinkEnd {
 /// link, whose [`Side::Outside`] end is the attachment's and is never
 /// handed to world code.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Audit, Fork)]
-#[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
+#[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_verify)]
 pub(super) enum Side {
     /// The first end made. On an attachment's link, the world's end.
     Inside,
@@ -88,7 +88,7 @@ impl std::error::Error for Closed {}
 
 /// A link: one queue toward each end, and what each end's owner waits for.
 #[derive(Fork, PartialEq, Eq, Hash)]
-#[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
+#[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_verify)]
 pub(super) struct Link {
     /// The most each queue may hold, counted as [`cost`] of each packet.
     pub(super) limit: Option<usize>,
@@ -110,7 +110,7 @@ pub(super) struct Link {
 /// and what that proc waits for here. Only the owner uses an end, so the
 /// end needs no list of who waits.
 #[derive(Fork, PartialEq, Eq, Hash)]
-#[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
+#[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_verify)]
 pub(super) struct End {
     /// Packets sent to this end, oldest first.
     pub(super) inbox: Fifo<Packet, QUEUED>,
