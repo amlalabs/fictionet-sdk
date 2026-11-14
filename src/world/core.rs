@@ -458,6 +458,7 @@ impl Declared {
 
 /// Why [`Core::put`] handed a packet back, with the packet and the bytes
 /// it needs.
+#[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
 pub(super) enum Refused {
     /// The queue at the other end is full to the link's limit.
     Link { packet: Packet, need: usize },
@@ -473,6 +474,7 @@ pub(super) enum Refused {
 
 /// What [`Core::take`] found at an end: a packet, or what
 /// [`Core::take_paid`] gives, a packet with its charge.
+#[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
 pub(super) enum Taken<T = Packet> {
     Packet(T),
     Empty,
@@ -555,8 +557,14 @@ fn ready_in(
 
 /// Whether `need` more bytes fit beside the `held` a queue holds under its
 /// `limit`. A sum past what a count can hold does not fit.
+#[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(result =>
+    ensures result == (held + need <= limit)
+))]
 fn fits_under(held: usize, need: usize, limit: usize) -> bool {
-    held.checked_add(need).is_some_and(|both| both <= limit)
+    match held.checked_add(need) {
+        Some(both) => both <= limit,
+        None => false,
+    }
 }
 
 #[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
@@ -2082,17 +2090,32 @@ impl Core {
 
     /// The next packet sent to `at`. It no longer counts against the link
     /// or its paying node.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(taken =>
+        requires old(self).kept(),
+        ensures final(self).kept(), old(self).took(*final(self), at, taken),
+    ))]
     pub(super) fn take(&mut self, at: LinkEnd) -> Taken {
         let Some((link, ends)) = self.links.parts_mut(at.link) else {
+            #[cfg(all(verus_keep_ghost, verus_world))]
+            proof! { verus_proofs::queues_unchanged(old(self).links, self.links, at.link); }
             return Taken::Closed;
         };
         let (open, payer, inbox) = (ends.open(), link.payer, link.inbox);
         let end = ends.end_mut(at.side);
         let Some(Queued { packet, counted }) = end.inbox.pop_front() else {
+            #[cfg(all(verus_keep_ghost, verus_world))]
+            proof! { verus_proofs::queues_unchanged(old(self).links, self.links, at.link); }
             return if open { Taken::Empty } else { Taken::Closed };
         };
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! {
+            verus_proofs::queued_front(old(self).links.rest_at(at.link)->0.end_at(at.side).inbox@);
+            old(self).end_refundable(at, counted);
+        }
         end.held -= counted;
         let freed = self.budgets.uncount_held(payer, counted);
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! { old(self).recounted_kept(*self, at, counted, true); }
         self.after_take(at, inbox, payer, freed);
         Taken::Packet(packet)
     }
@@ -2144,21 +2167,37 @@ impl Core {
     /// `payer`, whoever waits for the room it left: the posters to an
     /// inbox, or the proc that sends to `at`, and the waits for room in
     /// `payer` if the take `freed` some there.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(
+        requires old(self).kept(),
+        ensures final(self).kept(), old(self).roomed(*final(self)),
+    ))]
     fn after_take(&mut self, at: LinkEnd, inbox: bool, payer: BudgetId, freed: bool) {
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! { old(self).roomed_same(); }
         if inbox {
             self.ready_posters(at.link);
         } else if !without!(self, TakeSkipsSender) {
             self.ready_sender(at);
         }
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        let readied = verus_exec_expr!(Ghost(*self));
         if freed {
             self.rooms_freed(payer);
+            #[cfg(all(verus_keep_ghost, verus_world))]
+            proof! { old(self).roomed_on(readied@, *self); }
         }
     }
 
     /// Readies the owner of the other end of `to`'s link, after a take at
     /// `to`, if it waits to send to `to` and its packet fits under the
     /// link's limit now, or if it waits for a take there.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(
+        requires old(self).kept(),
+        ensures final(self).kept(), old(self).roomed(*final(self)),
+    ))]
     fn ready_sender(&mut self, to: LinkEnd) {
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! { old(self).roomed_same(); }
         let from = LinkEnd {
             link: to.link,
             side: to.side.other(),
@@ -2171,18 +2210,35 @@ impl Core {
         };
         let at = ends.end(from.side);
         let takes = at.take_wait && !without!(self, TakeSkipsTaker);
-        if takes || at.send_wait.is_some_and(|need| self.fits_link(from, need)) {
+        let sends = match at.send_wait {
+            Some(need) => self.fits_link(from, need),
+            None => false,
+        };
+        if takes || sends {
             self.ready(owner);
+            #[cfg(all(verus_keep_ghost, verus_world))]
+            proof! { old(self).readied_roomed(*self); }
         }
     }
 
     /// Sends `packet`, by `by`, from `from` to the other end of its link.
-    /// It is dropped if the link is closed, or if it is larger than the
-    /// link's whole limit. It is handed back, with what it needs and why,
-    /// if the other end's queue has no room for it under the link's limit,
-    /// or the link's paying node has none by the rule for room, which
-    /// counts a packet as it counts a charge.
-    pub(super) fn put(&mut self, by: ProcId, from: LinkEnd, packet: Packet) -> Result<(), Refused> {
+    /// `cost` is what it counts ([`cost`]). It is dropped if the link is
+    /// closed, or if it is larger than the link's whole limit. It is
+    /// handed back, with what it needs and why, if the other end's queue
+    /// has no room for it under the link's limit, or the link's paying
+    /// node has none by the rule for room, which counts a packet as it
+    /// counts a charge.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(
+        requires old(self).kept(),
+        ensures final(self).kept(),
+    ))]
+    pub(super) fn put(
+        &mut self,
+        by: ProcId,
+        from: LinkEnd,
+        packet: Packet,
+        cost: Option<usize>,
+    ) -> Result<(), Refused> {
         let (Some(link), Some(ends)) = (self.links.get(from.link), self.links.rest(from.link))
         else {
             return Ok(());
@@ -2194,12 +2250,11 @@ impl Core {
             link: from.link,
             side: from.side.other(),
         };
-        let need = cost(&packet);
-        let need = match link.limit {
-            Some(limit) => {
-                let Some(need) = need.filter(|&need| need <= limit) else {
+        let need = match (link.limit, cost) {
+            (Some(limit), Some(need)) => {
+                if need > limit {
                     return Ok(());
-                };
+                }
                 if !fits_under(ends.end(to.side).held, need, limit) {
                     if without!(self, FullLinkDrops) {
                         return Ok(());
@@ -2208,16 +2263,22 @@ impl Core {
                 }
                 need
             }
-            None => need.unwrap_or(usize::MAX),
+            (Some(_), None) => return Ok(()),
+            (None, Some(need)) => need,
+            (None, None) => usize::MAX,
         };
         let through = link.payer;
-        let want = if link.inbox && from.side == Side::Outside {
+        let want = if link.inbox && matches!(from.side, Side::Outside) {
             Want::Post(from.link)
         } else {
             Want::Send(from)
         };
-        if !self.budgets.admits(Some(by), through, need) || !self.budgets.count_held(through, need)
-        {
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! {
+            self.budgets.tracks_kept(self.holdings(), self.root);
+            self.budgets.kept_parts();
+        }
+        if !self.budgets.admits(Some(by), through, need) {
             return Err(Refused::Room {
                 packet,
                 need,
@@ -2225,32 +2286,67 @@ impl Core {
                 through,
             });
         }
-        self.queue(to, packet, need);
+        if let Err(packet) = self.queue(to, packet, need) {
+            return Err(Refused::Room {
+                packet,
+                need,
+                want,
+                through,
+            });
+        }
         if need > 0 {
+            #[cfg(all(verus_keep_ghost, verus_world))]
+            proof! { self.budgets.tracks_kept(self.holdings(), self.root); }
+            #[cfg(all(verus_keep_ghost, verus_world))]
+            let queued = verus_exec_expr!(Ghost(*self));
             self.budgets.passed(by, through);
+            #[cfg(all(verus_keep_ghost, verus_world))]
+            proof! { queued@.rewaited(*self); }
         }
         self.served(by, want);
         Ok(())
     }
 
-    /// Queues `packet` for `to`, counted as `counted` bytes, and readies
-    /// the procs waiting to read it.
-    fn queue(&mut self, to: LinkEnd, packet: Packet, counted: usize) {
-        let Core {
-            links,
-            procs,
-            ready,
-            ..
-        } = self;
-        let Some((link, ends)) = links.parts_mut(to.link) else {
-            return;
+    /// Counts `counted` bytes against the paying node of `to`'s link,
+    /// queues `packet` for `to` with that count, and readies the proc
+    /// waiting to read it. The packet is handed back, and nothing changes,
+    /// if the paying node has no room for the count. It is dropped if the
+    /// link is gone. The caller has checked that the count fits under the
+    /// link's limit, if it has one.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(
+        requires old(self).kept(), old(self).fits_limit(to, counted),
+        ensures final(self).kept(),
+    ))]
+    fn queue(&mut self, to: LinkEnd, packet: Packet, counted: usize) -> Result<(), Packet> {
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! { self.budgets.tracks_kept(self.holdings(), self.root); self.budgets.kept_parts(); }
+        let Some((link, ends)) = self.links.parts_mut(to.link) else {
+            #[cfg(all(verus_keep_ghost, verus_world))]
+            proof! { verus_proofs::queues_unchanged(old(self).links, self.links, to.link); }
+            return Ok(());
         };
+        let (payer, owner) = (link.payer, link.owner(to.side));
+        if !self.budgets.count_held(payer, counted) {
+            #[cfg(all(verus_keep_ghost, verus_world))]
+            proof! { verus_proofs::queues_unchanged(old(self).links, self.links, to.link); }
+            return Err(packet);
+        }
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! {
+            old(self).end_countable(self.budgets, to, counted);
+            verus_proofs::queued_pushed(
+                old(self).links.rest_at(to.link)->0.end_at(to.side).inbox@, Queued { packet, counted });
+        }
         let end = ends.end_mut(to.side);
         end.held += counted;
         end.inbox.push_back(Queued { packet, counted });
-        if let (Some(owner), true) = (link.owner(to.side), end.recv_wait) {
-            ready_in(procs, ready, owner);
+        let reader = if end.recv_wait { owner } else { None };
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! { old(self).recounted_kept(*self, to, counted, false); }
+        if let Some(reader) = reader {
+            self.ready(reader);
         }
+        Ok(())
     }
 
     /// Whether a packet that needs `need` would be taken if sent from
@@ -2269,15 +2365,19 @@ impl Core {
 
     /// Whether a packet that needs `need` fits under the limit of the link
     /// `from` sends on, or would be dropped because the link has closed.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
     fn fits_link(&self, from: LinkEnd, need: usize) -> bool {
         let (Some(link), Some(ends)) = (self.links.get(from.link), self.links.rest(from.link))
         else {
             return true;
         };
-        !ends.open()
-            || link
-                .limit
-                .is_none_or(|limit| fits_under(ends.end(from.side.other()).held, need, limit))
+        if !ends.open() {
+            return true;
+        }
+        match link.limit {
+            Some(limit) => fits_under(ends.end(from.side.other()).held, need, limit),
+            None => true,
+        }
     }
 
     /// Closes `end`, and with it the link both ways. The packets queued
@@ -2681,25 +2781,31 @@ impl Core {
             return Err(Input::Packet { attachment, frame });
         }
         let need = cost(&frame).unwrap_or(usize::MAX);
-        let whole = self.budgets.whole(payer);
-        let fits = need <= whole && self.budgets.count_held(payer, need);
+        if need > self.budgets.whole(payer) {
+            // It could never fit: dropped and counted, as a link drops a
+            // packet larger than its limit, so the frames behind it go on.
+            let attached = self
+                .attachments
+                .get_mut(attachment.0)
+                .expect("looked up above");
+            attached.dropped += 1;
+            return Ok(());
+        }
+        let queued = self.queue(inside, frame, need);
         let attached = self
             .attachments
             .get_mut(attachment.0)
             .expect("looked up above");
-        if need > whole {
-            // It could never fit: dropped and counted, as a link drops a
-            // packet larger than its limit, so the frames behind it go on.
-            attached.dropped += 1;
-            return Ok(());
+        match queued {
+            Ok(()) => {
+                attached.refused = None;
+                Ok(())
+            }
+            Err(frame) => {
+                attached.refused = Some(need);
+                Err(Input::Packet { attachment, frame })
+            }
         }
-        if !fits {
-            attached.refused = Some(need);
-            return Err(Input::Packet { attachment, frame });
-        }
-        attached.refused = None;
-        self.queue(inside, frame, need);
-        Ok(())
     }
 
     pub(super) fn wants(&self, id: AttachId) -> bool {

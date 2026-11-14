@@ -1865,7 +1865,7 @@ verus! {
         /// What a tree that keeps what every call on it keeps, keeps.
         pub(in crate::world) proof fn kept_parts(&self)
             requires self.kept(),
-            ensures self.valid_tree(), self.waits_kept(),
+            ensures self.valid_tree(), self.waits_kept(), self.counts_fit(),
         {}
 
         /// The tree as it is, is the tree as a call on the waits leaves it.

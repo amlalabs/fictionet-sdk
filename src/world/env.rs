@@ -727,7 +727,8 @@ impl<'w, S, P> Env<'w, S, P> {
         if !post && !self.mine(end) {
             return Ok(());
         }
-        match self.core.put(self.me, end, packet) {
+        let cost = super::link::cost(&packet);
+        match self.core.put(self.me, end, packet, cost) {
             Ok(()) => Ok(()),
             Err(Refused::Link { packet, need }) if !post => {
                 self.core.wait_send(self.me, end, need);

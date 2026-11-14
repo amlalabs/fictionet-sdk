@@ -120,10 +120,36 @@ Open on the current core, each with what it needs:
   every proc that has not retired charges a node that is there
   (`budgeted`), and that every link end that belongs to a proc belongs
   to one that has not retired (`owned`); every call with a contract is
-  proved to keep both. `World::step`, `step_one`, and the
-  core's `install` and `clear_waits` are left out until every call on
-  their call graphs has a contract: the core's calls on links, posts,
-  asks and waits for room. A step lent to a proc is the same step by
+  proved to keep both. The two calls around a proc's step are proved to
+  keep `Core::kept`. `Core::clear_waits`, which forgets what a proc
+  waited for at its ends, in the lines of posters and for answers, with
+  its wake, leaves the budget tree, the attachments, the clock and the
+  arming count as they were, each link itself as it was, and the same
+  procs, each charging the node it charged (`Core::unwaited`). It is
+  three calls, `clear_posts`, `clear_ends` and `clear_asks`, each with
+  that contract; `clear_ends` changes each end where the owner index
+  finds it, through `PairedArena::change_matching`, whose contract says
+  what one call of the closure may do to a rest. `Core::install`, which
+  registers what a step declared, changes only the arming count, the
+  procs, the ready queue and the budget tree's waits. `ready_posters`
+  is proved with them. Of what a packet's path calls, `Core::take`,
+  `put` and `queue` are proved to keep `Core::kept`, the ledger with
+  it: a take gives the front packet's count back to the link's paying
+  node as the end stops counting it, and `queue` counts a packet
+  against that node and queues it in one call, or hands it back with
+  nothing changed (`recounted_kept`, over `uncount_tracks` and
+  `count_tracks` in [world/ledger.rs](world/ledger.rs)). `take`'s
+  contract also says what it takes (`Core::took`): the front packet,
+  with the packets behind it still queued in their order and the end
+  counting what it counted less that packet's count, or no packet and
+  both queues as they were. `after_take` and `ready_sender` ready procs
+  and change nothing else. `put` takes the packet's cost from its
+  caller, `Env::send`, since Verus does not read a packet. Not proved
+  of `put`: what its contract should say of the packet's place at the
+  back and of each refusal. `World::step` and `step_one` are left out
+  until every call on their call graphs has a contract: `retire_proc`,
+  with the core's `close` and `hand_over`, and `Core::retire_budget`.
+  A step lent to a proc is the same step by
   another caller, so it waits on the same two calls: `World::enter`
   and `stepped`, which `step_one` and `enter` share, are left out with
   them, and `Env::enter` has no contract yet. What its contract will
@@ -142,8 +168,14 @@ Open on the current core, each with what it needs:
 - The env's calls on links, on charges and on procs have no contract
   yet. Each waits on one of three groups, by what it needs proved
   first:
-  1. `room`, `recv`, `recv_paid` and `send`: the core's `take`,
-     `take_paid` and `put`. `take_paid`'s contract will say that it takes
+  1. `room`, `recv`, `recv_paid` and `send`: the core's `take` and
+     `put` are proved (above), and `take_paid` is not. It gives the
+     queue's count back and then calls `Core::charge`, whose contract
+     asks for `Core::kept`, which does not hold between the two: the
+     tree counts less than the end does. To prove it the take must come
+     first, as `Core::take` does it, with the packet put back at the
+     front when the charge is refused, which needs the tree's proof that
+     bytes just given back fit again. `take_paid`'s contract will say that it takes
      the front packet exactly when it makes the charge, with the queue's
      count moved from the link's paying node to the reader's node, and
      otherwise changes nothing in the core. Until then the world-core
@@ -330,16 +362,17 @@ and `world` on 2026-11-14:
 | --- | ---: | --- | ---: | ---: |
 | `store` (normal containers, with `Keys` and `Places`) | 5.310 s | 36 verified, no errors. | 12 | 2 |
 | `fixed` (array containers) | 13.101 s | 45 verified, no errors; partial method coverage. | 9 | 10 |
-| `arena` (`Arena`, both forms of `IndexedArena` and `IndexedTable`, and `PairedArena`) | 16.400 s | 277 verified, no errors. | 15 | 5 |
-| `budget` | 59.366 s | 290 verified, no errors, with the ledger, `retire` and the waits for room. Its dependency pass verifies `fictionet-buf` (312 verified, no errors). | 20 | 5 |
-| `world` | 49.995 s | 405 verified, no errors, for the part named under "Where it stands". Its dependency pass verifies `fictionet-buf` (312 verified, no errors). | 23 | 14 |
+| `arena` (`Arena`, both forms of `IndexedArena` and `IndexedTable`, and `PairedArena`) | 8.236 s | 279 verified, no errors. | 15 | 5 |
+| `budget` | 55.156 s | 297 verified, no errors, with the ledger, `retire` and the waits for room. Its dependency pass verifies `fictionet-buf` (313 verified, no errors). | 20 | 5 |
+| `world` | 42.326 s | 442 verified, no errors, for the part named under "Where it stands". Its dependency pass verifies `fictionet-buf` (313 verified, no errors). | 25 | 13 |
 
 The trusted items are those in "Trust boundary" below that the selection
 compiles; the budget and world selections add the two `Duration`
 contracts, the `one_duration` axiom, the opaque packet and the `Keys`
 contract as an implementation in the SDK Verus does not read keeps it,
-and the world selection adds `str_eq`, `Poll`'s shape and the `Step`
-contract.
+and the world selection adds `str_eq`, `Poll`'s shape, the `Step`
+contract, and the buffer table's two: `Buffers`, which it reads as an
+opaque type, and `Buffers::new`, an external body.
 
 The count is a diagnostic, not a measure of correctness coverage. The
 contracts and exclusions below define what was checked.
@@ -815,12 +848,9 @@ different from the trusted items above. These remain, each open:
   shape invariant does not yet follow. Neither is called from verified
   code yet. `PairedArena::first` carries the tree form's `first`
   contract.
-- `PairedArena::change_matching`: its `change` is a generic `FnMut`,
-  which has no specification here. `Core::clear_waits`, itself left
-  out, is its one caller.
-- `World::step`, `World::step_one`, `Core::install` and
-  `Core::clear_waits`, until every call on their call graphs has a
-  contract (see "Where it stands").
+- `World::step`, `World::step_one`, `World::enter` and `stepped`,
+  until every call on their call graphs has a contract (see "Where it
+  stands").
 - `Core::detach`, until `Core::close` has a contract (group 2), and
   `Core::retire_budget`, until `Budgets::end_waits` has one (group 3).
 - `Env::attach_outside`, which calls those two between its proved
