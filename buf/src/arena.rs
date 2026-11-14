@@ -654,6 +654,8 @@ mod verus_proofs;
 
 #[cfg(all(verus_keep_ghost, verus_arena))]
 pub(crate) use verus_proofs::{
-    id_fits, id_of, id_of_names, ids_concrete, ids_ordered, same_alike, same_alike_second,
-    updated_alike, updated_alike_second, valid_fits,
+    id_fits, ids_concrete, ids_ordered, same_alike, same_alike_second, updated_alike,
+    updated_alike_second, valid_fits,
 };
+#[cfg(all(verus_keep_ghost, verus_arena))]
+pub use verus_proofs::{id_of, id_of_names};

@@ -56,6 +56,7 @@ pub mod indexed_specs {
         arena_fits, first_found, first_of, found_ids, ids_in_order, keys_of, named_ids,
         named_ids_live, named_in_array, names, ordered, pairs_of,
     };
+    pub use crate::arena::{id_of, id_of_names};
 }
 
 /// How many items a container holds under Kani when its declaration names
