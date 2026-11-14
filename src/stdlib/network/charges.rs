@@ -11,7 +11,7 @@ use fictionet_buf::Fork;
 /// covers what the proc holds before the proc comes to hold it, and gives
 /// back what the proc holds no longer. A charge is given back whole, so
 /// the node may stand for up to one charge more than the proc holds.
-#[derive(Default, Fork)]
+#[derive(Default, Fork, PartialEq, Eq, Hash)]
 pub(crate) struct Charges(Vec<(usize, Charge)>);
 
 impl Charges {
@@ -47,6 +47,13 @@ impl Charges {
             env.release(charge);
             charged -= last;
         }
+    }
+}
+
+/// Each charge names its node to the basis.
+impl fictionet::world::Rebase for Charges {
+    fn rebase(&mut self, basis: &mut fictionet::world::Basis) {
+        self.0.rebase(basis);
     }
 }
 

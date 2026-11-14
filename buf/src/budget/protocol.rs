@@ -53,8 +53,12 @@ pub trait Waiters {
     /// A runner's waiter, as the list holds it.
     type Waiter: Wake;
 
+    /// The waiters taken off the list at once; waking it wakes each, in
+    /// the order they were added.
+    type Taken: Wake + Default;
+
     /// Takes every waiter off the list.
-    fn take(&mut self) -> Vec<Self::Waiter>;
+    fn take(&mut self) -> Self::Taken;
 
     /// Puts `waiter` on the list, if it is not on it already.
     fn add(&mut self, waiter: &Self::Waiter);
@@ -233,9 +237,7 @@ pub fn release(shared: &impl Shared, bytes: usize) {
         shared.wakes().fetch_add_one();
         waiting.take()
     };
-    for waiter in &waiting {
-        waiter.wake();
-    }
+    waiting.wake();
 }
 
 /// Wakes `waiter` once memory frees after a charge through `record`'s view
@@ -286,12 +288,10 @@ pub fn wake_when_freed<S: Shared>(
             shared.wakes().fetch_add_one();
             waiting.take()
         } else {
-            Vec::new()
+            Default::default()
         };
         drop(waiting);
-        for other in &others {
-            other.wake();
-        }
+        others.wake();
         waiter.wake();
         return;
     }

@@ -266,6 +266,8 @@ impl Process for Tank {
 
 #[cfg(test)]
 mod tests {
+    use crate::world::Turn;
+
     use super::*;
     use fictionet::stdlib::network::{NetState, Network};
     use fictionet::stdlib::{Proc, Procs};
@@ -323,6 +325,7 @@ mod tests {
         type Stack = crate::stdlib::NoStack<crate::stdlib::layer::ByteStream>;
         type Segments = crate::stdlib::network::tcp::NoSegments;
         type Socket = crate::stdlib::NoStack<crate::stdlib::layer::Datagrams<std::net::SocketAddr>>;
+        type Element = crate::stdlib::network::net::Elem;
     }
 
     /// Finds the plant in a [`Line`].
@@ -340,12 +343,12 @@ mod tests {
         let at = |m| Instant::ZERO + ms(m);
         let mut world: World<Line, Proc<Clocks>> = World::new(Line::default());
         world.spawn(None, Proc::Own(Clock::new(InLine, ms(50))));
-        world.step(at(0)).unwrap();
-        world.step(at(50)).unwrap();
+        assert_eq!(world.step(at(0)), Ok(Turn::Settled));
+        assert_eq!(world.step(at(50)), Ok(Turn::Settled));
         assert_eq!(world.deadline(), Some(at(100)));
         let mut fork = world.fork();
-        world.step(at(100)).unwrap();
-        fork.step(at(150)).unwrap();
+        assert_eq!(world.step(at(100)), Ok(Turn::Settled));
+        assert_eq!(fork.step(at(150)), Ok(Turn::Settled));
         assert_eq!(world.state().advanced, [at(0), at(50), at(100)]);
         assert_eq!(fork.state().advanced, [at(0), at(50), at(150)]);
         assert_eq!(fork.deadline(), Some(at(200)));

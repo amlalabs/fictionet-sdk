@@ -79,6 +79,23 @@ pub fn seeds() -> Vec<Vec<u8>> {
         header(false, 1, 1, 20),
         header(false, 3, 0, 28),
         header(true, 5, 255, 1500),
+        // A good IPv4 header whose checksum after the hop is 0x0000: with
+        // the field zeroed, its words sum to 0xffff (0x4500 + 0x3f00 +
+        // 0x7bff), where 0xffff would check just as well. Field 5 is odd
+        // (a good header) and puts the filled-in checksum at bytes 10 and
+        // 11, which the header checksum then overwrites.
+        {
+            let mut s = vec![0, 6];
+            s.extend([0x11; 8]);
+            s.extend_from_slice(&5u16.to_be_bytes());
+            let mut packet = [0u8; 20];
+            packet[0] = 0x45;
+            packet[8] = 64;
+            packet[12] = 0x7b;
+            packet[13] = 0xff;
+            s.extend(packet);
+            s
+        },
     ]
 }
 
@@ -101,6 +118,8 @@ pub fn run(data: &[u8]) {
     payload.truncate(usize::from(u16::MAX));
 
     // The production checksum is RFC 1071's, for any data.
+    // mutant: src/stdlib/network/ip/checksum.rs:sum `acc += (rest[rest.len() - 1] as u64) << 8;` -> `acc += rest[rest.len() - 1] as u64;`
+    // input: seed-1
     assert_eq!(
         ip::checksum(&payload),
         rfc1071(&payload),
@@ -110,6 +129,8 @@ pub fn run(data: &[u8]) {
     // The transport checksum is RFC 1071's over the pseudo-header and data.
     let mut covered = pseudo_header(src, dst, protocol, payload.len()).expect("one family");
     covered.extend_from_slice(&payload);
+    // mutant: src/stdlib/network/ip.rs:pseudo_header_sum `acc + protocol as u64 + len as u64` -> `acc + protocol as u64`
+    // input: seed-1
     assert_eq!(
         ip::transport_checksum(src, dst, protocol, &payload),
         rfc1071(&covered),
@@ -122,6 +143,8 @@ pub fn run(data: &[u8]) {
         payload[at..at + 2].copy_from_slice(&[0, 0]);
         let c = ip::checksum(&payload);
         payload[at..at + 2].copy_from_slice(&c.to_be_bytes());
+        // mutant: src/stdlib/network/ip/checksum.rs:fold `!(acc as u16)` -> `if acc == 0xffff { 0xffff } else { !(acc as u16) }`
+        // input: seed-3
         assert_eq!(ip::checksum(&payload), 0, "a filled-in checksum checks");
     }
 
@@ -139,15 +162,25 @@ pub fn run(data: &[u8]) {
         let ttl = packet[8];
         match ip::hop(&mut packet) {
             ip::Hop::Forward => {
+                // mutant: src/stdlib/network/ip.rs:hop `if ttl <= 1 {` -> `if ttl < 1 {`
+                // input: seed-5
                 assert!(ttl > 1, "only a TTL above 1 is forwarded");
+                // mutant: src/stdlib/network/ip.rs:hop `packet[8] = ttl - 1;` -> `packet[8] = ttl - 2;`
+                // input: seed-3
                 assert_eq!(packet[8], ttl - 1, "the TTL drops by one");
+                // mutant: src/stdlib/network/ip/checksum.rs:update `fold(u64::from(!hc) + u64::from(!old) + u64::from(new))` -> `fold(u64::from(!hc) + u64::from(!old) + u64::from(new) + 1)`
+                // input: seed-3
                 assert_eq!(rfc1071(&packet[..20]), before, "RFC 1624 update");
                 if good {
                     let mut full = packet[..20].to_vec();
                     ip::set_header_checksum(&mut full);
+                    // mutant: src/stdlib/network/ip/checksum.rs:update `fold(u64::from(!hc) + u64::from(!old) + u64::from(new))` -> `match fold(u64::from(!hc) + u64::from(!old) + u64::from(new)) { 0 => 0xffff, c => c }`
+                    // input: seed-8
                     assert_eq!(full, packet[..20], "the update equals a recompute");
                 }
             }
+            // mutant: src/stdlib/network/ip.rs:hop `if ttl <= 1 {` -> `if ttl <= 64 {`
+            // input: seed-3
             ip::Hop::Expired => assert!(ttl <= 1, "a TTL above 1 is forwarded"),
             ip::Hop::NotIp => panic!("a 20-byte IPv4 header is IP"),
         }

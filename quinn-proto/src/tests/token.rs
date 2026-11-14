@@ -102,7 +102,7 @@ fn oversized_cached_initial_token() {
             .token_store
             .insert("localhost", 1, vec![0; token_len].into());
         let mut endpoint = Endpoint::new(Arc::new(EndpointConfig::default()), None, true, None);
-        let now = Instant::now();
+        let now = crate::time::TEST_START;
         let (_, mut conn) = endpoint
             .connect(
                 now,
@@ -147,7 +147,7 @@ fn oversized_retry_token() {
     ] {
         let address = "[::1]:4433".parse().unwrap();
         let mut endpoint = Endpoint::new(Arc::new(EndpointConfig::default()), None, true, None);
-        let now = Instant::now();
+        let now = crate::time::TEST_START;
         let (_, mut conn) = endpoint
             .connect(now, client_config(), address, "localhost", &mut shared)
             .unwrap();

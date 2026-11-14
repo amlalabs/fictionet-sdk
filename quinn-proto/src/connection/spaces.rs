@@ -1056,7 +1056,7 @@ mod test {
         let mut acks = PendingAcks::new();
         let mut dedup = Dedup::new();
         dedup.insert(0);
-        acks.packet_received(Instant::now(), 0, true, &dedup);
+        acks.packet_received(crate::time::TEST_START, 0, true, &dedup);
         assert!(!acks.immediate_ack_required);
     }
 
@@ -1067,7 +1067,7 @@ mod test {
 
         // Receive ack-eliciting packet
         dedup.insert(0);
-        let now = Instant::now();
+        let now = crate::time::TEST_START;
         acks.insert_one(0, now);
         acks.packet_received(now, 0, true, &dedup);
 
@@ -1085,7 +1085,7 @@ mod test {
         let mut acks = PendingAcks::new();
         let mut dedup = Dedup::new();
 
-        let t1 = Instant::now();
+        let t1 = crate::time::TEST_START;
         let t2 = t1 + Duration::from_millis(2);
         let t3 = t2 + Duration::from_millis(5);
         assert_eq!(acks.ack_delay(t1), Duration::from_millis(0));

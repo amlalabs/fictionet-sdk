@@ -669,7 +669,7 @@ mod tests {
 
     #[test]
     fn pacing_cycles_follow_the_supplied_entropy() {
-        let now = Instant::now();
+        let now = crate::time::TEST_START;
         let cycles = |seed| {
             let mut rng = rand::rngs::StdRng::from_seed([seed; 32]);
             let config = ControllerConfig::Bbr(BbrConfig::default());

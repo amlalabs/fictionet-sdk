@@ -863,6 +863,8 @@ where
 
 #[cfg(test)]
 mod tests {
+    use crate::world::Turn;
+
     use std::net::{IpAddr, Ipv4Addr};
 
     use fictionet::stdlib::layer::{Audit, Chunk};
@@ -1393,13 +1395,14 @@ mod tests {
         type Stack = Peer;
         type Segments = NoSegments;
         type Socket = fictionet::stdlib::NoStack<fictionet::stdlib::layer::Datagrams<SocketAddr>>;
+        type Element = fictionet::stdlib::network::net::Elem;
     }
 
     /// A world with its cable, then the opener `opener`, each stepped once.
     fn lan(opener: Host) -> World<Lan, Proc<OnCable>> {
         let mut world: World<Lan, Proc<OnCable>> = World::new(Lan::new());
         world.spawn(None, Proc::Own(Host::Cable(None)));
-        world.step(world.now()).unwrap();
+        assert_eq!(world.step(world.now()), Ok(Turn::Settled));
         world.spawn(None, Proc::Own(opener));
         world
     }
@@ -1408,7 +1411,7 @@ mod tests {
     /// time or the next time is past `until`.
     fn run_until(world: &mut World<Lan, Proc<OnCable>>, until: Instant) {
         while let Some(at) = world.deadline().filter(|&at| at <= until) {
-            world.step(at).unwrap();
+            assert_eq!(world.step(at), Ok(Turn::Settled));
         }
     }
 
@@ -1456,7 +1459,8 @@ mod tests {
         for w in [&mut world, &mut twin] {
             w.advance(w.now()).unwrap();
             while w.state().from_echo != SAID[0] {
-                w.step_one().expect("a proc moves the talk on");
+                let stepped = w.step_one().expect("a proc moves the talk on");
+                assert_eq!(stepped.misstep, None);
             }
         }
         let mut fork = world.fork();
@@ -1506,7 +1510,7 @@ mod tests {
             twice: true,
         });
         let end = world.now() + Duration::from_secs(600);
-        world.step(world.now()).unwrap();
+        assert_eq!(world.step(world.now()), Ok(Turn::Settled));
         assert_eq!(world.state().refused.len(), 1);
         run_until(&mut world, end);
         assert_eq!(world.state().from_echo, SAID.concat());

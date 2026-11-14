@@ -25,6 +25,8 @@ use fictionet_explore::budget_retry::{self, BudgetRetry, Case, Swap};
 use fictionet_explore::budget_wake::{BudgetWake, Case as WakeCase, Owed};
 use fictionet_explore::children::{self, ChildrenOverMux};
 
+use fictionet::stdlib::network::udp::SocketMutation;
+use fictionet::stdlib::network::udp::exploration::Violation as UdpSocketViolation;
 use fictionet_explore::datagrams::{self, DatagramRun};
 use fictionet_explore::http2_flow;
 use fictionet_explore::lab_clock::{LabClock, Task};
@@ -42,6 +44,7 @@ use fictionet_explore::tcp_port_zero_binding::{
     Allocation, Exhaustion, INSTALLATIONS, Preparation,
 };
 use fictionet_explore::tcp_port_zero_socket::{SocketLifecycle, Violation as SocketViolation};
+use fictionet_explore::udp_socket::SocketCharges;
 use fictionet_explore::websocket_assembly::{self, Assembly, Implementation};
 use fictionet_explore::websocket_echo::{self, Echo, Style};
 use fictionet_explore::websocket_messages::{self, Caller, Receive};
@@ -94,6 +97,10 @@ enum Exploration {
     /// Two attachments' frames through the lanes, the edge and a world
     /// that may refuse, which must hold, and its two controls.
     WorldEdge,
+    /// The UDP socket proc's charges under every fate of its datagrams, of
+    /// its node's room and of forks, which must hold with its key audited,
+    /// and a proc that charges after it holds, which must not.
+    UdpSocket,
     /// TCP port identity, admission, resets, allocation and preparation.
     TcpPortZero,
     /// Receive credit and adjustments on the production SSH channel.
@@ -396,14 +403,10 @@ impl Exploration {
                 use fictionet_explore::tls_layer::{self, LeadsTo, Property, Setup, TlsLayerModel};
                 let tls13 = &rustls::version::TLS13;
                 let mut failures = 0;
-                // The live bounds run with the key audited; the larger ones,
-                // of the same key, run past the usual ceiling without it.
+                // The large baselines first, in their two parts, past the
+                // usual ceiling; then the live bounds, with the key audited
+                // and the split checked state by state.
                 for version in [&rustls::version::TLS12, tls13] {
-                    failures += usize::from(!audited(
-                        &format!("TLS layer {:?}, Layer_live_base", version.version),
-                        &TlsLayerModel::new(version, Setup::LIVE),
-                        Expect::Holds,
-                    ));
                     for (name, setup) in [
                         ("Layer_base", Setup::BASE),
                         ("Layer_repeat_base", Setup::REPEAT),
@@ -437,6 +440,24 @@ impl Exploration {
                     Expect::Holds,
                     LARGE,
                 ));
+                for version in [&rustls::version::TLS12, tls13] {
+                    failures += usize::from(!audited(
+                        &format!("TLS layer {:?}, Layer_live_base", version.version),
+                        &TlsLayerModel::new(version, Setup::LIVE),
+                        Expect::Holds,
+                    ));
+                    // The split the large baselines run in, checked state by
+                    // state at the bounds whose whole graph closes.
+                    let began = Instant::now();
+                    let split = tls_layer::split(version, Setup::LIVE);
+                    let mark = if split.exact { "ok" } else { "FAILED" };
+                    println!(
+                        "{mark}: TLS layer {:?}, Layer_live_base, the whole graph's states are the parts' together, in {:.2?}: {split:?}",
+                        version.version,
+                        began.elapsed()
+                    );
+                    failures += usize::from(!split.exact);
+                }
                 for (mutation, setup, property) in [
                     (
                         TlsMutation::LoudAfterClose,
@@ -475,11 +496,6 @@ impl Exploration {
                         Property::NoReadBeforeHandshake,
                     ),
                     (
-                        TlsMutation::WriteWhileClosing,
-                        Setup::BASE,
-                        Property::NoPlaintextAfterClose,
-                    ),
-                    (
                         TlsMutation::EndBeforeDrain,
                         Setup::BASE,
                         Property::EndAfterDrain,
@@ -503,6 +519,24 @@ impl Exploration {
                         |v| *v,
                     ));
                 }
+                // A write after the end happens once the connection is
+                // established, so this control runs through the two parts
+                // and must break the rule in the established one.
+                let handshake = TlsLayerModel::new(tls13, Setup::BASE)
+                    .mutated(TlsMutation::WriteWhileClosing)
+                    .handshake();
+                failures += usize::from(!check_within(
+                    "TLS layer WriteWhileClosing, to the established layer (control)",
+                    &handshake,
+                    Expect::Holds,
+                    LARGE,
+                ));
+                failures += usize::from(!breaks(
+                    "TLS layer WriteWhileClosing, from the established layers (control)",
+                    &handshake.established(),
+                    Property::NoPlaintextAfterClose,
+                    |v| *v,
+                ));
                 for (mutation, owed) in [
                     (TlsMutation::IgnoreWritten, &[LeadsTo::PendingResolves][..]),
                     (
@@ -1202,6 +1236,21 @@ impl Exploration {
                     .sum();
                 messages + assembly + controls + echo + echo_controls
             }
+            Exploration::UdpSocket => failed([
+                audited(
+                    "UDP socket proc charges",
+                    &SocketCharges { mutation: None },
+                    Expect::Holds,
+                ),
+                breaks(
+                    "UDP socket proc that charges after it holds (control)",
+                    &SocketCharges {
+                        mutation: Some(SocketMutation::ChargesAfter),
+                    },
+                    true,
+                    |violation| matches!(violation, UdpSocketViolation::Uncovered { .. }),
+                ),
+            ]),
             Exploration::TcpPortZero => failed([
                 check("TCP port allocation", &Allocation, Expect::Holds),
                 check("TCP ephemeral range exhaustion", &Exhaustion, Expect::Holds),
