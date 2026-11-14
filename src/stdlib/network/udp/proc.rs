@@ -1004,6 +1004,7 @@ mod tests {
         type Segments = NoSegments;
         type Socket = Peer;
         type Element = fictionet::stdlib::network::net::Elem;
+        type Machine = fictionet::stdlib::network::net::NoMachine;
     }
 
     /// A client that talks to an echo server.

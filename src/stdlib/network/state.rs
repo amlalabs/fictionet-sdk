@@ -485,6 +485,7 @@ mod tests {
         type Segments = crate::stdlib::network::tcp::NoSegments;
         type Socket = crate::stdlib::NoStack<crate::stdlib::layer::Datagrams<std::net::SocketAddr>>;
         type Element = crate::stdlib::network::net::Elem;
+        type Machine = crate::stdlib::network::net::NoMachine;
     }
 
     impl From<Host> for Proc<Hosting> {
