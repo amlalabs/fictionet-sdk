@@ -24,7 +24,8 @@ mod task;
 
 mod job;
 pub use self::job::{
-    JobRegion, JobStart, RunBoxed, RunBoxedWork, RunWork, Spawn, Spawned, TaskWorks,
+    InRegion, JobRegion, JobStart, RunBoxed, RunBoxedWork, RunWork, Spawn, Spawned, TaskWorks,
+    Waking,
 };
 
 pub(crate) use self::lend::Lend;
