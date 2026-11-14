@@ -29,7 +29,7 @@ pub use connection::{
 };
 pub use link::{Direction, bottleneck, delay, filter, tap};
 pub use state::{
-    Accepted, Bind, Flow, InUse, Lease, Listen, Listened, Listeners, MachineId, NetState, Network,
-    Port, Protocol, TakeAccepted,
+    Accepted, Bind, ElementKey, Flow, InUse, Lease, Listen, Listened, Listeners, MachineId,
+    NetState, Network, Port, Protocol, TakeAccepted,
 };
 pub use wake::ConnectionWake;

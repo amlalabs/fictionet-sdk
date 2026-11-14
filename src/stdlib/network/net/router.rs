@@ -22,7 +22,10 @@ use super::{Element, Out, Plug, Role};
 /// Its plugs join it in [`Role::Route`] and [`Role::Fallback`]. A route
 /// for a prefix routed already moves the prefix to the new plug, and a
 /// plug left with no prefix is unplugged, which closes its end. A plug
-/// whose end closes loses its routes.
+/// may join in a route with no prefix yet, as a real router takes an
+/// interface before any route points at it: it carries what comes in at
+/// it, and gets packets once a later route for it gives it prefixes. A
+/// plug whose end closes loses its routes.
 ///
 /// It lowers each packet's TTL or hop limit by one, and changes nothing
 /// else (the IPv4 header checksum follows the TTL). A packet that arrives
@@ -196,9 +199,6 @@ impl Element for Router {
                     prefixes.into_iter().map(Prefix::canonical).collect();
                 prefixes.sort_unstable();
                 prefixes.dedup();
-                if prefixes.is_empty() {
-                    return false;
-                }
                 for prefix in prefixes {
                     if let Some(old) = self.insert(prefix, plug)
                         && self.by_plug.get(&old).is_none()
@@ -217,11 +217,11 @@ impl Element for Router {
                 }
                 true
             }
-            Role::Member(_) | Role::Gateway => false,
+            Role::Member(_) | Role::Gateway | Role::Attachment => false,
         }
     }
 
-    fn closed(&mut self, plug: Plug) {
+    fn closed(&mut self, _: Instant, plug: Plug) {
         if let Some(prefixes) = self.by_plug.get(&plug).cloned() {
             for prefix in prefixes {
                 self.unroute(prefix);
