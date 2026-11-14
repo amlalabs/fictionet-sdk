@@ -7,7 +7,10 @@ use std::time::Instant;
 use crate::Result;
 use crate::work_slice::{Gib, scoped};
 
-/// The cap on a grouped Kani run's proof.
+/// The cap on checking a grouped Kani run's harnesses. Kani links and
+/// instruments the whole `fictionet` crate in the same scope as the
+/// solver, before it starts, and that takes more than 4 GiB; the solver
+/// itself is held to `--timeout-secs`.
 const KANI_MEMORY: Gib = Gib(12);
 
 /// The cap on building a grouped Kani run's harnesses: Kani's compiler
@@ -151,7 +154,8 @@ pub fn run(args: &[String]) -> Result {
 ///
 /// It runs in two scopes. The first builds the harnesses, with Kani's
 /// `--only-codegen`, under `--build-memory-gib` (16 by default) and no time
-/// limit. The second checks them, reusing that build, under `--memory-gib`.
+/// limit. The second checks them, reusing that build, under `--memory-gib`
+/// (12 by default).
 /// `--timeout-secs` bounds each harness's solver run, through Kani's
 /// `--harness-timeout`; the work before the solver, Kani's linking and
 /// instrumentation of the build, has no time limit. Each phase's time is
