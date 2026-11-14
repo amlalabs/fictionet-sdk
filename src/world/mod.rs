@@ -219,8 +219,9 @@ use vstd::prelude::*;
 ///
 /// Two worlds are equal, and hash alike, when their states, their procs
 /// and their cores are, so a checker can take the world itself as the key
-/// of a state.
-#[derive(Fork, PartialEq, Eq, Hash)]
+/// of a state. The missteps the world reports to its owner are not part
+/// of what it is.
+#[derive(Fork)]
 #[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
 pub struct World<S, P> {
     core: Core,
@@ -228,6 +229,25 @@ pub struct World<S, P> {
     /// Each proc's part, at its id's index: `None` where the proc in that
     /// slot has retired.
     parts: Seq<Option<P>, PROCS>,
+    /// The procs the world ended for a misstep, oldest first, until its
+    /// owner takes them with [`take_misstep`](World::take_misstep).
+    missteps: Fifo<(ProcId, Misstep), PROCS>,
+}
+
+impl<S: PartialEq, P: PartialEq> PartialEq for World<S, P> {
+    fn eq(&self, other: &World<S, P>) -> bool {
+        self.core == other.core && self.state == other.state && self.parts == other.parts
+    }
+}
+
+impl<S: Eq, P: Eq> Eq for World<S, P> {}
+
+impl<S: std::hash::Hash, P: std::hash::Hash> std::hash::Hash for World<S, P> {
+    fn hash<H: std::hash::Hasher>(&self, hasher: &mut H) {
+        self.core.hash(hasher);
+        self.state.hash(hasher);
+        self.parts.hash(hasher);
+    }
 }
 
 /// Why [`World::step`] refused a time.
@@ -295,6 +315,7 @@ impl<S, P> World<S, P> {
             core: Core::new(),
             state,
             parts: Seq::new(),
+            missteps: Fifo::new(),
         }
     }
 
@@ -616,9 +637,7 @@ impl<S, P: Step<S, P, Output = ()>> World<S, P> {
         }
         match poll {
             Poll::Pending if spun => {
-                self.core
-                    .missteps
-                    .push_back((id, Misstep::AgainWithoutWork));
+                self.missteps.push_back((id, Misstep::AgainWithoutWork));
                 self.cancel(id);
             }
             Poll::Pending => self.core.install(id, declared),
@@ -633,7 +652,7 @@ impl<S, P: Step<S, P, Output = ()>> World<S, P> {
     /// and reported here; before, a debug build panicked and a release
     /// build stepped it for good.
     pub fn take_misstep(&mut self) -> Option<(ProcId, Misstep)> {
-        self.core.missteps.pop_front()
+        self.missteps.pop_front()
     }
 
     /// Puts `part` in `id`'s slot, ready.

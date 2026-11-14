@@ -1336,10 +1336,7 @@ fn ended_for_again_without_work<S, P: Step<S, P, Output = ()>>(
 ) {
     world.step(at(0)).unwrap();
     assert!(!world.view().is_live(id), "the proc was ended");
-    assert_eq!(
-        world.take_misstep(),
-        Some((id, Misstep::AgainWithoutWork))
-    );
+    assert_eq!(world.take_misstep(), Some((id, Misstep::AgainWithoutWork)));
     assert_eq!(world.take_misstep(), None);
 }
 
