@@ -649,28 +649,20 @@ fn stream<'a>(pattern: &'a [u8], offset: u64, len: usize) -> &'a [u8] {
 /// the SYN (so the first byte is 1), the Data-Level Length counts the
 /// DATA_FIN, a DATA_FIN alone has subflow sequence number 0, and the
 /// checksum covers the mapping's data.
-fn expected_mapping(
-    idsn: u64,
-    offset: u64,
-    data: &[u8],
-    fin: bool,
-    checksums: bool,
-) -> Result<Mapping, Why> {
+fn expected_mapping(idsn: u64, offset: u64, data: &[u8], fin: bool, checksums: bool) -> Mapping {
     let dsn = idsn.wrapping_add(1).wrapping_add(offset);
     let ssn = if data.is_empty() {
         0
     } else {
         (offset.wrapping_add(1)) as u32
     };
-    let Ok(length) = u16::try_from(data.len() + usize::from(fin)) else {
-        fail!("a segment no larger than a TCP payload has a Data-Level Length");
-    };
-    Ok(Mapping {
+    let length = (data.len() + usize::from(fin)) as u16;
+    Mapping {
         data_sequence_number: Sequence::Long(DataSequence::new(dsn)),
         subflow_sequence_number: ssn,
         data_level_length: length,
         checksum: checksums.then(|| dss_sum(dsn, ssn, length, data)),
-    })
+    }
 }
 
 /// The largest window TCP can advertise (RFC 7323 section 2.3): a sender
@@ -706,20 +698,11 @@ struct Connection {
     received: Vec<u8>,
 }
 
-/// The largest TCP payload: 65,535 octets of IPv6 payload less the 20 of
-/// the TCP header (over IPv4 it is 65,495). A segment of DATA_FIN and that
-/// much data has a Data-Level Length of 65,516, which fits its 16 bits.
-const MOST_PAYLOAD: usize = 65_515;
-
 /// The most segments a run sends, and the largest: delivered segments are
 /// short; a sender alone may send 4 GiB, enough to take the subflow
 /// sequence number round once.
 fn most(deliver: bool) -> (usize, usize) {
-    if deliver {
-        (32, 64)
-    } else {
-        (70_000, MOST_PAYLOAD)
-    }
+    if deliver { (32, 64) } else { (70_000, 65_535) }
 }
 
 impl Connection {
@@ -777,12 +760,12 @@ impl Connection {
         if data.is_empty() && !fin {
             return Ok(());
         }
-        let want = expected_mapping(c.idsn_a, offset, data, fin, c.checksums)?;
+        let want = expected_mapping(c.idsn_a, offset, data, fin, c.checksums);
         // RFC 8684 sections 3.3.1 and 3.7: data is sent under a mapping the
         // receiver knows, and A, which has had no Data ACK, puts a mapping
         // in every segment. Each mapping here covers only its own segment.
-        // mutant: src/stdlib/protocols/mptcp.rs:1070 `if length == 0 {` -> `if length <= 1 {`
-        // input: seed-9
+        // the code as it is breaks it (65,535 bytes with DATA_FIN: no DSS at all)
+        // input: findings/mptcp/no-dss-for-65535-bytes-and-data-fin
         let Some(dss) = dss else {
             fail!("RFC 8684 3.3.1: a segment with data or DATA_FIN has a DSS");
         };
@@ -976,15 +959,15 @@ pub fn seeds() -> Vec<Vec<u8>> {
     seeds.push(s.take());
 
     // seed-7: a sender alone through a full 32-bit subflow wrap: 66,000
-    // segments of 65,515 bytes, one shaped segment in four a
+    // segments of 65,535 bytes, one shaped segment in four a
     // retransmission within the window.
     s.bytes(&[0x50]).u8(5).bool(false);
     middle(&mut s);
     s.u64(key_a).u64(key_b).u32(0xffff_ff00).u32(9).bool(false);
-    s.u32(66_000).u16(65_515);
+    s.u32(66_000).u16(65_535);
     for n in 0..1100u64 {
         let retransmit = n % 4 == 0 && n > 0;
-        s.u8(if retransmit { 0 } else { 1 }).u16(65_515).u8(1);
+        s.u8(if retransmit { 0 } else { 1 }).u16(65_535).u8(1);
         if retransmit {
             s.u64(n * 977_777 + 5);
         }
