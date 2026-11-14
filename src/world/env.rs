@@ -165,6 +165,9 @@ impl<'w, S, P> Env<'w, S, P> {
     }
 
     /// The time of this step.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), vstd::prelude::verus_spec(result =>
+        ensures result == self.time(),
+    ))]
     pub fn now(&self) -> Instant {
         self.core.now
     }
@@ -202,6 +205,10 @@ impl<'w, S, P> Env<'w, S, P> {
     /// returns.
     ///
     /// [`Misstep::AgainWithoutWork`]: super::Misstep::AgainWithoutWork
+    #[cfg_attr(all(verus_keep_ghost, verus_world), vstd::prelude::verus_spec(
+        requires old(self).kept(),
+        ensures final(self).kept(), old(self).framed(&*final(self)),
+    ))]
     pub fn again(&mut self) {
         self.declared.again = true;
     }
@@ -211,11 +218,16 @@ impl<'w, S, P> Env<'w, S, P> {
     /// closing an end, consuming an answer, and taking or releasing a
     /// charge count as work. A timer firing or a dropped send alone does
     /// not.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), vstd::prelude::verus_verify)]
     pub fn worked(&self) -> bool {
         self.declared.worked
     }
 
     /// The world's state.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), vstd::prelude::verus_spec(
+        requires old(self).kept(),
+        ensures final(self).kept(), final(self).reached().0 == old(self).reached().0,
+    ))]
     pub fn state(&mut self) -> &mut S {
         &mut *self.state
     }
@@ -231,11 +243,12 @@ impl<'w, S, P> Env<'w, S, P> {
     /// The bytes waiting to be read at `end`, as its link's limit counts
     /// them: each packet's capacity and [`PACKET_COST`](crate::PACKET_COST).
     /// Zero once the link is gone.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), vstd::prelude::verus_verify)]
     pub fn queued(&self, end: LinkEnd) -> usize {
-        self.core
-            .links
-            .rest(end.link)
-            .map_or(0, |ends| ends.end(end.side).held)
+        match self.core.links.rest(end.link) {
+            Some(ends) => ends.end(end.side).held,
+            None => 0,
+        }
     }
 
     /// The next packet sent to `end`. `Ok(None)` when there is none yet,
@@ -264,6 +277,7 @@ impl<'w, S, P> Env<'w, S, P> {
 
     /// The proc that waits to receive at `end`, if one does: for an async
     /// run, which wakes that proc's task when it sends to the end.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), vstd::prelude::verus_verify)]
     pub(crate) fn recv_waiter(&self, end: LinkEnd) -> Option<ProcId> {
         self.core.recv_waiter(end)
     }
@@ -430,11 +444,12 @@ impl<'w, S, P> Env<'w, S, P> {
 
     /// Whether `end` belongs to this proc: for an async run, whose tasks
     /// take a pair's end over from one another.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), vstd::prelude::verus_verify)]
     pub(crate) fn holds(&self, end: LinkEnd) -> bool {
-        self.core
-            .links
-            .get(end.link)
-            .is_some_and(|link| link.owner(end.side) == Some(self.me))
+        match self.core.links.get(end.link) {
+            Some(link) => link.owner(end.side) == Some(self.me),
+            None => false,
+        }
     }
 
     /// Hands `end`, which belongs to this proc, to no proc: this proc no
@@ -607,6 +622,10 @@ impl<'w, S, P> Env<'w, S, P> {
     /// Whether the answer to `id` has come. False while it has not, which
     /// declares a wait for it. Once it has, the core forgets the ask, and
     /// asking again is true with nothing to wait for.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), vstd::prelude::verus_spec(
+        requires old(self).kept(),
+        ensures final(self).kept(), old(self).framed(&*final(self)),
+    ))]
     pub fn answered(&mut self, id: AskId) -> bool {
         match self.core.answered(id) {
             Some(true) => {
@@ -626,6 +645,10 @@ impl<'w, S, P> Env<'w, S, P> {
     /// cancelled while it waits for an answer forgets its ask, so a proc
     /// that outlives many such steps keeps none of their asks. An ask of
     /// another proc, or one the core no longer keeps, is passed over.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), vstd::prelude::verus_spec(
+        requires old(self).kept(),
+        ensures final(self).kept(), old(self).framed(&*final(self)),
+    ))]
     pub fn forget(&mut self, id: AskId) {
         self.core.forget(self.me, id);
     }
@@ -639,6 +662,10 @@ impl<'w, S, P> Env<'w, S, P> {
     /// A proc that waits on one ask again and again, as an async task's
     /// waker does, keeps one ask this way, where reading each answer and
     /// asking anew makes and forgets one for every answer.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), vstd::prelude::verus_spec(
+        requires old(self).kept(),
+        ensures final(self).kept(), old(self).framed(&*final(self)),
+    ))]
     pub fn ask_again(&mut self, id: AskId) -> Option<bool> {
         let answered = self.core.ask_again(self.me, id)?;
         if answered {

@@ -171,7 +171,7 @@ verus! {
     }
 
     /// The keys of a walk of entries.
-    pub open spec fn keys_of<'a, K, V>(entries: vstd::seq::Seq<(&'a K, &'a V)>) -> vstd::seq::Seq<K> {
+    pub open spec fn entry_keys<'a, K, V>(entries: vstd::seq::Seq<(&'a K, &'a V)>) -> vstd::seq::Seq<K> {
         entries.map_values(|entry: (&'a K, &'a V)| *entry.0)
     }
 
@@ -184,9 +184,9 @@ verus! {
         start: Bound<&Q>,
         end: Bound<&Q>,
     ) -> bool {
-        &&& keys_of(entries).to_set() == map.dom().filter(|key: K| within_bounds(key, start, end))
+        &&& entry_keys(entries).to_set() == map.dom().filter(|key: K| within_bounds(key, start, end))
         &&& forall|i: int| 0 <= i < entries.len() ==> map[*(#[trigger] entries[i]).0] == *entries[i].1
-        &&& vstd::std_specs::btree::increasing_seq(keys_of(entries))
+        &&& vstd::std_specs::btree::increasing_seq(entry_keys(entries))
     }
 
     /// This trusted standard library contract, with the next one, gives

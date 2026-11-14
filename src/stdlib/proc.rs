@@ -81,6 +81,10 @@ pub trait Procs {
     /// The elements of the network proc: the stdlib's [`Elem`](super::network::net::Elem), or an
     /// enum of the world's own that implements [`Element`].
     type Element: Element;
+    /// The machines of the network proc: [`NoMachine`](super::network::net::NoMachine)
+    /// for a network of elements alone, or the world's machine type,
+    /// which implements [`Machine`](super::network::net::Machine).
+    type Machine;
 }
 
 /// Writes [`Proc`] from its list of stdlib arms, with the world's own
@@ -147,7 +151,7 @@ procs! {
     /// A port held in the network's port table.
     Lease(Lease),
     /// The network: its forwarding elements, and the ends they lead to.
-    Fabric(Fabric<K::Element>),
+    Fabric(Fabric<K::Element, K::Machine>),
 }
 
 /// The stack above the connections or the sockets of a world that runs
