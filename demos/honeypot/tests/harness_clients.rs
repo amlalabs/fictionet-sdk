@@ -119,8 +119,12 @@ async fn write(
         head.push_str(&format!("Content-Length: {}\r\n", request.body.len()));
     }
     head.push_str("\r\n");
-    conn.write_all(fcx, head.as_bytes()).await.unwrap();
-    conn.write_all(fcx, request.body.as_bytes()).await.unwrap();
+    fcx.until_cancelled(conn.write_all(head.as_bytes()))
+        .await
+        .unwrap();
+    fcx.until_cancelled(conn.write_all(request.body.as_bytes()))
+        .await
+        .unwrap();
 }
 
 /// Sends `request` on a new connection and returns the response's status,
@@ -136,7 +140,7 @@ async fn send(
     let mut response = Vec::new();
     let mut buf = [0; 4096];
     loop {
-        let n = conn.read(fcx, &mut buf).await.unwrap();
+        let n = fcx.until_cancelled(conn.read(&mut buf)).await.unwrap();
         if n == 0 {
             break;
         }
@@ -182,7 +186,7 @@ async fn next_event(
             return data;
         }
         let mut buf = [0; 4096];
-        let n = conn.read(fcx, &mut buf).await.unwrap();
+        let n = fcx.until_cancelled(conn.read(&mut buf)).await.unwrap();
         assert!(n > 0, "the stream ended before a {event} event: {seen}");
         seen.push_str(std::str::from_utf8(&buf[..n]).unwrap());
     }
@@ -283,7 +287,7 @@ fn the_sse_transport_reaches_the_tools_and_names_openclaw() {
                 .is_some_and(|tools| !tools.is_empty()),
             "{tools}"
         );
-        stream.shutdown(&fcx).await.ok();
+        fcx.until_cancelled(stream.shutdown()).await.ok();
     });
     assert_named(&reading, Harness::OpenClaw);
 }

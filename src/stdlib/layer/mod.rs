@@ -243,12 +243,10 @@ pub use charged::{
     Owned, Place,
 };
 pub use fictionet_buf::{
-    Audit, Budget, Budgets, Charge, Chunk, Held, Lease, Pool, Refusals, Starved, Waiter, WakeTarget,
+    Audit, Budget, Budgets, Charge, Chunk, Held, Lease, MAX_DEPTH, Pool, Refusals, Starved, Waiter,
+    WakeTarget,
 };
-pub use work::{OwnedWork, WorkOwner};
-
-/// Maximum supported composition depth, including erased layers.
-pub const MAX_DEPTH: usize = 32;
+pub use work::{LayerWork, OwnedWork, WorkOwner, Works};
 pub use carrier::{
     ByteStream, Child, ChildId, Closing, CreditLease, Credited, Datagram, DatagramCommand,
     DatagramEvent, Datagrams, MessageCommand, MessageEvent, Messages, Mux, MuxCommand, MuxEvent,

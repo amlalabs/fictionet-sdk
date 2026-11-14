@@ -7,28 +7,39 @@ use std::task::Poll;
 use fictionet::world::{Closed, Env, LinkEnd, ProcId, Step};
 use fictionet_buf::{Fork, Table};
 
+use super::net::{Door, FabricId};
+
 /// The stdlib's part of a world's state: what its network procs share.
 /// A world keeps one in its state and says where with [`Network`].
 ///
-/// It keeps two tables. The ports held whole, by a listener or a bound
-/// UDP socket, each by the [`Lease`] proc that holds it. And the
+/// It keeps three tables. The ports a listener holds whole, each by the
+/// [`Lease`] proc that holds it. The ports a bound UDP socket's proc holds
+/// whole, each by the end its packets go to. And the
 /// connections, each a local port and a remote address, by the link end
 /// that the connection's packets go to. Many connections share a local
 /// port: those a listener accepts share its port, and outgoing ones may
 /// share one across remotes. Beside them, each machine whose IPv4 packets
 /// share one identification counter has it here, since every connection
 /// of the machine draws from it.
-#[derive(Default, Fork)]
+#[derive(Default, Fork, PartialEq, Eq, Hash)]
 pub struct NetState {
     /// The machine the next [`add_machine`](Self::add_machine) names.
     machines: u32,
-    /// Each port held whole, and the lease that holds it.
+    /// Each port a lease holds whole, and the lease.
     ports: Table<Port, ProcId>,
+    /// Each port a socket's proc holds whole, and the end its packets go
+    /// to.
+    bound: Table<Port, LinkEnd>,
     /// Each connection, and the end its packets go to.
     connections: Table<Flow, LinkEnd>,
     /// The next IPv4 identification of each machine that shares one
     /// counter across its connections.
     ipv4_ids: Table<MachineId, u16>,
+    /// The net the next [`add_fabric`](Self::add_fabric) names.
+    nets: u32,
+    /// What each net that has not ended keeps here: the changes waiting
+    /// for it and its doors.
+    doors: Table<FabricId, Door>,
 }
 
 impl NetState {
@@ -48,6 +59,36 @@ impl NetState {
     /// The lease that holds `port`, if one does.
     pub fn holder(&self, port: &Port) -> Option<ProcId> {
         self.ports.get(port).copied()
+    }
+
+    /// Whether `port` is held whole, by a lease or by a socket's proc.
+    pub fn held(&self, port: &Port) -> bool {
+        self.ports.get(port).is_some() || self.bound.get(port).is_some()
+    }
+
+    /// The end that the packets for `port` go to, if a socket's proc holds
+    /// it whole.
+    pub fn receiver(&self, port: &Port) -> Option<LinkEnd> {
+        self.bound.get(port).copied()
+    }
+
+    /// Binds `port` whole for a socket's proc whose packets go to `end`:
+    /// what the proc's opener does in the step that makes it. Refused if
+    /// the port is held whole already.
+    pub fn bind(&mut self, port: Port, end: LinkEnd) -> Result<(), InUse> {
+        if self.held(&port) {
+            return Err(InUse::Port(port));
+        }
+        self.bound.insert(port, end);
+        Ok(())
+    }
+
+    /// Unbinds `port`, if it is bound to `end`: what a socket's proc does
+    /// when it ends or is cancelled.
+    pub fn unbind(&mut self, port: &Port, end: LinkEnd) {
+        if self.bound.get(port) == Some(&end) {
+            self.bound.remove(port);
+        }
     }
 
     /// The end that connection `flow`'s packets go to, if it is open.
@@ -91,6 +132,33 @@ impl NetState {
         let id = *next;
         *next = id.wrapping_add(1);
         Some(id)
+    }
+
+    /// A new fabric: the name a [`Fabric`](super::net::Fabric) is made with, under
+    /// which the changes for it wait until it applies them.
+    pub fn add_fabric(&mut self) -> FabricId {
+        let net = FabricId::new(self.nets);
+        self.nets = self
+            .nets
+            .checked_add(1)
+            .expect("a world makes fewer than 2^32 nets");
+        self.doors.insert(net, Door::default());
+        net
+    }
+
+    /// What the world keeps for net `net`, until it ends.
+    pub(super) fn door(&mut self, net: FabricId) -> Option<&mut Door> {
+        self.doors.get_mut(&net)
+    }
+
+    /// Forgets net `net`, which has ended, with the changes it did not
+    /// apply: the ends in them, which belong to no proc, are handed back
+    /// to be closed.
+    pub(super) fn close_door(&mut self, net: FabricId) -> Vec<LinkEnd> {
+        self.doors
+            .remove(&net)
+            .map(Door::into_ends)
+            .unwrap_or_default()
     }
 }
 
@@ -198,7 +266,7 @@ impl<S: Network, P: From<Lease>> Step<S, P> for Bind {
     type Output = Result<LinkEnd, InUse>;
 
     fn step(&mut self, env: &mut Env<'_, S, P>) -> Poll<Result<LinkEnd, InUse>> {
-        if env.state().network().holder(&self.port).is_some() {
+        if env.state().network().held(&self.port) {
             return Poll::Ready(Err(InUse::Port(self.port)));
         }
         let (mine, held) = env.link(None);
@@ -251,7 +319,8 @@ impl<S: Network, P> Step<S, P> for Lease {
 
 #[cfg(test)]
 mod tests {
-    use std::convert::Infallible;
+    use crate::world::Turn;
+
     use std::net::{IpAddr, Ipv4Addr};
 
     use super::*;
@@ -388,8 +457,10 @@ mod tests {
 
     impl Procs for Hosting {
         type Own = Host;
-        type Stack = Infallible;
+        type Stack = crate::stdlib::NoStack<crate::stdlib::layer::ByteStream>;
         type Segments = crate::stdlib::network::tcp::NoSegments;
+        type Socket = crate::stdlib::NoStack<crate::stdlib::layer::Datagrams<std::net::SocketAddr>>;
+        type Element = crate::stdlib::network::net::Elem;
     }
 
     impl From<Host> for Proc<Hosting> {
@@ -422,7 +493,7 @@ mod tests {
                 hand_on: false,
             },
         );
-        world.step(world.now()).unwrap();
+        assert_eq!(world.step(world.now()), Ok(Turn::Settled));
         assert!(
             world.state().bound[0].is_ok(),
             "the first bind takes the port"
@@ -452,7 +523,7 @@ mod tests {
                 hand_on: true,
             },
         );
-        world.step(world.now()).unwrap();
+        assert_eq!(world.step(world.now()), Ok(Turn::Settled));
         assert!(world.state().bound[0].is_ok());
         // The binder ended; the server it handed the end to and the lease
         // live on, and the port is still taken.
@@ -462,7 +533,7 @@ mod tests {
         // The server ends, its end closes, and the lease gives the port
         // back.
         world.cancel(server);
-        world.step(world.now()).unwrap();
+        assert_eq!(world.step(world.now()), Ok(Turn::Settled));
         assert_eq!(world.state().network.holder(&port), None);
         assert_eq!(world.live(), 0);
     }
@@ -530,7 +601,7 @@ mod tests {
                 end: None,
             },
         );
-        world.step(world.now()).unwrap();
+        assert_eq!(world.step(world.now()), Ok(Turn::Settled));
         assert!(world.state().bound[0].is_ok(), "the listener has the port");
         assert_eq!(
             world.state().opened,

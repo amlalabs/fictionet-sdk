@@ -33,8 +33,9 @@
 //!   names a proc that has retired.
 //! - **RoomFits.** A proc waiting for room, for a charge or for a packet
 //!   its link's paying node had no room for, is ready once the core says
-//!   its bytes go through ([`View::rooms`]), by the core's own rule
-//!   with its reservations; one waiting to send on a full link is ready
+//!   its bytes fit beside those of the older readied waits ahead of it
+//!   ([`View::rooms`]), by the core's own rule with its reservations; one
+//!   waiting to send on a full link is ready
 //!   once the core says its packet fits ([`View::fits`]); and so is a
 //!   proc that says in the world's state what it waits for.
 //! - **NoStarvation.** In the shared node's variants, the large wait is
@@ -111,7 +112,7 @@ use std::task::Poll;
 use fictionet::time::{Instant, ms};
 use fictionet::world::{
     AskId, Basis, BudgetId, Charge, Charging, Elapsed, Env, LinkEnd, Mutation, ProcId, Rebase,
-    Recv, Sleep, Step, Timeout, View, World, charge, recv, sleep, timeout,
+    Recv, Sleep, Step, Stepped, Timeout, View, World, charge, recv, sleep, timeout,
 };
 use fictionet::{PACKET_COST, Packet};
 use fictionet_buf::Fork;
@@ -1604,12 +1605,16 @@ impl WorldCore {
         // lab takes at once: it is never part of a state.
         let sent = lab.world.state_mut().sent.take();
         let refused = std::mem::take(&mut lab.world.state_mut().refused);
-        // A proc the world ended for a misstep has retired.
-        while let Some((proc, _)) = lab.world.take_misstep() {
-            if lab.world.view().is_live(proc) {
-                lab.broken.get_or_insert(Broken::MisstepEnds { proc });
-            }
+        // A proc the world says it ended for a misstep has retired.
+        if let Some(Stepped {
+            id: proc,
+            misstep: Some(_),
+        }) = stepped
+            && lab.world.view().is_live(proc)
+        {
+            lab.broken.get_or_insert(Broken::MisstepEnds { proc });
         }
+        let stepped = stepped.map(|stepped| stepped.id);
         if let Some(id) = stepped
             && refused
             && self.extras()
@@ -2067,11 +2072,12 @@ fn tree(lab: &Lab, view: &View<'_>) -> Result<(), Broken> {
     Ok(())
 }
 
-/// RoomFits for room: a proc waiting for room by the core's account, for
-/// a charge or for a packet it sends, is ready once the core says its
-/// bytes go through ([`View::rooms`]); and a proc that says in the
-/// world's state what charge it waits for is ready once the core says
-/// that charge would go through ([`View::room_fits`]).
+/// RoomFits for room: a waiter whose charge fits beside the older readied
+/// waiters ahead of it is ready. A proc waiting for room by the core's
+/// account, for a charge or for a packet it sends, is ready once the core
+/// says so of its wait ([`View::rooms`]); and a proc that says in the
+/// world's state what charge it waits for is ready once the core says so
+/// of that charge ([`View::room_fits`]).
 fn room_fits(lab: &Lab, view: &View<'_>) -> Result<(), Broken> {
     for room in view.rooms() {
         if !view.is_live(room.by) {

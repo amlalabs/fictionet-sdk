@@ -7,11 +7,13 @@
 
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, SocketAddr};
+use std::time::{Duration, UNIX_EPOCH};
 
 use fictionet::Cx;
 use fictionet::prelude::*;
 use fictionet::stdlib::network::ConnError;
 use fictionet::stdlib::network::tcp::TcpConnection;
+use fictionet::stdlib::services::tls::{RunClock, run_state};
 use fictionet_fuzz::web::{Client, NAMES, client_config, serve};
 use fictionet_fuzz::{poll_once, settle, world_with_options};
 use libfuzzer_sys::fuzz_target;
@@ -61,7 +63,7 @@ async fn read_quiet(
     buf: &mut [u8],
 ) -> Option<Result<usize, ConnError>> {
     for _ in 0..64 {
-        if let Some(r) = poll_once(conn.read(fcx, buf)).await {
+        if let Some(r) = poll_once(fcx.until_cancelled(conn.read(buf))).await {
             return Some(r);
         }
         settle(fcx, 1).await;
@@ -74,7 +76,7 @@ async fn write_quiet(fcx: &Cx, conn: &mut TcpConnection, mut data: &[u8]) -> boo
         if data.is_empty() {
             return true;
         }
-        match poll_once(conn.write(fcx, data)).await {
+        match poll_once(fcx.until_cancelled(conn.write(data))).await {
             Some(Ok(n)) => data = &data[n..],
             Some(Err(_)) => return false,
             None => settle(fcx, 1).await,
@@ -87,6 +89,9 @@ async fn write_quiet(fcx: &Cx, conn: &mut TcpConnection, mut data: &[u8]) -> boo
 struct Tls {
     conn: TcpConnection,
     tls: rustls::ClientConnection,
+    /// The time and randomness rustls reads, moved on with the world's clock.
+    shared: rustls::RunState,
+    clock: RunClock,
 }
 
 impl Tls {
@@ -111,7 +116,8 @@ impl Tls {
                         Ok(0) | Err(_) => return false,
                         Ok(_) => {}
                     }
-                    if self.tls.process_new_packets().is_err() {
+                    self.clock.tick(&mut self.shared, fcx.now());
+                    if self.tls.process_new_packets(&mut self.shared).is_err() {
                         return false;
                     }
                 }
@@ -168,7 +174,7 @@ fuzz_target!(|data: &[u8]| {
                 settle(&fcx, 2).await;
             }
             if input.half_close {
-                let _ = conn.shutdown(&fcx).await;
+                let _ = fcx.until_cancelled(conn.shutdown()).await;
             }
             let mut buf = vec![0u8; 64 * 1024];
             while let Some(Ok(n)) = read_quiet(&fcx, &mut conn, &mut buf).await {
@@ -184,8 +190,14 @@ fuzz_target!(|data: &[u8]| {
             _ => &[],
         };
         let name = rustls::pki_types::ServerName::try_from(input.name.to_owned()).unwrap();
-        let tls = rustls::ClientConnection::new(client_config(alpn), name).unwrap();
-        let mut tls = Tls { conn, tls };
+        let mut shared = run_state(&fcx, UNIX_EPOCH + Duration::from_secs(1_900_000_000));
+        let tls = rustls::ClientConnection::new(client_config(alpn), name, &mut shared).unwrap();
+        let mut tls = Tls {
+            conn,
+            tls,
+            shared,
+            clock: RunClock::default(),
+        };
         if !tls.handshake(&fcx).await {
             return;
         }

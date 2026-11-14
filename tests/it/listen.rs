@@ -8,9 +8,8 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-use fictionet::prelude::*;
 use fictionet::relay::{self, Hello, Message, unix};
-use fictionet::{Interface, Packet, RecvError, WorldSocket, attachments, block_on, listen, run};
+use fictionet::{Packet, RecvError, WorldSocket, attachments, block_on, listen, run};
 
 fn socket_path(tag: &str) -> String {
     static N: AtomicU32 = AtomicU32::new(0);
@@ -98,11 +97,11 @@ fn attach_echo_and_detach() {
             let mut count = 0;
             // Echo every packet back with its bytes reversed, until detach.
             loop {
-                match abc.recv(&fcx).await {
+                match fcx.recv(abc.end()).await {
                     Ok(packet) => {
                         let mut bytes = packet.into_vec();
                         bytes.reverse();
-                        abc.send(Packet::new(bytes));
+                        abc.end().send(Packet::new(bytes));
                         count += 1;
                         if count == 20_501 || count == 21_501 {
                             echoed_tx.send(count).unwrap();
@@ -296,7 +295,7 @@ fn the_world_closing_detaches_attach() {
 
     let out = block_on(run(fictionet::Seed::random(), move |fcx| async move {
         let mut abc = attachments.get(&fcx, "abc").await?;
-        abc.send(Packet::new(vec![42]));
+        abc.end().send(Packet::new(vec![42]));
         drop(abc);
         Ok(())
     }));
@@ -317,8 +316,8 @@ fn an_unknown_kind_closes_the_connection() {
     unix::send(client.fd.as_raw_fd(), &[9, 9], false).unwrap();
     let out = block_on(run(fictionet::Seed::random(), move |fcx| async move {
         let mut abc = attachments.get(&fcx, "abc").await?;
-        assert_eq!(abc.recv(&fcx).await, Ok(Packet::new(vec![1])));
-        assert_eq!(abc.recv(&fcx).await, Err(RecvError::Closed));
+        assert_eq!(fcx.recv(abc.end()).await, Ok(Packet::new(vec![1])));
+        assert_eq!(fcx.recv(abc.end()).await, Err(RecvError::Closed));
         Ok(())
     }));
     out.unwrap();
@@ -357,8 +356,8 @@ fn dropping_listening_closes_the_socket_but_keeps_attachments() {
         block_on(run(fictionet::Seed::random(), move |fcx| async move {
             let mut abc = attachments.get(&fcx, "abc").await?;
             tx.send(()).unwrap();
-            let p = abc.recv(&fcx).await?;
-            abc.send(p);
+            let p = fcx.recv(abc.end()).await?;
+            abc.end().send(p);
             Ok(())
         }))
     });
@@ -416,8 +415,8 @@ fn many_idle_attachments_wake() {
             for _ in 0..20 {
                 let mut a = attachments.next(&fcx).await.unwrap();
                 fcx.spawn(move |fcx| async move {
-                    let p = a.recv(&fcx).await?;
-                    a.send(p);
+                    let p = fcx.recv(a.end()).await?;
+                    a.end().send(p);
                     Ok(())
                 });
             }
@@ -446,11 +445,11 @@ fn the_largest_packet_crosses_both_ways() {
         block_on(run(fictionet::Seed::random(), move |fcx| async move {
             let mut a = attachments.get(&fcx, "big").await?;
             assert_eq!(a.mtu(), 65_535);
-            let p = a.recv(&fcx).await?;
+            let p = fcx.recv(a.end()).await?;
             assert_eq!(p.len(), 65_535);
-            a.send(p);
+            a.end().send(p);
             // And one the world makes itself.
-            a.send(Packet::new(vec![7u8; 65_535]));
+            a.end().send(Packet::new(vec![7u8; 65_535]));
             Ok(())
         }))
     });
@@ -478,9 +477,9 @@ fn an_oversized_message_closes_the_connection() {
     let world = std::thread::spawn(move || {
         block_on(run(fictionet::Seed::random(), move |fcx| async move {
             let mut a = attachments.get(&fcx, "o").await?;
-            let first = a.recv(&fcx).await?;
+            let first = fcx.recv(a.end()).await?;
             assert_eq!(first, Packet::new(vec![1]));
-            match a.recv(&fcx).await {
+            match fcx.recv(a.end()).await {
                 Err(RecvError::Closed) => Ok(()),
                 Ok(p) => Err(fictionet::Error::msg(format!(
                     "got a packet of {} bytes",
@@ -526,7 +525,7 @@ fn reattaching_before_the_world_asks_gives_the_new_connection() {
     client.send(&Message::Packet(&[5]));
     let out = block_on(run(fictionet::Seed::random(), move |fcx| async move {
         let mut a = attachments.get(&fcx, "abc").await?;
-        assert_eq!(a.recv(&fcx).await?, Packet::new(vec![5]));
+        assert_eq!(fcx.recv(a.end()).await?, Packet::new(vec![5]));
         Ok(())
     }));
     out.unwrap();
@@ -543,14 +542,14 @@ fn a_taken_attachment_drains_packets_after_detach_and_reconnect() {
         block_on(run(fictionet::Seed::from_u64(0), move |fcx| async move {
             let mut first = attachments.get(&fcx, "agent").await?;
             ready_tx.send(()).unwrap();
-            assert_eq!(wait.recv(&fcx).await, Err(RecvError::Closed));
+            assert_eq!(fcx.recv(&mut wait).await, Err(RecvError::Closed));
             for i in 0..100u8 {
-                assert_eq!(first.recv(&fcx).await?, Packet::new(vec![i]));
+                assert_eq!(fcx.recv(first.end()).await?, Packet::new(vec![i]));
             }
-            assert_eq!(first.recv(&fcx).await, Err(RecvError::Closed));
+            assert_eq!(fcx.recv(first.end()).await, Err(RecvError::Closed));
             drop(first);
             let mut next = attachments.get(&fcx, "agent").await?;
-            assert_eq!(next.recv(&fcx).await?, Packet::new(vec![255]));
+            assert_eq!(fcx.recv(next.end()).await?, Packet::new(vec![255]));
             Ok(())
         }))
     });
@@ -596,9 +595,9 @@ fn a_world_that_only_sends_gets_its_queue_written_out() {
             for i in 0..10_000u32 {
                 let mut p = vec![0u8; 1400];
                 p[..4].copy_from_slice(&i.to_be_bytes());
-                abc.send(Packet::new(p));
+                abc.end().send(Packet::new(p));
             }
-            assert_eq!(stopped.recv(&fcx).await, Err(RecvError::Closed));
+            assert_eq!(fcx.recv(&mut stopped).await, Err(RecvError::Closed));
             drop(abc);
             Ok(())
         }))
@@ -639,7 +638,7 @@ fn real_listeners_can_feed_a_lab() {
         move |fcx| async move {
             let mut agent = attachments.next(&fcx).await?;
             assert_eq!(agent.name(), "agent");
-            assert_eq!(agent.recv(&fcx).await?, Packet::new(vec![7]));
+            assert_eq!(fcx.recv(agent.end()).await?, Packet::new(vec![7]));
             Ok(())
         },
     ))

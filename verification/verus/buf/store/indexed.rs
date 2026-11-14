@@ -15,7 +15,7 @@ use core::ops::Bound;
 
 use super::{Keys, Places};
 use crate::arena::{id_of, id_of_names};
-use crate::{Arena, Id};
+use crate::{Arena, Id, Table};
 
 verus! {
     broadcast use crate::arena::valid_fits;
@@ -190,6 +190,7 @@ verus! {
 
     /// The listing of a finite set is increasing and holds exactly its
     /// elements.
+    #[verifier::spinoff_prover]
     pub proof fn sorted_lists<E: Ord>(set: Set<E>)
         requires ordered::<E>(),
         ensures increasing(sorted(set)), sorted(set).to_set() == set,
@@ -446,6 +447,85 @@ verus! {
             .map_values(|pair: (T::Key, Id<T>)| pair.1)
     }
 
+    /// The keys `value` names, as its `Keys` implementation specifies them,
+    /// for code outside this crate, which cannot name the trait's
+    /// specification itself.
+    pub open spec fn keys_of<T: Keys>(value: T) -> T::Keys {
+        value.spec_keys()
+    }
+
+    /// A valid arena's slots fit an id's index.
+    pub proof fn arena_fits<T, const N: usize>(arena: Arena<T, N>)
+        requires arena.valid(),
+        ensures arena.fits(),
+    {
+    }
+
+    /// One of `value`'s places holds `key`.
+    pub open spec fn names<T: Keys>(value: T, key: T::Key) -> bool {
+        named(value.spec_keys(), key, value.spec_keys().spec_count() as int)
+    }
+
+    /// An array of places holds `key` exactly when one of its entries is
+    /// `key`.
+    pub proof fn named_in_array<K: Copy, const N: usize>(keys: [Option<K>; N], key: K)
+        ensures named(keys, key, keys.spec_count() as int)
+            <==> exists|at: int| 0 <= at < N && #[trigger] keys[at] == Some(key),
+    {
+        if exists|at: int| 0 <= at < N && #[trigger] keys[at] == Some(key) {
+            let at = choose|at: int| 0 <= at < N && #[trigger] keys[at] == Some(key);
+            assert(keys.spec_place(at) == Some(key));
+        }
+    }
+
+    /// `named_ids` lists each id once, and lists exactly the ids of the
+    /// live values that name `key`.
+    pub proof fn named_ids_live<T: Keys, const N: usize>(arena: Arena<T, N>, key: T::Key)
+        requires arena.valid(), ordered::<T::Key>(),
+        ensures named_ids(arena, key).no_duplicates(),
+            forall|id: Id<T>| #[trigger] named_ids(arena, key).contains(id) <==> match arena.resolve(id) {
+                Some(value) => names(value, key),
+                None => false,
+            },
+    {
+        broadcast use keyed_contains;
+        keys_and_ids_ordered::<T>();
+        order_laws::<T::Key>();
+        order_laws::<(T::Key, Id<T>)>();
+        let low = Bound::Included(key);
+        let held = keyed_within(pairs_of(arena), low, low);
+        let listed = sorted(held);
+        let ids = named_ids(arena, key);
+        sorted_lists(held);
+        assert(key.cmp_spec(&key) == Ordering::Equal);
+        // Every pair listed is under `key` itself.
+        assert forall|k: int| 0 <= k < listed.len() implies (#[trigger] listed[k]).0 == key by {
+            assert(listed.to_set().contains(listed[k]));
+        }
+        assert forall|i: int, j: int| 0 <= i < j < ids.len() implies ids[i] != ids[j] by {
+            assert(below(listed[i], listed[j]));
+            assert(listed[i].0 == key && listed[j].0 == key);
+        }
+        assert forall|id: Id<T>| #[trigger] ids.contains(id) <==> match arena.resolve(id) {
+            Some(value) => names(value, key),
+            None => false,
+        } by {
+            pairs_of_contains(arena, (key, id));
+            if ids.contains(id) {
+                let k = choose|k: int| 0 <= k < ids.len() && ids[k] == id;
+                assert(listed[k].0 == key);
+                assert(listed[k] == (key, id));
+                assert(listed.to_set().contains(listed[k]));
+            }
+            if pairs_of(arena).contains((key, id)) {
+                assert(held.contains((key, id)));
+                assert(listed.to_set().contains((key, id)));
+                let k = choose|k: int| 0 <= k < listed.len() && listed[k] == (key, id);
+                assert(ids[k] == id);
+            }
+        }
+    }
+
     /// Each value a walk of matching values gives is the one its id names.
     pub open spec fn resolved<'a, T, const N: usize>(arena: Arena<T, N>, items: Seq<(Id<T>, &'a T)>) -> bool {
         forall|k: int| 0 <= k < items.len() ==> arena.resolve((#[trigger] items[k]).0) == Some(*items[k].1)
@@ -603,6 +683,14 @@ verus! {
         }
     }
 
+    /// Ids obey their order laws.
+    pub proof fn ids_in_order<T>()
+        ensures ordered::<Id<T>>(),
+    {
+        crate::arena::ids_concrete::<T>();
+        crate::arena::ids_ordered::<T>();
+    }
+
     /// Ids, and pairs of key and id, obey their order laws when the keys
     /// do.
     pub proof fn keys_and_ids_ordered<T: Keys>()
@@ -615,6 +703,97 @@ verus! {
         assert(vstd::laws_cmp::obeys_cmp::<(T::Key, Id<T>)>());
         assert forall|x: (T::Key, Id<T>), y: (T::Key, Id<T>)|
             vstd::std_specs::cmp::PartialEqSpec::eq_spec(&x, &y) <==> x == y by {}
+    }
+
+    /// The keys of the entries of `map` whose value names `key`.
+    pub open spec fn naming<K, V: Keys>(map: Map<K, V>, key: V::Key) -> Set<K> {
+        map.dom().filter(|at: K| named(map[at].spec_keys(), key, map[at].spec_keys().spec_count() as int))
+    }
+
+    /// The keys of the entries whose value names `key`, in order.
+    pub open spec fn named_keys<K: Ord, V: Keys>(map: Map<K, V>, key: V::Key) -> Seq<K> {
+        sorted(naming(map, key))
+    }
+
+    /// The keys a walk of matching entries gives.
+    pub open spec fn found_keys<'a, K, V>(items: Seq<(K, &'a V)>) -> Seq<K> {
+        items.map_values(|item: (K, &'a V)| item.0)
+    }
+
+    /// Each value a walk of matching entries gives is the one under its
+    /// key.
+    pub open spec fn stored<'a, K, V>(map: Map<K, V>, items: Seq<(K, &'a V)>) -> bool {
+        forall|k: int| 0 <= k < items.len() ==>
+            map.contains_key((#[trigger] items[k]).0) && map[items[k].0] == *items[k].1
+    }
+
+    /// The keys among `keys` that the table holds, each with its value, in
+    /// order.
+    pub open spec fn kept<'a, K, V, const N: usize>(entries: &'a Table<K, V, N>, keys: Seq<K>) -> Seq<(K, &'a V)>
+        decreases keys.len(),
+    {
+        if keys.len() == 0 {
+            Seq::empty()
+        } else {
+            let rest = kept(entries, keys.drop_first());
+            if (*entries)@.contains_key(keys[0]) {
+                seq![(keys[0], &(*entries)@[keys[0]])] + rest
+            } else {
+                rest
+            }
+        }
+    }
+
+    /// What `kept` gives for a sequence, from its first key and the rest.
+    pub proof fn kept_front<'a, K, V, const N: usize>(entries: &'a Table<K, V, N>, keys: Seq<K>)
+        ensures keys.len() == 0 ==> kept(entries, keys) == Seq::<(K, &'a V)>::empty(),
+            keys.len() > 0 ==> kept(entries, keys) == if (*entries)@.contains_key(keys[0]) {
+                seq![(keys[0], &(*entries)@[keys[0]])] + kept(entries, keys.drop_first())
+            } else {
+                kept(entries, keys.drop_first())
+            },
+    {
+    }
+
+    /// When the table holds every key among `keys`, `kept` keeps every
+    /// key; and each value it gives is the one under its key.
+    pub proof fn kept_all<'a, K, V, const N: usize>(entries: &'a Table<K, V, N>, keys: Seq<K>)
+        ensures stored((*entries)@, kept(entries, keys)),
+            (forall|k: int| 0 <= k < keys.len() ==> (*entries)@.contains_key(#[trigger] keys[k]))
+                ==> found_keys(kept(entries, keys)) == keys,
+        decreases keys.len(),
+    {
+        if keys.len() > 0 {
+            let rest = keys.drop_first();
+            kept_all(entries, rest);
+            let found = kept(entries, keys);
+            let after = kept(entries, rest);
+            if (*entries)@.contains_key(keys[0]) {
+                assert forall|k: int| 0 <= k < found.len() implies
+                    (*entries)@.contains_key((#[trigger] found[k]).0) && (*entries)@[found[k].0] == *found[k].1 by {
+                    if k > 0 {
+                        assert(found[k] == after[k - 1]);
+                    }
+                }
+            } else {
+                assert(found == after);
+            }
+            if forall|k: int| 0 <= k < keys.len() ==> (*entries)@.contains_key(#[trigger] keys[k]) {
+                assert forall|k: int| 0 <= k < rest.len() implies (*entries)@.contains_key(#[trigger] rest[k]) by {
+                    assert(rest[k] == keys[k + 1]);
+                }
+                assert((*entries)@.contains_key(keys[0]));
+                assert forall|k: int| 0 <= k < keys.len() implies #[trigger] found_keys(found)[k] == keys[k] by {
+                    if k > 0 {
+                        assert(found[k] == after[k - 1]);
+                        assert(rest[k - 1] == keys[k]);
+                    }
+                }
+                assert(found_keys(found) =~= keys);
+            }
+        } else {
+            assert(found_keys(kept(entries, keys)) =~= keys);
+        }
     }
 
     /// The first item of a walk that lists every pair the values name,

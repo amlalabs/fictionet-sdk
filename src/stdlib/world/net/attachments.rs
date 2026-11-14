@@ -4,12 +4,13 @@ use super::{PROTO_UDP, host_prefix, link};
 use fictionet::stdlib::codec::Wire;
 use fictionet::stdlib::layer::Budget;
 use fictionet::stdlib::network::ip::{Header, Intake, Reassembly};
+use fictionet::stdlib::network::net::ElementId;
 use fictionet::stdlib::network::ports::{self, Ports};
-use fictionet::stdlib::network::route::{Lan, Prefix, Router};
+use fictionet::stdlib::network::route::Prefix;
 use fictionet::stdlib::network::{ip, udp};
 use fictionet::stdlib::protocols::dhcp;
 use fictionet::sync::Mutex;
-use fictionet::{Attachment, Cx, Interface, Packet};
+use fictionet::{Attachment, Cx, End, Packet};
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::Arc;
@@ -162,7 +163,7 @@ pub(super) struct Context {
     pub(super) hooks: Arc<Hooks>,
     pub(super) sandbox_budget: usize,
     pub(super) egress: Option<Arc<super::Egress>>,
-    pub(super) router: Router<Box<dyn Interface>>,
+    pub(super) wires: super::Wires,
     pub(super) abort_peers: Arc<PeerAbort>,
 }
 
@@ -184,17 +185,22 @@ pub(super) struct Destinations {
 impl Context {
     /// Attributes traffic from a route at `prefixes`, and passes on only
     /// packets from sources the network routes back to it: see [`Routed`].
+    /// Returns the end to route `prefixes` to. A task in `fcx`'s region
+    /// carries packets between it and the sandbox, and the route detaches
+    /// when that task ends.
+    #[track_caller]
     pub(super) fn routed(
         self: &Arc<Self>,
         fcx: &Cx,
         sandbox: Attachment,
         prefixes: Vec<Prefix>,
-    ) -> Routed {
+    ) -> End {
         let owner = self.bindings.new_owner();
         self.hooks.attached.lock().insert(owner, None);
+        let name: Arc<str> = Arc::from(sandbox.name());
         let me = Sandbox {
             id: owner,
-            name: Arc::from(sandbox.name()),
+            name: name.clone(),
             addr: None,
             addr_v6: None,
         };
@@ -208,29 +214,39 @@ impl Context {
         drop(routes);
         self.hooks
             .attachment(fcx, me, super::AttachmentChange::Attached);
-        Routed {
+        let routed = Routed {
             fcx: fcx.clone(),
-            sandbox,
+            name,
             context: self.clone(),
             owner,
             prefixes,
-        }
+        };
+        let sandbox = End::from(sandbox);
+        let (outer, network) = link();
+        fcx.spawn(move |fcx| async move {
+            let mut ports = Ports::new(vec![sandbox, network]);
+            // Detaches before the route's links close.
+            let routed = routed;
+            carry(&fcx, &mut ports, |packet| routed.passes(packet)).await
+        });
+        outer
     }
 
     /// A member sandbox attached: it joins its LAN at its address, with no
-    /// filter. It detaches as any
-    /// sandbox does when the LAN lets its interface go: when it closes,
+    /// filter. A task in `fcx`'s region carries its packets to and from the
+    /// LAN. It detaches as any sandbox does when that task ends, which it
+    /// does once the LAN lets the task's end go: when the sandbox closes,
     /// when another takes its address, or when it could not join.
+    #[track_caller]
     pub(super) fn join_lan(
         self: &Arc<Self>,
         fcx: &Cx,
         name: &str,
-        _lan: &str,
-        segment: &Lan<Box<dyn Interface>>,
+        segment: ElementId,
         addr: IpAddr,
         mut sandbox: Attachment,
     ) {
-        let attached = Arc::new(Attached::new(self, fcx, &mut sandbox, Some(addr)));
+        let attached = Attached::new(self, fcx, &mut sandbox, Some(addr));
         let hooks = &self.hooks;
         let me = Sandbox {
             id: attached.owner,
@@ -247,11 +263,15 @@ impl Context {
             },
         };
         hooks.by_addr.lock().insert(addr, me.clone());
-        let member = Member {
-            sandbox,
-            _attached: attached.clone(),
-        };
-        let _joined = segment.add(addr, Box::new(member));
+        let sandbox = End::from(sandbox);
+        let (outer, network) = link();
+        fcx.spawn(move |fcx| async move {
+            // The member detaches after its links close.
+            let _attached = attached;
+            let mut ports = Ports::new(vec![sandbox, network]);
+            carry(&fcx, &mut ports, |_| true).await
+        });
+        self.wires.member(fcx, segment, addr, outer);
     }
 }
 
@@ -280,8 +300,9 @@ fn martian(addr: IpAddr) -> bool {
 }
 
 /// A sandbox wired to the router at its prefixes
-/// ([`Net::route`](super::Net::route)). It passes packets as they are and
-/// keeps no state per source.
+/// ([`Net::route`](super::Net::route)), held by the task that carries its
+/// packets. That task passes packets as they are and keeps no state per
+/// source.
 ///
 /// It passes on only packets from addresses the network routes back to
 /// it, as a router with strict reverse-path forwarding does (RFC 3704
@@ -292,33 +313,23 @@ fn martian(addr: IpAddr) -> bool {
 /// answers to it would go there.
 pub(super) struct Routed {
     fcx: Cx,
-    sandbox: Attachment,
+    /// The sandbox's attachment name.
+    name: Arc<str>,
     context: Arc<Context>,
     owner: u64,
     prefixes: Vec<Prefix>,
 }
 
-impl Interface for Routed {
-    fn poll_recv(
-        &mut self,
-        fcx: &Cx,
-        cx: &mut std::task::Context<'_>,
-    ) -> Poll<Result<Packet, fictionet::RecvError>> {
-        loop {
-            let packet = std::task::ready!(self.sandbox.poll_recv(fcx, cx))?;
-            let destinations = &self.context.hooks.destinations;
-            if ip::source(&packet).is_some_and(|src| {
-                self.prefixes
-                    .iter()
-                    .any(|p| destinations.routes_to(*p, src))
-            }) {
-                return Poll::Ready(Ok(packet));
-            }
-        }
-    }
-
-    fn send(&mut self, packet: Packet) {
-        self.sandbox.send(packet);
+impl Routed {
+    /// Whether `packet`, sent by the sandbox, comes from an address the
+    /// network routes back to it.
+    fn passes(&self, packet: &Packet) -> bool {
+        let destinations = &self.context.hooks.destinations;
+        ip::source(packet).is_some_and(|src| {
+            self.prefixes
+                .iter()
+                .any(|p| destinations.routes_to(*p, src))
+        })
     }
 }
 
@@ -337,7 +348,7 @@ impl Drop for Routed {
             &self.fcx,
             Sandbox {
                 id: self.owner,
-                name: Arc::from(self.sandbox.name()),
+                name: self.name.clone(),
                 addr: None,
                 addr_v6: None,
             },
@@ -486,24 +497,24 @@ impl Drop for Attached {
     }
 }
 
-/// A LAN member's attachment, which holds its [`Attached`]: the member
-/// detaches when the LAN drops this.
-struct Member {
-    sandbox: Attachment,
-    _attached: Arc<Attached>,
-}
-
-impl Interface for Member {
-    fn poll_recv(
-        &mut self,
-        fcx: &Cx,
-        cx: &mut std::task::Context<'_>,
-    ) -> Poll<Result<Packet, fictionet::RecvError>> {
-        self.sandbox.poll_recv(fcx, cx)
-    }
-
-    fn send(&mut self, packet: Packet) {
-        self.sandbox.send(packet);
+/// Carries packets between port 0, a sandbox's end, and port 1, the
+/// network's, passing on from the sandbox only the packets `passes`
+/// accepts. Ends when either side closes, or with [`Cancelled`] when
+/// `fcx`'s region is cancelled.
+///
+/// [`Cancelled`]: fictionet::Cancelled
+async fn carry(fcx: &Cx, ports: &mut Ports, passes: impl Fn(&Packet) -> bool) -> fictionet::Result {
+    loop {
+        match ports.next(fcx, None, |_| Poll::Pending).await? {
+            ports::Event::Packet(0, packet) => {
+                if passes(&packet) {
+                    ports.send(1, packet);
+                }
+            }
+            ports::Event::Packet(_, packet) => ports.send(0, packet),
+            ports::Event::Closed(_) | ports::Event::Extra => return Ok(()),
+            ports::Event::Timer => {}
+        }
     }
 }
 
@@ -519,7 +530,7 @@ pub(super) async fn filter(
         context: context.clone(),
         owner: attached.owner,
         name,
-        ports: Ports::new(vec![Box::new(sandbox) as Box<dyn Interface>]),
+        ports: Ports::new(vec![sandbox.into()]),
         bound: None,
         bound6: None,
         route4: None,
@@ -551,7 +562,7 @@ struct Filter {
     context: Arc<Context>,
     owner: u64,
     name: Arc<str>,
-    ports: Ports<Box<dyn Interface>>,
+    ports: Ports,
     bound: Option<Ipv4Addr>,
     bound6: Option<Ipv6Addr>,
     route4: Option<usize>,
@@ -572,9 +583,9 @@ impl Filter {
     fn bound_now(&mut self, fcx: &Cx, addr: IpAddr, by_dhcp: bool) {
         let (router_side, mine) = link();
         self.context
-            .router
-            .add(host_prefix(addr), Box::new(router_side));
-        let port = self.ports.add(Box::new(mine));
+            .wires
+            .route(fcx, vec![host_prefix(addr)], router_side);
+        let port = self.ports.add(mine);
         match addr {
             IpAddr::V4(a) => (self.bound, self.route4) = (Some(a), Some(port)),
             IpAddr::V6(a) => (self.bound6, self.route6) = (Some(a), Some(port)),

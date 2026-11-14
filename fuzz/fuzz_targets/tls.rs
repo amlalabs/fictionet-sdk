@@ -38,7 +38,7 @@ fuzz_target!(|data: &[u8]| {
     };
     let cert = cert();
     world(move |fcx| async move {
-        let config = tls::config_builder(&fcx, UNIX_EPOCH + Duration::from_secs(1_900_000_000))
+        let config = tls::config_builder()
             .with_safe_default_protocol_versions()
             .unwrap()
             .with_no_client_auth()
@@ -53,7 +53,9 @@ fuzz_target!(|data: &[u8]| {
             vec![input.piece; input.bytes.len() / input.piece + 1]
         };
         let conn = MemConn::new(input.bytes, pieces);
-        let Ok(hello) = tls::server(&fcx, conn).await else {
+        let Ok(hello) =
+            tls::server(&fcx, UNIX_EPOCH + Duration::from_secs(1_900_000_000), conn).await
+        else {
             return;
         };
         let _ = hello.alpn();
@@ -67,12 +69,14 @@ fuzz_target!(|data: &[u8]| {
         let mut buf = [0u8; 4096];
         // The input is finite and never waits, so reading ends.
         for _ in 0..1000 {
-            match conn.read(&fcx, &mut buf).await {
+            match fcx.until_cancelled(conn.read(&mut buf)).await {
                 Ok(0) | Err(_) => break,
                 Ok(_) => {}
             }
         }
-        let _ = conn.write_all(&fcx, b"HTTP/1.1 200 OK\r\n\r\n").await;
-        let _ = conn.shutdown(&fcx).await;
+        let _ = fcx
+            .until_cancelled(conn.write_all(b"HTTP/1.1 200 OK\r\n\r\n"))
+            .await;
+        let _ = fcx.until_cancelled(conn.shutdown()).await;
     });
 });

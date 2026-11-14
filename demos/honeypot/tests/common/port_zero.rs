@@ -9,8 +9,8 @@
 
 use std::net::{Ipv4Addr, SocketAddr};
 
-use fictionet::stdlib::network::{ip, udp};
-use fictionet::{Cx, End, Interface, InterfaceExt, Packet};
+use fictionet::stdlib::network::{DatagramSocketExt, ip, udp};
+use fictionet::{Cx, End, Packet};
 use honeypot_world::Honeypot;
 
 use super::capture::{Written, endpoints, packet_at, packets};
@@ -92,7 +92,7 @@ impl Probe {
     /// The transport bytes of the next reply, after checking its addresses,
     /// protocol and checksums.
     async fn receive(&mut self, fcx: &Cx, protocol: u8) -> fictionet::Result<Vec<u8>> {
-        let packet = self.end.recv(fcx).await?;
+        let packet = fcx.recv(&mut self.end).await?;
         let header = ip::Header::parse_whole(&packet).expect("reply IP header");
         assert_eq!((header.src, header.dst), (PEER.into(), CLIENT.into()));
         assert_eq!(header.protocol, protocol);
@@ -175,7 +175,7 @@ impl Probe {
 
         for source in [41005, 0] {
             self.send(udp((source, UDP_PORT), &random));
-            let (data, from) = self.listener.recv(fcx).await?;
+            let (data, from) = fcx.until_cancelled(self.listener.recv()).await?;
             assert_eq!(data, random);
             assert_eq!(from, SocketAddr::new(CLIENT.into(), source));
         }

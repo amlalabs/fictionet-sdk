@@ -14,7 +14,6 @@ use std::net::IpAddr;
 use std::pin::Pin;
 
 use arbitrary::Arbitrary;
-use fictionet::Interface;
 use fictionet::prelude::*;
 use fictionet::stdlib::network::ConnError;
 use fictionet::stdlib::network::ip::transport_checksum;
@@ -96,7 +95,7 @@ fn drain(
 ) {
     let waker = std::task::Waker::noop();
     let mut cx = std::task::Context::from_waker(waker);
-    while let std::task::Poll::Ready(Ok(p)) = raw.poll_recv(fcx, &mut cx) {
+    while let std::task::Poll::Ready(Ok(p)) = fcx.poll_recv(raw, &mut cx) {
         let p = p.into_vec();
         let (at, end) = if me.is_ipv4() {
             assert_eq!(p[0] >> 4, 4);
@@ -265,20 +264,20 @@ fuzz_target!(|input: Input| {
                     if !conns.is_empty() {
                         let i = conn as usize % conns.len();
                         let mut buf = vec![0u8; len as usize % 70_000];
-                        let _ = poll_once(conns[i].read(&fcx, &mut buf)).await;
+                        let _ = poll_once(fcx.until_cancelled(conns[i].read(&mut buf))).await;
                     }
                 }
                 Op::Write { conn, len } => {
                     if !conns.is_empty() {
                         let i = conn as usize % conns.len();
                         let d: Vec<u8> = (0..len as usize * 4).map(|i| i as u8).collect();
-                        let _ = poll_once(conns[i].write(&fcx, &d)).await;
+                        let _ = poll_once(fcx.until_cancelled(conns[i].write(&d))).await;
                     }
                 }
                 Op::Shutdown(conn) => {
                     if !conns.is_empty() {
                         let i = conn as usize % conns.len();
-                        let _ = poll_once(conns[i].shutdown(&fcx)).await;
+                        let _ = poll_once(fcx.until_cancelled(conns[i].shutdown())).await;
                     }
                 }
                 Op::Drop(conn) => {

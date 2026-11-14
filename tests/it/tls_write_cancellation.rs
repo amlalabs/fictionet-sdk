@@ -14,7 +14,7 @@ use fictionet::stdlib::layer::Budget;
 use fictionet::stdlib::network::{Connection, ConnectionExt, tcp};
 use fictionet::stdlib::services::tls::{self, ServerConfig};
 use fictionet::time::ms;
-use fictionet::{Cx, Interface, InterfaceExt, Result};
+use fictionet::{Cx, Result};
 use rustls::pki_types::ServerName;
 use rustls::{ClientConfig, ClientConnection, RootCertStore};
 
@@ -61,12 +61,12 @@ async fn client<C: Connection>(
         while tls.wants_write() {
             let mut out = Vec::new();
             tls.write_tls(&mut out)?;
-            conn.write_all(fcx, &out).await?;
+            fcx.until_cancelled(conn.write_all(&out)).await?;
         }
         if !tls.is_handshaking() {
             break;
         }
-        let n = conn.read(fcx, &mut buf).await?;
+        let n = fcx.until_cancelled(conn.read(&mut buf)).await?;
         // rustls reads a record at a time.
         let mut rest = &buf[..n];
         while !rest.is_empty() {
@@ -74,10 +74,10 @@ async fn client<C: Connection>(
             tls.process_new_packets(&mut shared)?;
         }
     }
-    drain.recv(fcx).await?;
+    fcx.recv(&mut drain).await?;
     let mut sink = Vec::new();
     loop {
-        let n = conn.read(fcx, &mut buf).await?;
+        let n = fcx.until_cancelled(conn.read(&mut buf)).await?;
         if n == 0 {
             return Ok(());
         }
@@ -129,7 +129,7 @@ fn scenario_mode(mode: u8) {
             if mode == 2 {
                 // Control: retry the same bytes, never drop a pending write.
                 let big = vec![b'A'; 600 << 10];
-                let w = conn.write_all(&fcx, &big);
+                let w = fcx.until_cancelled(conn.write_all(&big));
                 let mut d2 = drain;
                 fcx.spawn(move |fcx| async move {
                     fcx.sleep(ms(200)).await?;
@@ -137,7 +137,7 @@ fn scenario_mode(mode: u8) {
                     Ok(())
                 });
                 w.await?;
-                conn.write_all(&fcx, b"hi").await?;
+                fcx.until_cancelled(conn.write_all(b"hi")).await?;
                 fcx.race(Some(fcx.now() + ms(500)), peer.join(&fcx))
                     .await??;
                 eprintln!("control: wrote 600 KiB + 2 without dropping a write");
@@ -147,7 +147,7 @@ fn scenario_mode(mode: u8) {
             }
             let mut total = 0usize;
             loop {
-                let mut fut = Box::pin(conn.write(&fcx, &chunk));
+                let mut fut = Box::pin(fcx.until_cancelled(conn.write(&chunk)));
                 let polled = poll_fn(|cx| Poll::Ready(fut.as_mut().poll(cx))).await;
                 match polled {
                     Poll::Ready(r) => total += r?,
@@ -161,13 +161,13 @@ fn scenario_mode(mode: u8) {
             );
             drain.send(fictionet::Packet::new(Vec::new()));
             if mode == 1 {
-                conn.write_all(&fcx, b"hi").await?;
+                fcx.until_cancelled(conn.write_all(b"hi")).await?;
                 eprintln!("write_all of 2 bytes returned");
             } else {
-                let n = conn.write(&fcx, b"hi").await?;
+                let n = fcx.until_cancelled(conn.write(b"hi")).await?;
                 eprintln!("write(b\"hi\") (2 bytes) returned Ok({n})");
                 assert_eq!(n, 2);
-                conn.flush(&fcx).await?;
+                fcx.until_cancelled(conn.flush()).await?;
             }
             fcx.race(Some(fcx.now() + ms(500)), peer.join(&fcx))
                 .await??;
@@ -200,8 +200,11 @@ fn control_no_dropped_write() {
 mod contract {
     use super::*;
     use fictionet::stdlib::network::ConnError;
+    use fictionet::world::Env;
+    use fictionet::{FromCancelled, RunStep};
     use fictionet_test_support::sandbox::TlsClient;
     use std::io::Write;
+    use std::pin::Pin;
     use std::sync::Mutex;
     use std::task::{Context, Waker};
     use std::time::{Duration, UNIX_EPOCH};
@@ -219,11 +222,10 @@ mod contract {
 
     struct Transport(Arc<Mutex<Peer>>);
 
-    impl Connection for Transport {
+    impl<S: 'static, P: 'static> Connection<S, P> for Transport {
         fn poll_read(
             &mut self,
-            _: &Cx,
-            _: &mut Context<'_>,
+            _: &mut Env<'_, S, P>,
             buf: &mut [u8],
         ) -> Poll<Result<usize, ConnError>> {
             let mut peer = self.0.lock().unwrap();
@@ -239,8 +241,7 @@ mod contract {
 
         fn poll_write(
             &mut self,
-            _: &Cx,
-            _: &mut Context<'_>,
+            _: &mut Env<'_, S, P>,
             data: &[u8],
         ) -> Poll<Result<usize, ConnError>> {
             let mut peer = self.0.lock().unwrap();
@@ -265,9 +266,20 @@ mod contract {
             Poll::Ready(Ok(n))
         }
 
-        fn poll_shutdown(&mut self, _: &Cx, _: &mut Context<'_>) -> Poll<Result<(), ConnError>> {
+        fn poll_shutdown(&mut self, _: &mut Env<'_, S, P>) -> Poll<Result<(), ConnError>> {
             Poll::Ready(Ok(()))
         }
+    }
+
+    /// Steps `step` once, as the run's task, with a waker that wakes
+    /// nothing: what a connection call does now, without waiting.
+    fn once<T>(fcx: &Cx, step: T) -> Poll<T::Output>
+    where
+        T: RunStep + Unpin,
+        T::Output: FromCancelled,
+    {
+        let mut cx = Context::from_waker(Waker::noop());
+        Pin::new(&mut fcx.until_cancelled(step)).poll(&mut cx)
     }
 
     async fn connected(fcx: &Cx, server: bool) -> (Box<dyn Connection>, Arc<Mutex<Peer>>) {
@@ -337,22 +349,18 @@ mod contract {
                 let (mut client, peer) = connected(&fcx, server).await;
                 let data = b"hello";
                 {
-                    let mut cx = Context::from_waker(Waker::noop());
                     peer.lock().unwrap().budget = 0;
-                    assert_eq!(
-                        client.poll_write(&fcx, &mut cx, data),
-                        Poll::Ready(Ok(data.len()))
-                    );
-                    assert!(client.poll_flush(&fcx, &mut cx).is_pending());
+                    assert_eq!(once(&fcx, client.write(data)), Poll::Ready(Ok(data.len())));
+                    assert!(once(&fcx, client.flush()).is_pending());
                     let mut complete = false;
                     for _ in 0..128 {
                         assert!(peer.lock().unwrap().received.is_empty());
                         peer.lock().unwrap().budget = 1;
-                        match client.poll_flush(&fcx, &mut cx) {
+                        match once(&fcx, client.flush()) {
                             Poll::Pending => {
                                 // The write before is still on its way, so
                                 // this one takes nothing.
-                                assert!(client.poll_write(&fcx, &mut cx, b"?").is_pending());
+                                assert!(once(&fcx, client.write(b"?")).is_pending());
                             }
                             Poll::Ready(result) => {
                                 assert_eq!(result, Ok(()));
@@ -365,7 +373,7 @@ mod contract {
                     assert!(complete, "ciphertext did not drain");
                 }
                 peer.lock().unwrap().budget = usize::MAX;
-                client.write_all(&fcx, b"!").await?;
+                fcx.until_cancelled(client.write_all(b"!")).await?;
                 assert_eq!(peer.lock().unwrap().received, b"hello!");
                 Ok(())
             },
@@ -386,22 +394,21 @@ mod contract {
                     for &next in next {
                         let (mut client, peer) = connected(&fcx, server).await;
                         {
-                            let mut cx = Context::from_waker(Waker::noop());
                             peer.lock().unwrap().budget = 1;
                             assert_eq!(
-                                client.poll_write(&fcx, &mut cx, original),
+                                once(&fcx, client.write(original)),
                                 Poll::Ready(Ok(original.len()))
                             );
-                            assert!(client.poll_write(&fcx, &mut cx, next).is_pending());
+                            assert!(once(&fcx, client.write(next)).is_pending());
                             assert!(peer.lock().unwrap().received.is_empty());
                             peer.lock().unwrap().budget = usize::MAX;
                             if flush_by_read {
-                                assert!(client.poll_read(&fcx, &mut cx, &mut [0]).is_pending());
+                                assert!(once(&fcx, client.read(&mut [0])).is_pending());
                                 assert_eq!(peer.lock().unwrap().received, original);
                             }
                         }
-                        assert_eq!(client.write(&fcx, next).await?, next.len());
-                        client.write_all(&fcx, b"!").await?;
+                        assert_eq!(fcx.until_cancelled(client.write(next)).await?, next.len());
+                        fcx.until_cancelled(client.write_all(b"!")).await?;
                         let mut expected = original.to_vec();
                         expected.extend_from_slice(next);
                         expected.push(b'!');
@@ -425,21 +432,17 @@ mod contract {
                         (Err(ConnError::Broken), ConnError::Broken),
                     ] {
                         let (mut client, peer) = connected(&fcx, server).await;
-                        let mut cx = Context::from_waker(Waker::noop());
                         if partial {
                             peer.lock().unwrap().budget = 1;
                         } else {
                             peer.lock().unwrap().terminal = Some(result);
                         }
-                        assert_eq!(
-                            client.poll_write(&fcx, &mut cx, b"hello"),
-                            Poll::Ready(Ok(5))
-                        );
+                        assert_eq!(once(&fcx, client.write(b"hello")), Poll::Ready(Ok(5)));
                         if partial {
-                            assert!(client.poll_flush(&fcx, &mut cx).is_pending());
+                            assert!(once(&fcx, client.flush()).is_pending());
                             peer.lock().unwrap().terminal = Some(result);
                         }
-                        assert_eq!(client.poll_flush(&fcx, &mut cx), Poll::Ready(Err(error)));
+                        assert_eq!(once(&fcx, client.flush()), Poll::Ready(Err(error)));
                         assert!(peer.lock().unwrap().received.is_empty());
                     }
                 }
@@ -459,13 +462,9 @@ mod contract {
             fictionet::Seed::from_u64(7),
             move |fcx| async move {
                 let (mut conn, peer) = connected(&fcx, server).await;
-                let mut cx = Context::from_waker(Waker::noop());
                 // Leave ciphertext queued: taken, not yet flushed.
                 peer.lock().unwrap().budget = 0;
-                assert_eq!(
-                    conn.poll_write(&fcx, &mut cx, b"queued"),
-                    Poll::Ready(Ok(6))
-                );
+                assert_eq!(once(&fcx, conn.write(b"queued")), Poll::Ready(Ok(6)));
                 if incoming {
                     let mut peer = peer.lock().unwrap();
                     peer.tls.refresh_traffic_keys().unwrap();
@@ -473,10 +472,7 @@ mod contract {
                 }
                 peer.lock().unwrap().terminal = Some(result);
                 let mut buf = [0; 16];
-                assert_eq!(
-                    conn.poll_read(&fcx, &mut cx, &mut buf),
-                    Poll::Ready(Err(error))
-                );
+                assert_eq!(once(&fcx, conn.read(&mut buf)), Poll::Ready(Err(error)));
                 assert!(peer.lock().unwrap().received.is_empty());
                 if incoming && server {
                     assert!(!peer.lock().unwrap().tls.wants_write());
@@ -484,10 +480,10 @@ mod contract {
                 // The output error must not consume decrypted application bytes.
                 peer.lock().unwrap().budget = usize::MAX;
                 if incoming {
-                    assert_eq!(conn.poll_read(&fcx, &mut cx, &mut buf), Poll::Ready(Ok(5)));
+                    assert_eq!(once(&fcx, conn.read(&mut buf)), Poll::Ready(Ok(5)));
                     assert_eq!(&buf[..5], b"hello");
                 } else {
-                    assert!(conn.poll_read(&fcx, &mut cx, &mut buf).is_pending());
+                    assert!(once(&fcx, conn.read(&mut buf)).is_pending());
                 }
                 Ok(())
             },
@@ -507,9 +503,8 @@ mod contract {
                     peer.corrupt = true;
                     peer.terminal = Some(Err(ConnError::Reset));
                 }
-                let mut cx = Context::from_waker(Waker::noop());
                 assert_eq!(
-                    conn.poll_read(&fcx, &mut cx, &mut [0; 16]),
+                    once(&fcx, conn.read(&mut [0; 16])),
                     Poll::Ready(Err(ConnError::Broken))
                 );
                 assert!(peer.lock().unwrap().terminal.is_none());

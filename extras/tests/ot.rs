@@ -22,7 +22,7 @@ use fictionet::stdlib::protocols::modbus::{
     Exception, Frame, ObjectId, ReadDeviceId, Request, Response,
 };
 use fictionet::stdlib::world::net::{Endpoints, Host, Net, Pools};
-use fictionet::{Cx, Interface, InterfaceExt, Packet};
+use fictionet::{Cx, Packet};
 use fictionet_extras::ot::stack::Stack;
 use fictionet_extras::ot::{Unit, omron, rockwell, schneider, sel, wago};
 use fictionet_test_support::timeout;
@@ -83,7 +83,7 @@ async fn modbus_call(
     request: &Request,
 ) -> Response {
     let frame = client.send(request).unwrap();
-    conn.write_all(fcx, &frame.to_bytes().unwrap())
+    fcx.until_cancelled(conn.write_all(&frame.to_bytes().unwrap()))
         .await
         .unwrap();
     let mut received = Vec::new();
@@ -93,7 +93,7 @@ async fn modbus_call(
             return client.receive(&frame).unwrap();
         }
         let mut buf = [0u8; 512];
-        let n = conn.read(fcx, &mut buf).await.unwrap();
+        let n = fcx.until_cancelled(conn.read(&mut buf)).await.unwrap();
         assert!(n > 0, "the server closed the connection");
         received.extend_from_slice(&buf[..n]);
     }
@@ -110,7 +110,7 @@ async fn list_identity(fcx: &Cx, machine: &Endpoints) -> enip::Identity {
         options: 0,
         data: Vec::new(),
     };
-    conn.write_all(fcx, &request.to_bytes().unwrap())
+    fcx.until_cancelled(conn.write_all(&request.to_bytes().unwrap()))
         .await
         .unwrap();
     let mut received = Vec::new();
@@ -122,7 +122,7 @@ async fn list_identity(fcx: &Cx, machine: &Endpoints) -> enip::Identity {
             }
         }
         let mut buf = [0u8; 512];
-        let n = conn.read(fcx, &mut buf).await.unwrap();
+        let n = fcx.until_cancelled(conn.read(&mut buf)).await.unwrap();
         assert!(n > 0, "the server closed the connection");
         received.extend_from_slice(&buf[..n]);
     };
@@ -379,7 +379,7 @@ fn seen(packet: &[u8]) -> Seen {
 /// The first packet the device sends the sandbox.
 async fn next(fcx: &Cx, wire: &mut fictionet::End) -> Packet {
     loop {
-        let packet = timeout(fcx, Duration::from_secs(10), wire.recv(fcx))
+        let packet = timeout(fcx, Duration::from_secs(10), fcx.recv(wire))
             .await
             .expect("the device sent nothing")
             .expect("the wire closed");

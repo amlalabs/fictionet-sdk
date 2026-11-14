@@ -24,6 +24,9 @@ pub enum Kind {
     StdContract,
     /// A standard-library type Verus reads as opaque.
     StdType,
+    /// A standard-library type whose fields or variants are stated to
+    /// Verus without proof.
+    StdShape,
     /// A type of ours whose fields Verus does not read.
     OpaqueType,
     /// A body Verus does not read, whose contract it takes as given.
@@ -63,8 +66,14 @@ impl Kind {
 
 /// The `verifier::` attributes that change how Verus checks an item and
 /// leave nothing unproved: which recursive types it accepts, what a loop
-/// sees of the code before it, and which solver process checks a function.
-const CHECKED: &[&str] = &["accept_recursive_types", "loop_isolation", "spinoff_prover"];
+/// sees of the code before it, which solver process checks a function, and
+/// which property a type keeps, which Verus checks wherever one is made.
+const CHECKED: &[&str] = &[
+    "accept_recursive_types",
+    "loop_isolation",
+    "spinoff_prover",
+    "type_invariant",
+];
 
 impl fmt::Display for Kind {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -72,6 +81,7 @@ impl fmt::Display for Kind {
             Kind::Axiom => "axiom",
             Kind::StdContract => "standard-library contract",
             Kind::StdType => "opaque standard-library type",
+            Kind::StdShape => "standard-library type shape",
             Kind::OpaqueType => "opaque type",
             Kind::ExternalBody => "external body",
             Kind::Assume => "assume",
@@ -184,6 +194,11 @@ impl Scan<'_> {
                         "axiom" if is_ident(tokens.get(at + 1), "fn") => {
                             let name = ident_at(&tokens, at + 2);
                             self.record(&pending, Kind::Axiom, shown, line, name);
+                            pending.clear();
+                        }
+                        "assume_specification" => {
+                            let name = specified(&tokens, at + 1);
+                            self.record(&pending, Kind::StdContract, shown, line, name);
                             pending.clear();
                         }
                         "assume" | "admit" if ghost && is_paren(tokens.get(at + 1)) => {
@@ -333,8 +348,8 @@ impl Scan<'_> {
 
 /// How the marks among an item's attributes place it, for an item whose
 /// keyword is `keyword`: a standard-library type spelled out for Verus
-/// carries `external_body` too, and is one opaque type; `external_body` on
-/// a type of ours hides its fields.
+/// with `external_body` too is one opaque type, and without it states its
+/// fields or variants; `external_body` on a type of ours hides its fields.
 fn item_kind(pending: &[Attribute], keyword: &str) -> Option<Kind> {
     let marks: BTreeSet<Kind> = pending
         .iter()
@@ -344,8 +359,10 @@ fn item_kind(pending: &[Attribute], keyword: &str) -> Option<Kind> {
         })
         .collect();
     let is_type = matches!(keyword, "struct" | "enum" | "union");
-    if marks.contains(&Kind::StdType) {
+    if marks.contains(&Kind::StdType) && marks.contains(&Kind::ExternalBody) {
         Some(Kind::StdType)
+    } else if marks.contains(&Kind::StdType) {
+        Some(Kind::StdShape)
     } else if marks.contains(&Kind::ExternalBody) && is_type {
         Some(Kind::OpaqueType)
     } else {
@@ -374,6 +391,24 @@ fn opens_ghost(before: &[TokenTree]) -> bool {
 
 fn is_ident(token: Option<&TokenTree>, word: &str) -> bool {
     matches!(token, Some(TokenTree::Ident(ident)) if ident == word)
+}
+
+/// The function an `assume_specification` gives a contract to: the path
+/// in the brackets after its generics, written without spaces.
+fn specified(tokens: &[TokenTree], from: usize) -> String {
+    tokens[from.min(tokens.len())..]
+        .iter()
+        .find_map(|token| match token {
+            TokenTree::Group(group) if group.delimiter() == Delimiter::Bracket => Some(
+                group
+                    .stream()
+                    .to_string()
+                    .split_whitespace()
+                    .collect::<String>(),
+            ),
+            _ => None,
+        })
+        .unwrap_or_default()
 }
 
 fn is_paren(token: Option<&TokenTree>) -> bool {
@@ -537,8 +572,10 @@ mod tests {
                 "#[cfg_attr(all(verus_keep_ghost, verus_fixed), verifier::external)] \
                  pub fn new() {} \
                  verus! { #[verifier::external_fn_specification] pub fn replace_value() {} \
-                 pub axiom fn one_marker(); } \
-                 #[cfg(kani)] mod proofs { #[verifier::external_body] fn hidden() {} } \
+                 pub axiom fn one_marker(); \
+                 pub assume_specification<K, V>[ BTreeMap::<K, V>::len ](m: &BTreeMap<K, V>) -> usize; } \
+                 #[cfg(kani)] mod proofs { #[verifier::external_body] fn hidden() {} \
+                 verus! { pub assume_specification[ Vec::len ](v: &Vec<u8>) -> usize; } } \
                  fn admits(peer: u8) { admit(peer);\n proof! { admit(); } }",
             )
             .expect("source lexes");
@@ -561,6 +598,8 @@ mod tests {
         assert!(!arena.iter().any(|(kind, _)| *kind == Kind::LeftOut));
         assert!(arena.contains(&(Kind::StdContract, "replace_value".to_owned())));
         assert!(arena.contains(&(Kind::Axiom, "one_marker".to_owned())));
+        assert!(arena.contains(&(Kind::StdContract, "BTreeMap::<K,V>::len".to_owned())));
+        assert!(!arena.iter().any(|(_, name)| name == "Vec::len"));
         assert!(!arena.iter().any(|(_, name)| name == "hidden"));
         let admits = arena
             .iter()

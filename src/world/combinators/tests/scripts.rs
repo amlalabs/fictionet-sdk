@@ -84,13 +84,13 @@ steps! {
 fn generic_scripts_run_ready_steps_and_arm_the_next_wait_in_the_same_call() {
     let mut world = logged();
     run(&mut world, &[], Generic::new(4), |value| value);
-    world.step(at(0)).unwrap();
+    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
     assert!(world.state().0.is_empty());
     assert_eq!(world.deadline(), Some(at(2)));
-    world.step(at(2)).unwrap();
+    assert_eq!(world.step(at(2)), Ok(Turn::Settled));
     assert_eq!(world.state().0, [(10, at(2))]);
     assert_eq!(world.deadline(), Some(at(5)));
-    world.step(at(5)).unwrap();
+    assert_eq!(world.step(at(5)), Ok(Turn::Settled));
     assert_eq!(world.state().0, [(10, at(2)), (10, at(5))]);
     assert_eq!(world.live(), 0);
 }
@@ -185,7 +185,7 @@ fn cancelling_at_the_start_and_each_wait_returns_both_carried_and_active_charges
                 Poll::Pending
             }),
         );
-        world.step(at(0)).unwrap();
+        assert_eq!(world.step(at(0)), Ok(Turn::Settled));
         let mut spawned =
             fictionet_buf::Fifo::<(ProcId, super::super::super::tests::Proc<Log>), _>::new();
         let mut program = {
@@ -321,7 +321,7 @@ fn timeline(start: u64, through: u64) -> World<Vec<Instant>, Timeline> {
         .into_iter()
         .filter(|elapsed| *elapsed <= through)
     {
-        world.step(at(start + elapsed)).unwrap();
+        assert_eq!(world.step(at(start + elapsed)), Ok(Turn::Settled));
     }
     world
 }
@@ -423,7 +423,7 @@ steps! {
 fn a_script_without_waits_runs_ordinary_statements_and_returns_its_tail() {
     let mut world = logged();
     run(&mut world, &[], Immediate::new(3), |value| value);
-    world.step(at(0)).unwrap();
+    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
     assert_eq!(world.state().0, [(8, at(0))]);
     assert_eq!(world.live(), 0);
 }
@@ -464,7 +464,7 @@ steps! {
 fn a_script_can_run_when_its_step_does_not_implement_rebase() {
     let mut world = logged();
     run(&mut world, &[], WithoutRebase::new(), |()| 1);
-    world.step(at(0)).unwrap();
+    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
     assert_eq!(world.live(), 0);
 }
 

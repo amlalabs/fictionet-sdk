@@ -619,16 +619,31 @@ impl TlsLayer {
 
     /// A copy of the layer, charging `budget`, for explorations that start
     /// from a state they reached once rather than replaying the handshake.
-    /// Only a quiet established layer is copied: its handshake done, its
-    /// deadline gone, and nothing held each way. `None` for any other.
+    /// Only an established layer is copied ([`Self::is_established`]).
+    /// `None` for any other. The bytes it holds each way are copied into
+    /// chunks of their own.
     ///
     /// The connection is rustls's fork, which pays for nothing it holds
     /// (see `rustls::budget`); the copy's own charges, the room for its
     /// final alert and a picked session store's place, are taken from
     /// `budget` anew.
     #[cfg(feature = "explore")]
-    pub fn fork_quiet(&self, budget: &Budget) -> Option<Self> {
-        let tls = self.tls.as_ref().filter(|_| self.is_quiet())?;
+    pub fn fork_established(&self, budget: &Budget) -> Option<Self> {
+        let tls = self.tls.as_ref().filter(|_| self.is_established())?;
+        let chunk = |chunk: &Chunk| Chunk::unpaid(chunk.to_vec());
+        let command = |command: &StreamCommand| match command {
+            StreamCommand::Write(bytes) => StreamCommand::Write(chunk(bytes)),
+            StreamCommand::End => StreamCommand::End,
+            StreamCommand::Reset => StreamCommand::Reset,
+            StreamCommand::ResetSend(never) | StreamCommand::StopReceive(never) => match *never {},
+        };
+        let event = |event: &StreamEvent| match event {
+            StreamEvent::Data(bytes) => StreamEvent::Data(chunk(bytes)),
+            StreamEvent::Written(n) => StreamEvent::Written(*n),
+            StreamEvent::Ended => StreamEvent::Ended,
+            StreamEvent::Reset => StreamEvent::Reset,
+            StreamEvent::ReceiveReset(never) | StreamEvent::SendStopped(never) => match *never {},
+        };
         let (_, room, lent) = TlsBudget::with_room(budget, ALERT_ROOM).ok()?;
         let sessions_paid = match &self.sessions_paid {
             Some(paid) => Some(budget.charge(paid.bytes())?),
@@ -644,11 +659,11 @@ impl TlsLayer {
             unpaid_sessions: None,
             tls: Some(fictionet_buf::Fork::fork(tls)),
             lent: self.lent.as_ref().map(|_| lent),
-            input: None,
-            pending: false,
+            input: self.input.as_ref().map(chunk),
+            pending: self.pending,
             alert_room: self.alert_room.as_ref().map(|_| room),
-            to_write: None,
-            to_close: false,
+            to_write: self.to_write.as_ref().map(chunk),
+            to_close: self.to_close,
             hello: self.hello.clone(),
             select: self.select.clone(),
             work: false,
@@ -666,8 +681,8 @@ impl TlsLayer {
             end_sent: self.end_sent,
             reset: false,
             reset_sent: self.reset_sent,
-            below: None,
-            above: None,
+            below: self.below.as_ref().map(command),
+            above: self.above.as_ref().map(event),
             ciphertext_emitted: self.ciphertext_emitted,
             ciphertext_completed: self.ciphertext_completed,
             plaintext_completion: self.plaintext_completion,
@@ -676,19 +691,16 @@ impl TlsLayer {
         })
     }
 
-    /// Whether [`Self::fork_quiet`] copies the layer: its connection made,
-    /// its deadline gone, and nothing held each way, for explorations.
+    /// Whether [`Self::fork_established`] copies the layer, for
+    /// explorations: its handshake done, its deadline gone, and no
+    /// failure or reset, whose error a copy would not carry.
     #[cfg(feature = "explore")]
-    pub fn is_quiet(&self) -> bool {
-        self.tls.is_some()
+    pub fn is_established(&self) -> bool {
+        self.tls.as_ref().is_some_and(|tls| !tls.is_handshaking())
             && self.acceptor.is_none()
             && self.accepted.is_none()
             && self.unpaid_config.is_none()
             && self.unpaid_sessions.is_none()
-            && self.input.is_none()
-            && !self.pending
-            && self.to_write.is_none()
-            && !self.to_close
             && !self.work
             && matches!(self.deadline, Deadline::None)
             && self.alert.is_none()
@@ -696,8 +708,6 @@ impl TlsLayer {
             && self.failure.is_none()
             && !self.failed
             && !self.reset
-            && self.below.is_none()
-            && self.above.is_none()
     }
 
     /// What the layer holds, with times taken from `now`, for explorations.

@@ -9,7 +9,7 @@ use std::net::IpAddr;
 use arbitrary::Arbitrary;
 use fictionet::prelude::*;
 use fictionet::stdlib::network::{icmp, ip, tcp, udp};
-use fictionet::{Interface, Packet, pair};
+use fictionet::{Packet, pair};
 use fictionet_fuzz::{fix_checksums, poll_once, settle, world};
 use libfuzzer_sys::fuzz_target;
 
@@ -36,12 +36,13 @@ fuzz_target!(|steps: Vec<Step>| {
                 while let Ok(mut c) = listener.accept(&fcx).await {
                     fcx.spawn(move |fcx| async move {
                         let mut buf = [0u8; 2048];
-                        while let Ok(n) = c.read(&fcx, &mut buf).await {
-                            if n == 0 || c.write_all(&fcx, &buf[..n]).await.is_err() {
+                        while let Ok(n) = fcx.until_cancelled(c.read(&mut buf)).await {
+                            if n == 0 || fcx.until_cancelled(c.write_all(&buf[..n])).await.is_err()
+                            {
                                 break;
                             }
                         }
-                        let _ = c.shutdown(&fcx).await;
+                        let _ = fcx.until_cancelled(c.shutdown()).await;
                         Ok(())
                     });
                 }
@@ -50,14 +51,14 @@ fuzz_target!(|steps: Vec<Step>| {
             let udp = udp::endpoint(&fcx, u, addr);
             let mut socket = udp.bind(53).unwrap();
             fcx.spawn(move |fcx| async move {
-                while let Ok((d, from)) = socket.recv(&fcx).await {
+                while let Ok((d, from)) = fcx.until_cancelled(socket.recv()).await {
                     socket.send_to(&d, from);
                 }
                 Ok(())
             });
             fcx.spawn(move |fcx| async move {
                 let mut i = i;
-                while let Ok(p) = i.recv(&fcx).await {
+                while let Ok(p) = fcx.recv(&mut i).await {
                     if let Some(r) = icmp::echo_reply(&p, addr) {
                         i.send(r);
                     }
@@ -80,7 +81,7 @@ fuzz_target!(|steps: Vec<Step>| {
         settle(&fcx, 8).await;
         // Drain what the machines sent back.
         for raw in &mut raws {
-            while let Some(Ok(_)) = poll_once(raw.recv(&fcx)).await {}
+            while let Some(Ok(_)) = poll_once(fcx.recv(raw)).await {}
         }
     });
 });

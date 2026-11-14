@@ -76,7 +76,7 @@
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::task::{Context, Poll, Waker};
+use std::task::{Poll, Waker};
 use std::time::Duration;
 
 use fictionet::stdlib::layer::{
@@ -87,7 +87,7 @@ use fictionet::stdlib::services::stack::{
     self, StackError, StreamEnd, StreamLimits, StreamProbe, StreamSnapshot,
 };
 use fictionet::time::{Instant, ms};
-use fictionet::{Cx, Seed};
+use fictionet::{AsyncState, Cx, RunProc, Seed, world};
 
 use crate::lab::{IdlePoint, LabRun, LabState};
 use crate::runners::Never;
@@ -855,8 +855,7 @@ struct Pipe {
 impl Connection for Pipe {
     fn poll_read(
         &mut self,
-        _: &Cx,
-        cx: &mut Context<'_>,
+        env: &mut world::Env<'_, AsyncState, RunProc>,
         buf: &mut [u8],
     ) -> Poll<Result<usize, ConnError>> {
         let mut shared = lock(&self.shared);
@@ -880,14 +879,13 @@ impl Connection for Pipe {
             conn.eof_read = true;
             return Poll::Ready(Ok(0));
         }
-        conn.reader = Some(cx.waker().clone());
+        conn.reader = Some(env.task_waker());
         Poll::Pending
     }
 
     fn poll_write(
         &mut self,
-        _: &Cx,
-        cx: &mut Context<'_>,
+        env: &mut world::Env<'_, AsyncState, RunProc>,
         data: &[u8],
     ) -> Poll<Result<usize, ConnError>> {
         let conn = &mut lock(&self.shared).conn;
@@ -895,7 +893,7 @@ impl Connection for Pipe {
             return Poll::Ready(Err(ConnError::Reset));
         }
         if conn.room == 0 {
-            conn.writer = Some(cx.waker().clone());
+            conn.writer = Some(env.task_waker());
             return Poll::Pending;
         }
         let n = data.len().min(usize::from(conn.room));
@@ -905,25 +903,28 @@ impl Connection for Pipe {
     }
 
     /// The end goes out once the peer reads again.
-    fn poll_shutdown(&mut self, _: &Cx, cx: &mut Context<'_>) -> Poll<Result<(), ConnError>> {
+    fn poll_shutdown(
+        &mut self,
+        env: &mut world::Env<'_, AsyncState, RunProc>,
+    ) -> Poll<Result<(), ConnError>> {
         let conn = &mut lock(&self.shared).conn;
         if conn.gone {
             return Poll::Ready(Err(ConnError::Reset));
         }
         if conn.room == 0 {
-            conn.writer = Some(cx.waker().clone());
+            conn.writer = Some(env.task_waker());
             return Poll::Pending;
         }
         conn.shut = true;
         Poll::Ready(Ok(()))
     }
 
-    fn poll_gone(&self, cx: &mut Context<'_>) -> Poll<()> {
+    fn poll_gone(&self, env: &mut world::Env<'_, AsyncState, RunProc>) -> Poll<()> {
         let conn = &mut lock(&self.shared).conn;
         if conn.gone {
             return Poll::Ready(());
         }
-        conn.goner = Some(cx.waker().clone());
+        conn.goner = Some(env.task_waker());
         Poll::Pending
     }
 }

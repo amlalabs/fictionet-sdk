@@ -419,48 +419,37 @@ fn inner_fragments_with_the_outer_keys_stay_in_their_network() {
 /// fragments its TCP packets, directly or through a packet tunnel whose
 /// echo is at `inner_server`.
 fn live_echo(tunnel: bool, inner_server: IpAddr) {
+    use fictionet::stdlib::network::ports::{Event, Ports};
     use fictionet::stdlib::network::{ConnInfo, ConnectionExt};
     use fictionet::stdlib::services::stack::{self, StreamLimits};
     use fictionet::stdlib::world::net::Net;
-    use fictionet::{Cx, Interface, Packet, RecvError};
-    use std::task::{Context, Poll};
+    use fictionet::{Cx, End, Packet};
+    use std::task::Poll;
 
-    struct Link {
-        inner: fictionet::End,
-        pending: VecDeque<Packet>,
-        serial: u16,
-    }
-    impl Link {
-        fn packets(&mut self, packet: Packet) -> Vec<Packet> {
-            if packet.len() >= 40 && packet[0] >> 4 == 4 && packet[9] == 6 {
-                fragments(&packet[..], &mut self.serial)
-                    .into_iter()
-                    .map(Packet::new)
-                    .collect()
-            } else {
-                vec![packet]
-            }
-        }
-    }
-    impl Interface for Link {
-        fn send(&mut self, packet: Packet) {
-            for packet in self.packets(packet) {
-                self.inner.send(packet);
-            }
-        }
-        fn poll_recv(&mut self, fcx: &Cx, cx: &mut Context<'_>) -> Poll<Result<Packet, RecvError>> {
-            if let Some(packet) = self.pending.pop_front() {
-                return Poll::Ready(Ok(packet));
-            }
-            match self.inner.poll_recv(fcx, cx) {
-                Poll::Ready(Ok(packet)) => {
-                    let packets = self.packets(packet);
-                    self.pending.extend(packets);
-                    Poll::Ready(Ok(self.pending.pop_front().expect("nonempty packet batch")))
+    /// The end to use in place of `inner`, from a task that fragments the
+    /// IPv4 TCP packets that pass it, both ways.
+    fn fragmenting(fcx: &Cx, inner: End) -> End {
+        let (outer, mine) = fictionet::pair();
+        fcx.spawn(move |fcx| async move {
+            let mut ports = Ports::new(vec![inner, mine]);
+            let mut serial = 0u16;
+            loop {
+                match ports.next(&fcx, None, |_| Poll::Pending).await? {
+                    Event::Packet(i, packet) => {
+                        if packet.len() >= 40 && packet[0] >> 4 == 4 && packet[9] == 6 {
+                            for fragment in fragments(&packet[..], &mut serial) {
+                                ports.send(1 - i, Packet::new(fragment));
+                            }
+                        } else {
+                            ports.send(1 - i, packet);
+                        }
+                    }
+                    Event::Timer => {}
+                    Event::Closed(_) | Event::Extra => return Ok(()),
                 }
-                other => other,
             }
-        }
+        });
+        outer
     }
 
     fictionet_test_support::world::world(Duration::from_secs(30), move |fcx| async move {
@@ -490,11 +479,7 @@ fn live_echo(tunnel: bool, inner_server: IpAddr) {
             .start(&fcx, attachments)?;
         let machine = fictionet_test_support::sandbox::machine(
             &fcx,
-            Link {
-                inner: attacher.attach("client")?,
-                pending: VecDeque::new(),
-                serial: 0,
-            },
+            fragmenting(&fcx, attacher.attach("client")?),
             "10.0.0.2".parse::<IpAddr>().unwrap(),
         );
         let conn = machine
@@ -507,11 +492,13 @@ fn live_echo(tunnel: bool, inner_server: IpAddr) {
         let client = move || {
             let sent = sent.clone();
             Boxed::new(stack::Tunnel::new(move |fcx, mut conn| async move {
-                conn.write_all(&fcx, &b"one\n".repeat(1000)).await.unwrap();
+                fcx.until_cancelled(conn.write_all(&b"one\n".repeat(1000)))
+                    .await
+                    .unwrap();
                 let mut response = Vec::new();
                 while response.len() < 4006 {
                     let mut bytes = [0; 1024];
-                    let n = conn.read(&fcx, &mut bytes).await.unwrap();
+                    let n = fcx.until_cancelled(conn.read(&mut bytes)).await.unwrap();
                     assert!(n > 0, "echo closed before its response completed");
                     response.extend_from_slice(&bytes[..n]);
                 }
@@ -555,7 +542,6 @@ fn live_echo(tunnel: bool, inner_server: IpAddr) {
 
 #[test]
 fn a_custom_ip_stack_can_wait_for_a_timer_with_output_backpressured() {
-    use fictionet::Interface;
     use fictionet::stdlib::network::ConnectionExt;
     use fictionet::stdlib::world::net::Net;
     use std::net::{Ipv4Addr, SocketAddr};
@@ -733,7 +719,9 @@ fn a_custom_ip_stack_can_wait_for_a_timer_with_output_backpressured() {
         let mut greeting = [0; 6];
         let mut used = 0;
         while used < greeting.len() {
-            let n = stream.read(&cx, &mut greeting[used..]).await?;
+            let n = cx
+                .until_cancelled(stream.read(&mut greeting[used..]))
+                .await?;
             assert!(n > 0, "echo ended before its greeting");
             used += n;
         }

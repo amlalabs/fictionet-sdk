@@ -6,15 +6,17 @@
 //! [stack runners](fictionet::stdlib::services::stack). They provide no
 //! protocol parser, session or encryption of their own.
 
-use std::future::Future;
+use std::marker::PhantomData;
 use std::net::SocketAddr;
 use std::sync::Arc;
-use std::task::{Context, Poll};
+use std::task::Poll;
 
+use fictionet::run::RunProc;
 use fictionet::stdlib::layer::Chunk;
 use fictionet::stdlib::network::tcp::Handshake;
 use fictionet::stdlib::world::net::Sandbox;
-use fictionet::{Cancelled, Cx};
+use fictionet::world::{Env, Step};
+use fictionet::{AsyncState, Cancelled};
 
 /// How a connection's bytes travel.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -105,40 +107,92 @@ impl ConnInfo {
 }
 
 /// A datagram socket, as the [datagram runner](fictionet::stdlib::services::stack::datagrams)
-/// uses it.
-pub trait DatagramSocket: Send + 'static {
-    /// Waits for bytes and their sender. Drains queued datagrams before
-    /// returning [`fictionet::RecvError::Closed`]. Cancellation ends the wait.
-    fn recv(
+/// uses it, in the world whose state is `S` and whose procs are `P`: by
+/// default the world of a [`run`](fictionet::run).
+///
+/// Its calls are moves of a [`Step`]: each takes the step's [`Env`], and
+/// one that finds nothing to do now returns `Pending` having declared
+/// through the `Env` what it waits for. A step calls them directly; async
+/// code runs [`DatagramSocketExt::recv`] with
+/// [`Cx::until_cancelled`](fictionet::Cx::until_cancelled).
+pub trait DatagramSocket<S = AsyncState, P = RunProc>: Send + 'static {
+    /// The next datagram's bytes and its sender. Drains queued datagrams
+    /// before returning [`fictionet::RecvError::Closed`].
+    fn poll_recv(
         &mut self,
-        fcx: &Cx,
-    ) -> impl Future<Output = Result<(Vec<u8>, std::net::SocketAddr), fictionet::RecvError>> + Send;
+        env: &mut Env<'_, S, P>,
+    ) -> Poll<Result<(Vec<u8>, SocketAddr), fictionet::RecvError>>;
+
     /// Sends a datagram without waiting. Undeliverable datagrams are lost.
-    fn send_to(&mut self, data: &[u8], to: std::net::SocketAddr);
+    fn send_to(&mut self, env: &mut Env<'_, S, P>, data: &[u8], to: SocketAddr);
+}
+
+/// The waits of every [`DatagramSocket`], as steps.
+///
+/// Implemented for every datagram socket. Imported by
+/// [`prelude`](fictionet::prelude).
+pub trait DatagramSocketExt<S, P>: DatagramSocket<S, P> {
+    /// Waits for the next datagram: its bytes and who sent it.
+    fn recv(&mut self) -> Receiving<'_, Self, S, P> {
+        Receiving {
+            socket: self,
+            world: PhantomData,
+        }
+    }
+}
+
+impl<S, P, D: DatagramSocket<S, P> + ?Sized> DatagramSocketExt<S, P> for D {}
+
+/// The step behind [`DatagramSocketExt::recv`].
+pub struct Receiving<'a, D: ?Sized, S, P> {
+    socket: &'a mut D,
+    world: PhantomData<fn() -> (S, P)>,
+}
+
+impl<S, P, D: DatagramSocket<S, P> + ?Sized> Step<S, P> for Receiving<'_, D, S, P> {
+    type Output = Result<(Vec<u8>, SocketAddr), fictionet::RecvError>;
+
+    fn step(&mut self, env: &mut Env<'_, S, P>) -> Poll<Self::Output> {
+        self.socket.poll_recv(env)
+    }
 }
 
 /// Anything that carries a byte stream both ways: TCP, TLS on top of TCP, a
 /// logging middleware, a test pipe.
 ///
-/// This is to byte streams what [`Interface`](fictionet::Interface) is to
+/// This is to byte streams what an [`End`](fictionet::End) is to
 /// packets. Middleware takes a connection and returns a connection, so code
 /// that serves HTTP does not care whether TLS is underneath.
 ///
+/// `S` and `P` are the state and proc type of the world the connection is
+/// used in, as for a [`Step`]: by default the world of a
+/// [`run`](fictionet::run). A connection that works in any world, such as
+/// one carried on a link, implements `Connection<S, P>` for every `S` and
+/// `P`. A connection of a run whose bytes come from outside the world's
+/// core, such as a TCP endpoint driven by its own task, implements it for
+/// the run's world, and waits on
+/// [`Env::task_waker`](fictionet::world::Env::task_waker).
+///
 /// # Using a connection
 ///
-/// Call [`read`](ConnectionExt::read), [`write`](ConnectionExt::write) and
-/// the rest of [`ConnectionExt`], and `.await` them. Import them with
-/// `use fictionet::prelude::*`. Every wait takes `&Cx` and returns early with
-/// [`ConnError::Cancelled`] when that `Cx`'s [region](fictionet::Cx#regions) is
-/// cancelled.
+/// Its calls are moves of a [`Step`]: each takes the step's [`Env`], and
+/// one that cannot finish now returns `Pending` having declared through
+/// the `Env` what it waits for. A step calls them, or steps the steps of
+/// [`ConnectionExt`], directly. Async code runs the steps of
+/// [`ConnectionExt`] ([`read`](ConnectionExt::read),
+/// [`write`](ConnectionExt::write) and the rest) with
+/// [`Cx::until_cancelled`](fictionet::Cx::until_cancelled), which returns
+/// early with [`ConnError::Cancelled`] when that `Cx`'s
+/// [region](fictionet::Cx#regions) is cancelled:
+/// `fcx.until_cancelled(conn.read(&mut buf)).await?`. Import them with `use fictionet::prelude::*`.
 ///
-/// The trait itself holds only the three methods a new kind of connection
-/// must implement. Everything built on them lives in `ConnectionExt`, so it
+/// The trait itself holds only the methods a new kind of connection
+/// implements. Everything built on them lives in `ConnectionExt`, so it
 /// behaves the same for every connection and can grow without changing this
 /// trait.
 ///
 /// Connections of different types can share one list as
-/// `Box<dyn Connection>`, which is itself a `Connection`.
+/// `Box<dyn Connection<S, P>>`, which is itself a `Connection<S, P>`.
 ///
 /// For libraries that expect tokio's `AsyncRead` and `AsyncWrite`, such as
 /// hyper and axum, call `conn.into_tokio(&fcx)` from the `fictionet::tokio`
@@ -149,17 +203,16 @@ pub trait DatagramSocket: Send + 'static {
 /// [`TcpConnection::peer_addr`](fictionet::stdlib::network::tcp::TcpConnection::peer_addr).
 ///
 /// Dropping a connection closes it.
-pub trait Connection: Send + 'static {
-    /// Polls to read into `buf`. `Ok(0)` means the other side will send
-    /// nothing more.
+pub trait Connection<S = AsyncState, P = RunProc>: Send + 'static {
+    /// Reads into `buf`. `Ok(0)` means the other side will send nothing
+    /// more.
     fn poll_read(
         &mut self,
-        fcx: &Cx,
-        cx: &mut Context<'_>,
+        env: &mut Env<'_, S, P>,
         buf: &mut [u8],
     ) -> Poll<Result<usize, ConnError>>;
 
-    /// Polls to write some of `data`. Returns how many bytes were taken.
+    /// Writes some of `data`. Returns how many bytes were taken.
     /// Pending while there is no room, and then none of `data` was taken:
     /// the next call may offer other bytes, or none.
     ///
@@ -171,36 +224,35 @@ pub trait Connection: Send + 'static {
     /// take no more bytes ever returns an error instead.
     fn poll_write(
         &mut self,
-        fcx: &Cx,
-        cx: &mut Context<'_>,
+        env: &mut Env<'_, S, P>,
         data: &[u8],
     ) -> Poll<Result<usize, ConnError>>;
 
-    /// Polls until every byte taken so far is on its way: handed to the
+    /// Ready once every byte taken so far is on its way: handed to the
     /// connection underneath, or to the transport. A connection that hands
     /// bytes on as it takes them, such as TCP, is always flushed, which is
     /// the default. Middleware that holds bytes flushes them, then passes
     /// the flush on to the connection underneath.
-    fn poll_flush(&mut self, _fcx: &Cx, _cx: &mut Context<'_>) -> Poll<Result<(), ConnError>> {
+    fn poll_flush(&mut self, _env: &mut Env<'_, S, P>) -> Poll<Result<(), ConnError>> {
         Poll::Ready(Ok(()))
     }
 
-    /// Polls to say this side will send nothing more. Bytes taken before go
+    /// Says this side will send nothing more. Bytes taken before go
     /// first. For TCP this sends a FIN. For TLS it first sends
     /// `close_notify`. Reading still works.
-    fn poll_shutdown(&mut self, fcx: &Cx, cx: &mut Context<'_>) -> Poll<Result<(), ConnError>>;
+    fn poll_shutdown(&mut self, env: &mut Env<'_, S, P>) -> Poll<Result<(), ConnError>>;
 
     /// Ready once the other side has reset the connection, or it is gone,
     /// without reading from it: for a server that is busy with a request
     /// and not reading, such as HTTP/1.1 while a handler works. A
     /// connection that cannot tell, such as a test pipe, is never ready,
-    /// which is the default. Middleware passes it on to the connection
-    /// underneath.
-    fn poll_gone(&self, _cx: &mut Context<'_>) -> Poll<()> {
+    /// which is the default, and then declares no wait. Middleware passes
+    /// it on to the connection underneath.
+    fn poll_gone(&self, _env: &mut Env<'_, S, P>) -> Poll<()> {
         Poll::Pending
     }
 
-    /// Polls to read as [`poll_read`](Self::poll_read) does, except that a
+    /// Reads as [`poll_read`](Self::poll_read) does, except that a
     /// connection that already holds the bytes in a [`Chunk`] may hand the
     /// chunk over instead of copying it into `buf`: [`Read::Owned`], never
     /// empty and never longer than `buf`. It is still charged to whatever
@@ -209,24 +261,21 @@ pub trait Connection: Send + 'static {
     /// other side will send nothing more. The default reads into `buf`.
     fn poll_read_owned(
         &mut self,
-        fcx: &Cx,
-        cx: &mut Context<'_>,
+        env: &mut Env<'_, S, P>,
         buf: &mut [u8],
     ) -> Poll<Result<Read, ConnError>> {
-        self.poll_read(fcx, cx, buf).map_ok(Read::Copied)
+        self.poll_read(env, buf).map_ok(Read::Copied)
     }
 
-    /// Polls to write some of `data`, exactly as
-    /// [`poll_write`](Self::poll_write) does, except that a connection that
-    /// keeps bytes in chunks may keep a piece of `data` without copying it.
-    /// The default writes the bytes.
+    /// Writes some of `data`, exactly as [`poll_write`](Self::poll_write)
+    /// does, except that a connection that keeps bytes in chunks may keep
+    /// a piece of `data` without copying it. The default writes the bytes.
     fn poll_write_chunk(
         &mut self,
-        fcx: &Cx,
-        cx: &mut Context<'_>,
+        env: &mut Env<'_, S, P>,
         data: &Chunk,
     ) -> Poll<Result<usize, ConnError>> {
-        self.poll_write(fcx, cx, data)
+        self.poll_write(env, data)
     }
 }
 
@@ -239,124 +288,210 @@ pub enum Read {
     Owned(Chunk),
 }
 
-impl Connection for Box<dyn Connection> {
+impl<S: 'static, P: 'static> Connection<S, P> for Box<dyn Connection<S, P>> {
     fn poll_read(
         &mut self,
-        fcx: &Cx,
-        cx: &mut Context<'_>,
+        env: &mut Env<'_, S, P>,
         buf: &mut [u8],
     ) -> Poll<Result<usize, ConnError>> {
-        (**self).poll_read(fcx, cx, buf)
+        (**self).poll_read(env, buf)
     }
 
     fn poll_write(
         &mut self,
-        fcx: &Cx,
-        cx: &mut Context<'_>,
+        env: &mut Env<'_, S, P>,
         data: &[u8],
     ) -> Poll<Result<usize, ConnError>> {
-        (**self).poll_write(fcx, cx, data)
+        (**self).poll_write(env, data)
     }
 
-    fn poll_flush(&mut self, fcx: &Cx, cx: &mut Context<'_>) -> Poll<Result<(), ConnError>> {
-        (**self).poll_flush(fcx, cx)
+    fn poll_flush(&mut self, env: &mut Env<'_, S, P>) -> Poll<Result<(), ConnError>> {
+        (**self).poll_flush(env)
     }
 
-    fn poll_shutdown(&mut self, fcx: &Cx, cx: &mut Context<'_>) -> Poll<Result<(), ConnError>> {
-        (**self).poll_shutdown(fcx, cx)
+    fn poll_shutdown(&mut self, env: &mut Env<'_, S, P>) -> Poll<Result<(), ConnError>> {
+        (**self).poll_shutdown(env)
     }
 
-    fn poll_gone(&self, cx: &mut Context<'_>) -> Poll<()> {
-        (**self).poll_gone(cx)
+    fn poll_gone(&self, env: &mut Env<'_, S, P>) -> Poll<()> {
+        (**self).poll_gone(env)
     }
 
     fn poll_read_owned(
         &mut self,
-        fcx: &Cx,
-        cx: &mut Context<'_>,
+        env: &mut Env<'_, S, P>,
         buf: &mut [u8],
     ) -> Poll<Result<Read, ConnError>> {
-        (**self).poll_read_owned(fcx, cx, buf)
+        (**self).poll_read_owned(env, buf)
     }
 
     fn poll_write_chunk(
         &mut self,
-        fcx: &Cx,
-        cx: &mut Context<'_>,
+        env: &mut Env<'_, S, P>,
         data: &Chunk,
     ) -> Poll<Result<usize, ConnError>> {
-        (**self).poll_write_chunk(fcx, cx, data)
+        (**self).poll_write_chunk(env, data)
     }
 }
 
-/// What every [`Connection`] can do, built on its three `poll_` methods.
+/// The waits of every [`Connection`], as steps, built on its `poll_`
+/// methods.
 ///
 /// Implemented for every connection. Imported by
 /// [`prelude`](fictionet::prelude).
-pub trait ConnectionExt: Connection {
-    /// Reads into `buf`. Returns how many bytes were read. `Ok(0)` means the
-    /// other side will send nothing more.
-    fn read<'a>(
-        &'a mut self,
-        fcx: &'a Cx,
-        buf: &'a mut [u8],
-    ) -> impl Future<Output = Result<usize, ConnError>> + Send + 'a {
-        std::future::poll_fn(move |cx| self.poll_read(fcx, cx, buf))
+pub trait ConnectionExt<S, P>: Connection<S, P> {
+    /// Reads into `buf`. Gives how many bytes were read. `Ok(0)` means
+    /// the other side will send nothing more.
+    fn read<'a>(&'a mut self, buf: &'a mut [u8]) -> Reading<'a, Self, S, P> {
+        Reading {
+            conn: self,
+            buf,
+            world: PhantomData,
+        }
     }
 
-    /// Writes some of `data`. Returns how many bytes were taken, which may be
+    /// Writes some of `data`. Gives how many bytes were taken, which may be
     /// fewer than `data.len()`. Waits only while there is no room at all.
-    /// Dropped before it returns, it took nothing. Call
-    /// [`flush`](ConnectionExt::flush) before waiting on anything other than
-    /// this connection, so the bytes are on their way.
-    fn write<'a>(
-        &'a mut self,
-        fcx: &'a Cx,
-        data: &'a [u8],
-    ) -> impl Future<Output = Result<usize, ConnError>> + Send + 'a {
-        std::future::poll_fn(move |cx| self.poll_write(fcx, cx, data))
+    /// Cancelled before it is done, it took nothing. Flush
+    /// ([`flush`](ConnectionExt::flush)) before waiting on anything other
+    /// than this connection, so the bytes are on their way.
+    fn write<'a>(&'a mut self, data: &'a [u8]) -> Writing<'a, Self, S, P> {
+        Writing {
+            conn: self,
+            data,
+            world: PhantomData,
+        }
     }
 
-    /// Writes all of `data`, calling [`write`](ConnectionExt::write) until
-    /// every byte is taken, then flushes, so every byte is on its way when
-    /// it returns. If a connection breaks the `poll_write` contract and
-    /// takes no bytes, this returns [`ConnError::Closed`] instead of looping
-    /// forever.
-    fn write_all<'a>(
-        &'a mut self,
-        fcx: &'a Cx,
-        mut data: &'a [u8],
-    ) -> impl Future<Output = Result<(), ConnError>> + Send + 'a {
-        async move {
-            while !data.is_empty() {
-                let n = self.write(fcx, data).await?;
-                if n == 0 {
-                    return Err(ConnError::Closed);
-                }
-                data = &data[n..];
-            }
-            self.flush(fcx).await
+    /// Writes all of `data`, writing until every byte is taken, then
+    /// flushes, so every byte is on its way when it is done. If a
+    /// connection breaks the `poll_write` contract and takes no bytes, it
+    /// gives [`ConnError::Closed`] instead of looping forever.
+    fn write_all<'a>(&'a mut self, data: &'a [u8]) -> WritingAll<'a, Self, S, P> {
+        WritingAll {
+            conn: self,
+            data,
+            world: PhantomData,
         }
     }
 
     /// Waits until every byte taken so far is on its way.
-    fn flush<'a>(
-        &'a mut self,
-        fcx: &'a Cx,
-    ) -> impl Future<Output = Result<(), ConnError>> + Send + 'a {
-        std::future::poll_fn(move |cx| self.poll_flush(fcx, cx))
+    fn flush(&mut self) -> Flushing<'_, Self, S, P> {
+        Flushing {
+            conn: self,
+            world: PhantomData,
+        }
     }
 
     /// Says this side will send nothing more. Reading still works.
-    fn shutdown<'a>(
-        &'a mut self,
-        fcx: &'a Cx,
-    ) -> impl Future<Output = Result<(), ConnError>> + Send + 'a {
-        std::future::poll_fn(move |cx| self.poll_shutdown(fcx, cx))
+    fn shutdown(&mut self) -> ShuttingDown<'_, Self, S, P> {
+        ShuttingDown {
+            conn: self,
+            world: PhantomData,
+        }
     }
 }
 
-impl<C: Connection + ?Sized> ConnectionExt for C {}
+impl<S, P, C: Connection<S, P> + ?Sized> ConnectionExt<S, P> for C {}
+
+/// The step behind [`ConnectionExt::read`].
+pub struct Reading<'a, C: ?Sized, S, P> {
+    conn: &'a mut C,
+    buf: &'a mut [u8],
+    world: PhantomData<fn() -> (S, P)>,
+}
+
+impl<S, P, C: Connection<S, P> + ?Sized> Step<S, P> for Reading<'_, C, S, P> {
+    type Output = Result<usize, ConnError>;
+
+    fn step(&mut self, env: &mut Env<'_, S, P>) -> Poll<Self::Output> {
+        self.conn.poll_read(env, self.buf)
+    }
+}
+
+/// The step behind [`ConnectionExt::write`].
+pub struct Writing<'a, C: ?Sized, S, P> {
+    conn: &'a mut C,
+    data: &'a [u8],
+    world: PhantomData<fn() -> (S, P)>,
+}
+
+impl<S, P, C: Connection<S, P> + ?Sized> Step<S, P> for Writing<'_, C, S, P> {
+    type Output = Result<usize, ConnError>;
+
+    fn step(&mut self, env: &mut Env<'_, S, P>) -> Poll<Self::Output> {
+        self.conn.poll_write(env, self.data)
+    }
+}
+
+/// The step behind [`ConnectionExt::write_all`]: the bytes not yet taken,
+/// then the flush.
+pub struct WritingAll<'a, C: ?Sized, S, P> {
+    conn: &'a mut C,
+    data: &'a [u8],
+    world: PhantomData<fn() -> (S, P)>,
+}
+
+impl<S, P, C: Connection<S, P> + ?Sized> Step<S, P> for WritingAll<'_, C, S, P> {
+    type Output = Result<(), ConnError>;
+
+    fn step(&mut self, env: &mut Env<'_, S, P>) -> Poll<Self::Output> {
+        while !self.data.is_empty() {
+            match self.conn.poll_write(env, self.data) {
+                Poll::Ready(Ok(0)) => return Poll::Ready(Err(ConnError::Closed)),
+                Poll::Ready(Ok(n)) => self.data = &self.data[n..],
+                Poll::Ready(Err(e)) => return Poll::Ready(Err(e)),
+                Poll::Pending => return Poll::Pending,
+            }
+        }
+        self.conn.poll_flush(env)
+    }
+}
+
+/// The step behind [`ConnectionExt::flush`].
+pub struct Flushing<'a, C: ?Sized, S, P> {
+    conn: &'a mut C,
+    world: PhantomData<fn() -> (S, P)>,
+}
+
+impl<S, P, C: Connection<S, P> + ?Sized> Step<S, P> for Flushing<'_, C, S, P> {
+    type Output = Result<(), ConnError>;
+
+    fn step(&mut self, env: &mut Env<'_, S, P>) -> Poll<Self::Output> {
+        self.conn.poll_flush(env)
+    }
+}
+
+/// The step behind [`ConnectionExt::shutdown`].
+pub struct ShuttingDown<'a, C: ?Sized, S, P> {
+    conn: &'a mut C,
+    world: PhantomData<fn() -> (S, P)>,
+}
+
+impl<S, P, C: Connection<S, P> + ?Sized> Step<S, P> for ShuttingDown<'_, C, S, P> {
+    type Output = Result<(), ConnError>;
+
+    fn step(&mut self, env: &mut Env<'_, S, P>) -> Poll<Self::Output> {
+        self.conn.poll_shutdown(env)
+    }
+}
+
+/// Moves a call of a connection on in the task being polled, for a future
+/// written by hand around one, such as a stack's runner or the tokio
+/// adapter: [`ConnError::Cancelled`] instead once `fcx`'s
+/// [region](fictionet::Cx#regions) is cancelled, so the future stops on
+/// its own then, as one run with
+/// [`Cx::until_cancelled`](fictionet::Cx::until_cancelled) does.
+pub(crate) fn poll_unless_cancelled<T>(
+    fcx: &fictionet::Cx,
+    cx: &mut std::task::Context<'_>,
+    with: impl for<'a, 'w> FnOnce(&'a mut Env<'w, AsyncState, RunProc>) -> Poll<Result<T, ConnError>>,
+) -> Poll<Result<T, ConnError>> {
+    if fcx.is_cancelled() {
+        return Poll::Ready(Err(ConnError::Cancelled));
+    }
+    fcx.poll_with(cx, with)
+}
 
 /// Why a connection operation failed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -373,12 +508,12 @@ pub enum ConnError {
     /// The other side stopped answering.
     TimedOut,
     /// What carried the connection stopped: its endpoint's task ended,
-    /// because its region was cancelled or its interface closed. A write
+    /// because its region was cancelled or its link closed. A write
     /// after this side shut down fails with it too.
     Closed,
     /// A layer got bytes it could not understand, such as a bad TLS record.
     Broken,
-    /// The [region](fictionet::Cx#regions) of the `Cx` passed to the call was
+    /// The [region](fictionet::Cx#regions) of the `Cx` the wait ran under was
     /// cancelled while it waited.
     Cancelled,
 }

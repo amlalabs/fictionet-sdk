@@ -3,16 +3,17 @@ use divan::{
     counter::{BytesCount, ItemsCount},
 };
 use fictionet::prelude::*;
+use fictionet::stdlib::network::Direction;
 use fictionet::stdlib::{
     self,
     network::{ip, tcp},
 };
-use fictionet::{Cx, End, Interface, Packet, RecvError, pair};
+use fictionet::{Cx, End, Packet, pair};
 use fictionet_test_support::bench::World;
 use std::future::poll_fn;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::task::{Context, Poll};
+use std::task::Poll;
 
 #[global_allocator]
 static ALLOC: divan::AllocProfiler = divan::AllocProfiler::system();
@@ -95,9 +96,66 @@ mod sched {
     fn tcp_round_trips(bencher: Bencher) {
         bencher
             .counter(ItemsCount::new(10_000_u64))
-            .with_inputs(|| tcp_exchanges(10_000))
+            .with_inputs(|| tcp_exchanges(10_000, false))
             .bench_local_values(World::measure);
     }
+
+    #[divan::bench(sample_count = 3, sample_size = 1)]
+    fn routed_packet_round_trips(bencher: Bencher) {
+        bencher
+            .counter(ItemsCount::new(200_000_u64))
+            .with_inputs(|| routed_ping_pong(200_000))
+            .bench_local_values(World::measure);
+    }
+
+    #[divan::bench(sample_count = 3, sample_size = 1)]
+    fn routed_tcp_round_trips(bencher: Bencher) {
+        bencher
+            .counter(ItemsCount::new(10_000_u64))
+            .with_inputs(|| tcp_exchanges(10_000, true))
+            .bench_local_values(World::measure);
+    }
+}
+
+/// Two ends joined through a router, at 10.0.0.1 and 10.0.0.2, and what
+/// keeps the router running.
+fn routed(fcx: &Cx) -> fictionet::Result<(End, End, Box<dyn Send>)> {
+    let (a, ar) = pair();
+    let (br, b) = pair();
+    let router = stdlib::network::route::router(
+        fcx,
+        vec![("10.0.0.1/32".parse()?, ar), ("10.0.0.2/32".parse()?, br)],
+    );
+    Ok((a, b, Box::new(router)))
+}
+
+/// Sends one IPv4 packet from 10.0.0.1 to 10.0.0.2 and back `n` times
+/// through a router, the echo swapping its addresses.
+fn routed_ping_pong(n: usize) -> World {
+    let options = fictionet::Seed::from_u64(1);
+    World::with_options(options, move |fcx, checkpoint| async move {
+        let (mut a, mut b, _router) = routed(&fcx)?;
+        let echo = fcx.spawn(move |fcx| async move {
+            for _ in 0..n {
+                let p = fcx.recv(&mut b).await?;
+                let back = ip::packet("10.0.0.2".parse()?, "10.0.0.1".parse()?, 253, &p[20..]);
+                b.send(back);
+            }
+            Ok(())
+        });
+        let mut p = ip::packet("10.0.0.1".parse()?, "10.0.0.2".parse()?, 253, &[0x5a; 1480]);
+        checkpoint.wait().await;
+        for _ in 0..n {
+            a.send(p.clone());
+            let back = fcx.recv(&mut a).await?;
+            assert_eq!(back.len(), p.len());
+            p = ip::packet("10.0.0.1".parse()?, "10.0.0.2".parse()?, 253, &back[20..]);
+        }
+        echo.join(&fcx).await?;
+        checkpoint.wait().await;
+        fcx.cancel();
+        Ok(())
+    })
 }
 
 mod memory {
@@ -136,24 +194,16 @@ struct Counts {
     delivered: AtomicU64,
 }
 
-struct Counted<I> {
-    inner: I,
-    counts: Arc<Counts>,
-}
-
-impl<I: Interface> Interface for Counted<I> {
-    fn poll_recv(&mut self, fcx: &Cx, cx: &mut Context<'_>) -> Poll<Result<Packet, RecvError>> {
-        let r = self.inner.poll_recv(fcx, cx);
-        if let Poll::Ready(Ok(_)) = r {
-            self.counts.delivered.fetch_add(1, Ordering::Relaxed);
-        }
-        r
-    }
-
-    fn send(&mut self, packet: Packet) {
-        self.counts.sent.fetch_add(1, Ordering::Relaxed);
-        self.inner.send(packet)
-    }
+/// An end in place of `inner` that counts into `counts` every packet the
+/// endpoint on it sends and every packet the network delivers to it.
+fn counted(fcx: &Cx, inner: End, counts: Arc<Counts>) -> End {
+    stdlib::network::filter(fcx, inner, move |_, direction, _| {
+        match direction {
+            Direction::FromInner => counts.delivered.fetch_add(1, Ordering::Relaxed),
+            Direction::ToInner => counts.sent.fetch_add(1, Ordering::Relaxed),
+        };
+        true
+    })
 }
 
 #[derive(Clone, Copy)]
@@ -174,7 +224,7 @@ struct TcpOpts {
     buffer: Option<usize>,
 }
 
-fn endpoint(fcx: &Cx, inner: impl Interface, addr: &str, opts: TcpOpts) -> tcp::Endpoint {
+fn endpoint(fcx: &Cx, inner: End, addr: &str, opts: TcpOpts) -> tcp::Endpoint {
     let addr = addr.parse().unwrap();
     match opts.buffer {
         None => tcp::endpoint(fcx, inner, addr),
@@ -229,24 +279,8 @@ fn tcp_bulk(
             }
         };
         let (ca, cb) = (Arc::new(Counts::default()), Arc::new(Counts::default()));
-        let client = endpoint(
-            &fcx,
-            Counted {
-                inner: a,
-                counts: ca.clone(),
-            },
-            "10.0.0.1",
-            opts,
-        );
-        let server = endpoint(
-            &fcx,
-            Counted {
-                inner: b,
-                counts: cb.clone(),
-            },
-            "10.0.0.2",
-            opts,
-        );
+        let client = endpoint(&fcx, counted(&fcx, a, ca.clone()), "10.0.0.1", opts);
+        let server = endpoint(&fcx, counted(&fcx, b, cb.clone()), "10.0.0.2", opts);
         let mut listener = server.listen(80)?;
         let mut conns = Vec::new();
         for _ in 0..flows + idle {
@@ -265,7 +299,7 @@ fn tcp_bulk(
                 let mut left = per_flow;
                 while left > 0 {
                     let n = left.min(buf.len());
-                    s.write_all(&fcx, &buf[..n]).await?;
+                    fcx.until_cancelled(s.write_all(&buf[..n])).await?;
                     left -= n;
                 }
                 // Wait for the reader's one-byte "done", so the writer's
@@ -286,7 +320,7 @@ fn tcp_bulk(
                     );
                     left -= n;
                 }
-                c.write_all(&fcx, &[1]).await?;
+                fcx.until_cancelled(c.write_all(&[1])).await?;
                 Ok(())
             }));
         }
@@ -309,7 +343,7 @@ fn tcp_bulk(
 async fn c_read_exact(fcx: &Cx, c: &mut tcp::TcpConnection, buf: &mut [u8]) -> fictionet::Result {
     let mut at = 0;
     while at < buf.len() {
-        let n = c.read(fcx, &mut buf[at..]).await?;
+        let n = fcx.until_cancelled(c.read(&mut buf[at..])).await?;
         assert!(n > 0, "the connection ended early");
         at += n;
     }
@@ -324,7 +358,7 @@ fn ping_pong(n: usize) -> World {
         let (mut a, mut b) = pair();
         let echo = fcx.spawn(move |fcx| async move {
             for _ in 0..n {
-                let p = b.recv(&fcx).await?;
+                let p = fcx.recv(&mut b).await?;
                 b.send(p);
             }
             Ok(())
@@ -333,7 +367,7 @@ fn ping_pong(n: usize) -> World {
         checkpoint.wait().await;
         for _ in 0..n {
             a.send(p);
-            p = a.recv(&fcx).await?;
+            p = fcx.recv(&mut a).await?;
         }
         echo.join(&fcx).await?;
         checkpoint.wait().await;
@@ -342,10 +376,16 @@ fn ping_pong(n: usize) -> World {
     })
 }
 
-/// `n` sequential 64-byte requests and replies on one TCP connection.
-fn tcp_exchanges(n: usize) -> World {
+/// `n` sequential 64-byte requests and replies on one TCP connection,
+/// through a router when `through_router`.
+fn tcp_exchanges(n: usize, through_router: bool) -> World {
     World::new(move |fcx, checkpoint| async move {
-        let (a, b) = pair();
+        let (a, b, _router) = if through_router {
+            routed(&fcx)?
+        } else {
+            let (a, b) = pair();
+            (a, b, Box::new(()) as Box<dyn Send>)
+        };
         let client = tcp::endpoint(&fcx, a, "10.0.0.1".parse()?);
         let server = tcp::endpoint(&fcx, b, "10.0.0.2".parse()?);
         let mut listener = server.listen(80)?;
@@ -355,14 +395,14 @@ fn tcp_exchanges(n: usize) -> World {
             let mut buf = [0; 64];
             for _ in 0..n {
                 c_read_exact(&fcx, &mut s, &mut buf).await?;
-                s.write_all(&fcx, &buf).await?;
+                fcx.until_cancelled(s.write_all(&buf)).await?;
             }
             Ok(())
         });
         let mut buf = [0; 64];
         checkpoint.wait().await;
         for _ in 0..n {
-            c.write_all(&fcx, &[0x5a; 64]).await?;
+            fcx.until_cancelled(c.write_all(&[0x5a; 64])).await?;
             c_read_exact(&fcx, &mut c, &mut buf).await?;
         }
         echo.join(&fcx).await?;
@@ -395,7 +435,7 @@ fn unread(delayed: bool, n: usize, result: Arc<Mutex<Option<u64>>>) -> World {
         // Count what the bottleneck released into its output. A delay
         // releases nothing within the run.
         let mut kept = 0;
-        while let Poll::Ready(Ok(_)) = poll_fn(|t| Poll::Ready(far.poll_recv(&fcx, t))).await {
+        while let Poll::Ready(Ok(_)) = poll_fn(|t| Poll::Ready(fcx.poll_recv(&mut far, t))).await {
             kept += 1;
         }
         *result.lock().unwrap() = Some(kept);

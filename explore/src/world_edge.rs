@@ -35,7 +35,7 @@ use std::task::Poll;
 use fictionet::time::Instant;
 use fictionet::world::{
     AttachId, Basis, Closed, Edge, Env, Frame, Input, Lane, LinkEnd, Rebase, Recv, SendPacket,
-    Step, View, World, recv, send, turn,
+    Step, Turn, View, World, recv, send, turn,
 };
 use fictionet::{PACKET_COST, Packet};
 use fictionet_buf::Fork;
@@ -409,7 +409,8 @@ impl WorldEdge {
             }
         }
         let now = run.world.now();
-        run.world.step(now).expect("the clock never moves back");
+        let turned = run.world.step(now).expect("the clock never moves back");
+        assert_eq!(turned, Turn::Settled, "no proc of the run missteps");
         for side in &run.sides {
             while side.egress.has_room() {
                 let Some(frame) = run.world.egress(side.attachment) else {
@@ -512,7 +513,9 @@ impl Model for WorldEdge {
             Choice::Turn => match &mut run.adapter {
                 Loop::Edge(edge) => {
                     let now = run.world.now();
-                    turn(&mut run.world, edge, now).expect("the clock never moves back");
+                    let turned =
+                        turn(&mut run.world, edge, now).expect("the clock never moves back");
+                    assert_eq!(turned, Turn::Settled, "no proc of the run missteps");
                 }
                 Loop::Shared(_) => WorldEdge::shared_turn(run),
             },

@@ -6,6 +6,7 @@ use world::world;
 
 use std::future::poll_fn;
 use std::net::{IpAddr, SocketAddr};
+use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 use std::task::Poll;
 use std::time::{Duration, Instant};
@@ -14,8 +15,10 @@ use fictionet::prelude::*;
 use fictionet::stdlib::network::ip::{
     Fields, checksum, destination, packet_with, source, transport_checksum,
 };
+use fictionet::stdlib::network::ports::{Event, Ports};
 use fictionet::stdlib::network::{ConnError, Connection, tcp, udp};
-use fictionet::{Cx, Interface, Packet, RecvError, pair};
+use fictionet::world::{Env, Step};
+use fictionet::{AsyncState, Cx, End, Packet, RecvError, RunProc, pair};
 
 const A: &str = "10.0.0.1";
 const B: &str = "10.0.0.2";
@@ -34,7 +37,7 @@ async fn read_to_end(fcx: &Cx, conn: &mut impl Connection) -> Result<Vec<u8>, Co
     let mut out = Vec::new();
     let mut buf = vec![0; 64 * 1024];
     loop {
-        let n = conn.read(fcx, &mut buf).await?;
+        let n = fcx.until_cancelled(conn.read(&mut buf)).await?;
         if n == 0 {
             return Ok(out);
         }
@@ -45,57 +48,77 @@ async fn read_to_end(fcx: &Cx, conn: &mut impl Connection) -> Result<Vec<u8>, Co
 /// Sends `data` and reads until EOF at the same time, on one connection.
 /// Shuts down after the last byte. Returns what it read.
 async fn duplex(fcx: &Cx, conn: &mut impl Connection, data: &[u8]) -> Result<Vec<u8>, ConnError> {
-    let mut sent = 0;
-    let mut shut = false;
-    let mut got = Vec::new();
-    let mut eof = false;
-    let mut buf = vec![0; 64 * 1024];
-    poll_fn(|cx| {
+    fcx.until_cancelled(Duplex {
+        conn,
+        data,
+        sent: 0,
+        shut: false,
+        got: Vec::new(),
+        eof: false,
+        buf: vec![0; 64 * 1024],
+    })
+    .await
+}
+
+/// The step behind [`duplex`].
+struct Duplex<'a, C> {
+    conn: &'a mut C,
+    data: &'a [u8],
+    sent: usize,
+    shut: bool,
+    got: Vec<u8>,
+    eof: bool,
+    buf: Vec<u8>,
+}
+
+impl<C: Connection> Step<AsyncState, RunProc> for Duplex<'_, C> {
+    type Output = Result<Vec<u8>, ConnError>;
+
+    fn step(&mut self, env: &mut Env<'_, AsyncState, RunProc>) -> Poll<Self::Output> {
         loop {
             let mut progress = false;
-            if sent < data.len() {
-                match conn.poll_write(fcx, cx, &data[sent..]) {
+            if self.sent < self.data.len() {
+                match self.conn.poll_write(env, &self.data[self.sent..]) {
                     Poll::Ready(Ok(n)) => {
                         assert!(n > 0, "poll_write must never return Ok(0)");
-                        sent += n;
+                        self.sent += n;
                         progress = true;
                     }
                     Poll::Ready(Err(e)) => return Poll::Ready(Err(e)),
                     Poll::Pending => {}
                 }
-            } else if !shut {
-                match conn.poll_shutdown(fcx, cx) {
+            } else if !self.shut {
+                match self.conn.poll_shutdown(env) {
                     Poll::Ready(Ok(())) => {
-                        shut = true;
+                        self.shut = true;
                         progress = true;
                     }
                     Poll::Ready(Err(e)) => return Poll::Ready(Err(e)),
                     Poll::Pending => {}
                 }
             }
-            if !eof {
-                match conn.poll_read(fcx, cx, &mut buf) {
+            if !self.eof {
+                match self.conn.poll_read(env, &mut self.buf) {
                     Poll::Ready(Ok(0)) => {
-                        eof = true;
+                        self.eof = true;
                         progress = true;
                     }
                     Poll::Ready(Ok(n)) => {
-                        got.extend_from_slice(&buf[..n]);
+                        self.got.extend_from_slice(&self.buf[..n]);
                         progress = true;
                     }
                     Poll::Ready(Err(e)) => return Poll::Ready(Err(e)),
                     Poll::Pending => {}
                 }
             }
-            if eof && shut {
-                return Poll::Ready(Ok(std::mem::take(&mut got)));
+            if self.eof && self.shut {
+                return Poll::Ready(Ok(std::mem::take(&mut self.got)));
             }
             if !progress {
                 return Poll::Pending;
             }
         }
-    })
-    .await
+    }
 }
 
 use fictionet_test_support::pattern;
@@ -113,16 +136,16 @@ fn connect_accept_echo_and_addresses() {
                 assert_eq!(conn.local_addr(), SocketAddr::new(ip(b), 80));
                 assert_eq!(conn.peer_addr().ip(), ip(a));
                 let data = read_to_end(&fcx, &mut conn).await?;
-                conn.write_all(&fcx, &data).await?;
-                conn.shutdown(&fcx).await?;
+                fcx.until_cancelled(conn.write_all(&data)).await?;
+                fcx.until_cancelled(conn.shutdown()).await?;
                 Ok(())
             });
             let mut conn = ea.connect(&fcx, SocketAddr::new(ip(b), 80)).await?;
             assert_eq!(conn.peer_addr(), SocketAddr::new(ip(b), 80));
             assert_eq!(conn.local_addr().ip(), ip(a));
             assert!(conn.local_addr().port() >= 49152);
-            conn.write_all(&fcx, b"hello, world").await?;
-            conn.shutdown(&fcx).await?;
+            fcx.until_cancelled(conn.write_all(b"hello, world")).await?;
+            fcx.until_cancelled(conn.shutdown()).await?;
             assert_eq!(read_to_end(&fcx, &mut conn).await?, b"hello, world");
             server.join(&fcx).await?;
             Ok(())
@@ -146,14 +169,14 @@ fn literal_ports_carry_streams_and_keep_their_identity() {
                     assert_eq!(stream.local_addr(), target);
                     let request = read_to_end(&fcx, &mut stream).await?;
                     assert_eq!(request, sent);
-                    stream.write_all(&fcx, &request).await?;
-                    stream.shutdown(&fcx).await?;
+                    fcx.until_cancelled(stream.write_all(&request)).await?;
+                    fcx.until_cancelled(stream.shutdown()).await?;
                     Ok(())
                 });
                 let mut stream = client.connect(&fcx, target).await?;
                 assert_eq!(stream.peer_addr(), target);
-                stream.write_all(&fcx, &payload).await?;
-                stream.shutdown(&fcx).await?;
+                fcx.until_cancelled(stream.write_all(&payload)).await?;
+                fcx.until_cancelled(stream.shutdown()).await?;
                 assert_eq!(read_to_end(&fcx, &mut stream).await?, payload);
                 drop(stream);
                 accepted.join(&fcx).await?;
@@ -214,7 +237,7 @@ fn a_closed_port_refuses_at_once() {
         for port in 1..=200u16 {
             let started = fcx.now();
             raw.send(tcp_syn(ip(A), 40000 + port, ip(B), port));
-            let p = raw.recv(&fcx).await?;
+            let p = fcx.recv(&mut raw).await?;
             times.push(fcx.now().since_start() - started.since_start());
             assert_eq!(p[20 + 13] & 0x04, 0x04, "a RST for port {port}");
         }
@@ -311,7 +334,7 @@ fn a_syn_from_source_port_zero_makes_a_connection_by_default() {
             // The listener gets a working connection whose peer is port 0.
             let mut conn = listener.accept(&fcx).await?;
             assert_eq!(conn.peer_addr(), SocketAddr::new(ip(a), 0));
-            conn.write_all(&fcx, b"hello").await?;
+            fcx.until_cancelled(conn.write_all(b"hello")).await?;
             let t = next_tcp(&fcx, &mut raw).await?;
             assert_eq!(u16::from_be_bytes([t[2], t[3]]), 0);
             assert_eq!(&t[usize::from(t[12] >> 4) * 4..], b"hello");
@@ -427,16 +450,16 @@ fn icmp_fails_only_the_quoted_connect() {
             );
             Ok(())
         });
-        let syn1 = raw.recv(&fcx).await?;
+        let syn1 = fcx.recv(&mut raw).await?;
         let second = fcx.spawn(move |fcx| async move {
             let mut conn = ep.connect(&fcx, SocketAddr::new(ip(B), 80)).await?;
             // The reply to our ACK below is another quote of this connection's SYN.
             let mut byte = [0];
-            assert_eq!(conn.read(&fcx, &mut byte).await?, 1);
+            assert_eq!(fcx.until_cancelled(conn.read(&mut byte)).await?, 1);
             assert_eq!(byte, [b'x']);
             Ok(())
         });
-        let syn2 = raw.recv(&fcx).await?;
+        let syn2 = fcx.recv(&mut raw).await?;
         assert_ne!(&syn1[20..22], &syn2[20..22]);
         let mut unreachable = icmp::host_unreachable(&syn1[..], B.parse().unwrap())
             .unwrap()
@@ -461,7 +484,7 @@ fn icmp_fails_only_the_quoted_connect() {
         reply[16..18].fill(0);
         raw.send(ip_packet(ip(B), ip(A), 6, reply.clone(), 16));
         loop {
-            let p = raw.recv(&fcx).await?;
+            let p = fcx.recv(&mut raw).await?;
             if p[20..22] == syn2[20..22] && p[33] == 0x10 {
                 break;
             }
@@ -533,8 +556,8 @@ fn two_hundred_concurrent_connections() {
                 };
                 fcx.spawn(move |fcx| async move {
                     let data = read_to_end(&fcx, &mut conn).await?;
-                    conn.write_all(&fcx, &data).await?;
-                    conn.shutdown(&fcx).await?;
+                    fcx.until_cancelled(conn.write_all(&data)).await?;
+                    fcx.until_cancelled(conn.shutdown()).await?;
                     Ok(())
                 });
             }
@@ -572,25 +595,28 @@ fn shutdown_half_closes() {
             // The client's FIN: everything, then EOF, and EOF again.
             assert_eq!(read_to_end(&fcx, &mut conn).await?, b"request");
             let mut buf = [0; 16];
-            assert_eq!(conn.read(&fcx, &mut buf).await?, 0);
+            assert_eq!(fcx.until_cancelled(conn.read(&mut buf)).await?, 0);
             // This side can still send after the peer's FIN.
-            conn.write_all(&fcx, b"response").await?;
-            conn.shutdown(&fcx).await?;
+            fcx.until_cancelled(conn.write_all(b"response")).await?;
+            fcx.until_cancelled(conn.shutdown()).await?;
             // Writing after shutdown fails.
-            assert_eq!(conn.write(&fcx, b"x").await.err(), Some(ConnError::Closed));
+            assert_eq!(
+                fcx.until_cancelled(conn.write(b"x")).await.err(),
+                Some(ConnError::Closed)
+            );
             Ok(())
         });
         let mut conn = ea.connect(&fcx, SocketAddr::new(ip(B), 80)).await?;
         // An empty write takes nothing and does not wait.
-        assert_eq!(conn.write(&fcx, b"").await?, 0);
-        conn.write_all(&fcx, b"request").await?;
-        conn.shutdown(&fcx).await?;
+        assert_eq!(fcx.until_cancelled(conn.write(b"")).await?, 0);
+        fcx.until_cancelled(conn.write_all(b"request")).await?;
+        fcx.until_cancelled(conn.shutdown()).await?;
         assert_eq!(
-            conn.write(&fcx, b"more").await.err(),
+            fcx.until_cancelled(conn.write(b"more")).await.err(),
             Some(ConnError::Closed)
         );
         // Shutting down twice is fine.
-        conn.shutdown(&fcx).await?;
+        fcx.until_cancelled(conn.shutdown()).await?;
         // Reading still works after this side's shutdown.
         assert_eq!(read_to_end(&fcx, &mut conn).await?, b"response");
         server.join(&fcx).await?;
@@ -610,9 +636,11 @@ fn write_waits_for_room_and_never_takes_zero() {
         let mut written = 0usize;
         let data = vec![7u8; 64 * 1024];
         loop {
-            let r = poll_fn(|cx| match conn.poll_write(&fcx, cx, &data) {
-                Poll::Pending => Poll::Ready(None),
-                Poll::Ready(r) => Poll::Ready(Some(r)),
+            let r = poll_fn(|cx| {
+                match Pin::new(&mut fcx.until_cancelled(conn.write(&data))).poll(cx) {
+                    Poll::Pending => Poll::Ready(None),
+                    Poll::Ready(r) => Poll::Ready(Some(r)),
+                }
             })
             .await;
             match r {
@@ -624,7 +652,10 @@ fn write_waits_for_room_and_never_takes_zero() {
                 None => {
                     // Let the endpoints move what they can, then try once more.
                     fcx.idle().await?;
-                    let again = poll_fn(|cx| Poll::Ready(conn.poll_write(&fcx, cx, &data))).await;
+                    let again = poll_fn(|cx| {
+                        Poll::Ready(Pin::new(&mut fcx.until_cancelled(conn.write(&data))).poll(cx))
+                    })
+                    .await;
                     if again.is_pending() {
                         break;
                     }
@@ -642,8 +673,9 @@ fn write_waits_for_room_and_never_takes_zero() {
             assert_eq!(got.len(), written + 100_000);
             Ok(())
         });
-        conn.write_all(&fcx, &vec![1u8; 100_000]).await?;
-        conn.shutdown(&fcx).await?;
+        fcx.until_cancelled(conn.write_all(&vec![1u8; 100_000]))
+            .await?;
+        fcx.until_cancelled(conn.shutdown()).await?;
         reader.join(&fcx).await?;
         Ok(())
     });
@@ -656,19 +688,25 @@ fn reset_reaches_reads_and_writes() {
         let mut listener = eb.listen(80)?;
         let mut conn = ea.connect(&fcx, SocketAddr::new(ip(B), 80)).await?;
         let mut server = listener.accept(&fcx).await?;
-        conn.write_all(&fcx, b"never read").await?;
+        fcx.until_cancelled(conn.write_all(b"never read")).await?;
         let mut first = [0];
-        assert_eq!(server.read(&fcx, &mut first).await?, 1);
+        assert_eq!(fcx.until_cancelled(server.read(&mut first)).await?, 1);
         assert_eq!(first, [b'n']);
         // Dropping a connection with unread bytes resets it.
         drop(server);
         let mut buf = [0; 16];
         assert_eq!(
-            conn.read(&fcx, &mut buf).await.err(),
+            fcx.until_cancelled(conn.read(&mut buf)).await.err(),
             Some(ConnError::Reset)
         );
-        assert_eq!(conn.write(&fcx, b"x").await.err(), Some(ConnError::Reset));
-        assert_eq!(conn.shutdown(&fcx).await.err(), Some(ConnError::Reset));
+        assert_eq!(
+            fcx.until_cancelled(conn.write(b"x")).await.err(),
+            Some(ConnError::Reset)
+        );
+        assert_eq!(
+            fcx.until_cancelled(conn.shutdown()).await.err(),
+            Some(ConnError::Reset)
+        );
         Ok(())
     });
 }
@@ -680,7 +718,7 @@ fn dropping_a_connection_sends_fin() {
         let mut listener = eb.listen(80)?;
         let mut conn = ea.connect(&fcx, SocketAddr::new(ip(B), 80)).await?;
         let mut server = listener.accept(&fcx).await?;
-        server.write_all(&fcx, b"bye").await?;
+        fcx.until_cancelled(server.write_all(b"bye")).await?;
         drop(server);
         assert_eq!(read_to_end(&fcx, &mut conn).await?, b"bye");
         Ok(())
@@ -740,14 +778,17 @@ fn cancellation_ends_accept_read_write_and_connect() {
         let r2 = r.clone();
         fcx.spawn(move |fcx| async move {
             let mut buf = [0; 8];
-            let res = server.read(&fcx, &mut buf).await.err();
+            let res = fcx.until_cancelled(server.read(&mut buf)).await.err();
             r2.lock().unwrap().push(("read", res));
             Ok(())
         });
         let r3 = r.clone();
         fcx.spawn(move |fcx| async move {
             // Fills the window, since the server never reads, then waits.
-            let res = conn.write_all(&fcx, &vec![0; 4 * 1024 * 1024]).await.err();
+            let res = fcx
+                .until_cancelled(conn.write_all(&vec![0; 4 * 1024 * 1024]))
+                .await
+                .err();
             r3.lock().unwrap().push(("write", res));
             Ok(())
         });
@@ -789,19 +830,12 @@ fn a_closed_cable_stops_the_endpoint() {
         let ea = tcp::endpoint(&fcx, a, ip(A));
         // Relay b <-> c by hand, so the test can cut the cable.
         let relay = fcx.spawn(move |fcx| async move {
-            let (mut b, mut c) = (b, c);
+            let mut ports = Ports::new(vec![b, c]);
             loop {
-                let p = poll_fn(|cx| {
-                    if let Poll::Ready(r) = b.poll_recv(&fcx, cx) {
-                        return Poll::Ready(r.map(|p| (true, p)));
-                    }
-                    c.poll_recv(&fcx, cx).map(|r| r.map(|p| (false, p)))
-                })
-                .await;
-                match p {
-                    Ok((true, p)) => c.send(p),
-                    Ok((false, p)) => b.send(p),
-                    Err(_) => return Ok(()),
+                match ports.next(&fcx, None, |_| Poll::Pending).await {
+                    Ok(Event::Packet(i, p)) => ports.send(1 - i, p),
+                    Ok(Event::Timer | Event::Extra) => {}
+                    Ok(Event::Closed(_)) | Err(_) => return Ok(()),
                 }
                 if cut_now() {
                     return Ok(());
@@ -814,16 +848,16 @@ fn a_closed_cable_stops_the_endpoint() {
         let mut server = listener.accept(&fcx).await?;
         CUT.store(true, std::sync::atomic::Ordering::SeqCst);
         // One more packet makes the relay notice and drop both cables.
-        conn.write_all(&fcx, b"x").await?;
+        fcx.until_cancelled(conn.write_all(b"x")).await?;
         relay.join(&fcx).await?;
         assert_eq!(listener.accept(&fcx).await.err(), Some(ConnError::Closed));
         let mut buf = [0; 8];
         assert_eq!(
-            server.read(&fcx, &mut buf).await.err(),
+            fcx.until_cancelled(server.read(&mut buf)).await.err(),
             Some(ConnError::Closed)
         );
         assert_eq!(
-            conn.read(&fcx, &mut buf).await.err(),
+            fcx.until_cancelled(conn.read(&mut buf)).await.err(),
             Some(ConnError::Closed)
         );
         assert_eq!(
@@ -848,11 +882,11 @@ fn packets_for_other_addresses_are_dropped() {
         raw.send(tcp_syn(ip(A), 4000, ip("10.0.0.9"), 80));
         // A SYN to B on a closed port: a RST.
         raw.send(tcp_syn(ip(A), 4001, ip(B), 81));
-        let p = raw.recv(&fcx).await?;
+        let p = fcx.recv(&mut raw).await?;
         let flags = p[20 + 13];
         assert_eq!(flags & 0x04, 0x04, "a RST");
         assert_eq!(u16::from_be_bytes([p[22], p[23]]), 4001);
-        let next = poll_fn(|cx| Poll::Ready(raw.poll_recv(&fcx, cx))).await;
+        let next = waiting(&fcx, &mut raw).await;
         assert!(next.is_pending(), "only one answer");
         Ok(())
     });
@@ -871,7 +905,7 @@ fn udp_echo() {
             assert!(ub.bind(53).is_err(), "a second socket on the same port");
             fcx.spawn(move |fcx| async move {
                 loop {
-                    let (data, from) = match server.recv(&fcx).await {
+                    let (data, from) = match fcx.until_cancelled(server.recv()).await {
                         Ok(d) => d,
                         Err(_) => return Ok(()),
                     };
@@ -882,16 +916,16 @@ fn udp_echo() {
             for i in 0..100u32 {
                 let msg = format!("datagram {i}").into_bytes();
                 client.send_to(&msg, SocketAddr::new(ip(b), 53));
-                let (data, from) = client.recv(&fcx).await?;
+                let (data, from) = fcx.until_cancelled(client.recv()).await?;
                 assert_eq!(data, msg);
                 assert_eq!(from, SocketAddr::new(ip(b), 53));
             }
             // A big one and an empty one.
             let big = pattern(8000, 3);
             client.send_to(&big, SocketAddr::new(ip(b), 53));
-            assert_eq!(client.recv(&fcx).await?.0, big);
+            assert_eq!(fcx.until_cancelled(client.recv()).await?.0, big);
             client.send_to(b"", SocketAddr::new(ip(b), 53));
-            assert_eq!(client.recv(&fcx).await?.0, b"");
+            assert_eq!(fcx.until_cancelled(client.recv()).await?.0, b"");
             Ok(())
         });
     }
@@ -909,7 +943,7 @@ fn udp_the_largest_datagrams_that_fit_are_sent() {
             let mut s = ua.bind(1000)?;
             let to = SocketAddr::new(ip(b), 2000);
             s.send_to(&pattern(max, 5), to);
-            let p = raw.recv(&fcx).await?;
+            let p = fcx.recv(&mut raw).await?;
             let header = if ip(a).is_ipv4() { 20 } else { 40 };
             assert_eq!(p.len(), header + 8 + max);
             assert_eq!(&p[header + 8..], &pattern(max, 5)[..]);
@@ -921,7 +955,7 @@ fn udp_the_largest_datagrams_that_fit_are_sent() {
             }
             s.send_to(&pattern(max + 1, 5), to);
             s.send_to(b"after", to);
-            let p = raw.recv(&fcx).await?;
+            let p = fcx.recv(&mut raw).await?;
             assert_eq!(&p[header + 8..], b"after", "one byte more is dropped");
             Ok(())
         });
@@ -937,7 +971,7 @@ fn udp_closed_port_gets_port_unreachable() {
             let _open = ub.bind(53)?;
             let sent = udp_packet(ip(a), 4000, ip(b), 99, b"anyone?");
             raw.send(sent.clone());
-            let reply = raw.recv(&fcx).await?;
+            let reply = fcx.recv(&mut raw).await?;
             let r = &reply[..];
             if ip(a).is_ipv4() {
                 assert_eq!(r[9], 1, "ICMP");
@@ -972,7 +1006,7 @@ fn udp_closed_port_gets_port_unreachable() {
             };
             raw.send(udp_packet(ip(a), 4000, ip(other), 99, b"hi"));
             fcx.idle().await?;
-            let next = poll_fn(|cx| Poll::Ready(raw.poll_recv(&fcx, cx))).await;
+            let next = waiting(&fcx, &mut raw).await;
             assert!(next.is_pending(), "no more answers");
             Ok(())
         });
@@ -990,14 +1024,14 @@ fn udp_to_port_zero_is_unreachable_by_default_and_can_be_silent() {
             // other closed port.
             let sent = udp_packet(ip(a), 4000, ip(b), 0, b"anyone?");
             raw.send(sent.clone());
-            let reply = raw.recv(&fcx).await?;
+            let reply = fcx.recv(&mut raw).await?;
             assert!(
                 is_port_unreachable(&reply, &sent),
                 "port 0 answers like a closed port"
             );
             // A datagram from source port 0 reaches its socket, from port 0.
             raw.send(udp_packet(ip(a), 0, ip(b), 53, b"hi"));
-            let (data, from) = open.recv(&fcx).await?;
+            let (data, from) = fcx.until_cancelled(open.recv()).await?;
             assert_eq!(
                 (data.as_slice(), from),
                 (&b"hi"[..], SocketAddr::new(ip(a), 0))
@@ -1013,7 +1047,7 @@ fn udp_to_port_zero_is_unreachable_by_default_and_can_be_silent() {
             assert!(quiet(&fcx, &mut raw).await, "port 0 answered");
             let sent = udp_packet(ip(a), 4000, ip(b), 99, b"anyone?");
             raw.send(sent.clone());
-            let reply = raw.recv(&fcx).await?;
+            let reply = fcx.recv(&mut raw).await?;
             assert!(is_port_unreachable(&reply, &sent));
             Ok(())
         });
@@ -1031,11 +1065,11 @@ fn udp_packets_have_good_checksums_and_bad_ones_are_dropped() {
         bad[n - 1] ^= 0xff;
         raw.send(Packet::new(bad));
         raw.send(udp_packet(ip(A), 4000, ip(B), 53, b"good"));
-        let (data, from) = sock.recv(&fcx).await?;
+        let (data, from) = fcx.until_cancelled(sock.recv()).await?;
         assert_eq!(data, b"good");
         assert_eq!(from, SocketAddr::new(ip(A), 4000));
         sock.send_to(b"answer", from);
-        let p = raw.recv(&fcx).await?;
+        let p = fcx.recv(&mut raw).await?;
         assert_eq!(checksum(&p[..20]), 0);
         assert_eq!(
             transport_checksum(
@@ -1061,7 +1095,7 @@ fn udp_recv_ends_on_cancel_and_on_close() {
         let mut sock = ua.bind(1)?;
         let r1 = r.clone();
         fcx.spawn(move |fcx| async move {
-            let res = sock.recv(&fcx).await.err();
+            let res = fcx.until_cancelled(sock.recv()).await.err();
             r1.lock().unwrap().push(res);
             Ok(())
         });
@@ -1069,7 +1103,10 @@ fn udp_recv_ends_on_cancel_and_on_close() {
         drop(gone);
         let ub = udp::endpoint(&fcx, cb, ip(B));
         let mut sock = ub.bind(1)?;
-        assert_eq!(sock.recv(&fcx).await.err(), Some(RecvError::Closed));
+        assert_eq!(
+            fcx.until_cancelled(sock.recv()).await.err(),
+            Some(RecvError::Closed)
+        );
         Ok(())
     });
     assert_eq!(*results.lock().unwrap(), [Some(RecvError::Cancelled)]);
@@ -1137,7 +1174,7 @@ fn tcp_segment(
 /// The next packet's TCP header and payload. The machines here send no IP
 /// options or extension headers.
 async fn next_tcp(fcx: &Cx, raw: &mut fictionet::End) -> Result<Vec<u8>, RecvError> {
-    let p = raw.recv(fcx).await?;
+    let p = fcx.recv(raw).await?;
     let header = if p[0] >> 4 == 4 { 20 } else { 40 };
     Ok(p[header..].to_vec())
 }
@@ -1162,8 +1199,14 @@ fn ack_of(t: &[u8]) -> u32 {
 
 /// Whether nothing more comes out of `raw` once the world has nothing
 /// left to do.
-async fn quiet(fcx: &Cx, raw: &mut fictionet::End) -> bool {
-    fcx.idle().await.is_ok() && poll_fn(|cx| Poll::Ready(raw.poll_recv(fcx, cx).is_pending())).await
+async fn quiet(fcx: &Cx, raw: &mut End) -> bool {
+    fcx.idle().await.is_ok() && waiting(fcx, raw).await.is_pending()
+}
+
+/// The packet already at `end`, or `Pending` without waiting if there is
+/// none.
+async fn waiting(fcx: &Cx, end: &mut End) -> Poll<Result<Packet, RecvError>> {
+    poll_fn(|cx| Poll::Ready(fcx.poll_recv(end, cx))).await
 }
 
 /// Whether `reply` is an ICMP port unreachable that quotes `sent`.
@@ -1179,24 +1222,18 @@ fn is_port_unreachable(reply: &Packet, sent: &Packet) -> bool {
 /// Relays packets between two cables, dropping the ones `drop_it` picks.
 fn lossy_relay(
     fcx: &Cx,
-    mut b: impl Interface,
-    mut c: impl Interface,
+    b: End,
+    c: End,
     mut drop_it: impl FnMut(&Packet) -> bool + Send + 'static,
 ) {
     fcx.spawn(move |fcx| async move {
+        let mut ports = Ports::new(vec![b, c]);
         loop {
-            let p = poll_fn(|cx| {
-                if let Poll::Ready(r) = b.poll_recv(&fcx, cx) {
-                    return Poll::Ready(r.map(|p| (true, p)));
-                }
-                c.poll_recv(&fcx, cx).map(|r| r.map(|p| (false, p)))
-            })
-            .await;
-            match p {
-                Ok((_, p)) if drop_it(&p) => {}
-                Ok((true, p)) => c.send(p),
-                Ok((false, p)) => b.send(p),
-                Err(_) => return Ok(()),
+            match ports.next(&fcx, None, |_| Poll::Pending).await {
+                Ok(Event::Packet(_, p)) if drop_it(&p) => {}
+                Ok(Event::Packet(i, p)) => ports.send(1 - i, p),
+                Ok(Event::Timer | Event::Extra) => {}
+                Ok(Event::Closed(_)) | Err(_) => return Ok(()),
             }
         }
     });
@@ -1235,9 +1272,9 @@ fn fin_then_drop(gap: Duration) {
         let mut listener = eb.listen(80)?;
         let mut conn = ea.connect(&fcx, SocketAddr::new(ip(B), 80)).await?;
         let mut server = listener.accept(&fcx).await?;
-        conn.shutdown(&fcx).await?;
+        fcx.until_cancelled(conn.shutdown()).await?;
         assert_eq!(read_to_end(&fcx, &mut server).await?, b"");
-        server.write_all(&fcx, b"bye").await?;
+        fcx.until_cancelled(server.write_all(b"bye")).await?;
         if !gap.is_zero() {
             fcx.sleep(gap).await?;
         }
@@ -1321,13 +1358,13 @@ fn lost_final_ack(simultaneous: bool) {
         let port = client.local_addr().port();
         let held = Arc::new(());
         client.hold_until_gone(Box::new(held.clone()));
-        client.shutdown(&fcx).await?;
+        fcx.until_cancelled(client.shutdown()).await?;
         if !simultaneous {
             assert_eq!(read_to_end(&fcx, &mut server).await?, b"");
         }
         // In the simultaneous case neither shutdown yields before both
         // sides have closed their send half.
-        server.shutdown(&fcx).await?;
+        fcx.until_cancelled(server.shutdown()).await?;
         assert_eq!(read_to_end(&fcx, &mut client).await?, b"");
         drop(client);
         assert_eq!(read_to_end(&fcx, &mut server).await?, b"");
@@ -1412,7 +1449,7 @@ fn every_closed_port_is_refused() {
                 raw.send(tcp_syn(ip(A), 50000, ip(B), port));
             }
             for _ in chunk {
-                let p = raw.recv(&fcx).await?;
+                let p = fcx.recv(&mut raw).await?;
                 let flags = p[20 + 13];
                 let port = u16::from_be_bytes([p[20], p[21]]);
                 if port == 443 {
@@ -1443,7 +1480,7 @@ fn dropping_a_listener_resets_connections_not_yet_accepted() {
         drop(listener);
         let mut buf = [0; 8];
         assert_eq!(
-            conn.read(&fcx, &mut buf).await.err(),
+            fcx.until_cancelled(conn.read(&mut buf)).await.err(),
             Some(ConnError::Reset)
         );
         Ok(())
@@ -1453,28 +1490,14 @@ fn dropping_a_listener_resets_connections_not_yet_accepted() {
 /// A connection that breaks the `poll_write` contract.
 struct TakesNothing;
 
-impl Connection for TakesNothing {
-    fn poll_read(
-        &mut self,
-        _: &Cx,
-        _: &mut std::task::Context<'_>,
-        _: &mut [u8],
-    ) -> Poll<Result<usize, ConnError>> {
+impl<S: 'static, P: 'static> Connection<S, P> for TakesNothing {
+    fn poll_read(&mut self, _: &mut Env<'_, S, P>, _: &mut [u8]) -> Poll<Result<usize, ConnError>> {
         Poll::Ready(Ok(0))
     }
-    fn poll_write(
-        &mut self,
-        _: &Cx,
-        _: &mut std::task::Context<'_>,
-        _: &[u8],
-    ) -> Poll<Result<usize, ConnError>> {
+    fn poll_write(&mut self, _: &mut Env<'_, S, P>, _: &[u8]) -> Poll<Result<usize, ConnError>> {
         Poll::Ready(Ok(0))
     }
-    fn poll_shutdown(
-        &mut self,
-        _: &Cx,
-        _: &mut std::task::Context<'_>,
-    ) -> Poll<Result<(), ConnError>> {
+    fn poll_shutdown(&mut self, _: &mut Env<'_, S, P>) -> Poll<Result<(), ConnError>> {
         Poll::Ready(Ok(()))
     }
 }
@@ -1488,60 +1511,43 @@ fn boxed_connections_and_write_all() {
             Box::new(ea.connect(&fcx, SocketAddr::new(ip(B), 80)).await?);
         let server: Box<dyn Connection> = Box::new(listener.accept(&fcx).await?);
         let mut conns = [client, server];
-        conns[0].write_all(&fcx, b"through a box").await?;
-        conns[0].shutdown(&fcx).await?;
+        fcx.until_cancelled(conns[0].write_all(b"through a box"))
+            .await?;
+        fcx.until_cancelled(conns[0].shutdown()).await?;
         assert_eq!(read_to_end(&fcx, &mut conns[1]).await?, b"through a box");
         // write_all stops instead of looping when nothing is taken.
         let mut broken: Box<dyn Connection> = Box::new(TakesNothing);
         assert_eq!(
-            broken.write_all(&fcx, b"x").await.err(),
+            fcx.until_cancelled(broken.write_all(b"x")).await.err(),
             Some(ConnError::Closed)
         );
-        assert_eq!(broken.write_all(&fcx, b"").await.err(), None);
+        assert_eq!(fcx.until_cancelled(broken.write_all(b"")).await.err(), None);
         Ok(())
     });
 }
 
-/// Idle endpoints stop polling their interfaces until more work arrives.
+/// Idle endpoints take no steps on their own and send nothing until more
+/// work arrives. An endpoint that kept stepping itself would keep
+/// `fcx.idle()` from returning, so each return of it shows the endpoints
+/// at rest. A relay between each endpoint and the cable counts the packets
+/// that pass it, both ways: over 100 turns after the world goes idle, no
+/// packet passes, so no endpoint retransmits or keeps a connection alive,
+/// and the world goes idle again after them.
 #[test]
 fn idle_endpoints_stay_idle() {
     world(Duration::from_secs(20), |fcx| async move {
         use std::sync::atomic::{AtomicUsize, Ordering};
-        struct Counted {
-            inner: fictionet::End,
-            polls: Arc<AtomicUsize>,
-        }
-        impl Interface for Counted {
-            fn poll_recv(
-                &mut self,
-                fcx: &Cx,
-                cx: &mut std::task::Context<'_>,
-            ) -> Poll<Result<Packet, RecvError>> {
-                self.polls.fetch_add(1, Ordering::Relaxed);
-                self.inner.poll_recv(fcx, cx)
-            }
-            fn send(&mut self, packet: Packet) {
-                self.inner.send(packet);
-            }
-        }
-        let polls = Arc::new(AtomicUsize::new(0));
+        let packets = Arc::new(AtomicUsize::new(0));
+        let counted = |inner: End| {
+            let packets = packets.clone();
+            fictionet::stdlib::network::filter(&fcx, inner, move |_, _, _| {
+                packets.fetch_add(1, Ordering::Relaxed);
+                true
+            })
+        };
         let (a, b) = pair();
-        let ea = tcp::endpoint(
-            &fcx,
-            Counted {
-                inner: a,
-                polls: polls.clone(),
-            },
-            ip(A),
-        );
-        let eb = tcp::endpoint(
-            &fcx,
-            Counted {
-                inner: b,
-                polls: polls.clone(),
-            },
-            ip(B),
-        );
+        let ea = tcp::endpoint(&fcx, counted(a), ip(A));
+        let eb = tcp::endpoint(&fcx, counted(b), ip(B));
         let mut listener = eb.listen(80)?;
         // Open, half-closed, closed and dropped connections, and one
         // waiting in the accept queue.
@@ -1549,20 +1555,20 @@ fn idle_endpoints_stay_idle() {
         for i in 0..6 {
             let mut c = ea.connect(&fcx, SocketAddr::new(ip(B), 80)).await?;
             let mut s = listener.accept(&fcx).await?;
-            c.write_all(&fcx, b"hello").await?;
+            fcx.until_cancelled(c.write_all(b"hello")).await?;
             match i {
                 0 => {}
-                1 => c.shutdown(&fcx).await?,
+                1 => fcx.until_cancelled(c.shutdown()).await?,
                 2 => {
-                    c.shutdown(&fcx).await?;
-                    s.shutdown(&fcx).await?;
+                    fcx.until_cancelled(c.shutdown()).await?;
+                    fcx.until_cancelled(s.shutdown()).await?;
                 }
                 _ => {}
             }
             if i == 4 {
                 drop(c);
                 let mut buf = [0; 5];
-                s.read(&fcx, &mut buf).await?;
+                fcx.until_cancelled(s.read(&mut buf)).await?;
                 keep.push(s);
                 continue;
             }
@@ -1576,11 +1582,12 @@ fn idle_endpoints_stay_idle() {
         }
         let _waiting = ea.connect(&fcx, SocketAddr::new(ip(B), 80)).await?;
         fcx.idle().await?;
-        let before = polls.load(Ordering::Relaxed);
+        let before = packets.load(Ordering::Relaxed);
         for _ in 0..100 {
             fcx.yield_now().await?;
         }
-        assert_eq!(polls.load(Ordering::Relaxed), before);
+        fcx.idle().await?;
+        assert_eq!(packets.load(Ordering::Relaxed), before);
         Ok(())
     });
 }

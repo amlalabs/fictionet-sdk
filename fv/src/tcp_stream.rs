@@ -57,7 +57,7 @@ use fictionet::prelude::*;
 use fictionet::stdlib::network::ConnError;
 use fictionet::stdlib::network::tcp::{self, TcpConnection};
 use fictionet::time::ms;
-use fictionet::{Cx, End, Interface, Packet, Seed};
+use fictionet::{Cx, End, Packet, Seed};
 
 use crate::checksum::{pseudo_header, rfc1071};
 use crate::input::Input;
@@ -541,7 +541,7 @@ async fn settle(fcx: &Cx, n: usize) {
 
 /// Reads every segment the world sent into the model.
 async fn drain(fcx: &Cx, raw: &mut End, model: &mut Model) {
-    while let Some(Ok(p)) = once(raw.recv(fcx)).await {
+    while let Some(Ok(p)) = once(fcx.recv(raw)).await {
         if let Some(w) = read_world(&p) {
             let lost = model.lose > 0;
             model.lose = model.lose.saturating_sub(1);
@@ -673,7 +673,7 @@ async fn world(fcx: Cx, ops: Vec<Op>, isn: u32) {
                     && !model.void
                 {
                     let mut buf = vec![0; len];
-                    match once(c.read(&fcx, &mut buf)).await {
+                    match once(fcx.until_cancelled(c.read(&mut buf))).await {
                         Some(Ok(n)) => model.read_bytes(&buf[..n]),
                         Some(Err(e)) => dead |= ended(&model, e),
                         None => {}
@@ -687,7 +687,7 @@ async fn world(fcx: Cx, ops: Vec<Op>, isn: u32) {
                     let data: Vec<u8> = (model.written..model.written + len as u64)
                         .map(pattern)
                         .collect();
-                    match once(c.write(&fcx, &data)).await {
+                    match once(fcx.until_cancelled(c.write(&data))).await {
                         Some(Ok(n)) => model.written += n as u64,
                         Some(Err(e)) => dead |= ended(&model, e),
                         None => {}
@@ -698,7 +698,7 @@ async fn world(fcx: Cx, ops: Vec<Op>, isn: u32) {
                 if let Some(c) = conn.as_mut()
                     && !model.shut
                 {
-                    match once(c.shutdown(&fcx)).await {
+                    match once(fcx.until_cancelled(c.shutdown())).await {
                         Some(Ok(())) => model.shut = true,
                         Some(Err(e)) => dead |= ended(&model, e),
                         None => {}
@@ -736,7 +736,7 @@ async fn world(fcx: Cx, ops: Vec<Op>, isn: u32) {
     }
     // Whether the connection is still open, from a read.
     let mut buf = [0u8; 1];
-    match once(c.read(&fcx, &mut buf)).await {
+    match once(fcx.until_cancelled(c.read(&mut buf))).await {
         Some(Ok(n)) => model.read_bytes(&buf[..n]),
         Some(Err(e)) => dead |= ended(&model, e),
         None => {}

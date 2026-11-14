@@ -164,10 +164,10 @@ impl<'w, S, P> Env<'w, S, P> {
     /// time asked for is kept.
     #[cfg_attr(all(verus_keep_ghost, verus_world), vstd::prelude::verus_spec(result =>
         ensures super::verus_proofs::wake_request(
-            old(self).core.now,
-            old(self).declared.wake,
+            old(self).time(),
+            old(self).declared_wake(),
             at,
-            final(self).declared.wake,
+            final(self).declared_wake(),
             result,
         ),
     ))]
@@ -178,6 +178,8 @@ impl<'w, S, P> Env<'w, S, P> {
                 now: self.core.now,
             });
         }
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! { super::verus_proofs::instants_equal(); }
         let wake = self.declared.wake.get_or_insert(at);
         *wake = (*wake).min(at);
         Ok(())
@@ -185,8 +187,9 @@ impl<'w, S, P> Env<'w, S, P> {
 
     /// Asks to be stepped again in this turn: "I did work and have more".
     /// A step that did no work does not call it: the world ends a proc that
-    /// does, and reports it as [`Misstep::AgainWithoutWork`] through
-    /// [`World::take_misstep`](super::World::take_misstep).
+    /// does, and reports it as [`Misstep::AgainWithoutWork`] in the
+    /// [`Turn`](super::Turn) that [`World::step`](super::World::step)
+    /// returns.
     ///
     /// [`Misstep::AgainWithoutWork`]: super::Misstep::AgainWithoutWork
     pub fn again(&mut self) {
@@ -247,6 +250,12 @@ impl<'w, S, P> Env<'w, S, P> {
             }
             Taken::Closed => Err(Closed),
         }
+    }
+
+    /// The proc that waits to receive at `end`, if one does: for an async
+    /// run, which wakes that proc's task when it sends to the end.
+    pub(crate) fn recv_waiter(&self, end: LinkEnd) -> Option<ProcId> {
+        self.core.recv_waiter(end)
     }
 
     /// Sends `packet` from `end` to the other end of its link.
@@ -398,6 +407,24 @@ impl<'w, S, P> Env<'w, S, P> {
     /// If `end` belongs to another proc.
     pub fn take(&mut self, end: LinkEnd) {
         self.core.adopt(end, self.me);
+    }
+
+    /// Makes `end` this proc's from whichever proc it belongs to, ending
+    /// that proc's waits there: for an async run, whose pair ends move
+    /// with their handles from task to task. It goes away with the async
+    /// run, once every proc owns its ends for its whole life.
+    pub(crate) fn take_over(&mut self, end: LinkEnd) {
+        self.core.let_go(end);
+        self.core.adopt(end, self.me);
+    }
+
+    /// Whether `end` belongs to this proc: for an async run, whose tasks
+    /// take a pair's end over from one another.
+    pub(crate) fn holds(&self, end: LinkEnd) -> bool {
+        self.core
+            .links
+            .get(end.link)
+            .is_some_and(|link| link.owner(end.side) == Some(self.me))
     }
 
     /// Hands `end`, which belongs to this proc, to no proc: this proc no
@@ -601,3 +628,7 @@ impl<'w, S, P> Env<'w, S, P> {
         Some(answered)
     }
 }
+
+#[cfg(all(verus_keep_ghost, verus_world))]
+#[path = "../../verification/verus/world/env.rs"]
+mod verus_proofs;
