@@ -38,6 +38,7 @@ mod plain;
 mod pool;
 mod store;
 mod sync;
+mod wake;
 
 pub use arena::{Arena, Id};
 pub use audit::{Audit, Held, Unaccounted};
@@ -54,6 +55,7 @@ pub use pool::Pool;
 pub use store::{
     FIXED_PLACES, Fifo, IndexedArena, IndexedTable, Keys, PairedArena, Places, Seq, Table,
 };
+pub use wake::{ChildWake, StackWake, Visit, Visits, WakeTarget};
 
 #[cfg(test)]
 mod tests;
