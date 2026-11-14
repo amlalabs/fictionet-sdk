@@ -255,7 +255,7 @@ pub enum Variant {
 /// Each rule the core's [`Mutation`]s take out, with the property the free
 /// procs break without it, and the deleted model's control that took out
 /// the same rule.
-pub const CONTROLS: [(Mutation, Property, &str); 19] = [
+pub const CONTROLS: [(Mutation, Property, &str); 20] = [
     (
         Mutation::DeadlineIgnoresReady,
         Property::OuterIsWoken,
@@ -320,6 +320,11 @@ pub const CONTROLS: [(Mutation, Property, &str); 19] = [
         Mutation::TakeSkipsSender,
         Property::RoomFits,
         "a waiter not rechecked when room frees",
+    ),
+    (
+        Mutation::TakeSkipsTaker,
+        Property::NoLostWake,
+        "a proc waiting for a take not readied by the take",
     ),
     (
         Mutation::CancelsSiblings,
@@ -1819,12 +1824,34 @@ fn ends_close(view: &View<'_>) -> Result<(), Broken> {
 
 /// NoLostWake by a free proc's own account: one that found its end empty
 /// and waits for a packet there is ready once a packet is queued there or
-/// the link is closed.
+/// the link is closed; and one that waits for the other end of its link to
+/// take a packet it sent is ready once fewer of its packets wait there than
+/// when it began to wait, or the other end is closed.
 fn reads(lab: &Lab, view: &View<'_>) -> Result<(), Broken> {
     for proc in view.procs() {
         let Some(Part::Free(free)) = lab.world.part(proc.id) else {
             continue;
         };
+        // A proc that waits for a take is ready once the other end has
+        // taken one of the packets that waited there, or has closed: only
+        // a take lowers what waits there while it waits. Its own end may
+        // be closed already: the other end can still take what it sent.
+        if let Some((at, sent)) = free.taking() {
+            let link = view
+                .links()
+                .find(|link| link.ends.iter().any(|end| end.end == Some(at)));
+            let taken = link.is_none_or(|link| {
+                let far = link
+                    .ends
+                    .iter()
+                    .find(|end| end.end == Some(at.other()))
+                    .expect("a link has both ends");
+                far.queued < sent || !far.open
+            });
+            if taken && !queued(view, proc.id) {
+                return Err(Broken::NoLostWake { reader: proc.id });
+            }
+        }
         let Some(at) = free.reading() else { continue };
         let news = view.links().any(|link| {
             link.ends.iter().enumerate().any(|(side, end)| {

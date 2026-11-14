@@ -1658,7 +1658,8 @@ impl Core {
             return;
         };
         let at = ends.end(from.side);
-        if at.take_wait || at.send_wait.is_some_and(|need| self.fits_link(from, need)) {
+        let takes = at.take_wait && !without!(self, TakeSkipsTaker);
+        if takes || at.send_wait.is_some_and(|need| self.fits_link(from, need)) {
             self.ready(owner);
         }
     }
