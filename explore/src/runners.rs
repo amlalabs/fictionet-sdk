@@ -31,11 +31,11 @@
 //! keep a timer due: the same layer now finishes.
 
 use std::collections::VecDeque;
-use std::future::{Future, poll_fn};
+use std::future::Future;
 use std::marker::PhantomData;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::task::{Context, Poll, Waker};
+use std::task::{Poll, Waker};
 use std::time::Duration;
 
 use fictionet::stdlib::layer::{
@@ -45,7 +45,7 @@ use fictionet::stdlib::layer::{
 use fictionet::stdlib::network::{ConnError, ConnInfo, Connection, DatagramSocket};
 use fictionet::stdlib::services::stack::{self, DatagramEnd, StackError, StreamEnd, StreamLimits};
 use fictionet::time::{Instant, ms};
-use fictionet::{Cx, RecvError, Seed};
+use fictionet::{AsyncState, Cx, RecvError, RunProc, Seed, world};
 
 use crate::lab::{IdlePoint, LabRun, LabState};
 use crate::{Model, StateKey};
@@ -479,14 +479,14 @@ struct CarrierState {
 }
 
 impl CarrierState {
-    fn read(&mut self, cx: &mut Context<'_>) -> Poll<Option<u8>> {
+    fn read(&mut self, env: &mut world::Env<'_, AsyncState, RunProc>) -> Poll<Option<u8>> {
         if let Some(byte) = self.inbox.pop_front() {
             return Poll::Ready(Some(byte));
         }
         if self.closed {
             return Poll::Ready(None);
         }
-        self.reader = Some(cx.waker().clone());
+        self.reader = Some(env.task_waker());
         Poll::Pending
     }
 
@@ -503,22 +503,19 @@ struct Socket {
 }
 
 impl DatagramSocket for Socket {
-    fn recv(
+    fn poll_recv(
         &mut self,
-        _: &Cx,
-    ) -> impl Future<Output = Result<(Vec<u8>, SocketAddr), RecvError>> + Send {
-        let shared = self.shared.clone();
-        poll_fn(move |cx| {
-            let mut shared = lock(&shared);
-            shared.ran.carrier = true;
-            shared.carrier.read(cx).map(|byte| match byte {
-                Some(byte) => Ok((vec![byte], PEER)),
-                None => Err(RecvError::Closed),
-            })
+        env: &mut world::Env<'_, AsyncState, RunProc>,
+    ) -> Poll<Result<(Vec<u8>, SocketAddr), RecvError>> {
+        let mut shared = lock(&self.shared);
+        shared.ran.carrier = true;
+        shared.carrier.read(env).map(|byte| match byte {
+            Some(byte) => Ok((vec![byte], PEER)),
+            None => Err(RecvError::Closed),
         })
     }
 
-    fn send_to(&mut self, _: &[u8], _: SocketAddr) {
+    fn send_to(&mut self, _: &mut world::Env<'_, AsyncState, RunProc>, _: &[u8], _: SocketAddr) {
         let mut shared = lock(&self.shared);
         shared.ran.carrier = true;
         shared.carrier.sent += 1;
@@ -533,15 +530,14 @@ struct Pipe {
 impl Connection for Pipe {
     fn poll_read(
         &mut self,
-        _: &Cx,
-        cx: &mut Context<'_>,
+        env: &mut world::Env<'_, AsyncState, RunProc>,
         buf: &mut [u8],
     ) -> Poll<Result<usize, ConnError>> {
         let mut shared = lock(&self.shared);
         shared.ran.carrier = true;
         let mut read = 0;
         while read < buf.len() {
-            match shared.carrier.read(cx) {
+            match shared.carrier.read(env) {
                 Poll::Ready(Some(byte)) => {
                     buf[read] = byte;
                     read += 1;
@@ -557,8 +553,7 @@ impl Connection for Pipe {
 
     fn poll_write(
         &mut self,
-        _: &Cx,
-        _: &mut Context<'_>,
+        _: &mut world::Env<'_, AsyncState, RunProc>,
         data: &[u8],
     ) -> Poll<Result<usize, ConnError>> {
         let mut shared = lock(&self.shared);
@@ -567,7 +562,10 @@ impl Connection for Pipe {
         Poll::Ready(Ok(data.len()))
     }
 
-    fn poll_shutdown(&mut self, _: &Cx, _: &mut Context<'_>) -> Poll<Result<(), ConnError>> {
+    fn poll_shutdown(
+        &mut self,
+        _: &mut world::Env<'_, AsyncState, RunProc>,
+    ) -> Poll<Result<(), ConnError>> {
         let mut shared = lock(&self.shared);
         shared.ran.carrier = true;
         shared.carrier.shut = true;
