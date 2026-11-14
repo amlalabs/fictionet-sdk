@@ -8,7 +8,7 @@ use fictionet::world::{Closed, Env, LinkEnd, ProcId, Step};
 use fictionet_buf::{Fifo, Fork, Table};
 
 use super::blocks::PacketBlocks;
-use super::net::{AttachRefused, Door, FabricId, OpenRefused};
+use super::net::{AttachRefused, Door, Ending, FabricId, OpenRefused};
 
 /// The stdlib's part of a world's state: what its network procs share.
 /// A world keeps one in its state and says where with [`Network`].
@@ -51,6 +51,10 @@ pub struct NetState {
     /// How many packets the fabrics dropped at a link with no room for
     /// them.
     full: u64,
+    /// How each attachment's world end ended, as its owner noted it when
+    /// it detached the attachment, until the fabric that reads the end
+    /// takes the note.
+    endings: Table<LinkEnd, Ending>,
     /// How many machine attaches the fabrics refused, by why.
     refused_attaches: Table<AttachRefused, u64>,
     /// How many element opens the fabrics refused, by why.
@@ -236,6 +240,20 @@ impl NetState {
         self.full
     }
 
+    /// Leaves a note of how `end`, the world end of an attachment, ended,
+    /// for the fabric that reads it: the fabric hands the note to the
+    /// element wired there once it reads the end closed
+    /// ([`Element::closed`](super::net::Element::closed)). The owner of an
+    /// attachment leaves it when it detaches the attachment.
+    pub fn end_with(&mut self, end: LinkEnd, ending: Ending) {
+        self.endings.insert(end, ending);
+    }
+
+    /// Takes the note of how `end` ended, or none if no note was left.
+    pub fn ended(&mut self, end: LinkEnd) -> Ending {
+        self.endings.remove(&end).unwrap_or(Ending::NONE)
+    }
+
     /// Counts a machine attach a fabric refused for `why`.
     pub(super) fn count_refused_attach(&mut self, why: AttachRefused) {
         match self.refused_attaches.get_mut(&why) {
@@ -275,12 +293,13 @@ impl NetState {
 
     /// The connection on `flow` finished its handshake: if a machine
     /// accepted it for a program, its [`Accepted`] is queued for the
-    /// program, and the post end of the program's inbox, to ring, is
-    /// given.
-    pub(crate) fn established(&mut self, flow: &Flow) -> Option<LinkEnd> {
+    /// program and given, with the post end of the program's inbox, to
+    /// ring.
+    pub(crate) fn established(&mut self, flow: &Flow) -> Option<(Accepted, LinkEnd)> {
         let (proc, ring) = self.handshaking.remove(flow)?;
-        self.queue_accepted(Accepted { flow: *flow, proc });
-        Some(ring)
+        let accepted = Accepted { flow: *flow, proc };
+        self.queue_accepted(accepted);
+        Some((accepted, ring))
     }
 
     /// Queues `accepted` for the program that listens on its port.

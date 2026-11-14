@@ -302,7 +302,6 @@ impl Chunk {
             return;
         }
         if let Some(backing) = self.sole_whole() {
-            backing.bytes.shrink_to_fit();
             backing.reservation = Some(Reservation::Shared(window));
             backing.lease = None;
             return;
@@ -328,14 +327,14 @@ impl Chunk {
     /// lets go only after `budget` has paid, and nothing is allocated
     /// before it is paid for. What the bytes hold stays held.
     ///
-    /// - Bytes `budget` pays for already stay as they are, except that
-    ///   spare capacity an unpooled chunk alone holds goes back. This
-    ///   cannot fail and never raises what `budget` holds.
+    /// - Bytes `budget` pays for already stay as they are. This cannot
+    ///   fail and never raises what `budget` holds.
     /// - A pooled backing this chunk alone holds moves in place: `budget`
     ///   is charged its whole capacity, then the old payment goes.
     /// - Unpooled bytes this chunk alone holds, all of its backing, move in
-    ///   place: `budget` is charged their whole capacity first, then the
-    ///   spare capacity goes back and the old reservation goes.
+    ///   place the same way: `budget` is charged the whole capacity they
+    ///   hold, spare capacity included, then the old reservation goes. So
+    ///   bytes cost the same wherever their allocation came from.
     /// - Otherwise the bytes are copied into an allocation of exactly
     ///   their size, charged before it is made. The other pieces keep the
     ///   old backing and what pays for it.
@@ -347,12 +346,6 @@ impl Chunk {
             return true;
         }
         if self.is_paid_by(budget) {
-            if let Some(backing) = self.sole_whole()
-                && let Some(Reservation::Own(charge)) = &mut backing.reservation
-            {
-                backing.bytes.shrink_to_fit();
-                charge.shrink_to(backing.bytes.capacity());
-            }
             return true;
         }
         if self.pooled_backing()
@@ -365,11 +358,9 @@ impl Chunk {
             return true;
         }
         if let Some(backing) = self.sole_whole() {
-            let Some(mut charge) = budget.charge(backing.bytes.capacity()) else {
+            let Some(charge) = budget.charge(backing.bytes.capacity()) else {
                 return false;
             };
-            backing.bytes.shrink_to_fit();
-            charge.shrink_to(backing.bytes.capacity());
             backing.reservation = Some(Reservation::Own(charge));
             return true;
         }
@@ -623,12 +614,13 @@ impl Audit for Chunk {
     }
 }
 
-/// A fork of a chunk is a copy of its backing, with the same bytes, the
-/// same headroom and the same room after them, so the fork writes in
-/// place where the original would. A chunk that something paid for is
-/// paid for in the fork by its holder's budget there, given to
-/// [`fork_into`](Fork::fork_into); one that nothing paid for yet stays
-/// unpaid. Pieces that share a backing fork into a backing each.
+/// A fork of a chunk is a copy of its backing in an allocation of the same
+/// capacity, with the same bytes, the same headroom and the same room
+/// after them, so the fork writes in place, and is charged, as the
+/// original is. A chunk that something paid for is paid for in the fork
+/// by its holder's budget there, given to [`fork_into`](Fork::fork_into),
+/// at that whole capacity; one that nothing paid for yet stays unpaid.
+/// Pieces that share a backing fork into a backing each.
 impl Fork for Chunk {
     /// A chunk cannot name the budget that pays for its fork, so a plain
     /// fork panics.
@@ -643,19 +635,17 @@ impl Fork for Chunk {
         let Some(backing) = &self.backing else {
             return Chunk::default();
         };
-        let size = backing.bytes.len();
-        let mut forked = if backing.reservation.is_some() {
-            Chunk::block(budget, self.start, size)
-                .expect("a fork's budget has room for what its holder held")
-        } else {
-            let mut chunk = Self::backed(vec![0; size], None, None);
-            chunk.start = self.start;
-            chunk.end = self.start;
-            chunk
-        };
-        forked
-            .extend_within(self)
-            .expect("the copy has the original's room");
+        let reservation = backing.reservation.as_ref().map(|_| {
+            let charge = budget
+                .charge(backing.bytes.capacity())
+                .expect("a fork's budget has room for what its holder held");
+            Reservation::Own(charge)
+        });
+        let mut bytes = Vec::with_capacity(backing.bytes.capacity());
+        bytes.extend_from_slice(&backing.bytes);
+        let mut forked = Self::backed(bytes, reservation, None);
+        forked.start = self.start;
+        forked.end = self.end;
         forked
     }
 }

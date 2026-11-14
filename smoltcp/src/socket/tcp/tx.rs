@@ -109,6 +109,13 @@ impl TxStore {
         }
     }
 
+    /// Each chunk retained, in order, for an exploration to read what pays
+    /// for it.
+    #[cfg(feature = "explore")]
+    pub(crate) fn chunks(&self) -> impl Iterator<Item = &Chunk> {
+        self.chunks.iter()
+    }
+
     /// The chunks retained.
     #[cfg(any(test, kani))]
     pub(crate) fn descriptors(&self) -> usize {

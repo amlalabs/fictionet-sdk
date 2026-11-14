@@ -55,18 +55,73 @@ fn network(fcx: &Cx) -> Net {
     }
 }
 
-/// A SYN from `from` to `to`, its checksum filled in.
-fn syn(from: SocketAddr, to: SocketAddr) -> Packet {
-    let mut tcp = [0u8; 20];
+/// A raw end at [`FLOODER`] on `net`'s router, which sends what a test
+/// writes by hand.
+fn flooder(fcx: &Cx, net: &Net) -> End {
+    let (router_side, flooder) = pair();
+    wire(
+        fcx,
+        net.fabric,
+        net.router,
+        router_side,
+        Role::Route(vec!["192.0.2.66/32".parse().expect("a prefix")]),
+    );
+    flooder
+}
+
+/// The sequence number of the flooder's SYNs.
+const ISS: u32 = 1000;
+
+/// A TCP segment from `from` to `to` with `seq`, `ack` and `flags`,
+/// carrying `payload`, its checksum filled in.
+fn segment(
+    from: SocketAddr,
+    to: SocketAddr,
+    seq: u32,
+    ack: u32,
+    flags: u8,
+    payload: &[u8],
+) -> Packet {
+    let mut tcp = vec![0u8; 20];
     tcp[0..2].copy_from_slice(&from.port().to_be_bytes());
     tcp[2..4].copy_from_slice(&to.port().to_be_bytes());
-    tcp[4..8].copy_from_slice(&1000u32.to_be_bytes());
+    tcp[4..8].copy_from_slice(&seq.to_be_bytes());
+    tcp[8..12].copy_from_slice(&ack.to_be_bytes());
     tcp[12] = 5 << 4;
-    tcp[13] = 0x02;
+    tcp[13] = flags;
     tcp[14..16].copy_from_slice(&u16::MAX.to_be_bytes());
+    tcp.extend_from_slice(payload);
     let sum = ip::transport_checksum(from.ip(), to.ip(), ip::protocol::TCP, &tcp);
     tcp[16..18].copy_from_slice(&sum.to_be_bytes());
     ip::packet(from.ip(), to.ip(), ip::protocol::TCP, &tcp)
+}
+
+/// A SYN from `from` to `to`.
+fn syn(from: SocketAddr, to: SocketAddr) -> Packet {
+    segment(from, to, ISS, 0, 0x02, &[])
+}
+
+/// The sequence number of the TCP segment `packet`.
+fn seq_of(packet: &Packet) -> u32 {
+    let header = ip::Header::parse_whole(packet).expect("an IP packet");
+    let tcp = &packet[header.payload];
+    u32::from_be_bytes([tcp[4], tcp[5], tcp[6], tcp[7]])
+}
+
+/// Opens a connection from `from` to `to` by hand on `flooder`: a SYN,
+/// and the ACK of the SYN-ACK that comes back. Gives the server's next
+/// sequence number.
+async fn handshake(
+    fcx: &Cx,
+    flooder: &mut End,
+    from: SocketAddr,
+    to: SocketAddr,
+) -> crate::Result<u32> {
+    flooder.send(syn(from, to));
+    let syn_ack = fcx.recv(flooder).await?;
+    let next = seq_of(&syn_ack).wrapping_add(1);
+    flooder.send(segment(from, to, ISS + 1, next, 0x10, &[]));
+    Ok(next)
 }
 
 /// The connections `accepting` holds for its task that the task has not
@@ -176,21 +231,10 @@ fn a_listener_that_refuses_a_peer_resets_its_syn_and_a_dropped_one_frees_the_por
 #[test]
 fn a_syn_flood_that_never_finishes_a_handshake_leaves_nothing_with_the_listener() {
     block_on(lab(Seed::from_u64(9), |fcx| async move {
-        let Net {
-            fabric,
-            router,
-            server,
-            client,
-        } = network(&fcx);
+        let net = network(&fcx);
+        let mut flooder = flooder(&fcx, &net);
+        let Net { server, client, .. } = net;
         let mut accepting = accepting(&fcx, web(server))?;
-        let (router_side, mut flooder) = pair();
-        wire(
-            &fcx,
-            fabric,
-            router,
-            router_side,
-            Role::Route(vec!["192.0.2.66/32".parse().expect("a prefix")]),
-        );
         let to = SocketAddr::new(SERVER, 80);
         let flows: Vec<Flow> = (0..64)
             .map(|i| Flow {
@@ -234,6 +278,44 @@ fn a_syn_flood_that_never_finishes_a_handshake_leaves_nothing_with_the_listener(
         });
         client.connect(&fcx, to).await?;
         taken.join(&fcx).await?;
+        fcx.cancel();
+        Ok(())
+    }))
+    .unwrap();
+}
+
+#[test]
+fn a_connection_reset_before_accept_and_its_tuple_reused_are_each_taken_as_themselves() {
+    block_on(lab(Seed::from_u64(10), |fcx| async move {
+        let net = network(&fcx);
+        let mut flooder = flooder(&fcx, &net);
+        let mut accepting = accepting(&fcx, web(net.server))?;
+        let (from, to) = (
+            SocketAddr::new(FLOODER, 40_000),
+            SocketAddr::new(SERVER, 80),
+        );
+        // The first connection on the tuple finishes its handshake and is
+        // reset before the task accepts it.
+        let next = handshake(&fcx, &mut flooder, from, to).await?;
+        flooder.send(segment(from, to, ISS + 1, next, 0x04, &[]));
+        fcx.idle().await?;
+        // A second connection on the same tuple finishes its handshake and
+        // sends its bytes.
+        let next = handshake(&fcx, &mut flooder, from, to).await?;
+        flooder.send(segment(from, to, ISS + 1, next, 0x18, b"two"));
+        fcx.idle().await?;
+        // The task takes them in order, each as itself.
+        let (first, mut reset) = accepting.accept(&fcx).await?;
+        assert_eq!(first.remote, from);
+        let mut buf = [0; 8];
+        assert_eq!(
+            fcx.run(reset.read(&mut buf)).await,
+            Err(ConnError::Reset),
+            "the first connection was reset"
+        );
+        let (second, mut live) = accepting.accept(&fcx).await?;
+        assert_eq!(second.remote, from);
+        assert_eq!(read_some(&fcx, &mut live, 3).await, b"two");
         fcx.cancel();
         Ok(())
     }))

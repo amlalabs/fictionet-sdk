@@ -230,7 +230,43 @@ pub trait Element {
     fn plug(&mut self, plug: Plug, role: Role, out: &mut Out) -> bool;
 
     /// What was wired at `plug` closed: the element forgets the plug.
-    fn closed(&mut self, now: Instant, plug: Plug);
+    /// `ending` is what the fabric knows of how it ended: for the end of
+    /// an attachment, the frames dropped outside the world.
+    fn closed(&mut self, now: Instant, plug: Plug, ending: &Ending);
+}
+
+/// What the fabric knows of how something wired to a plug ended, which it
+/// tells the element in [`Element::closed`]. Everything in it is zero but
+/// for the end of an attachment whose owner left a note of it in the
+/// world's [`NetState`] when it detached the attachment
+/// ([`NetState::ended`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Fork)]
+pub struct Ending {
+    /// The frames dropped outside the world.
+    pub dropped: Dropped,
+}
+
+impl Ending {
+    /// An ending the fabric knows nothing of.
+    pub const NONE: Ending = Ending {
+        dropped: Dropped {
+            oversized: 0,
+            unpaid: 0,
+        },
+    };
+}
+
+/// The frames an attachment's sandbox sent that were dropped before world
+/// code could read them, by why.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Fork)]
+pub struct Dropped {
+    /// Frames larger than the whole limit of the node that pays for the
+    /// attachment, which could never fit there
+    /// ([`World::dropped`](fictionet::world::World::dropped)).
+    pub oversized: u64,
+    /// Frames too long for a block that the sandbox's budget had no room
+    /// to copy out whole, dropped as they were read from its socket.
+    pub unpaid: u64,
 }
 
 /// A machine in a fabric: where packets for its addresses end, and where
@@ -346,10 +382,10 @@ impl Element for Elem {
         }
     }
 
-    fn closed(&mut self, now: Instant, plug: Plug) {
+    fn closed(&mut self, now: Instant, plug: Plug, ending: &Ending) {
         match self {
-            Elem::Router(router) => router.closed(now, plug),
-            Elem::Lan(lan) => lan.closed(now, plug),
+            Elem::Router(router) => router.closed(now, plug, ending),
+            Elem::Lan(lan) => lan.closed(now, plug, ending),
         }
     }
 }
@@ -827,7 +863,8 @@ impl<E: Element, M> Graph<E, M> {
         }
         if !self.element_mut(b).plug(b_plug, b_role, &mut b_out) {
             // What `a` gave up to take the plug is gone from it either way.
-            self.element_mut(a).closed(Instant::ZERO, a_plug);
+            self.element_mut(a)
+                .closed(Instant::ZERO, a_plug, &Ending::NONE);
             self.pending.push((a, a_out));
             return false;
         }
@@ -879,7 +916,7 @@ impl<E: Element, M> Graph<E, M> {
             Hop::Element(element, plug) => {
                 self.graph.remove(&(element, plug));
                 if let Some(e) = self.elements.get_mut(&element) {
-                    e.closed(now, plug);
+                    e.closed(now, plug, &Ending::NONE);
                 }
                 None
             }
@@ -907,7 +944,7 @@ impl<E: Element, M> Graph<E, M> {
         if let Some(Hop::Element(element, plug)) = self.wire_of.get(&machine).copied() {
             self.graph.remove(&(element, plug));
             if let Some(e) = self.elements.get_mut(&element) {
-                e.closed(env.now(), plug);
+                e.closed(env.now(), plug, &Ending::NONE);
             }
         }
         if let Some(inbox) = self.drop_machine(machine) {
@@ -1449,12 +1486,14 @@ impl<E: Element, M> Graph<E, M> {
                     }
                     Ok(None) => break,
                     Err(_closed) => {
-                        // The link goes once both its ends are closed.
+                        // The link goes once both its ends are closed. Its
+                        // owner may have left a note of how it ended.
+                        let ending = env.state().network().ended(end);
                         env.close(end);
                         self.ends.remove(&end);
                         self.graph.remove(&(element, plug));
                         if let Some(e) = self.elements.get_mut(&element) {
-                            e.closed(now, plug);
+                            e.closed(now, plug, &ending);
                         }
                         if self.opened.get(&element) == Some(&plug) {
                             self.retire(env, element);
