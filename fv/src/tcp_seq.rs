@@ -76,7 +76,7 @@ fn sub(a: u32, n: u64) -> u32 {
 
 fn numbers(a: u32, b: u32, n: u32) -> Result<(), Why> {
     let (x, y) = (TcpSeqNumber::new(a), TcpSeqNumber::new(b));
-    // mutant: smoltcp/src/wire/tcp.rs:97 `(distance != i32::MIN).then(|| distance.cmp(&0))` -> `Some(distance.cmp(&0))`
+    // mutant: smoltcp/src/wire/tcp.rs:partial_cmp `(distance != i32::MIN).then(|| distance.cmp(&0))` -> `Some(distance.cmp(&0))`
     // input: seed-0
     ensure_eq!(
         x.partial_cmp(&y),
@@ -88,20 +88,20 @@ fn numbers(a: u32, b: u32, n: u32) -> Result<(), Why> {
     ensure_eq!(x.to_bits(), a, "a sequence number keeps its bits");
     // Lengths below half the space (the type's documented domain).
     let n = u64::from(n >> 1);
-    // mutant: smoltcp/src/wire/tcp.rs:61 `SeqNumber(self.0.wrapping_add(rhs as i32))` -> `SeqNumber(self.0.wrapping_add(rhs as i32 & 0xffff))`
+    // mutant: smoltcp/src/wire/tcp.rs:add `SeqNumber(self.0.wrapping_add(rhs as i32))` -> `SeqNumber(self.0.wrapping_add(rhs as i32 & 0xffff))`
     // input: seed-0
     ensure_eq!((x + n as usize).to_bits(), add(a, n), "SEQ + n modulo 2^32");
     // mutant: smoltcp/src/wire/tcp.rs:72 `SeqNumber(self.0.wrapping_sub(rhs as i32))` -> `SeqNumber(self.0.wrapping_sub(rhs as i32 & 0xffff))`
     // input: seed-0
     ensure_eq!((x - n as usize).to_bits(), sub(a, n), "SEQ - n modulo 2^32");
-    // mutant: smoltcp/src/wire/tcp.rs:36 `self.0.wrapping_sub(origin.0) as u32` -> `self.0.wrapping_add(origin.0) as u32`
+    // mutant: smoltcp/src/wire/tcp.rs:relative_to `self.0.wrapping_sub(origin.0) as u32` -> `self.0.wrapping_add(origin.0) as u32`
     // input: seed-0
     ensure_eq!(
         x.relative_to(y),
         sub(a, u64::from(b)),
         "an offset modulo 2^32"
     );
-    // mutant: smoltcp/src/wire/tcp.rs:42 `Self(self.0.wrapping_add(offset as i32))` -> `Self(self.0.wrapping_sub(offset as i32))`
+    // mutant: smoltcp/src/wire/tcp.rs:at_offset `Self(self.0.wrapping_add(offset as i32))` -> `Self(self.0.wrapping_sub(offset as i32))`
     // input: seed-0
     ensure_eq!(
         x.at_offset(b).to_bits(),
@@ -490,7 +490,7 @@ impl Run {
             && s.flags & SYN == 0
         {
             let edge = ack.wrapping_add(u32::from(s.window));
-            // mutant: smoltcp/src/socket/tcp.rs:1301 `self.remote_win_end = Some(self.remote_win_end.map_or(end, |old| old.max(end)));` -> `self.remote_win_end = Some(end);`
+            // mutant: smoltcp/src/socket/tcp.rs:remember_window `self.remote_win_end = Some(self.remote_win_end.map_or(end, |old| old.max(end)));` -> `self.remote_win_end = Some(end);`
             // input: seed-3
             ensure!(
                 !serial_lt(edge, self.tcb.right),
@@ -515,7 +515,7 @@ impl Run {
         );
         let repr = TcpRepr::parse(&tcp, &src, &dst).expect("a segment the harness built");
         self.cx.set_now(at(self.now));
-        // mutant: smoltcp/src/socket/tcp.rs:1951 `ip_repr.dst_addr() == tuple.local.addr` -> `ip_repr.dst_addr() != tuple.local.addr`
+        // mutant: smoltcp/src/socket/tcp.rs:accepts `ip_repr.dst_addr() == tuple.local.addr` -> `ip_repr.dst_addr() != tuple.local.addr`
         // input: seed-0
         ensure!(
             self.socket.accepts(&mut self.cx, &ip, &repr),
@@ -559,7 +559,7 @@ impl Run {
         // input: seed-2
         // mutant: smoltcp/src/socket/tcp.rs:2743 `if ack_of_fin {` -> `if !ack_of_fin {`
         // input: seed-3
-        // mutant: smoltcp/src/socket/tcp.rs:2407 `let restore_listener = self.listen_endpoint.is_some();` -> `let restore_listener = self.listen_endpoint.is_none();`
+        // mutant: smoltcp/src/socket/tcp.rs:process `let restore_listener = self.listen_endpoint.is_some();` -> `let restore_listener = self.listen_endpoint.is_none();`
         // input: seed-4
         ensure_eq!(
             state,
@@ -582,7 +582,7 @@ impl Run {
             .wrapping_add(1)
             .wrapping_add(ready)
             .wrapping_add(u32::from(self.tcb.peer_fin));
-        // mutant: smoltcp/src/socket/tcp.rs:2314 `let overlap_end = window_end.min(segment_end);` -> `let overlap_end = segment_end;`
+        // mutant: smoltcp/src/socket/tcp.rs:process `let overlap_end = window_end.min(segment_end);` -> `let overlap_end = segment_end;`
         // input: seed-1
         ensure!(
             rcv_nxt.wrapping_sub(low) <= high.wrapping_sub(low),
@@ -591,7 +591,7 @@ impl Run {
         self.tcb.rcv_nxt = rcv_nxt;
         self.tcb.held.retain(|h| h.wrapping_sub(rcv_nxt) < 1 << 16);
         // SND.UNA: the data octets not yet acknowledged.
-        // mutant: smoltcp/src/socket/tcp.rs:2537 `if !matches!(` -> `if matches!(`
+        // mutant: smoltcp/src/socket/tcp.rs:process `if !matches!(` -> `if matches!(`
         // input: seed-1
         ensure_eq!(
             self.socket.send_queue() as u32,
@@ -624,7 +624,7 @@ impl Run {
         };
         match (want, got) {
             (_, Some(r)) if self.retransmission(&r) => {}
-            // mutant: smoltcp/src/socket/tcp.rs:2043 `reply_repr.ack_number = Some(self.remote_seq_no + self.rx.len());` -> `reply_repr.ack_number = Some(self.remote_seq_no + self.rx.len() + 1);`
+            // mutant: smoltcp/src/socket/tcp.rs:ack_reply `reply_repr.ack_number = Some(self.remote_seq_no + self.rx.len());` -> `reply_repr.ack_number = Some(self.remote_seq_no + self.rx.len() + 1);`
             // input: seed-4
             (Reply::Ack, Some(r)) => ensure_eq!(
                 r,
@@ -632,14 +632,14 @@ impl Run {
                 "RFC 9293 3.10.7.4: <SEQ=SND.NXT><ACK=RCV.NXT><CTL=ACK> after {s:?}"
             ),
             (Reply::None, None) => {}
-            // mutant: smoltcp/src/socket/tcp.rs:1829 `reply_repr.seq_number = repr.ack_number.unwrap_or_default();` -> `reply_repr.seq_number = repr.ack_number.unwrap_or_default() + 1;`
+            // mutant: smoltcp/src/socket/tcp.rs:rst_reply `reply_repr.seq_number = repr.ack_number.unwrap_or_default();` -> `reply_repr.seq_number = repr.ack_number.unwrap_or_default() + 1;`
             // input: seed-4
             (Reply::Rst(seq), Some(r)) => ensure_eq!(
                 (r.seq, r.flags),
                 (seq, RST),
                 "RFC 9293 3.10.7.4: <SEQ=SEG.ACK><CTL=RST> after {s:?}"
             ),
-            // mutant: smoltcp/src/socket/tcp.rs:2109 `if cx.now() < self.challenge_ack_timer {` -> `if cx.now() <= self.challenge_ack_timer {`
+            // mutant: smoltcp/src/socket/tcp.rs:challenge_ack_reply `if cx.now() < self.challenge_ack_timer {` -> `if cx.now() <= self.challenge_ack_timer {`
             // input: seed-1
             // mutant: smoltcp/src/socket/tcp.rs:2465 `return self.challenge_ack_reply(cx, ip_repr, repr);` -> `return None;`
             // input: seed-0
@@ -656,7 +656,7 @@ impl Run {
             match self.dispatch()? {
                 Some(r) if check(&r) => return Ok(()),
                 Some(r) if self.retransmission(&r) => {}
-                // mutant: smoltcp/src/socket/tcp.rs:2866 `seq_number: self.remote_last_seq,` -> `seq_number: self.remote_last_seq + 1,`
+                // mutant: smoltcp/src/socket/tcp.rs:dispatch `seq_number: self.remote_last_seq,` -> `seq_number: self.remote_last_seq + 1,`
                 // input: seed-0
                 other => fail!("RFC 9293 3.10: {what}, not {other:?}"),
             }
@@ -689,7 +689,7 @@ impl Run {
             St::Established => St::FinWait1,
             _ => St::LastAck,
         };
-        // mutant: smoltcp/src/socket/tcp.rs:1595 `self.set_state(State::LastAck);` -> `self.set_state(State::FinWait1);`
+        // mutant: smoltcp/src/socket/tcp.rs:close `self.set_state(State::LastAck);` -> `self.set_state(State::FinWait1);`
         // input: seed-2
         ensure_eq!(
             St::of(self.socket.state()),
@@ -777,7 +777,7 @@ impl Run {
                 .connect(&mut run.cx, remote, local)
                 .expect("a closed socket connects");
             let first = run.dispatch()?;
-            // mutant: smoltcp/src/socket/tcp.rs:1561 `let seq = cx.initial_seq(local_endpoint, remote_endpoint);` -> `let seq = cx.initial_seq(local_endpoint, remote_endpoint) + 1;`
+            // mutant: smoltcp/src/socket/tcp.rs:connect `let seq = cx.initial_seq(local_endpoint, remote_endpoint);` -> `let seq = cx.initial_seq(local_endpoint, remote_endpoint) + 1;`
             // input: seed-0
             ensure_eq!(
                 first.map(|r| (r.seq, r.flags)),
@@ -790,7 +790,7 @@ impl Run {
             })?;
             run.tcb.st = St::Established;
             run.tcb.snd_una = iss.wrapping_add(1);
-            // mutant: smoltcp/src/socket/tcp.rs:2283 `if repr.ack_number.is_some() {` -> `if repr.ack_number.is_none() {`
+            // mutant: smoltcp/src/socket/tcp.rs:process `if repr.ack_number.is_some() {` -> `if repr.ack_number.is_none() {`
             // input: seed-0
             ensure_eq!(
                 (

@@ -103,6 +103,9 @@ fn place(e: &Edit, lines: &[&str]) -> std::result::Result<(usize, bool), String>
                         }
                         _ => l,
                     };
+                    let l = ["const ", "async ", "unsafe "]
+                        .iter()
+                        .fold(l, |l, q| l.strip_prefix(q).unwrap_or(l));
                     l.strip_prefix("fn ")
                         .and_then(|r| r.strip_prefix(name.as_str()))
                         .is_some_and(|r| r.starts_with('(') || r.starts_with('<'))
@@ -409,6 +412,11 @@ fn records(src: &Path) -> Result<Vec<Record>> {
             } else if let Some(input) = line.split("input: ").nth(1) {
                 let input = input.trim().to_string();
                 let expect = message_below(&lines[n + 1..]);
+                if expect.is_none() && !waiting.is_empty() {
+                    errors.push(format!(
+                        "{at}: no check message of {MIN_MESSAGE} or more characters before the check's `);`"
+                    ));
+                }
                 for mut r in waiting.drain(..) {
                     r.input.clone_from(&input);
                     r.expect.clone_from(&expect);
