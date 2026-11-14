@@ -12,7 +12,7 @@ use std::time::Duration;
 use etherparse::PacketBuilder;
 use fictionet::fabric;
 use fictionet::stdlib::network::Network;
-use fictionet::stdlib::network::net::{ElementId, Fabric, FabricId, Lan, Role, Router};
+use fictionet::stdlib::network::net::{ElementId, Fabric, FabricId, Lan, Role, Router, TURN};
 use fictionet::stdlib::network::route::Prefix;
 use fictionet::stdlib::network::{bottleneck, delay, icmp, ip, udp};
 use fictionet::time::ms;
@@ -1307,9 +1307,10 @@ async fn settles(fcx: &Cx) -> fictionet::Result {
 /// link. A task sends 200 broadcasts at once, and a task at each member
 /// takes them: every member gets every broadcast, in the order sent, every
 /// task ends, and the run settles once the copies are out. The fabric lets
-/// the rest of the world go while it floods them: each member logs the
-/// copies it takes, and the first member's copies come through
-/// [`logged`], whose waits fall between the fabric's steps.
+/// the rest of the world go after about [`TURN`] copies, however many
+/// members each broadcast reaches: each member logs the copies it takes,
+/// and the first member's copies come through [`logged`], whose waits fall
+/// between the fabric's steps.
 #[test]
 fn lan_fan_out_reaches_every_member_in_order_and_yields() {
     let log = Arc::new(Mutex::new(Vec::new()));
@@ -1360,8 +1361,8 @@ fn lan_fan_out_reaches_every_member_in_order_and_yields() {
     assert_eq!(log.iter().filter(|c| **c == 's').count(), 1400);
     let longest = longest_run(&log);
     assert!(
-        longest < 1400,
-        "the fabric sent every copy without letting the world go on"
+        longest <= TURN,
+        "the fabric sent {longest} copies before the members went"
     );
 }
 
