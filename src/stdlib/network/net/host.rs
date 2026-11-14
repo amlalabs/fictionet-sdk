@@ -32,10 +32,11 @@ pub trait Listener {
     /// [`RunWake`](fictionet::RunWake) in a run.
     type Wake: Default;
 
-    /// The stack for a new connection. A run's listener puts its
-    /// program's job region in it, so the connection's work runs in the
-    /// program's region.
-    fn stack(&self) -> Self::Stack;
+    /// The stack for a new connection on `flow`, which names the peer, or
+    /// `None` to refuse it: the SYN then gets a RST, as a closed port's
+    /// does. A run's listener puts its program's job region in it, so the
+    /// connection's work runs in the program's region.
+    fn stack(&self, flow: &Flow) -> Option<Self::Stack>;
 
     /// The listener's say in a new connection's handshake, which the
     /// machine asks of the SYN and the connection's proc of the rest, as
@@ -47,8 +48,10 @@ pub trait Listener {
 
     /// The program's node, where each connection's proc and inbox count.
     /// It must be the network proc's node or under it, as a node the
-    /// world makes in [`Programs::start`] is.
-    fn node(&self) -> BudgetId;
+    /// world makes in [`Programs::start`] is. `None` for a program that
+    /// has no node there, as a run's task: its connections count in the
+    /// machine's node, which the machine makes as it opens.
+    fn node(&self) -> Option<BudgetId>;
 
     /// The bytes each connection's inbox holds. Default as many as its
     /// window.
@@ -104,6 +107,9 @@ pub trait Programs<P>: Sized {
 /// - Anything else is dropped.
 pub struct EndHost<L> {
     machine: MachineId,
+    /// Its node, under the network proc's: where the connections of a
+    /// listener with no node of its own count.
+    node: BudgetId,
     /// Where its connections post what they send.
     post: LinkEnd,
     /// The key of its connections' initial sequence numbers.
@@ -140,6 +146,7 @@ impl<L> Fork for EndHost<L> {
     fn fork(&self) -> EndHost<L> {
         EndHost {
             machine: self.machine,
+            node: self.node,
             post: self.post,
             keys: self.keys.fork(),
             entropy: self.entropy.fork(),
@@ -157,8 +164,12 @@ where
     fn open(env: &mut Env<'_, S, P>, machine: MachineId, post: LinkEnd) -> Option<Self> {
         let mut entropy = S::start(env, machine)?;
         let keys = Keys::new(&mut entropy);
+        // It bounds nothing of its own: what it holds counts in the
+        // network proc's node.
+        let node = env.child_budget(usize::MAX);
         Some(EndHost {
             machine,
+            node,
             post,
             keys,
             entropy,
@@ -236,17 +247,21 @@ impl<L: Listener> EndHost<L> {
         }
         let listener = listened.listener();
         let ring = listener.post();
-        let (node, room, stack, answer, settings, wire) = (
+        let (stack, node, room, answer, settings, wire) = (
+            listener.stack(&flow),
             listener.node(),
             listener.room(),
-            listener.stack(),
             listener.answer(),
             listener.settings(),
             listener.wire(),
         );
+        let Some(stack) = stack else {
+            self.refuse(env, &packet, out);
+            return;
+        };
         let into = tcp::Accept {
             to_net: self.post,
-            node,
+            node: node.unwrap_or(self.node),
             room,
             stack,
             answer,

@@ -692,6 +692,73 @@ fn an_end_closes_when_the_proc_it_belongs_to_retires() {
 }
 
 #[test]
+fn a_proc_waiting_for_a_take_is_readied_by_the_take_and_by_nothing_else() {
+    let mut world = logged();
+    let (mine, theirs) = world.link(None);
+    // Notes 1 each time it is stepped. It sends two packets once, and
+    // then each step waits for the other end to take one.
+    let mut sent = false;
+    spawn_with(
+        &mut world,
+        &[mine],
+        script(move |env| {
+            note(env, 1);
+            if !sent {
+                sent = true;
+                env.send(mine, Packet::new([1])).unwrap();
+                env.send(mine, Packet::new([2])).unwrap();
+            }
+            env.wait_taken(mine);
+            Poll::Pending
+        }),
+    );
+    // At 5 it does nothing but note 2. At 10 it takes a packet and notes
+    // 3. At 15 it sends a packet to the waiting proc and notes 4. At 20
+    // it closes its end and notes 5.
+    let mut turn = 0;
+    spawn_with(
+        &mut world,
+        &[theirs],
+        script(move |env| {
+            turn += 1;
+            match turn {
+                1 => {}
+                2 => note(env, 2),
+                3 => {
+                    assert!(env.recv(theirs).unwrap().is_some());
+                    note(env, 3);
+                }
+                4 => {
+                    env.send(theirs, Packet::new([3])).unwrap();
+                    note(env, 4);
+                }
+                _ => {
+                    env.close(theirs);
+                    note(env, 5);
+                    return Poll::Ready(());
+                }
+            }
+            env.wake_at(at(5 * turn)).unwrap();
+            Poll::Pending
+        }),
+    );
+    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
+    assert_eq!(world.state().tags(), [1]);
+    // A step of the other end that takes nothing does not ready it.
+    assert_eq!(world.step(at(5)), Ok(Turn::Settled));
+    assert_eq!(world.state().tags(), [1, 2]);
+    // The take readies it, in the same step.
+    assert_eq!(world.step(at(10)), Ok(Turn::Settled));
+    assert_eq!(world.state().tags(), [1, 2, 3, 1]);
+    // A packet sent to it is not what it waits for.
+    assert_eq!(world.step(at(15)), Ok(Turn::Settled));
+    assert_eq!(world.state().tags(), [1, 2, 3, 1, 4]);
+    // A close of the other end readies it.
+    assert_eq!(world.step(at(20)), Ok(Turn::Settled));
+    assert_eq!(world.state().tags(), [1, 2, 3, 1, 4, 5, 1]);
+}
+
+#[test]
 fn ends_a_proc_makes_are_its_own_until_it_hands_them_on() {
     let mut world = logged();
     let (kept, _other) = world.link(None);

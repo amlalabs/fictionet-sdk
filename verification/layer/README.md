@@ -226,23 +226,32 @@ about 240 bytes a state, so the two largest cases take the set walk
 (`explore_set`), which keeps only a 16-byte fingerprint a state and the
 path it is on.
 
-The set walk checks safety and deadlock only: every state, and every
-lost wake at a dead end. It keeps no graph and finds no cycle, so
-liveness (no runner woken in a loop while nothing frees, the model's
-`NoSpin`) is open at those two bounds. The graph walk carries it below
-them: three runners twice each without a spurious failure (14,555,530
-states), and four runners once each with one (618,561 states).
+The set walk checks every state, and every lost wake at a dead end. It
+keeps no graph, but it keeps the fingerprints of the path it is on, and a
+choice that leads back to a state on that path closes a cycle: one that
+keeps the clock still is a runner woken in a loop while nothing frees
+(the model's `NoSpin`). A depth-first walk finds a cycle this way
+whenever the graph has one, but not always the one that keeps the clock
+still, so this check is complete only where the clock follows from the
+key: then every cycle keeps the clock still. It is claimed for one model,
+budget-wake, whose clock is its count of releases, which each runner's
+stage in the key fixes. Its control, an asker that wakes itself at once
+instead of waiting, is found on the set walk as a cycle with the clock
+still.
+
+The graph walk also carries liveness below these bounds: three runners
+twice each without a spurious failure (14,555,530 states), and four
+runners once each with one (618,561 states).
 
 - Three runners twice each with a spurious failure: holds on the set
-  walk, safety and deadlock only, at 109,172,142 states. Liveness open.
-- Four runners twice each, as the model ran them: holds on the set walk,
-  safety and deadlock only, at 76,293,347 states. Liveness open.
-
-The next step for liveness at those bounds: the set walk's depth-first
-search can find every cycle by also keeping the fingerprints of the path
-it is on, as a back edge to that path is a cycle. In this model the
-clock, the number of releases, follows from the key, so any such cycle
-keeps the clock still.
+  walk without the cycle check, safety and deadlock only, at 109,172,142
+  states. Liveness open until it runs with the cycle check.
+- Four runners twice each, as the model ran them: holds on the set walk
+  with the cycle check, at 76,293,347 states and 260,602,381 transitions
+  (2,347 s, 4.3 GiB): every state checked, no lost wake, and no runner
+  woken in a loop. Run on 3f3e6c4ce; the model's sources (`buf/`,
+  `explore/src/budget_wake.rs` and `explore/src/search.rs`) are
+  unchanged at 9fd7baa1f.
 
 Counts and the room check that went are in
 [VERIFICATION.md](VERIFICATION.md).

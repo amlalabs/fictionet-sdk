@@ -176,16 +176,16 @@ impl Listener for Site {
     type Segments = Answered;
     type Wake = ();
 
-    fn stack(&self) -> Http {
-        Http::new(None)
+    fn stack(&self, _: &Flow) -> Option<Http> {
+        Some(Http::new(None))
     }
 
     fn answer(&self) -> Option<Arc<dyn Answer>> {
         self.answer.clone()
     }
 
-    fn node(&self) -> BudgetId {
-        self.node
+    fn node(&self) -> Option<BudgetId> {
+        Some(self.node)
     }
 
     fn post(&self) -> LinkEnd {
