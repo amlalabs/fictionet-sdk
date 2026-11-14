@@ -401,7 +401,7 @@
 
 pub mod codec;
 pub mod devices;
-pub mod layer;
+pub use fictionet_layer as layer;
 pub mod network;
 pub mod proc;
 pub mod protocols;
