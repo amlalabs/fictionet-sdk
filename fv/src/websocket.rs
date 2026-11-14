@@ -735,7 +735,7 @@ fn pump(s: &mut State) -> Result<(), Why> {
                 // input: seed-3
                 // mutant: src/stdlib/protocols/websocket.rs:close_code `Error::InvalidUtf8 | Error::CloseUtf8 => close_code::INVALID_DATA,` -> `Error::InvalidUtf8 | Error::CloseUtf8 => close_code::PROTOCOL_ERROR,`
                 // input: seed-9
-                // mutant: src/stdlib/protocols/websocket.rs:1129 `if p.opcode == Opcode::Text {` -> `if p.opcode == Opcode::Binary {`
+                // mutant: src/stdlib/protocols/websocket.rs:Messages::decode `            if p.opcode == Opcode::Text {` -> `            if p.opcode == Opcode::Binary {`
                 // input: seed-1
                 // mutant: src/stdlib/protocols/websocket.rs:Messages::decode `Opcode::Ping => return Ok(Step::Item(Message::Ping(frame.payload), used)),` -> `Opcode::Ping => { self.partial = None; return Ok(Step::Item(Message::Ping(frame.payload), used)); }`
                 // input: seed-1

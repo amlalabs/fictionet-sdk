@@ -10,6 +10,10 @@
 //! neither does another type's `Async`, such as a variant written
 //! `Target::Async`. The run's `TaskWaker` bound is allowed only in the
 //! handle connections' files, until their handles go.
+//!
+//! It also prints how many bounds under `src/stdlib` name the run's
+//! `Spawn`, the trait of a step that starts async code. The count does not
+//! fail the check; it shows the stdlib's async callers going.
 
 use std::path::{Path, PathBuf};
 
@@ -51,18 +55,25 @@ pub fn run(args: &[String]) -> Result {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .ok_or("xtask lives in the repository")?;
-    check(&root.join("src/stdlib"))
+    let spawn = check(&root.join("src/stdlib"))?;
+    println!("stdlib-generic: {spawn} bounds on the run's Spawn under src/stdlib");
+    Ok(())
 }
 
 /// Fails with every place under `stdlib` that names the async world.
-pub fn check(stdlib: &Path) -> Result {
+/// Otherwise gives how many bounds there name the run's [`SPAWN`] trait:
+/// steps that still start async code, which go as the stdlib's async
+/// callers become steps.
+pub fn check(stdlib: &Path) -> Result<usize> {
     let mut files = Vec::new();
     rust_files(stdlib, &mut files)?;
     files.sort();
     let mut found = Vec::new();
+    let mut spawn = SpawnBounds::default();
     for file in &files {
         let text = std::fs::read_to_string(file)?;
         let parsed = syn::parse_file(&text).map_err(|e| format!("{}: {e}", file.display()))?;
+        spawn.visit_file(&parsed);
         let waits_on_tasks = WAKER_HOMES.iter().any(|home| {
             file.strip_prefix(stdlib)
                 .is_ok_and(|at| at == Path::new(home))
@@ -72,7 +83,7 @@ pub fn check(stdlib: &Path) -> Result {
         }
     }
     if found.is_empty() {
-        return Ok(());
+        return Ok(spawn.0);
     }
     Err(format!(
         "the stdlib names the async world; bound the state by its traits and the proc type by \
@@ -156,6 +167,28 @@ impl<'ast> Visit<'ast> for Finder {
     }
 }
 
+/// The run's trait for a state that starts async code from a step.
+const SPAWN: &str = "Spawn";
+
+/// Counts trait bounds that name [`SPAWN`], wherever they are written: on
+/// a type parameter, in a `where` clause, or in `impl Trait`.
+#[derive(Default)]
+struct SpawnBounds(usize);
+
+impl<'ast> Visit<'ast> for SpawnBounds {
+    fn visit_trait_bound(&mut self, bound: &'ast syn::TraitBound) {
+        if bound
+            .path
+            .segments
+            .last()
+            .is_some_and(|last| last.ident == SPAWN)
+        {
+            self.0 += 1;
+        }
+        syn::visit::visit_trait_bound(self, bound);
+    }
+}
+
 fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) -> Result {
     for entry in std::fs::read_dir(dir)? {
         let path = entry?.path();
@@ -204,6 +237,18 @@ mod tests {
         let file = syn::parse_file(code).unwrap();
         assert_eq!(names(&file, false), ["TaskWaker"]);
         assert!(names(&file, true).is_empty());
+    }
+
+    #[test]
+    fn bounds_on_spawn_are_counted_wherever_they_are_written() {
+        let code = "impl<S: Network + Spawn, P> Step<S, P> for X {}\n\
+                    fn f<S>(s: S) where S: fictionet::run::Spawn {}\n\
+                    fn g(s: &mut impl Spawn) {}\n\
+                    fn h<S: Network>(s: S) {}\n\
+                    fn spawn() { let _ = Spawned::new(); }";
+        let mut spawn = SpawnBounds::default();
+        spawn.visit_file(&syn::parse_file(code).unwrap());
+        assert_eq!(spawn.0, 3);
     }
 
     #[test]
