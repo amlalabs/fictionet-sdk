@@ -61,15 +61,17 @@ Open on the current core, each with what it needs:
   asks and waits for room. The proc's own step and cancel have their
   trusted contract (see "Trust boundary"), and the env a step is handed
   is made by a proved `Env::new`.
-- Twenty-three calls on the env have no contract yet. Each waits on one
+- Twenty-four calls on the env have no contract yet. Each waits on one
   of three groups, by what it needs proved first:
   1. `room`, `recv` and `send`: the core's `take` and `put`.
   2. `link`, `link_in`, `inbox`, `inbox_in`, `close`, `give`, `take`,
      `take_over` and `let_go`: `Core::kept` saying that every link
      end's owner and every receive wait names a live proc.
   3. `charge`, `release`, `child_budget`, `retire`, `cancel`, `spawn`,
-     `spawn_in`, `spawn_free`, `ask`, and `Room`'s `charge` and
-     `release`: a contract on `end_waits`. `Core::kept` already says
+     `spawn_in`, `spawn_free`, `ask`, and `Room`'s `charge`,
+     `try_charge` and `release`: a contract on `end_waits`, and for the
+     charges, on `Core::charge`, which ends the proc's own wait for a
+     charge through `end_wait`. `Core::kept` already says
      the ledger tracks: the budget tree's counts are exactly the
      holdings, each held charge and each link end's count against its
      link's paying node (`Core::holdings`, listed from those maps by
@@ -238,7 +240,7 @@ and `world` on 2026-11-14:
 | `fixed` (array containers) | 13.101 s | 45 verified, no errors; partial method coverage. | 9 | 10 |
 | `arena` (`Arena`, both forms of `IndexedArena` and `IndexedTable`, and `PairedArena`) | 9.744 s | 273 verified, no errors. | 15 | 5 |
 | `budget` | 72.000 s | 200 verified, no errors, with the ledger and `retire`. Its dependency pass verifies `fictionet-buf` (307 verified, no errors). | 20 | 5 |
-| `world` | 111.967 s | 284 verified, no errors, for the part named under "Where it stands". Its dependency pass verifies `fictionet-buf` (307 verified, no errors). | 23 | 12 |
+| `world` | 121.135 s | 284 verified, no errors, for the part named under "Where it stands". Its dependency pass verifies `fictionet-buf` (307 verified, no errors). | 23 | 13 |
 
 The trusted items are those in "Trust boundary" below that the selection
 compiles; the budget and world selections add the two `Duration`
@@ -721,6 +723,9 @@ different from the trusted items above. These remain, each open:
   shape invariant does not yet follow. Neither is called from verified
   code yet. `PairedArena::first` carries the tree form's `first`
   contract.
+- `PairedArena::change_matching`: its `change` is a generic `FnMut`,
+  which has no specification here. `Core::clear_waits`, itself left
+  out, is its one caller.
 - `World::step`, `World::step_one`, `Core::install` and
   `Core::clear_waits`, until every call on their call graphs has a
   contract (see "Where it stands").
