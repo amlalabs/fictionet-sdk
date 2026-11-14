@@ -83,7 +83,7 @@
 //!     let agent = attachments.get(&fcx, "agent").await?;
 //!     let link = stdlib::network::delay(&fcx, ms(50), agent);
 //!     let (v4, v6, _) = stdlib::network::ip::split_versions(&fcx, link);
-//!     // route v4 and v6 with stdlib::network::route::router(&fcx, ...)
+//!     // route v4 and v6 through a stdlib::network::net::Fabric
 //!     Ok(())
 //! }
 //! ```

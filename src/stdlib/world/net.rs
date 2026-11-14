@@ -118,7 +118,7 @@
 //!   gets ICMP "host unreachable" (ICMPv6 "address unreachable"), or is silently
 //!   dropped with [`Net::drop_unrouted`]. The router is
 //!   private
-//!   ([`Router::keep_ttl`](fictionet::stdlib::network::route::Router::keep_ttl)):
+//!   ([`Router::keep_ttl`](fictionet::stdlib::network::net::Router::keep_ttl)):
 //!   it leaves TTLs as they are, so every machine is one hop from the sandbox.
 //! - **LANs.** [`Net::lan`] adds an IP subnet that hosts join with
 //!   [`Host::on`] and attached virtual machines with [`Net::member`], as
@@ -634,7 +634,7 @@ impl Net {
         self
     }
 
-    /// Adds an IP LAN ([`route::lan`]). Hosts
+    /// Adds an IP LAN ([`Lan`](fictionet::stdlib::network::net::Lan)). Hosts
     /// placed on it with [`Host::on`] and sandboxes attached to it with
     /// [`Net::member`] share the subnet as machines on one Ethernet do,
     /// broadcast and multicast included. The router sends `prefix` to the
