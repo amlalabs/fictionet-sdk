@@ -716,7 +716,7 @@ fn pump(s: &mut State) -> Result<(), Why> {
         let reading = s.reference.read(input, s.receiver, s.limit);
         if s.reference.closed {
             // `DiscardAfterClose` (1.4): after a Close, nothing.
-            // mutant: src/stdlib/protocols/websocket.rs:1095 `return Ok(Step::End);` -> `return Ok(Step::Need);`
+            // mutant: src/stdlib/protocols/websocket.rs:Messages::decode `return Ok(Step::End);` -> `return Ok(Step::Need);`
             // input: seed-1
             ensure!(
                 matches!(step, Ok(Step::End)),
@@ -737,7 +737,7 @@ fn pump(s: &mut State) -> Result<(), Why> {
                 // input: seed-9
                 // mutant: src/stdlib/protocols/websocket.rs:1129 `if p.opcode == Opcode::Text {` -> `if p.opcode == Opcode::Binary {`
                 // input: seed-1
-                // mutant: src/stdlib/protocols/websocket.rs:1108 `Opcode::Ping => return Ok(Step::Item(Message::Ping(frame.payload), used)),` -> `Opcode::Ping => { self.partial = None; return Ok(Step::Item(Message::Ping(frame.payload), used)); }`
+                // mutant: src/stdlib/protocols/websocket.rs:Messages::decode `Opcode::Ping => return Ok(Step::Item(Message::Ping(frame.payload), used)),` -> `Opcode::Ping => { self.partial = None; return Ok(Step::Item(Message::Ping(frame.payload), used)); }`
                 // input: seed-1
                 ensure!(
                     reason
@@ -751,7 +751,7 @@ fn pump(s: &mut State) -> Result<(), Why> {
             Err(AssembleError::Incomplete { .. }) => {
                 s.run = Run::Failed;
                 // The stream ended inside a message, between frames.
-                // mutant: src/stdlib/protocols/websocket.rs:1100 `Step::Need if eof && input.is_empty() && self.partial.is_some() => {` -> `Step::Need if eof && input.is_empty() => {`
+                // mutant: src/stdlib/protocols/websocket.rs:Messages::decode `Step::Need if eof && input.is_empty() && self.partial.is_some() => {` -> `Step::Need if eof && input.is_empty() => {`
                 // input: seed-21
                 ensure!(
                     eof && input.is_empty() && s.reference.message.is_some(),
@@ -764,7 +764,7 @@ fn pump(s: &mut State) -> Result<(), Why> {
             Ok(Step::Need) => {
                 // A frame the RFC refuses is refused by the time its
                 // header, or the frame, is whole.
-                // mutant: src/stdlib/protocols/websocket.rs:392 `return Err(Error::ReservedBits(rsv));` -> `return Ok(None);`
+                // mutant: src/stdlib/protocols/websocket.rs:Header::parse `return Err(Error::ReservedBits(rsv));` -> `return Ok(None);`
                 // input: seed-4
                 ensure!(
                     !(reading.due && reading.must()),
@@ -775,7 +775,7 @@ fn pump(s: &mut State) -> Result<(), Why> {
                     reading.frame.is_none(),
                     "waited for more with a whole frame: octets {input:02x?}"
                 );
-                // mutant: src/stdlib/protocols/websocket.rs:1100 `Step::Need if eof && input.is_empty() && self.partial.is_some() => {` -> `Step::Need if eof && input.is_empty() && self.partial.is_none() => {`
+                // mutant: src/stdlib/protocols/websocket.rs:Messages::decode `Step::Need if eof && input.is_empty() && self.partial.is_some() => {` -> `Step::Need if eof && input.is_empty() && self.partial.is_none() => {`
                 // input: seed-3
                 ensure!(
                     !(eof && input.is_empty() && s.reference.message.is_some()),
@@ -784,7 +784,7 @@ fn pump(s: &mut State) -> Result<(), Why> {
                 return Ok(());
             }
             Ok(Step::End) => {
-                // mutant: src/stdlib/protocols/websocket.rs:1094 `if self.frames.closed {` -> `if !self.frames.closed {`
+                // mutant: src/stdlib/protocols/websocket.rs:Messages::decode `if self.frames.closed {` -> `if !self.frames.closed {`
                 // input: seed-1
                 fail!("ended with no Close before it: octets {input:02x?}");
             }
@@ -798,11 +798,11 @@ fn pump(s: &mut State) -> Result<(), Why> {
                 };
                 // `FragmentOrder`, `ControlFrames`, `CloseBody`: only a
                 // whole frame the RFC lets stand is taken.
-                // mutant: src/stdlib/protocols/websocket.rs:391 `if rsv != 0 {` -> `if rsv == 9 {`
+                // mutant: src/stdlib/protocols/websocket.rs:Header::parse `if rsv != 0 {` -> `if rsv == 9 {`
                 // input: seed-4
                 // mutant: src/stdlib/protocols/websocket.rs:header `(Side::Server, false) => return Err(Error::Unmasked),` -> `(Side::Server, false) => {}`
                 // input: seed-7
-                // mutant: src/stdlib/protocols/websocket.rs:396 `if opcode.is_control() && !fin {` -> `if opcode.is_control() && !fin && false {`
+                // mutant: src/stdlib/protocols/websocket.rs:Header::parse `if opcode.is_control() && !fin {` -> `if opcode.is_control() && !fin && false {`
                 // input: seed-6
                 // mutant: src/stdlib/protocols/websocket.rs:check_header `(Some(_), Opcode::Text | Opcode::Binary) => {` -> `(Some(_), Opcode::Binary) => {`
                 // input: seed-16
@@ -811,7 +811,7 @@ fn pump(s: &mut State) -> Result<(), Why> {
                     "took a frame it must refuse: {:?} {delivered:?}, octets {input:02x?}",
                     reading.reasons
                 );
-                // mutant: src/stdlib/protocols/websocket.rs:932 `Ok(Step::Item(frame, h.frame_len()))` -> `Ok(Step::Item(frame, h.frame_len().saturating_sub(1)))`
+                // mutant: src/stdlib/protocols/websocket.rs:Frames::decode `Ok(Step::Item(frame, h.frame_len()))` -> `Ok(Step::Item(frame, h.frame_len().saturating_sub(1)))`
                 // input: seed-1
                 ensure_eq!(used, len, "took a part of a frame, not all of it");
                 let expected = s.reference.take(frame);
@@ -1205,7 +1205,7 @@ impl Spec for WebSocket {
         );
         let mine = s.reference.message.as_ref();
         // The message in progress is the reference's (5.4).
-        // mutant: src/stdlib/protocols/websocket.rs:1124 `p.append(&frame.payload, self.limit);` -> `p.append(&frame.payload[..frame.payload.len() / 2], self.limit);`
+        // mutant: src/stdlib/protocols/websocket.rs:Messages::decode `p.append(&frame.payload, self.limit);` -> `p.append(&frame.payload[..frame.payload.len() / 2], self.limit);`
         // input: seed-3
         ensure!(
             partial.map(|p| (p.opcode.to_u8(), &p.data)) == mine.map(|(op, d)| (*op, d))
