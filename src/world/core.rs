@@ -286,9 +286,6 @@ pub(super) struct Core {
     /// by inbox and then age, with what each one's packet needs, found
     /// also by the proc that waits.
     pub(super) posts: IndexedTable<(Id<Link>, u64), Poster, PROCS>,
-    /// The rule the explorer has taken out, if any.
-    #[cfg(feature = "explore")]
-    pub(super) mutation: super::Mutation,
 }
 
 /// Puts `id` on the ready queue, unless it is there already or gone.
@@ -322,9 +319,14 @@ impl Core {
             attachments: Arena::new(),
             asks: IndexedArena::new(),
             posts: IndexedTable::new(),
-            #[cfg(feature = "explore")]
-            mutation: super::Mutation::None,
         }
+    }
+
+    /// The rule the explorer has taken out, if any, which the budget tree
+    /// keeps.
+    #[cfg(feature = "explore")]
+    pub(super) fn mutation(&self) -> super::Mutation {
+        self.budgets.mutation()
     }
 
     fn next_arming(&mut self) -> u64 {
@@ -489,6 +491,10 @@ impl Core {
     pub(super) fn charge(&mut self, id: ProcId, bytes: usize) -> Option<super::Charge> {
         let node = self.procs.get(id.0)?.budget;
         if !self.budgets.admits(Some(id), node, bytes) {
+            #[cfg(feature = "explore")]
+            if without!(self, RefusalKeepsCount) {
+                self.budgets.keep_refused(node, bytes);
+            }
             return None;
         }
         let charge = self.budgets.charge(node, bytes)?;
@@ -813,6 +819,13 @@ impl Core {
         let Some(proc) = self.procs.remove(id.0) else {
             return;
         };
+        // Without its rule, the slot keeps its generation, so the next proc
+        // put there has this one's id. Renumbered at every retirement, no
+        // live proc's id has a generation past zero, so the ids the core
+        // holds stay good.
+        if without!(self, ReusesIds) {
+            self.procs.renumber();
+        }
         if !without!(self, EndsLeftOpen) {
             let owned = self.owned(id);
             for at in 0..owned.len() {

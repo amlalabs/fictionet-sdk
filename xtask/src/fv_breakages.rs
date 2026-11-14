@@ -95,8 +95,17 @@ fn place(e: &Edit, lines: &[&str]) -> std::result::Result<(usize, bool), String>
                 .iter()
                 .position(|l| {
                     let l = l.trim_start();
-                    let l = l.strip_prefix("pub ").unwrap_or(l);
-                    let l = l.strip_prefix("pub(crate) ").unwrap_or(l);
+                    // Any visibility: `pub`, `pub(crate)`, `pub(super)`.
+                    let l = match l.strip_prefix("pub") {
+                        Some(r) if r.starts_with(' ') => r.trim_start(),
+                        Some(r) if r.starts_with('(') => {
+                            r.split_once(')').map_or(l, |(_, r)| r.trim_start())
+                        }
+                        _ => l,
+                    };
+                    let l = ["const ", "async ", "unsafe "]
+                        .iter()
+                        .fold(l, |l, q| l.strip_prefix(q).unwrap_or(l));
                     l.strip_prefix("fn ")
                         .and_then(|r| r.strip_prefix(name.as_str()))
                         .is_some_and(|r| r.starts_with('(') || r.starts_with('<'))
@@ -403,6 +412,11 @@ fn records(src: &Path) -> Result<Vec<Record>> {
             } else if let Some(input) = line.split("input: ").nth(1) {
                 let input = input.trim().to_string();
                 let expect = message_below(&lines[n + 1..]);
+                if expect.is_none() && !waiting.is_empty() {
+                    errors.push(format!(
+                        "{at}: no check message of {MIN_MESSAGE} or more characters before the check's `);`"
+                    ));
+                }
                 for mut r in waiting.drain(..) {
                     r.input.clone_from(&input);
                     r.expect.clone_from(&expect);

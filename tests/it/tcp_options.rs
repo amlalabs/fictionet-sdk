@@ -1230,7 +1230,9 @@ fn syns_past_the_backlog_get_syn_cookies() {
 #[test]
 fn an_unanswered_handshake_is_dropped_quietly() {
     for (seconds, expected) in [(15, vec![0, 1, 3, 7]), (120, vec![0, 1, 3, 7, 15, 31, 63])] {
-        world(Duration::from_secs(10), move |fcx| async move {
+        // The last SYN-ACK, then 100 seconds of silence, take up to 164
+        // seconds of world time.
+        world(Duration::from_secs(300), move |fcx| async move {
             let (mut raw, side) = pair();
             let server = tcp::endpoint_with(
                 &fcx,
