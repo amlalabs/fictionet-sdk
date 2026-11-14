@@ -254,6 +254,20 @@ impl<K: Keys, R, const N: usize> PairedArena<K, R, N> {
         self.keyed.matching(key)
     }
 
+    /// Calls `change` with each value whose keyed part names `key`, in id
+    /// order, with its rest to change in place. The keys stay as they are,
+    /// so no list of the values is made first.
+    #[cfg_attr(all(verus_keep_ghost, verus_arena), verifier::external)]
+    pub fn change_matching(&mut self, key: K::Key, mut change: impl FnMut(Id<K>, &K, &mut R)) {
+        let rest = &mut self.rest;
+        for (id, keyed) in self.keyed.matching(key) {
+            let other = rest
+                .get_mut(rest_of(id))
+                .expect("the two parts of a paired arena sit at the same id");
+            change(id, keyed, other);
+        }
+    }
+
     /// The least key any keyed part names, with the value of least id
     /// that names it, as [`IndexedArena::first`] gives it.
     #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(result =>

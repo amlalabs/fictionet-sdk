@@ -52,13 +52,14 @@ fn names(kind: u32) -> Named {
 /// Every sequence of five calls gives the same answers from the paired
 /// arena and the model. A call puts in a value, takes out the first or
 /// last value put in, changes the rest of every value put in, replaces
-/// the keyed part of every value put in, renumbers, or forks. After each
+/// the keyed part of every value put in, renumbers, changes the rest of
+/// every value under one key where it is found, or forks. After each
 /// call: the length, both parts of every value, the values in order, and
 /// the values under each key.
 #[test]
 fn a_paired_arena_answers_as_an_arena_of_whole_values() {
     const N: usize = 3;
-    every_sequence(9, 5, |calls| {
+    every_sequence(10, 5, |calls| {
         let mut paired = PairedArena::<Named, u32, N>::new();
         let mut model = IndexedArena::<Whole, N>::new();
         let mut put: Vec<Id<Named>> = Vec::new();
@@ -125,6 +126,30 @@ fn a_paired_arena_answers_as_an_arena_of_whole_values() {
                     }
                     for id in &mut whole {
                         *id = id.renumbered(0);
+                    }
+                }
+                8 => {
+                    let mut visited = Vec::new();
+                    paired.change_matching(1, |id, named, rest| {
+                        assert!(named.names.contains(&Some(1)));
+                        visited.push(id.index());
+                        *rest += 10;
+                    });
+                    let found: Vec<_> = model.matching(1).map(|(id, _)| id).collect();
+                    assert_eq!(
+                        visited,
+                        found.iter().map(|id| id.index()).collect::<Vec<_>>()
+                    );
+                    for other in found {
+                        if let Some(&value) = model.get(other) {
+                            model.replace(
+                                other,
+                                Whole {
+                                    rest: value.rest + 10,
+                                    ..value
+                                },
+                            );
+                        }
                     }
                 }
                 _ => {
