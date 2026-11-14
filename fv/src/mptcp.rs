@@ -656,7 +656,8 @@ fn expected_mapping(idsn: u64, offset: u64, data: &[u8], fin: bool, checksums: b
     } else {
         (offset.wrapping_add(1)) as u32
     };
-    let length = (data.len() + usize::from(fin)) as u16;
+    // The caller maps no more than 16 bits of data and DATA_FIN.
+    let length = u16::try_from(data.len() + usize::from(fin)).expect("within 16 bits");
     Mapping {
         data_sequence_number: Sequence::Long(DataSequence::new(dsn)),
         subflow_sequence_number: ssn,
@@ -696,6 +697,8 @@ struct Connection {
     sent: u64,
     finished: bool,
     received: Vec<u8>,
+    /// A segment that cannot be mapped ended the connection.
+    ended: bool,
 }
 
 /// The most segments a run sends, and the largest: delivered segments are
@@ -735,6 +738,7 @@ impl Connection {
             sent: 0,
             finished: false,
             received: Vec::new(),
+            ended: false,
         }
     }
 
@@ -760,12 +764,24 @@ impl Connection {
         if data.is_empty() && !fin {
             return Ok(());
         }
+        // RFC 8684 section 3.3: the Data-Level Length is 16 bits and counts
+        // the DATA_FIN, so 65,535 octets of data with DATA_FIN cannot be
+        // mapped. The sender says so with an error and sends no DSS, and
+        // the connection ends there.
+        if data.len() + usize::from(fin) > usize::from(u16::MAX) {
+            c.ended = true;
+            // mutant: src/stdlib/protocols/mptcp.rs:1070 `.ok_or(DataError::Length)?;` -> `.unwrap_or(0);`
+            // input: findings/mptcp/no-dss-for-65535-bytes-and-data-fin
+            ensure!(
+                dss.is_none() && c.a.error() == Some(DataError::Length),
+                "RFC 8684 3.3: a Data-Level Length past 16 bits is an error, with no DSS"
+            );
+            return Ok(());
+        }
         let want = expected_mapping(c.idsn_a, offset, data, fin, c.checksums);
         // RFC 8684 sections 3.3.1 and 3.7: data is sent under a mapping the
         // receiver knows, and A, which has had no Data ACK, puts a mapping
         // in every segment. Each mapping here covers only its own segment.
-        // the code as it is breaks it (65,535 bytes with DATA_FIN: no DSS at all)
-        // input: findings/mptcp/no-dss-for-65535-bytes-and-data-fin
         let Some(dss) = dss else {
             fail!("RFC 8684 3.3.1: a segment with data or DATA_FIN has a DSS");
         };
@@ -828,7 +844,7 @@ impl Connection {
     /// At the end, A's own Data ACK, with nothing from B: B's IDSN + 1.
     fn end(&mut self) -> Result<(), Why> {
         let c = self;
-        if !c.deliver {
+        if !c.deliver || c.ended {
             return Ok(());
         }
         let ack =
@@ -1097,6 +1113,7 @@ fn error(level: &DataLevel) -> u8 {
         Some(DataError::ChecksumMode) => 1,
         Some(DataError::Checksum) => 2,
         Some(DataError::Mapping) => 3,
+        Some(DataError::Length) => 4,
     }
 }
 
@@ -1193,6 +1210,9 @@ impl Spec for Mptcp {
                 let Some(c) = &state.connection else {
                     return;
                 };
+                if c.ended {
+                    return;
+                }
                 for (back, size, end) in [
                     (None, 5, false),
                     (None, 0, true),
@@ -1249,7 +1269,7 @@ impl Spec for Mptcp {
             }
             _ => {
                 let c = state.connection.as_ref()?;
-                if c.n >= c.segments {
+                if c.n >= c.segments || c.ended {
                     return None;
                 }
                 // Every 64th segment (and every one, when delivered) reads
@@ -1330,7 +1350,7 @@ impl Spec for Mptcp {
             connection: state.connection.as_ref().map(|c| Connected {
                 settings: (c.keys.0, c.keys.1, c.iss_a, c.iss_b, c.deliver, c.checksums),
                 sent: c.sent,
-                finished: c.finished,
+                finished: c.finished || c.ended,
                 received: c.received.len(),
                 levels: (error(&c.a), error(&c.b), c.b.fallen_back()),
             }),
