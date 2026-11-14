@@ -622,7 +622,7 @@ struct Serve<E: Engine + Send + 'static> {
     /// TCP port 53's next accept, while the port is open.
     accept: Option<Spawned<(tcp::Listener, Result<tcp::TcpConnection, ConnError>)>>,
     /// Each TCP client, by its number.
-    sessions: BTreeMap<u64, Stream>,
+    sessions: BTreeMap<u64, Stream<tcp::TcpConnection>>,
     /// Each exchange under way, by engine and token.
     exchanges: BTreeMap<(usize, Token), Exchange>,
     /// Completions to hand to engines, from exchanges that ended as they
@@ -738,7 +738,7 @@ impl<E: Engine + Send + 'static> Serve<E> {
             return;
         };
         if let Some(stream) = self.sessions.get_mut(&id) {
-            stream.answers.push(bytes);
+            stream.answers.push_back(bytes);
             return;
         }
         let post = {
@@ -966,10 +966,9 @@ impl<E: Engine + Send + 'static> Serve<E> {
             queries: Queries::new(Framing::Stream),
             input: Vec::new(),
             quiet_since: env.now(),
-            answers: Vec::new(),
+            answers: VecDeque::new(),
             out: Vec::new(),
             written: 0,
-            broken: false,
         };
         self.sessions.insert(id, stream);
     }
@@ -1124,8 +1123,8 @@ fn accepting(
 /// may be pipelined, and answers in the order they are ready. The
 /// connection stays open after an answer, until the client closes it or
 /// it has been quiet for the network's DNS idle time (RFC 7766 §6.2.3).
-struct Stream {
-    conn: tcp::TcpConnection,
+struct Stream<C> {
+    conn: C,
     client: Client,
     /// What its read buffer and its bytes not yet framed hold, charged to
     /// its sandbox's budget.
@@ -1136,13 +1135,12 @@ struct Stream {
     input: Vec<u8>,
     quiet_since: Instant,
     /// Answers the engine gave, not yet framed.
-    answers: Vec<Vec<u8>>,
-    /// Framed answers being written, and how much of them is written.
+    answers: VecDeque<Vec<u8>>,
+    /// The one answer being written, framed, and how much of it is
+    /// written. It is dropped once written, so the stream keeps no memory
+    /// for answers it has sent.
     out: Vec<u8>,
     written: usize,
-    /// Whether an answer could not be framed: the connection ends once
-    /// what was framed before it is written.
-    broken: bool,
 }
 
 /// What one step of a [`Stream`] came to.
@@ -1156,11 +1154,11 @@ enum Turn {
     Done,
 }
 
-impl Stream {
+impl<C> Stream<C> {
     /// Writes its answers, then reads, then waits for its idle time.
     fn step<S, P>(&mut self, env: &mut Env<'_, S, P>, idle: Duration) -> Turn
     where
-        tcp::TcpConnection: Connection<S, P>,
+        C: Connection<S, P>,
     {
         loop {
             if self.written < self.out.len() {
@@ -1177,27 +1175,16 @@ impl Stream {
                     Poll::Ready(Err(_)) => return Turn::Done,
                     Poll::Pending => return Turn::Wait,
                 }
-                self.out.clear();
+                self.out = Vec::new();
                 self.written = 0;
-                if self.broken {
-                    return Turn::Done;
-                }
                 self.quiet_since = env.now();
             }
-            if !self.answers.is_empty() {
-                for answer in std::mem::take(&mut self.answers) {
-                    // Engines fit stream answers to 65535 octets (RFC 1035
-                    // §4.2.2).
-                    match stream_framed(&answer) {
-                        Some(framed) => self.out.extend_from_slice(&framed),
-                        None => {
-                            self.broken = true;
-                            break;
-                        }
-                    }
-                }
-                if self.out.is_empty() {
-                    return Turn::Done;
+            if let Some(answer) = self.answers.pop_front() {
+                // Engines fit stream answers to 65535 octets (RFC 1035
+                // §4.2.2): one that does not fit ends the connection.
+                match stream_framed(&answer) {
+                    Some(framed) => self.out = framed,
+                    None => return Turn::Done,
                 }
                 continue;
             }
@@ -1363,5 +1350,106 @@ impl<S, P, E: Engine + Send + 'static> Step<S, P> for Asking<E> {
         if let Some(waiting) = &mut self.waiting {
             waiting.leave_now(env);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use fictionet::Seed;
+    use fictionet::time::ms;
+
+    /// Takes at most 1000 bytes a write, and has nothing to read.
+    struct Taking {
+        taken: Vec<u8>,
+    }
+
+    impl<S: 'static, P: 'static> Connection<S, P> for Taking {
+        fn poll_read(
+            &mut self,
+            _: &mut Env<'_, S, P>,
+            _: &mut [u8],
+        ) -> Poll<Result<usize, ConnError>> {
+            Poll::Pending
+        }
+
+        fn poll_write(
+            &mut self,
+            _: &mut Env<'_, S, P>,
+            data: &[u8],
+        ) -> Poll<Result<usize, ConnError>> {
+            let n = data.len().min(1000);
+            self.taken.extend_from_slice(&data[..n]);
+            Poll::Ready(Ok(n))
+        }
+
+        fn poll_shutdown(&mut self, _: &mut Env<'_, S, P>) -> Poll<Result<(), ConnError>> {
+            Poll::Ready(Ok(()))
+        }
+    }
+
+    /// Steps a stream once, and hands it back.
+    struct Once(Option<Stream<Taking>>);
+
+    impl<S: 'static, P: 'static> Step<S, P> for Once {
+        type Output = Stream<Taking>;
+
+        fn step(&mut self, env: &mut Env<'_, S, P>) -> Poll<Stream<Taking>> {
+            let mut stream = self.0.take().expect("stepped once");
+            let _ = stream.step(env, ms(1000));
+            Poll::Ready(stream)
+        }
+    }
+
+    /// Pipelined answers are written in order, and once they are written
+    /// the stream keeps no memory for them: what it holds stays what its
+    /// charge covers, its read buffer and its unframed input.
+    #[test]
+    fn pipelined_large_answers_leave_no_memory_held_once_written() {
+        fictionet::block_on(fictionet::lab(Seed::from_u64(1), |fcx| async move {
+            let peer: SocketAddr = "192.0.2.1:5353".parse()?;
+            let local: SocketAddr = "192.0.2.53:53".parse()?;
+            let answers: Vec<Vec<u8>> = (0..4u8).map(|n| vec![n; 30_000]).collect();
+            let mut stream = Stream {
+                conn: Taking { taken: Vec::new() },
+                client: Client {
+                    peer,
+                    local,
+                    transport: Transport::Tcp,
+                    connection: Some(0),
+                    sandbox: None,
+                },
+                charge: None,
+                buf: vec![0; READ_BUFFER],
+                queries: Queries::new(Framing::Stream),
+                input: Vec::new(),
+                quiet_since: fcx.now(),
+                answers: Default::default(),
+                out: Vec::new(),
+                written: 0,
+            };
+            stream.answers.extend(answers.iter().cloned());
+            let stream = fcx.run(Once(Some(stream))).await;
+            let mut sent = &stream.conn.taken[..];
+            for answer in &answers {
+                let (len, rest) = sent.split_at(2);
+                assert_eq!(usize::from(u16::from_be_bytes([len[0], len[1]])), answer.len());
+                let (body, rest) = rest.split_at(answer.len());
+                assert_eq!(body, &answer[..]);
+                sent = rest;
+            }
+            assert!(sent.is_empty(), "nothing but the answers was sent");
+            let held = stream.buf.capacity()
+                + stream.input.capacity()
+                + stream.out.capacity()
+                + stream.answers.iter().map(Vec::capacity).sum::<usize>();
+            let covered = stream.buf.len() + stream.input.len();
+            assert!(
+                held <= covered,
+                "the stream holds {held} bytes once its answers are written, past the {covered} its charge covers"
+            );
+            Ok(())
+        }))
+        .unwrap();
     }
 }
