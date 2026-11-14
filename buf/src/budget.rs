@@ -52,11 +52,10 @@ struct BudgetInner {
     /// The least that a charge refused since the runners were last woken
     /// needed, or 0 if none was refused. Lowered before the refused charge
     /// tries a last time, and cleared by the first release that leaves
-    /// that much room, which wakes the runners, or by the first runner
-    /// that asks to be woken and finds that much room already there, when
-    /// the release came before the need was noted. So room freed after a
-    /// refusal wakes someone once it is enough for the smallest refused
-    /// charge, and not before. A charge past the limit never lowers it:
+    /// that much room, which wakes the runners. A release that came before
+    /// the need was noted left its room to that last try. So room freed
+    /// after a refusal wakes someone once it is enough for the smallest
+    /// refused charge, and not before. A charge past the limit never lowers it:
     /// no room is ever enough for that one.
     wanted: AtomicUsize,
     /// How many times a release woke the runners. Changed only with
@@ -481,7 +480,7 @@ impl Budget {
     /// calls it for each of them.
     /// When nothing was refused through this view since, it does nothing,
     /// whatever other views were refused. When a release woke the runners
-    /// since `since`, or there is room now, it wakes `waiter` at once.
+    /// since `since`, or no refused need is noted, it wakes `waiter` at once.
     /// When the view was [starved](Self::starved_since) since, it does
     /// nothing: no release can help, and the runner ends instead.
     pub fn wake_when_freed(&self, waiter: &Waiter, since: Refusals) {
@@ -1153,18 +1152,18 @@ mod tests {
     }
 
     /// A need noted after the release that made room for it, by a charge
-    /// that then took the room on its last try, wakes the next runner that
-    /// asks once, and then that runner waits for room for its own need: it
-    /// is not woken at once each time it asks.
+    /// that then took the room on its last try, leaves a runner that asks
+    /// waiting for room for its own need: it is not woken at once each
+    /// time it asks, and the next release wakes it.
     ///
-    /// The state is the one the `budget-wake` exploration's `NoOwedWake`
-    /// control reaches with threads (`explore/src/budget_wake.rs`,
-    /// `TwoRunners`): `b`'s charge of 1 finds no room while 3 are held, the holder
-    /// gives all 3 back before `b` notes its need (so the release wakes no
-    /// one), and `b` takes 1 on its last try. One thread cannot interleave
-    /// so, so the test notes the need itself.
+    /// The state is one the `budget-wake` exploration reaches with threads
+    /// (`explore/src/budget_wake.rs`, `TwoRunners`): `b`'s charge of 1
+    /// finds no room while 3 are held, the holder gives all 3 back before
+    /// `b` notes its need (so the release wakes no one), and `b` takes 1 on
+    /// its last try. One thread cannot interleave so, so the test notes the
+    /// need itself.
     #[test]
-    fn a_need_noted_after_its_release_wakes_once_and_not_in_a_loop() {
+    fn a_need_noted_after_its_release_wakes_nothing_until_the_next_release() {
         let budget = Budget::new(3);
         let (b, c) = (budget.view(), budget.view());
         let held = b.charge(1).unwrap();
@@ -1176,9 +1175,9 @@ mod tests {
             assert!(c.charge(budget.limit()).is_none());
             c.wake_when_freed(&waker, mark);
         }
-        assert_eq!(count.woken(), 1, "woken once, then waiting for its need");
+        assert_eq!(count.woken(), 0, "waiting for its need, not polled");
         drop(held);
-        assert_eq!(count.woken(), 2, "the release that leaves room wakes it");
+        assert_eq!(count.woken(), 1, "the release that leaves room wakes it");
         assert!(c.charge(budget.limit()).is_some());
     }
 

@@ -177,7 +177,11 @@ impl Count for Plain<'_> {
         self.value.replace(self.value.get() - value)
     }
 
-    fn compare_exchange(&self, current: usize, new: usize) -> Result<usize, usize> {
+    fn compare_exchange_weak(&self, current: usize, new: usize) -> Result<usize, usize> {
+        if self.fail {
+            self.failed.set(true);
+            return Err(self.value.get());
+        }
         match self.swap {
             Swap::CompareExchange | Swap::SpuriousOnce => {
                 let now = self.value.get();
@@ -192,14 +196,6 @@ impl Count for Plain<'_> {
                 Ok(current)
             }
         }
-    }
-
-    fn compare_exchange_weak(&self, current: usize, new: usize) -> Result<usize, usize> {
-        if self.fail {
-            self.failed.set(true);
-            return Err(self.value.get());
-        }
-        self.compare_exchange(current, new)
     }
 }
 
