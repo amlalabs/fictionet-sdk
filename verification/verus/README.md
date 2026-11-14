@@ -80,9 +80,14 @@ Open on the current core, each with what it needs:
   (`a_charge_given_back_in_a_fork_stays_held_in_its_original`). The proc's own step and cancel have their
   trusted contract (see "Trust boundary"), and the env a step is handed
   is made by a proved `Env::new`.
-- Twenty-four calls on the env have no contract yet. Each waits on one
+- Twenty-five calls on the env have no contract yet. Each waits on one
   of three groups, by what it needs proved first:
-  1. `room`, `recv` and `send`: the core's `take` and `put`.
+  1. `room`, `recv`, `recv_paid` and `send`: the core's `take`,
+     `take_paid` and `put`. `take_paid`'s contract will say that it takes
+     the front packet exactly when it makes the charge, with the queue's
+     count moved from the link's paying node to the reader's node, and
+     otherwise changes nothing in the core. Until then the world-core
+     exploration checks it (Paid, with the control `PaidTakeDrops`).
   2. `link`, `link_in`, `inbox`, `inbox_in`, `close`, `give`, `take`,
      `take_over` and `let_go`: `Core::kept` saying that every link
      end's owner and every receive wait names a live proc.

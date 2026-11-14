@@ -1772,6 +1772,153 @@ fn the_owner_enters_a_proc_it_keeps_for_what_it_holds() {
     );
 }
 
+/// The end `end` of `world`'s first link, read from its view: how many
+/// packets wait there.
+fn queued_at(world: &World<Log, Proc<Log>>, end: LinkEnd) -> usize {
+    world
+        .view()
+        .links()
+        .flat_map(|link| link.ends)
+        .find(|at| at.end == Some(end))
+        .map_or(0, |at| at.queued)
+}
+
+#[test]
+fn a_paid_receive_takes_a_packet_only_with_its_charge() {
+    let mut world = logged();
+    let each = roomy(0).chunk().capacity() + PACKET_COST;
+    // A link the root pays for: a sender at one end sends two packets and
+    // is done.
+    let (theirs, mine) = world.link(None);
+    let mut sent = false;
+    spawn_with(
+        &mut world,
+        &[theirs],
+        script(move |env| {
+            if !sent {
+                sent = true;
+                env.send(theirs, roomy(1)).unwrap();
+                env.send(theirs, roomy(2)).unwrap();
+            }
+            Poll::Ready(())
+        }),
+    );
+    // A reader in a node with room for one packet: it keeps the first
+    // packet's charge until 5 ms, so the second waits in the link.
+    let mut held: Option<Charge> = None;
+    let reader = script(move |env| {
+        if env.now() >= at(5)
+            && let Some(charge) = held.take()
+        {
+            env.release(charge);
+        }
+        loop {
+            match env.recv_paid(mine) {
+                Ok(Some((packet, charge))) => {
+                    note(env, u32::from(packet[0]));
+                    assert_eq!(charge.bytes(), each);
+                    match held {
+                        None => held = Some(charge),
+                        Some(_) => env.release(charge),
+                    }
+                }
+                Ok(None) => {
+                    if held.is_some() {
+                        env.wake_at(at(5)).unwrap();
+                    }
+                    return Poll::Pending;
+                }
+                Err(Closed) => {
+                    if let Some(charge) = held.take() {
+                        env.release(charge);
+                    }
+                    return Poll::Ready(());
+                }
+            }
+        }
+    });
+    let mut reader = Some(reader);
+    spawn_with(
+        &mut world,
+        &[mine],
+        script(move |env| {
+            if let Some(reader) = reader.take() {
+                let node = env.child_budget(each);
+                let child = env.spawn_in(node, reader);
+                env.give(mine, child);
+            }
+            env.wake_at(at(100)).unwrap();
+            Poll::Pending
+        }),
+    );
+    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
+    assert_eq!(world.state().tags(), [1], "the second has no room yet");
+    assert_eq!(queued_at(&world, mine), 1, "it stays in the link, in order");
+    assert_eq!(world.step(at(5)), Ok(Turn::Settled));
+    assert_eq!(
+        world.state().tags(),
+        [1, 2],
+        "the room came, and with it the packet"
+    );
+    assert_eq!(queued_at(&world, mine), 0);
+}
+
+#[test]
+fn a_proc_the_owner_spawns_into_a_node_charges_it() {
+    let mut world = logged();
+    let node = world.budget(10);
+    // Each charges 6 and holds it for 1 ms, or notes that it did not fit.
+    let part = || {
+        let mut held: Option<Charge> = None;
+        script(move |env| {
+            if let Some(charge) = held.take() {
+                env.release(charge);
+                return Poll::Ready(());
+            }
+            held = env.room().try_charge(6);
+            note(env, u32::from(held.is_some()));
+            if held.is_none() {
+                return Poll::Ready(());
+            }
+            env.wake_at(at(1)).unwrap();
+            Poll::Pending
+        })
+    };
+    world.spawn_in(node, part());
+    world.spawn_in(node, part());
+    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
+    assert_eq!(world.state().tags(), [1, 0], "the two share the node");
+}
+
+#[test]
+fn a_paid_receive_within_one_node_is_always_taken() {
+    let mut world = logged();
+    let each = roomy(0).chunk().capacity() + PACKET_COST;
+    let part = script(move |env| {
+        // The link counts in this proc's own node, which its one packet
+        // fills.
+        let (a, b) = env.link(None);
+        env.send(a, roomy(7)).unwrap();
+        assert!(
+            env.room().try_charge(1).is_none(),
+            "the queue fills the node"
+        );
+        let (packet, charge) = env.recv_paid(b).unwrap().expect("the bytes only move");
+        note(env, u32::from(packet[0]));
+        assert!(
+            env.room().try_charge(1).is_none(),
+            "the charge fills it now"
+        );
+        env.release(charge);
+        let one = env.room().try_charge(1).expect("given back");
+        env.release(one);
+        Poll::Ready(())
+    });
+    world.spawn(None, in_budget(each, vec![part]));
+    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
+    assert_eq!(world.state().tags(), [7]);
+}
+
 #[test]
 fn the_owner_rings_a_proc_for_what_it_put_in_the_state() {
     let mut world: World<Option<ProcId>, RingProc> = World::new(None);

@@ -88,6 +88,19 @@ fn a_proc_that_reads_another_procs_end_is_ended() {
 }
 
 #[test]
+fn a_proc_that_reads_another_procs_end_paid_is_ended() {
+    let (mut world, end, _) = owned_link();
+    let bad = world.spawn(
+        None,
+        script(move |env| {
+            assert!(changes_nothing(env, |env| env.recv_paid(end).is_err()));
+            Poll::Pending
+        }),
+    );
+    ends_alone(&mut world, at(0), bad, || Misstep::ForeignEnd(end));
+}
+
+#[test]
 fn a_proc_that_sends_from_another_procs_end_is_ended() {
     let (mut world, end, _) = owned_link();
     let bad = world.spawn(

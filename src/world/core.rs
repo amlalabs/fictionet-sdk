@@ -471,9 +471,10 @@ pub(super) enum Refused {
     },
 }
 
-/// What [`Core::take`] found at an end.
-pub(super) enum Taken {
-    Packet(Packet),
+/// What [`Core::take`] found at an end: a packet, or what
+/// [`Core::take_paid`] gives, a packet with its charge.
+pub(super) enum Taken<T = Packet> {
+    Packet(T),
     Empty,
     Closed,
 }
@@ -1747,6 +1748,58 @@ impl Core {
         };
         end.held -= counted;
         let freed = self.budgets.uncount_held(payer, counted);
+        self.after_take(at, inbox, payer, freed);
+        Taken::Packet(packet)
+    }
+
+    /// The next packet sent to `at`, as [`take`](Self::take) gives it, for
+    /// `by` to keep: what the queue counted for it against the link's
+    /// paying node is counted against `by`'s own node instead, as a charge
+    /// `by` holds. The queue's count is given back before the charge is
+    /// tried, so bytes that move within one node's subtree always go
+    /// through. If the charge would not, nothing changes and nothing is
+    /// readied: the packet stays at the front, and `Err` gives the bytes it
+    /// needs.
+    pub(super) fn take_paid(
+        &mut self,
+        by: ProcId,
+        at: LinkEnd,
+    ) -> Result<Taken<(Packet, super::Charge)>, usize> {
+        let (payer, inbox, counted) = match (self.links.get(at.link), self.links.rest(at.link)) {
+            (Some(link), Some(ends)) => match ends.end(at.side).inbox.front() {
+                Some(queued) => (link.payer, link.inbox, queued.counted),
+                None if ends.open() => return Ok(Taken::Empty),
+                None => return Ok(Taken::Closed),
+            },
+            _ => return Ok(Taken::Closed),
+        };
+        let freed = self.budgets.uncount_held(payer, counted);
+        let charge = self.charge(by, counted);
+        // Without its rule, a refused packet is read all the same.
+        if charge.is_none() && !without!(self, PaidTakeDrops) {
+            let back = self.budgets.count_held(payer, counted);
+            assert!(back, "a queue's count fits again where it was");
+            return Err(counted);
+        }
+        let end = self
+            .links
+            .rest_mut(at.link)
+            .expect("found above")
+            .end_mut(at.side);
+        let Queued { packet, .. } = end.inbox.pop_front().expect("found above");
+        end.held -= counted;
+        self.after_take(at, inbox, payer, freed);
+        match charge {
+            Some(charge) => Ok(Taken::Packet((packet, charge))),
+            None => Err(counted),
+        }
+    }
+
+    /// Readies, after a take at `at` of a link whose paying node is
+    /// `payer`, whoever waits for the room it left: the posters to an
+    /// inbox, or the proc that sends to `at`, and the waits for room in
+    /// `payer` if the take `freed` some there.
+    fn after_take(&mut self, at: LinkEnd, inbox: bool, payer: BudgetId, freed: bool) {
         if inbox {
             self.ready_posters(at.link);
         } else if !without!(self, TakeSkipsSender) {
@@ -1755,7 +1808,6 @@ impl Core {
         if freed {
             self.rooms_freed(payer);
         }
-        Taken::Packet(packet)
     }
 
     /// Readies the owner of the other end of `to`'s link, after a take at

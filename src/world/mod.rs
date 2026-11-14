@@ -693,6 +693,24 @@ impl<S, P: Step<S, P, Output = ()>> World<S, P> {
         id
     }
 
+    /// Adds `part` as a proc under no proc, whose own node is under
+    /// `budget`, a node the world's owner made ([`budget`](Self::budget)),
+    /// so its charges count against `budget` too: what a sandbox's procs
+    /// share. Returns its id. It is ready: the next step steps it.
+    ///
+    /// # Panics
+    ///
+    /// If `budget` names a node that has retired.
+    pub fn spawn_in(&mut self, budget: BudgetId, part: impl Into<P>) -> ProcId {
+        assert!(
+            self.core.budgets.contains(budget),
+            "a proc is spawned into a node that has not retired"
+        );
+        let id = self.core.add_proc(None, Some(budget));
+        self.place(id, part.into());
+        id
+    }
+
     /// Runs the world at `now`: readies the procs whose wake time has
     /// come, then steps ready procs until none is ready, and returns
     /// [`Turn::Settled`]. See the [module](self) for the order, and the
