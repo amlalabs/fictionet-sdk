@@ -165,7 +165,7 @@ struct Broken;
 
 /// A budget with no limit and a pool of packet blocks drawn from it, for
 /// one connection: its node's charges stand for what they hold.
-fn own_blocks() -> (Budget, Pool) {
+pub(super) fn own_blocks() -> (Budget, Pool) {
     let budget = Budget::unlimited();
     let pool = Pool::new(&budget, PACKET_SLOT, EGRESS_PACKETS);
     (budget, pool)
@@ -173,13 +173,6 @@ fn own_blocks() -> (Budget, Pool) {
 
 /// What a connection proc is made of, once its handshake is done or in a
 /// test that makes its socket.
-#[cfg_attr(
-    not(any(test, feature = "explore")),
-    expect(
-        dead_code,
-        reason = "until the network proc's listener opens connection procs, only tests do"
-    )
-)]
 pub(super) struct Parts<C, O> {
     /// The connection's socket, established or further on, whose stores
     /// take their blocks from `budget` and a pool drawn from it.
@@ -208,13 +201,6 @@ pub(super) struct Parts<C, O> {
 /// it, and what waits for it counts against its node.
 ///
 /// Refused, with nothing made, when another connection holds the flow.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "until the network proc's listener opens connection procs, only tests do"
-    )
-)]
 pub(super) fn open<S, P, C, O>(
     env: &mut Env<'_, S, P>,
     node: BudgetId,
@@ -234,13 +220,6 @@ where
 
 /// Opens a connection proc on `flow` as [`open`] does, made by `make` from
 /// the read end of its inbox, the post end its flow holds, and the time.
-#[cfg_attr(
-    not(any(test, feature = "explore")),
-    expect(
-        dead_code,
-        reason = "until the network proc's listener opens connection procs, only tests do"
-    )
-)]
 fn open_with<S, P, C, O>(
     env: &mut Env<'_, S, P>,
     node: BudgetId,
@@ -267,13 +246,6 @@ where
 impl<C: Layer, O> ConnectionProc<C, O> {
     /// The connection proc of `parts`, reading its inbox at `from_net`,
     /// whose post end `post` holds its flow, made at `now`.
-    #[cfg_attr(
-        not(any(test, feature = "explore")),
-        expect(
-            dead_code,
-            reason = "until the network proc's listener opens connection procs, only tests do"
-        )
-    )]
     fn new(parts: Parts<C, O>, from_net: LinkEnd, post: LinkEnd, now: Instant) -> Self {
         let Parts {
             socket,
@@ -565,6 +537,12 @@ where
         if let Some((ip, tcp)) = reply {
             let _ = self.output.emit_with(ip, tcp, None, &mut ids);
         }
+        // A RST in SYN-RECEIVED sends a socket that listened back to
+        // LISTEN. This socket is one accepted connection's, so the
+        // connection is over.
+        if self.socket.state() == TcpState::Listen {
+            self.socket.abort();
+        }
         let after = self.socket.state();
         if flags & 1 != 0
             && before != after
@@ -690,6 +668,10 @@ where
                     } else {
                         chunk.slice(0..n)
                     };
+                    let handshaking = matches!(
+                        self.socket.state(),
+                        TcpState::SynSent | TcpState::SynReceived
+                    );
                     match self.socket.push(head) {
                         Ok(()) => {
                             if !whole {
@@ -698,20 +680,22 @@ where
                             self.written += n as u64;
                             moved |= n > 0;
                         }
-                        // A block to gather it was refused: it waits.
-                        Err((stcp::SendError::Full, head)) => {
+                        // The connection may not send any more: the bytes
+                        // go nowhere, and the stack hears of it as the
+                        // socket closes.
+                        Err((stcp::SendError::InvalidState, _)) if !handshaking => {
+                            moved = true;
+                            continue;
+                        }
+                        // A block to gather it was refused, or the
+                        // handshake is not done yet, as for a connection
+                        // accepted in SYN-RECEIVED: it waits.
+                        Err((_, head)) => {
                             if whole {
                                 chunk = head;
                             }
                             self.down = Some(StreamCommand::Write(chunk));
                             return moved;
-                        }
-                        // The connection may not send any more: the bytes
-                        // go nowhere, and the stack hears of it as the
-                        // socket closes.
-                        Err((stcp::SendError::InvalidState, _)) => {
-                            moved = true;
-                            continue;
                         }
                     }
                     if !chunk.is_empty() {
