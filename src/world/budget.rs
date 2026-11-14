@@ -93,6 +93,11 @@ pub(super) struct Node {
     waits: usize,
 }
 
+/// Bytes promised at nodes with a limit, by node: what the readied waits
+/// older than a wait will take there, which the wait's bytes must fit
+/// beside.
+pub(super) type Promised = Seq<(BudgetId, usize), NODES>;
+
 /// What a node with a limit knows of the oldest wait under it that it has
 /// no room for, which it names by the wait's age.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Fork)]
@@ -850,6 +855,19 @@ impl Budgets {
     /// retired admits anything: a wait that named it ended, and its proc
     /// tries again against the root.
     pub(super) fn admits(&self, me: Option<ProcId>, through: BudgetId, bytes: usize) -> bool {
+        self.admits_beside(me, through, bytes, &Seq::new())
+    }
+
+    /// [`admits`](Self::admits), with the room of each node in `promised`
+    /// smaller by the bytes promised there: whether the bytes go through
+    /// beside them.
+    pub(super) fn admits_beside(
+        &self,
+        me: Option<ProcId>,
+        through: BudgetId,
+        bytes: usize,
+        promised: &Promised,
+    ) -> bool {
         if !self.contains(through) {
             return true;
         }
@@ -858,7 +876,14 @@ impl Budgets {
             let Some(node) = at.and_then(|id| self.nodes.get(id.0)) else {
                 break;
             };
-            let room = node.limit - node.used;
+            let here = at.expect("found above");
+            let mut room = node.limit - node.used;
+            for place in 0..promised.len() {
+                let &(of, bytes) = promised.get(place).expect("within the length");
+                if of == here {
+                    room = room.saturating_sub(bytes);
+                }
+            }
             if room < bytes {
                 return false;
             }
@@ -880,6 +905,26 @@ impl Budgets {
             }
         }
         true
+    }
+
+    /// Adds `wait`'s bytes to what is promised at each node with a limit
+    /// at or above its node.
+    pub(super) fn promise(&self, wait: &Wait, promised: &mut Promised) {
+        let limited = self.limited(wait.through);
+        for at in 0..limited.len() {
+            let node = *limited.get(at).expect("within the length");
+            let mut found = false;
+            for place in 0..promised.len() {
+                let entry = promised.get_mut(place).expect("within the length");
+                if entry.0 == node {
+                    entry.1 = entry.1.saturating_add(wait.need);
+                    found = true;
+                }
+            }
+            if !found {
+                promised.push((node, wait.need));
+            }
+        }
     }
 
     /// The proc whose wait holds `node`'s reservation, if one does.
