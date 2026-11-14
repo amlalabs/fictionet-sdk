@@ -48,6 +48,7 @@ pub fn run(args: &[String]) -> Result {
         let sources = files(&dir.join("kani"), "rs")?;
         if !sources.is_empty() {
             attempted = true;
+            let limit = KaniArea::of(area)?.limit();
             match discover(root, &sources) {
                 Ok(proofs) => {
                     for proof in proofs {
@@ -59,7 +60,7 @@ pub fn run(args: &[String]) -> Result {
                         );
                         let result = crate::gate::kani(&[
                             "--timeout-secs".into(),
-                            KaniArea::of(area).limit().to_string(),
+                            limit.to_string(),
                             proof.package,
                             proof.target.argument().into(),
                             proof.name,
@@ -154,31 +155,68 @@ impl Step {
     }
 }
 
-/// The areas whose README records a Kani pass longer than the 60 s
-/// default, and every other area.
+/// The areas under `verification` that have Kani harnesses, one each. An
+/// area that gains harnesses gets a variant here and a limit of its own.
 #[derive(Clone, Copy)]
 enum KaniArea {
     Buf,
+    Codec,
+    Dissector,
+    HpackGrpc,
+    Http2Layer,
+    Http,
     Layer,
     LayerRuntime,
-    Http,
+    Observer,
+    Ot,
     PacketUdp,
-    HpackGrpc,
-    Other,
+    Quic,
+    Resources,
+    S7,
+    SshLayer,
+    TcpStore,
+    TlsContract,
+    Tls,
+    Websocket,
+    World,
+    WorldLayers,
+    WorldNet,
 }
 
 impl KaniArea {
-    /// The area named by its directory under `verification`.
-    fn of(area: &str) -> KaniArea {
-        match area {
+    /// The area named by its directory under `verification`, or an error
+    /// for a directory with no entry here.
+    fn of(area: &str) -> Result<KaniArea> {
+        Ok(match area {
             "buf" => KaniArea::Buf,
+            "codec" => KaniArea::Codec,
+            "dissector" => KaniArea::Dissector,
+            "hpack-grpc" => KaniArea::HpackGrpc,
+            "http2-layer" => KaniArea::Http2Layer,
+            "http" => KaniArea::Http,
             "layer" => KaniArea::Layer,
             "layer-runtime" => KaniArea::LayerRuntime,
-            "http" => KaniArea::Http,
+            "observer" => KaniArea::Observer,
+            "ot" => KaniArea::Ot,
             "packet-udp" => KaniArea::PacketUdp,
-            "hpack-grpc" => KaniArea::HpackGrpc,
-            _ => KaniArea::Other,
-        }
+            "quic" => KaniArea::Quic,
+            "resources" => KaniArea::Resources,
+            "s7" => KaniArea::S7,
+            "ssh-layer" => KaniArea::SshLayer,
+            "tcp-store" => KaniArea::TcpStore,
+            "tls-contract" => KaniArea::TlsContract,
+            "tls" => KaniArea::Tls,
+            "websocket" => KaniArea::Websocket,
+            "world" => KaniArea::World,
+            "world-layers" => KaniArea::WorldLayers,
+            "world-net" => KaniArea::WorldNet,
+            _ => {
+                return Err(format!(
+                    "{area} has Kani harnesses but no time limit: add it to KaniArea"
+                )
+                .into());
+            }
+        })
     }
 
     /// Seconds for each of the area's Kani harnesses in CBMC: a little
@@ -199,7 +237,22 @@ impl KaniArea {
             // `encoding_into_a_table_of_four_stays_within_its_charge`
             // passed in 716 s.
             KaniArea::HpackGrpc => 1200,
-            KaniArea::Other => crate::gate::KANI_TIMEOUT_SECS,
+            KaniArea::Codec
+            | KaniArea::Dissector
+            | KaniArea::Http2Layer
+            | KaniArea::Observer
+            | KaniArea::Ot
+            | KaniArea::Quic
+            | KaniArea::Resources
+            | KaniArea::S7
+            | KaniArea::SshLayer
+            | KaniArea::TcpStore
+            | KaniArea::TlsContract
+            | KaniArea::Tls
+            | KaniArea::Websocket
+            | KaniArea::World
+            | KaniArea::WorldLayers
+            | KaniArea::WorldNet => crate::gate::KANI_TIMEOUT_SECS,
         }
     }
 }
