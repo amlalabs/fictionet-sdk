@@ -437,8 +437,9 @@ pub trait Layer: Sized {
     type Report;
     /// The layer's timer names. Use `()` for a layer with none. The stack's
     /// timers are kept in order of name as well as of time, so a name is
-    /// ordered, and they go wherever the stack runs, so a name can be sent.
-    type Timer: Clone + Ord + Send;
+    /// ordered and copied, and they go wherever the stack runs, so a name
+    /// can be sent.
+    type Timer: Copy + Ord + Send;
     /// Work the layer asks the world to do, such as a lookup or an
     /// application handler.
     type Work;

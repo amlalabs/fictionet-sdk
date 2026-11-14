@@ -815,9 +815,8 @@ pub struct Config {
     /// the host key a bound request names, and the host keys a proof is
     /// asked for.
     pub keys: Arc<dyn KeyBlobs>,
-    /// Maximum time to authenticate. It must be more than zero: a timer
-    /// for no time is refused, and the connection ends with
-    /// [`StackError::Timer`](stack::StackError::Timer).
+    /// Maximum time to authenticate. Zero means no limit, as OpenSSH's
+    /// `LoginGraceTime 0` does.
     pub login_grace: Duration,
     /// Maximum failed attempts before disconnecting. Independently, a
     /// connection allows at most 1024 authentication requests, including probes
@@ -958,7 +957,8 @@ impl<H: Handler> Server<H> {
             budget: &budget,
             limits,
             now,
-            login_deadline: now + self.config.login_grace,
+            login_deadline: (!self.config.login_grace.is_zero())
+                .then(|| now + self.config.login_grace),
         });
         let layer = Ssh::with_transport(
             fcx.child_scopes(),
@@ -2323,7 +2323,9 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
             let mut seed = [0; 32];
             env.entropy().fill_random(&mut seed);
             self.written(|transport, out| transport.start(seed, out))??;
-            let _ = env.arm(Timer::Login, env.now() + self.config.login_grace);
+            if !self.config.login_grace.is_zero() {
+                let _ = env.arm(Timer::Login, env.now() + self.config.login_grace);
+            }
             self.started = true;
             return Ok(true);
         }

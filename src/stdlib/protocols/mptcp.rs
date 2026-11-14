@@ -1015,6 +1015,9 @@ pub enum DataError {
     Checksum,
     /// Conflicting mappings, ambiguous sequence order, or exhausted receive space.
     Mapping,
+    /// A segment to send with more data, its DATA_FIN counted, than one
+    /// mapping's 16-bit data-level length can cover.
+    Length,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -1060,13 +1063,11 @@ impl Sender {
         fin: bool,
         checksums: bool,
     ) -> Result<Option<Mapping>, DataError> {
-        let Some(length) = payload
+        let length = payload
             .len()
             .checked_add(usize::from(fin))
             .and_then(|n| u16::try_from(n).ok())
-        else {
-            return Ok(None);
-        };
+            .ok_or(DataError::Length)?;
         if length == 0 {
             return Ok(None);
         }
@@ -2830,6 +2831,24 @@ mod tests {
         assert!(level.sent(ISS + 1, b"ab", false, false).is_some());
         assert_eq!(level.sent(ISS + 2, b"", true, false), None);
         assert_eq!(level.error(), Some(DataError::Mapping));
+    }
+
+    /// A mapping's data-level length is 16 bits (RFC 8684, 3.3). A segment
+    /// that fills it exactly is mapped; one byte more, payload or DATA_FIN,
+    /// fails the data level instead of going out unmapped.
+    #[test]
+    fn a_segment_longer_than_a_mapping_fails_the_sender() {
+        let full = vec![0; usize::from(u16::MAX)];
+        let mut level = DataLevel::new(KEY_B, KEY_A, ISS, IRS, false, None);
+        let dss = level.sent(ISS + 1, &full, false, false).unwrap();
+        assert_eq!(dss.mapping.map(|m| m.data_level_length), Some(u16::MAX));
+        assert_eq!(level.error(), None);
+        let over = vec![0; usize::from(u16::MAX) + 1];
+        for (payload, fin) in [(&full, true), (&over, false)] {
+            let mut level = DataLevel::new(KEY_B, KEY_A, ISS, IRS, false, None);
+            assert_eq!(level.sent(ISS + 1, payload, fin, false), None);
+            assert_eq!(level.error(), Some(DataError::Length));
+        }
     }
 
     #[test]

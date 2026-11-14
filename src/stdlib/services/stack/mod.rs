@@ -69,6 +69,8 @@ pub use job::{Job, Polling};
 #[cfg(feature = "explore")]
 pub use live::{StreamProbe, StreamSnapshot};
 pub use open::Opened;
+#[cfg(feature = "explore")]
+pub use open::{OpenedSnapshot, WriteMutation};
 pub use session::{Session, SessionTimer, SessionWork};
 pub use tunnel::{Takeover, Tunnel};
 

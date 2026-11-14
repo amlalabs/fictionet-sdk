@@ -29,6 +29,29 @@ pub struct Secure<U: Layer<Lower = ByteStream>, F, T: Negotiation = TlsLayer> {
     make: Option<F>,
     refused: bool,
     reset_sent: bool,
+    /// For the exploration that keeps the factory after it is used: what
+    /// takes its place once it is, since a factory runs only once.
+    #[cfg(feature = "explore")]
+    #[audit(skip)]
+    spare: Option<F>,
+}
+
+/// What a [`Secure`] holds apart from its layers, for explorations: the
+/// events and the command between TLS and the layer above, whether the
+/// factory is still held and the layer above made, and how it refused.
+#[cfg(feature = "explore")]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct SecureSnapshot {
+    up: Option<super::TlsHeld>,
+    urgent: Option<super::TlsHeld>,
+    down: Option<super::TlsHeld>,
+    lower_worked_last: bool,
+    driven: (Option<super::TlsHeld>, Option<super::TlsHeld>),
+    factory: bool,
+    upper: bool,
+    refused: bool,
+    reset_sent: bool,
+    spare: bool,
 }
 
 impl<U, F, T> Secure<U, F, T>
@@ -52,6 +75,39 @@ where
             make: Some(make),
             refused: false,
             reset_sent: false,
+            #[cfg(feature = "explore")]
+            spare: None,
+        }
+    }
+
+    /// Breaks the rule that the factory is used once, for explorations: once
+    /// used, the factory slot holds `spare` instead of nothing, so the
+    /// layer above is made again.
+    #[cfg(feature = "explore")]
+    pub fn keep_factory(mut self, spare: F) -> Self {
+        self.spare = Some(spare);
+        self
+    }
+
+    /// What it holds apart from its layers, for explorations.
+    #[cfg(feature = "explore")]
+    pub fn snapshot(&self) -> SecureSnapshot {
+        let (up, urgent, down, lower_worked_last) = self.chain.held();
+        let driven = self.chain.lower();
+        SecureSnapshot {
+            up: up.map(super::TlsHeld::event),
+            urgent: urgent.map(super::TlsHeld::event),
+            down: down.map(super::TlsHeld::command),
+            lower_worked_last,
+            driven: (
+                driven.event.as_ref().map(super::TlsHeld::event),
+                driven.urgent.as_ref().map(super::TlsHeld::event),
+            ),
+            factory: self.make.is_some(),
+            upper: self.chain.upper().is_set(),
+            refused: self.refused,
+            reset_sent: self.reset_sent,
+            spare: self.spare.is_some(),
         }
     }
 
@@ -172,9 +228,21 @@ where
                     };
                     // The chain calls the `Later` one level down, on its upper side.
                     let later = self.chain.upper_mut();
-                    env.scoped(later, Side::Upper, Upper, |later, env| {
-                        later.set(env, upper)
-                    });
+                    #[cfg(feature = "explore")]
+                    let made_again = later.is_set();
+                    #[cfg(not(feature = "explore"))]
+                    let made_again = false;
+                    // A layer made again with the kept factory has nowhere
+                    // to go: the one above is set once.
+                    if !made_again {
+                        env.scoped(later, Side::Upper, Upper, |later, env| {
+                            later.set(env, upper)
+                        });
+                    }
+                    #[cfg(feature = "explore")]
+                    {
+                        self.make = self.spare.take();
+                    }
                     moved = true;
                 }
             }
@@ -358,7 +426,7 @@ mod tests {
         FailWithError,
     }
 
-    #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
     struct Deadline;
 
     /// When the replacement's handshake times out.
