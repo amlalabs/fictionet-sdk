@@ -1,9 +1,11 @@
+use std::sync::Arc;
 use std::task::Waker;
 
 use fictionet::Entropy;
-use fictionet::stdlib::layer::{Budget, Layer, MAX_DEPTH};
+use fictionet::stdlib::layer::{Budget, Layer, MAX_DEPTH, Waiter, WakeTarget};
 use fictionet::time::Instant;
 use fictionet::world::{NotAfterNow, Room};
+use fictionet_buf::StackWake;
 
 use super::children::ChildWaker;
 use super::timers::{Nest, Nested, Refused, Sink, Timetable};
@@ -93,13 +95,13 @@ pub struct Env<'a, E, T: Ord + Copy = ()> {
     world: Option<Room<'a>>,
 }
 
-/// What gets a layer called again ([`Env::waker`]). Each waker is made
+/// What gets a layer called again ([`Env::waker`]). Each target is made
 /// once by its owner, so every call gets the same one.
 #[derive(Clone, Copy)]
 pub(super) enum Wakes<'a> {
-    /// The driver's waker for the top of a stack, or a waker of nothing
-    /// outside a driver.
-    Made(&'a Waker),
+    /// The driver's wake for the top of a stack, or nothing outside a
+    /// driver.
+    Stack(Option<&'a Arc<StackWake>>),
     /// A child of [`Children`](super::Children)'s own, which queues it for
     /// a visit and then wakes what it runs in, the second. It is made the
     /// first time it is asked for.
@@ -107,11 +109,21 @@ pub(super) enum Wakes<'a> {
 }
 
 impl Wakes<'_> {
-    /// The waker, made now if it is a child's that has none yet.
-    pub(super) fn waker(&self) -> Waker {
+    /// What waking the layer wakes, made now if it is a child's that has
+    /// none yet, or `None` outside a driver.
+    pub(super) fn target(&self) -> Option<WakeTarget> {
         match *self {
-            Wakes::Made(waker) => waker.clone(),
-            Wakes::Child(child, around) => child.waiter(|| around.waker()).waker().clone(),
+            Wakes::Stack(stack) => stack.cloned().map(WakeTarget::Stack),
+            Wakes::Child(child, around) => Some(WakeTarget::Child(child.wake(around).clone())),
+        }
+    }
+
+    /// The target as a std waker, for the task system: one that wakes
+    /// nothing outside a driver.
+    pub(super) fn waker(&self) -> Waker {
+        match self.target() {
+            Some(target) => target.waker(),
+            None => Waker::noop().clone(),
         }
     }
 }
@@ -135,7 +147,7 @@ impl<'a, E, T: Ord + Copy> Env<'a, E, T> {
             observing: observer.interested(),
             observer,
             room: MAX_DEPTH,
-            wakes: Wakes::Made(Waker::noop()),
+            wakes: Wakes::Stack(None),
             alarms,
             refused,
             layer: OUTSIDE,
@@ -160,7 +172,7 @@ impl<'a, E, T: Ord + Copy> Env<'a, E, T> {
         entropy: &'a dyn Entropy,
         budget: &'a Budget,
         observer: &'a mut dyn Observe<E>,
-        stack: &'a Waker,
+        stack: &'a Arc<StackWake>,
         timers: &'a mut Timetable<T>,
         layer: &'static str,
     ) -> Env<'a, E, T> {
@@ -172,7 +184,7 @@ impl<'a, E, T: Ord + Copy> Env<'a, E, T> {
             observing: observer.interested(),
             observer,
             room: MAX_DEPTH,
-            wakes: Wakes::Made(stack),
+            wakes: Wakes::Stack(Some(stack)),
             alarms,
             refused,
             layer,
@@ -268,6 +280,17 @@ impl<'a, E, T: Ord + Copy> Env<'a, E, T> {
     /// may keep the first one it gets.
     pub fn waker(&self) -> Waker {
         self.wakes.waker()
+    }
+
+    /// A waiter on a budget that wakes what [`waker`](Self::waker) wakes,
+    /// for a layer that waits on a view of its own
+    /// ([`Budget::wake_when_freed`]). Outside a driver it wakes nothing.
+    pub fn waiter(&self) -> Waiter {
+        let target = self
+            .wakes
+            .target()
+            .unwrap_or_else(|| WakeTarget::Task(Waker::noop().clone()));
+        Waiter::new(target)
     }
 
     /// What gets this layer called again, for a router that makes its
