@@ -74,6 +74,15 @@ impl Network for AsyncState {
     }
 }
 
+impl crate::stdlib::world::net::Openings for AsyncState {
+    fn openings(
+        &mut self,
+    ) -> &mut BTreeMap<crate::stdlib::network::ElementKey, crate::stdlib::world::net::WorldElem>
+    {
+        &mut self.opening
+    }
+}
+
 /// What gets a connection proc of the run stepped again when a layer it
 /// runs is woken: an ask the proc keeps ([`Env::ask_again`]), a waker that
 /// has the run answer it, and the proc's hold on that waker, which the
