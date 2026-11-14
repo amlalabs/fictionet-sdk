@@ -42,6 +42,30 @@ pub(crate) fn pair_with_guard(guard: Option<Box<dyn Send>>) -> (End, End) {
     make(guard, None)
 }
 
+/// The [`End`] of `inside`, the world end of an attachment of `run`'s
+/// world, which belongs to no proc: world code uses it as it uses an end
+/// of a [`pair`], and dropping it closes the attachment's world end. The
+/// other side of its link is the attachment's outside, which the run
+/// moves frames through, so no other `End` is ever made for it.
+#[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
+pub(crate) fn attached(run: &Arc<RunShared>, inside: LinkEnd) -> End {
+    let pair = Arc::new(Pair {
+        state: Mutex::new(State::Bound {
+            run: Arc::downgrade(run),
+            ends: [inside, inside.other()],
+        }),
+        guard: Mutex::new(None),
+        limit: None,
+        dropped: [AtomicBool::new(false), AtomicBool::new(false)],
+    });
+    End {
+        pair,
+        side: 0,
+        bound: Some((run.clone(), inside)),
+        handed: false,
+    }
+}
+
 /// What a queued packet costs against a limit beyond its bytes: its
 /// backing's record ([`Chunk::HEADER`](crate::Chunk::HEADER))
 /// and its place in the queue, the packet beside the word that says its
@@ -250,34 +274,17 @@ impl End {
         env.recv(end).map_err(|_| RecvError::Closed)
     }
 
-    /// Ready while fewer than `under` packets this end sent wait at the
-    /// other end to be taken. Otherwise it waits for the other end to take
-    /// one, in a step of the task polled with `cx`: a take there, or the
-    /// link closing, polls the task again. For a reader of an outside
-    /// source that sends here only what the world takes, so that what the
-    /// world does not take is left at the source.
-    ///
-    /// # Panics
-    ///
-    /// Outside the tasks of the run the end's link was made in.
-    #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
-    pub(crate) fn poll_taken(
+    /// How many packets wait to be taken at this end, as a step of the task
+    /// being polled in `run`'s world. Nothing is taken. The end is the
+    /// task's for the rest of its step, as for a take.
+    pub(crate) fn waiting(
         &mut self,
-        fcx: &Cx,
-        cx: &mut std::task::Context<'_>,
-        under: usize,
-    ) -> Poll<()> {
-        fcx.run.step_in(cx, |env| {
-            let end = self.bind(&fcx.run, env);
-            // The end is the task's while it uses it, for the rest of its
-            // step, and while it waits there, as for a receive.
-            AsyncState::hold_to_use(env, end);
-            if env.waiting(end.other()) < under {
-                return Poll::Ready(());
-            }
-            env.wait_taken(end);
-            Poll::Pending
-        })
+        run: &Arc<RunShared>,
+        env: &mut Env<'_, AsyncState, RunProc>,
+    ) -> usize {
+        let end = self.bind(run, env);
+        AsyncState::hold_to_use(env, end);
+        env.waiting(end)
     }
 
     /// Sends a packet to the other end.

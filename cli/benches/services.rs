@@ -105,7 +105,11 @@ impl Echo {
             finish(block_on(run(
                 fictionet::Seed::random(),
                 move |fcx| async move {
-                    let mut agent = End::from(attachments.get(&fcx, "agent").await?);
+                    let mut agent = End::from(
+                        attachments
+                            .get(&fcx, "agent", &fcx.unlimited_budget())
+                            .await?,
+                    );
                     loop {
                         match fcx.recv(&mut agent).await {
                             Ok(p) => agent.send(p),
