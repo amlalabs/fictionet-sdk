@@ -1147,11 +1147,103 @@ fn a_release_too_small_wakes_nothing_and_waiters_go_oldest_first() {
     // Thirty bytes free: none of the three fits, so none is stepped.
     world.step(at(10)).unwrap();
     assert_eq!(world.state().tags(), [11, 12, 13]);
-    // A hundred: each wait fits by itself, so each is readied, oldest
-    // first. The first two take 50 each, and the third, stepped after
-    // them, finds no room and waits again.
+    // A hundred: the first two fit together and are readied, oldest
+    // first, and take 50 each. The third does not fit beside them, so it
+    // is not stepped.
     world.step(at(20)).unwrap();
-    assert_eq!(world.state().tags(), [11, 12, 13, 11, 1, 12, 2, 13]);
+    assert_eq!(world.state().tags(), [11, 12, 13, 11, 1, 12, 2]);
+}
+
+/// A proc that asks for `need` bytes each time it is stepped until it
+/// has them: it notes its tag when it gets them and 100 plus its tag
+/// each time it is refused.
+fn asker(tag: u32, need: usize) -> Proc<Log> {
+    let mut held = None;
+    script(move |env| {
+        if held.is_none() {
+            match env.charge(need) {
+                Some(got) => {
+                    note(env, tag);
+                    held = Some(got);
+                }
+                None => note(env, 100 + tag),
+            }
+        }
+        env.wake_at(at(1000)).unwrap();
+        Poll::Pending
+    })
+}
+
+#[test]
+fn a_release_readies_only_the_waiters_that_fit_together() {
+    let mut world = logged();
+    // Four askers of 60 bytes each wait behind a holder of all 100. When
+    // the holder lets go, each would fit by itself, but only one fits.
+    let parts = vec![
+        charger(9, 100, at(10)),
+        asker(1, 60),
+        asker(2, 60),
+        asker(3, 60),
+        asker(4, 60),
+    ];
+    world.spawn(None, in_budget(100, parts));
+    world.step(at(0)).unwrap();
+    let before = world.state().tags().len();
+    world.step(at(10)).unwrap();
+    let after = world.state().tags()[before..].to_vec();
+    let refused = after.iter().filter(|&&tag| tag > 100).count();
+    assert_eq!(refused, 0, "no asker is stepped only to be refused");
+    assert_eq!(after, [1], "the oldest asker gets its bytes");
+}
+
+#[test]
+fn a_readied_waiter_that_gives_up_readies_the_next() {
+    let mut world = logged();
+    // The first asker is readied when the holder lets go, then gives up
+    // without charging: the room it would have taken goes to the second.
+    let mut asked = false;
+    let quitter = script(move |env| {
+        if !asked {
+            asked = true;
+            assert!(env.charge(60).is_none());
+            return Poll::Pending;
+        }
+        note(env, 1);
+        env.wake_at(at(1000)).unwrap();
+        Poll::Pending
+    });
+    let parts = vec![charger(9, 100, at(10)), quitter, asker(2, 60)];
+    world.spawn(None, in_budget(100, parts));
+    world.step(at(0)).unwrap();
+    world.step(at(10)).unwrap();
+    assert!(world.state().tags().ends_with(&[1, 2]));
+}
+
+#[test]
+fn a_readied_waiter_that_charges_less_readies_the_next() {
+    let mut world = logged();
+    // The first asker is readied for 60 bytes but takes 30: the 60 the
+    // second asks for fit beside them.
+    let mut asked = false;
+    let mut held = None;
+    let smaller = script(move |env| {
+        if !asked {
+            asked = true;
+            assert!(env.charge(60).is_none());
+            return Poll::Pending;
+        }
+        if held.is_none() {
+            held = env.charge(30);
+            note(env, 1);
+        }
+        env.wake_at(at(1000)).unwrap();
+        Poll::Pending
+    });
+    let parts = vec![charger(9, 100, at(10)), smaller, asker(2, 60)];
+    world.spawn(None, in_budget(100, parts));
+    world.step(at(0)).unwrap();
+    world.step(at(10)).unwrap();
+    assert!(world.state().tags().ends_with(&[1, 2]));
 }
 
 #[test]
@@ -1885,11 +1977,14 @@ fn a_release_readies_the_waits_that_now_fit_oldest_first() {
         assert!(charge_in(&mut core, who, need).is_none());
     }
     // Forty free: the two small waits fit, in the order they came; the
-    // large one, older than both, does not.
+    // large one, older than both, does not. Each steps as it leaves the
+    // queue, as in a world.
     core.release(given);
-    assert_eq!(readied(&mut core), [first, second]);
+    assert_eq!(core.next_ready(), Some(first));
     let first_charge = charge_in(&mut core, first, 20).unwrap();
+    assert_eq!(core.next_ready(), Some(second));
     let second_charge = charge_in(&mut core, second, 20).unwrap();
+    assert_eq!(readied(&mut core), []);
     core.release(kept);
     assert_eq!(readied(&mut core), [], "sixty free is not eighty");
     core.release(first_charge);
