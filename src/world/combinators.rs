@@ -242,7 +242,7 @@ use std::ops::ControlFlow;
 use std::task::Poll;
 use std::time::Duration;
 
-use fictionet_buf::Fork;
+use fictionet_buf::{Audit, Fork, Held};
 
 use super::{Basis, Env, GiveBack, Rebase, Sleep, Step, sleep};
 
@@ -779,6 +779,82 @@ impl<St, B: Fork> Fork for Repeat<St, B> {
             current: self.current.fork(),
             body: self.body,
         }
+    }
+}
+
+// What each combinator holds of a budget is what its parts hold: the
+// steps still running, the outputs kept for later, and the value carried
+// across a wait. The functions they call are `fn` pointers, which capture
+// nothing, so an audit sees all a combinator holds and marks nothing
+// unseen.
+
+impl<T: Audit> Audit for Done<T> {
+    fn audit(&self, held: &mut Held) {
+        self.0.audit(held);
+    }
+}
+
+impl<S, P, A: Step<S, P> + Audit, C: Audit, B: Audit> Audit for Then<S, P, A, C, B> {
+    fn audit(&self, held: &mut Held) {
+        self.first.audit(held);
+        self.second.audit(held);
+    }
+}
+
+impl<S, P, A: Step<S, P> + Audit, C: Audit, T> Audit for Map<S, P, A, C, T> {
+    fn audit(&self, held: &mut Held) {
+        self.step.audit(held);
+        self.carry.audit(held);
+    }
+}
+
+impl<A: Audit, B: Audit> Audit for Select<A, B> {
+    fn audit(&self, held: &mut Held) {
+        self.first.audit(held);
+        self.second.audit(held);
+    }
+}
+
+impl<A: Audit, B: Audit> Audit for Selected<A, B> {
+    fn audit(&self, held: &mut Held) {
+        match self {
+            Selected::First(output) => output.audit(held),
+            Selected::Second(output) => output.audit(held),
+        }
+    }
+}
+
+impl<A: Audit, O: Audit> Audit for Half<A, O> {
+    fn audit(&self, held: &mut Held) {
+        match self {
+            Half::Running(step) => step.audit(held),
+            Half::Done(output) => output.audit(held),
+            Half::Taken => {}
+        }
+    }
+}
+
+impl<A: Audit, B: Audit, OA: Audit, OB: Audit> Audit for Join<A, B, OA, OB> {
+    fn audit(&self, held: &mut Held) {
+        self.first.audit(held);
+        self.second.audit(held);
+    }
+}
+
+impl<A: Audit> Audit for Timeout<A> {
+    fn audit(&self, held: &mut Held) {
+        self.step.audit(held);
+        self.timer.audit(held);
+    }
+}
+
+impl Audit for Elapsed {
+    fn audit(&self, _: &mut Held) {}
+}
+
+impl<St, B: Audit> Audit for Repeat<St, B> {
+    fn audit(&self, held: &mut Held) {
+        self.current.audit(held);
     }
 }
 
