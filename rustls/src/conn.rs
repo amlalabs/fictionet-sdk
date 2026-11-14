@@ -1090,6 +1090,7 @@ impl<Data: SideData> ConnectionCore<Data> {
             },
             input: input.to_vec(),
             unbuffered: None,
+            hello: None,
         }
     }
 
