@@ -44,7 +44,7 @@ struct Record {
     input: String,
     /// The message of the check below the record, which its run must
     /// print: a panic of another check does not count.
-    expect: Option<String>,
+    expect: String,
 }
 
 /// How far from its recorded line a record's text may be found when the
@@ -253,14 +253,8 @@ pub fn place_all(root: &Path, only: &[String]) -> Result {
                 bad.push(format!("{}: {why}", r.at));
             }
         }
-        if r.expect.is_none() {
-            bad.push(format!(
-                "{}: no check message below the record to match",
-                r.at
-            ));
-        }
     }
-    println!("{n} records: {} do not place or have no message", bad.len());
+    println!("{n} records: {} do not place", bad.len());
     for b in &bad {
         println!("  {b}");
     }
@@ -408,16 +402,13 @@ pub fn run(live: &Path, only: &[String]) -> Result {
             // Fired: the target stopped on a broken property.
             Some(Ok(out)) if !out.status.success() => {
                 let err = String::from_utf8_lossy(&out.stderr);
-                match &r.expect {
-                    Some(text) if err.contains(text.as_str()) => held += 1,
-                    Some(text) => missed.push(format!(
-                        "{}: {} stopped, but not on its check (`{text}`)",
-                        r.at, r.input
-                    )),
-                    None => missed.push(format!(
-                        "{}: no check message below the record to match",
-                        r.at
-                    )),
+                if err.contains(r.expect.as_str()) {
+                    held += 1;
+                } else {
+                    missed.push(format!(
+                        "{}: {} stopped, but not on its check (`{}`)",
+                        r.at, r.input, r.expect
+                    ));
                 }
             }
             Some(Ok(_)) => missed.push(format!("{}: {} did not fire", r.at, r.input)),
@@ -484,16 +475,19 @@ fn records(src: &Path) -> Result<Vec<Record>> {
                 }
             } else if let Some(input) = line.split("input: ").nth(1) {
                 let input = input.trim().to_string();
-                let expect = message_below(&lines[n + 1..]);
-                if expect.is_none() && !waiting.is_empty() {
-                    errors.push(format!(
-                        "{at}: no check message of {MIN_MESSAGE} or more characters before the check's `);`"
-                    ));
-                }
-                for mut r in waiting.drain(..) {
-                    r.input.clone_from(&input);
-                    r.expect.clone_from(&expect);
-                    out.push(r);
+                match message_below(&lines[n + 1..]) {
+                    Ok(expect) => {
+                        for mut r in waiting.drain(..) {
+                            r.input.clone_from(&input);
+                            r.expect.clone_from(&expect);
+                            out.push(r);
+                        }
+                    }
+                    Err(why) if !waiting.is_empty() => {
+                        errors.push(format!("{at}: {why}"));
+                        waiting.clear();
+                    }
+                    Err(_) => {}
                 }
             }
         }
@@ -512,33 +506,74 @@ fn records(src: &Path) -> Result<Vec<Record>> {
 }
 
 /// The text the check below a record prints when it fails: the last
-/// string literal before the statement's closing `);`, up to its first
-/// `{`. `None` when there is none, or it is too short to tell one check
-/// from another.
-fn message_below(lines: &[&str]) -> Option<String> {
+/// string literal in the check's call, from its first `(` to the `)` that
+/// closes it, up to the literal's first `{`. The check is the first call
+/// past the control flow that leads to it (`if`, `let ... else`, `match`
+/// and its arm's pattern). An error, with why, when the
+/// call does not close within 20 lines, has no literal, or its message is
+/// too short to tell one check from another. There is no fallback.
+fn message_below(lines: &[&str]) -> std::result::Result<String, String> {
     let mut last: Option<String> = None;
+    let mut depth = 0usize;
+    let mut opened = false;
     for line in lines.iter().take(20) {
-        let code = line.trim_start();
+        let mut code = line.trim_start();
         if code.starts_with("//") {
             continue;
         }
-        let mut rest = code;
-        while let Some((_, after)) = rest.split_once('"') {
-            let Some((literal, tail)) = after.split_once('"') else {
-                break;
-            };
-            let text = literal.split('{').next().unwrap_or("").trim_end();
-            if !text.is_empty() {
-                last = Some(text.to_string());
+        if !opened {
+            // The control flow around the check is not the check.
+            if CONTROL.iter().any(|w| code.starts_with(w)) {
+                continue;
             }
-            rest = tail;
+            if let Some((_, arm)) = code.split_once("=>") {
+                code = arm;
+            }
         }
-        if code.contains(");") {
-            break;
+        let mut chars = code.chars();
+        while let Some(c) = chars.next() {
+            match c {
+                '"' => {
+                    let mut literal = String::new();
+                    while let Some(c) = chars.next() {
+                        match c {
+                            '\\' => literal.extend(chars.next()),
+                            '"' => break,
+                            c => literal.push(c),
+                        }
+                    }
+                    let text = literal.split('{').next().unwrap_or("").trim_end();
+                    if opened && !text.is_empty() {
+                        last = Some(text.to_string());
+                    }
+                }
+                '(' => {
+                    depth += 1;
+                    opened = true;
+                }
+                ')' if opened => {
+                    depth -= 1;
+                    if depth == 0 {
+                        return match last {
+                            Some(t) if t.len() >= MIN_MESSAGE => Ok(t),
+                            Some(t) => Err(format!(
+                                "the check's message `{t}` is shorter than {MIN_MESSAGE} characters"
+                            )),
+                            None => Err("the check below has no message".to_string()),
+                        };
+                    }
+                }
+                _ => {}
+            }
         }
     }
-    last.filter(|t| t.len() >= MIN_MESSAGE)
+    Err("no check call closing within 20 lines below".to_string())
 }
+
+/// Line starts that lead to a check rather than make it.
+const CONTROL: [&str; 11] = [
+    "if ", "let ", "match ", "while ", "for ", "else", "{", "}", ".", "&&", "||",
+];
 
 /// The shortest check message a record may be matched by.
 const MIN_MESSAGE: usize = 12;
@@ -564,6 +599,6 @@ fn parse(target: &str, at: &str, rest: &str) -> Option<Record> {
             new: new.to_string(),
         }],
         input: String::new(),
-        expect: None,
+        expect: String::new(),
     })
 }

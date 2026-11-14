@@ -102,6 +102,12 @@ impl<K: Keys, R, const N: usize> PairedArena<K, R, N> {
         self.keyed.matching(key)
     }
 
+    /// The least key any keyed part names, with the value of least id
+    /// that names it, as [`IndexedArena::first`] gives it.
+    pub fn first(&self) -> Option<(K::Key, Id<K>, &K)> {
+        self.keyed.first()
+    }
+
     /// How many values are here.
     pub fn len(&self) -> usize {
         self.keyed.len()

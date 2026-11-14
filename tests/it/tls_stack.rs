@@ -13,6 +13,7 @@ use fictionet::stdlib::network::{ip, tcp};
 use fictionet::stdlib::services::stack::{self, Polling, StreamEnd, StreamLimits};
 use fictionet::stdlib::web::httpd::{self, Http1};
 use fictionet::{Entropy, SeededEntropy};
+use fictionet_test_support::world::lab_world;
 
 /// TLS with HTTP/1 on top, the HTTP/1 able to hand its stream on.
 type Https = Chain<tls::TlsLayer, Switch<Http1, httpd::Upgraded>>;
@@ -542,8 +543,10 @@ fn a_connect_inside_tls_keeps_every_byte_live_while_its_client_reads_nothing() {
 /// those bytes are all there when it reads.
 #[test]
 fn a_tls_connection_that_only_writes_finishes_while_its_client_sends() {
-    within(Duration::from_secs(20), || {
-        block_on(lab(Seed::from_u64(39), |fcx| async move {
+    lab_world(
+        Seed::from_u64(39),
+        Duration::from_secs(30),
+        |fcx| async move {
             let ca = Ca::new(&fcx, "Test CA")?;
             let config = server_config(&fcx, &ca, "example.test", &[]);
             let client_config = client_config(&ca, &[]);
@@ -589,8 +592,8 @@ fn a_tls_connection_that_only_writes_finishes_while_its_client_sends() {
             .await?;
             assert!(got == from_server, "every byte the server wrote arrives");
             Ok(server.join(&fcx).await?)
-        }))
-    })
+        },
+    )
     .unwrap();
 }
 

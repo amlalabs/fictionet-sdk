@@ -3,10 +3,11 @@
 use core::marker::PhantomData;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Weak};
-use std::task::Waker;
 
-use super::children::ChildWake;
-use fictionet::stdlib::layer::{Audit, Budget, Charge, Chunk, CommandOf, EventOf, Lease, Port};
+use super::children::ChildReach;
+use fictionet::stdlib::layer::{
+    Audit, Budget, Charge, Chunk, CommandOf, EventOf, Lease, Port, WakeTarget,
+};
 
 // ---------------------------------------------------------------------------
 // Credit
@@ -16,14 +17,14 @@ use fictionet::stdlib::layer::{Audit, Budget, Charge, Chunk, CommandOf, EventOf,
 /// with retained data makes its [`Chunk`] hold it ([`Chunk::hold`]), so
 /// the credit returns when the last piece of the payload is released.
 pub struct CreditLease {
-    child: Arc<ChildWake>,
+    child: Arc<ChildReach>,
     /// What the child runs in, woken when credit returns outside a call.
-    around: Waker,
+    around: Option<WakeTarget>,
     units: u64,
 }
 
 impl CreditLease {
-    pub(crate) fn new(child: Arc<ChildWake>, around: Waker, units: u64) -> Self {
+    pub(crate) fn new(child: Arc<ChildReach>, around: Option<WakeTarget>, units: u64) -> Self {
         Self {
             child,
             around,
@@ -43,7 +44,7 @@ impl CreditLease {
 impl Drop for CreditLease {
     fn drop(&mut self) {
         if self.units != 0 {
-            self.child.release(self.units, &self.around);
+            self.child.release(self.units, self.around.as_ref());
         }
     }
 }
@@ -504,6 +505,7 @@ pub enum MuxOp<C: Port, K: Port> {
 
 /// Why a child is closed, as the receiver decided it.
 #[derive(Audit, Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "explore", derive(Hash))]
 pub enum Closing {
     /// The receiver is done with it.
     Done,
@@ -622,6 +624,15 @@ struct ChildScope(u64);
 pub struct ScopeSource(Arc<AtomicU64>);
 
 impl ScopeSource {
+    /// The next identity in this deterministic construction sequence.
+    #[cfg(feature = "explore")]
+    pub fn exploration_key(
+        &self,
+        storage: &mut fictionet_buf::Exploration,
+    ) -> fictionet_buf::CounterKey {
+        storage.counter(&self.0)
+    }
+
     fn next(&self) -> ChildScope {
         ChildScope(
             self.0
@@ -668,6 +679,10 @@ pub struct SlotsKey<T> {
     live: usize,
     limit: usize,
     fresh: u64,
+    entries_capacity: usize,
+    free_capacity: usize,
+    #[cfg(feature = "explore")]
+    storage: Option<fictionet_buf::ChargeKey>,
 }
 
 impl<T> Slots<T> {
@@ -686,6 +701,35 @@ impl<T> Slots<T> {
             live: self.live,
             limit: self.limit,
             fresh: self.fresh,
+            entries_capacity: self.entries.capacity(),
+            free_capacity: self.free.capacity(),
+            #[cfg(feature = "explore")]
+            storage: None,
+        }
+    }
+    /// Read charged slots, retaining both allocation and budget identity.
+    #[cfg(feature = "explore")]
+    pub fn exploration_key<K>(
+        &self,
+        storage: &mut fictionet_buf::Exploration,
+        mut map: impl FnMut(&T, &mut fictionet_buf::Exploration) -> K,
+    ) -> SlotsKey<K> {
+        SlotsKey {
+            scope: self.scope,
+            entries: self
+                .entries
+                .iter()
+                .map(|(generation, value)| {
+                    (*generation, value.as_ref().map(|value| map(value, storage)))
+                })
+                .collect(),
+            free: self.free.clone(),
+            live: self.live,
+            limit: self.limit,
+            fresh: self.fresh,
+            entries_capacity: self.entries.capacity(),
+            free_capacity: self.free.capacity(),
+            storage: self.storage.as_ref().map(|charge| storage.charge(charge)),
         }
     }
     /// Room for at most `limit` children at once. This constructor uses
