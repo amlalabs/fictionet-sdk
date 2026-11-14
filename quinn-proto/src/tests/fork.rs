@@ -15,7 +15,7 @@ use std::sync::Arc;
 
 use super::*;
 use crate::congestion::{BbrConfig, ControllerConfig, CubicConfig, NewRenoConfig};
-use crate::version::{QUIC_V1, QUIC_V2, VersionList};
+use crate::version::{VersionList, QUIC_V1, QUIC_V2};
 
 /// What one turn of a run left on both ends
 #[derive(Debug, PartialEq)]
