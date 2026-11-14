@@ -283,12 +283,14 @@ pub struct Http2 {
     #[audit(skip)]
     reset_expiry: std::collections::VecDeque<Instant>,
     /// Every byte the connection took from below, in order, for an
-    /// exploration to compare with what the peer sent. It is history, not
+    /// exploration to compare with what the peer sent, once the exploration
+    /// asked for it ([`Http2::exploration_record`]). It is history, not
     /// state: [`Http2Key`] leaves it out, and an exploration that judges
-    /// it keys it itself.
+    /// it keys it itself. Until asked for it is `None`, so a connection
+    /// built with the feature allocates for it no more than one without.
     #[cfg(feature = "explore")]
     #[audit(skip)]
-    received: Vec<u8>,
+    received: Option<Vec<u8>>,
 }
 
 /// The request an HTTP/1 `Upgrade: h2c` brought, waiting to open stream 1.
@@ -686,15 +688,31 @@ impl Http2 {
             #[cfg(feature = "explore")]
             reset_expiry: std::collections::VecDeque::new(),
             #[cfg(feature = "explore")]
-            received: Vec::new(),
+            received: None,
         }
     }
 
-    /// Every byte the connection took from below, in order, and whether the
-    /// peer's end came after them.
+    /// Keeps every byte the connection takes from below from now on, for
+    /// [`exploration_received`](Self::exploration_received).
+    #[cfg(feature = "explore")]
+    pub fn exploration_record(&mut self) {
+        self.received.get_or_insert_with(Vec::new);
+    }
+
+    /// Every byte the connection took from below since
+    /// [`exploration_record`](Self::exploration_record), in order, and
+    /// whether the peer's end came after them.
+    ///
+    /// # Panics
+    ///
+    /// If the exploration never asked for the bytes to be kept.
     #[cfg(feature = "explore")]
     pub fn exploration_received(&self) -> (&[u8], bool) {
-        (&self.received, self.peer_ended)
+        let received = self
+            .received
+            .as_deref()
+            .expect("an exploration reads the bytes it asked to keep");
+        (received, self.peer_ended)
     }
 
     /// Breaks one rule of the connection, for an exploration that must
@@ -1811,7 +1829,11 @@ impl Http2 {
         if matches!(begin, Begin::Continuation { .. }) {
             self.continuations += 1;
             let minimum = (self.limits.head.head / wire::DEFAULT_FRAME_SIZE).max(1);
-            if self.continuations > minimum.saturating_add(minimum >> 2).max(5) {
+            let suspicious = self.continuations > minimum.saturating_add(minimum >> 2).max(5);
+            #[cfg(feature = "explore")]
+            let suspicious =
+                suspicious && self.control != Http2Control::TakesEveryContinuation;
+            if suspicious {
                 return Err(problem(
                     ErrorCode::EnhanceYourCalm,
                     "too many continuation frames",
@@ -2073,6 +2095,10 @@ impl Http2 {
         let Some((_, stream)) = find(&self.ids, &mut self.streams, id) else {
             if self.idle(id) {
                 return Err(problem(ErrorCode::ProtocolError, "data on an idle stream"));
+            }
+            #[cfg(feature = "explore")]
+            if self.control == Http2Control::UncountsDataOnClosedStreams {
+                self.recv_window += size as i32;
             }
             return self.reset_closed(env, id, ErrorCode::StreamClosed);
         };
@@ -2898,7 +2924,9 @@ impl Layer for Http2 {
                     return Ok(Admit::Blocked(StreamEvent::Data(chunk)));
                 }
                 #[cfg(feature = "explore")]
-                self.received.extend_from_slice(&chunk);
+                if let Some(received) = &mut self.received {
+                    received.extend_from_slice(&chunk);
+                }
                 self.input = Some(chunk);
                 Ok(Admit::Taken)
             }

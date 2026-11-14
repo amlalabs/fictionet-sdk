@@ -172,9 +172,17 @@ pub(crate) fn kani_list(root: &Path, out: &Path, package: &str, target: &str) ->
     let mut list = scoped(&cargo, KANI_BUILD_MEMORY);
     list.args(["kani", "--manifest-path"])
         .arg(root.join("Cargo.toml"))
-        .args(["-p", package, "-Z", "stubbing", "-Z", "restrict-vtable"])
+        .args(["-p", package])
         .arg(format!("--{target}"))
-        .args(["list", "--format", "json"])
+        .args([
+            "list",
+            "-Z",
+            "stubbing",
+            "-Z",
+            "restrict-vtable",
+            "--format",
+            "json",
+        ])
         .current_dir(out)
         .env("CARGO_BUILD_JOBS", "8");
     let status = {

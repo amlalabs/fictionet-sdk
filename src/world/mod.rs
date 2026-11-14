@@ -582,9 +582,6 @@ impl<S, P: Step<S, P, Output = ()>> World<S, P> {
     ///
     /// Refuses a `now` earlier than the last step's.
     #[cfg_attr(all(verus_keep_ghost, verus_world), verifier::external)]
-    #[cfg_attr(all(verus_keep_ghost, verus_world), vstd::prelude::verus_spec(result =>
-        ensures result matches Ok(Turn::Settled) ==> verus_proofs::step_guarantee(final(self), now),
-    ))]
     pub fn step(&mut self, now: Instant) -> Result<Turn, WorldError> {
         self.advance(now)?;
         // The one loop not bounded by a length: a world whose procs keep

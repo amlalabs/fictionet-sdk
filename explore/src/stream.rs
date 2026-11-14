@@ -859,7 +859,7 @@ struct Pipe {
     shared: Arc<Mutex<Shared>>,
 }
 
-impl Connection for Pipe {
+impl Connection<AsyncState, RunProc> for Pipe {
     fn poll_read(
         &mut self,
         env: &mut world::Env<'_, AsyncState, RunProc>,
