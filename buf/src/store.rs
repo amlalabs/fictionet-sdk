@@ -52,8 +52,8 @@ pub use paired::PairedArena;
 #[cfg(all(verus_keep_ghost, verus_arena))]
 pub mod indexed_specs {
     pub use super::indexed::verus_proofs::{
-        arena_fits, found_ids, ids_in_order, keys_of, named_ids, named_ids_live, named_in_array,
-        names, ordered,
+        arena_fits, first_found, first_of, found_ids, ids_in_order, keys_of, named_ids,
+        named_ids_live, named_in_array, names, ordered, pairs_of,
     };
 }
 
