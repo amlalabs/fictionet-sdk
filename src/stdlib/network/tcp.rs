@@ -92,7 +92,7 @@ mod engine;
 mod factory;
 mod proc;
 
-pub(crate) use accept::{Accept, Keys, ROOM, accept, refuse};
+pub(crate) use accept::{Accept, Attempt, Keys, ROOM, accept, refuse};
 pub(crate) use applications::Application;
 pub use engine::{Bindings, TcpLayer, Verdict};
 pub use factory::{EndpointState, Factory, Opening, Stack};
@@ -460,6 +460,14 @@ pub enum AckAnswer {
 /// Each runs inside the endpoint with its lock held, so none may use the
 /// endpoint or its connections. Any function from a [`Syn`] to a
 /// [`SynAnswer`] is an `Answer` that takes every connection at its ACK.
+///
+/// On a machine ([`EndHost`](fictionet::stdlib::network::net::EndHost)),
+/// the listener owns its answer, and the world's state hands it out by
+/// port ([`Answers`]). The machine asks [`syn`](Answer::syn) and
+/// [`ipv4_options`](Answer::ipv4_options) as it accepts, and each
+/// connection's proc asks the rest of its handshake through the state, so
+/// the answer alone keeps what its handshakes share, such as MPTCP's
+/// tokens.
 pub trait Answer: Send {
     /// How to answer `syn`. A socket keeps the attempt while the backlog
     /// has room, and a copy of the SYN does not ask again. Past the
@@ -467,14 +475,14 @@ pub trait Answer: Send {
     /// [`Options::backlog`]), so each copy of the SYN asks again, and an
     /// answer that draws something new, such as a key, gives each copy a
     /// different one.
-    fn syn(&self, syn: &Syn<'_>) -> SynAnswer;
+    fn syn(&mut self, syn: &Syn<'_>) -> SynAnswer;
 
     /// IPv4 options and an optional source-route hop for an accepted SYN-ACK.
     /// Called only for IPv4, after `syn` accepts. Retransmissions of a retained
     /// SYN use the original reply unless [`Self::retransmit_ipv4_options`]
     /// refreshes it. `None` drops the SYN without an answer.
     /// The default sends no IPv4 options.
-    fn ipv4_options(&self, syn: &Syn<'_>) -> Option<Ipv4Reply> {
+    fn ipv4_options(&mut self, syn: &Syn<'_>) -> Option<Ipv4Reply> {
         let _ = syn;
         Some(Ipv4Reply::default())
     }
@@ -484,7 +492,7 @@ pub trait Answer: Send {
     /// retains the first SYN and first reply; this changes only the emitted
     /// options, not the source-route next hop. `None` or options that cannot
     /// be encoded leave the original reply unchanged. The default retains it.
-    fn retransmit_ipv4_options(&self, handshake: &Handshake) -> Option<Vec<Ipv4Option>> {
+    fn retransmit_ipv4_options(&mut self, handshake: &Handshake) -> Option<Vec<Ipv4Option>> {
         let _ = handshake;
         None
     }
@@ -495,14 +503,14 @@ pub trait Answer: Send {
     /// once, when the ACK that returns the cookie arrives from `from`, before
     /// [`ack`](Answer::ack). What it returns becomes the handshake's `syn`
     /// and `syn_ack`. The default keeps nothing.
-    fn cookie(&self, from: SocketAddr, handshake: &Handshake) -> Option<Kept> {
+    fn cookie(&mut self, from: SocketAddr, handshake: &Handshake) -> Option<Kept> {
         let _ = (from, handshake);
         None
     }
 
     /// Whether to take the connection whose handshake this is, when the
     /// ACK that completes it arrives. The default takes every one.
-    fn ack(&self, handshake: &Handshake) -> AckAnswer {
+    fn ack(&mut self, handshake: &Handshake) -> AckAnswer {
         let _ = handshake;
         AckAnswer::Accept
     }
@@ -510,7 +518,7 @@ pub trait Answer: Send {
     /// What adds options to the segments of a connection this took, from
     /// the ACK that completed its handshake on, such as an MPTCP host's
     /// DSS (RFC 8684 section 3.3). The default adds none.
-    fn segments(&self, handshake: &Handshake) -> Option<Box<dyn Segments>> {
+    fn segments(&mut self, handshake: &Handshake) -> Option<Box<dyn Segments>> {
         let _ = handshake;
         None
     }
@@ -620,11 +628,83 @@ impl SegmentVerdict {
 /// bytes of option space leave beside timestamps.
 pub const SEGMENT_OPTIONS_ROOM: usize = stcp::SEGMENT_OPTIONS_ROOM;
 
-/// A [`Segments`] as smoltcp asks for it.
-struct SegmentsOnWire(Box<dyn Segments>);
+/// The options on the segments of a connection whose listener answers its
+/// handshakes: the [`Segments`] that [`Answer::segments`] gave it, as
+/// smoltcp asks for them.
+pub struct Answered(Box<dyn Segments>);
+
+/// A world state whose listeners may have a say in their handshakes: it
+/// hands out the [`Answer`] of the listener on a port. Each listener owns
+/// its answer, and the state finds it in its
+/// [`Listeners`](fictionet::stdlib::network::Listeners) table. A machine
+/// asks it at a SYN, and each connection's proc at its SYN-ACKs sent again
+/// and at the ACK that completes its handshake, so every question reaches
+/// the one answer, which keeps what its handshakes share.
+pub trait Answers {
+    /// The answer of the listener on `port`, while it listens there, if it
+    /// has one.
+    fn answer(&mut self, port: &fictionet::stdlib::network::Port) -> Option<&mut dyn Answer>;
+}
+
+/// The options a connection's segments carry in a world whose state is
+/// `S`, and so where its listener's say is found: the options type of a
+/// [`ConnectionProc`]. [`NoSegments`] has no say in any world, and
+/// [`Answered`] has the say of the listener's [`Answer`] in a world whose
+/// state keeps [`Answers`]. A world whose connections carry no options
+/// cannot reach an answer, so none of an answer's segments is lost.
+pub trait SegmentsIn<S>: stcp::SegmentOptions + Sized {
+    /// The answer of the listener on `port` in `state`, if it has one.
+    fn answer<'s>(
+        state: &'s mut S,
+        port: &fictionet::stdlib::network::Port,
+    ) -> Option<&'s mut dyn Answer>;
+
+    /// The options for the segments of a connection the listener on
+    /// `port` took, from the ACK that completed `handshake` on:
+    /// [`Answer::segments`].
+    fn segments(
+        state: &mut S,
+        port: &fictionet::stdlib::network::Port,
+        handshake: &Handshake,
+    ) -> Option<Self>;
+}
+
+impl<S> SegmentsIn<S> for NoSegments {
+    fn answer<'s>(
+        _: &'s mut S,
+        _: &fictionet::stdlib::network::Port,
+    ) -> Option<&'s mut dyn Answer> {
+        None
+    }
+
+    fn segments(
+        _: &mut S,
+        _: &fictionet::stdlib::network::Port,
+        _: &Handshake,
+    ) -> Option<NoSegments> {
+        None
+    }
+}
+
+impl<S: Answers> SegmentsIn<S> for Answered {
+    fn answer<'s>(
+        state: &'s mut S,
+        port: &fictionet::stdlib::network::Port,
+    ) -> Option<&'s mut dyn Answer> {
+        state.answer(port)
+    }
+
+    fn segments(
+        state: &mut S,
+        port: &fictionet::stdlib::network::Port,
+        handshake: &Handshake,
+    ) -> Option<Answered> {
+        state.answer(port)?.segments(handshake).map(Answered)
+    }
+}
 
 /// The options print as their room: what they are is the listener's.
-impl std::fmt::Debug for SegmentsOnWire {
+impl std::fmt::Debug for Answered {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Segments")
             .field("room", &self.0.room())
@@ -634,9 +714,9 @@ impl std::fmt::Debug for SegmentsOnWire {
 
 /// A socket of the engine: its connections' segment options are a
 /// listener's [`Segments`], whatever they are.
-type EngineSocket = stcp::Socket<SegmentsOnWire>;
+type EngineSocket = stcp::Socket<Answered>;
 
-impl stcp::SegmentOptions for SegmentsOnWire {
+impl stcp::SegmentOptions for Answered {
     fn room(&self) -> usize {
         self.0.room()
     }
@@ -692,8 +772,8 @@ impl stcp::SegmentOptions for SegmentsOnWire {
     }
 }
 
-impl<F: Fn(&Syn<'_>) -> SynAnswer + Send> Answer for F {
-    fn syn(&self, syn: &Syn<'_>) -> SynAnswer {
+impl<F: FnMut(&Syn<'_>) -> SynAnswer + Send> Answer for F {
+    fn syn(&mut self, syn: &Syn<'_>) -> SynAnswer {
         self(syn)
     }
 }

@@ -784,7 +784,7 @@ struct Answers {
 }
 
 impl Answer for Answers {
-    fn syn(&self, syn: &Syn<'_>) -> SynAnswer {
+    fn syn(&mut self, syn: &Syn<'_>) -> SynAnswer {
         let answer = answer_syn(syn, self.port, &self.tokens, || self.fcx.random_u64());
         let offer = SynOffer::read(syn.options);
         if let (true, None, Some((token, _)), SynAnswer::Accept(added)) =
@@ -805,18 +805,18 @@ impl Answer for Answers {
         answer
     }
 
-    fn ipv4_options(&self, syn: &Syn<'_>) -> Option<fictionet::stdlib::network::ip::Ipv4Reply> {
+    fn ipv4_options(&mut self, syn: &Syn<'_>) -> Option<fictionet::stdlib::network::ip::Ipv4Reply> {
         super::syn_ipv4_options(syn, (self.timestamp)())
     }
 
     fn retransmit_ipv4_options(
-        &self,
+        &mut self,
         handshake: &Handshake,
     ) -> Option<Vec<fictionet::stdlib::network::ip::Ipv4Option>> {
         super::handshake_ipv4_options(handshake, (self.timestamp)())
     }
 
-    fn cookie(&self, from: SocketAddr, handshake: &Handshake) -> Option<Kept> {
+    fn cookie(&mut self, from: SocketAddr, handshake: &Handshake) -> Option<Kept> {
         // Only an ACK with MP_JOIN alone looks for what a join kept.
         let (None, Some(_)) = read_ack(&handshake.ack, handshake.ack_payload) else {
             return None;
@@ -828,11 +828,11 @@ impl Answer for Answers {
         self.tokens.knows(cookie.token).then_some(cookie.kept)
     }
 
-    fn ack(&self, handshake: &Handshake) -> AckAnswer {
+    fn ack(&mut self, handshake: &Handshake) -> AckAnswer {
         answer_ack(handshake, &self.tokens)
     }
 
-    fn segments(&self, handshake: &Handshake) -> Option<Box<dyn Segments>> {
+    fn segments(&mut self, handshake: &Handshake) -> Option<Box<dyn Segments>> {
         let (key, level) = match complete(handshake) {
             Completion::Mptcp(n) => (
                 n.keys.local,
