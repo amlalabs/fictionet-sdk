@@ -102,10 +102,10 @@ use fictionet::sync::Mutex;
 
 pub use rustls::ServerConfig;
 
-use fictionet::stdlib::network::{ConnError, Connection};
-use fictionet::{Relend, RunConnection};
-use fictionet::world::Env;
 use fictionet::Cx;
+use fictionet::RunConnection;
+use fictionet::stdlib::network::{ConnError, Connection};
+use fictionet::world::Env;
 
 /// The name of a TLS alert, or "unknown" for an unrecognized code.
 pub fn alert_name(code: u8) -> &'static str {
@@ -455,7 +455,11 @@ impl<C: RunConnection> TlsConnection<C> {
     }
 }
 
-impl<S: Relend<P>, P, C: RunConnection> Connection<S, P> for TlsConnection<C> {
+impl<S, P, C> Connection<S, P> for TlsConnection<C>
+where
+    C: RunConnection,
+    Opened<TlsLayer, C>: Connection<S, P>,
+{
     fn poll_read(
         &mut self,
         env: &mut Env<'_, S, P>,
@@ -479,17 +483,11 @@ impl<S: Relend<P>, P, C: RunConnection> Connection<S, P> for TlsConnection<C> {
         self.tls.poll_write(env, data)
     }
 
-    fn poll_flush(
-        &mut self,
-        env: &mut Env<'_, S, P>,
-    ) -> Poll<Result<(), ConnError>> {
+    fn poll_flush(&mut self, env: &mut Env<'_, S, P>) -> Poll<Result<(), ConnError>> {
         self.tls.poll_flush(env)
     }
 
-    fn poll_shutdown(
-        &mut self,
-        env: &mut Env<'_, S, P>,
-    ) -> Poll<Result<(), ConnError>> {
+    fn poll_shutdown(&mut self, env: &mut Env<'_, S, P>) -> Poll<Result<(), ConnError>> {
         self.tls.poll_shutdown(env)
     }
 

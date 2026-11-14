@@ -18,10 +18,10 @@
 //! # Ok::<(), fictionet::stdlib::protocols::modbus::Error>(())
 //! ```
 
+use fictionet::BoxedConnection;
 use fictionet::Cx;
 use fictionet::stdlib::codec::{Fail, Frames, Stream, Wire};
 use fictionet::stdlib::network::ConnInfo;
-use fictionet::BoxedConnection;
 use fictionet::stdlib::network::{ConnError, ConnectionExt};
 use fictionet::stdlib::protocols::modbus::{self, Frame, Request, Response};
 use fictionet::stdlib::world::net::{Application, Arrival, Port};

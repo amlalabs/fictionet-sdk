@@ -1,13 +1,14 @@
 use std::collections::VecDeque;
 use std::task::{Context, Poll};
 
+use fictionet::Cx;
+use fictionet::RunConnection;
+use fictionet::run::TaskWaker;
 use fictionet::stdlib::layer::{
     Admit, Budget, ByteStream, ChargedBytes, Chunk, Layer, StreamCommand, StreamEvent,
 };
 use fictionet::stdlib::network::{ConnError, Connection};
-use fictionet::{Relend, RunConnection};
 use fictionet::world::Env;
-use fictionet::Cx;
 
 use super::live::{Halt, Live};
 use super::{Job, StackError, StreamEnd, StreamLimits};
@@ -221,7 +222,7 @@ where
     /// connection's error. The runner reaches the world through the lend,
     /// so the step's `Env` is lent to it again for the run, and it waits
     /// on the task's waker.
-    fn pump<S: Relend<P>, P>(&mut self, env: &mut Env<'_, S, P>) -> Result<(), ConnError> {
+    fn pump<S: TaskWaker<P>, P>(&mut self, env: &mut Env<'_, S, P>) -> Result<(), ConnError> {
         let waker = env.state().task_waker();
         let mut cx = Context::from_waker(&waker);
         let fcx = self.fcx.clone();
@@ -262,7 +263,7 @@ where
 /// step's `Env` again to the run it was opened in: its runner and the
 /// connection underneath reach the world through that lend, and the runner
 /// waits on the task's waker.
-impl<L, C, S: Relend<P>, P> Connection<S, P> for Opened<L, C>
+impl<L, C, S: TaskWaker<P>, P> Connection<S, P> for Opened<L, C>
 where
     L: Layer<Lower = ByteStream, Upper = ByteStream> + Send + 'static,
     L::Work: Job<Done = L::Done>,
@@ -327,10 +328,7 @@ where
         Poll::Ready(Ok(taken))
     }
 
-    fn poll_flush(
-        &mut self,
-        env: &mut Env<'_, S, P>,
-    ) -> Poll<Result<(), ConnError>> {
+    fn poll_flush(&mut self, env: &mut Env<'_, S, P>) -> Poll<Result<(), ConnError>> {
         self.pump(env)?;
         if self.above.unwritten == 0 {
             Poll::Ready(Ok(()))
@@ -339,10 +337,7 @@ where
         }
     }
 
-    fn poll_shutdown(
-        &mut self,
-        env: &mut Env<'_, S, P>,
-    ) -> Poll<Result<(), ConnError>> {
+    fn poll_shutdown(&mut self, env: &mut Env<'_, S, P>) -> Poll<Result<(), ConnError>> {
         self.pump(env)?;
         if !self.closing {
             match self

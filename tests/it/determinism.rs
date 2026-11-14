@@ -1,7 +1,7 @@
 //! The same closed world repeats its event bytes and every agent packet.
 
+use fictionet::RunConnection;
 use fictionet_extras::hyper_io::Io;
-use fictionet::{RunConnection};
 
 use std::convert::Infallible;
 use std::future::Future;

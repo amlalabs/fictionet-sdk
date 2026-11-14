@@ -1,6 +1,6 @@
 use super::fixture::raw_http;
-use fictionet::{RunConnection};
 use super::*;
+use fictionet::RunConnection;
 use fictionet::world::Env;
 use fictionet::{AsyncState, RunProc, Seed};
 #[cfg(any(feature = "tokio", feature = "web-proxy"))]
@@ -710,7 +710,10 @@ async fn websockets_work_through_sites() {
 // Tests: fix round 1
 
 /// Requires EOF within five seconds; transport errors stay errors.
-pub(super) async fn read_all<C: RunConnection>(fcx: &Cx, conn: &mut C) -> Result<Vec<u8>, ConnError> {
+pub(super) async fn read_all<C: RunConnection>(
+    fcx: &Cx,
+    conn: &mut C,
+) -> Result<Vec<u8>, ConnError> {
     io::read_to_end(fcx, conn, fcx.now() + Duration::from_secs(5))
         .await
         .expect("the response ends")

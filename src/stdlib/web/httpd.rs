@@ -192,14 +192,20 @@ mod response;
 mod sites;
 
 pub use body::{Body, BodyStream};
+pub use detect::{Detect, Http, MakeVersion, Versions};
 #[cfg(feature = "explore")]
 pub use detect::{DetectControl, DetectKey};
-pub use detect::{Detect, Http, MakeVersion, Versions};
 pub use handlers::{
     AltSvc, BadGateway, ClientEnd, Exchange, Handler, Later, Reply, Reset, Responses,
     UpgradeHandler, text,
 };
 
+#[cfg(feature = "explore")]
+pub use http2::{
+    DownKey as Http2DownKey, Http2ServerKey, LayersKey as Http2LayersKey,
+    RouterKey as Http2RouterKey, UpKey as Http2UpKey, exploration_layers_key as http2_layers_key,
+    exploration_server_key as http2_server_key,
+};
 pub use http2::{
     Ending, ExchangeCommand, ExchangeEvent, Grpc, GrpcCommand, GrpcEvent, Http2, Http2Server,
     HttpExchange, Opening, Report as Http2Report, RequestHead as Http2RequestHead, RequestTrailers,
@@ -207,12 +213,9 @@ pub use http2::{
 };
 #[cfg(feature = "explore")]
 pub use http2::{
-    DownKey as Http2DownKey, Http2ServerKey, LayersKey as Http2LayersKey,
-    RouterKey as Http2RouterKey, UpKey as Http2UpKey,
-    exploration_layers_key as http2_layers_key, exploration_server_key as http2_server_key,
+    ExchangeCommandKey, ExchangeEventKey, HeaderMapKey, Http2Control, Http2Key, OpeningKey,
+    RequestHeadKey as Http2RequestHeadKey, RespondKey,
 };
-#[cfg(feature = "explore")]
-pub use http2::{ExchangeCommandKey, ExchangeEventKey, HeaderMapKey, Http2Control, Http2Key, OpeningKey, RequestHeadKey as Http2RequestHeadKey, RespondKey};
 #[cfg(feature = "explore")]
 pub use http2::{Http2Flow, Http2StreamFlow};
 pub use http3::{

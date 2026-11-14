@@ -3,7 +3,7 @@
 //! same limits, budget and seed as HTTP/1.
 
 use crate::common::io;
-use fictionet::{RunConnection};
+use fictionet::RunConnection;
 use fictionet_test_support::world;
 
 use fictionet_extras::hyper_io;

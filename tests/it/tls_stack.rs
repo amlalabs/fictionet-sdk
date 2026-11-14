@@ -3,7 +3,7 @@
 //! world, including a CONNECT inside TLS that hands the stream on.
 
 use super::*;
-use fictionet::{RunConnection};
+use fictionet::RunConnection;
 use std::future::Future;
 use std::io::{ErrorKind, Read, Write};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};

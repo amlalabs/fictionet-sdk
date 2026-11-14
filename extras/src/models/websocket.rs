@@ -11,8 +11,8 @@
 //! `previous_response_id` and send only its new input.
 
 use super::*;
-use fictionet::stdlib::codec::{AssembleError, Fail, PumpError, Side, Stream, Wire, try_pump};
 use fictionet::BoxedConnection;
+use fictionet::stdlib::codec::{AssembleError, Fail, PumpError, Side, Stream, Wire, try_pump};
 use fictionet::stdlib::network::ConnectionExt;
 use fictionet::stdlib::protocols::sse;
 use fictionet::stdlib::protocols::websocket::{self as ws, Message, Messages, close_code};

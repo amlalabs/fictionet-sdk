@@ -1,7 +1,7 @@
 //! Hyper transport and executor for simulated connections.
 
-use fictionet::{Cx, RunConnection};
 use fictionet::stdlib::network::ConnectionExt;
+use fictionet::{Cx, RunConnection};
 use std::future::Future;
 use std::pin::Pin;
 use std::task::{Context, Poll};

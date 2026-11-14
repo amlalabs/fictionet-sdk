@@ -2238,7 +2238,8 @@ mod flush {
                 Poll::Ready(Ok(5))
             );
             assert!(
-                fcx.poll_unless_cancelled(&mut cx, |env| opened.poll_flush(env)).is_pending()
+                fcx.poll_unless_cancelled(&mut cx, |env| opened.poll_flush(env))
+                    .is_pending()
             );
             assert_eq!(opened.conn().taken, b"first");
             assert!(

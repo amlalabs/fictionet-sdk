@@ -1,6 +1,6 @@
 use super::ipv6::{parse6, ping6};
-use fictionet::{RunConnection};
 use super::*;
+use fictionet::RunConnection;
 
 // The default sandbox fixture.
 pub(super) fn default_machine(fcx: &Cx, attacher: &Attacher) -> Machine {

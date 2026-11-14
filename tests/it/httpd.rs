@@ -1432,10 +1432,10 @@ mod live {
     use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
     use fictionet::Cx;
+    use fictionet::RunConnection;
     use fictionet::stdlib::layer::Budget;
     use fictionet::stdlib::network::ConnError;
     use fictionet::stdlib::network::{ConnectionExt, ip, tcp};
-    use fictionet::RunConnection;
     use fictionet::stdlib::services::stack::{self, StreamEnd, StreamLimits};
 
     const SERVER: Ipv4Addr = Ipv4Addr::new(10, 9, 1, 1);

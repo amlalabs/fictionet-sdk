@@ -1,7 +1,7 @@
 //! TCP and UDP endpoints, two machines joined by a `pair()` cable.
 
-use fictionet_test_support::world;
 use fictionet::{BoxedConnection, RunConnection};
+use fictionet_test_support::world;
 
 use world::world;
 
@@ -48,7 +48,11 @@ async fn read_to_end(fcx: &Cx, conn: &mut impl RunConnection) -> Result<Vec<u8>,
 
 /// Sends `data` and reads until EOF at the same time, on one connection.
 /// Shuts down after the last byte. Returns what it read.
-async fn duplex(fcx: &Cx, conn: &mut impl RunConnection, data: &[u8]) -> Result<Vec<u8>, ConnError> {
+async fn duplex(
+    fcx: &Cx,
+    conn: &mut impl RunConnection,
+    data: &[u8],
+) -> Result<Vec<u8>, ConnError> {
     fcx.until_cancelled(Duplex {
         conn,
         data,
@@ -1508,8 +1512,7 @@ fn boxed_connections_and_write_all() {
     world(Duration::from_secs(10), |fcx| async move {
         let (ea, eb) = two_tcp(&fcx, A, B);
         let mut listener = eb.listen(80)?;
-        let client: BoxedConnection =
-            Box::new(ea.connect(&fcx, SocketAddr::new(ip(B), 80)).await?);
+        let client: BoxedConnection = Box::new(ea.connect(&fcx, SocketAddr::new(ip(B), 80)).await?);
         let server: BoxedConnection = Box::new(listener.accept(&fcx).await?);
         let mut conns = [client, server];
         fcx.until_cancelled(conns[0].write_all(b"through a box"))

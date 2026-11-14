@@ -66,6 +66,7 @@ use smoltcp::iface::{Config, Context as TcpContext, SocketHandle, SocketSet};
 use smoltcp::socket::tcp::{self as stcp, State as TcpState};
 use smoltcp::wire::{Ipv4Packet, TcpOption as WireOption, TcpPacket, TcpRepr, TcpSum};
 
+use fictionet::run::TaskWaker;
 use fictionet::stdlib::layer::{
     Admit, Budget, ByteStream, Child, ChildId, Chunk, Closing, Driver, DriverError, MessageCommand,
     MessageEvent, Messages, MuxCommand, MuxEvent, MuxOp, PacketCommand, PacketEvent, StreamCommand,
@@ -83,7 +84,7 @@ use fictionet::stdlib::network::transport::{
 use fictionet::stdlib::network::{ConnError, Connection, Read};
 use fictionet::time::{Duration, Instant};
 use fictionet::world::Env;
-use fictionet::{Cx, End, Entropy, Error, Packet, TaskWaker};
+use fictionet::{Cx, End, Entropy, Error, Packet};
 
 mod applications;
 mod engine;
@@ -2452,7 +2453,7 @@ impl TcpConnection {
     }
 }
 
-impl<S: TaskWaker, P> Connection<S, P> for TcpConnection {
+impl<S: TaskWaker<P>, P> Connection<S, P> for TcpConnection {
     fn poll_read(
         &mut self,
         env: &mut Env<'_, S, P>,
@@ -2470,9 +2471,12 @@ impl<S: TaskWaker, P> Connection<S, P> for TcpConnection {
         buf: &mut [u8],
     ) -> Poll<Result<Read, ConnError>> {
         let max = buf.len();
-        self.poll_take(&env.state().task_waker(), max, Read::Copied(0), |routes, id| {
-            routes.take(id, max)
-        })
+        self.poll_take(
+            &env.state().task_waker(),
+            max,
+            Read::Copied(0),
+            |routes, id| routes.take(id, max),
+        )
     }
 
     fn poll_write(
@@ -2496,10 +2500,7 @@ impl<S: TaskWaker, P> Connection<S, P> for TcpConnection {
 
     /// Sends a FIN once the peer has acknowledged every byte already written.
     /// Returns immediately.
-    fn poll_shutdown(
-        &mut self,
-        _env: &mut Env<'_, S, P>,
-    ) -> Poll<Result<(), ConnError>> {
+    fn poll_shutdown(&mut self, _env: &mut Env<'_, S, P>) -> Poll<Result<(), ConnError>> {
         let mut host = self.shared.lock();
         if host.routes.stopped {
             return Poll::Ready(Err(ConnError::Closed));
