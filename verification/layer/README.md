@@ -442,3 +442,20 @@ the deque and the vector, the harnesses prove the refusal, and the unit
 test `a_growth_is_paid_for_while_the_old_places_are_live` the growth.
 With 16-byte items, the deque's tight harness passed once (270.7 s) and
 once ran out of 14 GiB, so its items are `u64`s.
+
+## Key audit baseline
+
+These baselines ran on 2026-11-14 under the 6 GiB cap, after the Layer
+contract and runner changes. The commit column names the merged source
+with this audit series applied. Other bounds retain their earlier strength.
+
+| Baseline | States | Transitions | Merges | Time | Verdict | Commit |
+| --- | ---: | ---: | ---: | --- | --- | --- |
+| children over a mux, RefuseFull | 96 | 175 | 80 | 5.58ms | Holds, key audited | 9fd7baa1f with these changes |
+| children over a mux, Queue | 57 | 56 | 0 | 333.51µs | Holds, key audited, no merges | 9fd7baa1f with these changes |
+| two budget retries on one count, Needs, CompareExchange | 12 | 14 | 3 | 38.57µs | Holds, key audited | 9fd7baa1f with these changes |
+| the budget's wake, TakerAndReleaser, a spurious failure false | 883 | 1,556 | 674 | 95.81ms | Holds, key audited | 9fd7baa1f with these changes |
+| the datagram runner | 5,111 | 6,100 | 990 | 95.16ms | Holds, key audited | 9fd7baa1f with these changes |
+| urgent edge | 8 | 9 | 2 | 69.17µs | Holds, key audited | 9fd7baa1f with these changes |
+
+Queue has no merges; RefuseFull supplies the merging children baseline.
