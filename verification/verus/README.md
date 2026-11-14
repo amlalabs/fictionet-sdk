@@ -143,9 +143,9 @@ selection's packages first:
 
 | Selection | Runner wall time | Result | Trusted items | Left out |
 | --- | ---: | --- | ---: | ---: |
-| `store` (normal containers, with `Keys` and `Places`) | 10.015 s | 34 verified, no errors. | 9 | 3 |
+| `store` (normal containers, with `Keys` and `Places`) | 5.310 s | 36 verified, no errors. | 12 | 2 |
 | `fixed` (array containers) | 13.101 s | 45 verified, no errors; partial method coverage. | 9 | 10 |
-| `arena` (`Arena`, both forms of `IndexedArena` and `IndexedTable`, and `PairedArena`) | 30.641 s | 265 verified, no errors. | 12 | 7 |
+| `arena` (`Arena`, both forms of `IndexedArena` and `IndexedTable`, and `PairedArena`) | 24.242 s | 266 verified, no errors. | 15 | 5 |
 | `budget` | 119.848 s | 166 verified, no errors, with the ledger and `retire`. Its dependency pass verifies `fictionet-buf` (297 verified, no errors). | 17 | 7 |
 | `world` | 229.199 s | 190 verified, no errors, for the first part named under "Where it stands". Its dependency pass verifies `fictionet-buf` (297 verified, no errors). | 19 | 11 |
 
@@ -190,6 +190,12 @@ as vstd's own contract for the map does, so that an iterator, whose `next`
 can require nothing, can call it. Iteration also states the walk's
 length, that each entry it gives is the map's and that it gives every
 entry, and its iteration laws and measure, all from vstd's contract.
+`range` gives exactly the entries whose keys are within its bounds, each
+with the map's value, in increasing order of key, with its iteration laws
+and measure; it requires bounds that do not cross, as the standard map
+does. It rests on the `BTreeMap::range` contract under "Trust boundary",
+through `Within`, a name of the crate's own for the standard map's range,
+whose `next` is checked against that contract.
 That condition must be discharged for concrete key types; an arbitrary Rust
 implementation of `Ord` is not automatically a proof of comparison laws.
 
@@ -364,8 +370,9 @@ table hold every one, so the skip never fires on a state the calls reach:
 the proof of `matching` shows each pair the walk gives is kept
 (`matched_named`). That pass replaced an `expect` that would have
 panicked on such a pair; on every reachable state the two do the same.
-`range` is left out in both forms: it returns the standard map's range,
-whose contract vstd lacks.
+In the tree form, `range` carries the normal `Table::range` contract,
+stated over the table. The scan form's `range` is left out: its walk of
+the array has no contract yet.
 
 Still open: `Fork`, in the tree form of both containers. A fork clones
 the set of pairs beside the forked values, which is right only if each
@@ -497,7 +504,7 @@ Beyond vstd, the proofs trust the items below and nothing else. The
 runner prints, for each selection, the ones it compiles. There is no
 `assume` and no `admit` in any selection.
 
-The pinned vstd lacks seven standard-library contracts used here, and the
+The pinned vstd lacks eight standard-library contracts used here, and the
 source adds them as `external_fn_specification` declarations
 (`buf/store/grown.rs`):
 
@@ -519,6 +526,15 @@ source adds them as `external_fn_specification` declarations
   return rests on it. That `next` never panics is not part of the
   contract: this Verus release refuses an unwind specification on a
   contract for a trait method's implementation, which `next` is.
+- `BTreeMap::range`, in two contracts written the same way, with the
+  range as an opaque type: the range starts with exactly the map's
+  entries whose keys are within the bounds left to give, each with the
+  map's value, in increasing order of key, so each once (`map_range`),
+  and each `next` gives the first entry left and leaves the rest, or
+  gives nothing once none is left (`map_range_next`). It says nothing of
+  entries outside the bounds, and its precondition is the standard
+  library's own: the bounds must not cross. The normal `Table::range`,
+  and the tree form's `IndexedTable::range` through it, rest on it.
 
 The world and budget selections add two more, for `Duration`
 (`time.rs`): it is equal, and it orders, as its length. They also read
@@ -601,8 +617,8 @@ different from the trusted items above. These remain, each open:
   `FnMut`, which has no specification here.
 - The fixed `Seq::iter` and `Fifo::iter`: they are built from standard
   iterator adapters (`map_while`, `filter`) that vstd does not specify.
-- The normal `Table::range`, and `IndexedTable::range` in both forms,
-  which returns it: the standard map's range, whose contract vstd lacks.
+- The scan form's `IndexedTable::range`, which returns the array
+  table's range: that walk has no contract yet.
 - `PairedArena::iter` and `renumber`: `iter` maps the keyed arena's walk
   through a closure, and `renumber` renumbers both arenas, which the
   shape invariant does not yet follow. Neither is called from verified
