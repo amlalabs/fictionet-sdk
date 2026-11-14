@@ -3,8 +3,8 @@
 ## Where it stands
 
 On the current core, the containers verify: the normal and array forms of
-`Seq`, `Fifo` and `Table`, the `Arena`, and both forms of `IndexedArena`
-and `IndexedTable`. Verus reads the tree form of the indexed containers,
+`Seq`, `Fifo` and `Table`, the `Arena`, both forms of `IndexedArena`
+and `IndexedTable`, and the `PairedArena`. Verus reads the tree form of the indexed containers,
 the one that ships. The scan form, which Kani reads, is proved against
 the same contracts, so for every call but `Fork` both forms give what the
 same specification fixes ("Indexed containers" below). The budget
@@ -21,8 +21,7 @@ Open on the current core, each with what it needs:
   takes the subtree out. `under` and `retire` are proved; `end_waits` is
   not.
 - The world selection does not compile under Verus. Beyond the budget
-  tree, it needs specifications for `PairedArena`, `Poster` and the posts
-  table, then every function on `World::step`'s call graph, and the two
+  tree, it needs specifications for `Poster` and the posts table, then every function on `World::step`'s call graph, and the two
   design points in [world.md](world.md): a proc's step is unverified code,
   so Verus cannot tell that its `Env` still holds the world's core
   afterwards, and `step_one`'s `debug_assert!` that a proc which asked to
@@ -96,6 +95,7 @@ Verus selection, the way the Kani proofs are included:
 | `buf/src/arena.rs` | [`buf/arena.rs`](buf/arena.rs) |
 | `buf/src/store/fixed/indexed.rs`, the scan form | [`buf/store/fixed/indexed.rs`](buf/store/fixed/indexed.rs) |
 | `buf/src/store/grown/indexed.rs`, the tree form | [`buf/store/grown/indexed.rs`](buf/store/grown/indexed.rs) |
+| `buf/src/store/paired.rs` | [`buf/store/paired.rs`](buf/store/paired.rs) |
 | `buf/src/store/indexed.rs`, the ordering both forms are proved against | [`buf/store/indexed.rs`](buf/store/indexed.rs) |
 | `src/time.rs` | [`time.rs`](time.rs) |
 | `src/packet.rs` | [`packet.rs`](packet.rs) |
@@ -137,8 +137,8 @@ selection's packages first:
 | --- | ---: | --- | ---: | ---: |
 | `store` (normal containers, with `Keys` and `Places`) | 6.050 s | 34 verified, no errors. | 9 | 2 |
 | `fixed` (array containers) | 9.097 s | 45 verified, no errors; partial method coverage. | 9 | 8 |
-| `arena` (`Arena`, and both forms of `IndexedArena` and `IndexedTable`) | 12.839 s | 236 verified, no errors. | 12 | 4 |
-| `budget` | 111.640 s | 156 verified, no errors, with the ledger and `retire`. Its dependency pass verifies `fictionet-buf` (268 verified, no errors). | 15 | 4 |
+| `arena` (`Arena`, both forms of `IndexedArena` and `IndexedTable`, and `PairedArena`) | 27.513 s | 264 verified, no errors. | 12 | 7 |
+| `budget` | 170.689 s | 156 verified, no errors, with the ledger and `retire`. Its dependency pass verifies `fictionet-buf` (296 verified, no errors). | 15 | 7 |
 | `world` | 44.226 s | Does not compile under Verus: open, see above. Its dependency pass is the budget selection's (268 verified, no errors). | 15 | 4 |
 
 The trusted items are those in "Trust boundary" below that the selection
@@ -366,6 +366,25 @@ output) a trusted fact, so it stays open. For every other call, that the
 tree form returns what the scan form does is proved, from a state that
 the calls above reach.
 
+## Paired arena
+
+A `PairedArena` keeps the keyed part of each value in an `IndexedArena`
+and the rest in an `Arena`, at the same id. It keeps an invariant
+(`paired()`): both arenas are valid, the indexed one's set holds the
+pairs its values name, and the two are shaped alike (`shaped_alike`, in
+`buf/arena.rs`): as many slots, each at the same generation and full
+or empty alike, and the same free list. Two arenas shaped alike put a
+value in at the same slot and generation, so the `debug_assert!` in
+`insert` that both parts sit at the same id is proved, and so is the
+`expect` in `remove` that the rest of a live keyed part is there. `new`,
+`insert`, `remove`, `replace`, `rest_mut` and `parts_mut` keep the
+invariant, and each call carries the contracts of the arena calls it
+makes, over the keyed parts as an arena (`keyed_arena()`) and the rest
+of each id (`rest_at`). `matching` gives the ids of the keyed parts that
+name the key, as `IndexedArena::matching` does. `IndexedArena::replace`
+now also states, in both forms, that it changes its arena in place
+(`value_updated`), which keeps the two shaped alike.
+
 ## Instant
 
 An `Instant` is its time since the start, a natural number of nanoseconds
@@ -534,6 +553,11 @@ different from the trusted items above. These remain, each open:
   iterator adapters (`map_while`, `filter`) that vstd does not specify.
 - The normal `Table::range`, and `IndexedTable::range` in both forms,
   which returns it: the standard map's range, whose contract vstd lacks.
+- `PairedArena::iter`, `first` and `renumber`: `iter` maps the keyed
+  arena's walk through a closure, `first` returns what the tree form's
+  `first` does, whose contract is stated in that form's own
+  specifications, and `renumber` renumbers both arenas, which the shape
+  invariant does not yet follow. None is called from verified code yet.
 
 ## Toolchain
 
