@@ -182,6 +182,7 @@ mod ask;
 mod attach;
 mod basis;
 mod budget;
+mod buffers;
 mod combinators;
 mod core;
 mod env;
@@ -205,6 +206,7 @@ pub use self::ask::AskId;
 pub use self::attach::{AttachId, Frame, Input};
 pub use self::basis::Basis;
 pub use self::budget::{BudgetId, Charge};
+pub use self::buffers::{BufferView, PoolId, PoolView, WindowId, WindowView};
 pub use self::combinators::{
     Done, Elapsed, Join, Map, Repeat, Select, Selected, Then, Timeout, done, join, map, repeat,
     select, then, timeout,
@@ -385,6 +387,8 @@ pub enum Arena {
     Charges,
     /// The attached sandboxes.
     Attachments,
+    /// The buffers, windows and pools of the buffer table.
+    Buffers,
 }
 
 impl std::fmt::Display for Misstep {
