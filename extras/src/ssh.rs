@@ -72,7 +72,7 @@ pub struct Profile {
     pub identification: Identification,
     /// Ordered methods advertised on an ordinary authentication failure.
     pub authentication_methods: Vec<AuthMethod>,
-    /// Time allowed for authentication.
+    /// Time allowed for authentication. Zero means no limit.
     pub login_grace: Duration,
     /// Failed authentication attempts allowed before disconnecting.
     pub max_attempts: u32,

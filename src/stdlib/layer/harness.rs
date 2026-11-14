@@ -192,6 +192,13 @@ impl<L: Layer<Lower = ByteStream>> Harness<L> {
             .sum()
     }
 
+    /// The bytes the transport may still take, `None` for any number, for
+    /// explorations.
+    #[cfg(feature = "explore")]
+    pub fn room(&self) -> Option<usize> {
+        self.room
+    }
+
     /// Whether the stack ended its direction.
     pub fn ended(&self) -> bool {
         self.ended

@@ -1,10 +1,20 @@
-//! Cancellation and completion on the production opened stream.
+//! Writes through the production opened stream, `Opened::poll_write` and
+//! `poll_flush`, as the old `Write.tla` checked them: a caller writes
+//! strings of up to three bytes over two letters, retries after a Pending
+//! or moves on to other bytes, and flushes, five calls in all, while the
+//! connection below takes bytes as room comes.
 //!
-//! The caller may replace the bytes after any pending call. Every accepted
-//! prefix must be confirmed by that call exactly once; flushing must wait
-//! for the carrier. The complete call history distinguishes opaque runner
-//! states. No clock moves and the layer has no timers.
+//! The stack is a layer that takes at most `admission` bytes of a write
+//! (`Chunk` in the old model) and reports what the connection wrote. The
+//! connection takes as much as it has room for and registers the caller's
+//! waker when it has none, unless it is the control that loses wakes.
+//!
+//! The key is the state the code holds: the opened stream's snapshot (its
+//! runner, what is outstanding, how it ended), the stack's fields, the
+//! connection's room and waker, and the bytes taken and not yet confirmed
+//! or not yet on the wire. [`check`] states the properties on every state.
 
+use std::collections::VecDeque;
 use std::convert::Infallible;
 use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll, Waker};
@@ -13,19 +23,37 @@ use fictionet::stdlib::layer::{
     Admit, Budget, ByteStream, Chunk, Env, Layer, StreamCommand, StreamEvent,
 };
 use fictionet::stdlib::network::{ConnError, Connection};
-use fictionet::stdlib::services::stack::Opened;
+use fictionet::stdlib::services::stack::{Opened, OpenedSnapshot, WriteMutation};
 use fictionet::{Cx, Seed};
 
 use crate::{Model, StateKey};
 
-#[derive(Default)]
+/// The most calls a caller makes (`MaxCalls`).
+const CALLS: u8 = 5;
+/// The most times the connection gets room.
+const ROOMS: u8 = 3;
+
+/// What the connection and the stack share with the explorer.
+#[derive(Debug, Default)]
 struct Wire {
     room: usize,
-    bytes: Vec<u8>,
     waiter: Option<Waker>,
+    /// Bytes the stack took that have not reached the connection, in order.
+    taken: VecDeque<u8>,
+    /// Bytes the stack took that no call has confirmed yet, in order.
+    unconfirmed: VecDeque<u8>,
+    /// The stack took a write while bytes of an earlier one were not yet
+    /// on the connection, or the connection got bytes the stack never
+    /// took.
+    duplicate: bool,
 }
 
-pub struct Carrier(Arc<Mutex<Wire>>, bool);
+/// The connection below, which takes what it has room for.
+pub struct Carrier {
+    wire: Arc<Mutex<Wire>>,
+    wakes: bool,
+}
+
 impl Connection for Carrier {
     fn poll_read(
         &mut self,
@@ -41,15 +69,19 @@ impl Connection for Carrier {
         cx: &mut Context<'_>,
         bytes: &[u8],
     ) -> Poll<Result<usize, ConnError>> {
-        let mut wire = self.0.lock().unwrap();
+        let mut wire = self.wire.lock().unwrap();
         if wire.room == 0 {
-            if self.1 {
+            if self.wakes {
                 wire.waiter = Some(cx.waker().clone());
             }
             return Poll::Pending;
         }
         let n = wire.room.min(bytes.len());
-        wire.bytes.extend_from_slice(&bytes[..n]);
+        for byte in &bytes[..n] {
+            if wire.taken.pop_front() != Some(*byte) {
+                wire.duplicate = true;
+            }
+        }
         wire.room -= n;
         Poll::Ready(Ok(n))
     }
@@ -58,13 +90,15 @@ impl Connection for Carrier {
     }
 }
 
-/// A byte preserving layer with independently bounded admission.
+/// A byte preserving layer that takes at most `limit` bytes of a write and
+/// reports what went below written.
 pub struct Transfer {
     limit: usize,
     command: Option<Chunk>,
     credit: u64,
-    accepted: Vec<u8>,
+    wire: Arc<Mutex<Wire>>,
 }
+
 impl Layer for Transfer {
     type Lower = ByteStream;
     type Upper = ByteStream;
@@ -96,7 +130,13 @@ impl Layer for Transfer {
         };
         let n = chunk.len().min(self.limit);
         let prefix = chunk.split_to(n);
-        self.accepted.extend_from_slice(&prefix);
+        let mut wire = self.wire.lock().unwrap();
+        if !wire.taken.is_empty() {
+            wire.duplicate = true;
+        }
+        wire.taken.extend(prefix.iter());
+        wire.unconfirmed.extend(prefix.iter());
+        drop(wire);
         self.command = Some(prefix);
         Ok(if chunk.is_empty() {
             Admit::Taken
@@ -112,20 +152,64 @@ impl Layer for Transfer {
     }
 }
 
+/// What the caller and the connection do.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Choice {
-    Write(u8, u8),
-    Room(usize),
+    /// `poll_write` of these bytes.
+    Write(Bytes),
+    /// `poll_flush`.
     Flush,
+    /// The connection gets room for this many bytes.
+    Room(usize),
+    /// The connection takes everything from now on, and the caller
+    /// flushes.
     Drain,
 }
 
+/// A string of one to three bytes over two letters.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Bytes {
+    len: u8,
+    letters: [u8; 3],
+}
+
+impl Bytes {
+    fn all() -> impl Iterator<Item = Bytes> {
+        (1..=3u8).flat_map(|len| {
+            (0..1u8 << len).map(move |bits| Bytes {
+                len,
+                letters: [0, 1, 2].map(|i| {
+                    if i < len && bits >> i & 1 == 1 {
+                        b'b'
+                    } else {
+                        b'a'
+                    }
+                }),
+            })
+        })
+    }
+
+    fn as_slice(&self) -> &[u8] {
+        &self.letters[..usize::from(self.len)]
+    }
+}
+
+/// The properties of the old `Write.tla`, and the flush rule.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Violation {
+    /// No byte is confirmed to a caller twice, and every byte the stack
+    /// took is confirmed.
     ConfirmedOnce,
+    /// `Ok(k)` only when the call's first `k` bytes are what the stack
+    /// took.
     ConfirmedIsTheCallers,
+    /// A new write is taken only once the one before is all on the
+    /// connection, and the connection gets only what the stack took.
     NoDuplicate,
+    /// `Pending` only with a waker registered for what can move next.
     NoHang,
+    /// A flush returns only once every confirmed byte is on the
+    /// connection.
     FlushFence,
 }
 
@@ -134,30 +218,57 @@ pub struct State {
     cx: Cx,
     _lab: crate::lab::LabRun,
     wire: Arc<Mutex<Wire>>,
-    path: Vec<Choice>,
-    confirmed: Vec<u8>,
     calls: u8,
     rooms: u8,
     drained: bool,
     failure: Option<Violation>,
 }
+
+/// What two states must share to be one.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct Key {
+    opened: OpenedSnapshot,
+    stack: (Option<Vec<u8>>, u64),
+    room: usize,
+    waiter: bool,
+    taken: Vec<u8>,
+    unconfirmed: Vec<u8>,
+    duplicate: bool,
+    calls: u8,
+    rooms: u8,
+    drained: bool,
+    failure: Option<Violation>,
+}
+
 impl StateKey for State {
-    type Key = (Vec<Choice>, Vec<u8>, Vec<u8>, Option<Violation>);
+    type Key = Key;
     type Clock = ();
-    fn key(&self) -> Self::Key {
-        (
-            self.path.clone(),
-            self.confirmed.clone(),
-            self.wire.lock().unwrap().bytes.clone(),
-            self.failure,
-        )
+    fn key(&self) -> Key {
+        let wire = self.wire.lock().unwrap();
+        let stack = self.opened.stack();
+        Key {
+            opened: self.opened.snapshot(self.cx.now()),
+            stack: (stack.command.as_ref().map(|c| c.to_vec()), stack.credit),
+            room: wire.room,
+            waiter: wire.waiter.is_some(),
+            taken: wire.taken.iter().copied().collect(),
+            unconfirmed: wire.unconfirmed.iter().copied().collect(),
+            duplicate: wire.duplicate,
+            calls: self.calls,
+            rooms: self.rooms,
+            drained: self.drained,
+            failure: self.failure,
+        }
     }
     fn clock(&self) {}
 }
 
+/// The opened stream over a stack that takes `admission` bytes at a time,
+/// with one rule broken or none.
 pub struct Writes {
     pub admission: usize,
     pub wakes: bool,
+    pub mutation: WriteMutation,
 }
 
 fn context() -> (Cx, crate::lab::LabRun) {
@@ -174,6 +285,76 @@ fn context() -> (Cx, crate::lab::LabRun) {
     (cx, lab)
 }
 
+/// The safety properties, checked on every state.
+pub fn check(state: &State) -> Result<(), Violation> {
+    if let Some(failure) = state.failure {
+        return Err(failure);
+    }
+    let wire = state.wire.lock().unwrap();
+    if wire.duplicate {
+        return Err(Violation::NoDuplicate);
+    }
+    // Between calls every byte the stack took has been confirmed.
+    if !wire.unconfirmed.is_empty() {
+        return Err(Violation::ConfirmedOnce);
+    }
+    if state.drained && !wire.taken.is_empty() {
+        return Err(Violation::FlushFence);
+    }
+    Ok(())
+}
+
+impl State {
+    fn write(&mut self, bytes: &[u8]) {
+        let mut cx = Context::from_waker(Waker::noop());
+        self.wire.lock().unwrap().waiter = None;
+        match self.opened.poll_write(&self.cx, &mut cx, bytes) {
+            Poll::Ready(Ok(n)) => {
+                let mut wire = self.wire.lock().unwrap();
+                if n > bytes.len() || n > wire.unconfirmed.len() {
+                    self.failure = Some(Violation::ConfirmedIsTheCallers);
+                    return;
+                }
+                for byte in &bytes[..n] {
+                    if wire.unconfirmed.pop_front() != Some(*byte) {
+                        self.failure = Some(Violation::ConfirmedIsTheCallers);
+                    }
+                }
+            }
+            Poll::Pending => {
+                let wire = self.wire.lock().unwrap();
+                if wire.waiter.is_none() {
+                    self.failure = Some(Violation::NoHang);
+                }
+                if !wire.unconfirmed.is_empty() {
+                    self.failure = Some(Violation::ConfirmedOnce);
+                }
+            }
+            Poll::Ready(Err(_)) => self.failure = Some(Violation::ConfirmedIsTheCallers),
+        }
+    }
+
+    fn flush(&mut self) {
+        let mut cx = Context::from_waker(Waker::noop());
+        self.wire.lock().unwrap().waiter = None;
+        match self.opened.poll_flush(&self.cx, &mut cx) {
+            Poll::Ready(Ok(())) => {
+                if !self.wire.lock().unwrap().taken.is_empty() {
+                    self.failure = Some(Violation::FlushFence);
+                }
+            }
+            Poll::Pending => {
+                if self.drained {
+                    self.failure = Some(Violation::FlushFence);
+                } else if self.wire.lock().unwrap().waiter.is_none() {
+                    self.failure = Some(Violation::NoHang);
+                }
+            }
+            Poll::Ready(Err(_)) => self.failure = Some(Violation::FlushFence),
+        }
+    }
+}
+
 impl Model for Writes {
     type State = State;
     type Choice = Choice;
@@ -185,20 +366,23 @@ impl Model for Writes {
             limit: self.admission,
             command: None,
             credit: 0,
-            accepted: Vec::new(),
+            wire: wire.clone(),
         };
+        let mut opened = Opened::new(
+            &cx,
+            Carrier {
+                wire: wire.clone(),
+                wakes: self.wakes,
+            },
+            layer,
+            Budget::new(1024 * 1024),
+        );
+        opened.mutate(self.mutation);
         State {
-            opened: Opened::new(
-                &cx,
-                Carrier(wire.clone(), self.wakes),
-                layer,
-                Budget::new(1024 * 1024),
-            ),
+            opened,
             cx,
             _lab: lab,
             wire,
-            path: Vec::new(),
-            confirmed: Vec::new(),
             calls: 0,
             rooms: 0,
             drained: false,
@@ -206,55 +390,23 @@ impl Model for Writes {
         }
     }
     fn choices(&self, s: &State, out: &mut Vec<Choice>) {
-        if s.drained {
+        if s.drained || s.failure.is_some() {
             return;
         }
-        if s.calls < 3 {
-            out.extend([
-                Choice::Write(1, 1),
-                Choice::Write(2, 1),
-                Choice::Write(1, 2),
-                Choice::Write(2, 2),
-                Choice::Flush,
-            ]);
+        if s.calls < CALLS {
+            out.extend(Bytes::all().map(Choice::Write));
+            out.push(Choice::Flush);
         }
-        if s.rooms < 2 {
+        if s.rooms < ROOMS {
             out.extend([Choice::Room(1), Choice::Room(2)]);
         }
         out.push(Choice::Drain);
     }
     fn apply(&self, s: &mut State, choice: Choice) {
-        s.path.push(choice);
-        let mut cx = Context::from_waker(Waker::noop());
         match choice {
-            Choice::Write(first, len) => {
+            Choice::Write(bytes) => {
                 s.calls += 1;
-                let bytes = [first, 3 - first];
-                let before = s.opened.stack().accepted.len();
-                match s
-                    .opened
-                    .poll_write(&s.cx, &mut cx, &bytes[..usize::from(len)])
-                {
-                    Poll::Ready(Ok(n)) => {
-                        if n == 0
-                            || n > usize::from(len)
-                            || s.opened.stack().accepted[before..] != bytes[..n]
-                        {
-                            s.failure = Some(Violation::ConfirmedIsTheCallers);
-                        } else {
-                            s.confirmed.extend_from_slice(&bytes[..n]);
-                        }
-                    }
-                    Poll::Pending => {
-                        if s.opened.stack().accepted.len() != before {
-                            s.failure = Some(Violation::NoDuplicate);
-                        }
-                        if s.wire.lock().unwrap().waiter.is_none() {
-                            s.failure = Some(Violation::NoHang);
-                        }
-                    }
-                    Poll::Ready(Err(_)) => s.failure = Some(Violation::ConfirmedIsTheCallers),
-                }
+                s.write(bytes.as_slice());
             }
             Choice::Room(n) => {
                 s.rooms += 1;
@@ -264,93 +416,21 @@ impl Model for Writes {
                     waker.wake();
                 }
             }
-            Choice::Flush | Choice::Drain => {
-                if choice == Choice::Drain {
-                    s.wire.lock().unwrap().room = usize::MAX;
-                    s.drained = true;
-                } else {
-                    s.calls += 1;
-                }
-                match s.opened.poll_flush(&s.cx, &mut cx) {
-                    Poll::Ready(Ok(())) => {
-                        if s.wire.lock().unwrap().bytes != s.confirmed {
-                            s.failure = Some(Violation::FlushFence);
-                        }
-                    }
-                    Poll::Pending => {
-                        if s.drained {
-                            s.failure = Some(Violation::FlushFence);
-                        } else if s.wire.lock().unwrap().waiter.is_none() {
-                            s.failure = Some(Violation::NoHang);
-                        }
-                    }
-                    Poll::Ready(Err(_)) => s.failure = Some(Violation::FlushFence),
-                }
+            Choice::Flush => {
+                s.calls += 1;
+                s.flush();
+            }
+            Choice::Drain => {
+                s.wire.lock().unwrap().room = usize::MAX;
+                s.drained = true;
+                s.flush();
             }
         }
     }
     fn check(&self, s: &State) -> Result<(), Violation> {
-        if let Some(failure) = s.failure {
-            return Err(failure);
-        }
-        if s.opened.stack().accepted != s.confirmed {
-            return Err(Violation::ConfirmedOnce);
-        }
-        let wire = s.wire.lock().unwrap();
-        if !s.confirmed.starts_with(&wire.bytes) {
-            return Err(Violation::NoDuplicate);
-        }
-        if s.drained && wire.bytes != s.confirmed {
-            return Err(Violation::FlushFence);
-        }
-        Ok(())
+        check(s)
     }
     fn settled(&self, s: &State) -> bool {
-        s.drained
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::{Bounds, Verdict, explore};
-    #[test]
-    fn cancelled_writes_keep_only_confirmed_prefixes() {
-        for admission in [1, 2] {
-            let report = explore(
-                &Writes {
-                    admission,
-                    wakes: true,
-                },
-                Bounds {
-                    states: 100_000,
-                    depth: 20,
-                },
-            );
-            assert!(matches!(report.verdict, Verdict::Holds), "{report}");
-        }
-    }
-    #[test]
-    fn carrier_without_a_wake_breaks_progress() {
-        let report = explore(
-            &Writes {
-                admission: 2,
-                wakes: false,
-            },
-            Bounds {
-                states: 100_000,
-                depth: 20,
-            },
-        );
-        assert!(
-            matches!(
-                report.verdict,
-                Verdict::Violated {
-                    violation: Violation::NoHang,
-                    ..
-                }
-            ),
-            "{report}"
-        );
+        s.drained || s.failure.is_some()
     }
 }
