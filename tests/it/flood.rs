@@ -154,16 +154,15 @@ async fn get(machine: &Machine, fcx: &Cx, to: Ipv4Addr, host: &str) -> Duration 
         .connect(fcx, SocketAddr::new(to.into(), 80))
         .await
         .expect("the other sandbox connects");
-    conn.write_all(
-        fcx,
-        format!("GET / HTTP/1.0\r\nHost: {host}\r\n\r\n").as_bytes(),
+    fcx.until_cancelled(
+        conn.write_all(format!("GET / HTTP/1.0\r\nHost: {host}\r\n\r\n").as_bytes()),
     )
     .await
     .unwrap();
     let mut got = Vec::new();
     let mut buf = [0u8; 4096];
     loop {
-        match conn.read(fcx, &mut buf).await.unwrap() {
+        match fcx.until_cancelled(conn.read(&mut buf)).await.unwrap() {
             0 => break,
             n => got.extend_from_slice(&buf[..n]),
         }
