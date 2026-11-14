@@ -213,6 +213,11 @@ impl MachineOut {
 
 /// A part of a net that forwards packets: given each packet that comes in
 /// at one of its plugs, it sends what it lets through out of its plugs.
+///
+/// `room` is the fabric's budget node, as the fabric's step reaches it.
+/// An element that keeps packets past the call, such as a delay's queue,
+/// charges what it keeps there and gives it back when it lets them go;
+/// one that keeps nothing ignores it.
 pub trait Element {
     /// Takes `packet`, which came in at `from`, at time `now`.
     fn forward(
