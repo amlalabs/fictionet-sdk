@@ -551,9 +551,9 @@ feature run the rule as before. Each is registered with `breaks` (or
 | `Http2Rfc_without_takeack` | `RefusesAwaitedAck` (`begin`, SETTINGS ACK), two | breaks `AckHandling`: 14 states |
 | `Http2Rfc_without_checkfirst` | `ActsBeforeSettings` (`begin`), one | breaks `FirstFrameSettings`, client to server: 13 states |
 | `Http2Rfc_without_checkfirst_update` | the same variant, server to client only | breaks `FirstFrameSettings`, server to client: 75 states |
-| `Http2Rfc_without_framecap` | Kani: `a_frame_fits_both_windows_and_the_frame_size` (`kani/flow.rs`) proves `sendable`, which `send_one` frames with, never exceeds the frame size (`n <= frame`) for every input | proved; its run on `sendable` without the frame term is to follow |
+| `Http2Rfc_without_framecap` | Kani: `a_frame_fits_both_windows_and_the_frame_size` (`kani/flow.rs`) proves `sendable`, which `send_one` frames with, never exceeds the frame size (`n <= frame`) for every input | proved on main at b6ea7f2de (Kani 0.68.0, CBMC 0.4 s); with `sendable` without its `.min(frame)`, the deleted config's edit, it fails: "assertion failed: n <= len && n <= frame && n <= conn_room && n <= stream_room", and passes again once the term is back |
 | `Http2Rfc_without_sendcheck` | `SendsPastStreamWindow` (`send_one`, `sendable`'s stream window, `has_frame`), three | breaks `SendWithinWindows`: 181 states |
-| `Http2Rfc_without_positivecredit` | Kani: `credit_back_tops_the_window_up_to_the_room` (`kani/flow.rs`) proves the credit `release` writes is positive (`back > 0`) for every window and room | proved; its run on `credit_back` without `back > 0` is to follow |
+| `Http2Rfc_without_positivecredit` | Kani: `credit_back_tops_the_window_up_to_the_room` (`kani/flow.rs`) proves the credit `release` writes is positive (`back > 0`) for every window and room | proved on main at b6ea7f2de (Kani 0.68.0, CBMC 0.3 s); with `credit_back` without its `back > 0`, the deleted config's edit, it fails: "assertion failed: back > 0", and passes again once the check is back |
 | `Http2Rfc_without_zeroreset` | `IgnoresZeroIncrement` (`refused`'s stream arm, one line), three | breaks `WindowUpdateZero`: 937 states |
 | `Http2Rfc_without_checkidle` | `TakesIdleFrames`, the stream-rules part's variant, which breaks the same idle check in `idle()` | breaks `WindowUpdateIdle`: 80 states |
 | `Http2Rfc_without_checkconnoverflow` | `TakesConnectionCreditPastMaximum` (WINDOW_UPDATE arm), two | breaks `ConnWindowUpdate`: 78 states |
@@ -1144,3 +1144,17 @@ one run), and each failed for that break:
 With a symbolic count of preface bytes already read, the `scan` harness ran
 out of 12 GiB; it runs each of the 24 counts in turn instead.
 
+
+## Key audit baseline
+
+These baselines ran on 2026-11-14 under the 6 GiB cap, after the Layer
+contract and runner changes. The commit column names the merged source
+with this audit series applied. Other bounds retain their earlier strength.
+
+| Baseline | States | Transitions | Merges | Time | Verdict | Commit |
+| --- | ---: | ---: | ---: | --- | --- | --- |
+| HTTP/2 stream rules on Http2, a run of CONTINUATION | 3,191 | 4,219 | 1,029 | 187.46ms | Holds, key audited | 3353fe6f3 |
+| HTTP/2 fragmented frame envelopes | 344 | 4,146 | 3,803 | 51.29ms | Holds, key audited | 3353fe6f3 |
+| Http2 receive windows at their edges | 972 | 1,813 | 842 | 116.32ms | Holds, key audited | 3353fe6f3 |
+| Http2 flow across children Stalled | 2,871 | 5,138 | 2,268 | 1.05s | Holds, key audited | 3353fe6f3 |
+| the switch to HTTP/1 | 142 | 303 | 162 | 9.26ms | Holds, key audited | 3353fe6f3 |

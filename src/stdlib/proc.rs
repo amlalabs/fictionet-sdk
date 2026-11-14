@@ -74,6 +74,10 @@ pub trait Procs {
     /// such as Multipath TCP's. A world whose listeners put none names
     /// [`NoSegments`](super::network::tcp::NoSegments).
     type Segments;
+    /// What gets each TCP connection's proc stepped again when a layer of
+    /// its stack is woken ([`ConnectionWake`](super::network::ConnectionWake)).
+    /// A world with no async code, as every world that forks, names `()`.
+    type Wake;
     /// The stack above each bound UDP socket: a layer over its datagrams,
     /// each with the peer's address. A world that runs no sockets names
     /// [`NoStack`]`<Datagrams<SocketAddr>>`.
@@ -145,7 +149,7 @@ macro_rules! procs {
 
 procs! {
     /// One TCP connection, with its stack above it.
-    Connection(ConnectionProc<K::Stack, K::Segments>),
+    Connection(ConnectionProc<K::Stack, K::Segments, K::Wake>),
     /// One bound UDP socket, with its stack above it.
     Socket(SocketProc<K::Socket>),
     /// A port held in the network's port table.

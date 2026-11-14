@@ -10,15 +10,16 @@ use std::task::{Context, Poll, Wake, Waker};
 
 use super::region::{Join, RegionId, Regions};
 use super::{Inbox, RunProc, RunShared};
+use crate::JoinError;
 use crate::cx::is_cancel;
 use crate::stdlib::layer::{ByteStream, Datagrams, Top};
 use crate::stdlib::network::tcp::NoSegments;
-use crate::stdlib::network::{NetState, Network};
+use crate::stdlib::network::{ConnectionWake, NetState, Network};
 use crate::stdlib::proc::Procs;
 use crate::stdlib::services::stack::Boxed;
 use crate::time::Instant;
 use crate::world::{AskId, Env, LinkEnd, ProcId, Step};
-use crate::{Cx, JoinError};
+use fictionet_buf::{StackWake, TaskHold};
 use std::convert::Infallible;
 use std::net::SocketAddr;
 
@@ -65,6 +66,82 @@ pub struct AsyncState {
 impl Network for AsyncState {
     fn network(&mut self) -> &mut NetState {
         &mut self.network
+    }
+}
+
+/// What gets a connection proc of the run stepped again when a layer it
+/// runs is woken: an ask the proc keeps ([`Env::ask_again`]), a waker that
+/// has the run answer it, and the proc's hold on that waker, which the
+/// layers' environment wakes.
+pub struct RunWake {
+    hold: TaskHold,
+    stack: Arc<StackWake>,
+    /// The ask, once the first step made it.
+    ask: Option<AskId>,
+}
+
+impl Default for RunWake {
+    fn default() -> RunWake {
+        let hold = TaskHold::new();
+        let stack = Arc::new(StackWake::new(&hold));
+        RunWake {
+            hold,
+            stack,
+            ask: None,
+        }
+    }
+}
+
+impl<P> ConnectionWake<AsyncState, P> for RunWake {
+    /// Takes an answer that came, and waits for the next. The first time,
+    /// and if the core no longer keeps the ask, it asks anew. After the
+    /// run has gone, it waits for nothing.
+    fn arm(&mut self, env: &mut Env<'_, AsyncState, P>) {
+        if let Some(ask) = self.ask
+            && env.ask_again(ask).is_some()
+        {
+            return;
+        }
+        let Some(run) = env.state().run.upgrade() else {
+            return;
+        };
+        let ask = env.ask();
+        // A new ask has no answer: this declares the wait for its first.
+        let kept = env.ask_again(ask);
+        debug_assert_eq!(kept, Some(false), "a new ask has no answer");
+        let waker = Waker::from(Arc::new(Answers {
+            ask,
+            queue: run.queue.clone(),
+        }));
+        self.hold.set(&waker);
+        self.ask = Some(ask);
+    }
+
+    fn stack(&self) -> Option<&Arc<StackWake>> {
+        Some(&self.stack)
+    }
+
+    fn forget(&mut self, env: &mut Env<'_, AsyncState, P>) {
+        if let Some(ask) = self.ask.take() {
+            env.forget(ask);
+        }
+    }
+}
+
+/// A waker that answers one ask each time it is woken, for a proc that
+/// keeps the ask ([`Env::ask_again`]).
+struct Answers {
+    ask: AskId,
+    queue: Arc<Inbox>,
+}
+
+impl Wake for Answers {
+    fn wake(self: Arc<Self>) {
+        self.wake_by_ref()
+    }
+
+    fn wake_by_ref(self: &Arc<Self>) {
+        self.queue.answer(self.ask);
     }
 }
 
@@ -368,15 +445,15 @@ impl AsyncState {
 
 /// The state of a world whose procs are tasks woken by wakers, as a run's
 /// is, for the stdlib's handle connections: a TCP connection or UDP socket
-/// whose endpoint is driven by a task of its own, the tunnel, and the
-/// opened stack. Such a connection keeps the waker of the task being
-/// stepped while it waits, and wakes it when it can move on, which readies
-/// the task. The core does not see that wait, so a proc that waits this
-/// way cannot be forked or explored.
+/// whose endpoint is driven by a task of its own, and the tunnel. Such a
+/// connection keeps the waker of the task being stepped while it waits,
+/// and wakes it when it can move on, which readies the task. The core does
+/// not see that wait, so a proc that waits this way cannot be forked or
+/// explored.
 ///
 /// It goes with the handles: TCP and UDP's when their connections become
-/// procs of their own (M5.T), and the opened stack's and the tunnel's when
-/// the stack runner becomes a step (M5.C). `cargo xtask stdlib-generic`
+/// procs of their own (M5.T), and the tunnel's when the stack runner
+/// hands over a connection that is a step. `cargo xtask stdlib-generic`
 /// allows the bound only in those files until then.
 pub(crate) trait TaskWaker<P>: Sized {
     /// The waker of the task being stepped.
@@ -386,18 +463,6 @@ pub(crate) trait TaskWaker<P>: Sized {
     /// Where no task is being stepped, such as in a proc of the world
     /// that is not a task.
     fn task_waker(&mut self) -> Waker;
-
-    /// Calls `with` with `env` lent to the tasks of `fcx`'s run, which
-    /// reach it as they reach the `Env` of the task being polled: for a
-    /// connection whose runner reaches the world through `fcx`, such as
-    /// the opened stack's under a read.
-    ///
-    /// # Panics
-    ///
-    /// If no task of `fcx`'s run is being polled on this thread, or its
-    /// `Env` is lent: it is lent again only from inside a call that took
-    /// it, such as a connection's.
-    fn lend_again<R>(env: &mut Env<'_, Self, P>, fcx: &Cx, with: impl FnOnce() -> R) -> R;
 }
 
 impl TaskWaker<RunProc> for AsyncState {
@@ -407,14 +472,6 @@ impl TaskWaker<RunProc> for AsyncState {
             .current
             .and_then(|seq| tasks.live.get(&seq)?.waker.clone())
             .unwrap_or_else(|| panic!("{}", super::OUTSIDE))
-    }
-
-    fn lend_again<R>(
-        env: &mut Env<'_, AsyncState, RunProc>,
-        fcx: &Cx,
-        with: impl FnOnce() -> R,
-    ) -> R {
-        fcx.run.lend.lend_again(env, with)
     }
 }
 
@@ -643,11 +700,11 @@ pub struct AsyncProcs;
 
 impl Procs for AsyncProcs {
     type Own = Async;
-    /// A run's connections run any stack that asks the world for no work:
-    /// one whose work is a job stays under its endpoint until jobs become
-    /// steps.
-    type Stack = Boxed<ByteStream, Top, Infallible>;
+    /// A run's connections run any stack, whose work runs in the run's
+    /// tasks.
+    type Stack = super::RunBoxed<ByteStream, Top>;
     type Segments = NoSegments;
+    type Wake = RunWake;
     /// A run's sockets run any stack that asks the world for no work, as
     /// its connections do.
     type Socket = Boxed<Datagrams<SocketAddr>, Top, Infallible>;

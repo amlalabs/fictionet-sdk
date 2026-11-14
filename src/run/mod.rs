@@ -24,13 +24,14 @@ mod task;
 
 mod job;
 pub use self::job::{
-    JobRegion, JobStart, RunBoxed, RunBoxedWork, RunWork, Spawn, Spawned, TaskWorks,
+    InRegion, JobRegion, JobStart, RunBoxed, RunBoxedWork, RunWork, Spawn, Spawned, TaskWorks,
+    Waking,
 };
 
 pub(crate) use self::lend::Lend;
 pub(crate) use self::region::{RegionId, RegionKey};
 pub(crate) use self::task::TaskWaker;
-pub use self::task::{Async, AsyncProcs, AsyncState};
+pub use self::task::{Async, AsyncProcs, AsyncState, RunWake};
 
 /// The proc type of the run's world: the stdlib's proc enum, with the
 /// run's tasks as its own procs and boxed stacks above its connections.

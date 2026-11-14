@@ -60,7 +60,7 @@ impl StateKey for State {
 }
 
 /// One independently scheduled action.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Choice {
     /// The peer sends one packet.
     Consume,

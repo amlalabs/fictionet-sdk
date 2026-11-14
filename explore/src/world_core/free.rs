@@ -70,6 +70,10 @@ pub enum Action {
     Await,
     /// Ends, which cancels its children.
     Done,
+    /// Waits for the other end of the link it holds to take a packet it
+    /// sent, if one waits there. Only in the world the core's mutations run
+    /// in, where the lab keeps each proc's own account of what it waits for.
+    WaitTaken,
     /// Calls `again` having done nothing: the misstep the world ends a
     /// proc for. Only in the world the core's mutations run in.
     Spin,
@@ -94,6 +98,9 @@ pub struct Free {
     /// The end it found empty in its last step, and waits for a packet at,
     /// by its own account.
     reading: Option<LinkEnd>,
+    /// The end it waits at for a take, by its own account, and how many
+    /// of its packets waited at the other end when it began to wait.
+    taking: Option<(LinkEnd, usize)>,
 }
 
 impl Free {
@@ -107,6 +114,7 @@ impl Free {
             held: None,
             ask: None,
             reading: None,
+            taking: None,
         }
     }
 
@@ -114,6 +122,12 @@ impl Free {
     /// empty in its last step.
     pub fn reading(&self) -> Option<LinkEnd> {
         self.reading
+    }
+
+    /// The end it waits at for a take, by its own account, and how many of
+    /// its packets waited at the other end when it began to wait.
+    pub fn taking(&self) -> Option<(LinkEnd, usize)> {
+        self.taking
     }
 
     /// The end `action` sends from, if it sends.
@@ -158,6 +172,9 @@ impl Free {
         out.extend(SLEEPS.map(Action::Sleep));
         if self.end.is_some() {
             out.extend([Action::Recv, Action::Send, Action::Close]);
+            if seen.accounts {
+                out.push(Action::WaitTaken);
+            }
         }
         if self.inbox.is_some() {
             out.extend([Action::RecvMail, Action::CloseMail]);
@@ -196,6 +213,17 @@ impl Free {
             Action::Recv => return self.recv(self.end(), env),
             Action::Send => return self.send(self.end(), env),
             Action::Close => env.close(self.end()),
+            Action::WaitTaken => {
+                let end = self.end();
+                let sent = env.waiting(end.other());
+                if sent == 0 {
+                    // Nothing it sent waits there: nothing to wait for.
+                    return Waits::Not;
+                }
+                env.wait_taken(end);
+                self.taking = Some((end, sent));
+                return Waits::For;
+            }
             Action::RecvMail => {
                 let (read, _) = self.inbox.expect("a proc reads only an inbox it made");
                 return self.recv(read, env);
@@ -296,6 +324,7 @@ impl Step<Seen, Part> for Free {
             .expect("the explorer chose this step's action");
         // What it waited for before, it no longer waits for once stepped.
         self.reading = None;
+        self.taking = None;
         if action == Action::Done {
             return Poll::Ready(());
         }
@@ -329,6 +358,9 @@ impl Rebase for Free {
         self.held.rebase(basis);
         self.ask.rebase(basis);
         self.reading.rebase(basis);
+        if let Some((end, _)) = &mut self.taking {
+            end.rebase(basis);
+        }
     }
 }
 
