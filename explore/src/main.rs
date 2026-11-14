@@ -24,6 +24,7 @@ use fictionet_explore::children::{self, ChildrenOverMux};
 
 use fictionet_explore::datagrams::{self, DatagramRun};
 use fictionet_explore::http2_flow;
+use fictionet_explore::http2_layer_flow::rfc::OPENING;
 use fictionet_explore::lab_clock::{LabClock, Task};
 use fictionet_explore::qpack_feedback::{Feedback, FeedbackMutation};
 use fictionet_explore::qpack_storage::{Caller as StorageCaller, Storage};
@@ -124,6 +125,20 @@ enum Exploration {
     /// RFC 9113's flow control and SETTINGS, on the server layer and on the
     /// session, and their controls.
     Http2FlowRules,
+    /// The server layer against RFC 9113's flow control and SETTINGS, five
+    /// client frames after a first SETTINGS of an initial window of
+    /// 2^31 - 2.
+    Http2RfcAfterInitialBelowMax,
+    /// The same, after a first SETTINGS of an initial window of 0.
+    Http2RfcAfterInitialZero,
+    /// The same, after a first SETTINGS of initial windows of 1 then
+    /// 2^31 - 1.
+    Http2RfcAfterInitialOneThenMax,
+    /// The same, after a first SETTINGS of the largest frame size and an
+    /// unknown identifier.
+    Http2RfcAfterFrameSize,
+    /// The same, after an empty first SETTINGS.
+    Http2RfcAfterEmptySettings,
     /// Flow control, stream lifecycle and the end of a connection across
     /// the server layer and its children, and their controls.
     Http2Composition,
@@ -814,6 +829,11 @@ impl Exploration {
             Exploration::Http2Layer => http2(),
             Exploration::Http2Streams => http2_streams(),
             Exploration::Http2FlowRules => http2_flow_rules(),
+            Exploration::Http2RfcAfterInitialBelowMax => http2_rfc_after(OPENING[0]),
+            Exploration::Http2RfcAfterInitialZero => http2_rfc_after(OPENING[1]),
+            Exploration::Http2RfcAfterInitialOneThenMax => http2_rfc_after(OPENING[2]),
+            Exploration::Http2RfcAfterFrameSize => http2_rfc_after(OPENING[3]),
+            Exploration::Http2RfcAfterEmptySettings => http2_rfc_after(OPENING[4]),
             Exploration::Http2Composition => http2_composition(),
             Exploration::Http2Switch => http2_switch(),
             Exploration::Dissector => dissectors(),
@@ -2283,12 +2303,15 @@ fn http2_flow_rules() -> usize {
 
     let mut failures = 0;
 
-    // Http2Rfc's alphabet with three client frames, every first choice
-    // explored on its own, and the receive windows at their edges.
-    failures += usize::from(!check(
-        "Http2 flow and SETTINGS rules, three client frames",
-        &layer::rfc::base(3, C::Correct, Rule::ALL),
-        Expect::Holds,
+    // Http2Rfc_base with five client frames, after every first frame but
+    // the SETTINGS that open the connection, which `http2_rfc_after`
+    // explores, each on its own; and the receive windows at their edges.
+    let base = layer::rfc::base(5, C::Correct, Rule::ALL);
+    failures += usize::from(!split_holds(
+        "Http2 flow and SETTINGS rules, five client frames, after a first frame that \
+         does not open the connection",
+        &base,
+        layer::rfc::prefixes(&base, None),
     ));
     failures += usize::from(!check(
         "Http2 receive windows at their edges",
@@ -2309,6 +2332,7 @@ fn http2_flow_rules() -> usize {
             Some(3),
         ),
         (C::CountsPayloadOnly, i, R::DataDebits, Some(3)),
+        (C::UncountsDataOnClosedStreams, i, R::DataDebits, Some(3)),
         (C::TakesPastConnectionWindow, i, R::ConnExcess, None),
         (C::TakesPastStreamWindow, i, R::StreamExcessRefused, None),
         (C::JudgesDataBySendWindow, i, R::NoFalseFlowError, Some(3)),
@@ -2413,34 +2437,11 @@ fn http2_flow_rules() -> usize {
         control: S::Correct,
         rules: session::RULES,
     };
-    let began = Instant::now();
-    let (mut states, mut transitions, mut splits) = (0, 0, 0);
-    let mut held = true;
-    for prefix in session::prefixes(&direction, 2) {
-        let model = session::AfterPrefix {
-            model: &direction,
-            prefix,
-        };
-        let report = explore(&model, BOUNDS);
-        states += report.states;
-        transitions += report.transitions;
-        splits += 1;
-        if !matches!(report.verdict, Verdict::Holds) {
-            println!(
-                "FAILED: Session flow and SETTINGS rules after {:?}, expected Holds, {report}",
-                model.prefix
-            );
-            held = false;
-        }
-    }
-    let mark = if held { "ok" } else { "FAILED" };
-    println!(
-        "{mark}: Session flow and SETTINGS rules, six steps, expected Holds, in {:.2?}, \
-         {splits} explorations from the paths of the first two steps: {states} states, \
-         {transitions} transitions",
-        began.elapsed()
-    );
-    failures += usize::from(!held);
+    failures += usize::from(!split_holds(
+        "Session flow and SETTINGS rules, six steps",
+        &direction,
+        session::prefixes(&direction, 2),
+    ));
     // Each control with as many steps as the shortest break takes.
     for (control, rule, steps) in [
         (S::AckSettlesNewest, Rule::AckHandling, 3),
@@ -2473,6 +2474,55 @@ fn http2_flow_rules() -> usize {
     failures
 }
 
+/// `Http2Rfc_base` with five client frames, after the opening SETTINGS
+/// frame of `first` values, explored once from each path of its first two
+/// choices: one exploration of the five per opening frame, so each runs
+/// on its own and the five together, with `http2_flow_rules`, explore the
+/// whole.
+fn http2_rfc_after(first: &'static [(u16, u32)]) -> usize {
+    use fictionet::stdlib::web::httpd::Http2Control;
+    use fictionet_explore::http2_flow_rules::Rule;
+    use fictionet_explore::http2_layer_flow::rfc;
+
+    let base = rfc::base(5, Http2Control::Correct, Rule::ALL);
+    usize::from(!split_holds(
+        &format!("Http2 flow and SETTINGS rules, five client frames, after SETTINGS {first:?}"),
+        &base,
+        rfc::prefixes(&base, Some(first)),
+    ))
+}
+
+/// Explores `model` from each of `prefixes`, prints one line for all of
+/// them and one for each that does not hold, and says whether all held.
+fn split_holds<M: Model>(name: &str, model: &M, prefixes: Vec<Vec<M::Choice>>) -> bool {
+    use fictionet_explore::http2_session::AfterPrefix;
+
+    let began = Instant::now();
+    let (mut states, mut transitions, mut splits) = (0, 0, 0);
+    let mut held = true;
+    for prefix in prefixes {
+        let split = AfterPrefix { model, prefix };
+        let report = explore(&split, BOUNDS);
+        states += report.states;
+        transitions += report.transitions;
+        splits += 1;
+        if !matches!(report.verdict, Verdict::Holds) {
+            println!(
+                "FAILED: {name}, after {:?}, expected Holds, {report}",
+                split.prefix
+            );
+            held = false;
+        }
+    }
+    let mark = if held { "ok" } else { "FAILED" };
+    println!(
+        "{mark}: {name}, expected Holds, in {:.2?}, {splits} explorations from the paths of \
+         the first two choices: {states} states, {transitions} transitions",
+        began.elapsed()
+    );
+    held
+}
+
 /// `rule`, as the one rule a control checks.
 fn rule_static(
     rule: fictionet_explore::http2_flow_rules::Rule,
@@ -2489,11 +2539,9 @@ fn rule_static(
 fn http2_composition() -> usize {
     use fictionet::stdlib::web::httpd::Http2Control as Control;
     use fictionet_explore::http2_goaway_rules::Rule;
+    use fictionet_explore::http2_layer_children::Prefixed;
     use fictionet_explore::http2_refusal::{self as refusal, Choice as R, Refusal, Violation};
 
-    // States here are large (a whole connection, its children and its
-    // storage): no exploration keeps more than fit in its memory.
-    let _ceiling = Ceiling::states(300_000);
     let mut failures = 0;
 
     // Http2Refusal_base: a budget of four squeezes, six moves.
