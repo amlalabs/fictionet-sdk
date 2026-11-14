@@ -5,13 +5,14 @@ use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, mpsc};
-use std::task::{Context, Poll, Waker};
+use std::task::{Poll, Waker};
 use std::time::Instant;
 
 use crate::attach::Arrival;
 use crate::attach::NameGuard;
 use crate::relay::unix::cvt;
 use crate::relay::{self, Message, PacketQueue, unix};
+use crate::world::{AttachId, BudgetId, Lane};
 use crate::{Attacher, Budget, Chunk, Cx, End, Packet, Pool, RecvError};
 use fictionet_buf::Waiter;
 
@@ -109,13 +110,18 @@ impl std::error::Error for ParseWorldSocketError {}
 ///
 /// # How packets move
 ///
-/// The helper thread does not carry packets. An [`Attachment`](crate::Attachment)
-/// reads its connection directly, without blocking, on the thread that polls
-/// the world, up to 64 packets per turn. Only when nothing is waiting does
-/// it hand the connection to the helper thread, which waits for it to
-/// become readable and then wakes the world. So a busy attachment never
-/// waits on the helper thread, and one that was idle pays one wake-up,
-/// some microseconds.
+/// The helper thread does not carry packets. Once the world takes an
+/// [`Attachment`](crate::Attachment), the run reads its connection
+/// directly, without blocking, on the thread that polls the world, and
+/// offers the world at most 64 of its packets per turn, so a sandbox that
+/// always has packets waiting still lets the world's clock move. The world
+/// takes a packet only while the sandbox's budget has room for what waits
+/// for it; until then the run reads no further, and the sandbox finds its
+/// socket full. Only when nothing is waiting does the run hand the
+/// connection to the helper thread, which waits for it to become readable
+/// and then wakes the world. So a busy attachment never waits on the
+/// helper thread, and one that was idle pays one wake-up, some
+/// microseconds.
 ///
 /// Sending never waits either. A packet is written to the connection
 /// immediately, as one whole datagram. If the connection's buffer is full, the
@@ -637,15 +643,11 @@ fn handshake_step(
         memory,
         memory_waiter: None,
         buf: vec![0u8; relay::MAX_MESSAGE + 1],
-        budget: BUDGET,
         closed: false,
     };
     attacher.deliver(Arrival::from_socket(hello.name, hello.mtu, link));
     None
 }
-
-/// Packets an attachment reads in a row before it gives the thread back.
-const BUDGET: u32 = 64;
 
 /// How many bytes of packets may wait for room in a connection, with their
 /// records and the queue's places ([`PacketQueue`]). Past that, packets are
@@ -669,76 +671,146 @@ pub(crate) struct SocketLink {
     /// The blocks packets are read into. A packet goes to the world in its
     /// block, which comes back here when the world drops it.
     pool: Pool,
-    /// What the blocks are paid from: the sandbox's budget once the world
-    /// gives it ([`pay_from`](Self::pay_from)), for as long as anything
-    /// keeps a block, and nothing limits them before.
+    /// What the blocks are paid from: the sandbox's budget, given when the
+    /// world takes the attachment ([`attach`]), for as long as anything
+    /// keeps a block.
     memory: Budget,
-    /// Kept while the receiver waits for memory, so a release can wake it.
+    /// Kept while the reader waits for memory, so a release can wake it.
     memory_waiter: Option<Waiter>,
     /// Where a packet longer than a block is read past the block.
     buf: Vec<u8>,
-    /// Packets left in this turn.
-    budget: u32,
     /// The connection is closed: every `recv` is `Closed`.
     closed: bool,
 }
 
-/// Carries packets between attach's connection `link` and `end`, the far
-/// end of the world's attachment, until either closes or the task's
-/// region is cancelled. Reads the connection into blocks paid from the
-/// budget the world gives through `pay`, from the next read on. Reads it
-/// only while fewer than a turn's packets wait at the world's end, so a
-/// sandbox that sends faster than the world takes is held back at its
-/// socket, not queued in the world.
+/// Attaches the sandbox called `name` that came through `link` to the
+/// world of `fcx`'s run, as a step of the task being polled, and returns
+/// the end world code uses for it.
 ///
-/// It is an async task, gated by [`End::poll_taken`], while the run's
-/// other async code is; it becomes a step of a proc when that code is
-/// converted. The gate is a step toward the network's own ingress, not
-/// its end state: the pair `carry` sends into, and the filter task that
-/// reads it in `stdlib::world::net`, go once the filter and the
-/// unreachable answerer are elements of the fabric.
-pub(crate) async fn carry(
-    fcx: Cx,
-    mut link: SocketLink,
-    mut end: End,
-    pay: Arc<Mutex<Option<Budget>>>,
-) -> crate::Result {
-    std::future::poll_fn(|cx| {
-        if let Some(budget) = pay.lock().take() {
-            link.pay_from(&budget);
+/// The attachment is the world's own ([`World::attach`](crate::world::World::attach)),
+/// paid for by a node of `budget`'s limit under the world's root: what
+/// waits in the world for the sandbox's frames, either way, counts
+/// against it, and the world refuses a frame it has no room for. The
+/// blocks the frames are read into are paid from `budget` itself. So the
+/// same limit is counted twice, and a sandbox can hold up to twice its
+/// budget, until M7 pays the block pool from the node and the two counts
+/// become one.
+///
+/// The run moves the attachment's frames each turn ([`Socket`]). Packets
+/// come into the world only through the attachment's link, so a sandbox
+/// the world does not read is held back at its socket. An attachment the
+/// world cannot make, which takes its arenas being full, is closed: its
+/// end reads `Closed`.
+///
+/// # Panics
+///
+/// Outside the tasks of `fcx`'s run.
+pub(crate) fn attach(fcx: &Cx, name: &str, mtu: u16, budget: &Budget, mut link: SocketLink) -> End {
+    link.pay_from(budget);
+    let attached = fcx
+        .run
+        .lend
+        .borrow(|env| env.attach_outside(name, mtu, budget.limit()))
+        .unwrap_or_else(|| panic!("{}", crate::run::OUTSIDE));
+    match attached {
+        Ok((id, node, inside)) => {
+            fcx.run.attached(Socket {
+                id,
+                node,
+                link,
+                ingress: Lane::default(),
+                egress: Lane::default(),
+                ended: false,
+                parked: false,
+            });
+            crate::cable::attached(&fcx.run, inside)
         }
-        // What the world sent goes out first; a send never waits.
-        loop {
-            match fcx.poll_recv(&mut end, cx) {
-                Poll::Ready(Ok(packet)) => link.send(packet),
-                Poll::Ready(Err(_)) => return Poll::Ready(()),
-                Poll::Pending => break,
+        Err(_) => {
+            drop(link);
+            let (end, far) = crate::pair();
+            drop(far);
+            end
+        }
+    }
+}
+
+/// A connection from attach whose sandbox is attached to a run's world:
+/// what the run moves its frames with. Each turn, the run reads the
+/// connection into the ingress lane while the lane has room
+/// ([`read`](Self::read)); its edge offers the world the lane's frames,
+/// at most [`TURN`](crate::world::TURN) of them, and leaves the rest
+/// while the world refuses; and the run writes what the edge pulled into
+/// the egress lane to the connection ([`write`](Self::write)). A full
+/// ingress lane leaves the connection unread, so a sandbox whose world
+/// has no room for its frames finds its socket full.
+pub(crate) struct Socket {
+    /// The world's attachment.
+    pub(crate) id: AttachId,
+    /// The node that pays for it, which the run retires when it goes.
+    pub(crate) node: BudgetId,
+    link: SocketLink,
+    /// Frames read from the connection, for the world.
+    pub(crate) ingress: Lane,
+    /// Frames from the world, for the connection.
+    pub(crate) egress: Lane,
+    /// The connection has ended: nothing more is read.
+    ended: bool,
+    /// The last read found nothing it could read now, and left the waker
+    /// to be woken when it can.
+    parked: bool,
+}
+
+impl Socket {
+    /// Reads the connection into the ingress lane while it has room.
+    /// `waker` is woken when there is more to read: when the connection
+    /// becomes readable, or when memory frees for a block. A read that
+    /// stops at a full lane leaves no waker: [`unread`](Self::unread) says
+    /// so.
+    pub(crate) fn read(&mut self, waker: &Waker) {
+        self.parked = false;
+        while !self.ended && self.ingress.has_room() {
+            match self.link.recv(waker) {
+                Poll::Ready(Ok(frame)) => {
+                    let pushed = self.ingress.push(frame);
+                    assert!(pushed.is_ok(), "the lane had room");
+                }
+                Poll::Ready(Err(_)) => self.ended = true,
+                Poll::Pending => {
+                    self.parked = true;
+                    return;
+                }
             }
         }
-        // The connection yields on its own after a run of packets. It is
-        // read only while the world takes what it was sent: while a turn's
-        // packets wait at the world's end, the rest stay in attach's
-        // connection, and its sender finds the socket full.
-        loop {
-            if end.poll_taken(&fcx, cx, BUDGET as usize).is_pending() {
-                return Poll::Pending;
-            }
-            match link.poll_recv(&fcx, cx) {
-                Poll::Ready(Ok(packet)) => end.send(packet),
-                Poll::Ready(Err(_)) => return Poll::Ready(()),
-                Poll::Pending => return Poll::Pending,
-            }
+    }
+
+    /// Whether the connection may hold packets that the lane has room for
+    /// now: the last read stopped at a full lane, and the world has taken
+    /// from it since. Nothing wakes the run for those, so it reads again
+    /// in the next turn.
+    pub(crate) fn unread(&self) -> bool {
+        !self.ended && !self.parked && self.ingress.has_room()
+    }
+
+    /// Writes the frames in the egress lane to the connection. A write
+    /// never waits: what the connection has no room for waits in its queue.
+    pub(crate) fn write(&mut self) {
+        while let Some(popped) = self.egress.pop() {
+            self.link.send(popped.frame);
         }
-    })
-    .await;
-    Ok(())
+    }
+
+    /// Whether the sandbox has gone and every frame it sent has been
+    /// offered to the world.
+    pub(crate) fn done(&self) -> bool {
+        self.ended && self.ingress.is_empty()
+    }
 }
 
 impl SocketLink {
     /// Reads packets into blocks paid from `budget` from now on, through a
     /// view of it, so that a refusal here is not taken for another
     /// holder's. Blocks already taken go back to the pool they came from.
-    pub(crate) fn pay_from(&mut self, budget: &Budget) {
+    fn pay_from(&mut self, budget: &Budget) {
         self.memory_waiter = None;
         self.memory = budget.view();
         self.pool = Pool::new(&self.memory, PACKET_SLOT, POOLED);
@@ -760,38 +832,29 @@ impl SocketLink {
         self.slot.release_name();
     }
 
-    pub(crate) fn poll_recv(
-        &mut self,
-        fcx: &Cx,
-        cx: &mut Context<'_>,
-    ) -> Poll<Result<Packet, RecvError>> {
-        // A cancel comes first, as it does for every wait.
-        if fcx.is_cancelled() {
-            return Poll::Ready(Err(RecvError::Cancelled));
-        }
+    /// The next packet from the connection, read into a block paid from
+    /// the sandbox's budget. Pending when none can be read now: `waker`
+    /// is woken when the connection becomes readable, or when a block
+    /// returns or memory frees for one. `Closed` once attach has gone.
+    fn recv(&mut self, waker: &Waker) -> Poll<Result<Packet, RecvError>> {
         if self.closed {
             return Poll::Ready(Err(RecvError::Closed));
         }
         let fd = self.slot.fd.as_raw_fd();
         let mut registered = false;
         loop {
-            if self.budget == 0 {
-                self.budget = BUDGET;
-                cx.waker().wake_by_ref();
-                return Poll::Pending;
-            }
             let since = self.memory.refusals();
             let Some(mut block) = self.pool.take(&self.memory, 0) else {
                 // A block returned to this pool keeps its charge, so it
-                // wakes the receiver even when no memory frees.
-                if self.pool.wait_for_return(cx.waker()) {
+                // wakes the reader even when no memory frees.
+                if self.pool.wait_for_return(waker) {
                     continue;
                 }
                 // The packets wait in the socket until a block returns
                 // or memory frees for a new one.
-                let task = || Waiter::task(cx.waker());
+                let task = || Waiter::task(waker);
                 let waiter = self.memory_waiter.get_or_insert_with(task);
-                if !waiter.wakes_task(cx.waker()) {
+                if !waiter.wakes_task(waker) {
                     *waiter = task();
                 }
                 self.memory.wake_when_freed(waiter, since);
@@ -805,7 +868,6 @@ impl SocketLink {
             });
             match got {
                 Ok(n) if (1..=relay::MAX_MESSAGE).contains(&n) && block[0] == relay::PACKET => {
-                    self.budget -= 1;
                     let packet = if n <= room {
                         // The packet stays in the block it was read into,
                         // past its tag.
@@ -830,13 +892,12 @@ impl SocketLink {
                 }
                 Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
                     if registered {
-                        self.budget = BUDGET;
                         return Poll::Pending;
                     }
                     // Hand the connection to the helper thread, then read
                     // once more: a packet may have come in before the
                     // waker was in place.
-                    let old = self.slot.waker.lock().replace(cx.waker().clone());
+                    let old = self.slot.waker.lock().replace(waker.clone());
                     drop(old);
                     registered = true;
                 }
@@ -980,7 +1041,7 @@ mod tests {
 
     /// A link over one end of a new socket pair, made as `listen` makes one
     /// for a connection it accepted, and a client on the other end that has
-    /// finished its handshake. Its reads are the ones [`carry`] makes.
+    /// finished its handshake. Its reads are the ones a run makes.
     fn socket_link(listening: &Listening) -> (SocketLink, Client) {
         let mut fds = [0; 2];
         // SAFETY: socketpair writes two new descriptors into `fds`.
@@ -1014,15 +1075,17 @@ mod tests {
             memory,
             memory_waiter: None,
             buf: vec![0u8; relay::MAX_MESSAGE + 1],
-            budget: BUDGET,
             closed: false,
         };
         (link, Client(client))
     }
 
-    /// The next packet `link` reads, as [`carry`] reads it.
-    async fn recv(fcx: &Cx, link: &mut SocketLink) -> Result<Packet, RecvError> {
-        poll_fn(|cx| link.poll_recv(fcx, cx)).await
+    /// The next packet `link` reads, which the client sent already.
+    fn recv(link: &mut SocketLink) -> Packet {
+        match link.recv(Waker::noop()) {
+            Poll::Ready(Ok(packet)) => packet,
+            other => panic!("no packet was read: {other:?}"),
+        }
     }
 
     impl Client {
@@ -1113,7 +1176,7 @@ mod tests {
         let (done_tx, done_rx) = mpsc::channel();
         let world = std::thread::spawn(move || {
             let result = block_on(run(Seed::from_u64(0), move |fcx| async move {
-                let mut agent = attachments.get(&fcx, "agent").await?;
+                let mut agent = attachments.get(&fcx, "agent", &Budget::unlimited()).await?;
                 let slot = shared.conns.lock().get(&2).unwrap().clone();
                 // The client does not drain the burst, so it exceeds even
                 // the raised socket buffer and needs EPOLLOUT.
@@ -1152,23 +1215,19 @@ mod tests {
         for bytes in [&short, &short, &long] {
             unix::send_parts(client.0.as_raw_fd(), &[&[relay::PACKET], bytes], false).unwrap();
         }
-        block_on(run(Seed::from_u64(0), move |fcx| async move {
-            let first = recv(&fcx, &mut link).await?;
-            assert_eq!(first, short[..]);
-            assert_eq!(first.chunk().capacity(), PACKET_SLOT, "not copied out");
-            let at = first.as_ptr().addr();
-            drop(first);
-            let second = recv(&fcx, &mut link).await?;
-            assert_eq!(second, short[..]);
-            assert_eq!(
-                second.as_ptr().addr(),
-                at,
-                "the same block, read into again"
-            );
-            assert_eq!(recv(&fcx, &mut link).await?, long[..]);
-            Ok(())
-        }))
-        .unwrap();
+        let first = recv(&mut link);
+        assert_eq!(first, short[..]);
+        assert_eq!(first.chunk().capacity(), PACKET_SLOT, "not copied out");
+        let at = first.as_ptr().addr();
+        drop(first);
+        let second = recv(&mut link);
+        assert_eq!(second, short[..]);
+        assert_eq!(
+            second.as_ptr().addr(),
+            at,
+            "the same block, read into again"
+        );
+        assert_eq!(recv(&mut link), long[..]);
     }
 
     /// Once the world gives the sandbox's budget, the block a packet is
@@ -1183,45 +1242,28 @@ mod tests {
         for bytes in &packets {
             unix::send_parts(client.0.as_raw_fd(), &[&[relay::PACKET], bytes], false).unwrap();
         }
-        block_on(run(Seed::from_u64(0), move |fcx| async move {
-            let budget = Budget::new(2 * PACKET_SLOT);
-            link.pay_from(&budget);
-            let first = recv(&fcx, &mut link).await?;
-            assert_eq!(first, packets[0][..]);
-            assert!(
-                budget.used() >= first.chunk().capacity(),
-                "a packet kept is not paid from the sandbox's budget"
-            );
-            let second = recv(&fcx, &mut link).await?;
-            assert_eq!(second, packets[1][..]);
-            let mut third = std::pin::pin!(recv(&fcx, &mut link));
-            let old = Arc::new(Task::default());
-            let old_waker = Waker::from(old.clone());
-            assert!(
-                third
-                    .as_mut()
-                    .poll(&mut Context::from_waker(&old_waker))
-                    .is_pending()
-            );
-            let task = Arc::new(Task::default());
-            let waker = Waker::from(task.clone());
-            assert!(
-                third
-                    .as_mut()
-                    .poll(&mut Context::from_waker(&waker))
-                    .is_pending()
-            );
-            drop(first);
-            assert!(
-                task.0.load(Ordering::Acquire) > 0,
-                "freed memory must wake the receiver"
-            );
-            assert_eq!(old.0.load(Ordering::Acquire), 0);
-            assert_eq!(third.await?, packets[2][..]);
-            drop(second);
-            Ok(())
-        }))
-        .unwrap();
+        let budget = Budget::new(2 * PACKET_SLOT);
+        link.pay_from(&budget);
+        let first = recv(&mut link);
+        assert_eq!(first, packets[0][..]);
+        assert!(
+            budget.used() >= first.chunk().capacity(),
+            "a packet kept is not paid from the sandbox's budget"
+        );
+        let second = recv(&mut link);
+        assert_eq!(second, packets[1][..]);
+        let old = Arc::new(Task::default());
+        assert!(link.recv(&Waker::from(old.clone())).is_pending());
+        let task = Arc::new(Task::default());
+        assert!(link.recv(&Waker::from(task.clone())).is_pending());
+        drop(first);
+        assert!(
+            task.0.load(Ordering::Acquire) > 0,
+            "freed memory must wake the reader"
+        );
+        assert_eq!(old.0.load(Ordering::Acquire), 0);
+        assert_eq!(recv(&mut link), packets[2][..]);
+        drop(second);
     }
 
     #[test]
@@ -1232,68 +1274,22 @@ mod tests {
         for _ in 0..3 {
             unix::send_parts(client.0.as_raw_fd(), &[&[relay::PACKET], &[1; 100]], false).unwrap();
         }
-        block_on(run(Seed::from_u64(0), move |fcx| async move {
-            let budget = Budget::new(4 * PACKET_SLOT);
-            link.pay_from(&budget);
-            drop(recv(&fcx, &mut link).await?);
-            let packet = recv(&fcx, &mut link).await?;
-            let held = budget.charge(budget.limit() - budget.used()).unwrap();
-            let used = budget.used();
-            let task = Arc::new(Task::default());
-            let waker = Waker::from(task.clone());
-            let mut next = std::pin::pin!(recv(&fcx, &mut link));
-            assert!(
-                next.as_mut()
-                    .poll(&mut Context::from_waker(&waker))
-                    .is_pending()
-            );
-            drop(packet);
-            assert_eq!(budget.used(), used, "the returned block stays paid");
-            assert!(
-                task.0.load(Ordering::Acquire) > 0,
-                "a returned block must wake the receiver"
-            );
-            drop(next.await?);
-            drop(held);
-            Ok(())
-        }))
-        .unwrap();
-    }
-
-    #[test]
-    fn a_refused_long_packet_uses_the_last_receive_allowance() {
-        let (attacher, _attachments) = attachments();
-        let listening = listen(socket("long-yield"), attacher).unwrap();
-        let (mut link, client) = socket_link(&listening);
-        let short = vec![1; 100];
-        let long = vec![2; 3 * PACKET_SLOT];
-        for _ in 1..BUDGET {
-            unix::send_parts(client.0.as_raw_fd(), &[&[relay::PACKET], &short], false).unwrap();
-        }
-        for bytes in [&long, &short] {
-            unix::send_parts(client.0.as_raw_fd(), &[&[relay::PACKET], bytes], false).unwrap();
-        }
-        block_on(run(Seed::from_u64(0), move |fcx| async move {
-            link.pay_from(&Budget::new(2 * PACKET_SLOT));
-            for _ in 1..BUDGET {
-                drop(recv(&fcx, &mut link).await?);
-            }
-            let task = Arc::new(Task::default());
-            let waker = Waker::from(task.clone());
-            let mut next = std::pin::pin!(recv(&fcx, &mut link));
-            assert!(
-                next.as_mut()
-                    .poll(&mut Context::from_waker(&waker))
-                    .is_pending()
-            );
-            assert!(
-                task.0.load(Ordering::Acquire) > 0,
-                "exhausting the allowance must yield and wake"
-            );
-            assert_eq!(next.await?.len(), short.len());
-            Ok(())
-        }))
-        .unwrap();
+        let budget = Budget::new(4 * PACKET_SLOT);
+        link.pay_from(&budget);
+        drop(recv(&mut link));
+        let packet = recv(&mut link);
+        let held = budget.charge(budget.limit() - budget.used()).unwrap();
+        let used = budget.used();
+        let task = Arc::new(Task::default());
+        assert!(link.recv(&Waker::from(task.clone())).is_pending());
+        drop(packet);
+        assert_eq!(budget.used(), used, "the returned block stays paid");
+        assert!(
+            task.0.load(Ordering::Acquire) > 0,
+            "a returned block must wake the reader"
+        );
+        drop(recv(&mut link));
+        drop(held);
     }
 
     /// A packet longer than a block is copied out of the link's buffer
@@ -1311,9 +1307,8 @@ mod tests {
             unix::send_parts(client.0.as_raw_fd(), &[&[relay::PACKET], bytes], false).unwrap();
         }
         block_on(run(Seed::from_u64(0), move |fcx| async move {
-            let mut agent = attachments.get(&fcx, "agent").await?;
             let budget = Budget::new(6 * PACKET_SLOT);
-            agent.pay_from(&budget);
+            let mut agent = attachments.get(&fcx, "agent", &budget).await?;
             let first = fcx.recv(agent.end()).await?;
             assert_eq!(first, long[..]);
             assert!(
@@ -1360,7 +1355,8 @@ mod tests {
         assert!(listening.shared.conns.lock().is_empty());
         assert!(attacher.reserve("agent").is_ok(), "name must be released");
         block_on(run(Seed::from_u64(0), move |fcx| async move {
-            let mut next = std::pin::pin!(attachments.next(&fcx));
+            let budget = Budget::unlimited();
+            let mut next = std::pin::pin!(attachments.next(&fcx, &budget));
             poll_fn(|cx| {
                 assert!(
                     next.as_mut().poll(cx).is_pending(),
@@ -1394,7 +1390,7 @@ mod tests {
         assert_eq!(client.recv(), [relay::ACCEPT]);
         let shared = listening.shared.clone();
         block_on(run(Seed::from_u64(0), move |fcx| async move {
-            let _agent = attachments.get(&fcx, "agent").await?;
+            let _agent = attachments.get(&fcx, "agent", &Budget::unlimited()).await?;
             let slot = shared.conns.lock().get(&2).unwrap().clone();
             let mut out = slot.out.lock();
             slot.watch_out(&mut out, &shared, true).unwrap();
@@ -1410,69 +1406,67 @@ mod tests {
         .unwrap();
     }
 
-    /// A sandbox whose packets the world does not take is held back at its
-    /// socket: carry reads no more than a turn's packets ahead of the world,
-    /// so the sandbox's sends fill the socket and are refused there, and
-    /// the world holds no more than a turn's packets for it. Once the world
-    /// takes them, carry reads again, and the sandbox can send again.
+    /// The budget nodes and links the run's world holds, read from the
+    /// task being polled.
+    fn held(fcx: &Cx) -> (usize, usize) {
+        fcx.run
+            .lend
+            .borrow(|env| {
+                let view = env.view();
+                (view.nodes().count(), view.links().count())
+            })
+            .expect("read in a task of the run")
+    }
+
+    /// A sandbox that attaches and detaches leaves nothing in the world:
+    /// once world code has read what it sent and dropped its end, the
+    /// node that paid for its attachment is retired and its link is gone,
+    /// so a world whose sandboxes come and go does not fill its arenas.
     #[test]
-    fn a_sandbox_the_world_does_not_read_is_held_back_at_its_socket() {
-        let (attacher, _attachments) = attachments();
-        let listening = listen(socket("held-back"), attacher).unwrap();
-        let (link, client) = socket_link(&listening);
-        let packet = vec![0x45; 100];
-        // Sends until the socket refuses one, and says how many it took.
-        let fill = move |client: &Client| {
-            let mut taken = 0usize;
-            loop {
-                match unix::send_parts(client.0.as_raw_fd(), &[&[relay::PACKET], &packet], true) {
-                    Ok(_) => taken += 1,
-                    Err(e) if e.kind() == io::ErrorKind::WouldBlock => return taken,
-                    Err(e) => panic!("the socket failed: {e}"),
-                }
-            }
-        };
-        block_on(run(Seed::from_u64(0), move |fcx| async move {
-            let (mut end, inner) = crate::pair();
-            let pay = Arc::new(Mutex::new(None));
-            fcx.spawn(move |fcx| carry(fcx, link, inner, pay));
-            // The sandbox sends until its socket is full, and the world
-            // takes turns, but reads nothing from the end.
-            let mut refused_at_once = 0;
-            for _ in 0..50 {
-                if fill(&client) == 0 {
-                    refused_at_once += 1;
+    fn sandboxes_that_attach_and_detach_again_and_again_leave_no_nodes_or_links() {
+        const ROUNDS: usize = 40;
+        let (attacher, mut attachments) = attachments();
+        let listening = listen(socket("again"), attacher).unwrap();
+        let path = listening.path.clone();
+        let (taken_tx, taken_rx) = mpsc::channel();
+        let world = std::thread::spawn(move || {
+            block_on(run(Seed::from_u64(0), move |fcx| async move {
+                let before = held(&fcx);
+                for _ in 0..ROUNDS {
+                    let budget = Budget::new(1 << 20);
+                    let mut agent = attachments.get(&fcx, "agent", &budget).await?;
+                    taken_tx.send(()).unwrap();
+                    assert_eq!(fcx.recv(agent.end()).await?, [7][..]);
+                    assert_eq!(fcx.recv(agent.end()).await, Err(RecvError::Closed));
+                    drop(agent);
                 }
                 fcx.sleep(Duration::from_millis(1)).await?;
-            }
-            assert!(
-                refused_at_once > 0,
-                "the socket kept taking packets the world did not read"
-            );
-            // The world holds no more than a turn's packets for it: what
-            // waits at the end, read in one poll, with no turn between.
-            let waiting = poll_fn(|cx| {
-                let mut waiting = 0usize;
-                while let Poll::Ready(Ok(_)) = fcx.poll_recv(&mut end, cx) {
-                    waiting += 1;
+                assert_eq!(
+                    held(&fcx),
+                    before,
+                    "attachments that came and went left nodes or links behind"
+                );
+                Ok(())
+            }))
+        });
+        for _ in 0..ROUNDS {
+            // The last sandbox's name is free once its socket has closed.
+            let deadline = std::time::Instant::now() + TIMEOUT;
+            let client = loop {
+                let client = Client::hello(&path, "agent");
+                if client.recv() == [relay::ACCEPT] {
+                    break client;
                 }
-                Poll::Ready(waiting)
-            })
-            .await;
-            assert!(waiting > 0, "carry read nothing");
-            assert!(
-                waiting <= BUDGET as usize,
-                "carry read past what the world took"
-            );
-            // The world took them: carry reads again, and the socket takes
-            // more of the sandbox's packets.
-            fcx.sleep(Duration::from_millis(5)).await?;
-            assert!(
-                fill(&client) > 0,
-                "the socket stayed full after the world read"
-            );
-            Ok(())
-        }))
-        .unwrap();
+                assert!(
+                    std::time::Instant::now() < deadline,
+                    "the name stayed taken"
+                );
+                std::thread::sleep(Duration::from_millis(1));
+            };
+            taken_rx.recv_timeout(TIMEOUT).unwrap();
+            unix::send_parts(client.0.as_raw_fd(), &[&[relay::PACKET], &[7]], false).unwrap();
+            drop(client);
+        }
+        world.join().unwrap().unwrap();
     }
 }

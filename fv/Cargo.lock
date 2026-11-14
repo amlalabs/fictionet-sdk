@@ -448,6 +448,7 @@ dependencies = [
  "fictionet-http2-rules",
  "fictionet-quinn-proto",
  "fictionet-rustls",
+ "fictionet-tls-rules",
  "http",
  "libfuzzer-sys",
  "ring",
@@ -493,6 +494,10 @@ dependencies = [
  "x25519-dalek",
  "zeroize",
 ]
+
+[[package]]
+name = "fictionet-tls-rules"
+version = "0.1.0"
 
 [[package]]
 name = "find-msvc-tools"
