@@ -187,15 +187,15 @@ impl<'w> View<'w> {
 
     /// Every link that is still there: one of whose ends is open.
     pub fn links(&self) -> impl Iterator<Item = LinkView> + 'w {
-        self.core.links.iter().map(|(link, of)| LinkView {
+        self.core.links.iter().map(|(link, of, ends)| LinkView {
             attachment: of.attachment,
             inbox: of.inbox,
             ends: [Side::Inside, Side::Outside].map(|side| {
-                let at = of.end(side);
+                let at = ends.end(side);
                 let outside = of.attachment.is_some() && side == Side::Outside;
                 EndView {
                     end: (!outside).then_some(LinkEnd { link, side }),
-                    owner: at.owner,
+                    owner: of.owner(side),
                     open: at.open,
                     queued: at.inbox.len(),
                     recv_wait: at.recv_wait,

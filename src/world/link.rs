@@ -6,6 +6,9 @@ use super::core::QUEUED;
 use super::{AttachId, BudgetId, ProcId};
 use crate::Packet;
 
+#[cfg(all(verus_keep_ghost, any(verus_world, verus_budget)))]
+use vstd::prelude::*;
+
 /// One end of a link made by [`World::link`](super::World::link) or
 /// [`Env::link`](super::Env::link). It is an id: copying it copies the
 /// name, not the end.
@@ -26,6 +29,7 @@ use crate::Packet;
 /// to it and then [`Closed`], and packets sent either way after that are
 /// dropped.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Audit, Fork)]
+#[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_verify)]
 pub struct LinkEnd {
     pub(super) link: Id<Link>,
     pub(super) side: Side,
@@ -45,6 +49,7 @@ impl LinkEnd {
 /// link, whose [`Side::Outside`] end is the attachment's and is never
 /// handed to world code.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Audit, Fork)]
+#[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_verify)]
 pub(super) enum Side {
     /// The first end made. On an attachment's link, the world's end.
     Inside,
@@ -81,12 +86,18 @@ impl std::fmt::Display for Closed {
 
 impl std::error::Error for Closed {}
 
-/// A link: one queue toward each end, and what each end's owner waits for.
-#[derive(Fork, PartialEq, Eq, Hash)]
+/// A link's record: what it is, and who owns its ends. These are the parts
+/// a link is found by, and they change seldom: an end handed on, or the
+/// payer moving to the root. The queues that change with every packet are
+/// its [`Ends`], beside it at the same id.
+#[derive(Clone, Copy, Fork, PartialEq, Eq, Hash)]
+#[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_verify)]
 pub(super) struct Link {
     /// The most each queue may hold, counted as [`cost`] of each packet.
     pub(super) limit: Option<usize>,
-    ends: [End; 2],
+    /// The proc each end belongs to, if any, inside end first: the only
+    /// proc that uses that end, and the end closes when that proc retires.
+    pub(super) owners: [Option<ProcId>; 2],
     /// The budget node the packets queued either way count against: the
     /// node of the proc that made the link, the node that pays for an
     /// attachment, or the world's root for a link the world's owner made.
@@ -100,10 +111,19 @@ pub(super) struct Link {
     pub(super) attachment: Option<AttachId>,
 }
 
-/// One end of a link: the packets sent toward it, the proc it belongs to,
-/// and what that proc waits for here. Only the owner uses an end, so the
-/// end needs no list of who waits.
+/// The queues of a link, one toward each end, and what each end's owner
+/// waits for there. They change in place, and name no key.
 #[derive(Fork, PartialEq, Eq, Hash)]
+#[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_verify)]
+pub(super) struct Ends {
+    ends: [End; 2],
+}
+
+/// One end of a link: the packets sent toward it, and what its owner waits
+/// for here. Only the owner uses an end, so the end needs no list of who
+/// waits.
+#[derive(Fork, PartialEq, Eq, Hash)]
+#[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_verify)]
 pub(super) struct End {
     /// Packets sent to this end, oldest first.
     pub(super) inbox: Fifo<Packet, QUEUED>,
@@ -112,9 +132,6 @@ pub(super) struct End {
     pub(super) held: usize,
     /// Whether this end is still open.
     pub(super) open: bool,
-    /// The proc the end belongs to, if any: the only proc that uses it,
-    /// and it closes when that proc retires.
-    pub(super) owner: Option<ProcId>,
     /// The owner found `inbox` empty and waits for a packet.
     pub(super) recv_wait: bool,
     /// The bytes of a packet the owner was refused because the queue at
@@ -130,7 +147,6 @@ impl End {
             inbox: Fifo::new(),
             held: 0,
             open: true,
-            owner: None,
             recv_wait: false,
             send_wait: None,
         }
@@ -150,31 +166,51 @@ pub(super) enum LinkKey {
     Payer(BudgetId),
 }
 
-/// A link is found by each end's [`End::owner`] and by its
-/// [`Link::payer`], which stay the one copy of who owns an end and who
-/// pays.
+/// A link is found by each end's owner and by its [`Link::payer`], which
+/// stay the one copy of who owns an end and who pays.
 impl Keys for Link {
     type Key = LinkKey;
     type Keys = [Option<LinkKey>; 3];
 
     fn keys(&self) -> Self::Keys {
-        let [inside, outside] = &self.ends;
+        let [inside, outside] = self.owners;
         [
-            inside.owner.map(LinkKey::Owner),
-            outside.owner.map(LinkKey::Owner),
+            inside.map(LinkKey::Owner),
+            outside.map(LinkKey::Owner),
             Some(LinkKey::Payer(self.payer)),
         ]
     }
 }
 
 impl Link {
+    /// A link whose ends belong to no proc yet.
     pub(super) fn new(limit: Option<usize>, payer: BudgetId, inbox: bool) -> Link {
         Link {
             limit,
-            ends: [End::new(), End::new()],
+            owners: [None, None],
             payer,
             inbox,
             attachment: None,
+        }
+    }
+
+    /// The proc the end at `side` belongs to, if any.
+    pub(super) fn owner(&self, side: Side) -> Option<ProcId> {
+        self.owners[side.index()]
+    }
+
+    /// This link with the end at `side` belonging to `owner`.
+    pub(super) fn owned_by(mut self, side: Side, owner: Option<ProcId>) -> Link {
+        self.owners[side.index()] = owner;
+        self
+    }
+}
+
+impl Ends {
+    /// Two open, empty queues.
+    pub(super) fn new() -> Ends {
+        Ends {
+            ends: [End::new(), End::new()],
         }
     }
 

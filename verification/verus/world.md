@@ -1,5 +1,26 @@
 # World step trial
 
+## Two design points for the theorem
+
+Two things stand between the world's code and a theorem for `World::step`
+whatever the core looks like. Both were checked with small Verus programs
+of the same shape.
+
+1. A proc's step is code Verus does not check, given `&mut Env`. A type
+   invariant on `Env`, kept by each of its methods, verifies. But after
+   the step returns, Verus cannot tell that the `Env` still holds the same
+   `&mut Core` it was made with: nothing Verus sees rules out the step
+   putting another `Env` in its place, although no public constructor
+   lets it. So no fact about the world's core survives a proc's step. The
+   way through is a decision: a contract on the `Step` trait that the
+   procs are trusted to keep, or a change in how a step reaches the core.
+2. `step_one`'s `debug_assert!` that a proc which called `again()` did
+   work is a proof obligation in Verus, like every assertion. It is a
+   fact about the proc's code, which Verus does not check, so it cannot be
+   proved for every proc.
+
+## The original trial
+
 The requested World theorem was not proved. The trial reaches Verus's
 translation of the shipping types, then stops before SMT verification. The
 reported unsupported types are missing from the verification interface; this
