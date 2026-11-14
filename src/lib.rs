@@ -398,6 +398,7 @@ pub use fictionet_buf::{Budget, Budgets, Charge, Chunk, Pool};
 #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
 pub use listen::{Listening, ParseWorldSocketError, WorldSocket, listen};
 pub use packet::{Checksums, Packet};
+pub use run::fabric;
 pub use run::lab;
 pub use run::run;
 pub use run::{
