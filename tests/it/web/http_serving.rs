@@ -1,6 +1,7 @@
 use super::fixture::raw_http;
 use super::*;
-use fictionet::Seed;
+use fictionet::world::Env;
+use fictionet::{AsyncState, RunProc, Seed};
 #[cfg(any(feature = "tokio", feature = "web-proxy"))]
 use fictionet_extras::world_thread::WorldThread;
 
@@ -567,14 +568,16 @@ async fn websocket_echo<C: Connection>(
         "GET /echo HTTP/1.1\r\nHost: {host}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\
          Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n"
     );
-    conn.write_all(fcx, request.as_bytes()).await.unwrap();
+    fcx.until_cancelled(conn.write_all(request.as_bytes()))
+        .await
+        .unwrap();
     let mut got = Vec::new();
     let mut buf = [0u8; 4096];
     let head_end = loop {
         if let Some(i) = got.windows(4).position(|w| w == b"\r\n\r\n") {
             break i + 4;
         }
-        let n = conn.read(fcx, &mut buf).await.unwrap();
+        let n = fcx.until_cancelled(conn.read(&mut buf)).await.unwrap();
         assert!(
             n > 0,
             "the server closed during the handshake: {:?}",
@@ -591,7 +594,7 @@ async fn websocket_echo<C: Connection>(
     let frame = Ws::Text(text.to_owned())
         .to_frame(Some([1, 2, 3, 4]))
         .unwrap();
-    conn.write_all(fcx, &frame.to_bytes().unwrap())
+    fcx.until_cancelled(conn.write_all(&frame.to_bytes().unwrap()))
         .await
         .unwrap();
     let mut stream = Stream::new(Messages::for_receiver(
@@ -602,7 +605,7 @@ async fn websocket_echo<C: Connection>(
         if let Some(m) = stream.next() {
             return m.unwrap();
         }
-        let n = conn.read(fcx, &mut buf).await.unwrap();
+        let n = fcx.until_cancelled(conn.read(&mut buf)).await.unwrap();
         assert!(n > 0, "the server closed the WebSocket");
         assert_eq!(stream.push(&buf[..n]), n);
     }
@@ -651,7 +654,7 @@ async fn websockets_work_through_sites() {
             .write(&mut frames)
             .unwrap();
         }
-        conn.write_all(&fcx, &frames).await.unwrap();
+        fcx.until_cancelled(conn.write_all(&frames)).await.unwrap();
         let mut messages = Stream::new(Messages::for_receiver(Side::Client));
         for expected in [
             Message::Pong(b"probe".to_vec()),
@@ -663,7 +666,7 @@ async fn websockets_work_through_sites() {
                     break;
                 }
                 let mut buf = [0; 4096];
-                let n = conn.read(&fcx, &mut buf).await.unwrap();
+                let n = fcx.until_cancelled(conn.read(&mut buf)).await.unwrap();
                 assert!(n > 0, "control frames must preserve the fragmented message");
                 assert_eq!(messages.push(&buf[..n]), n);
             }
@@ -678,7 +681,7 @@ async fn websockets_work_through_sites() {
                 .write(&mut frames)
                 .unwrap();
         }
-        conn.write_all(&fcx, &frames).await.unwrap();
+        fcx.until_cancelled(conn.write_all(&frames)).await.unwrap();
         let response = read_all(&fcx, &mut conn).await.unwrap();
         // One unmasked Close echoing the code, then nothing before EOF.
         let mut replies = Stream::new(Messages::for_receiver(Side::Client));
@@ -725,9 +728,8 @@ fn a_known_length_is_sent_as_content_length() {
             .connect(&fcx, SocketAddr::new(plain.into(), 80))
             .await
             .unwrap();
-        conn.write_all(
-            &fcx,
-            b"GET /len HTTP/1.1\r\nHost: plain.test\r\nConnection: close\r\n\r\n",
+        fcx.until_cancelled(
+            conn.write_all(b"GET /len HTTP/1.1\r\nHost: plain.test\r\nConnection: close\r\n\r\n"),
         )
         .await
         .unwrap();
@@ -894,21 +896,20 @@ fn a_client_that_half_closes_after_its_request_gets_the_response() {
                 .connect(&fcx, SocketAddr::new(plain.into(), 80))
                 .await
                 .unwrap();
-            conn.write_all(&fcx, request).await.unwrap();
-            conn.shutdown(&fcx).await.unwrap();
+            fcx.until_cancelled(conn.write_all(request)).await.unwrap();
+            fcx.until_cancelled(conn.shutdown()).await.unwrap();
             let got = read_all(&fcx, &mut conn).await.unwrap();
             assert_half_close_response(&got, version, body);
         }
         let mut conn = tls_connect(&fcx, &m, &env, secure, "secure.test", &[b"http/1.1"])
             .await
             .unwrap();
-        conn.write_all(
-            &fcx,
-            b"GET / HTTP/1.1\r\nHost: secure.test\r\nConnection: close\r\n\r\n",
+        fcx.until_cancelled(
+            conn.write_all(b"GET / HTTP/1.1\r\nHost: secure.test\r\nConnection: close\r\n\r\n"),
         )
         .await
         .unwrap();
-        conn.shutdown(&fcx).await.unwrap();
+        fcx.until_cancelled(conn.shutdown()).await.unwrap();
         let got = read_all(&fcx, &mut conn).await.unwrap();
         assert_half_close_response(
             &got,
@@ -947,11 +948,10 @@ fn half_close_truncated_body_rejected() {
     impl Connection for Receipt {
         fn poll_read(
             &mut self,
-            fcx: &Cx,
-            cx: &mut Context<'_>,
+            env: &mut Env<'_, AsyncState, RunProc>,
             buf: &mut [u8],
         ) -> Poll<Result<usize, ConnError>> {
-            let result = self.conn.poll_read(fcx, cx, buf);
+            let result = self.conn.poll_read(env, buf);
             if let Poll::Ready(Ok(n)) = result {
                 self.remaining -= n;
                 if self.remaining == 0
@@ -964,13 +964,15 @@ fn half_close_truncated_body_rejected() {
         }
         fn poll_write(
             &mut self,
-            _: &Cx,
-            _: &mut Context<'_>,
+            _: &mut Env<'_, AsyncState, RunProc>,
             _: &[u8],
         ) -> Poll<Result<usize, ConnError>> {
             panic!("client already half-closed")
         }
-        fn poll_shutdown(&mut self, _: &Cx, _: &mut Context<'_>) -> Poll<Result<(), ConnError>> {
+        fn poll_shutdown(
+            &mut self,
+            _: &mut Env<'_, AsyncState, RunProc>,
+        ) -> Poll<Result<(), ConnError>> {
             panic!("client already half-closed")
         }
     }
@@ -1008,12 +1010,13 @@ fn half_close_truncated_body_rejected() {
                         read_all(&fcx, &mut peer).await?,
                         b"GET / HTTP/1.1\r\nHost: a.test\r\n\r\n"
                     );
-                    peer.write_all(&fcx, bytes.as_bytes()).await?;
+                    fcx.until_cancelled(peer.write_all(bytes.as_bytes()))
+                        .await?;
                     received.await?;
                     if reset {
                         peer.reset();
                     } else {
-                        peer.shutdown(&fcx).await?;
+                        fcx.until_cancelled(peer.shutdown()).await?;
                     }
                     Ok(())
                 });
@@ -1021,9 +1024,9 @@ fn half_close_truncated_body_rejected() {
                     .tcp
                     .connect(&fcx, SocketAddr::new(Ipv4Addr::new(10, 0, 0, 1).into(), 80))
                     .await?;
-                conn.write_all(&fcx, b"GET / HTTP/1.1\r\nHost: a.test\r\n\r\n")
+                fcx.until_cancelled(conn.write_all(b"GET / HTTP/1.1\r\nHost: a.test\r\n\r\n"))
                     .await?;
-                conn.shutdown(&fcx).await?;
+                fcx.until_cancelled(conn.shutdown()).await?;
                 let mut conn = Receipt {
                     conn,
                     remaining: length,

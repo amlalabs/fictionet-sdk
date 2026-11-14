@@ -272,7 +272,9 @@ impl Cx {
     }
 
     /// Cancels this context's region, now from inside the run, or at its
-    /// next turn from anywhere else. `stop` makes it a clean stop, as
+    /// next turn from anywhere else. From inside a call that has the
+    /// task's `Env` out, such as a connection's read, it takes effect once
+    /// that call returns. `stop` makes it a clean stop, as
     /// [`cancel`](Cx::cancel) is.
     fn cancel_region(&self, stop: bool) {
         let id = self.region.id;
@@ -346,6 +348,68 @@ impl Cx {
             run: self.run.clone(),
             step: Some(step),
         }
+    }
+
+    /// Runs `step` as [`run`](Self::run) does, until this `Cx`'s
+    /// [region](Cx#regions) is cancelled: then the step is cancelled
+    /// ([`Step::cancel`]), and the result is the step's error for a
+    /// cancel, such as [`ConnError::Cancelled`] for a read of a
+    /// connection. The cancel is looked at first, each time the step is
+    /// stepped, as it is for [`Cx::sleep`].
+    ///
+    /// This is how async code waits on a step whose error can say it was
+    /// cancelled, such as the reads and writes of a
+    /// [`Connection`](crate::stdlib::network::Connection), so that a loop
+    /// over them stops on its own when its region is cancelled.
+    ///
+    /// [`ConnError::Cancelled`]: crate::stdlib::network::ConnError::Cancelled
+    pub fn until_cancelled<T>(&self, step: T) -> Run<UntilCancelled<'_, T>>
+    where
+        T: RunStep + Unpin,
+        T::Output: FromCancelled,
+    {
+        self.run(UntilCancelled {
+            fcx: self,
+            step: Some(step),
+        })
+    }
+
+    /// Calls `with` with the [`Env`](crate::world::Env) of the task being
+    /// polled, for a future written by hand that moves steps or
+    /// connections on, such as an adapter to another library's I/O traits.
+    /// What `with` waits for through the `Env` readies the task, and a
+    /// future polled with a waker other than its task's own is polled
+    /// again at the task's next step.
+    ///
+    /// # Panics
+    ///
+    /// Outside the run's tasks, and inside another call of it.
+    pub(crate) fn poll_with<R>(
+        &self,
+        cx: &mut Context<'_>,
+        with: impl for<'a, 'w> FnOnce(&'a mut crate::world::Env<'w, AsyncState, RunProc>) -> Poll<R>,
+    ) -> Poll<R> {
+        self.run.step_in(cx, with)
+    }
+
+    /// Calls `with` with the [`Env`](crate::world::Env) of the task being
+    /// polled, for a call that never waits, such as
+    /// [`DatagramSocket::send_to`](crate::stdlib::network::DatagramSocket::send_to).
+    ///
+    /// # Panics
+    ///
+    /// Outside the run's tasks, and inside another call of it.
+    pub(crate) fn with_env<R>(
+        &self,
+        with: impl for<'a, 'w> FnOnce(&'a mut crate::world::Env<'w, AsyncState, RunProc>) -> R,
+    ) -> R {
+        let done = self
+            .run
+            .lend
+            .borrow(with)
+            .unwrap_or_else(|| panic!("{OUTSIDE}"));
+        self.run.cancel_queued();
+        done
     }
 
     /// Waits for the next packet sent to `end` from the other end of its
@@ -810,6 +874,55 @@ impl<T: RunStep + Unpin> Future for Run<T> {
             this.step = None;
         }
         polled
+    }
+}
+
+/// What a step gives that can say its wait was cancelled: a `Result`
+/// whose error can be made from [`Cancelled`]. [`Cx::until_cancelled`]
+/// runs such steps.
+pub trait FromCancelled {
+    /// The output for a step stopped by a cancel.
+    fn cancelled() -> Self;
+}
+
+impl<T, E: From<Cancelled>> FromCancelled for Result<T, E> {
+    fn cancelled() -> Self {
+        Err(Cancelled.into())
+    }
+}
+
+/// The step behind [`Cx::until_cancelled`]: `T`, until a region is
+/// cancelled.
+pub struct UntilCancelled<'a, T> {
+    fcx: &'a Cx,
+    /// The step, until the cancel ends it.
+    step: Option<T>,
+}
+
+impl<T> Step<AsyncState, RunProc> for UntilCancelled<'_, T>
+where
+    T: RunStep,
+    T::Output: FromCancelled,
+{
+    type Output = T::Output;
+
+    fn step(&mut self, env: &mut crate::world::Env<'_, AsyncState, RunProc>) -> Poll<T::Output> {
+        if self.fcx.is_cancelled() {
+            if let Some(step) = self.step.take() {
+                step.cancel(env);
+            }
+            return Poll::Ready(T::Output::cancelled());
+        }
+        self.step
+            .as_mut()
+            .expect("a step is not stepped after it is done")
+            .step(env)
+    }
+
+    fn cancel(self, env: &mut crate::world::Env<'_, AsyncState, RunProc>) {
+        if let Some(step) = self.step {
+            step.cancel(env);
+        }
     }
 }
 

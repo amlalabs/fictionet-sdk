@@ -35,13 +35,13 @@ pub async fn echo(
                 other => other,
             };
             let closing = matches!(reply, Message::Close(_));
-            conn.write_all(cx, &reply.to_frame(None)?.to_bytes()?)
+            cx.until_cancelled(conn.write_all(&reply.to_frame(None)?.to_bytes()?))
                 .await?;
             if closing {
                 return Ok(());
             }
         }
-        let n = conn.read(cx, &mut buf).await?;
+        let n = cx.until_cancelled(conn.read(&mut buf)).await?;
         if n == 0 {
             return Ok(());
         }

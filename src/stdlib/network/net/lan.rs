@@ -61,9 +61,11 @@ impl Lan {
         self.subnet
     }
 
-    /// Whether a member may have `addr`: a unicast address of the subnet.
-    pub fn takes(&self, addr: IpAddr) -> bool {
-        self.subnet.contains(addr) && !addr.is_unspecified() && !floods(self.subnet, addr)
+    /// Whether a member of a LAN on `subnet` may have `addr`: a unicast
+    /// address of the subnet.
+    pub fn takes(subnet: Prefix, addr: IpAddr) -> bool {
+        let subnet = subnet.canonical();
+        subnet.contains(addr) && !addr.is_unspecified() && !floods(subnet, addr)
     }
 }
 
@@ -97,7 +99,7 @@ impl Element for Lan {
     fn plug(&mut self, plug: Plug, role: Role, out: &mut Out) -> bool {
         match role {
             Role::Member(addr) => {
-                if !self.takes(addr) {
+                if !Lan::takes(self.subnet, addr) {
                     return false;
                 }
                 if let Some(old) = self.by_addr.insert(addr, plug) {

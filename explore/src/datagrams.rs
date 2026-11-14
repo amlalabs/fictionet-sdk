@@ -54,7 +54,6 @@
 //! now, and the number of turns since the last move.
 
 use std::collections::VecDeque;
-use std::future::{Future, poll_fn};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::task::{Poll, Waker};
@@ -67,7 +66,7 @@ use fictionet::stdlib::layer::{
 use fictionet::stdlib::network::DatagramSocket;
 use fictionet::stdlib::services::stack::{self, DatagramEnd, DatagramReport, StackError};
 use fictionet::time::{Instant, ms};
-use fictionet::{Cx, RecvError, Seed};
+use fictionet::{AsyncState, Cx, RecvError, RunProc, Seed, world};
 
 use crate::lab::{IdlePoint, LabRun, LabState};
 use crate::runners::Never;
@@ -483,32 +482,29 @@ struct Socket {
 }
 
 impl DatagramSocket for Socket {
-    fn recv(
+    fn poll_recv(
         &mut self,
-        _: &Cx,
-    ) -> impl Future<Output = Result<(Vec<u8>, SocketAddr), RecvError>> + Send {
-        let shared = self.shared.clone();
-        poll_fn(move |cx| {
-            let mut shared = lock(&shared);
-            let held = shared.held() > 0 || shared.socket.told_closed;
-            let socket = &mut shared.socket;
-            // A receive that brings a datagram or the close while the runner
-            // holds one, or after it was told the socket closed.
-            socket.bad_receive |= held && (!socket.queue.is_empty() || socket.closed);
-            if let Some((n, plan)) = socket.queue.pop_front() {
-                socket.received += 1;
-                return Poll::Ready(Ok((vec![n, plan.byte()], peer(n))));
-            }
-            if socket.closed {
-                socket.told_closed = true;
-                return Poll::Ready(Err(RecvError::Closed));
-            }
-            socket.reader = Some(cx.waker().clone());
-            Poll::Pending
-        })
+        env: &mut world::Env<'_, AsyncState, RunProc>,
+    ) -> Poll<Result<(Vec<u8>, SocketAddr), RecvError>> {
+        let mut shared = lock(&self.shared);
+        let held = shared.held() > 0 || shared.socket.told_closed;
+        let socket = &mut shared.socket;
+        // A receive that brings a datagram or the close while the runner
+        // holds one, or after it was told the socket closed.
+        socket.bad_receive |= held && (!socket.queue.is_empty() || socket.closed);
+        if let Some((n, plan)) = socket.queue.pop_front() {
+            socket.received += 1;
+            return Poll::Ready(Ok((vec![n, plan.byte()], peer(n))));
+        }
+        if socket.closed {
+            socket.told_closed = true;
+            return Poll::Ready(Err(RecvError::Closed));
+        }
+        socket.reader = Some(env.task_waker());
+        Poll::Pending
     }
 
-    fn send_to(&mut self, data: &[u8], _: SocketAddr) {
+    fn send_to(&mut self, _: &mut world::Env<'_, AsyncState, RunProc>, data: &[u8], _: SocketAddr) {
         let mut shared = lock(&self.shared);
         let ended = shared.server.ended;
         let socket = &mut shared.socket;
