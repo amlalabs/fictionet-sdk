@@ -311,6 +311,29 @@ fn moving_into_a_window_keeps_unique_unpooled_bytes_in_place() {
     assert_eq!(&*sibling, &[1, 2, 3]);
 }
 
+/// A window pays for the bytes it is credited, so a chunk that moves into
+/// it keeps no more memory than those bytes, whatever its allocation held
+/// before.
+#[test]
+fn moving_into_a_window_keeps_no_more_than_the_window_pays_for() {
+    const LARGE: usize = 64 * 1024;
+    let budget = Budget::new(2 * LARGE);
+    let mut chunk = paid_with_room(&budget, &[1, 2], LARGE);
+    assert!(chunk.capacity() >= LARGE);
+    let window = Arc::new(budget.charge(chunk.len()).unwrap());
+    chunk.move_into_window(window.clone());
+    assert_eq!(&*chunk, &[1, 2]);
+    assert!(
+        chunk.capacity() <= window.bytes(),
+        "the chunk keeps {} bytes of which the window pays for {}",
+        chunk.capacity(),
+        window.bytes()
+    );
+    // A fork of the moved chunk keeps what the original keeps.
+    let fork = chunk.fork_into(&Budget::unlimited());
+    assert_eq!(fork.capacity(), chunk.capacity());
+}
+
 /// A value that counts how many of its kind are alive.
 struct Alive(Arc<AtomicUsize>);
 

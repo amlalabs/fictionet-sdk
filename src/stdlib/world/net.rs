@@ -1282,6 +1282,7 @@ mod tests {
             fictionet::listen(fictionet::WorldSocket::UnixSocket(path.clone()), attacher).unwrap();
         let detached: Arc<Mutex<Vec<graph::Dropped>>> = Arc::default();
         let seen = detached.clone();
+        let (taken_tx, taken_rx) = std::sync::mpsc::channel();
         let client = std::thread::spawn(move || {
             let fd = unix::connect(&path).unwrap();
             let hello = Message::Hello(relay::Hello {
@@ -1299,6 +1300,11 @@ mod tests {
             for frame in [&short, &short, &long] {
                 unix::send_parts(fd.as_raw_fd(), &[&[relay::PACKET], frame], false).unwrap();
             }
+            // A sandbox that leaves before the network takes it is
+            // discarded, unread: it leaves once it has been taken.
+            taken_rx
+                .recv_timeout(Duration::from_secs(10))
+                .expect("the network never took the sandbox");
             drop(fd);
         });
         fictionet::block_on(fictionet::run(
@@ -1310,10 +1316,12 @@ mod tests {
                         sandbox_budget: crate::listen::PACKET_SLOT + 1,
                         ..Limits::default()
                     })
-                    .on_attachment(move |fact| {
-                        if let AttachmentChange::Detached { dropped } = fact.change {
-                            seen.lock().push(dropped);
+                    .on_attachment(move |fact| match fact.change {
+                        AttachmentChange::Attached => {
+                            taken_tx.send(()).expect("the client waits for the take");
                         }
+                        AttachmentChange::Detached { dropped } => seen.lock().push(dropped),
+                        AttachmentChange::Bound { .. } => {}
                     })
                     .start(&fcx, attachments)?;
                 let deadline = fcx.now() + Duration::from_secs(10);
