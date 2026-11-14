@@ -468,4 +468,243 @@ mod tests {
         let newer = owner.own(());
         assert!(!newer.cancelled(), "a place nothing holds is live again");
     }
+
+    use std::collections::VecDeque;
+
+    use fictionet::time::{Duration, Instant};
+    use fictionet::world::World;
+
+    fn at(ms: u64) -> Instant {
+        Instant::from_since_start(Duration::from_millis(ms))
+    }
+
+    /// What the tests read of the world: what the taker's work gave back
+    /// and what was cancelled, by id, in order, and the taker's counts at
+    /// its last step.
+    #[derive(Default)]
+    struct Seen {
+        done: Vec<u32>,
+        cancelled: Vec<u32>,
+        queued: usize,
+        running: usize,
+        places: usize,
+    }
+
+    /// Work that is done at `until`, with `id` as its output.
+    struct Nap {
+        id: u32,
+        until: Instant,
+    }
+
+    impl Step<Seen, Part> for Nap {
+        type Output = u32;
+
+        fn step(&mut self, env: &mut Env<'_, Seen, Part>) -> Poll<u32> {
+            if env.now() >= self.until {
+                return Poll::Ready(self.id);
+            }
+            env.wake_at(self.until).expect("a nap ends later");
+            Poll::Pending
+        }
+
+        fn cancel(self, env: &mut Env<'_, Seen, Part>) {
+            env.state().cancelled.push(self.id);
+        }
+    }
+
+    impl LayerWork<Seen, Part> for Nap {}
+
+    /// A runner of work: `queue` stands for the stack, whose work waits
+    /// there until the table takes it. At `end_at` the owner ends, which
+    /// ends the work it owns.
+    struct Taker {
+        owner: WorkOwner,
+        queue: VecDeque<OwnedWork<Nap>>,
+        works: Works<OwnedWork<Nap>>,
+        end_at: Option<Instant>,
+    }
+
+    impl Taker {
+        fn new(naps: &[(u32, u64)], end_at: Option<u64>) -> Taker {
+            let owner = WorkOwner::new();
+            let queue = (naps.iter())
+                .map(|&(id, until)| {
+                    owner.own(Nap {
+                        id,
+                        until: at(until),
+                    })
+                })
+                .collect();
+            Taker {
+                owner,
+                queue,
+                works: Works::new(),
+                end_at: end_at.map(at),
+            }
+        }
+    }
+
+    enum Part {
+        /// Makes a node of `limit` bytes, spawns its parts into it, and
+        /// waits, so that they go on.
+        Parent(Option<(usize, Vec<Part>)>),
+        /// Holds `bytes` of its node until `until`.
+        Hog {
+            bytes: usize,
+            until: Instant,
+            held: Option<Charge>,
+        },
+        Taker(Taker),
+    }
+
+    impl Step<Seen, Part> for Part {
+        type Output = ();
+
+        fn step(&mut self, env: &mut Env<'_, Seen, Part>) -> Poll<()> {
+            match self {
+                Part::Parent(parts) => {
+                    if let Some((limit, parts)) = parts.take() {
+                        let node = env.child_budget(limit);
+                        for part in parts {
+                            env.spawn_in(node, part);
+                        }
+                    }
+                    // Its children live while it does.
+                    env.wake_at(at(1000)).expect("later than the test runs");
+                    Poll::Pending
+                }
+                Part::Hog { bytes, until, held } => {
+                    if env.now() >= *until {
+                        if let Some(charge) = held.take() {
+                            env.release(charge);
+                        }
+                        return Poll::Ready(());
+                    }
+                    if held.is_none() {
+                        *held = Some(env.charge(*bytes).expect("the hog charges first"));
+                    }
+                    env.wake_at(*until).expect("the hog lets go later");
+                    Poll::Pending
+                }
+                Part::Taker(t) => {
+                    if t.end_at.is_some_and(|end| env.now() >= end) {
+                        t.owner.cancel();
+                    }
+                    let queue = &mut t.queue;
+                    t.works.take(env, || queue.pop_front());
+                    let stepped = t.works.step(env, |env, id| {
+                        env.state().done.push(id);
+                        Ok::<_, Infallible>(())
+                    });
+                    let Ok(_) = stepped;
+                    let (queued, running, places) = (t.queue.len(), t.works.len(), t.works.places);
+                    let seen = env.state();
+                    seen.queued = queued;
+                    seen.running = running;
+                    seen.places = places;
+                    if queued == 0 && running == 0 {
+                        t.works.cancel(env);
+                        return Poll::Ready(());
+                    }
+                    if let Some(end) = t.end_at.filter(|end| *end > env.now()) {
+                        env.wake_at(end).expect("the end is later");
+                    }
+                    Poll::Pending
+                }
+            }
+        }
+    }
+
+    fn place() -> usize {
+        size_of::<OwnedWork<Nap>>()
+    }
+
+    /// Each piece of work is stepped in the runner's proc, and its output
+    /// is handed back as it comes, the earliest done first.
+    #[test]
+    fn work_is_stepped_in_the_proc_and_each_result_goes_back() {
+        let mut world: World<Seen, Part> = World::new(Seen::default());
+        world.spawn(None, Part::Taker(Taker::new(&[(1, 10), (2, 5)], None)));
+        world.step(at(0)).unwrap();
+        assert_eq!(world.state().running, 2, "both pieces were taken");
+        assert!(world.state().done.is_empty());
+        world.step(at(5)).unwrap();
+        assert_eq!(world.state().done, [2]);
+        world.step(at(10)).unwrap();
+        assert_eq!(world.state().done, [2, 1]);
+        assert_eq!(world.live(), 0, "the taker ends with its work");
+        assert!(world.state().cancelled.is_empty());
+    }
+
+    /// A place is charged before the work that goes in it is taken. With
+    /// no room for the first places the work stays with the stack and the
+    /// proc waits; once room frees the work is taken and done.
+    #[test]
+    fn a_refused_place_leaves_the_work_with_the_stack_until_room_frees() {
+        let limit = FIRST_PLACES * place();
+        let mut world: World<Seen, Part> = World::new(Seen::default());
+        world.spawn(
+            None,
+            Part::Parent(Some((
+                limit,
+                vec![
+                    Part::Hog {
+                        bytes: limit,
+                        until: at(10),
+                        held: None,
+                    },
+                    Part::Taker(Taker::new(&[(1, 20)], None)),
+                ],
+            ))),
+        );
+        world.step(at(0)).unwrap();
+        assert_eq!(world.state().queued, 1, "the work waits with the stack");
+        assert_eq!(world.state().running, 0);
+        world.step(at(10)).unwrap();
+        assert_eq!(world.state().queued, 0, "taken once the hog let go");
+        assert_eq!(world.state().running, 1);
+        world.step(at(20)).unwrap();
+        assert_eq!(world.state().done, [1]);
+        assert_eq!(world.live(), 1, "only the parent is left");
+    }
+
+    /// Work whose owner ended is cancelled, which gives back what it holds,
+    /// and its result never comes; work already done is not touched.
+    #[test]
+    fn ended_work_is_cancelled_and_gives_no_result() {
+        let mut world: World<Seen, Part> = World::new(Seen::default());
+        world.spawn(
+            None,
+            Part::Taker(Taker::new(&[(1, 5), (2, 50), (3, 60)], Some(10))),
+        );
+        world.step(at(0)).unwrap();
+        world.step(at(5)).unwrap();
+        assert_eq!(world.state().done, [1]);
+        world.step(at(10)).unwrap();
+        assert_eq!(world.state().cancelled, [2, 3], "oldest first");
+        assert_eq!(world.state().done, [1], "no result from ended work");
+        assert_eq!(world.live(), 0);
+    }
+
+    /// More work than the first places grows the table, and once it is
+    /// empty again it gives back all but its first places.
+    #[test]
+    fn the_table_grows_for_more_work_and_gives_back_when_empty() {
+        let naps: Vec<(u32, u64)> = (0..u32::try_from(FIRST_PLACES * 2).unwrap())
+            .map(|id| (id, 5))
+            .collect();
+        let mut world: World<Seen, Part> = World::new(Seen::default());
+        world.spawn(None, Part::Taker(Taker::new(&naps, None)));
+        world.step(at(0)).unwrap();
+        assert_eq!(world.state().running, naps.len().min(INTAKE));
+        assert!(world.state().places >= naps.len(), "the table grew");
+        world.step(at(5)).unwrap();
+        assert_eq!(world.state().done.len(), naps.len());
+        assert_eq!(
+            world.state().places,
+            FIRST_PLACES,
+            "all but the first went back"
+        );
+        assert_eq!(world.live(), 0);
+    }
 }
