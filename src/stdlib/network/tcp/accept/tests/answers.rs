@@ -359,3 +359,92 @@ fn a_connection_an_answer_takes_carries_its_options_from_the_handshake_on() {
     assert_eq!(asked[0].iss, syn_ack.seq);
     assert_eq!(asked[0].syn_ack.as_deref(), Some(&[mark(1)][..]));
 }
+
+/// A world whose program listens with `says`, after the scanner from
+/// `port` sent a SYN and the server answered it; the SYN-ACK's sequence
+/// number, and how many procs the world had before the SYN.
+fn syn_acked(says: Says, port: u16) -> (World<Web, Proc<Kinds>>, u32, usize) {
+    let mut world = answering(Some(says));
+    let before = world.live();
+    let (from, to) = ends(port);
+    send(&mut world, vec![segment(from, to, 1000, 0x02)]);
+    let syn_ack = from_server(&world.state().stray)
+        .into_iter()
+        .find(|s| s.is(0x12))
+        .expect("a SYN-ACK");
+    world.state_mut().stray.clear();
+    (world, syn_ack.seq, before)
+}
+
+/// The program of `world` stops listening: the end that holds its port
+/// closes.
+fn stop_listening(world: &mut World<Web, Proc<Kinds>>) {
+    let (_, held) = world.state().program.expect("the program listens");
+    world.close(held);
+    assert_eq!(world.step(world.now()), Ok(Turn::Settled));
+}
+
+/// Another program on the server listens on the port with `says`.
+fn listen_with(world: &mut World<Web, Proc<Kinds>>, says: Says) {
+    let (node, _) = world.state().program.expect("a program listened");
+    world.state_mut().answer = Some(says);
+    let machine = world.state().server;
+    world.spawn(
+        None,
+        Proc::Own(Own::Program {
+            machine,
+            node,
+            inbox: None,
+            port: None,
+        }),
+    );
+    assert_eq!(world.step(world.now()), Ok(Turn::Settled));
+}
+
+/// Sends the scanner's ACK of the SYN-ACK whose sequence number is `iss`,
+/// from `port`, and gives what the server sent back.
+fn ack(world: &mut World<Web, Proc<Kinds>>, port: u16, iss: u32) -> Vec<Segment> {
+    let (from, to) = ends(port);
+    send(
+        world,
+        vec![acking(from, to, 1001, iss.wrapping_add(1), 0x10)],
+    );
+    from_server(&world.state().stray)
+}
+
+#[test]
+fn a_handshake_whose_listener_stopped_is_reset_and_never_taken() {
+    let (mut world, iss, before) = syn_acked(Says::takes(), 50_106);
+    stop_listening(&mut world);
+    let sent = ack(&mut world, 50_106, iss);
+    assert_eq!(sent.len(), 1, "one RST and nothing else");
+    assert!(sent[0].is(0x04), "a RST in answer to the ACK");
+    assert_eq!(sent[0].seq, iss.wrapping_add(1));
+    assert!(sent[0].options.is_empty(), "as a closed port answers");
+    assert_eq!(
+        world.state().network.connection(&scanned(&world, 50_106)),
+        None
+    );
+    assert!(world.state().accepted.is_empty());
+    assert!(world.live() <= before, "the connection's proc ended");
+}
+
+#[test]
+fn another_listener_on_the_port_never_answers_a_handshake_it_did_not_start() {
+    let (mut world, iss, _) = syn_acked(Says::takes(), 50_107);
+    stop_listening(&mut world);
+    listen_with(&mut world, Says::takes());
+    let sent = ack(&mut world, 50_107, iss);
+    assert_eq!(sent.len(), 1, "one RST and nothing else");
+    assert!(sent[0].is(0x04), "a RST in answer to the ACK");
+    assert_eq!(sent[0].seq, iss.wrapping_add(1));
+    assert!(
+        answer_of(&world).acked.is_empty(),
+        "the new listener's answer was not asked"
+    );
+    assert!(world.state().accepted.is_empty());
+    assert_eq!(
+        world.state().network.connection(&scanned(&world, 50_107)),
+        None
+    );
+}

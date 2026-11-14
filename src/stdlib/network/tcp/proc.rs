@@ -957,9 +957,7 @@ where
             }
             // The listener's answer sees each SYN-ACK sent again.
             if let Some(handshaking) = handshaking {
-                handshaking.sent(packet, |handshake| {
-                    O::answer(env.state(), &port)?.retransmit_ipv4_options(handshake)
-                });
+                handshaking.sent::<S, O>(packet, env.state(), &port);
             }
         });
     }
