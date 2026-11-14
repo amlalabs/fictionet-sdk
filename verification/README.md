@@ -470,6 +470,18 @@ fixed with a test that fails before its fix:
   (`ssh-layer`); `native.rs`'s `after` buffer is dead code. (HEADERS on a
   stream the client itself reset ends the connection; RFC 9113 allows that,
   and the stream error once listed here is RFC 7540's rule, `http2-layer`.)
+- **The TLS layer's three Kani harnesses and the 18 PLC harnesses are
+  open.** Each reaches CBMC and runs out its 60 s without a verdict. Kani
+  0.68 with CBMC 6.11 drops variants of a joined enum value that neither
+  path built, so a harness drops a `Chunk` that does not exist. Its drop
+  reaches `Chunk::drop`'s `Weak::upgrade` of the pool link, whose
+  compare-and-swap retry CBMC unrolls without bound on unknown values.
+  The reproductions are in the CRM at
+  `crm/upstream-bugs/kani-empty-vec-drop-in-arc-20261113.md`, and the runs
+  in `tls/VERIFICATION.md`. The harnesses move to the core's integer
+  budgets in M7. The pool's `waiter: Option<Waker>` (`buf/src/pool.rs`) is
+  the same fan-out through a waker's function table that the budget's
+  waiters no longer have; M7 drops it.
 - **Most of TCP and below's counted Kani harnesses do not fit.** Of
   the resource harnesses for reassembly, UDP and the TCP stores
   (`packet-udp/README.md`, "Kani"), two UDP ones and the counter's check
