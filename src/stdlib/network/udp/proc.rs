@@ -1,5 +1,6 @@
 //! [`SocketProc`]: one bound UDP socket as a proc of its own.
 
+use std::hash::{Hash, Hasher};
 use std::net::{IpAddr, SocketAddr};
 use std::task::Poll;
 
@@ -10,11 +11,14 @@ use fictionet::stdlib::layer::{
 use fictionet::stdlib::network::charges::{Charges, Draws};
 use fictionet::stdlib::network::ip::{self, Fields, Header, protocol};
 use fictionet::stdlib::network::{InUse, Network, Port};
-use fictionet::world::{BudgetId, Closed, Env, LinkEnd, ProcId, Step};
+use fictionet::world::{Basis, BudgetId, Closed, Env, LinkEnd, ProcId, Rebase, Step};
 use fictionet::{Packet, Stream};
 use fictionet_buf::Fork;
 
 use super::wire;
+
+#[cfg(feature = "explore")]
+pub mod exploration;
 
 /// One bound UDP socket as a proc of its own: its port, and the stack `C`
 /// above it, which reads and sends whole datagrams with the peer's
@@ -80,6 +84,10 @@ struct Socket<C: Layer> {
     /// since its node's charges stand for what it holds.
     budget: Budget,
     charges: Charges,
+    /// The rule of the proc an exploration takes out, to show its check
+    /// finds it.
+    #[cfg(feature = "explore")]
+    mutation: Option<SocketMutation>,
 }
 
 /// The most calls to the stack's timers and `advance`, and rounds of its
@@ -89,7 +97,7 @@ const STEPS: usize = 1024;
 
 /// What a socket proc is made of.
 #[cfg_attr(
-    not(test),
+    not(any(test, feature = "explore")),
     expect(
         dead_code,
         reason = "until the network proc binds sockets, only tests open socket procs"
@@ -133,12 +141,39 @@ where
     P: From<SocketProc<C>>,
     C: Layer,
 {
+    let port = parts.port;
+    open_with(env, node, room, port, |from_net, post| {
+        SocketProc::new(parts, from_net, post)
+    })
+}
+
+/// Opens a socket proc on `port` as [`open`] does, made by `make` from the
+/// read end of its inbox and the post end its port is bound to.
+#[cfg_attr(
+    not(any(test, feature = "explore")),
+    expect(
+        dead_code,
+        reason = "until the network proc binds sockets, only tests open socket procs"
+    )
+)]
+fn open_with<S, P, C>(
+    env: &mut Env<'_, S, P>,
+    node: BudgetId,
+    room: usize,
+    port: Port,
+    make: impl FnOnce(LinkEnd, LinkEnd) -> SocketProc<C>,
+) -> Result<ProcId, InUse>
+where
+    S: Network,
+    P: From<SocketProc<C>>,
+    C: Layer,
+{
     let (read, post) = env.inbox_in(node, Some(room));
-    if let Err(held) = env.state().network().bind(parts.port, post) {
+    if let Err(held) = env.state().network().bind(port, post) {
         env.close(read);
         return Err(held);
     }
-    let id = env.spawn_in(node, SocketProc::new(parts, read, post));
+    let id = env.spawn_in(node, make(read, post));
     env.give(read, id);
     Ok(id)
 }
@@ -147,7 +182,7 @@ impl<C: Layer> SocketProc<C> {
     /// The socket proc of `parts`, reading its inbox at `from_net`, whose
     /// post end `post` its port is bound to.
     #[cfg_attr(
-        not(test),
+        not(any(test, feature = "explore")),
         expect(
             dead_code,
             reason = "until the network proc binds sockets, only tests open socket procs"
@@ -179,6 +214,8 @@ impl<C: Layer> SocketProc<C> {
             entropy,
             budget: Budget::unlimited(),
             charges: Charges::default(),
+            #[cfg(feature = "explore")]
+            mutation: None,
         }))
     }
 
@@ -206,7 +243,7 @@ where
         // charged first. Until it is, the proc runs no stack and takes no
         // datagram, so it holds past its charges at most what one step made
         // without asking first.
-        let covered = s.charges.cover(env, s.budget.used());
+        let covered = !s.charges_first() || s.charges.cover(env, s.holds());
         if covered && !s.broken && s.drive(env).is_err() {
             s.broken = true;
         }
@@ -216,7 +253,7 @@ where
             env.state().network().unbind(&s.port, s.post);
             return Poll::Ready(());
         }
-        let holds = s.budget.used();
+        let holds = s.holds();
         s.charges.release(env, holds);
         let _ = s.charges.cover(env, holds);
         if let Some(at) = s.timers.next() {
@@ -231,6 +268,39 @@ where
         let mut s = self.0;
         s.charges.release(env, 0);
         env.state().network().unbind(&s.port, s.post);
+    }
+}
+
+/// A rule of the socket proc an exploration takes out, to show that its
+/// check finds the proc without it.
+#[cfg(feature = "explore")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Fork)]
+pub enum SocketMutation {
+    /// Charges what it comes to hold after it holds it, not before: the
+    /// datagrams it takes and the packets it writes, and
+    /// it drives its stack whatever its charges cover.
+    ChargesAfter,
+}
+
+impl<C: Layer> Socket<C> {
+    /// The bytes it holds: what it draws on its own budget, the datagrams
+    /// waiting for its stack and what its stack keeps, and the packets it
+    /// has not posted, by their capacity.
+    fn holds(&self) -> usize {
+        self.budget.used() + self.out.iter().map(|p| p.chunk().capacity()).sum::<usize>()
+    }
+
+    /// Whether it charges for what it holds before it comes to hold it,
+    /// as it always does outside an exploration.
+    fn charges_first(&self) -> bool {
+        #[cfg(feature = "explore")]
+        {
+            self.mutation != Some(SocketMutation::ChargesAfter)
+        }
+        #[cfg(not(feature = "explore"))]
+        {
+            true
+        }
     }
 }
 
@@ -292,8 +362,8 @@ where
                 continue;
             }
             let payload = udp.payload();
-            let holds = self.budget.used() + payload.len();
-            if !self.charges.cover(env, holds) {
+            let holds = self.holds() + payload.len();
+            if self.charges_first() && !self.charges.cover(env, holds) {
                 continue;
             }
             let Some(bytes) = Chunk::copy_of(&self.budget, payload) else {
@@ -324,7 +394,7 @@ where
         let (payload, to) = datagram.into_parts();
         let from = SocketAddr::new(self.addr, self.port.number);
         if let Ok(len) = wire::encoded_len(self.addr, to.ip(), payload.len())
-            && self.charges.cover(env, self.budget.used() + len + 40)
+            && (!self.charges_first() || self.charges.cover(env, self.holds() + len + 40))
         {
             let mut udp = vec![0; len];
             wire::encode(from, to, &payload, &mut udp).expect("a checked UDP length fits");
@@ -339,10 +409,11 @@ where
                 id,
                 ..Fields::default()
             };
-            let mut packet = ip::packet_with(self.addr, to.ip(), protocol::UDP, fields, &udp);
-            if packet.repay(&self.budget) {
-                self.out.push_back(packet);
-            }
+            // Its bytes are the network's once it is posted, so it is not
+            // paid on the socket's own budget: the socket counts it by its
+            // capacity until then.
+            let packet = ip::packet_with(self.addr, to.ip(), protocol::UDP, fields, &udp);
+            self.out.push_back(packet);
         }
         if completion {
             self.sent += 1;
@@ -431,14 +502,7 @@ where
             stack: s.stack.fork(),
             timers: s.timers.fork(),
             up: s.up.as_ref().map(|event| fork_event(event, &budget)),
-            out: (s.out.iter())
-                .map(|packet| {
-                    let mut copy = packet.fork();
-                    let paid = copy.repay(&budget);
-                    debug_assert!(paid, "a fork's own budget has no limit");
-                    copy
-                })
-                .collect(),
+            out: s.out.iter().map(Fork::fork).collect(),
             sent: s.sent,
             ip_id: s.ip_id,
             ended: s.ended,
@@ -446,10 +510,99 @@ where
             entropy: s.entropy.fork(),
             budget,
             charges: s.charges.fork(),
+            #[cfg(feature = "explore")]
+            mutation: s.mutation,
         }))
     }
 }
 
+/// What decides how a held event goes on: its kind, and for a datagram its
+/// bytes, its peer and whether its send is to be said.
+type EventKey<'a> = Option<(u8, &'a [u8], Option<SocketAddr>, bool, u64)>;
+
+/// The key of the event a socket proc holds for its stack.
+fn event_key(event: &Option<DatagramEvent<SocketAddr>>) -> EventKey<'_> {
+    event.as_ref().map(|event| match event {
+        DatagramEvent::Datagram(datagram) => (
+            0,
+            datagram.payload(),
+            Some(*datagram.meta()),
+            datagram.wants_completion(),
+            0,
+        ),
+        DatagramEvent::Sent(n) => (1, &[][..], None, false, *n),
+        DatagramEvent::Ended => (2, &[][..], None, false, 0),
+    })
+}
+
+/// Two socket procs are equal when they go on the same: the same port and
+/// ends, the same stack and timers, the same datagram held and packets
+/// unposted, the same counts and random stream, the same bytes drawn on
+/// their own budget, and the same charges.
+impl<C: Layer + PartialEq> PartialEq for SocketProc<C> {
+    fn eq(&self, other: &SocketProc<C>) -> bool {
+        let (a, b) = (&*self.0, &*other.0);
+        a.port == b.port
+            && a.addr == b.addr
+            && a.from_net == b.from_net
+            && a.post == b.post
+            && a.to_net == b.to_net
+            && a.stack == b.stack
+            && a.timers == b.timers
+            && event_key(&a.up) == event_key(&b.up)
+            && a.out == b.out
+            && a.sent == b.sent
+            && a.ip_id == b.ip_id
+            && a.ended == b.ended
+            && a.broken == b.broken
+            && a.entropy == b.entropy
+            && a.budget.used() == b.budget.used()
+            && a.charges == b.charges
+            && a.charges_first() == b.charges_first()
+    }
+}
+
+impl<C: Layer + Eq> Eq for SocketProc<C> {}
+
+impl<C: Layer + Hash> Hash for SocketProc<C>
+where
+    C::Timer: Hash,
+{
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        let s = &*self.0;
+        s.port.hash(state);
+        s.addr.hash(state);
+        s.from_net.hash(state);
+        s.post.hash(state);
+        s.to_net.hash(state);
+        s.stack.hash(state);
+        s.timers.hash(state);
+        event_key(&s.up).hash(state);
+        s.out.hash(state);
+        s.sent.hash(state);
+        s.ip_id.hash(state);
+        s.ended.hash(state);
+        s.broken.hash(state);
+        s.entropy.hash(state);
+        s.budget.used().hash(state);
+        s.charges.hash(state);
+        s.charges_first().hash(state);
+    }
+}
+
+/// Its ends, its timers' times, its charges' node and its stack's own go
+/// to the basis.
+impl<C: Layer + Rebase> Rebase for SocketProc<C> {
+    fn rebase(&mut self, basis: &mut Basis) {
+        let s = &mut *self.0;
+        s.from_net.rebase(basis);
+        s.post.rebase(basis);
+        s.to_net.rebase(basis);
+        s.stack.rebase(basis);
+        s.timers.rebase(basis);
+        s.charges.rebase(basis);
+    }
+}
 #[cfg(test)]
 mod tests {
     use std::convert::Infallible;
@@ -907,7 +1060,7 @@ mod tests {
         let keeper = socket(&world, SERVER_PORT).expect("the keeper lives");
         let kept = keeper.stack().kept.len();
         assert!(kept > 0 && kept < 64, "it kept {kept} of 64");
-        assert!(keeper.0.budget.used() <= keeper.0.charges.bytes());
+        assert!(keeper.0.holds() <= keeper.0.charges.bytes());
         assert!(keeper.0.charges.bytes() <= EACH);
     }
 

@@ -19,7 +19,7 @@ use fictionet_buf::{Fork, Table};
 /// share one across remotes. Beside them, each machine whose IPv4 packets
 /// share one identification counter has it here, since every connection
 /// of the machine draws from it.
-#[derive(Default, Fork)]
+#[derive(Default, Fork, PartialEq, Eq, Hash)]
 pub struct NetState {
     /// The machine the next [`add_machine`](Self::add_machine) names.
     machines: u32,
