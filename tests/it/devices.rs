@@ -1318,3 +1318,47 @@ fn an_hmi_shows_device_values_and_writes_setpoints_through_a_gateway() {
         Ok(())
     });
 }
+
+#[test]
+fn an_hmi_reports_each_write_to_a_device_it_cannot_reach_and_keeps_polling() {
+    world(Duration::from_secs(60), |fcx| async move {
+        // No host has this address, so no session to it ever opens.
+        let device = SocketAddr::new(Ipv4Addr::new(192, 168, 50, 20).into(), 502);
+        let mut console = Hmi::new(ms(100), ms(500));
+        let setpoint = console.tag(Tag {
+            label: "Setpoint".into(),
+            device,
+            unit: 1,
+            point: Point::HoldingRegister {
+                address: 5,
+                encoding: Encoding::Unsigned { scale: 1000.0 },
+            },
+        });
+        let console = shared(console);
+        let (_attacher, attachments) = fictionet::attachments();
+        control_net()
+            .add_host(
+                Host::new("hmi")
+                    .at(CLIENT_AT)
+                    .program(hmi::program(console.clone())),
+            )
+            .start(&fcx, attachments)?;
+        for _ in 0..2 {
+            console
+                .lock()
+                .write(setpoint, HmiValue::Number(1.0))
+                .unwrap();
+            fcx.sleep(Duration::from_secs(2)).await?;
+            let results = console.lock().take_results();
+            assert_eq!(results.len(), 1, "one outcome for the one write");
+            assert_eq!(results[0].0, setpoint);
+            assert!(
+                matches!(results[0].1, Err(hmi::Failure::Connection(_))),
+                "a write to a device that cannot be reached fails on its connection: {:?}",
+                results[0].1
+            );
+            assert_eq!(console.lock().reading(setpoint), None);
+        }
+        Ok(())
+    });
+}
