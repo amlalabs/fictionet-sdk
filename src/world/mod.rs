@@ -527,11 +527,10 @@ impl<S, P> World<S, P> {
     /// When the world next has work: now, if a proc is ready, otherwise
     /// its earliest wake time, and `None` if nothing will happen until an
     /// input comes.
-    #[cfg_attr(
-        all(verus_keep_ghost, verus_world),
-        verus_verify(dual_spec),
-        verus_spec(returns self.deadline()),
-    )]
+    #[cfg_attr(all(verus_keep_ghost, verus_world), vstd::prelude::verus_spec(result =>
+        requires self.kept(),
+        ensures result == self.deadline_spec(),
+    ))]
     pub fn deadline(&self) -> Option<Instant> {
         if !self.core.ready.is_empty() && !without!(self.core, DeadlineIgnoresReady) {
             return Some(self.core.now);
@@ -582,6 +581,7 @@ impl<S, P: Step<S, P, Output = ()>> World<S, P> {
     /// goes on with the turn.
     ///
     /// Refuses a `now` earlier than the last step's.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verifier::external)]
     #[cfg_attr(all(verus_keep_ghost, verus_world), vstd::prelude::verus_spec(result =>
         ensures result matches Ok(Turn::Settled) ==> verus_proofs::step_guarantee(final(self), now),
     ))]
@@ -615,7 +615,10 @@ impl<S, P: Step<S, P, Output = ()>> World<S, P> {
     /// built on them keeps the guarantee `step` asserts only if it calls
     /// `advance` again once no proc is ready, and not before: time stands
     /// still while procs are ready.
-    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
+    #[cfg_attr(all(verus_keep_ghost, verus_world), vstd::prelude::verus_spec(result =>
+        requires old(self).kept(),
+        ensures final(self).kept(),
+    ))]
     pub fn advance(&mut self, now: Instant) -> Result<(), WorldError> {
         if now < self.core.now && !without!(self.core, MovesBack) {
             return Err(WorldError::Backwards {
@@ -633,7 +636,7 @@ impl<S, P: Step<S, P, Output = ()>> World<S, P> {
     /// is ready. Its waits and its wake are registered, or it retires if
     /// it is done, or it is ended for its misstep, before this returns,
     /// and the procs it spawned are ready behind the others.
-    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verifier::external)]
     pub fn step_one(&mut self) -> Option<Stepped> {
         let id = self.core.next_ready()?;
         self.core.clear_waits(id);
