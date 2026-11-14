@@ -5425,6 +5425,70 @@ mod layer {
         );
     }
 
+    /// A server that accepts a connection and resets it at once can have
+    /// its SYN-ACK and its RST reach the client in one batch. The
+    /// handshake finished, so the connect is not refused: the client's
+    /// connection opens and is then reset, as a socket's is.
+    #[test]
+    fn a_connect_reset_in_the_batch_that_finished_it_is_connected_then_reset() {
+        let mut server = stack(SERVER, 1, Budget::unlimited());
+        let mut client = stack(CLIENT, 2, Budget::unlimited());
+        control(
+            &mut server,
+            TcpControl::Listen {
+                port: 80,
+                backlog: None,
+                answer: None,
+            },
+        );
+        let remote: SocketAddr = format!("{SERVER}:80").parse().unwrap();
+        control(
+            &mut client,
+            TcpControl::Connect {
+                request: Request(6),
+                remote,
+            },
+        );
+        let mut seen = events(&mut client);
+        let (child, _) = opened(&mut seen);
+        let id = child.id();
+        receive(&mut server, sent(&mut client));
+        let syn_ack = sent(&mut server)
+            .into_iter()
+            .find(|p| tcp_flags(p) == Some(0x12))
+            .expect("the server answers the SYN");
+        let ip = Header::parse_whole(&syn_ack).unwrap();
+        let t = ip.payload(&syn_ack);
+        let local = SocketAddr::new(ip.dst, u16::from_be_bytes([t[2], t[3]]));
+        let seq = u32::from_be_bytes([t[4], t[5], t[6], t[7]]);
+        let ack = u32::from_be_bytes([t[8], t[9], t[10], t[11]]);
+        let rst = segment(remote, local, seq.wrapping_add(1), ack, 0x14);
+        // Both reach the client's TCP before it next brings its children
+        // up to date.
+        let entropy = SeededEntropy::new(Seed::from_u64(3));
+        let now = smoltcp::time::Instant::from_millis(0);
+        let budget = client.budget().clone();
+        let tcp = client.layer_mut().upper_mut();
+        for packet in [Packet::new(syn_ack), rst] {
+            // Neither carries data.
+            assert!(!tcp.ingress(&entropy, &budget, now, packet));
+        }
+        client.run().unwrap();
+        seen.extend(events(&mut client));
+        assert!(
+            !seen.iter().any(|e| matches!(
+                e,
+                MuxEvent::Control(MessageEvent::Message(TcpNotice::ConnectFailed { .. }))
+            )),
+            "the connect finished its handshake, so it did not fail"
+        );
+        assert!(
+            seen.iter()
+                .any(|e| matches!(e, MuxEvent::Child(c, StreamEvent::Reset) if *c == id)),
+            "the connection is reset"
+        );
+    }
+
     #[test]
     fn a_write_past_the_credit_is_handed_back() {
         let (_server, mut client, _, (c, _)) = connected();

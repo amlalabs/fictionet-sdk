@@ -365,6 +365,15 @@ where
         }
         c.settle(now);
         c.egress(env);
+        // A socket that gave up in egress, by its own timer, is closed
+        // after the stack was fed: the stack hears of it in this step, as
+        // nothing would step the proc again.
+        if c.socket.state() == TcpState::Closed && !c.reset_up && !c.broken {
+            if c.feed(env).is_err() {
+                c.broken = true;
+            }
+            c.works.cancel(env);
+        }
         c.post(env);
         if c.over() {
             c.charges.release(env, 0);
@@ -549,6 +558,16 @@ where
             self.socket.abort();
         }
         let after = self.socket.state();
+        // The handshake of a connection a machine accepted is done: the
+        // program that listens hears of it now.
+        if before == TcpState::SynReceived
+            && !matches!(after, TcpState::SynReceived | TcpState::Closed)
+            && let Some(ring) = env.state().network().established(&self.flow)
+        {
+            // The ring is only a wake: one the inbox has no room for is
+            // dropped, and the connection waits in the queue all the same.
+            let _ = env.send(ring, Packet::new(Vec::new()));
+        }
         if flags & 1 != 0
             && before != after
             && matches!(
