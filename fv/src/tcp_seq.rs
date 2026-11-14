@@ -109,7 +109,7 @@ fn numbers(a: u32, b: u32, n: u32) -> Result<(), Why> {
         "SEQ + offset"
     );
     if matches!(serial_cmp(b, a), Some(Ordering::Less | Ordering::Equal)) {
-        // mutant: smoltcp/src/wire/tcp.rs:90 `result as usize` -> `result as usize + 1`
+        // mutant: smoltcp/src/wire/tcp.rs:SeqNumber::sub `result as usize` -> `result as usize + 1`
         // input: seed-7
         ensure_eq!(
             x - y,
@@ -555,9 +555,9 @@ impl Run {
         let (want, low, high) = self.tcb.arrive(&s);
         let got = self.deliver(&s)?;
         let state = St::of(self.socket.state()).expect("a synchronized state");
-        // mutant: smoltcp/src/socket/tcp.rs:2649 `if control == TcpControl::Fin` -> `if control == TcpControl::Fin && segment_end > window_end`
+        // mutant: smoltcp/src/socket/tcp.rs:process `&& (window_start < segment_start || segment_end > window_end || self.rx_fin_received)` -> `&& segment_end > window_end && (window_start < segment_start || segment_end > window_end || self.rx_fin_received)`
         // input: seed-2
-        // mutant: smoltcp/src/socket/tcp.rs:2743 `if ack_of_fin {` -> `if !ack_of_fin {`
+        // mutant: smoltcp/src/socket/tcp.rs:process `(State::FinWait1, TcpControl::None) => {` -> `(State::FinWait1, TcpControl::None) => { let ack_of_fin = !ack_of_fin;`
         // input: seed-3
         // mutant: smoltcp/src/socket/tcp.rs:process `let restore_listener = self.listen_endpoint.is_some();` -> `let restore_listener = self.listen_endpoint.is_none();`
         // input: seed-4
@@ -641,7 +641,7 @@ impl Run {
             ),
             // mutant: smoltcp/src/socket/tcp.rs:challenge_ack_reply `if cx.now() < self.challenge_ack_timer {` -> `if cx.now() <= self.challenge_ack_timer {`
             // input: seed-1
-            // mutant: smoltcp/src/socket/tcp.rs:2465 `return self.challenge_ack_reply(cx, ip_repr, repr);` -> `return None;`
+            // mutant: smoltcp/src/socket/tcp.rs:process `if repr.control == TcpControl::Syn && !matches!(self.state, State::Listen | State::SynSent)` -> `if repr.control == TcpControl::Syn && !matches!(self.state, State::Listen | State::SynSent) && { return None; }`
             // input: seed-0
             (want, got) => {
                 fail!("RFC 9293 3.10.7.4: {got:?}, where the RFC says {want:?}, after {s:?}")
@@ -761,7 +761,7 @@ impl Run {
                 .listen(LOCAL_PORT)
                 .expect("a closed socket listens");
             let reply = run.deliver(&syn)?;
-            // mutant: smoltcp/src/socket/tcp.rs:2704 `self.remote_seq_no = repr.seq_number + 1;` -> `self.remote_seq_no = repr.seq_number + 2;`
+            // mutant: smoltcp/src/socket/tcp.rs:process `self.local_seq_max = self.local_seq_no;` -> `self.local_seq_max = self.local_seq_no; self.remote_seq_no = repr.seq_number + 2;`
             // input: seed-4
             ensure_eq!(
                 reply.map(|r| (r.seq, r.ack, r.flags)),

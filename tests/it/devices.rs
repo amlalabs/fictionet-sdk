@@ -20,7 +20,7 @@ use fictionet::stdlib::devices::modbus::{
 use fictionet::stdlib::devices::plc::{
     self, Config, Controller, Event, Io, Mode, Origin, Plc, Scan,
 };
-use fictionet::stdlib::devices::process::{Plant, Process, Shared, Tank, drive, shared};
+use fictionet::stdlib::devices::process::{Clock, Plant, Process, Shared, Tank, shared};
 use fictionet::stdlib::devices::relay::{
     self, Command, Curve, Feeder, Measurements, Overcurrent, Relay,
 };
@@ -988,7 +988,7 @@ async fn modbus_call(
     request: &Request,
 ) -> Response {
     let frame = client.send(request).unwrap();
-    conn.write_all(fcx, &frame.to_bytes().unwrap())
+    fcx.until_cancelled(conn.write_all(&frame.to_bytes().unwrap()))
         .await
         .unwrap();
     let mut received = Vec::new();
@@ -998,7 +998,7 @@ async fn modbus_call(
             return client.receive(&frame).unwrap();
         }
         let mut buf = [0u8; 512];
-        let n = conn.read(fcx, &mut buf).await.unwrap();
+        let n = fcx.until_cancelled(conn.read(&mut buf)).await.unwrap();
         assert!(n > 0, "the server closed the connection");
         received.extend_from_slice(&buf[..n]);
     }
@@ -1035,7 +1035,11 @@ fn a_modbus_client_reads_and_writes_controller_memory_over_the_network() {
     world(Duration::from_secs(60), |fcx| async move {
         let plc = tank_plc(800, 1200);
         let plant = shared(Plant::new(Tank::default(), ms(50)).device(plc.clone()));
-        drive(&fcx, plant.clone());
+        let clock = Clock::new(plant.clone(), ms(50));
+        fcx.spawn(move |fcx| async move {
+            let _ = fcx.race(None, fcx.run(clock)).await;
+            Ok(())
+        });
         let station = Station::new().view(ModbusView::new(Arc::new(Mapped::new(
             plc.clone(),
             tank_map(),
@@ -1213,7 +1217,7 @@ fn unconnected(message: MessageRequest) -> Vec<u8> {
 }
 
 async fn enip_call(fcx: &Cx, conn: &mut TcpConnection, packet: &Packet) -> Packet {
-    conn.write_all(fcx, &packet.to_bytes().unwrap())
+    fcx.until_cancelled(conn.write_all(&packet.to_bytes().unwrap()))
         .await
         .unwrap();
     let mut received = Vec::new();
@@ -1225,7 +1229,7 @@ async fn enip_call(fcx: &Cx, conn: &mut TcpConnection, packet: &Packet) -> Packe
             return reply;
         }
         let mut buf = [0u8; 1024];
-        let n = conn.read(fcx, &mut buf).await.unwrap();
+        let n = fcx.until_cancelled(conn.read(&mut buf)).await.unwrap();
         assert!(n > 0, "the server closed the connection");
         received.extend_from_slice(&buf[..n]);
     }
@@ -1241,7 +1245,11 @@ fn an_hmi_shows_device_values_and_writes_setpoints_through_a_gateway() {
                 .device(plc.clone())
                 .device(rtu.clone()),
         );
-        drive(&fcx, plant.clone());
+        let clock = Clock::new(plant.clone(), ms(50));
+        fcx.spawn(move |fcx| async move {
+            let _ = fcx.race(None, fcx.run(clock)).await;
+            Ok(())
+        });
         let gateway = Gateway::new()
             .unit(1, Arc::new(Mapped::new(plc.clone(), tank_map())))
             .unit(2, rtu.clone());

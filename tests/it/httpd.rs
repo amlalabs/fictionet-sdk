@@ -1432,9 +1432,10 @@ mod live {
     use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
     use fictionet::Cx;
+    use fictionet::RunConnection;
     use fictionet::stdlib::layer::Budget;
     use fictionet::stdlib::network::ConnError;
-    use fictionet::stdlib::network::{Connection, ConnectionExt, ip, tcp};
+    use fictionet::stdlib::network::{ConnectionExt, ip, tcp};
     use fictionet::stdlib::services::stack::{self, StreamEnd, StreamLimits};
 
     const SERVER: Ipv4Addr = Ipv4Addr::new(10, 9, 1, 1);
@@ -1466,8 +1467,13 @@ mod live {
             response.extensions_mut().insert(httpd::UpgradeHandler::new(
                 |fcx, mut conn| async move {
                     let mut buf = [0u8; 4096];
-                    while let Ok(n) = conn.read(&fcx, &mut buf).await {
-                        if n == 0 || conn.write_all(&fcx, &buf[..n]).await.is_err() {
+                    while let Ok(n) = fcx.until_cancelled(conn.read(&mut buf)).await {
+                        if n == 0
+                            || fcx
+                                .until_cancelled(conn.write_all(&buf[..n]))
+                                .await
+                                .is_err()
+                        {
                             break;
                         }
                     }
@@ -1502,13 +1508,13 @@ mod live {
     /// Reads from `conn` until `want` bytes have come.
     async fn read_exactly(
         fcx: &Cx,
-        conn: &mut impl Connection,
+        conn: &mut impl RunConnection,
         want: usize,
     ) -> fictionet::Result<Vec<u8>> {
         let mut got = Vec::new();
         let mut buf = vec![0u8; 16 * 1024];
         while got.len() < want {
-            let n = conn.read(fcx, &mut buf).await?;
+            let n = fcx.until_cancelled(conn.read(&mut buf)).await?;
             assert!(n > 0, "the server closed after {} bytes", got.len());
             got.extend_from_slice(&buf[..n]);
         }
@@ -1528,19 +1534,18 @@ mod live {
             let mut conn = client
                 .connect(&fcx, SocketAddr::new(SERVER.into(), 80))
                 .await?;
-            conn.write_all(
-                &fcx,
-                b"CONNECT a.test:443 HTTP/1.1\r\nHost: a.test:443\r\n\r\nping",
+            fcx.until_cancelled(
+                conn.write_all(b"CONNECT a.test:443 HTTP/1.1\r\nHost: a.test:443\r\n\r\nping"),
             )
             .await?;
             let got = read_exactly(&fcx, &mut conn, ANSWER.len() + 4).await?;
             assert_eq!(&got[..ANSWER.len()], ANSWER);
             assert_eq!(&got[ANSWER.len()..], b"ping");
-            conn.write_all(&fcx, b"pong").await?;
+            fcx.until_cancelled(conn.write_all(b"pong")).await?;
             assert_eq!(read_exactly(&fcx, &mut conn, 4).await?, b"pong");
-            conn.shutdown(&fcx).await?;
+            fcx.until_cancelled(conn.shutdown()).await?;
             let mut rest = [0u8; 16];
-            assert_eq!(conn.read(&fcx, &mut rest).await?, 0);
+            assert_eq!(fcx.until_cancelled(conn.read(&mut rest)).await?, 0);
             Ok(())
         });
     }
@@ -1569,7 +1574,7 @@ mod live {
             let mut buf = vec![0u8; 16 * 1024];
             std::future::poll_fn(|cx| {
                 while !unsent.is_empty() {
-                    match conn.poll_write(&fcx, cx, unsent) {
+                    match Pin::new(&mut fcx.until_cancelled(conn.write(unsent))).poll(cx) {
                         Poll::Ready(Ok(n)) => unsent = &unsent[n..],
                         Poll::Ready(Err(e)) => return Poll::Ready(Err(e)),
                         Poll::Pending => break,
@@ -1582,7 +1587,8 @@ mod live {
                     quiet = None;
                 }
                 while got.len() < want {
-                    match conn.poll_read(&fcx, cx, &mut buf) {
+                    let read = Pin::new(&mut fcx.until_cancelled(conn.read(&mut buf))).poll(cx);
+                    match read {
                         Poll::Ready(Ok(0)) => {
                             return Poll::Ready(Err(fictionet::stdlib::network::ConnError::Closed));
                         }
@@ -1638,7 +1644,7 @@ mod live {
             let mut conn = client
                 .connect(&fcx, SocketAddr::new(SERVER.into(), 80))
                 .await?;
-            conn.write_all(&fcx, b"GET / HTTP/1.1\r\nHost: a.test\r\n\r\n")
+            fcx.until_cancelled(conn.write_all(b"GET / HTTP/1.1\r\nHost: a.test\r\n\r\n"))
                 .await?;
             let outcome = finished.await.unwrap();
             assert!(

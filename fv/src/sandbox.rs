@@ -3,19 +3,19 @@
 //! sandbox chosen by the input: any bytes, any source address, spoofed or
 //! not, any protocol, and TCP, UDP, DNS and ICMP built to reach past the
 //! checksums and the handshake. The agent also speaks TLS (HTTP/1.1 and
-//! HTTP/2) over TCP to the site, with a rustls client that trusts the
-//! world's CA, each step chosen by the input, so the world's TLS and
-//! HTTP/2 code is reached past the handshake.
+//! HTTP/2) over TCP and QUIC (HTTP/3) to the site, with a rustls client
+//! and a quinn-proto client that trust the world's CA, each step chosen by
+//! the input, so the world's TLS, HTTP/2 and QUIC code is reached past the
+//! handshake.
 //!
 //! The world is `web::Sites`, with one site, run in a lab: one thread, the
 //! lab's clock, random numbers from the input's seed, and each sandbox's
-//! budget from the input, from 32 KiB to 1 MiB. The world's HTTP/3
-//! listener reads the host's clock once, for an epoch; it uses only times
-//! measured from it, which come from the lab's clock. The site has a
-//! certificate from the world's CA, so it serves HTTPS on TCP port 443,
-//! HTTP/3 on UDP port 443, and plain HTTP on port 80. The other sandbox
-//! binds its addresses first, with DNS queries of its own, and stays
-//! quiet while the agent sends.
+//! budget from the input, from 32 KiB to 1 MiB. The agent's QUIC client
+//! takes its time from the lab's clock too. The site has a certificate
+//! from the world's CA, so it serves HTTPS on TCP port 443, HTTP/3 on UDP
+//! port 443, and plain HTTP on port 80. The other sandbox looks the site
+//! up in both families first, and stays quiet while the agent sends. At
+//! the end it looks the site up again and fetches it over TCP.
 //!
 //! The specification is `SECURITY.md`'s: an agent in a sandbox must not
 //! affect another sandbox attached to the same world, nor stall the world,
@@ -24,8 +24,9 @@
 //!
 //! * **The other sandbox hears only its own answers.** Every frame the
 //!   world sends the other sandbox is addressed to it and answers one of
-//!   its own queries, once. Whatever the agent sends, spoofed or not,
-//!   reaches it as nothing.
+//!   its own queries, once, or belongs to its own TCP connection to the
+//!   site. Whatever the agent sends, spoofed or not, reaches it as
+//!   nothing.
 //! * **No frame for the other sandbox reaches the agent.** No frame the
 //!   world sends the agent is addressed to the other sandbox.
 //! * **The world stays within its budgets.** After every frame, every
@@ -33,7 +34,13 @@
 //!   checks, when the world ends, that each counts nothing.)
 //! * **The world does not stall.** Each of the agent's steps ends, and
 //!   after the agent's frames, a query of the other sandbox's is answered
-//!   within ten seconds of lab time.
+//!   within ten seconds of lab time, in each family.
+//! * **The other sandbox is told what it was told before.** After the
+//!   agent's frames, the site's address in each family is the one the
+//!   other sandbox was given before them.
+//! * **The other sandbox reads its site.** After the agent's frames, the
+//!   other sandbox opens a TCP connection to the site's port 80, asks for
+//!   `/`, and gets the site's "hello" back within ten seconds of lab time.
 //!
 //! What this cannot say from inside the process: that a frame the world
 //! emits goes out on an attached sandbox's interface and on no other. The
@@ -48,9 +55,11 @@
 use std::collections::BTreeMap;
 use std::future::{Future, poll_fn};
 use std::io::{Read, Write};
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::pin::pin;
 use std::sync::Arc;
+#[cfg(not(feature = "proved"))]
+use std::sync::OnceLock;
 use std::task::Poll;
 use std::time::Duration;
 
@@ -62,6 +71,7 @@ use fictionet::stdlib::web::{self, Request, Response};
 use fictionet::stdlib::world::net::{Limits, Pools};
 use fictionet::time::ms;
 use fictionet::{Cx, End, Packet, Seed};
+use quinn_proto::crypto::rustls::QuicClientConfig;
 use rustls::RunState;
 use rustls::client::ClientConnection;
 use rustls::pki_types::ServerName;
@@ -83,13 +93,28 @@ const SITE: &str = "site.test";
 /// this one up.
 const B_PORT: u16 = 5300;
 const B_ID: u16 = 0xb000;
+/// The other sandbox's TCP connection to the site comes from this port.
+const B_TCP: u16 = 40_000;
 const OPS: usize = 64;
+/// A limit for test runs, not part of any proved statement: the most
+/// turns a native, libFuzzer or breakage run lets the lab take at one
+/// instant of its clock before it calls the world stalled. Measured, not
+/// derived: the seeds take at most 329 (seed-1: 45 of the agent's steps
+/// with no wait between them, each about 7 turns), and 1,024 random
+/// inputs at most 200. 64 steps with no wait take about 470; this is
+/// twenty times that. See [`settles`].
+#[cfg(not(feature = "proved"))]
+const MAX_TURNS: u64 = 10_000;
 const MAX_WAIT_MS: u64 = 30_000;
 /// The most times a loop over what a client has to send or read goes
 /// round, in one step.
 const ROUNDS: usize = 64;
-/// The agent's TLS connections come from ports from this one up.
+/// The agent's TLS connections come from ports from this one up, and its
+/// QUIC connections from this UDP port up.
 const TLS_PORT: u16 = 50_010;
+const QUIC_PORT: u16 = 50_020;
+/// The most streams a QUIC client keeps reading.
+const MAX_STREAMS: usize = 32;
 
 const UDP: u8 = 17;
 const TCP: u8 = 6;
@@ -100,6 +125,9 @@ const SYN: u8 = 0x02;
 const FIN: u8 = 0x01;
 const ACK: u8 = 0x10;
 const PSH: u8 = 0x08;
+
+/// What the site serves.
+const HELLO: &[u8] = b"hello\n";
 
 /// The one site: it answers every request with "hello".
 struct Hello;
@@ -170,14 +198,23 @@ enum Op {
     /// The TLS client takes what the world sent it and sends what it has,
     /// after writing `write`'s bytes.
     Tls(Says),
+    /// A new QUIC client, offering HTTP/3, starts a connection to the
+    /// site's UDP port 443.
+    QuicOpen {
+        v6: bool,
+    },
+    /// The QUIC client takes what the world sent it, wakes for its timers,
+    /// and sends what it has, after writing `write`'s bytes on a new
+    /// stream.
+    Quic(Says),
 }
 
 /// What a client writes.
 #[derive(Clone, Debug)]
 enum Says {
     Nothing,
-    /// A request for `/`: HTTP/1.1, or the HTTP/2 preface, SETTINGS and
-    /// HEADERS, as the client speaks.
+    /// A request for `/`: HTTP/1.1, the HTTP/2 preface, SETTINGS and
+    /// HEADERS, or an HTTP/3 HEADERS frame, as the client speaks.
     Request,
     /// Any bytes.
     Bytes(Vec<u8>),
@@ -204,7 +241,7 @@ fn write(input: &mut Input<'_>) -> Says {
 fn parse(input: &mut Input<'_>) -> Vec<Op> {
     let mut ops = Vec::new();
     while !input.is_empty() && ops.len() < OPS {
-        ops.push(match input.u8() % 10 {
+        ops.push(match input.u8() % 12 {
             0 => Op::Raw(input.bytes(1600).to_vec()),
             1 => Op::Fixed(input.bytes(1600).to_vec()),
             2 => Op::Udp {
@@ -250,7 +287,9 @@ fn parse(input: &mut Input<'_>) -> Vec<Op> {
                     h2: input.bool(),
                 }
             }
-            _ => Op::Tls(write(input)),
+            9 => Op::Tls(write(input)),
+            10 => Op::QuicOpen { v6: input.bool() },
+            _ => Op::Quic(write(input)),
         });
     }
     ops
@@ -503,6 +542,18 @@ fn h2_request() -> Vec<u8> {
     b
 }
 
+/// An HTTP/3 HEADERS frame for `GET https://site.test/` (RFC 9114 section
+/// 7.2.2; RFC 9204 section 4.5 and appendix A for the static table).
+fn h3_request() -> Vec<u8> {
+    // No dynamic table; :method GET (17), :scheme https (23), :path / (1),
+    // and :authority with its name from entry 0.
+    let mut block = vec![0, 0, 0xc0 | 17, 0xc0 | 23, 0xc0 | 1, 0x50, SITE.len() as u8];
+    block.extend_from_slice(SITE.as_bytes());
+    let mut b = vec![0x01, block.len() as u8];
+    b.extend_from_slice(&block);
+    b
+}
+
 // ---------------------------------------------------------------------------
 // The two sandboxes
 
@@ -540,15 +591,29 @@ struct TlsClient {
     h2: bool,
 }
 
-/// What the agent's TLS clients are made from: configs offering
-/// HTTP/1.1 and HTTP/2.
+/// The agent's QUIC client: an endpoint with one connection.
+struct QuicClient {
+    endpoint: quinn_proto::Endpoint,
+    conn: quinn_proto::Connection,
+    handle: quinn_proto::ConnectionHandle,
+    local: SocketAddr,
+    remote: SocketAddr,
+    /// Datagrams from the world, not yet taken.
+    inbox: Vec<Vec<u8>>,
+    /// The streams it reads.
+    streams: Vec<quinn_proto::StreamId>,
+}
+
+/// What the agent's clients are made from.
 struct Configs {
+    /// TLS, offering HTTP/1.1 and HTTP/2.
     h1: Arc<rustls::ClientConfig>,
     h2: Arc<rustls::ClientConfig>,
+    quic: quinn_proto::ClientConfig,
 }
 
 /// The agent's side: what it learned of the world, its TCP flows, and its
-/// TLS client.
+/// clients.
 struct Agent {
     site4: Option<Ipv4Addr>,
     site6: Option<Ipv6Addr>,
@@ -556,12 +621,12 @@ struct Agent {
     flows: BTreeMap<FlowKey, Flow>,
     configs: Configs,
     tls: Option<TlsClient>,
-    /// The TLS clients' random numbers and clock.
+    quic: Option<QuicClient>,
+    /// The clients' random numbers and clock.
     run: RunState,
-    /// How many TLS clients it has opened.
+    /// How many clients it has opened.
     opened: u16,
-    /// Plaintext its TLS clients read: the world answered past the
-    /// handshake.
+    /// Plaintext its clients read: the world answered past the handshake.
     read: usize,
 }
 
@@ -573,6 +638,7 @@ impl Agent {
             flows: BTreeMap::new(),
             configs,
             tls: None,
+            quic: None,
             run,
             opened: 0,
             read: 0,
@@ -632,8 +698,8 @@ impl Agent {
         }
     }
 
-    /// The frames `op` sends.
-    fn frames(&mut self, op: &Op) -> Vec<Vec<u8>> {
+    /// The frames `op` sends, at lab time `now`.
+    fn frames(&mut self, op: &Op, now: Duration) -> Vec<Vec<u8>> {
         vec![match op {
             Op::Raw(bytes) => bytes.clone(),
             Op::Fixed(bytes) => {
@@ -741,6 +807,8 @@ impl Agent {
             Op::Pump(_) | Op::Wait(_) => return Vec::new(),
             &Op::TlsOpen { v6, h2 } => return self.tls_open(v6, h2),
             Op::Tls(write) => return self.tls_step(write),
+            &Op::QuicOpen { v6 } => return self.quic_open(v6, now),
+            Op::Quic(write) => return self.quic_step(write, now),
         }]
     }
 
@@ -840,6 +908,139 @@ impl Agent {
         frames
     }
 
+    /// The QUIC clients' time: the lab's.
+    fn quic_now(&self, now: Duration) -> quinn_proto::Instant {
+        quinn_proto::Instant::from_duration(now)
+    }
+
+    /// A new QUIC client, and its first datagrams to the site's UDP port
+    /// 443.
+    fn quic_open(&mut self, v6: bool, now: Duration) -> Vec<Vec<u8>> {
+        let (src, site) = self.ends(v6);
+        let port = QUIC_PORT + self.opened % 8;
+        self.opened = self.opened.wrapping_add(1);
+        let mut seed = [0u8; 32];
+        seed[..2].copy_from_slice(&self.opened.to_be_bytes());
+        let config = Arc::new(quinn_proto::EndpointConfig::new(Arc::new(
+            ring::hmac::Key::new(ring::hmac::HMAC_SHA256, &[9; 32]),
+        )));
+        let mut endpoint = quinn_proto::Endpoint::new(config, None, false, Some(seed));
+        let remote = SocketAddr::new(site, 443);
+        let t = self.quic_now(now);
+        let Ok((handle, conn)) =
+            endpoint.connect(t, self.configs.quic.clone(), remote, SITE, &mut self.run)
+        else {
+            return Vec::new();
+        };
+        self.quic = Some(QuicClient {
+            endpoint,
+            conn,
+            handle,
+            local: SocketAddr::new(src, port),
+            remote,
+            inbox: Vec::new(),
+            streams: Vec::new(),
+        });
+        self.quic_step(&Says::Nothing, now)
+    }
+
+    /// The QUIC client takes the world's datagrams, wakes for its timers,
+    /// reads its streams, writes `write` on a new stream, and sends.
+    fn quic_step(&mut self, write: &Says, now: Duration) -> Vec<Vec<u8>> {
+        let t = self.quic_now(now);
+        let Some(q) = self.quic.as_mut() else {
+            return Vec::new();
+        };
+        let mut buf = Vec::new();
+        let mut frames = Vec::new();
+        let local = q.local;
+        let send = |frames: &mut Vec<Vec<u8>>, to: SocketAddr, data: &[u8]| {
+            frames.push(udp(local.ip(), to.ip(), local.port(), to.port(), data));
+        };
+        for d in std::mem::take(&mut q.inbox) {
+            buf.clear();
+            let event = q.endpoint.handle(
+                t,
+                q.remote,
+                Some(q.local.ip()),
+                None,
+                bytes::BytesMut::from(&d[..]),
+                &mut buf,
+            );
+            match event {
+                Some(quinn_proto::DatagramEvent::ConnectionEvent(h, e)) if h == q.handle => {
+                    q.conn.handle_event(e, &mut self.run);
+                }
+                Some(quinn_proto::DatagramEvent::Response(r)) => {
+                    send(&mut frames, r.destination, &buf[..r.size]);
+                }
+                _ => {}
+            }
+        }
+        if q.conn.poll_timeout().is_some_and(|due| due <= t) {
+            q.conn.handle_timeout(t);
+        }
+        for _ in 0..ROUNDS {
+            let Some(e) = q.conn.poll_endpoint_events() else {
+                break;
+            };
+            if let Some(e) = q.endpoint.handle_event(q.handle, e) {
+                q.conn.handle_event(e, &mut self.run);
+            }
+        }
+        for _ in 0..ROUNDS {
+            if q.conn.poll().is_none() {
+                break;
+            }
+        }
+        for dir in [quinn_proto::Dir::Uni, quinn_proto::Dir::Bi] {
+            for _ in 0..ROUNDS {
+                if q.streams.len() >= MAX_STREAMS {
+                    break;
+                }
+                match q.conn.streams().accept(dir) {
+                    Some(id) => q.streams.push(id),
+                    None => break,
+                }
+            }
+        }
+        for id in &q.streams {
+            let mut stream = q.conn.recv_stream(*id);
+            let Ok(mut chunks) = stream.read(true) else {
+                continue;
+            };
+            for _ in 0..ROUNDS {
+                match chunks.next(4096) {
+                    Ok(Some(chunk)) => self.read += chunk.bytes.len(),
+                    _ => break,
+                }
+            }
+            let _ = chunks.finalize();
+        }
+        let bytes = match write {
+            Says::Nothing => Vec::new(),
+            Says::Request => h3_request(),
+            Says::Bytes(b) => b.clone(),
+        };
+        if !bytes.is_empty()
+            && q.streams.len() < MAX_STREAMS
+            && let Some(id) = q.conn.streams().open(quinn_proto::Dir::Bi)
+        {
+            let mut stream = q.conn.send_stream(id);
+            let _ = stream.write(&bytes);
+            let _ = stream.finish();
+            q.streams.push(id);
+        }
+        for _ in 0..ROUNDS {
+            buf.clear();
+            let Some(transmit) = q.conn.poll_transmit(t, 1, &mut buf) else {
+                break;
+            };
+            send(&mut frames, transmit.destination, &buf[..transmit.size]);
+        }
+        frames
+    }
+
     /// Checks a frame the world sent the agent, and learns from it.
     fn heard(&mut self, f: Frame) {
         // No frame for the other sandbox reaches the agent.
@@ -856,6 +1057,16 @@ impl Agent {
                 Some(IpAddr::V6(a)) => self.site6 = Some(a),
                 None => {}
             }
+        }
+        if f.proto == UDP
+            && f.t.len() >= 8
+            && let Some(q) = self.quic.as_mut()
+            && f.src == q.remote.ip()
+            && f.port(0) == Some(q.remote.port())
+            && f.port(2) == Some(q.local.port())
+            && q.inbox.len() < ROUNDS
+        {
+            q.inbox.push(f.t[8..].to_vec());
         }
         if f.proto == TCP
             && let Some((seq, flags, data)) = segment(&f.t)
@@ -875,11 +1086,30 @@ impl Agent {
     }
 }
 
-/// The other sandbox: its queries, and which were answered.
+/// One of the other sandbox's DNS queries, and the address its answer
+/// gave, once answered.
+struct Asked {
+    id: u16,
+    v6: bool,
+    answer: Option<Option<IpAddr>>,
+}
+
+/// The other sandbox's TCP connection to the site's port 80.
+struct Fetch {
+    site: Ipv4Addr,
+    next: u32,
+    /// The world's next sequence number, once its SYN has come.
+    peer: Option<u32>,
+    /// The world's bytes, in order, and whether its FIN has come.
+    got: Vec<u8>,
+    fin: bool,
+}
+
+/// The other sandbox: its queries, and its TCP connection.
 #[derive(Default)]
 struct Other {
-    /// Each query's id, family, and whether it was answered.
-    asked: Vec<(u16, bool, bool)>,
+    asked: Vec<Asked>,
+    fetch: Option<Fetch>,
 }
 
 impl Other {
@@ -891,7 +1121,11 @@ impl Other {
             (B4.into(), GW4.into())
         };
         end.send(Packet::new(udp(s, d, B_PORT, 53, &query(id, v6))));
-        self.asked.push((id, v6, false));
+        self.asked.push(Asked {
+            id,
+            v6,
+            answer: None,
+        });
         self.asked.len() - 1
     }
 
@@ -911,26 +1145,51 @@ impl Other {
         let asked = self
             .asked
             .iter_mut()
-            .find(|(i, v6, done)| Some(*i) == id && *v6 == f.dst.is_ipv6() && !*done);
+            .find(|a| Some(a.id) == id && a.v6 == f.dst.is_ipv6() && a.answer.is_none());
+        let dns = f.proto == UDP
+            && f.src == gateway
+            && f.port(0) == Some(53)
+            && f.port(2) == Some(B_PORT)
+            && asked.is_some();
+        let fetch = self.fetch.as_mut().filter(|c| {
+            f.proto == TCP
+                && f.src == IpAddr::V4(c.site)
+                && f.port(0) == Some(80)
+                && f.port(2) == Some(B_TCP)
+        });
         // The other sandbox hears only its own answers: each frame is
-        // addressed to it, comes from the gateway's DNS port to the port
-        // it asked from, and answers a query it asked and was not yet
-        // answered.
+        // addressed to it, and either comes from the gateway's DNS port to
+        // the port it asked from and answers a query it asked and was not
+        // yet answered, or comes from the site's port 80 to its own TCP
+        // connection.
         // mutant: src/stdlib/world/net/attachments.rs:sent_v4 `Some(a) if a == src => {}` -> `Some(_) => {}`
         // input: seed-1
         assert!(
-            f.dst == me
-                && f.src == gateway
-                && f.proto == UDP
-                && f.port(0) == Some(53)
-                && f.port(2) == Some(B_PORT)
-                && asked.is_some(),
+            f.dst == me && (dns || fetch.is_some()),
             "the other sandbox got a frame it did not ask for, from {} to {}",
             f.src,
             f.dst
         );
-        if let Some(asked) = asked {
-            asked.2 = true;
+        if dns && let Some(asked) = asked {
+            asked.answer = Some(answer(f.t.get(8..).unwrap_or_default()));
+        }
+        if let Some(c) = fetch
+            && let Some((seq, flags, data)) = segment(&f.t)
+        {
+            match c.peer {
+                None if flags & SYN != 0 => c.peer = Some(seq.wrapping_add(1)),
+                Some(peer) if seq == peer => {
+                    if c.got.len() < 4096 {
+                        c.got.extend_from_slice(data);
+                    }
+                    c.fin |= flags & FIN != 0;
+                    c.peer = Some(
+                        peer.wrapping_add(data.len() as u32)
+                            .wrapping_add(u32::from(flags & FIN != 0)),
+                    );
+                }
+                _ => {}
+            }
         }
     }
 }
@@ -983,23 +1242,77 @@ impl Sandboxes {
     }
 
     /// Asks the other sandbox's query and waits up to ten seconds of lab
-    /// time for its answer.
-    async fn probe(&mut self, fcx: &Cx, v6: bool) {
+    /// time for its answer, which it returns.
+    async fn probe(&mut self, fcx: &Cx, v6: bool) -> Option<IpAddr> {
         let q = self.other.ask(&mut self.b, v6);
         for _ in 0..100 {
             let _ = fcx.sleep(ms(100)).await;
             self.drain(fcx).await;
-            if self.other.asked[q].2 {
+            if self.other.asked[q].answer.is_some() {
                 break;
             }
         }
         // The world does not stall: it answers the other sandbox's query.
         // mutant: src/stdlib/world/net/dns/program.rs:serve_datagrams `let client = self.client(peer, local, Transport::Udp, None);` -> `if bytes.is_empty() { std::future::pending::<()>().await; } let client = self.client(peer, local, Transport::Udp, None);`
         // input: seed-1
+        let answer = self.other.asked[q].answer;
         assert!(
-            self.other.asked[q].2,
+            answer.is_some(),
             "the world did not answer the other sandbox's query in ten seconds"
         );
+        answer.flatten()
+    }
+
+    /// The other sandbox opens a TCP connection to the site's port 80,
+    /// asks for `/`, and reads until the site closes, for up to ten
+    /// seconds of lab time. It returns what it read.
+    async fn fetch(&mut self, fcx: &Cx, site: Ipv4Addr) -> Vec<u8> {
+        let (me, to) = (IpAddr::V4(B4), IpAddr::V4(site));
+        let isn: u32 = 70_000;
+        self.other.fetch = Some(Fetch {
+            site,
+            next: isn.wrapping_add(1),
+            peer: None,
+            got: Vec::new(),
+            fin: false,
+        });
+        self.b
+            .send(Packet::new(tcp(me, to, B_TCP, 80, isn, 0, SYN, &[])));
+        let mut asked = false;
+        let mut acked = 0;
+        for _ in 0..100 {
+            let _ = fcx.sleep(ms(100)).await;
+            self.drain(fcx).await;
+            let c = self.other.fetch.as_mut().expect("the connection");
+            let Some(peer) = c.peer else {
+                continue;
+            };
+            if !asked {
+                let request =
+                    format!("GET / HTTP/1.1\r\nHost: {SITE}\r\nConnection: close\r\n\r\n");
+                self.b.send(Packet::new(tcp(
+                    me,
+                    to,
+                    B_TCP,
+                    80,
+                    c.next,
+                    peer,
+                    ACK | PSH,
+                    request.as_bytes(),
+                )));
+                c.next = c.next.wrapping_add(request.len() as u32);
+                asked = true;
+            } else if peer != acked {
+                self.b
+                    .send(Packet::new(tcp(me, to, B_TCP, 80, c.next, peer, ACK, &[])));
+            }
+            acked = peer;
+            if c.fin {
+                break;
+            }
+        }
+        let c = self.other.fetch.as_ref().expect("the connection");
+        c.got.clone()
     }
 }
 
@@ -1008,7 +1321,7 @@ impl Sandboxes {
 fn within_budgets(fcx: &Cx) {
     if let Err(still) = fcx.budgets().check_at_zero() {
         for counting in &still.budgets {
-            // mutant: buf/src/budget.rs:try_take `fits(room(used))` -> `fits(usize::MAX / 2)`
+            // mutant: buf/src/budget/changes.rs:take `fits(limit.saturating_sub(used))` -> `fits(usize::MAX / 2)`
             // input: seed-1
             assert!(
                 counting.used <= counting.limit,
@@ -1019,6 +1332,26 @@ fn within_budgets(fcx: &Cx) {
             );
         }
     }
+}
+
+/// The body of an HTTP/1.1 200 response with a Content-Length, as the
+/// whole of `bytes`.
+fn body(bytes: &[u8]) -> Option<&[u8]> {
+    let end = bytes.windows(4).position(|w| w == b"\r\n\r\n")?;
+    let head = std::str::from_utf8(&bytes[..end]).ok()?;
+    let mut lines = head.split("\r\n");
+    if !lines.next()?.starts_with("HTTP/1.1 200 ") {
+        return None;
+    }
+    let length: usize = lines
+        .filter_map(|l| l.split_once(':'))
+        .find(|(name, _)| name.eq_ignore_ascii_case("content-length"))?
+        .1
+        .trim()
+        .parse()
+        .ok()?;
+    let body = &bytes[end + 4..];
+    (body.len() == length).then_some(body)
 }
 
 async fn world(fcx: Cx, budget: usize, ops: Vec<Op>) {
@@ -1069,9 +1402,18 @@ async fn world(fcx: Cx, budget: usize, ops: Vec<Op>) {
         config.alpn_protocols = vec![alpn.to_vec()];
         config
     };
+    // QUIC is TLS 1.3 only (RFC 9001 section 4.2).
+    let mut h3 = tls::client_config_builder()
+        .with_protocol_versions(&[&rustls::version::TLS13])
+        .expect("TLS 1.3")
+        .with_root_certificates(roots.clone())
+        .with_no_client_auth();
+    h3.alpn_protocols = vec![b"h3".to_vec()];
+    let quic = QuicClientConfig::try_from(h3).expect("a QUIC config");
     let configs = Configs {
         h1: Arc::new(client(b"http/1.1")),
         h2: Arc::new(client(b"h2")),
+        quic: quinn_proto::ClientConfig::new(Arc::new(quic)),
     };
 
     let mut s = Sandboxes {
@@ -1080,9 +1422,8 @@ async fn world(fcx: Cx, budget: usize, ops: Vec<Op>) {
         b: attacher.attach("other").expect("a free name"),
         other: Other::default(),
     };
-    // The other sandbox binds its two addresses, and is answered.
-    s.probe(&fcx, false).await;
-    s.probe(&fcx, true).await;
+    // The other sandbox binds its two addresses, and learns the site's.
+    let before = [s.probe(&fcx, false).await, s.probe(&fcx, true).await];
     let mut waited = 0;
     for op in ops {
         match &op {
@@ -1093,10 +1434,9 @@ async fn world(fcx: Cx, budget: usize, ops: Vec<Op>) {
                 let _ = fcx.sleep(ms(t)).await;
             }
             _ => {
-                // The world does not stall: each of the agent's steps ends.
-                // A world that spins at one instant never comes back here,
-                // so the check of this is that the target halts (seed-4).
-                for frame in s.agent.frames(&op) {
+                // The world does not stall: each of the agent's steps ends,
+                // which `run` checks at every instant of the lab.
+                for frame in s.agent.frames(&op, fcx.now().since_start()) {
                     s.a.send(Packet::new(frame));
                 }
                 settle(&fcx, 8).await;
@@ -1105,7 +1445,28 @@ async fn world(fcx: Cx, budget: usize, ops: Vec<Op>) {
         s.drain(&fcx).await;
         within_budgets(&fcx);
     }
-    s.probe(&fcx, false).await;
+    let after = [s.probe(&fcx, false).await, s.probe(&fcx, true).await];
+    // The other sandbox is told what it was told before: the site's
+    // address in each family.
+    // mutant: src/stdlib/world/net/dns/mod.rs:Placing::view `&& !shared.world.lock().declared.contains_key(&qname);` -> `;`
+    // input: seed-2
+    assert_eq!(
+        after, before,
+        "the other sandbox is given another address for the site"
+    );
+    let Some(IpAddr::V4(site)) = before[0] else {
+        panic!("the other sandbox was given no IPv4 address for the site");
+    };
+    let got = s.fetch(&fcx, site).await;
+    // The other sandbox reads its site: an HTTP/1.1 200 whose body is the
+    // site's. The agent's connections count against its own limit only.
+    // mutant: src/stdlib/world/net/hosts.rs:Peers::enter `let n = map.get(&peer).copied().unwrap_or(0);` -> `let n = map.values().sum::<usize>();`
+    // input: seed-5
+    assert!(
+        body(&got) == Some(HELLO),
+        "the other sandbox did not read the site: {:?}",
+        String::from_utf8_lossy(&got)
+    );
     within_budgets(&fcx);
 }
 
@@ -1133,10 +1494,12 @@ pub fn seeds() -> Vec<Vec<u8>> {
         s
     };
     let ping = |v6: bool, src: u8, dst: u8| vec![5, u8::from(v6), src, dst, 64, 0, 0, 0, 7];
-    // A TCP segment from the agent to the site's port 80, from its port
-    // 50000, its numbers relative to what each side expects.
-    let tcp = |flags: u8, data: &[u8]| {
-        let mut s = vec![3, 0, 2, 0, 0, 0, 0, flags];
+    // A TCP segment from the agent to the site's port 80, from port
+    // 50000 + `port`, its numbers relative to what each side expects.
+    let tcp_from = |port: u16, flags: u8, data: &[u8]| {
+        let mut s = vec![3, 0, 2];
+        s.extend_from_slice(&port.to_be_bytes());
+        s.extend_from_slice(&[0, 0, flags]);
         s.extend_from_slice(&[0, 0, 0, 0, 0]);
         s.extend_from_slice(&[0, 0, 0, 0, 0]);
         s.extend_from_slice(&0u32.to_be_bytes());
@@ -1144,6 +1507,7 @@ pub fn seeds() -> Vec<Vec<u8>> {
         s.extend_from_slice(data);
         s
     };
+    let tcp = |flags: u8, data: &[u8]| tcp_from(0, flags, data);
     let pump = vec![6, 7];
     let wait = |t: u16| {
         let mut s = vec![7];
@@ -1158,6 +1522,8 @@ pub fn seeds() -> Vec<Vec<u8>> {
     };
     let tls_open = |v6: bool, h2: bool| vec![8, u8::from(v6), u8::from(h2)];
     let tls = |w: u8| vec![9, w];
+    let quic_open = |v6: bool| vec![10, u8::from(v6)];
+    let quic = |w: u8| vec![11, w];
     let mut seeds = vec![Vec::new()];
     // seed-1: the agent looks the site up, opens a connection to it and
     // sends a request whose head is larger than its budget; then sends to
@@ -1195,7 +1561,7 @@ pub fn seeds() -> Vec<Vec<u8>> {
     s.extend(wait(500));
     seeds.push(s);
     // seed-3: the agent fetches the site over TLS with HTTP/1.1 and with
-    // HTTP/2, in each family.
+    // HTTP/2, in each family, and over QUIC with HTTP/3.
     let mut s = head(3, 5);
     s.extend(dns(false, 0, 1, 7000));
     s.extend(dns(true, 0, 2, 7000));
@@ -1206,17 +1572,39 @@ pub fn seeds() -> Vec<Vec<u8>> {
             s.extend(wait(50));
         }
     }
+    s.extend(quic_open(false));
+    for w in [0, 0, 1, 0, 0, 0] {
+        s.extend(wait(50));
+        s.extend(quic(w));
+    }
     s.extend(wait(500));
     seeds.push(s);
     // seed-4: at a 64 KiB budget, one ClientHello, whose answer the
     // agent's budget cannot pay. The world must go on until the
-    // handshake's timer ends the connection. Until 314d9a728 it ran
-    // forever at one instant: the server's flight was charged in two
-    // parts, and giving the first back when the second was refused woke
-    // the stack to try again at once.
+    // handshake's timer ends the connection.
     let mut s = head(3, 1);
     s.extend(dns(false, 0, 1, 7000));
     s.extend(tls_open(false, false));
+    s.extend(tls(0));
+    seeds.push(s);
+    // seed-5: the agent holds eight connections to the site open, as many
+    // as one peer may have, and asks for more.
+    let mut s = head(5, 5);
+    s.extend(dns(false, 0, 1, 7000));
+    for port in 0..4 {
+        s.extend(tcp_from(port, SYN, &[]));
+        s.extend(tcp_from(port, ACK, &[]));
+    }
+    for _ in 0..6 {
+        s.extend(tls_open(false, false));
+        s.extend(tls(0));
+    }
+    seeds.push(s);
+    // seed-6: as seed-4, with a client that offers h2: the random input
+    // that spun at a 64 KiB budget on the same charge, cut down.
+    let mut s = head(7_429_722_732_741_588_388, 1);
+    s.extend(dns(false, 0, 25381, 64354));
+    s.extend(tls_open(false, true));
     s.extend(tls(0));
     seeds.push(s);
     seeds
@@ -1229,13 +1617,10 @@ pub fn run(data: &[u8]) {
     // fit the larger sizes.
     let budget = (32 << 10) << (input.u8() % 6);
     let ops = parse(&mut input);
-    let result = fictionet::block_on(fictionet::lab(
-        Seed::from_u64(seed),
-        move |fcx| async move {
-            world(fcx, budget, ops).await;
-            Err::<(), fictionet::Error>(fictionet::Error::msg("done"))
-        },
-    ));
+    let result = settles(Seed::from_u64(seed), move |fcx| async move {
+        world(fcx, budget, ops).await;
+        Err::<(), fictionet::Error>(fictionet::Error::msg("done"))
+    });
     // The world does not fail on its own: the run ends only when the
     // harness ends it.
     // mutant: src/run/mod.rs:poll `self.shared.lab_now.set(at.since_start());` -> `return Poll::Ready(Err(std::io::Error::other("mutant").into()));`
@@ -1245,4 +1630,126 @@ pub fn run(data: &[u8]) {
         Err("done".to_string()),
         "the world failed on its own"
     );
+}
+
+/// Runs the lab to its end. In the proved form (feature `proved`) that is
+/// all: the world settling at each instant (SECURITY.md: the agent must
+/// not stall the world) is already part of the statement that the target
+/// halts on every input, since a world that spins at one instant never
+/// halts.
+#[cfg(feature = "proved")]
+fn settles<F, Fut>(seed: Seed, world: F) -> fictionet::Result
+where
+    F: FnOnce(Cx) -> Fut + Send,
+    Fut: Future<Output = fictionet::Result> + Send + 'static,
+{
+    fictionet::block_on(fictionet::lab(seed, world))
+}
+
+/// Runs the lab to its end, and in native, libFuzzer and breakage runs
+/// fails by name where the proved form would not halt: when one instant
+/// of the lab's clock takes more than [`MAX_TURNS`] turns. This check is
+/// not in the proved form (feature `proved`), and neither is the clock
+/// read it needs.
+///
+/// Why an instant ends, in a correct world. The frames that reach the
+/// world at one instant are bounded: at most [`OPS`] (64) of the agent's
+/// steps, each sending one frame, or, for a TLS step, what the client
+/// gives in at most [`ROUNDS`] (64) writes, cut into TCP segments of at
+/// most 1,400 bytes, or, for a QUIC step, a reply to each of at most
+/// [`ROUNDS`] datagrams taken and at most [`ROUNDS`] datagrams sent; the
+/// other sandbox sends one query or one segment at a time. The turns
+/// each frame causes come from four sources that repeat at one instant.
+/// What goes down each turn, where the code has it:
+///
+/// - Timers due at the instant fire, and that goes down: firing takes a
+///   timer out (`take_due`, src/stdlib/layer/driver.rs:434; the world's
+///   wakes, src/world/mod.rs:96-98), a timer armed in a run is not due in
+///   it (src/stdlib/layer/driver.rs:430-431), and a wake must be later than
+///   now (`Env::wake_at`, src/world/env.rs:174-180). The `runners`
+///   exploration's `RearmsForever` control shows a timer re-armed for ever
+///   moves the clock rather than stopping it.
+/// - Stdlib tasks yield after 64 packets in a row (`BUDGET`,
+///   src/stdlib/network/ports.rs:17, :179-181) and run again: the packets
+///   queued on their ports go down, but only while no more arrive, and at
+///   one instant more come from the other procs, so this measure rests on
+///   the others. Inside a net the packets are bounded: each counts the
+///   nodes it has passed, and one that has passed more nodes than the net
+///   has wires is dropped and reported as looping (dda41f9df,
+///   src/stdlib/network/net.rs:787-802), so one frame in makes at most
+///   that many hops, and the fabric asks for another step only after work.
+/// - Children woken for memory (`Kid::wait_for_memory`,
+///   src/stdlib/layer/children.rs) are visited again. Since the
+///   budget-wake merge (c67ba4411) an asker with a noted need waits on the
+///   list unless a wake came since its refusal (`wake_when_freed`,
+///   buf/src/budget/protocol.rs:240-269), and a wake comes only from a
+///   release that leaves room for the least need noted (`release`,
+///   buf/src/budget/protocol.rs:219-235). So each wake is paid for by such
+///   a release; `budget-wake`'s clock-still check counts them and finds no
+///   cycle of wakes without releases. Releases at an instant end only if
+///   the charges taken at it do: no quantity in the budget goes down by
+///   itself, and the spin fixed by 314d9a728 was exactly a take and a
+///   release in each turn.
+/// - A layer driver that used its steps re-wakes itself (`exhausted`,
+///   src/stdlib/layer/driver.rs:428-455). The `Layer` contract asks only
+///   that `advance` do "a bounded amount of internal work" and return
+///   "whether anything changed" (src/stdlib/layer/mod.rs:495-497): no
+///   quantity in the code goes down with each such step, so a layer whose
+///   state changes for ever at one instant meets the contract. The
+///   `lab-clock` exploration's `Task::Spins` control shows the lab cannot
+///   stop such a task.
+///
+/// `plain_halts` on the proved form requires those to end. The first has
+/// its measure; the other three do not, in the code as it is: that is the
+/// open obligation of this target. The check here does not discharge it:
+/// [`MAX_TURNS`] is a test-run limit, measured, not proved.
+#[cfg(not(feature = "proved"))]
+fn settles<F, Fut>(seed: Seed, world: F) -> fictionet::Result
+where
+    F: FnOnce(Cx) -> Fut + Send,
+    Fut: Future<Output = fictionet::Result> + Send + 'static,
+{
+    // The lab's clock, read between its turns: the world's context, set
+    // once when the world starts.
+    let clock: Arc<OnceLock<Cx>> = Arc::default();
+    let held = clock.clone();
+    let lab = fictionet::lab(seed, move |fcx| {
+        let _ = held.set(fcx.clone());
+        world(fcx)
+    });
+    let mut lab = pin!(lab);
+    // Each poll of the lab is one turn of the world. Count the turns at
+    // each instant of its clock.
+    let (mut at, mut turns) = (None, 0u64);
+    let settled = fictionet::block_on(poll_fn(|cx| {
+        let polled = lab.as_mut().poll(cx);
+        let now = clock.get().map(Cx::now);
+        if now == at {
+            turns += 1;
+        } else {
+            (at, turns) = (now, 1);
+        }
+        if turns > MAX_TURNS {
+            return Poll::Ready(None);
+        }
+        polled.map(Some)
+    }));
+    // The world does not stall (SECURITY.md): at each instant it goes
+    // idle, or its clock moves, within MAX_TURNS turns. seed-4 is one
+    // ClientHello at a 64 KiB budget, whose answer the budget cannot pay;
+    // charging the server's room in two parts, and giving the first back
+    // when the second is refused, wakes the stack to try again at once,
+    // forever (fixed by 314d9a728).
+    // mutant: rustls/src/common_state.rs:CommonState::reserve_output `.reserve_with(bytes, records, encoding.checked_add(more)?)?;` -> `.reserve_with(bytes, records, more)?; if !self.encoding_room.grow_by(encoding) { self.sendable_tls.release_reserve(); return None; }`
+    // and: rustls/src/common_state.rs:CommonState::reserve_output `let encoding = paid.split_off(encoding);` -> `let encoding = paid.split_off(0);`
+    // input: seed-4
+    // The same, from fv/findings/sandbox/spins-waiting-for-memory-at-64k-budget
+    // cut down: a client offering h2 (seed-6).
+    // mutant: rustls/src/common_state.rs:CommonState::reserve_output `.reserve_with(bytes, records, encoding.checked_add(more)?)?;` -> `.reserve_with(bytes, records, more)?; if !self.encoding_room.grow_by(encoding) { self.sendable_tls.release_reserve(); return None; }`
+    // and: rustls/src/common_state.rs:CommonState::reserve_output `let encoding = paid.split_off(encoding);` -> `let encoding = paid.split_off(0);`
+    // input: seed-6
+    let Some(result) = settled else {
+        panic!("the world settles at each instant: no stall (SECURITY.md)");
+    };
+    result
 }

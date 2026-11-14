@@ -6,7 +6,20 @@ use std::ops::Range;
 
 use fictionet_buf::{Budget, Chunk, Pool};
 
+#[cfg(feature = "explore")]
+use super::rx::ChunkState;
 use super::rx::{SEGMENTS, SLOT, SMALL, copies, copy_in, join_pair};
+
+/// What a send store holds, as an exploration's key reads it: its window,
+/// each chunk queued, in order, and whether the last gathers short writes.
+#[cfg(feature = "explore")]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct TxState {
+    capacity: usize,
+    queued: usize,
+    chunks: Vec<ChunkState>,
+    gathering: bool,
+}
 
 /// Room for the IP and TCP headers in front of a segment's payload: an
 /// IPv4 header with options or an IPv6 header, and a TCP header with
@@ -83,6 +96,17 @@ impl TxStore {
     /// The bytes a write may still add.
     pub(crate) fn window(&self) -> usize {
         self.capacity - self.queued
+    }
+
+    /// What the store holds, as an exploration's key reads it.
+    #[cfg(feature = "explore")]
+    pub(crate) fn state(&self) -> TxState {
+        TxState {
+            capacity: self.capacity,
+            queued: self.queued,
+            chunks: self.chunks.iter().map(ChunkState::of).collect(),
+            gathering: self.gathering,
+        }
     }
 
     /// The chunks retained.

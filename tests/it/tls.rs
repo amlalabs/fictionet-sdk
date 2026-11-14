@@ -5,14 +5,15 @@ use fictionet_test_support::world::lab_world;
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, mpsc};
-use std::task::{Context, Poll, Waker};
+use std::task::{Poll, Waker};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use fictionet::prelude::*;
 use fictionet::stdlib::network::{ConnError, Connection};
 use fictionet::stdlib::services::ca::Ca;
 use fictionet::stdlib::services::tls::{self, ServerConfig};
-use fictionet::{Cx, Seed, block_on, lab};
+use fictionet::world::Env;
+use fictionet::{AsyncState, Cx, RunProc, Seed, block_on, lab};
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, UnixTime};
 use rustls::{AlertDescription, ClientConfig, RootCertStore};
 
@@ -83,22 +84,18 @@ fn tapped_pair(tap: &Tap) -> (MemConn, MemConn) {
     (first, second)
 }
 
-impl Connection for MemConn {
+impl Connection<AsyncState, RunProc> for MemConn {
     fn poll_read(
         &mut self,
-        fcx: &Cx,
-        cx: &mut Context<'_>,
+        env: &mut Env<'_, AsyncState, RunProc>,
         buf: &mut [u8],
     ) -> Poll<Result<usize, ConnError>> {
-        if fcx.is_cancelled() {
-            return Poll::Ready(Err(ConnError::Cancelled));
-        }
         let mut p = self.rx.lock().unwrap();
         if p.buf.is_empty() {
             if p.write_closed {
                 return Poll::Ready(Ok(0));
             }
-            p.reader = Some(cx.waker().clone());
+            p.reader = Some(env.task_waker());
             return Poll::Pending;
         }
         let n = buf.len().min(p.buf.len());
@@ -113,13 +110,9 @@ impl Connection for MemConn {
 
     fn poll_write(
         &mut self,
-        fcx: &Cx,
-        cx: &mut Context<'_>,
+        env: &mut Env<'_, AsyncState, RunProc>,
         data: &[u8],
     ) -> Poll<Result<usize, ConnError>> {
-        if fcx.is_cancelled() {
-            return Poll::Ready(Err(ConnError::Cancelled));
-        }
         let mut p = self.tx.lock().unwrap();
         if p.read_closed {
             return Poll::Ready(Err(ConnError::Reset));
@@ -129,7 +122,7 @@ impl Connection for MemConn {
         }
         let room = PIPE_CAPACITY - p.buf.len();
         if room == 0 {
-            p.writer = Some(cx.waker().clone());
+            p.writer = Some(env.task_waker());
             return Poll::Pending;
         }
         let n = room.min(data.len());
@@ -143,7 +136,10 @@ impl Connection for MemConn {
         Poll::Ready(Ok(n))
     }
 
-    fn poll_shutdown(&mut self, _fcx: &Cx, _cx: &mut Context<'_>) -> Poll<Result<(), ConnError>> {
+    fn poll_shutdown(
+        &mut self,
+        _: &mut Env<'_, AsyncState, RunProc>,
+    ) -> Poll<Result<(), ConnError>> {
         let mut p = self.tx.lock().unwrap();
         p.write_closed = true;
         if let Some(w) = p.reader.take() {
@@ -374,11 +370,11 @@ fn handshake_with_sni_and_alpn() {
                 let mut buf = [0; 4];
                 let mut got = 0;
                 while got < 4 {
-                    got += conn.read(&fcx, &mut buf[got..]).await?;
+                    got += fcx.until_cancelled(conn.read(&mut buf[got..])).await?;
                 }
                 assert_eq!(&buf, b"ping");
-                conn.write_all(&fcx, b"pong").await?;
-                conn.shutdown(&fcx).await?;
+                fcx.until_cancelled(conn.write_all(b"pong")).await?;
+                fcx.until_cancelled(conn.shutdown()).await?;
                 Ok(())
             });
 
@@ -427,8 +423,8 @@ fn the_world_picks_a_config_per_handshake() {
                         b
                     };
                     let mut conn = hello.finish(&fcx, config).await?;
-                    conn.write_all(&fcx, b"hi").await?;
-                    conn.shutdown(&fcx).await?;
+                    fcx.until_cancelled(conn.write_all(b"hi")).await?;
+                    fcx.until_cancelled(conn.shutdown()).await?;
                     Ok(())
                 });
                 // The client checks the certificate matches the name, so the
@@ -558,14 +554,14 @@ fn a_malformed_hello_gets_a_decode_error_alert() {
             let mut hello = vec![22, 3, 1, 0, 39, 1, 0, 0, 35, 3, 3];
             hello.extend_from_slice(&[0; 32]);
             hello.push(200);
-            client_side.write_all(&fcx, &hello).await?;
+            fcx.until_cancelled(client_side.write_all(&hello)).await?;
             server.join(&fcx).await?;
             let mut buf = [0; 16];
-            let n = client_side.read(&fcx, &mut buf).await?;
+            let n = fcx.until_cancelled(client_side.read(&mut buf)).await?;
             assert_eq!(n, 7, "expected a fatal TLS alert");
             assert_eq!(&buf[..n], &[21, 3, 3, 0, 2, 2, 50]);
             // Then the end of the stream.
-            assert_eq!(client_side.read(&fcx, &mut buf).await?, 0);
+            assert_eq!(fcx.until_cancelled(client_side.read(&mut buf)).await?, 0);
             Ok(())
         },
     )
@@ -586,13 +582,12 @@ fn a_first_message_that_is_not_a_hello_is_broken() {
                 );
                 Ok(())
             });
-            client_side
-                .write_all(&fcx, b"GET / HTTP/1.1\r\nHost: x\r\n\r\n")
+            fcx.until_cancelled(client_side.write_all(b"GET / HTTP/1.1\r\nHost: x\r\n\r\n"))
                 .await?;
             server.join(&fcx).await?;
             // Nothing was sent back.
             let mut buf = [0; 16];
-            assert_eq!(client_side.read(&fcx, &mut buf).await?, 0);
+            assert_eq!(fcx.until_cancelled(client_side.read(&mut buf)).await?, 0);
 
             // A client that closes before its hello is complete.
             let (server_side, mut client_side) = mem_pair();
@@ -603,8 +598,9 @@ fn a_first_message_that_is_not_a_hello_is_broken() {
                 );
                 Ok(())
             });
-            client_side.write_all(&fcx, &[22, 3, 1, 0, 200, 1]).await?;
-            client_side.shutdown(&fcx).await?;
+            fcx.until_cancelled(client_side.write_all(&[22, 3, 1, 0, 200, 1]))
+                .await?;
+            fcx.until_cancelled(client_side.shutdown()).await?;
             Ok(server.join(&fcx).await?)
         },
     )
@@ -657,7 +653,7 @@ fn client_auth_at(start: SystemTime) -> (Result<(), ConnError>, Result<(), Strin
                 let finished = hello.finish(&fcx, config).await;
                 let ok = finished.is_ok();
                 if let Ok(mut conn) = finished {
-                    conn.write_all(&fcx, b"ok").await?;
+                    fcx.until_cancelled(conn.write_all(b"ok")).await?;
                 }
                 *r.lock().unwrap() = Some(ok);
                 Ok(())
@@ -730,15 +726,15 @@ fn close_notify_both_ways() {
                     .await?
                     .finish(&fcx, config)
                     .await?;
-                conn.write_all(&fcx, b"bye").await?;
-                conn.shutdown(&fcx).await?;
+                fcx.until_cancelled(conn.write_all(b"bye")).await?;
+                fcx.until_cancelled(conn.shutdown()).await?;
                 // Writing after shutdown fails.
-                assert!(conn.write(&fcx, b"more").await.is_err());
+                assert!(fcx.until_cancelled(conn.write(b"more")).await.is_err());
                 // Reading still works, until the client's close_notify.
                 let mut got = Vec::new();
                 let mut buf = [0; 64];
                 loop {
-                    let n = conn.read(&fcx, &mut buf).await?;
+                    let n = fcx.until_cancelled(conn.read(&mut buf)).await?;
                     if n == 0 {
                         break;
                     }
@@ -802,12 +798,12 @@ fn five_megabytes_each_way() {
                     .await?;
                 // Odd-sized writes, so records do not line up with them.
                 for chunk in d.chunks(70_001) {
-                    conn.write_all(&fcx, chunk).await?;
+                    fcx.until_cancelled(conn.write_all(chunk)).await?;
                 }
                 let mut received = 0usize;
                 let mut buf = vec![0; 50_000];
                 loop {
-                    let n = conn.read(&fcx, &mut buf).await?;
+                    let n = fcx.until_cancelled(conn.read(&mut buf)).await?;
                     if n == 0 {
                         break;
                     }
@@ -817,7 +813,7 @@ fn five_megabytes_each_way() {
                     received += n;
                 }
                 assert_eq!(received, SIZE);
-                conn.shutdown(&fcx).await?;
+                fcx.until_cancelled(conn.shutdown()).await?;
                 Ok(())
             });
 
@@ -870,8 +866,8 @@ fn tls12_clients_work_too() {
                     .finish(&fcx, config)
                     .await?;
                 assert_eq!(conn.alpn(), Some(&b"http/1.1"[..]));
-                conn.write_all(&fcx, b"twelve").await?;
-                conn.shutdown(&fcx).await?;
+                fcx.until_cancelled(conn.write_all(b"twelve")).await?;
+                fcx.until_cancelled(conn.shutdown()).await?;
                 Ok(())
             });
             let mut client = Client::connect(
@@ -926,9 +922,9 @@ fn a_cancel_comes_first_and_is_never_a_broken_handshake() {
                             .await?;
                         // One byte now: rustls holds the rest, decrypted.
                         let mut one = [0; 1];
-                        assert_eq!(conn.read(&region_fcx, &mut one).await?, 1);
+                        assert_eq!(region_fcx.until_cancelled(conn.read(&mut one)).await?, 1);
                         region_fcx.cancel();
-                        let _ = tx.send(conn.read(&region_fcx, &mut one).await);
+                        let _ = tx.send(region_fcx.until_cancelled(conn.read(&mut one)).await);
                         Ok(())
                     })
                     .await;
@@ -1039,8 +1035,8 @@ fn a_lab_tls_handshake_uses_the_worlds_key_log() {
                 .await?
                 .finish(&cx, config)
                 .await?;
-            conn.write_all(&cx, b"ok").await?;
-            conn.shutdown(&cx).await?;
+            cx.until_cancelled(conn.write_all(b"ok")).await?;
+            cx.until_cancelled(conn.shutdown()).await?;
             Ok(())
         });
         let mut client = Client::connect(

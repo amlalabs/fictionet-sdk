@@ -44,10 +44,38 @@ verus! {
         <Duration as Ord>::cmp(a, b)
     }
 
+    /// Trusted fact: two durations of the same length are the same
+    /// duration. The standard library keeps a duration as whole seconds
+    /// and the nanoseconds under one second, so its length fixes both.
+    /// `Instant`'s equality needs it to be the values' own equality
+    /// (`Instant::ordered`), and the world's wake keys need that to obey
+    /// their order laws.
+    pub axiom fn one_duration(a: Duration, b: Duration)
+        requires nanos(a) == nanos(b),
+        ensures a == b;
+
     impl Instant {
         /// The time since the start, in nanoseconds.
         pub open(super) spec fn at(self) -> nat {
             nanos(self.since_start)
+        }
+
+        /// Instants obey the order laws, and are equal, by `==`, exactly
+        /// when they are the same value.
+        pub(crate) proof fn ordered()
+            ensures fictionet_buf::indexed_specs::ordered::<Instant>(),
+        {
+            reveal(vstd::laws_eq::obeys_concrete_eq);
+            reveal(vstd::laws_eq::obeys_eq_spec_properties);
+            reveal(vstd::laws_cmp::obeys_partial_cmp_spec_properties);
+            reveal(vstd::laws_cmp::obeys_cmp_partial_ord);
+            reveal(vstd::laws_cmp::obeys_cmp_ord);
+            assert forall|x: Instant, y: Instant|
+                vstd::std_specs::cmp::PartialEqSpec::eq_spec(&x, &y) <==> x == y by {
+                if x.at() == y.at() {
+                    one_duration(x.since_start, y.since_start);
+                }
+            }
         }
     }
 

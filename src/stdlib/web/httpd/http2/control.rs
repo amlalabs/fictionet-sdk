@@ -62,6 +62,12 @@ pub enum Http2Control {
     TakesTrailersWithoutEnd,
     /// RST_STREAM on an open stream is answered with RST_STREAM.
     AnswersResetWithReset,
+    /// DATA refused because its stream is closed gives back what it took
+    /// from the connection's receive window.
+    UncountsDataOnClosedStreams,
+    /// A run of CONTINUATION frames is never judged suspicious: the count
+    /// in `begin` never ends the connection.
+    TakesEveryContinuation,
     /// One rule of the header blocks the connection reads, broken.
     HeaderBlocks(fictionet::stdlib::protocols::http2::HeaderBlocksControl),
     // Flow control, SETTINGS and their acknowledgment.

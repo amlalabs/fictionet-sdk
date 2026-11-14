@@ -1822,6 +1822,7 @@ dependencies = [
  "fictionet",
  "fictionet-buf",
  "fictionet-fv",
+ "fictionet-http2-rules",
  "fictionet-quinn-proto",
  "fictionet-rustls",
  "http",
@@ -1878,8 +1879,10 @@ dependencies = [
  "bytes",
  "fictionet",
  "fictionet-buf",
+ "fictionet-http2-rules",
  "fictionet-quinn-proto",
  "fictionet-rustls",
+ "http",
  "libfuzzer-sys",
  "ring",
  "smoltcp",
@@ -1909,6 +1912,10 @@ dependencies = [
  "tower-service",
  "webpki-roots",
 ]
+
+[[package]]
+name = "fictionet-http2-rules"
+version = "0.1.0"
 
 [[package]]
 name = "fictionet-quic-interop"

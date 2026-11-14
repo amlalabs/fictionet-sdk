@@ -3,9 +3,11 @@
 //! world, including a CONNECT inside TLS that hands the stream on.
 
 use super::*;
+use fictionet::RunConnection;
 use std::future::Future;
 use std::io::{ErrorKind, Read, Write};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::pin::Pin;
 
 use fictionet::stdlib::layer::{Budget, Chain, Harness, Switch};
 use fictionet::stdlib::network::ConnInfo;
@@ -31,8 +33,13 @@ fn handler() -> impl httpd::Handler {
             response.extensions_mut().insert(httpd::UpgradeHandler::new(
                 |fcx, mut conn| async move {
                     let mut buf = [0u8; 4096];
-                    while let Ok(n) = conn.read(&fcx, &mut buf).await {
-                        if n == 0 || conn.write_all(&fcx, &buf[..n]).await.is_err() {
+                    while let Ok(n) = fcx.until_cancelled(conn.read(&mut buf)).await {
+                        if n == 0
+                            || fcx
+                                .until_cancelled(conn.write_all(&buf[..n]))
+                                .await
+                                .is_err()
+                        {
                             break;
                         }
                     }
@@ -396,15 +403,17 @@ async fn connect_tls(
 ) -> fictionet::Result {
     let mut buf = vec![0u8; 16 << 10];
     while tls.is_handshaking() {
-        conn.write_all(fcx, &ciphertext(tls)).await?;
+        fcx.until_cancelled(conn.write_all(&ciphertext(tls)))
+            .await?;
         if !tls.is_handshaking() {
             break;
         }
-        let n = conn.read(fcx, &mut buf).await?;
+        let n = fcx.until_cancelled(conn.read(&mut buf)).await?;
         assert!(n > 0, "the server closed during the handshake");
         decrypt(tls, &buf[..n]);
     }
-    conn.write_all(fcx, &ciphertext(tls)).await?;
+    fcx.until_cancelled(conn.write_all(&ciphertext(tls)))
+        .await?;
     Ok(())
 }
 
@@ -422,11 +431,12 @@ fn https_in_one_chain_answers_live_and_finishes_with_the_client() {
         connect_tls(&fcx, &mut conn, &mut tls).await?;
         tls.writer()
             .write_all(b"GET / HTTP/1.1\r\nHost: example.test\r\nConnection: close\r\n\r\n")?;
-        conn.write_all(&fcx, &ciphertext(&mut tls)).await?;
+        fcx.until_cancelled(conn.write_all(&ciphertext(&mut tls)))
+            .await?;
         let mut plaintext = Vec::new();
         let mut buf = vec![0u8; 16 << 10];
         loop {
-            let n = conn.read(&fcx, &mut buf).await?;
+            let n = fcx.until_cancelled(conn.read(&mut buf)).await?;
             if n == 0 {
                 break;
             }
@@ -448,7 +458,7 @@ fn https_in_one_chain_answers_live_and_finishes_with_the_client() {
 /// Sends `data` through `tls` over `conn` while reading what comes back,
 /// until `want` plaintext bytes came and everything went out. Reads
 /// nothing for `quiet` first, so every buffer on the way can fill.
-async fn exchange<C: Connection>(
+async fn exchange<C: RunConnection>(
     fcx: &Cx,
     conn: &mut C,
     tls: &mut RustlsClient,
@@ -474,7 +484,7 @@ async fn exchange<C: Connection>(
                 continue;
             }
             if written < out.len() {
-                match conn.poll_write(fcx, cx, &out[written..]) {
+                match Pin::new(&mut fcx.until_cancelled(conn.write(&out[written..]))).poll(cx) {
                     Poll::Ready(Ok(n)) => {
                         written += n;
                         continue;
@@ -492,7 +502,8 @@ async fn exchange<C: Connection>(
             quiet = None;
         }
         while got.len() < want {
-            match conn.poll_read(fcx, cx, &mut buf) {
+            let read = Pin::new(&mut fcx.until_cancelled(conn.read(&mut buf))).poll(cx);
+            match read {
                 Poll::Ready(Ok(0)) => return Poll::Ready(Err(ConnError::Closed)),
                 Poll::Ready(Ok(n)) => got.extend(decrypt(tls, &buf[..n])),
                 Poll::Ready(Err(e)) => return Poll::Ready(Err(e)),
@@ -557,11 +568,11 @@ fn a_tls_connection_that_only_writes_finishes_while_its_client_sends() {
             let server = fcx.spawn(move |fcx| async move {
                 let hello = tls::server(&fcx, start(), server_side).await?;
                 let mut conn = hello.finish(&fcx, config).await?;
-                conn.write_all(&fcx, &sent).await?;
+                fcx.until_cancelled(conn.write_all(&sent)).await?;
                 let mut got = vec![0u8; expected.len()];
                 let mut at = 0;
                 while at < got.len() {
-                    let n = conn.read(&fcx, &mut got[at..]).await?;
+                    let n = fcx.until_cancelled(conn.read(&mut got[at..])).await?;
                     assert!(n > 0, "the client's bytes end early");
                     at += n;
                 }
@@ -574,11 +585,12 @@ fn a_tls_connection_that_only_writes_finishes_while_its_client_sends() {
             let mut tls = client(client_config);
             let mut buf = vec![0u8; 16 << 10];
             while tls.is_handshaking() {
-                client_side.write_all(&fcx, &ciphertext(&mut tls)).await?;
+                fcx.until_cancelled(client_side.write_all(&ciphertext(&mut tls)))
+                    .await?;
                 if !tls.is_handshaking() {
                     break;
                 }
-                let n = client_side.read(&fcx, &mut buf).await?;
+                let n = fcx.until_cancelled(client_side.read(&mut buf)).await?;
                 decrypt(&mut tls, &buf[..n]);
             }
             let got = exchange(

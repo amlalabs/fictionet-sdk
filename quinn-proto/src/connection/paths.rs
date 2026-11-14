@@ -585,7 +585,7 @@ mod tests {
         config.congestion_controller(congestion::ControllerConfig::Bbr(bbr));
         let mut rng = rand::rngs::StdRng::from_seed([1; 32]);
         let mut expected = rand::rngs::StdRng::from_seed([1; 32]);
-        let now = Instant::now();
+        let now = crate::time::TEST_START;
         let remote = "203.0.113.1:4433".parse().unwrap();
         let mut path = PathData::new(remote, true, None, 0, now, &config, &mut rng);
         path.reset(now, &config, &mut rng);
@@ -601,7 +601,7 @@ mod tests {
 
     #[test]
     fn reset_refreshes_pacer_budget() {
-        let now = Instant::now();
+        let now = crate::time::TEST_START;
         let config = TransportConfig::default();
         let remote = "203.0.113.1:4433".parse().unwrap();
         let mut path = PathData::new(remote, true, None, 0, now, &config, &mut rand::rng());

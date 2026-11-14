@@ -14,7 +14,8 @@
 //! HTTP/1 holds before its `101` is written, or less.
 //!
 //! What HTTP/1 and HTTP/2 took from below is read from the production
-//! layers (`Http1::exploration_received`, `Http2::exploration_received`).
+//! layers (`Http1::exploration_received`, `Http2::exploration_received`),
+//! which keep it once the exploration asks (`exploration_record`).
 //! The properties: HTTP/2 takes the bytes it should (all of them with prior
 //! knowledge, those after the request after `h2c`), each once, in order,
 //! from the first; the client's end reaches HTTP/2 only after every byte
@@ -192,6 +193,7 @@ pub struct Servers {
 impl MakeVersion for Servers {
     fn http1(self) -> Switch<Http1, Upgraded> {
         let mut http1 = Http1::with(Arc::new(Empty), self.limits).h2c(&ScopeSource::default());
+        http1.exploration_record();
         if let Control::Http1(control) = self.control {
             http1.exploration_control(control);
         }
@@ -203,9 +205,11 @@ impl MakeVersion for Servers {
     }
 
     fn http2(self) -> Http2Server {
-        Responder::new(Empty)
+        let mut server = Responder::new(Empty)
             .limits(self.limits)
-            .http2(&ScopeSource::default())
+            .http2(&ScopeSource::default());
+        server.lower_mut().exploration_record();
+        server
     }
 }
 

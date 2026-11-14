@@ -1,7 +1,8 @@
 //! A rustls client over a simulated connection.
 
 use fictionet::Cx;
-use fictionet::stdlib::network::{ConnError, Connection, ConnectionExt};
+use fictionet::RunConnection;
+use fictionet::stdlib::network::{ConnError, ConnectionExt};
 use fictionet::stdlib::services::tls::RunClock;
 use rustls::pki_types::ServerName;
 use rustls::{ClientConfig, ClientConnection, RunState};
@@ -41,7 +42,7 @@ pub struct Client<C> {
     unread: Vec<u8>,
 }
 
-impl<C: Connection> Client<C> {
+impl<C: RunConnection> Client<C> {
     /// Connects with the run state `shared`, whose time moves on with the
     /// world's clock.
     pub async fn connect(
@@ -77,7 +78,7 @@ impl<C: Connection> Client<C> {
         while self.tls.wants_write() {
             let mut out = Vec::new();
             self.tls.write_tls(&mut out).unwrap();
-            self.conn.write_all(fcx, &out).await?;
+            fcx.until_cancelled(self.conn.write_all(&out)).await?;
         }
         Ok(())
     }
@@ -89,7 +90,7 @@ impl<C: Connection> Client<C> {
     pub async fn read_more(&mut self, fcx: &Cx) -> Result<(), ClientError> {
         if self.unread.is_empty() {
             let mut buf = vec![0; 16 * 1024];
-            let n = self.conn.read(fcx, &mut buf).await?;
+            let n = fcx.until_cancelled(self.conn.read(&mut buf)).await?;
             if n == 0 && self.tls.is_handshaking() {
                 return Err(ClientError::Truncated);
             }
@@ -146,7 +147,7 @@ impl<C: Connection> Client<C> {
             "a client without a budget always queues its close_notify"
         );
         self.flush(fcx).await?;
-        self.conn.shutdown(fcx).await?;
+        fcx.until_cancelled(self.conn.shutdown()).await?;
         Ok(())
     }
 }

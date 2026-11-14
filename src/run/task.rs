@@ -4,13 +4,12 @@
 use std::collections::BTreeMap;
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Weak};
 use std::task::{Context, Poll, Wake, Waker};
 
 use super::region::{Join, RegionId, Regions};
 use super::{Inbox, RunProc, RunShared};
-use crate::JoinError;
 use crate::cx::is_cancel;
 use crate::stdlib::layer::{ByteStream, Datagrams, Top};
 use crate::stdlib::network::tcp::NoSegments;
@@ -19,6 +18,7 @@ use crate::stdlib::proc::Procs;
 use crate::stdlib::services::stack::Boxed;
 use crate::time::Instant;
 use crate::world::{AskId, Env, LinkEnd, ProcId, Step};
+use crate::{Cx, JoinError};
 use std::convert::Infallible;
 use std::net::SocketAddr;
 
@@ -52,6 +52,13 @@ pub struct AsyncState {
     /// The stdlib's network state, which its steps reach through
     /// [`Network`].
     network: NetState,
+    /// The run's shared part, which a step that is not a task reaches to
+    /// start a job's task ([`Spawn`](super::Spawn)). Set when the run
+    /// starts.
+    pub(crate) run: Weak<RunShared>,
+    /// The run's root region, where a job started outside any task runs.
+    /// Set when the run starts.
+    pub(crate) root: Option<RegionId>,
 }
 
 impl Network for AsyncState {
@@ -354,6 +361,76 @@ impl AsyncState {
     }
 }
 
+/// The state of a world whose procs are tasks woken by wakers, as a run's
+/// is, for the stdlib's handle connections: a TCP connection or UDP socket
+/// whose endpoint is driven by a task of its own, the tunnel, and the
+/// opened stack. Such a connection keeps the waker of the task being
+/// stepped while it waits, and wakes it when it can move on, which readies
+/// the task. The core does not see that wait, so a proc that waits this
+/// way cannot be forked or explored.
+///
+/// It goes with the handles: TCP and UDP's when their connections become
+/// procs of their own (M5.T), and the opened stack's and the tunnel's when
+/// the stack runner becomes a step (M5.C). `cargo xtask stdlib-generic`
+/// allows the bound only in those files until then.
+pub(crate) trait TaskWaker<P>: Sized {
+    /// The waker of the task being stepped.
+    ///
+    /// # Panics
+    ///
+    /// Where no task is being stepped, such as in a proc of the world
+    /// that is not a task.
+    fn task_waker(&mut self) -> Waker;
+
+    /// Calls `with` with `env` lent to the tasks of `fcx`'s run, which
+    /// reach it as they reach the `Env` of the task being polled: for a
+    /// connection whose runner reaches the world through `fcx`, such as
+    /// the opened stack's under a read.
+    ///
+    /// # Panics
+    ///
+    /// If no task of `fcx`'s run is being polled on this thread, or its
+    /// `Env` is lent: it is lent again only from inside a call that took
+    /// it, such as a connection's.
+    fn lend_again<R>(env: &mut Env<'_, Self, P>, fcx: &Cx, with: impl FnOnce() -> R) -> R;
+}
+
+impl TaskWaker<RunProc> for AsyncState {
+    fn task_waker(&mut self) -> Waker {
+        let tasks = &self.tasks;
+        tasks
+            .current
+            .and_then(|seq| tasks.live.get(&seq)?.proc)
+            .and_then(|proc| tasks.wakers.get(&proc))
+            .cloned()
+            .unwrap_or_else(|| panic!("{}", super::OUTSIDE))
+    }
+
+    fn lend_again<R>(
+        env: &mut Env<'_, AsyncState, RunProc>,
+        fcx: &Cx,
+        with: impl FnOnce() -> R,
+    ) -> R {
+        fcx.run.lend.lend_again(env, with)
+    }
+}
+
+impl Env<'_, AsyncState, RunProc> {
+    /// The waker of the task being stepped: for a connection or socket of
+    /// a run whose bytes come from outside the world's core, such as a
+    /// socket of the host or a pipe shared between tasks. It keeps the
+    /// waker while it waits, and wakes it when it can move on, which
+    /// readies the task.
+    ///
+    /// # Panics
+    ///
+    /// Where no task of the run is being stepped, such as in a proc of the
+    /// run's world that is not a task.
+    pub fn task_waker(&mut self) -> Waker {
+        TaskWaker::task_waker(self.state())
+    }
+}
+
 /// A task of a run: a future, polled as a proc of the run's world. A
 /// caller bounds the steps it runs with [`Cx::run`](crate::Cx::run) by
 /// [`RunStep`](crate::RunStep), not by this proc type.
@@ -568,6 +645,8 @@ impl Procs for AsyncProcs {
     /// A run's sockets run any stack that asks the world for no work, as
     /// its connections do.
     type Socket = Boxed<Datagrams<SocketAddr>, Top, Infallible>;
+    type Element = crate::stdlib::network::net::Elem;
+    type Machine = crate::stdlib::network::net::NoMachine;
 }
 
 impl From<Async> for RunProc {

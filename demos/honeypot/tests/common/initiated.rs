@@ -5,7 +5,8 @@
 use std::net::{Ipv4Addr, SocketAddr};
 
 use fictionet::Cx;
-use fictionet::stdlib::network::{Connection, ConnectionExt, ip};
+use fictionet::RunConnection;
+use fictionet::stdlib::network::{ConnectionExt, DatagramSocketExt, ip};
 use fictionet::stdlib::world::net::Endpoints;
 use honeypot_world::Honeypot;
 
@@ -28,9 +29,9 @@ fn answer(bytes: &mut [u8]) {
     }
 }
 
-async fn read_exact(fcx: &Cx, connection: &mut impl Connection, mut bytes: &mut [u8]) {
+async fn read_exact(fcx: &Cx, connection: &mut impl RunConnection, mut bytes: &mut [u8]) {
     while !bytes.is_empty() {
-        let count = connection.read(fcx, bytes).await.unwrap();
+        let count = fcx.until_cancelled(connection.read(bytes)).await.unwrap();
         assert_ne!(count, 0, "the peer closed before its whole answer");
         bytes = &mut bytes[count..];
     }
@@ -43,7 +44,7 @@ async fn exchange(fcx: &Cx, machine: Endpoints) -> fictionet::Result {
     let mut tcp = machine.tcp.connect(fcx, remote).await?;
     assert_eq!(tcp.local_addr().ip(), CLIENT);
     assert_eq!(tcp.peer_addr(), remote);
-    tcp.write_all(fcx, &sent).await?;
+    fcx.until_cancelled(tcp.write_all(&sent)).await?;
     let mut received = vec![0; sent.len()];
     read_exact(fcx, &mut tcp, &mut received).await;
     answer(&mut sent);
@@ -53,7 +54,7 @@ async fn exchange(fcx: &Cx, machine: Endpoints) -> fictionet::Result {
     sent.resize(UDP_BYTES, 0);
     fcx.fill_random(&mut sent);
     udp.send_to(&sent, remote);
-    let (received, from) = udp.recv(fcx).await?;
+    let (received, from) = fcx.until_cancelled(udp.recv()).await?;
     answer(&mut sent);
     assert_eq!(from, remote);
     assert_eq!(received, sent, "UDP answer");
@@ -73,9 +74,9 @@ async fn peer(
     let mut bytes = vec![0; TCP_BYTES];
     read_exact(&fcx, &mut tcp, &mut bytes).await;
     answer(&mut bytes);
-    tcp.write_all(&fcx, &bytes).await?;
+    fcx.until_cancelled(tcp.write_all(&bytes)).await?;
 
-    let (mut bytes, from) = udp.recv(&fcx).await?;
+    let (mut bytes, from) = fcx.until_cancelled(udp.recv()).await?;
     assert_eq!(from.ip(), CLIENT);
     assert_eq!(bytes.len(), UDP_BYTES);
     answer(&mut bytes);
@@ -85,12 +86,10 @@ async fn peer(
         .tcp
         .connect(&fcx, SocketAddr::new(CLIENT.into(), 80))
         .await?;
-    inbound
-        .write_all(
-            &fcx,
-            b"GET / HTTP/1.1\r\nHost: decoy\r\nConnection: close\r\n\r\n",
-        )
-        .await?;
+    fcx.until_cancelled(
+        inbound.write_all(b"GET / HTTP/1.1\r\nHost: decoy\r\nConnection: close\r\n\r\n"),
+    )
+    .await?;
     let mut status = [0; 12];
     read_exact(&fcx, &mut inbound, &mut status).await;
     assert_eq!(&status, b"HTTP/1.1 200", "inbound HTTP status line");

@@ -1,4 +1,5 @@
 use super::*;
+use fictionet::RunConnection;
 use fictionet::stdlib::world::net::Limits;
 
 // ---------------------------------------------------------------------------
@@ -61,7 +62,7 @@ fn dns_answers_sites_nodata_and_nxdomain() {
             let bytes = q.to_vec().unwrap();
             let mut framed = (bytes.len() as u16).to_be_bytes().to_vec();
             framed.extend_from_slice(&bytes);
-            conn.write_all(&fcx, &framed).await.unwrap();
+            fcx.until_cancelled(conn.write_all(&framed)).await.unwrap();
             let mut len = [0u8; 2];
             read_exact(&fcx, &mut conn, &mut len).await;
             let mut reply = vec![0u8; u16::from_be_bytes(len) as usize];
@@ -371,7 +372,7 @@ fn the_gateway_answers_pings_and_counts_toward_the_peer_limit() {
             let bytes = q.to_vec()?;
             let mut framed = (bytes.len() as u16).to_be_bytes().to_vec();
             framed.extend_from_slice(&bytes);
-            conn.write_all(&fcx, &framed).await?;
+            fcx.until_cancelled(conn.write_all(&framed)).await?;
             let mut len = [0u8; 2];
             read_exact(&fcx, &mut conn, &mut len).await;
             let mut reply = vec![0u8; u16::from_be_bytes(len) as usize];
@@ -385,18 +386,25 @@ fn the_gateway_answers_pings_and_counts_toward_the_peer_limit() {
             .tcp
             .connect(&fcx, SocketAddr::new(site.into(), 80))
             .await?;
-        let read = timeout(&fcx, Duration::from_secs(2), third.read(&fcx, &mut [0; 1]))
-            .await
-            .expect("an answer");
+        let read = timeout(
+            &fcx,
+            Duration::from_secs(2),
+            fcx.until_cancelled(third.read(&mut [0; 1])),
+        )
+        .await
+        .expect("an answer");
         assert!(matches!(read, Err(ConnError::Reset) | Ok(0)), "{read:?}");
         Ok(())
     });
 }
 
-pub(super) async fn read_exact<C: Connection>(fcx: &Cx, conn: &mut C, buf: &mut [u8]) {
+pub(super) async fn read_exact<C: RunConnection>(fcx: &Cx, conn: &mut C, buf: &mut [u8]) {
     let mut at = 0;
     while at < buf.len() {
-        let n = conn.read(fcx, &mut buf[at..]).await.unwrap();
+        let n = fcx
+            .until_cancelled(conn.read(&mut buf[at..]))
+            .await
+            .unwrap();
         assert!(n > 0, "the stream ended early");
         at += n;
     }

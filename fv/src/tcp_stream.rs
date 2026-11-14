@@ -210,7 +210,7 @@ fn read_world(p: &[u8]) -> Option<Seen> {
     // Every segment the world sends is well formed: an IPv4 header of its
     // length, with its total length, from the world to the peer, whose
     // checksum checks (RFC 791).
-    // mutant: src/stdlib/network/tcp/engine.rs:emit `stamp.apply(bytes);` -> `stamp.apply(bytes); bytes[10] ^= 1;`
+    // mutant: src/stdlib/network/tcp/engine.rs:emit_with `stamp.apply(bytes);` -> `stamp.apply(bytes); bytes[10] ^= 1;`
     // input: seed-1
     assert!(
         p.len() >= 20
@@ -673,7 +673,7 @@ async fn world(fcx: Cx, ops: Vec<Op>, isn: u32) {
                     && !model.void
                 {
                     let mut buf = vec![0; len];
-                    match once(c.read(&fcx, &mut buf)).await {
+                    match once(fcx.until_cancelled(c.read(&mut buf))).await {
                         Some(Ok(n)) => model.read_bytes(&buf[..n]),
                         Some(Err(e)) => dead |= ended(&model, e),
                         None => {}
@@ -687,7 +687,7 @@ async fn world(fcx: Cx, ops: Vec<Op>, isn: u32) {
                     let data: Vec<u8> = (model.written..model.written + len as u64)
                         .map(pattern)
                         .collect();
-                    match once(c.write(&fcx, &data)).await {
+                    match once(fcx.until_cancelled(c.write(&data))).await {
                         Some(Ok(n)) => model.written += n as u64,
                         Some(Err(e)) => dead |= ended(&model, e),
                         None => {}
@@ -698,7 +698,7 @@ async fn world(fcx: Cx, ops: Vec<Op>, isn: u32) {
                 if let Some(c) = conn.as_mut()
                     && !model.shut
                 {
-                    match once(c.shutdown(&fcx)).await {
+                    match once(fcx.until_cancelled(c.shutdown())).await {
                         Some(Ok(())) => model.shut = true,
                         Some(Err(e)) => dead |= ended(&model, e),
                         None => {}
@@ -736,7 +736,7 @@ async fn world(fcx: Cx, ops: Vec<Op>, isn: u32) {
     }
     // Whether the connection is still open, from a read.
     let mut buf = [0u8; 1];
-    match once(c.read(&fcx, &mut buf)).await {
+    match once(fcx.until_cancelled(c.read(&mut buf))).await {
         Some(Ok(n)) => model.read_bytes(&buf[..n]),
         Some(Err(e)) => dead |= ended(&model, e),
         None => {}

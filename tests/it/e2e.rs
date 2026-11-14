@@ -15,6 +15,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
 use fictionet::prelude::*;
+use fictionet::stdlib::network::net::{Fabric, Role, Router, run};
 use fictionet::stdlib::network::{Direction, delay, filter, ip, route, tcp};
 use fictionet::stdlib::services::tls::{self, ServerConfig};
 use fictionet::{Cx, End, pair};
@@ -60,13 +61,15 @@ fn https_through_a_router(
         let (router_to_server, server_cable) = pair();
         let (router_to_client, client_cable) = pair();
         let client_cable = delay(&fcx, Duration::from_millis(5), client_cable);
-        let _router = route::router(
-            &fcx,
-            vec![
-                (server_prefix, router_to_server),
-                (client_prefix, router_to_client),
-            ],
-        );
+        let mut fabric = Fabric::new();
+        let router = fabric.add(Router::new());
+        let fabric = run::start(&fcx, fabric);
+        for (prefix, end) in [
+            (server_prefix, router_to_server),
+            (client_prefix, router_to_client),
+        ] {
+            run::wire(&fcx, fabric, router, end, Role::Route(vec![prefix]));
+        }
         let server = machine(&fcx, server_cable, server_ip);
         let client = machine(&fcx, client_cable, client_ip);
 
@@ -91,7 +94,7 @@ fn https_through_a_router(
             let mut got = Vec::new();
             let mut buf = vec![0; 64 * 1024];
             loop {
-                let n = conn.read(&fcx, &mut buf).await?;
+                let n = fcx.until_cancelled(conn.read(&mut buf)).await?;
                 if n == 0 {
                     break;
                 }
@@ -102,8 +105,9 @@ fn https_through_a_router(
                 "the upload arrived changed ({} bytes)",
                 got.len()
             );
-            conn.write_all(&fcx, &pattern(DOWN, 2)).await?;
-            conn.shutdown(&fcx).await?;
+            fcx.until_cancelled(conn.write_all(&pattern(DOWN, 2)))
+                .await?;
+            fcx.until_cancelled(conn.shutdown()).await?;
             Ok(())
         });
 
@@ -196,10 +200,11 @@ fn a_receiver_acks_every_second_segment() {
         let mut listener = sender.listen(80)?;
         let sent = fcx.spawn(move |fcx| async move {
             let mut conn = listener.accept(&fcx).await?;
-            conn.write_all(&fcx, &pattern(DOWN, 3)).await?;
-            conn.shutdown(&fcx).await?;
+            fcx.until_cancelled(conn.write_all(&pattern(DOWN, 3)))
+                .await?;
+            fcx.until_cancelled(conn.shutdown()).await?;
             let mut buf = [0; 1];
-            let _ = conn.read(&fcx, &mut buf).await;
+            let _ = fcx.until_cancelled(conn.read(&mut buf)).await;
             Ok(())
         });
         let mut conn = receiver
@@ -208,7 +213,7 @@ fn a_receiver_acks_every_second_segment() {
         let mut got = 0;
         let mut buf = vec![0; 64 * 1024];
         loop {
-            let n = conn.read(&fcx, &mut buf).await?;
+            let n = fcx.until_cancelled(conn.read(&mut buf)).await?;
             if n == 0 {
                 break;
             }

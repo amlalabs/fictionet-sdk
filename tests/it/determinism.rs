@@ -1,5 +1,6 @@
 //! The same closed world repeats its event bytes and every agent packet.
 
+use fictionet::RunConnection;
 use fictionet_extras::hyper_io::Io;
 
 use std::convert::Infallible;
@@ -20,7 +21,7 @@ use fictionet::stdlib::services::stack::StreamLimits;
 use fictionet::stdlib::world::net::DEFAULT_MAX_CONNS;
 use fictionet::stdlib::world::net::Net;
 use fictionet::stdlib::{
-    network::{Connection, delay, filter},
+    network::{delay, filter},
     services::tls,
     web::httpd,
 };
@@ -89,7 +90,7 @@ fn upgrade(_: Request<httpd::Body>) -> httpd::Reply {
     response
         .extensions_mut()
         .insert(httpd::UpgradeHandler::new(|cx, mut conn| async move {
-            let _ = conn.write_all(&cx, b"upgraded\n").await;
+            let _ = cx.until_cancelled(conn.write_all(b"upgraded\n")).await;
         }));
     httpd::Reply::Now(fictionet::stdlib::web::Response::from_http(response))
 }
@@ -118,11 +119,11 @@ impl httpd::Handler for Http {
     }
 }
 
-async fn read_until(cx: &Cx, conn: &mut impl Connection, needle: &[u8]) -> Vec<u8> {
+async fn read_until(cx: &Cx, conn: &mut impl RunConnection, needle: &[u8]) -> Vec<u8> {
     let mut result = Vec::new();
     while !result.ends_with(needle) {
         let mut bytes = [0; 4096];
-        let n = conn.read(cx, &mut bytes).await.unwrap();
+        let n = cx.until_cancelled(conn.read(&mut bytes)).await.unwrap();
         assert_ne!(n, 0, "{}", String::from_utf8_lossy(&result));
         result.extend_from_slice(&bytes[..n]);
     }
@@ -209,7 +210,10 @@ async fn episode(
         let bytes = loop {
             dns.send_to(&query.to_vec()?, "10.0.0.1:53".parse()?);
             if let Ok(answer) = cx
-                .race(Some(cx.now() + Duration::from_secs(1)), dns.recv(&cx))
+                .race(
+                    Some(cx.now() + Duration::from_secs(1)),
+                    cx.until_cancelled(dns.recv()),
+                )
                 .await
             {
                 break answer?.0;
@@ -230,10 +234,10 @@ async fn episode(
         .await?;
     for i in 0..64 {
         let line = format!("line {i} {}\n", cx.random_u64());
-        echo.write_all(&cx, line.as_bytes()).await?;
+        cx.until_cancelled(echo.write_all(line.as_bytes())).await?;
         assert_eq!(read_until(&cx, &mut echo, b"\n").await, line.as_bytes());
     }
-    echo.shutdown(&cx).await?;
+    cx.until_cancelled(echo.shutdown()).await?;
     for h2 in [false, true] {
         let tcp = machine
             .tcp
@@ -287,13 +291,12 @@ async fn episode(
                 }
             }
         } else {
-            secure
-                .write_all(&cx, b"GET /plain HTTP/1.1\r\nHost: localhost\r\n\r\n")
+            cx.until_cancelled(secure.write_all(b"GET /plain HTTP/1.1\r\nHost: localhost\r\n\r\n"))
                 .await?;
             let mut response = Vec::new();
             loop {
                 let mut bytes = [0; 4096];
-                let n = secure.read(&cx, &mut bytes).await?;
+                let n = cx.until_cancelled(secure.read(&mut bytes)).await?;
                 assert!(n > 0);
                 response.extend_from_slice(&bytes[..n]);
                 if let Some(at) = response.windows(4).position(|w| w == b"\r\n\r\n") {
@@ -310,7 +313,7 @@ async fn episode(
             }
             assert!(response.starts_with(b"HTTP/1.1 200"));
             assert!(String::from_utf8_lossy(&response).contains("/plain "));
-            secure.write_all(&cx, b"GET /upgrade HTTP/1.1\r\nHost: localhost\r\nConnection: upgrade\r\nUpgrade: echo\r\n\r\n").await?;
+            cx.until_cancelled(secure.write_all(b"GET /upgrade HTTP/1.1\r\nHost: localhost\r\nConnection: upgrade\r\nUpgrade: echo\r\n\r\n")).await?;
             let response = read_until(&cx, &mut secure, b"upgraded\n").await;
             assert!(response.starts_with(b"HTTP/1.1 101"));
         }

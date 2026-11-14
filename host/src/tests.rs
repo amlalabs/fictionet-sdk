@@ -1,7 +1,8 @@
 use super::*;
 use fictionet::stdlib::{protocols::x509, services::ca::Ca, web::httpd};
 use fictionet::sync::Mutex;
-use fictionet::{Cx, Seed};
+use fictionet::world::Env;
+use fictionet::{AsyncState, Cx, RunProc, Seed};
 use http::Method;
 use http_body_util::BodyExt;
 use std::io::{Read, Write};
@@ -874,24 +875,34 @@ struct Downstream {
     output: Arc<Mutex<Vec<u8>>>,
     reset: Mutex<Option<tokio::sync::oneshot::Receiver<()>>>,
 }
-impl fictionet::stdlib::network::Connection for Downstream {
-    fn poll_gone(&self, cx: &mut Context<'_>) -> Poll<()> {
+impl Downstream {
+    /// Whether the test has reset the connection. The reset comes from
+    /// outside the world, so the wait keeps the task's waker.
+    fn poll_reset(&self, env: &mut Env<'_, AsyncState, RunProc>) -> Poll<()> {
         match &mut *self.reset.lock() {
-            Some(reset) => Pin::new(reset).poll(cx).map(|_| ()),
+            Some(reset) => {
+                let waker = env.task_waker();
+                Pin::new(reset)
+                    .poll(&mut Context::from_waker(&waker))
+                    .map(|_| ())
+            }
             None => Poll::Pending,
         }
+    }
+}
+
+impl fictionet::stdlib::network::Connection<AsyncState, RunProc> for Downstream {
+    fn poll_gone(&self, env: &mut Env<'_, AsyncState, RunProc>) -> Poll<()> {
+        self.poll_reset(env)
     }
 
     fn poll_read(
         &mut self,
-        _: &Cx,
-        cx: &mut Context<'_>,
+        env: &mut Env<'_, AsyncState, RunProc>,
         buf: &mut [u8],
     ) -> Poll<Result<usize, fictionet::stdlib::network::ConnError>> {
         if self.input.is_empty() {
-            if let Some(reset) = &mut *self.reset.lock()
-                && Pin::new(reset).poll(cx).is_ready()
-            {
+            if self.poll_reset(env).is_ready() {
                 return Poll::Ready(Err(fictionet::stdlib::network::ConnError::Reset));
             }
             return Poll::Pending;
@@ -902,8 +913,7 @@ impl fictionet::stdlib::network::Connection for Downstream {
     }
     fn poll_write(
         &mut self,
-        _: &Cx,
-        _: &mut Context<'_>,
+        _: &mut Env<'_, AsyncState, RunProc>,
         bytes: &[u8],
     ) -> Poll<Result<usize, fictionet::stdlib::network::ConnError>> {
         self.output.lock().extend_from_slice(bytes);
@@ -911,8 +921,7 @@ impl fictionet::stdlib::network::Connection for Downstream {
     }
     fn poll_shutdown(
         &mut self,
-        _: &Cx,
-        _: &mut Context<'_>,
+        _: &mut Env<'_, AsyncState, RunProc>,
     ) -> Poll<Result<(), fictionet::stdlib::network::ConnError>> {
         Poll::Ready(Ok(()))
     }

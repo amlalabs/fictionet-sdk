@@ -17,7 +17,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use fictionet::stdlib::network::tcp::TcpConnection;
-use fictionet::stdlib::network::{ConnError, ip, tcp, udp};
+use fictionet::stdlib::network::{ConnError, DatagramSocketExt, ip, tcp, udp};
 use fictionet::{Cx, RecvError};
 
 use super::link::Link;
@@ -220,7 +220,9 @@ impl Stack {
             socket.send_to(&q, self.dns);
             let deadline = tokio::time::Instant::now() + wait;
             loop {
-                match tokio::time::timeout_at(deadline, socket.recv(&self.fcx)).await {
+                match tokio::time::timeout_at(deadline, self.fcx.until_cancelled(socket.recv()))
+                    .await
+                {
                     Err(_) => break,
                     Ok(Err(RecvError::Closed | RecvError::Cancelled)) => {
                         return Err(Fail::WorldGone);
@@ -357,7 +359,7 @@ mod tests {
                 let queries = Arc::new(AtomicUsize::new(0));
                 let count = queries.clone();
                 fcx.spawn(move |fcx| async move {
-                    while let Ok((bytes, from)) = server.recv(&fcx).await {
+                    while let Ok((bytes, from)) = fcx.until_cancelled(server.recv()).await {
                         let n = count.fetch_add(1, Ordering::SeqCst);
                         let query = Message::from_vec(&bytes).unwrap();
                         let mut reply =

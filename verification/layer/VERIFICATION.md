@@ -1013,7 +1013,8 @@ limit does not count meanwhile; only a need past the whole limit ends a
 run), the wake (a refusal followed by a release that leaves room for it
 wakes every runner that registered, once), the views (a refusal through
 one view is invisible to another), `Starved`, and the causes on
-`MuxOp::Close`. Two models are new, `BudgetWake.tla` and
+`MuxOp::Close`. Two models are new, a TLA+ model of the budget's wake
+(since replaced by the `budget-wake` exploration of the real code) and
 `ChildMemory.tla`; the runner's model, `StreamRunner.tla` in
 `verification/layer-runtime`, was rewritten for the memory rules. Two bugs
 were found and fixed, each with a test that fails on the code before its
@@ -1031,22 +1032,24 @@ it needs, found `room() >= wanted` in `wake_when_freed` and was woken at
 once, each time it asked: it polled, was refused, asked again and was
 woken again, a busy loop that lasts until something else is released.
 
-TLC found it as a violation of `NoSpin` in
-`BudgetWake_without_owedwake.cfg` (the code as it was): runner `a` holds
-all 3 bytes, `b`'s charge of 1 finds no room, `a` releases its 3 before
-`b` notes its need, `b` takes 1 on its last try and holds it, and `a`
-(need 3, room 2) is then woken at once every time it asks. Threads only:
-one thread cannot interleave a release inside a charge.
+TLC found it in the wake's model with the owed wake taken out (the code
+as it was), as a runner woken over and over while nothing frees: runner
+`a` holds all 3 bytes, `b`'s charge of 1 finds no room, `a` releases its
+3 before `b` notes its need, `b` takes 1 on its last try and holds it,
+and `a` (need 3, room 2) is then woken at once every time it asks.
+Threads only: one thread cannot interleave a release inside a charge.
 
-Fix: when `wake_when_freed` finds room for the least refused need and no
-release woke anyone since the mark, it pays the wake that release owed:
-it clears `wanted` (compare and swap), counts a wake and wakes the list
-with the asker, as `release` does. The asker then tries once, is refused,
-notes its own need and waits for room for it. The test
-`a_need_noted_after_its_release_wakes_once_and_not_in_a_loop`
-(`budget.rs`) sets up the state the trace reaches and asks four times: it
-was woken four times before the fix, once after, and the release that
-leaves room for its need wakes it again.
+Fix, first: when `wake_when_freed` found room for the least refused need
+and no release had woken anyone since the mark, it paid the wake that
+release owed: it cleared `wanted`, counted a wake and woke the list with
+the asker, as `release` does. Fix, since November 13, 2026: the room
+check that woke the asker at all is gone (see "The wake under threads"
+below). The last try already closes the window it guarded, so an asker
+with a need noted and no wake since its mark always waits on the list.
+The test `a_need_noted_after_its_release_wakes_nothing_until_the_next_release`
+(`budget.rs`) sets up the state the trace reaches and asks four times:
+it was woken four times before the first fix, once after it, and now not
+at all, and the release that leaves room for its need wakes it.
 
 ### Bug: the runner's idle clock ran while a child waited for memory
 
@@ -1072,44 +1075,56 @@ waiting a second for memory under an idle limit of 10 ms; before the fix
 the child heard its input end 10 ms in) and the new assertions in
 `a_child_refused_by_its_own_budget_is_visited_when_that_budget_frees`.
 
-### The wake under threads: `BudgetWake.tla`
+### The wake under threads: `cargo xtask explore budget-wake`
 
-[`tla/BudgetWake.tla`](tla/BudgetWake.tla) is `budget.rs` one atomic
-operation at a time: a charge's first try, its count, its note, its last
-try; `wake_when_freed` with the waiters locked; a release's `fetch_sub`,
-its clearing of `wanted`, its locked count and taking of the list, and its
-wakes. Four runners on views of one budget of 3, needing 3, 1, 2 and 4 (the
-last past the limit), each charging, holding and releasing twice. Under
-`Spec` every runner holds only for a while; under `SpinSpec` a runner may
-hold for ever, as a long-lived connection does.
+The wake was first checked by a TLA+ model of `budget.rs`, one atomic
+operation at a time. The `budget-wake` exploration
+(`explore/src/budget_wake.rs`) replaced it, on November 13, 2026: it runs
+the real protocol (`buf/src/budget/protocol.rs`), whose every atomic
+operation goes through traits the explorer implements over counts and a
+waiter list of its own, so each load, store, fetch, compare-exchange, lock,
+list change and wake is a step it orders. Runners charge through views of
+their own, sleep when refused until woken, hold, may keep their bytes for
+good, as a long-lived connection does, and release.
 
-- `AllServed`: every runner whose need fits is served all its rounds, the
-  one past the limit ends starved.
-- `WakeWhenRoom`: no runner whose need fits is left asleep for good while
-  the room covers its need. `AllServed` cannot see a wake that comes only
-  with a later, unrelated release; this can.
-- `NoSpin`: no runner is woken over and over while nothing is released.
-- `StarvedNeverWaits`: a starved runner never joins the list and never
-  lowers `wanted`; `WithinLimit`.
+- No charge is lost or counted twice, and the count stays within the
+  limit.
+- A need past the limit never waits: its runner ends, never joins the
+  list, and its need is never the least refused need.
+- No wake is lost: a run that stops with a runner asleep has no room for
+  its need. The explorer reports such a stop as a deadlock, and the
+  controls name it a lost wake (`Owed::LostWake`). This carries the
+  model's `AllServed` and `WakeWhenRoom`, including with a runner that
+  keeps its bytes for good.
+- No runner is woken over and over while nothing frees: the clock is the
+  number of releases, and the explorer's check for a cycle with the clock
+  still fails any such loop. This carries the model's `NoSpin`, with
+  runners that keep their bytes for good.
 
-The last try and the room check each close the same window (a release
-between a charge's first try and its note), so turning either off alone
-passes; turning both off violates `WakeWhenRoom`.
+The model also had a room check in `wake_when_freed`: an asker that found
+room for the least refused need woke itself at once and paid the wake the
+release before the need's note owed. It closed the same window as the
+last try (a release between a charge's first try and its note). The
+exploration showed each alone enough, four runners included, so the room
+check went, with the owed wake in it. Without it no asker wakes itself
+while a need is noted and no wake came since its mark, so the loop the
+owed wake stopped cannot happen.
 
-TLC 2.19, two workers, a 2 GiB heap under a 3 GiB scope, on November
-10, 2026, with the code as fixed. A configuration that must fail stops at
-its first violation, so its counts depend on the order two workers find
-states in; each counterexample was read.
-
-| Config | Generated | Distinct | Depth | Result |
-| --- | ---: | ---: | ---: | --- |
-| `BudgetWake_base.cfg` | 11,529,992 | 3,335,756 | 60 | all pass |
-| `BudgetWake_spin_base.cfg` | 11,529,992 | 3,335,756 | 60 | `NoSpin`, `WakeWhenRoom` pass |
-| `BudgetWake_without_owedwake.cfg` | 6,057,176 | 1,919,772 | | `NoSpin` violated: `b` holds 1 taken on its last try after `a`'s release went by unseen, and `a` (need 3, room 2) is woken at once each time it asks |
-| `BudgetWake_without_wokenmark.cfg` | 9,721,001 | 2,927,337 | | `WakeWhenRoom` violated: `b` (need 1) sleeps for good with room 1 while a need of 2 is noted, having ignored a release that woke the runners since its mark |
-| `BudgetWake_without_recheck.cfg` | 316,904 | 111,477 | | `WakeWhenRoom` violated: a release between `b`'s first try and its note goes unseen, and `b` (need 1) sleeps with room 1 |
-| `BudgetWake_lasttry_alone.cfg` | 11,263,661 | 3,264,220 | 60 | all pass |
-| `BudgetWake_roomcheck_alone.cfg` | 5,130,716 | 1,477,232 | 67 | all pass |
+| Case or control | States | Result |
+| --- | ---: | --- |
+| a taker and a releaser | 883 | holds |
+| two runners, one charging twice | 1,009 | holds |
+| a runner past the limit beside two others | 335 | holds |
+| three runners, needing 3, 1 and 2 | 35,369 | holds |
+| four runners, needing 3, 1, 2 and 4 | 116,783 | holds |
+| three runners, needing 3, 1 and 2, each charging twice | 14,555,530 | holds |
+| four runners, each charging twice, as the model ran them | | open: passes the 6 GB the explorer runs in |
+| the first five, a weak compare-exchange failing spuriously once | 3,054; 3,493; 862; 189,039; 618,561 | hold |
+| three runners twice each, a weak compare-exchange failing spuriously once | | open: passes 6 GB |
+| three runners, the places a run stops, every operation a step and with the reduction | 17 and 17 | the same |
+| without the last try, a taker and a releaser | 485 | a wake is lost |
+| ignoring a wake since the mark, three runners | 35,140 | a wake is lost |
+| an asker that wakes itself at once instead of waiting, two runners | 1,376 | a runner woken in a loop while nothing frees |
 
 ### Children and memory: `ChildMemory.tla`
 
@@ -1209,7 +1224,8 @@ single-threaded harnesses, or the budget's own update loop on
 `compare_exchange`, which costs nothing on x86. What the harnesses state
 is covered meanwhile by the model test
 `random_calls_keep_cover_sum_order_return_move_and_wake` (`charged.rs`),
-the unit tests in `budget.rs`, and `BudgetWake.tla` for the wake.
+the unit tests in `budget.rs`, and the `budget-wake` exploration for the
+wake.
 
 ## Kani after the buffers round (November 10, 2026, `comp/fv-fixup`)
 

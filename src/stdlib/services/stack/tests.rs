@@ -13,8 +13,11 @@ use super::*;
 use fictionet::stdlib::layer::framed_echo::{frames, read, stack, wire};
 use fictionet::stdlib::layer::{Env, ScopeSource, StreamCommand, StreamEvent};
 use fictionet::stdlib::network::ConnError;
-use fictionet::stdlib::network::{ConnectionExt, ip, tcp, udp};
+use fictionet::stdlib::network::{
+    Connection, ConnectionExt, DatagramSocket, DatagramSocketExt, ip, tcp, udp,
+};
 use fictionet::time::Instant;
+use fictionet::world::Env as WorldEnv;
 use fictionet::{Seed, block_on, lab, pair};
 
 const SERVER: Ipv4Addr = Ipv4Addr::new(10, 9, 0, 1);
@@ -48,7 +51,7 @@ async fn read_to_end(fcx: &Cx, conn: &mut tcp::TcpConnection) -> Result<Vec<u8>,
     let mut got = Vec::new();
     let mut buf = [0u8; 512];
     loop {
-        let n = conn.read(fcx, &mut buf).await?;
+        let n = fcx.until_cancelled(conn.read(&mut buf)).await?;
         if n == 0 {
             return Ok(got);
         }
@@ -106,8 +109,8 @@ fn a_framed_stack_answers_over_tcp_and_finishes_when_the_client_ends() {
     let client = |fcx: Cx, tcp: tcp::Endpoint| async move {
         let mut conn = tcp.connect(&fcx, server_addr()).await?;
         let sent = frames(5);
-        conn.write_all(&fcx, &wire(&sent)).await?;
-        conn.shutdown(&fcx).await?;
+        fcx.until_cancelled(conn.write_all(&wire(&sent))).await?;
+        fcx.until_cancelled(conn.shutdown()).await?;
         let got = read_to_end(&fcx, &mut conn).await?;
         assert_eq!(read(&got), sent, "every frame comes back, then the end");
         Ok(())
@@ -135,8 +138,8 @@ fn tcp_hands_received_chunks_over_and_sends_pieces_of_chunks() {
         let mut listener = server.tcp.listen(PORT)?;
         let client = fcx.spawn(move |fcx| async move {
             let mut conn = client_machine.tcp.connect(&fcx, server_addr()).await?;
-            conn.write_all(&fcx, &sent).await?;
-            conn.shutdown(&fcx).await?;
+            fcx.until_cancelled(conn.write_all(&sent)).await?;
+            fcx.until_cancelled(conn.shutdown()).await?;
             assert_eq!(read_to_end(&fcx, &mut conn).await?, expected);
             Ok(())
         });
@@ -145,7 +148,11 @@ fn tcp_hands_received_chunks_over_and_sends_pieces_of_chunks() {
         let mut got = Vec::new();
         let mut buf = vec![0u8; 1024];
         loop {
-            match poll_fn(|cx| conn.poll_read_owned(&fcx, cx, &mut buf)).await? {
+            match poll_fn(|cx| {
+                fcx.poll_unless_cancelled(cx, |env| conn.poll_read_owned(env, &mut buf))
+            })
+            .await?
+            {
                 Read::Copied(0) => break,
                 Read::Copied(n) => panic!("{n} bytes were copied out of the chunks"),
                 Read::Owned(mut chunk) => {
@@ -159,10 +166,13 @@ fn tcp_hands_received_chunks_over_and_sends_pieces_of_chunks() {
         assert_eq!(budget.used(), 0, "every handed chunk was released");
         let mut reply = Chunk::unpaid(reply);
         while !reply.is_empty() {
-            let n = poll_fn(|cx| conn.poll_write_chunk(&fcx, cx, &reply)).await?;
+            let n = poll_fn(|cx| {
+                fcx.poll_unless_cancelled(cx, |env| conn.poll_write_chunk(env, &reply))
+            })
+            .await?;
             reply.advance(n);
         }
-        conn.shutdown(&fcx).await?;
+        fcx.until_cancelled(conn.shutdown()).await?;
         client.join(&fcx).await?;
         fcx.cancel();
         Ok(())
@@ -179,7 +189,7 @@ fn an_idle_connection_has_its_input_ended_after_its_answers() {
     let client = |fcx: Cx, tcp: tcp::Endpoint| async move {
         let mut conn = tcp.connect(&fcx, server_addr()).await?;
         let sent = frames(1);
-        conn.write_all(&fcx, &wire(&sent)).await?;
+        fcx.until_cancelled(conn.write_all(&wire(&sent))).await?;
         let got = read_to_end(&fcx, &mut conn).await?;
         assert_eq!(read(&got), sent, "the answer comes before the end");
         Ok(())
@@ -318,11 +328,11 @@ fn the_idle_clock_restarts_when_the_stack_takes_input_again() {
     };
     let client = |fcx: Cx, tcp: tcp::Endpoint| async move {
         let mut conn = tcp.connect(&fcx, server_addr()).await?;
-        conn.write_all(&fcx, b"a").await?;
+        fcx.until_cancelled(conn.write_all(b"a")).await?;
         fcx.sleep_until(fcx.now() + Duration::from_millis(50))
             .await?;
         // The runner reads this, and the stack refuses it until its timer.
-        conn.write_all(&fcx, b"b").await?;
+        fcx.until_cancelled(conn.write_all(b"b")).await?;
         read_to_end(&fcx, &mut conn).await?;
         Ok(())
     };
@@ -476,9 +486,9 @@ fn the_idle_clock_restarts_when_the_client_speaks() {
     };
     let client = move |fcx: Cx, tcp: tcp::Endpoint| async move {
         let mut conn = tcp.connect(&fcx, server_addr()).await?;
-        conn.write_all(&fcx, b"a").await?;
+        fcx.until_cancelled(conn.write_all(b"a")).await?;
         fcx.sleep_until(fcx.now() + later).await?;
-        conn.write_all(&fcx, b"b").await?;
+        fcx.until_cancelled(conn.write_all(b"b")).await?;
         read_to_end(&fcx, &mut conn).await?;
         Ok(())
     };
@@ -572,7 +582,7 @@ fn a_client_that_sends_but_never_reads_times_out() {
         // One byte every 200 ms, never reading, until the server gives up.
         let until = fcx.now() + trickle;
         while fcx.now() < until {
-            if conn.write_all(&fcx, b"x").await.is_err() {
+            if fcx.until_cancelled(conn.write_all(b"x")).await.is_err() {
                 break;
             }
             fcx.sleep_until(fcx.now() + Duration::from_millis(200))
@@ -598,7 +608,8 @@ fn a_client_reset_ends_the_run() {
     let client = |fcx: Cx, tcp: tcp::Endpoint| async move {
         let mut conn = tcp.connect(&fcx, server_addr()).await?;
         // Part of a frame, then a reset.
-        conn.write_all(&fcx, &wire(&frames(1))[..5]).await?;
+        fcx.until_cancelled(conn.write_all(&wire(&frames(1))[..5]))
+            .await?;
         conn.reset();
         Ok(())
     };
@@ -621,7 +632,8 @@ fn a_client_reset_ends_the_run() {
 fn a_budget_smaller_than_the_read_buffer_ends_the_run_starved() {
     let client = |fcx: Cx, tcp: tcp::Endpoint| async move {
         let mut conn = tcp.connect(&fcx, server_addr()).await?;
-        conn.write_all(&fcx, &wire(&frames(1))).await?;
+        fcx.until_cancelled(conn.write_all(&wire(&frames(1))))
+            .await?;
         // The server lets the connection go without an answer.
         let got = read_to_end(&fcx, &mut conn).await.unwrap_or_default();
         assert!(got.is_empty(), "nothing is answered");
@@ -651,11 +663,11 @@ fn bytes_read_without_room_wait_for_memory() {
         let mut conn = tcp.connect(&fcx, server_addr()).await?;
         // One frame answered: the server runs, with its read buffer.
         let first = frames(1);
-        conn.write_all(&fcx, &wire(&first)).await?;
+        fcx.until_cancelled(conn.write_all(&wire(&first))).await?;
         let mut got = vec![0u8; wire(&first).len()];
         let mut filled = 0;
         while filled < got.len() {
-            let n = conn.read(&fcx, &mut got[filled..]).await?;
+            let n = fcx.until_cancelled(conn.read(&mut got[filled..])).await?;
             assert!(n > 0, "the server answers before it ends");
             filled += n;
         }
@@ -663,8 +675,8 @@ fn bytes_read_without_room_wait_for_memory() {
         // Nothing is left for the bytes the server reads next.
         let hog = hogged.charge(hogged.limit() - hogged.used()).unwrap();
         let rest = frames(40);
-        conn.write_all(&fcx, &wire(&rest)).await?;
-        conn.shutdown(&fcx).await?;
+        fcx.until_cancelled(conn.write_all(&wire(&rest))).await?;
+        fcx.until_cancelled(conn.shutdown()).await?;
         fcx.sleep(Duration::from_millis(50)).await?;
         drop(hog);
         let got = read_to_end(&fcx, &mut conn).await?;
@@ -691,14 +703,14 @@ fn the_first_read_buffer_waits_for_memory() {
     let client = move |fcx: Cx, tcp: tcp::Endpoint| async move {
         let mut conn = tcp.connect(&fcx, server_addr()).await?;
         let sent = frames(3);
-        conn.write_all(&fcx, &wire(&sent)).await?;
+        fcx.until_cancelled(conn.write_all(&wire(&sent))).await?;
         // Many idle limits pass with the server waiting for memory.
         fcx.sleep(idle * 10).await?;
         drop(hog);
         let mut got = vec![0u8; wire(&sent).len()];
         let mut filled = 0;
         while filled < got.len() {
-            let n = conn.read(&fcx, &mut got[filled..]).await?;
+            let n = fcx.until_cancelled(conn.read(&mut got[filled..])).await?;
             assert!(n > 0, "the server answers before it ends");
             filled += n;
         }
@@ -707,7 +719,7 @@ fn the_first_read_buffer_waits_for_memory() {
             sent,
             "every frame is answered once memory frees"
         );
-        conn.shutdown(&fcx).await?;
+        fcx.until_cancelled(conn.shutdown()).await?;
         read_to_end(&fcx, &mut conn).await?;
         Ok(())
     };
@@ -776,7 +788,7 @@ impl Layer for Counter {
 /// Sends `payload` from `socket` and reads the count that comes back.
 async fn ask(fcx: &Cx, socket: &mut udp::Socket, payload: &[u8]) -> fictionet::Result<u64> {
     socket.send_to(payload, server_addr());
-    let (reply, from) = socket.recv(fcx).await?;
+    let (reply, from) = fcx.until_cancelled(socket.recv()).await?;
     assert_eq!(from, server_addr(), "the answer comes from the server");
     let count: [u8; 8] = reply.try_into().expect("a count is eight bytes");
     Ok(u64::from_be_bytes(count))
@@ -829,12 +841,15 @@ struct ClosedSocket {
     sent: Arc<fictionet::sync::Mutex<usize>>,
 }
 
-impl DatagramSocket for ClosedSocket {
-    async fn recv(&mut self, _fcx: &Cx) -> Result<(Vec<u8>, SocketAddr), RecvError> {
-        Err(RecvError::Closed)
+impl<S: 'static, P: 'static> DatagramSocket<S, P> for ClosedSocket {
+    fn poll_recv(
+        &mut self,
+        _: &mut WorldEnv<'_, S, P>,
+    ) -> Poll<Result<(Vec<u8>, SocketAddr), RecvError>> {
+        Poll::Ready(Err(RecvError::Closed))
     }
 
-    fn send_to(&mut self, _data: &[u8], _to: SocketAddr) {
+    fn send_to(&mut self, _: &mut WorldEnv<'_, S, P>, _data: &[u8], _to: SocketAddr) {
         *self.sent.lock() += 1;
     }
 }
@@ -1144,7 +1159,7 @@ fn input_refused_as_closed_is_over() {
     };
     let client = |fcx: Cx, tcp: tcp::Endpoint| async move {
         let mut conn = tcp.connect(&fcx, server_addr()).await?;
-        conn.write_all(&fcx, b"x").await?;
+        fcx.until_cancelled(conn.write_all(b"x")).await?;
         read_to_end(&fcx, &mut conn).await?;
         let waited = fcx.now().since_start();
         assert!(waited < Duration::from_secs(30), "ended after {waited:?}");
@@ -1169,8 +1184,8 @@ fn ending_writes_keeps_reading_the_peers_response() {
     let client = move |fcx: Cx, tcp: tcp::Endpoint| async move {
         let mut conn = tcp.connect(&fcx, server_addr()).await?;
         assert!(read_to_end(&fcx, &mut conn).await?.is_empty());
-        conn.write_all(&fcx, &sent).await?;
-        conn.shutdown(&fcx).await?;
+        fcx.until_cancelled(conn.write_all(&sent)).await?;
+        fcx.until_cancelled(conn.shutdown()).await?;
         Ok(())
     };
     let ended = serve_one(
@@ -1188,15 +1203,20 @@ fn ending_writes_keeps_reading_the_peers_response() {
 
 struct OneDatagram(Option<Vec<u8>>);
 
-impl DatagramSocket for OneDatagram {
-    async fn recv(&mut self, _: &Cx) -> Result<(Vec<u8>, SocketAddr), RecvError> {
-        self.0
-            .take()
-            .map(|bytes| (bytes, server_addr()))
-            .ok_or(RecvError::Closed)
+impl<S: 'static, P: 'static> DatagramSocket<S, P> for OneDatagram {
+    fn poll_recv(
+        &mut self,
+        _: &mut WorldEnv<'_, S, P>,
+    ) -> Poll<Result<(Vec<u8>, SocketAddr), RecvError>> {
+        Poll::Ready(
+            self.0
+                .take()
+                .map(|bytes| (bytes, server_addr()))
+                .ok_or(RecvError::Closed),
+        )
     }
 
-    fn send_to(&mut self, _: &[u8], _: SocketAddr) {}
+    fn send_to(&mut self, _: &mut WorldEnv<'_, S, P>, _: &[u8], _: SocketAddr) {}
 }
 
 #[test]
@@ -1205,11 +1225,14 @@ fn an_oversized_datagram_is_dropped_without_ending_the_conversation() {
         incoming: std::collections::VecDeque<(Vec<u8>, SocketAddr)>,
         sent: Arc<fictionet::sync::Mutex<Vec<(u64, SocketAddr)>>>,
     }
-    impl DatagramSocket for DatagramsIn {
-        async fn recv(&mut self, _: &Cx) -> Result<(Vec<u8>, SocketAddr), RecvError> {
-            self.incoming.pop_front().ok_or(RecvError::Closed)
+    impl<S: 'static, P: 'static> DatagramSocket<S, P> for DatagramsIn {
+        fn poll_recv(
+            &mut self,
+            _: &mut WorldEnv<'_, S, P>,
+        ) -> Poll<Result<(Vec<u8>, SocketAddr), RecvError>> {
+            Poll::Ready(self.incoming.pop_front().ok_or(RecvError::Closed))
         }
-        fn send_to(&mut self, data: &[u8], to: SocketAddr) {
+        fn send_to(&mut self, _: &mut WorldEnv<'_, S, P>, data: &[u8], to: SocketAddr) {
             self.sent
                 .lock()
                 .push((u64::from_be_bytes(data.try_into().unwrap()), to));
@@ -1523,12 +1546,11 @@ fn an_async_http_child_runs_over_the_live_stream_with_a_small_window() {
     }
     let client = |fcx: Cx, tcp: tcp::Endpoint| async move {
         let mut conn = tcp.connect(&fcx, server_addr()).await?;
-        conn.write_all(
-            &fcx,
+        fcx.until_cancelled(conn.write_all(
             b"GET /child-response HTTP/1.1\r\nHost: example.test\r\nConnection: close\r\n\r\n",
-        )
+        ))
         .await?;
-        conn.shutdown(&fcx).await?;
+        fcx.until_cancelled(conn.shutdown()).await?;
         let bytes = read_to_end(&fcx, &mut conn).await?;
         let response =
             fictionet::stdlib::protocols::http1::Response::parse_for(&bytes, "GET").unwrap();
@@ -1612,20 +1634,20 @@ fn serve_lazy_frames(frames: usize) {
             }))
         }
     }
-    let client = move |fcx: Cx, tcp: tcp::Endpoint| async move {
-        let mut conn = tcp.connect(&fcx, server_addr()).await?;
-        conn.write_all(
-            &fcx,
-            b"GET /lazy HTTP/1.1\r\nHost: example.test\r\nConnection: close\r\n\r\n",
-        )
-        .await?;
-        let bytes = read_to_end(&fcx, &mut conn).await?;
-        let response = fictionet::stdlib::protocols::http1::Response::parse_for(&bytes, "GET")
-            .expect("the lazy body completes its HTTP framing");
-        assert_eq!(response.head.status, 200);
-        assert_eq!(response.body.len(), frames);
-        Ok(())
-    };
+    let client =
+        move |fcx: Cx, tcp: tcp::Endpoint| async move {
+            let mut conn = tcp.connect(&fcx, server_addr()).await?;
+            fcx.until_cancelled(conn.write_all(
+                b"GET /lazy HTTP/1.1\r\nHost: example.test\r\nConnection: close\r\n\r\n",
+            ))
+            .await?;
+            let bytes = read_to_end(&fcx, &mut conn).await?;
+            let response = fictionet::stdlib::protocols::http1::Response::parse_for(&bytes, "GET")
+                .expect("the lazy body completes its HTTP framing");
+            assert_eq!(response.head.status, 200);
+            assert_eq!(response.body.len(), frames);
+            Ok(())
+        };
     let result = serve_one(
         StreamLimits::default(),
         Budget::new(1024 * 1024),
@@ -1698,11 +1720,10 @@ struct ExtractionConnection {
     fail: bool,
 }
 
-impl Connection for ExtractionConnection {
+impl<S: 'static, P: 'static> Connection<S, P> for ExtractionConnection {
     fn poll_read(
         &mut self,
-        _: &Cx,
-        _: &mut std::task::Context<'_>,
+        _: &mut WorldEnv<'_, S, P>,
         _: &mut [u8],
     ) -> Poll<Result<usize, ConnError>> {
         Poll::Pending
@@ -1710,8 +1731,7 @@ impl Connection for ExtractionConnection {
 
     fn poll_write(
         &mut self,
-        _: &Cx,
-        _: &mut std::task::Context<'_>,
+        _: &mut WorldEnv<'_, S, P>,
         bytes: &[u8],
     ) -> Poll<Result<usize, ConnError>> {
         Poll::Ready(if self.fail {
@@ -1721,11 +1741,7 @@ impl Connection for ExtractionConnection {
         })
     }
 
-    fn poll_shutdown(
-        &mut self,
-        _: &Cx,
-        _: &mut std::task::Context<'_>,
-    ) -> Poll<Result<(), ConnError>> {
+    fn poll_shutdown(&mut self, _: &mut WorldEnv<'_, S, P>) -> Poll<Result<(), ConnError>> {
         Poll::Ready(if self.fail {
             Err(ConnError::Broken)
         } else {
@@ -1879,12 +1895,16 @@ fn runner_panics_carry_the_stack_connection_and_original_payload() {
     }
 }
 
-impl DatagramSocket for WaitingDatagrams {
-    async fn recv(&mut self, _: &Cx) -> Result<(Vec<u8>, SocketAddr), RecvError> {
-        std::future::pending().await
+impl<S: 'static, P: 'static> DatagramSocket<S, P> for WaitingDatagrams {
+    /// Never ready, so it declares no wait.
+    fn poll_recv(
+        &mut self,
+        _: &mut WorldEnv<'_, S, P>,
+    ) -> Poll<Result<(Vec<u8>, SocketAddr), RecvError>> {
+        Poll::Pending
     }
 
-    fn send_to(&mut self, _: &[u8], _: SocketAddr) {}
+    fn send_to(&mut self, _: &mut WorldEnv<'_, S, P>, _: &[u8], _: SocketAddr) {}
 }
 
 fn check_datagram_extraction(command: Option<DatagramCommand<SocketAddr>>) {
@@ -2115,7 +2135,8 @@ mod flush {
         Admit, Budget, ByteStream, Chunk, Env, Layer, StreamCommand, StreamEvent, Top,
     };
     use fictionet::stdlib::network::{ConnError, ConnInfo, Connection};
-    use fictionet::{Cx, Seed, block_on, lab};
+    use fictionet::world::Env as WorldEnv;
+    use fictionet::{Seed, block_on, lab};
 
     use super::super::{Opened, StreamEnd, StreamLimits, stream};
 
@@ -2168,11 +2189,10 @@ mod flush {
         flushed: Arc<AtomicBool>,
     }
 
-    impl Connection for Held {
+    impl<S: 'static, P: 'static> Connection<S, P> for Held {
         fn poll_read(
             &mut self,
-            _: &Cx,
-            _: &mut Context<'_>,
+            _: &mut WorldEnv<'_, S, P>,
             _: &mut [u8],
         ) -> Poll<Result<usize, ConnError>> {
             Poll::Pending
@@ -2180,15 +2200,14 @@ mod flush {
 
         fn poll_write(
             &mut self,
-            _: &Cx,
-            _: &mut Context<'_>,
+            _: &mut WorldEnv<'_, S, P>,
             data: &[u8],
         ) -> Poll<Result<usize, ConnError>> {
             self.taken.extend_from_slice(data);
             Poll::Ready(Ok(data.len()))
         }
 
-        fn poll_flush(&mut self, _: &Cx, _: &mut Context<'_>) -> Poll<Result<(), ConnError>> {
+        fn poll_flush(&mut self, _: &mut WorldEnv<'_, S, P>) -> Poll<Result<(), ConnError>> {
             if self.flushed.load(Ordering::Relaxed) {
                 Poll::Ready(Ok(()))
             } else {
@@ -2196,7 +2215,7 @@ mod flush {
             }
         }
 
-        fn poll_shutdown(&mut self, _: &Cx, _: &mut Context<'_>) -> Poll<Result<(), ConnError>> {
+        fn poll_shutdown(&mut self, _: &mut WorldEnv<'_, S, P>) -> Poll<Result<(), ConnError>> {
             Poll::Ready(Ok(()))
         }
     }
@@ -2215,19 +2234,31 @@ mod flush {
             let mut opened = Opened::new(&fcx, conn, Pass::default(), Budget::unlimited());
             let mut cx = Context::from_waker(Waker::noop());
             assert_eq!(
-                opened.poll_write(&fcx, &mut cx, b"first"),
+                fcx.poll_unless_cancelled(&mut cx, |env| opened.poll_write(env, b"first")),
                 Poll::Ready(Ok(5))
             );
-            assert!(opened.poll_flush(&fcx, &mut cx).is_pending());
+            assert!(
+                fcx.poll_unless_cancelled(&mut cx, |env| opened.poll_flush(env))
+                    .is_pending()
+            );
             assert_eq!(opened.conn().taken, b"first");
-            assert!(opened.poll_write(&fcx, &mut cx, b"second").is_pending());
+            assert!(
+                fcx.poll_unless_cancelled(&mut cx, |env| opened.poll_write(env, b"second"))
+                    .is_pending()
+            );
             flushed.store(true, Ordering::Relaxed);
-            assert_eq!(opened.poll_flush(&fcx, &mut cx), Poll::Ready(Ok(())));
             assert_eq!(
-                opened.poll_write(&fcx, &mut cx, b"second"),
+                fcx.poll_unless_cancelled(&mut cx, |env| opened.poll_flush(env)),
+                Poll::Ready(Ok(()))
+            );
+            assert_eq!(
+                fcx.poll_unless_cancelled(&mut cx, |env| opened.poll_write(env, b"second")),
                 Poll::Ready(Ok(6))
             );
-            assert_eq!(opened.poll_flush(&fcx, &mut cx), Poll::Ready(Ok(())));
+            assert_eq!(
+                fcx.poll_unless_cancelled(&mut cx, |env| opened.poll_flush(env)),
+                Poll::Ready(Ok(()))
+            );
             assert_eq!(opened.conn().taken, b"firstsecond");
             Ok(())
         }))
@@ -2312,7 +2343,7 @@ mod memory {
     use std::convert::Infallible;
     use std::net::SocketAddr;
     use std::sync::Arc;
-    use std::task::{Context, Poll};
+    use std::task::Poll;
     use std::time::Duration;
 
     use fictionet::stdlib::layer::{
@@ -2323,6 +2354,7 @@ mod memory {
     use fictionet::stdlib::network::{ConnError, ConnInfo, Connection, DatagramSocket};
     use fictionet::sync::Mutex;
     use fictionet::time::Instant;
+    use fictionet::world::Env as WorldEnv;
     use fictionet::{Cx, RecvError, Seed, block_on, lab};
 
     use super::super::{DatagramEnd, StreamEnd, StreamLimits, datagrams, stream};
@@ -2334,11 +2366,10 @@ mod memory {
     /// write: nothing on it ever wakes the runner.
     struct Silent;
 
-    impl Connection for Silent {
+    impl<S: 'static, P: 'static> Connection<S, P> for Silent {
         fn poll_read(
             &mut self,
-            _: &Cx,
-            _: &mut Context<'_>,
+            _: &mut WorldEnv<'_, S, P>,
             _: &mut [u8],
         ) -> Poll<Result<usize, ConnError>> {
             Poll::Pending
@@ -2346,14 +2377,13 @@ mod memory {
 
         fn poll_write(
             &mut self,
-            _: &Cx,
-            _: &mut Context<'_>,
+            _: &mut WorldEnv<'_, S, P>,
             _: &[u8],
         ) -> Poll<Result<usize, ConnError>> {
             Poll::Pending
         }
 
-        fn poll_shutdown(&mut self, _: &Cx, _: &mut Context<'_>) -> Poll<Result<(), ConnError>> {
+        fn poll_shutdown(&mut self, _: &mut WorldEnv<'_, S, P>) -> Poll<Result<(), ConnError>> {
             Poll::Ready(Ok(()))
         }
     }
@@ -2361,12 +2391,15 @@ mod memory {
     /// A socket that never receives.
     struct Quiet;
 
-    impl DatagramSocket for Quiet {
-        async fn recv(&mut self, _: &Cx) -> Result<(Vec<u8>, SocketAddr), RecvError> {
-            std::future::pending().await
+    impl<S: 'static, P: 'static> DatagramSocket<S, P> for Quiet {
+        fn poll_recv(
+            &mut self,
+            _: &mut WorldEnv<'_, S, P>,
+        ) -> Poll<Result<(Vec<u8>, SocketAddr), RecvError>> {
+            Poll::Pending
         }
 
-        fn send_to(&mut self, _: &[u8], _: SocketAddr) {}
+        fn send_to(&mut self, _: &mut WorldEnv<'_, S, P>, _: &[u8], _: SocketAddr) {}
     }
 
     /// When a stack got its memory.

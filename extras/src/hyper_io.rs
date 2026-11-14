@@ -1,7 +1,7 @@
 //! Hyper transport and executor for simulated connections.
 
-use fictionet::Cx;
-use fictionet::stdlib::network::Connection;
+use fictionet::stdlib::network::ConnectionExt;
+use fictionet::{Cx, RunConnection};
 use std::future::Future;
 use std::pin::Pin;
 use std::task::{Context, Poll};
@@ -14,7 +14,7 @@ pub struct Io<C> {
     pub conn: C,
 }
 
-impl<C: Connection + Unpin> hyper::rt::Read for Io<C> {
+impl<C: RunConnection + Unpin> hyper::rt::Read for Io<C> {
     fn poll_read(
         self: Pin<&mut Self>,
         cx: &mut Context<'_>,
@@ -23,7 +23,8 @@ impl<C: Connection + Unpin> hyper::rt::Read for Io<C> {
         let this = self.get_mut();
         let mut tmp = [0u8; 16 * 1024];
         let tmp = &mut tmp[..buf.remaining().min(16 * 1024)];
-        match this.conn.poll_read(&this.fcx, cx, tmp) {
+        let read = Pin::new(&mut this.fcx.until_cancelled(this.conn.read(tmp))).poll(cx);
+        match read {
             Poll::Ready(Ok(n)) => {
                 buf.put_slice(&tmp[..n]);
                 Poll::Ready(Ok(()))
@@ -34,27 +35,27 @@ impl<C: Connection + Unpin> hyper::rt::Read for Io<C> {
     }
 }
 
-impl<C: Connection + Unpin> hyper::rt::Write for Io<C> {
+impl<C: RunConnection + Unpin> hyper::rt::Write for Io<C> {
     fn poll_write(
         self: Pin<&mut Self>,
         cx: &mut Context<'_>,
         data: &[u8],
     ) -> Poll<std::io::Result<usize>> {
         let this = self.get_mut();
-        this.conn
-            .poll_write(&this.fcx, cx, data)
+        Pin::new(&mut this.fcx.until_cancelled(this.conn.write(data)))
+            .poll(cx)
             .map_err(std::io::Error::other)
     }
     fn poll_flush(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
         let this = self.get_mut();
-        this.conn
-            .poll_flush(&this.fcx, cx)
+        Pin::new(&mut this.fcx.until_cancelled(this.conn.flush()))
+            .poll(cx)
             .map_err(std::io::Error::other)
     }
     fn poll_shutdown(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
         let this = self.get_mut();
-        this.conn
-            .poll_shutdown(&this.fcx, cx)
+        Pin::new(&mut this.fcx.until_cancelled(this.conn.shutdown()))
+            .poll(cx)
             .map_err(std::io::Error::other)
     }
 }

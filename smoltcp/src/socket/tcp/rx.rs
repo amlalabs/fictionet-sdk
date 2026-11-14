@@ -50,6 +50,38 @@ pub(crate) struct RxStore {
     pool: Pool,
 }
 
+/// One chunk a store retains, as an exploration's key reads it: its bytes
+/// and the room after them, which decides whether a short piece is
+/// appended to it. Whether another piece shares its backing is not read,
+/// so the key is of a store whose chunks it alone holds, as a fork's are.
+#[cfg(feature = "explore")]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct ChunkState {
+    bytes: Vec<u8>,
+    room: usize,
+}
+
+#[cfg(feature = "explore")]
+impl ChunkState {
+    pub(crate) fn of(chunk: &Chunk) -> ChunkState {
+        ChunkState {
+            bytes: chunk.to_vec(),
+            room: chunk.room(),
+        }
+    }
+}
+
+/// What a receive store holds, as an exploration's key reads it: its
+/// window, and each chunk ready and waiting, in order, with its offset.
+#[cfg(feature = "explore")]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct RxState {
+    capacity: usize,
+    unread: usize,
+    ready: Vec<ChunkState>,
+    waiting: Vec<(usize, ChunkState)>,
+}
+
 /// `chunks` in a queue with room for [`SEGMENTS`] of them, as a store
 /// keeps its chunks from the start.
 pub(crate) fn copies<T>(chunks: impl Iterator<Item = T>) -> VecDeque<T> {
@@ -115,6 +147,19 @@ impl RxStore {
     /// The bytes that may still arrive: the capacity less what is unread.
     pub(crate) fn window(&self) -> usize {
         self.capacity - self.unread
+    }
+
+    /// What the store holds, as an exploration's key reads it.
+    #[cfg(feature = "explore")]
+    pub(crate) fn state(&self) -> RxState {
+        RxState {
+            capacity: self.capacity,
+            unread: self.unread,
+            ready: self.ready.iter().map(ChunkState::of).collect(),
+            waiting: (self.waiting.iter())
+                .map(|(at, chunk)| (*at, ChunkState::of(chunk)))
+                .collect(),
+        }
     }
 
     /// The chunks retained, ready and waiting.

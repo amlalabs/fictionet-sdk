@@ -1,5 +1,6 @@
 use super::ipv6::{parse6, ping6};
 use super::*;
+use fictionet::RunConnection;
 
 // The default sandbox fixture.
 pub(super) fn default_machine(fcx: &Cx, attacher: &Attacher) -> Machine {
@@ -369,7 +370,7 @@ pub(super) struct Got {
 }
 
 impl Client {
-    pub(super) async fn new<C: Connection + Unpin>(fcx: &Cx, conn: C, h2: bool) -> Client {
+    pub(super) async fn new<C: RunConnection + Unpin>(fcx: &Cx, conn: C, h2: bool) -> Client {
         let io = Io {
             fcx: fcx.clone(),
             conn,
@@ -576,11 +577,11 @@ pub(super) async fn raw_http(
         .connect(fcx, SocketAddr::new(addr.into(), 80))
         .await
         .unwrap();
-    conn.write_all(fcx, request).await.unwrap();
+    fcx.until_cancelled(conn.write_all(request)).await.unwrap();
     let mut output = Vec::new();
     let mut bytes = [0; 4096];
     loop {
-        let n = conn.read(fcx, &mut bytes).await?;
+        let n = fcx.until_cancelled(conn.read(&mut bytes)).await?;
         if n == 0 {
             return Ok(output);
         }

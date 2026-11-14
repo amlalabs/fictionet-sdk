@@ -92,7 +92,7 @@
 //! spawned in a step become ready after it, in spawn order. Time stands
 //! still in a step.
 //!
-//! When `step` returns `Ok`, no proc is ready, and
+//! When `step` returns `Ok(`[`Turn::Settled`]`)`, no proc is ready, and
 //! [`deadline`](World::deadline) is `None` or later than `now`. It holds
 //! by construction: a wake time must be later than now
 //! ([`Env::wake_at`]), firing a wake takes it out, a proc has one wake at
@@ -102,8 +102,13 @@
 //! no delay, never returns: that is a program that does not halt. A proc
 //! that calls [`Env::again`] in a step that did no work, which would keep
 //! the clock still for good, is ended instead, as [`World::cancel`] ends
-//! it, and [`World::take_misstep`] reports it as a [`Misstep`]. Before, a
-//! debug build panicked there and a release build stepped it for good.
+//! it, and `step` returns at once with it and its [`Misstep`] in
+//! [`Turn::Ended`], which the caller must handle; stepping again at the
+//! same time goes on with the turn. Before, a debug build panicked there
+//! and a release build stepped it for good. Of the loops on `step`,
+//! [`lab`] stops with [`LabError::Misstep`], the real loop
+//! ([`Real::run`]) hands the misstep to its caller and goes on, and the
+//! async runtime panics, since its tasks cannot misstep.
 //!
 //! [`World::advance`] and [`World::step_one`] are the two halves of
 //! `step`, for a checker that looks at the world between one proc's step
@@ -219,8 +224,7 @@ use vstd::prelude::*;
 ///
 /// Two worlds are equal, and hash alike, when their states, their procs
 /// and their cores are, so a checker can take the world itself as the key
-/// of a state. The missteps the world reports to its owner are not part
-/// of what it is.
+/// of a state.
 #[derive(Fork)]
 #[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
 pub struct World<S, P> {
@@ -229,9 +233,6 @@ pub struct World<S, P> {
     /// Each proc's part, at its id's index: `None` where the proc in that
     /// slot has retired.
     parts: Seq<Option<P>, PROCS>,
-    /// The procs the world ended for a misstep, oldest first, until its
-    /// owner takes them with [`take_misstep`](World::take_misstep).
-    missteps: Fifo<(ProcId, Misstep), PROCS>,
 }
 
 impl<S: PartialEq, P: PartialEq> PartialEq for World<S, P> {
@@ -279,8 +280,33 @@ impl std::fmt::Display for WorldError {
 
 impl std::error::Error for WorldError {}
 
+/// How a [`World::step`] ended.
+#[must_use = "a turn ended for a misstep is not settled: handle the misstep, then step again"]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
+pub enum Turn {
+    /// No proc is ready, and the world's deadline is none or later than
+    /// the step's time.
+    Settled,
+    /// The proc misstepped, and the world ended it. Procs may still be
+    /// ready: a step at the same time goes on with the turn.
+    Ended(ProcId, Misstep),
+}
+
+/// The proc a [`World::step_one`] stepped, and the misstep it made, if it
+/// made one and the world ended it.
+#[must_use = "a proc the world ended for a misstep is reported here"]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
+pub struct Stepped {
+    /// The proc stepped.
+    pub id: ProcId,
+    /// Why the world ended it, if it did for a misstep.
+    pub misstep: Option<Misstep>,
+}
+
 /// Why the world ended a proc that broke a rule of its steps, which
-/// [`World::take_misstep`] reports.
+/// [`World::step`] reports in [`Turn::Ended`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Fork)]
 #[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
 pub enum Misstep {
@@ -315,7 +341,6 @@ impl<S, P> World<S, P> {
             core: Core::new(),
             state,
             parts: Seq::new(),
-            missteps: Fifo::new(),
         }
     }
 
@@ -502,11 +527,10 @@ impl<S, P> World<S, P> {
     /// When the world next has work: now, if a proc is ready, otherwise
     /// its earliest wake time, and `None` if nothing will happen until an
     /// input comes.
-    #[cfg_attr(
-        all(verus_keep_ghost, verus_world),
-        verus_verify(dual_spec),
-        verus_spec(returns self.deadline()),
-    )]
+    #[cfg_attr(all(verus_keep_ghost, verus_world), vstd::prelude::verus_spec(result =>
+        requires self.kept(),
+        ensures result == self.deadline_spec(),
+    ))]
     pub fn deadline(&self) -> Option<Instant> {
         if !self.core.ready.is_empty() && !without!(self.core, DeadlineIgnoresReady) {
             return Some(self.core.now);
@@ -547,19 +571,26 @@ impl<S, P: Step<S, P, Output = ()>> World<S, P> {
     }
 
     /// Runs the world at `now`: readies the procs whose wake time has
-    /// come, then steps ready procs until none is ready. See the
-    /// [module](self) for the order, and the guarantee that holds when it
-    /// returns `Ok`.
+    /// come, then steps ready procs until none is ready, and returns
+    /// [`Turn::Settled`]. See the [module](self) for the order, and the
+    /// guarantee that holds then.
+    ///
+    /// A proc that missteps is ended, as [`cancel`](Self::cancel) ends it,
+    /// and the step returns [`Turn::Ended`] with it at once, the turn not
+    /// settled: procs may still be ready. Stepping again at the same time
+    /// goes on with the turn.
     ///
     /// Refuses a `now` earlier than the last step's.
-    #[cfg_attr(all(verus_keep_ghost, verus_world), vstd::prelude::verus_spec(result =>
-        ensures result.is_ok() ==> verus_proofs::step_guarantee(final(self), now),
-    ))]
-    pub fn step(&mut self, now: Instant) -> Result<(), WorldError> {
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verifier::external)]
+    pub fn step(&mut self, now: Instant) -> Result<Turn, WorldError> {
         self.advance(now)?;
         // The one loop not bounded by a length: a world whose procs keep
         // readying each other at one time never ends its step.
-        while self.step_one().is_some() {}
+        while let Some(stepped) = self.step_one() {
+            if let Some(misstep) = stepped.misstep {
+                return Ok(Turn::Ended(stepped.id, misstep));
+            }
+        }
         assert!(
             self.core.ready.is_empty(),
             "a world step ended with procs ready"
@@ -568,7 +599,7 @@ impl<S, P: Step<S, P, Output = ()>> World<S, P> {
             self.deadline().is_none_or(|at| at > now),
             "a world step ended with a deadline that is not later than its time"
         );
-        Ok(())
+        Ok(Turn::Settled)
     }
 
     /// The first half of [`step`](Self::step): moves the world's clock to
@@ -581,7 +612,10 @@ impl<S, P: Step<S, P, Output = ()>> World<S, P> {
     /// built on them keeps the guarantee `step` asserts only if it calls
     /// `advance` again once no proc is ready, and not before: time stands
     /// still while procs are ready.
-    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
+    #[cfg_attr(all(verus_keep_ghost, verus_world), vstd::prelude::verus_spec(result =>
+        requires old(self).kept(),
+        ensures final(self).kept(),
+    ))]
     pub fn advance(&mut self, now: Instant) -> Result<(), WorldError> {
         if now < self.core.now && !without!(self.core, MovesBack) {
             return Err(WorldError::Backwards {
@@ -595,11 +629,12 @@ impl<S, P: Step<S, P, Output = ()>> World<S, P> {
     }
 
     /// Steps the proc at the front of the ready queue at the world's time,
-    /// and returns its id, or `None` if no proc is ready. Its waits and
-    /// its wake are registered, or it retires if it is done, before this
-    /// returns, and the procs it spawned are ready behind the others.
-    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
-    pub fn step_one(&mut self) -> Option<ProcId> {
+    /// and returns its id with any misstep it made, or `None` if no proc
+    /// is ready. Its waits and its wake are registered, or it retires if
+    /// it is done, or it is ended for its misstep, before this returns,
+    /// and the procs it spawned are ready behind the others.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verifier::external)]
+    pub fn step_one(&mut self) -> Option<Stepped> {
         let id = self.core.next_ready()?;
         self.core.clear_waits(id);
         let part = self
@@ -635,28 +670,25 @@ impl<S, P: Step<S, P, Output = ()>> World<S, P> {
         if !declared.ended.is_empty() && without!(self.core, CancelsSiblings) {
             self.cancel_children(id);
         }
-        match poll {
+        let misstep = match poll {
             Poll::Pending if spun => {
-                self.missteps.push_back((id, Misstep::AgainWithoutWork));
                 self.cancel(id);
+                Some(Misstep::AgainWithoutWork)
             }
-            Poll::Pending => self.core.install(id, declared),
-            Poll::Ready(()) => self.retire(id),
-        }
+            Poll::Pending => {
+                self.core.install(id, declared);
+                None
+            }
+            Poll::Ready(()) => {
+                self.retire(id);
+                None
+            }
+        };
         // In the tests, every step leaves each proc's count of its ends
         // equal to what the owner index finds.
         #[cfg(test)]
         debug_assert!(self.core.owners_hold(), "each proc counts the ends it owns");
-        Some(id)
-    }
-
-    /// The oldest proc the world ended for a [`Misstep`], with why, taking
-    /// it out. A proc that calls [`Env::again`] in a step that did no work
-    /// is ended as [`cancel`](Self::cancel) ends it, its children first,
-    /// and reported here; before, a debug build panicked and a release
-    /// build stepped it for good.
-    pub fn take_misstep(&mut self) -> Option<(ProcId, Misstep)> {
-        self.missteps.pop_front()
+        Some(Stepped { id, misstep })
     }
 
     /// Puts `part` in `id`'s slot, ready.
