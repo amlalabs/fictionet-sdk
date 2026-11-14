@@ -170,7 +170,9 @@ impl<'w, S, P> Env<'w, S, P> {
                 Ok(Some(packet))
             }
             Taken::Empty => {
-                self.core.wait_recv(self.me, end);
+                if !without!(self.core, RecvForgetsWait) {
+                    self.core.wait_recv(self.me, end);
+                }
                 Ok(None)
             }
             Taken::Closed => Err(Closed),

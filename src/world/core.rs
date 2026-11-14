@@ -231,6 +231,9 @@ pub(super) struct Core {
     /// by inbox and then age, with what each one's packet needs, found
     /// also by the proc that waits.
     pub(super) posts: IndexedTable<(Id<Link>, u64), Poster, PROCS>,
+    /// The rule the explorer has taken out, if any.
+    #[cfg(feature = "explore")]
+    pub(super) mutation: super::Mutation,
 }
 
 /// Puts `id` on the ready queue, unless it is there already or gone.
@@ -258,6 +261,8 @@ impl Core {
             attachments: Arena::new(),
             asks: IndexedArena::new(),
             posts: IndexedTable::new(),
+            #[cfg(feature = "explore")]
+            mutation: super::Mutation::None,
         }
     }
 
@@ -332,10 +337,13 @@ impl Core {
     /// that retired after they were queued.
     #[cfg_attr(all(verus_keep_ghost, verus_world), verifier::verify)]
     pub(super) fn next_ready(&mut self) -> Option<ProcId> {
+        let unqueue = !without!(self, KeepsQueued);
         for _ in 0..self.ready.len() {
             let id = self.ready.pop_front()?;
             if let Some(mut proc) = self.procs.get_mut(id.0) {
-                proc.queued = false;
+                if unqueue {
+                    proc.queued = false;
+                }
                 return Some(id);
             }
         }
@@ -354,7 +362,9 @@ impl Core {
                 break;
             }
             self.procs.get_mut(id).expect("found above").wake = None;
-            self.ready(ProcId(id));
+            if !without!(self, FireSkipsReady) {
+                self.ready(ProcId(id));
+            }
         }
     }
 
@@ -533,9 +543,12 @@ impl Core {
             return;
         };
         let (on_links, on_asks) = (proc.on_links, proc.on_asks);
+        let keeps_arming = without!(self, KeepsArming);
         if proc.wake.is_some() || on_links || on_asks {
             let mut proc = self.procs.get_mut(id.0).expect("looked up above");
-            proc.wake = None;
+            if !keeps_arming {
+                proc.wake = None;
+            }
             proc.on_links = false;
             proc.on_asks = false;
         }
@@ -606,12 +619,19 @@ impl Core {
         if !self.is_live(id) {
             return;
         }
-        if let Some(at) = declared.wake {
-            let wake = Wake {
-                at,
-                arming: self.next_arming(),
-            };
-            self.procs.get_mut(id.0).expect("checked above").wake = Some(wake);
+        // Without its rule, a wake armed again keeps the number of the wake
+        // the step began with, which `clear_waits` left in place.
+        let kept = self
+            .procs
+            .get(id.0)
+            .and_then(|proc| proc.wake)
+            .filter(|_| without!(self, KeepsArming));
+        let wake = declared.wake.map(|at| Wake {
+            at,
+            arming: kept.map_or_else(|| self.next_arming(), |kept| kept.arming),
+        });
+        if wake.is_some() || kept.is_some() {
+            self.procs.get_mut(id.0).expect("checked above").wake = wake;
         }
         let freed = self.budgets.settle(id);
         self.reservations_freed(&freed);
@@ -700,9 +720,11 @@ impl Core {
         let Some(proc) = self.procs.remove(id.0) else {
             return;
         };
-        let owned = self.owned(id);
-        for at in 0..owned.len() {
-            self.close(*owned.get(at).expect("within the length"));
+        if !without!(self, EndsLeftOpen) {
+            let owned = self.owned(id);
+            for at in 0..owned.len() {
+                self.close(*owned.get(at).expect("within the length"));
+            }
         }
         self.budgets.hold(proc.budget, false);
         self.retire_budget(proc.budget);
@@ -1143,6 +1165,10 @@ impl Core {
     ///
     /// [`Closed`]: super::Closed
     pub(super) fn close(&mut self, end: LinkEnd) -> bool {
+        let (skips_owner, skips_peer) = (
+            without!(self, CloseSkipsOwner),
+            without!(self, CloseSkipsPeer),
+        );
         let Some(mut link) = self.links.get_mut(end.link) else {
             return false;
         };
@@ -1156,9 +1182,16 @@ impl Core {
             at.inbox.pop_front();
         }
         let held = std::mem::take(&mut at.held);
+        let skipped = |side: Side| {
+            if side == end.side {
+                skips_owner
+            } else {
+                skips_peer
+            }
+        };
         let waiting = [Side::Inside, Side::Outside].map(|side| {
             let at = link.end(side);
-            at.owner.filter(|_| at.waited())
+            at.owner.filter(|_| at.waited() && !skipped(side))
         });
         // An inbox's post end belongs to no proc, so none closes it: it
         // closes with the reader's end.
