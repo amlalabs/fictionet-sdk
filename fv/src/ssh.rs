@@ -484,6 +484,8 @@ impl State {
         // minimum holds whatever the cipher.
         // mutant: src/stdlib/protocols/ssh/transport/packet.rs:padding `4 + (block` -> `3 + (block`
         // input: seed-1
+        // mutant: src/stdlib/protocols/ssh/transport/packet.rs:padding `if 5 + len + padding < 16 {` -> `if false {`
+        // input: seed-6
         let short = len + 4 < 16;
         if pad < 4 || pad >= len || short || framed % 8 != 0 {
             self.fail(why!(
@@ -1285,6 +1287,12 @@ pub fn seeds() -> Vec<Vec<u8>> {
     handshake(&mut s, false, false);
     s.u8(7).u32(4096).u32(1024);
     s.u8(16).u16(10);
+    s.u8(5).bool(true);
+    seeds.push(s.take());
+    // seed-6: the exchange with strict KEX, then the right password at
+    // once: USERAUTH_SUCCESS is a one-byte message under the AEAD.
+    let mut s = Seed::new();
+    handshake(&mut s, true, false);
     s.u8(5).bool(true);
     seeds.push(s.take());
     seeds
