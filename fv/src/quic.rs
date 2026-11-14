@@ -812,7 +812,7 @@ fn sent(sender: Sender, datagram: &[u8]) -> Vec<[u8; 8]> {
                 // Sections 19.7 and 19.20: only a server sends NEW_TOKEN and
                 // HANDSHAKE_DONE.
                 if side == Side::Client {
-                    // mutant: quinn-proto/src/connection/mod.rs:2948 `self.issue_first_cids(now);` -> `self.issue_first_cids(now); self.spaces[SpaceId::Data].pending.handshake_done = true;`
+                    // mutant: quinn-proto/src/connection/mod.rs:Connection::process_decrypted_packet `if self.has_0rtt() {` -> `self.spaces[SpaceId::Data].pending.handshake_done = true; if self.has_0rtt() {`
                     // input: seed-0
                     assert!(
                         !matches!(frame, Frame::Other(0x07 | 0x1e)),
