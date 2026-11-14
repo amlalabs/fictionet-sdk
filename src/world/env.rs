@@ -79,6 +79,26 @@ impl Room<'_> {
         self.core.now
     }
 
+    /// The core, for the buffer table's calls ([`buffers`](super::buffers)).
+    pub(super) fn core(&mut self) -> &mut Core {
+        self.core
+    }
+
+    /// The proc whose step this is.
+    pub(super) fn me(&self) -> ProcId {
+        self.me
+    }
+
+    /// The proc's own budget node.
+    pub(super) fn node(&self) -> BudgetId {
+        self.budget
+    }
+
+    /// Notes a misstep of the step's.
+    pub(super) fn misstep(&mut self, misstep: Misstep) {
+        self.declared.misstep(misstep);
+    }
+
     /// A charge of `bytes` to the proc's budget node, as
     /// [`Env::charge`]: `None` when it does not fit, which declares a wait
     /// for room for `bytes`.
