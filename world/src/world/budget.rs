@@ -2029,5 +2029,5 @@ impl Budgets {
 }
 
 #[cfg(all(verus_keep_ghost, verus_budget))]
-#[path = "../../verification/verus/world/budget.rs"]
+#[path = "../../../verification/verus/world/budget.rs"]
 pub(super) mod verus_proofs;

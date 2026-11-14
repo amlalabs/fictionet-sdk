@@ -63,7 +63,7 @@ mod host {
     use super::super::poll::{Poller, Ringer};
     use super::super::{Edge, Misstep, ProcId, Step, Turn, World, WorldError};
     use super::{RealClock, turn};
-    use crate::stdlib::layer::Observe;
+    use crate::Observe;
 
     /// What a device side rings to wake the real loop: when it puts a
     /// frame in an empty ingress lane, or takes one from a full egress
@@ -217,7 +217,7 @@ mod host {
         use super::super::super::tests::{logged, note, script, spawn_with};
         use super::super::super::*;
         use crate::Packet;
-        use crate::stdlib::layer::Discard;
+        use crate::Discard;
 
         #[test]
         fn the_real_loop_hands_on_a_misstep_and_keeps_running() {

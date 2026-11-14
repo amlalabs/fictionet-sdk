@@ -20,7 +20,7 @@
 //!
 //! `steps!` writes a script of waits as a plain enum that is a step of a
 //! Fictionet world, with one variant for each wait. Its code names
-//! `::fictionet::world`, and `fictionet` re-exports it there.
+//! `::fictionet_world::world`, the world core's crate.
 
 mod steps;
 
@@ -91,7 +91,7 @@ use proc_macro::TokenStream;
 /// the code up to the next wait and steps that at once. Its `cancel`
 /// cancels the step it waits on and gives back every value it keeps,
 /// each of which is `GiveBack`. It is `Rebase` when its steps and kept
-/// values are. The written code names `::fictionet::world`.
+/// values are. The written code names `::fictionet_world::world`.
 #[proc_macro]
 pub fn steps(input: TokenStream) -> TokenStream {
     let script = parse_macro_input!(input as steps::Script);

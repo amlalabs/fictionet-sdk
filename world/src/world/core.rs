@@ -2027,18 +2027,6 @@ impl Core {
         self.hand_over(end, None);
     }
 
-    /// The proc that waits to receive at `end`, if one does: its owner,
-    /// once a receive there found nothing.
-    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
-    pub(super) fn recv_waiter(&self, end: LinkEnd) -> Option<ProcId> {
-        let waits = self.links.rest(end.link)?.end(end.side).recv_wait;
-        if waits {
-            self.links.get(end.link)?.owner(end.side)
-        } else {
-            None
-        }
-    }
-
     /// Whether proc `id` is under proc `above`: a child of it, or of a proc
     /// under it.
     pub(super) fn is_under(&self, id: ProcId, above: ProcId) -> bool {
@@ -3039,5 +3027,5 @@ impl Core {
 }
 
 #[cfg(all(verus_keep_ghost, any(verus_world, verus_budget)))]
-#[path = "../../verification/verus/world/core.rs"]
+#[path = "../../../verification/verus/world/core.rs"]
 pub(super) mod verus_proofs;

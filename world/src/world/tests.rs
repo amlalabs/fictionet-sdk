@@ -1435,7 +1435,7 @@ impl AsMut<Log> for Nodes {
 #[test]
 fn what_a_link_queues_counts_against_the_node_of_the_proc_that_made_it() {
     let mut world = logged();
-    let each = roomy(0).chunk().capacity() + PACKET_COST;
+    let each = roomy(0).len() + PACKET_COST;
     // In a node with room for three packets, sends until one is refused,
     // at most ten, and notes how many went; then notes whether a charge of
     // one packet's worth fits.
@@ -1733,7 +1733,7 @@ fn queued_at(world: &World<Log, Proc<Log>>, end: LinkEnd) -> usize {
 #[test]
 fn a_paid_receive_takes_a_packet_only_with_its_charge() {
     let mut world = logged();
-    let each = roomy(0).chunk().capacity() + PACKET_COST;
+    let each = roomy(0).len() + PACKET_COST;
     // A link the root pays for: a sender at one end sends two packets and
     // is done.
     let (theirs, mine) = world.link(None);
@@ -1840,7 +1840,7 @@ fn a_proc_the_owner_spawns_into_a_node_charges_it() {
 #[test]
 fn a_paid_receive_within_one_node_is_always_taken() {
     let mut world = logged();
-    let each = roomy(0).chunk().capacity() + PACKET_COST;
+    let each = roomy(0).len() + PACKET_COST;
     let part = script(move |env| {
         // The link counts in this proc's own node, which its one packet
         // fills.
@@ -2010,8 +2010,8 @@ impl Trace {
 /// A packet whose capacity is well past its one byte, as a packet a stack
 /// made in a larger buffer is: a queue counts its capacity.
 fn roomy(byte: u8) -> Packet {
-    let mut bytes = Vec::with_capacity(64);
-    bytes.push(byte);
+    let mut bytes = vec![0; 64];
+    bytes[0] = byte;
     Packet::new(bytes)
 }
 
@@ -2147,7 +2147,7 @@ impl Step<Trace, Part> for Part {
 /// packet, set up by `more` too.
 fn forking(more: impl FnOnce(&mut World<Trace, Part>)) -> World<Trace, Part> {
     let mut world = World::new(Trace::default());
-    let limit = roomy(0).chunk().capacity() + PACKET_COST;
+    let limit = roomy(0).len() + PACKET_COST;
     let (end, peer) = world.link(Some(limit));
     spawn_with(
         &mut world,

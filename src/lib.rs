@@ -166,32 +166,21 @@ mod alloc;
 #[path = "../verification/resources/cost.rs"]
 mod cost;
 
-mod attach;
-pub mod blocks;
 mod entropy;
 mod error;
 #[cfg(fuzzing)]
 #[doc(hidden)]
 pub mod fuzzing;
 pub mod guide;
-mod packet;
-mod packet_queue;
 #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
 #[doc(hidden)]
 pub mod relay;
 pub use entropy::{Entropy, Label, Seed, SeededEntropy, Stream};
 pub mod stdlib;
-pub mod sync;
-#[allow(unsafe_code, reason = "operating system entropy")]
-mod sys;
-pub mod time;
-pub mod world;
 
-pub use attach::AttachError;
+pub use fictionet_world::{AttachError, Checksums, Discard, Observe, PACKET_COST, Packet, blocks, random_bytes, sync, time, world};
 pub use error::{Error, ErrorChain};
 pub use fictionet_buf::{Budget, Budgets, Charge, Chunk, Pool};
-pub use packet::{Checksums, PACKET_COST, Packet};
-pub use sys::random_bytes;
 
 /// The result type of a world, and of most Fictionet functions that can
 /// fail. Any error type that implements [`std::error::Error`], `Send` and

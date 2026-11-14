@@ -669,7 +669,7 @@ impl Script {
                     if let Some(pat) = pat {
                         let (state, procs) = world;
                         let output: Type = syn::parse_quote!(
-                            <#step_ty as ::fictionet::world::Step<#state, #procs>>::Output
+                            <#step_ty as ::fictionet_world::world::Step<#state, #procs>>::Output
                         );
                         bind(&mut bound, bound_by(pat, ty.as_ref(), Some(&output)));
                     }
@@ -789,7 +789,7 @@ pub(crate) fn expand(script: Script) -> syn::Result<Tokens> {
     let step = Ident::new("step", Span::mixed_site());
     let done = Ident::new("output", Span::mixed_site());
     let now = Ident::new("basis", Span::mixed_site());
-    let world = quote!(::fictionet::world);
+    let world = quote!(::fictionet_world::world);
     let phantom = quote!(::core::marker::PhantomData<fn(&mut #state, &mut #procs)>);
 
     let (impl_generics, type_generics, _) = generics.split_for_impl();
