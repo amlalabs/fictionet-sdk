@@ -3,7 +3,7 @@ use std::ops::Deref;
 use crate::{Budget, Chunk};
 use fictionet_buf::{Audit, Fork};
 
-#[cfg(all(verus_keep_ghost, verus_world))]
+#[cfg(all(verus_keep_ghost, any(verus_world, verus_budget)))]
 use vstd::prelude::*;
 
 /// One IPv4 or IPv6 packet, exactly the bytes on the wire.
@@ -18,8 +18,6 @@ use vstd::prelude::*;
 /// backing and clears what a stack verified ([`Checksums`]). Two packets
 /// are equal when their bytes are.
 #[derive(Audit, Clone)]
-#[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
-#[cfg_attr(all(verus_keep_ghost, verus_world), verifier::external_body)]
 pub struct Packet {
     bytes: Chunk,
     checksums: Checksums,
@@ -284,3 +282,7 @@ mod tests {
 #[cfg(kani)]
 #[path = "../verification/buf/kani/packet.rs"]
 mod proofs;
+
+#[cfg(all(verus_keep_ghost, any(verus_world, verus_budget)))]
+#[path = "../verification/verus/packet.rs"]
+mod verus_proofs;

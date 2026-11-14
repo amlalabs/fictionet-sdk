@@ -51,7 +51,9 @@ pub use fork::Fork;
 #[doc(hidden)]
 pub use fork::share as __fork_share;
 pub use pool::Pool;
-pub use store::{Changing, FIXED_PLACES, Fifo, IndexedArena, IndexedTable, Keys, Seq, Table};
+pub use store::{
+    Changing, FIXED_PLACES, Fifo, IndexedArena, IndexedTable, Keys, Places, Seq, Table,
+};
 
 #[cfg(test)]
 mod tests;

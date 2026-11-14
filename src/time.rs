@@ -33,7 +33,7 @@ use std::cmp::Ordering;
 
 pub use std::time::Duration;
 
-#[cfg(all(verus_keep_ghost, verus_world))]
+#[cfg(all(verus_keep_ghost, any(verus_world, verus_budget)))]
 use vstd::prelude::*;
 
 /// A point in time on the run's clock, counted from the start of the run.
@@ -46,29 +46,29 @@ use vstd::prelude::*;
 /// comparisons are written out, rather than derived, so that the world's
 /// proofs check them against their specification.
 #[derive(fictionet_buf::Audit, fictionet_buf::Fork, Clone, Copy, Debug)]
-#[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
+#[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_verify)]
 pub struct Instant {
     since_start: Duration,
 }
 
-#[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
+#[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_verify)]
 impl PartialEq for Instant {
     fn eq(&self, other: &Instant) -> bool {
         self.since_start == other.since_start
     }
 }
 
-#[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
+#[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_verify)]
 impl Eq for Instant {}
 
-#[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
+#[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_verify)]
 impl PartialOrd for Instant {
     fn partial_cmp(&self, other: &Instant) -> Option<Ordering> {
         Some(self.cmp(other))
     }
 }
 
-#[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
+#[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_verify)]
 impl Ord for Instant {
     fn cmp(&self, other: &Instant) -> Ordering {
         self.since_start.cmp(&other.since_start)
@@ -117,6 +117,6 @@ pub fn ms(n: u64) -> Duration {
     Duration::from_millis(n)
 }
 
-#[cfg(all(verus_keep_ghost, verus_world))]
+#[cfg(all(verus_keep_ghost, any(verus_world, verus_budget)))]
 #[path = "../verification/verus/time.rs"]
 mod verus_proofs;

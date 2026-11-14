@@ -39,6 +39,10 @@ use crate::{AttachError, Packet};
 
 /// Procs: the room harness runs two. Each proc's part, its place in the
 /// ready queue, its wake, and the procs a scan lists are bounded by it.
+#[cfg_attr(
+    all(verus_keep_ghost, any(verus_world, verus_budget)),
+    vstd::prelude::verus_verify
+)]
 pub(super) const PROCS: usize = 2;
 
 /// Waits for room: the room harnesses' one waiter has one, under one node
@@ -57,27 +61,51 @@ pub(super) const WAITS: usize = PROCS;
 pub(super) const NODES: usize = 4;
 
 /// Links: no harness makes one, and one keeps the type usable.
+#[cfg_attr(
+    all(verus_keep_ghost, any(verus_world, verus_budget)),
+    vstd::prelude::verus_verify
+)]
 pub(super) const LINKS: usize = 1;
 
 /// Packets queued at one end of a link: no harness queues one.
+#[cfg_attr(
+    all(verus_keep_ghost, any(verus_world, verus_budget)),
+    vstd::prelude::verus_verify
+)]
 pub(super) const QUEUED: usize = 1;
 
 /// Attachments: no harness attaches a sandbox.
+#[cfg_attr(
+    all(verus_keep_ghost, any(verus_world, verus_budget)),
+    vstd::prelude::verus_verify
+)]
 pub(super) const ATTACHMENTS: usize = 1;
 
 /// Asks in flight: no harness asks.
+#[cfg_attr(
+    all(verus_keep_ghost, any(verus_world, verus_budget)),
+    vstd::prelude::verus_verify
+)]
 pub(super) const ASKS: usize = 1;
 
 /// Procs one step spawns: no harness spawns one in a step.
+#[cfg_attr(
+    all(verus_keep_ghost, any(verus_world, verus_budget)),
+    vstd::prelude::verus_verify
+)]
 pub(super) const SPAWNED: usize = 1;
 
 /// Link ends, two to a link.
+#[cfg_attr(
+    all(verus_keep_ghost, any(verus_world, verus_budget)),
+    vstd::prelude::verus_verify
+)]
 const ENDS: usize = 2 * LINKS;
 
 /// The name of a proc: a part a world runs, spawned with
 /// [`World::spawn`](super::World::spawn) or [`Env::spawn`](super::Env::spawn).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Audit, Fork)]
-#[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
+#[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_verify)]
 pub struct ProcId(pub(super) Id<Proc>);
 
 impl ProcId {
@@ -90,7 +118,7 @@ impl ProcId {
 /// A proc's wake time, with the number of wakes armed before it, which
 /// orders wakes at one time.
 #[derive(Clone, Copy, Fork, PartialEq, Eq, Hash)]
-#[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
+#[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_verify)]
 pub(super) struct Wake {
     pub(super) at: Instant,
     pub(super) arming: u64,
@@ -141,7 +169,7 @@ impl Keys for Proc {
 /// part, which the world keeps at the same index, and its link ends, each
 /// of which names it as its owner. Nothing in it is a list.
 #[derive(Fork, PartialEq, Eq, Hash)]
-#[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
+#[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_verify)]
 pub(super) struct Proc {
     parent: Option<ProcId>,
     /// The budget node it charges, its own. It charges no other.

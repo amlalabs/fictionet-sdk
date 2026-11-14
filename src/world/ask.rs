@@ -4,7 +4,7 @@ use fictionet_buf::{Audit, Fork, Id, Keys};
 
 use super::ProcId;
 
-#[cfg(all(verus_keep_ghost, verus_world))]
+#[cfg(all(verus_keep_ghost, any(verus_world, verus_budget)))]
 use vstd::prelude::*;
 
 /// The name of a request a proc makes of the outside, such as a fetch
@@ -20,12 +20,12 @@ use vstd::prelude::*;
 /// which readies the proc. The proc learns the answer has come from
 /// [`Env::answered`](super::Env::answered).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Audit, Fork)]
-#[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
+#[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_verify)]
 pub struct AskId(pub(super) Id<Asked>);
 
 /// What the core keeps of an ask until its proc learns it was answered.
 #[derive(Fork, PartialEq, Eq, Hash)]
-#[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
+#[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_verify)]
 pub(super) struct Asked {
     /// The proc that asked.
     pub(super) by: ProcId,

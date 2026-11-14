@@ -10,7 +10,7 @@ use std::marker::PhantomData;
 use std::ops::{Bound, Deref, DerefMut, RangeBounds};
 
 use super::super::FIXED_PLACES;
-use super::super::indexed::Keys;
+use super::super::indexed::{Keys, Places};
 use crate::{Arena, Audit, Fork, Held, Id, Table};
 
 /// Whether `key` is within `low` and `high`.
@@ -87,8 +87,9 @@ impl<'a, T: Keys, const N: usize> Iterator for Range<'a, T, N> {
             let Some(value) = self.values.get(id) else {
                 continue;
             };
-            for key in value.keys() {
-                let Some(key) = key else {
+            let keys = value.keys();
+            for place in 0..keys.count() {
+                let Some(key) = keys.place(place) else {
                     continue;
                 };
                 let pair = (key, id);
@@ -149,6 +150,13 @@ impl<T: Keys, const N: usize> IndexedArena<T, N> {
     /// The value `id` names, if it is still here, to change.
     pub fn get_mut(&mut self, id: Id<T>) -> Option<Changing<'_, T, Id<T>>> {
         Some(Changing::new(self.values.get_mut(id)?))
+    }
+
+    /// Puts `value` in place of the value `id` names, and returns that
+    /// value; `None` if `id` names nothing, which leaves the arena as it
+    /// was.
+    pub fn replace(&mut self, id: Id<T>, value: T) -> Option<T> {
+        Some(std::mem::replace(self.values.get_mut(id)?, value))
     }
 
     /// Takes out the value `id` names, as [`Arena::remove`] does.
@@ -280,8 +288,9 @@ impl<'a, K: Ord + Copy, V: Keys, const N: usize> Iterator for Matched<'a, K, V, 
                 continue;
             }
             let mut names = false;
-            for key in value.keys() {
-                if key == Some(self.key) {
+            let keys = value.keys();
+            for place in 0..keys.count() {
+                if keys.place(place) == Some(self.key) {
                     names = true;
                 }
             }
@@ -326,6 +335,13 @@ impl<K: Ord + Copy, V: Keys, const N: usize> IndexedTable<K, V, N> {
     /// The value under `key`, to change.
     pub fn get_mut(&mut self, key: &K) -> Option<Changing<'_, V, K>> {
         Some(Changing::new(self.entries.get_mut(key)?))
+    }
+
+    /// Puts `value` in place of the value under `key`, and returns that
+    /// value; `None` if `key` holds nothing, which leaves the table as it
+    /// was.
+    pub fn replace(&mut self, key: &K, value: V) -> Option<V> {
+        Some(std::mem::replace(self.entries.get_mut(key)?, value))
     }
 
     /// Takes the value under `key` out.
