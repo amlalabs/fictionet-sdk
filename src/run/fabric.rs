@@ -10,10 +10,12 @@
 use std::task::Poll;
 
 use super::{AsyncState, RunProc};
-use fictionet::world::Step;
+use fictionet::stdlib::network::Network;
+use fictionet::world::{Env, LinkEnd, Step};
 use fictionet::{Cx, End};
 
 use crate::stdlib::network::net::{Change, ElementId, Fabric, FabricId, Ring, Role, Start};
+use crate::stdlib::world::net::WorldElem;
 
 /// Starts `fabric` in `fcx`'s run, as a step of the task being polled,
 /// and returns its name, for [`wire`]. It is a proc under no task, so it
@@ -25,7 +27,7 @@ use crate::stdlib::network::net::{Change, ElementId, Fabric, FabricId, Ring, Rol
 /// # Panics
 ///
 /// Outside the tasks of `fcx`'s run.
-pub fn start(fcx: &Cx, fabric: Fabric) -> FabricId {
+pub fn start(fcx: &Cx, fabric: Fabric<WorldElem>) -> FabricId {
     now(fcx, Start::new(fabric))
 }
 
@@ -42,6 +44,66 @@ pub fn start(fcx: &Cx, fabric: Fabric) -> FabricId {
 pub fn wire(fcx: &Cx, fabric: FabricId, element: ElementId, end: End, role: Role) {
     let end = now(fcx, end.into_link(fcx));
     now(fcx, Ring::new(fabric, Change::Plug { element, end, role }));
+}
+
+/// Wires `end`, a task's end in `fcx`'s run, to `element`, which fabric
+/// `fabric` opens as an element of its own ([`Change::Open`]), joined to
+/// `join` in `join_role`, as a step of the task being polled: the run's
+/// world keeps `element` under a new key until the fabric takes it. When
+/// `end`'s far end closes, the element goes. An element the fabric
+/// refuses, or that is opened in a fabric that has ended, goes, and `end`
+/// closes.
+///
+/// # Panics
+///
+/// Outside the tasks of `fcx`'s run, and when another task waits to
+/// receive at `end`.
+pub fn open(
+    fcx: &Cx,
+    fabric: FabricId,
+    join: ElementId,
+    join_role: Role,
+    end: End,
+    element: WorldElem,
+) {
+    let end = now(fcx, end.into_link(fcx));
+    now(
+        fcx,
+        Opening {
+            fabric,
+            join,
+            join_role: Some(join_role),
+            end,
+            element: Some(element),
+        },
+    );
+}
+
+/// The step of [`open`]: keeps the element under a new key, and rings the
+/// fabric with the change that opens it.
+struct Opening {
+    fabric: FabricId,
+    join: ElementId,
+    join_role: Option<Role>,
+    end: LinkEnd,
+    element: Option<WorldElem>,
+}
+
+impl Step<AsyncState, RunProc> for Opening {
+    type Output = ();
+
+    fn step(&mut self, env: &mut Env<'_, AsyncState, RunProc>) -> Poll<()> {
+        let key = env.state().network().add_element();
+        let element = self.element.take().expect("an opening is stepped once");
+        env.state().opening.insert(key, element);
+        let change = Change::Open {
+            key,
+            join: self.join,
+            join_role: self.join_role.take().expect("an opening is stepped once"),
+            end: self.end,
+        };
+        Ring::new(self.fabric, change).step(env)
+    }
 }
 
 /// Takes `step`, which is done in one step, as a step of the task being
