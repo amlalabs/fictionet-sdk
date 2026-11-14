@@ -118,6 +118,30 @@ its row stands for `0ef4ca872` until its rerun.
 The other targets are being run now, one at a time. A target joins this
 table when its run ends.
 
+### Where this stopped (2026-11-14)
+
+The breakage runs are paused while Step comes first. Every record on main
+places (357). Every record fired in `checksum`, `sandbox`, `http2`,
+`tcp_stream`, `quic`, `hpack`, `http1_framing`, `websocket` and `dns`.
+These have records changed since their last run, which have not run
+yet: `budget` (four refusal records follow the moved budget code), `tls`
+(1129, 1038, the CertificateVerify check restated on seeds 23 and 24),
+`qpack` (1117; 1038 and 1477 with no known cause yet), `http3` (1390 and
+1398, cause not yet printed), `ip_reassembly` (all seven, seeds 10 and
+11), `mptcp` (820) and `tcp_seq` (594; 672 should fire now that runs use
+`reasons`). Next: run the unmutated checks on the new seeds (tls 23, 24;
+ip_reassembly 10, 11; mptcp 11, 12), then rerun those seven targets and
+replace their rows. The scripts that do this are in
+`.fictionet-comp-work/fv-fire-*` beside the SDK checkout.
+
+The binary proof of `checksum` stopped at the same time. It is proved for
+inputs of 0 bytes and of 37 bytes or more; inputs of 1 to 36 bytes, the
+harness contract, `plain_halts_holds` and `oft check` remain. That proof
+is about the binary built from `f2df1217a`; main's binary differs in the
+harness body since `94b1f1778`, so the proof is ported once it is
+finished. Its log and next step are in the proofs workspace's
+`progress.md`.
+
 ## Findings
 
 `findings/<target>/` holds inputs on which the code breaks its
