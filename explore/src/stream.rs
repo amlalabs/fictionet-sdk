@@ -768,6 +768,7 @@ impl Layer for Echo {
                 echo.out.push(byte);
                 echo.wrote.push(byte);
             }
+            env.made_output();
             moved = true;
         }
         if echo.starve_wanted || echo.starving {
@@ -776,9 +777,14 @@ impl Layer for Echo {
             echo.starving |= env.budget().charge(limit + 1).is_none();
             echo.starve_wanted = false;
         }
-        moved |= child(&mut echo.child, env, self.wrong);
+        // The child's start, which input asked for, is taken.
+        if child(&mut echo.child, env, self.wrong) {
+            env.took_input();
+            moved = true;
+        }
         if echo.reset_wanted && echo.reset == Handing::No && !echo.heard_reset {
             echo.reset = Handing::Wanted;
+            env.made_output();
             moved = true;
         }
         if (echo.heard_end || echo.end_early)
@@ -787,6 +793,7 @@ impl Layer for Echo {
             && !echo.child.waiting
         {
             echo.end = Handing::Wanted;
+            env.made_output();
             moved = true;
         }
         Ok(moved)
