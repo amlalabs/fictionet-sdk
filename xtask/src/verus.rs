@@ -44,13 +44,15 @@ impl Subject {
     }
 
     /// Further modules a focused selection checks: the arena selection also
-    /// checks the indexed arena, which keeps its values in an arena.
+    /// checks the indexed arena, which keeps its values in an arena, and the
+    /// paired arena, which keeps its values in an indexed arena and an arena.
     fn also(self) -> &'static [&'static str] {
         match self {
             Self::Arena => &[
                 "store::indexed",
                 "store::fixed::indexed",
                 "store::grown::indexed",
+                "store::paired",
             ],
             Self::Store | Self::Fixed | Self::World | Self::Budget => &[],
         }

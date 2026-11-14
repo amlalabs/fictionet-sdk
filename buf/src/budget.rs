@@ -3,6 +3,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::task::Waker;
 
+use crate::store::Seq;
 use crate::sync::Mutex;
 use crate::wake::{TaskHold, WakeTarget};
 
@@ -65,8 +66,18 @@ struct BudgetInner {
     /// dropped it says so in its plain `gone` flag, which the list reads.
     /// It holds no weak references: upgrading one retries a
     /// compare-and-swap that a proof cannot bound.
-    waiters: Mutex<Vec<Arc<Node>>>,
+    ///
+    /// A [`Seq`]: a `Vec` in a normal build, and under Kani an array of
+    /// [`WAITER_PLACES`] places, so a proof walks a bounded list even
+    /// where it loses track of how many waiters there are. Kani 0.68
+    /// loses track of an empty `Vec` in this struct when an `Arc` of it
+    /// drops (`crm/upstream-bugs/kani-empty-vec-drop-in-arc-20261113.md`).
+    waiters: Mutex<Seq<Arc<Node>, WAITER_PLACES>>,
 }
+
+/// The waiter list's proof size: a harness has at most two runners
+/// waiting on one budget.
+const WAITER_PLACES: usize = 2;
 
 /// One asker's record on a shared count: a stack's, or one child's.
 #[derive(Default)]
@@ -267,7 +278,7 @@ impl Budget {
                 limit,
                 wanted: AtomicUsize::new(0),
                 wakes: AtomicU64::new(0),
-                waiters: Mutex::new(Vec::new()),
+                waiters: Mutex::new(Seq::new()),
             }),
             view: Arc::default(),
         }
@@ -429,10 +440,10 @@ impl Budget {
                 self.inner.wakes.fetch_add(1, Ordering::SeqCst);
                 std::mem::take(&mut *waiting)
             } else {
-                Vec::new()
+                Seq::new()
             };
             drop(waiting);
-            for other in &others {
+            for other in others.iter() {
                 other.wake();
             }
             waiter.inner.wake();
@@ -530,7 +541,7 @@ impl Budget {
             self.inner.wakes.fetch_add(1, Ordering::SeqCst);
             std::mem::take(&mut *waiting)
         };
-        for waiter in &waiting {
+        for waiter in waiting.iter() {
             waiter.wake();
         }
     }

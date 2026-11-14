@@ -120,7 +120,7 @@ pub struct TlsLayerModel {
     client: Arc<rustls::ClientConfig>,
     /// Which part of the graph this run covers.
     part: Part,
-    /// The established run's start states: a fork of each quiet
+    /// The established run's start states: a fork of each
     /// established state the handshake run reaches.
     starts: Vec<State>,
     /// What a handshake run has reached of those so far: their keys, and
@@ -130,17 +130,17 @@ pub struct TlsLayerModel {
 
 /// Which part of the graph an exploration covers. The whole graph is the
 /// handshake part and the established part: every execution that
-/// reaches a quiet established layer ([`State::forks`]) is the
+/// reaches an established layer ([`State::fork`]) is the
 /// handshake part's execution up to that state, then one of the
 /// established part's from a fork of it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Part {
     /// Every state, from the client's first byte.
     Whole,
-    /// Every state up to a quiet established layer, which ends this
+    /// Every state up to the first established layer, which ends this
     /// part and owes nothing in it.
     Handshake,
-    /// Every state from a fork of a quiet established layer the
+    /// Every state from a fork of an established layer the
     /// handshake part reaches. A fork holds what the state held, its
     /// rustls connections included, so nothing replays the handshake.
     Established,
@@ -223,7 +223,7 @@ impl TlsLayerModel {
         self
     }
 
-    /// The established part, starting from a fork of every quiet
+    /// The established part, starting from a fork of every
     /// established state this handshake run reached.
     pub fn established(self) -> Self {
         let (_, starts) = self.ends.into_inner().expect("the ends' lock");
@@ -741,7 +741,7 @@ pub fn owed(state: &State) -> Vec<LeadsTo> {
 }
 
 impl State {
-    /// A copy of a quiet established state, with every part of it
+    /// A copy of an established state, with every part of it
     /// copied: the layer through its fork, the client's rustls
     /// connection and run state through theirs, a driver holding nothing
     /// around the layer at the same instant, and the environment's
@@ -757,7 +757,7 @@ impl State {
             return None;
         }
         let budget = Budget::unlimited();
-        let layer = self.driver.layer().fork_quiet(&budget)?;
+        let layer = self.driver.layer().fork_established(&budget)?;
         let entropy = Arc::new(fictionet_buf::Fork::fork(&*self.entropy));
         Some(State {
             driver: Driver::new(layer, entropy.clone(), budget, self.driver.now()),
@@ -770,7 +770,7 @@ impl State {
         })
     }
 
-    /// Whether the handshake part ends here: a quiet established layer
+    /// Whether the handshake part ends here: an established layer
     /// the established part starts from.
     fn ends_handshake(&self) -> bool {
         !self.root
@@ -779,7 +779,7 @@ impl State {
             && !self.driver.layer().is_handshaking()
             && !self.world.stopped
             && self.world.violation.is_none()
-            && self.driver.layer().is_quiet()
+            && self.driver.layer().is_established()
     }
 
     fn violate(&mut self, property: Property) {
@@ -1384,7 +1384,7 @@ mod tests {
         ends
     }
 
-    /// A fork of a quiet established state is that state: the same key,
+    /// A fork of an established state is that state: the same key,
     /// and the same key after every step of runs taken from it, against
     /// the state the path replays to with every handshake step redone.
     #[test]

@@ -319,6 +319,8 @@ impl<S: Network, P> Step<S, P> for Lease {
 
 #[cfg(test)]
 mod tests {
+    use crate::world::Turn;
+
     use std::net::{IpAddr, Ipv4Addr};
 
     use super::*;
@@ -491,7 +493,7 @@ mod tests {
                 hand_on: false,
             },
         );
-        world.step(world.now()).unwrap();
+        assert_eq!(world.step(world.now()), Ok(Turn::Settled));
         assert!(
             world.state().bound[0].is_ok(),
             "the first bind takes the port"
@@ -521,7 +523,7 @@ mod tests {
                 hand_on: true,
             },
         );
-        world.step(world.now()).unwrap();
+        assert_eq!(world.step(world.now()), Ok(Turn::Settled));
         assert!(world.state().bound[0].is_ok());
         // The binder ended; the server it handed the end to and the lease
         // live on, and the port is still taken.
@@ -531,7 +533,7 @@ mod tests {
         // The server ends, its end closes, and the lease gives the port
         // back.
         world.cancel(server);
-        world.step(world.now()).unwrap();
+        assert_eq!(world.step(world.now()), Ok(Turn::Settled));
         assert_eq!(world.state().network.holder(&port), None);
         assert_eq!(world.live(), 0);
     }
@@ -599,7 +601,7 @@ mod tests {
                 end: None,
             },
         );
-        world.step(world.now()).unwrap();
+        assert_eq!(world.step(world.now()), Ok(Turn::Settled));
         assert!(world.state().bound[0].is_ok(), "the listener has the port");
         assert_eq!(
             world.state().opened,

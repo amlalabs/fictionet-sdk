@@ -87,7 +87,7 @@ fn a_refused_frame_stays_at_the_front_until_the_world_wants_more() {
     // Room for two frames of 100 bytes; the proc reads from 10 on.
     let attachment = attach(&mut world, "sandbox", 2 * cost(&frame(0, 100)));
     sink(&mut world, attachment, 10);
-    world.step(at(0)).unwrap();
+    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
 
     let ingress = Lane::default();
     let mut edge = Edge::new();
@@ -109,18 +109,18 @@ fn a_refused_frame_stays_at_the_front_until_the_world_wants_more() {
     assert_eq!(back[0], 9, "a refused input is handed back");
 
     // Nothing frees before the proc reads: the edge offers nothing more.
-    world.step(at(5)).unwrap();
+    assert_eq!(world.step(at(5)), Ok(Turn::Settled));
     edge.offer(&mut world);
     assert_eq!(ingress.len(), 2);
     assert!(!edge.busy(&world));
 
     // Reading gives their room back.
-    world.step(at(10)).unwrap();
+    assert_eq!(world.step(at(10)), Ok(Turn::Settled));
     assert!(world.wants(attachment));
     assert!(edge.busy(&world));
     edge.offer(&mut world);
     assert!(ingress.is_empty());
-    world.step(at(10)).unwrap();
+    assert_eq!(world.step(at(10)), Ok(Turn::Settled));
     assert_eq!(world.state().tags(), [1, 2, 3, 4]);
 }
 
@@ -154,7 +154,7 @@ fn a_refused_frame_is_wanted_once_the_bytes_it_will_be_charged_fit() {
         }),
     );
     world.give(end, reader);
-    world.step(at(0)).unwrap();
+    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
     for frame in [small, large] {
         world.input(Input::Packet { attachment, frame }).unwrap();
     }
@@ -168,10 +168,10 @@ fn a_refused_frame_is_wanted_once_the_bytes_it_will_be_charged_fit() {
     };
     assert!(!world.wants(attachment));
     // Reading the small frame frees less than the third needs.
-    world.step(at(10)).unwrap();
+    assert_eq!(world.step(at(10)), Ok(Turn::Settled));
     assert!(!world.wants(attachment));
     // Reading the large one frees what the third will be charged.
-    world.step(at(20)).unwrap();
+    assert_eq!(world.step(at(20)), Ok(Turn::Settled));
     assert!(world.wants(attachment));
     world
         .input(Input::Packet {
@@ -189,7 +189,7 @@ fn one_refused_attachment_does_not_hold_up_another() {
     let free = attach(&mut world, "free", usize::MAX);
     sink(&mut world, held, 10);
     sink(&mut world, free, 0);
-    world.step(at(0)).unwrap();
+    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
 
     let mut edge = Edge::new();
     let (held_in, free_in) = (Lane::default(), Lane::default());
@@ -200,7 +200,7 @@ fn one_refused_attachment_does_not_hold_up_another() {
         free_in.push(frame(tag, 100)).unwrap();
     }
     edge.offer(&mut world);
-    world.step(at(0)).unwrap();
+    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
     assert_eq!(held_in.len(), 2);
     assert!(free_in.is_empty());
     assert_eq!(world.state().tags(), [1, 2, 3]);
@@ -222,7 +222,7 @@ fn egress_is_pulled_only_into_a_lane_with_room() {
             Poll::Pending
         }),
     );
-    world.step(at(0)).unwrap();
+    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
 
     let egress = Lane::new(2);
     let mut edge = Edge::new();
@@ -266,7 +266,7 @@ fn a_send_to_a_full_attachment_waits_until_its_bytes_fit() {
             Poll::Ready(())
         }),
     );
-    world.step(at(0)).unwrap();
+    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
     // The world holds one frame for the device that does not read, and
     // the sender waits with nothing to wake it but the device.
     assert_eq!(world.state().tags(), [1]);
@@ -279,11 +279,11 @@ fn a_send_to_a_full_attachment_waits_until_its_bytes_fit() {
     edge.add(attachment, Lane::default(), egress.clone());
     edge.pull(&mut world);
     assert_eq!(world.deadline(), Some(at(0)));
-    world.step(at(1)).unwrap();
+    assert_eq!(world.step(at(1)), Ok(Turn::Settled));
     assert_eq!(world.state().tags(), [1, 2]);
     assert_eq!(drain(&egress), [1]);
     edge.pull(&mut world);
-    world.step(at(2)).unwrap();
+    assert_eq!(world.step(at(2)), Ok(Turn::Settled));
     edge.pull(&mut world);
     assert_eq!(drain(&egress), [2]);
     assert_eq!(world.state().tags(), [1, 2, 3]);
@@ -350,7 +350,7 @@ fn a_proc_waits_for_room_in_its_node_and_at_its_end_and_loses_neither() {
             Poll::Pending
         }),
     );
-    world.step(at(0)).unwrap();
+    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
     // Refused both: the frame has no room, and neither has the charge.
     assert!(world.state().0.is_empty());
     assert_eq!(world.deadline(), Some(at(20)));
@@ -358,11 +358,11 @@ fn a_proc_waits_for_room_in_its_node_and_at_its_end_and_loses_neither() {
     // The device takes the first frame: room at the end readies it.
     assert!(world.egress(attachment).is_some());
     assert_eq!(world.deadline(), Some(world.now()));
-    world.step(at(5)).unwrap();
+    assert_eq!(world.step(at(5)), Ok(Turn::Settled));
     assert_eq!(world.state().tags(), [1]);
 
     // The holder gives its 100 back: room in its node readies it.
-    world.step(at(20)).unwrap();
+    assert_eq!(world.step(at(20)), Ok(Turn::Settled));
     assert_eq!(world.state().tags(), [1, 2]);
 }
 
@@ -394,7 +394,7 @@ fn input_to_an_attachment_whose_world_end_closed_is_refused() {
     let end = world.end(attachment).unwrap();
     let done = world.spawn(None, script(|_| Poll::Ready(())));
     world.give(end, done);
-    world.step(at(0)).unwrap();
+    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
     assert!(!world.wants(attachment));
     assert!(
         world
@@ -441,7 +441,7 @@ fn a_turn_moves_at_most_turn_frames_each_way() {
             Poll::Pending
         }),
     );
-    world.step(at(0)).unwrap();
+    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
 
     let (ingress, egress) = (Lane::new(200), Lane::new(200));
     for _ in 0..100 {
@@ -449,13 +449,13 @@ fn a_turn_moves_at_most_turn_frames_each_way() {
     }
     let mut edge = Edge::new();
     edge.add(attachment, ingress.clone(), egress.clone());
-    turn(&mut world, &mut edge, at(1)).unwrap();
+    assert_eq!(turn(&mut world, &mut edge, at(1)), Ok(Turn::Settled));
     assert_eq!(ingress.len(), 100 - TURN);
     assert_eq!(egress.len(), TURN);
     assert_eq!(world.state().0.len(), TURN);
     assert!(edge.busy(&world));
 
-    turn(&mut world, &mut edge, at(2)).unwrap();
+    assert_eq!(turn(&mut world, &mut edge, at(2)), Ok(Turn::Settled));
     assert!(ingress.is_empty());
     assert_eq!(egress.len(), 100);
     assert_eq!(world.state().0.len(), 100);
@@ -474,7 +474,7 @@ fn detaching_closes_the_world_end_after_what_came_in() {
     assert_eq!(world.attach("", 1500, payer), Err(AttachError::BadName));
     assert_eq!(world.mtu(attachment), Some(1500));
     sink(&mut world, attachment, 10);
-    world.step(at(0)).unwrap();
+    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
     world
         .input(Input::Packet {
             attachment,
@@ -483,7 +483,7 @@ fn detaching_closes_the_world_end_after_what_came_in() {
         .unwrap();
     world.detach(attachment);
     assert!(!world.wants(attachment));
-    world.step(at(10)).unwrap();
+    assert_eq!(world.step(at(10)), Ok(Turn::Settled));
     // The proc read the frame, then saw the close, and is done.
     assert_eq!(world.state().tags(), [1]);
     assert_eq!(world.live(), 0);

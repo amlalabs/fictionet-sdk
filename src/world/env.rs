@@ -185,8 +185,9 @@ impl<'w, S, P> Env<'w, S, P> {
 
     /// Asks to be stepped again in this turn: "I did work and have more".
     /// A step that did no work does not call it: the world ends a proc that
-    /// does, and reports it as [`Misstep::AgainWithoutWork`] through
-    /// [`World::take_misstep`](super::World::take_misstep).
+    /// does, and reports it as [`Misstep::AgainWithoutWork`] in the
+    /// [`Turn`](super::Turn) that [`World::step`](super::World::step)
+    /// returns.
     ///
     /// [`Misstep::AgainWithoutWork`]: super::Misstep::AgainWithoutWork
     pub fn again(&mut self) {
