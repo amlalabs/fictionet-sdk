@@ -476,26 +476,36 @@ ECDSA key and an RSA-2048 key from the rustls test CA, for each group
   connections with different run states, stepped alternately on one
   thread, send exactly what each sends alone: no state is shared between
   connections, and nothing depends on a thread-local.
+- `key_shares_follow_the_stream_they_are_handed`: for each of the
+  provider's groups, two streams seeded alike give the same key share,
+  two seeded otherwise give different ones, and two exchanges in turn
+  from one stream, as two connections of one run make, give different
+  ones.
+- `a_connection_on_the_sdks_run_state_draws_from_its_own_stream`:
+  connections whose run states come from the SDK's own `run_state`, so
+  rustls draws through `provider.rs`'s `SecureRandom` for
+  `fictionet::Stream`, send the same bytes from the same lab seed, and the
+  second connection of a run sends other bytes than the first.
 
-All three pass. The tests took this form when the randomness moved from
-the provider into the run state (2026-11-13). The mutations were first
-made against the earlier provider, which held the entropy itself. They
-were made again on 2026-11-13 against the current code, each applied
-alone, `cargo test -p fictionet --test it tls::entropy` run, and the
-change reverted. The X25519 secret is now drawn in rustls's key-exchange
-group (`rustls/src/crypto/ring/kx.rs`), and a connection's stream is the
-run state's `fictionet::Stream`:
+All five pass. The first three took this form when the randomness moved
+from the provider into the run state (2026-11-13). The mutations were
+first made against the earlier provider, which held the entropy itself.
+They were made again on 2026-11-13 against the current code, each
+applied alone, `cargo test -p fictionet --test it tls::entropy` run, and
+the change reverted. The X25519 secret is now drawn in rustls's
+key-exchange group (`rustls/src/crypto/ring/kx.rs`), and a connection's
+stream is the run state's `fictionet::Stream`. Against the first three
+tests alone two mutations survived, the last two rows; the two tests
+above were added for them, and the table is the run with all five:
 
-| Mutation | Earlier provider | 2026-11-13 |
+| Mutation | Earlier provider | 2026-11-13, five tests |
 | --- | --- | --- |
-| X25519 secrets from `ring::rand::SystemRandom` (operating-system randomness) instead of the stream (`kx.rs`) | all three fail; first: `example.test X25519 TLSv1_2: the same seeds sent different bytes` | all three fail: `the same seeds sent different bytes`, `key exchange drew from elsewhere`, `connection a` |
-| The stream filled from one process-wide seeded source instead of its own: the earlier `CxRandom::fill`; now `fictionet::Stream::fill` (`src/entropy.rs`) | all three fail; the interleaving test with `connection a` | all three fail, with the same three messages |
-| The same mutation in `provider.rs`'s `SecureRandom` impl for `Stream`, which `run_state_from` hands to rustls | no counterpart | all three pass: the tests give rustls their own counting stream, so this impl is not exercised by them |
-| X25519 secrets constant, ignoring the stream (`kx.rs`) | `each_part_...` fails with `key exchange`; the other two pass | all three pass: `each_part_...` is gone, and no remaining test checks that a key exchange's secret depends on the stream |
+| X25519 secrets from `ring::rand::SystemRandom` (operating-system randomness) instead of the stream (`kx.rs`) | all three fail; first: `example.test X25519 TLSv1_2: the same seeds sent different bytes` | all five fail |
+| The stream filled from one process-wide seeded source instead of its own: the earlier `CxRandom::fill`; now `fictionet::Stream::fill` (`src/entropy.rs`) | all three fail; the interleaving test with `connection a` | all five fail |
+| The same mutation in `provider.rs`'s `SecureRandom` impl for `Stream`, which `run_state_from` hands to rustls | no counterpart | caught: `key_shares_...` fails with `X25519: the same seed gave another key share`, and `a_connection_on_the_sdks_run_state_...` with `the same lab seed sent different bytes`; the first three tests pass, since they give rustls their own counting stream |
+| X25519 secrets constant, ignoring the stream (`kx.rs`) | `each_part_...` fails with `key exchange`; the other two pass | caught: `key_shares_...` fails with `X25519: another seed gave the same key share`; the other four pass |
 
-Two of the four now survive. No test exercises `provider.rs`'s
-`SecureRandom` for `Stream`, and no test catches a key-exchange secret
-that ignores the stream.
+All four are caught.
 
 What the tests do not cover: a draw whose bytes never reach the wire, or
 ambient randomness that happens to repeat within one process, would not
