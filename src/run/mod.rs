@@ -23,7 +23,7 @@ mod region;
 mod task;
 
 mod job;
-pub use self::job::{JobRegion, JobStart, Spawn, Spawned};
+pub use self::job::{JobRegion, JobStart, RunBoxed, RunBoxedWork, RunWork, Spawn, Spawned, TaskWorks};
 
 pub(crate) use self::lend::Lend;
 pub(crate) use self::region::{RegionId, RegionKey};

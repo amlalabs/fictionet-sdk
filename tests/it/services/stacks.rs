@@ -332,7 +332,7 @@ struct Short;
 impl LineApp for Short {
     type Timer = ();
     type Work = Infallible;
-    type Done = Infallible;
+    type Done = ();
     type Next = Infallible;
     type Error = Infallible;
 
@@ -537,7 +537,7 @@ impl Session {
 impl LineApp for Session {
     type Timer = SessionTimer;
     type Work = Infallible;
-    type Done = Infallible;
+    type Done = ();
     type Next = Infallible;
     type Error = Infallible;
 
@@ -919,7 +919,7 @@ struct Fragile;
 impl LineApp for Fragile {
     type Timer = ();
     type Work = Infallible;
-    type Done = Infallible;
+    type Done = ();
     type Next = Infallible;
     type Error = std::io::Error;
 
@@ -1002,7 +1002,7 @@ struct Dice;
 impl LineApp for Dice {
     type Timer = ();
     type Work = Infallible;
-    type Done = Infallible;
+    type Done = ();
     type Next = Infallible;
     type Error = Infallible;
 

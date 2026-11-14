@@ -10,7 +10,7 @@ use http::StatusCode;
 
 use fictionet::Cx;
 use fictionet::stdlib::network::ConnInfo;
-use fictionet::stdlib::services::stack::Boxed;
+use fictionet::RunBoxed;
 use fictionet::stdlib::services::tls::{self, CertifiedKey};
 use fictionet::stdlib::world::net::{
     Application, Arrival, CertificateFor, CertificateFuture, Host, Opening, Port, PortStack,
@@ -329,7 +329,7 @@ impl Certificates {
 }
 
 type ApplicationFor =
-    Arc<dyn Fn(&Cx, &Opening, Arc<dyn Handler>, &HttpOptions) -> Boxed + Send + Sync>;
+    Arc<dyn Fn(&Cx, &Opening, Arc<dyn Handler>, &HttpOptions) -> RunBoxed + Send + Sync>;
 
 impl Server {
     /// A site served by `handler`, over plain HTTP.
@@ -356,7 +356,7 @@ impl Server {
             http3_profile: CheckedHttp3Profile::default(),
             tls_layer: tls::Factory::default(),
             application: Arc::new(|cx, opening, handler, opts| {
-                Boxed::new(http_for(
+                RunBoxed::new(http_for(
                     cx.child_scopes(),
                     handler,
                     opts,
@@ -446,7 +446,7 @@ impl Server {
     pub fn applications(
         mut self,
         protocols: Vec<Vec<u8>>,
-        make: impl Fn(&Cx, &Opening, Arc<dyn Handler>, &HttpOptions) -> Boxed + Send + Sync + 'static,
+        make: impl Fn(&Cx, &Opening, Arc<dyn Handler>, &HttpOptions) -> RunBoxed + Send + Sync + 'static,
     ) -> Self {
         self.protocols = protocols;
         self.application = Arc::new(make);

@@ -1158,7 +1158,6 @@ pub(crate) fn prepare_transport(
         },
         PacketDriver {
             applications: applications::new(fcx, &shared),
-            fcx: fcx.clone(),
             shared,
         },
     )
@@ -1166,7 +1165,6 @@ pub(crate) fn prepare_transport(
 
 pub(crate) struct PacketDriver {
     shared: Arc<Shared>,
-    fcx: Cx,
     applications: applications::Applications,
 }
 
@@ -1226,7 +1224,6 @@ impl PacketDriver {
         let mut applications = false;
         if let Some(parked) = parked {
             applications = self.applications.poll(
-                &self.fcx,
                 now,
                 cx,
                 |pending| {

@@ -629,7 +629,7 @@ fn ip_tcp_tls_and_http_run_in_the_pure_packet_harness() {
         type Report = Infallible;
         type Timer = ();
         type Work = Infallible;
-        type Done = Infallible;
+        type Done = ();
         type Error = std::io::Error;
         fn on_event(
             &mut self,

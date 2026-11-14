@@ -3884,7 +3884,7 @@ impl Layer for Transport {
     type Report = Infallible;
     type Timer = ();
     type Work = Infallible;
-    type Done = Infallible;
+    type Done = ();
     type Error = Infallible;
 
     fn on_event(
@@ -5154,7 +5154,7 @@ impl<P: Plc> Layer for Server<P> {
     type Report = Infallible;
     type Timer = ();
     type Work = Infallible;
-    type Done = Infallible;
+    type Done = ();
     type Error = ServerError;
 
     fn on_event(

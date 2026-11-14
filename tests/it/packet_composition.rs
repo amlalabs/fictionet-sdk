@@ -25,7 +25,7 @@ impl Layer for Control {
     type Report = Infallible;
     type Timer = ();
     type Work = Infallible;
-    type Done = Infallible;
+    type Done = ();
     type Error = Infallible;
     fn on_event(
         &mut self,
@@ -109,7 +109,7 @@ impl Layer for Client {
     type Report = Infallible;
     type Timer = ();
     type Work = Infallible;
-    type Done = Infallible;
+    type Done = ();
     type Error = Infallible;
     fn on_event(
         &mut self,
@@ -191,7 +191,7 @@ impl Layer for Fragmented {
     type Report = Infallible;
     type Timer = ();
     type Work = Infallible;
-    type Done = Infallible;
+    type Done = ();
     type Error = packet::FrameError;
     fn on_event(
         &mut self,
@@ -559,7 +559,7 @@ fn a_custom_ip_stack_can_wait_for_a_timer_with_output_backpressured() {
         type Report = Infallible;
         type Timer = ();
         type Work = Infallible;
-        type Done = Infallible;
+        type Done = ();
         type Error = Infallible;
         fn on_event(
             &mut self,
@@ -611,7 +611,7 @@ fn a_custom_ip_stack_can_wait_for_a_timer_with_output_backpressured() {
         type Report = Infallible;
         type Timer = ();
         type Work = Infallible;
-        type Done = Infallible;
+        type Done = ();
         type Error = Infallible;
         fn on_event(
             &mut self,

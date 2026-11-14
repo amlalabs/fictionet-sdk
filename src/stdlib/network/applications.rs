@@ -8,15 +8,15 @@ use fictionet::Cx;
 use fictionet::stdlib::layer::{
     Admit, Children, CommandOf, Credited, Driver, EventOf, Layer, Port, Top,
 };
-use fictionet::stdlib::services::stack::{Job, Jobs};
+use fictionet::{RunWork, TaskWorks};
 use fictionet::time::Instant;
 
 pub(crate) struct Applications<L: Layer>
 where
-    L::Work: Job<Done = L::Done>,
+    L::Work: RunWork<Output = L::Done>,
 {
     driver: Driver<L>,
-    jobs: Jobs<L::Work>,
+    works: TaskWorks<L::Work>,
     pending: VecDeque<EventOf<L::Lower>>,
 }
 
@@ -42,7 +42,7 @@ where
 
 impl<L: Layer + Idle> Applications<L>
 where
-    L::Work: Job<Done = L::Done>,
+    L::Work: RunWork<Output = L::Done>,
     L::Error: std::fmt::Display,
 {
     pub(crate) fn new(fcx: &Cx, layer: L) -> Self {
@@ -55,7 +55,7 @@ where
         );
         driver.keep_observations(0);
         Self {
-            jobs: Jobs::new(driver.budget()),
+            works: TaskWorks::new(fcx),
             driver,
             pending: VecDeque::new(),
         }
@@ -65,14 +65,13 @@ where
     /// can move anything.
     pub(crate) fn idle(&self) -> bool {
         self.pending.is_empty()
-            && self.jobs.is_empty()
+            && self.works.is_empty()
             && !self.driver.holds_output()
             && self.driver.layer().idle()
     }
 
     pub(crate) fn poll(
         &mut self,
-        fcx: &Cx,
         now: Instant,
         cx: &mut Context<'_>,
         mut events: impl FnMut(&mut VecDeque<EventOf<L::Lower>>),
@@ -97,13 +96,13 @@ where
         // input is removed before the next poll. Work handed over in a turn
         // is polled in the next, so what it finishes at once is answered
         // before the transport sends what this poll wrote.
-        let mut poll_jobs = true;
+        let mut step_works = true;
         for turn in 0..64 {
             let mut moved = false;
-            if poll_jobs {
+            if step_works {
                 moved |= self
-                    .jobs
-                    .poll(Some(fcx), cx, |done| self.driver.complete(done))
+                    .works
+                    .step(cx, |done| self.driver.complete(done))
                     .map_err(|e| fictionet::Error::msg(e.to_string()))?;
             }
             if self.pending.is_empty() {
@@ -133,8 +132,9 @@ where
                     }
                 }
             }
-            poll_jobs = self.jobs.take(&mut self.driver);
-            if !(moved || poll_jobs) {
+            let driver = &mut self.driver;
+            step_works = self.works.take(|| driver.take_work());
+            if !(moved || step_works) {
                 break;
             }
             exhausted = turn == 63;
@@ -169,7 +169,7 @@ mod tests {
         type Report = Infallible;
         type Timer = ();
         type Work = Infallible;
-        type Done = Infallible;
+        type Done = ();
         type Error = Infallible;
         fn on_event(
             &mut self,
@@ -226,7 +226,6 @@ mod tests {
                 );
                 let mut source = VecDeque::from([MessageEvent::Message(())]);
                 let busy = applications.poll(
-                    &cx,
                     cx.now(),
                     &mut Context::from_waker(std::task::Waker::noop()),
                     |pending| std::mem::swap(pending, &mut source),
@@ -237,7 +236,6 @@ mod tests {
                 assert_eq!(applications.pending.len(), 1);
                 cx.sleep(delay).await?;
                 applications.poll(
-                    &cx,
                     cx.now(),
                     &mut Context::from_waker(std::task::Waker::noop()),
                     |pending| std::mem::swap(pending, &mut source),
@@ -266,7 +264,7 @@ mod tests {
         type Report = Infallible;
         type Timer = ();
         type Work = Infallible;
-        type Done = Infallible;
+        type Done = ();
         type Error = Infallible;
         fn advance(&mut self, env: &mut Env<'_, Infallible>) -> Result<bool, Infallible> {
             self.kept.lock().get_or_insert_with(|| env.waker());
@@ -327,7 +325,6 @@ mod tests {
                 let waker = std::task::Waker::from(task.clone());
                 let mut sent = 0;
                 let busy = applications.poll(
-                    &cx,
                     cx.now(),
                     &mut Context::from_waker(&waker),
                     |_| {},
@@ -343,7 +340,6 @@ mod tests {
                 std::thread::spawn(move || kept.wake()).join().unwrap();
                 assert_eq!(task.0.load(Ordering::Acquire), 1);
                 applications.poll(
-                    &cx,
                     cx.now(),
                     &mut Context::from_waker(&waker),
                     |_| {},

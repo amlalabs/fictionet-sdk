@@ -144,7 +144,7 @@ struct Loud {
 impl LineApp for Loud {
     type Timer = ();
     type Work = Infallible;
-    type Done = Infallible;
+    type Done = ();
     type Next = Infallible;
     type Error = Infallible;
 

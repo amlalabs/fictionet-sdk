@@ -594,7 +594,7 @@ mod tests {
     use super::*;
     use fictionet::stdlib::layer::{Budget, Datagrams};
     use fictionet::stdlib::network::ConnInfo;
-    use fictionet::stdlib::services::stack::Boxed;
+    use fictionet::RunBoxed;
     use fictionet::stdlib::test_support::rounds;
     use std::net::SocketAddr;
 
@@ -753,7 +753,7 @@ mod tests {
     struct Uncommitted;
 
     impl DatagramServer for Uncommitted {
-        fn stack(&self, _: &Cx, _: &ConnInfo) -> (Boxed<Datagrams<SocketAddr>>, Budget) {
+        fn stack(&self, _: &Cx, _: &ConnInfo) -> (RunBoxed<Datagrams<SocketAddr>>, Budget) {
             panic!("not committed")
         }
     }

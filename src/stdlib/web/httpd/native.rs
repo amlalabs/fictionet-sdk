@@ -1,7 +1,6 @@
 use crate::stdlib::web::Response;
 use std::collections::VecDeque;
 use std::convert::Infallible;
-use std::future::Future;
 use std::io::Write as _;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -15,24 +14,26 @@ use http::{HeaderValue, StatusCode, Version};
 use fictionet::stdlib::codec::{Fail, base64};
 use fictionet::stdlib::layer::{
     Admit, Armed, Budget, ByteStream, Charge, ChargedBytes, Chunk, CommandOf, Env, Handoff,
-    Handover, Layer, OwnedWork, Side, StreamCommand, StreamEvent, Successor, Switch, Top,
+    Handover, Layer, LayerWork, OwnedWork, Side, StreamCommand, StreamEvent, Successor, Switch, Top,
     WorkOwner,
 };
 use fictionet::stdlib::network::ConnInfo;
 use fictionet::stdlib::protocols::http1::{self, Event as H1, RequestError};
 use fictionet::stdlib::protocols::http2::{DEFAULT_FRAME_SIZE, MAX_WINDOW, Setting};
-use fictionet::stdlib::services::stack::{Job, Tunnel};
+use fictionet::stdlib::services::stack::Tunnel;
 use fictionet::stdlib::web::Head;
 use fictionet::time::Instant;
-use fictionet::{Cx, Error};
+use fictionet::world::{Env as WorldEnv, Step};
+use fictionet::{Error, Spawn};
 
 use super::AltSvc;
+use super::answering::{Answer, Answering};
 use super::handlers::status_only;
 use super::http2::{Http2Server, Responder};
 use super::response::{Asked, Dates, ResponsePolicy};
 use super::sites::no_host;
 use super::{
-    Body, ClientEnd, Delivery, Exchange, Handler, Later, Limits, PIECE, Received, Reply, Reset,
+    Body, ClientEnd, Delivery, Exchange, Handler, Limits, PIECE, Received, Reply, Reset,
     UpgradeHandler,
 };
 use crate::stdlib::web::{Request, Site};
@@ -908,11 +909,7 @@ impl Http1 {
                 self.work = Some(Work {
                     generation: self.generation,
                     lease: self.work_owner.own(()),
-                    budget: env.budget().clone(),
-                    op: Op::Make {
-                        later: Some(later),
-                        making: None,
-                    },
+                    op: Answering::make(later, Some(env.budget().clone())),
                 });
                 Stage::Making
             }
@@ -1038,8 +1035,7 @@ impl Http1 {
                 self.work = Some(Work {
                     generation: self.generation,
                     lease: self.work_owner.own(()),
-                    budget: env.budget().clone(),
-                    op: Op::Frame(Some(body)),
+                    op: Answering::frame(body, Some(env.budget().clone())),
                 });
                 r.stage = Stage::Polling;
                 self.responding = Some(r);
@@ -1524,43 +1520,13 @@ impl Handoff for Http1 {
     }
 }
 
-/// A handler's answer on its way.
-type Making = Pin<Box<dyn Future<Output = Result<Response, Error>> + Send>>;
-
 /// Work [`Http1`] asks the world to do for a response: make a handler's
-/// async answer, or poll a streamed body for its next frame.
+/// async answer, or take a streamed body's next frame.
 #[derive(Audit)]
 pub struct Work {
     generation: u64,
     lease: OwnedWork<()>,
-    op: Op,
-    budget: Budget,
-}
-
-enum Op {
-    Make {
-        later: Option<Later>,
-        making: Option<Making>,
-    },
-    Frame(Option<Body>),
-}
-
-/// A handler's answer to come, and the future making it, may keep the
-/// request's bytes. The audit cannot see into either, and names them.
-impl Audit for Op {
-    fn audit(&self, held: &mut fictionet_buf::Held) {
-        match self {
-            Op::Make { later, making } => {
-                if later.is_some() {
-                    held.unseen::<Later>();
-                }
-                if making.is_some() {
-                    held.unseen::<Making>();
-                }
-            }
-            Op::Frame(body) => body.audit(held),
-        }
-    }
+    op: Answering,
 }
 
 /// The result of [`Work`].
@@ -1569,66 +1535,26 @@ pub struct Done {
     answer: Answer,
 }
 
-enum Answer {
-    Made(Result<Response, Error>),
-    /// The body back, with its next frame or its end.
-    Frame(Body, Option<Result<Chunk, Error>>),
-}
+impl<S: Spawn, P> Step<S, P> for Work {
+    type Output = Done;
 
-impl Job for Work {
-    type Done = Done;
-
-    fn cancelled(&self) -> bool {
-        self.lease.cancelled()
+    fn step(&mut self, env: &mut WorldEnv<'_, S, P>) -> Poll<Done> {
+        let answer = ready!(self.op.step(env));
+        Poll::Ready(Done {
+            generation: self.generation,
+            answer,
+        })
     }
 
-    fn poll(&mut self, fcx: Option<&Cx>, cx: &mut Context<'_>) -> Poll<Done> {
-        let generation = self.generation;
-        let answer = match &mut self.op {
-            Op::Make { later, making } => {
-                if let Some(later) = later.take() {
-                    *making = Some(match fcx {
-                        Some(fcx) => later(fcx.clone()),
-                        None => Box::pin(std::future::ready(Err(Error::msg(
-                            "this answer needs a Cx: run the harness's work with one",
-                        )))),
-                    });
-                }
-                let made = match making {
-                    Some(making) => ready!(making.as_mut().poll(cx)),
-                    None => Err(Error::msg("this answer was already made")),
-                };
-                *making = None;
-                let made = made.and_then(|mut response| {
-                    // A body all there now goes out with the head, without
-                    // work of its own.
-                    response.body.settle(cx, &self.budget)?;
-                    if !response.fields.repay(&self.budget) || !response.body.admit(&self.budget) {
-                        return Err(Error::msg(
-                            "the response body exceeds the connection budget",
-                        ));
-                    }
-                    Ok(response)
-                });
-                Answer::Made(made)
-            }
-            Op::Frame(body) => {
-                let frame = match body {
-                    Some(body) => ready!(body.poll_next(cx)),
-                    None => None,
-                };
-                let frame = frame.map(|frame| {
-                    frame.and_then(|mut data| {
-                        if !data.repay(&self.budget) {
-                            return Err(Error::msg("the body frame exceeds the connection budget"));
-                        }
-                        Ok(data)
-                    })
-                });
-                Answer::Frame(body.take().unwrap_or_default(), frame)
-            }
-        };
-        Poll::Ready(Done { generation, answer })
+    fn cancel(self, env: &mut WorldEnv<'_, S, P>) {
+        self.op.cancel(env);
+    }
+}
+
+/// Work for a response that is gone is cancelled.
+impl<S: Spawn, P> LayerWork<S, P> for Work {
+    fn ended(&self) -> bool {
+        self.lease.cancelled()
     }
 }
 
