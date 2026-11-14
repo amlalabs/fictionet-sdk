@@ -1,5 +1,6 @@
 use super::fixture::raw_http;
 use super::*;
+use fictionet::RunConnection;
 use fictionet::world::Env;
 use fictionet::{AsyncState, RunProc, Seed};
 #[cfg(any(feature = "tokio", feature = "web-proxy"))]
@@ -556,7 +557,7 @@ fn echo_socket() -> fictionet_test_support::EchoSocket {
 /// Makes a client's WebSocket handshake on `conn` for `host`, then sends
 /// `text` and returns the first message back.
 #[cfg(feature = "tokio")]
-async fn websocket_echo<C: Connection>(
+async fn websocket_echo<C: RunConnection>(
     fcx: &Cx,
     conn: &mut C,
     host: &str,
@@ -709,7 +710,10 @@ async fn websockets_work_through_sites() {
 // Tests: fix round 1
 
 /// Requires EOF within five seconds; transport errors stay errors.
-pub(super) async fn read_all<C: Connection>(fcx: &Cx, conn: &mut C) -> Result<Vec<u8>, ConnError> {
+pub(super) async fn read_all<C: RunConnection>(
+    fcx: &Cx,
+    conn: &mut C,
+) -> Result<Vec<u8>, ConnError> {
     io::read_to_end(fcx, conn, fcx.now() + Duration::from_secs(5))
         .await
         .expect("the response ends")
@@ -945,7 +949,7 @@ fn half_close_truncated_body_rejected() {
         remaining: usize,
         sent: Option<tokio::sync::oneshot::Sender<()>>,
     }
-    impl Connection for Receipt {
+    impl Connection<AsyncState, RunProc> for Receipt {
         fn poll_read(
             &mut self,
             env: &mut Env<'_, AsyncState, RunProc>,

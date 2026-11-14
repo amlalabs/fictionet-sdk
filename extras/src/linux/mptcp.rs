@@ -73,14 +73,15 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::task::{Context, Poll, Waker};
 
+use fictionet::BoxedConnection;
 use fictionet::Cx;
 use fictionet::stdlib::codec::Wire;
 use fictionet::stdlib::layer::{Budget, Chunk};
+use fictionet::stdlib::network::ConnectionExt;
 use fictionet::stdlib::network::tcp::{
     AckAnswer, Answer, Handshake, Kept, Received, SegmentVerdict, Segments, Sent, Syn, SynAnswer,
     TcpOption,
 };
-use fictionet::stdlib::network::{Connection, ConnectionExt};
 use fictionet::stdlib::protocols::mptcp::{
     self, Capable, DataLevel, Join, Keys, MptcpOption, algorithm, join_hmac, reason, token,
 };
@@ -862,7 +863,7 @@ impl Answer for Answers {
 /// joined is gone.
 async fn hold(
     fcx: Cx,
-    mut conn: Box<dyn Connection>,
+    mut conn: BoxedConnection,
     socket: Arc<dyn fictionet::stdlib::network::transport::Retirement>,
     joined: Joined,
 ) {
