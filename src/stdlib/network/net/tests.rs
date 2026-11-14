@@ -628,8 +628,8 @@ enum Parts {
     Conn(Conn),
 }
 
-/// The test's elements: the stdlib's, [`Prompt`], [`Nag`], [`Tap`] and
-/// [`Eager`].
+/// The test's elements: the stdlib's, [`Prompt`], [`Nag`], [`Tap`],
+/// [`Eager`] and [`Announcer`].
 #[derive(Fork)]
 enum Owned {
     Std(Elem),
@@ -637,6 +637,7 @@ enum Owned {
     Nag(Nag),
     Tap(Tap),
     Eager(Eager),
+    Announcer(Announcer),
 }
 
 /// A [`Tap`] or an [`Eager`] for a key the world keeps one under
@@ -665,6 +666,54 @@ impl Element for Eager {
             return false;
         }
         out.send(plug, packet("10.9.9.9", "10.9.9.10", 64));
+        true
+    }
+
+    fn closed(&mut self, _: Instant, _: Plug) {}
+}
+
+/// An element with one sandbox, its first plug, and an upstream, its
+/// second, that carries to the sandbox what comes in at its other plugs.
+/// When it is asked to route prefixes to one of them, it does three
+/// things: it tells the sandbox, with a packet to the first prefix's
+/// address from [`ANNOUNCER`]; it asks to be woken, and when woken tells
+/// the sandbox again, with a packet to [`WOKEN`]; and it asks its
+/// upstream to route the same prefixes to it.
+#[derive(Default, Fork)]
+struct Announcer {
+    /// It asked to be woken and has not been yet.
+    due: bool,
+}
+
+/// Where an [`Announcer`]'s packets come from.
+const ANNOUNCER: &str = "10.255.0.1";
+
+/// Where an [`Announcer`] sends a packet when it is woken.
+const WOKEN: &str = "10.255.0.2";
+
+impl Element for Announcer {
+    fn forward(&mut self, _: Instant, from: Plug, packet: Packet, out: &mut Out) {
+        if from != Plug(0) {
+            out.send(Plug(0), packet);
+        }
+    }
+
+    fn on_wake(&mut self, _: Instant, out: &mut Out) {
+        if std::mem::take(&mut self.due) {
+            out.send(Plug(0), packet(ANNOUNCER, WOKEN, 64));
+        }
+    }
+
+    fn plug(&mut self, _: Plug, role: Role, out: &mut Out) -> bool {
+        if let Role::Route(prefixes) = &role
+            && let Some(first) = prefixes.first()
+        {
+            let to = first.addr.to_string();
+            out.send(Plug(0), packet(ANNOUNCER, &to, 64));
+            self.due = true;
+            out.wake_at(Instant::ZERO);
+            out.route(Plug(1), prefixes.clone());
+        }
         true
     }
 
@@ -725,6 +774,7 @@ impl Element for Owned {
             Owned::Nag(e) => e.forward(now, from, packet, out),
             Owned::Tap(e) => e.forward(now, from, packet, out),
             Owned::Eager(e) => e.forward(now, from, packet, out),
+            Owned::Announcer(e) => e.forward(now, from, packet, out),
         }
     }
 
@@ -735,6 +785,7 @@ impl Element for Owned {
             Owned::Nag(e) => e.on_wake(now, out),
             Owned::Tap(e) => e.on_wake(now, out),
             Owned::Eager(e) => e.on_wake(now, out),
+            Owned::Announcer(e) => e.on_wake(now, out),
         }
     }
 
@@ -745,6 +796,7 @@ impl Element for Owned {
             Owned::Nag(e) => e.plug(plug, role, out),
             Owned::Tap(e) => e.plug(plug, role, out),
             Owned::Eager(e) => e.plug(plug, role, out),
+            Owned::Announcer(e) => e.plug(plug, role, out),
         }
     }
 
@@ -755,6 +807,7 @@ impl Element for Owned {
             Owned::Nag(e) => e.closed(now, plug),
             Owned::Tap(e) => e.closed(now, plug),
             Owned::Eager(e) => e.closed(now, plug),
+            Owned::Announcer(e) => e.closed(now, plug),
         }
     }
 }
@@ -951,6 +1004,77 @@ fn what_a_refused_element_sent_is_not_sent_as_another_elements() {
         reached.is_empty(),
         "the refused element's packet went out as the router's: {} packets",
         reached.len()
+    );
+}
+
+/// An element asked to route prefixes to an element joined to it acts
+/// on what it does when it takes the route, as on anything else it does.
+/// An [`Announcer`] behind a router, asked by a tap for the tap's
+/// address, sends a packet, asks to be woken, and asks the router for
+/// the same route in turn: its packet reaches its sandbox, it is woken,
+/// and the router then sends packets for the address to it.
+#[test]
+fn what_an_element_does_as_it_takes_a_route_is_carried_out() {
+    let mut world = World::<Wired, Parts>::new(Wired::default());
+    let (s, s_end) = attach_part(&mut world, "s");
+    let (r, r_end) = attach_part(&mut world, "r");
+    let mut net = Fabric::new();
+    let announcer = net.add(Owned::Announcer(Announcer::default()));
+    assert!(net.plug(announcer, s_end, Role::Fallback));
+    let router = net.add(Owned::Std(Router::new().into()));
+    assert!(net.plug(router, r_end, Role::Fallback));
+    assert!(net.join(announcer, Role::Gateway, router, Role::Route(Vec::new())));
+    let id = start(&mut world, net);
+    assert_eq!(world.step(world.now()).unwrap(), Turn::Settled);
+    let key = world.state_mut().network().add_element();
+    world.state_mut().taps.insert(key, ());
+    let (tapped, tapped_end) = attach_part(&mut world, "tapped");
+    change(
+        &mut world,
+        id,
+        Change::Open {
+            key,
+            join: announcer,
+            join_role: Role::Route(Vec::new()),
+            end: tapped_end,
+        },
+    );
+    // The tap asks to be routed the address its sandbox sends from.
+    assert!(exchange(&mut world, tapped, packet("192.0.2.7", "198.51.100.1", 64)).is_empty());
+    let reached: Vec<Packet> = std::iter::from_fn(|| world.egress(s)).collect();
+    let announcer_addr: std::net::IpAddr = ANNOUNCER.parse().unwrap();
+    let tapped_addr: std::net::IpAddr = "192.0.2.7".parse().unwrap();
+    assert!(
+        reached
+            .iter()
+            .any(|p| ip::source(p) == Some(announcer_addr)
+                && ip::destination(p) == Some(tapped_addr)),
+        "the announcement of the route reached the sandbox"
+    );
+    let woken: std::net::IpAddr = WOKEN.parse().unwrap();
+    assert!(
+        reached
+            .iter()
+            .any(|p| ip::source(p) == Some(announcer_addr) && ip::destination(p) == Some(woken)),
+        "the announcer was woken"
+    );
+    assert!(
+        reached
+            .iter()
+            .any(|p| ip::destination(p) == Some("198.51.100.1".parse().unwrap())),
+        "the tapped sandbox's packet went on"
+    );
+    // The router took the route the announcer asked for: a packet for the
+    // tap's address goes to the announcer, not back out of the fallback.
+    let from: std::net::IpAddr = "198.51.100.9".parse().unwrap();
+    let back = exchange(&mut world, r, packet("198.51.100.9", "192.0.2.7", 64));
+    assert!(back.is_empty(), "the packet fell back to its sender");
+    let reached: Vec<Packet> = std::iter::from_fn(|| world.egress(s)).collect();
+    assert!(
+        reached
+            .iter()
+            .any(|p| ip::source(p) == Some(from) && ip::destination(p) == Some(tapped_addr)),
+        "the router sent the packet for the routed address to the announcer"
     );
 }
 
