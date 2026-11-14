@@ -309,7 +309,7 @@ fn poll_handshake<C: RunConnection>(
     if fcx.is_cancelled() {
         return Poll::Ready(Err(HandshakeError::Cancelled));
     }
-    match tls.poll_run(fcx, cx) {
+    match fcx.poll_with(cx, |env| tls.poll_run(env)) {
         Poll::Ready(Ok(Halt::Conn(e))) => Poll::Ready(Err(e.into())),
         Poll::Ready(Ok(Halt::End(end))) => Poll::Ready(Err(ended(end))),
         Poll::Ready(Err(e)) => Poll::Ready(Err(e.into())),

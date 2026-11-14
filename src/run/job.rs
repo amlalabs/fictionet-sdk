@@ -104,6 +104,69 @@ impl Spawn for AsyncState {
     }
 }
 
+/// A world state whose steps can be woken from outside the core and
+/// stopped by the region they run in: the run's [`AsyncState`]. A step
+/// that hands a [`Waker`] to code that wakes it from outside its calls,
+/// such as a stack whose layers keep their
+/// [`Env::waker`](crate::stdlib::layer::Env::waker), bounds the state by
+/// this.
+pub trait Waking {
+    /// A waker that has the world answer `ask` each time it is woken. The
+    /// step waits for the answer as for any other ([`Env::answered`]).
+    /// After the run has gone, it wakes nothing.
+    fn answering(&mut self, ask: AskId) -> Waker;
+
+    /// Whether the proc stepped now is being stopped: in a run, whether
+    /// the region of the task stepped now is cancelled. A step that runs
+    /// for as long as its owner wants it, such as a stack's runner, ends
+    /// with a cancel then.
+    fn stopping(&mut self) -> bool;
+}
+
+impl Waking for AsyncState {
+    fn answering(&mut self, ask: AskId) -> Waker {
+        match self.run.upgrade() {
+            Some(run) => Waker::from(Arc::new(Answering {
+                ask,
+                queue: run.queue.clone(),
+            })),
+            None => Waker::noop().clone(),
+        }
+    }
+
+    fn stopping(&mut self) -> bool {
+        // A cancel made while the step had the `Env` out, such as by a
+        // connection the step called, waits in the queue: it counts now.
+        if let Some(run) = self.run.upgrade() {
+            let cancels = std::mem::take(&mut run.queue.lock().cancels);
+            for (region, stop) in cancels {
+                self.cancel_region(region, stop);
+            }
+        }
+        self.tasks
+            .current
+            .and_then(|seq| self.tasks.live.get(&seq))
+            .is_some_and(|entry| self.regions.is_cancelled(entry.region))
+    }
+}
+
+/// The waker [`Waking::answering`] makes: has the run answer an ask each
+/// time it is woken.
+struct Answering {
+    ask: AskId,
+    queue: Arc<Inbox>,
+}
+
+impl Wake for Answering {
+    fn wake(self: Arc<Self>) {
+        self.wake_by_ref()
+    }
+
+    fn wake_by_ref(self: &Arc<Self>) {
+        self.queue.answer(self.ask);
+    }
+}
+
 /// The waker of a job's task: has the run answer the ask of the step that
 /// waits for the job's output, once.
 struct Answer {
@@ -185,8 +248,44 @@ impl<T: Send + 'static> Spawned<T> {
                 }
             }) as Pin<Box<_>>
         };
+        Spawned::starting(JobStart(Box::new(start)), output)
+    }
+
+    /// The step that runs `code` as a child proc of its own: a task in a
+    /// region of its own, whose failures stay in it, and which is stopped
+    /// once `code` is done, so that the work `code` started does not
+    /// outlive it.
+    ///
+    /// A task of the region that fails cancels the region, so `code` is
+    /// dropped at its next wait and the output is [`Cancelled`]; the region
+    /// around is not failed. Once `code` gives its output, the region is
+    /// stopped, and the output comes once every task in it has ended.
+    pub fn child<F, Fut>(code: F) -> Spawned<T>
+    where
+        F: FnOnce(Cx) -> Fut + Send + 'static,
+        Fut: Future<Output = T> + Send + 'static,
+    {
+        let output = Arc::new(Mutex::new(None));
+        let hand = output.clone();
+        let start = move |job: Cx, waker: Waker| -> BoxFuture {
+            let answer = AnswerOnDrop(waker);
+            Box::pin(async move {
+                if let Ok(out) = job.race(None, code(job.clone())).await {
+                    *hand.lock() = Some(out);
+                }
+                drop(hand);
+                job.cancel();
+                poll_fn(|cx| job.poll_region_done(cx)).await;
+                drop(answer);
+                Ok(())
+            }) as Pin<Box<_>>
+        };
+        Spawned::starting(JobStart(Box::new(start)), output)
+    }
+
+    fn starting(start: JobStart, output: Arc<Mutex<Option<T>>>) -> Spawned<T> {
         Spawned {
-            start: Some(JobStart(Box::new(start))),
+            start: Some(start),
             parent: None,
             output,
             ask: None,
