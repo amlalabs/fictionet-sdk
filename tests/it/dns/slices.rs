@@ -9,12 +9,13 @@
 //! from a complete zone and from zone data signed as it grows, signed by
 //! two implementations of `Sign`.
 
+use fictionet::RunConnection;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use fictionet::stdlib::network::Transport;
-use fictionet::stdlib::network::{Connection, ConnectionExt, DatagramSocketExt};
+use fictionet::stdlib::network::{ConnectionExt, DatagramSocketExt};
 use fictionet::stdlib::protocols::dns::dnssec::rdata::DNSKEY;
 use fictionet::stdlib::protocols::dns::dnssec::{
     Insecure, KeyFlags, KeySet, PublicKeyBuf, Ring, Sign, Validation,
@@ -341,7 +342,7 @@ pub(super) async fn tcp(
     replies
 }
 
-async fn read_exact(fcx: &Cx, conn: &mut impl Connection, mut buf: &mut [u8]) {
+async fn read_exact(fcx: &Cx, conn: &mut impl RunConnection, mut buf: &mut [u8]) {
     while !buf.is_empty() {
         let read = timeout(
             fcx,

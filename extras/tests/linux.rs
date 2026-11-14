@@ -659,7 +659,7 @@ fn wrapped_site(
 
 async fn request_site(
     cx: &Cx,
-    connection: &mut impl fictionet::stdlib::network::Connection,
+    connection: &mut impl fictionet::RunConnection,
     name: &str,
 ) -> String {
     use fictionet::stdlib::network::ConnectionExt;

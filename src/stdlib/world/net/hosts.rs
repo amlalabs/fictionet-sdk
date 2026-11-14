@@ -7,7 +7,7 @@ use fictionet::stdlib::layer::{
 use fictionet::stdlib::network::net as graph;
 use fictionet::stdlib::network::route::Prefix;
 use fictionet::stdlib::network::transport::Retirement;
-use fictionet::stdlib::network::{ConnError, Connection, icmp, tcp, udp};
+use fictionet::stdlib::network::{ConnError, icmp, tcp, udp};
 use fictionet::stdlib::network::{ConnInfo, Transport};
 use fictionet::stdlib::protocols::dns::label_count;
 use fictionet::stdlib::protocols::dns::op::Query;
@@ -20,7 +20,7 @@ use fictionet::stdlib::services::stack::{self, StreamEnd, StreamLimits};
 use fictionet::{RunBoxed, RunWork};
 use fictionet::stdlib::services::tls::{self, CertifiedKey, HandshakeError};
 use fictionet::sync::Mutex;
-use fictionet::{Cx, End};
+use fictionet::{BoxedConnection, Cx, End};
 use std::any::Any;
 use std::collections::{BTreeMap, HashMap, HashSet, hash_map::Entry};
 use std::future::Future;
@@ -59,7 +59,7 @@ pub type CertificateFor = Arc<dyn Fn(&Cx) -> CertificateFuture + Send + Sync>;
 /// it.
 pub struct Arrival {
     /// The connection: after the TLS handshake, on a TLS port.
-    pub conn: Box<dyn Connection>,
+    pub conn: BoxedConnection,
     /// Who it is from, and where it arrived.
     pub info: ConnInfo,
     /// The TCP socket underneath, to keep a count until it is gone
@@ -91,7 +91,7 @@ pub struct Opening {
 
 impl Opening {
     /// The arrival of `conn`, which carries this opening's stream.
-    pub fn arrive(self, conn: Box<dyn Connection>) -> Arrival {
+    pub fn arrive(self, conn: BoxedConnection) -> Arrival {
         Arrival {
             conn,
             info: self.info,
@@ -2522,6 +2522,7 @@ impl Layer for ObservedTls {
 mod tests {
     use super::super::{Net, TEST_POOLS};
     use super::*;
+    use fictionet::stdlib::network::Connection;
     use std::sync::atomic::AtomicUsize;
 
     struct ApplicationReport {

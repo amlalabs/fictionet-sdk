@@ -8,7 +8,8 @@
 //! would run only in `run` and `lab`, and a world that forks could not use
 //! it. Each file is parsed, so comments and strings do not count, and
 //! neither does another type's `Async`, such as a variant written
-//! `Target::Async`.
+//! `Target::Async`. The run's `TaskWaker` bound is allowed only in the
+//! handle connections' files, until their handles go.
 
 use std::path::{Path, PathBuf};
 
@@ -25,6 +26,23 @@ const TASK: &str = "Async";
 
 /// Path segments after which `Async` is the run's task type.
 const TASK_HOMES: [&str; 3] = ["crate", "fictionet", "run"];
+
+/// The run's state trait for a connection that waits on its task's waker,
+/// which the core does not see: a proc that waits that way cannot be
+/// forked or explored.
+const WAKER: &str = "TaskWaker";
+
+/// The only files under `src/stdlib` that may bound a state by
+/// [`WAKER`]: the handle connections. Each leaves this list when its
+/// handle goes: TCP and UDP when their connections become procs of their
+/// own (M5.T), and the opened stack and the tunnel when the stack runner
+/// becomes a step (M5.C).
+const WAKER_HOMES: [&str; 4] = [
+    "network/tcp.rs",
+    "network/udp.rs",
+    "services/stack/open.rs",
+    "services/stack/tunnel.rs",
+];
 
 pub fn run(args: &[String]) -> Result {
     if !args.is_empty() {
@@ -45,7 +63,11 @@ pub fn check(stdlib: &Path) -> Result {
     for file in &files {
         let text = std::fs::read_to_string(file)?;
         let parsed = syn::parse_file(&text).map_err(|e| format!("{}: {e}", file.display()))?;
-        for name in names(&parsed) {
+        let waits_on_tasks = WAKER_HOMES.iter().any(|home| {
+            file.strip_prefix(stdlib)
+                .is_ok_and(|at| at == Path::new(home))
+        });
+        for name in names(&parsed, waits_on_tasks) {
             found.push(format!("{}: {name}", file.display()));
         }
     }
@@ -60,16 +82,21 @@ pub fn check(stdlib: &Path) -> Result {
     .into())
 }
 
-/// Each name of the async world in `file`, in order.
-fn names(file: &syn::File) -> Vec<String> {
-    let mut finder = Finder::default();
+/// Each name of the async world in `file`, in order. `TaskWaker` counts
+/// unless `waits_on_tasks`.
+fn names(file: &syn::File, waits_on_tasks: bool) -> Vec<String> {
+    let mut finder = Finder {
+        found: Vec::new(),
+        waits_on_tasks,
+    };
     finder.visit_file(file);
     finder.found
 }
 
-#[derive(Default)]
 struct Finder {
     found: Vec<String>,
+    /// Whether the file is one of [`WAKER_HOMES`].
+    waits_on_tasks: bool,
 }
 
 impl Finder {
@@ -82,7 +109,8 @@ impl Finder {
                     None => true,
                     Some(before) => TASK_HOMES.iter().any(|home| segments[before] == home),
                 };
-            if task || ASYNC_WORLD.contains(&name.as_str()) {
+            let waker = name == WAKER && !self.waits_on_tasks;
+            if task || waker || ASYNC_WORLD.contains(&name.as_str()) {
                 self.found.push(name);
             }
         }
@@ -146,7 +174,7 @@ mod tests {
 
     fn found(code: &str) -> Vec<String> {
         let file = syn::parse_file(code).unwrap();
-        names(&file)
+        names(&file, false)
     }
 
     #[test]
@@ -168,6 +196,14 @@ mod tests {
         assert!(found("fn f(t: Target) -> bool { matches!(t, Target::Async { .. }) }").is_empty());
         assert!(found("fn f() -> Target { Target::Async { id: 1 } }").is_empty());
         assert!(found("struct MyAsyncState;").is_empty());
+    }
+
+    #[test]
+    fn the_task_waker_is_found_outside_the_handle_files() {
+        let code = "impl<S: TaskWaker<P>, P> Connection<S, P> for X {}";
+        let file = syn::parse_file(code).unwrap();
+        assert_eq!(names(&file, false), ["TaskWaker"]);
+        assert!(names(&file, true).is_empty());
     }
 
     #[test]
