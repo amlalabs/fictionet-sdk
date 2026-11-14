@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use fictionet_buf::{Id, Seq, Table};
 
+use super::budget::Held;
 use super::link::Link;
 use super::{AskId, AttachId, BudgetId, LinkEnd, ProcId};
 use crate::time::Instant;
@@ -32,6 +33,7 @@ pub struct Basis {
     nodes: Lives,
     attachments: Lives,
     asks: Lives,
+    charges: Lives,
 }
 
 /// The slots of one arena: the generation of the value in each, if there
@@ -85,6 +87,7 @@ impl Basis {
         nodes: Lives,
         attachments: Lives,
         asks: Lives,
+        charges: Lives,
     ) -> Basis {
         Basis {
             now,
@@ -93,6 +96,7 @@ impl Basis {
             nodes,
             attachments,
             asks,
+            charges,
         }
     }
 
@@ -140,5 +144,10 @@ impl Basis {
     /// Renumbers an ask's id.
     pub fn ask(&mut self, id: &mut AskId) {
         id.0 = self.asks.relabel(id.0);
+    }
+
+    /// Renumbers where the budget tree holds a charge.
+    pub(super) fn charge(&mut self, id: &mut Id<Held>) {
+        *id = self.charges.relabel(*id);
     }
 }

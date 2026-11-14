@@ -404,13 +404,8 @@ mod tests {
         assert!(stack.layer().body.is_none());
         assert_eq!(stack.layer().prefix_len, 0);
         assert_eq!(budget.used(), 0);
-        // A body larger than the whole limit can never be paid: the runner
-        // reads the refusal as starved and ends the tunnel.
-        let starved = stack
-            .driver()
-            .budget()
-            .starved_since(mark)
-            .expect("a need over the limit");
-        assert!(starved.need > starved.limit);
+        // A body larger than the whole limit is refused as any other
+        // charge is, and its runner waits.
+        assert!(stack.driver().budget().refused_since(mark));
     }
 }

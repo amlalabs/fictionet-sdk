@@ -1089,8 +1089,9 @@ good, as a long-lived connection does, and release.
 
 - No charge is lost or counted twice, and the count stays within the
   limit.
-- A need past the limit never waits: its runner ends, never joins the
-  list, and its need is never the least refused need.
+- A need past the limit is refused and waits like any other: its runner
+  joins the list and is woken to try again by every release that meets
+  a smaller need. Its connection's idle limit, not the budget, ends it.
 - No wake is lost: a run that stops with a runner asleep has no room for
   its need. The explorer reports such a stop as a deadlock, and the
   controls name it a lost wake (`Owed::LostWake`). This carries the
@@ -1110,17 +1111,32 @@ check went, with the owed wake in it. Without it no asker wakes itself
 while a need is noted and no wake came since its mark, so the loop the
 owed wake stopped cannot happen.
 
+The counts below are with a need past the limit waiting, which
+multiplies the states of every case with such a runner. Four runners
+once each went from 116,783 states to 5,566,315, so the cases of four
+runners and of three runners twice each take the set walk, and the
+largest three do not finish under the explorer's 6 GB. The graph walk's
+cycle check, which carries `NoSpin`, covers cases up to three runners
+once each and a runner past the limit beside two others. The set walk
+has a cycle check too: a choice that leads back to a state on its path
+closes a cycle, and here the clock, the number of releases, follows
+from the key, so every cycle keeps the clock still and the check
+carries `NoSpin`. The set-walk counts below were taken before it had
+that check, so they hold for safety and deadlock only, and liveness at
+those bounds is open until they are run again.
+
 | Case or control | States | Result |
 | --- | ---: | --- |
 | a taker and a releaser | 883 | holds |
 | two runners, one charging twice | 1,009 | holds |
-| a runner past the limit beside two others | 335 | holds |
+| a runner past the limit beside two others | 4,991 | holds |
 | three runners, needing 3, 1 and 2 | 35,369 | holds |
-| four runners, needing 3, 1, 2 and 4 | 116,783 | holds |
-| three runners, needing 3, 1 and 2, each charging twice | 14,555,530 | holds |
-| four runners, each charging twice, as the model ran them, on the set walk | 76,293,347 | holds for safety and deadlock only; liveness open (the graph walk carries it at four runners once each, with and without the failure) |
-| the first five, a weak compare-exchange failing spuriously once | 3,054; 3,493; 862; 189,039; 618,561 | hold |
-| three runners twice each, a weak compare-exchange failing spuriously once, on the set walk | 109,172,142 | holds for safety and deadlock only; liveness open (the graph walk carries it at three runners twice each without the failure, and four runners once each with it) |
+| the first four, a weak compare-exchange failing spuriously once | 3,054; 3,493; 17,617; 189,039 | hold |
+| four runners, needing 3, 1, 2 and 4, on the set walk with the cycle check (6c30249ba) | 5,566,315 | holds: every state checked, no lost wake, no runner woken in a loop |
+| four runners, a weak compare-exchange failing spuriously once, on the set walk | 34,480,208 | holds for safety and deadlock only; liveness open |
+| three runners, needing 3, 1 and 2, each charging twice, on the set walk | passes 6 GB | does not finish; open |
+| three runners twice each, a weak compare-exchange failing spuriously once, on the set walk | not reached | open |
+| four runners, each charging twice, as the model ran them, on the set walk | not reached | open |
 | three runners, the places a run stops, every operation a step and with the reduction | 17 and 17 | the same |
 | three runners, every operation a step of its own | 97,727 | holds |
 | three runners with a spurious failure, the set walk against the graph walk | 189,039 and 189,039, 484,900 transitions each | the same |
@@ -1276,3 +1292,23 @@ one no longer finish (`verification/layer-runtime/VERIFICATION.md`).
 The way through is a waker whose calls CBMC can resolve: a stub of the
 waker's vtable calls for the harness's own waker type, or a `Waiter`
 built without a `std` waker in these harnesses. Not done here.
+
+## Waiting past the limit (November 14, 2026)
+
+A budget view no longer records a need past the whole limit:
+`Starved`, `Budget::starved_since` and the view's starved count and need
+are gone. Such a charge is refused as any other is and notes its need in
+the least refused need, which no release meets, so its runner waits
+without being woken. `Children` keeps a child whose charge can never fit
+open and waiting, where it closed it as failed before; the connection's
+idle limit ends it.
+
+- `starved_is_a_need_over_the_limit_and_never_wakes` is now
+  `a_need_over_the_limit_waits_and_never_wakes`: a refused need over the
+  limit waits and is never woken, even when every byte comes back; one
+  within the limit is woken once. Not run.
+- `a_release_after_a_refusal_wakes_once` is unchanged: a need past the
+  limit is noted and never met, so its runner is never woken.
+- `tla/ChildMemory.tla` and its configurations still model the old
+  rules (`StarvedClosesAlone`, `WaitTold`). No Rust test or xtask reads
+  them.

@@ -62,6 +62,14 @@ pub(super) const WAITS: usize = PROCS;
 )]
 pub(super) const NODES: usize = 4;
 
+/// Charges not given back: the room harnesses' two procs hold at most one
+/// each at a time.
+#[cfg_attr(
+    all(verus_keep_ghost, any(verus_world, verus_budget)),
+    vstd::prelude::verus_verify
+)]
+pub(super) const CHARGES: usize = PROCS;
+
 /// Links: no harness makes one, and one keeps the type usable.
 #[cfg_attr(
     all(verus_keep_ghost, any(verus_world, verus_budget)),
@@ -551,6 +559,12 @@ fn ready_in(
     }
 }
 
+/// Whether `need` more bytes fit beside the `held` a queue holds under its
+/// `limit`. A sum past what a count can hold does not fit.
+fn fits_under(held: usize, need: usize, limit: usize) -> bool {
+    held.checked_add(need).is_some_and(|both| both <= limit)
+}
+
 impl Core {
     pub(super) fn new() -> Core {
         let (budgets, root) = Budgets::new(ROOM_SKIP_BOUND);
@@ -863,7 +877,6 @@ impl Core {
             return None;
         }
         let charge = self.budgets.charge(node, bytes)?;
-        self.budgets.note_charge(&charge);
         if bytes > 0 {
             self.budgets.passed(id, node);
         }
@@ -1316,6 +1329,7 @@ impl Core {
             self.budgets.lives(),
             Lives::of(self.attachments.iter().map(|(id, _)| id)),
             Lives::of(self.asks.iter().map(|(id, _)| id)),
+            self.budgets.charge_lives(),
         )
     }
 
@@ -1658,7 +1672,8 @@ impl Core {
             return;
         };
         let at = ends.end(from.side);
-        if at.take_wait || at.send_wait.is_some_and(|need| self.fits_link(from, need)) {
+        let takes = at.take_wait && !without!(self, TakeSkipsTaker);
+        if takes || at.send_wait.is_some_and(|need| self.fits_link(from, need)) {
             self.ready(owner);
         }
     }
@@ -1692,7 +1707,7 @@ impl Core {
                 let Some(need) = need.filter(|&need| need <= limit) else {
                     return Ok(Put::Dropped);
                 };
-                if ends.end(to.side).held + need > limit {
+                if !fits_under(ends.end(to.side).held, need, limit) {
                     if without!(self, FullLinkDrops) {
                         return Ok(Put::Dropped);
                     }
@@ -1769,7 +1784,7 @@ impl Core {
         !ends.open()
             || link
                 .limit
-                .is_none_or(|limit| ends.end(from.side.other()).held + need <= limit)
+                .is_none_or(|limit| fits_under(ends.end(from.side.other()).held, need, limit))
     }
 
     /// Closes `end`, and with it the link both ways. The packets queued
@@ -1864,7 +1879,7 @@ impl Core {
     /// has retired. The charge must be
     /// [`returnable`](Budgets::returnable).
     pub(super) fn release(&mut self, charge: super::Charge) -> bool {
-        self.budgets.forget_charge(&charge);
+        self.budgets.let_go_of(&charge);
         match self.budgets.release(charge) {
             Some(node) => {
                 self.rooms_freed(node);
@@ -1896,6 +1911,7 @@ impl Core {
             }
         }
         let retired = self.budgets.end_waits(&gone);
+        self.budgets.let_go_of_all(&gone);
         self.budgets.retire(node, &gone);
         // Their procs try again, against the root.
         for at in 0..retired.waiters.len() {

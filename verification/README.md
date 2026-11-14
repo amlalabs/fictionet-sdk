@@ -22,6 +22,9 @@ longer pass (`buf`, `layer`, `layer-runtime`, `http`, `packet-udp`,
 A harness stopped before it finishes has no verdict and is never a
 proof.
 
+An exploration baseline row without `key audited` has a weaker verdict:
+state merging has not been checked for equivalent futures.
+
 The Kani harnesses are the ones `cargo kani list` gives for the area's
 files, after every macro is expanded, so a harness a macro makes runs
 like any other. The command fails when a `#[kani::proof]` written in the

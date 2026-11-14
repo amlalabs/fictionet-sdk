@@ -7,6 +7,7 @@ use std::task::Poll;
 use fictionet::world::{Closed, Env, LinkEnd, ProcId, Step};
 use fictionet_buf::{Fifo, Fork, Table};
 
+use super::blocks::PacketBlocks;
 use super::net::{AttachRefused, Door, FabricId};
 
 /// The stdlib's part of a world's state: what its network procs share.
@@ -57,6 +58,8 @@ pub struct NetState {
     /// each with its proc and the post end of the inbox of the program it
     /// is for.
     handshaking: Table<Flow, (ProcId, LinkEnd)>,
+    /// The blocks the procs write the packets they post in.
+    blocks: PacketBlocks,
 }
 
 impl NetState {
@@ -271,6 +274,11 @@ impl NetState {
             self.accepted.remove(port);
         }
         accepted
+    }
+
+    /// The blocks the procs write the packets they post in.
+    pub(crate) fn blocks(&self) -> &PacketBlocks {
+        &self.blocks
     }
 }
 
@@ -684,6 +692,7 @@ mod tests {
         type Own = Host;
         type Stack = crate::stdlib::NoStack<crate::stdlib::layer::ByteStream>;
         type Segments = crate::stdlib::network::tcp::NoSegments;
+        type Wake = ();
         type Socket = crate::stdlib::NoStack<crate::stdlib::layer::Datagrams<std::net::SocketAddr>>;
         type Element = crate::stdlib::network::net::Elem;
         type Machine = crate::stdlib::network::net::NoMachine;

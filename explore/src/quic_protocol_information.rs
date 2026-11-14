@@ -118,41 +118,8 @@ impl Model for Information {
     }
 
     fn apply(&self, state: &mut State, choice: Choice) {
-        let mut body = choice.chosen.to_be_bytes().to_vec();
-        for version in &choice.available {
-            body.extend(version.to_be_bytes());
-        }
-        body.truncate(choice.length);
-        state.wire.extend([0x11, choice.length as u8]);
-        state.wire.extend(body);
-        if choice.duplicate {
-            state.wire.extend_from_within(..);
-        }
-        if self.policy == Policy::CopyInput {
-            state.copied = state.wire.clone();
-            state.copied_capacity = state.copied.capacity();
-        }
-        let mut wire = if self.policy == Policy::CopyInput {
-            state.copied.as_slice()
-        } else {
-            state.wire.as_slice()
-        };
-        let side = if choice.server {
-            Side::Server
-        } else {
-            Side::Client
-        };
-        let parsed = if self.policy == Policy::WithoutConnection {
-            TransportParameters::read(side, &mut wire)
-        } else {
-            TransportParameters::read_for_version(side, choice.connection, &mut wire)
-        };
-        state.decision = Some(match parsed {
-            Ok(_) => Decision::Accepted,
-            Err(quinn_proto::transport_parameters::Error::VersionMismatch) => Decision::Version,
-            Err(_) => Decision::Parameters,
-        });
-        state.input = Some(choice);
+        state.wire = encode(&choice);
+        parse(self.policy, state, choice);
     }
 
     fn check(&self, state: &State) -> Result<(), Violation> {
@@ -191,10 +158,187 @@ impl Model for Information {
     }
 }
 
+fn encode(choice: &Choice) -> Vec<u8> {
+    let mut body = choice.chosen.to_be_bytes().to_vec();
+    for version in &choice.available {
+        body.extend(version.to_be_bytes());
+    }
+    body.truncate(choice.length);
+    let mut wire = vec![0x11, choice.length as u8];
+    wire.extend(body);
+    if choice.duplicate {
+        wire.extend_from_within(..);
+    }
+    wire
+}
+
+fn parse(policy: Policy, state: &mut State, choice: Choice) {
+    if policy == Policy::CopyInput {
+        state.copied = state.wire.clone();
+        state.copied_capacity = state.copied.capacity();
+    }
+    let mut wire = if policy == Policy::CopyInput {
+        state.copied.as_slice()
+    } else {
+        state.wire.as_slice()
+    };
+    let side = if choice.server {
+        Side::Server
+    } else {
+        Side::Client
+    };
+    let parsed = if policy == Policy::WithoutConnection {
+        TransportParameters::read(side, &mut wire)
+    } else {
+        TransportParameters::read_for_version(side, choice.connection, &mut wire)
+    };
+    state.decision = Some(match parsed {
+        Ok(_) => Decision::Accepted,
+        Err(quinn_proto::transport_parameters::Error::VersionMismatch) => Decision::Version,
+        Err(_) => Decision::Parameters,
+    });
+    state.input = Some(choice);
+}
+
+/// Accumulates transport fragments before calling the whole-slice parser.
+pub struct FragmentedInformation {
+    pub policy: Policy,
+    pub require_no_acceptance: bool,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Fragment {
+    Input(Choice),
+    OneByte,
+    Remaining,
+    Parse,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Hash)]
+pub struct FragmentedState {
+    input: Option<Choice>,
+    pending: Vec<u8>,
+    parsed: State,
+}
+
+impl StateKey for FragmentedState {
+    type Key = Self;
+    type Clock = ();
+
+    fn key(&self) -> Self {
+        self.clone()
+    }
+
+    fn clock(&self) {}
+}
+
+impl FragmentedInformation {
+    fn parser(&self) -> Information {
+        Information {
+            policy: self.policy,
+            require_no_acceptance: self.require_no_acceptance,
+        }
+    }
+}
+
+impl Model for FragmentedInformation {
+    type State = FragmentedState;
+    type Choice = Fragment;
+    type Violation = Violation;
+
+    fn start(&self) -> FragmentedState {
+        FragmentedState {
+            input: None,
+            pending: Vec::new(),
+            parsed: self.parser().start(),
+        }
+    }
+
+    fn choices(&self, state: &FragmentedState, out: &mut Vec<Fragment>) {
+        if state.input.is_none() {
+            let mut inputs = Vec::new();
+            self.parser().choices(&state.parsed, &mut inputs);
+            out.extend(inputs.into_iter().map(Fragment::Input));
+        } else if !state.pending.is_empty() {
+            out.push(Fragment::OneByte);
+            if state.pending.len() > 1 {
+                out.push(Fragment::Remaining);
+            }
+        } else if state.parsed.decision.is_none() {
+            out.push(Fragment::Parse);
+        }
+    }
+
+    fn apply(&self, state: &mut FragmentedState, fragment: Fragment) {
+        match fragment {
+            Fragment::Input(input) => {
+                state.pending = encode(&input);
+                state.input = Some(input);
+            }
+            Fragment::OneByte => state.parsed.wire.push(state.pending.remove(0)),
+            Fragment::Remaining => state.parsed.wire.append(&mut state.pending),
+            Fragment::Parse => parse(self.policy, &mut state.parsed, state.input.clone().unwrap()),
+        }
+    }
+
+    fn check(&self, state: &FragmentedState) -> Result<(), Violation> {
+        self.parser().check(&state.parsed)
+    }
+
+    fn settled(&self, state: &FragmentedState) -> bool {
+        state.parsed.decision.is_some()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::{Bounds, Verdict, explore};
+
+    #[test]
+    fn transport_fragments_converge_before_parsing() {
+        for (policy, require_no_acceptance) in [
+            (Policy::Production, false),
+            (Policy::Production, true),
+            (Policy::WithoutConnection, false),
+            (Policy::CopyInput, false),
+        ] {
+            let fragmented = FragmentedInformation {
+                policy,
+                require_no_acceptance,
+            };
+            let original = fragmented.parser();
+            let mut inputs = Vec::new();
+            original.choices(&original.start(), &mut inputs);
+            for input in inputs {
+                let mut whole = fragmented.start();
+                let mut bytes = fragmented.start();
+                fragmented.apply(&mut whole, Fragment::Input(input.clone()));
+                fragmented.apply(&mut bytes, Fragment::Input(input.clone()));
+                fragmented.apply(&mut whole, Fragment::Remaining);
+                while !bytes.pending.is_empty() {
+                    fragmented.apply(&mut bytes, Fragment::OneByte);
+                }
+                assert_eq!(whole.key(), bytes.key());
+                assert!(!fragmented.settled(&whole));
+                let mut choices = Vec::new();
+                fragmented.choices(&whole, &mut choices);
+                assert_eq!(choices, [Fragment::Parse]);
+                let mut other_choices = Vec::new();
+                fragmented.choices(&bytes, &mut other_choices);
+                assert_eq!(choices, other_choices);
+                fragmented.apply(&mut whole, Fragment::Parse);
+                fragmented.apply(&mut bytes, Fragment::Parse);
+                let mut expected = original.start();
+                original.apply(&mut expected, input);
+                assert_eq!(whole.key(), bytes.key());
+                assert_eq!(whole.parsed.key(), expected.key());
+                assert_eq!(fragmented.check(&whole), original.check(&expected));
+                assert_eq!(fragmented.check(&bytes), original.check(&expected));
+                assert!(fragmented.settled(&whole));
+            }
+        }
+    }
 
     #[test]
     fn version_information_and_wrong_callers() {

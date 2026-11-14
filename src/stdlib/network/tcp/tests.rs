@@ -1157,13 +1157,13 @@ fn data_packets_cannot_spend_the_control_reserve() {
         ..Output::default()
     };
     let held = budget.charge(budget.limit() - budget.used()).unwrap();
-    assert!(output.block(100, false, |bytes| bytes.fill(0)).is_none());
+    assert!(output.block(100, false, None, |bytes| bytes.fill(0)).is_none());
     let mut controls = Vec::new();
     for _ in 0..EGRESS_PACKETS {
-        controls.push(output.block(40, true, |bytes| bytes.fill(0)).unwrap());
+        controls.push(output.block(40, true, None, |bytes| bytes.fill(0)).unwrap());
     }
     assert!(controls.iter().all(|block| block.charged() >= block.len()));
-    assert!(output.block(40, true, |bytes| bytes.fill(0)).is_none());
+    assert!(output.block(40, true, None, |bytes| bytes.fill(0)).is_none());
     assert!(budget.used() <= budget.limit());
     drop((controls, held, output));
     assert_eq!(budget.used(), 0);

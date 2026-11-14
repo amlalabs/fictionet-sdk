@@ -90,7 +90,7 @@ pub(crate) struct Accept<C, O> {
 ///
 /// `None`, with nothing made, when the segment is not a SYN its socket
 /// takes, or another connection holds the flow.
-pub(crate) fn accept<S, P, C, O>(
+pub(crate) fn accept<S, P, C, O, W: Default>(
     env: &mut Env<'_, S, P>,
     keys: &Keys,
     flow: Flow,
@@ -99,7 +99,7 @@ pub(crate) fn accept<S, P, C, O>(
 ) -> Option<ProcId>
 where
     S: Network,
-    P: From<ConnectionProc<C, O>>,
+    P: From<ConnectionProc<C, O, W>>,
     C: Layer,
     O: SegmentOptions,
 {
@@ -209,8 +209,11 @@ pub(crate) fn refuse<S: Network, P>(
     }
     let (ip, tcp) = stcp::Socket::<NoSegments>::rst_reply(&ip_repr, &repr);
     let mut output = Output::for_connection(Wire::default());
+    let blocks = env.state().network().blocks().clone();
     let mut ids = || env.state().network().next_ipv4_id(machine);
-    output.emit_with(ip, tcp, None, &mut ids).ok()?;
+    output
+        .emit_with(ip, tcp, None, &mut ids, Some(&blocks))
+        .ok()?;
     output.ready_sent(|_| {});
     output.take_ready()
 }
