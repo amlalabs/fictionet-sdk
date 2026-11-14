@@ -24,8 +24,8 @@ pub struct Session<L> {
     now: Instant,
     /// Bytes handed below that the application has not heard were written.
     pending: u64,
-    /// The application refused the input it was last offered.
-    refused: bool,
+    /// What the application did with the input it was last offered.
+    offered: Offered,
     reset: bool,
     event: Option<StreamEvent>,
     command: Option<StreamCommand>,
@@ -33,6 +33,18 @@ pub struct Session<L> {
     /// The idle and write limits' timers.
     idle: Armed,
     write: Armed,
+}
+
+/// What the application did with the input it was last offered.
+#[derive(Audit, Clone, Copy, Debug, PartialEq, Eq)]
+enum Offered {
+    /// It took all of it.
+    Taken,
+    /// It handed some back for want of memory: a charge it made for the
+    /// input was refused. The input waits for memory, which is idle.
+    WaitsForMemory,
+    /// It handed some back for any other reason: input it has yet to take.
+    Refused,
 }
 
 impl<L: Layer> Session<L> {
@@ -46,7 +58,7 @@ impl<L: Layer> Session<L> {
             lifetime: Lifetime::new(limits),
             now,
             pending: 0,
-            refused: false,
+            offered: Offered::Taken,
             reset: false,
             event: None,
             command: None,
@@ -70,7 +82,7 @@ where
     fn outstanding(&self) -> Outstanding {
         Outstanding {
             output: self.pending > 0,
-            input: self.refused || self.event.is_some(),
+            input: self.offered == Offered::Refused || self.event.is_some(),
             work: self.jobs.load(Ordering::Relaxed) > 0,
         }
     }
@@ -271,10 +283,17 @@ where
             StreamEvent::Written(n) => (false, false, *n, false),
             StreamEvent::Data(_) => (false, false, 0, true),
         };
+        let since = env.budget().refusals();
         let admitted = self.part(env, |layer, env| layer.on_event(env, event))?;
         let closed = matches!(&admitted, Admit::Closed(_));
         if input {
-            self.refused = matches!(&admitted, Admit::Blocked(_) | Admit::Partial(_));
+            self.offered = match &admitted {
+                Admit::Blocked(_) | Admit::Partial(_) if env.budget().refused_since(since) => {
+                    Offered::WaitsForMemory
+                }
+                Admit::Blocked(_) | Admit::Partial(_) => Offered::Refused,
+                Admit::Taken | Admit::Closed(_) => Offered::Taken,
+            };
         }
         if closed {
             self.lifetime.end_input();
@@ -659,6 +678,109 @@ pub(super) mod tests {
             "input ended at {:?}, within the idle limit",
             ended.since_start()
         );
+    }
+
+    /// Hands back every byte it is offered. With `pays`, it first charges
+    /// more than the budget's whole limit for it, as a parser whose frame
+    /// can never fit does, so each hand-back is a refusal for memory;
+    /// without, it refuses with no charge. Notes when its input ended.
+    #[derive(fictionet_buf::Audit)]
+    struct HandsBack {
+        pays: bool,
+        input_ended: Option<Instant>,
+    }
+    impl Layer for HandsBack {
+        type Lower = ByteStream;
+        type Upper = Top;
+        type Report = Infallible;
+        type Timer = ();
+        type Work = Infallible;
+        type Done = Infallible;
+        type Error = Infallible;
+        fn on_event(
+            &mut self,
+            env: &mut Env<'_, Infallible>,
+            event: StreamEvent,
+        ) -> Result<Admit<StreamEvent>, Infallible> {
+            match event {
+                StreamEvent::Data(bytes) => {
+                    if self.pays {
+                        let need = env.budget().limit() + 1;
+                        assert!(env.budget().charge(need).is_none(), "it never fits");
+                    }
+                    Ok(Admit::Blocked(StreamEvent::Data(bytes)))
+                }
+                StreamEvent::Ended => {
+                    self.input_ended.get_or_insert(env.now());
+                    Ok(Admit::Taken)
+                }
+                StreamEvent::Reset | StreamEvent::Written(_) => Ok(Admit::Taken),
+                StreamEvent::ReceiveReset(never) | StreamEvent::SendStopped(never) => {
+                    match never {}
+                }
+            }
+        }
+        fn on_command(
+            &mut self,
+            _: &mut Env<'_, Infallible>,
+            command: Infallible,
+        ) -> Result<Admit<Infallible>, Infallible> {
+            match command {}
+        }
+        fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<StreamCommand> {
+            None
+        }
+        fn take_event(&mut self) -> Option<Infallible> {
+            None
+        }
+    }
+
+    /// A session over `HandsBack`, offered one byte, and when the idle
+    /// limit ended its input after many idle limits, if it did.
+    fn input_ended_while_handed_back(pays: bool) -> Option<Instant> {
+        let idle = Duration::from_millis(300);
+        let budget = Budget::new(1024);
+        let mut session = Harness::with_budget(
+            Seed::from_u64(3),
+            Session::new(
+                HandsBack {
+                    pays,
+                    input_ended: None,
+                },
+                StreamLimits {
+                    idle: Some(idle),
+                    write_timeout: None,
+                },
+                Instant::ZERO,
+            ),
+            budget,
+        );
+        session.push(b"x").unwrap();
+        session.advance(idle * 10).unwrap();
+        let ended = session.layer().layer.input_ended;
+        if let Some(ended) = ended {
+            assert!(
+                ended.since_start() >= idle,
+                "input ended at {:?}, within the idle limit",
+                ended.since_start()
+            );
+        }
+        ended
+    }
+
+    /// Input the application hands back because its charge for it can
+    /// never fit waits for memory, which is idle: the idle limit ends the
+    /// input.
+    #[test]
+    fn input_handed_back_for_memory_ends_at_the_idle_limit() {
+        assert!(input_ended_while_handed_back(true).is_some());
+    }
+
+    /// Input the application hands back for any other reason is input it
+    /// has yet to take: the idle limit does not end it.
+    #[test]
+    fn input_handed_back_without_a_refusal_is_not_idle() {
+        assert_eq!(input_ended_while_handed_back(false), None);
     }
 
     /// Refuses input as closed and ends its own direction once input comes.
