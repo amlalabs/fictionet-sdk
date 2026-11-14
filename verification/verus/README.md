@@ -8,8 +8,12 @@ and `IndexedTable`, and the `PairedArena`. Verus reads the tree form of the inde
 the one that ships. The scan form, which Kani reads, is proved against
 the same contracts, so for every call but `Fork` both forms give what the
 same specification fixes ("Indexed containers" below). The budget
-selection verifies on the current core, with the ledger and `retire`;
-the world does not verify yet.
+selection verifies on the current core, with the ledger, `retire`, and
+a charge's `grow` and `shrink`: a charge that grows counts exactly the
+bytes more against its node and every node above it, or changes
+nothing; one that shrinks gives exactly the bytes fewer back; and the
+tree holds the charge at its new size either way. The world selection
+verifies the calls listed below, and not yet the whole world.
 
 Open on the current core, each with what it needs:
 
@@ -22,7 +26,9 @@ Open on the current core, each with what it needs:
   not.
 - The world selection compiles and verifies its first part: the world's
   `advance` and `deadline`, the core's `fire`, `first_wake`,
-  `next_ready` and `ready`, and `Env::wake_at`, each against a contract
+  `next_ready` and `ready`, `Env::wake_at`, and the bell, `Env::ring`,
+  which keeps `Core::kept` and leaves the step's declarations as they
+  were, each against a contract
   over the core (`Core::kept()`, in [world/core.rs](world/core.rs)): the
   procs' and links' paired arenas, the asks' arena and the posts table
   each keep their own invariant, and the ready queue names each proc at
@@ -45,8 +51,8 @@ Open on the current core, each with what it needs:
   finds the stale attachment under the name, and when the budget
   nodes', the links' or the attachments' arena is full (the last unless
   a stale attachment gives up its place) it is the step's
-  `Misstep::ArenaFull`, with nothing else changed. `attach_paid` marks
-  the step as worked, adds a node of the limit under the root, and is
+  `Misstep::ArenaFull`, with nothing else changed. `attach_paid` adds a
+  node of the limit under the root, declares nothing, and is
   then exactly `Core::attach` paid for by that node, giving back the
   attachment, the node and the inside end, or the node and the refusal.
   The step between them, detaching the stale attachment, and retiring

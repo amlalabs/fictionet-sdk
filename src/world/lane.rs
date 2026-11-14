@@ -11,8 +11,12 @@ use crate::sync::Mutex;
 /// as many as today's raw attachment holds each way.
 pub const LANE: usize = 64;
 
-/// The most frames a loop moves in or out of one attachment in one turn,
-/// so a flood on one attachment cannot hold up the others or stop time.
+/// How much of one kind of work is done in a row before the rest waits
+/// its turn: the frames a loop moves in or out of one attachment in one
+/// turn, the packets a proc hands on in one step before it calls
+/// [`Env::again`](super::Env::again), the rounds a stack runs in one
+/// step. One number, with no setting, so a flood at one place cannot hold
+/// up the others or stop time, and every part of a world yields alike.
 pub const TURN: usize = 64;
 
 /// A bounded ring of whole frames between a device and the loop that runs

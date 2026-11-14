@@ -343,6 +343,23 @@ fn a_proc_that_gives_back_a_charge_twice_is_ended() {
     ends_alone(&mut world, at(0), bad, || Misstep::ForeignCharge);
 }
 
+#[test]
+fn a_proc_that_resizes_a_charge_it_gave_back_is_ended() {
+    let mut world = logged();
+    bystander(&mut world, None);
+    let bad = world.spawn(
+        None,
+        script(move |env| {
+            let charge = env.charge(10).expect("room for ten bytes");
+            let mut twin = charge.fork();
+            env.release(charge);
+            changes_nothing(env, |env| assert!(!env.resize(&mut twin, 20)));
+            Poll::Ready(())
+        }),
+    );
+    ends_alone(&mut world, at(0), bad, || Misstep::ForeignCharge);
+}
+
 /// A charge given back twice is the misstep even while another charge of
 /// the same size is held on its node: the second giving back changes
 /// nothing, and the other charge is still given back.

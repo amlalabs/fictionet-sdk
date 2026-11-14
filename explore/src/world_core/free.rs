@@ -28,11 +28,14 @@ pub const CHARGES: [usize; 2] = [1, 8];
 
 /// What a free proc does in one step: one primitive of the core.
 ///
-/// A step that did work goes again, which is the only way the core lets a
-/// proc call `again`. A step that found something to wait for waits for
-/// it, with a wake [`WAIT`] out. A step that did neither, such as a read
-/// of a closed link, sleeps for the shortest of [`SLEEPS`], which leaves
-/// the world as [`Action::Sleep`] with that time does.
+/// A step that made progress goes again. A step that found something to
+/// wait for waits for it, with a wake [`WAIT`] out. A step that did
+/// neither, such as a read of a closed link, sleeps for the shortest of
+/// [`SLEEPS`], which leaves the world as [`Action::Sleep`] with that time
+/// does. The proc says which itself, as any proc that calls `again` does:
+/// what it cannot tell from its own calls, whether an end it closes was
+/// open and whether a packet it sent was queued or dropped, the lab reads
+/// from the core before the step and leaves in the world's state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Fork)]
 pub enum Action {
     /// Sleeps: a wake this long from now.
@@ -74,9 +77,9 @@ pub enum Action {
     /// sent, if one waits there. Only in the world the core's mutations run
     /// in, where the lab keeps each proc's own account of what it waits for.
     WaitTaken,
-    /// Calls `again` having done nothing: the misstep the world ends a
-    /// proc for. Only in the world the core's mutations run in.
-    Spin,
+    /// Gives the charge it holds back twice: a misstep, which the world
+    /// ends the proc for. Only in the world the core's mutations run in.
+    ReleaseTwice,
 }
 
 /// A proc whose steps the explorer chooses, while the world's allowance
@@ -130,6 +133,15 @@ impl Free {
         self.taking
     }
 
+    /// The end `action` closes, if it closes one.
+    pub fn closes(&self, action: Action) -> Option<LinkEnd> {
+        match action {
+            Action::Close => self.end,
+            Action::CloseMail => self.inbox.map(|(read, _)| read),
+            _ => None,
+        }
+    }
+
     /// The end `action` sends from, if it sends.
     pub fn sends_from(&self, action: Action) -> Option<LinkEnd> {
         match action {
@@ -151,11 +163,16 @@ impl Free {
 
     /// Reads `end`, noting it as the end it waits at if it finds nothing.
     fn recv(&mut self, end: LinkEnd, env: &mut Env<'_, Seen, Part>) -> Waits {
-        let waits = env.recv(end).is_ok_and(|packet| packet.is_none());
-        if waits && env.state().accounts {
-            self.reading = Some(end);
+        match env.recv(end) {
+            Ok(Some(_)) => Waits::Not,
+            Ok(None) => {
+                if env.state().accounts {
+                    self.reading = Some(end);
+                }
+                Waits::For
+            }
+            Err(_) => Waits::Idle,
         }
-        Waits::from(waits)
     }
 
     /// Every action this proc may take in its next step, given what the
@@ -163,9 +180,6 @@ impl Free {
     /// step left, it may only end.
     pub fn choices(&self, seen: &Seen, out: &mut Vec<Action>) {
         out.push(Action::Done);
-        if seen.accounts {
-            out.push(Action::Spin);
-        }
         if seen.steps_left == 0 {
             return;
         }
@@ -183,6 +197,7 @@ impl Free {
             out.push(Action::Post);
         }
         match self.held {
+            Some(_) if seen.accounts => out.extend([Action::Release, Action::ReleaseTwice]),
             Some(_) => out.push(Action::Release),
             None => out.extend(CHARGES.map(Action::Charge)),
         }
@@ -218,7 +233,7 @@ impl Free {
                 let sent = env.waiting(end.other());
                 if sent == 0 {
                     // Nothing it sent waits there: nothing to wait for.
-                    return Waits::Not;
+                    return Waits::Idle;
                 }
                 env.wait_taken(end);
                 self.taking = Some((end, sent));
@@ -243,6 +258,12 @@ impl Free {
                 return Waits::from(self.held.is_none());
             }
             Action::Release => env.release(self.held.take().expect("a proc gives back a charge")),
+            Action::ReleaseTwice => {
+                let held = self.held.take().expect("a proc gives back a charge");
+                let again = held.fork();
+                env.release(held);
+                env.release(again);
+            }
             Action::Spawn { in_node } => {
                 env.state().spawns_left -= 1;
                 let mut child = Free::new(None);
@@ -284,7 +305,6 @@ impl Free {
                 self.ask = None;
             }
             Action::Done => unreachable!("a proc that is done takes no step"),
-            Action::Spin => unreachable!("a spin is taken in the step"),
         }
         Waits::Not
     }
@@ -297,8 +317,10 @@ impl Free {
 
 /// What a step found to wait for.
 enum Waits {
-    /// Nothing.
+    /// Nothing, and it made progress.
     Not,
+    /// Nothing, and it did nothing.
+    Idle,
     /// A packet, room or an answer, which the core now waits for with it.
     For,
     /// Its own wake.
@@ -328,20 +350,14 @@ impl Step<Seen, Part> for Free {
         if action == Action::Done {
             return Poll::Ready(());
         }
-        // A spin breaks the rule for `again`, and costs no step of the
-        // world's allowance: a proc that keeps spinning keeps the clock
-        // still unless the world ends it.
-        if action == Action::Spin {
-            env.again();
-            return Poll::Pending;
-        }
         env.state().steps_left -= 1;
+        let unchanged = std::mem::take(&mut env.state().unchanged);
         let now = env.now();
         match self.act(action, env) {
             Waits::Woken => {}
             Waits::For => env.wake_at(now + WAIT).expect("a wait ends later than now"),
-            Waits::Not if env.worked() => env.again(),
-            Waits::Not => env
+            Waits::Not if !unchanged => env.again(),
+            Waits::Not | Waits::Idle => env
                 .wake_at(now + SLEEPS[0])
                 .expect("a sleep is later than now"),
         }

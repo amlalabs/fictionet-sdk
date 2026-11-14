@@ -9,8 +9,8 @@
 //! bytes its children share, or into its own), read or close the inbox
 //! its children post to, post to its parent's inbox, ask the outside or
 //! look for the answer, or end, which cancels its children. A step that
-//! did work goes again; one that waits does so with a wake 2 ms out, so
-//! that no free proc waits for good. All free procs together take at most
+//! made progress goes again; one that waits does so with a wake 2 ms
+//! out, so that no free proc waits for good. All free procs together take at most
 //! [`Bound::steps`] steps, after which ending is all they may do, and
 //! spawn at most [`Bound::spawns`] children: every path ends.
 //!
@@ -77,9 +77,7 @@
 //!   names no live proc.
 //! - **NodesHeld.** Every live proc's budget node is there.
 //! - **MisstepEnds.** A proc the world reports it ended for a misstep,
-//!   such as a free proc that spins, calling `again` having done nothing,
-//!   has retired. Without the rule, a spinning proc keeps the clock still:
-//!   TimeMoves, as a cycle.
+//!   such as a free proc that gives a charge back twice, has retired.
 //!
 //! "Ready" is read from the ready queue itself, never from the flag the
 //! core keeps of it. NoLostWake also takes a free proc's own account of
@@ -190,8 +188,7 @@ pub enum Variant {
     /// A proc that calls `again()` forever and gets nowhere: each step
     /// takes a charge of one byte and gives it back. Time stands still
     /// while it is ready, with the free procs' wakes armed: TimeMoves, as
-    /// a cycle. A proc that does nothing at all before `again()` is
-    /// stopped sooner, by the world's own debug check of that rule.
+    /// a cycle.
     Spins,
     /// [`Variant::Spins`], that also arms a wake 5 ms out on every step:
     /// each wake is armed after more waits than the last, which a key
@@ -398,6 +395,10 @@ pub struct WorldCore {
 pub struct Seen {
     /// The action of the next free proc's step, until it takes it.
     pub action: Option<Action>,
+    /// Whether that action changes nothing in the world, as the lab read
+    /// it from the core: it closes an end that is closed, or sends a
+    /// packet into a link that is not open both ways, which drops it.
+    pub unchanged: bool,
     /// Whether the free procs may spawn a child that reads an inbox made in
     /// their node ([`Action::SpawnReading`]).
     pub spawn_reading: bool,
@@ -1503,7 +1504,10 @@ impl Model for WorldCore {
                     let from = free.sends_from(action)?;
                     Some((id, from, queued_at(&lab.world.view(), from.other())))
                 });
+                let unchanged = front_free(lab)
+                    .is_some_and(|(_, free)| changes_nothing(&lab.world.view(), free, action));
                 lab.world.state_mut().action = Some(action);
+                lab.world.state_mut().unchanged = unchanged;
                 let sent = self.step(lab);
                 assert_eq!(
                     lab.world.state().action,
@@ -1740,6 +1744,21 @@ fn queued_at(view: &View<'_>, end: LinkEnd) -> Option<usize> {
         .find(|link| link.ends.iter().any(|at| at.end == Some(end)))?;
     let at = link.ends.iter().find(|at| at.end == Some(end))?;
     link.ends.iter().all(|end| end.open).then_some(at.queued)
+}
+
+/// Whether `action`, by `free`, changes nothing in the world: it closes an
+/// end that is closed, or sends into a link that is not open both ways,
+/// where the packet is dropped.
+fn changes_nothing(view: &View<'_>, free: &Free, action: Action) -> bool {
+    if let Some(from) = free.sends_from(action) {
+        return queued_at(view, from.other()).is_none();
+    }
+    free.closes(action).is_some_and(|end| {
+        !view
+            .links()
+            .flat_map(|link| link.ends)
+            .any(|at| at.end == Some(end) && at.open)
+    })
 }
 
 /// Delivered, after `sender`'s step that sent from `from` with `before`

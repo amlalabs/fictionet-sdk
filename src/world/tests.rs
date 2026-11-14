@@ -211,31 +211,6 @@ fn a_part_view_does_not_follow_a_retired_id_into_a_reused_slot() {
 }
 
 #[test]
-fn work_view_counts_core_changes_and_starts_fresh_each_step() {
-    let mut world = logged();
-    let mut again = false;
-    world.spawn(
-        None,
-        script(move |env| {
-            assert!(!env.worked());
-            if again {
-                return Poll::Ready(());
-            }
-            env.wake_at(env.now() + ms(1)).unwrap();
-            assert!(!env.worked());
-            let charge = env.charge(1).unwrap();
-            assert!(env.worked());
-            env.release(charge);
-            env.again();
-            again = true;
-            Poll::Pending
-        }),
-    );
-    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
-    assert_eq!(world.live(), 0);
-}
-
-#[test]
 fn procs_spawned_in_a_step_run_after_it_in_spawn_order() {
     let mut world = logged();
     world.spawn(
@@ -1590,36 +1565,6 @@ fn a_fork_whose_owner_answers_its_asks_in_flight_goes_on() {
     }
 }
 
-/// Steps `world` at zero, and checks that it ended proc `id`, and only it,
-/// for calling `again` in a step that did no work, and that the turn
-/// then settles.
-fn ended_for_again_without_work<S, P: Step<S, P, Output = ()>>(
-    world: &mut World<S, P>,
-    id: ProcId,
-) {
-    assert_eq!(
-        world.step(at(0)),
-        Ok(Turn::Ended(id, Misstep::AgainWithoutWork))
-    );
-    assert!(!world.view().is_live(id), "the proc was ended");
-    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
-}
-
-#[test]
-fn a_charge_of_nothing_and_its_release_are_not_work() {
-    let mut world = logged();
-    let id = world.spawn(
-        None,
-        script(|env| {
-            let charge = env.charge(0).unwrap();
-            env.release(charge);
-            env.again();
-            Poll::Pending
-        }),
-    );
-    ended_for_again_without_work(&mut world, id);
-}
-
 #[test]
 fn a_child_node_counts_in_its_parent_and_retiring_it_gives_its_bytes_back() {
     let mut world: World<Nodes, Proc<Nodes>> = World::new(Nodes::default());
@@ -1674,71 +1619,152 @@ fn a_child_node_counts_in_its_parent_and_retiring_it_gives_its_bytes_back() {
     assert_eq!(world.live(), 0);
 }
 
-/// Calls `again` without doing anything.
-struct Idle;
+/// Rings the proc whose id the state names, once.
+struct Rings(bool);
 
-impl Step<(), Idle> for Idle {
+impl Step<Option<ProcId>, RingProc> for Rings {
     type Output = ();
 
-    fn step(&mut self, env: &mut Env<'_, (), Idle>) -> Poll<()> {
-        env.again();
+    fn step(&mut self, env: &mut Env<'_, Option<ProcId>, RingProc>) -> Poll<()> {
+        if !self.0 {
+            self.0 = true;
+            let sleeper = env.state().expect("the sleeper left its id");
+            env.ring(sleeper);
+            // A ring of itself is one more step, as `again` is.
+            env.ring(env.id());
+            return Poll::Pending;
+        }
+        Poll::Ready(())
+    }
+}
+
+/// Leaves its id in the state and waits for nothing: done when it is
+/// stepped a second time.
+struct Sleeps(bool);
+
+impl Step<Option<ProcId>, RingProc> for Sleeps {
+    type Output = ();
+
+    fn step(&mut self, env: &mut Env<'_, Option<ProcId>, RingProc>) -> Poll<()> {
+        if self.0 {
+            return Poll::Ready(());
+        }
+        self.0 = true;
+        *env.state() = Some(env.id());
         Poll::Pending
     }
 }
 
-#[test]
-fn again_with_no_work_ends_the_proc() {
-    let mut world: World<(), Idle> = World::new(());
-    let id = world.spawn(None, Idle);
-    ended_for_again_without_work(&mut world, id);
+enum RingProc {
+    Rings(Rings),
+    Sleeps(Sleeps),
 }
 
-/// Closes an end that is closed already, and calls `again`.
-struct ClosesTwice(LinkEnd);
-
-impl Step<(), ClosesTwice> for ClosesTwice {
+impl Step<Option<ProcId>, RingProc> for RingProc {
     type Output = ();
 
-    fn step(&mut self, env: &mut Env<'_, (), ClosesTwice>) -> Poll<()> {
-        env.close(self.0);
-        env.again();
-        Poll::Pending
+    fn step(&mut self, env: &mut Env<'_, Option<ProcId>, RingProc>) -> Poll<()> {
+        match self {
+            RingProc::Rings(part) => part.step(env),
+            RingProc::Sleeps(part) => part.step(env),
+        }
     }
 }
 
 #[test]
-fn closing_a_closed_end_is_not_work() {
-    let mut world: World<(), ClosesTwice> = World::new(());
-    let (end, _peer) = world.link(None);
-    let id = spawn_with(&mut world, &[end], ClosesTwice(end));
-    // The first step closes it and goes again; the second does nothing.
-    ended_for_again_without_work(&mut world, id);
-}
-
-/// Sends into a closed link, and calls `again`.
-struct SendsIntoClosed(LinkEnd);
-
-impl Step<(), SendsIntoClosed> for SendsIntoClosed {
-    type Output = ();
-
-    fn step(&mut self, env: &mut Env<'_, (), SendsIntoClosed>) -> Poll<()> {
-        env.send(self.0, Packet::new([1])).unwrap();
-        env.again();
-        Poll::Pending
-    }
+fn a_ring_steps_a_proc_that_waits_for_nothing() {
+    let mut world: World<Option<ProcId>, RingProc> = World::new(None);
+    let sleeper = world.spawn(None, RingProc::Sleeps(Sleeps(false)));
+    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
+    // It left nothing to wait for, so nothing steps it.
+    assert_eq!(world.deadline(), None);
+    assert!(world.view().is_live(sleeper));
+    let ringer = world.spawn(None, RingProc::Rings(Rings(false)));
+    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
+    assert!(!world.view().is_live(sleeper), "the ring stepped it");
+    assert!(!world.view().is_live(ringer), "its own ring stepped it");
+    // A ring of a proc that has retired, by the owner or a proc, is heard
+    // by none.
+    world.ring(sleeper);
+    assert_eq!(world.deadline(), None);
 }
 
 #[test]
-fn sending_into_a_closed_link_is_not_work() {
-    let mut world: World<(), SendsIntoClosed> = World::new(());
-    let (end, peer) = world.link(None);
-    world.core.close(peer);
-    let id = spawn_with(&mut world, &[end], SendsIntoClosed(end));
-    ended_for_again_without_work(&mut world, id);
+fn the_owner_rings_a_proc_for_what_it_put_in_the_state() {
+    let mut world: World<Option<ProcId>, RingProc> = World::new(None);
+    let sleeper = world.spawn(None, RingProc::Sleeps(Sleeps(false)));
+    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
+    world.ring(sleeper);
+    assert_eq!(world.deadline(), Some(at(0)));
+    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
+    assert_eq!(world.live(), 0);
 }
 
 #[test]
-fn again_after_work_steps_once_more_in_the_same_step() {
+fn a_charge_resized_counts_its_new_bytes_and_no_others() {
+    let mut world = logged();
+    let part = script(|env| {
+        let mut charge = env.charge(10).unwrap();
+        assert!(env.resize(&mut charge, 60));
+        assert_eq!(charge.bytes(), 60);
+        // The node of 100 has room for 40 more, and no more.
+        assert!(env.room().try_charge(41).is_none());
+        let beside = env.room().try_charge(40).unwrap();
+        env.release(beside);
+        assert!(env.resize(&mut charge, 20));
+        assert_eq!(charge.bytes(), 20);
+        let beside = env.room().try_charge(80).unwrap();
+        env.release(beside);
+        // To the size it has: nothing changes.
+        assert!(env.resize(&mut charge, 20));
+        env.release(charge);
+        let whole = env.room().try_charge(100).unwrap();
+        env.release(whole);
+        note(env, 1);
+        Poll::Ready(())
+    });
+    world.spawn(None, in_budget(100, vec![part]));
+    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
+    assert_eq!(world.state().tags(), [1]);
+}
+
+#[test]
+fn a_charge_that_cannot_grow_stays_as_it_was_and_waits_for_the_difference() {
+    let mut world = logged();
+    let mut held: Option<Charge> = None;
+    let holder = script(move |env| match held.take() {
+        None => {
+            held = Some(env.charge(50).unwrap());
+            env.wake_at(at(10)).unwrap();
+            Poll::Pending
+        }
+        Some(charge) => {
+            env.release(charge);
+            Poll::Ready(())
+        }
+    });
+    let mut mine: Option<Charge> = None;
+    let grower = script(move |env| {
+        let charge = mine.get_or_insert_with(|| env.charge(30).unwrap());
+        if !env.resize(charge, 80) {
+            assert_eq!(charge.bytes(), 30, "a refused charge is as it was");
+            return Poll::Pending;
+        }
+        assert_eq!(charge.bytes(), 80);
+        note(env, 2);
+        env.release(mine.take().unwrap());
+        Poll::Ready(())
+    });
+    world.spawn(None, in_budget(100, vec![holder, grower]));
+    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
+    // Nothing wakes the grower but the room it waits for.
+    assert_eq!(world.deadline(), Some(at(10)));
+    assert_eq!(world.step(at(10)), Ok(Turn::Settled));
+    assert_eq!(world.state().0, [(2, at(10))]);
+}
+
+#[test]
+fn again_steps_once_more_in_the_same_step() {
     let mut world = logged();
     let (end, _peer) = world.link(None);
     let mut left = 3u32;

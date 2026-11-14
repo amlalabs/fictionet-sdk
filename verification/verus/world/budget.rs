@@ -776,6 +776,11 @@ verus! {
         pub(in crate::world) open(super) spec fn node_of(self) -> BudgetId {
             self.node
         }
+
+        /// The bytes the charge stands for.
+        pub(in crate::world) open(super) spec fn bytes_of(self) -> usize {
+            self.bytes
+        }
     }
 
     impl Node {

@@ -451,8 +451,6 @@ pub(super) struct Declared {
     pub(super) wake: Option<Instant>,
     /// [`Env::again`](super::Env::again) was called.
     pub(super) again: bool,
-    /// The step changed something in the world.
-    pub(super) worked: bool,
     /// Procs under this one the step ended, in the order it ended them,
     /// for the world to cancel once the step returns.
     pub(super) ended: Seq<ProcId, SPAWNED>,
@@ -475,15 +473,6 @@ impl Declared {
             self.misstep = Some(misstep);
         }
     }
-}
-
-/// What became of a packet [`Core::put`] took.
-pub(super) enum Put {
-    /// It is queued for the other end.
-    Queued,
-    /// It was dropped: the link is closed, or the packet is larger than
-    /// the link's whole limit.
-    Dropped,
 }
 
 /// Why [`Core::put`] handed a packet back, with the packet and the bytes
@@ -935,6 +924,30 @@ impl Core {
         }
         self.served(id, Want::Charge);
         Some(charge)
+    }
+
+    /// Makes `charge`, a charge the tree holds on `id`'s own node, stand for
+    /// `bytes`. Fewer are given back, and whoever waits for that room is
+    /// readied. More go through by the rule for room, as a charge of the
+    /// difference does: false, with nothing changed, if they do not.
+    pub(super) fn resize(&mut self, id: ProcId, charge: &mut super::Charge, bytes: usize) -> bool {
+        let held = charge.bytes();
+        if bytes <= held {
+            if let Some(node) = self.budgets.shrink(charge, held - bytes) {
+                self.rooms_freed(node);
+            }
+            return true;
+        }
+        let Some(node) = self.budget_of(id) else {
+            return false;
+        };
+        let more = bytes - held;
+        if !self.budgets.admits(Some(id), node, more) || !self.budgets.grow(charge, more) {
+            return false;
+        }
+        self.budgets.passed(id, node);
+        self.served(id, Want::Charge);
+        true
     }
 
     /// Ends `id`'s wait for room for `want`, if it waits: its bytes went
@@ -1791,18 +1804,13 @@ impl Core {
     /// if the other end's queue has no room for it under the link's limit,
     /// or the link's paying node has none by the rule for room, which
     /// counts a packet as it counts a charge.
-    pub(super) fn put(
-        &mut self,
-        by: ProcId,
-        from: LinkEnd,
-        packet: Packet,
-    ) -> Result<Put, Refused> {
+    pub(super) fn put(&mut self, by: ProcId, from: LinkEnd, packet: Packet) -> Result<(), Refused> {
         let (Some(link), Some(ends)) = (self.links.get(from.link), self.links.rest(from.link))
         else {
-            return Ok(Put::Dropped);
+            return Ok(());
         };
         if !ends.open() {
-            return Ok(Put::Dropped);
+            return Ok(());
         }
         let to = LinkEnd {
             link: from.link,
@@ -1812,11 +1820,11 @@ impl Core {
         let need = match link.limit {
             Some(limit) => {
                 let Some(need) = need.filter(|&need| need <= limit) else {
-                    return Ok(Put::Dropped);
+                    return Ok(());
                 };
                 if !fits_under(ends.end(to.side).held, need, limit) {
                     if without!(self, FullLinkDrops) {
-                        return Ok(Put::Dropped);
+                        return Ok(());
                     }
                     return Err(Refused::Link { packet, need });
                 }
@@ -1844,7 +1852,7 @@ impl Core {
             self.budgets.passed(by, through);
         }
         self.served(by, want);
-        Ok(Put::Queued)
+        Ok(())
     }
 
     /// Queues `packet` for `to`, counted as `counted` bytes, and readies
@@ -1900,22 +1908,21 @@ impl Core {
     /// the link, whose packet would now be dropped. The end stays its
     /// owner's, which reads [`Closed`] from it.
     /// A link both of whose ends are closed is taken out, and its ends
-    /// belong to no one. False if `end` was closed already, which changes
-    /// nothing.
+    /// belong to no one. An end closed already stays as it is.
     ///
     /// [`Closed`]: super::Closed
-    pub(super) fn close(&mut self, end: LinkEnd) -> bool {
+    pub(super) fn close(&mut self, end: LinkEnd) {
         let (skips_owner, skips_peer) = (
             without!(self, CloseSkipsOwner),
             without!(self, CloseSkipsPeer),
         );
         let Some((link, ends)) = self.links.parts_mut(end.link) else {
-            return false;
+            return;
         };
         let payer = link.payer;
         let at = ends.end_mut(end.side);
         if !at.open {
-            return false;
+            return;
         }
         at.open = false;
         for _ in 0..at.inbox.len() {
@@ -1959,7 +1966,6 @@ impl Core {
         if let Some(post) = post {
             self.close(post);
         }
-        true
     }
 
     /// Takes out a link both of whose ends are closed, with the waits to
@@ -1981,18 +1987,13 @@ impl Core {
 
     // Budgets.
 
-    /// Gives `charge` back, and readies whoever waits for the room. True if
-    /// that freed room: false for a charge of nothing, or one whose node
-    /// has retired. The charge must be
-    /// [`returnable`](Budgets::returnable).
-    pub(super) fn release(&mut self, charge: super::Charge) -> bool {
+    /// Gives `charge` back, and readies whoever waits for the room it
+    /// frees. A charge of nothing, or one whose node has retired, frees
+    /// none. The charge must be [`returnable`](Budgets::returnable).
+    pub(super) fn release(&mut self, charge: super::Charge) {
         self.budgets.let_go_of(&charge);
-        match self.budgets.release(charge) {
-            Some(node) => {
-                self.rooms_freed(node);
-                true
-            }
-            None => false,
+        if let Some(node) = self.budgets.release(charge) {
+            self.rooms_freed(node);
         }
     }
 
@@ -2184,7 +2185,7 @@ impl Core {
             let key = (link.slot_index(), link.slot_generation());
             assert(self.links.keyed_arena().values() =~= before@.links.keyed_arena().values()
                 .insert(key, verus_proofs::attachment_link(id, payer)));
-            verus_proofs::attach_kept(before@, *self, id, link, payer);
+            verus_proofs::attach_kept(before@, *self, name, mtu, payer, id);
         }
         Ok(id)
     }
