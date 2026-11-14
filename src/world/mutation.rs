@@ -54,4 +54,17 @@ pub enum Mutation {
     /// A charge counts against its own node only, and not the nodes above
     /// it.
     CountsOwnOnly,
+    /// A charge, or bytes queued on a link, is let through when its own
+    /// node has room, whatever room the nodes above it have.
+    AdmitsOwnOnly,
+    /// A refused charge leaves its bytes counted against the proc's own
+    /// node.
+    RefusalKeepsCount,
+    /// A proc spawned into the slot of a retired proc gets the retired
+    /// proc's id: the procs' arena is renumbered as each proc retires, so
+    /// no generation passes zero, and every id the core holds stays good.
+    ReusesIds,
+    /// A proc that finishes retires, with its budget node and the nodes
+    /// under it, without cancelling its children first.
+    RetireLeavesChildren,
 }
