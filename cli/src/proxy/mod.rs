@@ -82,10 +82,10 @@ where
 pub(crate) fn run(args: ProxyArgs) -> Result<(), Failure> {
     lifecycle::clear_ready_file(args.ready_file.as_deref());
     let token = Token::from_file(&args.token_file).map_err(Failure::Error)?;
-    // Client connections run on two worker threads, and the stack on a
-    // thread of its own (see `run_world`). With one thread for all of it,
-    // 50 downloads of 16 MiB at once took 2.8 to 3.1 s; with two workers,
-    // 1.6 to 2.0 s.
+    // The stack and the clients it serves run on the world's thread (see
+    // `run_world`), since the world's connections work only in tasks of
+    // the run. The two worker threads run the writer to the world's
+    // socket and the answers to clients turned away.
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
         .enable_io()
