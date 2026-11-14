@@ -90,7 +90,7 @@ pub(crate) struct Accept<C, O> {
 ///
 /// `None`, with nothing made, when the segment is not a SYN its socket
 /// takes, or another connection holds the flow.
-pub(crate) fn accept<S, P, C, O>(
+pub(crate) fn accept<S, P, C, O, W: Default>(
     env: &mut Env<'_, S, P>,
     keys: &Keys,
     flow: Flow,
@@ -99,7 +99,7 @@ pub(crate) fn accept<S, P, C, O>(
 ) -> Option<ProcId>
 where
     S: Network,
-    P: From<ConnectionProc<C, O>>,
+    P: From<ConnectionProc<C, O, W>>,
     C: Layer,
     O: SegmentOptions,
 {

@@ -291,23 +291,13 @@ impl hyper::rt::Write for TlsStream {
 }
 
 /// Waits for memory after a charge refused since `since`: `waiter` wakes
-/// the task once a release leaves room for it. Fails if the charge needed
-/// more than the whole budget, which no release can meet.
+/// the task once a release leaves room for it.
 fn wait<T>(
     budget: &Budget,
     waiter: &mut Option<Waiter>,
     cx: &mut Context<'_>,
     since: Refusals,
 ) -> Poll<io::Result<T>> {
-    if let Some(starved) = budget.starved_since(since) {
-        return Poll::Ready(Err(io::Error::new(
-            io::ErrorKind::OutOfMemory,
-            format!(
-                "the TLS connection needs {} bytes, past its budget of {}",
-                starved.need, starved.limit
-            ),
-        )));
-    }
     if !budget.refused_since(since) {
         return Poll::Ready(Err(io::Error::other(
             "the TLS connection stopped without a refused charge",

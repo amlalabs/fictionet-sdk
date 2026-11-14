@@ -325,10 +325,6 @@ impl<L: Layer, O: Observe<L::Report>> Layer for Observing<L, O> {
     fn is_terminal(&self) -> bool {
         self.layer.is_terminal()
     }
-    fn waits_for_memory(&self) -> bool {
-        self.layer.waits_for_memory()
-    }
-
     fn on_event(
         &mut self,
         env: &mut Env<'_, Self::Report, Self::Timer>,
@@ -2456,9 +2452,6 @@ impl Layer for ObservedTls {
     }
     fn is_terminal(&self) -> bool {
         self.stack.is_terminal()
-    }
-    fn waits_for_memory(&self) -> bool {
-        self.stack.waits_for_memory()
     }
     fn on_event(
         &mut self,

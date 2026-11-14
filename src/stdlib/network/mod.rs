@@ -21,6 +21,7 @@ mod state;
 pub mod tcp;
 pub mod transport;
 pub mod udp;
+mod wake;
 
 pub use connection::{
     ConnError, ConnInfo, Connection, ConnectionExt, DatagramSocket, DatagramSocketExt, Flushing,
@@ -31,3 +32,4 @@ pub use state::{
     Accepted, Bind, ElementKey, Flow, InUse, Lease, Listen, Listened, Listeners, MachineId,
     NetState, Network, Port, Protocol, TakeAccepted,
 };
+pub use wake::ConnectionWake;

@@ -782,11 +782,6 @@ impl SocketLink {
             }
             let since = self.memory.refusals();
             let Some(mut block) = self.pool.take(&self.memory, 0) else {
-                if self.memory.starved_since(since).is_some() {
-                    // A budget smaller than one block never reads a packet.
-                    self.close();
-                    return Poll::Ready(Err(RecvError::Closed));
-                }
                 // A block returned to this pool keeps its charge, so it
                 // wakes the receiver even when no memory frees.
                 if self.pool.wait_for_return(cx.waker()) {

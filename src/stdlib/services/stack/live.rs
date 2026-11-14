@@ -42,7 +42,6 @@ pub struct StreamSnapshot {
     input_over: bool,
     output_over: bool,
     idled: bool,
-    memory: bool,
     stopped: Option<super::StreamEnd>,
     works: usize,
     exhausted: bool,
@@ -64,7 +63,7 @@ impl std::hash::Hash for StreamSnapshot {
         )
             .hash(state);
         (self.idle_from, self.stalled_since, self.wake).hash(state);
-        (self.input_over, self.output_over, self.idled, self.memory).hash(state);
+        (self.input_over, self.output_over, self.idled).hash(state);
         (self.stopped.is_some(), self.works, self.exhausted).hash(state);
     }
 }
@@ -167,13 +166,6 @@ where
     lifetime: Lifetime,
     /// Armed for the next deadline, and moved as it moves.
     timer: Option<Timer>,
-    /// The budget refused the stack a charge in the last round that
-    /// settled: the stack waits for memory, and the release that makes
-    /// room wakes it. The same refusal that registers the wake stops the
-    /// idle clock, so the two never disagree. A part of the stack that
-    /// waits on a view of its own ([`Layer::waits_for_memory`]) registered
-    /// its own wake, and stops the clock the same way.
-    memory: bool,
     /// How the run ended, once it has.
     stopped: Option<StreamEnd>,
     #[cfg(feature = "explore")]
@@ -214,7 +206,6 @@ where
             input_over: self.lifetime.input_over(),
             output_over: self.lifetime.output_over(),
             idled: self.lifetime.idled(),
-            memory: self.memory,
             stopped: self.stopped,
             works: self.works.len(),
             exhausted: self.driver.exhausted(),
@@ -250,7 +241,6 @@ where
             unreported: 0,
             lifetime: Lifetime::new(limits),
             timer: None,
-            memory: false,
             #[cfg(feature = "explore")]
             mutation: None,
         }
@@ -284,7 +274,6 @@ where
             output: self.writing(),
             input: self.input.is_some(),
             work: !self.works.is_empty(),
-            memory: self.memory,
         }
     }
 
@@ -313,8 +302,7 @@ where
     /// now: `Pending` once it waits, with `cx` woken when something can
     /// move again. `Ready` when reading or writing the connection failed
     /// ([`Halt::Conn`]), or when the run ended: the stack reset the
-    /// connection or gave up on it, a charge needed more than the budget's
-    /// whole limit, or a write stalled.
+    /// connection or gave up on it, or a write stalled.
     /// After it ended it keeps answering the same.
     ///
     /// `above` takes the stack's events for what is above it, and `report`
@@ -516,25 +504,15 @@ where
             if let Some(e) = read_failed {
                 return Poll::Ready(Ok(Halt::Conn(e)));
             }
-            // The one refusal that ends the run: a need no release can ever
-            // meet, from the stack or from the runner's own read buffer or
-            // table of work. Every other one waits for memory below.
-            if let Some(starved) = self.driver.budget().starved_since(refusals)
-                && !stream_mutation!(self.mutation, IgnoreStarvation)
-            {
-                return Poll::Ready(Ok(Halt::End(self.stop(StreamEnd::Budget(starved)))));
-            }
             if moved {
                 continue;
             }
 
             // The limits, as of now. A charge refused in this round has the
-            // stack wait for memory below, and that wait is not idle; nor
-            // is a part's that waits on a view of its own, such as a child
-            // of a multiplexed connection.
-            self.memory = (self.driver.budget().refused_since(refusals)
-                && !stream_mutation!(self.mutation, IdleWhileMemory))
-                || self.driver.layer().waits_for_memory();
+            // stack wait for memory below, from the stack or from the
+            // runner's own read buffer or table of work; with nothing else
+            // outstanding that wait is idle, so a charge that never fits
+            // ends with the idle limit.
             self.lifetime.settle(now, self.outstanding());
             match self.lifetime.due(now) {
                 Some(Expiry::Stalled) => {

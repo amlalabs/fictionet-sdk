@@ -41,6 +41,7 @@ impl Procs for Kinds {
     type Own = Ring;
     type Stack = NoStack<ByteStream>;
     type Segments = NoSegments;
+    type Wake = ();
     type Socket = NoStack<Datagrams<SocketAddr>>;
     type Element = Elem;
     type Machine = NoMachine;

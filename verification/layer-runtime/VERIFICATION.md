@@ -173,10 +173,10 @@ Each property of the model is a check on every state:
 | `InputKept` | the stack takes the bytes in the order they were read, each once; when every task waits, the runner holds bytes only that the stack refused, and holds no end of input |
 | `WrittenOnce` | the bytes reported to the stack as written never pass what the connection took, and equal it when every task waits |
 | `EndAfterWrites` | once the connection is shut, it took every byte the stack wrote |
-| `IdleNeedsQuiet` | when the idle limit ends the stack's input (an end the peer did not send, or a second one), the connection had been quiet for the whole limit at every point where every task waited: no byte moved, nothing was held either way, and neither the runner, the stack nor its child waited for memory |
+| `IdleNeedsQuiet` | when the idle limit ends the stack's input (an end the peer did not send, or a second one), the connection had been quiet for the whole limit at every point where every task waited: no byte moved and nothing was held either way; a wait for memory, the runner's, the stack's or its child's, is quiet |
 | `StallNeedsNoProgress` | when the write limit gives up, output had been held for the whole limit with no byte of it taken |
 | `ResetHeardOnBreak` | a run that ends because the connection broke offered the stack one reset; any other end offered none |
-| `EndsAreEarned` | a finished or idle run has the connection shut, an idle end came from the idle limit, a reset end from the stack's reset, a budget end from a need past the whole limit |
+| `EndsAreEarned` | a finished or idle run has the connection shut, an idle end came from the idle limit, and a reset end from the stack's reset |
 | `FinishNeedsInput` | a finished or idle run has the stack's input over |
 | `Terminates` | `Model::eventually` requires an actual runner result on every fair execution, including cycles that repeatedly reach idle points while time advances |
 | (new) `CancelEnds` | a run whose region is cancelled ends with `StackError::Cancelled` before every task waits again |
@@ -184,8 +184,8 @@ Each property of the model is a check on every state:
 The configurations became three setups. The base: two bytes, idle and
 write limits of 2 ms, a stack that may pause, reset and end early, a peer
 that may reset, and cancellation. Memory: the same with a budget the
-others may fill once, a stack that may starve and a child that may wait
-for memory, and no resets or pause. Speaks: a stack that writes a byte of
+others may fill once, a stack that may ask for more than the whole limit
+and a child that may wait for memory, and no resets or pause. Speaks: a stack that writes a byte of
 its own when its 1 ms timer fires. `StreamRunner_halfclose.cfg` checked
 `FinishNeedsInput` alone on the base configuration, which the base setup
 checks with the rest.
@@ -195,7 +195,7 @@ hold, the times the properties measure from, and the runner's own state,
 which the production runner leaves in a `StreamProbe` after each poll
 behind the `explore` feature: what it holds each way, its read buffer,
 what it has not flushed or reported, its idle and write clocks, the ends
-of both directions, its memory flag, its work, how it stopped and the
+of both directions, its work, how it stopped and the
 instant its timer wakes it, every time relative to now. A clock older
 than the longest limit reads as that limit, since the runner only asks
 whether a limit has run out. The key holds no move at a point where every
@@ -473,20 +473,17 @@ It moved here from the serving engine with its proof:
 ## Kani over the idle clock: `kani/lifetime.rs`
 
 `Lifetime` keeps the idle and write limits for the stream runner and
-`Session`. A stream that waits for memory is not waiting for its peer, so
-`Outstanding::memory` stops the idle clock as work does, and leaves the
-write clock alone. The runners set it from a refusal through their own
-view in the round that settles, or from `Layer::waits_for_memory`: a
-`Children` router answers it for each child that waits on a view of its
-own, from that child's refusal until a visit finds room or the child
-closes (`the_router_waits_for_memory_while_a_child_does`,
-`a_child_waiting_for_memory_keeps_its_connection_from_idling`):
+`Session`. A stream is idle when nothing is outstanding: no output, no
+input held and no work. A wait for memory with nothing else outstanding
+is idle, so a charge that never fits ends with the idle limit
+(`a_child_waiting_for_memory_leaves_its_connection_idle`,
+`a_stream_stack_needing_more_than_the_limit_waits_until_the_idle_limit`):
 
 | Harness | Proves | Unwind | Checks | Result |
 | --- | --- | ---: | ---: | --- |
-| `the_idle_clock_stops_while_memory_waits` | over three settles at symbolic `u8` times, with symbolic `u8` limits and flags: the idle deadline is never earlier than an idle limit after the first settle that found the stream quiet since its last busy one (busy: output, input, work or memory); a settle that finds the stream waiting for memory leaves no idle deadline; a twin that never waits for memory keeps the same write clock | 4 | 247 (3 unreachable) | all pass, 5.3 s (November 10, 2026) |
+| `a_quiet_settle_leaves_the_idle_clock_running` | over three settles at symbolic `u8` times, with symbolic `u8` limits and flags: the idle deadline is never earlier than an idle limit after the first settle that found the stream quiet since its last busy one (busy: output, input or work); a settle that finds nothing outstanding leaves the idle clock running | 4 | | not run |
 
-The random model test `the_idle_deadline_never_falls_inside_a_wait_for_memory`
+The random model test `a_quiet_settle_leaves_the_idle_deadline_running`
 (`lifetime.rs`) checks the same over 256 seeds of 64 steps, with the
 clock resets (`took_input`, `wrote`, `interrupt`) mixed in.
 
@@ -942,3 +939,29 @@ The rest drive a `Driver` too and were not run: the `charged!`,
 `encoding_is_not_called_without_its_reservation` and the two
 `a_refused_*_after_release`. `admission.rs`, `lifetime.rs`, `ntp.rs`,
 `ntp_reply.rs` and `plc.rs` compiled throughout and were not rerun.
+
+## The idle clock runs while a stack waits for memory (November 14, 2026)
+
+A stack that waits for memory with nothing else outstanding is idle.
+`Outstanding::memory`, `Layer::waits_for_memory` and the memory flags of
+the runners, `Session` and `Children` are gone. So is the separate end for
+a charge larger than the whole limit: `StreamEnd::Budget`,
+`DatagramEnd::Budget`, `Starved` and `Budget::starved_since`. Such a
+charge is refused as any other is, notes its need, and waits; no release
+meets that need, and the connection's idle limit ends it. A new stream or
+channel that finds no room is still refused at once with its protocol's
+reason.
+
+- `lifetime.rs`: the Kani harness is now
+  `a_quiet_settle_leaves_the_idle_clock_running`, and the random model
+  test `a_quiet_settle_leaves_the_idle_deadline_running`.
+- The stream exploration counts a wait for memory as quiet. Output the
+  stack queued and has not paid a copy of is a wait for memory, not held
+  output. The stack's request past the limit is now a run that must end
+  on its idle limit. The controls `HidesChildWait`, `IdleWhileMemory` and
+  `IgnoreStarvation` checked rules that no longer exist and are gone.
+- The datagram runner has no idle limit. A datagram stack whose charge
+  never fits waits, and only its own timers or the socket end it.
+- `verification/layer/tla/ChildMemory.tla` still models a child
+  closed for a need past its limit and the wait told to the runner
+  (`StarvedClosesAlone`, `WaitTold`). No Rust test or xtask reads it.

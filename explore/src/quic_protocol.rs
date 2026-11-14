@@ -349,6 +349,20 @@ impl Model for Versions {
     fn apply(&self, state: &mut State, choice: Choice) {
         state.preference = VersionList::new(&choice.preference).unwrap();
         state.offered = VersionList::new(&choice.offered).unwrap();
+        self.decide(state, choice);
+    }
+
+    fn check(&self, state: &State) -> Result<(), Violation> {
+        self.check_decision(state)
+    }
+
+    fn settled(&self, _: &State) -> bool {
+        true
+    }
+}
+
+impl Versions {
+    fn decide(&self, state: &mut State, choice: Choice) {
         let offer = if self.policy == Policy::IgnoreOffer {
             VersionList::new(&VERSIONS).unwrap()
         } else {
@@ -381,7 +395,7 @@ impl Model for Versions {
         state.input = Some(choice);
     }
 
-    fn check(&self, state: &State) -> Result<(), Violation> {
+    fn check_decision(&self, state: &State) -> Result<(), Violation> {
         let Some(input) = &state.input else {
             return Ok(());
         };
@@ -412,9 +426,122 @@ impl Model for Versions {
         }
         Ok(())
     }
+}
 
-    fn settled(&self, _: &State) -> bool {
-        true
+/// Constructs the independent caller lists in either order before deciding.
+/// Both orders retain the complete input and meet before a production call.
+pub struct StagedVersions {
+    pub policy: Policy,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Stage {
+    Input(Choice),
+    Preference,
+    Offer,
+    Decide,
+}
+
+pub struct StagedState {
+    input: Option<Choice>,
+    preference: Option<VersionList>,
+    offered: Option<VersionList>,
+    decision: State,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Hash)]
+pub struct StagedKey {
+    input: Option<Choice>,
+    preference: Option<VersionList>,
+    offered: Option<VersionList>,
+    decision: Key,
+}
+
+impl StateKey for StagedState {
+    type Key = StagedKey;
+    type Clock = ();
+
+    fn key(&self) -> StagedKey {
+        StagedKey {
+            input: self.input.clone(),
+            preference: self.preference,
+            offered: self.offered,
+            decision: self.decision.key(),
+        }
+    }
+
+    fn clock(&self) {}
+}
+
+impl Model for StagedVersions {
+    type State = StagedState;
+    type Choice = Stage;
+    type Violation = Violation;
+
+    fn start(&self) -> StagedState {
+        StagedState {
+            input: None,
+            preference: None,
+            offered: None,
+            decision: Versions {
+                policy: self.policy,
+            }
+            .start(),
+        }
+    }
+
+    fn choices(&self, state: &StagedState, out: &mut Vec<Stage>) {
+        if state.input.is_none() {
+            let mut inputs = Vec::new();
+            Versions {
+                policy: self.policy,
+            }
+            .choices(&state.decision, &mut inputs);
+            out.extend(inputs.into_iter().map(Stage::Input));
+        } else if state.decision.input.is_none() {
+            if state.preference.is_none() {
+                out.push(Stage::Preference);
+            }
+            if state.offered.is_none() {
+                out.push(Stage::Offer);
+            }
+            if state.preference.is_some() && state.offered.is_some() {
+                out.push(Stage::Decide);
+            }
+        }
+    }
+
+    fn apply(&self, state: &mut StagedState, stage: Stage) {
+        match stage {
+            Stage::Input(input) => state.input = Some(input),
+            Stage::Preference => {
+                state.preference =
+                    Some(VersionList::new(&state.input.as_ref().unwrap().preference).unwrap());
+            }
+            Stage::Offer => {
+                state.offered =
+                    Some(VersionList::new(&state.input.as_ref().unwrap().offered).unwrap());
+            }
+            Stage::Decide => {
+                state.decision.preference = state.preference.take().unwrap();
+                state.decision.offered = state.offered.take().unwrap();
+                Versions {
+                    policy: self.policy,
+                }
+                .decide(&mut state.decision, state.input.clone().unwrap());
+            }
+        }
+    }
+
+    fn check(&self, state: &StagedState) -> Result<(), Violation> {
+        Versions {
+            policy: self.policy,
+        }
+        .check(&state.decision)
+    }
+
+    fn settled(&self, state: &StagedState) -> bool {
+        state.decision.input.is_some()
     }
 }
 
@@ -422,6 +549,48 @@ impl Model for Versions {
 mod tests {
     use super::*;
     use crate::{Bounds, Verdict, explore};
+
+    #[test]
+    fn independent_list_construction_converges_before_the_decision() {
+        for policy in [
+            Policy::Production,
+            Policy::IgnoreOffer,
+            Policy::IgnoreDowngrade,
+            Policy::JudgeNegotiated,
+        ] {
+            let original = Versions { policy };
+            let staged = StagedVersions { policy };
+            let mut inputs = Vec::new();
+            original.choices(&original.start(), &mut inputs);
+            for input in inputs {
+                let mut preference_first = staged.start();
+                let mut offer_first = staged.start();
+                staged.apply(&mut preference_first, Stage::Input(input.clone()));
+                staged.apply(&mut offer_first, Stage::Input(input.clone()));
+                staged.apply(&mut preference_first, Stage::Preference);
+                staged.apply(&mut preference_first, Stage::Offer);
+                staged.apply(&mut offer_first, Stage::Offer);
+                staged.apply(&mut offer_first, Stage::Preference);
+                assert_eq!(preference_first.key(), offer_first.key());
+                assert!(!staged.settled(&preference_first));
+                let mut choices = Vec::new();
+                staged.choices(&preference_first, &mut choices);
+                assert_eq!(choices, [Stage::Decide]);
+                let mut other_choices = Vec::new();
+                staged.choices(&offer_first, &mut other_choices);
+                assert_eq!(choices, other_choices);
+                staged.apply(&mut preference_first, Stage::Decide);
+                staged.apply(&mut offer_first, Stage::Decide);
+                let mut expected = original.start();
+                original.apply(&mut expected, input);
+                assert_eq!(preference_first.key(), offer_first.key());
+                assert_eq!(preference_first.decision.key(), expected.key());
+                assert_eq!(staged.check(&preference_first), original.check(&expected));
+                assert_eq!(staged.check(&offer_first), original.check(&expected));
+                assert!(staged.settled(&preference_first));
+            }
+        }
+    }
 
     #[test]
     fn production_version_decisions_and_wrong_callers() {
