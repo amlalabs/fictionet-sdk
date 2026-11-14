@@ -161,10 +161,10 @@ enum State {
 /// lost. The other end then receives every packet that was already sent to
 /// it, and after that [`Cx::recv`] returns [`RecvError::Closed`]. That
 /// holds for one link. A chain of them, such as a sandbox behind a
-/// [`stdlib::network::delay`](crate::stdlib::network::delay), may lose
-/// packets on the way: each stdlib task stops when its region is
-/// cancelled, and on `Closed` by its own rule. A `delay` stops as soon as
-/// either side closes, and drops what it still holds. [Three kinds of
+/// [`Shaper`](crate::stdlib::network::Shaper), may lose packets on the
+/// way: each stdlib task stops when its region is cancelled, and on
+/// `Closed` by its own rule. A shaper goes as soon as either side closes,
+/// and drops what it still holds. [Three kinds of
 /// functions](crate::stdlib#three-kinds-of-functions) lists the rule of
 /// each.
 ///
@@ -296,7 +296,7 @@ impl End {
     /// An end from [`pair`] has no size limit, so its `send` never drops a
     /// packet while the other end exists. To model a link whose queue
     /// fills up and drops packets, add one on purpose with
-    /// [`stdlib::network::bottleneck`](crate::stdlib::network::bottleneck),
+    /// [`Shaper::bottleneck`](crate::stdlib::network::Shaper::bottleneck),
     /// or make the pair with [`pair_with_limit`].
     ///
     /// # Panics

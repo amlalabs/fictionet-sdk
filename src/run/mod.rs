@@ -113,9 +113,8 @@ pub enum RunMode {
 /// A turn is not a length of time. A lab moves its clock only when no
 /// task is ready, and a real run reads its clock once a turn, so which
 /// turn a packet arrives in says nothing about when. A packet takes time
-/// only where the world gives it some: a link made with
-/// [`delay`](crate::stdlib::network::delay) or
-/// [`bottleneck`](crate::stdlib::network::bottleneck) adds its delay, and
+/// only where the world gives it some: a link through a
+/// [`Shaper`](crate::stdlib::network::Shaper) adds its delay, and
 /// an end from [`pair`](crate::pair) adds none.
 ///
 /// A task gives the thread back whenever it waits. The run polls a task at

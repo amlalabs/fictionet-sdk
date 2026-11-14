@@ -77,12 +77,15 @@
 //! the start of one:
 //!
 //! ```
+//! use fictionet::stdlib::network::{LINK_OUTPUT, Shaper, net::Role};
 //! use fictionet::{Attachments, Cx, Result, stdlib, time::ms};
 //!
 //! async fn world(fcx: Cx, mut attachments: Attachments) -> Result {
 //!     let budget = fcx.budget(256 << 20); // what the sandbox may hold in the world
 //!     let agent = attachments.get(&fcx, "agent", &budget).await?;
-//!     let link = stdlib::network::delay(&fcx, ms(50), agent);
+//!     let (link, mine) = fictionet::pair_with_limit(LINK_OUTPUT);
+//!     let ends = vec![(agent.into(), Role::Attachment), (mine, Role::Gateway)];
+//!     fictionet::fabric::add(&fcx, Shaper::delay(ms(50)), ends);
 //!     let (v4, v6, _) = stdlib::network::ip::split_versions(&fcx, link);
 //!     // route v4 and v6 through a stdlib::network::net::Fabric
 //!     Ok(())
@@ -90,12 +93,14 @@
 //! ```
 //!
 //! The first line waits for the sandbox named `agent` to attach. The next
-//! line puts a 50 ms delay in front of it, and the one after splits its
-//! traffic into IPv4 and IPv6. A complete world would go on to connect `v4`
-//! and `v6` to more stdlib code, such as a router and the machines behind
-//! it. The `delay` and `split_versions` calls each start one background
-//! task, return immediately, and hand back new ends for the next call
-//! to use:
+//! three put a 50 ms delay in front of it, a [`Shaper`] in the run's
+//! fabric between the agent's end and a new one, and the one after splits
+//! its traffic into IPv4 and IPv6. A complete world would go on to
+//! connect `v4` and `v6` to more stdlib code, such as a router and the
+//! machines behind it. The delay and the split each return immediately
+//! and hand on new ends for the next call to use:
+//!
+//! [`Shaper`]: stdlib::network::Shaper
 //!
 #![doc = include_str!("../docs/diagrams/world.svg")]
 //!

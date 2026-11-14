@@ -534,8 +534,7 @@
 //! `start` takes the world's [`fictionet::Attachments`], so it serves every
 //! sandbox that attaches. To compose a path by hand, take each attachment
 //! with [`Attachments::next`](fictionet::Attachments::next) and wrap its
-//! interface with [`delay`](fictionet::stdlib::network::delay),
-//! [`bottleneck`](fictionet::stdlib::network::bottleneck), or
+//! interface with a [`Shaper`](fictionet::stdlib::network::Shaper) or a
 //! [`filter`](fictionet::stdlib::network::filter).
 //!
 //! [`Sites::into_net`] gives the [`fictionet::stdlib::world::net::Net`] before

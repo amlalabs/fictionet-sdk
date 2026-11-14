@@ -323,7 +323,7 @@ fn world_udp_host_serves_several_http3_connections_on_one_socket() {
 fn world_http3_transfers_recover_from_bidirectional_handshake_and_packet_loss() {
     use fictionet_test_support::{Done, ended_with_done, sandbox::machine, within};
     use std::sync::atomic::{AtomicUsize, Ordering};
-    use stdlib::network::{Direction, delay, filter};
+    use stdlib::network::{Direction, Shaper, filter};
     use stdlib::world::net::{Net, Pools};
 
     within(Duration::from_secs(60), || {
@@ -371,7 +371,11 @@ fn world_http3_transfers_recover_from_bidirectional_handshake_and_packet_loss() 
                 });
                 let client = machine(
                     &fcx,
-                    delay(&fcx, Duration::from_millis(1), lossy),
+                    fictionet_test_support::link(
+                        &fcx,
+                        Shaper::delay(Duration::from_millis(1)),
+                        lossy,
+                    ),
                     remote.ip(),
                 );
                 let mut socket = client.udp.bind(remote.port())?;

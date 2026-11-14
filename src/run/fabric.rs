@@ -102,46 +102,92 @@ pub fn attach(fcx: &Cx, fabric: FabricId, machine: MachineId, element: ElementId
     );
 }
 
-/// Wires `end`, a task's end in `fcx`'s run, to `element`, which fabric
-/// `fabric` opens as an element of its own ([`Change::Open`]), joined to
-/// `join` in `join_role`, as a step of the task being polled: the run's
-/// world keeps `element` under a new key until the fabric takes it. When
-/// `end`'s far end closes, the element goes. An element the fabric
-/// refuses, or that is opened in a fabric that has ended, goes, and `end`
-/// closes.
+/// Opens `element` as an element of fabric `fabric` ([`Change::Open`]),
+/// joined to an element if `join` names one, and wires each end in
+/// `plugs`, a task's end in `fcx`'s run, to it in its role, as a step of
+/// the task being polled: the run's world keeps `element` under a new key
+/// until the fabric takes it. When the far end of any of the ends closes,
+/// the element goes, and the rest of its ends close. An element the fabric
+/// refuses, or that is opened in a fabric that has ended, goes, and every
+/// end closes.
 ///
 /// # Panics
 ///
 /// Outside the tasks of `fcx`'s run, and when another task waits to
-/// receive at `end`.
+/// receive at one of the ends.
 pub fn open(
     fcx: &Cx,
     fabric: FabricId,
-    join: ElementId,
-    join_role: Role,
-    end: End,
+    join: Option<(ElementId, Role)>,
+    plugs: Vec<(End, Role)>,
     element: WorldElem,
 ) {
-    let end = now(fcx, end.into_link(fcx));
+    let plugs = plugs
+        .into_iter()
+        .map(|(end, role)| (now(fcx, end.into_link(fcx)), role))
+        .collect();
     now(
         fcx,
         Opening {
             fabric,
             join,
-            join_role: Some(join_role),
-            end,
+            plugs,
             element: Some(element),
         },
     );
+}
+
+/// Puts `element` in the run's own fabric, joined to nothing, and wires
+/// each end in `plugs`, a task's end in `fcx`'s run, to it in its role, as
+/// [`open`] does. The run has one such fabric, started the first time an
+/// element is put in it. What a task that holds the far end of one of the
+/// ends sends goes through the element at once, in the same turn.
+///
+/// # Panics
+///
+/// Outside the tasks of `fcx`'s run, and when another task waits to
+/// receive at one of the ends.
+pub fn add(fcx: &Cx, element: impl Into<WorldElem>, plugs: Vec<(End, Role)>) {
+    let fabric = match now(fcx, FabricOfRun) {
+        Some(fabric) => fabric,
+        None => {
+            let fabric = start(fcx, Fabric::new());
+            now(fcx, KeepFabric(fabric));
+            fabric
+        }
+    };
+    open(fcx, fabric, None, plugs, element.into());
+}
+
+/// The step that gives the run's own fabric, once there is one.
+struct FabricOfRun;
+
+impl Step<AsyncState, RunProc> for FabricOfRun {
+    type Output = Option<FabricId>;
+
+    fn step(&mut self, env: &mut Env<'_, AsyncState, RunProc>) -> Poll<Option<FabricId>> {
+        Poll::Ready(env.state().fabric)
+    }
+}
+
+/// The step that keeps `.0` as the run's own fabric.
+struct KeepFabric(FabricId);
+
+impl Step<AsyncState, RunProc> for KeepFabric {
+    type Output = ();
+
+    fn step(&mut self, env: &mut Env<'_, AsyncState, RunProc>) -> Poll<()> {
+        env.state().fabric = Some(self.0);
+        Poll::Ready(())
+    }
 }
 
 /// The step of [`open`]: keeps the element under a new key, and rings the
 /// fabric with the change that opens it.
 struct Opening {
     fabric: FabricId,
-    join: ElementId,
-    join_role: Option<Role>,
-    end: LinkEnd,
+    join: Option<(ElementId, Role)>,
+    plugs: Vec<(LinkEnd, Role)>,
     element: Option<WorldElem>,
 }
 
@@ -154,9 +200,8 @@ impl Step<AsyncState, RunProc> for Opening {
         env.state().opening.insert(key, element);
         let change = Change::Open {
             key,
-            join: self.join,
-            join_role: self.join_role.take().expect("an opening is stepped once"),
-            end: self.end,
+            join: self.join.take(),
+            plugs: std::mem::take(&mut self.plugs),
         };
         Ring::new(self.fabric, change).step(env)
     }
