@@ -34,7 +34,9 @@ use fictionet_explore::route::{
 use fictionet_explore::runners::{Carrier, DatagramRunner, Kind, Runner, StreamRunner};
 use fictionet_explore::ssh_channel::{Adjust, Claim, Policy, Violation};
 use fictionet_explore::stream::{self, Stream};
-use fictionet_explore::tcp_port_zero_binding::{Allocation, Exhaustion, Preparation};
+use fictionet_explore::tcp_port_zero_binding::{
+    Allocation, Exhaustion, INSTALLATIONS, Preparation,
+};
 use fictionet_explore::tcp_port_zero_socket::{SocketLifecycle, Violation as SocketViolation};
 use fictionet_explore::websocket_assembly::{self, Assembly, Implementation};
 use fictionet_explore::websocket_echo::{self, Echo, Style};
@@ -1145,7 +1147,13 @@ impl Exploration {
             Exploration::TcpPortZero => failed([
                 check("TCP port allocation", &Allocation, Expect::Holds),
                 check("TCP ephemeral range exhaustion", &Exhaustion, Expect::Holds),
-                check("TCP host preparation", &Preparation, Expect::Holds),
+                check(
+                    "TCP host preparation",
+                    &Preparation {
+                        installations: INSTALLATIONS,
+                    },
+                    Expect::Holds,
+                ),
                 audited(
                     "TCP socket port identity and lifecycle",
                     &SocketLifecycle {
