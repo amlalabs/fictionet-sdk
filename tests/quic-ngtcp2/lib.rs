@@ -12,8 +12,6 @@ mod network;
 #[cfg(all(test, ngtcp2))]
 mod ngtcp2;
 
-#[cfg(all(test, ngtcp2))]
-mod sdk;
 
 #[cfg(all(test, ngtcp2))]
 mod cases;

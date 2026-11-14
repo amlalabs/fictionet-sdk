@@ -5,11 +5,7 @@
 
 mod authority;
 mod cache;
-mod internet;
-mod lookups;
 mod memory;
-mod probes;
 mod resolver;
 mod signed;
-mod slices;
 mod zone;

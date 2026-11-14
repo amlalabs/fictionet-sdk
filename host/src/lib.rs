@@ -9,8 +9,6 @@
 
 #![deny(unsafe_code, unsafe_op_in_unsafe_fn)]
 
-#[cfg(all(not(target_arch = "wasm32"), feature = "raw-ethernet"))]
-pub mod raw;
 
 #[cfg(all(target_os = "linux", feature = "af-xdp"))]
 #[allow(
@@ -25,8 +23,6 @@ fictionet::cfg_web_proxy! {
     pub use client::Client;
 }
 
-#[cfg(not(target_arch = "wasm32"))]
-pub mod dns;
 
 // Filesystem capacity has no standard library query; keep its FFI here.
 #[cfg(all(target_os = "linux", feature = "filesystem"))]

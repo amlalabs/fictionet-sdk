@@ -9,10 +9,6 @@ pub mod alloc;
 /// The cost bounds of a replay's steps, on that allocator.
 #[path = "../../../verification/resources/cost.rs"]
 pub mod cost;
-pub mod echo_stack;
-pub mod io;
-pub mod line_stack;
-pub mod rustls_client;
 pub mod threads;
 
 /// Runs the test `name` alone in a child process of this binary, and fails

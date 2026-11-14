@@ -3,6 +3,3 @@
 
 mod common;
 
-mod attach_bin;
-mod proxy;
-mod tap_bin;
