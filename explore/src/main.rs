@@ -1551,8 +1551,9 @@ impl Exploration {
                 // state, and two of these pass the 6 GB the explorer runs
                 // in on it: FourRunnersTwice, and ThreeRunnersTwice with a
                 // spurious failure. They take the set walk, which checks
-                // every state and every dead end but finds no cycle; the
-                // cycle check stays on the graph walk of the others.
+                // every state and every dead end, and finds a cycle that
+                // closes on its path: here the clock, the releases, follows
+                // from the key, so every cycle keeps it still and is found.
                 // FourRunnersTwice with a spurious failure is not run.
                 let cases = WakeCase::ALL.into_iter().flat_map(|case| {
                     let spurious: &[bool] = if case == WakeCase::FourRunnersTwice {
@@ -1566,7 +1567,9 @@ impl Exploration {
                         let model = wake(case, WakeMutation::None, spurious);
                         match (case, spurious) {
                             (WakeCase::FourRunnersTwice, _)
-                            | (WakeCase::ThreeRunnersTwice, true) => check_set(&name, &model, SET),
+                            | (WakeCase::ThreeRunnersTwice, true) => {
+                                check_set(&name, &model, Expect::HoldsBySet, SET)
+                            }
                             _ => check_within(&name, &model, Expect::Holds, LARGE),
                         }
                     })
@@ -1618,6 +1621,12 @@ impl Exploration {
                         "the budget's wake waking an asker at once, TwoRunners (control)",
                         &wake(WakeCase::TwoRunners, WakeMutation::WakesAtOnce, false),
                         Expect::ClockStill,
+                    ),
+                    check_set(
+                        "the budget's wake waking an asker at once, TwoRunners, on the set walk (control)",
+                        &wake(WakeCase::TwoRunners, WakeMutation::WakesAtOnce, false),
+                        Expect::ClockStill,
+                        LARGE,
                     ),
                 ];
                 // The reduction drops orders that cannot differ, and with
@@ -3216,15 +3225,14 @@ fn check_within<M: Model>(name: &str, model: &M, expect: Expect, bounds: Bounds)
 }
 
 /// Walks every state of `model` within `bounds` with the set walk
-/// ([`explore_set`]), prints the report, and says whether every state
-/// passed the check with no deadlock.
-fn check_set<M: Model>(name: &str, model: &M, bounds: Bounds) -> bool {
+/// ([`explore_set`]), prints the report, and says whether it met `expect`.
+fn check_set<M: Model>(name: &str, model: &M, expect: Expect, bounds: Bounds) -> bool {
     let began = Instant::now();
     let report = explore_set(model, bounds);
     let took = began.elapsed();
-    let met = Expect::HoldsBySet.met_by(&report.verdict);
+    let met = expect.met_by(&report.verdict);
     let mark = if met { "ok" } else { "FAILED" };
-    println!("{mark}: {name}, set walk, expected HoldsBySet, in {took:.2?}, {report}");
+    println!("{mark}: {name}, set walk, expected {expect:?}, in {took:.2?}, {report}");
     met
 }
 
