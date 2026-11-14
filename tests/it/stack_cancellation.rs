@@ -17,9 +17,7 @@ use fictionet::prelude::*;
 use fictionet::stdlib::codec::LineError;
 use fictionet::stdlib::layer::{Budget, Harness, LayerWork, Switch};
 use fictionet::stdlib::network::{ConnError, ConnInfo, Connection, tcp};
-use fictionet::stdlib::services::stack::{
-    self, StackError, StreamEnd, StreamLimits, Tunnel,
-};
+use fictionet::stdlib::services::stack::{self, StackError, StreamEnd, StreamLimits, Tunnel};
 use fictionet::world::{Env, Step};
 use fictionet::{Cancelled, Cx, Seed, Spawn, Spawned, TaskWorks};
 
@@ -103,9 +101,8 @@ impl Drop for Retaining {
 fn dropping_a_harness_drops_the_stack_and_its_work() {
     fictionet::block_on(fictionet::lab(Seed::from_u64(0), |fcx| async move {
         let lifetime = Arc::new(Lifetime::default());
-        let mut harness =
-            Harness::new(Seed::from_u64(0), Lined::new(Retaining(lifetime.clone())))
-                .with_worker(TaskWorks::new(&fcx));
+        let mut harness = Harness::new(Seed::from_u64(0), Lined::new(Retaining(lifetime.clone())))
+            .with_worker(TaskWorks::new(&fcx));
         harness.settle()?;
         assert_eq!(harness.jobs(), 2);
         assert_eq!(lifetime.work_dropped.load(Ordering::SeqCst), 0);

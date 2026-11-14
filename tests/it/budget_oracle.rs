@@ -39,10 +39,9 @@ use fictionet::stdlib::network::transport::TcpControl;
 use fictionet::stdlib::network::{ConnInfo, tcp};
 use fictionet::stdlib::protocols::{fields, hpack, http2};
 use fictionet::stdlib::services::ca::Ca;
-use fictionet::stdlib::services::stack::Polling;
 use fictionet::stdlib::web::httpd::{Http1, Responder};
 use fictionet::time::Instant;
-use fictionet::{Seed, SeededEntropy, block_on, lab};
+use fictionet::{Seed, SeededEntropy, TaskWorks, block_on, lab};
 
 use crate::common::alloc::{Owner, measuring_as, unmeasured};
 
@@ -251,35 +250,41 @@ fn http1_holds_no_heap_its_budget_does_not_cover() {
         );
         input.extend(std::iter::repeat_n(b'b', BODY));
     }
-    let budget = Budget::new(512 << 10);
-    let mut oracle = Oracle::new("HTTP/1", &budget);
-    let mut h = oracle.step(|| {
-        let mut h = Harness::with_budget(Seed::from_u64(1), Http1::new(handler), budget.clone())
-            .with_worker(Polling::new());
-        h.settle().unwrap();
-        h
-    });
-    oracle.settled();
-    let mut answered = 0;
-    for piece in input.chunks(1000) {
-        answered += oracle.step(|| {
-            h.push(piece).unwrap();
-            let out = h.take_output();
-            out.windows(12).filter(|w| w == b"HTTP/1.1 200").count()
-        });
-        oracle.check(h.unread());
-    }
-    while h.unread() > 0 || h.jobs() > 0 {
-        answered += oracle.step(|| {
+    block_on(lab(Seed::from_u64(1), move |fcx| async move {
+        let budget = Budget::new(512 << 10);
+        let mut oracle = Oracle::new("HTTP/1", &budget);
+        let mut h = oracle.step(|| {
+            let mut h =
+                Harness::with_budget(Seed::from_u64(1), Http1::new(handler), budget.clone())
+                    .with_worker(TaskWorks::new(&fcx));
             h.settle().unwrap();
-            let out = h.take_output();
-            out.windows(12).filter(|w| w == b"HTTP/1.1 200").count()
+            h
         });
-        oracle.check(h.unread());
-    }
-    assert_eq!(answered, REQUESTS);
-    oracle.step(|| drop(h));
-    oracle.finish();
+        oracle.settled();
+        let mut answered = 0;
+        for piece in input.chunks(1000) {
+            answered += oracle.step(|| {
+                h.push(piece).unwrap();
+                let out = h.take_output();
+                out.windows(12).filter(|w| w == b"HTTP/1.1 200").count()
+            });
+            oracle.check(h.unread());
+        }
+        while h.unread() > 0 || h.jobs() > 0 {
+            fcx.idle().await?;
+            answered += oracle.step(|| {
+                h.settle().unwrap();
+                let out = h.take_output();
+                out.windows(12).filter(|w| w == b"HTTP/1.1 200").count()
+            });
+            oracle.check(h.unread());
+        }
+        assert_eq!(answered, REQUESTS);
+        oracle.step(|| drop(h));
+        oracle.finish();
+        Ok(())
+    }))
+    .unwrap();
 }
 
 /// A HEADERS frame for a POST on `stream`, carrying `large` as a header,
@@ -365,55 +370,60 @@ fn http2_holds_no_heap_its_budget_does_not_cover() {
             .unwrap();
         }
     }
-    let budget = Budget::new(192 << 10);
-    let mut oracle = Oracle::new("HTTP/2", &budget);
-    let mut h = oracle.step(|| {
-        let mut h = Harness::with_budget(
-            Seed::from_u64(1),
-            Responder::new(handler).http2(&ScopeSource::default()),
-            budget.clone(),
-        )
-        .with_worker(Polling::new());
-        h.settle().unwrap();
-        h
-    });
-    let mut output = Vec::new();
-    let mut pieces = input.chunks(1000);
-    let first = pieces.next().unwrap();
-    output.extend(oracle.step(|| {
-        h.push(first).unwrap();
-        written(&mut h)
-    }));
-    oracle.settled();
-    oracle.check(h.unread());
-    for piece in pieces {
-        output.extend(oracle.step(|| {
-            h.push(piece).unwrap();
-            written(&mut h)
-        }));
-        oracle.check(h.unread());
-    }
-    while h.unread() > 0 || h.jobs() > 0 {
-        output.extend(oracle.step(|| {
+    block_on(lab(Seed::from_u64(1), move |fcx| async move {
+        let budget = Budget::new(192 << 10);
+        let mut oracle = Oracle::new("HTTP/2", &budget);
+        let mut h = oracle.step(|| {
+            let mut h = Harness::with_budget(
+                Seed::from_u64(1),
+                Responder::new(handler).http2(&ScopeSource::default()),
+                budget.clone(),
+            )
+            .with_worker(TaskWorks::new(&fcx));
             h.settle().unwrap();
+            h
+        });
+        let mut output = Vec::new();
+        let mut pieces = input.chunks(1000);
+        let first = pieces.next().unwrap();
+        output.extend(oracle.step(|| {
+            h.push(first).unwrap();
             written(&mut h)
         }));
+        oracle.settled();
         oracle.check(h.unread());
-    }
-    let mut answered = 0;
-    let mut rest = &output[..];
-    while !rest.is_empty() {
-        let header = http2::FrameHeader::parse(&rest[..9]).unwrap();
-        if let http2::Frame::Headers(headers) =
-            http2::Frame::parse(&rest[..9 + header.length]).unwrap()
-        {
-            answered += usize::from(headers.stream % 2 == 1);
+        for piece in pieces {
+            output.extend(oracle.step(|| {
+                h.push(piece).unwrap();
+                written(&mut h)
+            }));
+            oracle.check(h.unread());
         }
-        rest = &rest[9 + header.length..];
-    }
-    assert_eq!(answered, STREAMS as usize, "every stream answered");
-    oracle.step(|| drop(h));
-    oracle.finish();
+        while h.unread() > 0 || h.jobs() > 0 {
+            fcx.idle().await?;
+            output.extend(oracle.step(|| {
+                h.settle().unwrap();
+                written(&mut h)
+            }));
+            oracle.check(h.unread());
+        }
+        let mut answered = 0;
+        let mut rest = &output[..];
+        while !rest.is_empty() {
+            let header = http2::FrameHeader::parse(&rest[..9]).unwrap();
+            if let http2::Frame::Headers(headers) =
+                http2::Frame::parse(&rest[..9 + header.length]).unwrap()
+            {
+                answered += usize::from(headers.stream % 2 == 1);
+            }
+            rest = &rest[9 + header.length..];
+        }
+        assert_eq!(answered, STREAMS as usize, "every stream answered");
+        oracle.step(|| drop(h));
+        oracle.finish();
+        Ok(())
+    }))
+    .unwrap();
 }
 
 #[test]

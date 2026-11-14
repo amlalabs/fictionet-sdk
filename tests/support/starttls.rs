@@ -12,7 +12,7 @@ use std::{
     collections::VecDeque,
     convert::Infallible,
     future::poll_fn,
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, Weak},
     task::{Poll, Waker},
     time::Duration,
 };
@@ -61,6 +61,9 @@ pub(super) struct Mail {
     inbox: Option<Inbox>,
     /// Whether work waits on the inbox.
     pub(super) waiting: bool,
+    /// Held while the session lives: its work ends with it.
+    #[audit(skip)]
+    alive: Arc<()>,
     /// What a careless session does with plaintext pipelined after
     /// STARTTLS, instead of dropping it.
     pub(super) careless: Option<Careless>,
@@ -100,14 +103,20 @@ pub(super) fn fill(book: &Book, fill: &str) {
     }
 }
 
-/// Waits for the next fill in one inbox, as a task of the run. `None` if
-/// it was cancelled before one came.
+/// Waits for the next fill in one inbox, as a task of the run, for the
+/// session that asked while it lives. `None` if it was cancelled before
+/// one came.
 #[derive(fictionet_buf::Audit)]
-pub(super) struct NextFill(Spawned<String>);
+pub(super) struct NextFill {
+    next: Spawned<String>,
+    #[audit(skip)]
+    session: Weak<()>,
+}
 
 impl NextFill {
-    fn new(inbox: Inbox) -> NextFill {
-        NextFill(Spawned::new(move |_| {
+    fn new(inbox: Inbox, session: &Arc<()>) -> NextFill {
+        let session = Arc::downgrade(session);
+        let next = Spawned::new(move |_| {
             poll_fn(move |cx| {
                 let mut fills = inbox.lock().unwrap();
                 match fills.queue.pop_front() {
@@ -118,7 +127,8 @@ impl NextFill {
                     }
                 }
             })
-        }))
+        });
+        NextFill { next, session }
     }
 }
 
@@ -126,15 +136,21 @@ impl<S: Spawn, P> Step<S, P> for NextFill {
     type Output = Option<String>;
 
     fn step(&mut self, env: &mut WorldEnv<'_, S, P>) -> Poll<Option<String>> {
-        self.0.step(env).map(Result::ok)
+        self.next.step(env).map(Result::ok)
     }
 
     fn cancel(self, env: &mut WorldEnv<'_, S, P>) {
-        self.0.cancel(env);
+        self.next.cancel(env);
     }
 }
 
-impl<S: Spawn, P> LayerWork<S, P> for NextFill {}
+/// A session that handed over to TLS is gone, and its wait with it: the
+/// session over TLS waits on the inbox in its place.
+impl<S: Spawn, P> LayerWork<S, P> for NextFill {
+    fn ended(&self) -> bool {
+        self.session.strong_count() == 0
+    }
+}
 
 impl Mail {
     /// A plaintext session with `conn`, which offers STARTTLS with
@@ -168,6 +184,7 @@ impl Mail {
             book: Book::default(),
             inbox: None,
             waiting: false,
+            alive: Arc::new(()),
             careless: None,
         }
     }
@@ -307,7 +324,7 @@ impl Layer for Mail {
         }
         let inbox = self.inbox.clone()?;
         self.waiting = true;
-        Some(NextFill::new(inbox))
+        Some(NextFill::new(inbox, &self.alive))
     }
 
     fn on_done(

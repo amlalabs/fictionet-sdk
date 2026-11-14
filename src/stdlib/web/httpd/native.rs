@@ -2030,7 +2030,7 @@ mod router_tests {
         let reserved = retained.load(Ordering::Relaxed);
         assert!(reserved > 0);
         drop(h);
-        assert!(work.cancelled());
+        assert!(work.lease.cancelled());
         assert_eq!(budget.used(), reserved);
         drop(work);
         kept.lock().take();

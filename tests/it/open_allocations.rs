@@ -119,8 +119,7 @@ fn steady(running: usize, steps: usize) -> usize {
             made: 0,
             done: 0,
         };
-        let mut harness =
-            Harness::new(Seed::from_u64(41), stack).with_worker(TaskWorks::new(&fcx));
+        let mut harness = Harness::new(Seed::from_u64(41), stack).with_worker(TaskWorks::new(&fcx));
         let step = |harness: &mut Harness<Jobs>| {
             counts.allowed.fetch_add(1, Ordering::Relaxed);
             counts.wanted.fetch_add(1, Ordering::Relaxed);
@@ -145,15 +144,14 @@ fn steady(running: usize, steps: usize) -> usize {
 }
 
 /// Jobs that come and go one at a time allocate nothing once the first
-/// has run: the table's places and the job's context are used again.
+/// has run: the table's places are used again.
 #[test]
 fn jobs_one_after_another_allocate_nothing() {
     assert_eq!(steady(0, 200), 0);
 }
 
 /// The same with many jobs running at once: as one ends and another
-/// starts, the table keeps its places and the ended job's context goes to
-/// the next.
+/// starts, the table keeps its places.
 #[test]
 fn jobs_many_at_once_allocate_nothing_as_they_come_and_go() {
     for running in [1, 5, 10, 40] {

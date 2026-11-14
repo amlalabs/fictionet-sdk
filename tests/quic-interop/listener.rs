@@ -269,7 +269,6 @@ fn listener_routes_simultaneous_http3_connections_by_id_and_reuses_slots() {
 
 #[test]
 fn world_udp_host_serves_several_http3_connections_on_one_socket() {
-    use fictionet::prelude::DatagramSocketExt;
     use fictionet_test_support::{sandbox::machine, world::world};
     use stdlib::world::net::{Net, Pools};
     world(Duration::from_secs(60), |fcx| async move {
@@ -322,7 +321,6 @@ fn world_udp_host_serves_several_http3_connections_on_one_socket() {
 
 #[test]
 fn world_http3_transfers_recover_from_bidirectional_handshake_and_packet_loss() {
-    use fictionet::prelude::DatagramSocketExt;
     use fictionet_test_support::{Done, ended_with_done, sandbox::machine, within};
     use std::sync::atomic::{AtomicUsize, Ordering};
     use stdlib::network::{Direction, delay, filter};
@@ -614,11 +612,7 @@ type Listening = Driver<httpd::Http3Listener>;
 /// Hands every datagram the listener has to the open client it is for,
 /// by address and connection ID, completing each send. Records the type
 /// of each.
-fn flush(
-    sdk: &mut Listening,
-    peers: &mut [Client],
-    sent: &mut Vec<quiche::Type>,
-) {
+fn flush(sdk: &mut Listening, peers: &mut [Client], sent: &mut Vec<quiche::Type>) {
     loop {
         sdk.run().unwrap();
         let Some(DatagramCommand::Send(datagram)) = sdk.take_command() else {

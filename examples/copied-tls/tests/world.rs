@@ -5,6 +5,7 @@ use std::time::{Duration, SystemTime};
 
 use bytes::Bytes;
 use fictionet::Cx;
+use fictionet::RunBoxed;
 use fictionet::stdlib::codec::Stream;
 use fictionet::stdlib::network::{ConnError, Connection, ConnectionExt, tcp};
 use fictionet::stdlib::protocols::dns::op::{Message, MessageType, Query};
@@ -12,7 +13,6 @@ use fictionet::stdlib::protocols::dns::rr::rdata::A;
 use fictionet::stdlib::protocols::dns::rr::{Name, RData, Record, RecordType};
 use fictionet::stdlib::protocols::http1;
 use fictionet::stdlib::services::dns::Client;
-use fictionet::RunBoxed;
 use fictionet::stdlib::services::stack::Tunnel;
 use fictionet::stdlib::services::tls;
 use fictionet::stdlib::web::httpd::{self, Body, Exchange, Handler, Reply};

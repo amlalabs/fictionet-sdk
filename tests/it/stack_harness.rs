@@ -5,17 +5,17 @@ use crate::common::echo_stack::{Echo, Ticker};
 use crate::common::line_stack::{LineApp, LineOut, Lined};
 
 use std::convert::Infallible;
+use std::future::poll_fn;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::{Arc, Mutex};
-use std::future::poll_fn;
 use std::task::{Poll, Waker};
 use std::time::Duration;
 
 use fictionet::prelude::*;
 use fictionet::stdlib::codec::{Fail, Frames, LineError, Wire};
 use fictionet::stdlib::layer::{
-    Admit, Budget, Chain, Decoded, Env, Framed, Framing, Harness, Layer, MessageCommand,
-    LayerWork, MessageEvent, Owned, Top,
+    Admit, Budget, Chain, Decoded, Env, Framed, Framing, Harness, Layer, LayerWork, MessageCommand,
+    MessageEvent, Owned, Top,
 };
 use fictionet::stdlib::network::{ConnInfo, ip, tcp};
 use fictionet::stdlib::protocols::modbus::{self, Exception, Frame};

@@ -49,7 +49,7 @@ struct Later;
 
 impl httpd::Handler for Later {
     fn call(&self, request: Request, _: &mut httpd::Exchange<'_>) -> httpd::Reply {
-        let path = request.uri().path().to_owned();
+        let path = request.head.path().to_owned();
         httpd::Reply::Later(Box::new(move |fcx| {
             Box::pin(async move {
                 fcx.sleep(Duration::from_millis(5)).await?;
@@ -113,8 +113,10 @@ impl Application for Capitals {
 #[test]
 fn code_that_takes_the_connection_over_answers_through_the_endpoint() {
     fictionet::block_on(fictionet::lab(Seed::from_u64(42), |fcx| async move {
-        let mut conn = connect(&fcx, 7000, |host| host.port_server(7000, net::Port::new(Capitals)))
-            .await;
+        let mut conn = connect(&fcx, 7000, |host| {
+            host.port_server(7000, net::Port::new(Capitals))
+        })
+        .await;
         fcx.until_cancelled(conn.write_all(b"quiet words"))
             .await
             .unwrap();

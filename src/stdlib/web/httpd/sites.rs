@@ -257,7 +257,7 @@ pub(super) fn no_host(storage: &super::Responses) -> crate::stdlib::web::Respons
 /// past either is refused with `CONNECTION_REFUSED`, and the client goes
 /// on over TCP.
 ///
-/// The default stack is `Chain<TlsLayer, Later<Boxed>>`; its application
+/// The default stack is `Chain<TlsLayer, Later<RunBoxed>>`; its application
 /// is [`Http`](super::Http), from [`http_for`]. HTTP/2 in turn composes
 /// `Chain<Http2, Children<Respond, Top, Opening>>`. Replace the TLS factory
 /// with [`tls_layer`](Self::tls_layer), or negotiated applications with
@@ -426,7 +426,7 @@ impl Server {
     /// Replaces TLS for this listener. The first TLS site installed at an
     /// address and port selects the factory for every site sharing it;
     /// later sites still select their own certificates and applications.
-    /// The default is `Chain<TlsLayer, Later<Boxed>>` through `Secure`.
+    /// The default is `Chain<TlsLayer, Later<RunBoxed>>` through `Secure`.
     /// The application box contains [`Http`](super::Http), from [`http_for`];
     /// HTTP/2 is `Chain<Http2, Children<Respond, Top, Opening>>`.
     pub fn tls_layer(mut self, factory: tls::Factory) -> Self {

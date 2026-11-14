@@ -69,7 +69,7 @@ fn serve_one<L, F, Fut>(
 ) -> Result<StreamEnd, String>
 where
     L: Layer<Lower = ByteStream, Upper = Top> + Send + 'static,
-    L::Work: Job<Done = L::Done>,
+    L::Work: RunWork<Output = L::Done>,
     L::Report: Send,
     L::Error: core::fmt::Debug + Send,
     F: FnOnce(Cx, tcp::Endpoint) -> Fut + Send + 'static,
@@ -1291,27 +1291,38 @@ struct BusyDatagram {
     visits: usize,
 }
 
-struct TwoPolls(bool);
+/// Work that finishes at a later turn of the run: its code yields once.
+struct YieldsOnce(fictionet::Spawned<()>);
 
-impl Job for TwoPolls {
-    type Done = ();
-
-    fn poll(&mut self, _: Option<&Cx>, cx: &mut std::task::Context<'_>) -> Poll<()> {
-        if std::mem::replace(&mut self.0, true) {
-            Poll::Ready(())
-        } else {
-            cx.waker().wake_by_ref();
-            Poll::Pending
-        }
+impl YieldsOnce {
+    fn new() -> YieldsOnce {
+        YieldsOnce(fictionet::Spawned::new(|fcx: Cx| async move {
+            // A cancelled yield ends the code as well.
+            let _ = fcx.yield_now().await;
+        }))
     }
 }
+
+impl<S: fictionet::Spawn, P> fictionet::world::Step<S, P> for YieldsOnce {
+    type Output = ();
+
+    fn step(&mut self, env: &mut WorldEnv<'_, S, P>) -> Poll<()> {
+        self.0.step(env).map(|_| ())
+    }
+
+    fn cancel(self, env: &mut WorldEnv<'_, S, P>) {
+        self.0.cancel(env);
+    }
+}
+
+impl<S: fictionet::Spawn, P> fictionet::stdlib::layer::LayerWork<S, P> for YieldsOnce {}
 
 impl Layer for BusyDatagram {
     type Lower = Datagrams<SocketAddr>;
     type Upper = Top;
     type Report = Infallible;
     type Timer = ();
-    type Work = TwoPolls;
+    type Work = YieldsOnce;
     type Done = ();
     type Error = Infallible;
 
@@ -1340,8 +1351,8 @@ impl Layer for BusyDatagram {
         Ok(false)
     }
 
-    fn take_work(&mut self) -> Option<TwoPolls> {
-        std::mem::take(&mut self.work).then_some(TwoPolls(false))
+    fn take_work(&mut self) -> Option<YieldsOnce> {
+        std::mem::take(&mut self.work).then(YieldsOnce::new)
     }
 
     fn on_done(&mut self, _: &mut Env<'_, Infallible>, _: ()) -> Result<(), Infallible> {
@@ -2893,7 +2904,7 @@ mod memory {
     fn run_waiting_child<L>(make: impl FnOnce(&ScopeSource, Got, Got) -> L + Send + 'static)
     where
         L: Layer<Lower = ByteStream, Upper = Top> + Send + 'static,
-        L::Work: super::super::Job<Done = L::Done>,
+        L::Work: fictionet::RunWork<Output = L::Done>,
         L::Report: Send,
         L::Error: core::fmt::Debug + Send,
     {
