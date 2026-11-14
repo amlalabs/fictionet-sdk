@@ -19,6 +19,7 @@ use fictionet::stdlib::web::httpd::{self, Body, Exchange, Handler, Reply};
 use fictionet::stdlib::world::net::dns::encrypted::Fronts;
 use fictionet::stdlib::world::net::{Host, Net};
 use fictionet::world::Env;
+use fictionet::world::{Done, done};
 use fictionet_extras::hyper_io::{Exec, Io};
 use fictionet_test_support::sandbox::{Machine, TlsClient, client_config, machine};
 use fictionet_test_support::{certs, world::world};
@@ -207,7 +208,7 @@ fn get(h2: bool, name: &str) -> Request<Full<Bytes>> {
     .unwrap()
 }
 
-async fn answer(_: Cx, client: Client, bytes: Vec<u8>) -> Option<Vec<u8>> {
+fn answer(client: Client, bytes: Vec<u8>) -> Done<Option<Vec<u8>>> {
     assert_eq!(client.peer.ip(), Ipv4Addr::new(10, 0, 0, 2));
     let mut message = Message::from_vec(&bytes).unwrap();
     message.metadata.message_type = MessageType::Response;
@@ -216,7 +217,7 @@ async fn answer(_: Cx, client: Client, bytes: Vec<u8>) -> Option<Vec<u8>> {
         300,
         RData::A(A(ADDRESS)),
     ));
-    Some(message.to_vec().unwrap())
+    done(Some(message.to_vec().unwrap()))
 }
 
 fn query() -> Message {

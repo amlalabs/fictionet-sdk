@@ -313,35 +313,56 @@ pub struct ResolverHandle {
 }
 
 impl ResolverHandle {
-    /// The reply to the query `bytes` from `client`, as the resolver would
+    /// A step that gives the reply to the query `bytes` from `client`, in
+    /// any world, as the resolver would
     /// send it over `client`'s transport: the same engine, cache, and
     /// rendering as for a query over UDP or TCP to the address
     /// `client.local` names.
     ///
-    /// `None` when no machine of the resolver has that address, or not
-    /// yet; when the resolver drops the query unanswered, as it does a
-    /// message shorter than a header or a response
-    /// ([`Request::parse`] gives silence); or when `fcx` is cancelled.
-    /// Dropping the future before it finishes withdraws the query, as a
-    /// client that disconnects does.
-    pub async fn query(&self, fcx: &Cx, client: Client, bytes: Vec<u8>) -> Option<Vec<u8>> {
+    /// The answer is `None` when no machine of the resolver has that
+    /// address, or not yet; when the resolver drops the query unanswered,
+    /// as it does a message shorter than a header or a response
+    /// ([`Request::parse`] gives silence); or when the resolver stops.
+    /// Cancelling the step before it is done withdraws the query, as a
+    /// client that disconnects does, and so does dropping it.
+    pub fn query(&self, client: Client, bytes: Vec<u8>) -> Answering {
         if let Parsed::Silent = Request::parse(&bytes, client.transport) {
-            return None;
+            return Answering(None);
         }
         let driver = self
             .drivers
             .lock()
             .iter()
             .filter_map(Weak::upgrade)
-            .find(|driver| driver.machine.addr == client.local.ip())?;
+            .find(|driver| driver.machine.addr == client.local.ip());
         // Each query is a client of its own, so its answer comes back here
         // whatever else the front sends.
-        let asking = Asking {
+        Answering(driver.map(|driver| Asking {
             driver,
             query: Some((client, bytes)),
             waiting: None,
-        };
-        fcx.race(None, fcx.run(asking)).await.ok().flatten()
+        }))
+    }
+}
+
+/// The step [`ResolverHandle::query`] gives: it waits at the resolver's
+/// door for the answer to one query.
+pub struct Answering(Option<Asking<Resolver>>);
+
+impl<S, P> Step<S, P> for Answering {
+    type Output = Option<Vec<u8>>;
+
+    fn step(&mut self, env: &mut Env<'_, S, P>) -> Poll<Option<Vec<u8>>> {
+        match &mut self.0 {
+            Some(asking) => asking.step(env),
+            None => Poll::Ready(None),
+        }
+    }
+
+    fn cancel(self, env: &mut Env<'_, S, P>) {
+        if let Some(asking) = self.0 {
+            asking.cancel(env);
+        }
     }
 }
 
