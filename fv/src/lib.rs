@@ -31,6 +31,7 @@ mod ensure;
 
 pub mod budget;
 pub mod checksum;
+pub mod dns;
 pub mod hpack;
 pub mod http1_framing;
 pub mod input;
@@ -43,6 +44,7 @@ pub mod spec;
 pub mod tcp_seq;
 pub mod tcp_stream;
 pub mod tls;
+pub mod websocket;
 
 #[cfg(fv_driver)]
 mod driver;
@@ -111,5 +113,15 @@ pub const TARGETS: &[Target] = &[
         name: "mptcp",
         run: mptcp::run,
         seeds: mptcp::seeds,
+    },
+    Target {
+        name: "dns",
+        run: dns::run,
+        seeds: dns::seeds,
+    },
+    Target {
+        name: "websocket",
+        run: websocket::run,
+        seeds: websocket::seeds,
     },
 ];
