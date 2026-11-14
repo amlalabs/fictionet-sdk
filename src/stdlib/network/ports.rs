@@ -37,8 +37,11 @@ pub enum Event {
 /// packets between yields, so that what comes in at one, such as the
 /// answers to a sandbox, does not take the share of another, such as the
 /// sandbox's own packets: it yields when the end it would take from next
-/// has had its 64, or after 64 deadlines, extra events and packets
-/// counted with [`spend`](Ports::spend).
+/// has had its 64 and has another waiting, or after 64 deadlines, extra
+/// events and packets counted with [`spend`](Ports::spend). It leaves
+/// that packet at its end while it yields, so a call dropped while it
+/// yields loses nothing, and closing, replacing or reusing a slot
+/// meanwhile leaves nothing of the old end to act on the new one.
 ///
 /// The wait is the world's: one step of the task looks at its ends in
 /// turn, from after the one served last, and takes the first packet or
@@ -60,9 +63,6 @@ pub struct Ports {
     /// Deadlines, extra events and packets counted with `spend` since the task
     /// last waited or yielded.
     run: usize,
-    /// What a look found at a port that spent its budget, kept while the
-    /// task yields before it hands it on.
-    held: Option<Found>,
 }
 
 /// What one look at the ports found.
@@ -71,11 +71,13 @@ enum Found {
     Closed(usize),
 }
 
-/// What one look at the ports found, and whether it came from a port that
-/// had spent its budget, which the task yields before it hands on.
-struct Look {
-    found: Found,
-    spent: bool,
+/// How one look at the ports ended.
+enum Look {
+    /// It took a packet or a close.
+    Found(Found),
+    /// The port it came to first with a packet waiting has had its
+    /// budget. It took nothing.
+    Spent,
 }
 
 impl Ports {
@@ -88,7 +90,6 @@ impl Ports {
             open: 0,
             taken: Vec::new(),
             run: 0,
-            held: None,
         };
         for port in ports {
             p.add(port);
@@ -160,8 +161,9 @@ impl Ports {
 
     /// Looks at the ports in turn, from after the one served last, in one
     /// step of the task polled with `cx`, until one has a packet or a
-    /// close, and says whether that port has spent its budget. Pending once
-    /// none has: the task then waits at all of them.
+    /// close. A port that has had its budget and has a packet waiting ends
+    /// the look with nothing taken. Pending once none has anything: the
+    /// task then waits at all of them.
     fn serve(&mut self, fcx: &Cx, cx: &Context<'_>) -> Poll<Look> {
         let slots = self.ports.len();
         let from = self.cursor;
@@ -173,21 +175,18 @@ impl Ports {
                 let Some(port) = ports[at].as_mut() else {
                     continue;
                 };
-                let found = match port.take(run, env) {
+                if taken[at] >= BUDGET && port.waiting(run, env) > 0 {
+                    return Poll::Ready(Look::Spent);
+                }
+                return Poll::Ready(Look::Found(match port.take(run, env) {
                     Ok(Some(packet)) => Found::Packet(at, packet),
                     Ok(None) => continue,
                     Err(RecvError::Closed | RecvError::Cancelled) => Found::Closed(at),
-                };
-                let spent = taken[at] >= BUDGET;
-                return Poll::Ready(Look { found, spent });
+                }));
             }
             Poll::Pending
         });
-        if let Poll::Ready(Look {
-            found: Found::Packet(at, _) | Found::Closed(at),
-            ..
-        }) = &look
-        {
+        if let Poll::Ready(Look::Found(Found::Packet(at, _) | Found::Closed(at))) = &look {
             // The next look starts after it, so the others that are ready
             // each get their turn first.
             self.cursor = at + 1;
@@ -212,69 +211,63 @@ impl Ports {
         deadline: Option<Instant>,
         mut extra: impl FnMut(&mut Context<'_>) -> Poll<()>,
     ) -> Result<Event, Cancelled> {
-        if let Some(found) = self.held.take() {
-            return Ok(self.hand_on(found));
-        }
         if self.run >= BUDGET {
             self.refill();
             fcx.yield_now().await?;
         }
-        if fcx.is_cancelled() {
-            return Err(Cancelled);
-        }
-        if let Some(d) = deadline
-            && d <= fcx.now()
-        {
-            self.run += 1;
-            return Ok(Event::Timer);
-        }
-        let mut sleep = pin!(deadline.map(|d| fcx.sleep_until(d)));
-        let mut waited = false;
-        let seen = poll_fn(|cx| {
+        loop {
             if fcx.is_cancelled() {
-                return Poll::Ready(Err(Cancelled));
+                return Err(Cancelled);
             }
-            // The extra source first: a router takes new routes before it
-            // forwards packets sent after they were added.
-            if extra(cx).is_ready() {
-                return Poll::Ready(Ok(Err(Event::Extra)));
+            if let Some(d) = deadline
+                && d <= fcx.now()
+            {
+                self.run += 1;
+                return Ok(Event::Timer);
             }
-            if let Poll::Ready(look) = self.serve(fcx, cx) {
-                return Poll::Ready(Ok(Ok(look)));
+            let mut sleep = pin!(deadline.map(|d| fcx.sleep_until(d)));
+            let mut waited = false;
+            let seen = poll_fn(|cx| {
+                if fcx.is_cancelled() {
+                    return Poll::Ready(Err(Cancelled));
+                }
+                // The extra source first: a router takes new routes before
+                // it forwards packets sent after they were added.
+                if extra(cx).is_ready() {
+                    return Poll::Ready(Ok(Err(Event::Extra)));
+                }
+                if let Poll::Ready(look) = self.serve(fcx, cx) {
+                    return Poll::Ready(Ok(Ok(look)));
+                }
+                if let Some(sleep) = sleep.as_mut().as_pin_mut() {
+                    match sleep.poll(cx) {
+                        Poll::Ready(Ok(())) => return Poll::Ready(Ok(Err(Event::Timer))),
+                        Poll::Ready(Err(Cancelled)) => return Poll::Ready(Err(Cancelled)),
+                        Poll::Pending => {}
+                    }
+                }
+                waited = true;
+                Poll::Pending
+            })
+            .await?;
+            if waited {
+                self.refill();
             }
-            if let Some(sleep) = sleep.as_mut().as_pin_mut() {
-                match sleep.poll(cx) {
-                    Poll::Ready(Ok(())) => return Poll::Ready(Ok(Err(Event::Timer))),
-                    Poll::Ready(Err(Cancelled)) => return Poll::Ready(Err(Cancelled)),
-                    Poll::Pending => {}
+            match seen {
+                Ok(Look::Found(found)) => return Ok(self.hand_on(found)),
+                // The packet stays at its port while the task yields, and
+                // the look starts again from the same place, with every
+                // budget afresh.
+                Ok(Look::Spent) => {
+                    self.refill();
+                    fcx.yield_now().await?;
+                }
+                Err(event) => {
+                    self.run += 1;
+                    return Ok(event);
                 }
             }
-            waited = true;
-            Poll::Pending
-        })
-        .await?;
-        if waited {
-            self.refill();
         }
-        let look = match seen {
-            Ok(look) => look,
-            Err(event) => {
-                self.run += 1;
-                return Ok(event);
-            }
-        };
-        // A packet from a port that spent its budget is handed on once the
-        // task has yielded, when every budget starts afresh.
-        // It is kept here meanwhile, so that a call dropped while
-        // it yields loses nothing: the next call hands it on first.
-        if look.spent {
-            self.refill();
-            self.held = Some(look.found);
-            fcx.yield_now().await?;
-            let found = self.held.take().expect("kept across the yield");
-            return Ok(self.hand_on(found));
-        }
-        Ok(self.hand_on(look.found))
     }
 
     /// The event for what a look found, counted against its port's budget.
@@ -368,12 +361,12 @@ mod tests {
         .unwrap();
     }
 
-    /// A packet taken from a port that spent its budget is kept across the
-    /// yield. A call dropped while it yields loses nothing: the next call
-    /// hands the packet on, in its place in its port's order. Dropping the
-    /// ports while one is kept frees it with them and closes their links.
+    /// A call that comes to a port that has had its budget, with a packet
+    /// waiting, yields and leaves the packet there. A call dropped while it
+    /// yields loses nothing: the next call hands the packet on, in its
+    /// place in its port's order. Dropping the ports closes their links.
     #[test]
-    fn a_packet_kept_across_a_yield_survives_a_dropped_call_and_goes_with_the_ports() {
+    fn a_call_dropped_while_it_yields_loses_nothing_and_the_ports_close_their_links() {
         fictionet::block_on(fictionet::lab(
             fictionet::Seed::from_u64(4),
             |fcx| async move {
@@ -387,7 +380,7 @@ mod tests {
                     let mut call = pin!(ports.next(&fcx, None, |_| Poll::Pending));
                     match call.as_mut().poll(&mut Context::from_waker(Waker::noop())) {
                         Poll::Ready(event) => Some(event.unwrap()),
-                        // The call yields with the packet kept, and is dropped.
+                        // The call yields, and is dropped.
                         Poll::Pending => None,
                     }
                 };
@@ -402,19 +395,103 @@ mod tests {
                         None => dropped += 1,
                     }
                 }
-                assert!(dropped > 0, "a call was dropped while a packet was kept");
-                // A call that yields with a packet kept, dropped, and then the
-                // ports dropped with the packet still in them.
-                for _ in 0..BUDGET {
-                    if take(&mut ports).is_none() {
-                        break;
-                    }
-                }
+                assert!(dropped > 0, "a call was dropped while it yielded");
                 drop(ports);
                 assert!(
                     fcx.recv(&mut peer).await.is_err(),
                     "the ports' link closed with them"
                 );
+                Ok(())
+            },
+        ))
+        .unwrap();
+    }
+
+    /// Polls one call of `ports.next` once, with no waker to speak of, and
+    /// drops it. `None` when the call did not finish in that poll.
+    fn poll_once(ports: &mut Ports, fcx: &Cx) -> Option<Event> {
+        let mut call = pin!(ports.next(fcx, None, |_| Poll::Pending));
+        match call.as_mut().poll(&mut Context::from_waker(Waker::noop())) {
+            Poll::Ready(event) => Some(event.unwrap()),
+            Poll::Pending => None,
+        }
+    }
+
+    /// A port spends its budget and its peer closes. The call that comes
+    /// to the close either hands it on or yields and is dropped. A new port
+    /// then takes the slot with `replace`. The old port's close must not
+    /// close the new one: the next event at the slot is the new port's
+    /// packet.
+    #[test]
+    fn a_close_seen_before_a_replace_does_not_close_the_new_port() {
+        fictionet::block_on(fictionet::lab(
+            fictionet::Seed::from_u64(5),
+            |fcx| async move {
+                let (old, mut old_peer) = fictionet::pair();
+                let mut ports = Ports::new(vec![old]);
+                for _ in 0..BUDGET {
+                    old_peer.send(Packet::new(vec![0]));
+                }
+                drop(old_peer);
+                for _ in 0..BUDGET {
+                    assert!(matches!(
+                        poll_once(&mut ports, &fcx),
+                        Some(Event::Packet(0, _))
+                    ));
+                }
+                let at_close = poll_once(&mut ports, &fcx);
+                assert!(
+                    matches!(at_close, None | Some(Event::Closed(0))),
+                    "the call that comes to the close: {at_close:?}"
+                );
+                let (new, mut new_peer) = fictionet::pair();
+                ports.replace(0, new);
+                new_peer.send(Packet::new(vec![1]));
+                match poll_next(&mut ports, &fcx) {
+                    Some(Event::Packet(0, packet)) => assert_eq!(packet, [1]),
+                    other => panic!("the new port's packet comes next, not {other:?}"),
+                }
+                assert!(ports.is_open(0), "the new port is still open");
+                Ok(())
+            },
+        ))
+        .unwrap();
+    }
+
+    /// A port spends its budget with a packet still queued, and the call
+    /// that comes to it is dropped while it yields. The port is closed and
+    /// its slot reused by a new port. The old port's packet must not come
+    /// out as the new port's.
+    #[test]
+    fn a_packet_seen_before_a_slot_is_reused_does_not_arrive_from_the_new_port() {
+        fictionet::block_on(fictionet::lab(
+            fictionet::Seed::from_u64(6),
+            |fcx| async move {
+                let (old, mut old_peer) = fictionet::pair();
+                let mut ports = Ports::new(vec![old]);
+                for _ in 0..=BUDGET {
+                    old_peer.send(Packet::new(vec![0]));
+                }
+                for _ in 0..BUDGET {
+                    assert!(matches!(
+                        poll_once(&mut ports, &fcx),
+                        Some(Event::Packet(0, _))
+                    ));
+                }
+                assert!(
+                    poll_once(&mut ports, &fcx).is_none(),
+                    "the call after a spent budget yields, and is dropped"
+                );
+                ports.close(0);
+                let (new, mut new_peer) = fictionet::pair();
+                assert_eq!(ports.add(new), 0, "the new port reuses the slot");
+                new_peer.send(Packet::new(vec![1]));
+                match poll_next(&mut ports, &fcx) {
+                    Some(Event::Packet(0, packet)) => {
+                        assert_eq!(packet, [1], "the packet came from the old port")
+                    }
+                    other => panic!("the new port's packet comes next, not {other:?}"),
+                }
                 Ok(())
             },
         ))
