@@ -322,7 +322,12 @@ impl Writes {
             };
             let mutation = self.mutation;
             move |cx: Cx| async move {
-                let mut opened = Opened::new(&cx, carrier, layer, Budget::new(1024 * 1024));
+                let mut opened = Opened::new(
+                    Arc::new(cx.clone()),
+                    carrier,
+                    layer,
+                    Budget::new(1024 * 1024),
+                );
                 opened.mutate(mutation);
                 let opened = Arc::new(Mutex::new(opened));
                 *slot.lock().unwrap() = Some((cx.clone(), opened.clone()));

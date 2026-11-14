@@ -391,10 +391,17 @@ impl UpgradeHandler {
         })))))
     }
 
-    pub(super) async fn run(self, fcx: Cx, conn: BoxedConnection) {
+    /// The user's work over `conn`, which the tunnel runs as its job, or
+    /// nothing once it has run.
+    pub(super) fn run(
+        self,
+        fcx: Cx,
+        conn: BoxedConnection,
+    ) -> Pin<Box<dyn Future<Output = ()> + Send>> {
         let work = self.0.lock().take();
-        if let Some(work) = work {
-            work(fcx, conn).await;
+        match work {
+            Some(work) => work(fcx, conn),
+            None => Box::pin(std::future::ready(())),
         }
     }
 }

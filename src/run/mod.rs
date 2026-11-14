@@ -23,10 +23,12 @@ mod region;
 mod task;
 
 mod job;
+mod outside;
 pub use self::job::{
-    InRegion, JobRegion, JobStart, RunBoxed, RunBoxedWork, RunWork, Spawn, Spawned, TaskWorks,
-    Waking,
+    InRegion, JobRegion, JobStart, KeptAsk, RunBoxed, RunBoxedWork, RunPickStep, RunWork, Spawn,
+    Spawned, TaskWorks, Waking,
 };
+pub use self::outside::{Outside, outside};
 
 pub(crate) use self::lend::Lend;
 pub(crate) use self::region::{RegionId, RegionKey};
@@ -281,6 +283,9 @@ struct Queue {
     /// Asks of steps that are not tasks, answered by the wakers of their
     /// jobs ([`Spawned`]), in the order they were answered.
     asks: Vec<AskId>,
+    /// Outside work woken, by the ask of its step ([`Outside`]), in the
+    /// order it was woken.
+    outside: Vec<AskId>,
     /// Handles dropped where the run's state was out of reach.
     released: Vec<Release>,
     /// Regions cancelled where the run's state was out of reach, and
@@ -297,6 +302,7 @@ impl Queue {
     fn is_empty(&self) -> bool {
         self.woken.is_empty()
             && self.asks.is_empty()
+            && self.outside.is_empty()
             && self.released.is_empty()
             && self.cancels.is_empty()
     }
@@ -338,6 +344,12 @@ impl Inbox {
     pub(super) fn answer(&self, ask: AskId) {
         self.push(|q| q.asks.push(ask));
     }
+
+    /// Notes that the outside work of ask `ask` was woken, for the next
+    /// turn to poll it ([`Outside`]).
+    pub(super) fn outside(&self, ask: AskId) {
+        self.push(|q| q.outside.push(ask));
+    }
 }
 
 /// A handle into the run's state that went where the state was out of
@@ -347,6 +359,8 @@ pub(crate) enum Release {
     Region(RegionId),
     /// The [`Task`](crate::Task) of the task spawned with this place.
     Join(u64),
+    /// An ask kept outside the steps of the proc that made it ([`KeptAsk`]).
+    Ask(AskId),
     /// An interface's end of a link.
     End(LinkEnd),
 }
@@ -483,6 +497,8 @@ struct RunState {
     /// neither allocates again once both have grown to what the run
     /// needs.
     taken: Queue,
+    /// The outside work the run polls on its own side ([`Outside`]).
+    outside: outside::Jobs,
 }
 
 impl RunState {
@@ -512,6 +528,7 @@ impl RunState {
             noted: Vec::new(),
             idle_woken: None,
             taken: Queue::default(),
+            outside: outside::Jobs::default(),
         }
     }
 
@@ -539,6 +556,7 @@ impl RunState {
             q.polling = true;
             std::mem::swap(&mut q.woken, &mut self.taken.woken);
             std::mem::swap(&mut q.asks, &mut self.taken.asks);
+            std::mem::swap(&mut q.outside, &mut self.taken.outside);
             std::mem::swap(&mut q.released, &mut self.taken.released);
             std::mem::swap(&mut q.cancels, &mut self.taken.cancels);
             old
@@ -576,7 +594,8 @@ impl RunState {
             self.flush_sockets();
             return Poll::Ready(self.end(root));
         }
-        let more = more || !state.tasks.incoming.is_empty() || state.wake_all;
+        let more =
+            more || !state.tasks.incoming.is_empty() || state.wake_all || !state.outside.is_empty();
         // An idle wait that follows another with no work in between waits
         // for the next idle point, so a task that loops on idle lets time
         // pass.
@@ -600,6 +619,10 @@ impl RunState {
         match self.shared.mode {
             RunMode::Lab => {
                 let Some(at) = self.world.deadline() else {
+                    // Outside work in flight wakes the run when it is done.
+                    if !self.outside.is_empty() {
+                        return Poll::Pending;
+                    }
                     return Poll::Ready(Err(std::io::Error::other(
                         "lab deadlock: live tasks have no runnable work or finite deadline",
                     )
@@ -640,6 +663,7 @@ impl RunState {
                 Release::Region(id) => state.regions.release(id),
                 Release::Join(seq) => drop(state.joins.remove(&seq)),
                 Release::End(end) => self.world.close(end),
+                Release::Ask(ask) => self.world.forget(ask),
             }
         }
         for (region, stop) in self.taken.cancels.drain(..) {
@@ -657,6 +681,8 @@ impl RunState {
                 self.world.answer(ask);
             }
         }
+        self.outside
+            .turn(&mut self.world, &self.shared.queue, &mut self.taken.outside);
         for ask in self.taken.asks.drain(..) {
             self.world.answer(ask);
         }

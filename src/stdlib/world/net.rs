@@ -193,9 +193,8 @@ use attachments::{Destinations, Hooks, SandboxFilter, udp_packet};
 use dns::Recursive;
 use hosts::{Admission, Installation, Machines, Peers, World, host_prefix};
 pub use hosts::{
-    AnswerFor, Application, Arrival, CertificateFor, CertificateFuture, DEFAULT_MAX_CONNS,
-    DatagramServer, Declared, Endpoints, Host, Opening, Port, PortStack, PreparedShare, Program,
-    ShareFor, Sni,
+    AnswerFor, Application, Arrival, CertificateFor, DEFAULT_MAX_CONNS, DatagramServer, Declared,
+    Endpoints, Host, Opening, Port, PortStack, PreparedShare, Program, ShareFor, Sni,
 };
 pub use names::normalize;
 

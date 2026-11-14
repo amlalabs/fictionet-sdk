@@ -16,6 +16,7 @@ use fictionet::{Seed, block_on, lab};
 
 use super::{
     Client, KeyObserver, Tap, client_config, run_state, server_config, start, tapped_pair,
+    tls_server,
 };
 
 const REQUEST: &[u8] = b"GET /secret HTTP/1.1\r\nHost: example.test\r\n\r\n";
@@ -39,10 +40,10 @@ fn session() -> (Vec<(bool, Vec<u8>)>, Vec<KeyLine>) {
         };
         let (server_side, client_side) = tapped_pair(&wire);
         let server = cx.spawn(move |cx| async move {
-            let mut conn = tls::server(&cx, start(), server_side)
-                .await?
-                .finish(&cx, config)
+            let hello = cx
+                .until_cancelled(tls_server(&cx, start(), server_side))
                 .await?;
+            let mut conn = cx.until_cancelled(hello.finish(config)).await?;
             let mut request = Vec::new();
             let mut buf = [0; 256];
             while !request.ends_with(b"\r\n\r\n") {

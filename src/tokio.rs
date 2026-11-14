@@ -22,7 +22,7 @@
 //! # use fictionet::{Cx, Result, stdlib::{network::tcp, services::tls}};
 //! # async fn serve(fcx: Cx, hello: tls::ClientHello<tcp::TcpConnection>, config: Arc<rustls::ServerConfig>) -> Result {
 //!
-//! let conn = hello.finish(&fcx, config).await?;
+//! let conn = fcx.until_cancelled(hello.finish(config)).await?;
 //! let mut io = conn.into_tokio(&fcx);
 //! io.write_all(b"HTTP/1.1 204 No Content\r\n\r\n").await?;
 //! # Ok(())
