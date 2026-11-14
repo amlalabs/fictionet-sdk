@@ -181,8 +181,15 @@ impl TlsSession {
     /// handshake data is available. Future calls will always return false.
     ///
     /// On success, returns `true` iff `self.handshake_data()` has been populated.
-    pub fn read_handshake(&mut self, buf: &[u8]) -> Result<bool, TransportError> {
-        self.inner.read_hs(buf).map_err(|e| {
+    ///
+    /// `shared` is the run's TLS state: its random stream, its clock and its
+    /// session stores.
+    pub fn read_handshake(
+        &mut self,
+        buf: &[u8],
+        shared: &mut rustls::RunState,
+    ) -> Result<bool, TransportError> {
+        self.inner.read_hs(buf, shared).map_err(|e| {
             if let Some(alert) = self.inner.alert() {
                 TransportError {
                     code: TransportErrorCode::crypto(alert.into()),
@@ -400,6 +407,7 @@ impl QuicClientConfig {
         version: u32,
         server_name: &str,
         params: &TransportParameters,
+        shared: &mut rustls::RunState,
     ) -> Result<TlsSession, ConnectError> {
         let wire_version = version;
         let version = interpret_version(version)?;
@@ -416,6 +424,7 @@ impl QuicClientConfig {
                         .map_err(|_| ConnectError::InvalidServerName(server_name.into()))?
                         .to_owned(),
                     to_vec(params),
+                    shared,
                 )
                 .unwrap(),
             ),
@@ -557,7 +566,12 @@ impl QuicServerConfig {
     /// transport parameters with `params` when it reads the ClientHello.
     ///
     /// Never called if `initial_keys` rejected `version`.
-    pub fn start_session(self: Arc<Self>, version: u32, params: ServerParameters) -> TlsSession {
+    pub fn start_session(
+        self: Arc<Self>,
+        version: u32,
+        params: ServerParameters,
+        shared: &mut rustls::RunState,
+    ) -> TlsSession {
         // Safe: `start_session()` is never called if `initial_keys()` rejected `version`
         let tls_version = interpret_version(version).unwrap();
         // rustls hands over the client's transport parameters as it reads
@@ -583,8 +597,13 @@ impl QuicServerConfig {
             got_handshake_data: false,
             next_secrets: None,
             inner: rustls::quic::Connection::Server(
-                rustls::quic::ServerConnection::new(self.inner.clone(), tls_version, answer)
-                    .unwrap(),
+                rustls::quic::ServerConnection::new(
+                    self.inner.clone(),
+                    tls_version,
+                    answer,
+                    shared,
+                )
+                .unwrap(),
             ),
             suite: self.initial,
         }
@@ -658,6 +677,20 @@ pub(crate) fn initial_suite_from_provider(
 pub(crate) fn configured_provider() -> Arc<rustls::crypto::CryptoProvider> {
     let provider = rustls::crypto::ring::default_provider();
     Arc::new(provider)
+}
+
+/// A run for tests: the system's randomness and clock, and a session store
+/// on each side, so that a second connection can resume the first.
+#[cfg(test)]
+pub(crate) fn test_run_state() -> rustls::RunState {
+    rustls::RunState {
+        server_sessions: Box::new(rustls::server::ServerSessionMemoryCache::new(256)),
+        client_sessions: Box::new(rustls::client::ClientSessionMemoryCache::new(256)),
+        ..rustls::RunState::new(
+            Box::new(rustls::crypto::ring::Ring),
+            rustls::pki_types::UnixTime::now(),
+        )
+    }
 }
 
 fn to_vec(params: &TransportParameters) -> Vec<u8> {

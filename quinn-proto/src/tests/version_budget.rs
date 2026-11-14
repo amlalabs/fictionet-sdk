@@ -59,11 +59,12 @@ fn a_client_without_room_for_its_keys_does_not_connect() {
     let mut pair = Pair::default();
     let (budget, _hog) = budget_with_room(key_room() - 1);
     pair.client.endpoint.set_budget(&budget);
-    let connected = pair.client.connect(
+    let connected = pair.client.endpoint.connect(
         pair.time,
         client_in(QUIC_V1, &[QUIC_V2, QUIC_V1]),
         pair.server.addr,
         "localhost",
+        &mut pair.client.shared,
     );
     assert_matches!(connected, Err(ConnectError::Budget));
     assert_eq!(budget.used(), budget.limit() - (key_room() - 1));

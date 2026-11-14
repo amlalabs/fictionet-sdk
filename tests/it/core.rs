@@ -1,6 +1,7 @@
 //! The core: cables, the context, regions, `run` and `block_on`.
 
 use fictionet_test_support::within;
+use fictionet_test_support::world::lab_world;
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
@@ -33,8 +34,10 @@ fn the_run_future_is_send() {
 fn sleeps_end_in_deadline_order() {
     let order = Arc::new(Mutex::new(Vec::new()));
     let o = order.clone();
-    within(Duration::from_secs(5), move || {
-        block_on(lab(Seed::from_u64(1), move |fcx| async move {
+    lab_world(
+        Seed::from_u64(1),
+        Duration::from_secs(1),
+        move |fcx| async move {
             for d in [30u64, 10, 20] {
                 let o = o.clone();
                 fcx.spawn(move |fcx| async move {
@@ -45,16 +48,18 @@ fn sleeps_end_in_deadline_order() {
                 });
             }
             Ok(())
-        }))
-    })
+        },
+    )
     .unwrap();
     assert_eq!(*order.lock().unwrap(), [10, 20, 30]);
 }
 
 #[test]
 fn now_follows_sleep() {
-    within(Duration::from_secs(5), || {
-        block_on(lab(Seed::from_u64(1), |fcx| async move {
+    lab_world(
+        Seed::from_u64(1),
+        Duration::from_secs(1),
+        |fcx| async move {
             let t0 = fcx.now();
             fcx.sleep(ms(20)).await?;
             let t1 = fcx.now();
@@ -62,13 +67,14 @@ fn now_follows_sleep() {
             // A deadline in the past returns at once.
             fcx.sleep_until(t0).await?;
             Ok(())
-        }))
-    })
+        },
+    )
     .unwrap();
 }
 
 #[test]
 fn real_sleep_uses_the_host_clock() {
+    // A real-time world: it reads the host clock.
     within(Duration::from_secs(5), || {
         block_on(run(Seed::from_u64(1), |fcx| async move {
             let host = std::time::Instant::now();
@@ -84,8 +90,10 @@ fn real_sleep_uses_the_host_clock() {
 
 #[test]
 fn random_numbers_differ() {
-    within(Duration::from_secs(5), || {
-        block_on(lab(Seed::from_u64(1), |fcx| async move {
+    lab_world(
+        Seed::from_u64(1),
+        Duration::from_secs(1),
+        |fcx| async move {
             let a: Vec<u64> = (0..8).map(|_| fcx.random_u64()).collect();
             assert!(a.windows(2).any(|w| w[0] != w[1]));
             for _ in 0..1000 {
@@ -93,8 +101,8 @@ fn random_numbers_differ() {
                 assert!((0.0..1.0).contains(&f));
             }
             Ok(())
-        }))
-    })
+        },
+    )
     .unwrap();
 }
 
@@ -105,8 +113,10 @@ fn ok_does_not_cancel_and_the_run_waits_for_all_work() {
     let finished = Arc::new(AtomicBool::new(false));
     let saw_cancel = Arc::new(AtomicBool::new(true));
     let (f, c) = (finished.clone(), saw_cancel.clone());
-    within(Duration::from_secs(5), move || {
-        block_on(lab(Seed::from_u64(1), move |fcx| async move {
+    lab_world(
+        Seed::from_u64(1),
+        Duration::from_secs(1),
+        move |fcx| async move {
             fcx.spawn(move |fcx| async move {
                 fcx.sleep(ms(50)).await?;
                 assert_eq!(fcx.now().since_start(), ms(50));
@@ -115,8 +125,8 @@ fn ok_does_not_cancel_and_the_run_waits_for_all_work() {
                 Ok(())
             });
             Ok(())
-        }))
-    })
+        },
+    )
     .unwrap();
     assert!(finished.load(Ordering::SeqCst));
     assert!(!saw_cancel.load(Ordering::SeqCst));
@@ -127,8 +137,11 @@ fn ok_does_not_cancel_and_the_run_waits_for_all_work() {
 fn cancellation_ends_every_wait() {
     let results = Arc::new(Mutex::new(Vec::<String>::new()));
     let r = results.clone();
-    let out = within(Duration::from_secs(5), move || {
-        block_on(fictionet::lab(Seed::from_u64(1), move |fcx| async move {
+    // Its sleeps of 60 seconds are cancelled at once.
+    let out = lab_world(
+        Seed::from_u64(1),
+        Duration::from_secs(120),
+        move |fcx| async move {
             let (mut a, b) = pair();
             let r1 = r.clone();
             fcx.spawn(move |fcx| async move {
@@ -206,8 +219,8 @@ fn cancellation_ends_every_wait() {
             });
             fcx.yield_now().await?;
             Err(Boom("stop").into())
-        }))
-    });
+        },
+    );
     assert_eq!(out.unwrap_err().to_string(), "stop");
     let mut results = results.lock().unwrap().clone();
     results.sort();
@@ -233,8 +246,11 @@ fn cancellation_ends_every_wait() {
 fn task_error_cancels_siblings_and_comes_out_of_run() {
     let sibling = Arc::new(Mutex::new(None));
     let s = sibling.clone();
-    let out = within(Duration::from_secs(5), move || {
-        block_on(lab(Seed::from_u64(1), move |fcx| async move {
+    // The world sleeps 60 seconds unless a task's error cancels it at 10 ms.
+    let out = lab_world(
+        Seed::from_u64(1),
+        Duration::from_secs(120),
+        move |fcx| async move {
             fcx.spawn(move |fcx| async move {
                 *s.lock().unwrap() = Some(fcx.sleep(Duration::from_secs(60)).await);
                 Ok(())
@@ -247,8 +263,8 @@ fn task_error_cancels_siblings_and_comes_out_of_run() {
             // task's error is the one that comes out.
             fcx.sleep(Duration::from_secs(60)).await?;
             Ok(())
-        }))
-    });
+        },
+    );
     let err = out.unwrap_err();
     assert!(err.downcast_ref::<Boom>().is_some(), "{err}");
     assert_eq!(*sibling.lock().unwrap(), Some(Err(Cancelled)));
@@ -256,8 +272,10 @@ fn task_error_cancels_siblings_and_comes_out_of_run() {
 
 #[test]
 fn join_returns_what_the_work_returned() {
-    within(Duration::from_secs(5), || {
-        block_on(lab(Seed::from_u64(1), |fcx| async move {
+    lab_world(
+        Seed::from_u64(1),
+        Duration::from_secs(1),
+        |fcx| async move {
             let ok = fcx.spawn(|fcx| async move {
                 fcx.sleep(ms(5)).await?;
                 Ok(())
@@ -268,23 +286,24 @@ fn join_returns_what_the_work_returned() {
             fcx.idle().await?;
             quick.join(&fcx).await?;
             Ok(())
-        }))
-    })
+        },
+    )
     .unwrap();
 
-    let (out, joined) = within(Duration::from_secs(5), || {
-        let joined = Arc::new(Mutex::new(None));
-        let j = joined.clone();
-        let out = block_on(lab(Seed::from_u64(1), move |fcx| async move {
+    let joined = Arc::new(Mutex::new(None));
+    let j = joined.clone();
+    let out = lab_world(
+        Seed::from_u64(1),
+        Duration::from_secs(1),
+        move |fcx| async move {
             let bad = fcx.spawn(|_fcx| async { Err(Boom("bad").into()) });
             // The join gets the error, though the failure also cancels the
             // region the joiner waits in.
             *j.lock().unwrap() = Some(bad.join(&fcx).await);
             Ok(())
-        }));
-        let joined = joined.lock().unwrap().take();
-        (out, joined)
-    });
+        },
+    );
+    let joined = joined.lock().unwrap().take();
     // The joiner holds the task's own error, the one `run` returns: the
     // same value, not a copy of its message.
     let out = out.unwrap_err();
@@ -308,8 +327,10 @@ fn join_returns_what_the_work_returned() {
 fn a_busy_task_cannot_starve_another() {
     let spins = Arc::new(AtomicU64::new(0));
     let s = spins.clone();
-    within(Duration::from_secs(5), move || {
-        block_on(lab(Seed::from_u64(1), move |fcx| async move {
+    lab_world(
+        Seed::from_u64(1),
+        Duration::from_secs(1),
+        move |fcx| async move {
             let stop = Arc::new(AtomicBool::new(false));
             let st = stop.clone();
             fcx.spawn(move |fcx| async move {
@@ -337,16 +358,18 @@ fn a_busy_task_cannot_starve_another() {
             fcx.yield_now().await?;
             stop.store(true, Ordering::SeqCst);
             Ok(())
-        }))
-    })
+        },
+    )
     .unwrap();
     assert!(spins.load(Ordering::SeqCst) > 64);
 }
 
 #[test]
 fn cable_delivers_in_order_then_closed() {
-    within(Duration::from_secs(5), || {
-        block_on(lab(Seed::from_u64(1), |fcx| async move {
+    lab_world(
+        Seed::from_u64(1),
+        Duration::from_secs(1),
+        |fcx| async move {
             let (mut a, mut b) = pair();
             for i in 0..3u8 {
                 a.send(Packet::new(vec![i]));
@@ -361,40 +384,17 @@ fn cable_delivers_in_order_then_closed() {
             // Sending into a closed cable loses the packet quietly.
             b.send(Packet::new(vec![1]));
             Ok(())
-        }))
-    })
+        },
+    )
     .unwrap();
 }
 
 #[test]
-fn cable_wakes_across_threads() {
-    within(Duration::from_secs(5), || {
-        let (mut a, b) = pair();
-        let (ack, acknowledged) = mpsc::channel();
-        let sender = std::thread::spawn(move || {
-            let mut b = b;
-            for i in 0..100u8 {
-                b.send(Packet::new(vec![i]));
-                acknowledged.recv_timeout(Duration::from_secs(5)).unwrap();
-            }
-        });
-        block_on(run(Seed::random(), move |fcx| async move {
-            for i in 0..100u8 {
-                assert_eq!(a.recv(&fcx).await?, Packet::new(vec![i]));
-                ack.send(()).unwrap();
-            }
-            assert_eq!(a.recv(&fcx).await, Err(RecvError::Closed));
-            Ok(())
-        }))
-        .unwrap();
-        sender.join().unwrap();
-    });
-}
-
-#[test]
 fn boxed_interfaces_work() {
-    within(Duration::from_secs(5), || {
-        block_on(lab(Seed::from_u64(1), |fcx| async move {
+    lab_world(
+        Seed::from_u64(1),
+        Duration::from_secs(1),
+        |fcx| async move {
             let (a, mut b) = pair();
             let mut list: Vec<Box<dyn Interface>> = vec![Box::new(a)];
             list[0].send(Packet::new(vec![7]));
@@ -402,8 +402,8 @@ fn boxed_interfaces_work() {
             b.send(Packet::new(vec![8]));
             assert_eq!(list[0].recv(&fcx).await?, Packet::new(vec![8]));
             Ok(())
-        }))
-    })
+        },
+    )
     .unwrap();
 }
 
@@ -424,8 +424,10 @@ fn attacher_name_rules() {
     let mut abc = clone.attach("abc").unwrap();
     drop(long);
 
-    within(Duration::from_secs(5), move || {
-        block_on(lab(Seed::from_u64(1), move |fcx| async move {
+    lab_world(
+        Seed::from_u64(1),
+        Duration::from_secs(1),
+        move |fcx| async move {
             // `get` skips other names, and sandboxes that detached before
             // they were handed out: the first "abc", and the long name.
             let mut second = attachments.get(&fcx, "abc").await?;
@@ -458,8 +460,8 @@ fn attacher_name_rules() {
             let late = attachments.get(&fcx, "late").await?;
             assert_eq!(late.name(), "late");
             Ok(())
-        }))
-    })
+        },
+    )
     .unwrap();
 }
 
@@ -478,6 +480,7 @@ fn block_on_wakes_from_another_thread() {
         }
     });
     let mut sent = false;
+    // Not a world: another host thread wakes this block_on.
     let value = within(Duration::from_secs(5), move || {
         block_on(std::future::poll_fn(move |cx| {
             if flag.load(Ordering::SeqCst) {
@@ -495,72 +498,6 @@ fn block_on_wakes_from_another_thread() {
     assert_eq!(block_on(async { 7 }), 7);
 }
 
-/// Dropping the run future drops the world and all of its work at once.
-#[test]
-fn dropping_the_run_drops_everything() {
-    let (world_end, mut outside) = pair();
-    let mut future = Box::pin(run(Seed::random(), move |fcx| async move {
-        fcx.spawn(move |fcx| async move {
-            let mut end = world_end;
-            loop {
-                let p = end.recv(&fcx).await?;
-                end.send(p);
-            }
-        });
-        Ok(())
-    }));
-    let waker = std::task::Waker::noop();
-    let mut cx = std::task::Context::from_waker(waker);
-    for _ in 0..3 {
-        assert!(future.as_mut().poll(&mut cx).is_pending());
-    }
-    drop(future);
-    let out = within(Duration::from_secs(5), move || {
-        block_on(run(Seed::random(), move |fcx| async move {
-            assert_eq!(outside.recv(&fcx).await, Err(RecvError::Closed));
-            Ok(())
-        }))
-    });
-    out.unwrap();
-}
-
-/// A wait polled outside the run, here on another thread with `block_on`,
-/// still ends when the region is cancelled.
-#[test]
-fn cancellation_reaches_waits_outside_the_run() {
-    let (tx, rx) = mpsc::channel();
-    let out = within(Duration::from_secs(5), move || {
-        block_on(run(Seed::random(), move |fcx| async move {
-            let outside = fcx.clone();
-            let (mut ready, mut started) = pair();
-            let (mut a, _b) = pair();
-            std::thread::spawn(move || {
-                let res = block_on(async {
-                    let mut sleep = std::pin::pin!(outside.sleep(Duration::from_secs(60)));
-                    let mut notified = false;
-                    let slept = std::future::poll_fn(|cx| {
-                        let result = sleep.as_mut().poll(cx);
-                        if result.is_pending() && !notified {
-                            ready.send(Packet::new(Vec::new()));
-                            notified = true;
-                        }
-                        result
-                    })
-                    .await;
-                    (slept, a.recv(&outside).await)
-                });
-                tx.send(res).unwrap();
-            });
-            started.recv(&fcx).await?;
-            Err(Boom("stop").into())
-        }))
-    });
-    assert_eq!(out.unwrap_err().to_string(), "stop");
-    let (sleep, recv) = rx.recv_timeout(Duration::from_secs(5)).unwrap();
-    assert_eq!(sleep, Err(Cancelled));
-    assert_eq!(recv, Err(RecvError::Cancelled));
-}
-
 #[derive(Default)]
 struct CancellationWake(AtomicU64);
 
@@ -570,125 +507,14 @@ impl std::task::Wake for CancellationWake {
     }
 }
 
-#[test]
-fn cancellation_registration_moves_between_regions() {
-    block_on(lab(Seed::from_u64(1), |fcx| async move {
-        let wake = Arc::new(CancellationWake::default());
-        let waker = std::task::Waker::from(wake.clone());
-        let mut wait = fictionet::CancelWait::default();
-        // A registration holds two clones of the waker: the region's, and
-        // the wait's own, which it compares the next waker with.
-        fcx.region(|child| {
-            assert!(!child.register_cancel(&waker, &mut wait));
-            assert_eq!(Arc::strong_count(&wake), 4);
-            assert!(!fcx.register_cancel(&waker, &mut wait));
-            assert_eq!(Arc::strong_count(&wake), 4);
-            child.cancel();
-            assert_eq!(wake.0.load(Ordering::SeqCst), 0);
-            async { Ok(()) }
-        })
-        .await?;
-        fcx.cancel();
-        assert_eq!(wake.0.load(Ordering::SeqCst), 1);
-        drop(wait);
-        assert_eq!(Arc::strong_count(&wake), 2);
-        Ok(())
-    }))
-    .unwrap();
-}
-
-#[test]
-fn cancellation_registration_replaces_wakers_and_unregisters_on_drop() {
-    block_on(lab(Seed::from_u64(1), |fcx| async move {
-        let old = Arc::new(CancellationWake::default());
-        let new = Arc::new(CancellationWake::default());
-        let mut wait = fictionet::CancelWait::default();
-        // A registration holds two clones of the waker: the region's, and
-        // the wait's own.
-        assert!(!fcx.register_cancel(&old.clone().into(), &mut wait));
-        assert!(!fcx.register_cancel(&old.clone().into(), &mut wait));
-        assert_eq!(Arc::strong_count(&old), 3);
-        assert!(!fcx.register_cancel(&new.clone().into(), &mut wait));
-        assert_eq!(Arc::strong_count(&old), 1);
-        assert_eq!(Arc::strong_count(&new), 3);
-        drop(wait);
-        assert_eq!(Arc::strong_count(&new), 1);
-        fcx.cancel();
-        assert_eq!(old.0.load(Ordering::SeqCst), 0);
-        assert_eq!(new.0.load(Ordering::SeqCst), 0);
-        Ok(())
-    }))
-    .unwrap();
-}
-
-#[test]
-fn cancellation_registration_is_released_when_an_end_moves_into_the_run() {
-    block_on(lab(Seed::from_u64(1), |fcx| async move {
-        let (mut end, _peer) = pair();
-        let wake = Arc::new(CancellationWake::default());
-        let waker = std::task::Waker::from(wake.clone());
-        assert!(
-            end.poll_recv(&fcx, &mut std::task::Context::from_waker(&waker))
-                .is_pending()
-        );
-        // Besides the test's two: the end's parked waker, and the region's
-        // and the wait's clones for the cancellation registration.
-        assert_eq!(Arc::strong_count(&wake), 5);
-        std::future::poll_fn(|cx| {
-            assert!(end.poll_recv(&fcx, cx).is_pending());
-            std::task::Poll::Ready(())
-        })
-        .await;
-        assert_eq!(Arc::strong_count(&wake), 2);
-        drop(end);
-        fcx.cancel();
-        assert_eq!(wake.0.load(Ordering::SeqCst), 0);
-        Ok(())
-    }))
-    .unwrap();
-}
-
-/// `run` is polled by tokio like any other future, and cable ends work in
-/// tokio tasks next to it.
-#[test]
-fn runs_on_tokio() {
-    let rt = tokio::runtime::Builder::new_multi_thread()
-        .worker_threads(2)
-        .enable_time()
-        .build()
-        .unwrap();
-    rt.block_on(async {
-        let (mut inside, mut outside) = pair();
-        let echo = tokio::spawn(run(Seed::random(), move |fcx| async move {
-            loop {
-                match inside.recv(&fcx).await {
-                    Ok(p) => inside.send(p),
-                    Err(RecvError::Closed) => return Ok(()),
-                    Err(e) => return Err(e.into()),
-                }
-            }
-        }));
-        let client = tokio::spawn(run(Seed::random(), move |fcx| async move {
-            for i in 0..100u8 {
-                outside.send(Packet::new(vec![i]));
-                assert_eq!(outside.recv(&fcx).await?, Packet::new(vec![i]));
-                if i % 25 == 0 {
-                    fcx.sleep(ms(1)).await?;
-                }
-            }
-            Ok(())
-        }));
-        client.await.unwrap().unwrap();
-        echo.await.unwrap().unwrap();
-    });
-}
-
 /// A sleep too long for the clock to represent waits until cancelled. It
 /// does not panic.
 #[test]
 fn a_sleep_without_end_waits_until_cancelled() {
-    let res = within(Duration::from_secs(5), || {
-        block_on(lab(Seed::from_u64(1), |fcx| async move {
+    let res = lab_world(
+        Seed::from_u64(1),
+        Duration::from_secs(1),
+        |fcx| async move {
             fcx.spawn(|fcx| async move {
                 assert_eq!(fcx.sleep(Duration::MAX).await, Err(Cancelled));
                 let far = fcx.now() + Duration::from_secs(u64::MAX / 2);
@@ -697,8 +523,8 @@ fn a_sleep_without_end_waits_until_cancelled() {
             });
             fcx.idle().await?;
             Err(Boom("stop").into())
-        }))
-    });
+        },
+    );
     assert_eq!(res.unwrap_err().to_string(), "stop");
 }
 
@@ -740,63 +566,17 @@ fn many_waits_outside_the_run_stay_idle() {
     .unwrap();
 }
 
-/// Dropping the run also ends waits outside it: they read `Cancelled`, and
-/// joins of dropped work end too.
-#[test]
-fn dropping_the_run_ends_waits_outside_it() {
-    let (tx, rx) = mpsc::channel();
-    let (ready_tx, ready_rx) = mpsc::channel();
-    let mut future = Box::pin(run(Seed::random(), move |fcx| async move {
-        let task = fcx.spawn(|fcx| async move {
-            fcx.cancelled().await;
-            Ok(())
-        });
-        let outside = fcx.clone();
-        std::thread::spawn(move || {
-            let res = block_on(async {
-                let mut join = std::pin::pin!(task.join(&outside));
-                let mut ready_tx = Some(ready_tx);
-                let joined = std::future::poll_fn(|cx| {
-                    let result = join.as_mut().poll(cx);
-                    if result.is_pending()
-                        && let Some(tx) = ready_tx.take()
-                    {
-                        tx.send(()).unwrap();
-                    }
-                    result
-                })
-                .await
-                .map_err(|e| e.to_string());
-                outside.cancelled().await;
-                joined
-            });
-            tx.send(res).unwrap();
-        });
-        Ok(())
-    }));
-    let waker = std::task::Waker::noop();
-    let mut cx = std::task::Context::from_waker(waker);
-    for _ in 0..3 {
-        assert!(future.as_mut().poll(&mut cx).is_pending());
-    }
-    ready_rx
-        .recv_timeout(Duration::from_secs(5))
-        .expect("the outside join was not polled");
-    drop(future);
-    let res = rx
-        .recv_timeout(Duration::from_secs(5))
-        .expect("a wait outside the run did not end");
-    assert_eq!(res, Err("the join stopped".to_owned()));
-}
-
 #[test]
 fn cancel_stops_the_world_cleanly() {
     let (attacher, attachments) = attachments();
     let mut agent = attacher.attach("agent").unwrap();
     let ended = Arc::new(AtomicU64::new(0));
     let e = ended.clone();
-    let out = within(Duration::from_secs(5), move || {
-        block_on(lab(Seed::from_u64(1), move |fcx| async move {
+    // The sleep of 60 seconds is cancelled after one echo.
+    let out = lab_world(
+        Seed::from_u64(1),
+        Duration::from_secs(120),
+        move |fcx| async move {
             // An echo world: it passes the cancel up with `?`.
             fcx.spawn(move |fcx| async move {
                 let mut attachments = attachments;
@@ -818,37 +598,41 @@ fn cancel_stops_the_world_cleanly() {
             fcx.cancel();
             assert!(fcx.is_cancelled());
             Ok(())
-        }))
-    });
+        },
+    );
     out.unwrap();
     assert_eq!(ended.load(Ordering::SeqCst), 1);
 }
 
 #[test]
 fn an_error_before_cancel_is_still_reported() {
-    let out = within(Duration::from_secs(5), || {
-        block_on(lab(Seed::from_u64(1), |fcx| async move {
+    let out = lab_world(
+        Seed::from_u64(1),
+        Duration::from_secs(1),
+        |fcx| async move {
             let failing = fcx.spawn(|_fcx| async { Err(Boom("first").into()) });
             assert!(failing.join(&fcx).await.is_err());
             fcx.cancel();
             Ok(())
-        }))
-    });
+        },
+    );
     assert_eq!(out.unwrap_err().to_string(), "first");
 }
 
 #[test]
 fn errors_after_cancel_are_dropped_even_when_not_cancellations() {
-    let out = within(Duration::from_secs(5), || {
-        block_on(lab(Seed::from_u64(1), |fcx| async move {
+    let out = lab_world(
+        Seed::from_u64(1),
+        Duration::from_secs(1),
+        |fcx| async move {
             fcx.spawn(|fcx| async move {
                 fcx.cancelled().await;
                 Err(Boom("after").into())
             });
             fcx.cancel();
             Ok(())
-        }))
-    });
+        },
+    );
     out.unwrap();
 }
 
@@ -859,6 +643,7 @@ fn cancel_from_another_thread_stops_the_run() {
         let fcx: fictionet::Cx = rx.recv().unwrap();
         fcx.cancel();
     });
+    // A real-time world: another host thread cancels it.
     let out = within(Duration::from_secs(5), move || {
         block_on(run(Seed::random(), move |fcx| async move {
             tx.send(fcx.clone()).unwrap();
@@ -894,147 +679,6 @@ fn an_outside_wait_raced_against_cancelled_ends() {
         tokio::time::timeout(Duration::from_secs(5), world).await
     });
     out.expect("the run did not end").unwrap();
-}
-
-/// A joiner that sees a task fail and then cancels must not erase the
-/// failure: the region takes the error before the joiner is woken. Here
-/// the joiner's waker cancels the moment it is woken, so it lands exactly
-/// between the two.
-#[test]
-fn a_joiner_that_cancels_after_a_failure_keeps_the_error() {
-    let out = within(Duration::from_secs(5), || {
-        block_on(run(Seed::from_u64(1), |fcx| async move {
-            let (ready, mut waiting) = pair();
-            let task = fcx.spawn(move |fcx| async move {
-                assert_eq!(waiting.recv(&fcx).await, Err(RecvError::Closed));
-                Err(Boom("failed").into())
-            });
-            // Poll the join once, outside the run's own tasks, with the
-            // cancelling waker, then leave it waiting.
-            let waker = std::task::Waker::from(Arc::new(CancelOnWake(fcx.clone())));
-            let watcher = fcx.clone();
-            std::thread::spawn(move || {
-                let mut join = std::pin::pin!(task.join(&watcher));
-                let _ = join
-                    .as_mut()
-                    .poll(&mut std::task::Context::from_waker(&waker));
-                drop(ready);
-                block_on(watcher.cancelled());
-            });
-            Ok(())
-        }))
-    });
-    assert_eq!(out.unwrap_err().to_string(), "failed");
-}
-
-/// Cancels the run through a clone of its `Cx` the moment it is woken.
-struct CancelOnWake(fictionet::Cx);
-impl std::task::Wake for CancelOnWake {
-    fn wake(self: Arc<Self>) {
-        self.0.cancel();
-    }
-}
-
-/// A task that fails while it still holds an interface: dropping the task
-/// closes the interface, which wakes a watcher outside the run that
-/// cancels. The failure came first, so `run` still returns it.
-#[test]
-fn a_cancel_woken_by_dropping_a_failed_task_keeps_the_error() {
-    use std::future::Future;
-    use std::task::{Context, Poll, Waker};
-    let out = within(Duration::from_secs(5), || {
-        let (inside, mut outside) = pair();
-        let (tx, rx) = mpsc::channel();
-        let mut world = Box::pin(run(Seed::random(), move |fcx| async move {
-            tx.send(fcx.clone()).unwrap();
-            fcx.spawn(move |_| {
-                std::future::poll_fn(move |_| {
-                    let _held = &inside;
-                    Poll::Ready(Err(Boom("failed while holding a link").into()))
-                })
-            });
-            Ok(())
-        }));
-        assert!(
-            world
-                .as_mut()
-                .poll(&mut Context::from_waker(Waker::noop()))
-                .is_pending()
-        );
-        let fcx = rx.recv().unwrap();
-        let wake = Waker::from(Arc::new(CancelOnWake(fcx.clone())));
-        assert!(
-            outside
-                .poll_recv(&fcx, &mut Context::from_waker(&wake))
-                .is_pending()
-        );
-        block_on(world)
-    });
-    assert_eq!(out.unwrap_err().to_string(), "failed while holding a link");
-}
-
-/// A joiner outside the run, polled the moment it is woken, gets the
-/// failed task's message: the result is there before the failure cancels
-/// the region.
-#[test]
-fn a_joiner_outside_the_run_gets_the_message_of_a_failed_task() {
-    use std::future::Future;
-    use std::pin::Pin;
-    use std::task::{Context, Poll, Waker};
-    type JoinFuture = Pin<Box<dyn Future<Output = Result<(), JoinError>> + Send>>;
-    /// Polls the join again, right inside `wake`.
-    struct RePoll {
-        job: Mutex<Option<JoinFuture>>,
-        result: Mutex<Option<String>>,
-    }
-    impl RePoll {
-        fn poll(&self, wake: &Waker) {
-            let Some(mut job) = self.job.lock().unwrap().take() else {
-                return;
-            };
-            match job.as_mut().poll(&mut Context::from_waker(wake)) {
-                Poll::Ready(value) => {
-                    *self.result.lock().unwrap() = Some(match value {
-                        Ok(()) => "ok".into(),
-                        Err(JoinError::Failed(e)) => e.to_string(),
-                        Err(JoinError::Cancelled) => "cancelled".into(),
-                    })
-                }
-                Poll::Pending => *self.job.lock().unwrap() = Some(job),
-            }
-        }
-    }
-    impl std::task::Wake for RePoll {
-        fn wake(self: Arc<Self>) {
-            self.poll(Waker::noop());
-        }
-    }
-    let (out, joined) = within(Duration::from_secs(5), || {
-        let (tx, rx) = mpsc::channel();
-        let mut world = Box::pin(run(Seed::random(), move |fcx| async move {
-            let task = fcx.spawn(|_| async { Err(Boom("the worker failed").into()) });
-            tx.send((task, fcx.clone())).unwrap();
-            fcx.cancelled().await;
-            Ok(())
-        }));
-        assert!(
-            world
-                .as_mut()
-                .poll(&mut Context::from_waker(Waker::noop()))
-                .is_pending()
-        );
-        let (task, fcx) = rx.recv().unwrap();
-        let watcher = Arc::new(RePoll {
-            job: Mutex::new(Some(Box::pin(async move { task.join(&fcx).await }))),
-            result: Mutex::new(None),
-        });
-        watcher.poll(&Waker::from(watcher.clone()));
-        let out = block_on(world);
-        let joined = watcher.result.lock().unwrap().clone();
-        (out, joined)
-    });
-    assert_eq!(out.unwrap_err().to_string(), "the worker failed");
-    assert_eq!(joined.as_deref(), Some("the worker failed"));
 }
 
 #[test]

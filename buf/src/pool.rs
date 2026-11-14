@@ -59,6 +59,49 @@ struct State {
     waiter: Option<Waker>,
 }
 
+#[cfg(feature = "explore")]
+impl crate::Exploration {
+    /// Read the pool's reserve and the exact order of reusable backings.
+    pub fn pool(&mut self, pool: &Pool) -> crate::PoolKey {
+        self.pool_shared(&pool.shared, 0)
+    }
+
+    pub(crate) fn pool_shared(
+        &mut self,
+        pool: &Arc<PoolShared>,
+        temporary: usize,
+    ) -> crate::PoolKey {
+        let (identity, fresh) = Self::identity(&mut self.pools, Arc::as_ptr(pool) as usize);
+        if !fresh {
+            return crate::PoolKey(identity);
+        }
+        self.key.pools.push(None);
+        let state = pool.state.lock();
+        assert!(
+            state.waiter.is_none(),
+            "opaque pool waiter cannot be snapshotted"
+        );
+        let snapshot = crate::explore::Pool {
+            slot: pool.slot,
+            most: pool.most,
+            budget: self.budget(&pool.budget),
+            free: state
+                .free
+                .iter()
+                .map(|backing| self.backing(backing))
+                .collect(),
+            capacity: state.free.capacity(),
+            paid: self.charge(&state.paid),
+            floor: state.floor,
+            places: self.charge(&state.places),
+            owners: Arc::strong_count(pool) - temporary,
+            weak: Arc::weak_count(pool),
+        };
+        self.key.pools[identity] = Some(snapshot);
+        crate::PoolKey(identity)
+    }
+}
+
 impl State {
     /// What `paid` must hold with `free` free backings: their bytes, and
     /// the reserve.

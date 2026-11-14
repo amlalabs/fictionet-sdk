@@ -507,6 +507,7 @@ fn emit_certverify(
     transcript: &mut HandshakeHash,
     signer: &dyn Signer,
     common: &mut CommonState,
+    random: &mut dyn crate::crypto::SecureRandom,
 ) -> Result<(), Error> {
     let message = transcript
         .take_handshake_buf()
@@ -514,7 +515,7 @@ fn emit_certverify(
 
     let scheme = signer.scheme();
     let (sig, payment) = signer
-        .sign(message.bytes()?, &mut common.crypto_room)?
+        .sign(message.bytes()?, &mut common.crypto_room, random)?
         .into_parts();
     drop(message);
     let body = DigitallySignedStruct::new(scheme, sig);
@@ -890,7 +891,7 @@ impl State<ClientConnectionData> for ExpectServerDone {
             .split_first()
             .ok_or(Error::NoCertificatesPresented)?;
 
-        let now = st.config.current_time()?;
+        let now = cx.shared.now;
 
         let cert_verified = st
             .config
@@ -978,10 +979,7 @@ impl State<ClientConnectionData> for ExpectServerDone {
             ));
         };
         cx.common.kx_state = KxState::Start(skxg.clone());
-        let kx = skxg.start(
-            &mut cx.common.crypto_room,
-            &*st.config.provider.secure_random,
-        )?;
+        let kx = skxg.start(&mut cx.common.crypto_room, cx.shared.random.as_mut())?;
         if kx.group() != skxg.name() || kx.pub_key().len() > skxg.public_key_len() {
             return Err(Error::InvalidCryptoBudget);
         }
@@ -994,7 +992,12 @@ impl State<ClientConnectionData> for ExpectServerDone {
 
         // 4c.
         if let Some(ClientAuthDetails::Verify { signer, .. }) = &st.client_auth {
-            emit_certverify(&mut transcript, &**signer, cx.common)?;
+            emit_certverify(
+                &mut transcript,
+                &**signer,
+                cx.common,
+                cx.shared.random.as_mut(),
+            )?;
         }
 
         // 4d. Derive secrets.
@@ -1203,7 +1206,7 @@ pub(crate) struct ExpectFinished {
 
 impl ExpectFinished {
     // -- Waiting for their finished --
-    fn save_session(&mut self, cx: &ClientContext<'_>) {
+    fn save_session(&mut self, cx: &mut ClientContext<'_>) {
         // Save a ticket.  If we got a new ticket, save that.  Otherwise, save the
         // original ticket again.
         let received = self.ticket.take();
@@ -1223,15 +1226,14 @@ impl ExpectFinished {
             return;
         }
 
-        let Ok(now) = self.config.current_time() else {
-            debug!("Could not get current time");
-            return;
-        };
+        let now = cx.shared.now;
 
         // The session is built in storage paid from the store's own
         // budget, its chain too: a session kept never holds this
         // connection charged. Refusal keeps no session.
-        let store = &self.config.resumption.store;
+        let Some(store) = self.config.session_store(cx.shared) else {
+            return;
+        };
         let account = store.budget();
         let Some(chain) = store_chain(cx.common.peer_certificates.as_ref(), &account) else {
             return;
@@ -1307,12 +1309,12 @@ impl State<ClientConnectionData> for ExpectFinished {
     // we could not decrypt the encrypted handshake message with session resumption
     // this might mean that the ticket was invalid for some reason, so we remove it
     // from the store to restart a session from scratch
-    fn handle_decrypt_error(&self) {
-        if self.resuming {
-            self.config
-                .resumption
-                .store
-                .remove_tls12_session(&self.server_name.borrow());
+    fn handle_decrypt_error(&self, shared: &mut crate::RunState) {
+        if !self.resuming {
+            return;
+        }
+        if let Some(store) = self.config.session_store(shared) {
+            store.remove_tls12_session(&self.server_name.borrow());
         }
     }
 
@@ -1439,7 +1441,7 @@ mod retained_costs {
             let mut fixture_room = CryptoRoom::new(None);
             assert!(fixture_room.reserve(group.start_room() + key.signing_size().unwrap()));
             let exchange = group
-                .start(&mut fixture_room, &*provider.secure_random)
+                .start(&mut fixture_room, &mut crate::crypto::ring::Ring)
                 .unwrap();
             let params = ServerKeyExchangeParams::new(&*exchange);
             let params_len = params.encoded_len();
@@ -1450,7 +1452,7 @@ mod retained_costs {
                 .unwrap()
                 .unwrap();
             let (signature, payment) = signer
-                .sign(&message, &mut fixture_room)
+                .sign(&message, &mut fixture_room, &mut crate::crypto::ring::Ring)
                 .unwrap()
                 .into_parts();
             assert_eq!(signature.len(), 512);

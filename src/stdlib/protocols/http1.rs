@@ -220,6 +220,7 @@ impl std::error::Error for Error {}
 
 /// Supported HTTP versions. HTTP/1.0 defaults to closing the connection.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "explore", derive(Hash))]
 pub enum Version {
     /// HTTP/1.0, with optional explicit keep-alive.
     Http10,
@@ -548,7 +549,44 @@ pub(crate) struct RequestStream {
     done: bool,
 }
 
+/// Complete HTTP/1 request decoding state, including shared input storage.
+#[cfg(feature = "explore")]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct RequestStreamKey {
+    reader: Reader,
+    empty_lines: usize,
+    storage: Option<(
+        fictionet_buf::BudgetKey,
+        fictionet_buf::PoolKey,
+        fictionet_buf::PoolKey,
+    )>,
+    input: fictionet_buf::ChunkKey,
+    eof: bool,
+    done: bool,
+}
+
 impl RequestStream {
+    #[cfg(feature = "explore")]
+    pub(crate) fn exploration_key(
+        &self,
+        storage: &mut fictionet_buf::Exploration,
+    ) -> RequestStreamKey {
+        RequestStreamKey {
+            reader: self.dec.core.clone(),
+            empty_lines: self.dec.empty_lines,
+            storage: self.dec.storage.as_ref().map(|(budget, small, large)| {
+                (
+                    storage.budget(budget),
+                    storage.pool(small),
+                    storage.pool(large),
+                )
+            }),
+            input: storage.chunk(&self.input),
+            eof: self.eof,
+            done: self.done,
+        }
+    }
+
     pub(crate) fn new(dec: RequestEvents) -> Self {
         Self {
             dec,
@@ -2250,7 +2288,7 @@ pub(crate) fn valid_authority(value: &[u8], require_port: bool) -> bool {
         }
 }
 /// The classified target, with locations for its authority, path and query.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct Target {
     pub(crate) form: TargetForm,
     pub(crate) authority: Authority,
@@ -2258,7 +2296,7 @@ pub(crate) struct Target {
     pub(crate) query: Option<usize>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum TargetForm {
     Origin,
     Absolute,
@@ -2268,7 +2306,7 @@ pub(crate) enum TargetForm {
 }
 
 /// Where a validated authority is stored, or whether Host may supply it.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Authority {
     Target(std::ops::Range<usize>),
     Pseudo(std::ops::Range<usize>),

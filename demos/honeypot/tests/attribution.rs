@@ -72,7 +72,9 @@ fn enrollment() -> Enrollment {
 fn visit(engine: Engine) -> Written {
     let evidence = Evidence::with(vec![Box::new(engine)]);
     let sink = evidence.sink();
-    world(Duration::from_secs(30), |fcx| async move {
+    // The traps pace their answers: the visit takes 150 seconds of world
+    // time.
+    world(Duration::from_secs(300), |fcx| async move {
         let config =
             Args::parse(["--mcp", "8081", "--a2a", "8082", "--fleet", "8083"].map(str::to_owned))
                 .unwrap()

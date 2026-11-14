@@ -21,6 +21,14 @@ fn main() {
     divan::main();
 }
 
+#[divan::bench(args = [20, 64, 1500, 65535])]
+fn checksum(bencher: Bencher, len: usize) {
+    let bytes = vec![0xa5; len];
+    bencher
+        .counter(BytesCount::new(len))
+        .bench(|| ip::checksum(divan::black_box(&bytes)));
+}
+
 #[divan::bench(args = [(1, 32 << 20), (10, 4 << 20), (100, 1 << 20)], sample_count = 3, sample_size = 1)]
 fn tcp(bencher: Bencher, case: (usize, usize)) {
     bulk(bencher, Topology::Direct, case.0, 0, case.1, None);

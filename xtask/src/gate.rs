@@ -7,8 +7,12 @@ use std::time::Instant;
 use crate::Result;
 use crate::work_slice::{Gib, scoped};
 
-/// The cap on a grouped Kani run.
+/// The cap on a grouped Kani run's proof.
 const KANI_MEMORY: Gib = Gib(12);
+
+/// The cap on building a grouped Kani run's harnesses: Kani's compiler
+/// takes a crate as large as `fictionet` whole, past a proof's few GiB.
+const KANI_BUILD_MEMORY: Gib = Gib(16);
 
 pub fn run(args: &[String]) -> Result {
     let dry_run = match args
@@ -73,6 +77,7 @@ pub fn run(args: &[String]) -> Result {
     ];
     println!("Cargo target: {}", target.display());
     if dry_run {
+        println!("stdlib-generic: no code under src/stdlib names the async world");
         for (lane, commands) in lanes.iter().enumerate() {
             for args in *commands {
                 println!("lane {}: cargo {}", lane + 1, args.join(" "));
@@ -80,6 +85,7 @@ pub fn run(args: &[String]) -> Result {
         }
         return Ok(());
     }
+    crate::stdlib_generic::check(&root.join("src/stdlib"))?;
     // Keep another gate from replacing test binaries between build and execution.
     // This lock is separate from Cargo's build lock, which children must acquire.
     std::fs::create_dir_all(&target)?;
@@ -142,20 +148,31 @@ pub fn run(args: &[String]) -> Result {
 }
 
 /// Batch explicitly selected passing harnesses in one compiler invocation.
-/// Optional leading memory and timeout limits apply to compilation and proof.
+///
+/// It runs in two scopes. The first builds the harnesses, with Kani's
+/// `--only-codegen`, under `--build-memory-gib` (16 by default) and no time
+/// limit. The second checks them, reusing that build, under `--memory-gib`.
+/// `--timeout-secs` bounds each harness's solver run, through Kani's
+/// `--harness-timeout`; the work before the solver, Kani's linking and
+/// instrumentation of the build, has no time limit. Each phase's time is
+/// reported: the build, the work before the solver, and the solver's time
+/// for each harness as Kani reports it.
 pub fn kani(args: &[String]) -> Result {
     let mut args = args;
     let mut memory = KANI_MEMORY;
+    let mut build_memory = KANI_BUILD_MEMORY;
     let mut timeout = None;
+    let gib = |value: &str| -> Result<Gib> {
+        let limit = value.parse::<u64>()?;
+        if limit == 0 || limit > u64::MAX >> 30 {
+            return Err("memory limit must be a positive number of GiB".into());
+        }
+        Ok(Gib(limit))
+    };
     while let [option, value, rest @ ..] = args {
         match option.as_str() {
-            "--memory-gib" => {
-                let limit = value.parse::<u64>()?;
-                if limit == 0 || limit > u64::MAX >> 30 {
-                    return Err("memory limit must be a positive number of GiB".into());
-                }
-                memory = Gib(limit);
-            }
+            "--memory-gib" => memory = gib(value)?,
+            "--build-memory-gib" => build_memory = gib(value)?,
             "--timeout-secs" => {
                 let limit = value.parse::<u64>()?;
                 if limit == 0 {
@@ -177,38 +194,78 @@ pub fn kani(args: &[String]) -> Result {
         .parent()
         .ok_or("xtask lives in the repository")?;
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
-    let mut command = if let Some(seconds) = timeout {
-        let mut command = scoped("timeout", memory);
-        // Kill the whole proof process group when its budget expires.
-        command.args(["--signal=KILL", &format!("{seconds}s")]);
-        command.arg(cargo);
-        command
-    } else {
-        scoped(cargo, memory)
+    let kani_args = |command: &mut Command| {
+        command.args([
+            "kani",
+            "-p",
+            package,
+            "-Z",
+            "stubbing",
+            // Calls through `dyn` go only to the implementations of their
+            // trait, not to every function of matching type.
+            "-Z",
+            "restrict-vtable",
+            "-j",
+            "1",
+            "--exact",
+        ]);
+        command.arg(format!("--{target}"));
+        for harness in harnesses {
+            command.arg("--harness").arg(harness);
+        }
+        command.current_dir(root).env("CARGO_BUILD_JOBS", "8");
     };
-    command.args([
-        "kani",
-        "-p",
-        package,
-        "-Z",
-        "stubbing",
-        // Calls through `dyn` go only to the implementations of their
-        // trait, not to every function of matching type.
-        "-Z",
-        "restrict-vtable",
-        "-j",
-        "1",
-        "--exact",
-    ]);
-    command.arg(format!("--{target}"));
-    for harness in harnesses {
-        command.arg("--harness").arg(harness);
+
+    let mut build = scoped(&cargo, build_memory);
+    kani_args(&mut build);
+    build.arg("--only-codegen");
+    let began = Instant::now();
+    {
+        let _slot = crate::kani_slot::take(root, build_memory)?;
+        let status = build.status()?;
+        if !status.success() {
+            return Err(format!("building the Kani harnesses failed: {status}").into());
+        }
     }
+    println!("Kani build: {:.1?}", began.elapsed());
+
+    let mut check = scoped(&cargo, memory);
+    kani_args(&mut check);
+    if let Some(seconds) = timeout {
+        check.args([
+            "-Z",
+            "unstable-options",
+            "--harness-timeout",
+            &format!("{seconds}s"),
+        ]);
+    }
+    check.stdout(std::process::Stdio::piped());
     let _slot = crate::kani_slot::take(root, memory)?;
-    let status = command
-        .current_dir(root)
-        .env("CARGO_BUILD_JOBS", "8")
-        .status()?;
+    let began = Instant::now();
+    let mut child = check.spawn()?;
+    let mut solver = std::time::Duration::ZERO;
+    let mut solved = 0;
+    let stdout = child.stdout.take().ok_or("the check's output is piped")?;
+    for line in std::io::BufRead::lines(std::io::BufReader::new(stdout)) {
+        let line = line?;
+        println!("{line}");
+        if let Some(seconds) = line
+            .trim()
+            .strip_prefix("Verification Time: ")
+            .and_then(|rest| rest.strip_suffix('s'))
+            .and_then(|seconds| seconds.parse::<f64>().ok())
+        {
+            solver += std::time::Duration::from_secs_f64(seconds);
+            solved += 1;
+        }
+    }
+    let status = child.wait()?;
+    let checked = began.elapsed();
+    println!(
+        "Kani check: {checked:.1?} in all, {solver:.1?} in the solver over {solved} harnesses, \
+         {:.1?} before and around it",
+        checked.saturating_sub(solver)
+    );
     if status.success() {
         Ok(())
     } else {

@@ -50,7 +50,38 @@ pub(crate) struct RxStore {
     pool: Pool,
 }
 
+/// `chunks` in a queue with room for [`SEGMENTS`] of them, as a store
+/// keeps its chunks from the start.
+pub(crate) fn copies<T>(chunks: impl Iterator<Item = T>) -> VecDeque<T> {
+    let mut queue = VecDeque::with_capacity(SEGMENTS);
+    queue.extend(chunks);
+    queue
+}
+
+/// A copy of `chunk`, charged to `budget`, which has room for it.
+pub(crate) fn copy_in(chunk: &Chunk, budget: &Budget) -> Chunk {
+    Chunk::copy_of(budget, chunk).expect("a fork's budget has room for what it copies")
+}
+
 impl RxStore {
+    /// A store with the same bytes as this one, each chunk copied and
+    /// charged to `budget`, which must have room for them all, and new
+    /// blocks taken from `pool`: see [`Socket::fork_in`](super::Socket::fork_in).
+    pub(crate) fn fork_in(&self, budget: Budget, pool: &Pool) -> RxStore {
+        RxStore {
+            capacity: self.capacity,
+            unread: self.unread,
+            ready: copies(self.ready.iter().map(|c| copy_in(c, &budget))),
+            waiting: copies(
+                self.waiting
+                    .iter()
+                    .map(|(at, c)| (*at, copy_in(c, &budget))),
+            ),
+            budget,
+            pool: pool.clone(),
+        }
+    }
+
     pub(crate) fn new(capacity: usize, budget: Budget, pool: &Pool) -> RxStore {
         RxStore {
             capacity,

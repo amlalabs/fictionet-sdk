@@ -300,11 +300,11 @@ pub(super) fn initial_key_share(
     config: &ClientConfig,
     server_name: &ServerName<'_>,
     common: &mut CommonState,
+    shared: &mut crate::RunState,
 ) -> Result<ActiveExchange, Error> {
     let group = config
-        .resumption
-        .store
-        .kx_hint(server_name)
+        .session_store(shared)
+        .and_then(|store| store.kx_hint(server_name))
         .and_then(|group_name| config.find_kx_group(group_name, ProtocolVersion::TLSv1_3))
         .unwrap_or_else(|| {
             config
@@ -325,7 +325,7 @@ pub(super) fn initial_key_share(
         }
     }
     common.kx_state = KxState::Start(group.clone());
-    group.start(&mut common.crypto_room, &*config.provider.secure_random)
+    group.start(&mut common.crypto_room, shared.random.as_mut())
 }
 
 /// This implements the horrifying TLS1.3 hack where PSK binders have a
@@ -1165,7 +1165,7 @@ impl State<ClientConnectionData> for ExpectCertificateVerify {
             .split_first()
             .ok_or(Error::NoCertificatesPresented)?;
 
-        let now = self.config.current_time()?;
+        let now = cx.shared.now;
 
         let cert_verified = self
             .config
@@ -1250,11 +1250,12 @@ fn emit_certverify_tls13(
     flight: &mut HandshakeFlightTls13<'_>,
     signer: &dyn Signer,
     room: &mut crate::budget::crypto::CryptoRoom,
+    random: &mut dyn crypto::SecureRandom,
 ) -> Result<(), Error> {
     let message = construct_client_verify_message(&flight.transcript.current_hash());
 
     let scheme = signer.scheme();
-    let (sig, payment) = signer.sign(message.as_ref(), room)?.into_parts();
+    let (sig, payment) = signer.sign(message.as_ref(), room, random)?.into_parts();
     let dss = DigitallySignedStruct::new(scheme, sig);
 
     flight.add(HandshakeMessagePayload(
@@ -1387,7 +1388,12 @@ impl State<ClientConnectionData> for ExpectFinished {
                     } else {
                         emit_certificate_tls13(&mut flight, Some(&certkey), auth_context);
                     }
-                    emit_certverify_tls13(&mut flight, &*signer, &mut cx.common.crypto_room)?;
+                    emit_certverify_tls13(
+                        &mut flight,
+                        &*signer,
+                        &mut cx.common.crypto_room,
+                        cx.shared.random.as_mut(),
+                    )?;
                 }
             }
         }
@@ -1403,18 +1409,14 @@ impl State<ClientConnectionData> for ExpectFinished {
         emit_finished_tls13(&mut flight, &verify_data);
         flight.finish(cx.common);
 
-        // Remember what KX group the server liked for next time.
-        st.config
-            .resumption
-            .store
-            .set_kx_hint(&st.server_name.borrow(), st.kx_group);
+        if let Some(store) = st.config.session_store(cx.shared) {
+            // Remember what KX group the server liked for next time.
+            store.set_kx_hint(&st.server_name.borrow(), st.kx_group);
 
-        /* We're now sure this server supports TLS1.3.  But if we run out of TLS1.3 tickets
-         * when connecting to it again, we definitely don't want to attempt a TLS1.2 resumption. */
-        st.config
-            .resumption
-            .store
-            .remove_tls12_session(&st.server_name.borrow());
+            /* We're now sure this server supports TLS1.3.  But if we run out of TLS1.3 tickets
+             * when connecting to it again, we definitely don't want to attempt a TLS1.2 resumption. */
+            store.remove_tls12_session(&st.server_name.borrow());
+        }
 
         /* Now move to our application traffic keys. */
         cx.common.check_aligned_handshake()?;
@@ -1479,7 +1481,7 @@ impl ExpectTraffic {
     ) -> Result<(), Error> {
         let secret = self.resumption.derive_ticket_psk(&nst.nonce.0);
 
-        let now = self.config.current_time()?;
+        let now = cx.shared.now;
 
         if cx.is_quic() {
             if let Some(sz) = nst.extensions.max_early_data_size {
@@ -1498,7 +1500,10 @@ impl ExpectTraffic {
         // The ticket is built in storage paid from the store's own budget,
         // its chain too: a ticket kept never holds this connection
         // charged. Refusal keeps no ticket.
-        let account = self.config.resumption.store.budget();
+        let Some(store) = self.config.session_store(cx.shared) else {
+            return Ok(());
+        };
+        let account = store.budget();
         let Some(chain) = store_chain(cx.peer_certificates, &account) else {
             return Ok(());
         };
@@ -1519,10 +1524,7 @@ impl ExpectTraffic {
             return Ok(());
         };
 
-        self.config
-            .resumption
-            .store
-            .insert_tls13_ticket(&self.server_name.borrow(), value);
+        store.insert_tls13_ticket(&self.server_name.borrow(), value);
         Ok(())
     }
 
@@ -1532,6 +1534,7 @@ impl ExpectTraffic {
         nst: &NewSessionTicketPayloadTls13,
     ) -> Result<(), Error> {
         let mut kcx = KernelContext {
+            shared: cx.shared,
             peer_certificates: cx.common.peer_certificates.as_ref(),
             protocol: cx.common.protocol,
             quic: &cx.common.quic,

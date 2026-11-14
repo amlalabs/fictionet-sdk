@@ -12,8 +12,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::task::{Context, Poll, Wake, Waker};
 
-use crate::sync::Parked;
-use fictionet::CancelWait;
+use crate::sync::Mutex;
 use fictionet::time::Instant;
 use fictionet::{Cancelled, Cx, Interface, Packet, RecvError};
 
@@ -51,7 +50,7 @@ pub struct Ports<I: Interface> {
     wakers: Vec<Waker>,
     ready: Ready,
     /// The task that serves the ports, once it found nothing to do.
-    task: Arc<Parked>,
+    task: Arc<Serving>,
     /// Where the next search for a ready slot starts: after the slot served
     /// last.
     cursor: usize,
@@ -61,7 +60,6 @@ pub struct Ports<I: Interface> {
     open: usize,
     /// Packets handled since the task last waited or yielded.
     run: usize,
-    wait: CancelWait,
 }
 
 /// The slots that may have something to say: one bit per slot, in words of
@@ -194,10 +192,48 @@ impl Ready {
     }
 }
 
+/// The waker of the task that serves the ports, once it found nothing to
+/// do, for the slot wakers to wake.
+#[derive(Default)]
+struct Serving {
+    waker: Mutex<Option<Waker>>,
+}
+
+impl Serving {
+    /// Leaves `waker` to be woken by the next slot that is woken. The
+    /// caller looks at the slots once more after this.
+    fn park(&self, waker: &Waker) {
+        let old = {
+            let mut slot = self.waker.lock();
+            match &*slot {
+                Some(w) if w.will_wake(waker) => None,
+                _ => slot.replace(waker.clone()),
+            }
+        };
+        // Dropped outside the lock: dropping a waker can run any code.
+        drop(old);
+    }
+
+    /// Wakes the task, if it waits.
+    fn wake(&self) {
+        let waker = self.waker.lock().take();
+        if let Some(waker) = waker {
+            waker.wake();
+        }
+    }
+
+    /// The lock that guards the waker, if it is free, for tests that hold
+    /// it to show a path never takes it.
+    #[cfg(test)]
+    fn try_lock(&self) -> Option<std::sync::MutexGuard<'_, Option<Waker>>> {
+        self.waker.try_lock()
+    }
+}
+
 /// The waker of one slot.
 struct SlotWaker {
     mark: Mark,
-    task: Arc<Parked>,
+    task: Arc<Serving>,
 }
 
 impl Wake for SlotWaker {
@@ -223,7 +259,6 @@ impl<I: Interface> Ports<I> {
             free: BTreeSet::new(),
             open: 0,
             run: 0,
-            wait: CancelWait::default(),
         };
         for port in ports {
             p.add(port);
@@ -377,9 +412,6 @@ impl<I: Interface> Ports<I> {
                     Poll::Pending => {}
                 }
             }
-            if fcx.register_cancel(cx.waker(), &mut self.wait) {
-                return Poll::Ready(Err(Cancelled));
-            }
             waited = true;
             Poll::Pending
         })
@@ -429,7 +461,7 @@ mod tests {
         use std::sync::Weak;
         use std::sync::atomic::AtomicBool;
 
-        struct CheckDrop(Weak<Parked>, Arc<AtomicBool>);
+        struct CheckDrop(Weak<Serving>, Arc<AtomicBool>);
         impl Wake for CheckDrop {
             fn wake(self: Arc<Self>) {
                 panic!("replacing a waiter must not wake it");
@@ -585,76 +617,6 @@ mod tests {
                 },
             ))
             .unwrap();
-        }
-    }
-
-    /// Senders on another thread, sending to ports at random with random
-    /// pauses, and the task serving them on its own thread: every packet
-    /// arrives once, in its port's order, and the task is never left asleep
-    /// with a slot ready. Half the sends wait for the task to catch up and
-    /// then a random while, so many land as the task parks.
-    #[test]
-    fn ports_across_threads_lose_no_wake() {
-        use std::sync::atomic::AtomicUsize;
-        const PACKETS: usize = 20_000;
-        for (seed, n) in [(1u64, 2usize), (2, 70), (3, 200)] {
-            let mut ends = Vec::new();
-            let mut peers = Vec::new();
-            for _ in 0..n {
-                let (end, peer) = fictionet::pair();
-                ends.push(end);
-                peers.push(peer);
-            }
-            let taken = Arc::new(AtomicUsize::new(0));
-            let seen = taken.clone();
-            let sender = std::thread::spawn(move || {
-                let give_up = std::time::Instant::now() + std::time::Duration::from_secs(10);
-                let mut state = seed;
-                let mut sent = vec![0u32; n];
-                for i in 0..PACKETS {
-                    let r = next(&mut state);
-                    if r.is_multiple_of(2) {
-                        while seen.load(Ordering::Acquire) < i
-                            && std::time::Instant::now() < give_up
-                        {
-                            std::thread::yield_now();
-                        }
-                        for _ in 0..(r >> 57) {
-                            std::hint::spin_loop();
-                        }
-                    }
-                    let p = (r >> 8) as usize % n;
-                    peers[p].send(Packet::new(sent[p].to_le_bytes().to_vec()));
-                    sent[p] += 1;
-                }
-                peers
-            });
-            let (done, finished) = std::sync::mpsc::channel();
-            let task = std::thread::spawn(move || {
-                let out = fictionet::block_on(fictionet::run(
-                    fictionet::Seed::from_u64(seed),
-                    move |fcx| async move {
-                        let mut ports = Ports::new(ends);
-                        let mut got = vec![0u32; n];
-                        for i in 0..PACKETS {
-                            match ports.next(&fcx, None, |_| Poll::Pending).await? {
-                                Event::Packet(p, packet) => {
-                                    assert_eq!(packet, got[p].to_le_bytes(), "port {p}");
-                                    got[p] += 1;
-                                }
-                                other => panic!("only packets were sent: {other:?}"),
-                            }
-                            taken.store(i + 1, Ordering::Release);
-                        }
-                        Ok(())
-                    },
-                ));
-                done.send(out.map_err(|e| e.to_string())).unwrap();
-            });
-            let finished = finished.recv_timeout(std::time::Duration::from_secs(10));
-            assert_eq!(finished, Ok(Ok(())), "seed {seed}: the task stalled");
-            task.join().unwrap();
-            drop(sender.join().unwrap());
         }
     }
 

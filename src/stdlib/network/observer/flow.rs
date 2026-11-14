@@ -98,6 +98,8 @@ struct HeldKey {
 pub(super) struct Store {
     pub limits: Limits,
     pub held: usize,
+    #[cfg(feature = "explore")]
+    pub control: super::Control,
 }
 
 impl Store {
@@ -302,6 +304,14 @@ impl Flow {
             } else if !bytes.is_empty() {
                 if seq <= next {
                     let skip = next - seq;
+                    #[cfg(feature = "explore")]
+                    let skip = if store.control == super::Control::RepeatData {
+                        self.position = self.position.saturating_sub(skip as u64);
+                        self.next = Some(seq);
+                        0
+                    } else {
+                        skip
+                    };
                     if let Some(rest) = bytes.get(skip..).filter(|b| !b.is_empty()) {
                         let source = source.map(|s| Source {
                             offset: s.offset.saturating_add(skip),
@@ -328,7 +338,11 @@ impl Flow {
                         };
                         if let Some(old) = self.held.insert(at, held) {
                             // A longer one's tail is dropped with it.
-                            if let Some(end) = at.checked_add(old.len as u64) {
+                            #[cfg(not(feature = "explore"))]
+                            let remember = true;
+                            #[cfg(feature = "explore")]
+                            let remember = store.control != super::Control::ForgetReplacedHoles;
+                            if let Some(end) = at.checked_add(old.len as u64).filter(|_| remember) {
                                 self.dropped_to = self.dropped_to.max(end);
                             }
                             self.forget(&old, store);
@@ -336,7 +350,11 @@ impl Flow {
                     } else {
                         overflow = true;
                         dropped = Some((at, bytes.len()));
-                        if let Some(end) = at.checked_add(bytes.len() as u64) {
+                        #[cfg(not(feature = "explore"))]
+                        let remember = true;
+                        #[cfg(feature = "explore")]
+                        let remember = store.control != super::Control::ForgetDroppedHoles;
+                        if let Some(end) = at.checked_add(bytes.len() as u64).filter(|_| remember) {
                             self.dropped_to = self.dropped_to.max(end);
                         }
                     }
@@ -394,7 +412,10 @@ impl Flow {
         if overflow {
             pushed.dropped = true;
         }
-        if self.fin == Some(self.position) {
+        let reached = self.fin == Some(self.position);
+        #[cfg(feature = "explore")]
+        let reached = reached || (store.control == super::Control::EarlyFin && self.fin.is_some());
+        if reached {
             match self.position.checked_add(1) {
                 Some(position) => {
                     self.position = position;
