@@ -422,6 +422,72 @@ fn ack(world: &mut World<Web, Proc<Kinds>>, port: u16, iss: u32) -> Vec<Segment>
     from_server(&world.state().stray)
 }
 
+/// A TCP segment from `from` to `to` with sequence number `seq`, `ack`,
+/// `flags` and `payload`.
+fn carrying(
+    from: SocketAddr,
+    to: SocketAddr,
+    seq: u32,
+    ack: u32,
+    flags: u8,
+    payload: &[u8],
+) -> Packet {
+    let mut t = vec![0; 20];
+    t[0..2].copy_from_slice(&from.port().to_be_bytes());
+    t[2..4].copy_from_slice(&to.port().to_be_bytes());
+    t[4..8].copy_from_slice(&seq.to_be_bytes());
+    t[8..12].copy_from_slice(&ack.to_be_bytes());
+    t[12] = 5 << 4;
+    t[13] = flags;
+    t[14..16].copy_from_slice(&1024u16.to_be_bytes());
+    t.extend_from_slice(payload);
+    let sum = ip::transport_checksum(from.ip(), to.ip(), protocol::TCP, &t);
+    t[16..18].copy_from_slice(&sum.to_be_bytes());
+    ip::packet(from.ip(), to.ip(), protocol::TCP, &t)
+}
+
+/// Sends the scanner's ACK of the SYN-ACK whose sequence number is `iss`,
+/// from `port`, carrying data out of order: past a gap after the SYN, so
+/// the socket would acknowledge it at once. Gives what the server sent
+/// back.
+fn ack_out_of_order(world: &mut World<Web, Proc<Kinds>>, port: u16, iss: u32) -> Vec<Segment> {
+    let (from, to) = ends(port);
+    let late = carrying(from, to, 1011, iss.wrapping_add(1), 0x18, b"later");
+    send(world, vec![late]);
+    from_server(&world.state().stray)
+}
+
+#[test]
+fn an_answer_that_drops_an_ack_with_data_out_of_order_sends_nothing() {
+    let (mut world, iss, _) = syn_acked(
+        Says {
+            ack: AckAnswer::Drop,
+            ..Says::takes()
+        },
+        50_109,
+    );
+    let sent = ack_out_of_order(&mut world, 50_109, iss);
+    assert!(sent.is_empty(), "nothing answers the ACK: {sent:?}");
+    assert_eq!(answer_of(&world).acked.len(), 1, "the answer was asked");
+    assert!(world.state().accepted.is_empty());
+}
+
+#[test]
+fn an_answer_that_refuses_an_ack_with_data_out_of_order_sends_only_a_reset() {
+    let (mut world, iss, _) = syn_acked(
+        Says {
+            ack: AckAnswer::Refuse(vec![mark(3)]),
+            ..Says::takes()
+        },
+        50_110,
+    );
+    let sent = ack_out_of_order(&mut world, 50_110, iss);
+    assert_eq!(sent.len(), 1, "one RST and nothing else: {sent:?}");
+    assert!(sent[0].is(0x04), "a RST in answer to the ACK");
+    assert_eq!(sent[0].options, [mark(3)]);
+    assert!(world.state().accepted.is_empty());
+}
+
 #[test]
 fn a_handshake_whose_listener_stopped_is_reset_and_never_taken() {
     let (mut world, iss, before) = syn_acked(Says::takes(), 50_106);
