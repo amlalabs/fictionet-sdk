@@ -94,15 +94,56 @@ fn sequences_agree<const N: usize>() {
     assert_eq!(runs, kinds.pow(6));
 }
 
-/// A child's wake keeps its visits in a sequence of [`MAX_DEPTH`] places,
-/// built as `ChildWake::within` builds it: its own first, then those of
-/// the wake around it. Built so to every depth up to that, the array
-/// sequence holds the same items in the same order as a `Vec`.
+/// Retaining gives the same sequence from both forms: at every length up
+/// to the places, for every choice of items to keep, the kept items in
+/// their order, the length, every index, and room to push again where the
+/// array has it.
+#[test]
+fn the_array_sequence_retains_as_a_vec_does() {
+    sequences_retain_alike::<FIXED_PLACES>();
+    sequences_retain_alike::<SMALL>();
+}
+
+fn sequences_retain_alike<const N: usize>() {
+    for len in 0..=N {
+        for kept in 0..1u32 << len {
+            let mut std = grown::Seq::<usize, N>::new();
+            let mut fixed = fixed::Seq::<usize, N>::new();
+            for item in 0..len {
+                std.push(item);
+                fixed.push(item);
+            }
+            let keep = |&item: &usize| kept & (1 << item) != 0;
+            std.retain(keep);
+            fixed.retain(keep);
+            assert_eq!(std.len(), fixed.len());
+            for index in 0..=N {
+                assert_eq!(std.get(index), fixed.get(index));
+            }
+            assert!(std.iter().eq(fixed.iter()));
+            if fixed.len() < N {
+                std.push(N);
+                fixed.push(N);
+                assert!(std.iter().eq(fixed.iter()));
+            }
+        }
+    }
+}
+
+/// A child's wake keeps its visits in a sequence, built as
+/// `ChildWake::within` builds it: its own first, then those of the wake
+/// around it. Built so to every depth up to the places, the array sequence
+/// holds the same items in the same order as a `Vec`: at the wake's own
+/// proof size, and at [`MAX_DEPTH`], the deepest a composition goes.
 ///
 /// [`MAX_DEPTH`]: crate::MAX_DEPTH
 #[test]
 fn a_child_wakes_visits_are_the_same_in_both_forms_to_its_full_depth() {
-    const N: usize = crate::MAX_DEPTH;
+    child_visits_agree::<{ crate::wake::VISIT_PLACES }>();
+    child_visits_agree::<{ crate::MAX_DEPTH }>();
+}
+
+fn child_visits_agree<const N: usize>() {
     let mut std = grown::Seq::<usize, N>::with_capacity(1);
     let mut fixed = fixed::Seq::<usize, N>::with_capacity(1);
     std.push(0);
