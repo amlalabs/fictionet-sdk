@@ -736,6 +736,8 @@ mod tests {
                     .arm((), env.now() + std::time::Duration::from_millis(1))
                     .is_ok();
             }
+            // There is always another unit to send.
+            env.made_output();
             Ok(true)
         }
         fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<()> {
@@ -1475,5 +1477,66 @@ mod tests {
             Ok(())
         }))
         .unwrap();
+    }
+
+    /// Reports a change from every advance. It notes output made only when
+    /// `notes` says so, and otherwise moves nothing at all.
+    #[cfg(debug_assertions)]
+    struct Claims {
+        notes: bool,
+    }
+    #[cfg(debug_assertions)]
+    impl Layer for Claims {
+        type Lower = Units;
+        type Upper = Top;
+        type Report = ();
+        type Timer = ();
+        type Work = ();
+        type Done = ();
+        type Error = Infallible;
+        fn on_event(&mut self, _: &mut Env<'_, ()>, e: ()) -> Result<Admit<()>, Infallible> {
+            Ok(Admit::Blocked(e))
+        }
+        fn on_command(
+            &mut self,
+            _: &mut Env<'_, ()>,
+            c: Infallible,
+        ) -> Result<Admit<Infallible>, Infallible> {
+            match c {}
+        }
+        fn advance(&mut self, env: &mut Env<'_, ()>) -> Result<bool, Infallible> {
+            if self.notes {
+                env.made_output();
+            }
+            Ok(true)
+        }
+        fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<()> {
+            self.notes.then_some(())
+        }
+        fn take_event(&mut self) -> Option<Infallible> {
+            None
+        }
+    }
+
+    #[cfg(debug_assertions)]
+    fn run_claims(notes: bool) -> std::thread::Result<Result<bool, DriverError<Infallible>>> {
+        let mut driver = Driver::new(
+            Claims { notes },
+            Arc::new(SeededEntropy::new(Seed::from_u64(0))),
+            Budget::new(64),
+            Instant::ZERO,
+        );
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| driver.run()))
+    }
+
+    /// The control: a layer whose advance reports a change with no input
+    /// taken and no output made would be run again at the same time for
+    /// ever. In debug builds the driver stops it at its first advance. The
+    /// same layer noting the output it makes runs, and uses its allowance.
+    #[cfg(debug_assertions)]
+    #[test]
+    fn a_change_with_nothing_moved_is_stopped() {
+        assert!(run_claims(false).is_err(), "the driver stops it");
+        assert!(matches!(run_claims(true), Ok(Ok(true))));
     }
 }

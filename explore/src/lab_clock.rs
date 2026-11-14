@@ -13,14 +13,24 @@
 //! there the explorer must find that every property holds. [`Task::Hangs`]
 //! waits for something that never comes, so the lab stalls, and the
 //! explorer must report a deadlock: the second control.
+//!
+//! [`Task::Claims`] drives a layer stack whose one layer reports a change
+//! from every advance and moves nothing, and runs the stack again at once
+//! while the driver says its allowance ran out, as a runner does. Left
+//! alone, it is [`Task::Spins`] by another road. The driver's debug check
+//! stops the stack at its first advance, the task ends there, and the lab
+//! ends: the explorer must find that every property holds, and a driver
+//! that stops checking makes it report a cycle with the clock still.
 
 use std::convert::Infallible;
 use std::future::poll_fn;
+use std::panic::{self, AssertUnwindSafe};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::task::Poll;
 
+use fictionet::stdlib::layer::{Admit, Budget, Driver, Env, Layer, Top};
 use fictionet::time::{Instant, ms};
-use fictionet::{Cx, Seed};
+use fictionet::{Cx, Seed, SeededEntropy};
 
 use crate::lab::{LabRun, LabState};
 use crate::{Model, StateKey};
@@ -36,6 +46,48 @@ pub enum Task {
     /// sleeper has woken, nothing is due, and the lab stalls: a control the
     /// explorer must report as a deadlock.
     Hangs,
+    /// Runs a stack whose layer claims a change with nothing moved, again
+    /// at once while its allowance runs out, and ends once the driver
+    /// stops it.
+    Claims,
+}
+
+/// A layer whose every advance reports a change, with no input taken and
+/// no output made.
+struct Claims;
+
+impl Layer for Claims {
+    type Lower = Top;
+    type Upper = Top;
+    type Report = ();
+    type Timer = ();
+    type Work = ();
+    type Done = ();
+    type Error = Infallible;
+
+    fn on_event(&mut self, _: &mut Env<'_, ()>, e: Infallible) -> Result<Admit<Infallible>, Infallible> {
+        match e {}
+    }
+
+    fn on_command(
+        &mut self,
+        _: &mut Env<'_, ()>,
+        c: Infallible,
+    ) -> Result<Admit<Infallible>, Infallible> {
+        match c {}
+    }
+
+    fn advance(&mut self, _: &mut Env<'_, ()>) -> Result<bool, Infallible> {
+        Ok(true)
+    }
+
+    fn take_command(&mut self, _: &mut Env<'_, ()>) -> Option<Infallible> {
+        None
+    }
+
+    fn take_event(&mut self) -> Option<Infallible> {
+        None
+    }
 }
 
 /// A lab of the world's root task, the [`Task`], and a task that sleeps.
@@ -63,6 +115,8 @@ struct Seen {
     slept: u8,
     /// The sleeper woke.
     woke: bool,
+    /// The driver stopped the stack of [`Task::Claims`].
+    stopped: bool,
     /// The world's context, for its clock.
     fcx: Option<Cx>,
 }
@@ -85,6 +139,7 @@ pub struct Key {
     ran: Ran,
     slept: u8,
     woke: bool,
+    stopped: bool,
 }
 
 fn lock(seen: &Mutex<Seen>) -> MutexGuard<'_, Seen> {
@@ -102,6 +157,7 @@ impl StateKey for Lab {
             ran: seen.ran,
             slept: seen.slept,
             woke: seen.woke,
+            stopped: seen.stopped,
         }
     }
 
@@ -148,6 +204,31 @@ impl Model for LabClock {
                             poll_fn(|_| {
                                 lock(&shared).ran.task = true;
                                 Poll::<()>::Pending
+                            })
+                            .await
+                        }
+                        Task::Claims => {
+                            let mut driver = Driver::new(
+                                Claims,
+                                Arc::new(SeededEntropy::new(Seed::from_u64(0))),
+                                Budget::unlimited(),
+                                fcx.now(),
+                            );
+                            poll_fn(|cx| {
+                                lock(&shared).ran.task = true;
+                                let run = panic::catch_unwind(AssertUnwindSafe(|| driver.run()));
+                                match run {
+                                    // The driver stopped the stack.
+                                    Err(_) => {
+                                        lock(&shared).stopped = true;
+                                        Poll::Ready(())
+                                    }
+                                    Ok(_) if driver.exhausted() => {
+                                        cx.waker().wake_by_ref();
+                                        Poll::Pending
+                                    }
+                                    Ok(_) => Poll::Ready(()),
+                                }
                             })
                             .await
                         }
@@ -240,6 +321,23 @@ mod tests {
         assert_eq!(lab.run.state(), LabState::Ended);
         assert!(lock(&lab.seen).woke);
         assert_eq!(lab.clock(), Instant::ZERO + ms(2));
+    }
+
+    /// A stack whose layer claims a change with nothing moved is stopped by
+    /// the driver, so its task ends, the sleeper wakes, and the lab ends.
+    #[test]
+    fn a_stack_that_claims_a_change_for_nothing_is_stopped() {
+        let model = LabClock { task: Task::Claims };
+        let report = explore(&model, BOUNDS);
+        assert!(matches!(report.verdict, Verdict::Holds), "{report}");
+        let mut lab = model.start();
+        while lab.run.state() == LabState::Running {
+            model.apply(&mut lab, Turn);
+        }
+        assert_eq!(lab.run.state(), LabState::Ended);
+        let seen = lock(&lab.seen);
+        assert!(seen.stopped, "the driver stopped the stack");
+        assert!(seen.woke);
     }
 
     /// The control for a stall: a task that waits for nothing leaves the

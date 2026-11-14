@@ -1580,7 +1580,14 @@ impl Exploration {
                     &LabClock { task: Task::Sleeps },
                     Expect::Holds,
                 );
-                failed([spins, hangs, sleeps])
+                // Without the driver's check this is a cycle with the
+                // clock still.
+                let claims = check(
+                    "lab clock beside a stack whose layer claims a change for nothing, which the driver stops (control)",
+                    &LabClock { task: Task::Claims },
+                    Expect::Holds,
+                );
+                failed([spins, hangs, sleeps, claims])
             }
             Exploration::WorldCore => {
                 let core = |variant| WorldCore {

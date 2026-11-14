@@ -382,8 +382,13 @@ impl<A: LineApp> Layer for Lined<A> {
             let charge = env.budget().charge(limit * 2).ok_or(LinedError::Budget)?;
             self.charge = Some(charge);
             self.opened = true;
+            // Opening is a change when the application says something.
+            let said = (self.writes.len(), self.work.len(), self.close);
             self.call(env, |app, out| app.open(out))?;
-            moved = true;
+            if (self.writes.len(), self.work.len(), self.close) != said {
+                env.made_output();
+                moved = true;
+            }
         }
         for _ in 0..LINES_PER_ADVANCE {
             // A reply goes below before the next line is read.
@@ -398,11 +403,13 @@ impl<A: LineApp> Layer for Lined<A> {
                 Err(fail) => unreachable!("lines never fail: {fail:?}"),
             };
             self.call(env, |app, out| app.line(line, out))?;
+            env.took_input();
             moved = true;
         }
         if self.peer_ended && !self.ended_heard && self.reading() && self.stream.is_done() {
             self.ended_heard = true;
             self.call(env, |app, out| app.ended(out))?;
+            env.took_input();
             self.close = true;
             moved = true;
         }
@@ -645,8 +652,14 @@ impl<A: DatagramApp> Layer for Datagrammed<A> {
             return Ok(false);
         }
         self.opened = true;
+        // Opening is a change when the application sends something.
+        let sent = self.sends.len();
         self.call(env, |app, sends| app.open(sends));
-        Ok(true)
+        let moved = self.sends.len() != sent;
+        if moved {
+            env.made_output();
+        }
+        Ok(moved)
     }
 
     fn take_command(
