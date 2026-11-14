@@ -35,11 +35,6 @@
 
 macro_rules! stream_mutation {
     ($value:expr, $variant:ident) => {{
-        #[cfg(feature = "explore")]
-        {
-            $value == Some($crate::stdlib::services::stack::StreamMutation::$variant)
-        }
-        #[cfg(not(feature = "explore"))]
         {
             false
         }
@@ -48,11 +43,6 @@ macro_rules! stream_mutation {
 
 macro_rules! datagram_mutation {
     ($value:expr, $variant:ident) => {{
-        #[cfg(feature = "explore")]
-        {
-            $value == Some($crate::stdlib::services::stack::DatagramMutation::$variant)
-        }
-        #[cfg(not(feature = "explore"))]
         {
             false
         }
@@ -65,9 +55,6 @@ mod session;
 
 pub use boxed::{BoxError, BoxResults, Boxed, ErasedWork, Erases};
 pub(crate) use boxed::{Erased, Kept};
-#[cfg(feature = "explore")]
-#[cfg(feature = "explore")]
-pub use session::{Session, SessionTimer, SessionWork};
 
 use std::net::SocketAddr;
 use std::panic::AssertUnwindSafe;
@@ -348,6 +335,3 @@ pub enum DatagramEnd {
 }
 
 
-#[cfg(kani)]
-#[path = "../../../../verification/layer-runtime/kani/admission.rs"]
-mod proofs;

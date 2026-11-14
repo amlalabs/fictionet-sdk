@@ -77,7 +77,6 @@ impl Storage for Vec<u8> {
 /// consumed and refilled one byte at a time. Allocation grows on demand,
 /// and only as far as the storage allows.
 #[derive(fictionet_buf::Audit, Clone, Debug)]
-#[cfg_attr(feature = "explore", derive(PartialEq, Eq, Hash))]
 pub struct Buffer<S = Vec<u8>> {
     buf: S,
     start: usize,
@@ -85,10 +84,6 @@ pub struct Buffer<S = Vec<u8>> {
     offered: usize,
     limit: usize,
     offset: u64,
-    #[cfg(test)]
-    pub(super) moved: usize,
-    #[cfg(test)]
-    pub(super) initialized: usize,
 }
 
 impl Buffer {
@@ -145,10 +140,6 @@ impl<S: Storage> Buffer<S> {
             offered: 0,
             limit: limit.min(Buffer::MAX_LIMIT),
             offset: 0,
-            #[cfg(test)]
-            moved: 0,
-            #[cfg(test)]
-            initialized: 0,
         }
     }
     /// The storage, to see what pays for it.
@@ -207,10 +198,6 @@ impl<S: Storage> Buffer<S> {
         self.start = 0;
         self.end = n;
         self.offered = 0;
-        #[cfg(test)]
-        {
-            self.moved = self.moved.saturating_add(n);
-        }
     }
 
     /// Gives back capacity past `keep` bytes, or past the unread bytes if
@@ -233,10 +220,6 @@ impl<S: Storage> Buffer<S> {
         self.start = 0;
         self.end = n;
         self.offered = 0;
-        #[cfg(test)]
-        {
-            self.moved = self.moved.saturating_add(n);
-        }
     }
 
     fn compact(&mut self) {
@@ -247,10 +230,6 @@ impl<S: Storage> Buffer<S> {
             self.buf.bytes_mut().copy_within(self.start..self.end, 0);
             self.start = 0;
             self.end = n;
-            #[cfg(test)]
-            {
-                self.moved = self.moved.saturating_add(n);
-            }
         }
     }
 
@@ -268,10 +247,6 @@ impl<S: Storage> Buffer<S> {
         if size > initialized {
             if !self.buf.resize_within(size) {
                 return false;
-            }
-            #[cfg(test)]
-            {
-                self.initialized = self.initialized.saturating_add(size - initialized);
             }
         }
         true

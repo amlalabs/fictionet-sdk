@@ -82,21 +82,6 @@ impl<T: Fork, F: Fork> Fork for Transport<T, F> {
         }
     }
 }
-#[cfg(feature = "explore")]
-impl<T: crate::world::Rebase, F> crate::world::Rebase for Transport<T, F> {
-    fn rebase(&mut self, basis: &mut crate::world::Basis) {
-        match self {
-            Self::Opening(start) => {
-                start.deadline.rebase(basis);
-                if let Kind::Incoming { lease, .. } = &mut start.kind {
-                    lease.rebase(basis);
-                }
-            }
-            Self::Live(tcp) => tcp.rebase(basis),
-            Self::Refused(_) => {}
-        }
-    }
-}
 
 #[allow(clippy::too_many_arguments)]
 fn open_start<
@@ -150,8 +135,6 @@ where
             closed: false,
             broken: false,
             marker: std::marker::PhantomData,
-            #[cfg(feature = "explore")]
-            mutation: None,
         }))
     })
 }

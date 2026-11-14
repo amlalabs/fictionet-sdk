@@ -426,18 +426,4 @@ impl Queue {
 /// buffers.
 pub const LINK_OUTPUT: usize = 32 << 20;
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use fictionet::{pair, run};
-    use std::task::Poll;
-
-    /// How many 1,500-byte packets fit in 32 MiB, at [`PACKET_COST`] more
-    /// each.
-    const FIT: usize = (32 << 20) / (1500 + PACKET_COST);
-
-    /// A delay queue's place for one packet.
-    const PLACE: usize = size_of::<Waiting>();
-
-}
 

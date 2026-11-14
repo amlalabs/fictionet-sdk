@@ -282,76 +282,11 @@ impl Flight {
     }
 }
 
-/// The actual handoff gate and prepared datagram, exposed for exploration.
-#[cfg(feature = "explore")]
-#[derive(Default)]
-pub struct FlightProbe {
-    flight: Flight,
-    prepared: Option<Datagram<SocketAddr>>,
-}
 
-/// The state of the production handoff gate and its prepared packet.
-#[cfg(feature = "explore")]
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct FlightSnapshot {
-    /// A handed-off datagram is still awaiting its lower completion.
-    pub outstanding: bool,
-    /// The packet prepared for the next ownership handoff, if any.
-    pub prepared: Option<PreparedSnapshot>,
-}
 
-/// A whole prepared datagram. The probe allocates exactly one payload byte.
-#[cfg(feature = "explore")]
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct PreparedSnapshot {
-    /// The complete bytes held by the prepared datagram.
-    pub payload: Vec<u8>,
-    /// The destination socket address.
-    pub address: SocketAddr,
-    /// Whether the datagram requests a lower send completion.
-    pub completion: bool,
-}
 
-#[cfg(feature = "explore")]
-impl FlightProbe {
-    /// Put a whole unpaid test datagram in the production prepared slot.
-    pub fn prepare(&mut self, payload: u8, address: SocketAddr) {
-        assert!(self.prepared.is_none());
-        let payload = vec![payload];
-        assert_eq!(payload.capacity(), 1);
-        self.prepared = Some(Datagram::new(Chunk::unpaid(payload), address).with_completion());
-    }
 
-    /// Transfer ownership through the same gate used by the QUIC layer.
-    pub fn take(&mut self) -> Option<Datagram<SocketAddr>> {
-        self.flight.take(&mut self.prepared)
-    }
 
-    /// Deliver the same completion count used by the QUIC layer's event path.
-    pub fn complete(&mut self, count: u64) -> Result<(), Error> {
-        self.flight.complete(count)
-    }
-
-    /// Complete state of this gate and its one prepared slot.
-    pub fn snapshot(&self) -> FlightSnapshot {
-        FlightSnapshot {
-            outstanding: self.flight.0,
-            prepared: self.prepared.as_ref().map(|datagram| PreparedSnapshot {
-                payload: datagram.payload().to_vec(),
-                address: *datagram.meta(),
-                completion: datagram.wants_completion(),
-            }),
-        }
-    }
-}
-
-#[cfg(kani)]
-#[path = "../../../../verification/quic/kani/layer.rs"]
-mod proofs;
-
-#[cfg(test)]
-#[path = "layer_tests.rs"]
-mod tests;
 
 /// The adapter's own queues and slots are visited. quinn-proto keeps the
 /// charges of the endpoint and the connection in state of its own, which

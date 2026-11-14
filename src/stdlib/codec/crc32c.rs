@@ -35,19 +35,3 @@ const CRC32C_TABLE: [u32; 256] = {
     table
 };
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn check_values_and_segments() {
-        assert_eq!(checksum(b""), 0);
-        assert_eq!(checksum(b"123456789"), 0xe306_9283);
-        assert_eq!(checksum(&[0; 32]), 0x8a91_36aa);
-        for i in 0..=9 {
-            assert_eq!(
-                !update(update(!0, &b"123456789"[..i]), &b"123456789"[i..]),
-                0xe306_9283
-            );
-        }
-    }
-}

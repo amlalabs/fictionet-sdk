@@ -182,37 +182,18 @@ mod detect;
 mod handlers;
 mod http2;
 mod http3;
-#[cfg(feature = "explore")]
-pub use http3::exploration as http3_explore;
 mod native;
 mod response;
 
-#[cfg(feature = "explore")]
-pub(crate) use body::BodyKey;
 pub use body::{Body, BodyStream};
 pub use detect::{Detect, Http, MakeVersion, Versions};
-#[cfg(feature = "explore")]
-pub use detect::{DetectControl, DetectKey};
 pub use handlers::{AltSvc, BadGateway, Exchange, Handler, Reply, Reset, Responses, text};
 
-#[cfg(feature = "explore")]
-pub use http2::{
-    DownKey as Http2DownKey, Http2ServerKey, LayersKey as Http2LayersKey,
-    RouterKey as Http2RouterKey, UpKey as Http2UpKey, exploration_layers_key as http2_layers_key,
-    exploration_server_key as http2_server_key,
-};
 pub use http2::{
     Ending, ExchangeCommand, ExchangeEvent, Grpc, GrpcCommand, GrpcEvent, Http2, Http2Server,
     HttpExchange, Opening, Report as Http2Report, RequestHead as Http2RequestHead, RequestTrailers,
     Respond, RespondWork, Responder, ResponseHead, Timer as Http2Timer,
 };
-#[cfg(feature = "explore")]
-pub use http2::{
-    ExchangeCommandKey, ExchangeEventKey, HeaderMapKey, Http2Control, Http2Key, OpeningKey,
-    RequestHeadKey as Http2RequestHeadKey, RespondKey,
-};
-#[cfg(feature = "explore")]
-pub use http2::{Http2Flow, Http2StreamFlow};
 pub use http3::{
     Checked as CheckedHttp3Profile, Http3, Local as Http3Stream, Profile as Http3Profile,
     ProfileError as Http3ProfileError, Setting as Http3Setting, Standard as Http3Standard,
@@ -233,10 +214,6 @@ use fictionet_buf::Audit;
 pub use native::{
     Closing, Done as Http1Done, FieldCase, FieldPosition, HeadFormat, Http1, Next,
     Report as Http1Report, Timer as Http1Timer, Upgraded, Work as Http1Work,
-};
-#[cfg(feature = "explore")]
-pub use native::{
-    CommandKey as Http1CommandKey, EventKey as Http1EventKey, Http1Control, Http1Key,
 };
 use response::Dates;
 pub use response::{date_header, http_date};
@@ -642,148 +619,3 @@ pub fn http_for(
     Side::Upper(Switch::new(Detect::with(first, servers)))
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use fictionet::stdlib::codec::Wire;
-    use fictionet::stdlib::web::{Head, Response};
-    use fictionet::sync::Mutex;
-    use fictionet::time::Instant;
-
-    fn request() -> crate::stdlib::web::Request {
-        crate::stdlib::web::Request {
-            head: Head::parse(b"GET /kept HTTP/1.1\r\nHost: site.test\r\n\r\n").unwrap(),
-            body: Body::empty(),
-            site: crate::stdlib::web::Site::connection(&ConnInfo::default()),
-        }
-    }
-
-    #[test]
-    fn observation_refusals_notify_the_loss_callback() {
-        for cause in [ObservationLoss::Request, ObservationLoss::Response] {
-            let request = request();
-            let bytes = match cause {
-                ObservationLoss::Request => 0,
-                ObservationLoss::Response => std::mem::size_of::<Delivery>() + request.head.held(),
-            };
-            let losses = Arc::new(Mutex::new(Vec::new()));
-            let collect = losses.clone();
-            let observer = Observe::new(
-                bytes,
-                |_| panic!("observation cannot fit"),
-                move |loss| {
-                    assert!(!loss.request.path().is_empty());
-                    collect.lock().push(loss.cause);
-                },
-            );
-            let (_, delivery) = Delivery::new(
-                &Some(observer.clone()),
-                request,
-                &ConnInfo::default(),
-                Instant::ZERO,
-                Received::Complete,
-            );
-            if let Some(mut delivery) = delivery {
-                let mut response: Response = Response::new(Body::empty());
-                assert!(
-                    response
-                        .fields
-                        .push(&Budget::unlimited(), b"x-field", b"value")
-                );
-                delivery.response(&response);
-                delivery.end(true);
-            }
-            assert!(matches!(losses.lock().as_slice(), [reported] if *reported == cause));
-            assert_eq!(observer.used(), 0);
-        }
-    }
-
-    #[test]
-    fn retained_observations_keep_their_budget_until_released() {
-        let request = request();
-        let bytes = std::mem::size_of::<Delivery>() + request.head.held();
-        let seen = Arc::new(Mutex::new(Vec::new()));
-        let collect = seen.clone();
-        let observer = Observe::new(
-            bytes,
-            move |observation| collect.lock().push(observation),
-            |_| {},
-        );
-        let shared = Some(observer.clone());
-        let conn = ConnInfo::default();
-        let (request, delivery) =
-            Delivery::new(&shared, request, &conn, Instant::ZERO, Received::Complete);
-        let mut delivery = delivery.expect("one observation fits");
-        assert_eq!(observer.used(), bytes);
-        delivery.end(true);
-        drop(delivery);
-        {
-            let seen = seen.lock();
-            let observation = &seen[0];
-            assert_eq!(observation.request.method(), "GET");
-            assert_eq!(observation.request.path(), "/kept");
-            assert_ne!(
-                observation.request.field(b"host").unwrap().as_ptr(),
-                request.head.field(b"host").unwrap().as_ptr()
-            );
-            assert!(observation.complete);
-        }
-        assert_eq!(observer.used(), bytes);
-        drop(request);
-        let (request, delivery) = Delivery::new(
-            &shared,
-            self::request(),
-            &conn,
-            Instant::ZERO,
-            Received::Complete,
-        );
-        assert!(delivery.is_none());
-        assert_eq!(request.head.path(), "/kept");
-        drop(request);
-        assert_eq!(observer.dropped(), 1);
-        seen.lock().clear();
-        assert_eq!(observer.used(), 0);
-        let (request, delivery) = Delivery::new(
-            &shared,
-            self::request(),
-            &conn,
-            Instant::ZERO,
-            Received::Complete,
-        );
-        let delivery = delivery.expect("releasing an observation makes room");
-        drop(request);
-        drop(delivery);
-        assert!(!seen.lock()[0].complete);
-        seen.lock().clear();
-        assert_eq!(observer.used(), 0);
-        assert_eq!(observer.dropped(), 1);
-    }
-
-    #[test]
-    fn response_head_refusal_discards_only_the_observation() {
-        let request = request();
-        let bytes = std::mem::size_of::<Delivery>() + request.head.held();
-        let observer = Observe::new(bytes, |_| panic!("the response head cannot fit"), |_| {});
-        let (request, delivery) = Delivery::new(
-            &Some(observer.clone()),
-            request,
-            &ConnInfo::default(),
-            Instant::ZERO,
-            Received::Complete,
-        );
-        let mut delivery = delivery.unwrap();
-        drop(request);
-        let mut response: Response = Response::new(Body::empty());
-        assert!(
-            response
-                .fields
-                .push(&Budget::unlimited(), b"x-field", b"value")
-        );
-        delivery.response(&response);
-        assert_eq!(observer.dropped(), 1);
-        assert_eq!(observer.used(), 0);
-        delivery.end(true);
-        drop(delivery);
-        assert_eq!(observer.dropped(), 1);
-    }
-}

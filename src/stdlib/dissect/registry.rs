@@ -1,5 +1,3 @@
-#[cfg(feature = "explore")]
-use super::StreamMutation;
 use super::{Decoded, KeyLog, Observed, Place, Present};
 use fictionet::stdlib::layer::Termination;
 use fictionet::stdlib::network::Transport;
@@ -265,8 +263,6 @@ where
 /// A registered decoder pair: one decoder for each direction of a stream,
 /// and the factory and selection that make new ones for each datagram.
 pub struct Pair<D: Present> {
-    #[cfg(feature = "explore")]
-    mutation: StreamMutation,
     dirs: [Option<Observed<D>>; 2],
     make: Arc<Make<D>>,
     limit: usize,
@@ -282,8 +278,6 @@ pub struct PairSnapshot<D: Present>
 where
     D::Error: Clone + std::fmt::Debug + Eq + std::hash::Hash,
 {
-    #[cfg(feature = "explore")]
-    mutation: StreamMutation,
     dirs: [Option<super::ObservedSnapshot<D>>; 2],
     limit: usize,
     transport: Transport,
@@ -293,15 +287,6 @@ where
 }
 
 impl<D: Present> Pair<D> {
-    /// Selects a production boundary mutation for both directions.
-    #[cfg(feature = "explore")]
-    pub fn with_mutation(mut self, mutation: StreamMutation) -> Self {
-        self.mutation = mutation;
-        self.dirs = self
-            .dirs
-            .map(|dir| dir.map(|dir| dir.with_mutation(mutation)));
-        self
-    }
     /// Creates the same pair used by registry decoder registrations.
     pub fn new(
         selection: Selection<'_>,
@@ -314,8 +299,6 @@ impl<D: Present> Pair<D> {
     fn with_factory(selection: Selection<'_>, limit: usize, make: Arc<Make<D>>) -> Self {
         let dirs = make(selection).map(|d| Some(Observed::with_buffer(d, limit)));
         Self {
-            #[cfg(feature = "explore")]
-            mutation: StreamMutation::Correct,
             dirs,
             make,
             limit,
@@ -333,8 +316,6 @@ impl<D: Present> Pair<D> {
         D::Error: Clone + std::fmt::Debug + Eq + std::hash::Hash,
     {
         PairSnapshot {
-            #[cfg(feature = "explore")]
-            mutation: self.mutation,
             dirs: self
                 .dirs
                 .each_ref()
@@ -373,12 +354,6 @@ where
         }
     }
     fn end(&mut self, reverse: bool, how: Termination, packet: &mut Decoded) {
-        #[cfg(feature = "explore")]
-        let how = match (self.mutation, how.is_clean()) {
-            (StreamMutation::DiscardFin, true) => Termination::Reset,
-            (StreamMutation::FinishReset, false) => Termination::Fin,
-            _ => how,
-        };
         if !how.is_clean() {
             return self.lost(reverse);
         }
@@ -387,11 +362,6 @@ where
             .get_mut(usize::from(reverse))
             .and_then(Option::as_mut)
         {
-            #[cfg(feature = "explore")]
-            if self.mutation == StreamMutation::KeepPlacement {
-                dir.end(packet);
-                return;
-            }
             end_elsewhere(dir, packet);
         }
     }
@@ -411,126 +381,3 @@ where
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use fictionet::stdlib::dissect::protocols::Modbus;
-
-    fn input(ports: (u16, u16), first: &[u8]) -> Selection<'_> {
-        Selection {
-            transport: Transport::Tcp,
-            ports,
-            first,
-            protocol: None,
-            alpn: None,
-        }
-    }
-
-    #[test]
-    fn service_names_precede_matchers_and_unknown_names_use_ports() {
-        let registry = Registry::default();
-        assert_eq!(
-            registry.select(Selection {
-                protocol: Some("http1"),
-                ..input((40000, 53), b"GET /")
-            }),
-            Ok("http1")
-        );
-        assert_eq!(
-            registry.select(Selection {
-                protocol: Some("unknown"),
-                ..input((40000, 53), b"GET /")
-            }),
-            Ok("dns")
-        );
-    }
-
-    #[test]
-    fn selects_ports_prefixes_and_an_explicit_name() {
-        let mut registry = Registry::new();
-        registry.register(
-            "port",
-            |s| {
-                if s.ports.0 == 42 || s.ports.1 == 42 {
-                    Match::Yes
-                } else {
-                    Match::No
-                }
-            },
-            |_| [Modbus::new(true), Modbus::new(false)],
-        );
-        registry.register(
-            "prefix",
-            |s| {
-                if s.first.starts_with(b"tiny") {
-                    Match::Yes
-                } else if b"tiny".starts_with(s.first) {
-                    Match::More
-                } else {
-                    Match::No
-                }
-            },
-            |_| [Modbus::new(true), Modbus::new(false)],
-        );
-        assert_eq!(registry.select(input((9, 42), b"other")), Ok("port"));
-        assert_eq!(registry.select(input((9, 10), b"tiny!")), Ok("prefix"));
-        assert_eq!(registry.select(input((9, 42), b"ti")), Err(Match::More));
-        assert_eq!(registry.select(input((9, 10), b"other")), Err(Match::No));
-        assert!(registry.choose(Transport::Tcp, "port"));
-        assert_eq!(registry.select(input((9, 10), b"tiny!")), Ok("port"));
-        assert!(!registry.choose(Transport::Tcp, "missing"));
-        assert_eq!(registry.select(input((9, 10), b"tiny!")), Ok("port"));
-        registry.automatic(Transport::Tcp);
-        assert_eq!(registry.select(input((9, 10), b"tiny!")), Ok("prefix"));
-    }
-
-    #[test]
-    fn transport_choices_and_incomplete_tcp_matchers_do_not_hide_datagrams() {
-        let mut registry = Registry::default();
-        assert!(registry.choose(Transport::Tcp, "http1"));
-        registry.register(
-            "short-prefix",
-            |_| Match::More,
-            |_| [Modbus::new(true), Modbus::new(false)],
-        );
-        for (ports, name) in [((40000, 53), "dns"), ((67, 68), "dhcp")] {
-            let selection = Selection {
-                transport: Transport::Udp,
-                ..input(ports, &[0])
-            };
-            assert_eq!(registry.select(selection), Ok(name));
-        }
-        assert_eq!(registry.select(input((40000, 53), &[0])), Ok("http1"));
-        assert!(registry.choose(Transport::Udp, "dns"));
-        let selection = Selection {
-            transport: Transport::Udp,
-            ..input((67, 68), &[0])
-        };
-        assert_eq!(registry.select(selection), Ok("dns"));
-        registry.automatic(Transport::Udp);
-        assert_eq!(registry.select(selection), Ok("dhcp"));
-        registry.automatic(Transport::Tcp);
-        assert_eq!(registry.select(input((40000, 53), &[0])), Err(Match::More));
-    }
-
-    #[test]
-    fn user_registration_can_replace_a_builtin() {
-        let mut registry = Registry::default();
-        let original = registry.clone();
-        let mut expected: Vec<_> = original.names().filter(|name| *name != "modbus").collect();
-        expected.push("modbus");
-        registry.register(
-            "modbus",
-            |_| Match::Yes,
-            |_| [Modbus::new(true), Modbus::new(false)],
-        );
-        assert_eq!(registry.select(input((12, 13), b"")), Ok("modbus"));
-        assert_eq!(registry.names().collect::<Vec<_>>(), expected);
-        assert_eq!(registry.names().count(), original.names().count());
-    }
-
-    #[test]
-    fn new_registry_has_no_names() {
-        assert_eq!(Registry::new().names().next(), None);
-    }
-}

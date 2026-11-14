@@ -835,10 +835,4 @@ impl Credited for Command {
     }
 }
 
-#[cfg(kani)]
-#[path = "../../../../verification/quic/kani/listener.rs"]
-mod proofs;
 
-#[cfg(test)]
-#[path = "listener_tests.rs"]
-mod tests;

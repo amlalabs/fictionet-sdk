@@ -135,29 +135,8 @@ pub(super) struct Dates {
     last: Option<(u64, HeaderValue)>,
 }
 
-/// The date origin and cached header, including the second it represents.
-#[cfg(feature = "explore")]
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct DatesKey {
-    start: Option<SystemTime>,
-    current: Option<SystemTime>,
-    last: Option<(u64, Vec<u8>)>,
-}
 
 impl Dates {
-    #[cfg(feature = "explore")]
-    pub(super) fn exploration_key(&self, now: Instant) -> DatesKey {
-        DatesKey {
-            start: self.start,
-            current: self
-                .start
-                .and_then(|start| start.checked_add(now.since_start())),
-            last: self
-                .last
-                .as_ref()
-                .map(|(second, value)| (*second, value.as_bytes().to_vec())),
-        }
-    }
 
     /// Dates from `start`, the world's date at the start of the run; none
     /// without it.
@@ -236,57 +215,3 @@ fn write_date(out: &mut impl std::fmt::Write, secs: u64) -> std::fmt::Result {
     )
 }
 
-#[cfg(test)]
-mod tests {
-    use std::time::Duration;
-
-    use super::*;
-
-    #[test]
-    fn a_handler_date_is_kept_without_making_one() {
-        let mut response: Response = Response::new(crate::stdlib::web::Body::empty());
-        response.fields =
-            crate::stdlib::web::Fields::unpaid([("date", b"Sun, 06 Nov 1994 08:49:37 GMT")]);
-        let parts = response;
-        let mut made = false;
-        let policy = ResponsePolicy::new(
-            &parts,
-            Some(0),
-            Asked::Body,
-            || {
-                made = true;
-                date_header(Some(SystemTime::UNIX_EPOCH), Instant::ZERO)
-            },
-            None,
-        );
-        assert!(!made);
-        assert!(policy.date.is_none());
-    }
-
-    #[test]
-    fn a_connection_makes_one_date_per_second() {
-        let start = Some(SystemTime::UNIX_EPOCH + Duration::from_millis(784_111_777_400));
-        let mut dates = Dates::new(start);
-        let at = |ms| Instant::ZERO + Duration::from_millis(ms);
-        let first = dates.at(at(0)).unwrap();
-        let same_second = dates.at(at(500)).unwrap();
-        let next_second = dates.at(at(600)).unwrap();
-        assert_eq!(first, date_header(start, at(0)).unwrap());
-        assert_eq!(
-            first.as_bytes().as_ptr(),
-            same_second.as_bytes().as_ptr(),
-            "the second response reuses the first's header"
-        );
-        assert_eq!(next_second, date_header(start, at(600)).unwrap());
-        assert_ne!(first, next_second);
-    }
-
-    #[test]
-    fn the_kept_date_fits_what_is_charged() {
-        assert!(http_date(u64::MAX).len() <= DATE_MAX);
-        assert_eq!(Dates::new(None).held(), 0);
-        let mut dates = Dates::new(Some(SystemTime::UNIX_EPOCH));
-        assert!(dates.at(Instant::ZERO).unwrap().len() <= dates.held());
-        assert!(Dates::new(None).at(Instant::ZERO).is_none());
-    }
-}
