@@ -848,16 +848,9 @@ impl Core {
             None => false,
         };
         closed
-            || match wait.want {
-                Want::Admit => {
-                    self.budgets
-                        .admits_in(Some(wait.by), wait.through, wait.need, promised)
-                }
-                Want::Charge | Want::Send(_) | Want::Post(_) => {
-                    self.budgets
-                        .admits_beside(Some(wait.by), wait.through, wait.need, promised)
-                }
-            }
+            || self
+                .budgets
+                .admits_beside(Some(wait.by), wait.through, wait.need, promised)
     }
 
     /// Whether a proc is in the ready queue.
@@ -981,7 +974,7 @@ impl Core {
         if bytes > 0 {
             #[cfg(all(verus_keep_ghost, verus_world))]
             proof! { self.budgets.tracks_kept(self.holdings(), self.root); }
-            self.budgets.passed(id, node, None);
+            self.budgets.passed(id, node);
             #[cfg(all(verus_keep_ghost, verus_world))]
             proof! { charged@.rewaited(*self); }
         }
@@ -1018,7 +1011,7 @@ impl Core {
         }
         let charge = self.budgets.charge(node, bytes)?;
         if bytes > 0 {
-            self.budgets.passed(id, node, None);
+            self.budgets.passed(id, node);
         }
         self.served(id, Want::Charge);
         Some(charge)
@@ -1042,59 +1035,9 @@ impl Core {
         if !self.budgets.admits(Some(id), node, more) || !self.budgets.grow(charge, more) {
             return false;
         }
-        self.budgets.passed(id, node, None);
+        self.budgets.passed(id, node);
         self.served(id, Want::Charge);
         true
-    }
-
-    /// Moves `charge`, which the tree holds, to `to`, a node that is
-    /// there, if the nodes it newly counts in have the room
-    /// ([`Budgets::shift`]): false, with nothing changed, if not. It asks
-    /// no rule for room and readies no proc. Its caller asks first whether
-    /// every node admits its share ([`Budgets::admits_group`]), and says
-    /// after what went through ([`admitted`](Self::admitted)).
-    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(result =>
-        requires old(self).kept(), old(self).budgets.holds(*old(charge)),
-            old(self).budgets.lookup(to) is Some,
-        ensures final(self).kept(),
-            *final(self) == (Core { budgets: final(self).budgets, ..*old(self) }),
-            result ==> final(self).budgets.holds(*final(charge))
-                && super::budget::verus_proofs::records(*final(charge), to, old(charge).bytes_of()),
-            !result ==> *final(charge) == *old(charge),
-    ))]
-    pub(super) fn shift(&mut self, charge: &mut super::Charge, to: BudgetId) -> bool {
-        #[cfg(all(verus_keep_ghost, verus_world))]
-        proof! { old(self).shift_ready(*charge); }
-        let moved = self.budgets.shift(charge, to);
-        #[cfg(all(verus_keep_ghost, verus_world))]
-        proof! { old(self).shift_kept(*self, *old(charge), *charge, to, moved); }
-        moved
-    }
-
-    /// Notes that a group went to `to`, admitted by `me` or by no proc:
-    /// the charges of `moved`, each by the node it left and its bytes,
-    /// moved there, beside what was charged anew. `short_of` is the first
-    /// node that counted all of the group already
-    /// ([`Budgets::admits_group`]). The waits the bytes passed have been
-    /// passed once more, `me` waits to admit no more, and whoever waits
-    /// for the room the moved charges left is readied.
-    pub(super) fn admitted(
-        &mut self,
-        me: Option<ProcId>,
-        to: BudgetId,
-        short_of: Option<BudgetId>,
-        moved: &Promised,
-    ) {
-        if let Some(me) = me {
-            self.budgets.passed(me, to, short_of);
-            self.served(me, Want::Admit);
-        }
-        for place in 0..moved.len() {
-            let &(from, bytes) = moved.get(place).expect("within the length");
-            if bytes > 0 && self.budgets.contains(from) {
-                self.rooms_freed(from);
-            }
-        }
     }
 
     /// Ends `id`'s wait for room for `want`, if it waits: its bytes went
@@ -2300,9 +2243,9 @@ impl Core {
     /// has no room for it under the link's limit, or the link's paying
     /// node has none by the rule for room, which counts a packet as it
     /// counts a charge.
-    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(result =>
         requires old(self).kept(),
-        ensures final(self).kept(),
+        ensures final(self).kept(), old(self).put_left(*final(self), from, packet, result),
     ))]
     pub(super) fn put(
         &mut self,
@@ -2371,7 +2314,7 @@ impl Core {
             proof! { self.budgets.tracks_kept(self.holdings(), self.root); }
             #[cfg(all(verus_keep_ghost, verus_world))]
             let queued = verus_exec_expr!(Ghost(*self));
-            self.budgets.passed(by, through, None);
+            self.budgets.passed(by, through);
             #[cfg(all(verus_keep_ghost, verus_world))]
             proof! { queued@.rewaited(*self); }
         }
@@ -2386,9 +2329,9 @@ impl Core {
     /// link is gone or the end has closed: a closed end holds no packet.
     /// The caller has checked that the count fits under the link's limit,
     /// if it has one.
-    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(result =>
         requires old(self).kept(), old(self).fits_limit(to, counted),
-        ensures final(self).kept(),
+        ensures final(self).kept(), old(self).queue_left(*final(self), to, packet, counted, result),
     ))]
     fn queue(&mut self, to: LinkEnd, packet: Packet, counted: usize) -> Result<(), Packet> {
         #[cfg(all(verus_keep_ghost, verus_world))]

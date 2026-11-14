@@ -397,7 +397,9 @@ impl Ends {
     }
 
     /// Whether both ends are open.
-    #[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_verify)]
+    #[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_spec(result =>
+        ensures result == (self.end_at(Side::Inside).open && self.end_at(Side::Outside).open)
+    ))]
     pub(super) fn open(&self) -> bool {
         self.ends[0].open && self.ends[1].open
     }

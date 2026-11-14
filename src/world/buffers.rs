@@ -84,7 +84,6 @@ use std::sync::Arc;
 use fictionet_buf::{Arena, BufferId, Bytes, Fork, Id, Kept, Seq};
 
 use super::basis::Lives;
-use super::budget::{Promised, Want};
 use super::core::Core;
 use super::env::Room;
 use super::{Basis, BudgetId, Charge, Misstep, ProcId, Rebase};
@@ -116,58 +115,6 @@ enum Payer {
     Node(Charge),
     /// A window, out of the bytes its one charge paid for.
     Window(WindowId),
-}
-
-/// One thing a proc was handed by another, for it to admit
-/// ([`Room::admit_all`]): a piece of a buffer, or a bare charge.
-#[derive(Debug, PartialEq, Eq, Hash)]
-pub enum Handed {
-    /// A piece of a buffer.
-    Kept(Kept),
-    /// A charge for what is kept beside the bytes.
-    Charge(Charge),
-}
-
-/// What admitting one thing of a group to a node takes.
-#[derive(Clone, Copy)]
-enum Takes {
-    /// Nothing: the node pays for it already.
-    Nothing,
-    /// The charge that pays for it moves to the node, from this node and
-    /// for these bytes.
-    Move(BudgetId, usize),
-    /// A bare charge made anew for these bytes, which nothing pays for:
-    /// the node of the charge handed over has retired.
-    Charge(usize),
-    /// A new buffer for a copy of the piece, these bytes long: other
-    /// pieces share its buffer, and keep it.
-    Copy(usize),
-    /// A new buffer for the piece's block, of these bytes, which nothing
-    /// pays for: its payer has retired, and its buffer with it.
-    Keep(usize),
-    /// A charge made anew for the block, of these bytes, which a window
-    /// paid for and pays for no more.
-    Leave(usize),
-}
-
-impl Takes {
-    /// The bytes it charges anew.
-    fn fresh(self) -> usize {
-        match self {
-            Takes::Nothing | Takes::Move(..) => 0,
-            Takes::Charge(bytes) | Takes::Copy(bytes) | Takes::Keep(bytes) | Takes::Leave(bytes) => bytes,
-        }
-    }
-}
-
-/// Why a group was not admitted.
-enum Refused {
-    /// This node does not admit its share of the group, this many bytes.
-    Short(BudgetId, usize),
-    /// An arena has no place for what the group needs.
-    Full(super::Arena),
-    /// The node the group was to go to has retired.
-    Gone,
 }
 
 /// Credit a buffer owes a window: returned when its last piece is let go.
@@ -603,11 +550,10 @@ impl Core {
     /// Hands the block of `bytes`, which `payer` paid for, back to
     /// `pool`, if the pool is there, has a place, and no other view of
     /// the block exists. A block the pool's own node paid for stays paid
-    /// for by the same charge, and nothing moves. For another, the charge
-    /// that pays for it moves to the pool's node, or, for a block a window
-    /// pays for, the pool's node is charged first. The block is freed if
-    /// the pool does not take it or its node has no room. Returns the
-    /// payer, unless its charge now pays for the block in the pool.
+    /// for by the same charge, and nothing moves. For another, the pool's
+    /// node is charged first. The block is freed if the pool does not
+    /// take it or its node has no room. Returns the payer, unless its
+    /// charge now pays for the block in the pool.
     fn recycle(&mut self, pool: PoolId, bytes: Bytes, payer: Payer) -> Option<Payer> {
         let Some((node, slot)) = self
             .buffers
@@ -622,15 +568,7 @@ impl Core {
             return Some(payer);
         };
         let (paid, payer) = match payer {
-            Payer::Node(charge) if charge.bytes() == slot => {
-                let mut one = [Handed::Charge(charge)];
-                let admitted = self.admit(None, node, &mut one).is_ok();
-                let [Handed::Charge(charge)] = one else {
-                    unreachable!("a charge stays a charge")
-                };
-                if !admitted {
-                    return Some(Payer::Node(charge));
-                }
+            Payer::Node(charge) if charge.node() == node && charge.bytes() == slot => {
                 (charge, None)
             }
             payer => match self.pay_from(node, slot) {
@@ -645,149 +583,6 @@ impl Core {
             .idle
             .push(Idle { block, paid });
         payer
-    }
-
-    /// Puts a new buffer in the table, with one piece, which holds
-    /// `bytes`.
-    fn enter(&mut self, bytes: Bytes, payer: Payer, credit: Option<Credit>) -> Kept {
-        let buffer = Buffer {
-            payer,
-            capacity: bytes.capacity(),
-            pieces: 1,
-            credit,
-            pool: None,
-        };
-        let id = self.buffers.buffers.insert(buffer);
-        Kept::from_parts(bytes, id.cast())
-    }
-
-    /// What admitting `thing` to `to` takes.
-    fn takes(&self, to: BudgetId, thing: &Handed) -> Takes {
-        let moves = |charge: &Charge| Takes::Move(charge.node(), charge.bytes());
-        match thing {
-            Handed::Charge(charge) if charge.node() == to => Takes::Nothing,
-            Handed::Charge(charge) if self.budgets.holds_charge(charge) => moves(charge),
-            Handed::Charge(charge) => Takes::Charge(charge.bytes()),
-            Handed::Kept(kept) => match self.buffers.buffers.get(kept.buffer().cast()) {
-                None => Takes::Keep(kept.capacity()),
-                Some(buffer) => match &buffer.payer {
-                    Payer::Node(charge) if charge.node() == to => Takes::Nothing,
-                    _ if buffer.pieces > 1 => Takes::Copy(kept.len()),
-                    Payer::Node(charge) => moves(charge),
-                    Payer::Window(_) => Takes::Leave(buffer.capacity),
-                },
-            },
-        }
-    }
-
-    /// Makes `to` pay for every thing in `group`, admitted by `me` or by
-    /// no proc, or changes nothing: [`Room::admit_all`] without the wait.
-    fn admit(
-        &mut self,
-        me: Option<ProcId>,
-        to: BudgetId,
-        group: &mut [Handed],
-    ) -> Result<(), Refused> {
-        if !self.budgets.contains(to) {
-            return Err(Refused::Gone);
-        }
-        let mut fresh = 0usize;
-        let mut moved = Promised::new();
-        let mut takes = Vec::with_capacity(group.len());
-        for thing in group.iter() {
-            let take = self.takes(to, thing);
-            fresh = fresh.saturating_add(take.fresh());
-            if let Takes::Move(from, bytes) = take {
-                moved.push((from, bytes));
-            }
-            takes.push(take);
-        }
-        let short_of = self
-            .budgets
-            .admits_group(me, to, fresh, &moved)
-            .map_err(|(node, share)| Refused::Short(node, share))?;
-        // First what can still be undone, since an arena may have no
-        // place for it: each charge made anew, and each new buffer, whose
-        // block is made once its charge is in. Every node admitted its
-        // share, so the tree has the room for each.
-        let mut made: Vec<Option<Handed>> = Vec::with_capacity(group.len());
-        let mut full = None;
-        for (thing, &take) in group.iter().zip(&takes) {
-            if matches!(take, Takes::Nothing | Takes::Move(..)) {
-                made.push(None);
-                continue;
-            }
-            if self.budgets.charges_full() {
-                full = Some(super::Arena::Charges);
-                break;
-            }
-            if matches!(take, Takes::Copy(_) | Takes::Keep(_)) && self.buffers.buffers.is_full() {
-                full = Some(super::Arena::Buffers);
-                break;
-            }
-            let charge = self
-                .budgets
-                .charge(to, take.fresh())
-                .expect("every node admitted its share");
-            made.push(Some(match (take, thing) {
-                (Takes::Copy(_), Handed::Kept(kept)) => {
-                    Handed::Kept(self.enter(Bytes::new(&kept[..]), Payer::Node(charge), None))
-                }
-                (Takes::Keep(_), Handed::Kept(kept)) => {
-                    Handed::Kept(self.enter(kept.bytes().clone(), Payer::Node(charge), None))
-                }
-                _ => Handed::Charge(charge),
-            }));
-        }
-        if let Some(arena) = full {
-            for thing in made.into_iter().flatten() {
-                match thing {
-                    Handed::Kept(kept) => {
-                        let (bytes, buffer) = kept.into_parts();
-                        self.drop_piece(bytes, buffer);
-                    }
-                    Handed::Charge(charge) => self.release(charge),
-                }
-            }
-            return Err(Refused::Full(arena));
-        }
-        // Then what cannot fail: each charge that moves, and each thing
-        // of the group made to name what now pays for it.
-        for ((thing, take), made) in group.iter_mut().zip(takes).zip(made) {
-            match (thing, take, made) {
-                (_, Takes::Nothing, _) => {}
-                (Handed::Charge(charge), Takes::Move(..), _) => {
-                    let moved = self.shift(charge, to);
-                    assert!(moved, "every node admitted its share");
-                }
-                (Handed::Kept(kept), Takes::Move(..), _) => {
-                    let buffer = self.buffers.buffers.get_mut(kept.buffer().cast());
-                    let Some(Payer::Node(charge)) = buffer.map(|buffer| &mut buffer.payer) else {
-                        unreachable!("a buffer whose charge moves has a node for its payer")
-                    };
-                    // The buffer keeps the credit it owes: that returns at
-                    // its last release, not when its payment moves.
-                    let moved = self.budgets.shift(charge, to);
-                    assert!(moved, "every node admitted its share");
-                }
-                (Handed::Charge(charge), Takes::Charge(_), Some(Handed::Charge(paid))) => {
-                    *charge = paid;
-                }
-                (Handed::Kept(kept), Takes::Copy(_) | Takes::Keep(_), Some(Handed::Kept(new))) => {
-                    let (bytes, buffer) = std::mem::replace(kept, new).into_parts();
-                    self.drop_piece(bytes, buffer);
-                }
-                (Handed::Kept(kept), Takes::Leave(capacity), Some(Handed::Charge(paid))) => {
-                    let buffer = self.buffers.buffers.get_mut(kept.buffer().cast());
-                    let buffer = buffer.expect("a buffer a window pays for is there");
-                    let old = std::mem::replace(&mut buffer.payer, Payer::Node(paid));
-                    self.unpay(old, capacity);
-                }
-                _ => unreachable!("each thing has what was made for it"),
-            }
-        }
-        self.admitted(me, to, short_of, &moved);
-        Ok(())
     }
 }
 
@@ -811,7 +606,15 @@ impl Room<'_> {
     /// Puts a new buffer in the table, with one piece, which holds
     /// `bytes`.
     fn enter(&mut self, bytes: Bytes, payer: Payer, credit: Option<Credit>) -> Kept {
-        self.core().enter(bytes, payer, credit)
+        let buffer = Buffer {
+            payer,
+            capacity: bytes.capacity(),
+            pieces: 1,
+            credit,
+            pool: None,
+        };
+        let id = self.core().buffers.buffers.insert(buffer);
+        Kept::from_parts(bytes, id.cast())
     }
 
     /// Keeps `bytes`, which no world pays for yet, such as input from
@@ -872,99 +675,74 @@ impl Room<'_> {
 
     /// Makes this proc's node pay for the bytes of `kept`: what a proc
     /// does with a piece it takes from another proc and keeps. See
-    /// [the module](self#when-payment-moves) for the cases. `Err` with
-    /// the piece, unchanged, and a wait for room declared, if a node does
-    /// not admit the bytes: nothing was copied, and the old payer still
-    /// pays. It is [`admit_all`](Self::admit_all) of the one piece.
+    /// [the module](self#when-payment-moves) for the three cases. `Err`
+    /// with the piece, unchanged, and a wait for room declared, if this
+    /// proc's node has no room: nothing was copied, and the old payer
+    /// still pays.
+    ///
+    /// A piece of a buffer that is gone, because its payer retired, is
+    /// kept afresh, as [`keep`](Self::keep) keeps its bytes.
     ///
     /// # Missteps
     ///
-    /// As [`admit_all`](Self::admit_all).
+    /// As [`keep`](Self::keep).
     pub fn admit(&mut self, kept: Kept) -> Result<Kept, Kept> {
-        let mut one = [Handed::Kept(kept)];
-        let admitted = self.admit_all(&mut one);
-        let [Handed::Kept(kept)] = one else {
-            unreachable!("a piece stays a piece")
+        let (me, id) = (self.node(), kept.buffer().cast());
+        let found = self.core().buffers.buffers.get(id).map(|buffer| {
+            let mine = matches!(&buffer.payer, Payer::Node(charge) if charge.node() == me);
+            (mine, buffer.pieces, buffer.capacity)
+        });
+        let Some((mine, pieces, capacity)) = found else {
+            let (bytes, buffer) = kept.into_parts();
+            return self
+                .keep(bytes)
+                .map_err(|bytes| Kept::from_parts(bytes, buffer));
         };
-        if admitted { Ok(kept) } else { Err(kept) }
+        if mine {
+            return Ok(kept);
+        }
+        if pieces > 1 {
+            let Some(copy) = self.copy_of(&kept) else {
+                return Err(kept);
+            };
+            self.let_go(kept);
+            return Ok(copy);
+        }
+        let Some(charge) = self.pay(capacity) else {
+            return Err(kept);
+        };
+        let core = self.core();
+        let buffer = core.buffers.buffers.get_mut(id).expect("found above");
+        let old = std::mem::replace(&mut buffer.payer, Payer::Node(charge));
+        // The buffer keeps the credit it owes: that returns at its last
+        // release, not when its payment moves.
+        core.unpay(old, capacity);
+        Ok(kept)
     }
 
     /// [`admit`](Self::admit) for a bare charge, such as one for what a
     /// layer keeps beside its bytes: makes this proc's node pay for what
-    /// `charge` stands for. What a proc does with a charge it takes from
-    /// another proc, in its own step. `Err` with the charge, unchanged,
-    /// and a wait for room declared, if a node does not admit the bytes:
-    /// the old payer still pays. It is [`admit_all`](Self::admit_all) of
-    /// the one charge.
+    /// `charge` stands for, by the same rule. What a proc does with a
+    /// charge it takes from another proc, in its own step. A charge its
+    /// node holds already comes back as it is. Otherwise its node is
+    /// charged the same bytes first, and then the old charge is given
+    /// back to its node, whichever proc's that is. `Err` with the charge,
+    /// unchanged, and a wait for room declared, if this proc's node has
+    /// no room: the old payer still pays. A charge whose node has retired
+    /// stands for bytes nothing pays for, and is paid for afresh.
     ///
     /// # Missteps
     ///
-    /// As [`admit_all`](Self::admit_all).
+    /// As [`charge`](Self::charge).
     pub fn admit_charge(&mut self, charge: Charge) -> Result<Charge, Charge> {
-        let mut one = [Handed::Charge(charge)];
-        let admitted = self.admit_all(&mut one);
-        let [Handed::Charge(charge)] = one else {
-            unreachable!("a charge stays a charge")
-        };
-        if admitted { Ok(charge) } else { Err(charge) }
-    }
-
-    /// Makes this proc's node pay for every thing in `group`, or for none
-    /// of them: what a proc does with what another proc hands it, such as
-    /// the results of work a layer started or the pieces of work it
-    /// cancels. True once the node pays for all of it, with each piece
-    /// and each charge in `group` then naming what this node pays for.
-    /// False, with every thing as it was and its old payer still paying,
-    /// if a node does not admit its share.
-    ///
-    /// What each thing takes:
-    ///
-    /// - This node pays for it already: nothing.
-    /// - A charge, or the only piece of a buffer a node pays for: the
-    ///   charge moves to this node, in one call of the budget tree. Its
-    ///   bytes come off its old node and the nodes above that, and go on
-    ///   this node and the nodes above it. A node above both counts them
-    ///   as it did, so the move needs no room there: two procs under one
-    ///   full node hand bytes to each other.
-    /// - A piece of a buffer other pieces share: this node is charged the
-    ///   bytes of the piece, they are copied into a block of their own,
-    ///   and the piece of the old buffer is let go. The copy is charged
-    ///   for with the rest of the group, before anything moves, and made
-    ///   only once the whole group is admitted.
-    /// - The only piece of a buffer a window pays for: this node is
-    ///   charged the block's capacity, and the window pays for it no
-    ///   more.
-    /// - A piece or a charge whose payer has retired: it stands for bytes
-    ///   nothing pays for, and this node is charged for them afresh.
-    ///
-    /// So each node at or above this one has a share of the group: the
-    /// bytes it would newly count. The group is admitted when every such
-    /// node admits its share, by the rule for room ([`charge`](Self::charge)).
-    /// Refused, the proc waits for the first node that did not: it is
-    /// readied when that node admits that share, and asks again. The wait
-    /// is its own, beside any wait for a charge, and lasts while each
-    /// step asks again.
-    ///
-    /// # Missteps
-    ///
-    /// [`Misstep::ArenaFull`] if the table or the charges' arena has no
-    /// place for what the group needs: false, nothing changed, and no
-    /// wait. [`Misstep::ArmingMaximum`] as [`charge`](Self::charge).
-    pub fn admit_all(&mut self, group: &mut [Handed]) -> bool {
-        let (me, to) = (self.me(), self.node());
-        match self.core().admit(Some(me), to, group) {
-            Ok(()) => return true,
-            Err(Refused::Short(node, share)) => {
-                if self.core().arming_left() {
-                    self.core().wait_room(me, Want::Admit, node, share);
-                } else {
-                    self.misstep(Misstep::ArmingMaximum);
-                }
-            }
-            Err(Refused::Full(arena)) => self.misstep(Misstep::ArenaFull(arena)),
-            Err(Refused::Gone) => {}
+        if charge.node() == self.node() {
+            return Ok(charge);
         }
-        false
+        let Some(paid) = self.charge(charge.bytes()) else {
+            return Err(charge);
+        };
+        self.core().give_back(charge);
+        Ok(paid)
     }
 
     /// Takes the first `at` bytes of `kept` off as a piece of their own,
@@ -1199,20 +977,19 @@ impl Room<'_> {
         let (charge, kept) = match own {
             Some(Idle { block, paid }) => (paid, Some(block)),
             None => {
-                let idle = self.core().buffers.pools.get_mut(pool.0);
-                match idle.and_then(|pool| pool.idle.pop()) {
-                    // The charge that pays for a block the pool keeps
-                    // moves to the taker.
-                    Some(Idle { block, paid }) => match self.admit_charge(paid) {
-                        Ok(paid) => (paid, Some(block)),
-                        Err(paid) => {
-                            let pool = self.core().buffers.pools.get_mut(pool.0);
-                            pool.expect("found above").idle.push(Idle { block, paid });
-                            return None;
-                        }
-                    },
-                    None => (self.pay(slot)?, None),
-                }
+                let charge = self.pay(slot)?;
+                let core = self.core();
+                let kept = core
+                    .buffers
+                    .pools
+                    .get_mut(pool.0)
+                    .and_then(|pool| pool.idle.pop())
+                    .map(|Idle { block, paid }| {
+                        // The taker has paid, so the pool's charge goes.
+                        core.give_back(paid);
+                        block
+                    });
+                (charge, kept)
             }
         };
         // A block a fork of the world shares is left to the fork, and a

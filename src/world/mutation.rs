@@ -83,8 +83,4 @@ pub enum Mutation {
     /// fewer bytes than the two charges did
     /// ([`Env::absorb`](super::Env::absorb)).
     FoldDropsBytes,
-    /// A charge moved from one node to another stays counted against its
-    /// old node and the nodes above it: a node above both counts the bytes
-    /// twice ([`Room::admit`](super::Room::admit)).
-    MoveCountsTwice,
 }

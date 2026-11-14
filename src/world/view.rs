@@ -212,7 +212,7 @@ impl<'w> View<'w> {
             need: wait.need,
             from: match wait.want {
                 Want::Send(end) => Some(end),
-                Want::Charge | Want::Admit | Want::Post(_) => None,
+                Want::Charge | Want::Post(_) => None,
             },
             goes: core.wait_goes(armed),
         })

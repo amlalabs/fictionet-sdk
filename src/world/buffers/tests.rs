@@ -5,7 +5,7 @@ use std::task::Poll;
 
 use fictionet_buf::{Bytes, Fork, Kept};
 
-use crate::world::{BudgetId, Env, Handed, ProcId, Step, Turn, World};
+use crate::world::{BudgetId, Env, ProcId, Step, Turn, World};
 
 /// A proc that does nothing of its own: the tests make its moves for it
 /// ([`World::enter`]). It counts the times it was stepped, which is how a
@@ -31,25 +31,6 @@ fn two(limit: usize) -> (World<(), Holder>, [ProcId; 2], [BudgetId; 2]) {
     let procs = nodes.map(|node| world.spawn_in(node, Holder::default()));
     assert_eq!(world.step(world.now()), Ok(Turn::Settled));
     (world, procs, nodes)
-}
-
-/// A world of two holders, each in a node of its own with one of
-/// `limits`, under one node with `limit` bytes, which a third holder is
-/// in: the third holder, the two, the node above, and the two nodes.
-fn siblings(
-    limit: usize,
-    limits: [usize; 2],
-) -> (World<(), Holder>, ProcId, [ProcId; 2], BudgetId, [BudgetId; 2]) {
-    let mut world = World::new(());
-    let above = world.budget(limit);
-    let top = world.spawn_in(above, Holder::default());
-    assert_eq!(world.step(world.now()), Ok(Turn::Settled));
-    let (procs, nodes) = as_proc(&mut world, top, |env| {
-        let nodes = limits.map(|limit| env.child_budget(limit));
-        (nodes.map(|node| env.spawn_in(node, Holder::default())), nodes)
-    });
-    assert_eq!(world.step(world.now()), Ok(Turn::Settled));
-    (world, top, procs, above, nodes)
 }
 
 /// The bytes `node` holds.
@@ -113,7 +94,7 @@ fn a_block_that_does_not_fit_is_not_made_and_its_proc_waits_for_room() {
 }
 
 #[test]
-fn admitting_the_only_piece_moves_its_charge_to_the_new_payer() {
+fn admitting_the_only_piece_charges_the_new_payer_before_the_old_lets_go() {
     let (mut world, [a, b], [from, to]) = two(100);
     let kept = as_proc(&mut world, a, |env| env.room().copy_of(&[1; 70])).unwrap();
     // The receiver's node is too full: nothing moves, and nothing is lost.
@@ -413,163 +394,5 @@ fn a_charge_whose_payer_retired_is_paid_for_afresh() {
     assert_eq!((used(&world, from), used(&world, to)), (0, 20));
     as_proc(&mut world, b, |env| env.release(charge));
     assert_eq!(used(&world, to), 0);
-    assert!(world.next_misstep().is_none());
-}
-
-#[test]
-fn two_procs_under_one_full_node_hand_bytes_to_each_other() {
-    let (mut world, _, [a, b], above, [from, to]) = siblings(100, [100, 100]);
-    let charge = as_proc(&mut world, a, |env| env.charge(60)).unwrap();
-    let kept = as_proc(&mut world, a, |env| env.room().copy_of(&[7; 40])).unwrap();
-    // The node above both is full, and stays exactly full: what moves
-    // under it takes no room in it.
-    assert_eq!(used(&world, above), 100);
-    let charge = as_proc(&mut world, b, |env| env.room().admit_charge(charge)).unwrap();
-    assert_eq!(
-        (used(&world, above), used(&world, from), used(&world, to)),
-        (100, 40, 60)
-    );
-    let kept = as_proc(&mut world, b, |env| env.room().admit(kept)).unwrap();
-    assert_eq!(
-        (used(&world, above), used(&world, from), used(&world, to)),
-        (100, 0, 100)
-    );
-    assert_eq!(charge.node(), own(&world, b));
-    // A charge made anew still needs room all the way up.
-    assert!(as_proc(&mut world, a, |env| env.charge(1)).is_none());
-    as_proc(&mut world, b, |env| {
-        env.release(charge);
-        env.room().let_go(kept);
-    });
-    assert_eq!(used(&world, above), 0);
-    assert!(world.view().no_buffers());
-    assert!(world.next_misstep().is_none());
-}
-
-#[test]
-fn a_group_is_admitted_whole_or_not_at_all() {
-    let (mut world, top, [a, b], above, [from, to]) = siblings(80, [100, 70]);
-    let (charge, kept, mut shared) = as_proc(&mut world, a, |env| {
-        let charge = env.charge(20).unwrap();
-        let kept = env.room().copy_of(&[1; 20]).unwrap();
-        (charge, kept, env.room().copy_of(&[2; 20]).unwrap())
-    });
-    let part = as_proc(&mut world, a, |env| env.room().split(&mut shared, 5));
-    let filler = as_proc(&mut world, b, |env| env.charge(20)).unwrap();
-    assert_eq!(
-        (used(&world, above), used(&world, from), used(&world, to)),
-        (80, 60, 20)
-    );
-    // The receiver's node has room for the charge and for the piece, and
-    // not for the copy of the shared piece with them: nothing moves.
-    let mut group = [
-        Handed::Charge(charge),
-        Handed::Kept(kept),
-        Handed::Kept(part),
-    ];
-    let buffers = |world: &World<(), Holder>| -> Vec<(Option<BudgetId>, u32)> {
-        world
-            .view()
-            .buffers()
-            .map(|buffer| (buffer.node, buffer.pieces))
-            .collect()
-    };
-    let before = buffers(&world);
-    assert!(!as_proc(&mut world, b, |env| env.room().admit_all(&mut group)));
-    assert_eq!(
-        (used(&world, above), used(&world, from), used(&world, to)),
-        (80, 60, 20)
-    );
-    assert_eq!(buffers(&world), before);
-    let [Handed::Charge(charge), _, _] = &group else {
-        unreachable!()
-    };
-    assert_eq!(charge.node(), own(&world, a));
-    // The receiver waits for room in its own node, the one that refused.
-    // The node above is full, and the group needs only five bytes of it.
-    let stepped = world.part(b).unwrap().stepped;
-    as_proc(&mut world, top, |env| env.release(filler));
-    assert_eq!(world.step(world.now()), Ok(Turn::Settled));
-    assert!(world.part(b).unwrap().stepped > stepped);
-    assert!(as_proc(&mut world, b, |env| env.room().admit_all(&mut group)));
-    assert_eq!(
-        (used(&world, above), used(&world, from), used(&world, to)),
-        (65, 20, 45)
-    );
-    let [Handed::Charge(charge), Handed::Kept(kept), Handed::Kept(part)] = group else {
-        unreachable!()
-    };
-    assert_eq!(charge.node(), own(&world, b));
-    assert_eq!((&*part, part.capacity()), (&[2; 5][..], 5));
-    assert!(!part.bytes().shares(shared.bytes()));
-    as_proc(&mut world, b, |env| {
-        env.release(charge);
-        env.room().let_go(kept);
-        env.room().let_go(part);
-    });
-    as_proc(&mut world, a, |env| env.room().let_go(shared));
-    assert_eq!(used(&world, above), 0);
-    assert!(world.view().no_buffers());
-    assert!(world.next_misstep().is_none());
-}
-
-#[test]
-fn a_node_above_both_refuses_only_what_a_group_newly_counts_in_it() {
-    let (mut world, _, [a, b], above, [from, to]) = siblings(50, [100, 100]);
-    let charge = as_proc(&mut world, a, |env| env.charge(30)).unwrap();
-    let mut shared = as_proc(&mut world, a, |env| env.room().copy_of(&[3; 20])).unwrap();
-    let part = as_proc(&mut world, a, |env| env.room().split(&mut shared, 10));
-    // The charge moves under the full node. The copy of the shared piece
-    // is ten bytes the node above has no room for, and it refuses those.
-    let mut group = [Handed::Charge(charge), Handed::Kept(part)];
-    assert!(!as_proc(&mut world, b, |env| env.room().admit_all(&mut group)));
-    assert_eq!(
-        (used(&world, above), used(&world, from), used(&world, to)),
-        (50, 50, 0)
-    );
-    let room = world.view().rooms().find(|room| room.by == b).unwrap();
-    assert_eq!((room.through, room.need, room.goes), (above, 10, false));
-    let [Handed::Charge(charge), Handed::Kept(part)] = group else {
-        unreachable!()
-    };
-    let charge = as_proc(&mut world, b, |env| env.room().admit_charge(charge)).unwrap();
-    assert_eq!(
-        (used(&world, above), used(&world, from), used(&world, to)),
-        (50, 20, 30)
-    );
-    as_proc(&mut world, b, |env| env.release(charge));
-    as_proc(&mut world, a, |env| {
-        env.room().let_go(part);
-        env.room().let_go(shared);
-    });
-    assert_eq!(used(&world, above), 0);
-    assert!(world.next_misstep().is_none());
-}
-
-#[test]
-fn a_pooled_block_moves_between_two_nodes_under_one_full_node() {
-    let (mut world, _, [a, b], above, [owner, taker]) = siblings(32, [100, 100]);
-    let pool = as_proc(&mut world, a, |env| env.room().pool(32, 1));
-    let kept = as_proc(&mut world, b, |env| env.room().take(pool, 0)).unwrap();
-    assert_eq!(
-        (used(&world, above), used(&world, owner), used(&world, taker)),
-        (32, 0, 32)
-    );
-    // The block goes back to the pool and out again while the node above
-    // both holds exactly the block throughout.
-    as_proc(&mut world, b, |env| env.room().let_go(kept));
-    assert_eq!(
-        (used(&world, above), used(&world, owner), used(&world, taker)),
-        (32, 32, 0)
-    );
-    assert_eq!(world.view().pools().next().unwrap().idle, 1);
-    let kept = as_proc(&mut world, b, |env| env.room().take(pool, 0)).unwrap();
-    assert_eq!(
-        (used(&world, above), used(&world, owner), used(&world, taker)),
-        (32, 0, 32)
-    );
-    as_proc(&mut world, b, |env| env.room().let_go(kept));
-    as_proc(&mut world, a, |env| env.room().close_pool(pool));
-    assert_eq!(used(&world, above), 0);
     assert!(world.next_misstep().is_none());
 }
