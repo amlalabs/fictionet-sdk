@@ -504,9 +504,6 @@ pub(super) struct Core {
     /// by inbox and then age, with what each one's packet needs, found
     /// also by the proc that waits.
     pub(super) posts: IndexedTable<PostKey, Poster, PROCS>,
-    /// The blocks of memory the world keeps bytes in, and what pays for
-    /// each.
-    pub(super) buffers: super::buffers::Buffers,
 }
 
 // A walk over every attachment that found none called a name finds that
@@ -583,7 +580,6 @@ impl Core {
             attachments: Arena::new(),
             asks: IndexedArena::new(),
             posts: IndexedTable::new(),
-            buffers: super::buffers::Buffers::new(),
         };
         #[cfg(all(verus_keep_ghost, verus_world))]
         proof! { verus_proofs::new_kept(made); }
@@ -992,36 +988,10 @@ impl Core {
         Some(charge)
     }
 
-    /// A charge of `bytes` by `id` to `node`, a node under its own that it
-    /// made, if it goes through by the rule for room, as
-    /// [`charge`](Self::charge) to its own node does. `None` for a node
-    /// that has retired.
-    ///
-    /// Verus leaves it out: it is `charge` with the node named, and takes
-    /// `charge`'s contract once that is stated over a node.
-    #[cfg_attr(all(verus_keep_ghost, verus_world), verifier::external)]
-    pub(super) fn charge_in(
-        &mut self,
-        id: ProcId,
-        node: BudgetId,
-        bytes: usize,
-    ) -> Option<super::Charge> {
-        if !self.budgets.contains(node) || !self.budgets.admits(Some(id), node, bytes) {
-            return None;
-        }
-        let charge = self.budgets.charge(node, bytes)?;
-        if bytes > 0 {
-            self.budgets.passed(id, node);
-        }
-        self.served(id, Want::Charge);
-        Some(charge)
-    }
-
-    /// Makes `charge`, a charge the tree holds on `id`'s own node or a node
-    /// under it, stand for `bytes`. Fewer are given back, and whoever waits
-    /// for that room is readied. More go through by the rule for room, as a
-    /// charge of the difference does: false, with nothing changed, if they
-    /// do not.
+    /// Makes `charge`, a charge the tree holds on `id`'s own node, stand for
+    /// `bytes`. Fewer are given back, and whoever waits for that room is
+    /// readied. More go through by the rule for room, as a charge of the
+    /// difference does: false, with nothing changed, if they do not.
     pub(super) fn resize(&mut self, id: ProcId, charge: &mut super::Charge, bytes: usize) -> bool {
         let held = charge.bytes();
         if bytes <= held {
@@ -1030,7 +1000,9 @@ impl Core {
             }
             return true;
         }
-        let node = charge.node();
+        let Some(node) = self.budget_of(id) else {
+            return false;
+        };
         let more = bytes - held;
         if !self.budgets.admits(Some(id), node, more) || !self.budgets.grow(charge, more) {
             return false;
@@ -1753,7 +1725,6 @@ impl Core {
             Lives::of(self.asks.iter().map(|(id, _)| id)),
             self.budgets.charge_places(),
         )
-        .with_buffers(self.buffers.lives())
     }
 
     /// Reads every time and id in the core by `basis`, and renumbers the
@@ -1871,7 +1842,6 @@ impl Core {
                 poster,
             );
         }
-        self.buffers.rebase(basis);
     }
 
     /// Sets the generations of every arena to zero, once every id into
@@ -1882,7 +1852,6 @@ impl Core {
         self.budgets.renumber();
         self.attachments.renumber();
         self.asks.renumber();
-        self.buffers.renumber();
     }
 
     // Links.
@@ -2678,7 +2647,6 @@ impl Core {
         let retired = self.budgets.end_waits(&gone);
         self.budgets.let_go_of_all(&gone);
         self.budgets.retire(node, &gone);
-        self.retire_buffers();
         // Their procs try again, against the root.
         for at in 0..retired.waiters.len() {
             self.ready(*retired.waiters.get(at).expect("within the length"));

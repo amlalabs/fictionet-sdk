@@ -39,7 +39,6 @@ mod explore;
 #[cfg(feature = "entropy")]
 mod entropy;
 mod fork;
-mod kept;
 mod plain;
 mod pool;
 mod retry;
@@ -66,7 +65,6 @@ pub use explore::{BudgetKey, ChargeKey, ChunkKey, CounterKey, Exploration, PoolK
 pub use entropy::{Label, Stream};
 pub use fictionet_derive::{Audit, Fork};
 pub use fork::Fork;
-pub use kept::{Buffer, BufferId, Bytes, Kept};
 #[doc(hidden)]
 pub use fork::share as __fork_share;
 pub use pool::Pool;

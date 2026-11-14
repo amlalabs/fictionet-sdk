@@ -17,24 +17,6 @@ verifies the calls listed below, and not yet the whole world.
 
 Open on the current core, each with what it needs:
 
-- The buffer table (`src/world/buffers.rs`) has no contracts. Verus
-  reads `Buffers` as an opaque type and `Buffers::new` as an external
-  body, so the core's contracts say of it only that a call which does
-  not name it leaves it as it was. Its calls on `Room` are not in any
-  selection. The table makes and gives back its charges only through
-  `Budgets::charge`, `Core::charge` and `Core::release`, which are
-  proved, so the ledger's invariant does not rest on it. What its own
-  contracts must state: every buffer has one payer whose charge is its
-  capacity (`keep`, `block`, `copy_of`, `take`); `admit` either leaves
-  the table and the tree as they were or leaves the new payer charged
-  and the old one given back, with the count of pieces unchanged;
-  `let_go` takes one piece off and, at the last, gives the payer back
-  exactly the capacity; a window's `used` is the sum of the buffers it
-  pays for and never passes its bytes; and credit owed is returned to
-  its window once. The exploration `world-core` checks these on every
-  order of seven calls (`verification/world/README.md`, "The buffer
-  table").
-
 - The calls on waits for room are in the budget selection, each with a
   contract: `wait`, `renew`, `settle`, `unwait`, `end_waits`, `passed`,
   and under them `place`, `unplace`, `note`, `watch_above` and
