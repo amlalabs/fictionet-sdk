@@ -426,7 +426,7 @@ fn cookie_connection_restores_timestamp_and_window_scale() {
             tcp::HandshakeOrigin::Cookie
         );
         use fictionet::stdlib::network::ConnectionExt;
-        connection.write_all(&cx, b"hello").await?;
+        cx.until_cancelled(connection.write_all(b"hello")).await?;
         // Restoring the smaller SYN window prompts an update to the full
         // receive buffer. Check it separately from the application's data.
         let update = receive(&mut raw, &cx).await;
@@ -663,17 +663,18 @@ async fn request_site(
     name: &str,
 ) -> String {
     use fictionet::stdlib::network::ConnectionExt;
-    connection
-        .write_all(
-            cx,
-            format!("GET / HTTP/1.1\r\nHost: {name}\r\nConnection: close\r\n\r\n").as_bytes(),
-        )
-        .await
-        .unwrap();
+    cx.until_cancelled(connection.write_all(
+        format!("GET / HTTP/1.1\r\nHost: {name}\r\nConnection: close\r\n\r\n").as_bytes(),
+    ))
+    .await
+    .unwrap();
     let mut response = Vec::new();
     loop {
         let mut bytes = [0; 1024];
-        let count = connection.read(cx, &mut bytes).await.unwrap();
+        let count = cx
+            .until_cancelled(connection.read(&mut bytes))
+            .await
+            .unwrap();
         if count == 0 {
             break;
         }
