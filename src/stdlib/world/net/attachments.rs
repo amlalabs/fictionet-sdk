@@ -4,12 +4,13 @@ use super::{PROTO_UDP, host_prefix};
 use fictionet::stdlib::codec::Wire;
 use fictionet::stdlib::layer::Budget;
 use fictionet::stdlib::network::ip::{Header, Intake, Reassembly};
-use fictionet::stdlib::network::net::{Element, ElementId, Out, Plug, Role};
+use fictionet::stdlib::network::net::{Dropped, Element, ElementId, Ending, Out, Plug, Role};
 use fictionet::stdlib::network::route::Prefix;
 use fictionet::stdlib::network::{ip, udp};
 use fictionet::stdlib::protocols::dhcp;
 use fictionet::sync::Mutex;
 use fictionet::time::Instant;
+use fictionet::world::Room;
 use fictionet::{Attachment, Cx, Packet};
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
@@ -489,8 +490,9 @@ impl SandboxFilter {
     }
 
     /// Detaches, once: resets its connections, frees what it held, and
-    /// records `net.detached` at `now`.
-    fn detach(&mut self, now: Instant) {
+    /// records `net.detached` at `now`, with the frames its sandbox sent
+    /// that were `dropped` before the network could read them.
+    fn detach(&mut self, now: Instant, dropped: Dropped) {
         if std::mem::replace(&mut self.gone, true) {
             return;
         }
@@ -524,7 +526,11 @@ impl SandboxFilter {
                 context.bindings.release(self.owner);
             }
         }
-        hooks.attachment(now, self.me(), super::AttachmentChange::Detached);
+        hooks.attachment(
+            now,
+            self.me(),
+            super::AttachmentChange::Detached { dropped },
+        );
     }
 
     /// Takes what the sandbox sent, as its kind says.
@@ -741,7 +747,14 @@ impl SandboxFilter {
 }
 
 impl Element for SandboxFilter {
-    fn forward(&mut self, now: Instant, from: Plug, packet: Packet, out: &mut Out) {
+    fn forward(
+        &mut self,
+        now: Instant,
+        from: Plug,
+        packet: Packet,
+        _: &mut Room<'_>,
+        out: &mut Out,
+    ) {
         self.seen = now;
         if Some(from) == self.sandbox {
             self.sent(now, packet, out);
@@ -750,7 +763,7 @@ impl Element for SandboxFilter {
         }
     }
 
-    fn on_wake(&mut self, now: Instant, out: &mut Out) {
+    fn on_wake(&mut self, now: Instant, _: &mut Room<'_>, out: &mut Out) {
         self.seen = now;
         if let Kind::Subnet { reassembly, .. } = &mut self.kind {
             reassembly.expire(now);
@@ -767,11 +780,11 @@ impl Element for SandboxFilter {
         true
     }
 
-    fn closed(&mut self, now: Instant, plug: Plug) {
+    fn closed(&mut self, now: Instant, plug: Plug, ending: &Ending) {
         self.seen = now;
         if Some(plug) == self.sandbox {
             self.sandbox = None;
-            self.detach(now);
+            self.detach(now, ending.dropped);
         }
         if Some(plug) == self.way_out {
             self.way_out = None;
@@ -783,7 +796,7 @@ impl Drop for SandboxFilter {
     /// A filter dropped before its sandbox's end closed, as when the
     /// fabric ends, detaches as it goes, at the last time it saw.
     fn drop(&mut self) {
-        self.detach(self.seen);
+        self.detach(self.seen, Dropped::default());
     }
 }
 

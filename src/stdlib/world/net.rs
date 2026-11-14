@@ -161,6 +161,7 @@ use fictionet::Packet;
 use fictionet::stdlib::network::ElementKey;
 use fictionet::sync::Mutex;
 use fictionet::time::Instant;
+use fictionet::world::Room;
 use std::collections::{BTreeMap, HashSet};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::atomic::AtomicU64;
@@ -421,7 +422,11 @@ pub enum AttachmentChange {
         by_dhcp: bool,
     },
     /// The attachment left the network.
-    Detached,
+    Detached {
+        /// The frames its sandbox sent that were dropped before the
+        /// network could read them.
+        dropped: graph::Dropped,
+    },
 }
 
 /// A sandbox joining, binding an address, or leaving the network.
@@ -1136,7 +1141,14 @@ pub struct UnreachableAnswer {
 }
 
 impl graph::Element for UnreachableAnswer {
-    fn forward(&mut self, now: Instant, from: graph::Plug, packet: Packet, out: &mut graph::Out) {
+    fn forward(
+        &mut self,
+        now: Instant,
+        from: graph::Plug,
+        packet: Packet,
+        _: &mut Room<'_>,
+        out: &mut graph::Out,
+    ) {
         self.hooks.refused(now, &packet, Refusal::NoRoute);
         if let Some(report) = &self.report
             && let Some(header) = crate::stdlib::network::ip::Header::parse(&packet)
@@ -1166,7 +1178,7 @@ impl graph::Element for UnreachableAnswer {
         role == Role::Gateway
     }
 
-    fn closed(&mut self, _: Instant, _: graph::Plug) {}
+    fn closed(&mut self, _: Instant, _: graph::Plug, _: &graph::Ending) {}
 }
 
 /// The elements of the world's network: the stdlib's router and LANs, the
@@ -1182,19 +1194,26 @@ pub enum WorldElem {
 }
 
 impl graph::Element for WorldElem {
-    fn forward(&mut self, now: Instant, from: graph::Plug, packet: Packet, out: &mut graph::Out) {
+    fn forward(
+        &mut self,
+        now: Instant,
+        from: graph::Plug,
+        packet: Packet,
+        room: &mut Room<'_>,
+        out: &mut graph::Out,
+    ) {
         match self {
-            WorldElem::Std(e) => e.forward(now, from, packet, out),
-            WorldElem::Unreachable(e) => e.forward(now, from, packet, out),
-            WorldElem::Sandbox(e) => e.forward(now, from, packet, out),
+            WorldElem::Std(e) => e.forward(now, from, packet, room, out),
+            WorldElem::Unreachable(e) => e.forward(now, from, packet, room, out),
+            WorldElem::Sandbox(e) => e.forward(now, from, packet, room, out),
         }
     }
 
-    fn on_wake(&mut self, now: Instant, out: &mut graph::Out) {
+    fn on_wake(&mut self, now: Instant, room: &mut Room<'_>, out: &mut graph::Out) {
         match self {
-            WorldElem::Std(e) => e.on_wake(now, out),
-            WorldElem::Unreachable(e) => e.on_wake(now, out),
-            WorldElem::Sandbox(e) => e.on_wake(now, out),
+            WorldElem::Std(e) => e.on_wake(now, room, out),
+            WorldElem::Unreachable(e) => e.on_wake(now, room, out),
+            WorldElem::Sandbox(e) => e.on_wake(now, room, out),
         }
     }
 
@@ -1206,11 +1225,11 @@ impl graph::Element for WorldElem {
         }
     }
 
-    fn closed(&mut self, now: Instant, plug: graph::Plug) {
+    fn closed(&mut self, now: Instant, plug: graph::Plug, ending: &graph::Ending) {
         match self {
-            WorldElem::Std(e) => e.closed(now, plug),
-            WorldElem::Unreachable(e) => e.closed(now, plug),
-            WorldElem::Sandbox(e) => e.closed(now, plug),
+            WorldElem::Std(e) => e.closed(now, plug, ending),
+            WorldElem::Unreachable(e) => e.closed(now, plug, ending),
+            WorldElem::Sandbox(e) => e.closed(now, plug, ending),
         }
     }
 }
@@ -1258,6 +1277,88 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     const PROTO_TCP: u8 = 6;
+
+    /// The frames a sandbox from attach sent that were dropped before the
+    /// network could read them reach the log with its detach, by why. Its
+    /// budget is one block and a byte: a short frame is read into a block
+    /// it pays for, and is then larger than the whole limit of the node
+    /// that pays for what waits in the world, so the world drops and
+    /// counts it; a frame too long for a block finds no room to be copied
+    /// out whole, and is dropped and counted as it is read.
+    #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
+    #[test]
+    fn frames_dropped_before_the_network_reads_them_reach_the_log_on_detach() {
+        use fictionet::relay::{self, Message, unix};
+        use std::os::fd::AsRawFd;
+        let path =
+            std::env::temp_dir().join(format!("fictionet-net-dropped-{}.sock", std::process::id()));
+        let (attacher, attachments) = fictionet::attachments();
+        let _listening =
+            fictionet::listen(fictionet::WorldSocket::UnixSocket(path.clone()), attacher).unwrap();
+        let detached: Arc<Mutex<Vec<graph::Dropped>>> = Arc::default();
+        let seen = detached.clone();
+        let (taken_tx, taken_rx) = std::sync::mpsc::channel();
+        let client = std::thread::spawn(move || {
+            let fd = unix::connect(&path).unwrap();
+            let hello = Message::Hello(relay::Hello {
+                version: relay::VERSION,
+                mtu: 1500,
+                kind: "tun".into(),
+                name: "agent".into(),
+            });
+            unix::send(fd.as_raw_fd(), &hello.encode(), false).unwrap();
+            let mut buf = vec![0u8; relay::MAX_MESSAGE + 1];
+            let n = unix::recv(fd.as_raw_fd(), &mut buf, false).unwrap();
+            assert_eq!(buf[..n], [relay::ACCEPT]);
+            let short = vec![0x45; 100];
+            let long = vec![0x45; 3 * crate::listen::PACKET_SLOT];
+            for frame in [&short, &short, &long] {
+                unix::send_parts(fd.as_raw_fd(), &[&[relay::PACKET], frame], false).unwrap();
+            }
+            // A sandbox that leaves before the network takes it is
+            // discarded, unread: it leaves once it has been taken.
+            taken_rx
+                .recv_timeout(Duration::from_secs(10))
+                .expect("the network never took the sandbox");
+            drop(fd);
+        });
+        fictionet::block_on(fictionet::run(
+            fictionet::Seed::from_u64(1),
+            move |fcx| async move {
+                Net::new(TEST_POOLS)
+                    .ipv4_only()
+                    .limits(Limits {
+                        sandbox_budget: crate::listen::PACKET_SLOT + 1,
+                        ..Limits::default()
+                    })
+                    .on_attachment(move |fact| match fact.change {
+                        AttachmentChange::Attached => {
+                            taken_tx.send(()).expect("the client waits for the take");
+                        }
+                        AttachmentChange::Detached { dropped } => seen.lock().push(dropped),
+                        AttachmentChange::Bound { .. } => {}
+                    })
+                    .start(&fcx, attachments)?;
+                let deadline = fcx.now() + Duration::from_secs(10);
+                while detached.lock().is_empty() {
+                    assert!(fcx.now() < deadline, "the sandbox never detached");
+                    fcx.sleep(Duration::from_millis(5)).await?;
+                }
+                assert_eq!(
+                    *detached.lock(),
+                    [graph::Dropped {
+                        oversized: 2,
+                        unpaid: 1,
+                    }],
+                    "each frame dropped before the network read it is in the log"
+                );
+                fcx.cancel();
+                Ok(())
+            },
+        ))
+        .unwrap();
+        client.join().unwrap();
+    }
 
     #[test]
     fn lan_dns_endpoints_start_in_name_order() {
@@ -1947,7 +2048,7 @@ mod unreachable_tests {
                     .on_refused(move |fact| refusals.lock().push(fact.clone()))
                     .on_attachment(move |fact| {
                         if fact.sandbox.name.as_ref() == "internet"
-                            && matches!(fact.change, AttachmentChange::Detached)
+                            && matches!(fact.change, AttachmentChange::Detached { .. })
                         {
                             let mut state = detach.lock();
                             state.0 = true;

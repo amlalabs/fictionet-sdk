@@ -274,9 +274,22 @@ cycle check.
   the cycle check: holds on the set walk at 109,172,142 states and
   294,651,211 transitions (1,879 s, 4.3 GiB), with the same three
   checks, in its own 6 GB scope.
-- Four runners twice each, as the model ran them: running next on the
-  set walk. Safety, deadlock and liveness are open at that bound until
-  it reports.
+- Four runners twice each, as the model ran them, on 6c30249ba with the
+  cycle check: no verdict. The set walk reached its bound of 230,000,000
+  states (751,469,771 transitions, depth 119, 5,615 s, 4.3 GiB) with no
+  violation, lost wake or loop found on the way, and stopped there. That
+  bound is budget-wake's set-walk bound, chosen so the set's table of
+  2^28 places fits inside 6 GB.
+  Under the old model this case had 76,293,347 states: the runner that
+  needs 4 against a limit of 3 was refused once and ended at once. Now it
+  is refused as any other runner is and sleeps, and every release that
+  meets a smaller need wakes it to try again, in every order with the
+  other three runners' two rounds each. The same rule took four runners
+  once each from 116,783 states to 5,566,315. Safety, deadlock and
+  liveness are open at this bound.
+  Stopped there on 2026-11-14, when verification paused for Step. Next
+  step: run it again on the set walk with a bound past 230,000,000
+  states, which needs a larger set table and so a scope above 6 GB.
 
 Counts and the room check that went are in
 [VERIFICATION.md](VERIFICATION.md).
