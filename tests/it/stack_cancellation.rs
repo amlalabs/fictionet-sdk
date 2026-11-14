@@ -175,6 +175,10 @@ fn dropping_a_datagram_run_drops_the_stack() {
             local,
             stack,
             Budget::unlimited(),
+            // The run is polled once and dropped: its limit never comes.
+            stack::DatagramLimits {
+                idle: std::time::Duration::from_secs(3600),
+            },
             |_| {},
         ));
         poll_fn(|cx| {

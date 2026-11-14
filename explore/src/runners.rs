@@ -9,6 +9,9 @@
 //! waits, the peer delivers one more input, closes its side, or lets time
 //! pass, as the explorer chooses.
 //!
+//! The datagram runner runs with an idle limit of [`DATAGRAM_IDLE`], past
+//! every timer of the family, and the stream runner with no limits.
+//!
 //! The property is that no cycle keeps the clock still, and that a run
 //! ends the way its layer calls for. Timers are pushed: a layer arms them
 //! through its environment, and the driver takes a timer out when it
@@ -16,11 +19,26 @@
 //! left and ends with [`Ending::Finished`] once its peer closes, like a
 //! layer that acts on its timers; and a layer that asks for a timer at the
 //! time of its call is refused, and its runner ends it with
-//! `StackError::Timer`. A lab that stalls while the layer has a timer
-//! armed and its run is still going has lost that timer's wake, and the
-//! explorer reports it as a deadlock.
+//! `StackError::Timer`. Under the datagram runner a run may also end with
+//! [`Ending::Idle`], but only once it has earned it: no datagram came in
+//! or went out for the whole idle limit. The run is measured for that at
+//! each point where every task waits, as the datagram exploration does.
+//!
+//! A run whose layer's own timer was due by the time the idle limit ended
+//! it has lost that timer's wake: the runner should have woken for the
+//! timer first. The explorer reports it as [`Violation::TimerWakeLost`].
+//! Under the stream runner, with no limits, the same lost wake leaves the
+//! lab stalled while the layer has a timer armed and its run is still
+//! going, and the explorer reports it as a deadlock.
 //! The recurring target additionally requires a finished run or an open
 //! carrier with no timer armed, even across cycles containing idle points.
+//!
+//! The key holds what the layer, the carrier and the peer hold, the time
+//! the run has been quiet, and the datagram runner's own clock, which it
+//! leaves in a [`DatagramProbe`] before each wait. How many datagrams or
+//! writes the layer sent is left out: no property and no later step reads
+//! the count, and without it a layer that sends for ever comes back to a
+//! state it was in.
 //!
 //! Before the deadline rule, the runners spun on a layer that kept a due
 //! timer and did nothing for it: the timer was due, so the runner's wait
@@ -43,7 +61,10 @@ use fictionet::stdlib::layer::{
     Datagrams, Env, EventOf, Layer, Port, StreamCommand, StreamEvent, Top,
 };
 use fictionet::stdlib::network::{ConnError, ConnInfo, Connection, DatagramSocket};
-use fictionet::stdlib::services::stack::{self, DatagramEnd, StackError, StreamEnd, StreamLimits};
+use fictionet::stdlib::services::stack::{
+    self, DatagramEnd, DatagramLimits, DatagramProbe, DatagramSnapshot, StackError, StreamEnd,
+    StreamLimits,
+};
 use fictionet::time::{Instant, ms};
 use fictionet::{AsyncState, Cx, RecvError, RunProc, Seed, world};
 
@@ -69,13 +90,18 @@ pub enum Kind {
     ArmsNow,
     /// Arms a timer 1 ms after an input, as [`Kind::Answers`] does, but
     /// never gives it to its environment, so the runner never sleeps until
-    /// it. This is a control: the lab stalls with the timer armed, and the
-    /// explorer must report a deadlock.
+    /// it. This is a control. Under the datagram runner the idle limit ends
+    /// the run with the timer overdue, and the explorer must report
+    /// [`Violation::TimerWakeLost`]; under the stream runner the lab stalls
+    /// with the timer armed, and the explorer must report a deadlock.
     Undeclared,
     /// Arms a timer 1 ms after the start and again 1 ms after each firing,
-    /// for ever. This is a control: time moves and the runner fires every
-    /// timer, but the layer always has one armed, so the recurring target
-    /// is never met again and the explorer must report it.
+    /// for ever, and sends a reply each time it fires. It sends so that the
+    /// run is never idle: a quiet run would end with the datagram runner's
+    /// idle limit, and the timer must stay armed for ever. This is a
+    /// control: time moves and the runner fires every timer, but the layer
+    /// always has one armed, so the recurring target is never met again
+    /// and the explorer must report it.
     RearmsForever,
 }
 
@@ -99,7 +125,7 @@ pub enum Ending {
     Timer,
     /// `DatagramEnd::Finished` or `StreamEnd::Finished`.
     Finished,
-    /// `StreamEnd::Idle`.
+    /// `DatagramEnd::Idle` or `StreamEnd::Idle`.
     Idle,
     /// `StreamEnd::Reset`.
     Reset,
@@ -120,12 +146,14 @@ impl Ending {
     }
 
     /// Whether a run that ended so ended as its layer calls for, given
-    /// whether a timer the layer asked for was refused.
-    fn as_called_for(self, refused: bool) -> bool {
+    /// whether a timer the layer asked for was refused and whether an idle
+    /// end was earned.
+    fn as_called_for(self, refused: bool, idle_earned: bool) -> bool {
         match self {
             Ending::Finished => !refused,
             Ending::Timer => refused,
-            Ending::Idle | Ending::Reset | Ending::Conn | Ending::Cancelled => false,
+            Ending::Idle => !refused && idle_earned,
+            Ending::Reset | Ending::Conn | Ending::Cancelled => false,
         }
     }
 }
@@ -142,6 +170,9 @@ pub trait Carrier: Send + 'static {
     /// The runner's name, for reports.
     const NAME: &'static str;
 
+    /// The runner's idle limit, if it has one.
+    const IDLE: Option<Duration>;
+
     /// What an event from the carrier is to the layer.
     fn input(event: EventOf<Self::Port>) -> Input;
 
@@ -152,11 +183,13 @@ pub trait Carrier: Send + 'static {
     fn end() -> CommandOf<Self::Port>;
 
     /// Runs `layer` with the real runner, over a carrier that `shared`
-    /// feeds and records, until the runner returns.
+    /// feeds and records, until the runner returns. A runner with an idle
+    /// limit leaves its clock in `probe` before each wait.
     fn run(
         fcx: Cx,
         shared: Arc<Mutex<Shared>>,
         layer: Probe<Self>,
+        probe: DatagramProbe,
     ) -> impl Future<Output = Ending> + Send
     where
         Self: Sized;
@@ -173,11 +206,17 @@ pub enum Input {
     Other,
 }
 
-/// [`stack::datagrams`] over a socket.
+/// [`stack::datagrams`] over a socket, with an idle limit of
+/// [`DATAGRAM_IDLE`].
 pub struct DatagramRunner;
 
 /// [`stack::stream`] over a connection, with no idle or write limit.
 pub struct StreamRunner;
+
+/// The datagram runner's idle limit: past every timer the family arms, so
+/// that a run ends idle only once its layer has nothing armed, unless the
+/// runner lost the wake of a timer that was.
+pub const DATAGRAM_IDLE: Duration = Duration::from_millis(5);
 
 const LOCAL: SocketAddr = SocketAddr::new(std::net::IpAddr::V4(Ipv4Addr::new(10, 0, 0, 1)), 7);
 const PEER: SocketAddr = SocketAddr::new(std::net::IpAddr::V4(Ipv4Addr::new(10, 0, 0, 2)), 9);
@@ -185,6 +224,7 @@ const PEER: SocketAddr = SocketAddr::new(std::net::IpAddr::V4(Ipv4Addr::new(10, 
 impl Carrier for DatagramRunner {
     type Port = Datagrams<SocketAddr>;
     const NAME: &'static str = "the datagram runner";
+    const IDLE: Option<Duration> = Some(DATAGRAM_IDLE);
 
     fn input(event: DatagramEvent<SocketAddr>) -> Input {
         match event {
@@ -202,12 +242,29 @@ impl Carrier for DatagramRunner {
         DatagramCommand::End
     }
 
-    async fn run(fcx: Cx, shared: Arc<Mutex<Shared>>, layer: Probe<Self>) -> Ending {
+    async fn run(
+        fcx: Cx,
+        shared: Arc<Mutex<Shared>>,
+        layer: Probe<Self>,
+        probe: DatagramProbe,
+    ) -> Ending {
         let socket = Socket { shared };
-        let result =
-            stack::datagrams(&fcx, socket, LOCAL, layer, Budget::unlimited(), |_| {}).await;
+        let limits = DatagramLimits {
+            idle: DATAGRAM_IDLE,
+        };
+        let result = stack::datagrams_explored(
+            &fcx,
+            socket,
+            LOCAL,
+            layer,
+            Budget::unlimited(),
+            (limits, None, probe),
+            |_| {},
+        )
+        .await;
         Ending::of(result, |end| match end {
             DatagramEnd::Finished => Ending::Finished,
+            DatagramEnd::Idle => Ending::Idle,
         })
     }
 }
@@ -215,6 +272,7 @@ impl Carrier for DatagramRunner {
 impl Carrier for StreamRunner {
     type Port = ByteStream;
     const NAME: &'static str = "the stream runner";
+    const IDLE: Option<Duration> = None;
 
     fn input(event: StreamEvent) -> Input {
         match event {
@@ -234,7 +292,14 @@ impl Carrier for StreamRunner {
         StreamCommand::End
     }
 
-    async fn run(fcx: Cx, shared: Arc<Mutex<Shared>>, layer: Probe<Self>) -> Ending {
+    /// With no limits it keeps no clock that can end the run, and leaves
+    /// nothing in `probe`.
+    async fn run(
+        fcx: Cx,
+        shared: Arc<Mutex<Shared>>,
+        layer: Probe<Self>,
+        _: DatagramProbe,
+    ) -> Ending {
         let pipe = Pipe { shared };
         let limits = StreamLimits {
             idle: None,
@@ -268,7 +333,52 @@ pub struct Shared {
     peer: Peer,
     ran: Ran,
     ending: Option<Ending>,
+    truth: Truth,
     fcx: Option<Cx>,
+}
+
+/// What an idle end is measured against, kept at each point where every
+/// task waits, and what the run's end showed.
+#[derive(Default)]
+struct Truth {
+    /// The first such point since an input came in or a reply went out
+    /// that found no input waiting to be read. The carrier clears it as
+    /// an input or a reply passes.
+    quiet_from: Option<Instant>,
+    /// The run ended idle and had earned it.
+    idle_earned: bool,
+    /// The run ended idle while the layer's own timer was due: the runner
+    /// lost that timer's wake.
+    wake_lost: bool,
+}
+
+impl Shared {
+    fn now(&self) -> Instant {
+        self.fcx.as_ref().map_or(Instant::ZERO, Cx::now)
+    }
+
+    /// The truth at a point where every task waits, as of now.
+    fn settle(&mut self) {
+        let now = self.now();
+        if self.carrier.inbox.is_empty() {
+            self.truth.quiet_from.get_or_insert(now);
+        } else {
+            self.truth.quiet_from = None;
+        }
+    }
+
+    /// Notes how the run ended, as of `now`: whether an idle end was
+    /// earned under `idle`, the runner's limit, and whether it lost the
+    /// wake of the layer's timer.
+    fn end(&mut self, ending: Ending, now: Instant, idle: Option<Duration>) {
+        if ending == Ending::Idle {
+            let quiet = self.truth.quiet_from;
+            self.truth.idle_earned =
+                idle.is_some_and(|limit| quiet.is_some_and(|quiet| now >= quiet + limit));
+            self.truth.wake_lost = self.layer.armed.is_some_and(|at| at <= now);
+        }
+        self.ending = Some(ending);
+    }
 }
 
 fn lock(shared: &Mutex<Shared>) -> MutexGuard<'_, Shared> {
@@ -379,7 +489,12 @@ impl LayerState {
                     self.arm(env, env.now() + ms(1));
                 }
             }
-            Kind::RearmsForever => self.arm(env, env.now() + ms(1)),
+            Kind::RearmsForever => {
+                // It sends so that the run is never idle, and its timer
+                // stays armed for ever.
+                self.replies += 1;
+                self.arm(env, env.now() + ms(1));
+            }
             Kind::Ignores | Kind::IgnoresInput => self.ignored = true,
             Kind::ArmsNow | Kind::Undeclared => unreachable!("{:?} arms nothing", self.kind),
         }
@@ -464,8 +579,9 @@ struct CarrierState {
     inbox: VecDeque<u8>,
     /// The peer closed its side.
     closed: bool,
-    /// Datagrams sent, or writes taken, from the layer.
-    sent: u8,
+    /// Datagrams sent, or writes taken, from the layer. Only the tests by
+    /// hand read it, so the key leaves it out.
+    sent: u32,
     /// The layer's side was shut down.
     shut: bool,
     /// The runner waiting for input.
@@ -503,7 +619,11 @@ impl DatagramSocket<AsyncState, RunProc> for Socket {
     ) -> Poll<Result<(Vec<u8>, SocketAddr), RecvError>> {
         let mut shared = lock(&self.shared);
         shared.ran.carrier = true;
-        shared.carrier.read(env).map(|byte| match byte {
+        let read = shared.carrier.read(env);
+        if let Poll::Ready(Some(_)) = read {
+            shared.truth.quiet_from = None;
+        }
+        read.map(|byte| match byte {
             Some(byte) => Ok((vec![byte], PEER)),
             None => Err(RecvError::Closed),
         })
@@ -513,6 +633,7 @@ impl DatagramSocket<AsyncState, RunProc> for Socket {
         let mut shared = lock(&self.shared);
         shared.ran.carrier = true;
         shared.carrier.sent += 1;
+        shared.truth.quiet_from = None;
     }
 }
 
@@ -542,6 +663,9 @@ impl Connection<AsyncState, RunProc> for Pipe {
                 Poll::Pending => return Poll::Pending,
             }
         }
+        if read > 0 {
+            shared.truth.quiet_from = None;
+        }
         Poll::Ready(Ok(read))
     }
 
@@ -553,6 +677,7 @@ impl Connection<AsyncState, RunProc> for Pipe {
         let mut shared = lock(&self.shared);
         shared.ran.carrier = true;
         shared.carrier.sent += 1;
+        shared.truth.quiet_from = None;
         Poll::Ready(Ok(data.len()))
     }
 
@@ -635,9 +760,14 @@ pub struct World {
     run: LabRun,
     shared: Arc<Mutex<Shared>>,
     idle: IdlePoint,
+    /// How far back the runner's clock and the quiet time can reach.
+    horizon: Duration,
+    /// Where the datagram runner leaves its clock before each wait.
+    probe: DatagramProbe,
 }
 
-/// What a state of the world means.
+/// What a state of the world means. How many replies went out is left
+/// out, as the module's notes say.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Key {
     lab: LabState,
@@ -654,9 +784,13 @@ pub struct Key {
     refused: bool,
     inbox: usize,
     closed: bool,
-    sent: u8,
     shut: bool,
     left: u8,
+    /// The datagram runner's clock, as it left it before its last wait.
+    runner: Option<DatagramSnapshot>,
+    /// How long the run has been quiet, up to the horizon; whether an idle
+    /// end was earned; whether a timer's wake was lost.
+    truth: (Option<Duration>, bool, bool),
 }
 
 impl StateKey for World {
@@ -664,9 +798,9 @@ impl StateKey for World {
     type Clock = Instant;
 
     fn key(&self) -> Key {
-        let now = self.clock();
         let shared = lock(&self.shared);
-        let (layer, carrier) = (&shared.layer, &shared.carrier);
+        let now = shared.now();
+        let (layer, carrier, truth) = (&shared.layer, &shared.carrier, &shared.truth);
         Key {
             lab: self.run.state(),
             idle: self.idle.reached(),
@@ -683,17 +817,23 @@ impl StateKey for World {
             refused: layer.refused,
             inbox: carrier.inbox.len(),
             closed: carrier.closed,
-            sent: carrier.sent,
             shut: carrier.shut,
             left: shared.peer.left,
+            runner: self.probe.snapshot(now, self.horizon),
+            truth: (
+                truth.quiet_from.map(|at| {
+                    now.since_start()
+                        .saturating_sub(at.since_start())
+                        .min(self.horizon)
+                }),
+                truth.idle_earned,
+                truth.wake_lost,
+            ),
         }
     }
 
     fn clock(&self) -> Instant {
-        lock(&self.shared)
-            .fcx
-            .as_ref()
-            .map_or(Instant::ZERO, Cx::now)
+        lock(&self.shared).now()
     }
 }
 
@@ -710,6 +850,10 @@ pub enum Violation {
     /// A timer the layer asked for was refused, and every task waits
     /// again, or the lab has stopped, with its run still going.
     RefusedAndRunning,
+    /// The idle limit ended the run while the layer's own timer was due:
+    /// the runner lost that timer's wake, and should have woken for it
+    /// before the limit ran out.
+    TimerWakeLost,
 }
 
 impl<C: Carrier> Model for Runner<C> {
@@ -727,11 +871,13 @@ impl<C: Carrier> Model for Runner<C> {
             },
             ran: Ran::default(),
             ending: None,
+            truth: Truth::default(),
             fcx: None,
         }));
         let idle = IdlePoint::default();
+        let probe = DatagramProbe::default();
         let world = {
-            let (shared, idle) = (shared.clone(), idle.clone());
+            let (shared, idle, probe) = (shared.clone(), idle.clone(), probe.clone());
             move |fcx: Cx| async move {
                 {
                     let mut s = lock(&shared);
@@ -744,8 +890,8 @@ impl<C: Carrier> Model for Runner<C> {
                         shared: runner.clone(),
                         carrier: PhantomData,
                     };
-                    let ending = C::run(fcx, runner.clone(), layer).await;
-                    lock(&runner).ending = Some(ending);
+                    let ending = C::run(fcx.clone(), runner.clone(), layer, probe).await;
+                    lock(&runner).end(ending, fcx.now(), C::IDLE);
                     Ok(())
                 });
                 loop {
@@ -768,6 +914,9 @@ impl<C: Carrier> Model for Runner<C> {
             run: LabRun::new(Seed::from_u64(0), world),
             shared,
             idle,
+            // The family's timers run 1 ms.
+            horizon: C::IDLE.unwrap_or_default().max(ms(1)),
+            probe,
         }
     }
 
@@ -804,16 +953,21 @@ impl<C: Carrier> Model for Runner<C> {
         }
         world.idle.clear();
         world.run.turn();
+        let mut shared = lock(&world.shared);
+        if world.idle.reached() && shared.ending.is_none() {
+            shared.settle();
+        }
     }
 
     fn check(&self, world: &World) -> Result<(), Violation> {
         let shared = lock(&world.shared);
+        let (refused, truth) = (shared.layer.refused, &shared.truth);
         match shared.ending {
-            Some(ending) if !ending.as_called_for(shared.layer.refused) => Err(Violation::Ended {
-                ending,
-                refused: shared.layer.refused,
-            }),
-            None if shared.layer.refused && world.waits() => Err(Violation::RefusedAndRunning),
+            Some(Ending::Idle) if truth.wake_lost => Err(Violation::TimerWakeLost),
+            Some(ending) if !ending.as_called_for(refused, truth.idle_earned) => {
+                Err(Violation::Ended { ending, refused })
+            }
+            None if refused && world.waits() => Err(Violation::RefusedAndRunning),
             _ => Ok(()),
         }
     }
@@ -897,21 +1051,37 @@ mod tests {
         ended_for_its_timer(&Runner::<StreamRunner>::new(Kind::ArmsNow, 2));
     }
 
-    /// The control for a lost wake: a layer that arms a timer and never
-    /// gives it to its environment leaves the lab nothing to wake, so the
-    /// lab stalls with the run still going, and the explorer reports a
-    /// deadlock under both runners.
+    /// The control for a lost wake under the datagram runner: a layer that
+    /// arms a timer and never gives it to its environment leaves the
+    /// runner only its idle limit to wake for, so the limit ends the run
+    /// with the layer's timer overdue, and the explorer reports the lost
+    /// wake.
     #[test]
-    fn a_timer_the_layer_never_arms_is_a_deadlock() {
-        lost_wake::<DatagramRunner>();
-        lost_wake::<StreamRunner>();
+    fn a_timer_the_layer_never_arms_is_lost_under_the_datagram_runner() {
+        let model = Runner::<DatagramRunner>::new(Kind::Undeclared, 2);
+        let report = explore(&model, BOUNDS);
+        let Verdict::Violated { path, violation } = &report.verdict else {
+            panic!("under {}: {report}", DatagramRunner::NAME);
+        };
+        assert_eq!(*violation, Violation::TimerWakeLost);
+        let world = replay(&model, path);
+        let shared = lock(&world.shared);
+        assert_eq!(shared.ending, Some(Ending::Idle));
+        assert!(
+            shared.layer.armed.is_some_and(|at| at <= shared.now()),
+            "the layer's timer was due when the run ended"
+        );
     }
 
-    fn lost_wake<C: Carrier>() {
-        let model = Runner::<C>::new(Kind::Undeclared, 2);
+    /// The same control under the stream runner, which has no limits: the
+    /// lab has nothing to wake, so it stalls with the run still going, and
+    /// the explorer reports a deadlock.
+    #[test]
+    fn a_timer_the_layer_never_arms_is_a_deadlock_under_the_stream_runner() {
+        let model = Runner::<StreamRunner>::new(Kind::Undeclared, 2);
         let report = explore(&model, BOUNDS);
         let Verdict::Deadlock { path } = &report.verdict else {
-            panic!("under {}: {report}", C::NAME);
+            panic!("under {}: {report}", StreamRunner::NAME);
         };
         let world = replay(&model, path);
         let shared = lock(&world.shared);
@@ -939,7 +1109,7 @@ mod tests {
     }
 
     /// How many answers a run in which the peer sends one input gets.
-    fn answers(kind: Kind) -> u8 {
+    fn answers(kind: Kind) -> u32 {
         match kind {
             Kind::Answers => 1,
             Kind::Ticks => 2,

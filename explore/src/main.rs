@@ -40,7 +40,7 @@ use fictionet_explore::qpack_table::TableCalls;
 use fictionet_explore::route::{
     self, ChainControl, ChainFlaw, Completion, Routing, Sends, SwitchControl, SwitchFlaw, Urgent,
 };
-use fictionet_explore::runners::{Carrier, DatagramRunner, Kind, Runner, StreamRunner};
+use fictionet_explore::runners::{self, Carrier, DatagramRunner, Kind, Runner, StreamRunner};
 use fictionet_explore::ssh_channel::{Adjust, Claim, Policy, Violation};
 use fictionet_explore::stream::{self, Stream};
 use fictionet_explore::tcp_connection::ConnectionCharges;
@@ -90,7 +90,9 @@ enum Exploration {
     BudgetWake,
     /// Both runners over the whole family of layers, every one of which
     /// must hold, the one that does nothing for its timer included, and
-    /// over the layer that never arms its timer, which must be a deadlock.
+    /// over the layer that never arms its timer, which must lose its
+    /// timer's wake under the datagram runner and be a deadlock under the
+    /// stream runner.
     Runners,
     /// A lab beside a task that spins, which must keep the clock still,
     /// beside one that waits for nothing, which must be a deadlock, and
@@ -1442,6 +1444,11 @@ impl Exploration {
                         DatagramMutation::EndBeforeSettled,
                         datagrams::Property::CloseFlushes,
                     ),
+                    (DatagramMutation::KeepClosed, datagrams::Property::CloseEnds),
+                    (
+                        DatagramMutation::KeepIdleOnReceive,
+                        datagrams::Property::IdleNeedsQuiet,
+                    ),
                 ]
                 .into_iter()
                 .map(|(mutation, property)| {
@@ -1462,13 +1469,6 @@ impl Exploration {
                         |property| *property,
                     ))
                     + failed([
-                        check(
-                            "the datagram runner ignoring close (control)",
-                            &DatagramRun::control(datagrams::Wrong::Runner(
-                                DatagramMutation::KeepClosed,
-                            )),
-                            Expect::Deadlock,
-                        ),
                         check(
                             "the datagram runner ignoring deadlines (control)",
                             &DatagramRun::control(datagrams::Wrong::Runner(
@@ -1598,8 +1598,22 @@ impl Exploration {
                     .into_iter()
                     .map(|kind| both(kind, Expect::Holds))
                     .sum();
+                // A layer that never declares its timer: the datagram
+                // runner's idle limit ends the run with the timer overdue,
+                // and the stream runner, with no limits, stalls.
+                let undeclared = breaks(
+                    &format!(
+                        "{} over {:?} (control)",
+                        DatagramRunner::NAME,
+                        Kind::Undeclared
+                    ),
+                    &Runner::<DatagramRunner>::new(Kind::Undeclared, 2),
+                    runners::Violation::TimerWakeLost,
+                    |violation| *violation,
+                );
                 family
-                    + both(Kind::Undeclared, Expect::Deadlock)
+                    + usize::from(!undeclared)
+                    + usize::from(!case::<StreamRunner>(Kind::Undeclared, Expect::Deadlock))
                     + both(Kind::RearmsForever, Expect::Recurrence)
             }
             Exploration::LabClock => {

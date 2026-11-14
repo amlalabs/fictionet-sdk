@@ -23,6 +23,12 @@ use fictionet::{Seed, block_on, lab, pair};
 const SERVER: Ipv4Addr = Ipv4Addr::new(10, 9, 0, 1);
 const CLIENT: Ipv4Addr = Ipv4Addr::new(10, 9, 0, 2);
 const PORT: u16 = 7;
+/// The idle limit of a datagram run whose test is about something else: an
+/// hour of lab time, far past the few seconds any of these runs lasts, so
+/// the limit never ends one.
+const PAST_THE_RUN: DatagramLimits = DatagramLimits {
+    idle: Duration::from_secs(3600),
+};
 
 struct Machine {
     tcp: tcp::Endpoint,
@@ -803,6 +809,7 @@ fn datagrams_reach_one_conversation_and_answers_go_to_each_sender() {
                 server_addr(),
                 Counter::default(),
                 Budget::unlimited(),
+                PAST_THE_RUN,
                 |_| {},
             )
             .await?;
@@ -934,6 +941,7 @@ fn datagram_send_completion_releases_the_next_send() {
             server_addr(),
             gate,
             Budget::unlimited(),
+            PAST_THE_RUN,
             |_| {},
         )
         .await?;
@@ -1012,6 +1020,7 @@ fn a_closed_socket_gets_everything_the_stack_still_has() {
             server_addr(),
             goodbyes,
             Budget::unlimited(),
+            PAST_THE_RUN,
             |_| {},
         )
         .await?;
@@ -1021,61 +1030,61 @@ fn a_closed_socket_gets_everything_the_stack_still_has() {
     assert_eq!(*sent.lock(), 200);
 }
 
+/// Once its socket closes, sends one goodbye, which it copies onto its
+/// budget first.
+struct Goodbye {
+    closing: bool,
+    said: bool,
+}
+
+impl Layer for Goodbye {
+    type Lower = Datagrams<SocketAddr>;
+    type Upper = Top;
+    type Report = Infallible;
+    type Timer = ();
+    type Work = Infallible;
+    type Done = Infallible;
+    type Error = Infallible;
+
+    fn on_event(
+        &mut self,
+        _env: &mut Env<'_, Infallible>,
+        event: DatagramEvent<SocketAddr>,
+    ) -> Result<Admit<DatagramEvent<SocketAddr>>, Infallible> {
+        self.closing |= matches!(event, DatagramEvent::Ended);
+        Ok(Admit::Taken)
+    }
+
+    fn on_command(
+        &mut self,
+        _env: &mut Env<'_, Infallible>,
+        command: Infallible,
+    ) -> Result<Admit<Infallible>, Infallible> {
+        match command {}
+    }
+
+    fn take_command(
+        &mut self,
+        env: &mut Env<'_, Self::Report>,
+    ) -> Option<DatagramCommand<SocketAddr>> {
+        if !self.closing || self.said {
+            return None;
+        }
+        let payload = Chunk::copy_of(env.budget(), b"bye")?;
+        self.said = true;
+        Some(DatagramCommand::Send(Datagram::new(payload, server_addr())))
+    }
+
+    fn take_event(&mut self) -> Option<Infallible> {
+        None
+    }
+}
+
 /// When the socket closes while the stack waits for memory to copy what it
 /// still has to send, the run waits for that memory and sends it, as it
 /// would on an open socket.
 #[test]
 fn a_closed_socket_waits_for_memory_the_stack_needs_to_send() {
-    /// Once its socket closes, sends one goodbye, which it copies onto its
-    /// budget first.
-    struct Goodbye {
-        closing: bool,
-        said: bool,
-    }
-
-    impl Layer for Goodbye {
-        type Lower = Datagrams<SocketAddr>;
-        type Upper = Top;
-        type Report = Infallible;
-        type Timer = ();
-        type Work = Infallible;
-        type Done = Infallible;
-        type Error = Infallible;
-
-        fn on_event(
-            &mut self,
-            _env: &mut Env<'_, Infallible>,
-            event: DatagramEvent<SocketAddr>,
-        ) -> Result<Admit<DatagramEvent<SocketAddr>>, Infallible> {
-            self.closing |= matches!(event, DatagramEvent::Ended);
-            Ok(Admit::Taken)
-        }
-
-        fn on_command(
-            &mut self,
-            _env: &mut Env<'_, Infallible>,
-            command: Infallible,
-        ) -> Result<Admit<Infallible>, Infallible> {
-            match command {}
-        }
-
-        fn take_command(
-            &mut self,
-            env: &mut Env<'_, Self::Report>,
-        ) -> Option<DatagramCommand<SocketAddr>> {
-            if !self.closing || self.said {
-                return None;
-            }
-            let payload = Chunk::copy_of(env.budget(), b"bye")?;
-            self.said = true;
-            Some(DatagramCommand::Send(Datagram::new(payload, server_addr())))
-        }
-
-        fn take_event(&mut self) -> Option<Infallible> {
-            None
-        }
-    }
-
     let sent = Arc::new(fictionet::sync::Mutex::new(0));
     let count = sent.clone();
     block_on(lab(Seed::from_u64(5), move |fcx| async move {
@@ -1093,12 +1102,61 @@ fn a_closed_socket_waits_for_memory_the_stack_needs_to_send() {
             said: false,
         };
         let socket = ClosedSocket { sent: count };
-        let end = datagrams(&fcx, socket, server_addr(), goodbye, budget, |_| {}).await?;
+        let end = datagrams(
+            &fcx,
+            socket,
+            server_addr(),
+            goodbye,
+            budget,
+            PAST_THE_RUN,
+            |_| {},
+        )
+        .await?;
         assert_eq!(end, DatagramEnd::Finished);
         Ok(())
     }))
     .expect("the run finishes");
     assert_eq!(*sent.lock(), 1, "the goodbye went out once memory freed");
+}
+
+/// When the socket closes while the stack waits for memory that never
+/// frees to copy its goodbye, nothing else is under way, so the wait is
+/// idle: the run ends at its idle limit with the goodbye unsent.
+#[test]
+fn a_closed_socket_whose_goodbye_never_fits_ends_at_the_idle_limit() {
+    let sent = Arc::new(fictionet::sync::Mutex::new(0));
+    let count = sent.clone();
+    let idle = Duration::from_millis(100);
+    block_on(lab(Seed::from_u64(5), move |fcx| async move {
+        // Room for the runner's table of work, held by others for good.
+        let budget = Budget::new(4096);
+        let _others = budget.charge(4096).expect("an empty budget has room");
+        let goodbye = Goodbye {
+            closing: false,
+            said: false,
+        };
+        let socket = ClosedSocket { sent: count };
+        let started = fcx.now();
+        let end = datagrams(
+            &fcx,
+            socket,
+            server_addr(),
+            goodbye,
+            budget,
+            DatagramLimits { idle },
+            |_| {},
+        )
+        .await?;
+        assert_eq!(end, DatagramEnd::Idle);
+        assert!(
+            fcx.now() >= started + idle,
+            "the run ended at {:?}, within the idle limit",
+            fcx.now()
+        );
+        Ok(())
+    }))
+    .expect("the run ends");
+    assert_eq!(*sent.lock(), 0, "the goodbye never went out");
 }
 
 /// Ends its writes immediately, but receives the peer's response afterward.
@@ -1262,6 +1320,7 @@ fn an_oversized_datagram_is_dropped_without_ending_the_conversation() {
                 server_addr(),
                 Counter::default(),
                 budget,
+                PAST_THE_RUN,
                 |report| reports.push(report),
             )
             .await;
@@ -1380,6 +1439,7 @@ fn a_productive_datagram_layer_does_not_starve_its_pending_work() {
                 visits: 0,
             },
             Budget::unlimited(),
+            PAST_THE_RUN,
             |_| {},
         )
         .await?;
@@ -1851,6 +1911,7 @@ fn runner_panics_carry_the_stack_connection_and_original_payload() {
                             extracted,
                         },
                         Budget::unlimited(),
+                        PAST_THE_RUN,
                         move |_| std::panic::panic_any(payload.clone()),
                     )
                     .await?;
@@ -1924,9 +1985,10 @@ fn check_datagram_extraction(command: Option<DatagramCommand<SocketAddr>>) {
             WaitingDatagrams,
             layer,
             Budget::unlimited(),
+            PAST_THE_RUN,
             &mut report,
             #[cfg(feature = "explore")]
-            (None, None),
+            DatagramExploration::none(),
         ));
         poll_fn(|cx| {
             let result = running.as_mut().poll(cx);
@@ -2104,6 +2166,7 @@ fn a_datagram_stack_woken_from_another_task_runs_and_ends() {
                 server_addr(),
                 layer,
                 Budget::unlimited(),
+                PAST_THE_RUN,
                 |_| {},
             )
             .await?;
@@ -2354,7 +2417,7 @@ mod memory {
     use fictionet::world::Env as WorldEnv;
     use fictionet::{Cx, RecvError, Seed, block_on, lab};
 
-    use super::super::{StreamEnd, StreamLimits, datagrams, stream};
+    use super::super::{DatagramEnd, DatagramLimits, StreamEnd, StreamLimits, datagrams, stream};
 
     /// The bytes each stack asks for, more than the room left at first.
     const WANT: usize = 128 * 1024;
@@ -2908,6 +2971,68 @@ mod memory {
         .unwrap();
     }
 
+    /// Runs `HungryDatagrams` on a quiet socket for a second, on a budget
+    /// that can never hold what it wants, under `limits`. Returns when the
+    /// run started, and when and how it ended, if it did within that
+    /// second.
+    fn hungry_datagrams_past_the_limit(
+        limits: DatagramLimits,
+    ) -> (Instant, Option<(Instant, Option<DatagramEnd>)>) {
+        let result = Arc::new(Mutex::new(None));
+        let out = result.clone();
+        block_on(lab(Seed::from_u64(12), move |fcx| async move {
+            let ended: Ended<Option<DatagramEnd>> = Arc::default();
+            let slot = ended.clone();
+            let started = fcx.now();
+            let local = SocketAddr::from(([10, 9, 0, 1], 53));
+            let _run = fcx.spawn(move |fcx| async move {
+                let stack = HungryDatagrams(Hungry::new(Got::default()));
+                let budget = Budget::new(WANT / 2);
+                let end = datagrams(&fcx, Quiet, local, stack, budget, limits, |_| {}).await;
+                *slot.lock() = Some((fcx.now(), end.ok()));
+                Ok(())
+            });
+            fcx.sleep(Duration::from_secs(1)).await?;
+            *out.lock() = Some((started, ended.lock().take()));
+            // A run still waiting is stopped, so it does not hold the lab.
+            fcx.cancel();
+            Ok(())
+        }))
+        .unwrap();
+        let ran = result.lock().take();
+        ran.expect("the lab ran")
+    }
+
+    /// A datagram stack whose charge can never fit, on a socket that
+    /// brings nothing, waits for memory with nothing else under way: its
+    /// idle limit ends the run.
+    #[test]
+    fn a_datagram_stack_needing_more_than_the_limit_ends_at_its_idle_limit() {
+        let idle = Duration::from_millis(100);
+        let (started, ended) = hungry_datagrams_past_the_limit(DatagramLimits { idle });
+        let (at, end) = ended.expect("the run ended within a second");
+        assert_eq!(end, Some(DatagramEnd::Idle));
+        assert!(
+            at >= started + idle,
+            "the run ended at {at:?}, within the idle limit"
+        );
+    }
+
+    /// The wait for memory ends at the idle limit the caller chose and not
+    /// before: under a limit of half a second, five times the one above,
+    /// the run still ends with `Idle`, no earlier than that limit.
+    #[test]
+    fn a_datagram_stack_waiting_for_memory_ends_at_its_limit_not_before() {
+        let idle = Duration::from_millis(500);
+        let (started, ended) = hungry_datagrams_past_the_limit(DatagramLimits { idle });
+        let (at, end) = ended.expect("the run ended within a second");
+        assert_eq!(end, Some(DatagramEnd::Idle));
+        assert!(
+            at >= started + idle,
+            "the run ended at {at:?}, before its limit"
+        );
+    }
+
     #[test]
     fn a_datagram_stack_refused_memory_runs_again_when_it_frees() {
         block_on(lab(Seed::from_u64(6), |fcx| async move {
@@ -2916,9 +3041,17 @@ mod memory {
             let stack = HungryDatagrams(Hungry::new(got.clone()));
             let local = SocketAddr::from(([10, 9, 0, 1], 53));
             let run = fcx.spawn(move |fcx| async move {
-                datagrams(&fcx, Quiet, local, stack, budget, |_| {})
-                    .await
-                    .expect("the stack ends the conversation");
+                datagrams(
+                    &fcx,
+                    Quiet,
+                    local,
+                    stack,
+                    budget,
+                    super::PAST_THE_RUN,
+                    |_| {},
+                )
+                .await
+                .expect("the stack ends the conversation");
                 Ok(())
             });
             let freed = free_after_refusal(&fcx, hog, &got).await?;
