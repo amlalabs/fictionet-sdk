@@ -24,6 +24,9 @@ pub const APPLICATION_DATA: u8 = 23;
 pub const FINISHED: u8 = 20;
 pub const KEY_UPDATE: u8 = 24;
 
+/// Handshake messages a record completed: (type, body), in order.
+pub type Messages = Vec<(u8, Vec<u8>)>;
+
 /// A traffic key, one way: its place in the order the endpoint made its
 /// keys that way, from 0.
 pub type Key = usize;
@@ -38,7 +41,10 @@ pub enum Broken {
     /// messages on the connection.
     AfterClose,
     /// Section 4.6.3: after a KeyUpdate every record is protected under
-    /// the next key, and a key once left is not used again.
+    /// the next key.
+    RetiredKey,
+    /// Sections 4.6.3 and 7.3: a key once left for the next is not used
+    /// again.
     OldKey,
     /// Section 5.3: the sequence number is 0 for the first record under a
     /// key and goes up by one for each record after it.
@@ -65,6 +71,27 @@ pub struct Direction {
 }
 
 impl Direction {
+    /// The key in use: the last one a record went under.
+    pub fn at(&self) -> Option<Key> {
+        self.at
+    }
+
+    /// The sequence number of the next record under `key`, as counted:
+    /// 0 for a key no record went under.
+    pub fn next(&self, key: Key) -> u64 {
+        self.next.get(key).copied().unwrap_or(0)
+    }
+
+    /// The key in use carried a KeyUpdate: it carries no more records.
+    pub fn retired(&self) -> bool {
+        self.retired
+    }
+
+    /// The keys made this way.
+    pub fn keys(&self) -> usize {
+        self.next.len()
+    }
+
     /// A record under `key` at `seq`: the key in use at its next number,
     /// or a newer one from 0.
     fn record(&mut self, key: Key, seq: u64) -> Result<(), Broken> {
@@ -72,7 +99,8 @@ impl Direction {
             return Err(Broken::NoSuchKey);
         };
         match self.at {
-            Some(at) if key < at || key == at && self.retired => return Err(Broken::OldKey),
+            Some(at) if key < at => return Err(Broken::OldKey),
+            Some(at) if key == at && self.retired => return Err(Broken::RetiredKey),
             _ => {}
         }
         let expected = if Some(key) == self.at { next } else { 0 };
@@ -116,6 +144,8 @@ pub struct Endpoint {
     failed: bool,
     /// It sent close_notify.
     closed: bool,
+    /// It sent a fatal alert.
+    sent_fatal: bool,
     /// It took a KeyUpdate with update_requested and has not answered.
     owed: bool,
     /// It sent its Finished, and took the peer's.
@@ -149,23 +179,45 @@ impl Endpoint {
         self.closed
     }
 
-    /// The endpoint protected a record of inner type `typ` with `content`
-    /// under its sending key `key` at `seq`.
-    pub fn send(&mut self, key: Key, seq: u64, typ: u8, content: &[u8]) -> Result<(), Broken> {
+    /// The endpoint ended the connection with a fatal alert of its own
+    /// (section 6.2).
+    pub fn sent_fatal(&self) -> bool {
+        self.sent_fatal
+    }
+
+    /// Whether the endpoint may protect a record now: not after a fatal
+    /// alert or failure (section 6.2), nor after close_notify (6.1).
+    pub fn may_send(&self) -> Result<(), Broken> {
         if self.failed {
-            return Err(Broken::AfterFailure);
+            Err(Broken::AfterFailure)
+        } else if self.closed {
+            Err(Broken::AfterClose)
+        } else {
+            Ok(())
         }
-        if self.closed {
-            return Err(Broken::AfterClose);
-        }
+    }
+
+    /// The endpoint protected a record of inner type `typ` with `content`
+    /// under its sending key `key` at `seq`. Returns the handshake
+    /// messages it completes.
+    pub fn send(
+        &mut self,
+        key: Key,
+        seq: u64,
+        typ: u8,
+        content: &[u8],
+    ) -> Result<Messages, Broken> {
+        self.may_send()?;
         self.send.record(key, seq)?;
+        let mut messages = Vec::new();
         match typ {
             HANDSHAKE => {
-                for (msg, body) in self.send.messages(content) {
-                    match msg {
+                messages = self.send.messages(content);
+                for (msg, body) in &messages {
+                    match *msg {
                         KEY_UPDATE => {
                             self.send.retired = true;
-                            if body == [0] {
+                            if body[..] == [0] {
                                 self.owed = false;
                             }
                         }
@@ -177,28 +229,40 @@ impl Endpoint {
             APPLICATION_DATA if self.owed => return Err(Broken::ReplyNotFirst),
             ALERT => match content {
                 [1, 0] => self.closed = true,
-                [2, _] => self.failed = true,
+                [2, _] => {
+                    self.failed = true;
+                    self.sent_fatal = true;
+                }
                 _ => {}
             },
             _ => {}
         }
-        Ok(())
+        Ok(messages)
     }
 
     /// The endpoint took a protected record of inner type `typ` with
     /// `content` under its receiving key `key` at `seq`, and went on.
-    pub fn take(&mut self, key: Key, seq: u64, typ: u8, content: &[u8]) -> Result<(), Broken> {
+    /// Returns the handshake messages it completes.
+    pub fn take(
+        &mut self,
+        key: Key,
+        seq: u64,
+        typ: u8,
+        content: &[u8],
+    ) -> Result<Messages, Broken> {
         if self.failed {
             return Err(Broken::AfterFailure);
         }
         self.take.record(key, seq)?;
+        let mut messages = Vec::new();
         match typ {
             HANDSHAKE => {
-                for (msg, body) in self.take.messages(content) {
-                    match msg {
+                messages = self.take.messages(content);
+                for (msg, body) in &messages {
+                    match *msg {
                         KEY_UPDATE => {
                             self.take.retired = true;
-                            if body == [1] {
+                            if body[..] == [1] {
                                 self.owed = true;
                             }
                         }
@@ -210,7 +274,7 @@ impl Endpoint {
             ALERT if content.first() == Some(&2) => self.failed = true,
             _ => {}
         }
-        Ok(())
+        Ok(messages)
     }
 }
 
@@ -226,9 +290,9 @@ mod tests {
     fn records_go_up_by_one_from_zero_under_each_key() {
         let mut e = Endpoint::default();
         let k = e.send_key();
-        assert_eq!(e.send(k, 0, APPLICATION_DATA, b"a"), Ok(()));
+        assert_eq!(e.send(k, 0, APPLICATION_DATA, b"a").map(drop), Ok(()));
         assert_eq!(
-            e.send(k, 2, APPLICATION_DATA, b"b"),
+            e.send(k, 2, APPLICATION_DATA, b"b").map(drop),
             Err(Broken::Sequence {
                 expected: 1,
                 got: 2
@@ -240,31 +304,37 @@ mod tests {
     fn a_key_update_retires_the_key_and_a_request_is_answered_first() {
         let mut e = Endpoint::default();
         let (s, t) = (e.send_key(), e.take_key());
-        assert_eq!(e.take(t, 0, HANDSHAKE, &key_update(1)), Ok(()));
+        assert_eq!(e.take(t, 0, HANDSHAKE, &key_update(1)).map(drop), Ok(()));
         assert_eq!(
-            e.send(s, 0, APPLICATION_DATA, b"x"),
+            e.send(s, 0, APPLICATION_DATA, b"x").map(drop),
             Err(Broken::ReplyNotFirst)
         );
         let mut e = Endpoint::default();
         let s = e.send_key();
         e.send_key();
-        assert_eq!(e.send(s, 0, HANDSHAKE, &key_update(0)), Ok(()));
-        assert_eq!(e.send(s, 1, APPLICATION_DATA, b"x"), Err(Broken::OldKey));
-        assert_eq!(e.send(s + 1, 0, APPLICATION_DATA, b"x"), Ok(()));
+        assert_eq!(e.send(s, 0, HANDSHAKE, &key_update(0)).map(drop), Ok(()));
+        assert_eq!(
+            e.send(s, 1, APPLICATION_DATA, b"x").map(drop),
+            Err(Broken::RetiredKey)
+        );
+        assert_eq!(e.send(s + 1, 0, APPLICATION_DATA, b"x").map(drop), Ok(()));
     }
 
     #[test]
     fn nothing_after_close_notify_or_a_fatal_alert() {
         let mut e = Endpoint::default();
         let s = e.send_key();
-        assert_eq!(e.send(s, 0, ALERT, &[1, 0]), Ok(()));
-        assert_eq!(e.send(s, 1, ALERT, &[1, 0]), Err(Broken::AfterClose));
+        assert_eq!(e.send(s, 0, ALERT, &[1, 0]).map(drop), Ok(()));
+        assert_eq!(
+            e.send(s, 1, ALERT, &[1, 0]).map(drop),
+            Err(Broken::AfterClose)
+        );
         let mut e = Endpoint::default();
         let t = e.take_key();
         let s = e.send_key();
-        assert_eq!(e.take(t, 0, ALERT, &[2, 20]), Ok(()));
+        assert_eq!(e.take(t, 0, ALERT, &[2, 20]).map(drop), Ok(()));
         assert_eq!(
-            e.send(s, 0, APPLICATION_DATA, b"x"),
+            e.send(s, 0, APPLICATION_DATA, b"x").map(drop),
             Err(Broken::AfterFailure)
         );
     }

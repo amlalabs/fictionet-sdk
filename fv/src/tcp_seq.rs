@@ -592,7 +592,7 @@ impl Run {
         self.tcb.held.retain(|h| h.wrapping_sub(rcv_nxt) < 1 << 16);
         // SND.UNA: the data octets not yet acknowledged.
         // mutant: smoltcp/src/socket/tcp.rs:process `self.tx.ack(ack_len);` -> `self.tx.ack(ack_len.saturating_sub(1));`
-        // input: seed-1
+        // input: seed-0
         ensure_eq!(
             self.socket.send_queue() as u32,
             self.tcb.unacked(),

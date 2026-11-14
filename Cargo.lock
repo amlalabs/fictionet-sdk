@@ -1882,6 +1882,7 @@ dependencies = [
  "fictionet-http2-rules",
  "fictionet-quinn-proto",
  "fictionet-rustls",
+ "fictionet-tls-rules",
  "http",
  "libfuzzer-sys",
  "ring",

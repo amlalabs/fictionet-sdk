@@ -483,7 +483,9 @@ impl Budgets {
     #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_spec(result =>
         ensures result.0.storage_valid(), result.0.node_count() == 1, result.0.counts_fit(),
             result.0.node_is(result.1, usize::MAX, 0, None),
-            result.0.valid_tree(), result.0.tracks(vstd::seq::Seq::empty(), result.1)
+            result.0.valid_tree(), result.0.tracks(vstd::seq::Seq::empty(), result.1),
+            result.0.charges_kept(),
+            result.0.charge_holdings() == Map::<(usize, u32), ((usize, u32), nat)>::empty()
     ))]
     pub(super) fn new(skips: usize) -> (Budgets, BudgetId) {
         let mut budgets = Budgets {
@@ -496,7 +498,11 @@ impl Budgets {
             mutation: super::Mutation::None,
         };
         #[cfg(all(verus_keep_ghost, verus_budget))]
-        proof! { budgets.empty_fits(); budgets.empty_map(); }
+        proof! {
+            budgets.empty_fits();
+            budgets.empty_map();
+            budgets.no_charges();
+        }
         #[cfg(all(verus_keep_ghost, verus_budget))]
         let empty = verus_exec_expr!(Ghost(budgets));
         let root = budgets.add(None, usize::MAX);
@@ -521,7 +527,9 @@ impl Budgets {
             final(self).node_count() == old(self).node_count() + 1,
             forall|other: BudgetId| other.0.slot_index() != result.0.slot_index() ==>
                 final(self).lookup(other) == old(self).lookup(other),
-            final(self).added_node(*old(self), result, limit, parent)
+            final(self).added_node(*old(self), result, limit, parent),
+            final(self).charge_holdings() == old(self).charge_holdings(),
+            old(self).charges_kept() ==> final(self).charges_kept()
     ))]
     pub(super) fn add(&mut self, parent: Option<BudgetId>, limit: usize) -> BudgetId {
         #[cfg(all(verus_keep_ghost, verus_budget))]
@@ -1507,4 +1515,4 @@ impl Budgets {
 
 #[cfg(all(verus_keep_ghost, verus_budget))]
 #[path = "../../verification/verus/world/budget.rs"]
-mod verus_proofs;
+pub(super) mod verus_proofs;
