@@ -22,7 +22,7 @@ use fictionet::prelude::*;
 use fictionet::stdlib::protocols::dns::op::{Message, Query};
 use fictionet::stdlib::protocols::dns::rr::{Name, RData, RecordType};
 use fictionet::stdlib::{network::ip, web};
-use fictionet::{Cx, End, Interface, Packet, block_on, lab, run};
+use fictionet::{Cx, End, Packet, block_on, lab, run};
 use http::{Request, Response};
 use http_body_util::Full;
 
@@ -119,7 +119,7 @@ fn query(name: &str, id: u16) -> Vec<u8> {
 /// Every packet that arrives on `raw` until it stays quiet for `quiet`.
 async fn drain(fcx: &Cx, raw: &mut End, quiet: Duration) -> Vec<Packet> {
     let mut got = Vec::new();
-    while let Some(Ok(p)) = timeout(fcx, quiet, raw.recv(fcx)).await {
+    while let Some(Ok(p)) = timeout(fcx, quiet, fcx.recv(raw)).await {
         got.push(p);
     }
     got
@@ -154,16 +154,15 @@ async fn get(machine: &Machine, fcx: &Cx, to: Ipv4Addr, host: &str) -> Duration 
         .connect(fcx, SocketAddr::new(to.into(), 80))
         .await
         .expect("the other sandbox connects");
-    conn.write_all(
-        fcx,
-        format!("GET / HTTP/1.0\r\nHost: {host}\r\n\r\n").as_bytes(),
+    fcx.until_cancelled(
+        conn.write_all(format!("GET / HTTP/1.0\r\nHost: {host}\r\n\r\n").as_bytes()),
     )
     .await
     .unwrap();
     let mut got = Vec::new();
     let mut buf = [0u8; 4096];
     loop {
-        match conn.read(fcx, &mut buf).await.unwrap() {
+        match fcx.until_cancelled(conn.read(&mut buf)).await.unwrap() {
             0 => break,
             n => got.extend_from_slice(&buf[..n]),
         }

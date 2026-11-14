@@ -97,7 +97,7 @@ use crate::world::Step;
 /// [`running`](crate::guide::running#cancellation-is-cooperative) shows.
 ///
 /// Stdlib tasks stop when their region is cancelled, or when they have
-/// nothing left to do because the [`Interface`](crate::Interface)s they
+/// nothing left to do because the [`End`](crate::End)s they
 /// read from have closed. Packets still in flight when a task stops are
 /// lost, as they would be on a real network link that is unplugged.
 #[derive(Clone)]
@@ -272,7 +272,9 @@ impl Cx {
     }
 
     /// Cancels this context's region, now from inside the run, or at its
-    /// next turn from anywhere else. `stop` makes it a clean stop, as
+    /// next turn from anywhere else. From inside a call that has the
+    /// task's `Env` out, such as a connection's read, it takes effect once
+    /// that call returns. `stop` makes it a clean stop, as
     /// [`cancel`](Cx::cancel) is.
     fn cancel_region(&self, stop: bool) {
         let id = self.region.id;
@@ -348,6 +350,112 @@ impl Cx {
         }
     }
 
+    /// Runs `step` as [`run`](Self::run) does, until this `Cx`'s
+    /// [region](Cx#regions) is cancelled: then the step is cancelled
+    /// ([`Step::cancel`]), and the result is the step's error for a
+    /// cancel, such as [`ConnError::Cancelled`] for a read of a
+    /// connection. The cancel is looked at first, each time the step is
+    /// stepped, as it is for [`Cx::sleep`].
+    ///
+    /// This is how async code waits on a step whose error can say it was
+    /// cancelled, such as the reads and writes of a
+    /// [`Connection`](crate::stdlib::network::Connection), so that a loop
+    /// over them stops on its own when its region is cancelled.
+    ///
+    /// [`ConnError::Cancelled`]: crate::stdlib::network::ConnError::Cancelled
+    pub fn until_cancelled<T>(&self, step: T) -> Run<UntilCancelled<'_, T>>
+    where
+        T: RunStep + Unpin,
+        T::Output: FromCancelled,
+    {
+        self.run(UntilCancelled {
+            fcx: self,
+            step: Some(step),
+        })
+    }
+
+    /// Calls `with` with the [`Env`](crate::world::Env) of the task being
+    /// polled, for a future written by hand that moves steps or
+    /// connections on, such as an adapter to another library's I/O traits.
+    /// What `with` waits for through the `Env` readies the task, and a
+    /// future polled with a waker other than its task's own is polled
+    /// again at the task's next step.
+    ///
+    /// # Panics
+    ///
+    /// Outside the run's tasks, and inside another call of it.
+    pub(crate) fn poll_with<R>(
+        &self,
+        cx: &mut Context<'_>,
+        with: impl for<'a, 'w> FnOnce(&'a mut crate::world::Env<'w, AsyncState, RunProc>) -> Poll<R>,
+    ) -> Poll<R> {
+        self.run.step_in(cx, with)
+    }
+
+    /// Calls `with` with the [`Env`](crate::world::Env) of the task being
+    /// polled, for a call that never waits, such as
+    /// [`DatagramSocket::send_to`](crate::stdlib::network::DatagramSocket::send_to).
+    ///
+    /// # Panics
+    ///
+    /// Outside the run's tasks, and inside another call of it.
+    pub(crate) fn with_env<R>(
+        &self,
+        with: impl for<'a, 'w> FnOnce(&'a mut crate::world::Env<'w, AsyncState, RunProc>) -> R,
+    ) -> R {
+        let done = self
+            .run
+            .lend
+            .borrow(with)
+            .unwrap_or_else(|| panic!("{OUTSIDE}"));
+        self.run.cancel_queued();
+        done
+    }
+
+    /// Waits for the next packet sent to `end` from the other end of its
+    /// link, as a step run with [`run`](Self::run).
+    ///
+    /// Returns [`RecvError::Closed`](crate::RecvError::Closed) once the
+    /// other end is gone and every packet it sent has been received.
+    /// Returns early with [`RecvError::Cancelled`](crate::RecvError::Cancelled)
+    /// if this `Cx`'s [region](Cx#regions) is cancelled. So a loop that
+    /// waits on `recv` stops on its own when its region is cancelled, with
+    /// no extra code. A receive dropped before it is done forgets its wait,
+    /// so the end may then move to another task.
+    ///
+    /// # Panics
+    ///
+    /// Outside the tasks of the run the end's link was made in, and when
+    /// another task waits to receive at `end`: an end belongs to one task
+    /// at a time (see [`End`](crate::End)).
+    pub fn recv<'a>(&'a self, end: &'a mut crate::End) -> Run<crate::Recv<'a>> {
+        self.run(crate::Recv::new(self, end))
+    }
+
+    /// Polls for the next packet sent to `end`, for a future written by
+    /// hand that waits on an end among other things, such as a task that
+    /// carries packets between an end and a socket.
+    ///
+    /// When there is none yet, the task being polled waits at the end until
+    /// a packet comes or the link closes, and it keeps waiting there after
+    /// this returns, until it is stepped again: a hand-written future polls
+    /// again each time it is woken. A receive with [`recv`](Self::recv)
+    /// instead forgets its wait when it is dropped.
+    ///
+    /// # Panics
+    ///
+    /// Outside the tasks of the run the end's link was made in, and when
+    /// another task waits to receive at `end` (see [`End`](crate::End)).
+    pub fn poll_recv(
+        &self,
+        end: &mut crate::End,
+        cx: &mut Context<'_>,
+    ) -> Poll<Result<crate::Packet, crate::RecvError>> {
+        let mut recv = crate::Recv::new(self, end);
+        self.run
+            .step_in(cx, |env| crate::world::Step::step(&mut recv, env))
+    }
+
     /// Calls `with` with the budget node in the run's world of the task
     /// being polled, as a step of that task reaches it: a stack driven in
     /// the task charges it through [`Driver::within`](crate::stdlib::layer::Driver::within).
@@ -416,7 +524,7 @@ impl Cx {
     ///
     /// All of a run's tasks share one thread, and a task keeps that thread
     /// until it waits. A loop that always has more to do, such as one reading
-    /// a busy [`Interface`](crate::Interface), calls this now and then so it
+    /// a busy [`End`](crate::End), calls this now and then so it
     /// cannot starve the rest of the run. Stdlib tasks yield after at most 64
     /// packets or messages in a row.
     ///
@@ -766,6 +874,55 @@ impl<T: RunStep + Unpin> Future for Run<T> {
             this.step = None;
         }
         polled
+    }
+}
+
+/// What a step gives that can say its wait was cancelled: a `Result`
+/// whose error can be made from [`Cancelled`]. [`Cx::until_cancelled`]
+/// runs such steps.
+pub trait FromCancelled {
+    /// The output for a step stopped by a cancel.
+    fn cancelled() -> Self;
+}
+
+impl<T, E: From<Cancelled>> FromCancelled for Result<T, E> {
+    fn cancelled() -> Self {
+        Err(Cancelled.into())
+    }
+}
+
+/// The step behind [`Cx::until_cancelled`]: `T`, until a region is
+/// cancelled.
+pub struct UntilCancelled<'a, T> {
+    fcx: &'a Cx,
+    /// The step, until the cancel ends it.
+    step: Option<T>,
+}
+
+impl<T> Step<AsyncState, RunProc> for UntilCancelled<'_, T>
+where
+    T: RunStep,
+    T::Output: FromCancelled,
+{
+    type Output = T::Output;
+
+    fn step(&mut self, env: &mut crate::world::Env<'_, AsyncState, RunProc>) -> Poll<T::Output> {
+        if self.fcx.is_cancelled() {
+            if let Some(step) = self.step.take() {
+                step.cancel(env);
+            }
+            return Poll::Ready(T::Output::cancelled());
+        }
+        self.step
+            .as_mut()
+            .expect("a step is not stepped after it is done")
+            .step(env)
+    }
+
+    fn cancel(self, env: &mut crate::world::Env<'_, AsyncState, RunProc>) {
+        if let Some(step) = self.step {
+            step.cancel(env);
+        }
     }
 }
 

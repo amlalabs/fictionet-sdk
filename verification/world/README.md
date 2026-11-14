@@ -13,7 +13,7 @@ Run one with `cargo xtask kani fictionet lib world::proofs::<harness>`.
 | --- | --- | --- |
 | `wake_at_refuses_a_time_not_after_now_and_keeps_the_earliest` | for any time now and any two wake times asked for in one step, `Env::wake_at` refuses each that is not later than now, naming it and now, accepts each that is, and the step's wake is the earlier of those it accepted | Passed: 2.3 s, 161 MiB in the solver |
 | `one_step_of_one_proc_keeps_the_step_guarantee` | one proc, which asks for any wake time or none and is done or not, stepped once at any time: `World::step` returns `Ok`, nothing is ready, the deadline is none or later than the time of the step, a proc that was done has retired, and otherwise the deadline is the time it asked for if that was later | Passed: 39.7 s, 945 MiB in the solver |
-| `an_unreserved_wait_allows_every_charge_that_fits` | a proc that holds 3 bytes of a node of 4 and is refused 2 more waits there without the node's reservation, and any charge by a second proc whose own node is under that node goes through exactly when it fits beside the 3 bytes | Passed: 17.1 s, 428 MiB in the solver |
+| `an_unreserved_wait_allows_every_charge_that_fits` | a proc that holds 3 bytes of a node of 4 and is refused 2 more waits there without the node's reservation, and any charge by a second proc whose own node is under that node goes through exactly when it fits beside the 3 bytes | Open: passed (17.1 s, 428 MiB in the solver) before the room commit; since it, the reservation harnesses run past their limit, and the cause is not yet found |
 | `a_reservation_holds_back_exactly_the_charges_that_eat_into_its_room` | with the skip bound at 0, a proc refused 2 bytes in a node of 4 that a second proc holds 3 of holds the node's reservation at once; a byte more by the second proc is refused; once the 3 are given back, any charge by the second proc goes through exactly when it leaves the 2 free, and then the waiter gets its 2 | Passed: 18.6 s, 652 MiB in the solver |
 | `a_wait_for_room_holds_back_no_charge_through_other_nodes` | with the same unreserved wait, any charge by a second proc whose own node is under the root alone goes through exactly when it fits there | Passed: 9.3 s, 387 MiB in the solver |
 | `a_charge_that_could_never_fit_holds_back_nothing` | a proc refused 5 bytes in a node of 4, which could never fit, waits under no node and reserves nothing, and any charge by a second proc under that node goes through exactly when it fits beside the 3 bytes held | Passed: 13.5 s, 381 MiB in the solver |
@@ -164,11 +164,13 @@ longer, so the compiler refuses a program that keeps it.
 `LabClock_without_idlewoken` took out the rule that a task waiting for
 idle in a loop does not keep the clock still. On the new core that rule
 is `step_one`'s for `again()`: a proc that calls it in a step that did no
-work is ended, as `World::cancel` ends it, and `World::take_misstep`
-reports a `Misstep`. Before, it was a `debug_assert!`, whose panic ended
-the whole exploration, and a release build did not check it at all. The
-missteps a world reports are no part of its key: `World` compares and
-hashes its core, state and parts alone, and a rebased copy has none.
+work is ended, as `World::cancel` ends it, and the step returns the
+`Misstep` with the proc: `step_one` in its `Stepped`, `World::step` as
+`Turn::Ended`, which the caller must handle. Before, it was a
+`debug_assert!`, whose panic ended the whole exploration, and a release
+build did not check it at all. The world stores no misstep, so none is
+part of its key. The lab reads the misstep from the `Stepped` of the
+step that made it.
 
 Its control runs in the controls' bound (two procs, one spawn, two
 steps) with the tree and the allocator pair, where a free proc may spin,

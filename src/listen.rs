@@ -8,11 +8,12 @@ use std::sync::{Arc, mpsc};
 use std::task::{Context, Poll, Waker};
 use std::time::Instant;
 
+use crate::attach::Arrival;
 use crate::attach::NameGuard;
 use crate::relay::unix::cvt;
 use crate::relay::{self, Message, PacketQueue, unix};
-use crate::{Attacher, Attachment, Budget, Chunk, Cx, Packet, Pool, RecvError};
-use fictionet_buf::{Waiter, WakeTarget};
+use crate::{Attacher, Budget, Chunk, Cx, End, Packet, Pool, RecvError};
+use fictionet_buf::Waiter;
 
 /// Where a world listens for attachments.
 ///
@@ -639,7 +640,7 @@ fn handshake_step(
         budget: BUDGET,
         closed: false,
     };
-    attacher.deliver(Attachment::from_socket(hello.name, hello.mtu, link));
+    attacher.deliver(Arrival::from_socket(hello.name, hello.mtu, link));
     None
 }
 
@@ -680,6 +681,41 @@ pub(crate) struct SocketLink {
     budget: u32,
     /// The connection is closed: every `recv` is `Closed`.
     closed: bool,
+}
+
+/// Carries packets between attach's connection `link` and `end`, the far
+/// end of the world's attachment, until either closes or the task's
+/// region is cancelled. Reads the connection into blocks paid from the
+/// budget the world gives through `pay`, from the next read on.
+pub(crate) async fn carry(
+    fcx: Cx,
+    mut link: SocketLink,
+    mut end: End,
+    pay: Arc<Mutex<Option<Budget>>>,
+) -> crate::Result {
+    std::future::poll_fn(|cx| {
+        if let Some(budget) = pay.lock().take() {
+            link.pay_from(&budget);
+        }
+        // What the world sent goes out first; a send never waits.
+        loop {
+            match fcx.poll_recv(&mut end, cx) {
+                Poll::Ready(Ok(packet)) => link.send(packet),
+                Poll::Ready(Err(_)) => return Poll::Ready(()),
+                Poll::Pending => break,
+            }
+        }
+        // The connection yields on its own after a run of packets.
+        loop {
+            match link.poll_recv(&fcx, cx) {
+                Poll::Ready(Ok(packet)) => end.send(packet),
+                Poll::Ready(Err(_)) => return Poll::Ready(()),
+                Poll::Pending => return Poll::Pending,
+            }
+        }
+    })
+    .await;
+    Ok(())
 }
 
 impl SocketLink {
@@ -742,7 +778,7 @@ impl SocketLink {
                 }
                 // The packets wait in the socket until a block returns
                 // or memory frees for a new one.
-                let task = || Waiter::new(WakeTarget::Task(cx.waker().clone()));
+                let task = || Waiter::task(cx.waker());
                 let waiter = self.memory_waiter.get_or_insert_with(task);
                 if !waiter.wakes_task(cx.waker()) {
                     *waiter = task();
@@ -906,7 +942,7 @@ impl std::fmt::Debug for Listening {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Interface, InterfaceExt, Seed, attachments, block_on, run};
+    use crate::{Seed, attachments, block_on, run};
     use std::future::{Future, poll_fn};
     use std::sync::atomic::AtomicUsize;
     use std::time::Duration;
@@ -930,6 +966,53 @@ mod tests {
     }
 
     struct Client(OwnedFd);
+
+    /// A link over one end of a new socket pair, made as `listen` makes one
+    /// for a connection it accepted, and a client on the other end that has
+    /// finished its handshake. Its reads are the ones [`carry`] makes.
+    fn socket_link(listening: &Listening) -> (SocketLink, Client) {
+        let mut fds = [0; 2];
+        // SAFETY: socketpair writes two new descriptors into `fds`.
+        cvt(unsafe {
+            libc::socketpair(
+                libc::AF_UNIX,
+                libc::SOCK_SEQPACKET | libc::SOCK_CLOEXEC,
+                0,
+                fds.as_mut_ptr(),
+            )
+        })
+        .unwrap();
+        // SAFETY: socketpair returned both descriptors, and nothing else
+        // owns them.
+        let (fd, client) = unsafe { (OwnedFd::from_raw_fd(fds[0]), OwnedFd::from_raw_fd(fds[1])) };
+        unix::set_timeout(client.as_raw_fd(), libc::SO_RCVTIMEO, Some(TIMEOUT)).unwrap();
+        let token = u64::MAX;
+        let slot = Arc::new(ConnSlot {
+            fd,
+            token,
+            waker: Mutex::new(None),
+            name: Mutex::new(None),
+            out: Mutex::new(OutQueue::new()),
+        });
+        let memory = Budget::unlimited();
+        let link = SocketLink {
+            listen: listening.shared.clone(),
+            token,
+            slot,
+            pool: Pool::new(&memory, PACKET_SLOT, POOLED),
+            memory,
+            memory_waiter: None,
+            buf: vec![0u8; relay::MAX_MESSAGE + 1],
+            budget: BUDGET,
+            closed: false,
+        };
+        (link, Client(client))
+    }
+
+    /// The next packet `link` reads, as [`carry`] reads it.
+    async fn recv(fcx: &Cx, link: &mut SocketLink) -> Result<Packet, RecvError> {
+        poll_fn(|cx| link.poll_recv(fcx, cx)).await
+    }
 
     impl Client {
         fn hello(path: &Path, name: &str) -> Self {
@@ -1024,9 +1107,9 @@ mod tests {
                 // The client does not drain the burst, so it exceeds even
                 // the raised socket buffer and needs EPOLLOUT.
                 for _ in 0..10_000 {
-                    agent.send(Packet::new(vec![0; 1400]));
+                    agent.end().send(Packet::new(vec![0; 1400]));
                 }
-                assert_eq!(agent.recv(&fcx).await, Err(RecvError::Closed));
+                assert_eq!(fcx.recv(agent.end()).await, Err(RecvError::Closed));
                 let out = slot.out.lock();
                 assert!(out.closed);
                 assert!(!out.want_out);
@@ -1050,30 +1133,28 @@ mod tests {
     /// packet longer than a block arrives whole.
     #[test]
     fn packets_from_attach_arrive_in_the_blocks_they_were_read_into() {
-        let (attacher, mut attachments) = attachments();
+        let (attacher, _attachments) = attachments();
         let listening = listen(socket("pooled"), attacher).unwrap();
-        let client = Client::hello(&listening.path, "agent");
-        assert_eq!(client.recv(), [relay::ACCEPT]);
+        let (mut link, client) = socket_link(&listening);
         let short: Vec<u8> = (0..1400).map(|i| i as u8).collect();
         let long: Vec<u8> = (0..3 * PACKET_SLOT).map(|i| (i * 7) as u8).collect();
         for bytes in [&short, &short, &long] {
             unix::send_parts(client.0.as_raw_fd(), &[&[relay::PACKET], bytes], false).unwrap();
         }
         block_on(run(Seed::from_u64(0), move |fcx| async move {
-            let mut agent = attachments.get(&fcx, "agent").await?;
-            let first = agent.recv(&fcx).await?;
+            let first = recv(&fcx, &mut link).await?;
             assert_eq!(first, short[..]);
             assert_eq!(first.chunk().capacity(), PACKET_SLOT, "not copied out");
             let at = first.as_ptr().addr();
             drop(first);
-            let second = agent.recv(&fcx).await?;
+            let second = recv(&fcx, &mut link).await?;
             assert_eq!(second, short[..]);
             assert_eq!(
                 second.as_ptr().addr(),
                 at,
                 "the same block, read into again"
             );
-            assert_eq!(agent.recv(&fcx).await?, long[..]);
+            assert_eq!(recv(&fcx, &mut link).await?, long[..]);
             Ok(())
         }))
         .unwrap();
@@ -1084,27 +1165,25 @@ mod tests {
     /// room left the link reads nothing more until memory frees.
     #[test]
     fn packets_from_attach_are_paid_from_the_sandboxs_budget() {
-        let (attacher, mut attachments) = attachments();
+        let (attacher, _attachments) = attachments();
         let listening = listen(socket("paid"), attacher).unwrap();
-        let client = Client::hello(&listening.path, "agent");
-        assert_eq!(client.recv(), [relay::ACCEPT]);
+        let (mut link, client) = socket_link(&listening);
         let packets: Vec<Vec<u8>> = (0..3u8).map(|i| vec![i; 100]).collect();
         for bytes in &packets {
             unix::send_parts(client.0.as_raw_fd(), &[&[relay::PACKET], bytes], false).unwrap();
         }
         block_on(run(Seed::from_u64(0), move |fcx| async move {
-            let mut agent = attachments.get(&fcx, "agent").await?;
             let budget = Budget::new(2 * PACKET_SLOT);
-            agent.pay_from(&budget);
-            let first = agent.recv(&fcx).await?;
+            link.pay_from(&budget);
+            let first = recv(&fcx, &mut link).await?;
             assert_eq!(first, packets[0][..]);
             assert!(
                 budget.used() >= first.chunk().capacity(),
                 "a packet kept is not paid from the sandbox's budget"
             );
-            let second = agent.recv(&fcx).await?;
+            let second = recv(&fcx, &mut link).await?;
             assert_eq!(second, packets[1][..]);
-            let mut third = std::pin::pin!(agent.recv(&fcx));
+            let mut third = std::pin::pin!(recv(&fcx, &mut link));
             let old = Arc::new(Task::default());
             let old_waker = Waker::from(old.clone());
             assert!(
@@ -1136,24 +1215,22 @@ mod tests {
 
     #[test]
     fn a_returned_packet_wakes_a_receiver_with_a_full_budget() {
-        let (attacher, mut attachments) = attachments();
+        let (attacher, _attachments) = attachments();
         let listening = listen(socket("return-wake"), attacher).unwrap();
-        let client = Client::hello(&listening.path, "agent");
-        assert!(matches!(relay::decode(&client.recv()), Ok(Message::Accept)));
+        let (mut link, client) = socket_link(&listening);
         for _ in 0..3 {
             unix::send_parts(client.0.as_raw_fd(), &[&[relay::PACKET], &[1; 100]], false).unwrap();
         }
         block_on(run(Seed::from_u64(0), move |fcx| async move {
-            let mut agent = attachments.get(&fcx, "agent").await?;
             let budget = Budget::new(4 * PACKET_SLOT);
-            agent.pay_from(&budget);
-            drop(agent.recv(&fcx).await?);
-            let packet = agent.recv(&fcx).await?;
+            link.pay_from(&budget);
+            drop(recv(&fcx, &mut link).await?);
+            let packet = recv(&fcx, &mut link).await?;
             let held = budget.charge(budget.limit() - budget.used()).unwrap();
             let used = budget.used();
             let task = Arc::new(Task::default());
             let waker = Waker::from(task.clone());
-            let mut next = std::pin::pin!(agent.recv(&fcx));
+            let mut next = std::pin::pin!(recv(&fcx, &mut link));
             assert!(
                 next.as_mut()
                     .poll(&mut Context::from_waker(&waker))
@@ -1174,10 +1251,9 @@ mod tests {
 
     #[test]
     fn a_refused_long_packet_uses_the_last_receive_allowance() {
-        let (attacher, mut attachments) = attachments();
+        let (attacher, _attachments) = attachments();
         let listening = listen(socket("long-yield"), attacher).unwrap();
-        let client = Client::hello(&listening.path, "agent");
-        assert!(matches!(relay::decode(&client.recv()), Ok(Message::Accept)));
+        let (mut link, client) = socket_link(&listening);
         let short = vec![1; 100];
         let long = vec![2; 3 * PACKET_SLOT];
         for _ in 1..BUDGET {
@@ -1187,14 +1263,13 @@ mod tests {
             unix::send_parts(client.0.as_raw_fd(), &[&[relay::PACKET], bytes], false).unwrap();
         }
         block_on(run(Seed::from_u64(0), move |fcx| async move {
-            let mut agent = attachments.get(&fcx, "agent").await?;
-            agent.pay_from(&Budget::new(2 * PACKET_SLOT));
+            link.pay_from(&Budget::new(2 * PACKET_SLOT));
             for _ in 1..BUDGET {
-                drop(agent.recv(&fcx).await?);
+                drop(recv(&fcx, &mut link).await?);
             }
             let task = Arc::new(Task::default());
             let waker = Waker::from(task.clone());
-            let mut next = std::pin::pin!(agent.recv(&fcx));
+            let mut next = std::pin::pin!(recv(&fcx, &mut link));
             assert!(
                 next.as_mut()
                     .poll(&mut Context::from_waker(&waker))
@@ -1228,7 +1303,7 @@ mod tests {
             let mut agent = attachments.get(&fcx, "agent").await?;
             let budget = Budget::new(6 * PACKET_SLOT);
             agent.pay_from(&budget);
-            let first = agent.recv(&fcx).await?;
+            let first = fcx.recv(agent.end()).await?;
             assert_eq!(first, long[..]);
             assert!(
                 first.chunk().charged() >= first.len() && budget.used() >= first.len(),
@@ -1236,9 +1311,9 @@ mod tests {
             );
             // With the first kept, the budget has no room for the second
             // long one: it is dropped, and the short one after it comes.
-            let second = agent.recv(&fcx).await?;
+            let second = fcx.recv(agent.end()).await?;
             assert_eq!(second, short[..]);
-            let third = agent.recv(&fcx).await?;
+            let third = fcx.recv(agent.end()).await?;
             assert_eq!(third, short[..]);
             assert!(budget.used() <= budget.limit());
             drop((first, second, third));

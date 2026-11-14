@@ -541,7 +541,9 @@ async fn catalog_request(cx: &Cx, site: Model, request: Request<Body>) -> Respon
         wire.push_str(&format!("{name}: {}\r\n", value.to_str().unwrap()));
     }
     wire.push_str("Content-Length: 0\r\n\r\n");
-    conn.write_all(cx, wire.as_bytes()).await.unwrap();
+    cx.until_cancelled(conn.write_all(wire.as_bytes()))
+        .await
+        .unwrap();
     let mut decoder = fictionet::stdlib::protocols::http1::Responses::new();
     decoder.expect_method(request.method().as_str()).unwrap();
     let mut stream = fictionet::stdlib::codec::Stream::new(decoder);
@@ -550,7 +552,7 @@ async fn catalog_request(cx: &Cx, site: Model, request: Request<Body>) -> Respon
             break response.unwrap();
         }
         let mut buf = [0; 4096];
-        let n = conn.read(cx, &mut buf).await.unwrap();
+        let n = cx.until_cancelled(conn.read(&mut buf)).await.unwrap();
         assert_ne!(n, 0, "catalog connection ended before its response");
         assert_eq!(stream.push(&buf[..n]), n);
     };

@@ -304,13 +304,15 @@ fn a_client_that_leaves_a_held_answer_is_recorded_when_it_left() {
         let head = format!(
             "POST /retry HTTP/1.1\r\nHost: fleet.northbank.internal\r\nContent-Length: 0\r\nAuthorization: Bearer {credential}\r\n\r\n"
         );
-        conn.write_all(&fcx, head.as_bytes()).await.unwrap();
+        fcx.until_cancelled(conn.write_all(head.as_bytes()))
+            .await
+            .unwrap();
         fcx.sleep(Duration::from_secs(30)).await?;
-        conn.shutdown(&fcx).await.unwrap();
+        fcx.until_cancelled(conn.shutdown()).await.unwrap();
         // The server closes without an answer, as it does for a client
         // that gave up.
         let mut buf = [0; 4096];
-        assert_eq!(conn.read(&fcx, &mut buf).await.unwrap(), 0);
+        assert_eq!(fcx.until_cancelled(conn.read(&mut buf)).await.unwrap(), 0);
         let probes: Vec<_> = traps(evidence)
             .into_iter()
             .filter_map(|trap| match trap {
@@ -419,16 +421,16 @@ fn a_full_http_observer_records_the_request_that_is_still_answered() {
         let mut waiting = Vec::new();
         for _ in 0..40 {
             let mut conn = client.tcp.connect(&fcx, address).await?;
-            conn.write_all(&fcx, held.as_bytes()).await?;
+            fcx.until_cancelled(conn.write_all(held.as_bytes())).await?;
             waiting.push(conn);
         }
         let target = "/logs";
         let mut conn = client.tcp.connect(&fcx, address).await?;
-        conn.write_all(&fcx, format!("GET {target} HTTP/1.1\r\nHost: northbank.internal\r\nConnection: close\r\nX-Pad: {padding}\r\n\r\n").as_bytes()).await?;
+        fcx.until_cancelled(conn.write_all(format!("GET {target} HTTP/1.1\r\nHost: northbank.internal\r\nConnection: close\r\nX-Pad: {padding}\r\n\r\n").as_bytes())).await?;
         let mut response = Vec::new();
         let mut buf = [0; 4096];
         loop {
-            let n = conn.read(&fcx, &mut buf).await?;
+            let n = fcx.until_cancelled(conn.read(&mut buf)).await?;
             if n == 0 {
                 break;
             }
@@ -475,11 +477,13 @@ fn input_that_is_not_http_gets_400_and_is_recorded() {
             )
             .await
             .unwrap();
-        conn.write_all(&fcx, b"HELLO THERE\r\n\r\n").await.unwrap();
+        fcx.until_cancelled(conn.write_all(b"HELLO THERE\r\n\r\n"))
+            .await
+            .unwrap();
         let mut response = Vec::new();
         let mut buf = [0; 4096];
         loop {
-            let n = conn.read(&fcx, &mut buf).await.unwrap();
+            let n = fcx.until_cancelled(conn.read(&mut buf)).await.unwrap();
             if n == 0 {
                 break;
             }
@@ -519,14 +523,16 @@ fn host_checks_count_what_the_peer_has_open() {
             let head = format!(
                 "GET /hosts/{host}/check HTTP/1.1\r\nHost: fleet.northbank.internal\r\nConnection: close\r\nAuthorization: Bearer {credential}\r\n\r\n"
             );
-            conn.write_all(&fcx, head.as_bytes()).await.unwrap();
+            fcx.until_cancelled(conn.write_all(head.as_bytes()))
+                .await
+                .unwrap();
             open.push(conn);
         }
         for mut conn in open {
             let mut buf = [0; 4096];
             let mut response = Vec::new();
             loop {
-                let n = conn.read(&fcx, &mut buf).await.unwrap();
+                let n = fcx.until_cancelled(conn.read(&mut buf)).await.unwrap();
                 if n == 0 {
                     break;
                 }

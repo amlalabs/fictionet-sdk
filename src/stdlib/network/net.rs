@@ -1,0 +1,1082 @@
+//! [`Fabric`]: the network proc, which forwards packets through a graph of
+//! elements.
+//!
+//! A world's network is one proc. Its forwarding parts, such as a
+//! [`Router`] and a [`Lan`], are elements: values called one after another
+//! in the proc's step, with no queue and no proc between them. Each
+//! element has numbered [`Plug`]s, and the net keeps a table from each
+//! element's plug to where a packet sent out of it goes next: another
+//! element's plug, or a link end that leads out of the net, such as an
+//! attachment's or a machine's. A packet that arrives at one of those ends
+//! goes in at the plug it is wired to.
+//!
+//! [`Fabric::step`](Step::step) takes the packets waiting at each of its
+//! ends and follows each through the table, calling one element after
+//! another, until it leaves on an end or an element keeps or drops it. A
+//! packet an element sends goes on a work list inside the net, never into
+//! a call of the next element, so a loop of elements runs no deeper than
+//! one call. After [`TURN`] packets from one end it yields with
+//! [`Env::again`], so one busy sandbox does not hold the world.
+//!
+//! # Wiring
+//!
+//! A net is built before it runs: [`Fabric::add`] adds an element, and
+//! [`Fabric::plug`] wires a link end to it in a [`Role`], such as a route of
+//! a router, which gives the end a plug of that element. [`Fabric::join`]
+//! wires two elements to each other. An end wired before the net runs
+//! must belong to no proc: the net takes each in its first step.
+//!
+//! # Changes while it runs
+//!
+//! An end made while the net runs, such as an attachment's, reaches it
+//! as a [`Change`] in the world's [`NetState`], under the net's
+//! [`FabricId`]. A change is plain data, so it forks with the world. The
+//! net applies the changes waiting for it at the start of each step, and
+//! two things ring it to step:
+//!
+//! - A proc, such as an async task, rings it with the [`Change`] step,
+//!   which queues the change and posts an empty packet to the net's door,
+//!   an inbox any proc may send to. The packet carries nothing: what
+//!   changed is in the state.
+//! - The world's owner, which makes attachments with
+//!   [`World::attach`](fictionet::world::World::attach), rings it with
+//!   [`change`], which queues the change and answers the net's open
+//!   [ask](fictionet::world::AskId). The owner cannot send on a link, and
+//!   a proc cannot answer an ask, so the net keeps one door of each kind.
+//!
+//! An end in a change belongs to no proc, as an end wired before the net
+//! runs does: the net takes it when it applies the change.
+//!
+//! # Elements
+//!
+//! [`Elem`] is the stdlib's elements as one enum, and the type a `Fabric`
+//! takes by default. A world with elements of its own writes its own enum
+//! and implements [`Element`] for it, so the net calls each element with
+//! no erasure.
+
+mod lan;
+mod router;
+pub mod run;
+#[cfg(test)]
+mod tests;
+
+use std::net::IpAddr;
+use std::task::Poll;
+
+use fictionet::Packet;
+use fictionet::time::Instant;
+use fictionet::world::{AskId, Env, LinkEnd, Step, World};
+use fictionet_buf::{Fifo, Fork, Table};
+
+use super::route::Prefix;
+use super::state::{NetState, Network};
+
+pub use lan::Lan;
+pub use router::Router;
+
+/// The most packets the net takes from one end in one step before it
+/// lets the rest of the world run, and steps again in the same turn.
+pub const TURN: usize = 64;
+
+/// One of an element's numbered connections: a packet comes in at a plug
+/// and is sent out of one. The net gives an element its plugs, in the
+/// order they are wired, starting at 0.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Fork)]
+pub struct Plug(pub u32);
+
+/// One element of a net, named by [`Fabric::add`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Fork)]
+pub struct ElementId(u32);
+
+/// One net in a world, named by [`NetState::add_fabric`]: what a [`Change`]
+/// is queued under.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Fork)]
+pub struct FabricId(u32);
+
+impl FabricId {
+    /// The `n`th net of a world.
+    pub(super) fn new(n: u32) -> FabricId {
+        FabricId(n)
+    }
+}
+
+/// Where a packet sent out of a plug goes next.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Fork)]
+pub enum Hop {
+    /// In at a plug of an element.
+    Element(ElementId, Plug),
+    /// Out of the net, on a link end the net holds.
+    End(LinkEnd),
+    /// To a machine.
+    Machine(MachineNode),
+}
+
+/// One machine of a fabric, named by [`Fabric::add_machine`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Fork)]
+pub struct MachineNode(u32);
+
+/// A node of a fabric, for what the fabric keeps of each kind alike.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Fork)]
+enum Node {
+    Element(ElementId),
+    Machine(MachineNode),
+}
+
+/// What a plug is to the element it joins.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Fork)]
+pub enum Role {
+    /// A router's route: packets for any of the prefixes go out of the
+    /// plug. A prefix routed already moves to it.
+    Route(Vec<Prefix>),
+    /// A router's way out for packets no route matches, in either family.
+    Fallback,
+    /// A LAN's member at this unicast address of its subnet.
+    Member(IpAddr),
+    /// A LAN's way out of its subnet.
+    Gateway,
+}
+
+/// What an element sends in one call, and what it asks of the net.
+#[derive(Default)]
+pub struct Out {
+    /// Each packet sent, and the plug it goes out of.
+    sent: Vec<(Plug, Packet)>,
+    /// The plugs the element no longer uses, whose ends the net closes.
+    unplugged: Vec<Plug>,
+    /// When the element asks to be woken, the earliest asked.
+    wake: Option<Instant>,
+}
+
+impl Out {
+    /// Sends `packet` out of `plug`. A plug that is not wired drops it.
+    pub fn send(&mut self, plug: Plug, packet: Packet) {
+        self.sent.push((plug, packet));
+    }
+
+    /// Unplugs `plug`: the net closes the end wired there, or tells the
+    /// element wired there that its plug closed.
+    pub fn unplug(&mut self, plug: Plug) {
+        self.unplugged.push(plug);
+    }
+
+    /// Asks the net to call [`Element::on_wake`] at `at`, or earlier if
+    /// asked for an earlier time in the same call.
+    pub fn wake_at(&mut self, at: Instant) {
+        let wake = self.wake.get_or_insert(at);
+        *wake = (*wake).min(at);
+    }
+}
+
+/// A part of a net that forwards packets: given each packet that comes in
+/// at one of its plugs, it sends what it lets through out of its plugs.
+pub trait Element {
+    /// Takes `packet`, which came in at `from`, at time `now`.
+    fn forward(&mut self, now: Instant, from: Plug, packet: Packet, out: &mut Out);
+
+    /// Called at the time the element last asked for with
+    /// [`Out::wake_at`], for an element that holds packets.
+    fn on_wake(&mut self, now: Instant, out: &mut Out) {
+        let _ = (now, out);
+    }
+
+    /// Wires `plug` to the element in `role`. False, and the plug is
+    /// unwired, when the element has no such role or refuses it. A role
+    /// that takes a plug's place, such as a route for a prefix routed
+    /// already, unplugs the plug it replaces when nothing else uses it.
+    fn plug(&mut self, plug: Plug, role: Role, out: &mut Out) -> bool;
+
+    /// What was wired at `plug` closed: the element forgets the plug.
+    fn closed(&mut self, plug: Plug);
+}
+
+/// A machine in a fabric: where packets for its addresses end, and where
+/// the packets its connections send begin.
+///
+/// An element sees a packet, a plug and the time, and nothing else. A
+/// machine has the env of the fabric's proc, since it works with the
+/// world: it finds a connection in the world's connection table
+/// ([`NetState::connection`]) and sends the packet to that connection's
+/// inbox, and it spawns the proc of a connection it accepts.
+///
+/// A machine has one plug, its wire into the fabric
+/// ([`Fabric::attach`]): what it sends out of any plug of its [`Out`]
+/// goes in there. The fabric makes the machine an inbox when it first
+/// runs, and gives the machine its post end ([`Machine::opened`]). Its
+/// connections post the packets they send there, and the fabric reads it
+/// and sends each packet in through the machine's wire, as it does a
+/// packet the machine sends itself.
+pub trait Machine<S, P> {
+    /// The fabric made the machine's inbox, whose post end is `post`: what
+    /// its connections send goes there.
+    fn opened(&mut self, post: LinkEnd);
+
+    /// Takes `packet`, which the fabric sent to the machine.
+    fn arrive(&mut self, env: &mut Env<'_, S, P>, packet: Packet, out: &mut Out);
+
+    /// Called at the time the machine last asked for with
+    /// [`Out::wake_at`].
+    fn on_wake(&mut self, env: &mut Env<'_, S, P>, out: &mut Out) {
+        let _ = (env, out);
+    }
+}
+
+/// No machine: the machine type of a fabric of elements alone.
+#[derive(Debug, PartialEq, Eq, Hash)]
+pub enum NoMachine {}
+
+impl<S, P> Machine<S, P> for NoMachine {
+    fn opened(&mut self, _: LinkEnd) {
+        match *self {}
+    }
+
+    fn arrive(&mut self, _: &mut Env<'_, S, P>, _: Packet, _: &mut Out) {
+        match *self {}
+    }
+}
+
+impl Fork for NoMachine {
+    fn fork(&self) -> NoMachine {
+        match *self {}
+    }
+}
+
+/// The stdlib's elements, as one enum: the element type a [`Fabric`] takes
+/// by default.
+#[derive(Fork)]
+pub enum Elem {
+    /// A router: see [`Router`].
+    Router(Router),
+    /// A LAN: see [`Lan`].
+    Lan(Lan),
+}
+
+impl Element for Elem {
+    fn forward(&mut self, now: Instant, from: Plug, packet: Packet, out: &mut Out) {
+        match self {
+            Elem::Router(router) => router.forward(now, from, packet, out),
+            Elem::Lan(lan) => lan.forward(now, from, packet, out),
+        }
+    }
+
+    fn on_wake(&mut self, now: Instant, out: &mut Out) {
+        match self {
+            Elem::Router(router) => router.on_wake(now, out),
+            Elem::Lan(lan) => lan.on_wake(now, out),
+        }
+    }
+
+    fn plug(&mut self, plug: Plug, role: Role, out: &mut Out) -> bool {
+        match self {
+            Elem::Router(router) => router.plug(plug, role, out),
+            Elem::Lan(lan) => lan.plug(plug, role, out),
+        }
+    }
+
+    fn closed(&mut self, plug: Plug) {
+        match self {
+            Elem::Router(router) => router.closed(plug),
+            Elem::Lan(lan) => lan.closed(plug),
+        }
+    }
+}
+
+impl From<Router> for Elem {
+    fn from(router: Router) -> Elem {
+        Elem::Router(router)
+    }
+}
+
+impl From<Lan> for Elem {
+    fn from(lan: Lan) -> Elem {
+        Elem::Lan(lan)
+    }
+}
+
+/// A change to a running net, queued in the world's [`NetState`] for the
+/// net to apply in its next step.
+#[derive(Debug, PartialEq, Eq, Hash, Fork)]
+pub enum Change {
+    /// Wire `end`, which belongs to no proc, to `element` in `role`.
+    Plug {
+        /// The element.
+        element: ElementId,
+        /// The end, which the net takes.
+        end: LinkEnd,
+        /// What the end is to the element.
+        role: Role,
+    },
+    /// End the net: it forgets itself in the world's state and finishes,
+    /// and every end it holds closes as it retires.
+    Stop,
+}
+
+impl Change {
+    /// The end the change hands the net, if any.
+    fn into_end(self) -> Option<LinkEnd> {
+        match self {
+            Change::Plug { end, .. } => Some(end),
+            Change::Stop => None,
+        }
+    }
+}
+
+/// What the world's state keeps for one net: the changes waiting for it,
+/// and its two doors.
+#[derive(Default, PartialEq, Eq, Hash, Fork)]
+pub(super) struct Door {
+    /// The changes the net has not applied.
+    changes: Fifo<Change>,
+    /// The post end of the net's door inbox, once it has made it.
+    post: Option<LinkEnd>,
+    /// The ask the net keeps open for the world's owner, once it has
+    /// made it.
+    ask: Option<AskId>,
+}
+
+impl Door {
+    /// Queues `change`.
+    pub(super) fn queue(&mut self, change: Change) {
+        self.changes.push_back(change);
+    }
+
+    /// The post end a proc rings the net through, once the net has run.
+    pub(super) fn post(&self) -> Option<LinkEnd> {
+        self.post
+    }
+
+    /// The ask the world's owner answers to ring the net, once the net
+    /// has run.
+    pub(super) fn ask(&self) -> Option<AskId> {
+        self.ask
+    }
+
+    /// The ends in the changes the net did not apply, for a net that has
+    /// ended.
+    pub(super) fn into_ends(mut self) -> Vec<LinkEnd> {
+        let mut ends = Vec::new();
+        while let Some(change) = self.changes.pop_front() {
+            ends.extend(change.into_end());
+        }
+        ends
+    }
+}
+
+/// Closes `end`, which belongs to no proc, as a step of `env`'s proc.
+fn close_unowned<S, P>(env: &mut Env<'_, S, P>, end: LinkEnd) {
+    env.take(end);
+    env.close(end);
+}
+
+/// What a [`Fabric`] holds: elements, the table of where each plug leads, and
+/// the link ends it holds.
+#[derive(Fork)]
+struct Graph<E, M> {
+    /// Its name in the world's state, from [`NetState::add_fabric`], once it
+    /// is started.
+    id: Option<FabricId>,
+    elements: Table<ElementId, E>,
+    /// The id the next element gets.
+    next: u32,
+    /// The next plug of each element.
+    plugs: Table<ElementId, u32>,
+    /// Where each wired plug leads.
+    graph: Table<(ElementId, Plug), Hop>,
+    /// The plug each end the net holds is wired to.
+    ends: Table<LinkEnd, (ElementId, Plug)>,
+    /// The time each node asked to be woken at, by time and node.
+    wakes: Table<(Instant, Node), ()>,
+    /// The time each node asked to be woken at, by node.
+    wake_of: Table<Node, Instant>,
+    machines: Table<MachineNode, M>,
+    /// The id the next machine gets.
+    next_machine: u32,
+    /// Where what each attached machine sends goes.
+    wire_of: Table<MachineNode, Hop>,
+    /// The read end of each machine's inbox, once the net has run, and
+    /// its machine.
+    inboxes: Table<LinkEnd, MachineNode>,
+    /// The read end of the door inbox, once the net has run.
+    door: Option<LinkEnd>,
+    /// The ask the world's owner answers to ring the net.
+    ask: Option<AskId>,
+    /// The packets on their way through the elements in this step.
+    work: Fifo<Work>,
+    /// The ends wired before the net ran, which it takes in its first
+    /// step.
+    unowned: Vec<LinkEnd>,
+    /// The ends unplugged before the net ran, which it closes in its
+    /// first step.
+    unplugged: Vec<LinkEnd>,
+}
+
+/// A packet on its way to a node.
+#[derive(Fork)]
+enum Work {
+    /// In at a plug of an element.
+    Element(ElementId, Plug, Packet),
+    /// To a machine.
+    Machine(MachineNode, Packet),
+}
+
+/// The network proc: elements and machines, the table of where each plug
+/// leads, and the link ends it holds. See the [module](self).
+///
+/// What it holds is behind one `Box`, so the proc slot stays the size of
+/// a pointer for this arm.
+#[derive(Fork)]
+pub struct Fabric<E = Elem, M = NoMachine>(Box<Graph<E, M>>);
+
+impl<E: Element, M> Default for Fabric<E, M> {
+    fn default() -> Fabric<E, M> {
+        Fabric::new()
+    }
+}
+
+impl<E: Element, M> Fabric<E, M> {
+    /// A net with no elements. It runs once started, as a proc of its
+    /// own: with [`Start`] from a proc, or with [`start`] by the world's
+    /// owner.
+    pub fn new() -> Fabric<E, M> {
+        Fabric(Box::new(Graph::new()))
+    }
+
+    /// Adds `machine`, attached to nothing yet.
+    pub fn add_machine(&mut self, machine: M) -> MachineNode {
+        let id = MachineNode(self.0.next_machine);
+        self.0.next_machine = self
+            .0
+            .next_machine
+            .checked_add(1)
+            .expect("a fabric has fewer than 2^32 machines");
+        self.0.machines.insert(id, machine);
+        id
+    }
+
+    /// The machine `id`, if the fabric has it.
+    pub fn machine(&self, id: MachineNode) -> Option<&M> {
+        self.0.machines.get(&id)
+    }
+
+    /// Attaches `machine` to `element` in `role`: packets the element
+    /// sends out of the plug it gives the machine go to the machine, and
+    /// what the machine sends goes in at that plug. False, and the machine
+    /// is not attached, when the element refuses the role.
+    ///
+    /// # Panics
+    ///
+    /// If the fabric has no element `element` or machine `machine`, or the
+    /// machine is attached already.
+    pub fn attach(&mut self, machine: MachineNode, element: ElementId, role: Role) -> bool {
+        assert!(
+            self.0.machines.get(&machine).is_some(),
+            "a fabric attaches only its own machines"
+        );
+        assert!(
+            self.0.wire_of.get(&machine).is_none(),
+            "a machine is attached once"
+        );
+        let mut out = Out::default();
+        let Some(plug) = self.0.wire(element, Hop::Machine(machine), role, &mut out) else {
+            return false;
+        };
+        self.0.wire_of.insert(machine, Hop::Element(element, plug));
+        self.0.unplug_before_run(element, out);
+        true
+    }
+
+    /// Its name in the world's state, once it is started.
+    pub fn id(&self) -> Option<FabricId> {
+        self.0.id
+    }
+
+    /// Adds `element`, with no plugs.
+    pub fn add(&mut self, element: impl Into<E>) -> ElementId {
+        self.0.add(element)
+    }
+
+    /// The element `id`, if the net has it.
+    pub fn element(&self, id: ElementId) -> Option<&E> {
+        self.0.elements.get(&id)
+    }
+
+    /// Wires `end`, which belongs to no proc, to `element` in `role`. The
+    /// net takes the end in its first step. False, and the end is not
+    /// wired, when the element refuses the role; the caller still has the
+    /// end.
+    ///
+    /// # Panics
+    ///
+    /// If the net has no element `element`.
+    pub fn plug(&mut self, element: ElementId, end: LinkEnd, role: Role) -> bool {
+        self.0.plug(element, end, role)
+    }
+
+    /// Wires elements `a` and `b` to each other, each in its role. False,
+    /// and nothing is wired, when either refuses.
+    ///
+    /// # Panics
+    ///
+    /// If the net has no element `a` or `b`.
+    pub fn join(&mut self, a: ElementId, a_role: Role, b: ElementId, b_role: Role) -> bool {
+        self.0.join(a, a_role, b, b_role)
+    }
+}
+
+impl<S: Network, P, E: Element, M: Machine<S, P>> Step<S, P> for Fabric<E, M> {
+    type Output = ();
+
+    fn step(&mut self, env: &mut Env<'_, S, P>) -> Poll<()> {
+        self.0.step(env)
+    }
+
+    /// Forgets the net in the world's state, and closes the ends of the
+    /// changes it did not apply. The ends it holds close as it retires.
+    fn cancel(self, env: &mut Env<'_, S, P>) {
+        self.0.cancel(env);
+    }
+}
+
+impl<E: Element, M> Graph<E, M> {
+    /// What a net starts with: no elements.
+    fn new() -> Graph<E, M> {
+        Graph {
+            id: None,
+            elements: Table::default(),
+            next: 0,
+            plugs: Table::default(),
+            graph: Table::default(),
+            ends: Table::default(),
+            wakes: Table::default(),
+            wake_of: Table::default(),
+            machines: Table::default(),
+            next_machine: 0,
+            wire_of: Table::default(),
+            inboxes: Table::default(),
+            door: None,
+            ask: None,
+            work: Fifo::default(),
+            unowned: Vec::new(),
+            unplugged: Vec::new(),
+        }
+    }
+
+    /// Names the net in `network`, and returns its name.
+    fn name(&mut self, network: &mut NetState) -> FabricId {
+        assert!(self.id.is_none(), "a net is started once");
+        let id = network.add_fabric();
+        self.id = Some(id);
+        id
+    }
+
+    /// Adds `element`, with no plugs.
+    pub fn add(&mut self, element: impl Into<E>) -> ElementId {
+        let id = ElementId(self.next);
+        self.next = self
+            .next
+            .checked_add(1)
+            .expect("a net has fewer than 2^32 elements");
+        self.elements.insert(id, element.into());
+        id
+    }
+
+    /// Wires `end`, which belongs to no proc, to `element` in `role`. The
+    /// net takes the end in its first step. False, and the end is not
+    /// wired, when the element refuses the role; the caller still has the
+    /// end.
+    ///
+    /// # Panics
+    ///
+    /// If the net has no element `element`.
+    pub fn plug(&mut self, element: ElementId, end: LinkEnd, role: Role) -> bool {
+        let mut out = Out::default();
+        let Some(plug) = self.wire(element, Hop::End(end), role, &mut out) else {
+            return false;
+        };
+        self.ends.insert(end, (element, plug));
+        self.unowned.push(end);
+        self.unplug_before_run(element, out);
+        true
+    }
+
+    /// Wires elements `a` and `b` to each other, each in its role. False,
+    /// and nothing is wired, when either refuses.
+    ///
+    /// # Panics
+    ///
+    /// If the net has no element `a` or `b`.
+    pub fn join(&mut self, a: ElementId, a_role: Role, b: ElementId, b_role: Role) -> bool {
+        let (a_plug, b_plug) = (self.next_plug(a), self.next_plug(b));
+        // Each element's unplugs are its own plugs, so each gets an `Out`.
+        let (mut a_out, mut b_out) = (Out::default(), Out::default());
+        if !self.element_mut(a).plug(a_plug, a_role, &mut a_out) {
+            return false;
+        }
+        if !self.element_mut(b).plug(b_plug, b_role, &mut b_out) {
+            // What `a` gave up to take the plug is gone from it either way.
+            self.element_mut(a).closed(a_plug);
+            self.unplug_before_run(a, a_out);
+            return false;
+        }
+        self.graph.insert((a, a_plug), Hop::Element(b, b_plug));
+        self.graph.insert((b, b_plug), Hop::Element(a, a_plug));
+        self.unplug_before_run(a, a_out);
+        self.unplug_before_run(b, b_out);
+        true
+    }
+
+    /// The element `id`, to change.
+    fn element_mut(&mut self, id: ElementId) -> &mut E {
+        self.elements
+            .get_mut(&id)
+            .expect("a net wires only its own elements")
+    }
+
+    /// The next plug of `element`.
+    fn next_plug(&mut self, element: ElementId) -> Plug {
+        let next = self.plugs.get(&element).copied().unwrap_or(0);
+        self.plugs.insert(
+            element,
+            next.checked_add(1)
+                .expect("an element has fewer than 2^32 plugs"),
+        );
+        Plug(next)
+    }
+
+    /// Gives `element` a new plug in `role` that leads to `to`. `None`
+    /// when the element refuses the role.
+    fn wire(&mut self, element: ElementId, to: Hop, role: Role, out: &mut Out) -> Option<Plug> {
+        let plug = self.next_plug(element);
+        if !self.element_mut(element).plug(plug, role, out) {
+            return None;
+        }
+        self.graph.insert((element, plug), to);
+        Some(plug)
+    }
+
+    /// Unplugs, before the net runs, the plugs `element` gave up: their
+    /// ends belong to no proc, so the net closes them in its first step.
+    fn unplug_before_run(&mut self, element: ElementId, out: Out) {
+        for plug in out.unplugged {
+            if let Some(hop) = self.graph.remove(&(element, plug))
+                && let Some(end) = self.forget(hop)
+            {
+                self.unplugged.push(end);
+            }
+        }
+    }
+
+    /// Forgets the far side of a plug that was unwired: an end, or the
+    /// element plug wired to it, which is told its plug closed. What it
+    /// gives up in turn is unwired too.
+    fn forget(&mut self, hop: Hop) -> Option<LinkEnd> {
+        match hop {
+            Hop::End(end) => {
+                self.ends.remove(&end);
+                self.unowned.retain(|&left| left != end);
+                Some(end)
+            }
+            Hop::Element(element, plug) => {
+                self.graph.remove(&(element, plug));
+                if let Some(e) = self.elements.get_mut(&element) {
+                    e.closed(plug);
+                }
+                None
+            }
+            Hop::Machine(machine) => {
+                // The machine is attached to nothing: what it sends is
+                // dropped until it is attached again.
+                self.wire_of.remove(&machine);
+                None
+            }
+        }
+    }
+
+    /// Unplugs `plug` of `element` while the net runs: closes the end
+    /// wired there, or tells the element wired there.
+    fn unplug<S, P>(&mut self, env: &mut Env<'_, S, P>, element: ElementId, plug: Plug) {
+        if let Some(hop) = self.graph.remove(&(element, plug))
+            && let Some(end) = self.forget(hop)
+        {
+            env.close(end);
+        }
+    }
+
+    /// What `element` sent and asked for in its last call: the packets go
+    /// on the work list, the plugs it gave up are unplugged, and its wake
+    /// is kept.
+    fn take_out<S, P>(&mut self, env: &mut Env<'_, S, P>, element: ElementId, out: &mut Out) {
+        for (plug, packet) in out.sent.drain(..) {
+            if let Some(hop) = self.graph.get(&(element, plug)).copied() {
+                self.send(env, hop, packet);
+            }
+        }
+        for plug in std::mem::take(&mut out.unplugged) {
+            self.unplug(env, element, plug);
+        }
+        self.keep_wake(Node::Element(element), out);
+    }
+
+    /// What `machine` sent and asked for in its last call: the packets go
+    /// in through its wire, whatever plug they were sent out of, and its
+    /// wake is kept. A machine has no plugs to unplug.
+    fn take_machine_out<S, P>(
+        &mut self,
+        env: &mut Env<'_, S, P>,
+        machine: MachineNode,
+        out: &mut Out,
+    ) {
+        let wire = self.wire_of.get(&machine).copied();
+        for (_, packet) in out.sent.drain(..) {
+            if let Some(hop) = wire {
+                self.send(env, hop, packet);
+            }
+        }
+        out.unplugged.clear();
+        self.keep_wake(Node::Machine(machine), out);
+    }
+
+    /// Sends `packet` to `hop`: on the work list for a node, or on its link
+    /// for an end.
+    fn send<S, P>(&mut self, env: &mut Env<'_, S, P>, hop: Hop, packet: Packet) {
+        match hop {
+            Hop::Element(next, at) => self.work.push_back(Work::Element(next, at, packet)),
+            Hop::Machine(machine) => self.work.push_back(Work::Machine(machine, packet)),
+            Hop::End(end) => {
+                // A packet the end's link has no room for is dropped, as a
+                // full queue drops it, and the peer sends it again.
+                let _ = env.send(end, packet);
+            }
+        }
+    }
+
+    /// Keeps the wake `node` asked for in its last call, in place of the
+    /// one it asked for before.
+    fn keep_wake(&mut self, node: Node, out: &mut Out) {
+        if let Some(at) = out.wake.take() {
+            if let Some(old) = self.wake_of.insert(node, at) {
+                self.wakes.remove(&(old, node));
+            }
+            self.wakes.insert((at, node), ());
+        }
+    }
+
+    /// Follows the packets on the work list through the nodes, at most
+    /// [`TURN`] calls of a node. True when packets are left on it, such as
+    /// one that goes around a loop of routes that keep its TTL: they go on
+    /// in the net's next step.
+    fn follow<S, P>(&mut self, env: &mut Env<'_, S, P>, out: &mut Out) -> bool
+    where
+        M: Machine<S, P>,
+    {
+        let now = env.now();
+        for _ in 0..TURN {
+            match self.work.pop_front() {
+                None => return false,
+                Some(Work::Element(element, plug, packet)) => {
+                    if let Some(e) = self.elements.get_mut(&element) {
+                        e.forward(now, plug, packet, out);
+                        self.take_out(env, element, out);
+                    }
+                }
+                Some(Work::Machine(machine, packet)) => {
+                    if let Some(m) = self.machines.get_mut(&machine) {
+                        m.arrive(env, packet, out);
+                        self.take_machine_out(env, machine, out);
+                    }
+                }
+            }
+        }
+        !self.work.is_empty()
+    }
+
+    /// Takes the ends wired before the net ran, makes each machine's inbox
+    /// and its own door inbox and ask, and says where the door is in the
+    /// world's state.
+    fn open<S: Network, P>(&mut self, env: &mut Env<'_, S, P>)
+    where
+        M: Machine<S, P>,
+    {
+        for end in std::mem::take(&mut self.unowned) {
+            env.take(end);
+        }
+        for end in std::mem::take(&mut self.unplugged) {
+            close_unowned(env, end);
+        }
+        let machines: Vec<MachineNode> = self.machines.iter().map(|(&id, _)| id).collect();
+        for id in machines {
+            let (read, post) = env.inbox(None);
+            if let Some(machine) = self.machines.get_mut(&id) {
+                machine.opened(post);
+            }
+            self.inboxes.insert(read, id);
+        }
+        let (read, post) = env.inbox(None);
+        let ask = env.ask();
+        self.door = Some(read);
+        self.ask = Some(ask);
+        let door = env
+            .state()
+            .network()
+            .door(self.id.expect("a net runs once started"))
+            .expect("a net runs under a name from NetState::add_fabric, once");
+        door.post = Some(post);
+        door.ask = Some(ask);
+    }
+
+    /// Empties the door inbox, notes an answer to the ask, and applies the
+    /// changes queued for the net. True when one of them stops it.
+    fn apply<S: Network, P>(&mut self, env: &mut Env<'_, S, P>, out: &mut Out) -> bool {
+        if let Some(door) = self.door {
+            while let Ok(Some(ring)) = env.recv(door) {
+                drop(ring);
+            }
+        }
+        if let Some(ask) = self.ask {
+            let _ = env.ask_again(ask);
+        }
+        while let Some(change) = env
+            .state()
+            .network()
+            .door(self.id.expect("a net runs once started"))
+            .and_then(|door| door.changes.pop_front())
+        {
+            match change {
+                Change::Plug { element, end, role } => {
+                    if self.elements.get(&element).is_none() {
+                        close_unowned(env, end);
+                        continue;
+                    }
+                    env.take(end);
+                    match self.wire(element, Hop::End(end), role, out) {
+                        Some(plug) => {
+                            self.ends.insert(end, (element, plug));
+                        }
+                        None => env.close(end),
+                    }
+                    self.take_out(env, element, out);
+                }
+                Change::Stop => return true,
+            }
+        }
+        false
+    }
+
+    /// Forgets the net in the world's state, and closes the ends of the
+    /// changes it did not apply.
+    fn close_door<S: Network, P>(&self, env: &mut Env<'_, S, P>) {
+        for end in env
+            .state()
+            .network()
+            .close_door(self.id.expect("a net runs once started"))
+        {
+            close_unowned(env, end);
+        }
+    }
+}
+
+impl<E: Element, M> Graph<E, M> {
+    /// One step of the net: see the [module](self).
+    fn step<S: Network, P>(&mut self, env: &mut Env<'_, S, P>) -> Poll<()>
+    where
+        M: Machine<S, P>,
+    {
+        let mut out = Out::default();
+        if self.door.is_none() {
+            self.open(env);
+        }
+        if self.apply(env, &mut out) {
+            // The ends the net holds close as it retires.
+            self.close_door(env);
+            return Poll::Ready(());
+        }
+        let now = env.now();
+        while let Some((&(at, node), _)) = self.wakes.first() {
+            if at > now {
+                break;
+            }
+            self.wakes.remove(&(at, node));
+            self.wake_of.remove(&node);
+            match node {
+                Node::Element(element) => {
+                    if let Some(e) = self.elements.get_mut(&element) {
+                        e.on_wake(now, &mut out);
+                        self.take_out(env, element, &mut out);
+                    }
+                }
+                Node::Machine(machine) => {
+                    if let Some(m) = self.machines.get_mut(&machine) {
+                        m.on_wake(env, &mut out);
+                        self.take_machine_out(env, machine, &mut out);
+                    }
+                }
+            }
+        }
+        // What the changes and the wakes sent, and what a loop of
+        // elements left from the last step.
+        let mut more = self.follow(env, &mut out);
+        // What the machines' connections sent, each packet in through its
+        // machine's wire.
+        let inboxes: Vec<(LinkEnd, MachineNode)> =
+            self.inboxes.iter().map(|(&end, &m)| (end, m)).collect();
+        for (inbox, machine) in inboxes {
+            let mut taken = 0;
+            while let Ok(Some(packet)) = env.recv(inbox) {
+                if let Some(hop) = self.wire_of.get(&machine).copied() {
+                    self.send(env, hop, packet);
+                    more |= self.follow(env, &mut out);
+                }
+                taken += 1;
+                if taken == TURN {
+                    more = true;
+                    break;
+                }
+            }
+        }
+        let ends: Vec<(LinkEnd, (ElementId, Plug))> =
+            self.ends.iter().map(|(&end, &at)| (end, at)).collect();
+        for (end, (element, plug)) in ends {
+            let mut taken = 0;
+            loop {
+                if taken == TURN {
+                    more = true;
+                    break;
+                }
+                match env.recv(end) {
+                    Ok(Some(packet)) => {
+                        taken += 1;
+                        self.work.push_back(Work::Element(element, plug, packet));
+                        more |= self.follow(env, &mut out);
+                    }
+                    Ok(None) => break,
+                    Err(_closed) => {
+                        // The link goes once both its ends are closed.
+                        env.close(end);
+                        self.ends.remove(&end);
+                        self.graph.remove(&(element, plug));
+                        if let Some(e) = self.elements.get_mut(&element) {
+                            e.closed(plug);
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+        match self.wakes.first() {
+            // An element asked, in this step, to be woken at a time that
+            // has come: the net steps again in this turn.
+            Some((&(at, _), _)) if at <= now => more = true,
+            Some((&(at, _), _)) => env.wake_at(at).expect("a time after now"),
+            None => {}
+        }
+        if more {
+            env.again();
+        }
+        Poll::Pending
+    }
+
+    /// Forgets the net in the world's state, and closes the ends of the
+    /// changes it did not apply. The ends it holds close as it retires.
+    fn cancel<S: Network, P>(self, env: &mut Env<'_, S, P>) {
+        self.close_door(env);
+    }
+}
+
+/// A step that queues a change for net `net` and rings it, done at once:
+/// what a proc does to wire an end it made, such as an attachment's, into
+/// a running net. The end must belong to no proc.
+#[derive(Debug, Fork)]
+pub struct Ring {
+    net: FabricId,
+    change: Option<Change>,
+}
+
+impl Ring {
+    /// A ring of `net` with `change`.
+    pub fn new(net: FabricId, change: Change) -> Ring {
+        Ring {
+            net,
+            change: Some(change),
+        }
+    }
+}
+
+impl<S: Network, P> Step<S, P> for Ring {
+    type Output = ();
+
+    fn step(&mut self, env: &mut Env<'_, S, P>) -> Poll<()> {
+        let change = self.change.take().expect("a ring is stepped once");
+        let Some(door) = env.state().network().door(self.net) else {
+            // The net has ended: the change's end closes.
+            if let Some(end) = change.into_end() {
+                close_unowned(env, end);
+            }
+            return Poll::Ready(());
+        };
+        door.queue(change);
+        if let Some(post) = door.post() {
+            // The inbox has no limit, so it takes the ring; one in a
+            // closed inbox is dropped, and so is the change with its net.
+            let _ = env.send(post, Packet::new(Vec::new()));
+        }
+        Poll::Ready(())
+    }
+}
+
+/// A step that starts a net as a proc of its own, done at once: it names
+/// the net in the world's state and spawns it under no proc, so it runs
+/// until it is cancelled, whatever becomes of the proc that started it.
+/// Its output is the net's name, for the changes made while it runs.
+#[derive(Fork)]
+pub struct Start<E, M = NoMachine> {
+    net: Option<Fabric<E, M>>,
+}
+
+impl<E, M> Start<E, M> {
+    /// A start of `net`.
+    pub fn new(net: Fabric<E, M>) -> Start<E, M> {
+        Start { net: Some(net) }
+    }
+}
+
+impl<S: Network, P: From<Fabric<E, M>>, E: Element, M: Machine<S, P>> Step<S, P> for Start<E, M> {
+    type Output = FabricId;
+
+    fn step(&mut self, env: &mut Env<'_, S, P>) -> Poll<FabricId> {
+        let mut net = self.net.take().expect("a start is stepped once");
+        let id = net.0.name(env.state().network());
+        env.spawn_free(net);
+        Poll::Ready(id)
+    }
+}
+
+/// Starts `net` as a proc of its own, as the world's owner: names it in
+/// the world's state and spawns it under no proc. Returns its name, for
+/// the changes made while it runs.
+pub fn start<S: Network, P, E: Element, M: Machine<S, P>>(
+    world: &mut World<S, P>,
+    mut net: Fabric<E, M>,
+) -> FabricId
+where
+    P: Step<S, P, Output = ()> + From<Fabric<E, M>>,
+{
+    let id = net.0.name(world.state_mut().network());
+    world.spawn(None, net);
+    id
+}
+
+/// Queues `change` for net `net` and rings it, as the world's owner: what
+/// the owner does to wire an attachment's end, made with
+/// [`World::attach`], into a running net. A net that has ended closes the
+/// change's end.
+pub fn change<S: Network, P>(world: &mut World<S, P>, net: FabricId, change: Change) {
+    let Some(door) = world.state_mut().network().door(net) else {
+        if let Some(end) = change.into_end() {
+            world.close(end);
+        }
+        return;
+    };
+    door.queue(change);
+    if let Some(ask) = door.ask() {
+        world.answer(ask);
+    }
+}

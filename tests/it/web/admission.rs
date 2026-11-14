@@ -216,12 +216,12 @@ async fn get_and_hold(
     to: Ipv4Addr,
 ) -> Result<(String, tcp::TcpConnection), ConnError> {
     let mut conn = m.tcp.connect(fcx, SocketAddr::new(to.into(), 80)).await?;
-    conn.write_all(fcx, b"GET / HTTP/1.0\r\nHost: plain.test\r\n\r\n")
+    fcx.until_cancelled(conn.write_all(b"GET / HTTP/1.0\r\nHost: plain.test\r\n\r\n"))
         .await?;
     let mut got = Vec::new();
     let mut buf = [0u8; 4096];
     loop {
-        match conn.read(fcx, &mut buf).await {
+        match fcx.until_cancelled(conn.read(&mut buf)).await {
             Ok(0) => break,
             Ok(n) => got.extend_from_slice(&buf[..n]),
             Err(e) => return Err(e),
@@ -363,7 +363,7 @@ fn connections_that_send_nothing_are_closed() {
         let mut closed = std::collections::BTreeSet::new();
         while closed.len() < opened.len() {
             let packet = fcx
-                .race(Some(deadline), raw.recv(&fcx))
+                .race(Some(deadline), fcx.recv(&mut raw))
                 .await
                 .expect("idle connections did not close")
                 .unwrap();
@@ -675,13 +675,17 @@ fn malformed_dns_does_not_break_the_server() {
         );
         let dns_tcp = SocketAddr::new(GATEWAY.into(), 53);
         let mut c1 = b.tcp.connect(&fcx, dns_tcp).await.unwrap();
-        c1.write_all(&fcx, &[0xff, 0xff, 1, 2, 3]).await.unwrap();
+        fcx.until_cancelled(c1.write_all(&[0xff, 0xff, 1, 2, 3]))
+            .await
+            .unwrap();
         let mut c2 = b.tcp.connect(&fcx, dns_tcp).await.unwrap();
-        c2.write_all(&fcx, &[0, 3, 1, 2, 3, 0, 0]).await.unwrap();
+        fcx.until_cancelled(c2.write_all(&[0, 3, 1, 2, 3, 0, 0]))
+            .await
+            .unwrap();
         let mut c3 = b.tcp.connect(&fcx, dns_tcp).await.unwrap();
         let mut framed = (good.len() as u16).to_be_bytes().to_vec();
         framed.extend_from_slice(&good);
-        c3.write_all(&fcx, &framed).await.unwrap();
+        fcx.until_cancelled(c3.write_all(&framed)).await.unwrap();
         let mut len = [0u8; 2];
         read_exact(&fcx, &mut c3, &mut len).await;
         let mut reply = vec![0u8; u16::from_be_bytes(len) as usize];
@@ -795,23 +799,33 @@ fn a_huge_or_garbage_tls_hello_closes_only_that_connection() {
         record.extend(std::iter::repeat_n(0u8, 0x4000));
         let mut closed = false;
         for _ in 0..32 {
-            if huge.write_all(&fcx, &record).await.is_err() {
+            if fcx.until_cancelled(huge.write_all(&record)).await.is_err() {
                 closed = true;
                 break;
             }
         }
         let mut buf = [0u8; 64];
-        let end = timeout(&fcx, Duration::from_secs(2), huge.read(&fcx, &mut buf)).await;
+        let end = timeout(
+            &fcx,
+            Duration::from_secs(2),
+            fcx.until_cancelled(huge.read(&mut buf)),
+        )
+        .await;
         assert!(
             closed || matches!(end, Some(Ok(0)) | Some(Err(_))),
             "the huge hello was not refused: {end:?}"
         );
         // Plain garbage.
         let mut junk = m.tcp.connect(&fcx, to).await.unwrap();
-        junk.write_all(&fcx, b"GET / HTTP/1.1\r\nHost: secure.test\r\n\r\n")
+        fcx.until_cancelled(junk.write_all(b"GET / HTTP/1.1\r\nHost: secure.test\r\n\r\n"))
             .await
             .unwrap();
-        let end = timeout(&fcx, Duration::from_secs(2), junk.read(&fcx, &mut buf)).await;
+        let end = timeout(
+            &fcx,
+            Duration::from_secs(2),
+            fcx.until_cancelled(junk.read(&mut buf)),
+        )
+        .await;
         assert!(
             matches!(end, Some(Ok(0)) | Some(Err(_))),
             "garbage was not refused: {end:?}"

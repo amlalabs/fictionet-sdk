@@ -1,7 +1,7 @@
 //! TCP: listeners and connections for a machine on the simulated network.
 //!
 //! Use this module to give a machine TCP, so that a sandbox can connect to
-//! it, or so that it can connect out. [`endpoint`] takes an [`Interface`]
+//! it, or so that it can connect out. [`endpoint`] takes an [`End`]
 //! that carries the machine's TCP packets, and the machine's address. It
 //! returns an [`Endpoint`], one machine's TCP. From it you
 //! [`listen`](Endpoint::listen) on a port and [`accept`](Listener::accept)
@@ -19,7 +19,7 @@
 //! stack with no I/O of its own. An endpoint is one background task that
 //! feeds it packets and sends what it gives back, and its listeners and
 //! connections send it commands and read the events it gives up. The
-//! interface an endpoint takes comes from
+//! end an endpoint takes comes from
 //! [`ip::split_protocols`](fictionet::stdlib::network::ip::split_protocols), which
 //! splits a machine's packets so that only TCP, and ICMP errors about it,
 //! reach this layer.
@@ -66,6 +66,7 @@ use smoltcp::iface::{Config, Context as TcpContext, SocketHandle, SocketSet};
 use smoltcp::socket::tcp::{self as stcp, State as TcpState};
 use smoltcp::wire::{Ipv4Packet, TcpOption as WireOption, TcpPacket, TcpRepr, TcpSum};
 
+use fictionet::run::RunProc;
 use fictionet::stdlib::layer::{
     Admit, Budget, ByteStream, Child, ChildId, Chunk, Closing, Driver, DriverError, MessageCommand,
     MessageEvent, Messages, MuxCommand, MuxEvent, MuxOp, PacketCommand, PacketEvent, StreamCommand,
@@ -82,7 +83,8 @@ use fictionet::stdlib::network::transport::{
 };
 use fictionet::stdlib::network::{ConnError, Connection, Read};
 use fictionet::time::{Duration, Instant};
-use fictionet::{Cx, Entropy, Error, Interface, Packet};
+use fictionet::world::Env;
+use fictionet::{AsyncState, Cx, End, Entropy, Error, Packet};
 
 mod applications;
 mod engine;
@@ -965,7 +967,7 @@ pub use smoltcp::wire::{OptionLayout, OptionOrder};
 /// RSTs. Live handles and sockets still closing are not evicted. A socket
 /// in TIME-WAIT has nothing to read or send, so it holds no buffer.
 #[track_caller]
-pub fn endpoint(fcx: &Cx, inner: impl Interface, addr: IpAddr) -> Endpoint {
+pub fn endpoint(fcx: &Cx, inner: impl Into<End>, addr: IpAddr) -> Endpoint {
     endpoint_with(fcx, inner, addr, Options::default())
 }
 
@@ -1022,7 +1024,7 @@ impl Options {
     /// suite, described in `CONTRIBUTING.md`.
     ///
     /// Larger buffers cost memory only as data passes through them, but they
-    /// let each connection put more packets in flight at once. Interfaces
+    /// let each connection put more packets in flight at once. Links
     /// with a size limit on the way, such as those of
     /// [`split_protocols`](fictionet::stdlib::network::ip::split_protocols), drop what
     /// does not fit, and TCP then sends it again.
@@ -1078,7 +1080,7 @@ impl Options {
 /// # }
 /// ```
 #[track_caller]
-pub fn endpoint_with(fcx: &Cx, inner: impl Interface, addr: IpAddr, options: Options) -> Endpoint {
+pub fn endpoint_with(fcx: &Cx, inner: impl Into<End>, addr: IpAddr, options: Options) -> Endpoint {
     let (endpoint, task) = prepare_endpoint(fcx, inner, addr, options);
     task.start(fcx);
     endpoint
@@ -1104,7 +1106,7 @@ impl<F: Future<Output = fictionet::Result> + Send + 'static> Prepared<F> {
 /// discard the preparation. Uses `fcx` for the clock and randomness.
 pub fn prepare_endpoint(
     fcx: &Cx,
-    inner: impl Interface,
+    inner: impl Into<End>,
     addr: IpAddr,
     options: Options,
 ) -> (
@@ -1119,7 +1121,7 @@ pub fn prepare_endpoint(
         addr,
         budget: fcx.unlimited_budget(),
     });
-    let task = super::endpoint::drive(fcx, inner, Some(tcp), None, None, ip);
+    let task = super::endpoint::drive(fcx, inner.into(), Some(tcp), None, None, ip);
     (endpoint, Prepared { task })
 }
 
@@ -2364,15 +2366,11 @@ impl TcpConnection {
     /// up: `end` once the peer will send nothing more.
     fn poll_take<T>(
         &mut self,
-        fcx: &Cx,
-        cx: &mut Context<'_>,
+        waker: &Waker,
         max: usize,
         end: T,
         mut take: impl FnMut(&mut Routes, ChildId) -> Option<T>,
     ) -> Poll<Result<T, ConnError>> {
-        if fcx.is_cancelled() {
-            return Poll::Ready(Err(ConnError::Cancelled));
-        }
         let old = {
             let mut host = self.shared.lock();
             if host.routes.stopped {
@@ -2402,8 +2400,8 @@ impl TcpConnection {
             }
             let link = host.routes.links.get_mut(&self.id).expect("a live link");
             match &link.read {
-                Some(w) if w.will_wake(cx.waker()) => None,
-                _ => link.read.replace(cx.waker().clone()),
+                Some(w) if w.will_wake(waker) => None,
+                _ => link.read.replace(waker.clone()),
             }
         };
         drop(old);
@@ -2414,14 +2412,10 @@ impl TcpConnection {
     /// gives as a chunk once there is room for them.
     fn poll_send(
         &mut self,
-        fcx: &Cx,
-        cx: &mut Context<'_>,
+        waker: &Waker,
         len: usize,
         piece: impl FnOnce(usize) -> Chunk,
     ) -> Poll<Result<usize, ConnError>> {
-        if fcx.is_cancelled() {
-            return Poll::Ready(Err(ConnError::Cancelled));
-        }
         let old = {
             let mut host = self.shared.lock();
             if host.routes.stopped {
@@ -2450,8 +2444,8 @@ impl TcpConnection {
             }
             let link = host.routes.links.get_mut(&self.id).expect("a live link");
             match &link.write {
-                Some(w) if w.will_wake(cx.waker()) => None,
-                _ => link.write.replace(cx.waker().clone()),
+                Some(w) if w.will_wake(waker) => None,
+                _ => link.write.replace(waker.clone()),
             }
         };
         drop(old);
@@ -2459,51 +2453,54 @@ impl TcpConnection {
     }
 }
 
-impl Connection for TcpConnection {
+impl Connection<AsyncState, RunProc> for TcpConnection {
     fn poll_read(
         &mut self,
-        fcx: &Cx,
-        cx: &mut Context<'_>,
+        env: &mut Env<'_, AsyncState, RunProc>,
         buf: &mut [u8],
     ) -> Poll<Result<usize, ConnError>> {
-        self.poll_take(fcx, cx, buf.len(), 0, |routes, id| routes.read(id, buf))
+        self.poll_take(&env.task_waker(), buf.len(), 0, |routes, id| {
+            routes.read(id, buf)
+        })
     }
 
     /// Hands over the chunk the transport brought up, without copying it.
     fn poll_read_owned(
         &mut self,
-        fcx: &Cx,
-        cx: &mut Context<'_>,
+        env: &mut Env<'_, AsyncState, RunProc>,
         buf: &mut [u8],
     ) -> Poll<Result<Read, ConnError>> {
         let max = buf.len();
-        self.poll_take(fcx, cx, max, Read::Copied(0), |routes, id| {
+        self.poll_take(&env.task_waker(), max, Read::Copied(0), |routes, id| {
             routes.take(id, max)
         })
     }
 
     fn poll_write(
         &mut self,
-        fcx: &Cx,
-        cx: &mut Context<'_>,
+        env: &mut Env<'_, AsyncState, RunProc>,
         data: &[u8],
     ) -> Poll<Result<usize, ConnError>> {
-        self.poll_send(fcx, cx, data.len(), |n| Chunk::unpaid(data[..n].to_vec()))
+        self.poll_send(&env.task_waker(), data.len(), |n| {
+            Chunk::unpaid(data[..n].to_vec())
+        })
     }
 
     /// Sends a piece of `data` that shares its bytes, without copying them.
     fn poll_write_chunk(
         &mut self,
-        fcx: &Cx,
-        cx: &mut Context<'_>,
+        env: &mut Env<'_, AsyncState, RunProc>,
         data: &Chunk,
     ) -> Poll<Result<usize, ConnError>> {
-        self.poll_send(fcx, cx, data.len(), |n| data.slice(0..n))
+        self.poll_send(&env.task_waker(), data.len(), |n| data.slice(0..n))
     }
 
     /// Sends a FIN once the peer has acknowledged every byte already written.
-    /// Returns immediately. A cancel does not stop it.
-    fn poll_shutdown(&mut self, _fcx: &Cx, _cx: &mut Context<'_>) -> Poll<Result<(), ConnError>> {
+    /// Returns immediately.
+    fn poll_shutdown(
+        &mut self,
+        _env: &mut Env<'_, AsyncState, RunProc>,
+    ) -> Poll<Result<(), ConnError>> {
         let mut host = self.shared.lock();
         if host.routes.stopped {
             return Poll::Ready(Err(ConnError::Closed));
@@ -2521,7 +2518,11 @@ impl Connection for TcpConnection {
         Poll::Ready(Ok(()))
     }
 
-    fn poll_gone(&self, cx: &mut Context<'_>) -> Poll<()> {
-        poll_gone(&self.shared, self.id, cx)
+    fn poll_gone(&self, env: &mut Env<'_, AsyncState, RunProc>) -> Poll<()> {
+        poll_gone(
+            &self.shared,
+            self.id,
+            &mut Context::from_waker(&env.task_waker()),
+        )
     }
 }

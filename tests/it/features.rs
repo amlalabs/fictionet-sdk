@@ -56,7 +56,7 @@ mod http {
         while !bytes.ends_with(b"\r\n\r\n") {
             let mut byte = [0];
             assert_eq!(
-                conn.read(fcx, &mut byte).await.unwrap(),
+                fcx.until_cancelled(conn.read(&mut byte)).await.unwrap(),
                 1,
                 "connection closed: {}",
                 String::from_utf8_lossy(&bytes)
@@ -101,20 +101,24 @@ mod http {
                 padding: None,
             }
             .write(&mut input)?;
-            conn.write_all(&fcx, &input).await?;
+            fcx.until_cancelled(conn.write_all(&input)).await?;
             let mut blocks = http2::HeaderBlocks::with_limits(Default::default());
             let mut body = Vec::new();
             let mut status = None;
             loop {
                 let mut bytes = vec![0; 9];
                 for byte in &mut bytes {
-                    assert_eq!(conn.read(&fcx, std::slice::from_mut(byte)).await?, 1);
+                    assert_eq!(
+                        fcx.until_cancelled(conn.read(std::slice::from_mut(byte)))
+                            .await?,
+                        1
+                    );
                 }
                 let header = http2::FrameHeader::parse(&bytes)?;
                 bytes.resize(9 + header.length, 0);
                 let mut at = 9;
                 while at < bytes.len() {
-                    let n = conn.read(&fcx, &mut bytes[at..]).await?;
+                    let n = fcx.until_cancelled(conn.read(&mut bytes[at..])).await?;
                     assert_ne!(n, 0);
                     at += n;
                 }
@@ -128,13 +132,14 @@ mod http {
                 }
                 match frame {
                     http2::Frame::Settings(s) if s.flags & 1 == 0 => {
-                        conn.write_all(
-                            &fcx,
-                            &http2::Settings {
-                                flags: 1,
-                                entries: Vec::new(),
-                            }
-                            .to_bytes()?,
+                        fcx.until_cancelled(
+                            conn.write_all(
+                                &http2::Settings {
+                                    flags: 1,
+                                    entries: Vec::new(),
+                                }
+                                .to_bytes()?,
+                            ),
                         )
                         .await?;
                     }
@@ -189,12 +194,12 @@ mod http {
                 let mut conn = client(&fcx, Wrapped(fictionet_extras::httpd::tower(app))).await;
                 let mut input = b"POST / HTTP/1.1\r\nHost: example.test\r\nConnection: keep-alive, Upgrade\r\nUpgrade: websocket\r\n".to_vec();
                 input.extend_from_slice(body);
-                conn.write_all(&fcx, &input).await?;
+                fcx.until_cancelled(conn.write_all(&input)).await?;
                 assert!(head(&fcx, &mut conn).await.starts_with("http/1.1 200"));
                 let mut bytes = [0; 10];
                 let mut at = 0;
                 while at < bytes.len() {
-                    let n = conn.read(&fcx, &mut bytes[at..]).await?;
+                    let n = fcx.until_cancelled(conn.read(&mut bytes[at..])).await?;
                     assert_ne!(n, 0);
                     at += n;
                 }
@@ -211,10 +216,10 @@ mod http {
         fictionet::block_on(fictionet::lab(Seed::from_u64(1), |fcx| async move {
             let app = axum::Router::new().route("/", axum::routing::post(|| async { "reached" }));
             let mut conn = client(&fcx, fictionet_extras::httpd::tower(app)).await;
-            conn.write_all(&fcx, b"POST / HTTP/1.1\r\nHost: example.test\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nContent-Length: 10\r\n\r\nbody").await?;
-            conn.shutdown(&fcx).await?;
+            fcx.until_cancelled(conn.write_all(b"POST / HTTP/1.1\r\nHost: example.test\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nContent-Length: 10\r\n\r\nbody")).await?;
+            fcx.until_cancelled(conn.shutdown()).await?;
             assert!(head(&fcx, &mut conn).await.starts_with("http/1.1 400"));
-            while conn.read(&fcx, &mut [0; 64]).await? != 0 {}
+            while fcx.until_cancelled(conn.read(&mut [0; 64])).await? != 0 {}
             fcx.cancel();
             Ok(())
         })).unwrap();
@@ -225,12 +230,12 @@ mod http {
         fictionet::block_on(fictionet::lab(Seed::from_u64(2), |fcx| async move {
             let router = fictionet_test_support::handler(|_: &mut fictionet::stdlib::web::httpd::Exchange<'_>, _: http::Request<bytes::Bytes>| http::Response::new("route response".into()));
             let mut conn = client(&fcx, router).await;
-            conn.write_all(&fcx, b"GET / HTTP/1.1\r\nHost: example.test\r\nConnection: upgrade\r\nUpgrade: websocket\r\n\r\n").await?;
+            fcx.until_cancelled(conn.write_all(b"GET / HTTP/1.1\r\nHost: example.test\r\nConnection: upgrade\r\nUpgrade: websocket\r\n\r\n")).await?;
             assert!(head(&fcx, &mut conn).await.starts_with("http/1.1 200"));
             let mut body = [0; 14];
             let mut n = 0;
             while n < body.len() {
-                let read = conn.read(&fcx, &mut body[n..]).await?;
+                let read = fcx.until_cancelled(conn.read(&mut body[n..])).await?;
                 assert!(read > 0);
                 n += read;
             }
@@ -265,7 +270,7 @@ mod http {
             request.extend(Message::Text("hello".into()).to_frame(Some([1, 2, 3, 4])).unwrap().to_bytes().unwrap());
             request.extend(Message::Ping(b"probe".to_vec()).to_frame(Some([5, 6, 7, 8])).unwrap().to_bytes().unwrap());
             request.extend(Message::Pong(b"unsolicited".to_vec()).to_frame(Some([9, 10, 11, 12])).unwrap().to_bytes().unwrap());
-            conn.write_all(&fcx, &request).await?;
+            fcx.until_cancelled(conn.write_all(&request)).await?;
             let response = head(&fcx, &mut conn).await;
             assert!(response.starts_with("http/1.1 101"), "{response}");
             assert!(response.contains("connection: upgrade\r\n"), "{response}");
@@ -278,18 +283,18 @@ mod http {
                         break;
                     }
                     let mut buf = [0; 1024];
-                    let n = conn.read(&fcx, &mut buf).await?;
+                    let n = fcx.until_cancelled(conn.read(&mut buf)).await?;
                     assert!(n > 0);
                     assert_eq!(stream.push(&buf[..n]), n);
                 }
             }
             assert!(stream.next().is_none());
             let close = Message::Close(Some(websocket::Close::new(1000)));
-            conn.write_all(&fcx, &close.to_frame(Some([1, 2, 3, 4]))?.to_bytes()?).await?;
+            fcx.until_cancelled(conn.write_all(&close.to_frame(Some([1, 2, 3, 4]))?.to_bytes()?)).await?;
             let mut reply = Vec::new();
             loop {
                 let mut buf = [0; 1024];
-                let n = conn.read(&fcx, &mut buf).await?;
+                let n = fcx.until_cancelled(conn.read(&mut buf)).await?;
                 if n == 0 { break; }
                 reply.extend_from_slice(&buf[..n]);
             }

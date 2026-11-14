@@ -11,7 +11,7 @@ use fictionet::stdlib::network::ConnectionExt;
 use fictionet::stdlib::network::ethernet::frame::{self, Frame, Mac};
 use fictionet::stdlib::network::ethernet::host::{Config, Host, Ipv4Config, Received};
 use fictionet::stdlib::protocols::arp;
-use fictionet::{Cx, End, Interface, InterfaceExt, Packet, Seed};
+use fictionet::{Cx, End, Packet, Seed};
 use fictionet_host::raw::{EthernetFrame, RawAttachment, RawWire};
 use fictionet_test_support::sandbox::machine;
 use fictionet_test_support::world::{seeded_world, world};
@@ -77,7 +77,7 @@ async fn card(
     }
     loop {
         tokio::select! {
-            packet = end.recv(&fcx) => {
+            packet = fcx.recv(&mut end) => {
                 let frame = host.send(fcx.now(), &packet?).expect("the gateway is resolved");
                 raw.send(&fcx, EthernetFrame(frame)).await?;
             }
@@ -359,11 +359,12 @@ fn seeded_visit(seed: Seed) -> (Vec<Vec<u8>>, Written) {
                 .tcp
                 .connect(&fcx, SocketAddr::new(SEEDED_SERVER.into(), 22))
                 .await?;
-            conn.write_all(&fcx, b"SSH-2.0-OpenSSH_9.6\r\n").await?;
+            fcx.until_cancelled(conn.write_all(b"SSH-2.0-OpenSSH_9.6\r\n"))
+                .await?;
             let mut bytes = Vec::new();
             let mut buf = [0; 4096];
             loop {
-                let n = conn.read(&fcx, &mut buf).await?;
+                let n = fcx.until_cancelled(conn.read(&mut buf)).await?;
                 assert!(n > 0, "the server closed before its KEXINIT");
                 bytes.extend_from_slice(&buf[..n]);
                 let Some(line) = bytes.windows(2).position(|w| w == b"\r\n") else {

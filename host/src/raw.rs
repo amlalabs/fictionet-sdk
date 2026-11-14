@@ -1,9 +1,10 @@
 //! Whole Ethernet frames between a world and the packet backend that
 //! drives a NIC.
 //!
-//! This link carries Ethernet frames, not the IP packets of Fictionet's
-//! `Interface`. Each direction holds at most 64 frames. When the receive
-//! queue is full, the backend keeps reading and counts discarded frames.
+//! This link carries Ethernet frames, not the IP packets a Fictionet
+//! [`End`](fictionet::End) carries. Each direction holds at most 64
+//! frames. When the receive queue is full, the backend keeps reading and
+//! counts discarded frames.
 //!
 //! # Packet backends
 //!

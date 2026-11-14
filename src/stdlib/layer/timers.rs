@@ -83,6 +83,55 @@ impl<T: Ord + Copy + Fork, const N: usize> Fork for Timetable<T, N> {
     }
 }
 
+/// Two tables are equal when they arm the same timers for the same times,
+/// in the same order, and wait on the same refusal: they fire the same.
+impl<T: Ord + Copy, const N: usize> PartialEq for Timetable<T, N> {
+    fn eq(&self, other: &Timetable<T, N>) -> bool {
+        self.entries.by_time == other.entries.by_time
+            && self.entries.armed == other.entries.armed
+            && self.refused == other.refused
+    }
+}
+
+impl<T: Ord + Copy, const N: usize> Eq for Timetable<T, N> {}
+
+impl<T: Ord + Copy + std::hash::Hash, const N: usize> std::hash::Hash for Timetable<T, N> {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.entries.by_time.hash(state);
+        self.entries.armed.hash(state);
+        (self.refused)
+            .map(|r| (r.layer, r.refused.at, r.refused.now))
+            .hash(state);
+    }
+}
+
+/// Each timer's time goes to the basis, so a table is read relative to the
+/// world's clock.
+impl<T: Ord + Copy, const N: usize> fictionet::world::Rebase for Timetable<T, N> {
+    fn rebase(&mut self, basis: &mut fictionet::world::Basis) {
+        let mut armed = Vec::with_capacity(self.entries.by_time.len());
+        while let Some(entry) = self.entries.by_time.pop_first() {
+            armed.push(entry);
+        }
+        for ((mut at, arming), named) in armed {
+            basis.time(&mut at);
+            self.entries.by_time.insert((at, arming), named);
+        }
+    }
+}
+
+impl<T: PartialEq> PartialEq for Named<T> {
+    fn eq(&self, other: &Named<T>) -> bool {
+        self.0 == other.0
+    }
+}
+
+impl<T: std::hash::Hash> std::hash::Hash for Named<T> {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.0.hash(state);
+    }
+}
+
 impl<T: Fork> Fork for Named<T> {
     fn fork(&self) -> Named<T> {
         Named(self.0.fork())

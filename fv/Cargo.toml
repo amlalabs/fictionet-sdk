@@ -23,6 +23,7 @@ smoltcp = { path = "../smoltcp", default-features = false }
 # feature links libFuzzer, to fuzz the targets on the host:
 # `cargo fuzz run --features libfuzzer <target>`.
 libfuzzer-sys = { version = "0.4", default-features = false }
+http = "1"
 
 # The tls and quic harnesses open records with ring, the same ring rustls
 # and quinn-proto use, and seed key exchanges through it; quinn-proto
@@ -38,6 +39,8 @@ libfuzzer = ["libfuzzer-sys/link_libfuzzer", "reasons"]
 # Failure reasons formatted with the values they name, for the explorer
 # and libFuzzer. The proved binaries format nothing.
 reasons = []
+# The form the binary proofs are about; leaves out test-run limits.
+proved = []
 
 # Not part of the SDK's workspace.
 [workspace]
@@ -128,6 +131,13 @@ bench = false
 [[bin]]
 name = "mptcp"
 path = "fuzz_targets/mptcp.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "http2"
+path = "fuzz_targets/http2.rs"
 test = false
 doc = false
 bench = false
