@@ -840,6 +840,41 @@ fn a_reused_id_meets_no_end_of_the_proc_that_had_it() {
     assert!(world.core.owners_hold());
 }
 
+/// A link whose limit is above half of what a count holds, with its queue
+/// nearly full: a packet that would take the queue past the limit is
+/// refused, and the queue's count stays as it was.
+#[test]
+fn a_nearly_full_queue_under_a_huge_limit_refuses_what_would_pass_it() {
+    let mut world = logged();
+    let limit = usize::MAX - 1;
+    let (end, peer) = world.link(Some(limit));
+    // A queue this full would take more memory than there is, so the test
+    // sets its count. Only the link's limit is asked of it: a packet the
+    // limit refuses never reaches the budget nodes.
+    let held = limit - 8;
+    world
+        .core
+        .links
+        .rest_mut(peer.link)
+        .expect("the link is here")
+        .end_mut(peer.side)
+        .held = held;
+    spawn_with(
+        &mut world,
+        &[end],
+        script(move |env| {
+            let sent = env.send(end, Packet::new([1; 16]));
+            assert!(sent.is_err(), "the packet does not fit under the limit");
+            note(env, 1);
+            Poll::Ready(())
+        }),
+    );
+    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
+    assert_eq!(world.state().tags(), [1]);
+    let ends = world.core.links.rest(peer.link).expect("the link is here");
+    assert_eq!(ends.end(peer.side).held, held, "nothing was queued");
+}
+
 #[test]
 fn a_full_link_refuses_and_a_read_wakes_the_sender() {
     let mut world = logged();
