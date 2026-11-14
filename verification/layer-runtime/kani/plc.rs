@@ -1,10 +1,13 @@
 //! Kani harnesses over the Nuclear PLC's Modbus/TCP server, `PlcServer`
-//! (demos/nuclear/world/src/plc.rs:64-157), the layer `plc::stack` puts
-//! on `Framed` (plc.rs:52-62).
+//! in demos/nuclear/world/src/plc.rs, the layer `plc::stack` puts on
+//! `Framed`.
 //!
 //! Included from `demos/nuclear/world/src/plc.rs` under `cfg(kani)` as a
-//! child module, so it drives the real `PlcServer` through a `Driver`, over
-//! a real `Plant`. It offers whole frames, as `Framed` hands them up: that
+//! child module, so it drives the real `PlcServer` through a `Driver`. Its
+//! plant is `Untouched`, which fails the proof if the server reads or
+//! writes it: none of these requests may reach the plant, and building a
+//! real one under the solver costs more than a harness has. It offers
+//! whole frames, as `Framed` hands them up: that
 //! `Framed` cuts bytes into frames in order, once each, is proved in
 //! `kani/framed.rs`, and the stream runner it runs under is explored in
 //! `explore/src/stream.rs`. Driving the
@@ -16,8 +19,8 @@
 //! (0x07), a write of multiple registers (0x10), device identification
 //! (0x2B), and one with the exception flag (0x83). No read or write the
 //! controller serves fits in two bytes, so each is answered from
-//! `Request::parse`, an exception or the device identification, and the
-//! solver never steps the plant's physics. The function is fixed per
+//! `Request::parse`, an exception or the device identification, without
+//! the plant. The function is fixed per
 //! harness because one symbolic function code over every branch of
 //! `Request::parse` did not fit in 10 GiB. Which answer a request gets is
 //! not what these check; that each request gets exactly one, in order,
@@ -29,7 +32,6 @@
 extern crate alloc;
 
 use super::*;
-use crate::Config;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 use fictionet::Entropy;
@@ -55,8 +57,22 @@ fn request<const LEN: usize, const FUNCTION: u8>() -> Frame {
     }
 }
 
+/// The plant of a server whose requests must never reach it.
+struct Untouched;
+impl Process for Untouched {
+    fn snapshot(&self) -> PlantSnapshot {
+        panic!("these requests never read the plant")
+    }
+
+    fn apply<S: Sink>(&self, _: &[Command], _: Source, _: &S) -> Result<(), Refusal> {
+        panic!("these requests never write the plant")
+    }
+}
+
+type Server = PlcServer<Untouched>;
+
 /// Takes the server's next command, if any, as the frame layer does.
-fn take(d: &mut Driver<PlcServer>, answers: &mut Vec<Frame>, ended: &mut bool) {
+fn take(d: &mut Driver<Server>, answers: &mut Vec<Frame>, ended: &mut bool) {
     match d.take_command() {
         Some(MessageCommand::Send(frame)) => {
             assert!(!*ended, "nothing is sent after the end");
@@ -70,9 +86,13 @@ fn take(d: &mut Driver<PlcServer>, answers: &mut Vec<Frame>, ended: &mut bool) {
     }
 }
 
-fn server() -> Driver<PlcServer> {
-    let plant: Shared = Arc::new(Mutex::new(Plant::new(Config::default())));
-    let server = PlcServer::new(Plc::Rcs1, plant, facts::Observer::default(), Source::Modbus);
+fn server() -> Driver<Server> {
+    let server = PlcServer::new(
+        Plc::Rcs1,
+        Untouched,
+        facts::Observer::default(),
+        Source::Modbus,
+    );
     Driver::new(
         server,
         Arc::new(NoEntropy),
@@ -81,7 +101,7 @@ fn server() -> Driver<PlcServer> {
     )
 }
 
-fn offer(d: &mut Driver<PlcServer>, frame: &Frame) -> Admit<MessageEvent<Decoded<Frames<Frame>>>> {
+fn offer(d: &mut Driver<Server>, frame: &Frame) -> Admit<MessageEvent<Decoded<Frames<Frame>>>> {
     d.deliver(MessageEvent::Message(Ok(
         fictionet::stdlib::layer::Owned::new(
             frame.clone(),

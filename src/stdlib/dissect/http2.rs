@@ -71,6 +71,26 @@ pub struct PartialTable {
     table: hpack::DynamicTable,
     max: Option<usize>,
     unsure: bool,
+    #[cfg(feature = "explore")]
+    exploration: Option<(usize, HpackMutation)>,
+}
+
+/// Disabled production evidence rules for negative explorations.
+#[cfg(feature = "explore")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum HpackMutation {
+    /// Keeps every production evidence rule enabled.
+    Correct,
+    /// Treats an exactly fitting minimum entry as proof of certainty.
+    StrictSure,
+    /// Forgets entries without recording uncertainty.
+    ForgetUnsure,
+    /// Evicts for the storage cap without recording uncertainty.
+    CapUnsure,
+    /// Keeps stale entries after inserting an unavailable indexed name.
+    UnknownNameForgets,
+    /// Continues with stale compression state after a capture gap.
+    GapStops,
 }
 impl Default for PartialTable {
     fn default() -> Self {
@@ -78,15 +98,43 @@ impl Default for PartialTable {
             table: hpack::DynamicTable::default(),
             max: Some(4096),
             unsure: false,
+            #[cfg(feature = "explore")]
+            exploration: None,
         }
     }
 }
 impl PartialTable {
+    /// Uses a smaller storage budget and a selected production mutation.
+    #[cfg(feature = "explore")]
+    pub fn explore(capacity: usize, mutation: HpackMutation) -> Self {
+        Self {
+            exploration: Some((capacity, mutation)),
+            ..Self::default()
+        }
+    }
+    #[cfg(feature = "explore")]
+    fn mutates(&self, mutation: HpackMutation) -> bool {
+        self.exploration
+            .is_some_and(|(_, selected)| selected == mutation)
+    }
+    /// Forgets compression evidence and reports whether framing must stop.
+    pub fn capture_gap(&mut self) -> bool {
+        #[cfg(feature = "explore")]
+        if self.mutates(HpackMutation::GapStops) {
+            return false;
+        }
+        self.forget();
+        true
+    }
     /// Discards evidence after a missing or malformed block.
     pub fn forget(&mut self) {
         self.table.clear();
         self.max = None;
-        self.unsure = true;
+        #[cfg(not(feature = "explore"))]
+        let mark = true;
+        #[cfg(feature = "explore")]
+        let mark = !self.mutates(HpackMutation::ForgetUnsure);
+        self.unsure |= mark;
     }
     /// The latest observed capacity, or unknown after a missing block.
     pub fn table_capacity(&self) -> Option<usize> {
@@ -112,13 +160,27 @@ impl PartialTable {
         if let Some(max) = self.max {
             self.table.evict(max);
         }
-        if self.table.evict(hpack::MAX_TABLE) {
-            self.unsure = true;
+        let capacity = hpack::MAX_TABLE;
+        #[cfg(feature = "explore")]
+        let capacity = self.exploration.map_or(capacity, |(capacity, _)| capacity);
+        if self.table.evict(capacity) {
+            #[cfg(not(feature = "explore"))]
+            let mark = true;
+            #[cfg(feature = "explore")]
+            let mark = !self.mutates(HpackMutation::CapUnsure);
+            self.unsure |= mark;
         }
-        if self
-            .max
-            .is_some_and(|max| self.table.size().saturating_add(hpack::ENTRY_OVERHEAD) > max)
-        {
+        #[cfg(not(feature = "explore"))]
+        let strict = true;
+        #[cfg(feature = "explore")]
+        let strict = !self.mutates(HpackMutation::StrictSure);
+        if self.max.is_some_and(|max| {
+            if strict {
+                self.table.size().saturating_add(hpack::ENTRY_OVERHEAD) > max
+            } else {
+                self.table.size().saturating_add(hpack::ENTRY_OVERHEAD) >= max
+            }
+        }) {
             self.unsure = false;
         }
     }
@@ -179,6 +241,10 @@ impl PartialTable {
                             self.table.insert(name, value);
                             self.evict();
                         } else {
+                            #[cfg(feature = "explore")]
+                            if self.mutates(HpackMutation::UnknownNameForgets) {
+                                continue;
+                            }
                             self.forget();
                         }
                     }
@@ -1424,6 +1490,9 @@ impl Present for Capture {
     }
     /// Drops this direction's state after a capture gap.
     fn reset(&mut self) {
+        if !self.blocks.table.capture_gap() {
+            return;
+        }
         self.blocks.forget();
         self.clear_calls();
         self.frames = CaptureInputs::default();

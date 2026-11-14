@@ -1,30 +1,36 @@
 use std::future::{Future, poll_fn};
+use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::task::{Context, Poll, Waker};
 
-use crate::run::RunShared;
+use crate::run::{AsyncState, RegionKey, Release, RunProc, RunShared};
 use crate::time::{Duration, Instant};
-
-mod region;
-mod task;
-mod timer;
-
-pub use region::CancelWait;
-pub(crate) use region::Region;
-pub(crate) use task::JoinState;
-pub use task::{JoinError, Task};
-pub use timer::Timer;
+use crate::world::Step;
 
 /// The context that world code runs in.
 ///
 /// A `Cx` is how world code reads the time, waits, draws random numbers and
 /// starts background tasks. Fictionet has no global clock and no global
 /// executor, so all four go through a `Cx`. That is why every stdlib
-/// function that waits or starts a task takes `&Cx` as its first argument, and why the core works under
-/// any async runtime. [`run`](crate::run) gives the world function its
-/// first `Cx`. In signatures and examples it is called `fcx`; `cx` is the
-/// std task context, as in tokio and futures.
+/// function that waits or starts a task takes `&Cx` as its first argument.
+/// [`run`](crate::run) gives the world function its first `Cx`. In
+/// signatures and examples it is called `fcx`; `cx` is the std task
+/// context, as in tokio and futures.
+///
+/// A run's tasks are the procs of a world, and a `Cx` reaches that world
+/// through the task being polled: the world lends the task its
+/// [`Env`](crate::world::Env) for the length of each poll. So a `Cx` works
+/// only inside its run's own tasks, while the run polls them, and so do
+/// the interfaces and waits made with it. Used anywhere else, such as in
+/// a tokio task or on another thread, they panic with a message that says
+/// so. These work anywhere: [`now`](Cx::now), [`mode`](Cx::mode),
+/// the budgets and the randomness, [`is_cancelled`](Cx::is_cancelled), and
+/// [`cancel`](Cx::cancel), which a harness may call from another thread to
+/// stop a world.
+///
+/// [`Cx::run`] runs any [`Step`] of the world as a future: the waits of a
+/// `Cx` are such steps.
 ///
 /// # Regions
 ///
@@ -68,9 +74,7 @@ pub use timer::Timer;
 /// # Waiting
 ///
 /// [`Cx::sleep`] and [`Cx::sleep_until`] wait on the run's clock.
-/// [`Timer`] is an owned deadline wait for manual polling.
-/// [`CancelWait`] and [`Cx::register_cancel`] register poll-time wakeups
-/// for cancellation.
+/// [`Timer`] is a deadline wait for manual polling.
 ///
 /// # Stopping
 ///
@@ -87,9 +91,9 @@ pub use timer::Timer;
 /// stored task result before checking the joining `Cx`'s cancellation.
 ///
 /// Only Fictionet's own waits see a cancel. A task waiting on something
-/// else, such as a tokio socket or a database query, is not interrupted,
-/// and keeps its region open until that wait ends. Such a task races the
-/// wait against [`Cx::cancelled`], as
+/// else, such as a database query on tokio, is not interrupted, and keeps
+/// its region open until that wait ends. Such a task races the wait
+/// against [`Cx::cancelled`], as
 /// [`running`](crate::guide::running#cancellation-is-cooperative) shows.
 ///
 /// Stdlib tasks stop when their region is cancelled, or when they have
@@ -99,15 +103,12 @@ pub use timer::Timer;
 #[derive(Clone)]
 pub struct Cx {
     pub(crate) run: Arc<RunShared>,
-    pub(crate) region: Arc<Region>,
+    pub(crate) region: Arc<RegionKey>,
     pub(crate) job_lease: Option<ContextLease>,
 }
 
 /// A job's returned contexts may start work after its first result.
 /// The runner owns one reference; borrowed contexts own the others.
-/// Like region metadata, this fixed allocation belongs to the context,
-/// separately from charged carrier storage. Active jobs are bounded by the
-/// runner's limit; retained contexts keep their metadata after cancellation.
 /// The runner gives a drained job's lease, with its region, to its next
 /// job when nothing else holds either ([`Cx::retire_job_context`]).
 pub(crate) struct ContextLease(Arc<ContextLeaseState>);
@@ -197,7 +198,10 @@ impl Cx {
     pub(crate) fn job_context(&self, spare: Option<Cx>) -> Cx {
         if let Some(mut spare) = spare
             && Arc::ptr_eq(&spare.run, &self.run)
-            && spare.region.renew(&self.region)
+            && Arc::strong_count(&spare.region) == 1
+            && self
+                .run
+                .state(|state| state.regions.renew(spare.region.id, self.region.id))
             && let Some(lease) = &mut spare.job_lease
             && lease.renew(self.job_lease.clone())
         {
@@ -205,7 +209,7 @@ impl Cx {
         }
         Cx {
             run: self.run.clone(),
-            region: self.region.child(),
+            region: self.child_region(),
             job_lease: Some(ContextLease::new(self.job_lease.clone())),
         }
     }
@@ -213,10 +217,9 @@ impl Cx {
     /// The context of a job whose tasks have all ended, kept for the
     /// runner's next job ([`job_context`](Cx::job_context)) when nothing
     /// else holds its region or its lease: no task, no context the job
-    /// lent out, no nested job, no wait registered with it. So no one can
-    /// see the next job's work through it. Otherwise its region is
-    /// cancelled, so whatever still holds it sees its job over, and there
-    /// is nothing to keep.
+    /// lent out, no nested job. So no one can see the next job's work
+    /// through it. Otherwise its region is cancelled, so whatever still
+    /// holds it sees its job over, and there is nothing to keep.
     pub(crate) fn retire_job_context(mut self) -> Option<Cx> {
         if Arc::strong_count(&self.region) == 1
             && self
@@ -226,7 +229,7 @@ impl Cx {
         {
             return Some(self);
         }
-        self.region.cancel();
+        self.cancel_region(false);
         None
     }
 
@@ -236,13 +239,59 @@ impl Cx {
             .map_or(Poll::Ready(()), |lease| lease.poll_unborrowed(cx))
     }
 
+    /// Whether every task of this context's region, and of the regions in
+    /// it, has ended, which completes the region: no task enters it after.
+    /// Until then `cx`'s waker is woken when they have.
+    pub(crate) fn poll_region_done(&self, cx: &mut Context<'_>) -> Poll<()> {
+        let id = self.region.id;
+        if self
+            .run
+            .state(|state| state.regions.poll_done(id, cx.waker()))
+        {
+            Poll::Ready(())
+        } else {
+            Poll::Pending
+        }
+    }
+
+    /// Takes this context's region's first error, if any.
+    pub(crate) fn take_region_error(&self) -> Option<crate::Error> {
+        let id = self.region.id;
+        self.run.state(|state| state.regions.take_error(id))
+    }
+
+    /// Fails this context's region with `error`, if it is its first: the
+    /// region is cancelled.
+    pub(crate) fn fail_region(&self, error: crate::Error) {
+        let id = self.region.id;
+        self.run.state(|state| {
+            if state.regions.fail(id, error) {
+                state.wake_everyone();
+            }
+        });
+    }
+
+    /// Cancels this context's region, now from inside the run, or at its
+    /// next turn from anywhere else. `stop` makes it a clean stop, as
+    /// [`cancel`](Cx::cancel) is.
+    fn cancel_region(&self, stop: bool) {
+        let id = self.region.id;
+        if self
+            .run
+            .try_state(|state| state.cancel_region(id, stop))
+            .is_none()
+        {
+            self.run.cancel_later(id, stop);
+        }
+    }
+
     /// The current time on the run's clock: how long ago the run started.
     ///
     /// Under [`run`](crate::run) this is real time, read from the system's
     /// monotonic clock. Under [`lab`](crate::lab), it starts at zero and
-    /// advances only when the executor has no runnable work.
+    /// advances only when no task is ready. It works anywhere.
     pub fn now(&self) -> Instant {
-        self.run.environment.clock.now()
+        self.run.now()
     }
 
     /// The run's source of mux identities. Every stack and protocol in this
@@ -276,12 +325,30 @@ impl Cx {
 
     /// Returns the run's clock mode.
     pub fn mode(&self) -> crate::RunMode {
-        self.run.environment.clock.mode()
+        self.run.mode
+    }
+
+    /// Runs `step`, a [`RunStep`], as a future: each poll steps
+    /// it once with the `Env` the task being polled was lent, and the
+    /// future is ready when the step is. What the step waits for readies
+    /// the task. Dropped before it is done, the step is cancelled
+    /// ([`Step::cancel`]), and gives back what it holds.
+    ///
+    /// ```
+    /// # fictionet::block_on(fictionet::lab(fictionet::Seed::from_u64(1), |fcx| async move {
+    /// fcx.run(fictionet::world::sleep(fictionet::time::ms(5))).await;
+    /// assert_eq!(fcx.now().since_start(), fictionet::time::ms(5));
+    /// # Ok(()) }))?;
+    /// # Ok::<(), fictionet::Error>(())
+    /// ```
+    pub fn run<T: RunStep + Unpin>(&self, step: T) -> Run<T> {
+        Run {
+            run: self.run.clone(),
+            step: Some(step),
+        }
     }
 
     /// Waits until the run's clock reaches `deadline`.
-    ///
-    /// For an owned wait with a resettable deadline, use [`Timer`].
     ///
     /// Returns immediately if `deadline` has already passed. Returns early
     /// with [`Cancelled`] if this `Cx`'s [region](Cx#regions) is cancelled.
@@ -359,9 +426,10 @@ impl Cx {
     /// [region](Cx#regions), and returns immediately.
     ///
     /// `work` is called with a new `Cx` in the same region, and the future it
-    /// returns runs as its own task. The returned [`Task`] lets you wait for
-    /// it with [`Task::join`]. Dropping the `Task` does not stop the work:
-    /// the region owns it, not the handle.
+    /// returns runs as its own task, a proc of the run's world, from the
+    /// run's next turn. The returned [`Task`] lets you wait for it with
+    /// [`Task::join`]. Dropping the `Task` does not stop the work: the
+    /// region owns it, not the handle.
     ///
     /// If the region has completed, the returned task joins with
     /// [`JoinError::Cancelled`]. `work` is still called to construct the
@@ -383,37 +451,28 @@ impl Cx {
     /// cancelled. Its region keeps nothing and is not cancelled by it.
     ///
     /// A panic is not caught: it unwinds out of the run, which ends there.
+    ///
+    /// # Panics
+    ///
+    /// Outside the run's tasks.
     #[track_caller]
     pub fn spawn<F, Fut>(&self, work: F) -> Task
     where
         F: FnOnce(Cx) -> Fut,
         Fut: Future<Output = crate::Result> + Send + 'static,
     {
-        let region = self.region.clone();
-        let future = work(Cx {
-            run: self.run.clone(),
-            region: region.clone(),
-            job_lease: self.job_lease.clone(),
-        });
-        let join = Arc::new(JoinState::default());
-        if !region.try_start_task() {
-            drop(future);
-            join.finish(Err(JoinError::Cancelled));
-            return Task { join };
-        }
-        if let Err(future) = self
+        let future = work(self.clone());
+        let region = self.region.id;
+        let seq = self
             .run
-            .spawn(Box::pin(future), region.clone(), join.clone())
-        {
-            // The run is gone, so the work can never run.
-            drop(future);
-            region.task_done(false);
-            join.finish(Err(JoinError::Cancelled));
+            .state(|state| state.admit(region, Box::pin(future)));
+        Task {
+            run: self.run.clone(),
+            seq,
         }
-        Task { join }
     }
 
-    /// Waits until every task in this run is waiting, before a lab's clock
+    /// Waits until no task of this run is ready, before a lab's clock
     /// jumps to its next deadline. Work spawned or woken by other tasks is
     /// drained first. This does not wait for future timers or host I/O.
     ///
@@ -430,26 +489,51 @@ impl Cx {
     /// # Ok::<(), fictionet::Error>(())
     /// ```
     pub async fn idle(&self) -> Result<(), Cancelled> {
-        if self.is_cancelled() {
-            return Err(Cancelled);
+        /// Takes the wait out of the run's state if it is dropped first.
+        struct Wait<'a> {
+            fcx: &'a Cx,
+            key: Option<u64>,
         }
-        self.race(None, self.run.idle())
-            .await
-            .map_err(|_| Cancelled)?;
-        if self.is_cancelled() {
-            Err(Cancelled)
-        } else {
-            Ok(())
+        impl Drop for Wait<'_> {
+            fn drop(&mut self) {
+                if let Some(key) = self.key {
+                    let removed = self.fcx.run.try_state(|state| state.idle.remove(&key));
+                    drop(removed);
+                }
+            }
         }
+        let mut wait = Wait {
+            fcx: self,
+            key: None,
+        };
+        poll_fn(|cx| {
+            if self.is_cancelled() {
+                return Poll::Ready(Err(Cancelled));
+            }
+            self.run.state(|state| {
+                if let Some(key) = wait.key
+                    && !state.idle.contains_key(&key)
+                {
+                    wait.key = None;
+                    return Poll::Ready(Ok(()));
+                }
+                let key = *wait.key.get_or_insert_with(|| {
+                    state.next_idle += 1;
+                    state.next_idle
+                });
+                state.idle.insert(key, cx.waker().clone());
+                Poll::Pending
+            })
+        })
+        .await
     }
 
     /// Waits until this `Cx`'s [region](Cx#regions) is cancelled.
     ///
     /// Returns immediately if it already is.
     pub async fn cancelled(&self) {
-        let mut wait = CancelWait::default();
-        poll_fn(|cx| {
-            if self.is_cancelled() || self.register_cancel(cx.waker(), &mut wait) {
+        poll_fn(|_| {
+            if self.is_cancelled() {
                 Poll::Ready(())
             } else {
                 Poll::Pending
@@ -507,9 +591,18 @@ impl Cx {
         .await
     }
 
-    /// Whether this `Cx`'s [region](Cx#regions) has been cancelled.
+    /// Whether this `Cx`'s [region](Cx#regions) has been cancelled. It works
+    /// anywhere.
     pub fn is_cancelled(&self) -> bool {
         self.region.is_cancelled()
+    }
+
+    /// A new region inside this one, and its key.
+    fn child_region(&self) -> Arc<RegionKey> {
+        self.run.state(|state| {
+            let id = state.regions.add(Some(self.region.id));
+            RegionKey::new(id, &state.regions, &self.run)
+        })
     }
 
     /// Stops this `Cx`'s [region](Cx#regions) on purpose: cancels it, and
@@ -527,16 +620,15 @@ impl Cx {
     /// Some stdlib code runs work in a region of its own inside the world's,
     /// and hands that region's `Cx` to callbacks: for example,
     /// [`web::Sites`](crate::stdlib::web::Sites) runs each HTTP connection
-    /// in the connection's own region.
-    /// Calling `cancel` on such a `Cx` stops only that connection. To stop
-    /// the world from there, keep a clone of the world's `Cx` and cancel
-    /// that. A `Cx` is `Send` and
-    /// `Clone`, so a harness can keep a clone and call this from another
-    /// thread or a tokio task. [In a test](crate::guide::running#in-a-test) shows
-    /// the pattern.
+    /// in the connection's own region. Calling `cancel` on such a `Cx`
+    /// stops only that connection. To stop the world from there, keep a
+    /// clone of the world's `Cx` and cancel that.
+    ///
+    /// This works from anywhere: a harness can keep a clone and call it
+    /// from another thread. Called outside the run's tasks, it takes effect
+    /// at the run's next turn.
     pub fn cancel(&self) {
-        self.region.stopped.store(true, Ordering::Release);
-        self.region.cancel();
+        self.cancel_region(true);
     }
 
     /// Runs `f` in a new region inside this one, and waits for that region
@@ -571,80 +663,300 @@ impl Cx {
     {
         /// Cancels the region if this future is dropped before the region
         /// ended, so that its work stops instead of running on unowned.
-        struct CancelOnDrop(Option<Arc<Region>>);
+        struct CancelOnDrop(Option<Cx>);
         impl Drop for CancelOnDrop {
             fn drop(&mut self) {
-                if let Some(region) = self.0.take() {
-                    region.cancel();
+                if let Some(child) = self.0.take() {
+                    child.cancel_region(false);
                 }
             }
         }
-        let child = self.region.child();
+        let child = Cx {
+            run: self.run.clone(),
+            region: self.child_region(),
+            job_lease: self.job_lease.clone(),
+        };
         let mut guard = CancelOnDrop(Some(child.clone()));
+        let id = child.region.id;
         // `f`'s future is dropped only after its error is kept: dropping it
         // can close interfaces, which can wake code that cancels.
-        let mut work = Box::pin(f(Cx {
-            run: self.run.clone(),
-            region: child.clone(),
-            job_lease: self.job_lease.clone(),
-        }));
+        let mut work = Box::pin(f(child.clone()));
         let result = work.as_mut().await;
         if let Err(e) = result {
             if is_cancel(&*e) {
-                child.ended_by_cancel();
+                self.run.state(|state| state.regions.ended_by_cancel(id));
             } else {
-                child.fail(e);
+                child.fail_region(e);
             }
         }
         drop(work);
-        poll_fn(|cx| child.poll_done(cx)).await;
+        poll_fn(|cx| child.poll_region_done(cx)).await;
         guard.0 = None;
-        match child.take_error() {
+        let (error, cut_short) = self
+            .run
+            .state(|state| (state.regions.take_error(id), state.regions.cut_short(id)));
+        match error {
             Some(e) => Err(e),
-            None if child.cut_short() => Err(Cancelled.into()),
+            None if cut_short => Err(Cancelled.into()),
             None => Ok(()),
         }
     }
+}
 
-    /// Makes sure `waker` is woken when this region is cancelled. Returns
-    /// whether it already is cancelled.
+/// A step of the run's world: what [`Cx::run`] runs as a future.
+///
+/// Every [`Step`] of the run's world is one, and a step written for any
+/// world is a step of the run's world. A caller writes the bound, and
+/// reads the step's [`Output`](Step::Output), without naming the world's
+/// state or proc type. [`Cx::run`] also needs the step to be [`Unpin`].
+///
+/// ```
+/// use fictionet::{Cx, RunStep};
+///
+/// async fn execute<T: RunStep + Unpin>(fcx: &Cx, step: T) -> T::Output {
+///     fcx.run(step).await
+/// }
+///
+/// # fictionet::block_on(fictionet::lab(fictionet::Seed::from_u64(1), |fcx| async move {
+/// let delay = fictionet::time::ms(5);
+/// let step = fictionet::world::map(fictionet::world::sleep(delay), (), |(), ()| 42);
+/// assert_eq!(execute(&fcx, step).await, 42);
+/// assert_eq!(fcx.now().since_start(), delay);
+/// # Ok(()) }))?;
+/// # Ok::<(), fictionet::Error>(())
+/// ```
+pub trait RunStep: Step<AsyncState, RunProc> {}
+
+impl<T: Step<AsyncState, RunProc>> RunStep for T {}
+
+/// A [`RunStep`] run as a future, made by [`Cx::run`].
+pub struct Run<T: RunStep> {
+    run: Arc<RunShared>,
+    /// The step, until it is done.
+    step: Option<T>,
+}
+
+impl<T: RunStep + Unpin> Future for Run<T> {
+    type Output = T::Output;
+
+    fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<T::Output> {
+        let this = self.get_mut();
+        let step = this
+            .step
+            .as_mut()
+            .expect("a Run is not polled after it is done");
+        let polled = this.run.step_in(cx, |env| step.step(env));
+        if polled.is_ready() {
+            this.step = None;
+        }
+        polled
+    }
+}
+
+impl<T: RunStep> Drop for Run<T> {
+    fn drop(&mut self) {
+        if let Some(step) = self.step.take() {
+            // A step dropped where no `Env` is lent, as with its run, holds
+            // what it holds until the world goes.
+            let _ = self.run.lend.borrow(move |env| step.cancel(env));
+        }
+    }
+}
+
+/// A deadline wait for a task that polls by hand, such as a TCP endpoint's
+/// driver, and the wait behind [`Cx::sleep_until`].
+///
+/// Each poll sets the timer's deadline, which lasts until it comes, the
+/// timer is polled for another, or the timer is dropped. The task it was
+/// polled in keeps it: each time the world steps that task, the task asks
+/// to be stepped again at its earliest deadline, and wakes the waker each
+/// deadline that has come was polled with. So the waker is woken once the
+/// deadline passes even if the timer is not polled again before then.
+pub struct Timer {
+    fcx: Cx,
+    /// The timer's name, and the task its deadline is in, once it is set.
+    set: Option<(u64, u64)>,
+}
+
+impl Timer {
+    /// A timer of this context's run and region.
+    pub fn new(fcx: &Cx) -> Self {
+        Self {
+            fcx: fcx.clone(),
+            set: None,
+        }
+    }
+
+    /// The instant this timer wakes its task at, if it is set. It may be
+    /// earlier than the deadline last polled for. `None` outside the run's
+    /// tasks.
+    #[cfg(feature = "explore")]
+    pub fn registered_deadline(&self) -> Option<Instant> {
+        let (id, seq) = self.set?;
+        self.fcx
+            .run
+            .try_state(|state| state.timer_at(id, seq))
+            .flatten()
+    }
+
+    /// Takes its deadline out, if it has one.
+    fn clear(&mut self) {
+        if let Some((id, seq)) = self.set.take() {
+            // A timer dropped where the run is out of reach, such as with
+            // its run, leaves its deadline to come once, with no one to
+            // wake but its task.
+            let _ = self.fcx.run.try_state(|state| state.clear_timer(id, seq));
+        }
+    }
+
+    /// Polls for `deadline` to pass: `Ready(Ok(()))` once it has. Until
+    /// then, the task is readied when it passes or when the owning region
+    /// is cancelled. Cancellation returns `Ready(Err(Cancelled))`, even if
+    /// the deadline has passed. `Duration::MAX` waits only for
+    /// cancellation, as does a deadline past what the clock can hold.
     ///
-    /// Work polled by this run needs no registration: cancelling a region
-    /// wakes every task of the run. Any other waker, such as a tokio task
-    /// that holds an interface and a clone of this `Cx`, is kept in the
-    /// region in `wait`'s slot. Each wait keeps one `CancelWait` for as long
-    /// as it lives, and dropping it takes the waker out of the region, so a
-    /// region holds one waker per wait outside the run, no more.
-    /// Create the token with [`CancelWait::default`]. Call this method on
-    /// each poll to update its waker. Registering it with another region,
-    /// or from a task of this run, removes its previous registration.
-    /// Registering the waker that is registered already takes no lock.
-    pub fn register_cancel(&self, waker: &Waker, wait: &mut CancelWait) -> bool {
-        if self.run.is_polling(waker) {
-            wait.clear();
-            return self.is_cancelled();
+    /// # Panics
+    ///
+    /// Outside the run's tasks.
+    pub fn poll_until(
+        &mut self,
+        cx: &mut Context<'_>,
+        deadline: Instant,
+    ) -> Poll<Result<(), Cancelled>> {
+        if self.fcx.is_cancelled() {
+            return Poll::Ready(Err(Cancelled));
         }
-        match &mut wait.0 {
-            Some(registered) if Arc::ptr_eq(&registered.region, &self.region) => {
-                // A cancel that took the waker meanwhile set the flag first,
-                // so the check below sees it.
-                if !registered.waker.will_wake(waker) {
-                    self.region.update_foreign(registered.key, waker);
-                    registered.waker = waker.clone();
+        if self.fcx.now() >= deadline {
+            self.clear();
+            return Poll::Ready(Ok(()));
+        }
+        if deadline.since_start() == Duration::MAX {
+            self.clear();
+            return Poll::Pending;
+        }
+        let set = self.set;
+        let waker = cx.waker();
+        self.set = self.fcx.run.state(|state| {
+            let id = set.map_or_else(|| state.timer_id(), |(id, _)| id);
+            let seq = state.set_timer(id, set.map(|(_, seq)| seq), deadline, waker)?;
+            Some((id, seq))
+        });
+        Poll::Pending
+    }
+}
+
+impl Drop for Timer {
+    fn drop(&mut self) {
+        self.clear();
+    }
+}
+
+/// Why [`Task::join`] has no `Ok` for its task.
+#[derive(Clone, Debug)]
+pub enum JoinError {
+    /// The task returned this error. It is the same error its region
+    /// keeps, shared, not a copy: downcast it to the task's own type.
+    Failed(crate::Error),
+    /// The task did not finish: it ended with a cancel, or the region of
+    /// the `Cx` passed to `join` was cancelled with no task result ready,
+    /// or admission was refused because the task's region had completed.
+    Cancelled,
+}
+
+impl std::fmt::Display for JoinError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            JoinError::Failed(_) => f.write_str("the task failed"),
+            JoinError::Cancelled => f.write_str("the join stopped"),
+        }
+    }
+}
+
+impl std::error::Error for JoinError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            JoinError::Failed(e) => Some(&**e),
+            JoinError::Cancelled => Some(&Cancelled),
+        }
+    }
+}
+
+impl From<Cancelled> for JoinError {
+    fn from(_: Cancelled) -> Self {
+        JoinError::Cancelled
+    }
+}
+
+/// A handle to a background task started with [`Cx::spawn`].
+///
+/// Dropping it detaches the task: the task keeps running, because its
+/// [region](Cx#regions) owns it, not the handle. A task stops when it
+/// returns, or when its region is cancelled, together with the rest of the
+/// region. Keep the handle to wait for the task with [`Task::join`].
+pub struct Task {
+    run: Arc<RunShared>,
+    /// The task's place in spawn order, while its join is kept; `None` for
+    /// a task its region refused.
+    seq: Option<u64>,
+}
+
+impl Task {
+    /// Waits for the task to end. `Ok(())` if it returned `Ok`.
+    ///
+    /// If the task failed, this returns [`JoinError::Failed`] with the
+    /// task's own error, the same one its region keeps, as [`Cx::spawn`]
+    /// says. Each poll checks for a stored task result before checking
+    /// `fcx`'s cancellation. Any stored result wins, including `Ok(())`.
+    /// A failure is stored before it cancels the region, so a joiner in
+    /// that same region still gets the error.
+    ///
+    /// If no result is ready and `fcx`'s region is cancelled, this returns
+    /// [`JoinError::Cancelled`]. It also returns `Cancelled` if the task
+    /// ended with a cancel, or was refused because its region had
+    /// completed.
+    pub async fn join(self, fcx: &Cx) -> Result<(), JoinError> {
+        if self.seq.is_none() {
+            return Err(JoinError::Cancelled);
+        }
+        poll_fn(|cx| {
+            let seq = self.seq.expect("checked above");
+            let result = self.run.state(|state| {
+                let join = state.join(seq).expect("a held task's join is kept");
+                match join.result.take() {
+                    Some(result) => Some(result),
+                    None => {
+                        if join
+                            .waiter
+                            .as_ref()
+                            .is_none_or(|w| !w.will_wake(cx.waker()))
+                        {
+                            join.waiter = Some(cx.waker().clone());
+                        }
+                        None
+                    }
                 }
+            });
+            if let Some(result) = result {
+                return Poll::Ready(result);
             }
-            _ => {
-                wait.clear();
-                let key = self.region.add_foreign(waker);
-                wait.0 = Some(region::Registered {
-                    region: self.region.clone(),
-                    key,
-                    waker: waker.clone(),
-                });
+            if fcx.is_cancelled() {
+                return Poll::Ready(Err(JoinError::Cancelled));
+            }
+            Poll::Pending
+        })
+        .await
+    }
+}
+
+impl Drop for Task {
+    fn drop(&mut self) {
+        if let Some(seq) = self.seq.take() {
+            let removed = self.run.try_state(|state| state.joins.remove(&seq));
+            match removed {
+                Some(join) => drop(join),
+                None => self.run.release(Release::Join(seq)),
             }
         }
-        // Checked after adding, so a cancel in between is not missed.
-        self.is_cancelled()
     }
 }
 

@@ -1,6 +1,6 @@
 use super::*;
 use crate::stdlib::codec::HeapBound;
-use crate::stdlib::layer::{ChildReport, Observations};
+use crate::stdlib::layer::{ChildReport, Observations, Timetable};
 use crate::stdlib::protocols::ssh::transport::PublicKey;
 use fictionet::stdlib::layer::ScopeSource;
 
@@ -137,7 +137,7 @@ fn paid(
     layer: &mut Ssh<tests::Observed, Packets>,
     sequence: u32,
     payload: &[u8],
-    env: &mut Env<'_, Ended>,
+    env: &mut SshEnv<'_>,
 ) -> Result<(), Error> {
     match layer.packet(sequence, payload, env)? {
         Handled::Done => Ok(()),
@@ -149,7 +149,7 @@ fn paid(
 fn take(
     layer: &mut Ssh<tests::Observed, Packets>,
     message: wire::Message,
-    env: &mut Env<'_, Ended>,
+    env: &mut SshEnv<'_>,
 ) -> Result<(), Error> {
     let parsed = env.budget().charge(message.heap()).unwrap();
     match layer.connection_message(Owned::new(message, parsed), env)? {
@@ -169,7 +169,14 @@ fn local_close_retires_the_child_before_peer_acknowledgment() {
     let budget = Budget::unlimited();
     let entropy = crate::SeededEntropy::new(crate::Seed::from_u64(1));
     let mut observations = Observations::new(8);
-    let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut observations);
+    let mut timers: Timetable<Timer> = Timetable::new();
+    let mut env = Env::new(
+        Instant::ZERO,
+        &entropy,
+        &budget,
+        &mut observations,
+        &mut timers,
+    );
     layer.user = Some(guest(&budget));
     take(
         &mut layer,
@@ -215,7 +222,14 @@ fn local_eof_is_sent_once() {
     let budget = Budget::unlimited();
     let entropy = crate::SeededEntropy::new(crate::Seed::from_u64(1));
     let mut observations = Observations::new(8);
-    let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut observations);
+    let mut timers: Timetable<Timer> = Timetable::new();
+    let mut env = Env::new(
+        Instant::ZERO,
+        &entropy,
+        &budget,
+        &mut observations,
+        &mut timers,
+    );
     layer.user = Some(guest(&budget));
     take(
         &mut layer,
@@ -258,7 +272,14 @@ fn authentication_and_reserved_capacity_precede_confirmation() {
     let budget = Budget::unlimited();
     let entropy = crate::SeededEntropy::new(crate::Seed::from_u64(1));
     let mut observations = Observations::new(8);
-    let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut observations);
+    let mut timers: Timetable<Timer> = Timetable::new();
+    let mut env = Env::new(
+        Instant::ZERO,
+        &entropy,
+        &budget,
+        &mut observations,
+        &mut timers,
+    );
     assert!(layer.reserve(&budget) && layer.room(&budget));
     layer.started = true;
     let open = wire::Message::ChannelOpen {
@@ -311,7 +332,14 @@ fn partial_wire_completions_credit_each_child_write_once() {
     let budget = Budget::unlimited();
     let entropy = crate::SeededEntropy::new(crate::Seed::from_u64(1));
     let mut observations = Observations::new(8);
-    let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut observations);
+    let mut timers: Timetable<Timer> = Timetable::new();
+    let mut env = Env::new(
+        Instant::ZERO,
+        &entropy,
+        &budget,
+        &mut observations,
+        &mut timers,
+    );
     layer.user = Some(guest(&budget));
     take(
         &mut layer,
@@ -375,7 +403,14 @@ fn control_disconnects_while_channel_commands_wait() {
     let budget = Budget::unlimited();
     let entropy = crate::SeededEntropy::new(crate::Seed::from_u64(1));
     let mut observations = Observations::new(8);
-    let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut observations);
+    let mut timers: Timetable<Timer> = Timetable::new();
+    let mut env = Env::new(
+        Instant::ZERO,
+        &entropy,
+        &budget,
+        &mut observations,
+        &mut timers,
+    );
     layer.user = Some(guest(&budget));
     take(
         &mut layer,
@@ -419,7 +454,14 @@ fn control_drain_reads_only_window_adjustments_and_closes() {
     let budget = Budget::unlimited();
     let entropy = crate::SeededEntropy::new(crate::Seed::from_u64(1));
     let mut observations = Observations::new(8);
-    let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut observations);
+    let mut timers: Timetable<Timer> = Timetable::new();
+    let mut env = Env::new(
+        Instant::ZERO,
+        &entropy,
+        &budget,
+        &mut observations,
+        &mut timers,
+    );
     assert!(layer.reserve(&budget) && layer.room(&budget));
     layer.started = true;
     layer.user = Some(guest(&budget));
@@ -488,7 +530,14 @@ fn a_channel_without_memory_is_refused_and_the_connection_goes_on() {
     let budget = Budget::new(4 << 20);
     let entropy = crate::SeededEntropy::new(crate::Seed::from_u64(1));
     let mut observations = Observations::new(8);
-    let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut observations);
+    let mut timers: Timetable<Timer> = Timetable::new();
+    let mut env = Env::new(
+        Instant::ZERO,
+        &entropy,
+        &budget,
+        &mut observations,
+        &mut timers,
+    );
     assert!(layer.reserve(&budget) && layer.room(&budget));
     layer.started = true;
     let user = b"u".repeat(1000);
@@ -591,7 +640,7 @@ fn children(limit: usize) -> Children<Quiet, Top, Owned<channel::Opening>> {
 /// was told and the cause Children reported.
 fn refused(
     layer: &mut Ssh<tests::Observed, Packets>,
-    env: &mut Env<'_, Ended>,
+    env: &mut SshEnv<'_>,
     children: Children<Quiet, Top, Owned<channel::Opening>>,
     opened: MuxEvent<ChannelPort, Top, Owned<channel::Opening>>,
 ) -> (u32, Closing) {
@@ -636,14 +685,21 @@ fn a_failed_channel_is_refused_before_confirmation_and_closed_after() {
     let budget = Budget::unlimited();
     let entropy = crate::SeededEntropy::new(crate::Seed::from_u64(1));
     let mut observations = Observations::new(8);
-    let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut observations);
+    let mut timers: Timetable<Timer> = Timetable::new();
+    let mut env = Env::new(
+        Instant::ZERO,
+        &entropy,
+        &budget,
+        &mut observations,
+        &mut timers,
+    );
     assert!(layer.reserve(&budget) && layer.room(&budget));
     layer.started = true;
     layer.user = Some(guest(&budget));
     fn take_opened(
         layer: &mut Ssh<tests::Observed, Packets>,
         sender: u32,
-        env: &mut Env<'_, Ended>,
+        env: &mut SshEnv<'_>,
     ) -> crate::stdlib::layer::Child {
         paid(layer, sender, &open(sender), env).unwrap();
         let Some(MuxEvent::Opened(child, _, _)) = layer.take_event() else {
@@ -697,7 +753,14 @@ fn a_packet_without_memory_waits_for_it() {
     let budget = Budget::new(4 << 20);
     let entropy = crate::SeededEntropy::new(crate::Seed::from_u64(1));
     let mut observations = Observations::new(8);
-    let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut observations);
+    let mut timers: Timetable<Timer> = Timetable::new();
+    let mut env = Env::new(
+        Instant::ZERO,
+        &entropy,
+        &budget,
+        &mut observations,
+        &mut timers,
+    );
     assert!(layer.reserve(&budget) && layer.room(&budget));
     layer.started = true;
     layer.user = Some(guest(&budget));
@@ -738,7 +801,7 @@ fn rekey_packets(
         .push_back(transport::Event::Established { rekey: true });
 }
 
-fn rekey_replies(layer: &mut Ssh<tests::Observed, Packets>, env: &mut Env<'_, Ended>, count: u32) {
+fn rekey_replies(layer: &mut Ssh<tests::Observed, Packets>, env: &mut SshEnv<'_>, count: u32) {
     assert!(layer.advance(env).unwrap());
     for sequence in 0..count {
         assert!(layer.advance(env).unwrap());
@@ -774,7 +837,14 @@ fn rekey_holds_packets(count: u32, size: usize) {
     let budget = Budget::new(8 << 20);
     let entropy = crate::SeededEntropy::new(crate::Seed::from_u64(1));
     let mut observations = Observations::new(8);
-    let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut observations);
+    let mut timers: Timetable<Timer> = Timetable::new();
+    let mut env = Env::new(
+        Instant::ZERO,
+        &entropy,
+        &budget,
+        &mut observations,
+        &mut timers,
+    );
     rekey_packets(&mut layer, &budget, count, size);
     for _ in 0..count {
         assert!(layer.advance(&mut env).unwrap());
@@ -790,7 +860,14 @@ fn rekey_waits_for_queue_memory_without_taking_the_packet() {
     let budget = Budget::new(8 << 20);
     let entropy = crate::SeededEntropy::new(crate::Seed::from_u64(1));
     let mut observations = Observations::new(8);
-    let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut observations);
+    let mut timers: Timetable<Timer> = Timetable::new();
+    let mut env = Env::new(
+        Instant::ZERO,
+        &entropy,
+        &budget,
+        &mut observations,
+        &mut timers,
+    );
     rekey_packets(&mut layer, &budget, 129, 1);
     for _ in 0..128 {
         assert!(layer.advance(&mut env).unwrap());
@@ -850,7 +927,14 @@ fn authenticating_keeps_only_the_account_name_charged() {
     let budget = Budget::new(4 << 20);
     let entropy = crate::SeededEntropy::new(crate::Seed::from_u64(1));
     let mut observations = Observations::new(8);
-    let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut observations);
+    let mut timers: Timetable<Timer> = Timetable::new();
+    let mut env = Env::new(
+        Instant::ZERO,
+        &entropy,
+        &budget,
+        &mut observations,
+        &mut timers,
+    );
     assert!(layer.reserve(&budget) && layer.room(&budget));
     layer.started = true;
     let before = budget.used();
@@ -912,7 +996,14 @@ fn the_authenticated_account_is_the_name_without_its_style() {
     let budget = Budget::new(4 << 20);
     let entropy = crate::SeededEntropy::new(crate::Seed::from_u64(1));
     let mut observations = Observations::new(8);
-    let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut observations);
+    let mut timers: Timetable<Timer> = Timetable::new();
+    let mut env = Env::new(
+        Instant::ZERO,
+        &entropy,
+        &budget,
+        &mut observations,
+        &mut timers,
+    );
     assert!(layer.reserve(&budget) && layer.room(&budget));
     layer.started = true;
     paid(&mut layer, 0, &service_request(), &mut env).unwrap();
@@ -941,7 +1032,14 @@ fn a_packet_waits_unchanged_until_its_parse_and_copies_fit() {
     let budget = Budget::new(4 << 20);
     let entropy = crate::SeededEntropy::new(crate::Seed::from_u64(1));
     let mut observations = Observations::new(8);
-    let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut observations);
+    let mut timers: Timetable<Timer> = Timetable::new();
+    let mut env = Env::new(
+        Instant::ZERO,
+        &entropy,
+        &budget,
+        &mut observations,
+        &mut timers,
+    );
     assert!(layer.reserve(&budget) && layer.room(&budget));
     layer.started = true;
     paid(&mut layer, 0, &service_request(), &mut env).unwrap();
@@ -984,7 +1082,14 @@ fn openings_and_channel_requests_are_charged_what_they_hold() {
     let budget = Budget::new(4 << 20);
     let entropy = crate::SeededEntropy::new(crate::Seed::from_u64(1));
     let mut observations = Observations::new(8);
-    let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut observations);
+    let mut timers: Timetable<Timer> = Timetable::new();
+    let mut env = Env::new(
+        Instant::ZERO,
+        &entropy,
+        &budget,
+        &mut observations,
+        &mut timers,
+    );
     assert!(layer.reserve(&budget) && layer.room(&budget));
     layer.started = true;
     layer.user = Some(guest(&budget));
@@ -1039,7 +1144,14 @@ fn channel_output_waits_for_its_copies() {
     let budget = Budget::new(4 << 20);
     let entropy = crate::SeededEntropy::new(crate::Seed::from_u64(1));
     let mut observations = Observations::new(8);
-    let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut observations);
+    let mut timers: Timetable<Timer> = Timetable::new();
+    let mut env = Env::new(
+        Instant::ZERO,
+        &entropy,
+        &budget,
+        &mut observations,
+        &mut timers,
+    );
     assert!(layer.reserve(&budget) && layer.room(&budget));
     layer.started = true;
     layer.user = Some(guest(&budget));
@@ -1121,12 +1233,19 @@ fn a_challenge_keeps_its_request_charged_until_answered() {
     let budget = Budget::new(4 << 20);
     let entropy = crate::SeededEntropy::new(crate::Seed::from_u64(1));
     let mut observations = Observations::new(8);
-    let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut observations);
+    let mut timers: Timetable<Timer> = Timetable::new();
+    let mut env = Env::new(
+        Instant::ZERO,
+        &entropy,
+        &budget,
+        &mut observations,
+        &mut timers,
+    );
     assert!(layer.reserve(&budget) && layer.room(&budget));
     layer.started = true;
     let before = budget.used();
     let user = "u".repeat(500);
-    let take = |layer: &mut Ssh<Challenging, Packets>, payload: &[u8], env: &mut Env<'_, Ended>| {
+    let take = |layer: &mut Ssh<Challenging, Packets>, payload: &[u8], env: &mut SshEnv<'_>| {
         layer.packet(0, payload, env).unwrap()
     };
     assert!(matches!(
@@ -1176,7 +1295,14 @@ fn what_the_peer_sent_before_our_close_arrived_is_dropped() {
     let budget = Budget::unlimited();
     let entropy = crate::SeededEntropy::new(crate::Seed::from_u64(1));
     let mut observations = Observations::new(8);
-    let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut observations);
+    let mut timers: Timetable<Timer> = Timetable::new();
+    let mut env = Env::new(
+        Instant::ZERO,
+        &entropy,
+        &budget,
+        &mut observations,
+        &mut timers,
+    );
     layer.user = Some(guest(&budget));
     take(
         &mut layer,
@@ -1284,7 +1410,14 @@ fn a_request_sent_before_the_last_failure_waits_for_it() {
     let budget = Budget::new(4 << 20);
     let entropy = crate::SeededEntropy::new(crate::Seed::from_u64(1));
     let mut observations = Observations::new(8);
-    let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut observations);
+    let mut timers: Timetable<Timer> = Timetable::new();
+    let mut env = Env::new(
+        Instant::ZERO,
+        &entropy,
+        &budget,
+        &mut observations,
+        &mut timers,
+    );
     assert!(layer.reserve(&budget) && layer.room(&budget));
     layer.started = true;
     for (sequence, payload) in [service_request(), password("guest"), password("guest")]
@@ -1300,7 +1433,7 @@ fn a_request_sent_before_the_last_failure_waits_for_it() {
         );
     }
     let mut replies = Vec::new();
-    let mut step = |layer: &mut Ssh<Slow, Packets>, env: &mut Env<'_, Ended>| {
+    let mut step = |layer: &mut Ssh<Slow, Packets>, env: &mut SshEnv<'_>| {
         let progressed = layer.advance(env).expect("the connection goes on");
         while let Some(StreamCommand::Write(bytes)) = layer.take_command(env) {
             replies.push(bytes.to_vec()[0]);
@@ -1309,23 +1442,20 @@ fn a_request_sent_before_the_last_failure_waits_for_it() {
     };
     while step(&mut layer, &mut env) {}
     assert_eq!(layer.pending_packets.len(), 1, "the second request waits");
-    let mut later = Env::new(
-        Instant::ZERO + Duration::from_secs(1),
-        &entropy,
-        &budget,
-        &mut observations,
-    );
-    assert!(layer.on_timer(&mut later, Timer::Failure).unwrap());
-    while step(&mut layer, &mut later) {}
+    for second in 1..=2 {
+        let now = Instant::ZERO + Duration::from_secs(second);
+        assert_eq!(
+            timers.get(&Timer::Failure),
+            Some(now),
+            "each failure waits out its delay"
+        );
+        let due = timers.take_due(now).expect("the failure is due");
+        let mut later = Env::new(now, &entropy, &budget, &mut observations, &mut timers);
+        layer.on_timer(&mut later, due).unwrap();
+        while step(&mut layer, &mut later) {}
+    }
     assert_eq!(layer.pending_packets.len(), 0);
-    let mut last = Env::new(
-        Instant::ZERO + Duration::from_secs(2),
-        &entropy,
-        &budget,
-        &mut observations,
-    );
-    assert!(layer.on_timer(&mut last, Timer::Failure).unwrap());
-    while step(&mut layer, &mut last) {}
+    assert_eq!(timers.get(&Timer::Failure), None, "no failure waits");
     assert_eq!(
         replies,
         [ssh::msg::SERVICE_ACCEPT, 51, 51],
@@ -1374,7 +1504,14 @@ fn a_signature_that_does_not_verify_is_answered_with_failure() {
     let budget = Budget::new(4 << 20);
     let entropy = crate::SeededEntropy::new(crate::Seed::from_u64(1));
     let mut observations = Observations::new(8);
-    let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut observations);
+    let mut timers: Timetable<Timer> = Timetable::new();
+    let mut env = Env::new(
+        Instant::ZERO,
+        &entropy,
+        &budget,
+        &mut observations,
+        &mut timers,
+    );
     assert!(layer.reserve(&budget) && layer.room(&budget));
     layer.started = true;
     let string = |parts: &[&[u8]]| {
@@ -1474,7 +1611,14 @@ fn a_hostbound_signature_for_another_host_key_ends_the_connection() {
         let budget = Budget::new(4 << 20);
         let entropy = crate::SeededEntropy::new(crate::Seed::from_u64(1));
         let mut observations = Observations::new(8);
-        let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut observations);
+        let mut timers: Timetable<Timer> = Timetable::new();
+        let mut env = Env::new(
+            Instant::ZERO,
+            &entropy,
+            &budget,
+            &mut observations,
+            &mut timers,
+        );
         assert!(layer.reserve(&budget) && layer.room(&budget));
         layer.started = true;
         assert!(matches!(
@@ -1572,7 +1716,14 @@ fn authenticate_with<H: Handler>(
     let budget = Budget::new(4 << 20);
     let entropy = crate::SeededEntropy::new(crate::Seed::from_u64(1));
     let mut observations = Observations::new(8);
-    let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut observations);
+    let mut timers: Timetable<Timer> = Timetable::new();
+    let mut env = Env::new(
+        Instant::ZERO,
+        &entropy,
+        &budget,
+        &mut observations,
+        &mut timers,
+    );
     assert!(layer.reserve(&budget));
     layer.started = true;
     let mut replies = Vec::new();
@@ -1984,7 +2135,14 @@ fn a_delayed_failure_that_reaches_the_limit_gets_the_farewell() {
     let budget = Budget::new(4 << 20);
     let entropy = crate::SeededEntropy::new(crate::Seed::from_u64(1));
     let mut observations = Observations::new(8);
-    let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut observations);
+    let mut timers: Timetable<Timer> = Timetable::new();
+    let mut env = Env::new(
+        Instant::ZERO,
+        &entropy,
+        &budget,
+        &mut observations,
+        &mut timers,
+    );
     assert!(layer.reserve(&budget) && layer.room(&budget));
     layer.started = true;
     for (sequence, payload) in [
@@ -2005,7 +2163,7 @@ fn a_delayed_failure_that_reaches_the_limit_gets_the_farewell() {
         );
     }
     let mut replies = Vec::new();
-    let mut step = |layer: &mut Ssh<Slow, Packets>, env: &mut Env<'_, Ended>| {
+    let mut step = |layer: &mut Ssh<Slow, Packets>, env: &mut SshEnv<'_>| {
         let progressed = layer.advance(env).expect("the connection goes on");
         while let Some(StreamCommand::Write(bytes)) = layer.take_command(env) {
             replies.push(bytes[0]);
@@ -2013,17 +2171,14 @@ fn a_delayed_failure_that_reaches_the_limit_gets_the_farewell() {
         progressed
     };
     while step(&mut layer, &mut env) {}
-    for second in 1..=3 {
-        if layer.ended {
-            break;
-        }
-        let mut later = Env::new(
-            Instant::ZERO + Duration::from_secs(second),
-            &entropy,
-            &budget,
-            &mut observations,
-        );
-        let _ = layer.on_timer(&mut later, Timer::Failure);
+    // Each delayed failure is a timer; the farewell ends the connection,
+    // which leaves none armed.
+    while let Some(at) = timers.next() {
+        let due = timers
+            .take_due(at)
+            .expect("the next timer is due at its time");
+        let mut later = Env::new(at, &entropy, &budget, &mut observations, &mut timers);
+        layer.on_timer(&mut later, due).unwrap();
         while !layer.ended && step(&mut layer, &mut later) {}
     }
     assert_eq!(
@@ -2031,4 +2186,61 @@ fn a_delayed_failure_that_reaches_the_limit_gets_the_farewell() {
         [ssh::msg::SERVICE_ACCEPT, 51, ssh::msg::DISCONNECT]
     );
     assert!(layer.ended);
+}
+
+/// The login grace is a timer armed when the connection starts.
+/// Authenticating disarms it, and the connection goes on past the grace;
+/// a connection that has not authenticated when it goes off is ended, and
+/// keeps no timers.
+#[test]
+fn the_login_grace_ends_only_a_connection_that_has_not_authenticated() {
+    for authenticates in [true, false] {
+        let layer = layer();
+        let grace = layer.config.login_grace;
+        let mut driver = crate::stdlib::layer::Driver::new(
+            layer,
+            Arc::new(crate::SeededEntropy::new(crate::Seed::from_u64(1))),
+            Budget::new(4 << 20),
+            Instant::ZERO,
+        );
+        driver.run().unwrap();
+        let due = Instant::ZERO + grace;
+        assert_eq!(driver.timers().get(&Timer::Login), Some(due));
+        if authenticates {
+            driver
+                .with_layer(|layer, env| {
+                    paid(layer, 0, &service_request(), env)?;
+                    paid(layer, 1, &password("guest"), env)
+                })
+                .unwrap();
+            assert!(driver.layer().user.is_some(), "authenticated");
+            assert_eq!(driver.timers().get(&Timer::Login), None);
+        }
+        driver.set_now(due);
+        driver.run().unwrap();
+        assert_eq!(driver.layer().ended, !authenticates);
+        assert!(driver.timers().is_empty());
+    }
+}
+
+/// A login grace of zero is no limit, as OpenSSH's `LoginGraceTime 0`:
+/// the connection starts, arms no login timer, and is still open long
+/// after without authenticating.
+#[test]
+fn a_login_grace_of_zero_never_ends_the_connection() {
+    let mut layer = layer();
+    Arc::make_mut(&mut layer.config).login_grace = Duration::ZERO;
+    let mut driver = crate::stdlib::layer::Driver::new(
+        layer,
+        Arc::new(crate::SeededEntropy::new(crate::Seed::from_u64(1))),
+        Budget::new(4 << 20),
+        Instant::ZERO,
+    );
+    driver.run().unwrap();
+    assert!(driver.layer().started, "the connection started");
+    assert_eq!(driver.timers().get(&Timer::Login), None);
+    driver.set_now(Instant::ZERO + Duration::from_secs(24 * 60 * 60));
+    driver.run().unwrap();
+    assert!(!driver.layer().ended);
+    assert!(driver.layer().user.is_none(), "not authenticated");
 }

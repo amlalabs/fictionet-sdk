@@ -3,7 +3,7 @@
 use std::future::Future;
 use std::io::Write;
 use std::net::{Ipv4Addr, SocketAddr};
-use std::sync::{Arc, Mutex, mpsc};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use crate::sandbox;
@@ -12,6 +12,7 @@ use fictionet::stdlib::protocols::dns::op::ResponseCode;
 use fictionet::stdlib::protocols::dns::rr::{RData, RecordType};
 use fictionet::stdlib::{network::tcp, protocols::http1};
 use fictionet::{Attacher, Cx};
+use fictionet_extras::world_thread::WorldThread;
 use http::{HeaderMap, StatusCode};
 use rustls::ClientConfig;
 use serde_json::Value;
@@ -81,21 +82,18 @@ where
     F: FnOnce(Cx) -> Fut + Send + 'static,
     Fut: Future<Output = fictionet::Result> + Send + 'static,
 {
-    let (tx, rx) = mpsc::channel();
-    std::thread::spawn(move || {
-        let rt = tokio::runtime::Builder::new_multi_thread()
-            .worker_threads(2)
-            .enable_all()
-            .build()
-            .unwrap();
-        let result = rt.block_on(fictionet::run(options, move |fcx| async move {
-            f(fcx).await?;
-            Err(fictionet::Error::from(Done))
-        }));
-        let _ = tx.send(result);
-    });
-    match rx
-        .recv_timeout(Duration::from_secs(90))
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_all()
+        .build()
+        .unwrap();
+    let world = WorldThread::spawn_on(rt.handle().clone(), options, move |fcx| async move {
+        f(fcx).await?;
+        Err(fictionet::Error::from(Done))
+    })
+    .unwrap();
+    match rt
+        .block_on(tokio::time::timeout(Duration::from_secs(90), world))
         .expect("the test timed out")
     {
         Err(e) if e.downcast_ref::<Done>().is_some() => {}
@@ -130,15 +128,16 @@ pub async fn lookup(fcx: &Cx, m: &Machine, name: &str) -> (ResponseCode, Vec<Ipv
     (r.metadata.response_code, addrs)
 }
 
-/// Connects to the site's TLS port.
+/// Connects to the site's TLS port, with the connection's run state.
 pub async fn tls(
     fcx: &Cx,
     m: &Machine,
     addr: Ipv4Addr,
     sni: &str,
     config: Arc<ClientConfig>,
+    shared: rustls::RunState,
 ) -> fictionet::Result<sandbox::TlsClient<tcp::TcpConnection>> {
-    m.tls_with_config(fcx, SocketAddr::new(addr.into(), 443), sni, config)
+    m.tls_with_config(fcx, SocketAddr::new(addr.into(), 443), sni, config, shared)
         .await
 }
 

@@ -15,7 +15,6 @@ use web_time::SystemTime as EngineTime;
 
 use rustls::server::{ClientHello, ResolvesServerCert};
 
-use fictionet::Cx;
 use fictionet::stdlib::layer::{Budget, Closing, Datagrams};
 use fictionet::stdlib::network::ConnInfo;
 use fictionet::stdlib::protocols::http3::error_code as code;
@@ -25,6 +24,8 @@ use fictionet::stdlib::services::quic::{
 use fictionet::stdlib::services::stack::Boxed;
 use fictionet::stdlib::services::tls::{self, CertifiedKey};
 use fictionet::stdlib::world::net::{DatagramServer, PreparedShare};
+use fictionet::time::Instant;
+use fictionet::{Cx, Entropy};
 
 use super::sites::HTTP3_CONNECTIONS;
 use super::{CheckedHttp3Profile, Handler, Limits, Observe, Responder, VHost, VirtualHosts};
@@ -93,19 +94,25 @@ impl Http3Sites {
     /// time from the run.
     fn config(&self, fcx: &Cx, local: SocketAddr, budget: &Budget) -> ListenerConfig {
         let start = self.date.unwrap_or(UNIX_EPOCH);
-        let mut crypto = tls::config_builder(fcx, start)
+        let mut crypto = tls::config_builder()
             .with_protocol_versions(&[&rustls::version::TLS13])
             .expect("the run's provider speaks TLS 1.3")
             .with_no_client_auth()
             .with_cert_resolver(Arc::new(Certificates {
                 fcx: fcx.clone(),
-                provider: tls::crypto_provider(Arc::new(fcx.clone())),
+                provider: tls::crypto_provider(),
                 sites: self.sites.clone(),
                 local,
             }));
         crypto.alpn_protocols = vec![b"h3".to_vec()];
-        crypto.session_storage =
+        // The connections on this socket share its session store.
+        let sessions =
             tls::session_store(budget).expect("a new socket's budget holds its session store");
+        let run_state = move |entropy: &dyn Entropy, now: Instant| {
+            let mut shared = tls::run_state_from(entropy, now, start);
+            shared.server_sessions = Box::new(sessions.clone());
+            shared
+        };
         let crypto = quinn_proto::crypto::rustls::QuicServerConfig::try_from(crypto)
             .expect("TLS 1.3 offers QUIC's initial suite");
         let mut token_key = [0; 32];
@@ -139,6 +146,7 @@ impl Http3Sites {
             &reset_key,
         )));
         ListenerConfig {
+            run_state: Arc::new(run_state),
             endpoint: Arc::new(endpoint),
             server: Arc::new(server),
             connections: HTTP3_CONNECTIONS,

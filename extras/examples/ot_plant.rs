@@ -39,11 +39,11 @@ fn main() -> fictionet::Result {
         .nth(1)
         .unwrap_or_else(|| "unix:/tmp/ot-plant.sock".into())
         .parse::<fictionet::WorldSocket>()?;
-    let runtime = tokio::runtime::Runtime::new()?;
-    runtime.block_on(async move {
-        let (attacher, attachments) = fictionet::attachments();
-        let _listening = fictionet::listen(socket, attacher)?;
-        fictionet::run(fictionet::Seed::random(), |fcx| async move {
+    let (attacher, attachments) = fictionet::attachments();
+    let _listening = fictionet::listen(socket, attacher)?;
+    fictionet::block_on(fictionet::run(
+        fictionet::Seed::random(),
+        |fcx| async move {
             let at = |n| Ipv4Addr::new(192, 168, 50, n);
             let idle = |_: &mut Scan<'_>| {};
 
@@ -89,7 +89,6 @@ fn main() -> fictionet::Result {
                 .start(&fcx, attachments)?;
             std::future::pending::<()>().await;
             Ok(())
-        })
-        .await
-    })
+        },
+    ))
 }

@@ -1,25 +1,33 @@
 # TLS replacement contract
 
 Run `cargo xtask explore tls-contract tls-starttls tls-dns`. The baselines
-must finish with `Holds`; each wrong public component must fail its named
-property. Reaching a state or depth ceiling is not a verdict.
+must finish with `Holds`; each control must find the property it names.
+Reaching a state or depth ceiling is not a verdict.
 
 These checks run production `Secure`, `Switch`, listener routing and encrypted
 DNS fronts. They specify replacement behavior, not arbitrary replacements'
 cryptography. [The TLS area](../tls/README.md) uses a real rustls peer.
 
-Secure and STARTTLS keys retain complete typed input histories plus observations.
-They replay opaque production state, never merge it on a partial snapshot.
-Listener and DNS transitions run complete deterministic world episodes and
-retain callback observations. No live world remains behind a terminal key.
+Secure and STARTTLS key on the state the code holds, through snapshots
+behind the `explore` feature (`Secure::snapshot`, `Chain::held`,
+`Switch::held`, `Harness::room`, the TLS layer's snapshot), never on the
+path of choices; Secure's baseline runs with the key audited. Listener and
+DNS transitions run complete deterministic world episodes and retain
+callback observations. No live world remains behind a terminal key.
+
+Where a control breaks a rule of the production code, the rule is taken
+out behind `explore` (off in every normal build) and chosen at run time,
+in the same form as the world core's mutations.
 
 ## Deferred applications
 
 `explore/src/tls_contract_secure.rs` runs the real secure composition under
-every ordering of two two-byte chunks, negotiation, failure, backpressure release,
-and one control event. Failure can follow success. Two negotiated protocol values
-are covered. Progress is checked after a finite release of backpressure, not
-against an indefinitely starving scheduler.
+every ordering of three two-byte chunks (`Bound`), negotiation, failure,
+backpressure release, and one control event. Failure can follow success. Two
+negotiated protocol values are covered. The environment may go quiet at any
+point. `Secure_live.cfg`'s properties are a recurring predicate over the
+finished graph (`owed`), with the application's release of backpressure as
+the fair choice, as `LiveSpec` made `Deliver` fair.
 
 | Property | Rust check |
 | --- | --- |
@@ -29,8 +37,8 @@ against an indefinitely starving scheduler.
 | `NoPlaintextOutsideEstablished` | Every data callback observes actual establishment, including after failure. |
 | `ExactlyOnce` | No received input offset repeats. |
 | `InOrder` | Received bytes are a prefix of the independent input history. |
-| `Progress`, `FactoryProgress` | After release, an established connection constructs the application and delivers all input. |
-| `ControlProgress` | End, reset and written credit reach the application, including after failure. |
+| `Progress`, `FactoryProgress` | Recurring: an established connection constructs the application and delivers all input. |
+| `ControlProgress` | Recurring: end, reset and written credit reach the application, including after failure. |
 
 | Former control | Wrong public part and expected violation |
 | --- | --- |
@@ -42,7 +50,10 @@ against an indefinitely starving scheduler.
 | `without_construct` | Negotiation conceals success: `FactoryProgress`. |
 | `without_control` | Lower layer drops a control: `ControlProgress`. |
 | `without_drain` | Application drops accepted plaintext: `Progress`. |
-| `without_takefactory` | No control: the API consumes an `FnOnce` factory. |
+| `without_takefactory` | A mutation of `Secure`: once used, the factory slot holds another factory instead of nothing (`Secure::keep_factory`), so the layer above is made again: `FactoryOnce`. An `FnOnce` cannot run twice, so the explorer hands in the second. |
+
+The three progress controls must end on an execution that still owes the
+property they name.
 
 ## Listener selection
 
@@ -77,7 +88,9 @@ control covers construction before establishment (`without_waitestablished`).
 ## STARTTLS
 
 `explore/src/tls_starttls.rs` shares the actual mail session with integration
-tests through `tests/support/starttls.rs`. Five concrete pieces split STARTTLS
+tests through `tests/support/starttls.rs`. Its key is the session's input,
+output and counts, the TLS session it negotiated, what the switch holds and
+what the harness holds. Five concrete pieces split STARTTLS
 and a pipelined command. Every coalescing of those boundaries is explored,
 interleaved with whole or one-byte partial output completion. The exploration
 ends at successor takeover; existing integration tests exercise the subsequent
@@ -117,30 +130,39 @@ the old abstract model used three.
 Premature establishment fails `EstablishedOnly` (`without_gate`). A service
 returning another query's answer fails `ResponseIdentity`
 (`without_identity`); reversing answer bytes fails `ByteOrder`
-(`without_prefix`). The service returns one future result: it cannot submit a
-frontend generation twice or reorder the frontend's completed-answer queue.
-There are no public service controls for `without_consume` or `without_fifo`.
+(`without_prefix`).
+
+Over DNS over TLS the client also ends its side, and must read the server's
+end within a second of its last answer (`Progress`). The two rules of the
+front's queries the model dropped are mutations of `Queried` behind
+`explore` (`DnsMutation` in `src/stdlib/world/net/dns/encrypted.rs`):
+
+| Old control | Mutation | Must find |
+| --- | --- | --- |
+| `without_consume` | an answered query stays in the list of queries with the resolver (`KeepAsked`) | `Progress`: the connection never ends. The job runner answers each query once, so `CompletedOnce` cannot fail through it; the list is what lets the connection end. |
+| `without_fifo` | the newest answer goes down first (`NewestFirst`) | `ResponseOrder` |
 
 DoT intentionally answers in completion order; HTTP/2 has independent exchanges.
 Their request-order counterexamples exercise the correct code.
 
 ## Rust results
 
-All baselines completed with `Holds`; every listed wrong part reported its
-named violation. Both stronger request-order claims produced the expected
+All baselines completed with `Holds`; every control found the property it
+names. Both stronger request-order claims produced the expected
 counterexample. No exploration reached a ceiling. Times exclude compilation
-and STARTTLS fixture construction.
+and STARTTLS fixture construction. The old models' state counts, for
+comparison: `Secure_base` 728, `Starttls_base` 28, `EncryptedDns_dot` 106.
 
 | Baseline | States | Time |
 | --- | ---: | ---: |
-| Secure | 1,796 | 4.13 ms |
-| Listener selection | 145 | 560 ms |
-| STARTTLS careful | 322 | 5.73 ms |
-| STARTTLS hands over suffix | 322 | 4.33 ms |
-| STARTTLS refuses suffix | 82 | 0.31 ms |
-| DoT | 9 | 15.21 ms |
-| HTTP/1 DoH | 9 | 7.98 ms |
-| HTTP/2 DoH | 9 | 8.71 ms |
+| Secure, key audited | 408 | 3.77 ms |
+| Listener selection | 145 | 405 ms |
+| STARTTLS careful | 26 | 0.79 ms |
+| STARTTLS hands over suffix | 70 | 1.40 ms |
+| STARTTLS refuses suffix | 20 | 0.39 ms |
+| DoT | 9 | 7.54 ms |
+| HTTP/1 DoH | 9 | 5.07 ms |
+| HTTP/2 DoH | 9 | 5.17 ms |
 
 All four abstract models and their configs were deleted with these checks.
 They had no dedicated trace emitter or xtask subcommand.

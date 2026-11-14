@@ -131,6 +131,9 @@ pub struct CommonState {
     pub(crate) refresh_traffic_keys_pending: bool,
     pub(crate) fips: bool,
     pub(crate) tls13_tickets_received: u32,
+    /// The rule an exploration broke on purpose, if any.
+    #[cfg(feature = "explore")]
+    pub(crate) mutation: crate::explore::Mutation,
 }
 
 /// A fork of a connection's common state is a fork of each part. Its account
@@ -179,6 +182,8 @@ impl fictionet_buf::Fork for CommonState {
             refresh_traffic_keys_pending: self.refresh_traffic_keys_pending,
             fips: self.fips,
             tls13_tickets_received: self.tls13_tickets_received,
+            #[cfg(feature = "explore")]
+            mutation: self.mutation,
         }
     }
 }
@@ -226,7 +231,60 @@ impl CommonState {
             refresh_traffic_keys_pending: false,
             fips: false,
             tls13_tickets_received: 0,
+            #[cfg(feature = "explore")]
+            mutation: crate::explore::Mutation::None,
         }
+    }
+
+    /// The common state's flags and the bytes it keeps, for explorations.
+    #[cfg(feature = "explore")]
+    pub(crate) fn snapshot(&self) -> crate::explore::Common {
+        let TemperCounters {
+            allowed_warning_alerts,
+            allowed_renegotiation_requests,
+            allowed_key_update_requests,
+            allowed_middlebox_ccs,
+        } = self.temper_counters;
+        crate::explore::Common {
+            flags: crate::explore::Flags {
+                aligned_handshake: self.aligned_handshake,
+                may_send_application_data: self.may_send_application_data,
+                may_receive_application_data: self.may_receive_application_data,
+                early_traffic: self.early_traffic,
+                sending_closed: self.sending_closed,
+                has_sent_close_notify: self.has_sent_close_notify,
+                has_received_close_notify: self.has_received_close_notify,
+                #[cfg(feature = "std")]
+                has_seen_eof: self.has_seen_eof,
+                #[cfg(not(feature = "std"))]
+                has_seen_eof: false,
+                plaintext_kept: self.plaintext_kept,
+                wants_budget: self.wants_budget,
+                output_unpaid: self.output_unpaid,
+                refresh_traffic_keys_pending: self.refresh_traffic_keys_pending,
+            },
+            sendable: self.sendable_tls.explore_bytes(),
+            received: self.received_plaintext.explore_bytes(),
+            key_update: self
+                .queued_key_update_message
+                .as_ref()
+                .map(|(message, _)| message.clone()),
+            temper: [
+                allowed_warning_alerts,
+                allowed_renegotiation_requests,
+                allowed_key_update_requests,
+                allowed_middlebox_ccs,
+            ],
+            tickets_received: self.tls13_tickets_received,
+            mutation: self.mutation,
+        }
+    }
+
+    /// Whether a final alert already went: this side sent its
+    /// `close_notify` or a fatal alert, or received a fatal alert, and
+    /// queues no alert after it.
+    fn alerts_closed(&self) -> bool {
+        self.sending_closed && !without!(self, LoudAfterClose)
     }
 
     /// Returns true if the caller should call [`Connection::write_tls`] as soon as possible.
@@ -368,34 +426,45 @@ impl CommonState {
     }
 
     /// Charges room for the most output the next received message can make,
-    /// before any of it is taken. `false`, charging nothing, if the budget
-    /// has no room; [`Self::wants_budget`] then says so.
-    pub(crate) fn reserve_step(&mut self) -> bool {
-        let reserved = match self.is_handshaking() {
-            true => self.reserve_output(self.handshake_room),
+    /// and for the crypto operation processing it may run, in one charge,
+    /// before any of it is taken. `false`, charging nothing more, if the
+    /// budget has no room for all of it; [`Self::wants_budget`] then says
+    /// so.
+    pub(crate) fn reserve_step(&mut self, crypto: CryptoRequirements) -> bool {
+        let more = self.crypto_room.more_for(crypto.bytes);
+        let paid = match self.is_handshaking() {
+            true => self.reserve_output(self.handshake_room, more),
             // Control records encode nothing on the heap.
             false => {
                 let (bytes, records) = self.control_room(CONTROL_RECORDS);
-                self.sendable_tls.reserve(bytes, records)
+                self.sendable_tls.reserve_with(bytes, records, more)
             }
         };
+        let reserved = paid.is_some();
+        if let Some(paid) = paid {
+            self.crypto_room.reclaim(paid, more);
+            self.crypto_signing_bound = crypto.signing;
+        }
+        self.crypto_admitted = reserved;
         self.wants_budget |= !reserved;
         reserved
     }
 
     /// Charges room for `bytes` of handshake output in `records` records,
-    /// and as much again for encoding it. `false`, charging nothing more,
-    /// if the budget has no room for both.
-    pub(crate) fn reserve_output(&mut self, (bytes, records): (usize, usize)) -> bool {
-        if !self.sendable_tls.reserve(bytes, records) {
-            return false;
-        }
-        let more = bytes.saturating_sub(self.encoding_room.bytes());
-        if !self.encoding_room.grow_by(more) {
-            self.sendable_tls.release_reserve();
-            return false;
-        }
-        true
+    /// as much again for encoding it, and `more` bytes besides, returned
+    /// for their owner, in one charge. `None`, charging nothing more, if
+    /// the budget has no room for all of it.
+    fn reserve_output(&mut self, (bytes, records): (usize, usize), more: usize) -> Option<Paid> {
+        let encoding = bytes.saturating_sub(self.encoding_room.bytes());
+        let mut paid =
+            self.sendable_tls
+                .reserve_with(bytes, records, encoding.checked_add(more)?)?;
+        let encoding = paid.split_off(encoding);
+        assert!(
+            self.encoding_room.join(encoding),
+            "the output and its encoding are paid from one budget"
+        );
+        Some(paid)
     }
 
     pub(crate) fn reserve_crypto(&mut self, requirement: CryptoRequirements) -> bool {
@@ -433,14 +502,14 @@ impl CommonState {
     /// that does not bound it, room for the rest and for this chain and its
     /// OCSP response. Later handshake messages are given the same room. The
     /// room is kept charged until the end of the step. `false`, charging
-    /// nothing, if the budget has no room.
+    /// nothing more, if the budget has no room.
     pub(crate) fn reserve_flight(
         &mut self,
         chain: &[CertificateDer<'_>],
         ocsp: Option<&[u8]>,
     ) -> bool {
         self.bound_chain(chain, ocsp);
-        self.reserve_output(self.handshake_room)
+        self.reserve_output(self.handshake_room, 0).is_some()
     }
 
     /// Raises the room charged before each later handshake message to
@@ -662,6 +731,7 @@ impl CommonState {
         state: crate::conn::state::StateBox<Data>,
         data: &mut Data,
         sendable_plaintext: Option<&mut ChunkVecBuffer>,
+        shared: &mut crate::RunState,
     ) -> Result<crate::conn::state::StateBox<Data>, Error> {
         // TCP admits this before deframing. Unbudgeted callers declare
         // the operation room here; this consuming call cannot retry.
@@ -684,6 +754,7 @@ impl CommonState {
         }
 
         let mut cx = Context {
+            shared,
             common: self,
             data,
             sendable_plaintext,
@@ -1107,7 +1178,7 @@ impl CommonState {
     }
 
     fn send_warning_alert(&mut self, desc: AlertDescription) {
-        if self.sending_closed {
+        if self.alerts_closed() {
             return;
         }
         warn!("Sending warning alert {desc:?}");
@@ -1178,7 +1249,7 @@ impl CommonState {
         err: impl Into<Error>,
     ) -> Error {
         // After close_notify the peer may still send; nothing more goes out.
-        if self.sending_closed {
+        if self.alerts_closed() {
             return err.into();
         }
         self.send_final_alert(AlertLevel::Fatal, desc);
@@ -1578,7 +1649,7 @@ pub(crate) trait State<Data>: Send + Sync + Sized {
         Err(Error::HandshakeNotComplete)
     }
 
-    fn handle_decrypt_error(&self) {}
+    fn handle_decrypt_error(&self, _shared: &mut crate::RunState) {}
 
     fn into_external_state(self: Box<Self>) -> Result<Box<dyn KernelState + 'static>, Error> {
         Err(Error::HandshakeNotComplete)
@@ -1625,7 +1696,7 @@ pub(crate) trait Transition<Data>: Send + Sync + Sized {
         Err(Error::HandshakeNotComplete)
     }
 
-    fn handle_decrypt_error(&self) {}
+    fn handle_decrypt_error(&self, _shared: &mut crate::RunState) {}
 
     fn kernel(&mut self) -> Option<&mut dyn KernelState> {
         None
@@ -1635,6 +1706,7 @@ pub(crate) trait Transition<Data>: Send + Sync + Sized {
 }
 
 pub(crate) struct Context<'a, Data> {
+    pub(crate) shared: &'a mut crate::RunState,
     pub(crate) common: &'a mut CommonState,
     pub(crate) data: &'a mut Data,
     /// Buffered plaintext. This is `Some` if any plaintext was written during handshake and `None`

@@ -392,6 +392,43 @@ Bytes are a few and the stack's room is one byte, so large reads and
 writes are not explored; `Framed`'s Kani proofs cover its byte handling.
 `Opened`, which runs `Live` under a `Connection`, is not explored here.
 
+## Under pushed timers, November 13, 2026
+
+Timers are now pushed: a layer arms its timer through its environment,
+the stack's driver keeps it in its table, and the driver takes it out when
+it fires. `Layer::deadline` is gone. So in the stream exploration the
+stack arms its pause in the call after the explorer asks for it, and in
+the datagram exploration the stack arms its timer when a datagram tells it
+to. Each keeps a note of what it armed, which the key reads, as before.
+A layer can no longer keep a timer due: the runners exploration
+(`cargo xtask explore runners`) now has a layer that does nothing when its
+timer fires, which finishes, and a layer that asks for a timer at the time
+of its call, which its driver ends with `StackError::Timer`. Both hold
+under both runners. Its control, a layer that never gives its timer to
+its environment, is still a deadlock.
+
+`cargo xtask explore stream datagrams runners`, release build, on the
+workstation under load. The stream and datagram explorations meet the
+same verdicts with the same state counts as before:
+
+| Exploration | Expected | States | Transitions |
+| --- | --- | ---: | ---: |
+| stream, base | holds | 254,144 | 293,061 |
+| stream, memory | holds | 172,595 | 216,978 |
+| stream, speaks | holds | 63,502 | 78,947 |
+| stream, End before writes (control) | breaks `EndAfterWrites` | 12 | 12 |
+| stream, hidden child wait (control) | breaks `IdleNeedsQuiet` | 2,310 | 2,676 |
+| stream, child with no waiter (control) | deadlock | 177,324 | 222,277 |
+| stream, no write limit (control) | deadlock | 616,861 | 711,638 |
+| stream, terminal while reading (control) | breaks `FinishNeedsInput` | 800 | 859 |
+| datagrams | holds | 4,680 | 5,773 |
+| runners, a layer that answers its timer, each runner | holds | 40 | 39 and 42 |
+| runners, a layer that ticks twice, each runner | holds | 53 | 56 and 62 |
+| runners, a layer that does nothing when its timer fires, each runner | holds | 36 | 37 and 40 |
+| runners, the same, armed after an input, each runner | holds | 35 | 35 and 38 |
+| runners, a layer that asks for a timer now, each runner | holds | 10 | 9 |
+| runners, a layer that never arms its timer (control), each runner | deadlock | 19 | 18 |
+
 ## Bugs 4 and 5: found by porting the serving engine's tests
 
 When the serving engine was deleted, its cancellation tests were ported to
@@ -591,31 +628,37 @@ complete; only the completed vector-backed run is counted here.
 ### The PLC server: `kani/plc.rs`
 
 Included from `demos/nuclear/world/src/plc.rs`. The harnesses drive the
-real `PlcServer` through a `Driver`, over a real `Plant` (built with
-`Config::default()`), offering whole frames as `Framed` hands them up.
+real `PlcServer` through a `Driver`, offering whole frames as `Framed`
+hands them up. Its plant is `Untouched`, a `Process` that fails the
+proof if it is read or written.
 Two requests each, with any data byte, transaction and unit, and one
 function code per harness: 0x00, 0x03 (a read the controller serves),
 0x07 (one it does not), 0x10 (a write it serves), 0x2B (device
 identification) and 0x83 (exception flag). No read or write fits in a
 PDU of one or two bytes, so each request is answered from
-`Request::parse`, an exception or the device identification, and the
-plant's physics never run under the solver.
+`Request::parse`, an exception or the device identification, and none
+reaches the plant.
 
 | Harness | Proves | Result |
 | --- | --- | --- |
 | `each_request_gets_one_answer_in_order_<function>_pdu_<1,2>`, 12 harnesses | each request gets exactly one answer, in order, with its own transaction and unit and its function (or the exception of it); the server keeps its side open while frames may come, ends it once the client's frames are over, sends nothing after its end, and ends once | all 12 verified, 45 to 66 s each |
 | `a_pipelined_request_waits_for_the_answer_before_it_<function>`, 6 harnesses | the same, with the second request offered before the first answer was taken: it is refused as `Blocked` and handed back unchanged | all 6 verified, 48 to 65 s each |
 
-Building the plant runs loops of up to 32 iterations (one per sensor), so
-these run with a global unwinding bound of 8 and the plant's four loops
-unwound to 40 by `--unwindset`, from [`kani/plant.unwindset`](kani/plant.unwindset).
-The loop ids carry the crate's hash; if a rebuild changes it, an
-unwinding failure names the loop, and its id is in the harness's
-`*.pretty_name_map.json` under `target/kani`.
+The results above are from when the harnesses built a real `Plant`.
+Building one runs loops of up to 32 iterations, one per sensor, past
+the harnesses' unwinding bound of 8, so those runs unwound them to 40
+by an `--unwindset` of loop ids that carried the crate's hash. Once a
+rebuild changed the hash, the harnesses failed their unwinding checks.
+Building the plant alone took 27 s under Kani. So the server now takes
+its plant as a parameter, and the harnesses give it `Untouched`.
 
-On the merged foundation all 18 were rerun with the command in the
-README, the same `plant.unwindset` (the crate's hash had not changed)
-and a 12 GB memory cap, and all verified, in 45 to 57 s each.
+On November 13, 2026, `each_request_gets_one_answer_in_order_zero_pdu_1`
+ran this way (`cargo xtask kani --memory-gib 4`) and was stopped after
+12 minutes, still unwinding, at 1.7 GB. Most of its unwinding is in the
+budget: `Budget::release`'s retry loop, the futex lock under it, and
+the drops of its `Arc<dyn Waits>`. The single-pass form the budget
+takes under `cfg(kani)` replaces these. Until it lands, these harnesses
+do not finish within 60 s, and the other 17 were not rerun.
 
 What it leaves out: Modbus bytes. Driving `Chain<Framed, PlcServer>` from
 bytes in one harness ran out of 10 GiB, as did one symbolic function code

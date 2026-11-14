@@ -38,8 +38,8 @@ pub enum RecvError {
 /// the function that started it, but not its owning [region](Cx#regions)
 /// (see [What ends what](crate::guide::running#what-ends-what)).
 ///
-/// An interface is `Send`: it can move to another thread, for example into
-/// a tokio task.
+/// An interface is `Send`, so a run's future that holds it is. A stdlib
+/// interface works only inside the tasks of the run it is used in.
 ///
 /// # Using an interface
 ///
