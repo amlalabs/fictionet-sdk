@@ -612,7 +612,6 @@ fn page(seed: u64) -> bool {
         budget,
         Instant::ZERO,
     );
-    let mut worker = crate::stdlib::services::stack::Polling::new();
     let mut browser = Browser::new();
     let (mut up, mut down) = (Way::default(), Way::default());
     let (mut client_ended, mut server_ended) = (false, false);
@@ -624,7 +623,6 @@ fn page(seed: u64) -> bool {
             | down.deliver(&mut client, server_at)
             | client.run().unwrap()
             | server.run().unwrap()
-            | crate::stdlib::layer::Worker::work(&mut worker, &mut server).unwrap()
             | browser.events(seed, &mut client)
             | up.take(&mut client, &mut client_ended)
             | down.take(&mut server, &mut server_ended);

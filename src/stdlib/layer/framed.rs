@@ -209,7 +209,7 @@ where
     type Report = Infallible;
     type Timer = ();
     type Work = Infallible;
-    type Done = Infallible;
+    type Done = ();
     type Error = FramedError<O>;
 
     /// Terminal once its own direction is over below: the end of the
@@ -416,7 +416,7 @@ pub(crate) mod tests {
         type Report = Infallible;
         type Timer = ();
         type Work = Infallible;
-        type Done = Infallible;
+        type Done = ();
         type Error = Infallible;
 
         fn on_event(

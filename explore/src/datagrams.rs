@@ -435,7 +435,7 @@ impl Layer for Server {
     }
 
     /// Queues one reply it owes, once the last one went down.
-    fn advance(&mut self, _: &mut Env<'_, ()>) -> Result<bool, Never> {
+    fn advance(&mut self, env: &mut Env<'_, ()>) -> Result<bool, Never> {
         let server = &mut lock(&self.shared).server;
         if server.owe == 0 || server.slot {
             return Ok(false);
@@ -443,6 +443,7 @@ impl Layer for Server {
         server.out.push_back(Out::Owed(server.owe));
         server.owe -= 1;
         server.slot = true;
+        env.made_output();
         Ok(true)
     }
 

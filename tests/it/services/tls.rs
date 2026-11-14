@@ -4,7 +4,7 @@ use fictionet_test_support::sandbox::TlsClient;
 use std::io::{ErrorKind, Read, Write};
 
 use fictionet::stdlib::layer::{Budget, Chain, Harness, Side, Switch};
-use fictionet::stdlib::services::stack::{self, Polling, StreamLimits};
+use fictionet::stdlib::services::stack::{self, StreamLimits};
 use fictionet::stdlib::services::tls::{self, Secure, SelectedConfig, TlsLayer};
 
 #[path = "../../support/starttls.rs"]
@@ -100,7 +100,7 @@ fn net_routes_tls_by_name_to_each_service() {
     impl LineApp for Upper {
         type Timer = ();
         type Work = Infallible;
-        type Done = Infallible;
+        type Done = ();
         type Next = Infallible;
         type Error = Infallible;
         fn line(
@@ -218,7 +218,32 @@ fn starttls(fcx: &Cx, config: &SelectedConfig, book: Book) -> Harness<Starttls> 
         Duration::from_secs(10),
     )
     .subscribing(book);
-    Harness::new(fictionet::Seed::from_u64(0), Switch::new(mail)).with_worker(Polling::new())
+    Harness::new(fictionet::Seed::from_u64(0), Switch::new(mail))
+        .with_worker(fictionet::TaskWorks::new(fcx))
+}
+
+/// The calls a test makes of a STARTTLS harness that it holds across the
+/// run's waits. An async block cannot prove the harness itself `Send`: the
+/// session over TLS is made by a closure over a borrowed TLS layer, and
+/// the compiler loses that borrow's lifetime in the block's state.
+trait Steps: Send {
+    fn push(&mut self, bytes: &[u8]) -> fictionet::Result;
+    fn settle(&mut self) -> fictionet::Result;
+    fn take_output(&mut self) -> Vec<u8>;
+}
+
+impl Steps for Harness<Starttls> {
+    fn push(&mut self, bytes: &[u8]) -> fictionet::Result {
+        Ok(Harness::push(self, bytes)?)
+    }
+
+    fn settle(&mut self) -> fictionet::Result {
+        Ok(Harness::settle(self)?)
+    }
+
+    fn take_output(&mut self) -> Vec<u8> {
+        Harness::take_output(self)
+    }
 }
 
 /// Fills sent to a session that subscribed before STARTTLS still reach it
@@ -229,12 +254,13 @@ fn a_subscription_made_before_starttls_wakes_the_session_after_it() {
     block_on(lab(fictionet::Seed::from_u64(4), |fcx| async move {
         let (config, client_config) = mail_configs(&fcx);
         let book = Book::default();
-        let mut h = starttls(&fcx, &config, book.clone());
+        let mut h: Box<dyn Steps> = Box::new(starttls(&fcx, &config, book.clone()));
         h.settle()?;
         h.take_output();
         h.push(b"SUB\r\n")?;
         assert_eq!(h.take_output(), b"250 subscribed\r\n");
         fill(&book, "7@100");
+        fcx.idle().await?;
         h.settle()?;
         assert_eq!(h.take_output(), b"250 fill 7@100\r\n");
         h.push(b"STARTTLS\r\n")?;
@@ -245,8 +271,11 @@ fn a_subscription_made_before_starttls_wakes_the_session_after_it() {
             decrypt(&mut client, &h.take_output());
         }
         assert!(!client.is_handshaking());
+        // The session over TLS starts its wait on the inbox.
+        fcx.idle().await?;
         // The client sends nothing: the fill alone wakes the session.
         fill(&book, "5@99");
+        fcx.idle().await?;
         h.settle()?;
         assert_eq!(decrypt(&mut client, &h.take_output()), b"250 fill 5@99\r\n");
         Ok(())
@@ -353,7 +382,7 @@ fn a_careless_session_cannot_pass_pipelined_plaintext_to_tls() {
             );
             mail.careless = Some(careless);
             let mut h = Harness::new(fictionet::Seed::from_u64(0), Starttls::new(mail))
-                .with_worker(Polling::new());
+                .with_worker(fictionet::TaskWorks::new(&fcx));
             h.settle()?;
             h.take_output();
             h.withhold();

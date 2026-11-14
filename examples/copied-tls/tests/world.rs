@@ -5,6 +5,7 @@ use std::time::{Duration, SystemTime};
 
 use bytes::Bytes;
 use fictionet::Cx;
+use fictionet::RunBoxed;
 use fictionet::stdlib::codec::Stream;
 use fictionet::stdlib::network::{ConnError, Connection, ConnectionExt, tcp};
 use fictionet::stdlib::protocols::dns::op::{Message, MessageType, Query};
@@ -12,7 +13,7 @@ use fictionet::stdlib::protocols::dns::rr::rdata::A;
 use fictionet::stdlib::protocols::dns::rr::{Name, RData, Record, RecordType};
 use fictionet::stdlib::protocols::http1;
 use fictionet::stdlib::services::dns::Client;
-use fictionet::stdlib::services::stack::{Boxed, Tunnel};
+use fictionet::stdlib::services::stack::Tunnel;
 use fictionet::stdlib::services::tls;
 use fictionet::stdlib::web::httpd::{self, Body, Exchange, Handler, Reply};
 use fictionet::stdlib::world::net::dns::encrypted::Fronts;
@@ -337,8 +338,8 @@ fn owned_tls_serves_both_http_versions_and_encrypted_dns() {
 
 /// A deliberately small HTTP/1 application: one whole request, answered
 /// with JSON, then close. It owns HTTP serving while reusing wire framing.
-fn alternate_http1() -> Boxed {
-    Boxed::new(Tunnel::new(|cx, mut conn| async move {
+fn alternate_http1() -> RunBoxed {
+    RunBoxed::new(Tunnel::new(|cx, mut conn| async move {
         let mut requests = Stream::new(http1::Requests::new());
         let mut buf = [0; 4096];
         loop {
@@ -394,7 +395,7 @@ fn owned_http1_keeps_standard_tls_and_http2() {
                 ],
                 |cx, opening, handler, options| {
                     if opening.info.alpn.as_deref() == Some(b"h2") {
-                        Boxed::new(httpd::http_for(
+                        RunBoxed::new(httpd::http_for(
                             cx.child_scopes(),
                             handler,
                             options,
@@ -402,7 +403,7 @@ fn owned_http1_keeps_standard_tls_and_http2() {
                             cx.now(),
                         ))
                     } else if opening.info.alpn.as_deref() == Some(b"echo.example") {
-                        Boxed::new(Tunnel::new(|cx, mut conn| async move {
+                        RunBoxed::new(Tunnel::new(|cx, mut conn| async move {
                             let mut buf = [0; 128];
                             while let Ok(n) = cx.until_cancelled(conn.read(&mut buf)).await {
                                 if n == 0

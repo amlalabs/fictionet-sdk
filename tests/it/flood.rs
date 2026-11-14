@@ -397,7 +397,21 @@ fn sandboxes_sending_as_fast_as_they_can_do_not_grow_the_world() {
                 (host == "plain.test")
                     .then(|| web::SiteConfig::handler(fictionet_extras::httpd::tower(Hello)))
             });
-            sites.start(&fcx, attachments)?;
+            // What the flood delivers: each sender's packets that reach the
+            // gateway, which refuses them at its closed port, by the sender's
+            // last octet.
+            let delivered: Arc<[std::sync::atomic::AtomicU64; 4]> = Arc::default();
+            let counted = delivered.clone();
+            sites
+                .into_net()
+                .on_refused(move |fact| {
+                    if let std::net::IpAddr::V4(from) = fact.from
+                        && let Some(n) = counted.get(usize::from(from.octets()[3]).wrapping_sub(2))
+                    {
+                        n.fetch_add(1, Ordering::Relaxed);
+                    }
+                })
+                .start(&fcx, attachments)?;
             let other = machine(
                 &fcx,
                 attacher.attach("other").unwrap(),
@@ -409,11 +423,15 @@ fn sandboxes_sending_as_fast_as_they_can_do_not_grow_the_world() {
             // and the links carry traffic both ways.
             let progress: [_; 4] =
                 std::array::from_fn(|_| Arc::new(std::sync::atomic::AtomicU64::new(0)));
+            // The answers each sender reads back.
+            let answers: [_; 4] =
+                std::array::from_fn(|_| Arc::new(std::sync::atomic::AtomicU64::new(0)));
             let senders: Vec<_> = (0..4u8)
                 .map(|i| {
                     let (path, stop, sent) = (world_path.clone(), world_stop.clone(), sent.clone());
                     let attached = attached.clone();
                     let progress = progress[usize::from(i)].clone();
+                    let answered = answers[usize::from(i)].clone();
                     std::thread::spawn(move || -> io::Result<()> {
                         let fd = unix::connect(&path)?;
                         let hello = Hello {
@@ -448,7 +466,12 @@ fn sandboxes_sending_as_fast_as_they_can_do_not_grow_the_world() {
                                         io::ErrorKind::UnexpectedEof,
                                         "flood socket closed",
                                     ),
-                                    Ok(_) => continue,
+                                    Ok(_) => {
+                                        if buf[0] == relay::PACKET {
+                                            answered.fetch_add(1, Ordering::Relaxed);
+                                        }
+                                        continue;
+                                    }
                                     Err(e) if e.kind() == io::ErrorKind::WouldBlock => break,
                                     Err(e) => e,
                                 };
@@ -494,6 +517,14 @@ fn sandboxes_sending_as_fast_as_they_can_do_not_grow_the_world() {
                 get(&other, &fcx, plain, "plain.test"),
             )
             .await;
+            // Timers fire while the flood runs.
+            let slept = timeout(
+                &fcx,
+                Duration::from_secs(10),
+                fcx.sleep(Duration::from_millis(5)),
+            )
+            .await;
+            let full = fcx.run(FullDrops).await;
             world_stop.store(true, Ordering::Relaxed);
             // The flood ran: the senders kept sending while memory was read.
             let flooded = *world_sent.borrow() - sent_before;
@@ -531,6 +562,29 @@ fn sandboxes_sending_as_fast_as_they_can_do_not_grow_the_world() {
                 mib(first + second)
             );
             assert!(took.is_some(), "the other sandbox was not served");
+            // Every sandbox gets service: some of its packets reach the
+            // gateway, and some answers come back to it. No sandbox gets
+            // more back than it sent. What the fabric dropped at full links
+            // shows in the network's count, and is no more than was sent.
+            let sent_all: u64 = progress.iter().map(|n| n.load(Ordering::Relaxed)).sum();
+            for i in 0..4 {
+                let sent = progress[i].load(Ordering::Relaxed);
+                let reached = delivered[i].load(Ordering::Relaxed);
+                let back = answers[i].load(Ordering::Relaxed);
+                eprintln!(
+                    "sandbox {i}: sent {sent}, reached the gateway {reached}, answered {back}"
+                );
+                assert!(reached > 0, "no packet of sandbox {i} reached the network");
+                assert!(back > 0, "sandbox {i} got no answer back");
+                assert!(
+                    reached <= sent && back <= sent,
+                    "sandbox {i} got more than it sent"
+                );
+            }
+            eprintln!("dropped at full links: {full}");
+            assert!(full > 0, "the full link's drops are counted");
+            assert!(full <= sent_all, "more drops than packets sent");
+            assert!(slept.is_some(), "a timer did not fire during the flood");
             Err::<(), fictionet::Error>(fictionet::Error::msg("done"))
         }));
         let _ = tx.send(result.map_err(|e| e.to_string()));
@@ -558,4 +612,20 @@ fn sandboxes_sending_as_fast_as_they_can_do_not_grow_the_world() {
     let result = result.expect("world thread did not return a result");
     let _ = std::fs::remove_file(&path);
     assert_eq!(result, Err("done".to_owned()));
+}
+
+/// How many packets the run's fabrics dropped at a link with no room for
+/// them, as the run's state counts it.
+struct FullDrops;
+
+impl fictionet::world::Step<fictionet::AsyncState, fictionet::RunProc> for FullDrops {
+    type Output = u64;
+
+    fn step(
+        &mut self,
+        env: &mut fictionet::world::Env<'_, fictionet::AsyncState, fictionet::RunProc>,
+    ) -> Poll<u64> {
+        use fictionet::stdlib::network::Network;
+        Poll::Ready(env.state().network().full())
+    }
 }

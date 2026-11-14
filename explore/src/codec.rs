@@ -1,6 +1,6 @@
 //! Bounded owner sequences against the production demultiplexer.
 
-use crate::{Model, Report, StateKey, explore_to_depth};
+use crate::{Model, Report, StateKey, audit_to_depth, explore_to_depth};
 pub use fictionet::stdlib::codec::DemuxControl as Control;
 use fictionet::stdlib::codec::{Decode, Demux, DemuxKey, Fail, Step};
 use std::{
@@ -120,7 +120,7 @@ impl StateKey for State {
 }
 
 /// One owner call, or one escaped decoder change.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Choice {
     Push {
         key: u8,
@@ -170,6 +170,12 @@ pub struct DemuxModel {
 /// shortest distance.
 pub fn run(control: Control) -> Report<Choice, Violation> {
     explore_to_depth(&DemuxModel { control }, 20_000_000, CALLS)
+}
+
+/// [`run`] with the key audited ([`audit_to_depth`]): the same states,
+/// breadth first to [`CALLS`], with every merge checked to step alike.
+pub fn audit(control: Control) -> Report<Choice, Violation> {
+    audit_to_depth(&DemuxModel { control }, 20_000_000, CALLS)
 }
 
 impl Model for DemuxModel {
