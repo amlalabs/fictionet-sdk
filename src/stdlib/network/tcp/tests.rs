@@ -5,8 +5,9 @@ use fictionet::stdlib::layer::ScopeSource;
 use fictionet::stdlib::layer::Timetable;
 use fictionet::stdlib::network::ConnectionExt;
 use fictionet::stdlib::network::ip::{set_header_checksum, transport_checksum};
+use fictionet::stdlib::network::ports::{Event, Ports};
 use fictionet::stdlib::test_support::rounds;
-use fictionet::{InterfaceExt, Packet, Seed, block_on, lab, pair, run};
+use fictionet::{Packet, Seed, block_on, lab, pair, run};
 
 fn pool() -> Pool {
     Pool::new(&Budget::unlimited(), PACKET_SLOT, EGRESS_PACKETS)
@@ -167,7 +168,7 @@ fn closed_port_observations_follow_validation_and_release_the_lock() {
         invalid.make_mut(&fictionet::Budget::unlimited()).unwrap()[36] ^= 1;
         raw.send(invalid);
         raw.send(valid);
-        raw.recv(&fcx).await?;
+        fcx.recv(&mut raw).await?;
         assert_eq!(observed.load(std::sync::atomic::Ordering::Relaxed), 1);
         fcx.cancel();
         Ok(())
@@ -1918,29 +1919,15 @@ enum Seeing {
     Read(bool, u16, Result<usize, ConnError>),
 }
 
-/// Logs every packet an endpoint sends.
-struct Tap<I> {
-    inner: I,
-    server: bool,
-    seen: Arc<Mutex<Seen>>,
-}
-
-impl<I: fictionet::Interface> fictionet::Interface for Tap<I> {
-    fn poll_recv(
-        &mut self,
-        fcx: &Cx,
-        cx: &mut std::task::Context<'_>,
-    ) -> std::task::Poll<Result<Packet, fictionet::RecvError>> {
-        self.inner.poll_recv(fcx, cx)
-    }
-
-    fn send(&mut self, packet: Packet) {
-        self.seen
-            .lock()
-            .packets
-            .push((self.server, packet.to_vec()));
-        self.inner.send(packet);
-    }
+/// Logs every packet an endpoint sends into the returned end on its way
+/// to `inner`, from a filter between them.
+fn tap(fcx: &Cx, inner: fictionet::End, server: bool, seen: Arc<Mutex<Seen>>) -> fictionet::End {
+    fictionet::stdlib::network::filter(fcx, inner, move |_, direction, packet| {
+        if direction == fictionet::stdlib::network::Direction::ToInner {
+            seen.lock().packets.push((server, packet.to_vec()));
+        }
+        true
+    })
 }
 
 /// A world that churns connections: waves of connects, most of them
@@ -1951,14 +1938,17 @@ fn churn(seed: u64) -> Seen {
     let seen = Arc::new(Mutex::new(Seen::default()));
     let log = seen.clone();
     block_on(lab(Seed::from_u64(seed), move |fcx| async move {
-        let tap = |inner, server| Tap {
-            inner,
-            server,
-            seen: log.clone(),
-        };
         let (a, b) = pair();
-        let server = endpoint(&fcx, tap(a, true), "10.0.0.1".parse().unwrap());
-        let client = endpoint(&fcx, tap(b, false), "10.0.0.2".parse().unwrap());
+        let server = endpoint(
+            &fcx,
+            tap(&fcx, a, true, log.clone()),
+            "10.0.0.1".parse().unwrap(),
+        );
+        let client = endpoint(
+            &fcx,
+            tap(&fcx, b, false, log.clone()),
+            "10.0.0.2".parse().unwrap(),
+        );
         let mut listener = server.listen(80)?;
         let mut kept = Vec::new();
         let mut opened = 0;
@@ -3418,7 +3408,7 @@ fn syns_past_the_backlog_get_cookies_until_accept_falls_behind() {
         }
         let mut iss = BTreeMap::new();
         while iss.len() < 10 {
-            let p = raw.recv(&fcx).await?;
+            let p = fcx.recv(&mut raw).await?;
             let t = Header::parse_whole(&p[..])
                 .unwrap()
                 .payload(&p[..])
@@ -3433,7 +3423,7 @@ fn syns_past_the_backlog_get_cookies_until_accept_falls_behind() {
         /// Whether a second passes with nothing from the endpoint.
         async fn quiet(fcx: &Cx, raw: &mut crate::End) -> bool {
             let deadline = fcx.now() + Duration::from_secs(1);
-            fcx.race(Some(deadline), raw.recv(fcx)).await.is_err()
+            fcx.race(Some(deadline), fcx.recv(raw)).await.is_err()
         }
         assert!(
             quiet(&fcx, &mut raw).await,
@@ -3631,7 +3621,7 @@ fn a_burst_of_reset_handshakes_leaves_no_pool_of_sockets() {
         }
         let mut acks = 0;
         while acks < 250 {
-            let p = raw.recv(&fcx).await?;
+            let p = fcx.recv(&mut raw).await?;
             let ip = Header::parse_whole(&p[..]).unwrap();
             let t = ip.payload(&p[..]);
             assert_eq!(t[13], 0x12, "a SYN-ACK");
@@ -3674,7 +3664,7 @@ fn unanswered_syns_from_many_addresses_leave_nothing_behind() {
         }
         let mut syn_acks = 0;
         while syn_acks < sources {
-            let p = raw.recv(&fcx).await?;
+            let p = fcx.recv(&mut raw).await?;
             let t = Header::parse_whole(&p[..])
                 .unwrap()
                 .payload(&p[..])
@@ -3690,7 +3680,7 @@ fn unanswered_syns_from_many_addresses_leave_nothing_behind() {
         }
         // The SYN-ACKs are sent again, unanswered, until the timeout.
         fcx.spawn(move |fcx| async move {
-            while raw.recv(&fcx).await.is_ok() {}
+            while fcx.recv(&mut raw).await.is_ok() {}
             Ok(())
         });
         fcx.sleep(TIMEOUT + Duration::from_secs(5)).await?;
@@ -3733,7 +3723,7 @@ fn handshakes_wait_and_expire_in_the_order_they_came() {
                 raw.send(segment(from(batch * 100 + n), to, 7, 0, 0x02));
             }
             while isn.len() < (batch as usize + 1) * 100 {
-                let p = raw.recv(&fcx).await?;
+                let p = fcx.recv(&mut raw).await?;
                 let ip = Header::parse_whole(&p[..]).unwrap();
                 let t = ip.payload(&p[..]);
                 if t[13] == 0x12 {
@@ -3762,7 +3752,7 @@ fn handshakes_wait_and_expire_in_the_order_they_came() {
         let conn = listener.accept(&fcx).await?;
         assert_eq!(conn.peer_addr(), late);
         fcx.spawn(move |fcx| async move {
-            while raw.recv(&fcx).await.is_ok() {}
+            while fcx.recv(&mut raw).await.is_ok() {}
             Ok(())
         });
         // Each batch expires at the configured handshake deadline, the second
@@ -3814,7 +3804,7 @@ fn syns_from_no_host_s_address_get_nothing() {
             0,
             0x02,
         ));
-        let p = raw.recv(&fcx).await?;
+        let p = fcx.recv(&mut raw).await?;
         assert_eq!(
             Header::parse_whole(&p[..]).unwrap().payload(&p[..])[13],
             0x12
@@ -3828,14 +3818,17 @@ fn syns_from_no_host_s_address_get_nothing() {
         }
         // Shorter than the second before the first SYN-ACK is sent again.
         let quiet = fcx
-            .race(Some(fcx.now() + Duration::from_millis(500)), raw.recv(&fcx))
+            .race(
+                Some(fcx.now() + Duration::from_millis(500)),
+                fcx.recv(&mut raw),
+            )
             .await;
         assert!(quiet.is_err(), "an answer: {quiet:?}");
         // A host's address gets the RST and the SYN cookie.
         for port in [80, 81] {
             let to = SocketAddr::new("10.0.0.1".parse().unwrap(), port);
             raw.send(segment("10.0.0.8:4000".parse().unwrap(), to, 7, 0, 0x02));
-            let p = raw.recv(&fcx).await?;
+            let p = fcx.recv(&mut raw).await?;
             let flags = Header::parse_whole(&p[..]).unwrap().payload(&p[..])[13];
             assert_eq!(flags, if port == 80 { 0x14 } else { 0x12 });
         }
@@ -3975,7 +3968,7 @@ fn an_orphan_in_fin_wait_2_expires_despite_peer_acks() {
         let conn = listener.accept(&fcx).await?;
         drop(conn);
         loop {
-            let p = raw.recv(&fcx).await?;
+            let p = fcx.recv(&mut raw).await?;
             let t = Header::parse_whole(&p[..])
                 .unwrap()
                 .payload(&p[..])
@@ -4001,7 +3994,7 @@ fn an_orphan_in_fin_wait_2_expires_despite_peer_acks() {
         assert!(!open(&server), "forgotten at the orphan deadline");
         // Data now gets a RST: there is no connection.
         raw.send(data_segment(peer, to, 8, acked, 0x18, b"x"));
-        let p = raw.recv(&fcx).await?;
+        let p = fcx.recv(&mut raw).await?;
         let t = Header::parse_whole(&p[..])
             .unwrap()
             .payload(&p[..])
@@ -4113,23 +4106,21 @@ fn relayed(data: Vec<u8>, edit: fn(&mut Packet, &Budget)) -> Relayed {
     let slot = Arc::new(Mutex::new(Vec::new()));
     let read = slot.clone();
     let result = block_on(lab(Seed::from_u64(3), move |fcx| async move {
-        let (a, mut to_server) = pair();
-        let (mut to_client, b) = pair();
+        let (a, to_server) = pair();
+        let (to_client, b) = pair();
         let server = endpoint(&fcx, a, "10.0.0.1".parse().unwrap());
         let client = endpoint(&fcx, b, "10.0.0.2".parse().unwrap());
         let budget = Budget::unlimited();
         let relay = fcx.spawn(move |fcx| async move {
             let mut edited = false;
+            // Port 0 is the client's link, port 1 the server's.
+            let mut ports = Ports::new(vec![to_client, to_server]);
             loop {
-                let next = std::future::poll_fn(|cx| {
-                    if let Poll::Ready(got) = to_client.poll_recv(&fcx, cx) {
-                        return Poll::Ready((true, got));
-                    }
-                    to_server.poll_recv(&fcx, cx).map(|got| (false, got))
-                })
-                .await;
-                match next {
-                    (true, Ok(mut packet)) => {
+                let Ok(event) = ports.next(&fcx, None, |_| Poll::Pending).await else {
+                    return Ok(());
+                };
+                match event {
+                    Event::Packet(0, mut packet) => {
                         let data = Header::parse_whole(&packet).is_some_and(|ip| {
                             let t = ip.payload(&packet);
                             ip.protocol == TCP && t.len() > usize::from(t[12] >> 4) * 4
@@ -4147,10 +4138,11 @@ fn relayed(data: Vec<u8>, edit: fn(&mut Packet, &Budget)) -> Relayed {
                             }
                             seen.2 += usize::from(packet.checksums().transport);
                         }
-                        to_server.send(packet);
+                        ports.send(1, packet);
                     }
-                    (false, Ok(packet)) => to_client.send(packet),
-                    (_, Err(_)) => return Ok(()),
+                    Event::Packet(_, packet) => ports.send(0, packet),
+                    Event::Closed(_) | Event::Extra => return Ok(()),
+                    Event::Timer => {}
                 }
             }
         });
@@ -4340,7 +4332,7 @@ fn quiet_connections_hold_no_buffers() {
 
 async fn syn_ack_isn(raw: &mut fictionet::End, fcx: &Cx, port: u16) -> u32 {
     loop {
-        let p = raw.recv(fcx).await.unwrap();
+        let p = fcx.recv(raw).await.unwrap();
         let t = Header::parse_whole(&p[..])
             .unwrap()
             .payload(&p[..])

@@ -230,7 +230,6 @@ fn semantic_fields(option: &MptcpOption) -> Vec<u64> {
 #[test]
 fn layout() {
     use fictionet::stdlib::network::{ip, tcp};
-    use fictionet::{Interface, InterfaceExt};
     cases("layout", |v| {
         let v = v.clone();
         let result = fictionet::block_on(fictionet::lab(
@@ -291,7 +290,7 @@ fn layout() {
                 let sum = ip::transport_checksum(src, dst, 6, &t);
                 t[16..18].copy_from_slice(&sum.to_be_bytes());
                 peer.send(ip::packet(src, dst, 6, &t));
-                let packet = peer.recv(&fcx).await.expect("SYN-ACK");
+                let packet = fcx.recv(&mut peer).await.expect("SYN-ACK");
                 let tcp = ip::Header::parse_whole(&packet).unwrap().payload(&packet);
                 assert_eq!(tcp[13] & 0x12, 0x12, "{v}");
                 assert_eq!(u64::from(tcp[12] >> 4) * 4 - 20, n(&v, "length"), "{v}");

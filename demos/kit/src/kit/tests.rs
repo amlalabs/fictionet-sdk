@@ -378,7 +378,6 @@ fn home_files_are_written_after_user_creation() {
 
 #[tokio::test]
 async fn host_connections_and_guest_frames_cross_the_world_boundary() {
-    use fictionet::InterfaceExt;
     use fictionet::stdlib::network::{ethernet::frame, ip, tcp};
     use fictionet::tokio::ConnectionTokioExt;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -403,7 +402,7 @@ async fn host_connections_and_guest_frames_cross_the_world_boundary() {
             });
             let mut station = world.attachments.get(&fcx, "station").await?;
             fcx.spawn(move |fcx| async move {
-                let packet = station.recv(&fcx).await?;
+                let packet = fcx.recv(station.end()).await?;
                 let header = ip::Header::parse(&packet).unwrap();
                 let _ = observed.send(header.src);
                 Ok(())

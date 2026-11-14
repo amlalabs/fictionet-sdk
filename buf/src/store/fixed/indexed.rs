@@ -1,16 +1,16 @@
-//! The indexed containers in their scan form, for the provers: the values
-//! alone, and no set beside them. Each lookup by key is a scan of the
-//! values for the next pair of key and id after the last one given, a loop
-//! over every slot of the arena, or over the table's places, with no
-//! closures and no iterator adapters. Kani and Verus both see this form;
-//! the tree form is held to it by the comparison tests.
+//! The indexed containers in their scan form, for Kani: the values alone,
+//! and no set beside them. Each lookup by key is a scan of the values for
+//! the next pair of key and id after the last one given, a loop over every
+//! slot of the arena, or over the table's places, with no closures and no
+//! iterator adapters. Verus proves this form and the tree form against the
+//! same contracts, and the comparison tests run the two side by side.
 
 use std::fmt;
 use std::hash::{Hash, Hasher};
 use std::ops::{Bound, RangeBounds};
 
 use super::super::FIXED_PLACES;
-use super::super::indexed::{Keys, Places};
+use super::super::indexed::{Keys, Places, owned};
 use crate::arena::ArenaIter;
 use crate::{Arena, Audit, Fork, Held, Id, Table};
 
@@ -18,7 +18,14 @@ use crate::{Arena, Audit, Fork, Held, Id, Table};
 use vstd::prelude::*;
 
 /// Whether `key` is within `low` and `high`.
-fn within<K: Ord>(low: &Bound<K>, high: &Bound<K>, key: &K) -> bool {
+#[cfg_attr(all(verus_keep_ghost, verus_arena), verus_verify)]
+#[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(result =>
+    ensures super::super::indexed::verus_proofs::ordered::<K>() ==>
+        result == super::super::indexed::verus_proofs::within(low, high, key)
+))]
+fn within<K: Ord + Copy>(low: Bound<K>, high: Bound<K>, key: K) -> bool {
+    #[cfg(all(verus_keep_ghost, verus_arena))]
+    proof! { if super::super::indexed::verus_proofs::ordered::<K>() { super::super::indexed::verus_proofs::compares::<K>(); } }
     let above = match low {
         Bound::Included(low) => key >= low,
         Bound::Excluded(low) => key > low,
@@ -41,6 +48,7 @@ pub struct IndexedArena<T: Keys, const N: usize = FIXED_PLACES> {
 
 /// The pairs of key and id within bounds, by key and then id, each found
 /// by a scan of the arena's slots for the least pair after the last one.
+#[cfg_attr(all(verus_keep_ghost, verus_arena), verus_verify)]
 pub struct Range<'a, T: Keys, const N: usize> {
     values: &'a Arena<T, N>,
     low: Bound<T::Key>,
@@ -48,44 +56,121 @@ pub struct Range<'a, T: Keys, const N: usize> {
     last: Option<(T::Key, Id<T>)>,
 }
 
+#[cfg_attr(all(verus_keep_ghost, verus_arena), verus_verify)]
 impl<'a, T: Keys, const N: usize> Iterator for Range<'a, T, N> {
     type Item = (T::Key, Id<T>, &'a T);
 
+    #[cfg_attr(all(verus_keep_ghost, verus_arena), verifier::loop_isolation(false))]
+    #[cfg_attr(all(verus_keep_ghost, verus_arena), verifier::spinoff_prover)]
     fn next(&mut self) -> Option<Self::Item> {
+        #[cfg(all(verus_keep_ghost, verus_arena))]
+        proof! { self.nothing_before(); }
         let mut least: Option<(T::Key, Id<T>)> = None;
+        #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(progress =>
+            invariant self.laws() ==>
+                verus_proofs::least_of(least, self.before_slot(progress.index@ as int)),
+        ))]
         for index in 0..self.values.slots() {
-            let Some(generation) = self.values.live_generation(index) else {
-                continue;
-            };
-            let id = Id::new(index as u32, generation);
-            let Some(value) = self.values.get(id) else {
-                continue;
-            };
-            let keys = value.keys();
-            for place in 0..keys.count() {
-                let Some(key) = keys.place(place) else {
-                    continue;
-                };
-                let pair = (key, id);
-                if !within(&self.low, &self.high, &key) {
-                    continue;
+            least = self.least_in_slot(index, least);
+        }
+        #[cfg(all(verus_keep_ghost, verus_arena))]
+        proof! {
+            if self.laws() {
+                self.scanned_all();
+                if least is None {
+                    self.none_left();
                 }
-                if let Some(last) = self.last
-                    && pair <= last
-                {
-                    continue;
-                }
-                if let Some(best) = least
-                    && pair >= best
-                {
-                    continue;
-                }
-                least = Some(pair);
             }
         }
         let (key, id) = least?;
+        #[cfg(all(verus_keep_ghost, verus_arena))]
+        let before = verus_exec_expr!(Ghost(*self));
         self.last = Some((key, id));
+        #[cfg(all(verus_keep_ghost, verus_arena))]
+        proof! { if before@.laws() { before@.took_least(*self, (key, id)); } }
         Some((key, id, self.values.get(id)?))
+    }
+}
+
+#[cfg_attr(all(verus_keep_ghost, verus_arena), verus_verify)]
+impl<T: Keys, const N: usize> Range<'_, T, N> {
+    /// The least of `least` and the pairs left that the value in slot
+    /// `index` names.
+    #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(result =>
+        requires index < self.values.slot_view().len(),
+            self.laws() ==> verus_proofs::least_of(least, self.before_slot(index as int)),
+        ensures self.laws() ==> verus_proofs::least_of(result, self.before_slot(index + 1))
+    ))]
+    fn least_in_slot(
+        &self,
+        index: usize,
+        least: Option<(T::Key, Id<T>)>,
+    ) -> Option<(T::Key, Id<T>)> {
+        #[cfg(all(verus_keep_ghost, verus_arena))]
+        proof! { self.orders(); }
+        let Some(generation) = self.values.live_generation(index) else {
+            #[cfg(all(verus_keep_ghost, verus_arena))]
+            proof! { if self.laws() { self.slot_empty(index); } }
+            return least;
+        };
+        let id = Id::new(index as u32, generation);
+        #[cfg(all(verus_keep_ghost, verus_arena))]
+        proof! { self.values.generation_resolves(id); }
+        let Some(value) = self.values.get(id) else {
+            return least;
+        };
+        let keys = value.keys();
+        let mut least = least;
+        #[cfg(all(verus_keep_ghost, verus_arena))]
+        proof! { self.slot_start(index as int, id, keys); }
+        #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(progress =>
+            invariant self.values.resolve(id) == Some(*value), keys == value.spec_keys(),
+                self.laws() ==>
+                    verus_proofs::least_of(least, self.seen(index as int, id, keys, progress.index@ as int)),
+        ))]
+        for place in 0..keys.count() {
+            #[cfg(all(verus_keep_ghost, verus_arena))]
+            proof! { if self.laws() { self.place_step(index as int, id, *value, place as int); } }
+            let Some(key) = keys.place(place) else {
+                continue;
+            };
+            let pair = (key, id);
+            #[cfg(all(verus_keep_ghost, verus_arena))]
+            proof! {
+                if self.laws() {
+                    self.orders();
+                    verus_proofs::least_with(least, self.seen(index as int, id, keys, place as int), pair);
+                }
+            }
+            if self.comes_before(pair, least) {
+                least = Some(pair);
+            }
+        }
+        #[cfg(all(verus_keep_ghost, verus_arena))]
+        proof! { if self.laws() { self.slot_done(index as int, id, *value); } }
+        least
+    }
+
+    /// Whether `pair` is within the bounds, after the last pair given,
+    /// and before `least`.
+    #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(result =>
+        ensures self.laws() ==> result == self.beats(pair, least)
+    ))]
+    fn comes_before(&self, pair: (T::Key, Id<T>), least: Option<(T::Key, Id<T>)>) -> bool {
+        #[cfg(all(verus_keep_ghost, verus_arena))]
+        proof! { self.orders(); }
+        if !within(self.low, self.high, pair.0) {
+            return false;
+        }
+        match self.last {
+            Some(last) if pair <= last => return false,
+            _ => {}
+        }
+        match least {
+            Some(best) if pair >= best => return false,
+            _ => {}
+        }
+        true
     }
 }
 
@@ -244,60 +329,100 @@ impl<T: Keys, const N: usize> IndexedArena<T, N> {
     }
 
     /// Whether no value is here.
-    #[cfg_attr(all(verus_keep_ghost, verus_arena), verifier::external)]
+    #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(result =>
+        ensures result == (self.arena().stored_live() == 0)
+    ))]
     pub fn is_empty(&self) -> bool {
         self.values.is_empty()
     }
 
     /// The generation of the value in slot `index`, as
     /// [`Arena::live_generation`] gives it.
-    #[cfg_attr(all(verus_keep_ghost, verus_arena), verifier::external)]
+    #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(result =>
+        ensures result == self.arena().generation_at(index)
+    ))]
     pub fn live_generation(&self, index: usize) -> Option<u32> {
         self.values.live_generation(index)
     }
 
     /// Sets every generation to zero, as [`Arena::renumber`] does.
-    #[cfg_attr(all(verus_keep_ghost, verus_arena), verifier::external)]
+    #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(
+        ensures final(self).arena().stored_live() == old(self).arena().stored_live(),
+            final(self).arena().slot_view() =~= old(self).arena().slot_view().map_values(
+                |slot: (u32, Option<T>)| (0u32, slot.1))
+    ))]
     pub fn renumber(&mut self) {
         self.values.renumber();
     }
 
     /// Every value that names `key`, in id order.
     #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(result =>
-        requires self.arena().valid(), verus_proofs::equal_keys::<T::Key>(),
+        requires self.arena().valid(), super::super::indexed::verus_proofs::ordered::<T::Key>(),
         ensures vstd::std_specs::iter::IteratorSpec::obeys_prophetic_iter_laws(&result),
             vstd::std_specs::iter::IteratorSpec::decrease(&result).is_some(),
             self.arena().iteration_from(result.scanned(), 0),
             vstd::std_specs::iter::IteratorSpec::remaining(&result)
-                == verus_proofs::named_in(result.scanned(), key)
+                == verus_proofs::named_in(result.scanned(), key),
+            super::super::indexed::verus_proofs::found_ids(vstd::std_specs::iter::IteratorSpec::remaining(&result))
+                == super::super::indexed::verus_proofs::named_ids(self.arena(), key),
+            super::super::indexed::verus_proofs::resolved(self.arena(), vstd::std_specs::iter::IteratorSpec::remaining(&result))
     ))]
     pub fn matching(&self, key: T::Key) -> Matching<'_, T, N> {
+        #[cfg(all(verus_keep_ghost, verus_arena))]
+        proof! { crate::arena::valid_fits(self.values); }
         let found = Matching {
             values: self.values.scan(),
             key,
         };
         #[cfg(all(verus_keep_ghost, verus_arena))]
-        proof! { found.inner_is_remaining(); }
+        proof! {
+            found.inner_is_remaining();
+            verus_proofs::named_in_ids(self.values, found.scanned(), key);
+        }
         found
     }
 
     /// The least key any value names, with the value of least id that
     /// names it.
-    #[cfg_attr(all(verus_keep_ghost, verus_arena), verifier::external)]
+    #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(result =>
+        requires self.arena().valid(), super::super::indexed::verus_proofs::ordered::<T::Key>(),
+        ensures super::super::indexed::verus_proofs::first_found(self.arena(), result)
+    ))]
     pub fn first(&self) -> Option<(T::Key, Id<T>, &T)> {
-        self.range(..).next()
+        let mut found = self.range(..);
+        #[cfg(all(verus_keep_ghost, verus_arena))]
+        proof! {
+            super::super::indexed::verus_proofs::keys_and_ids_ordered::<T>();
+            super::super::indexed::verus_proofs::first_in_listing(self.values,
+                vstd::std_specs::iter::IteratorSpec::remaining(&found));
+        }
+        found.next()
     }
 
     /// Every key within `keys` that a value names, with each value that
     /// names it, by key and then id.
-    #[cfg_attr(all(verus_keep_ghost, verus_arena), verifier::external)]
+    #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(result =>
+        requires self.arena().valid(), super::super::indexed::verus_proofs::ordered::<T::Key>(),
+        ensures vstd::std_specs::iter::IteratorSpec::obeys_prophetic_iter_laws(&result),
+            super::super::indexed::verus_proofs::found_pairs(vstd::std_specs::iter::IteratorSpec::remaining(&result))
+                == super::super::indexed::verus_proofs::sorted(
+                    super::super::indexed::verus_proofs::keyed_within(
+                        super::super::indexed::verus_proofs::pairs_of(self.arena()),
+                        super::super::indexed::verus_proofs::owned(vstd::std_specs::range::RangeBoundsSpec::spec_start_bound(&keys)),
+                        super::super::indexed::verus_proofs::owned(vstd::std_specs::range::RangeBoundsSpec::spec_end_bound(&keys)))),
+            super::super::indexed::verus_proofs::resolved_found(self.arena(),
+                vstd::std_specs::iter::IteratorSpec::remaining(&result))
+    ))]
     pub fn range(&self, keys: impl RangeBounds<T::Key>) -> Range<'_, T, N> {
-        Range {
+        let found = Range {
             values: &self.values,
-            low: keys.start_bound().cloned(),
-            high: keys.end_bound().cloned(),
+            low: owned(keys.start_bound()),
+            high: owned(keys.end_bound()),
             last: None,
-        }
+        };
+        #[cfg(all(verus_keep_ghost, verus_arena))]
+        proof! { verus_proofs::range_lists(found); }
+        found
     }
 }
 
@@ -345,53 +470,85 @@ impl<T: Keys + Audit, const N: usize> Audit for IndexedArena<T, N> {
 
 /// A table that also answers which of its values name a key, as the tree
 /// form does, by a scan of its places.
+#[cfg_attr(all(verus_keep_ghost, verus_arena), verus_verify)]
 pub struct IndexedTable<K: Ord + Copy, V: Keys, const N: usize = FIXED_PLACES> {
     entries: Table<K, V, N>,
 }
 
 /// The values that name one key, by the table's key, each found by a scan
 /// of the table for the least key after the last one given.
+#[cfg_attr(all(verus_keep_ghost, verus_arena), verus_verify)]
 pub struct Matched<'a, K: Ord + Copy, V: Keys, const N: usize> {
     entries: &'a Table<K, V, N>,
     key: V::Key,
     last: Option<K>,
 }
 
+#[cfg_attr(all(verus_keep_ghost, verus_arena), verus_verify)]
 impl<'a, K: Ord + Copy, V: Keys, const N: usize> Iterator for Matched<'a, K, V, N> {
     type Item = (K, &'a V);
 
+    #[cfg_attr(all(verus_keep_ghost, verus_arena), verifier::spinoff_prover)]
     fn next(&mut self) -> Option<Self::Item> {
+        #[cfg(all(verus_keep_ghost, verus_arena))]
+        proof! { use_type_invariant(&*self); self.orders(); }
         let mut least: Option<(K, &'a V)> = None;
-        for (&at, value) in self.entries.iter() {
-            if let Some(last) = self.last
-                && at <= last
-            {
-                continue;
-            }
-            if let Some((best, _)) = least
-                && at >= best
-            {
-                continue;
-            }
-            let mut names = false;
-            let keys = value.keys();
-            for place in 0..keys.count() {
-                if keys.place(place) == Some(self.key) {
-                    names = true;
-                }
-            }
-            if names {
+        let walk = self.entries.iter();
+        #[cfg(all(verus_keep_ghost, verus_arena))]
+        proof! {
+            self.listed_by(vstd::std_specs::iter::IteratorSpec::remaining(&walk));
+            self.nothing_seen();
+            self.covered(vstd::std_specs::iter::IteratorSpec::remaining(&walk), 0, least);
+        }
+        #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(progress =>
+            invariant vstd::std_specs::iter::IteratorSpec::obeys_prophetic_iter_laws(&progress.iter),
+                self.lists(progress.seq()),
+                verus_proofs::least_entry(least, self.seen(progress.seq(), progress.index()), (*self.entries)@),
+                progress.index() == progress.seq().len() ==>
+                    verus_proofs::least_entry(least, self.left_keys(), (*self.entries)@),
+            ensures verus_proofs::least_entry(least, self.left_keys(), (*self.entries)@),
+        ))]
+        for (&at, value) in walk {
+            #[cfg(all(verus_keep_ghost, verus_arena))]
+            proof! { use_type_invariant(&*self); self.orders(); }
+            let later = match self.last {
+                Some(last) => at > last,
+                None => true,
+            };
+            let sooner = match least {
+                Some((best, _)) => at < best,
+                None => true,
+            };
+            #[cfg(all(verus_keep_ghost, verus_arena))]
+            let before = verus_exec_expr!(Ghost(least));
+            if later && sooner && names(&value.keys(), self.key) {
                 least = Some((at, value));
             }
+            #[cfg(all(verus_keep_ghost, verus_arena))]
+            proof! {
+                assert(at == *progress.seq()[progress.index()].0);
+                assert((later && sooner) == self.beats(at, before@));
+                self.saw(progress.seq(), progress.index(), before@, least);
+            }
         }
+        #[cfg(all(verus_keep_ghost, verus_arena))]
+        proof! { self.none_left(least); }
         let (at, value) = least?;
+        #[cfg(all(verus_keep_ghost, verus_arena))]
+        let before = verus_exec_expr!(Ghost(*self));
         self.last = Some(at);
+        #[cfg(all(verus_keep_ghost, verus_arena))]
+        proof! { before@.took_least(*self, at); }
         Some((at, value))
     }
 }
 
+#[cfg_attr(all(verus_keep_ghost, verus_arena), verus_verify)]
 impl<K: Ord + Copy, V: Keys, const N: usize> IndexedTable<K, V, N> {
     /// An empty table.
+    #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(result =>
+        ensures result.table() == Map::<K, V>::empty()
+    ))]
     pub const fn new() -> Self {
         IndexedTable {
             entries: Table::new(),
@@ -399,21 +556,37 @@ impl<K: Ord + Copy, V: Keys, const N: usize> IndexedTable<K, V, N> {
     }
 
     /// How many keys it holds.
+    #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(result =>
+        requires super::super::indexed::verus_proofs::ordered::<K>(),
+        ensures result == self.table().len()
+    ))]
     pub fn len(&self) -> usize {
         self.entries.len()
     }
 
     /// Whether it holds none.
+    #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(result =>
+        ensures result == self.table().is_empty()
+    ))]
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
     }
 
     /// Puts `value` under `key`, and returns the value that was there.
+    #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(result =>
+        requires super::super::indexed::verus_proofs::ordered::<K>(),
+        ensures final(self).table() == old(self).table().insert(key, value),
+            result == if old(self).table().contains_key(key) { Some(old(self).table()[key]) } else { None }
+    ))]
     pub fn insert(&mut self, key: K, value: V) -> Option<V> {
         self.entries.insert(key, value)
     }
 
     /// The value under `key`.
+    #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(result =>
+        ensures super::super::indexed::verus_proofs::ordered::<K>() ==>
+            result == if self.table().contains_key(*key) { Some(&self.table()[*key]) } else { None }
+    ))]
     pub fn get(&self, key: &K) -> Option<&V> {
         self.entries.get(key)
     }
@@ -421,26 +594,67 @@ impl<K: Ord + Copy, V: Keys, const N: usize> IndexedTable<K, V, N> {
     /// Puts `value` in place of the value under `key`, and returns that
     /// value; `None` if `key` holds nothing, which leaves the table as it
     /// was.
+    #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(result =>
+        requires super::super::indexed::verus_proofs::ordered::<K>(),
+        ensures result == if old(self).table().contains_key(*key) { Some(old(self).table()[*key]) } else { None },
+            final(self).table() == if old(self).table().contains_key(*key) {
+                old(self).table().insert(*key, value)
+            } else {
+                old(self).table()
+            }
+    ))]
     pub fn replace(&mut self, key: &K, value: V) -> Option<V> {
         Some(std::mem::replace(self.entries.get_mut(key)?, value))
     }
 
     /// Takes the value under `key` out.
+    #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(result =>
+        requires super::super::indexed::verus_proofs::ordered::<K>(),
+        ensures final(self).table() == old(self).table().remove(*key),
+            result == if old(self).table().contains_key(*key) { Some(old(self).table()[*key]) } else { None }
+    ))]
     pub fn remove(&mut self, key: &K) -> Option<V> {
         self.entries.remove(key)
     }
 
     /// The lowest key and its value.
+    #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(result =>
+        requires super::super::indexed::verus_proofs::ordered::<K>(),
+        ensures match result {
+            Some((key, value)) => self.table().contains_key(*key) && self.table()[*key] == *value
+                && forall|other: K| #[trigger] self.table().contains_key(other) ==>
+                    !(vstd::std_specs::cmp::OrdSpec::cmp_spec(key, &other) is Greater),
+            None => self.table().is_empty(),
+        }
+    ))]
     pub fn first(&self) -> Option<(&K, &V)> {
         self.entries.first()
     }
 
     /// Takes the lowest key and its value out.
+    #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(result =>
+        requires super::super::indexed::verus_proofs::ordered::<K>(),
+        ensures match result {
+            Some((key, value)) => old(self).table().contains_key(key) && old(self).table()[key] == value
+                && final(self).table() == old(self).table().remove(key)
+                && forall|other: K| #[trigger] old(self).table().contains_key(other) ==>
+                    !(vstd::std_specs::cmp::OrdSpec::cmp_spec(&key, &other) is Greater),
+            None => old(self).table().is_empty() && final(self).table() == old(self).table(),
+        }
+    ))]
     pub fn pop_first(&mut self) -> Option<(K, V)> {
         self.entries.pop_first()
     }
 
     /// Every key and its value, lowest key first.
+    #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(result =>
+        requires super::super::indexed::verus_proofs::ordered::<K>(),
+        ensures vstd::std_specs::iter::IteratorSpec::obeys_prophetic_iter_laws(&result),
+            vstd::std_specs::iter::IteratorSpec::remaining(&result).unref().to_set() == self.table().kv_pairs(),
+            vstd::std_specs::iter::IteratorSpec::remaining(&result).no_duplicates(),
+            vstd::std_specs::btree::increasing_seq(
+                vstd::std_specs::iter::IteratorSpec::remaining(&result).map_values(|kv: (&K, &V)| *kv.0))
+    ))]
     pub fn iter(&self) -> impl Iterator<Item = (&K, &V)> {
         self.entries.iter()
     }
@@ -450,17 +664,29 @@ impl<K: Ord + Copy, V: Keys, const N: usize> IndexedTable<K, V, N> {
     /// # Panics
     ///
     /// If `range` starts after it ends.
+    #[cfg_attr(all(verus_keep_ghost, verus_arena), verifier::external)]
     pub fn range(&self, range: impl RangeBounds<K>) -> impl Iterator<Item = (&K, &V)> {
         self.entries.range(range)
     }
 
     /// Every value that names `key`, by the table's key.
+    #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(result =>
+        requires super::super::indexed::verus_proofs::ordered::<K>(),
+            super::super::indexed::verus_proofs::ordered::<V::Key>(),
+        ensures vstd::std_specs::iter::IteratorSpec::obeys_prophetic_iter_laws(&result),
+            super::super::indexed::verus_proofs::found_keys(vstd::std_specs::iter::IteratorSpec::remaining(&result))
+                == super::super::indexed::verus_proofs::named_keys(self.table(), key),
+            super::super::indexed::verus_proofs::stored(self.table(), vstd::std_specs::iter::IteratorSpec::remaining(&result))
+    ))]
     pub fn matching(&self, key: V::Key) -> Matched<'_, K, V, N> {
-        Matched {
+        let found = Matched {
             entries: &self.entries,
             key,
             last: None,
-        }
+        };
+        #[cfg(all(verus_keep_ghost, verus_arena))]
+        proof! { found.lists_all(); }
+        found
     }
 }
 

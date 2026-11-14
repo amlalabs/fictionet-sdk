@@ -25,6 +25,7 @@ fictionet-extras = { path = "../extras", optional = true }
 fictionet-host = { path = "../host", features = ["filesystem"], optional = true }
 http = { version = "1", optional = true }
 web-world = { path = "../demos/search/world", optional = true }
+proc-macro2 = { version = "1", features = ["span-locations"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
 syn = { version = "2", features = ["full", "visit"] }

@@ -6,7 +6,7 @@
 use crate::common::alloc::{Owner, left_allocated, measuring_as};
 use fictionet::relay::PacketQueue;
 use fictionet::stdlib::layer::Budget;
-use fictionet::{Interface, PACKET_COST, Packet, pair_with_limit};
+use fictionet::{PACKET_COST, Packet, pair_with_limit};
 
 /// The bytes of one block of a cable's channel (std's list flavor of
 /// `mpsc`): 31 slots, each a packet and its state word, and the link to

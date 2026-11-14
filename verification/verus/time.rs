@@ -80,22 +80,4 @@ verus! {
             order(self.at(), other.at())
         }
     }
-
-    impl SpecOrd for Instant {
-        open spec fn spec_lt(self, rhs: Instant) -> bool {
-            self.at() < rhs.at()
-        }
-
-        open spec fn spec_le(self, rhs: Instant) -> bool {
-            self.at() <= rhs.at()
-        }
-
-        open spec fn spec_gt(self, rhs: Instant) -> bool {
-            self.at() > rhs.at()
-        }
-
-        open spec fn spec_ge(self, rhs: Instant) -> bool {
-            self.at() >= rhs.at()
-        }
-    }
 }
