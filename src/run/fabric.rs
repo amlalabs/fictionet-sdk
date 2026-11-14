@@ -22,7 +22,7 @@ use super::{AsyncProcs, AsyncState, Release, RunBoxed, RunProc, RunShared};
 use crate::stdlib::network::net::{
     Change, ElementId, Fabric, FabricId, Listener, Ring, Role, Start,
 };
-use crate::stdlib::network::tcp::NoSegments;
+use crate::stdlib::network::tcp::{self, Answered, DynAnswer};
 use crate::stdlib::network::{
     Accepted, ConnError, Flow, InUse, Listen, Listeners, MachineId, Network, Port,
 };
@@ -179,8 +179,10 @@ type MakeStack = dyn Fn(&Flow) -> Option<(RunBoxed, Option<BoxedConnection>)> + 
 
 /// What a run's program listens with ([`listen`]): what makes each
 /// connection's stack, the post end of the inbox the machine rings for
-/// each connection it accepts, and the connections handed over for the
-/// task to take ([`Accepting`]). A task has no node in the network proc's
+/// each connection it accepts, the connections handed over for the
+/// task to take ([`Accepting`]), and its own answer, if it has one,
+/// which the run's state hands out ([`tcp::Answers`]). A task has no node
+/// in the network proc's
 /// tree, so its connections count in the machine's node.
 pub struct RunListener {
     make: Box<MakeStack>,
@@ -190,11 +192,13 @@ pub struct RunListener {
     /// queue gives. A proc's id is never given again, so a flow reused
     /// before the accept names a connection of its own.
     handed: BTreeMap<ProcId, BoxedConnection>,
+    /// Its say in each handshake, its own, if it has one.
+    answer: Option<Box<DynAnswer>>,
 }
 
 impl Listener for RunListener {
     type Stack = RunBoxed;
-    type Segments = NoSegments;
+    type Segments = Answered;
     type Wake = RunWake;
 
     /// The connection's stack, and a wake that holds the task's end of its
@@ -245,6 +249,15 @@ impl Handover {
     }
 }
 
+/// Each run listener's answer is its own, made at run time.
+impl tcp::Answers for AsyncState {
+    type Answer = Box<DynAnswer>;
+
+    fn answer(&mut self, port: &Port) -> Option<&mut Box<DynAnswer>> {
+        self.listening(port)?.answer.as_mut()
+    }
+}
+
 /// Listens on `port`, a port of a machine of `fcx`'s run ([`machine`]), as
 /// a step of the task being polled. Each connection the machine accepts
 /// there runs the stack `make` makes for its flow, or is refused with a RST
@@ -259,18 +272,26 @@ pub fn listen(
     port: Port,
     make: impl Fn(&Flow) -> Option<RunBoxed> + Send + Sync + 'static,
 ) -> Result<Listening, InUse> {
-    listen_with(fcx, port, Box::new(move |flow| Some((make(flow)?, None))))
+    listen_with(
+        fcx,
+        port,
+        Box::new(move |flow| Some((make(flow)?, None))),
+        None,
+    )
 }
 
 /// Listens on `port` as [`listen`] does, for a task that takes each
 /// connection as a [`BoxedConnection`] ([`Accepting::accept`]). Each
 /// connection's stack is a bridge whose other end the connection hands the
-/// listener at the end of its handshake.
+/// listener at the end of its handshake. With an `answer`, the listener has
+/// that say in each handshake ([`tcp::Answer`]); it is the listener's own,
+/// as one port's [`AnswerFor`](crate::stdlib::world::net::AnswerFor) makes
+/// one for each listener.
 ///
 /// # Panics
 ///
 /// Outside the tasks of `fcx`'s run.
-pub fn accepting(fcx: &Cx, port: Port) -> Result<Accepting, InUse> {
+pub fn accepting(fcx: &Cx, port: Port, answer: Option<Box<DynAnswer>>) -> Result<Accepting, InUse> {
     let listening = listen_with(
         fcx,
         port,
@@ -278,17 +299,24 @@ pub fn accepting(fcx: &Cx, port: Port) -> Result<Accepting, InUse> {
             let (tunnel, conn) = Tunnel::bridge();
             Some((RunBoxed::new(tunnel), Some(conn)))
         }),
+        answer,
     )?;
     Ok(Accepting { listening })
 }
 
 /// Listens on `port` with `make`, as [`listen`] and [`accepting`] do.
-fn listen_with(fcx: &Cx, port: Port, make: Box<MakeStack>) -> Result<Listening, InUse> {
+fn listen_with(
+    fcx: &Cx,
+    port: Port,
+    make: Box<MakeStack>,
+    answer: Option<Box<DynAnswer>>,
+) -> Result<Listening, InUse> {
     let (lease, inbox, post) = now(
         fcx,
         RunListen {
             port,
             make: Some(make),
+            answer,
         },
     )?;
     Ok(Listening {
@@ -304,6 +332,7 @@ fn listen_with(fcx: &Cx, port: Port, make: Box<MakeStack>) -> Result<Listening, 
 struct RunListen {
     port: Port,
     make: Option<Box<MakeStack>>,
+    answer: Option<Box<DynAnswer>>,
 }
 
 impl Step<AsyncState, RunProc> for RunListen {
@@ -318,6 +347,7 @@ impl Step<AsyncState, RunProc> for RunListen {
             make: self.make.take().expect("a listen is stepped once"),
             post,
             handed: BTreeMap::new(),
+            answer: self.answer.take(),
         };
         let Poll::Ready(listened) = Listen::new(self.port, listener).step(env) else {
             unreachable!("a listen is done at once")
