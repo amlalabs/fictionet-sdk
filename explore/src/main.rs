@@ -53,7 +53,10 @@ use fictionet_explore::websocket_echo::{self, Echo, Style};
 use fictionet_explore::websocket_messages::{self, Caller, Receive};
 use fictionet_explore::world_core::{self, Bound, Variant, WorldCore};
 use fictionet_explore::world_edge::{self, Adapter, Device, WorldEdge};
-use fictionet_explore::{Bounds, Expect, Model, Report, Verdict, Watch, audit, explore, replay};
+use fictionet_explore::{
+    After, Bounds, Expect, Model, Report, Verdict, Watch, audit, explore, explore_in_pieces,
+    prefixes, replay,
+};
 use fictionet_explore::{qpack_feedback, qpack_storage, qpack_sync, qpack_table};
 
 /// Far more than any exploration here needs; reaching it is no verdict.
@@ -433,7 +436,7 @@ impl Exploration {
                             &format!(
                                 "TLS layer {:?}, {name}, from the {} established layers",
                                 version.version,
-                                established.starts()
+                                established.starts.len()
                             ),
                             &established,
                             Expect::Holds,
@@ -2250,7 +2253,6 @@ fn http2_streams() -> usize {
                 setup: Setup::Base,
                 control,
                 decodable_only,
-                prefix: Vec::new(),
                 frames: Some(3),
                 refines: false,
             },
@@ -2266,7 +2268,6 @@ fn http2_streams() -> usize {
             setup: Setup::Two,
             control: Control::AdmitsWhileDraining,
             decodable_only: false,
-            prefix: Vec::new(),
             frames: Some(3),
             refines: false,
         },
@@ -2286,11 +2287,14 @@ fn http2_streams() -> usize {
             setup: Setup::Base,
             control: Control::GoawayGrows,
             decodable_only: false,
-            prefix: Vec::new(),
             frames: None,
             refines: false,
         },
-        Some(Rule::GoawayNeverGrows),
+        vec![Vec::new()],
+        PIECE,
+        Some(("GoawayNeverGrows", &|found: &Found| {
+            found.breaks(Rule::GoawayNeverGrows)
+        })),
     ));
     failures += usize::from(!check(
         "HTTP/2 stream rules on Session",
@@ -2371,7 +2375,6 @@ fn http2_streams() -> usize {
         setup: Setup::Run,
         control,
         decodable_only: false,
-        prefix: Vec::new(),
         frames: None,
         refines: true,
     };
@@ -2396,10 +2399,11 @@ fn http2_streams() -> usize {
                 setup,
                 control: Control::Correct,
                 decodable_only: false,
-                prefix: Vec::new(),
                 frames: None,
                 refines: true,
             },
+            vec![Vec::new()],
+            PIECE,
             None,
         ));
     }
@@ -2408,46 +2412,45 @@ fn http2_streams() -> usize {
 
 /// The most states one piece of an HTTP/2 stream-rule exploration keeps: at
 /// about 15 KiB a state, it fits in the 6 GiB a run may take.
-const PIECE: usize = 300_000;
+const PIECE: Bounds = Bounds {
+    states: 300_000,
+    depth: usize::MAX,
+};
 
-/// Explores `model` in pieces ([`H2Streams::explore_in_pieces`]), prints
-/// the summary, and says whether every piece holds (`rule` is `None`) or
-/// the first piece that does not reaches a state that breaks `rule`, as one
-/// exploration of the whole would, depth first, had it the memory.
-fn in_pieces(
+/// Explores `model` in pieces from `starts` ([`explore_in_pieces`]), each
+/// within `bounds`, prints the summary, and says whether every piece holds
+/// (`breaks` is `None`) or the first piece that does not reaches a state
+/// whose violation `breaks` accepts, as one exploration of the whole
+/// would, depth first, had it the memory.
+fn in_pieces<M: Model>(
     name: &str,
-    model: &fictionet_explore::http2_layer_streams::H2Streams,
-    rule: Option<fictionet_explore::http2_stream_rules::Rule>,
+    model: &M,
+    starts: Vec<Vec<M::Choice>>,
+    bounds: Bounds,
+    breaks: Option<(&str, &dyn Fn(&M::Violation) -> bool)>,
 ) -> bool {
     let began = Instant::now();
-    let pieces = model.explore_in_pieces(PIECE);
+    let pieces = explore_in_pieces(model, starts, bounds);
     let took = began.elapsed();
-    let counts = format!(
-        "{} pieces, prefixes of up to {} moves, {} states, {} transitions",
-        pieces.runs, pieces.deepest, pieces.states, pieces.transitions
-    );
-    let (met, found) = match (&pieces.found, rule) {
-        (None, None) => (true, "holds".to_string()),
-        (None, Some(_)) => (false, "holds".to_string()),
-        (Some((prefix, report)), rule) => {
-            let met = rule.is_some_and(|rule| {
-                matches!(
-                    &report.verdict,
-                    Verdict::Violated { violation, .. } if violation.breaks(rule)
-                )
-            });
-            (met, format!("after {prefix:?}: {report}"))
-        }
+    let met = match (&pieces.found, &breaks) {
+        (None, None) => true,
+        (Some((_, report)), Some((_, breaks))) => matches!(
+            &report.verdict,
+            Verdict::Violated { violation, .. } if breaks(violation)
+        ),
+        _ => false,
     };
     let mark = if met { "ok" } else { "FAILED" };
-    let expected = match rule {
+    let expected = match breaks {
         None => "every piece holds".to_string(),
-        Some(rule) => format!("a state that breaks {rule:?}"),
+        Some((property, _)) => format!("a state that breaks {property}"),
     };
-    println!("{mark}: {name}, expected {expected}, in {took:.2?}, {counts}, {found}");
+    print!("{mark}: {name}, expected {expected}, in {took:.2?}, {pieces}");
+    if pieces.found.is_some() {
+        println!();
+    }
     met
 }
-
 /// RFC 9113's flow control and SETTINGS on `Http2` and `Session`, and their
 /// controls.
 fn http2_flow_rules() -> usize {
@@ -2464,10 +2467,12 @@ fn http2_flow_rules() -> usize {
     // Http2Rfc_base's alphabet with four client frames, explored once from
     // each first choice; and the receive windows at their edges.
     let base = layer::rfc::base(4, C::Correct, Rule::ALL);
-    failures += usize::from(!split_holds(
-        "Http2 flow and SETTINGS rules, four client frames",
+    failures += usize::from(!in_pieces(
+        "Http2 flow and SETTINGS rules, four client frames, from each first choice",
         &base,
-        session::prefixes(&base, 1),
+        prefixes(&base, 1),
+        BOUNDS,
+        None,
     ));
     failures += usize::from(!check(
         "Http2 receive windows at their edges",
@@ -2593,10 +2598,12 @@ fn http2_flow_rules() -> usize {
         control: S::Correct,
         rules: session::RULES,
     };
-    failures += usize::from(!split_holds(
-        "Session flow and SETTINGS rules, six steps",
+    failures += usize::from(!in_pieces(
+        "Session flow and SETTINGS rules, six steps, from the paths of the first two steps",
         &direction,
-        session::prefixes(&direction, 2),
+        prefixes(&direction, 2),
+        BOUNDS,
+        None,
     ));
     // Each control with as many steps as the shortest break takes.
     for (control, rule, steps) in [
@@ -2630,37 +2637,6 @@ fn http2_flow_rules() -> usize {
     failures
 }
 
-/// Explores `model` from each of `prefixes`, prints one line for all of
-/// them and one for each that does not hold, and says whether all held.
-fn split_holds<M: Model>(name: &str, model: &M, prefixes: Vec<Vec<M::Choice>>) -> bool {
-    use fictionet_explore::http2_session::AfterPrefix;
-
-    let began = Instant::now();
-    let (mut states, mut transitions, mut splits) = (0, 0, 0);
-    let mut held = true;
-    for prefix in prefixes {
-        let split = AfterPrefix { model, prefix };
-        let report = explore(&split, BOUNDS);
-        states += report.states;
-        transitions += report.transitions;
-        splits += 1;
-        if !matches!(report.verdict, Verdict::Holds) {
-            println!(
-                "FAILED: {name}, after {:?}, expected Holds, {report}",
-                split.prefix
-            );
-            held = false;
-        }
-    }
-    let mark = if held { "ok" } else { "FAILED" };
-    println!(
-        "{mark}: {name}, expected Holds, in {:.2?}, {splits} explorations from the paths of its \
-         first choices: {states} states, {transitions} transitions",
-        began.elapsed()
-    );
-    held
-}
-
 /// `rule`, as the one rule a control checks.
 fn rule_static(
     rule: fictionet_explore::http2_flow_rules::Rule,
@@ -2677,7 +2653,6 @@ fn rule_static(
 fn http2_composition() -> usize {
     use fictionet::stdlib::web::httpd::Http2Control as Control;
     use fictionet_explore::http2_goaway_rules::Rule;
-    use fictionet_explore::http2_layer_children::Prefixed;
     use fictionet_explore::http2_refusal::{self as refusal, Choice as R, Refusal, Violation};
 
     let mut failures = 0;
@@ -2688,7 +2663,6 @@ fn http2_composition() -> usize {
         room: 4 * refusal::SQUEEZE,
         squeeze: refusal::SQUEEZE,
         control: Control::Correct,
-        prefix: Vec::new(),
         only: None,
     };
     // Each control checks its configuration's one property, from the first
@@ -2745,11 +2719,13 @@ fn http2_composition() -> usize {
     ] {
         failures += usize::from(!breaks(
             &format!("Http2 refusals {control:?}, first {first:?} (control)"),
-            &Refusal {
-                control,
+            &After {
+                model: &Refusal {
+                    control,
+                    only: Some(violation),
+                    ..refusals.clone()
+                },
                 prefix: vec![first],
-                only: Some(violation),
-                ..refusals.clone()
             },
             violation,
             |violation| *violation,
@@ -2757,14 +2733,13 @@ fn http2_composition() -> usize {
     }
     // The base exploration, split by its first move. Its parts are larger
     // than the default bound; together they keep about 420 bytes a state.
-    for split in refusals.splits(1) {
-        failures += usize::from(!check_within(
-            &format!("Http2 refusals, first {:?}", split.prefix),
-            &split,
-            Expect::Holds,
-            LARGE,
-        ));
-    }
+    failures += usize::from(!in_pieces(
+        "Http2 refusals, from each first move",
+        &refusals,
+        prefixes(&refusals, 1),
+        LARGE,
+        None,
+    ));
     failures += http2_layer_children();
     failures
 }
@@ -2777,7 +2752,7 @@ fn http2_layer_children() -> usize {
     use fictionet::stdlib::layer::ChildrenControl;
     use fictionet::stdlib::web::httpd::Http2Control as Control;
     use fictionet_explore::http2_layer_children::{
-        Check, Flow, FlowSetup, KidDone, LifeChoice, Lifecycle, Liveness, Prefixed, Property,
+        Check, Flow, FlowSetup, KidDone, LifeChoice, Lifecycle, Liveness, Property,
     };
 
     let mut failures = 0;
@@ -2786,7 +2761,6 @@ fn http2_layer_children() -> usize {
         extra: 2,
         control,
         only,
-        prefix: Vec::new(),
     };
     for setup in [
         FlowSetup::Base,
@@ -2884,15 +2858,15 @@ fn http2_layer_children() -> usize {
         control,
         children,
         only,
-        prefix: Vec::new(),
     };
-    for split in lifecycle(Control::Correct, ChildrenControl::Correct, None).splits(3) {
-        failures += usize::from(!check(
-            &format!("Http2 stream lifecycle, first {:?}", split.prefix),
-            &split,
-            Expect::Holds,
-        ));
-    }
+    let base = lifecycle(Control::Correct, ChildrenControl::Correct, None);
+    failures += usize::from(!in_pieces(
+        "Http2 stream lifecycle, from the paths of the first three moves",
+        &base,
+        prefixes(&base, 3),
+        BOUNDS,
+        None,
+    ));
     // A GOAWAY grows only after a drain that leaves a stream open, a
     // refused stream, and the answer to the shutdown's PING: the control
     // explores from a stream open and the PING written.
@@ -2953,9 +2927,9 @@ fn http2_layer_children() -> usize {
     ] {
         failures += usize::from(!breaks(
             &format!("Http2 stream lifecycle {control:?} {children:?}, first {prefix:?} (control)"),
-            &Lifecycle {
+            &After {
+                model: &lifecycle(control, children, Some(Check::Safety(property))),
                 prefix,
-                ..lifecycle(control, children, Some(Check::Safety(property)))
             },
             property,
             |property| *property,
@@ -2963,12 +2937,15 @@ fn http2_layer_children() -> usize {
     }
     // A stream must end once its END_STREAM is written: the control
     // explores from a request whose answer is made and written.
-    let mut written = lifecycle(
+    let keeps = lifecycle(
         Control::KeepsWrittenStreams,
         ChildrenControl::Correct,
         Some(Check::Liveness(Liveness::StreamsEnd)),
     );
-    written.prefix = vec![LifeChoice::Headers(1, true)];
+    let mut written = After {
+        model: &keeps,
+        prefix: vec![LifeChoice::Headers(1, true)],
+    };
     let mut firsts = Vec::new();
     written.choices(&written.start(), &mut firsts);
     let made = firsts
@@ -2984,7 +2961,7 @@ fn http2_layer_children() -> usize {
         &written,
         Expect::Deadlock,
         Liveness::StreamsEnd,
-        |state| written.owed(state),
+        |state| keeps.owed(state),
     ));
     failures
 }
