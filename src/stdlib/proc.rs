@@ -54,6 +54,7 @@ use std::task::Poll;
 use fictionet::world::{Env, Step};
 use fictionet_buf::Fork;
 
+use super::layer::Layer;
 use super::network::Lease;
 use super::network::tcp::ConnectionProc;
 
@@ -62,8 +63,13 @@ pub trait Procs {
     /// The world's own procs: a run's async tasks, or a forking world's
     /// own enum.
     type Own;
-    /// The stack above each TCP connection.
-    type Stack;
+    /// The stack above each TCP connection: a layer over its byte stream.
+    /// A world that runs no connections names [`Infallible`](std::convert::Infallible).
+    type Stack: Layer;
+    /// The options a listener puts on each of its connections' segments,
+    /// such as Multipath TCP's. A world whose listeners put none names
+    /// [`NoSegments`](super::network::tcp::NoSegments).
+    type Segments;
 }
 
 /// Writes [`Proc`] from its list of stdlib arms, with the world's own
@@ -124,7 +130,7 @@ macro_rules! procs {
 
 procs! {
     /// One TCP connection, with its stack above it.
-    Connection(ConnectionProc<K::Stack>),
+    Connection(ConnectionProc<K::Stack, K::Segments>),
     /// A port held in the network's port table.
     Lease(Lease),
 }

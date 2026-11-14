@@ -154,7 +154,7 @@ found the break.
 | `RefusalKeepsCount`: a refused charge stays counted against the proc's node | Rollback | 8 | `RegionTree_without_rollback` |
 | `ReusesIds`: a proc spawned into a retired proc's slot gets its id | FreshIds | 1,136 | a retired proc's id reused |
 | `RetireLeavesChildren`: a proc that finishes retires before its children are cancelled | NodesHeld | 15 | a proc that finishes retires before its children |
-| `AgainUnchecked`: a proc that calls `again()` having done no work is stepped again | TimeMoves (a cycle with the clock still) | 2,000,000 | `LabClock_without_idlewoken` |
+| `AgainUnchecked`: a proc that calls `again()` having done no work is stepped again | TimeMoves (a cycle with the clock still) | 102,899 (in the controls' bound) | `LabClock_without_idlewoken` |
 
 `JobContext_without_borrow` has no mutation: the rule it took out, that
 a job's context is not retired while it is lent, is held by the borrow
@@ -166,11 +166,56 @@ idle in a loop does not keep the clock still. On the new core that rule
 is `step_one`'s for `again()`: a proc that calls it in a step that did no
 work is ended, as `World::cancel` ends it, and `World::take_misstep`
 reports a `Misstep`. Before, it was a `debug_assert!`, whose panic ended
-the whole exploration, and a release build did not check it at all. In
-the mutations' world a free proc may spin, calling `again()` having done
-nothing; with the rule kept every spinning proc is ended (MisstepEnds),
-and without it (`AgainUnchecked`) the explorer finds a cycle with the
-clock still, which it reports once it has kept 2,000,000 states.
+the whole exploration, and a release build did not check it at all. The
+missteps a world reports are no part of its key: `World` compares and
+hashes its core, state and parts alone, and a rebased copy has none.
+
+Its control runs in the controls' bound (two procs, one spawn, two
+steps) with the tree and the allocator pair, where a free proc may spin,
+calling `again()` having done nothing. With the rule kept every spinning
+proc is ended (MisstepEnds), and the world holds: 25,724 states, depth
+25. Without it (`AgainUnchecked`), the explorer finds a cycle with the
+clock still at 102,899 states, a verdict well within the ceiling.
+
+### What Holds does not check
+
+The Holds run is the free procs alone. These properties are checked only
+in the world the core's mutations run in, so not in Holds:
+
+- WakesInOrder, Monotonic, Rollback, FreshIds, NodesHeld and
+  MisstepEnds: the lab's order of armings, its late clock reading, the
+  allocator pair, the tree and the spins exist only there.
+- NoLostWake by a free proc's own account of its read, and NoLostWake
+  for a waiting end the outside closes: the account and the close exist
+  only there. NoLostWake by the core's own account of a wait is checked
+  in Holds.
+- CancelSeen and CancelIsolated need the tree, which Holds does not
+  spawn: they are checked in the tree's variants and the mutations'
+  world.
+
+OuterIsWoken, EndsClose, Counts and Delivered are checked in Holds as
+well.
+
+### Why Holds grew from 1,168,793 to 1,764,195 states
+
+Each commit of main below was built in a worktree of its own and its
+`world-core` run, with the explorer's state ceiling raised to 10,000,000
+for the measurement only, under the 6 GiB cap.
+
+| Commit on main | What it changed for Holds | Holds states |
+| --- | --- | ---: |
+| `9b031db5e` | the baseline; its run kept whole keys, 12 GiB in all, and is killed at 6 GiB | 1,168,793 (by its own README) |
+| `af4318974` | 128-bit fingerprints: the same states in 0.55 GiB | 1,168,793 |
+| `40835c3a2` | the first core controls: the lab's late clock reading, its close of a waiting end, its order of armings, and the free procs' read account, all in every variant | 2,273,795 |
+| `821fbba2b` | nothing for Holds | 2,273,795 |
+| `681a355a0` | the carriers: free procs may also spawn a proc under no proc (`Action::SpawnFree`) | 3,217,710 |
+| `6728478eb` | the lab's extras and the read account only in the mutations' world; the order of armings only among wakes due at one instant | 1,764,195 |
+| `1591bb68f` | nothing for Holds | 1,764,195 |
+
+The tree of `1591bb68f` with `Action::SpawnFree` taken out of the free
+procs' choices gives 1,168,793 states: all the growth that is left is
+the carriers' new spawn, which the bound's two spawns may now take as a
+proc under no proc.
 
 ### Beside the runtime's TLC models
 

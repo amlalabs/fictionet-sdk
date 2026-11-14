@@ -337,8 +337,25 @@ impl<'w, S, P> Env<'w, S, P> {
     /// proc's node, which is what it costs the reader to keep. It closes
     /// with its read end.
     pub fn inbox(&mut self, limit: Option<usize>) -> (LinkEnd, LinkEnd) {
+        self.inbox_in(self.budget, limit)
+    }
+
+    /// A new inbox as [`inbox`](Self::inbox) makes, whose queue counts
+    /// against `node`, this proc's node or one under it: for a proc this
+    /// one spawns into `node` with [`spawn_in`](Self::spawn_in) and hands
+    /// the read end with [`give`](Self::give), so what waits for it counts
+    /// against it from the step that made it.
+    ///
+    /// # Panics
+    ///
+    /// If `node` is neither this proc's node nor under it.
+    pub fn inbox_in(&mut self, node: BudgetId, limit: Option<usize>) -> (LinkEnd, LinkEnd) {
+        assert!(
+            node == self.budget || self.core.budgets.is_under(node, self.budget),
+            "a proc's links are paid for by its own node or one under it"
+        );
         self.declared.worked = true;
-        let (read, post) = self.core.inbox(limit, self.budget);
+        let (read, post) = self.core.inbox(limit, node);
         self.core.give(read, self.me);
         (read, post)
     }
