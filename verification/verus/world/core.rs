@@ -20,7 +20,7 @@ use vstd::std_specs::cmp::{OrdSpec, PartialEqSpec};
 use vstd::std_specs::range::{RangeBoundsSpec, RangeInclusiveView};
 
 #[cfg(verus_world)]
-use super::{Asked, Core, Fifo, Link, PROCS, PairedArena, PostKey, ProcRest};
+use super::{Asked, Core, Fifo, Link, LinkEnd, PROCS, PairedArena, PostKey, ProcRest};
 use super::{ProcId, ProcKey, ProcKeyed};
 use crate::time::Instant;
 
@@ -360,6 +360,36 @@ verus! {
             &&& self.asks.indexed()
             &&& self.posts.indexed()
             &&& queued_kept(self.procs, self.ready@)
+        }
+
+        /// Whether `id` may use `end`: it belongs to `id`, or its link is
+        /// gone.
+        pub open(in crate::world) spec fn uses(&self, id: ProcId, end: LinkEnd) -> bool {
+            match self.links.keyed_arena().resolve(end.link) {
+                Some(link) => link.owner_at(end.side) == Some(id),
+                None => true,
+            }
+        }
+
+        /// Whether `id` may take `end`: it belongs to no proc or to `id`,
+        /// or its link is gone.
+        pub open(in crate::world) spec fn takes(&self, id: ProcId, end: LinkEnd) -> bool {
+            match self.links.keyed_arena().resolve(end.link) {
+                Some(link) => match link.owner_at(end.side) {
+                    Some(owner) => owner == id,
+                    None => true,
+                },
+                None => true,
+            }
+        }
+
+        /// Whether `end` is the post end of an inbox.
+        pub open(in crate::world) spec fn posts_to(&self, end: LinkEnd) -> bool {
+            &&& end.side is Outside
+            &&& match self.links.keyed_arena().resolve(end.link) {
+                Some(link) => link.inbox,
+                None => false,
+            }
         }
 
         /// Whether `id` names a proc that has not retired.
