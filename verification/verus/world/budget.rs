@@ -1790,6 +1790,78 @@ verus! {
             }
         }
 
+        /// A charge that records a node and a byte count names them.
+        pub(in crate::world) proof fn recorded(charge: Charge, id: BudgetId, bytes: usize)
+            requires records(charge, id, bytes),
+            ensures charge.node_of() == id, charge.bytes_of() == bytes,
+        {}
+
+        /// What a count or its return leaves: the held charges and the
+        /// waits as they were. Only the nodes' counts change.
+        pub(in crate::world) open(super) spec fn nodes_only(&self, after: Self) -> bool {
+            after == (Budgets { nodes: after.nodes, ..*self })
+        }
+
+        /// A tree that differs only in its nodes holds the charges it held,
+        /// and its queue of waits is as it was.
+        pub(in crate::world) proof fn nodes_only_frame(&self, after: Self)
+            requires self.nodes_only(after),
+            ensures after.charge_holdings() == self.charge_holdings(),
+                after.charges_kept() == self.charges_kept(), after.waits_kept() == self.waits_kept(),
+                forall|charge: Charge| after.holds(charge) == self.holds(charge),
+        {}
+
+        /// What a new charge leaves of the held charges: those there were,
+        /// and the new one in a place none had, holding its bytes against
+        /// its node. The waits are as they were.
+        pub(in crate::world) open(super) spec fn held_added(&self, after: Self, charge: Charge) -> bool {
+            &&& after == (Budgets { nodes: after.nodes, charges: after.charges, ..*self })
+            &&& !self.charge_holdings().contains_key(Self::place_of(charge))
+            &&& after.charge_holdings() == self.charge_holdings().insert(
+                Self::place_of(charge), (charge.node.identity(), charge.bytes as nat))
+        }
+
+        /// What letting go of a held charge leaves of the held charges:
+        /// the others, and nothing else changed.
+        pub(in crate::world) open(super) spec fn held_removed(&self, after: Self, charge: Charge) -> bool {
+            &&& after == (Budgets { charges: after.charges, ..*self })
+            &&& self.charge_holdings().contains_key(Self::place_of(charge))
+            &&& self.charge_holdings()[Self::place_of(charge)] == (charge.node.identity(), charge.bytes as nat)
+            &&& after.charge_holdings() == self.charge_holdings().remove(Self::place_of(charge))
+        }
+
+        /// A charge put in the held charges' arena is in a place no held
+        /// charge had.
+        pub(super) proof fn held_new(&self, after: Self, held: Id<Held>, node: BudgetId, bytes: usize)
+            requires self.charges_kept(), after == (Budgets { charges: after.charges, ..*self }),
+                after.charges.arena().values() == self.charges.arena().values().insert(
+                    (held.slot_index(), held.slot_generation()), Held { node, bytes }),
+                forall|id: Id<Held>| self.charges.arena().resolve(id).is_some() ==>
+                    id.slot_index() != held.slot_index(),
+            ensures self.held_added(after, Charge { node, bytes, held }),
+        {
+            let place = (held.slot_index(), held.slot_generation());
+            if self.charges.arena().values().contains_key(place) {
+                fictionet_buf::indexed_specs::arena_fits(self.charges.arena());
+                self.charges.arena().values_id(place);
+                let id = choose|id: Id<Held>| id.slot_index() == place.0 && id.slot_generation() == place.1
+                    && self.charges.arena().resolve(id) == Some(self.charges.arena().values()[place]);
+                assert(self.charges.arena().resolve(id).is_some());
+            }
+            assert(after.charge_holdings() =~= self.charge_holdings().insert(place, (node.identity(), bytes as nat)));
+        }
+
+        /// A held charge taken out of the held charges' arena leaves the
+        /// others.
+        pub(super) proof fn held_gone(&self, after: Self, charge: Charge)
+            requires self.charges_kept(), self.holds(charge), after == (Budgets { charges: after.charges, ..*self }),
+                after.charges.arena().values() == self.charges.arena().values().remove(Self::place_of(charge)),
+            ensures self.held_removed(after, charge),
+        {
+            self.charges.arena().values_facts(charge.held);
+            assert(after.charge_holdings() =~= self.charge_holdings().remove(Self::place_of(charge)));
+        }
+
         /// What a tree that keeps what every call on it keeps, keeps.
         pub(in crate::world) proof fn kept_parts(&self)
             requires self.kept(),

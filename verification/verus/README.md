@@ -89,7 +89,20 @@ Open on the current core, each with what it needs:
   changes no link, attachment, ask or post. `wait_goes`, `room_fits`,
   `charge_wait` and `goes` are proved to end and not to overflow.
   `Core::absorb` keeps `Core::kept`, changes nothing but the budget
-  tree's held charges, and readies no proc. `World::step`, `step_one`, and the
+  tree's held charges, and readies no proc. `Core::charge` and
+  `Core::release` are proved whole. A charge that goes through is on
+  the proc's own node for the bytes asked, the tree holds it, and
+  `Core::kept` holds after, which says the counts are exactly the
+  holdings with the new one among them (`charge_held_tracks`); one that
+  does not changes nothing. A charge given back is held no more, and
+  the counts are exactly the holdings without it (`release_held_tracks`),
+  whether its node is there or has retired. Either leaves the links,
+  attachments, asks and posts as they were, and of the procs changes
+  only which are queued (`Core::paid`). `Core::kept` also says that
+  every proc that has not retired charges a node that is there
+  (`budgeted`), and that every link end that belongs to a proc belongs
+  to one that has not retired (`owned`); every call with a contract is
+  proved to keep both. `World::step`, `step_one`, and the
   core's `install` and `clear_waits` are left out until every call on
   their call graphs has a contract: the core's calls on links, posts,
   asks and waits for room. A step lent to a proc is the same step by
@@ -108,8 +121,9 @@ Open on the current core, each with what it needs:
   (`a_charge_given_back_in_a_fork_stays_held_in_its_original`). The proc's own step and cancel have their
   trusted contract (see "Trust boundary"), and the env a step is handed
   is made by a proved `Env::new`.
-- Twenty-six calls on the env have no contract yet. Each waits on one
-  of three groups, by what it needs proved first:
+- The env's calls on links, on charges and on procs have no contract
+  yet. Each waits on one of three groups, by what it needs proved
+  first:
   1. `room`, `recv`, `recv_paid` and `send`: the core's `take`,
      `take_paid` and `put`. `take_paid`'s contract will say that it takes
      the front packet exactly when it makes the charge, with the queue's
@@ -117,16 +131,21 @@ Open on the current core, each with what it needs:
      otherwise changes nothing in the core. Until then the world-core
      exploration checks it (Paid, with the control `PaidTakeDrops`).
   2. `link`, `link_in`, `inbox`, `inbox_in`, `close`, `give`, `take`,
-     `take_over` and `let_go`: `Core::kept` saying that every link
-     end's owner and every receive wait names a live proc.
+     `take_over` and `let_go`: `Core::kept` now says that every link
+     end's owner is a live proc, and a receive wait is its end's
+     owner's. Left are the contracts of the core's `link`, `inbox`,
+     `hand_over`, `close` and `remove_link` themselves.
   3. `charge`, `release`, `resize`, `absorb`, `child_budget`, `retire`,
      `cancel`, `spawn`, `spawn_in`, `spawn_free`, `ask`, and `Room`'s
      `charge`, `try_charge`, `release`, `resize` and `absorb`: the waits
      they make and end are proved (`Core::wait_room`, `end_wait`,
-     `rooms_freed`), and so is `Core::absorb`. Left are `Core::charge`,
-     `release` and `resize`, whose contracts must say that the ledger
-     holds with the holding added, taken out or resized, and
-     `Budgets::hold` for the spawns. `Core::kept` already says
+     `rooms_freed`), and so are `Core::charge`, `release` and `absorb`,
+     with the ledger. Left are the wrappers on `Room` and `Env`
+     themselves, which add the misstep checks; `Core::resize`, whose
+     contract must say that the ledger holds with the holding resized
+     (`Budgets::grow` and `shrink` are proved, and do not yet say what
+     they leave of the other held charges); and `Budgets::hold` for the
+     spawns. `Core::kept` already says
      the ledger tracks: the budget tree's counts are exactly the
      holdings, each held charge and each link end's count against its
      link's paying node (`Core::holdings`, listed from those maps by
@@ -294,8 +313,8 @@ and `world` on 2026-11-14:
 | `store` (normal containers, with `Keys` and `Places`) | 5.310 s | 36 verified, no errors. | 12 | 2 |
 | `fixed` (array containers) | 13.101 s | 45 verified, no errors; partial method coverage. | 9 | 10 |
 | `arena` (`Arena`, both forms of `IndexedArena` and `IndexedTable`, and `PairedArena`) | 16.400 s | 277 verified, no errors. | 15 | 5 |
-| `budget` | 42.425 s | 282 verified, no errors, with the ledger, `retire` and the waits for room. Its dependency pass verifies `fictionet-buf` (311 verified, no errors). | 20 | 5 |
-| `world` | 32.675 s | 391 verified, no errors, for the part named under "Where it stands". Its dependency pass verifies `fictionet-buf` (311 verified, no errors). | 23 | 14 |
+| `budget` | 59.366 s | 290 verified, no errors, with the ledger, `retire` and the waits for room. Its dependency pass verifies `fictionet-buf` (311 verified, no errors). | 20 | 5 |
+| `world` | 49.995 s | 405 verified, no errors, for the part named under "Where it stands". Its dependency pass verifies `fictionet-buf` (311 verified, no errors). | 23 | 14 |
 
 The trusted items are those in "Trust boundary" below that the selection
 compiles; the budget and world selections add the two `Duration`

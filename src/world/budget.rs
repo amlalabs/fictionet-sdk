@@ -780,8 +780,9 @@ impl Budgets {
             final(self).valid_tree(), final(self).charges_kept(),
             result.is_some() ==> records(result.unwrap(), id, bytes)
                 && old(self).charged(*final(self), id, bytes)
-                && final(self).holds(result.unwrap()),
-            result.is_none() ==> old(self).unchanged(*final(self))
+                && final(self).holds(result.unwrap())
+                && old(self).held_added(*final(self), result.unwrap()),
+            result.is_none() ==> *final(self) == *old(self)
     ))]
     pub(super) fn charge(&mut self, id: BudgetId, bytes: usize) -> Option<Charge> {
         if self.room(id) < bytes {
@@ -794,7 +795,7 @@ impl Budgets {
         let counted = verus_exec_expr!(Ghost(*self));
         let held = self.charges.insert(Held { node: id, bytes });
         #[cfg(all(verus_keep_ghost, verus_budget))]
-        proof! { Budgets::nodes_alike(counted@, *self); }
+        proof! { Budgets::nodes_alike(counted@, *self); counted@.held_new(*self, held, id, bytes); }
         Some(Charge {
             node: id,
             bytes,
@@ -815,7 +816,7 @@ impl Budgets {
     #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_spec(
         requires old(self).valid_tree(), bytes <= old(self).room_spec(id),
         ensures final(self).valid_tree(), old(self).charged(*final(self), id, bytes),
-            final(self).charges == old(self).charges,
+            old(self).nodes_only(*final(self)),
     ))]
     fn count(&mut self, id: BudgetId, bytes: usize) {
         #[cfg(all(verus_keep_ghost, verus_budget))]
@@ -825,7 +826,7 @@ impl Budgets {
         let own_only = without!(self, CountsOwnOnly);
         #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_spec(progress =>
             invariant self.walking(*old(self), id, bytes as int, progress.index@, progress.seq().len() as int),
-                self.charges == old(self).charges,
+                old(self).nodes_only(*self),
             invariant_except_break self.follows(at, old(self).path(id), progress.index@ as nat),
             ensures self.walked(*old(self), id, bytes as int)
         ))]
@@ -868,7 +869,8 @@ impl Budgets {
         requires old(self).valid_tree(), old(self).charge_returnable(charge),
         ensures final(self).valid_tree(),
             old(self).returned_charge(*final(self), charge, result.is_some()),
-            result.is_some() ==> result.unwrap() == charge.node_of()
+            result.is_some() ==> result.unwrap() == charge.node_of(),
+            old(self).nodes_only(*final(self)),
     ))]
     pub(super) fn release(&mut self, charge: Charge) -> Option<BudgetId> {
         if self.uncount(charge.node, charge.bytes) {
@@ -999,7 +1001,7 @@ impl Budgets {
         requires old(self).valid_tree(), old(self).refundable(id, bytes),
         ensures final(self).valid_tree(), old(self).released(*final(self), id, bytes),
             result == (old(self).lookup(id).is_some() && bytes > 0),
-            final(self).charges == old(self).charges,
+            old(self).nodes_only(*final(self)),
     ))]
     fn uncount(&mut self, id: BudgetId, bytes: usize) -> bool {
         if !self.contains(id) {
@@ -1014,7 +1016,7 @@ impl Budgets {
         let own_only = without!(self, CountsOwnOnly);
         #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_spec(progress =>
             invariant self.walking(*old(self), id, -(bytes as int), progress.index@, progress.seq().len() as int),
-                self.charges == old(self).charges,
+                old(self).nodes_only(*self),
             invariant_except_break self.follows(at, old(self).path(id), progress.index@ as nat),
             ensures self.walked(*old(self), id, -(bytes as int))
         ))]
@@ -1143,12 +1145,16 @@ impl Budgets {
         requires old(self).charges_kept(),
         ensures final(self).charges_kept(), !final(self).holds(*charge),
             old(self).let_go(*final(self), *charge),
+            !old(self).holds(*charge) ==> *final(self) == *old(self),
+            old(self).holds(*charge) ==> old(self).held_removed(*final(self), *charge),
     ))]
     pub(super) fn let_go_of(&mut self, charge: &Charge) {
         if self.holds_charge(charge) {
             #[cfg(all(verus_keep_ghost, verus_budget))]
             proof! { BudgetId::ordered(); }
             self.charges.remove(charge.held);
+            #[cfg(all(verus_keep_ghost, verus_budget))]
+            proof! { old(self).held_gone(*self, *charge); }
         }
     }
 
@@ -1307,7 +1313,8 @@ impl Budgets {
     /// a retired node paid for that something still holds.
     #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_spec(
         requires old(self).root_countable(root, bytes),
-        ensures final(self).valid_tree(), old(self).charged(*final(self), root, bytes)
+        ensures final(self).valid_tree(), old(self).charged(*final(self), root, bytes),
+            old(self).nodes_only(*final(self)),
     ))]
     pub(super) fn count_at_root(&mut self, root: BudgetId, bytes: usize) {
         debug_assert!(
@@ -1326,7 +1333,8 @@ impl Budgets {
     #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_spec(result =>
         requires old(self).valid_tree(), old(self).refundable(id, bytes),
         ensures final(self).valid_tree(), old(self).released(*final(self), id, bytes),
-            result == (old(self).lookup(id).is_some() && bytes > 0)
+            result == (old(self).lookup(id).is_some() && bytes > 0),
+            old(self).nodes_only(*final(self)),
     ))]
     pub(super) fn uncount_held(&mut self, id: BudgetId, bytes: usize) -> bool {
         self.uncount(id, bytes)
@@ -1339,7 +1347,8 @@ impl Budgets {
         ensures final(self).valid_tree(),
             result == (bytes <= old(self).room_spec(id)),
             result ==> old(self).charged(*final(self), id, bytes),
-            !result ==> old(self).unchanged(*final(self))
+            !result ==> *final(self) == *old(self),
+            old(self).nodes_only(*final(self)),
     ))]
     pub(super) fn count_held(&mut self, id: BudgetId, bytes: usize) -> bool {
         if self.room(id) < bytes {

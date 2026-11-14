@@ -506,9 +506,6 @@ pub(super) struct Core {
     /// by inbox and then age, with what each one's packet needs, found
     /// also by the proc that waits.
     pub(super) posts: IndexedTable<PostKey, Poster, PROCS>,
-    /// The blocks of memory the world keeps bytes in, and what pays for
-    /// each.
-    pub(super) buffers: super::buffers::Buffers,
 }
 
 // A walk over every attachment that found none called a name finds that
@@ -579,7 +576,6 @@ impl Core {
             attachments: Arena::new(),
             asks: IndexedArena::new(),
             posts: IndexedTable::new(),
-            buffers: super::buffers::Buffers::new(),
         };
         #[cfg(all(verus_keep_ghost, verus_world))]
         proof! { verus_proofs::new_kept(made); }
@@ -932,7 +928,24 @@ impl Core {
 
     /// A charge of `bytes` to `id`'s own node, if it goes through by the
     /// rule for room. A proc that waited to charge waits no more.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(result =>
+        requires old(self).kept(), old(self).budgets.charges_room(),
+        ensures final(self).kept(),
+            match result {
+                Some(charge) => old(self).own_node(id) is Some
+                    && super::budget::verus_proofs::records(charge, old(self).own_node(id)->0, bytes)
+                    && final(self).budgets.holds(charge)
+                    && old(self).paid(*final(self)),
+                None => *final(self) == *old(self),
+            },
+    ))]
     pub(super) fn charge(&mut self, id: ProcId, bytes: usize) -> Option<super::Charge> {
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! {
+            self.budgets.tracks_live(self.holdings(), self.root);
+            self.budgets.tracks_kept(self.holdings(), self.root);
+            self.budgets.kept_parts();
+        }
         let node = self.procs.rest(id.0)?.budget;
         if !self.budgets.admits(Some(id), node, bytes) {
             #[cfg(feature = "explore")]
@@ -942,10 +955,31 @@ impl Core {
             return None;
         }
         let charge = self.budgets.charge(node, bytes)?;
-        if bytes > 0 {
-            self.budgets.passed(id, node);
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        let charged = verus_exec_expr!(Ghost(*self));
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! {
+            Budgets::recorded(charge, node, bytes);
+            old(self).charge_kept(charged@, charge);
         }
+        if bytes > 0 {
+            #[cfg(all(verus_keep_ghost, verus_world))]
+            proof! { self.budgets.tracks_kept(self.holdings(), self.root); }
+            self.budgets.passed(id, node);
+            #[cfg(all(verus_keep_ghost, verus_world))]
+            proof! { charged@.rewaited(*self); }
+        }
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        let passed = verus_exec_expr!(Ghost(*self));
         self.served(id, Want::Charge);
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! {
+            if passed@ == charged@ {
+                charged@.roomed_same();
+            }
+            charged@.roomed_on(passed@, *self);
+            old(self).paid_roomed(charged@, *self, charge);
+        }
         Some(charge)
     }
 
@@ -1552,7 +1586,6 @@ impl Core {
             Lives::of(self.asks.iter().map(|(id, _)| id)),
             self.budgets.charge_places(),
         )
-        .with_buffers(self.buffers.lives())
     }
 
     /// Reads every time and id in the core by `basis`, and renumbers the
@@ -1670,7 +1703,6 @@ impl Core {
                 poster,
             );
         }
-        self.buffers.rebase(basis);
     }
 
     /// Sets the generations of every arena to zero, once every id into
@@ -1681,7 +1713,6 @@ impl Core {
         self.budgets.renumber();
         self.attachments.renumber();
         self.asks.renumber();
-        self.buffers.renumber();
     }
 
     // Links.
@@ -2168,10 +2199,28 @@ impl Core {
     /// Gives `charge` back, and readies whoever waits for the room it
     /// frees. A charge of nothing, or one whose node has retired, frees
     /// none. The charge must be [`returnable`](Budgets::returnable).
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(
+        requires old(self).kept(),
+            old(self).budgets.lookup(charge.node_of()) is None || old(self).budgets.holds(charge),
+        ensures final(self).kept(), !final(self).budgets.holds(charge), old(self).paid(*final(self)),
+    ))]
     pub(super) fn release(&mut self, charge: super::Charge) {
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        let held = verus_exec_expr!(Ghost(charge));
         self.budgets.let_go_of(&charge);
-        if let Some(node) = self.budgets.release(charge) {
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        let let_go = verus_exec_expr!(Ghost(*self));
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! { old(self).let_go_ready(let_go@, held@); }
+        let freed = self.budgets.release(charge);
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        let released = verus_exec_expr!(Ghost(*self));
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! { old(self).release_kept(let_go@, released@, held@, freed.is_some()); }
+        if let Some(node) = freed {
             self.rooms_freed(node);
+            #[cfg(all(verus_keep_ghost, verus_world))]
+            proof! { old(self).paid_roomed(released@, *self, held@); }
         }
     }
 
@@ -2252,7 +2301,6 @@ impl Core {
         let retired = self.budgets.end_waits(&gone);
         self.budgets.let_go_of_all(&gone);
         self.budgets.retire(node, &gone);
-        self.buffers.retired(&self.budgets);
         // Their procs try again, against the root.
         for at in 0..retired.waiters.len() {
             self.ready(*retired.waiters.get(at).expect("within the length"));

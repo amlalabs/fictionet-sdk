@@ -890,6 +890,81 @@ verus! {
             &&& owned(self.links, self.procs)
         }
 
+        /// What a charge made or given back leaves of the core, apart from
+        /// the budget tree: the procs as they were but for which are
+        /// queued, and the links, attachments, asks and posts as they were.
+        pub open(in crate::world) spec fn paid(&self, after: Core) -> bool {
+            &&& after == (Core {
+                arming: after.arming, procs: after.procs, ready: after.ready, budgets: after.budgets, ..*self })
+            &&& readied(self.procs, after.procs)
+        }
+
+        /// A call for room after a charge made or given back leaves what
+        /// the charge left, and the tree holds what it held.
+        pub(super) proof fn paid_roomed(&self, between: Core, after: Core, charge: super::super::Charge)
+            requires self.paid(between), between.roomed(after),
+            ensures self.paid(after), after.budgets.holds(charge) == between.budgets.holds(charge),
+        {
+            between.budgets.rewatched_holds(after.budgets);
+            assert forall|id: Id<ProcKeyed>| #[trigger] after.procs.rest_at(id) is Some implies
+                after.procs.rest_at(id)->0
+                    == (ProcRest { queued: after.procs.rest_at(id)->0.queued, ..self.procs.rest_at(id)->0 }) by {
+                assert(between.procs.rest_at(id) is Some);
+            }
+        }
+
+        /// A new charge of a live proc's, counted against its node and
+        /// every node above it and held by the tree, keeps what every call
+        /// on the core keeps.
+        pub(super) proof fn charge_kept(&self, after: Core, charge: super::super::Charge)
+            requires self.kept(), after == (Core { budgets: after.budgets, ..*self }),
+                self.budgets.charged(after.budgets, charge.node_of(), charge.bytes_of()),
+                after.budgets.valid_tree(), after.budgets.charges_kept(),
+                self.budgets.held_added(after.budgets, charge),
+                self.budgets.node_map().contains_key(charge.node_of().identity()),
+            ensures after.kept(), self.paid(after),
+        {
+            let rest = listed(end_holdings(self.links, Side::Inside)) + listed(end_holdings(self.links, Side::Outside));
+            assert(self.holdings() =~= listed(self.budgets.charge_holdings()) + rest);
+            super::super::budget::Budgets::charge_held_tracks(self.budgets, after.budgets, charge, rest, self.root);
+            assert(after.holdings() =~= listed(after.budgets.charge_holdings()) + rest);
+        }
+
+        /// A charge the tree was made to let go of can be given back.
+        pub(super) proof fn let_go_ready(&self, after: Core, charge: super::super::Charge)
+            requires self.kept(), after == (Core { budgets: after.budgets, ..*self }),
+                self.budgets.lookup(charge.node_of()) is None || self.budgets.holds(charge),
+                self.budgets.holds(charge) ==> self.budgets.held_removed(after.budgets, charge),
+                !self.budgets.holds(charge) ==> after.budgets == self.budgets,
+            ensures after.budgets.valid_tree(), after.budgets.charge_returnable(charge),
+        {
+            let rest = listed(end_holdings(self.links, Side::Inside)) + listed(end_holdings(self.links, Side::Outside));
+            assert(self.holdings() =~= listed(self.budgets.charge_holdings()) + rest);
+            self.budgets.let_go_returnable(after.budgets, charge, rest, self.root);
+        }
+
+        /// A charge given back, after the tree let go of it, keeps what
+        /// every call on the core keeps, and the tree holds it no more.
+        pub(super) proof fn release_kept(
+            &self, between: Core, after: Core, charge: super::super::Charge, freed: bool,
+        )
+            requires self.kept(), between == (Core { budgets: between.budgets, ..*self }),
+                after == (Core { budgets: after.budgets, ..*self }),
+                self.budgets.lookup(charge.node_of()) is None || self.budgets.holds(charge),
+                self.budgets.holds(charge) ==> self.budgets.held_removed(between.budgets, charge),
+                !self.budgets.holds(charge) ==> between.budgets == self.budgets,
+                between.budgets.charges_kept(), !between.budgets.holds(charge),
+                between.budgets.returned_charge(after.budgets, charge, freed),
+                between.budgets.nodes_only(after.budgets), after.budgets.valid_tree(),
+            ensures after.kept(), !after.budgets.holds(charge), self.paid(after),
+        {
+            let rest = listed(end_holdings(self.links, Side::Inside)) + listed(end_holdings(self.links, Side::Outside));
+            assert(self.holdings() =~= listed(self.budgets.charge_holdings()) + rest);
+            super::super::budget::Budgets::release_held_tracks(
+                self.budgets, between.budgets, after.budgets, charge, freed, rest, self.root);
+            assert(after.holdings() =~= listed(after.budgets.charge_holdings()) + rest);
+        }
+
         /// What a call that makes, renews or ends waits for room leaves of
         /// the core: the procs as they were but for which are queued, the
         /// budget tree as a call on its waits leaves it, and the rest as
@@ -994,6 +1069,14 @@ verus! {
             &&& match self.links.keyed_arena().resolve(end.link) {
                 Some(link) => link.inbox,
                 None => false,
+            }
+        }
+
+        /// The budget node `id` charges, its own, if it has not retired.
+        pub open(super) spec fn own_node(&self, id: ProcId) -> Option<BudgetId> {
+            match self.procs.rest_at(id.0) {
+                Some(rest) => Some(rest.budget),
+                None => None,
             }
         }
 
