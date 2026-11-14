@@ -440,15 +440,16 @@ impl Exploration {
                         ("Layer_base", Setup::BASE),
                         ("Layer_repeat_base", Setup::REPEAT),
                     ] {
+                        // The handshake part is audited; the established
+                        // part, larger and under the same key, is not.
                         let handshake = TlsLayerModel::new(version, setup).handshake();
-                        failures += usize::from(!check_within(
+                        failures += usize::from(!audited(
                             &format!(
                                 "TLS layer {:?}, {name}, to the established layer",
                                 version.version
                             ),
                             &handshake,
                             Expect::Holds,
-                            LARGE,
                         ));
                         let established = handshake.established();
                         failures += usize::from(!check_within(
@@ -463,11 +464,10 @@ impl Exploration {
                         ));
                     }
                 }
-                failures += usize::from(!check_within(
+                failures += usize::from(!audited(
                     "TLS layer TLSv1_3, Layer_base with early data",
                     &TlsLayerModel::new(tls13, Setup::EARLY),
                     Expect::Holds,
-                    LARGE,
                 ));
                 for (mutation, setup, property) in [
                     (
