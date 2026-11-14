@@ -32,9 +32,9 @@
 //!
 //! ```
 //! use std::task::Poll;
-//! use fictionet::world::{Env, LinkEnd, Recv, SendPacket, Step, Then, World};
-//! use fictionet::world::{recv, send, then};
-//! use fictionet::Packet;
+//! use fictionet_world::world::{Env, LinkEnd, Recv, SendPacket, Step, Then, World};
+//! use fictionet_world::world::{recv, send, then};
+//! use fictionet_world::Packet;
 //! use fictionet_buf::Fork;
 //!
 //! /// Reads one packet from its end and sends it back, carrying the end
@@ -73,8 +73,8 @@
 //! the enum holds while it waits:
 //!
 //! ```
-//! use fictionet::Packet;
-//! use fictionet::world::{LinkEnd, Recv, SendPacket, World, recv, send, steps};
+//! use fictionet_world::Packet;
+//! use fictionet_world::world::{LinkEnd, Recv, SendPacket, World, recv, send, steps};
 //! use fictionet_buf::Fork;
 //!
 //! steps! {
@@ -105,7 +105,7 @@
 //! output. One that has none is refused, by name:
 //!
 //! ```compile_fail
-//! use fictionet::world::{Sleep, sleep, steps};
+//! use fictionet_world::world::{Sleep, sleep, steps};
 //!
 //! steps! {
 //!     struct Late: Step<(), Late>() -> u32 {
@@ -120,7 +120,7 @@
 //! loop; a loop that waits goes through [`repeat`]:
 //!
 //! ```compile_fail
-//! use fictionet::world::{Sleep, sleep, steps};
+//! use fictionet_world::world::{Sleep, sleep, steps};
 //!
 //! steps! {
 //!     struct Maybe: Step<(), Maybe>(nap: bool) -> () {
@@ -134,7 +134,7 @@
 //! And a script has no `return` and no `?`, since it runs inside a step:
 //!
 //! ```compile_fail
-//! use fictionet::world::{LinkEnd, Recv, recv, steps};
+//! use fictionet_world::world::{LinkEnd, Recv, recv, steps};
 //!
 //! steps! {
 //!     struct First: Step<(), First>(end: LinkEnd) -> u8 {
@@ -148,7 +148,7 @@
 //! wait runs straight into the next one in the same call to `step`:
 //!
 //! ```
-//! use fictionet::world::{Done, GiveBack, Step, done, steps};
+//! use fictionet_world::world::{Done, GiveBack, Step, done, steps};
 //!
 //! steps! {
 //!     pub struct Twice<S, P, T>: Step<S, P>(value: T) -> T
@@ -166,7 +166,7 @@
 //! bindings stay between waits:
 //!
 //! ```compile_fail
-//! use fictionet::world::{Sleep, sleep, steps};
+//! use fictionet_world::world::{Sleep, sleep, steps};
 //! steps! {
 //!     struct Pattern: Step<(), Pattern>() -> u32 {
 //!         let (value, _): (u32, u32) = (1, 2);
@@ -181,7 +181,7 @@
 //! aliases and outputs of steps:
 //!
 //! ```compile_fail
-//! use fictionet::world::{Sleep, sleep, steps};
+//! use fictionet_world::world::{Sleep, sleep, steps};
 //! steps! {
 //!     struct Borrow: Step<(), Borrow>() -> usize {
 //!         let owned = String::from("hello");
@@ -197,7 +197,7 @@
 //! `return` and `?`:
 //!
 //! ```compile_fail
-//! use fictionet::world::{Sleep, sleep, steps};
+//! use fictionet_world::world::{Sleep, sleep, steps};
 //! steps! {
 //!     struct Early: Step<(), Early>() -> () {
 //!         <- sleep(std::time::Duration::ZERO): Sleep;

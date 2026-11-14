@@ -32,7 +32,7 @@
 //!
 //! ```
 //! use std::task::Poll;
-//! use fictionet::world::{Edge, Env, Step, World, lab};
+//! use fictionet_world::world::{Edge, Env, Step, World, lab};
 //! use fictionet_buf::Fork;
 //!
 //! /// How many steps the procs took.
@@ -54,7 +54,7 @@
 //!         if self.0 == 3 {
 //!             return Poll::Ready(());
 //!         }
-//!         env.wake_at(env.now() + fictionet::time::ms(1)).unwrap();
+//!         env.wake_at(env.now() + fictionet_world::time::ms(1)).unwrap();
 //!         Poll::Pending
 //!     }
 //! }
@@ -72,7 +72,7 @@
 //!
 //! ```compile_fail,E0599
 //! # use std::task::Poll;
-//! # use fictionet::world::{Env, Step, World};
+//! # use fictionet_world::world::{Env, Step, World};
 //! /// Not `Fork`.
 //! struct Count(u32);
 //! # impl Step<(), Count> for Count {
@@ -955,9 +955,9 @@ impl<S, P: Step<S, P, Output = ()>> World<S, P> {
 mod tests;
 
 #[cfg(kani)]
-#[path = "../../verification/world/kani/core.rs"]
+#[path = "../../../verification/world/kani/core.rs"]
 mod proofs;
 
 #[cfg(all(verus_keep_ghost, verus_world))]
-#[path = "../../verification/verus/world/world.rs"]
+#[path = "../../../verification/verus/world/world.rs"]
 mod verus_proofs;

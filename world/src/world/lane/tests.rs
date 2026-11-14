@@ -16,14 +16,14 @@ fn frame(tag: u8, len: usize) -> Frame {
 /// A one-byte frame in a buffer of a hundred, as a stack that reads into
 /// a larger buffer makes: what it holds is its capacity.
 fn roomy(tag: u8) -> Frame {
-    let mut bytes = Vec::with_capacity(100);
-    bytes.push(tag);
+    let mut bytes = vec![0; 100];
+    bytes[0] = tag;
     Packet::new(bytes)
 }
 
 /// What a frame counts against the node that pays for its attachment.
 fn cost(frame: &Frame) -> usize {
-    frame.chunk().capacity() + PACKET_COST
+    frame.len() + PACKET_COST
 }
 
 /// The first byte of each frame in `lane`, front first, emptying it.
@@ -372,9 +372,9 @@ fn a_frame_larger_than_its_payers_whole_limit_is_dropped_and_counted() {
     let attachment = attach(&mut world, "sandbox", 2000);
     sink(&mut world, attachment, 0);
     let ingress = Lane::default();
-    // Four kilobytes of room behind one byte: it could never fit.
-    let mut huge = Vec::with_capacity(4096);
-    huge.push(1);
+    // Four kilobytes: it could never fit.
+    let mut huge = vec![0; 4096];
+    huge[0] = 1;
     ingress.push(Packet::new(huge)).unwrap();
     ingress.push(frame(2, 60)).unwrap();
     let mut edge = Edge::new();

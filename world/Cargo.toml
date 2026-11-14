@@ -1,0 +1,39 @@
+# The world core: one value that holds a whole world, the Step trait its
+# procs implement, the budget tree, links, the lab and real loops, and
+# beside it the plain data every proc uses: time, Packet, and Blocks, the
+# allocator a proc owns. Nothing here names a layer, a protocol or a
+# network: the crates above depend on this one, never the other way.
+[package]
+name = "fictionet-world"
+version.workspace = true
+edition = "2024"
+rust-version.workspace = true
+description = "The Fictionet world core: procs as steps, budgets, links and the loops that run them."
+license = "MIT OR Apache-2.0"
+publish = false
+
+[package.metadata.verus]
+verify = true
+
+[features]
+default = ["listen"]
+# Worlds that a sandbox attaches to from outside the process.
+listen = []
+explore = ["fictionet-buf/explore"]
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)", "cfg(verus_keep_ghost)", "cfg(verus_world)", "cfg(verus_budget)"] }
+
+[dependencies]
+fictionet-buf = { path = "../buf" }
+fictionet-derive = { path = "../derive" }
+
+# The real loop's epoll wait and eventfd bell, and the system's random
+# bytes.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+libc = { version = "0.2.189" }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+getrandom = { version = "0.4", features = ["wasm_js"] }
+web-time = "1"

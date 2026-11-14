@@ -114,5 +114,5 @@ pub fn ms(n: u64) -> Duration {
 }
 
 #[cfg(all(verus_keep_ghost, any(verus_world, verus_budget)))]
-#[path = "../verification/verus/time.rs"]
+#[path = "../../verification/verus/time.rs"]
 mod verus_proofs;

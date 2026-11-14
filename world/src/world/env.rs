@@ -518,13 +518,6 @@ impl<'w, S, P> Env<'w, S, P> {
         }
     }
 
-    /// The proc that waits to receive at `end`, if one does: for an async
-    /// run, which wakes that proc's task when it sends to the end.
-    #[cfg_attr(all(verus_keep_ghost, verus_world), vstd::prelude::verus_verify)]
-    pub(crate) fn recv_waiter(&self, end: LinkEnd) -> Option<ProcId> {
-        self.core.recv_waiter(end)
-    }
-
     /// Sends `packet` from `end` to the other end of its link.
     ///
     /// When the other end's queue has no room for it now, the packet is
@@ -798,16 +791,6 @@ impl<'w, S, P> Env<'w, S, P> {
             self.declared.misstep(Misstep::PostEndTaken(end));
         }
         post
-    }
-
-    /// Whether `end` belongs to this proc: for an async run, whose tasks
-    /// take a pair's end over from one another.
-    #[cfg_attr(all(verus_keep_ghost, verus_world), vstd::prelude::verus_verify)]
-    pub(crate) fn holds(&self, end: LinkEnd) -> bool {
-        match self.core.links.get(end.link) {
-            Some(link) => link.owner(end.side) == Some(self.me),
-            None => false,
-        }
     }
 
     /// Hands `end`, which belongs to this proc, to no proc: this proc no
@@ -1098,5 +1081,5 @@ impl<'w, S, P> Env<'w, S, P> {
 }
 
 #[cfg(all(verus_keep_ghost, verus_world))]
-#[path = "../../verification/verus/world/env.rs"]
+#[path = "../../../verification/verus/world/env.rs"]
 mod verus_proofs;

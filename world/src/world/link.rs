@@ -409,9 +409,9 @@ impl Ends {
 /// node: the memory it keeps alive and its place in the queue.
 /// `None` past what a count can hold, which nothing has room for.
 pub(super) fn cost(packet: &Packet) -> Option<usize> {
-    crate::packet_queue::cost(packet)
+    crate::packet::cost(packet)
 }
 
 #[cfg(all(verus_keep_ghost, any(verus_world, verus_budget)))]
-#[path = "../../verification/verus/world/link.rs"]
+#[path = "../../../verification/verus/world/link.rs"]
 mod verus_proofs;
