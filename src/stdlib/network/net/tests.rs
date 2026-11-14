@@ -24,6 +24,11 @@ struct Wired {
     opened: u32,
     /// The segments its connections took.
     segments: u32,
+    /// The packets a test machine's connections sent, as the machine saw
+    /// them leave.
+    departed: u32,
+    /// A test machine keeps what its connections send from leaving.
+    withhold: bool,
     /// The keys the world keeps a [`Tap`] under, for the fabric to open.
     taps: Table<ElementKey, ()>,
     /// The keys the world keeps an [`Eager`] under, for the fabric to open.
@@ -592,6 +597,15 @@ impl Machine<Wired, Parts> for Listener {
             None => return,
         };
         let _ = env.send(to, packet);
+    }
+
+    /// Counts what leaves, and sends it on unless the world says to
+    /// withhold it.
+    fn depart(&mut self, env: &mut Env<'_, Wired, Parts>, packet: Packet, out: &mut MachineOut) {
+        env.state().departed += 1;
+        if !env.state().withhold {
+            out.send(packet);
+        }
     }
 }
 
@@ -1321,6 +1335,26 @@ fn a_machine_opens_a_connection_for_a_syn_and_hands_its_flow_the_next_segment() 
     let stray: SocketAddr = "192.0.2.1:4001".parse().unwrap();
     assert!(exchange(&mut world, sandbox, segment(stray, server, 0x10)).is_empty());
     assert_eq!(world.state_mut().opened, 1);
+}
+
+/// What a machine's connections send passes through the machine on its
+/// way out: the machine sees each packet leave, and what it does not send
+/// on never reaches the wire.
+#[test]
+fn a_machine_sees_what_its_connections_send_leave() {
+    let (mut world, sandbox, _, _, _) = listening();
+    let server = SERVER.parse::<SocketAddr>().unwrap();
+    let client: SocketAddr = "192.0.2.1:4000".parse().unwrap();
+
+    let back = exchange(&mut world, sandbox, segment(client, server, 0x02));
+    assert_eq!(back.len(), 1, "the connection's answer came back");
+    assert_eq!(world.state_mut().departed, 1, "the machine saw it leave");
+
+    world.state_mut().withhold = true;
+    let back = exchange(&mut world, sandbox, segment(client, server, 0x10));
+    assert_eq!(world.state_mut().segments, 2, "the connection answered");
+    assert_eq!(world.state_mut().departed, 2, "the machine saw it leave");
+    assert!(back.is_empty(), "what the machine withheld never left");
 }
 
 /// An element that asks, while it forwards, to be woken at the time it
