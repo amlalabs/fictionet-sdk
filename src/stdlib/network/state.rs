@@ -8,7 +8,7 @@ use fictionet::world::{Closed, Env, LinkEnd, ProcId, Step};
 use fictionet_buf::{Fifo, Fork, Table};
 
 use super::blocks::PacketBlocks;
-use super::net::{AttachRefused, Door, FabricId};
+use super::net::{AttachRefused, Door, FabricId, OpenRefused};
 
 /// The stdlib's part of a world's state: what its network procs share.
 /// A world keeps one in its state and says where with [`Network`].
@@ -26,6 +26,8 @@ use super::net::{AttachRefused, Door, FabricId};
 pub struct NetState {
     /// The machine the next [`add_machine`](Self::add_machine) names.
     machines: u32,
+    /// The element key the next [`add_element`](Self::add_element) names.
+    elements: u32,
     /// Each port a lease holds whole, and the lease.
     ports: Table<Port, ProcId>,
     /// Each port a socket's proc holds whole, and the end its packets go
@@ -51,6 +53,8 @@ pub struct NetState {
     full: u64,
     /// How many machine attaches the fabrics refused, by why.
     refused_attaches: Table<AttachRefused, u64>,
+    /// How many element opens the fabrics refused, by why.
+    refused_opens: Table<OpenRefused, u64>,
     /// The connections a machine accepted on each listened port, which the
     /// program that listens has not taken yet.
     accepted: Table<Port, Fifo<Accepted>>,
@@ -74,6 +78,18 @@ impl NetState {
             .checked_add(1)
             .expect("a world makes fewer than 2^32 machines");
         machine
+    }
+
+    /// A new element key: the name under which the world keeps what an
+    /// element a fabric opens while it runs is made from
+    /// ([`Open`](super::net::Open), [`Change::Open`](super::net::Change)).
+    pub fn add_element(&mut self) -> ElementKey {
+        let key = ElementKey(self.elements);
+        self.elements = self
+            .elements
+            .checked_add(1)
+            .expect("a world makes fewer than 2^32 elements");
+        key
     }
 
     /// The lease that holds `port`, if one does.
@@ -233,6 +249,21 @@ impl NetState {
     /// How many machine attaches the fabrics refused for `why`.
     pub fn refused_attaches(&self, why: AttachRefused) -> u64 {
         self.refused_attaches.get(&why).copied().unwrap_or(0)
+    }
+
+    /// Counts an element open a fabric refused for `why`.
+    pub(super) fn count_refused_open(&mut self, why: OpenRefused) {
+        match self.refused_opens.get_mut(&why) {
+            Some(count) => *count += 1,
+            None => {
+                self.refused_opens.insert(why, 1);
+            }
+        }
+    }
+
+    /// How many element opens the fabrics refused for `why`.
+    pub fn refused_opens(&self, why: OpenRefused) -> u64 {
+        self.refused_opens.get(&why).copied().unwrap_or(0)
     }
 
     /// Notes that the connection `proc` on `flow`, which a machine accepted
@@ -409,6 +440,12 @@ impl<S: Network, P> Step<S, P> for TakeAccepted {
 /// One machine on the network, named by [`NetState::add_machine`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Fork)]
 pub struct MachineId(u32);
+
+/// What an element a fabric opens while it runs is made from, named by
+/// [`NetState::add_element`]: the world keeps it under this key, and the
+/// element's [`Open`](super::net::Open) finds it there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Fork)]
+pub struct ElementKey(u32);
 
 /// A transport protocol with ports.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Fork)]
