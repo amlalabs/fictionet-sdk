@@ -264,8 +264,8 @@ impl<K: Ord, V, const N: usize> Table<K, V, N> {
 
     /// The value under `key`.
     #[cfg_attr(all(verus_keep_ghost, verus_store), verus_spec(result =>
-        requires vstd::laws_cmp::obeys_cmp::<K>(), vstd::laws_eq::obeys_concrete_eq::<K>(),
-        ensures result == if self@.contains_key(*key) { Some(&self@[*key]) } else { None }
+        ensures vstd::laws_cmp::obeys_cmp::<K>() && vstd::laws_eq::obeys_concrete_eq::<K>() ==>
+            result == if self@.contains_key(*key) { Some(&self@[*key]) } else { None }
     ))]
     pub fn get(&self, key: &K) -> Option<&V> {
         self.0.get(key)
@@ -329,6 +329,15 @@ impl<K: Ord, V, const N: usize> Table<K, V, N> {
     #[cfg_attr(all(verus_keep_ghost, verus_store), verus_spec(result =>
         requires vstd::laws_cmp::obeys_cmp::<K>(), vstd::laws_eq::obeys_concrete_eq::<K>(),
         ensures
+            vstd::std_specs::iter::IteratorSpec::obeys_prophetic_iter_laws(&result),
+            vstd::std_specs::iter::IteratorSpec::decrease(&result) is Some,
+            vstd::std_specs::iter::IteratorSpec::remaining(&result).len() == self@.len(),
+            forall|i: int| 0 <= i < vstd::std_specs::iter::IteratorSpec::remaining(&result).len() ==>
+                self@.contains_key(*(#[trigger] vstd::std_specs::iter::IteratorSpec::remaining(&result)[i]).0)
+                && self@[*vstd::std_specs::iter::IteratorSpec::remaining(&result)[i].0]
+                    == *vstd::std_specs::iter::IteratorSpec::remaining(&result)[i].1,
+            forall|key: K| #[trigger] self@.contains_key(key) ==>
+                vstd::std_specs::iter::IteratorSpec::remaining(&result).contains((&key, &self@[key])),
             vstd::std_specs::iter::IteratorSpec::remaining(&result).unref().to_set() == self@.kv_pairs(),
             vstd::std_specs::iter::IteratorSpec::remaining(&result).no_duplicates(),
             vstd::std_specs::btree::increasing_seq(

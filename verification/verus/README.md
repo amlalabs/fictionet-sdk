@@ -64,7 +64,8 @@ Verus code. Last, it lists the items the selection leaves out
 (`verifier::external`): they have no contract, and verified code cannot
 call them, so no result rests on them. It finds both lists by reading the
 sources from the crate roots through every module whose `cfg` holds for
-the selection.
+the selection. A `verifier::` attribute it does not know fails the run, so
+code cannot be left unproved by an attribute the lists do not show.
 
 The container selections use Cargo Verus focus mode on `fictionet-buf`.
 An `arena` run checks Arena bodies using Seq contracts; it does not recheck
@@ -141,11 +142,11 @@ selection's packages first:
 
 | Selection | Runner wall time | Result | Trusted items | Left out |
 | --- | ---: | --- | ---: | ---: |
-| `store` (normal containers, with `Keys` and `Places`) | 1.771 s | 34 verified, no errors. | 9 | 2 |
-| `fixed` (array containers) | 2.321 s | 45 verified, no errors; partial method coverage. | 9 | 8 |
-| `arena` (`Arena`, and both forms of `IndexedArena`) | 6.003 s | 175 verified, no errors. | 12 | 3 |
-| `budget` | 17.642 s | Does not compile under Verus: open, see above. Its dependency pass verifies `fictionet-buf` (186 verified, no errors). | 15 | 5 |
-| `world` | 16.344 s | Does not compile under Verus: open, see above. Its dependency pass is the budget selection's. | 15 | 5 |
+| `store` (normal containers, with `Keys` and `Places`) | 6.033 s | 34 verified, no errors. | 9 | 2 |
+| `fixed` (array containers) | 8.515 s | 45 verified, no errors; partial method coverage. | 9 | 8 |
+| `arena` (`Arena`, and both forms of `IndexedArena`) | 10.253 s | 185 verified, no errors. | 12 | 2 |
+| `budget` | 38.642 s | Does not compile under Verus: open, see above. Its dependency pass verifies `fictionet-buf` (217 verified, no errors). | 15 | 2 |
+| `world` | 36.448 s | Does not compile under Verus: open, see above. Its dependency pass is the budget selection's. | 15 | 2 |
 
 The trusted items are those in "Trust boundary" below that the selection
 compiles; the budget and world selections add the two `Duration`
@@ -218,7 +219,10 @@ the normal generation history, and exclude switching to a different arena.
 and sets generations to zero. It does not preserve the retirement invariant.
 Iteration is verified to cover all and only live slots, in increasing index
 order, with the correct identities and values. Its `next` and size bound
-are also checked. The empty default constructor has the constructor contract.
+are also checked. The walk behind it, `scan`, needs only that the slots fit
+an id's 32-bit index (`fits`), which a valid arena meets, so it also
+walks a renumbered arena.
+The empty default constructor has the constructor contract.
 `Fork`, `Audit`, hashing, formatting and the unrelated buffer types are not
 covered by these Arena proofs.
 
@@ -312,10 +316,24 @@ then id, each with its value; `first` the least of them; and `matching`
 the ids of the values that name its key, in id order, each with its
 value. The walk behind `range` gives each pair of the set whose id names
 a value here; the invariant makes that every pair, so it passes none
-over. Still open: `renumber`, `Fork` and `IndexedTable`, which have no
-contracts in the tree form yet, and the lemma that the two forms'
-`matching` contracts name the same ids. Until those are done, that the tree form returns what
-the scan form does is not proved.
+over: the skip in `Found::next` is dead code, by that proof.
+
+Both forms now carry the same contracts for `range`, `first` and
+`matching`, over the same specifications, and the scan form proves its
+pass of `matching` gives the ids the tree form names (`named_in_ids`, in
+`buf/store/fixed/indexed.rs`). Each contract fixes its result: a list in
+order of exactly a set's elements is that set's one listing
+(`sorted_unique`), and each value is the one its id names.
+
+The tree form's `renumber` keeps the invariant too: it renumbers the
+values, then rebuilds the set by a walk of the renumbered arena, and the
+set it builds is the pairs the renumbered values name. The queries'
+contracts need a valid arena, which a renumbered one is not: as its
+documentation says, it is not an arena to go on with. Still open:
+`Fork` and `IndexedTable` in the tree form. Until those are
+done, that the tree form returns what the scan form does is proved for
+the calls above, from a state that `new`, `insert`, `replace` and
+`remove` reach.
 
 ## Instant
 
@@ -474,10 +492,6 @@ different from the trusted items above. These remain, each open:
   iterator adapters (`map_while`, `filter`) that vstd does not specify.
 - The normal `Table::range`: it returns the standard map's range, whose
   contract vstd lacks.
-- The tree form's `IndexedArena::renumber`: it rebuilds the set of pairs
-  by a walk of the renumbered arena, whose ids no longer meet the arena's
-  invariant, so its contract needs a weaker invariant first.
-
 `IndexedTable`, in both forms, is not under Verus at all yet: it has no
 contracts, and verified code does not call it.
 

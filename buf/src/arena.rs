@@ -486,7 +486,7 @@ impl<T, const N: usize> Arena<T, N> {
     /// The same iteration as [`iter`](Self::iter), as a type the crate's
     /// other containers can keep.
     #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(result =>
-        requires self.valid(),
+        requires self.fits(),
         ensures vstd::std_specs::iter::IteratorSpec::obeys_prophetic_iter_laws(&result),
             vstd::std_specs::iter::IteratorSpec::decrease(&result).is_some(),
             self.iteration_from(vstd::std_specs::iter::IteratorSpec::remaining(&result), 0)
@@ -628,4 +628,4 @@ mod proofs;
 mod verus_proofs;
 
 #[cfg(all(verus_keep_ghost, verus_arena))]
-pub(crate) use verus_proofs::{id_of, id_of_names, ids_concrete, ids_ordered};
+pub(crate) use verus_proofs::{id_of, id_of_names, ids_concrete, ids_ordered, valid_fits};
