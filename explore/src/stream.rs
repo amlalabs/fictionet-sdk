@@ -325,6 +325,8 @@ pub enum Ending {
     Cancelled,
     /// `StackError::Timer`, which the stack here never calls for.
     Timer,
+    /// `StackError::Unmoved`, which the stack here never calls for.
+    Unmoved,
 }
 
 /// One thing the environment may do.
@@ -969,6 +971,7 @@ async fn run(fcx: Cx, shared: Arc<Mutex<Shared>>, echo: Echo, setup: Setup, prob
         },
         Err(StackError::Cancelled) => Ending::Cancelled,
         Err(StackError::Timer { .. }) => Ending::Timer,
+        Err(StackError::Unmoved { .. }) => Ending::Unmoved,
         Err(StackError::Layer(never)) => match never {},
     };
     let mut shared = lock(&shared);
@@ -1386,7 +1389,7 @@ impl Model for Stream {
                 Ending::Finished | Ending::Idle | Ending::Reset | Ending::Budget => {
                     echo.resets == 0
                 }
-                Ending::Cancelled | Ending::Timer => true,
+                Ending::Cancelled | Ending::Timer | Ending::Unmoved => true,
             };
             if !offered {
                 return Err(Property::ResetHeardOnBreak);
@@ -1397,7 +1400,7 @@ impl Model for Stream {
                 Ending::Reset => echo.reset == Handing::Given,
                 Ending::Budget => echo.starving,
                 Ending::Conn { .. } | Ending::Cancelled => true,
-                Ending::Timer => false,
+                Ending::Timer | Ending::Unmoved => false,
             };
             if !earned {
                 return Err(Property::EndsAreEarned);
