@@ -4,14 +4,16 @@
 //! methods in `buf/src/store/fixed/indexed.rs`.
 
 use core::cmp::Ordering;
+use core::ops::Bound;
 
 use vstd::prelude::*;
 use vstd::std_specs::cmp::{OrdSpec, PartialOrdSpec};
 
 use super::super::super::indexed::verus_proofs::{
-    below, compares, found_pairs, here, here_all, here_front, keyed, keyed_contains, keyed_within,
-    keys_and_ids_ordered, least_unique, listed_here, named, named_next, order_laws, ordered,
-    pairs_of, pairs_of_contains, resolved_found, sorted, within,
+    below, compares, found_ids, found_pairs, here, here_all, here_front, increasing, keyed,
+    keyed_contains, keyed_within, keys_and_ids_ordered, least_unique, listed_here, named,
+    named_ids, named_next, order_laws, ordered, pairs_of, pairs_of_contains, resolved,
+    resolved_found, sorted, sorted_unique, within,
 };
 pub(super) use super::super::super::indexed::verus_proofs::{least_of, least_with};
 use super::super::super::indexed::{Keys, Places};
@@ -20,6 +22,8 @@ use crate::arena::{id_of, id_of_names};
 use crate::{Arena, Id};
 
 verus! {
+    broadcast use crate::arena::valid_fits;
+
     /// Keys of type `K` compare equal as their equality specification says.
     pub open spec fn equal_keys<K: PartialEq>() -> bool {
         <K as vstd::std_specs::cmp::PartialEqSpec>::obeys_eq_spec()
@@ -387,5 +391,178 @@ verus! {
         keys_and_ids_ordered::<T>();
         listed_here(*range.values, range.low, range.high);
         here_all(range.values, range.listed());
+    }
+
+    /// The pairs of `key` with each id of `items`, in their order.
+    pub open spec fn keyed_ids<'a, T: Keys>(items: Seq<(Id<T>, &'a T)>, key: T::Key) -> Seq<(T::Key, Id<T>)> {
+        items.map_values(|item: (Id<T>, &'a T)| (key, item.0))
+    }
+
+    /// Over entries in increasing slot order, each the value its id names,
+    /// the entries whose value names `key` give pairs of `key` and id in
+    /// order, each the value its id names, and the pairs are those of the
+    /// entries that name the key.
+    pub(super) proof fn named_in_listed<'a, T: Keys, const N: usize>(
+        arena: Arena<T, N>, items: Seq<(Id<T>, &'a T)>, key: T::Key,
+    )
+        requires ordered::<T::Key>(),
+            forall|k: int| 0 <= k < items.len() ==> arena.resolve((#[trigger] items[k]).0) == Some(*items[k].1),
+            forall|i: int, j: int| 0 <= i < j < items.len() ==> items[i].0.slot_index() < items[j].0.slot_index(),
+        ensures ({
+            let found = named_in(items, key);
+            &&& increasing(keyed_ids(found, key))
+            &&& resolved(arena, found)
+            &&& forall|k: int| 0 <= k < found.len() ==>
+                exists|j: int| 0 <= j < items.len() && (#[trigger] found[k]).0 == items[j].0
+            &&& forall|pair: (T::Key, Id<T>)| keyed_ids(found, key).to_set().contains(pair) <==>
+                pair.0 == key && exists|j: int| 0 <= j < items.len() && items[j].0 == pair.1
+                    && names_key(items[j].1.spec_keys(), key)
+        }),
+        decreases items.len(),
+    {
+        let found = named_in(items, key);
+        let pairs = keyed_ids(found, key);
+        keys_and_ids_ordered::<T>();
+        order_laws::<T::Key>();
+        if items.len() == 0 {
+            assert(pairs.to_set() =~= Set::empty());
+        } else {
+            let rest = items.drop_first();
+            named_in_listed(arena, rest, key);
+            let after = named_in(rest, key);
+            let named_first = names_key(items[0].1.spec_keys(), key);
+            assert(found == if named_first { seq![items[0]] + after } else { after });
+            assert forall|k: int| 0 <= k < after.len() implies
+                (#[trigger] after[k]).0.slot_index() > items[0].0.slot_index() by {
+                let j = choose|j: int| 0 <= j < rest.len() && after[k].0 == rest[j].0;
+                assert(rest[j] == items[j + 1]);
+            }
+            if named_first {
+                assert forall|i: int, j: int| 0 <= i < j < pairs.len() implies below(pairs[i], pairs[j]) by {
+                    if i > 0 {
+                        assert(pairs[i] == keyed_ids(after, key)[i - 1]);
+                        assert(pairs[j] == keyed_ids(after, key)[j - 1]);
+                    } else {
+                        assert(pairs[j] == (key, after[j - 1].0));
+                        assert(key.cmp_spec(&key) == Ordering::Equal);
+                    }
+                }
+                assert forall|k: int| 0 <= k < found.len() implies
+                    exists|j: int| 0 <= j < items.len() && (#[trigger] found[k]).0 == items[j].0 by {
+                    if k > 0 {
+                        let j = choose|j: int| 0 <= j < rest.len() && after[k - 1].0 == rest[j].0;
+                        assert(found[k].0 == items[j + 1].0);
+                    } else {
+                        assert(found[0].0 == items[0].0);
+                    }
+                }
+                assert forall|k: int| 0 <= k < found.len() implies
+                    arena.resolve((#[trigger] found[k]).0) == Some(*found[k].1) by {
+                    if k > 0 {
+                        assert(found[k] == after[k - 1]);
+                    }
+                }
+            } else {
+                assert(pairs == keyed_ids(after, key));
+                assert forall|k: int| 0 <= k < found.len() implies
+                    exists|j: int| 0 <= j < items.len() && (#[trigger] found[k]).0 == items[j].0 by {
+                    let j = choose|j: int| 0 <= j < rest.len() && after[k].0 == rest[j].0;
+                    assert(found[k].0 == items[j + 1].0);
+                }
+            }
+            assert forall|pair: (T::Key, Id<T>)| pairs.to_set().contains(pair) <==>
+                pair.0 == key && exists|j: int| 0 <= j < items.len() && items[j].0 == pair.1
+                    && names_key(items[j].1.spec_keys(), key) by {
+                if pairs.to_set().contains(pair) {
+                    let k = choose|k: int| 0 <= k < pairs.len() && pairs[k] == pair;
+                    if named_first && k == 0 {
+                        assert(items[0].0 == pair.1);
+                    } else {
+                        let at = if named_first { k - 1 } else { k };
+                        assert(keyed_ids(after, key)[at] == pair);
+                        assert(keyed_ids(after, key).to_set().contains(pair));
+                        let j = choose|j: int| 0 <= j < rest.len() && rest[j].0 == pair.1
+                            && names_key(rest[j].1.spec_keys(), key);
+                        assert(items[j + 1] == rest[j]);
+                    }
+                }
+                if pair.0 == key && exists|j: int| 0 <= j < items.len() && items[j].0 == pair.1
+                    && names_key(items[j].1.spec_keys(), key) {
+                    let j = choose|j: int| 0 <= j < items.len() && items[j].0 == pair.1
+                        && names_key(items[j].1.spec_keys(), key);
+                    if j == 0 {
+                        assert(pairs[0] == pair);
+                    } else {
+                        assert(rest[j - 1] == items[j]);
+                        assert(keyed_ids(after, key).to_set().contains(pair));
+                        let k = choose|k: int| 0 <= k < keyed_ids(after, key).len() && keyed_ids(after, key)[k] == pair;
+                        if named_first {
+                            assert(pairs[k + 1] == pair);
+                        } else {
+                            assert(pairs[k] == pair);
+                        }
+                    }
+                    assert(pairs.contains(pair));
+                }
+            }
+        }
+    }
+
+    /// The values that `matching`'s pass gives are those the tree form's
+    /// `matching` gives: the ids of the values that name the key, in id
+    /// order, each with its value.
+    pub(super) proof fn named_in_ids<'a, T: Keys, const N: usize>(
+        arena: Arena<T, N>, items: Seq<(Id<T>, &'a T)>, key: T::Key,
+    )
+        requires arena.valid(), ordered::<T::Key>(), arena.iteration_from(items, 0),
+        ensures found_ids(named_in(items, key)) == named_ids(arena, key),
+            resolved(arena, named_in(items, key)),
+            equal_keys::<T::Key>(),
+    {
+        broadcast use keyed_contains, id_of_names;
+        keys_and_ids_ordered::<T>();
+        order_laws::<T::Key>();
+        reveal(vstd::laws_eq::obeys_concrete_eq);
+        named_in_listed(arena, items, key);
+        let found = named_in(items, key);
+        let pairs = keyed_ids(found, key);
+        let wanted = keyed_within(pairs_of(arena), Bound::Included(key), Bound::Included(key));
+        assert forall|pair: (T::Key, Id<T>)| pairs.to_set().contains(pair) <==> wanted.contains(pair) by {
+            pairs_of_contains(arena, pair);
+            arena.generation_resolves(pair.1);
+            let id = pair.1;
+            if let Some(value) = arena.resolve(id) {
+                let keys = value.spec_keys();
+                assert(names_key(keys, key) <==> named(keys, key, keys.spec_count() as int)) by {
+                    if names_key(keys, key) {
+                        let place = choose|place: int| names_at(keys, key, place);
+                        assert(keys.spec_place(place) == Some(key));
+                    }
+                    if named(keys, key, keys.spec_count() as int) {
+                        let place = choose|place: int| 0 <= place < keys.spec_count() && keys.spec_place(place) == Some(key);
+                        assert(names_at(keys, key, place));
+                    }
+                }
+                arena.resolve_slot(id);
+                assert(id.slot_index() < arena.slot_view().len());
+                let k = choose|k: int| 0 <= k < items.len() && items[k].0.slot_index() == id.slot_index();
+                arena.generation_resolves(items[k].0);
+                assert(id_of::<T>((id.slot_index(), id.slot_generation())) == id);
+                assert(id_of::<T>((items[k].0.slot_index(), items[k].0.slot_generation())) == items[k].0);
+                assert(items[k].0 == id);
+                assert forall|j: int| 0 <= j < items.len() && items[j].0 == id implies j == k by {
+                    if j < k {
+                        assert(items[j].0.slot_index() < items[k].0.slot_index());
+                    } else if j > k {
+                        assert(items[k].0.slot_index() < items[j].0.slot_index());
+                    }
+                }
+            } else {
+                assert forall|j: int| 0 <= j < items.len() implies items[j].0 != id by {}
+            }
+        }
+        assert(pairs.to_set() =~= wanted);
+        sorted_unique(wanted, pairs);
+        assert(found_ids(found) =~= named_ids(arena, key));
     }
 }
