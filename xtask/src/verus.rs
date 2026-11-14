@@ -43,7 +43,11 @@ impl Subject {
     /// checks the indexed arena, which keeps its values in an arena.
     fn also(self) -> &'static [&'static str] {
         match self {
-            Self::Arena => &["store::indexed", "store::fixed::indexed"],
+            Self::Arena => &[
+                "store::indexed",
+                "store::fixed::indexed",
+                "store::grown::indexed",
+            ],
             Self::Store | Self::Fixed | Self::World | Self::Budget => &[],
         }
     }

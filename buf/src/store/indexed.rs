@@ -12,6 +12,7 @@
 //! values alone and finds each answer by a scan of them. `store.rs` picks
 //! one, by the switch it uses for the other containers.
 
+use std::ops::Bound;
 #[cfg(verus_keep_ghost)]
 use vstd::prelude::*;
 
@@ -94,5 +95,23 @@ impl<K: Copy, const N: usize> Places<K> for [Option<K>; N] {
     }
 }
 
+/// A bound on a key, holding the key itself: what `Bound::cloned` gives,
+/// written out so that Verus reads it.
+#[cfg_attr(all(verus_keep_ghost, verus_arena), verus_verify)]
+#[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(result =>
+    ensures result == verus_proofs::owned(bound)
+))]
+pub(super) fn owned<K: Copy>(bound: Bound<&K>) -> Bound<K> {
+    match bound {
+        Bound::Included(key) => Bound::Included(*key),
+        Bound::Excluded(key) => Bound::Excluded(*key),
+        Bound::Unbounded => Bound::Unbounded,
+    }
+}
+
 #[cfg(test)]
 mod tests;
+
+#[cfg(all(verus_keep_ghost, verus_arena))]
+#[path = "../../../verification/verus/buf/store/indexed.rs"]
+pub(crate) mod verus_proofs;

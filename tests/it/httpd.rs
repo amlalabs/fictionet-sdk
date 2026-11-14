@@ -915,7 +915,8 @@ impl httpd::Handler for Holding {
 
 #[test]
 fn a_held_answer_learns_when_the_client_ends_its_side() {
-    world(Duration::from_secs(10), |fcx| async move {
+    // The waiting client sleeps 61 seconds of world time.
+    world(Duration::from_secs(90), |fcx| async move {
         let request = b"GET / HTTP/1.1\r\nHost: a\r\n\r\n";
         let watched = Arc::new(Mutex::new(None));
         let ended = |watched: &Arc<Mutex<Option<httpd::ClientEnd>>>| {
