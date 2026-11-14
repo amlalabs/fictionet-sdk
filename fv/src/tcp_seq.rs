@@ -1105,8 +1105,12 @@ pub struct Key {
     numbered: bool,
     verdict: Result<(), Why>,
     socket: Option<(St, usize, usize)>,
-    tcb: Option<(St, [u32; 7], bool, bool, Vec<u32>, bool)>,
+    tcb: Option<SeenTcb>,
 }
+
+/// The TCB as the key holds it: its state, the seven sequence variables,
+/// two flags, the octets to acknowledge, and the challenge-ACK limit.
+type SeenTcb = (St, [u32; 7], bool, bool, Vec<u32>, bool);
 
 /// TCP sequence numbers and segment arrival (RFC 9293, RFC 5961).
 pub struct Seq;
