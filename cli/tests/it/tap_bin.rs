@@ -193,7 +193,11 @@ fn a_fake_qemu_gets_dhcp_arp_and_the_world() {
     fictionet::block_on(fictionet::run(
         fictionet::Seed::random(),
         move |fcx| async move {
-            let mut vm1 = End::from(attachments.get(&fcx, "vm1").await?);
+            let mut vm1 = End::from(
+                attachments
+                    .get(&fcx, "vm1", &fcx.unlimited_budget())
+                    .await?,
+            );
             loop {
                 match fcx.recv(&mut vm1).await {
                     Ok(p) => {
@@ -366,7 +370,7 @@ fn a_fake_qemu_gets_dhcpv6_after_malformed_requests() {
             let mut vm = fcx
                 .race(
                     Some(fcx.now() + Duration::from_secs(10)),
-                    attachments.get(&fcx, "vm6"),
+                    attachments.get(&fcx, "vm6", &fcx.unlimited_budget()),
                 )
                 .await??;
             // DHCP stays in attach, so the peer must not detach before we take it.
