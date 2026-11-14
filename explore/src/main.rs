@@ -25,6 +25,8 @@ use fictionet_explore::budget_retry::{self, BudgetRetry, Case, Swap};
 use fictionet_explore::budget_wake::{BudgetWake, Case as WakeCase, Owed};
 use fictionet_explore::children::{self, ChildrenOverMux};
 
+use fictionet::stdlib::network::tcp::ConnectionMutation;
+use fictionet::stdlib::network::tcp::exploration::Violation as TcpConnectionViolation;
 use fictionet::stdlib::network::udp::SocketMutation;
 use fictionet::stdlib::network::udp::exploration::Violation as UdpSocketViolation;
 use fictionet_explore::datagrams::{self, DatagramRun};
@@ -40,6 +42,7 @@ use fictionet_explore::route::{
 use fictionet_explore::runners::{Carrier, DatagramRunner, Kind, Runner, StreamRunner};
 use fictionet_explore::ssh_channel::{Adjust, Claim, Policy, Violation};
 use fictionet_explore::stream::{self, Stream};
+use fictionet_explore::tcp_connection::ConnectionCharges;
 use fictionet_explore::tcp_port_zero_binding::{
     Allocation, Exhaustion, INSTALLATIONS, Preparation,
 };
@@ -101,6 +104,10 @@ enum Exploration {
     /// its node's room and of forks, which must hold with its key audited,
     /// and a proc that charges after it holds, which must not.
     UdpSocket,
+    /// The TCP connection proc's charges under every fate of its segments,
+    /// of its node's room and of forks, which must hold with its key
+    /// audited, and a proc that charges after it holds, which must not.
+    TcpConnection,
     /// TCP port identity, admission, resets, allocation and preparation.
     TcpPortZero,
     /// Receive credit and adjustments on the production SSH channel.
@@ -1249,6 +1256,21 @@ impl Exploration {
                     },
                     true,
                     |violation| matches!(violation, UdpSocketViolation::Uncovered { .. }),
+                ),
+            ]),
+            Exploration::TcpConnection => failed([
+                audited(
+                    "TCP connection proc charges",
+                    &ConnectionCharges { mutation: None },
+                    Expect::Holds,
+                ),
+                breaks(
+                    "TCP connection proc that charges after it holds (control)",
+                    &ConnectionCharges {
+                        mutation: Some(ConnectionMutation::ChargesAfter),
+                    },
+                    true,
+                    |violation| matches!(violation, TcpConnectionViolation::Uncovered { .. }),
                 ),
             ]),
             Exploration::TcpPortZero => failed([

@@ -21,6 +21,9 @@ use smoltcp::wire::{IpRepr, TcpPacket, TcpRepr, TcpSum};
 use super::engine::{DATA_MAX, Output, PACKET_SLOT, Sequences, echo_congestion, smol, unsmol};
 use super::{ClosedPort, EGRESS_PACKETS, Settings};
 
+#[cfg(feature = "explore")]
+pub mod exploration;
+
 /// One TCP connection as a proc of its own: its socket, and the stack `C`
 /// above it, called in one chain, with its own budget node and timers. It
 /// is the connection arm of the stdlib's [`Proc`](crate::stdlib::Proc).
@@ -132,6 +135,21 @@ struct Connection<C: Layer, O> {
     /// charge is given back whole, so the node may stand for up to one
     /// charge more than it holds, until the next step that gives back.
     charges: Charges,
+    /// The rule of the proc an exploration takes out, to show its check
+    /// finds it.
+    #[cfg(feature = "explore")]
+    mutation: Option<ConnectionMutation>,
+}
+
+/// A rule of the connection proc an exploration takes out, to show that
+/// its check finds the proc without it.
+#[cfg(feature = "explore")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Fork)]
+pub enum ConnectionMutation {
+    /// Charges what it comes to hold after it holds it, not before: the
+    /// bytes of the segments it takes and of the writes it queues, and it
+    /// drives its stack whatever its charges cover.
+    ChargesAfter,
 }
 
 /// The most rounds of the stack one step makes before it lets the rest of
@@ -156,7 +174,7 @@ fn own_blocks() -> (Budget, Pool) {
 /// What a connection proc is made of, once its handshake is done or in a
 /// test that makes its socket.
 #[cfg_attr(
-    not(test),
+    not(any(test, feature = "explore")),
     expect(
         dead_code,
         reason = "until the network proc's listener opens connection procs, only tests do"
@@ -208,13 +226,40 @@ where
     P: From<ConnectionProc<C, O>>,
     C: Layer,
 {
+    let flow = parts.flow;
+    open_with(env, node, room, flow, |from_net, post, now| {
+        ConnectionProc::new(parts, from_net, post, now)
+    })
+}
+
+/// Opens a connection proc on `flow` as [`open`] does, made by `make` from
+/// the read end of its inbox, the post end its flow holds, and the time.
+#[cfg_attr(
+    not(any(test, feature = "explore")),
+    expect(
+        dead_code,
+        reason = "until the network proc's listener opens connection procs, only tests do"
+    )
+)]
+fn open_with<S, P, C, O>(
+    env: &mut Env<'_, S, P>,
+    node: BudgetId,
+    room: usize,
+    flow: Flow,
+    make: impl FnOnce(LinkEnd, LinkEnd, Instant) -> ConnectionProc<C, O>,
+) -> Result<ProcId, InUse>
+where
+    S: Network,
+    P: From<ConnectionProc<C, O>>,
+    C: Layer,
+{
     let (read, post) = env.inbox_in(node, Some(room));
-    if let Err(taken) = env.state().network().take(parts.flow, post) {
+    if let Err(taken) = env.state().network().take(flow, post) {
         env.close(read);
         return Err(taken);
     }
     let now = env.now();
-    let id = env.spawn_in(node, ConnectionProc::new(parts, read, post, now));
+    let id = env.spawn_in(node, make(read, post, now));
     env.give(read, id);
     Ok(id)
 }
@@ -223,7 +268,7 @@ impl<C: Layer, O> ConnectionProc<C, O> {
     /// The connection proc of `parts`, reading its inbox at `from_net`,
     /// whose post end `post` holds its flow, made at `now`.
     #[cfg_attr(
-        not(test),
+        not(any(test, feature = "explore")),
         expect(
             dead_code,
             reason = "until the network proc's listener opens connection procs, only tests do"
@@ -276,6 +321,8 @@ impl<C: Layer, O> ConnectionProc<C, O> {
             entropy,
             budget,
             charges: Charges::default(),
+            #[cfg(feature = "explore")]
+            mutation: None,
         }))
     }
 
@@ -314,7 +361,7 @@ where
         // charged first. Until it is, the proc runs no stack and takes no
         // bytes, so it holds past its charges at most what one step made
         // without asking first, and it waits for room alone.
-        let covered = c.charges.cover(env, c.holds());
+        let covered = !c.charges_first() || c.charges.cover(env, c.holds());
         loop {
             match env.recv(c.from_net) {
                 Ok(Some(packet)) => c.ingress(packet, env),
@@ -423,6 +470,19 @@ where
         self.budget.used() + self.output.unposted()
     }
 
+    /// Whether it charges for what it holds before it comes to hold it,
+    /// as it always does outside an exploration.
+    fn charges_first(&self) -> bool {
+        #[cfg(feature = "explore")]
+        {
+            self.mutation != Some(ConnectionMutation::ChargesAfter)
+        }
+        #[cfg(not(feature = "explore"))]
+        {
+            true
+        }
+    }
+
     /// Settles what is charged to its node to what it holds at the end of
     /// a step: gives back what it holds no longer, and charges for what it
     /// came to hold without a charge first, such as a reply, if there is
@@ -464,7 +524,10 @@ where
         ) else {
             return;
         };
-        if !repr.payload.is_empty() && !self.charges.cover(env, self.holds() + size) {
+        if !repr.payload.is_empty()
+            && self.charges_first()
+            && !self.charges.cover(env, self.holds() + size)
+        {
             return;
         }
         let wire = self.output.wire();
@@ -616,7 +679,8 @@ where
                     }
                     // The write waits here, still the stack's, until its
                     // node has room for it.
-                    if !self.charges.cover(env, self.holds() + chunk.len()) {
+                    if self.charges_first() && !self.charges.cover(env, self.holds() + chunk.len())
+                    {
                         self.down = Some(StreamCommand::Write(chunk));
                         return moved;
                     }
@@ -901,6 +965,8 @@ where
             entropy: c.entropy.fork(),
             budget,
             charges: c.charges.fork(),
+            #[cfg(feature = "explore")]
+            mutation: c.mutation,
         }))
     }
 }
@@ -980,6 +1046,7 @@ where
             && a.entropy == b.entropy
             && a.budget.used() == b.budget.used()
             && a.charges == b.charges
+            && a.mutation == b.mutation
     }
 }
 
@@ -1023,6 +1090,7 @@ where
         c.entropy.hash(state);
         c.budget.used().hash(state);
         c.charges.hash(state);
+        c.mutation.hash(state);
     }
 }
 
