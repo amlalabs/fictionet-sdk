@@ -6,11 +6,10 @@
 
 use std::fmt;
 use std::hash::{Hash, Hasher};
-use std::marker::PhantomData;
-use std::ops::{Bound, Deref, DerefMut, RangeBounds};
+use std::ops::{Bound, RangeBounds};
 
 use super::super::FIXED_PLACES;
-use super::super::indexed::Keys;
+use super::super::indexed::{Keys, Places};
 use crate::{Arena, Audit, Fork, Held, Id, Table};
 
 /// Whether `key` is within `low` and `high`.
@@ -26,37 +25,6 @@ fn within<K: Ord>(low: &Bound<K>, high: &Bound<K>, key: &K) -> bool {
         Bound::Unbounded => true,
     };
     above && below
-}
-
-/// A value of an [`IndexedArena`] or an [`IndexedTable`], to change. The
-/// scan form keeps nothing beside its values, so there is nothing to put
-/// right when it is dropped.
-pub struct Changing<'a, V: Keys, I> {
-    value: &'a mut V,
-    of: PhantomData<fn() -> I>,
-}
-
-impl<'a, V: Keys, I> Changing<'a, V, I> {
-    fn new(value: &'a mut V) -> Self {
-        Changing {
-            value,
-            of: PhantomData,
-        }
-    }
-}
-
-impl<V: Keys, I> Deref for Changing<'_, V, I> {
-    type Target = V;
-
-    fn deref(&self) -> &V {
-        self.value
-    }
-}
-
-impl<V: Keys, I> DerefMut for Changing<'_, V, I> {
-    fn deref_mut(&mut self) -> &mut V {
-        self.value
-    }
 }
 
 /// An arena that also answers which of its values name a key, as the tree
@@ -87,8 +55,9 @@ impl<'a, T: Keys, const N: usize> Iterator for Range<'a, T, N> {
             let Some(value) = self.values.get(id) else {
                 continue;
             };
-            for key in value.keys() {
-                let Some(key) = key else {
+            let keys = value.keys();
+            for place in 0..keys.count() {
+                let Some(key) = keys.place(place) else {
                     continue;
                 };
                 let pair = (key, id);
@@ -146,9 +115,11 @@ impl<T: Keys, const N: usize> IndexedArena<T, N> {
         self.values.get(id)
     }
 
-    /// The value `id` names, if it is still here, to change.
-    pub fn get_mut(&mut self, id: Id<T>) -> Option<Changing<'_, T, Id<T>>> {
-        Some(Changing::new(self.values.get_mut(id)?))
+    /// Puts `value` in place of the value `id` names, and returns that
+    /// value; `None` if `id` names nothing, which leaves the arena as it
+    /// was.
+    pub fn replace(&mut self, id: Id<T>, value: T) -> Option<T> {
+        Some(std::mem::replace(self.values.get_mut(id)?, value))
     }
 
     /// Takes out the value `id` names, as [`Arena::remove`] does.
@@ -280,8 +251,9 @@ impl<'a, K: Ord + Copy, V: Keys, const N: usize> Iterator for Matched<'a, K, V, 
                 continue;
             }
             let mut names = false;
-            for key in value.keys() {
-                if key == Some(self.key) {
+            let keys = value.keys();
+            for place in 0..keys.count() {
+                if keys.place(place) == Some(self.key) {
                     names = true;
                 }
             }
@@ -323,9 +295,11 @@ impl<K: Ord + Copy, V: Keys, const N: usize> IndexedTable<K, V, N> {
         self.entries.get(key)
     }
 
-    /// The value under `key`, to change.
-    pub fn get_mut(&mut self, key: &K) -> Option<Changing<'_, V, K>> {
-        Some(Changing::new(self.entries.get_mut(key)?))
+    /// Puts `value` in place of the value under `key`, and returns that
+    /// value; `None` if `key` holds nothing, which leaves the table as it
+    /// was.
+    pub fn replace(&mut self, key: &K, value: V) -> Option<V> {
+        Some(std::mem::replace(self.entries.get_mut(key)?, value))
     }
 
     /// Takes the value under `key` out.
