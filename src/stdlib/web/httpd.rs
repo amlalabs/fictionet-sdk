@@ -683,9 +683,12 @@ pub async fn serve_connection<C: RunConnection + Unpin>(
         Err(StackError::Cancelled) => Err(Cancelled),
         // A layer that gives up ends its connection alone.
         Ok(_)
-        | Err(StackError::Layer(_) | StackError::Timer { .. } | StackError::Unmoved { .. }) => {
-            Ok(())
-        }
+        | Err(
+            StackError::Layer(_)
+            | StackError::Timer { .. }
+            | StackError::Unmoved { .. }
+            | StackError::Panicked(_),
+        ) => Ok(()),
     }
 }
 

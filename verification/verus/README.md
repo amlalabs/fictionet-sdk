@@ -27,7 +27,10 @@ Open on the current core, each with what it needs:
   procs' and links' paired arenas, the asks' arena and the posts table
   each keep their own invariant, and the ready queue names each proc at
   most once, a live proc exactly when its rest says it is queued
-  (`queued_kept`). The wake keys' order is proved from the
+  (`queued_kept`), and each link end's count is the sum of what its
+  queued packets counted, within the link's limit if it has one
+  (`links_kept`). Each queued packet carries the count it was queued
+  with, and a take gives back that count. The wake keys' order is proved from the
   instants' and the proc ids'; the links' keys' order from the proc ids'
   and budget ids' ([world/link.rs](world/link.rs)); and the posts table's
   keys' order from the link ids' and armings'. `World::step`, `step_one`, and the
@@ -44,15 +47,56 @@ Open on the current core, each with what it needs:
      end's owner and every receive wait names a live proc.
   3. `charge`, `release`, `child_budget`, `retire`, `cancel`, `spawn`,
      `spawn_in`, `spawn_free`, `ask`, and `Room`'s `charge` and
-     `release`: `Core::kept` saying the ledger tracks, and a contract
-     on `end_waits`.
+     `release`: a contract on `end_waits`. `Core::kept` already says
+     the ledger tracks: the budget tree's counts are exactly the
+     holdings, each held charge and each link end's count against its
+     link's paying node (`Core::holdings`, listed from those maps by
+     `listed` in [world/ledger.rs](world/ledger.rs)). `Core::new` is
+     proved to keep it, so `Core::kept` holds of a real core.
 
   A call that breaks a rule of the env records a `Misstep` and changes
-  nothing in the core; its contract will say so. A call that must hand
+  nothing in the core. The checks each call makes first are proved to
+  say so: `mine`, `in_tree`, `room_in` and `post_taken` change nothing
+  when the rule holds, and when it is broken they change nothing in the
+  core and note the misstep, unless the step noted one before
+  (`unmoved` and `misstepped`, in [world/env.rs](world/env.rs)).
+  `wait_taken`, the wait a send declares with no packet refused, is
+  proved whole on them: it keeps `Core::kept`, and when its end is
+  another proc's it is that proc's misstep and changes nothing in the
+  core. That a take at the other end then readies the waiting proc is
+  not proved here: it rests on the world-core exploration's
+  `Action::WaitTaken` and its control `TakeSkipsTaker` (see
+  [../world/README.md](../world/README.md)). Each call above gets the same clause in its contract as its
+  group lands. A call that must hand
   back an id but made nothing returns `Id::detached()`, whose slot
   index is `u32::MAX`: Verus proves it resolves in no arena that fits
   (`detached_never_resolves`, in [buf/arena.rs](buf/arena.rs)), and
   `Arena::insert`'s contract says it never gives it out.
+- The budget tree holds each charge not given back, and a proc gives
+  back only a charge the tree holds, against its own node or one under
+  it (`Budgets::returnable`, proved). The stdlib's callers give back
+  only charges their own proc made: `Works` in
+  `src/stdlib/layer/work.rs` and `Charges` in
+  `src/stdlib/network/charges.rs` start empty in the proc that keeps
+  them and fill only from that proc's own `Env::charge`, and the stack
+  in the test at `src/stdlib/layer/driver.rs` gives back the charge it
+  made through its own proc's `Room`. A fork of a world forks the
+  tree's held charges with the charges its procs hold, so a charge
+  given back in the fork is given back to the fork's tree alone, and
+  its original still holds it
+  (`a_charge_given_back_in_a_fork_stays_held_in_its_original`, in
+  `src/world/tests.rs`). A charge forked in place, inside one world, is
+  a copy of a charge the tree holds once: the second giving back finds
+  nothing and is the proc's misstep
+  (`a_proc_that_gives_back_a_charge_twice_is_ended`, in
+  `src/world/tests/missteps.rs`).
+- Fixed, a separate fork case: the bytes a socket's or a connection's
+  stack keeps came out of a fork paid by nothing, so the forked node
+  did not count them. A stack now forks with `Fork::fork_into` and the
+  fork's own budget ([buf/src/fork.rs](../../buf/src/fork.rs), and the
+  `Chunk` fork in [buf/src/chunk.rs](../../buf/src/chunk.rs)). The test
+  is `a_fork_pays_for_what_its_stack_keeps`, in both
+  `src/stdlib/network/udp/proc.rs` and `src/stdlib/network/tcp/proc.rs`.
 
 Earlier negative adoption trials are described in [budget.md](budget.md)
 and [world.md](world.md).

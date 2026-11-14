@@ -125,9 +125,11 @@ const KEEPALIVE: Duration = Duration::from_secs(45);
 const BACKLOG: usize = 4096;
 /// The largest backlog [`Options::backlog`] allows.
 const MAX_BACKLOG: usize = 65_536;
-/// Of those, at most this many from one peer address. More attempts from
-/// that address use the configured cookie codec, or are dropped. A peer
-/// whose address cannot be spoofed always has further attempts dropped.
+/// Of those, at most this many handshakes under way from one peer address.
+/// A connection whose handshake is done waits for accept under the port's
+/// backlog only. More attempts from that address use the configured cookie
+/// codec, or are dropped. A peer whose address cannot be spoofed always has
+/// further attempts dropped.
 const BACKLOG_PER_PEER: usize = 256;
 /// The first local port for outgoing connections.
 const EPHEMERAL: u16 = 49152;
@@ -973,8 +975,8 @@ pub struct Settings {
     pub socket: SocketSettings,
     /// Stateless handshake codec. With none, a full SYN queue drops new SYNs.
     pub cookies: Option<&'static dyn SynCookies>,
-    /// Optional pending connection limit for each peer address on a port.
-    /// `None` uses only the port's total backlog limit.
+    /// Optional limit of handshakes under way from each peer address on a
+    /// port. `None` uses only the port's total backlog limit.
     pub backlog_per_peer: Option<usize>,
     /// Whether an ECN-capable SYN may negotiate ECN, given its IP ECN bits
     /// and TCP reserved bits.

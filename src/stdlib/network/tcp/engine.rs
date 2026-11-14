@@ -968,7 +968,8 @@ pub(super) struct Listen {
     pub(super) embryonic: BTreeSet<(smoltcp::time::Instant, Id)>,
     /// Connections ready for `accept`.
     pub(super) ready: VecDeque<Id>,
-    /// How many of `embryonic` and `ready` each peer address has.
+    /// How many of `embryonic`, the handshakes under way, each peer address
+    /// has.
     pub(super) per_peer: HashMap<IpAddr, usize>,
     /// How many more connections the layer above accepts.
     accept: usize,
@@ -1012,7 +1013,7 @@ impl Listen {
         spare
     }
 
-    /// One connection from `peer` left `embryonic` or `ready` for good.
+    /// One handshake from `peer` left `embryonic`: done, or gone.
     pub(super) fn left(&mut self, peer: IpAddr) {
         if let Some(n) = self.per_peer.get_mut(&peer) {
             *n -= 1;
@@ -2245,6 +2246,9 @@ impl TcpLayer {
                     self.orphan(h, false);
                     return;
                 }
+                // Its handshake is done: it no longer counts against its
+                // peer's handshakes under way.
+                l.left(arrived.from.ip());
                 l.ready.push_back(h);
                 self.offer(port);
                 return;
@@ -2344,6 +2348,7 @@ impl TcpLayer {
             let Some(c) = self.sockets.conn(h) else {
                 continue;
             };
+            let peer = c.remote.ip();
             let Some(l) = self.listeners.get_mut(&c.local.port()) else {
                 continue;
             };
@@ -2374,6 +2379,9 @@ impl TcpLayer {
                 }
                 _ => {
                     l.embryonic.remove(&key);
+                    // Its handshake is done: it no longer counts against
+                    // its peer's handshakes under way.
+                    l.left(peer);
                     l.ready.push_back(h);
                     ready.insert(self.conn(h).local.port());
                 }
@@ -2507,8 +2515,7 @@ impl TcpLayer {
             };
             l.accept -= 1;
             let c = self.sockets.conn(h).expect("a connection");
-            let (remote, handshake) = (c.remote, c.handshake.clone());
-            l.left(remote.ip());
+            let handshake = c.handshake.clone();
             self.open_child(h, TcpOrigin::Accepted(handshake));
             let c = self.sockets.conn_mut(h).unwrap();
             c.live = true;

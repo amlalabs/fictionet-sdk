@@ -30,15 +30,17 @@ pub trait Listener {
     /// ([`Answers`](tcp::Answers)).
     type Segments;
     /// What gets each connection's proc stepped again when a layer of its
-    /// stack is woken: `()` in a world that forks, the run's
-    /// [`RunWake`](fictionet::RunWake) in a run.
-    type Wake: Default;
+    /// stack is woken, and what it hands the program at the end of its
+    /// handshake ([`ConnectionWake::established`](fictionet::stdlib::network::ConnectionWake::established)):
+    /// `()` in a world that forks, the run's [`RunWake`](fictionet::RunWake)
+    /// in a run.
+    type Wake;
 
-    /// The stack for a new connection on `flow`, which names the peer, or
-    /// `None` to refuse it: the SYN then gets a RST, as a closed port's
-    /// does. A run's listener puts its program's job region in it, so the
-    /// connection's work runs in the program's region.
-    fn stack(&self, flow: &Flow) -> Option<Self::Stack>;
+    /// The stack for a new connection on `flow`, which names the peer, with
+    /// what wakes it, or `None` to refuse it: the SYN then gets a RST, as a
+    /// closed port's does. A run's listener puts its program's job region
+    /// in the stack, so the connection's work runs in the program's region.
+    fn stack(&self, flow: &Flow) -> Option<(Self::Stack, Self::Wake)>;
 
     /// The program's node, where each connection's proc and inbox count.
     /// It must be the network proc's node or under it, as a node the
@@ -251,7 +253,7 @@ impl<L: Listener> EndHost<L> {
             listener.settings(),
             listener.wire(),
         );
-        let Some(stack) = stack else {
+        let Some((stack, wake)) = stack else {
             self.refuse(env, &packet, out);
             return;
         };
@@ -260,6 +262,7 @@ impl<L: Listener> EndHost<L> {
             node: node.unwrap_or(self.node),
             room,
             stack,
+            wake,
             lease,
             settings,
             wire,

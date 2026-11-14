@@ -207,12 +207,15 @@ pub(super) struct Parts<C, O> {
 /// end. So a segment for the connection that comes after this step finds
 /// it, and what waits for it counts against its node.
 ///
+/// The proc is woken by `wake` ([`ConnectionWake`]).
+///
 /// Refused, with nothing made, when another connection holds the flow.
-pub(super) fn open<S, P, C, O, W: Default>(
+pub(super) fn open<S, P, C, O, W>(
     env: &mut Env<'_, S, P>,
     node: BudgetId,
     room: usize,
     parts: Parts<C, O>,
+    wake: W,
 ) -> Result<ProcId, InUse>
 where
     S: Network,
@@ -221,7 +224,7 @@ where
 {
     let flow = parts.flow;
     open_with(env, node, room, flow, |from_net, post, now| {
-        ConnectionProc::new(parts, from_net, post, now)
+        ConnectionProc::new(parts, wake, from_net, post, now)
     })
 }
 
@@ -251,12 +254,9 @@ where
 }
 
 impl<C: Layer, O, W> ConnectionProc<C, O, W> {
-    /// The connection proc of `parts`, reading its inbox at `from_net`,
-    /// whose post end `post` holds its flow, made at `now`.
-    fn new(parts: Parts<C, O>, from_net: LinkEnd, post: LinkEnd, now: Instant) -> Self
-    where
-        W: Default,
-    {
+    /// The connection proc of `parts`, woken by `wake`, reading its inbox
+    /// at `from_net`, whose post end `post` holds its flow, made at `now`.
+    fn new(parts: Parts<C, O>, wake: W, from_net: LinkEnd, post: LinkEnd, now: Instant) -> Self {
         let Parts {
             socket,
             sequences,
@@ -304,7 +304,7 @@ impl<C: Layer, O, W> ConnectionProc<C, O, W> {
             entropy,
             budget,
             charges: Charges::default(),
-            wake: W::default(),
+            wake,
             handshaking,
             #[cfg(feature = "explore")]
             mutation: None,
@@ -516,6 +516,7 @@ where
     fn ingress<S: Network, P>(&mut self, packet: Packet, env: &mut Env<'_, S, P>)
     where
         O: SegmentsIn<S>,
+        W: ConnectionWake<S, P>,
     {
         // With the output allowance used up the segment is dropped, as no
         // reply to it could leave: the peer sends it again.
@@ -645,6 +646,9 @@ where
         // The handshake of a connection a machine accepted is done: the
         // program that listens hears of it now.
         if completed && let Some(ring) = env.state().network().established(&self.flow) {
+            // What the program takes the connection through, if anything,
+            // goes to it before the ring that tells it.
+            self.wake.established(env, &self.flow);
             // The ring is only a wake: one the inbox has no room for is
             // dropped, and the connection waits in the queue all the same.
             let _ = env.send(ring, Packet::new(Vec::new()));
@@ -1060,11 +1064,11 @@ where
             orphan_timeout: c.orphan_timeout,
             gives_up: c.gives_up,
             output: c.output.fork_for_connection(),
-            stack: c.stack.fork(),
+            stack: c.stack.fork_into(&budget),
             timers: c.timers.fork(),
             up: (c.up.as_ref()).map(|event| fork_event(event, &budget)),
             down: (c.down.as_ref()).map(|command| fork_command(command, &budget)),
-            works: c.works.fork(),
+            works: c.works.fork_into(&budget),
             written: c.written,
             ended_up: c.ended_up,
             reset_up: c.reset_up,
@@ -1300,7 +1304,7 @@ mod tests {
 
     /// The stack above a test connection. It is done once it has ended
     /// its side and heard the peer's end, or a reset.
-    #[derive(Audit)]
+    #[derive(Audit, Fork)]
     struct Peer {
         role: Role,
         /// Every byte heard, in order.
@@ -1318,29 +1322,6 @@ mod tests {
         kept: Vec<Chunk>,
         /// A grower armed its timer.
         armed: bool,
-    }
-
-    /// A fork's keeper holds copies of what it kept, which nothing pays
-    /// for: the tests fork no keeper.
-    impl Fork for Peer {
-        fn fork(&self) -> Peer {
-            Peer {
-                role: self.role,
-                heard: self.heard.clone(),
-                out: self.out.clone(),
-                next: self.next,
-                waiting: self.waiting,
-                ended_out: self.ended_out,
-                ended_in: self.ended_in,
-                reset: self.reset,
-                kept: self
-                    .kept
-                    .iter()
-                    .map(|c| Chunk::unpaid(c.to_vec()))
-                    .collect(),
-                armed: self.armed,
-            }
-        }
     }
 
     impl Peer {
@@ -1727,7 +1708,7 @@ mod tests {
                             Peer::new(pair.client),
                         );
                         let node = env.child_budget(UNLIMITED);
-                        open(env, node, BUFFER, c).expect("the client's flow is free");
+                        open(env, node, BUFFER, c, ()).expect("the client's flow is free");
                         let ends = (server, client);
                         let s = parts(
                             s,
@@ -1738,7 +1719,7 @@ mod tests {
                             Peer::new(pair.server),
                         );
                         let node = env.child_budget(*each);
-                        let id = open(env, node, BUFFER, s).expect("the server's flow is free");
+                        let id = open(env, node, BUFFER, s, ()).expect("the server's flow is free");
                         env.state().servers.push((pair.server_port, id));
                         if *twice {
                             let (_, again) = established(&sequences, client, server, env.now());
@@ -1752,7 +1733,7 @@ mod tests {
                             );
                             let node = env.child_budget(*each);
                             let refused =
-                                open(env, node, BUFFER, again).expect_err("the flow is taken");
+                                open(env, node, BUFFER, again, ()).expect_err("the flow is taken");
                             env.state().refused.push(refused);
                         }
                     }
@@ -1828,6 +1809,35 @@ mod tests {
             .expect("a live proc")
             .budget;
         view.nodes().find(|n| n.id == node).expect("its node").used
+    }
+
+    /// A fork of a connection whose stack keeps what it read pays for what
+    /// its stack keeps with its own budget, as the original does.
+    #[test]
+    fn a_fork_pays_for_what_its_stack_keeps() {
+        const PORT: u16 = 16;
+        let mut world = lan(Host::Open {
+            pairs: vec![Pair {
+                client_port: 40_005,
+                server_port: PORT,
+                client: Role::Flood(8 * 1024),
+                server: Role::Keep,
+            }],
+            each: UNLIMITED,
+            twice: false,
+        });
+        assert_eq!(world.step(world.now()), Ok(Turn::Settled));
+        let fork = world.fork();
+        let keeper = |world: &World<Lan, Proc<OnCable>>| {
+            let (_, id) = *world.state().servers.iter().find(|(p, _)| *p == PORT)?;
+            match world.part(id) {
+                Some(Proc::Connection(c)) => Some((c.0.stack.kept.len(), c.0.budget.used())),
+                _ => None,
+            }
+        };
+        let (kept, used) = keeper(&world).expect("the keeper lives");
+        assert!(kept > 0, "the keeper kept what it read");
+        assert_eq!(keeper(&fork), Some((kept, used)));
     }
 
     #[test]
@@ -2102,7 +2112,7 @@ mod tests {
         fn step(&mut self, env: &mut Env<'_, S, P>) -> Poll<Result<ProcId, InUse>> {
             let parts = self.0.take().expect("a start is stepped once");
             let node = env.child_budget(UNLIMITED);
-            Poll::Ready(open(env, node, BUFFER, parts))
+            Poll::Ready(open(env, node, BUFFER, parts, W::default()))
         }
     }
 

@@ -9,11 +9,12 @@ use fictionet_buf::Audit;
 ///
 /// A stream is idle only while no byte moves in either direction and
 /// nothing is outstanding: input is open and none is held, no output is
-/// held, no work runs, and the stream does not wait for memory. The idle
-/// limit counts from the first settle that finds it so, and any byte read
-/// or written starts it again. The write limit counts while output is
-/// held, from the last byte that went out, whether or not the stream also
-/// waits for memory.
+/// held, and no work runs. A stream that waits for memory with nothing
+/// else outstanding is idle too: a charge that never fits ends with the
+/// idle limit, as an idle connection does. The idle limit counts from the
+/// first settle that finds it so, and any byte read or written starts it
+/// again. The write limit counts while output is held, from the last byte
+/// that went out.
 #[derive(Audit)]
 pub(super) struct Lifetime {
     limits: StreamLimits,
@@ -38,10 +39,6 @@ pub(super) struct Outstanding {
     pub(super) input: bool,
     /// Work the application handed over that has not finished.
     pub(super) work: bool,
-    /// The stream waits for memory: the budget refused a charge in the
-    /// round that settles, and the release that makes room for it wakes
-    /// the stream. Time spent so is not spent waiting for the peer.
-    pub(super) memory: bool,
 }
 
 /// A limit that ran out.
@@ -127,9 +124,7 @@ impl Lifetime {
     }
 
     /// Starts or stops each limit's clock for what is `outstanding` as of
-    /// `now`. Waiting for memory stops the idle clock as work does; the
-    /// write clock does not hear of it, since a peer that does not read is
-    /// not a memory problem.
+    /// `now`.
     pub(super) fn settle(&mut self, now: Instant, outstanding: Outstanding) {
         if outstanding.output {
             self.stalled_since.get_or_insert(now);
@@ -138,7 +133,7 @@ impl Lifetime {
             }
         } else {
             self.stalled_since = None;
-            if self.input_over || outstanding.input || outstanding.work || outstanding.memory {
+            if self.input_over || outstanding.input || outstanding.work {
                 if !stream_mutation!(self.mutation, KeepIdleWhileBusy) {
                     self.idle_from = None;
                 }
@@ -226,7 +221,6 @@ mod tests {
                 output: rng.random_below(4) == 0,
                 input: rng.random_below(4) == 0,
                 work: rng.random_below(4) == 0,
-                memory: rng.random_below(3) == 0,
             }),
         }
     }
@@ -244,13 +238,12 @@ mod tests {
     /// was last busy. After every step: the idle deadline is never earlier
     /// than an idle limit after the first settle that found the stream
     /// quiet since its last busy moment, busy being a byte read or written
-    /// or a settle that found output, input, work or memory outstanding; a
-    /// settle that finds it waiting for memory leaves no
-    /// idle deadline; and a twin that sees the same steps without memory
-    /// has the same write deadline at every step, so memory never moves it.
+    /// or a settle that found output, input or work outstanding; and a
+    /// settle that finds nothing outstanding leaves an idle deadline
+    /// running, whatever the stream waits for besides.
     #[test]
-    fn the_idle_deadline_never_falls_inside_a_wait_for_memory() {
-        let mut waits = 0;
+    fn a_quiet_settle_leaves_the_idle_deadline_running() {
+        let mut quiet_settles = 0;
         for seed in 0..256 {
             let rng = SeededEntropy::new(Seed::from_u64(seed));
             let limits = StreamLimits {
@@ -259,37 +252,25 @@ mod tests {
             };
             let idle = limits.idle.unwrap();
             let mut lifetime = Lifetime::new(limits);
-            let mut twin = Lifetime::new(limits);
             let mut now = Instant::ZERO;
             let mut quiet_from: Option<Instant> = None;
             for _ in 0..64 {
                 now = now + Duration::from_millis(rng.random_below(30));
                 let step = any_step(&rng);
                 apply(&mut lifetime, now, step);
-                let twin_step = match step {
-                    Step::Settle(outstanding) => Step::Settle(Outstanding {
-                        memory: false,
-                        ..outstanding
-                    }),
-                    other => other,
-                };
-                apply(&mut twin, now, twin_step);
                 // A byte read or written: the stream is not idle.
                 if let Step::TookInput | Step::Wrote = step {
                     quiet_from = None;
                 }
                 if let Step::Settle(o) = step {
-                    if o.output || o.input || o.work || o.memory {
+                    if o.output || o.input || o.work {
                         quiet_from = None;
                     } else {
                         quiet_from.get_or_insert(now);
-                    }
-                    if o.memory && !o.output {
-                        waits += 1;
-                        assert_eq!(
-                            lifetime.deadline(),
-                            None,
-                            "seed {seed}: an idle deadline while waiting for memory"
+                        quiet_settles += 1;
+                        assert!(
+                            matches!(lifetime.deadline(), Some((_, Expiry::Idle))),
+                            "seed {seed}: no idle deadline after a quiet settle"
                         );
                     }
                 }
@@ -300,18 +281,9 @@ mod tests {
                         "seed {seed}: the idle deadline {at:?} is within the limit of {quiet:?}"
                     );
                 }
-                let stalled = |l: &Lifetime| {
-                    l.deadline()
-                        .filter(|(_, expiry)| *expiry == Expiry::Stalled)
-                };
-                assert_eq!(
-                    stalled(&lifetime),
-                    stalled(&twin),
-                    "seed {seed}: memory moved the write deadline"
-                );
             }
         }
-        assert!(waits > 0, "the steps waited for memory");
+        assert!(quiet_settles > 0, "the steps settled quiet");
     }
 }
 
