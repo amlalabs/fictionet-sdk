@@ -1572,6 +1572,7 @@ impl TlsLayer {
             if self.below.is_none() && !self.reset_sent {
                 self.below = Some(StreamCommand::Reset);
                 self.reset_sent = true;
+                env.made_output();
                 return Ok(true);
             }
             return Ok(false);
@@ -1583,6 +1584,8 @@ impl TlsLayer {
                 return Ok(false);
             }
             if self.failed {
+                // The hello was read, and refused.
+                env.took_input();
                 return Ok(true);
             }
         }
@@ -1613,6 +1616,7 @@ impl TlsLayer {
                 _charge: charge,
             }));
             self.work = true;
+            env.made_output();
             return Ok(true);
         }
         // Memory freed since the budget had no room for the server's
@@ -1626,6 +1630,8 @@ impl TlsLayer {
             if !self.connect(config) {
                 return Ok(false);
             }
+            // The config the pick gave is in, and the flight it makes.
+            env.took_input();
             moved = true;
         }
         // At most one charged chunk each way is retained by this layer.
@@ -1640,18 +1646,24 @@ impl TlsLayer {
                 // The kept alert has nothing left to write.
                 return Ok(moved);
             }
+            // An answer with no bytes writes nothing, and the rest of the
+            // step goes on.
             if !bytes.is_empty() {
                 if !without!(self, UncountedAlert) {
                     self.ciphertext_emitted += bytes.len() as u64;
                 }
                 self.below = Some(StreamCommand::Write(bytes));
+                env.made_output();
+                return Ok(true);
             }
-            return Ok(true);
         }
         // Records rustls queued, records held back for the slots, a write
-        // or a close waiting for memory.
-        if self.below.is_none() || self.pending {
-            moved |= self.pump(env.budget())?;
+        // or a close waiting for memory. Each record it reads or writes
+        // uses up input: bytes from below, plaintext from above, or a
+        // handshake message rustls was given.
+        if (self.below.is_none() || self.pending) && self.pump(env.budget())? {
+            env.took_input();
+            moved = true;
         }
         if self.above.is_none()
             && !self.ended
@@ -1662,6 +1674,7 @@ impl TlsLayer {
         {
             self.ended = true;
             self.above = Some(StreamEvent::Ended);
+            env.made_output();
             return Ok(true);
         }
         if self.closing
@@ -1670,6 +1683,7 @@ impl TlsLayer {
         {
             self.end_sent = true;
             self.below = Some(StreamCommand::End);
+            env.made_output();
             return Ok(true);
         }
         if self.failed

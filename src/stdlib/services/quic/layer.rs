@@ -168,7 +168,6 @@ pub struct QuicLayer {
     connection: Option<(ConnectionHandle, Connection)>,
     channels: Slots<Channel>,
     cursor: Option<ChildId>,
-    scan: usize,
     up: Option<Up>,
     notice: Option<ControlEvent>,
     down: Option<Datagram<SocketAddr>>,
@@ -415,7 +414,6 @@ impl QuicLayer {
             connection: None,
             channels,
             cursor: None,
-            scan: 0,
             up: None,
             notice: None,
             down: None,
@@ -546,7 +544,6 @@ impl QuicLayer {
         if let Some((_, connection)) = self.connection.as_mut() {
             connection.handle_event(event, &mut self.tls);
         }
-        self.scan = self.channels.len();
         self.schedule(env, now);
     }
 
@@ -576,7 +573,6 @@ impl QuicLayer {
             Stream { id: stream, local },
             WINDOW as u64,
         ));
-        self.scan = self.channels.len();
     }
 
     fn stop(&mut self, id: ChildId, code: VarInt) {
@@ -883,7 +879,6 @@ impl Layer for QuicLayer {
                 self.schedule(env, now);
             }
         }
-        self.scan = self.channels.len();
         Ok(Admit::Taken)
     }
 
@@ -1055,7 +1050,6 @@ impl Layer for QuicLayer {
             }
         }
         self.schedule(env, now);
-        self.scan = self.channels.len();
         Ok(Admit::Taken)
     }
 
@@ -1070,6 +1064,7 @@ impl Layer for QuicLayer {
                 if let Some(event) = endpoint.handle_event(*handle, event) {
                     connection.handle_event(event, &mut self.tls);
                 }
+                env.took_input();
                 moved = true;
             }
             if self.notice.is_none()
@@ -1111,11 +1106,13 @@ impl Layer for QuicLayer {
                     },
                     _ => {}
                 }
+                env.took_input();
                 moved = true;
             }
         }
         if self.up.is_none() && self.notice.is_some() {
             self.up = self.notice.take().map(MuxEvent::Control);
+            env.made_output();
             moved = true;
         }
         if self.up.is_none() && self.ending {
@@ -1124,12 +1121,14 @@ impl Layer for QuicLayer {
                 self.stop(id, (self.cancel)(Closing::Done));
                 self.channels.remove(id);
                 self.up = Some(MuxEvent::Closed(id));
+                env.made_output();
                 moved = true;
             } else if !self.datagrams_ended {
                 self.datagrams_ended = true;
                 self.up = Some(MuxEvent::Control(ControlEvent::Datagram(
                     DatagramEvent::Ended,
                 )));
+                env.made_output();
                 moved = true;
             } else if !self.ended
                 && (self.lower_ended
@@ -1137,6 +1136,7 @@ impl Layer for QuicLayer {
             {
                 self.ended = true;
                 self.up = Some(MuxEvent::Control(ControlEvent::Ended));
+                env.made_output();
                 moved = true;
             }
         }
@@ -1146,16 +1146,19 @@ impl Layer for QuicLayer {
                 && !connection.datagrams().has_pending_chunk()
             {
                 self.datagram_send.retired();
+                env.took_input();
                 moved = true;
             }
             let limit = connection.datagrams().max_size();
             if self.up.is_none() && self.datagram_limit != Some(limit) {
                 self.datagram_limit = Some(limit);
                 self.up = Some(MuxEvent::Control(ControlEvent::DatagramSize(limit)));
+                env.made_output();
                 moved = true;
             }
-            if self.datagram_turn {
-                moved |= self.read_datagram(env.budget());
+            if self.datagram_turn && self.read_datagram(env.budget()) {
+                env.made_output();
+                moved = true;
             }
             if self.up.is_none() && self.channels.len() < self.channels.limit() {
                 let connection = &mut self.connection.as_mut().unwrap().1;
@@ -1173,30 +1176,42 @@ impl Layer for QuicLayer {
                         Dir::Uni => Dir::Bi,
                     };
                     self.opened(stream, false, env.budget());
+                    env.took_input();
                     moved = true;
                 }
             }
-            let next = self
-                .channels
-                .ids()
-                .find(|id| self.cursor.is_none_or(|cursor| *id > cursor))
-                .or_else(|| self.channels.ids().next());
-            if let Some(id) = next {
+            // The channels in turn, from the one after the last visited,
+            // each once, until one moves: its bytes go between the engine
+            // and the layer.
+            for _ in 0..self.channels.len() {
+                let next = self
+                    .channels
+                    .ids()
+                    .find(|id| self.cursor.is_none_or(|cursor| *id > cursor))
+                    .or_else(|| self.channels.ids().next());
+                let Some(id) = next else {
+                    break;
+                };
                 self.cursor = Some(id);
                 if self.step_channel(id, env.budget()) {
                     if matches!(self.up, Some(MuxEvent::Child(..) | MuxEvent::Credit(..))) {
                         self.datagram_turn = true;
                     }
-                    self.scan = self.channels.len();
+                    env.took_input();
                     moved = true;
-                } else {
-                    self.scan = self.scan.saturating_sub(1);
-                    moved |= self.scan > 0;
+                    break;
                 }
             }
-            moved |= self.read_datagram(env.budget());
+            if self.read_datagram(env.budget()) {
+                env.made_output();
+                moved = true;
+            }
         }
-        moved |= self.schedule(env, now);
+        // A timeout of the engine's that came due and ran is a timer fired.
+        if self.schedule(env, now) {
+            env.timer_fired();
+            moved = true;
+        }
         Ok(moved)
     }
 
@@ -1243,15 +1258,11 @@ impl Layer for QuicLayer {
     }
 
     fn take_event(&mut self) -> Option<Up> {
-        let event = if matches!(self.up, Some(MuxEvent::Opened(..))) {
+        if matches!(self.up, Some(MuxEvent::Opened(..))) {
             self.up.take()
         } else {
             self.take_urgent().or_else(|| self.up.take())
-        };
-        if event.is_some() {
-            self.scan = self.channels.len();
         }
-        event
     }
 
     fn take_urgent(&mut self) -> Option<Up> {

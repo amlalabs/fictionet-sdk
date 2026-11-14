@@ -10,8 +10,8 @@ use std::ops::ControlFlow;
 use std::time::Duration;
 
 use super::{
-    AskId, AttachId, Basis, BudgetId, Charge, Charging, Closed, Elapsed, Env, LinkEnd, NotAfterNow,
-    ProcId, Selected,
+    AskId, AttachId, Basis, BudgetId, Charge, Charging, Closed, Elapsed, Env, LinkEnd, Misstep,
+    NotAfterNow, ProcId, Selected,
 };
 use crate::Packet;
 use crate::time::Instant;
@@ -73,6 +73,22 @@ impl Rebase for NotAfterNow {
     fn rebase(&mut self, basis: &mut Basis) {
         basis.time(&mut self.at);
         basis.time(&mut self.now);
+    }
+}
+
+/// A misstep may name the end, node or proc it was about.
+impl Rebase for Misstep {
+    fn rebase(&mut self, basis: &mut Basis) {
+        match self {
+            Misstep::ForeignEnd(end) | Misstep::PostEndTaken(end) => basis.end(end),
+            Misstep::NodeOutsideTree(node) | Misstep::RetiredCharged(node) => basis.budget(node),
+            Misstep::CancelOutsideTree(proc) => basis.proc(proc),
+            Misstep::AgainWithoutWork
+            | Misstep::SpawnWhileCancelling
+            | Misstep::ForeignCharge
+            | Misstep::ArmingMaximum
+            | Misstep::ArenaFull(_) => {}
+        }
     }
 }
 
