@@ -107,6 +107,25 @@ impl Free {
         self.reading
     }
 
+    /// The end `action` sends from, if it sends.
+    pub fn sends_from(&self, action: Action) -> Option<LinkEnd> {
+        match action {
+            Action::Send => self.end,
+            Action::Post => self.post,
+            _ => None,
+        }
+    }
+
+    /// Sends a packet from `end`, and says in the world's state that it
+    /// went if the core says so, for the lab to take at once.
+    fn send(&mut self, end: LinkEnd, env: &mut Env<'_, Seen, Part>) -> Waits {
+        let went = env.send(end, Packet::new([0])).is_ok();
+        if went {
+            env.state().sent = Some(end);
+        }
+        Waits::from(!went)
+    }
+
     /// Reads `end`, noting it as the end it waits at if it finds nothing.
     fn recv(&mut self, end: LinkEnd, env: &mut Env<'_, Seen, Part>) -> Waits {
         let waits = env.recv(end).is_ok_and(|packet| packet.is_none());
@@ -152,7 +171,6 @@ impl Free {
 
     /// Does `action`, and says whether it found something to wait for.
     fn act(&mut self, action: Action, env: &mut Env<'_, Seen, Part>) -> Waits {
-        let packet = || Packet::new([0]);
         match action {
             Action::Sleep(duration) => {
                 env.wake_at(env.now() + duration)
@@ -160,7 +178,7 @@ impl Free {
                 return Waits::Woken;
             }
             Action::Recv => return self.recv(self.end(), env),
-            Action::Send => return Waits::from(env.send(self.end(), packet()).is_err()),
+            Action::Send => return self.send(self.end(), env),
             Action::Close => env.close(self.end()),
             Action::RecvMail => {
                 let (read, _) = self.inbox.expect("a proc reads only an inbox it made");
@@ -172,7 +190,7 @@ impl Free {
             }
             Action::Post => {
                 let post = self.post.expect("a proc posts only to its parent's inbox");
-                return Waits::from(env.send(post, packet()).is_err());
+                return self.send(post, env);
             }
             Action::Charge(bytes) => {
                 self.held = env.charge(bytes);

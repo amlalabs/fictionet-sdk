@@ -1025,7 +1025,7 @@ impl Core {
         let freed = self.budgets.uncount_held(payer, held);
         if inbox {
             self.ready_posters(at.link);
-        } else {
+        } else if !without!(self, TakeSkipsSender) {
             self.ready_sender(at);
         }
         if freed {
@@ -1081,6 +1081,9 @@ impl Core {
                     return Ok(Put::Dropped);
                 };
                 if link.end(to.side).held + need > limit {
+                    if without!(self, FullLinkDrops) {
+                        return Ok(Put::Dropped);
+                    }
                     return Err(Refused::Link { packet, need });
                 }
                 need

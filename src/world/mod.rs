@@ -200,7 +200,7 @@ pub use self::primitives::{Charging, Recv, SendPacket, Sleep, charge, recv, send
 pub use self::real::{Bell, Real, RealError};
 pub use self::real::{RealClock, turn};
 pub use self::step::Step;
-pub use self::view::{AskView, EndView, LinkView, PostView, ProcView, RoomView, View};
+pub use self::view::{AskView, EndView, LinkView, NodeView, PostView, ProcView, RoomView, View};
 pub use fictionet_derive::steps;
 
 use self::core::{Core, PROCS};
@@ -480,6 +480,7 @@ impl<S, P> World<S, P> {
     #[cfg(feature = "explore")]
     pub fn set_mutation(&mut self, mutation: Mutation) {
         self.core.mutation = mutation;
+        self.core.budgets.mutation = mutation;
     }
 }
 
@@ -577,6 +578,11 @@ impl<S, P: Step<S, P, Output = ()>> World<S, P> {
             let ended = *declared.ended.get(at).expect("within the length");
             self.cancel(ended);
         }
+        // Without its rule, ending a proc under this one ends the rest of
+        // this one's children with it.
+        if !declared.ended.is_empty() && without!(self.core, CancelsSiblings) {
+            self.cancel_children(id);
+        }
         match poll {
             Poll::Pending => self.core.install(id, declared),
             Poll::Ready(()) => self.retire(id),
@@ -598,10 +604,7 @@ impl<S, P: Step<S, P, Output = ()>> World<S, P> {
     /// takes out its part and its slot, which closes its link ends and
     /// retires its budget node.
     fn retire(&mut self, id: ProcId) {
-        let children = self.core.children(id);
-        for at in 0..children.len() {
-            self.cancel(*children.get(at).expect("within the length"));
-        }
+        self.cancel_children(id);
         if let Some(part) = self.parts.get_mut(id.index()) {
             *part = None;
         }
