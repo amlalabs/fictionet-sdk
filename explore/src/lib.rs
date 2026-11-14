@@ -55,6 +55,12 @@
 //!   inserts and removes. A removed id must resolve to nothing, every other
 //!   id to its own value, and the count and order must match lowest-first
 //!   placement.
+//! - [`budget_retry`]: two of a budget's real compare-and-swap retries on
+//!   one count, in every order of their steps, applying the budget's real
+//!   changes. No update may be lost or counted twice, `Ok` must hand back
+//!   the value swapped out, `Err` only a value the change refuses, and
+//!   takes must stay within the limit. A count whose compare-exchange is a
+//!   plain store must lose an update.
 //! - [`runners`]: the real datagram and stream runners over a small family
 //!   of layers, some of which do nothing when their timer fires and one of
 //!   which asks for a timer at the time of its call. The property is that
@@ -165,6 +171,7 @@
 #[path = "../../verification/resources/alloc.rs"]
 mod alloc;
 pub mod arena;
+pub mod budget_retry;
 pub mod children;
 pub mod codec;
 pub mod datagrams;
