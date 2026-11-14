@@ -150,17 +150,11 @@ Open on the current core, each with what it needs:
   the procs whose own node is at or under it, and takes one off when a
   proc retires: its contract needs `Budgets::kept` to say that each
   node's count is the number of such procs, which it does not say yet.
-  A step lent to a proc is the same step by
-  another caller, so it waits on the same two calls: `World::enter`
-  and `stepped`, which `step_one` and `enter` share, are left out with
-  them, and `Env::enter` has no contract yet. What its contract will
-  say is `kept` before and after, given a body that keeps `kept` as a
-  proc's step does, with the entered proc's waits cleared before the
-  body and what the body declared installed for that proc after it,
-  and the caller's own declarations unchanged but for the procs the
-  body ended and a misstep it made. Until then the world's tests state
-  it (`a_step_lent_to_a_proc_charges_and_waits_as_that_proc` and
-  `the_owner_enters_a_proc_it_keeps_for_what_it_holds`, in
+  The step the owner lends a proc (`World::enter`) is the same step
+  by another caller, so it waits on the same calls: it and `stepped`,
+  which `step_one` and `enter` share, are left out with them. Until
+  then a world test states it
+  (`the_owner_enters_a_proc_it_keeps_for_what_it_holds`, in
   `src/world/tests.rs`). `World`'s fork has a test and no contract:
   that the fork's tree holds exactly the charges its procs hold
   (`a_charge_given_back_in_a_fork_stays_held_in_its_original`). The proc's own step and cancel have their
@@ -181,8 +175,8 @@ Open on the current core, each with what it needs:
      count moved from the link's paying node to the reader's node, and
      otherwise changes nothing in the core. Until then the world-core
      exploration checks it (Paid, with the control `PaidTakeDrops`).
-  2. `link`, `link_in`, `inbox`, `inbox_in`, `close`, `give`, `take`,
-     `take_over` and `let_go`: the core's `link`, `inbox`, `hand_over`,
+  2. `link`, `link_in`, `inbox`, `inbox_in`, `close`, `give`, `take`
+     and `let_go`: the core's `link`, `inbox`, `hand_over`,
      `let_go`, `give`, `close` and `remove_link` are proved (above).
      Left are the wrappers on `Env` themselves, which add the misstep
      checks.

@@ -319,65 +319,6 @@ impl<'w, S, P> Env<'w, S, P> {
         self.budget
     }
 
-    /// Lends proc `proc` a step inside this one, whose moves `body` makes,
-    /// and returns what `body` gives, or `None`, with `body` not called,
-    /// if the proc has retired. It is for what outlives the proc that
-    /// uses it: work or a handle that moves from proc to proc is held by
-    /// a proc of its own, which whoever has the handle enters.
-    ///
-    /// Inside `body` the env is `proc`'s, as in any step of it, and
-    /// nothing in it is this proc's: [`id`](Self::id) is `proc`. A charge
-    /// counts against `proc`'s node, and only `proc`, in a step of its own
-    /// or one lent to it, gives it back. An end made or taken is `proc`'s,
-    /// a proc spawned is its child, and an ask is its ask. Every wait
-    /// `body` declares, at a link, for room, for an answer or for a time,
-    /// and [`again`](Self::again), is `proc`'s: when it comes, `proc` is
-    /// readied and its own step runs, not this proc's, so `proc`'s step is
-    /// what tells the proc that has the handle, with a
-    /// [`ring`](Self::ring). And as in any step, what `proc` waited for
-    /// before is forgotten: `body` declares what it waits for from here
-    /// on. This proc's own waits are as they were.
-    ///
-    /// Entering this proc itself runs `body` with this env.
-    ///
-    /// # Missteps
-    ///
-    /// A rule of the env that `body` breaks is this proc's misstep: the
-    /// call was this step's.
-    pub fn enter<T>(
-        &mut self,
-        proc: ProcId,
-        body: impl FnOnce(&mut Env<'_, S, P>) -> T,
-    ) -> Option<T> {
-        if proc == self.me {
-            return Some(body(self));
-        }
-        let budget = self.core.budget_of(proc)?;
-        self.core.clear_waits(proc);
-        let mut declared = Declared::default();
-        let out = body(&mut Env {
-            core: &mut *self.core,
-            state: &mut *self.state,
-            spawned: &mut *self.spawned,
-            me: proc,
-            budget,
-            declared: &mut declared,
-            cancelling: self.cancelling,
-        });
-        for at in 0..declared.ended.len() {
-            self.declared
-                .ended
-                .push(*declared.ended.get(at).expect("within the length"));
-        }
-        if let Some(misstep) = declared.misstep.take() {
-            self.declared.misstep(misstep);
-        }
-        if !self.core.install(proc, declared.wake, declared.again) {
-            self.declared.misstep(Misstep::ArmingMaximum);
-        }
-        Some(out)
-    }
-
     /// Rings proc `proc`: it is stepped in this turn, behind the procs
     /// that are ready now, whatever it waits for. It is how one proc tells
     /// another that something in the world's state is there for it, such
@@ -839,22 +780,6 @@ impl<'w, S, P> Env<'w, S, P> {
         }
         if !self.core.may_take(self.me, end) {
             self.declared.misstep(Misstep::ForeignEnd(end));
-            return;
-        }
-        self.core.hand_over(end, Some(self.me));
-    }
-
-    /// Makes `end` this proc's from whichever proc it belongs to, ending
-    /// that proc's waits there: for an async run, whose pair ends move
-    /// with their handles from task to task. It goes away with the async
-    /// run, once every proc owns its ends for its whole life.
-    ///
-    /// # Missteps
-    ///
-    /// [`Misstep::PostEndTaken`] if `end` is an inbox's post end: it
-    /// stays as it was.
-    pub(crate) fn take_over(&mut self, end: LinkEnd) {
-        if self.post_taken(end) {
             return;
         }
         self.core.hand_over(end, Some(self.me));
