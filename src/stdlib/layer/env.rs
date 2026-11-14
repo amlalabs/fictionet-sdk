@@ -172,6 +172,15 @@ impl<'a, E, T: Ord + Copy> Env<'a, E, T> {
         }
     }
 
+    /// This environment, for a stack whose proc is readied by `stack`: a
+    /// layer's [`waker`](Self::waker) wakes it, and so does a child's.
+    pub fn waking(self, stack: &'a Arc<StackWake>) -> Env<'a, E, T> {
+        Env {
+            wakes: Wakes::Stack(Some(stack)),
+            ..self
+        }
+    }
+
     /// An environment for one call to `layer`, the top of a stack that a
     /// driver runs, whose [`waker`](Self::waker) is the driver's `stack`
     /// and whose timers go into the driver's `timers`.

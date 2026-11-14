@@ -6,16 +6,16 @@
 //! memory frees and sleeps until it is; once it holds its bytes it keeps
 //! them a while and gives them back. The runners run the real protocol
 //! from `fictionet-buf` ([`budget_protocol`]): `refusals`, `take_with`,
-//! `starved_since`, `wake_when_freed` and `release`.
+//! `wake_when_freed` and `release`.
 //!
 //! Every atomic operation the protocol does goes through the budget's
 //! counts, its views' counts, its waiter list and the waiters' wakes
 //! ([`Shared`], [`Record`], [`Waiters`], [`Wake`]). Here those are plain
 //! values the explorer owns, and each operation is a step the explorer
 //! chooses: in every state, any runner may make the operation it waits
-//! at, so every order of the runners' loads, stores, fetches,
-//! compare-exchanges, locks, list changes and wakes is tried, with the
-//! protocol's own code in between.
+//! at, so every order of the runners' loads, fetches, compare-exchanges,
+//! locks, list changes and wakes is tried, with the protocol's own code
+//! in between.
 //!
 //! A runner runs in stages: an attempt (mark, take, and when refused ask
 //! to be woken), a sleep, a release. A stage's code is run again from its
@@ -39,9 +39,7 @@
 //!
 //! - the bytes used are what the runners hold, with a release counted
 //!   until its bytes leave the count: no charge is lost or counted twice;
-//! - the count stays within the limit;
-//! - a runner whose need passes the limit never waits, and its need is
-//!   never the least refused need.
+//! - the count stays within the limit.
 //!
 //! And of every run:
 //!
@@ -49,7 +47,8 @@
 //!   for its need, which is a deadlock otherwise;
 //! - no runner is woken over and over while nothing frees: the clock is
 //!   the number of releases, and a cycle that keeps it still is a runner
-//!   polled in a loop.
+//!   polled in a loop. A runner whose need passes the limit is refused as
+//!   any other is and sleeps; this is what keeps it from spinning.
 //!
 //! The count's weak compare-exchange may also fail once while the count
 //! holds the value expected, at whichever step the explorer chooses.
@@ -108,8 +107,9 @@ pub enum Case {
     /// its last try then takes room, and the need stays noted.
     TwoRunners,
     /// On a limit of 2, a runner that holds all of it and gives it back,
-    /// one that needs all of it, and one that needs 3.
-    Starved,
+    /// one that needs all of it, and one that needs 3, which no release
+    /// meets.
+    PastLimit,
     /// Three runners on a limit of 3, needing 3, 1 and 2, each charging
     /// once.
     ThreeRunners,
@@ -128,7 +128,7 @@ impl Case {
     pub const ALL: [Case; 7] = [
         Case::TakerAndReleaser,
         Case::TwoRunners,
-        Case::Starved,
+        Case::PastLimit,
         Case::ThreeRunners,
         Case::FourRunners,
         Case::ThreeRunnersTwice,
@@ -137,7 +137,7 @@ impl Case {
 
     fn limit(self) -> usize {
         match self {
-            Case::TakerAndReleaser | Case::Starved => 2,
+            Case::TakerAndReleaser | Case::PastLimit => 2,
             Case::TwoRunners
             | Case::ThreeRunners
             | Case::FourRunners
@@ -155,7 +155,7 @@ impl Case {
         match self {
             Case::TakerAndReleaser => vec![runner(1, 1, 2), runner(2, 1, 0)],
             Case::TwoRunners => vec![runner(3, 2, 0), runner(1, 1, 0)],
-            Case::Starved => vec![runner(1, 0, 2), runner(2, 1, 0), runner(3, 1, 0)],
+            Case::PastLimit => vec![runner(1, 0, 2), runner(2, 1, 0), runner(3, 1, 0)],
             Case::ThreeRunners => vec![runner(3, 1, 0), runner(1, 1, 0), runner(2, 1, 0)],
             Case::FourRunners => vec![
                 runner(3, 1, 0),
@@ -185,10 +185,6 @@ pub enum Cell {
     Wakes,
     /// A view's refusals.
     Refused(u8),
-    /// A view's last refusal past the limit.
-    Starved(u8),
-    /// What that refusal needed.
-    Need(u8),
 }
 
 /// One atomic operation a runner makes.
@@ -196,8 +192,6 @@ pub enum Cell {
 pub enum Op {
     /// Reads a count.
     Load(Cell),
-    /// Sets a count.
-    Store(Cell, u64),
     /// Takes from a count.
     FetchSub(Cell, u64),
     /// Adds one to a count.
@@ -223,8 +217,8 @@ impl Op {
     /// Whether it gives the same in every order with whatever other
     /// runners can do while `runner` makes it, so `runner` makes it at once:
     ///
-    /// - an operation on `runner`'s own view (its refusals, its last
-    ///   refusal past the limit, that need), which no other runner reaches;
+    /// - an operation on `runner`'s own view (its refusals), which no
+    ///   other runner reaches;
     /// - taking or adding a waiter while `runner` holds the list's lock
     ///   (`lock`), as only the holder reaches the list;
     /// - reading the wakes under that lock, as only the holder counts them;
@@ -234,12 +228,11 @@ impl Op {
     /// `Violation::OutsideLock` checks that no runner counts the wakes or
     /// touches the list without the lock.
     pub fn reaches_no_other(self, runner: u8, lock: Option<u8>) -> bool {
-        let own = |cell| matches!(cell, Cell::Refused(r) | Cell::Starved(r) | Cell::Need(r) if r == runner);
+        let own = |cell| matches!(cell, Cell::Refused(r) if r == runner);
         let holds = lock == Some(runner);
         match self {
             Op::Load(Cell::Wakes) => holds,
             Op::Load(cell)
-            | Op::Store(cell, _)
             | Op::FetchSub(cell, _)
             | Op::FetchAddOne(cell)
             | Op::CompareExchange { cell, .. } => own(cell),
@@ -277,8 +270,6 @@ pub enum Stage {
     Kept { bytes: usize },
     /// Every round done.
     Done,
-    /// Ended on a need past the limit.
-    Starved,
     /// The protocol panicked.
     Panicked,
 }
@@ -323,8 +314,8 @@ pub struct Key {
     used: u64,
     wanted: u64,
     wakes: u64,
-    /// Each view's refusals, last refusal past the limit, and its need.
-    views: Vec<[u64; 3]>,
+    /// Each view's refusals.
+    views: Vec<u64>,
     /// The runner holding the waiter list's lock.
     lock: Option<u8>,
     /// The runners on the waiter list, in order.
@@ -339,8 +330,7 @@ pub struct Key {
 }
 
 /// What a counter's value is read against: the budget's wakes, or one
-/// view's refusals, with the view's last refusal past the limit, which
-/// holds a refusal count.
+/// view's refusals.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Counter {
     Wakes,
@@ -348,14 +338,12 @@ enum Counter {
 }
 
 impl Counter {
-    /// The counter `cell` is, or holds a value of, if any, and whether it
-    /// is the last refusal past the limit, where 0 means none.
-    fn of(cell: Cell) -> Option<(Counter, bool)> {
+    /// The counter `cell` is, if any.
+    fn of(cell: Cell) -> Option<Counter> {
         match cell {
-            Cell::Wakes => Some((Counter::Wakes, false)),
-            Cell::Refused(r) => Some((Counter::Refusals(r), false)),
-            Cell::Starved(r) => Some((Counter::Refusals(r), true)),
-            Cell::Used | Cell::Wanted | Cell::Need(_) => None,
+            Cell::Wakes => Some(Counter::Wakes),
+            Cell::Refused(r) => Some(Counter::Refusals(r)),
+            Cell::Used | Cell::Wanted => None,
         }
     }
 }
@@ -364,15 +352,13 @@ impl Key {
     /// The key with each counter's values counted from the least of them.
     ///
     /// The protocol compares a counter's values only with each other: a
-    /// view's refusals with the mark taken before a round (`!=`), its
-    /// last refusal past the limit with that mark (`>`, with 0 for
-    /// none), and the wakes with their mark (`!=`). Taking the least of a
-    /// counter's values now and in the runners' marks off all of them
-    /// keeps every comparison, so two states that differ only by that
-    /// do the same from here. Without it, a runner woken in a loop counts
-    /// a refusal each time round and the loop never comes back to a state
-    /// already seen. A last refusal past the limit at or below the least
-    /// compares as none does, and becomes 0.
+    /// view's refusals with the mark taken before a round (`!=`), and the
+    /// wakes with their mark (`!=`). Taking the least of a counter's
+    /// values now and in the runners' marks off all of them keeps every
+    /// comparison, so two states that differ only by that do the same
+    /// from here. Without it, a runner woken in a loop counts a refusal
+    /// each time round and the loop never comes back to a state already
+    /// seen.
     fn counted_from_least(&self) -> Key {
         let counters = std::iter::once(Counter::Wakes)
             .chain((0..self.views.len()).map(|r| Counter::Refusals(r as u8)));
@@ -384,7 +370,7 @@ impl Key {
                     .iter()
                     .filter_map(move |(op, got)| match (op, got) {
                         (Op::Load(cell) | Op::FetchAddOne(cell), Got::Value(value))
-                            if Counter::of(*cell) == Some((counter, false)) =>
+                            if Counter::of(*cell) == Some(counter) =>
                         {
                             Some(*value)
                         }
@@ -393,30 +379,17 @@ impl Key {
             });
             let now = match counter {
                 Counter::Wakes => self.wakes,
-                Counter::Refusals(r) => self.views[usize::from(r)][0],
+                Counter::Refusals(r) => self.views[usize::from(r)],
             };
             let least = marks.fold(now, u64::min);
-            let from_least = |value: u64, starved: bool| {
-                if starved {
-                    value.saturating_sub(least)
-                } else {
-                    value - least
-                }
-            };
             let shift = |cell: Cell, value: &mut u64| {
-                if let Some((of, starved)) = Counter::of(cell)
-                    && of == counter
-                {
-                    *value = from_least(*value, starved);
+                if Counter::of(cell) == Some(counter) {
+                    *value -= least;
                 }
             };
             match counter {
                 Counter::Wakes => key.wakes -= least,
-                Counter::Refusals(r) => {
-                    let view = &mut key.views[usize::from(r)];
-                    view[0] -= least;
-                    view[1] = from_least(view[1], true);
-                }
+                Counter::Refusals(r) => key.views[usize::from(r)] -= least,
             }
             for runner in &mut key.runners {
                 let ops = runner
@@ -425,14 +398,10 @@ impl Key {
                     .map(|(op, got)| (op, Some(got)))
                     .chain(runner.waits.as_mut().map(|op| (op, None)));
                 for (op, got) in ops {
-                    match op {
-                        Op::Store(cell, value) => shift(*cell, value),
-                        Op::Load(cell) | Op::FetchAddOne(cell) => {
-                            if let Some(Got::Value(value)) = got {
-                                shift(*cell, value);
-                            }
-                        }
-                        _ => {}
+                    if let (Op::Load(cell) | Op::FetchAddOne(cell), Some(Got::Value(value))) =
+                        (op, got)
+                    {
+                        shift(*cell, value);
                     }
                 }
             }
@@ -445,9 +414,7 @@ impl Key {
             Cell::Used => self.used,
             Cell::Wanted => self.wanted,
             Cell::Wakes => self.wakes,
-            Cell::Refused(r) => self.views[usize::from(r)][0],
-            Cell::Starved(r) => self.views[usize::from(r)][1],
-            Cell::Need(r) => self.views[usize::from(r)][2],
+            Cell::Refused(r) => self.views[usize::from(r)],
         }
     }
 
@@ -456,9 +423,7 @@ impl Key {
             Cell::Used => &mut self.used,
             Cell::Wanted => &mut self.wanted,
             Cell::Wakes => &mut self.wakes,
-            Cell::Refused(r) => &mut self.views[usize::from(r)][0],
-            Cell::Starved(r) => &mut self.views[usize::from(r)][1],
-            Cell::Need(r) => &mut self.views[usize::from(r)][2],
+            Cell::Refused(r) => &mut self.views[usize::from(r)],
         }
     }
 }
@@ -491,10 +456,6 @@ fn perform(state: &mut State, me: u8, op: Op, spurious: bool) -> Got {
     let key = &mut state.key;
     match op {
         Op::Load(cell) => Got::Value(key.get(cell)),
-        Op::Store(cell, value) => {
-            *key.cell(cell) = value;
-            Got::Done
-        }
         Op::FetchSub(cell, value) => {
             let before = key.get(cell);
             *key.cell(cell) = before - value;
@@ -620,10 +581,6 @@ impl Count for Plain {
         as_usize(value(op(Op::Load(self.0))))
     }
 
-    fn store(&self, value: usize) {
-        op(Op::Store(self.0, as_u64(value)));
-    }
-
     fn fetch_sub(&self, value: usize) -> usize {
         as_usize(self::value(op(Op::FetchSub(self.0, as_u64(value)))))
     }
@@ -640,10 +597,6 @@ impl Count for Plain {
 impl Tally for Plain {
     fn load(&self) -> u64 {
         value(op(Op::Load(self.0)))
-    }
-
-    fn store(&self, value: u64) {
-        op(Op::Store(self.0, value));
     }
 
     fn fetch_add_one(&self) -> u64 {
@@ -745,24 +698,13 @@ impl Shared for Budget {
 /// A runner's view, in the explorer's counts.
 struct View {
     refused: Plain,
-    starved: Plain,
-    need: Plain,
 }
 
 impl Record for View {
-    type Count = Plain;
     type Tally = Plain;
 
     fn refused(&self) -> &Plain {
         &self.refused
-    }
-
-    fn starved(&self) -> &Plain {
-        &self.starved
-    }
-
-    fn need(&self) -> &Plain {
-        &self.need
     }
 }
 
@@ -779,8 +721,6 @@ impl BudgetWake {
         };
         let view = View {
             refused: Plain(Cell::Refused(me)),
-            starved: Plain(Cell::Starved(me)),
-            need: Plain(Cell::Need(me)),
         };
         let attempt_or_done = |next| {
             if next < runner.rounds {
@@ -793,17 +733,12 @@ impl BudgetWake {
             Stage::Attempt { next } => {
                 let mark = budget_protocol::refusals(&budget, &view);
                 let fits = budget_changes::exactly(runner.need);
-                if let Some(bytes) =
-                    budget_protocol::take_with(&budget, &view, runner.need, 0, fits)
-                {
+                if let Some(bytes) = budget_protocol::take_with(&budget, &view, runner.need, fits) {
                     return Stage::Releasing {
                         next: next + 1,
                         bytes,
                         freed: false,
                     };
-                }
-                if budget_protocol::starved_since(&budget, &view, mark).is_some() {
-                    return Stage::Starved;
                 }
                 budget_protocol::wake_when_freed(&budget, &view, &WaiterOf(me), mark);
                 Stage::Asleep { next }
@@ -816,7 +751,7 @@ impl BudgetWake {
                 budget_protocol::release(&budget, bytes);
                 attempt_or_done(next)
             }
-            Stage::Kept { .. } | Stage::Done | Stage::Starved | Stage::Panicked => stage,
+            Stage::Kept { .. } | Stage::Done | Stage::Panicked => stage,
         }
     }
 
@@ -826,10 +761,7 @@ impl BudgetWake {
         let at = usize::from(me);
         loop {
             let current = state.key.runners[at].stage;
-            if matches!(
-                current,
-                Stage::Kept { .. } | Stage::Done | Stage::Starved | Stage::Panicked
-            ) {
+            if matches!(current, Stage::Kept { .. } | Stage::Done | Stage::Panicked) {
                 state.key.runners[at].waits = None;
                 return;
             }
@@ -893,9 +825,6 @@ pub enum Violation {
     LostCharge { used: u64, held: u64 },
     /// The count passed the limit.
     OverLimit { used: u64, limit: usize },
-    /// A runner whose need passes the limit is on the waiter list, or its
-    /// need is the least refused need.
-    StarvedWaits { runner: u8 },
     /// The protocol panicked on a runner.
     Panicked { runner: u8 },
     /// A runner counted the wakes, or took or added a waiter, without the
@@ -910,8 +839,6 @@ pub enum Property {
     NoLostCharge,
     /// The count within the limit.
     WithinLimit,
-    /// A need past the limit never waits.
-    StarvedNeverWaits,
     /// The protocol does not panic.
     NoPanic,
     /// The wakes and the list change only under the list's lock.
@@ -924,7 +851,6 @@ impl Violation {
         match self {
             Violation::LostCharge { .. } => Property::NoLostCharge,
             Violation::OverLimit { .. } => Property::WithinLimit,
-            Violation::StarvedWaits { .. } => Property::StarvedNeverWaits,
             Violation::Panicked { .. } => Property::NoPanic,
             Violation::OutsideLock => Property::UnderLock,
         }
@@ -940,7 +866,7 @@ pub struct Ending {
     used: u64,
     wanted: u64,
     wakes: u64,
-    views: Vec<[u64; 3]>,
+    views: Vec<u64>,
     lock: Option<u8>,
     list: Vec<u8>,
     runners: Vec<(Stage, Option<Op>, bool)>,
@@ -1029,7 +955,7 @@ impl Model for BudgetWake {
                 used: as_u64(used),
                 wanted: 0,
                 wakes: 0,
-                views: vec![[0; 3]; runners.len()],
+                views: vec![0; runners.len()],
                 lock: None,
                 list: Vec::new(),
                 spurious_left: self.spurious,
@@ -1146,18 +1072,12 @@ impl Model for BudgetWake {
                 limit,
             });
         }
-        for (runner, me) in self.case.runners().iter().zip(0u8..) {
-            if runner.need > limit && (key.list.contains(&me) || key.wanted == as_u64(runner.need))
-            {
-                return Err(Violation::StarvedWaits { runner: me });
-            }
-        }
         Ok(())
     }
 
-    /// Every runner is done, ended on its need, keeps its bytes, or
-    /// sleeps with no room for its need. A runner asleep while its need
-    /// fits is a lost wake.
+    /// Every runner is done, keeps its bytes, or sleeps with no room for
+    /// its need, as one whose need passes the limit always does. A runner
+    /// asleep while its need fits is a lost wake.
     fn settled(&self, state: &State) -> bool {
         let key = &state.key;
         let room = as_u64(self.case.limit()) - key.used;
@@ -1165,7 +1085,7 @@ impl Model for BudgetWake {
             .iter()
             .zip(self.case.runners())
             .all(|(runner, spec)| match runner.stage {
-                Stage::Done | Stage::Starved | Stage::Kept { .. } => true,
+                Stage::Done | Stage::Kept { .. } => true,
                 Stage::Asleep { .. } => !runner.woken && room < as_u64(spec.need),
                 _ => false,
             })

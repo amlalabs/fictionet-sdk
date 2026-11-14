@@ -261,6 +261,7 @@ impl From<StackError<HandshakeError>> for HandshakeError {
             StackError::Layer(e) => e,
             StackError::Timer { layer, refused } => HandshakeError::Timer { layer, refused },
             StackError::Unmoved { layer } => HandshakeError::Unmoved { layer },
+            StackError::Panicked(note) => HandshakeError::Failed(note.to_string()),
             StackError::Cancelled => HandshakeError::Cancelled,
         }
     }
@@ -273,10 +274,6 @@ fn ended(end: StreamEnd) -> HandshakeError {
         StreamEnd::Conn(e) => e.into(),
         StreamEnd::Reset => HandshakeError::Conn(ConnError::Reset),
         StreamEnd::Finished | StreamEnd::Idle => HandshakeError::Closed,
-        StreamEnd::Budget(starved) => HandshakeError::Failed(format!(
-            "the handshake needs {} bytes, more than the budget's limit of {}",
-            starved.need, starved.limit
-        )),
     }
 }
 
@@ -309,7 +306,7 @@ fn poll_handshake<C: RunConnection>(
     if fcx.is_cancelled() {
         return Poll::Ready(Err(HandshakeError::Cancelled));
     }
-    match tls.poll_run(fcx, cx) {
+    match fcx.poll_with(cx, |env| tls.poll_run(env)) {
         Poll::Ready(Ok(Halt::Conn(e))) => Poll::Ready(Err(e.into())),
         Poll::Ready(Ok(Halt::End(end))) => Poll::Ready(Err(ended(end))),
         Poll::Ready(Err(e)) => Poll::Ready(Err(e.into())),

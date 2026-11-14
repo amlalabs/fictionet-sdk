@@ -1263,9 +1263,10 @@ impl Dissector {
                     d.note(notes, "Missing bytes", missing);
                 }
                 ObservedEvent::End { cause, .. } => {
-                    let cut = watched.conversation.as_mut().is_some_and(|conversation| {
-                        conversation.end_captured(reverse, cause, d)
-                    });
+                    let cut = watched
+                        .conversation
+                        .as_mut()
+                        .is_some_and(|conversation| conversation.end_captured(reverse, cause, d));
                     let why = match cause {
                         Termination::Fin => continue,
                         Termination::Reset => "reset",

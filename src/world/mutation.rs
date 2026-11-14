@@ -49,6 +49,11 @@ pub enum Mutation {
     /// A take from a queue does not ready the proc waiting to send to it,
     /// whose packet now fits.
     TakeSkipsSender,
+    /// A take from a queue readies the proc waiting to send to it, but
+    /// not the proc waiting for a take there ([`Env::wait_taken`]).
+    ///
+    /// [`Env::wait_taken`]: super::Env::wait_taken
+    TakeSkipsTaker,
     /// A proc that ends a proc under it ends that proc's siblings too.
     CancelsSiblings,
     /// A charge counts against its own node only, and not the nodes above
