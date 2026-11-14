@@ -248,8 +248,9 @@ pub use fictionet_http2_rules::{
     flow as http2_flow_rules, goaway as http2_goaway_rules, streams as http2_stream_rules,
 };
 pub use search::{
-    After, Begun, Bounds, Ceiling, FromStates, Pieces, Report, Then, Verdict, audit, explore,
-    explore_in_pieces, explore_set, explore_to_depth, prefixes, replay,
+    After, Begun, Bounds, Ceiling, FromStates, Pieces, Report, Then, Verdict, audit,
+    audit_in_pieces, copies_step_alike, explore, explore_in_pieces, explore_set, explore_to_depth,
+    prefixes, replay,
 };
 
 use std::fmt::Debug;
