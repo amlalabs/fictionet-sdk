@@ -164,14 +164,13 @@ longer, so the compiler refuses a program that keeps it.
 `LabClock_without_idlewoken` took out the rule that a task waiting for
 idle in a loop does not keep the clock still. On the new core that rule
 is `step_one`'s for `again()`: a proc that calls it in a step that did no
-work is ended, as `World::cancel` ends it, and `World::take_misstep`
-reports a `Misstep`. Before, it was a `debug_assert!`, whose panic ended
-the whole exploration, and a release build did not check it at all. The
-missteps a world reports are no part of its key: `World` compares and
-hashes its core, state and parts alone, and a rebased copy has none.
-No explored action calls `take_misstep`: the lab drains the queue after
-every step, outside the choices, so an action cannot hide a misstep
-from MisstepEnds by taking it first.
+work is ended, as `World::cancel` ends it, and the step returns the
+`Misstep` with the proc: `step_one` in its `Stepped`, `World::step` as
+`Turn::Ended`, which the caller must handle. Before, it was a
+`debug_assert!`, whose panic ended the whole exploration, and a release
+build did not check it at all. The world stores no misstep, so none is
+part of its key. The lab reads the misstep from the `Stepped` of the
+step that made it.
 
 Its control runs in the controls' bound (two procs, one spawn, two
 steps) with the tree and the allocator pair, where a free proc may spin,
