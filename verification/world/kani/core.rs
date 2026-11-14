@@ -155,14 +155,13 @@ fn an_unreserved_wait_allows_every_charge_that_fits() {
     assert_eq!(core.charge(other, bytes).is_some(), bytes <= LIMIT - HELD);
 }
 
-/// A wait that holds the node's reservation (the skip bound is 0, so it
-/// holds it as soon as it waits) holds back exactly the charges of other
-/// procs that would eat into the room it needs: before the release one
-/// byte is refused, and after it any charge goes through exactly when it
-/// leaves that room free, and the waiter then gets its room.
-#[kani::proof]
-#[kani::unwind(5)]
-fn a_reservation_holds_back_exactly_the_charges_that_eat_into_its_room() {
+/// The reservation harnesses' world: the node of `LIMIT` bytes, with the
+/// skip bound at 0, so that a wait holds the node's reservation as soon as
+/// it waits. A second proc holds `HELD` there, and the first, refused the
+/// byte more than is left, waits with the reservation. Returns the core,
+/// the two procs, the second proc's charge, and the bytes the first waits
+/// for.
+fn reserved() -> (Core, ProcId, ProcId, Charge, usize) {
     let mut core = Core::new(Instant::ZERO, 0);
     let limited = core.add_budget(None, LIMIT);
     let waiter = core.add_proc(None, Some(limited));
@@ -172,10 +171,38 @@ fn a_reservation_holds_back_exactly_the_charges_that_eat_into_its_room() {
     assert!(core.charge(waiter, need).is_none());
     waits_to_charge(&mut core, waiter, need);
     assert_eq!(core.budgets.reservation(limited), Some(waiter));
-    assert!(core.charge(other, 1).is_none());
+    (core, waiter, other, held, need)
+}
+
+/// A wait that holds the node's reservation holds back every charge of
+/// another proc that would eat into the room it needs: while the node has
+/// less room than the wait needs, any charge of a byte or more by the
+/// second proc is refused, and a charge of nothing goes through.
+#[kani::proof]
+#[kani::unwind(5)]
+fn a_reservation_holds_back_every_charge_that_eats_into_its_room() {
+    let (mut core, _, other, _held, _) = reserved();
+    let bytes: usize = kani::any();
+    assert_eq!(core.charge(other, bytes).is_some(), bytes == 0);
+}
+
+/// Once the room is given back, a charge of the second proc goes through
+/// exactly when it leaves the reserved room free.
+#[kani::proof]
+#[kani::unwind(5)]
+fn a_reservation_holds_back_exactly_the_charges_that_eat_into_its_room() {
+    let (mut core, _, other, held, need) = reserved();
     core.release(held);
     let bytes: usize = kani::any();
     assert_eq!(core.charge(other, bytes).is_some(), bytes <= LIMIT - need);
+}
+
+/// And the waiter gets the room it waited for once it is given back.
+#[kani::proof]
+#[kani::unwind(5)]
+fn a_reserved_wait_gets_its_room_once_it_is_given_back() {
+    let (mut core, waiter, _, held, need) = reserved();
+    core.release(held);
     assert!(core.charge(waiter, need).is_some());
     assert!(core.budgets.waits_hold());
 }

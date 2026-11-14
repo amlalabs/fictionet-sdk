@@ -11,12 +11,27 @@ Run one with `cargo xtask kani fictionet lib world::proofs::<harness>`.
 
 | Harness | Claim | Status |
 | --- | --- | --- |
-| `wake_at_refuses_a_time_not_after_now_and_keeps_the_earliest` | for any time now and any two wake times asked for in one step, `Env::wake_at` refuses each that is not later than now, naming it and now, accepts each that is, and the step's wake is the earlier of those it accepted | Passed: 1.8 s in CBMC, at `d45132c84` |
-| `one_step_of_one_proc_keeps_the_step_guarantee` | one proc, which asks for any wake time or none and is done or not, stepped once at any time: `World::step` returns `Ok`, nothing is ready, the deadline is none or later than the time of the step, a proc that was done has retired, and otherwise the deadline is the time it asked for if that was later | Passed: 17.3 s in CBMC, at `d45132c84` |
-| `an_unreserved_wait_allows_every_charge_that_fits` | a proc that holds 3 bytes of a node of 4 and is refused 2 more waits there without the node's reservation, and any charge by a second proc whose own node is under that node goes through exactly when it fits beside the 3 bytes | Open: passed (17.1 s, 428 MiB in the solver) before the room commit; at `d45132c84` it timed out at the 60 s limit before CBMC finished, and the cause is not yet found |
-| `a_reservation_holds_back_exactly_the_charges_that_eat_into_its_room` | with the skip bound at 0, a proc refused 2 bytes in a node of 4 that a second proc holds 3 of holds the node's reservation at once; a byte more by the second proc is refused; once the 3 are given back, any charge by the second proc goes through exactly when it leaves the 2 free, and then the waiter gets its 2 | Open: passed (18.6 s, 652 MiB in the solver) before the room commit; at `d45132c84` it timed out at the 60 s limit before CBMC finished, and the cause is not yet found |
-| `a_wait_for_room_holds_back_no_charge_through_other_nodes` | with the same unreserved wait, any charge by a second proc whose own node is under the root alone goes through exactly when it fits there | Open: passed (9.3 s, 387 MiB in the solver) before the room commit; at `d45132c84` it timed out at the 60 s limit before CBMC finished, and the cause is not yet found |
-| `a_charge_that_could_never_fit_holds_back_nothing` | a proc refused 5 bytes in a node of 4, which could never fit, waits under no node and reserves nothing, and any charge by a second proc under that node goes through exactly when it fits beside the 3 bytes held | Open: passed (13.5 s, 381 MiB in the solver) before the room commit; at `d45132c84` it timed out at the 60 s limit before CBMC finished, and the cause is not yet found |
+| `wake_at_refuses_a_time_not_after_now_and_keeps_the_earliest` | for any time now and any two wake times asked for in one step, `Env::wake_at` refuses each that is not later than now, naming it and now, accepts each that is, and the step's wake is the earlier of those it accepted | Passed: 1.8 s in CBMC |
+| `one_step_of_one_proc_keeps_the_step_guarantee` | one proc, which asks for any wake time or none and is done or not, stepped once at any time: `World::step` returns `Ok`, nothing is ready, the deadline is none or later than the time of the step, a proc that was done has retired, and otherwise the deadline is the time it asked for if that was later | Passed: 13.8 s in CBMC |
+| `an_unreserved_wait_allows_every_charge_that_fits` | a proc that holds 3 bytes of a node of 4 and is refused 2 more waits there without the node's reservation, and any charge by a second proc whose own node is under that node goes through exactly when it fits beside the 3 bytes | Passed: 11.4 s in CBMC |
+| `a_reservation_holds_back_every_charge_that_eats_into_its_room` | with the skip bound at 0, a proc refused 2 bytes in a node of 4 that a second proc holds 3 of holds the node's reservation at once; while the 3 are held, any charge of a byte or more by the second proc is refused, and a charge of nothing goes through | Passed: 9.0 s in CBMC |
+| `a_reservation_holds_back_exactly_the_charges_that_eat_into_its_room` | in the same world, once the 3 are given back, any charge by the second proc goes through exactly when it leaves the 2 free | Passed: 13.9 s in CBMC |
+| `a_reserved_wait_gets_its_room_once_it_is_given_back` | in the same world, once the 3 are given back, the waiter gets its 2, and the index of waits and the watches keep their invariant | Passed: 18.7 s in CBMC |
+| `a_wait_for_room_holds_back_no_charge_through_other_nodes` | with the unreserved wait, any charge by a second proc whose own node is under the root alone goes through exactly when it fits there | Passed: 13.4 s in CBMC |
+| `a_charge_that_could_never_fit_holds_back_nothing` | a proc refused 5 bytes in a node of 4, which could never fit, waits under no node and reserves nothing, and any charge by a second proc under that node goes through exactly when it fits beside the 3 bytes held | Passed: 12.0 s in CBMC |
+
+Each was run alone on 2026-11-14, on the tree with the waits for room
+found by proc, node and link. Before that the four room harnesses timed
+out at the 60 s limit. The cause was the walk a wait was found by: a
+fourth key on every wait, by proc and want, which the array form of the
+index scans, behind `Option::into_iter` and `flatten`. A wait is now
+found by its proc, and the want is compared in the loop. One claim the
+old reservation harness made is in no harness now: that after a charge
+by the second proc that left the reserved room free, the waiter still
+gets its room. In one harness with the release and both charges, CBMC
+does not finish in 60 s. The harness was split in three, and that
+sequence is left to the world-core exploration's two shared-node cases
+(RoomFits and NoStarvation, with the skip bound at 0 and at 3).
 
 Under Kani each of the core's containers is an array, and its number of
 places is its proof size, declared with the container in
@@ -33,8 +48,8 @@ step harness took 66 s with 7.1 GiB in the solver; at one proc and two
 nodes it took 8.4 s with 392 MiB. Since the indexes moved into the
 containers, retiring a proc finds the nodes under its node by a scan of
 the four node slots, so the step harness unwinds to 5, as the room
-harnesses do, and takes 17.3 s in CBMC at `d45132c84` (25.6 s with
-414 MiB in the solver before, with the children kept in a table of their own).
+harnesses do, and takes 13.8 s in CBMC (25.6 s with 414 MiB in the
+solver before, with the children kept in a table of their own).
 
 The room harnesses fix the node's limit and what the waiter holds, and
 leave the second proc's charge to the solver. With the limit, the bytes
@@ -80,6 +95,18 @@ wait under each node with a limit at or above the wait's node. Only the
 calls that put a wait in, change what it needs, and take it out (which
 a node's retirement calls too) change it, and all of them are in
 `Budgets`.
+
+## The browser build
+
+The core builds for the browser with the rest of the library:
+`cargo check --locked -p fictionet --lib --no-default-features --target
+wasm32-unknown-unknown`, run on 2026-11-14, finishes with no error. Of
+the files in `src/world`, that build leaves out `poll.rs`, the epoll
+wait, and in `real.rs` the loop on the host's clock and its bell
+(`Real`, `Bell`), each behind `cfg(not(target_arch = "wasm32"))`. The
+lock in `lane.rs` is `fictionet::sync`'s, which builds there. They are
+the edge beside the core: nothing in `core.rs`, `budget.rs`, `link.rs`,
+`env.rs` or the world's own `step` names them.
 
 ## The rule for room
 
