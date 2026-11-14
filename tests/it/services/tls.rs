@@ -271,6 +271,8 @@ fn a_subscription_made_before_starttls_wakes_the_session_after_it() {
             decrypt(&mut client, &h.take_output());
         }
         assert!(!client.is_handshaking());
+        // The session over TLS starts its wait on the inbox.
+        fcx.idle().await?;
         // The client sends nothing: the fill alone wakes the session.
         fill(&book, "5@99");
         fcx.idle().await?;

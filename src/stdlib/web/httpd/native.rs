@@ -2478,8 +2478,15 @@ mod tests {
             fcx.sleep(Duration::from_secs(31)).await?;
             h.settle().unwrap();
             open.open();
-            fcx.idle().await?;
-            h.settle().unwrap();
+            // Each frame of the body is taken by work of its own: the run
+            // moves until no work is left.
+            loop {
+                fcx.idle().await?;
+                h.settle().unwrap();
+                if h.jobs() == 0 {
+                    break;
+                }
+            }
             let out = String::from_utf8_lossy(h.output()).into_owned();
             assert_eq!(out.matches("HTTP/1.1 200 OK\r\n").count(), 2, "{out:?}");
             assert!(out.ends_with("\r\n\r\nnext"), "{out:?}");
