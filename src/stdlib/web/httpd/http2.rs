@@ -1811,7 +1811,11 @@ impl Http2 {
         if matches!(begin, Begin::Continuation { .. }) {
             self.continuations += 1;
             let minimum = (self.limits.head.head / wire::DEFAULT_FRAME_SIZE).max(1);
-            if self.continuations > minimum.saturating_add(minimum >> 2).max(5) {
+            let suspicious = self.continuations > minimum.saturating_add(minimum >> 2).max(5);
+            #[cfg(feature = "explore")]
+            let suspicious =
+                suspicious && self.control != Http2Control::TakesEveryContinuation;
+            if suspicious {
                 return Err(problem(
                     ErrorCode::EnhanceYourCalm,
                     "too many continuation frames",
@@ -2073,6 +2077,10 @@ impl Http2 {
         let Some((_, stream)) = find(&self.ids, &mut self.streams, id) else {
             if self.idle(id) {
                 return Err(problem(ErrorCode::ProtocolError, "data on an idle stream"));
+            }
+            #[cfg(feature = "explore")]
+            if self.control == Http2Control::UncountsDataOnClosedStreams {
+                self.recv_window += size as i32;
             }
             return self.reset_closed(env, id, ErrorCode::StreamClosed);
         };

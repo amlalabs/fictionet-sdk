@@ -2036,7 +2036,7 @@ fn case<C: Carrier>(kind: Kind, expect: Expect) -> bool {
 fn http2_streams() -> usize {
     use fictionet::stdlib::protocols::http2::{HeaderBlocksControl as Blocks, SessionControl};
     use fictionet::stdlib::web::httpd::Http2Control as Control;
-    use fictionet_explore::http2_layer_streams::{H2Streams, Setup};
+    use fictionet_explore::http2_layer_streams::{Found, H2Streams, Setup};
     use fictionet_explore::http2_session_streams::SessionStreams;
     use fictionet_explore::http2_stream_rules::Rule;
 
@@ -2228,6 +2228,28 @@ fn http2_streams() -> usize {
             |broken| broken.breaks(rule).then_some(rule),
         ));
     }
+    // A run of CONTINUATION past the server's promised count: every rule
+    // and the promise hold, and with the count's check dropped the promise
+    // breaks.
+    let run = |control| H2Streams {
+        setup: Setup::Run,
+        control,
+        decodable_only: false,
+        prefix: Vec::new(),
+        frames: None,
+        refines: true,
+    };
+    failures += usize::from(!check(
+        "HTTP/2 stream rules on Http2, a run of CONTINUATION",
+        &run(Control::Correct),
+        Expect::Holds,
+    ));
+    failures += usize::from(!breaks(
+        "HTTP/2 stream rules on Http2 with TakesEveryContinuation (control)",
+        &run(Control::TakesEveryContinuation),
+        true,
+        |found| *found == Found::ContinuationRun,
+    ));
     // Each base configuration is larger than one exploration may hold in
     // the memory a run may take, so it is explored in pieces that together
     // cover it.
