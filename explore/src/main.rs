@@ -20,7 +20,7 @@ use fictionet::stdlib::codec::Side;
 use fictionet::stdlib::protocols::qpack::{SyncMutation, TableMutation};
 use fictionet_explore::arena::ArenaCalls;
 use fictionet_explore::children::{self, ChildrenOverMux};
-use fictionet_explore::codec::{DemuxModel, Reply};
+
 use fictionet_explore::datagrams::{self, DatagramRun};
 use fictionet_explore::lab_clock::{LabClock, Task};
 use fictionet_explore::qpack_feedback::{Feedback, FeedbackMutation};
@@ -40,7 +40,7 @@ use fictionet_explore::websocket_echo::{self, Echo, Style};
 use fictionet_explore::websocket_messages::{self, Caller, Receive};
 use fictionet_explore::world_core::{self, Bound, Variant, WorldCore};
 use fictionet_explore::world_edge::{self, Adapter, Device, WorldEdge};
-use fictionet_explore::{Bounds, Expect, Model, Report, Verdict, audit, explore, replay};
+use fictionet_explore::{Bounds, Expect, Model, Report, Verdict, Watch, audit, explore, replay};
 use fictionet_explore::{http2_detect, http2_flow, http2_session, http2_session_streams};
 use fictionet_explore::{qpack_feedback, qpack_storage, qpack_sync, qpack_table};
 
@@ -94,16 +94,17 @@ enum Exploration {
     Websocket,
     /// QPACK synchronization, feedback ownership and allocated table storage.
     Qpack,
-    /// Demultiplexer accounting and scheduling, which must hold.
+    /// Demultiplexer accounting and scheduling through every order of
+    /// eleven owner calls, which must hold, and its three controls.
     Codec,
-    /// Ordered bytes, holes and ends through the passive TCP observer,
-    /// which must hold, and its six controls.
+    /// Ordered bytes, holes and ends through the passive TCP observer in
+    /// five setups, which must hold, and its nine controls.
     Observer,
     /// Stream framing and placement, HTTP pairing and passive HPACK
-    /// tables, which must hold, and their wrong public adapters.
+    /// tables, which must hold, and their twenty controls.
     Dissector,
     /// Encrypted records through the passive TLS session, which must
-    /// hold, and its two controls.
+    /// hold, and its eight controls.
     DissectorTls,
     /// Bounded HTTP/2 reader, directional session and detection checks.
     /// The layer composition models remain until their replacements land.
@@ -766,32 +767,87 @@ impl Exploration {
             }
             Exploration::Http2Layer => http2(),
             Exploration::Dissector => dissectors(),
-            Exploration::DissectorTls => failed([
-                check(
-                    "TLS records with early and refused data",
-                    &fictionet_explore::dissector_tls::TlsRecords::new(true, 1, true),
-                    Expect::Holds,
-                ),
-                check(
-                    "TLS records through two key updates",
-                    &fictionet_explore::dissector_tls::TlsRecords::new(false, 2, false),
-                    Expect::Holds,
-                ),
-                breaks(
-                    "TLS inner protocol drops gaps (control)",
-                    &fictionet_explore::dissector_tls::TlsRecords::new(true, 1, true)
-                        .with_adapter(fictionet_explore::dissector_tls::Adapter::DropGaps),
-                    fictionet_explore::dissector_tls::Property::NoSilentHole,
-                    |violation| *violation,
-                ),
-                breaks(
-                    "TLS inner protocol treats truncated ends as clean (control)",
-                    &fictionet_explore::dissector_tls::TlsRecords::new(false, 1, false)
-                        .with_adapter(fictionet_explore::dissector_tls::Adapter::CleanEnds),
-                    fictionet_explore::dissector_tls::Property::InnerEndClean,
-                    |violation| *violation,
-                ),
-            ]),
+            Exploration::DissectorTls => {
+                use fictionet_explore::dissector_tls::{Property, TlsMutation, TlsRecords};
+                let mut failures = failed([
+                    check(
+                        "TLS records with early and refused data",
+                        &fictionet_explore::dissector_tls::TlsRecords::new(true, 1, true),
+                        Expect::Holds,
+                    ),
+                    check(
+                        "TLS records through two key updates",
+                        &fictionet_explore::dissector_tls::TlsRecords::new(false, 2, false),
+                        Expect::Holds,
+                    ),
+                ]);
+                for (name, mutation, early, refused, expected) in [
+                    (
+                        "TLS retries old nonces",
+                        TlsMutation::CheckSeq,
+                        false,
+                        false,
+                        Property::OpenedInOrder,
+                    ),
+                    (
+                        "TLS advances after failed authentication",
+                        TlsMutation::KeepSeq,
+                        false,
+                        false,
+                        Property::KeysInStep,
+                    ),
+                    (
+                        "TLS omits application key trial",
+                        TlsMutation::AppAtZero,
+                        false,
+                        false,
+                        Property::KeysInStep,
+                    ),
+                    (
+                        "TLS updates the other direction",
+                        TlsMutation::UpdateOwn,
+                        false,
+                        false,
+                        Property::KeysInStep,
+                    ),
+                    (
+                        "TLS retains the old sequence after update",
+                        TlsMutation::ResetSeq,
+                        false,
+                        false,
+                        Property::KeysInStep,
+                    ),
+                    (
+                        "TLS omits unopened record evidence",
+                        TlsMutation::MarkUnopened,
+                        true,
+                        false,
+                        Property::NoSilentHole,
+                    ),
+                    (
+                        "TLS ends a cut record cleanly",
+                        TlsMutation::WholeEnd,
+                        true,
+                        false,
+                        Property::InnerEndClean,
+                    ),
+                    (
+                        "TLS forwards refused plaintext",
+                        TlsMutation::AppDataOnly,
+                        true,
+                        true,
+                        Property::InnerOnlyAppData,
+                    ),
+                ] {
+                    failures += usize::from(!breaks(
+                        name,
+                        &TlsRecords::new(early, 1, refused).with_mutation(mutation),
+                        expected,
+                        |violation| *violation,
+                    ));
+                }
+                failures
+            }
             Exploration::Observer => {
                 use fictionet_explore::observer::{Capture, Control, Expected, Violation, run};
                 let mut failed = 0;
@@ -800,7 +856,6 @@ impl Exploration {
                     let report = run(Capture {
                         bytes,
                         segments,
-                        packets: 2,
                         waiting,
                         control,
                     });
@@ -812,9 +867,13 @@ impl Exploration {
                         began.elapsed()
                     );
                 };
-                for (bytes, segments, waiting) in
-                    [(3, 1, 1000), (3, 0, 1000), (4, 2, 1000), (3, 1, 0)]
-                {
+                for (bytes, segments, waiting) in [
+                    (3, 1, 1000),
+                    (3, 0, 1000),
+                    (3, 2, 1000),
+                    (4, 2, 1000),
+                    (3, 1, 0),
+                ] {
                     case(bytes, segments, waiting, Control::None, Expected::Holds);
                 }
                 for (control, expected) in [
@@ -835,30 +894,70 @@ impl Exploration {
                         Control::OmitEvictionEnds,
                         Expected::Violated(Violation::ClosedAfterEnds),
                     ),
-                    (Control::OmitClosed, Expected::Deadlock),
+                    (
+                        Control::OmitClosed,
+                        Expected::Violated(Violation::EventuallyClosed),
+                    ),
+                    (
+                        Control::ForgetDroppedHoles,
+                        Expected::Violated(Violation::CutShortIncomplete),
+                    ),
+                    (
+                        Control::ForgetReplacedHoles,
+                        Expected::Violated(Violation::CutShortIncomplete),
+                    ),
+                    (
+                        Control::SendCommand,
+                        Expected::Violated(Violation::NeverSends),
+                    ),
                 ] {
-                    case(3, 1, 1000, control, expected);
+                    case(
+                        3,
+                        if control == Control::ForgetDroppedHoles {
+                            0
+                        } else {
+                            2
+                        },
+                        if control == Control::OmitEvictionEnds {
+                            0
+                        } else {
+                            1000
+                        },
+                        control,
+                        expected,
+                    );
                 }
                 failed
             }
-            Exploration::Codec => (0..=2)
-                .map(|initial_held| {
-                    [Reply::Item, Reply::Need, Reply::End, Reply::Error]
-                        .into_iter()
-                        .map(|reply| {
-                            usize::from(!check(
-                                &format!("demultiplexer with {initial_held} held and {reply:?}"),
-                                &DemuxModel {
-                                    steps: 4,
-                                    initial_held,
-                                    reply,
-                                },
-                                Expect::Holds,
-                            ))
-                        })
-                        .sum::<usize>()
+            Exploration::Codec => {
+                use fictionet_explore::codec::{CALLS, Control, Violation, run};
+                [
+                    (Control::Correct, None),
+                    (Control::AdmitUnchargedFactory, Some(Violation::BudgetKept)),
+                    (Control::ForgetExcess, Some(Violation::BudgetKept)),
+                    (Control::BlameUnchanged, Some(Violation::BudgetKept)),
+                ]
+                .into_iter()
+                .filter(|&(control, expected)| {
+                    let began = Instant::now();
+                    let report = run(control);
+                    let met = match (&report.verdict, expected) {
+                        (Verdict::HoldsToDepth { depth }, None) => *depth == CALLS,
+                        (Verdict::Violated { violation, .. }, Some(expected)) => {
+                            *violation == expected
+                        }
+                        _ => false,
+                    };
+                    let mark = if met { "ok" } else { "FAILED" };
+                    println!(
+                        "{mark}: demultiplexer through every order of {CALLS} owner calls, \
+                         {control:?}, expected {expected:?}, in {:.2?}, {report}",
+                        began.elapsed()
+                    );
+                    !met
                 })
-                .sum(),
+                .count()
+            }
             Exploration::Qpack => {
                 let mut failures = failed([
                     check(
@@ -1590,7 +1689,7 @@ const ROUTE_UP: u8 = 3;
 /// Tokens the routing exploration sends from above.
 const ROUTE_DOWN: u8 = 2;
 
-/// Runs the passive dissector cases and their wrong public adapters.
+/// Runs the passive dissector cases and their production mutations.
 fn dissectors() -> usize {
     use fictionet_explore::dissector::{hpack, pairing, stream};
     let mut failures = 0;
@@ -1600,24 +1699,30 @@ fn dissectors() -> usize {
             &hpack::Hpack {
                 blocks,
                 directions: 2,
-                adapter: hpack::Adapter::Correct,
+                mutation: hpack::Mutation::Correct,
             },
             Expect::Holds,
         ));
     }
-    for adapter in [hpack::Adapter::OmitUnread, hpack::Adapter::OmitGap] {
+    for mutation in [
+        hpack::Mutation::StrictSure,
+        hpack::Mutation::ForgetUnsure,
+        hpack::Mutation::CapUnsure,
+        hpack::Mutation::UnknownNameForgets,
+        hpack::Mutation::GapStops,
+    ] {
         failures += usize::from(!breaks(
-            &format!("passive HPACK {adapter:?} (control)"),
+            &format!("passive HPACK {mutation:?} (control)"),
             &hpack::Hpack {
-                blocks: 3,
+                blocks: 4,
                 directions: 1,
-                adapter,
+                mutation,
             },
             hpack::Violation::InStep,
             |violation| *violation,
         ));
     }
-    for prefill in [0, 63] {
+    for (prefill, capacity) in [(0, 1), (0, 2), (0, 64), (63, 64)] {
         for mask in 0..16 {
             let requests = (0..4)
                 .map(|bit| {
@@ -1629,34 +1734,54 @@ fn dissectors() -> usize {
                 })
                 .collect();
             failures += usize::from(!check(
-                &format!("HTTP pairing methods {mask:04b}, prefill {prefill}"),
+                &format!(
+                    "HTTP pairing methods {mask:04b}, a queue of {capacity}, prefill {prefill}"
+                ),
                 &pairing::Pairing {
                     requests,
                     gaps: 2,
                     prefill,
-                    adapter: pairing::Adapter::Correct,
+                    capacity,
+                    mutation: pairing::Mutation::Correct,
                 },
                 Expect::Holds,
             ));
         }
     }
-    for adapter in [
-        pairing::Adapter::OmitRequestGap,
-        pairing::Adapter::OmitResponseGap,
+    for mutation in [
+        pairing::Mutation::MarkRequestGap,
+        pairing::Mutation::ForgetOnResponseGap,
+        pairing::Mutation::NoHeadForgets,
+        pairing::Mutation::MarkFull,
+        pairing::Mutation::Sticky,
+        pairing::Mutation::PopEach,
     ] {
+        let property = if mutation == pairing::Mutation::PopEach {
+            pairing::Violation::PairedWithoutLoss
+        } else {
+            pairing::Violation::FramedByItsRequest
+        };
         failures += usize::from(!breaks(
-            &format!("HTTP pairing {adapter:?} (control)"),
-            &pairing::Pairing {
-                requests: vec![
-                    pairing::Method::Head,
-                    pairing::Method::Get,
-                    pairing::Method::Head,
-                ],
-                gaps: 1,
-                prefill: 0,
-                adapter,
+            &format!("HTTP pairing {mutation:?} (control)"),
+            &Watch {
+                model: &pairing::Pairing {
+                    requests: vec![
+                        pairing::Method::Head,
+                        pairing::Method::Get,
+                        pairing::Method::Head,
+                    ],
+                    gaps: 1,
+                    prefill: 0,
+                    capacity: if mutation == pairing::Mutation::MarkFull {
+                        1
+                    } else {
+                        2
+                    },
+                    mutation,
+                },
+                property,
             },
-            pairing::Violation::FramedByItsRequest,
+            property,
             |violation| *violation,
         ));
     }
@@ -1665,65 +1790,68 @@ fn dissectors() -> usize {
             &format!("stream framing {kind:?}"),
             &stream::Stream {
                 kind,
-                adapter: stream::Adapter::Correct,
-                property: None,
+                mutation: stream::Mutation::Correct,
             },
             Expect::Holds,
         ));
     }
-    for (kind, adapter, property) in [
+    for (kind, mutation, property) in [
         (
             stream::Kind::Close,
-            stream::Adapter::DiscardFin,
+            stream::Mutation::DiscardFin,
             stream::Violation::FinFinishesHeld,
         ),
         (
             stream::Kind::Close,
-            stream::Adapter::FinishReset,
+            stream::Mutation::FinishReset,
+            stream::Violation::OthersDiscardHeld,
+        ),
+        (
+            stream::Kind::Head,
+            stream::Mutation::FinishReset,
             stream::Violation::OthersDiscardHeld,
         ),
         (
             stream::Kind::Stop,
-            stream::Adapter::OmitGap,
+            stream::Mutation::OmitGap,
             stream::Violation::StopsAfterGap,
         ),
         (
             stream::Kind::Stop,
-            stream::Adapter::KeepReading,
+            stream::Mutation::KeepReading,
             stream::Violation::ItemsAreMessages,
         ),
         (
             stream::Kind::Head,
-            stream::Adapter::KeepAlignment,
+            stream::Mutation::KeepAlignment,
             stream::Violation::ItemsAreMessages,
         ),
         (
             stream::Kind::Head,
-            stream::Adapter::KeepBuffer,
+            stream::Mutation::KeepBuffer,
             stream::Violation::NoJoinAcrossGap,
         ),
         (
             stream::Kind::Close,
-            stream::Adapter::KeepPlacement,
+            stream::Mutation::KeepPlacement,
             stream::Violation::PointsOnlyIntoItsPacket,
         ),
         (
             stream::Kind::Head,
-            stream::Adapter::LastPacket,
+            stream::Mutation::LastPacket,
             stream::Violation::PointsOnlyIntoItsPacket,
         ),
         (
             stream::Kind::Close,
-            stream::Adapter::OmitEarlyEnd,
+            stream::Mutation::OmitEarlyEnd,
             stream::Violation::FinFinishesHeld,
         ),
     ] {
         failures += usize::from(!breaks(
-            &format!("stream {kind:?} {adapter:?} (control)"),
-            &stream::Stream {
-                kind,
-                adapter,
-                property: Some(property),
+            &format!("stream {kind:?} {mutation:?} (control)"),
+            &Watch {
+                model: &stream::Stream { kind, mutation },
+                property,
             },
             property,
             |violation| *violation,

@@ -1,3 +1,5 @@
+#[cfg(feature = "explore")]
+use super::StreamMutation;
 use super::{Decoded, KeyLog, Observed, Place, Present};
 use fictionet::stdlib::layer::Termination;
 use fictionet::stdlib::network::Transport;
@@ -263,6 +265,8 @@ where
 /// A registered decoder pair: one decoder for each direction of a stream,
 /// and the factory and selection that make new ones for each datagram.
 pub struct Pair<D: Present> {
+    #[cfg(feature = "explore")]
+    mutation: StreamMutation,
     dirs: [Option<Observed<D>>; 2],
     make: Arc<Make<D>>,
     limit: usize,
@@ -278,6 +282,8 @@ pub struct PairSnapshot<D: Present>
 where
     D::Error: Clone + std::fmt::Debug + Eq + std::hash::Hash,
 {
+    #[cfg(feature = "explore")]
+    mutation: StreamMutation,
     dirs: [Option<super::ObservedSnapshot<D>>; 2],
     limit: usize,
     transport: Transport,
@@ -287,6 +293,15 @@ where
 }
 
 impl<D: Present> Pair<D> {
+    /// Selects a production boundary mutation for both directions.
+    #[cfg(feature = "explore")]
+    pub fn with_mutation(mut self, mutation: StreamMutation) -> Self {
+        self.mutation = mutation;
+        self.dirs = self
+            .dirs
+            .map(|dir| dir.map(|dir| dir.with_mutation(mutation)));
+        self
+    }
     /// Creates the same pair used by registry decoder registrations.
     pub fn new(
         selection: Selection<'_>,
@@ -299,6 +314,8 @@ impl<D: Present> Pair<D> {
     fn with_factory(selection: Selection<'_>, limit: usize, make: Arc<Make<D>>) -> Self {
         let dirs = make(selection).map(|d| Some(Observed::with_buffer(d, limit)));
         Self {
+            #[cfg(feature = "explore")]
+            mutation: StreamMutation::Correct,
             dirs,
             make,
             limit,
@@ -316,6 +333,8 @@ impl<D: Present> Pair<D> {
         D::Error: Clone + std::fmt::Debug + Eq + std::hash::Hash,
     {
         PairSnapshot {
+            #[cfg(feature = "explore")]
+            mutation: self.mutation,
             dirs: self
                 .dirs
                 .each_ref()
@@ -354,6 +373,12 @@ where
         }
     }
     fn end(&mut self, reverse: bool, how: Termination, packet: &mut Decoded) {
+        #[cfg(feature = "explore")]
+        let how = match (self.mutation, how.is_clean()) {
+            (StreamMutation::DiscardFin, true) => Termination::Reset,
+            (StreamMutation::FinishReset, false) => Termination::Fin,
+            _ => how,
+        };
         if !how.is_clean() {
             return self.lost(reverse);
         }
@@ -362,6 +387,11 @@ where
             .get_mut(usize::from(reverse))
             .and_then(Option::as_mut)
         {
+            #[cfg(feature = "explore")]
+            if self.mutation == StreamMutation::KeepPlacement {
+                dir.end(packet);
+                return;
+            }
             end_elsewhere(dir, packet);
         }
     }

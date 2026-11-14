@@ -3,6 +3,7 @@
 use crate::{Model, StateKey};
 use fictionet::stdlib::codec::{Decode, Step};
 use fictionet::stdlib::dissect::Present;
+pub use fictionet::stdlib::dissect::protocols::PairingMutation as Mutation;
 use fictionet::stdlib::dissect::protocols::{Boundary, Http1, Http1Snapshot};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -19,18 +20,12 @@ pub enum Choice {
     MissResponses(usize),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Adapter {
-    Correct,
-    OmitRequestGap,
-    OmitResponseGap,
-}
-
 pub struct Pairing {
     pub requests: Vec<Method>,
     pub gaps: usize,
     pub prefill: usize,
-    pub adapter: Adapter,
+    pub capacity: usize,
+    pub mutation: Mutation,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -54,7 +49,7 @@ struct Environment {
     missed: bool,
     full: bool,
     stopped: bool,
-    failure: Option<Violation>,
+    failures: Vec<Violation>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -75,6 +70,15 @@ impl StateKey for State {
     fn clock(&self) {}
 }
 
+impl Environment {
+    /// Records a broken property; it stays broken in every later state.
+    fn fail(&mut self, violation: Violation) {
+        if !self.failures.contains(&violation) {
+            self.failures.push(violation);
+        }
+    }
+}
+
 fn request(reader: &mut Http1, method: Method) -> bool {
     let bytes: &[u8] = match method {
         Method::Get => b"GET / HTTP/1.1\r\n\r\n",
@@ -86,9 +90,9 @@ fn request(reader: &mut Http1, method: Method) -> bool {
 impl Model for Pairing {
     type State = State;
     type Choice = Choice;
-    type Violation = Violation;
+    type Violation = Vec<Violation>;
     fn start(&self) -> State {
-        let mut readers = Http1::pair();
+        let mut readers = Http1::explore_pair(self.capacity, self.mutation);
         for _ in 0..self.prefill {
             assert!(request(&mut readers[0], Method::Head));
         }
@@ -102,7 +106,7 @@ impl Model for Pairing {
                 missed: false,
                 full: false,
                 stopped: false,
-                failure: None,
+                failures: Vec::new(),
             },
         }
     }
@@ -125,24 +129,20 @@ impl Model for Pairing {
         let k = &mut s.key;
         match choice {
             Choice::Request => {
-                k.full |= k.prefill + k.request.saturating_sub(k.response) >= 64;
+                k.full |= k.prefill + k.request.saturating_sub(k.response) >= self.capacity;
                 if !request(&mut s.readers[0], self.requests[k.request]) {
-                    k.failure = Some(Violation::Progress);
+                    k.fail(Violation::Progress);
                 }
                 k.request += 1;
             }
             Choice::MissRequests(upto) => {
-                if self.adapter != Adapter::OmitRequestGap {
-                    s.readers[0].reset();
-                }
+                s.readers[0].reset();
                 k.request = upto;
                 k.gaps += 1;
                 k.missed = true;
             }
             Choice::MissResponses(upto) => {
-                if self.adapter != Adapter::OmitResponseGap {
-                    s.readers[1].reset();
-                }
+                s.readers[1].reset();
                 k.response = upto;
                 k.prefill = 0;
                 k.gaps += 1;
@@ -162,45 +162,53 @@ impl Model for Pairing {
                 };
                 if !matches!(s.readers[1].decode(head, false).unwrap(), Step::Item(_, n) if n == head.len())
                 {
-                    k.failure = Some(Violation::Progress);
+                    k.fail(Violation::Progress);
+                }
+                let paired = s.readers[1].paired_head();
+                let expected_head = self.requests[k.response] == Method::Head;
+                if paired.is_some_and(|head| head != expected_head) {
+                    k.fail(Violation::FramedByItsRequest);
+                }
+                if !k.missed && !k.full && paired != Some(expected_head) {
+                    k.fail(Violation::PairedWithoutLoss);
                 }
                 if body {
                     let boundary = s.readers[1].boundary();
-                    let expected = match self.requests[k.response] {
-                        Method::Get => Boundary::Body,
-                        Method::Head => Boundary::Head,
-                    };
-                    if boundary != expected && boundary != Boundary::ToClose {
-                        k.failure = Some(Violation::FramedByItsRequest);
-                    } else if !k.missed && !k.full && boundary != expected {
-                        k.failure = Some(Violation::PairedWithoutLoss);
-                    }
                     k.stopped = boundary == Boundary::ToClose;
                     if boundary == Boundary::Body
                         && !matches!(s.readers[1].decode(b"x", false).unwrap(), Step::Item(_, 1))
                     {
-                        k.failure = Some(Violation::Progress);
+                        k.fail(Violation::Progress);
                     }
                 }
                 k.response += 1;
             }
         }
     }
-    fn check(&self, s: &State) -> Result<(), Violation> {
-        s.key.failure.map_or(Ok(()), Err)
+    fn check(&self, s: &State) -> Result<(), Vec<Violation>> {
+        check(s)
     }
     fn settled(&self, _: &State) -> bool {
         true
     }
 }
 
+/// Checks the response observations made by either driver, naming every
+/// property broken so far.
+pub fn check(state: &State) -> Result<(), Vec<Violation>> {
+    match state.key.failures.is_empty() {
+        true => Ok(()),
+        false => Err(state.key.failures.clone()),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Bounds, Verdict, explore};
+    use crate::{Bounds, Verdict, Watch, explore};
     #[test]
     fn responses_follow_requests_or_remain_unpaired() {
-        for prefill in [0, 63] {
+        for (prefill, capacity) in [(0, 1), (0, 2), (0, 64), (63, 64)] {
             for mask in 0..16 {
                 let requests = (0..4)
                     .map(|bit| {
@@ -216,40 +224,53 @@ mod tests {
                         requests,
                         gaps: 2,
                         prefill,
-                        adapter: Adapter::Correct,
+                        capacity,
+                        mutation: Mutation::Correct,
                     },
                     Bounds {
                         states: 100_000,
                         depth: 10,
                     },
                 );
+                println!("capacity {capacity}, prefill {prefill}, methods {mask:04b}: {report}");
                 assert!(matches!(report.verdict, Verdict::Holds), "{report}");
             }
         }
     }
     #[test]
-    fn suppressed_gap_notifications_mispair_responses() {
-        for adapter in [Adapter::OmitRequestGap, Adapter::OmitResponseGap] {
+    fn disabled_pairing_rules_mispair_responses() {
+        for mutation in [
+            Mutation::MarkRequestGap,
+            Mutation::ForgetOnResponseGap,
+            Mutation::NoHeadForgets,
+            Mutation::MarkFull,
+            Mutation::Sticky,
+            Mutation::PopEach,
+        ] {
+            let expected = if mutation == Mutation::PopEach {
+                Violation::PairedWithoutLoss
+            } else {
+                Violation::FramedByItsRequest
+            };
             let report = explore(
-                &Pairing {
-                    requests: vec![Method::Head, Method::Get, Method::Head],
-                    gaps: 1,
-                    prefill: 0,
-                    adapter,
+                &Watch {
+                    model: &Pairing {
+                        requests: vec![Method::Head, Method::Get, Method::Head],
+                        gaps: 1,
+                        prefill: 0,
+                        capacity: if mutation == Mutation::MarkFull { 1 } else { 2 },
+                        mutation,
+                    },
+                    property: expected,
                 },
                 Bounds {
                     states: 100_000,
                     depth: 8,
                 },
             );
+            println!("{mutation:?}: {report}");
             assert!(
-                matches!(
-                    report.verdict,
-                    Verdict::Violated {
-                        violation: Violation::FramedByItsRequest,
-                        ..
-                    }
-                ),
+                matches!(report.verdict, Verdict::Violated { violation, .. } if violation == expected),
                 "{report}"
             );
         }
