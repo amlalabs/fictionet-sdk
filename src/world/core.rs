@@ -24,7 +24,7 @@ use super::ask::{AskId, Asked};
 use super::attach::{AttachId, Attached, Input};
 use super::basis::{Basis, Lives};
 use super::budget::{BudgetId, Budgets, Promised, Wait, Want};
-use super::link::{Ends, Link, LinkEnd, LinkKey, Side, cost};
+use super::link::{Ends, Link, LinkEnd, LinkKey, Queued, Side, cost};
 use super::{Misstep, ROOM_SKIP_BOUND};
 use crate::time::Instant;
 use crate::{AttachError, Packet};
@@ -1092,12 +1092,16 @@ impl Core {
             final(self).links.keyed_arena() == old(self).links.keyed_arena(),
     ))]
     fn unwait_at(&mut self, end: LinkEnd) {
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        let before = verus_exec_expr!(Ghost(self.links));
         if let Some(ends) = self.links.rest_mut(end.link) {
             let at = ends.end_mut(end.side);
             at.recv_wait = false;
             at.send_wait = None;
             at.take_wait = false;
         }
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! { verus_proofs::queues_unchanged(before@, self.links, end.link); }
     }
 
     /// Registers what `id` declared in a step that returned `Pending`,
@@ -1167,9 +1171,13 @@ impl Core {
             final(self).procs.keyed_arena() == old(self).procs.keyed_arena(),
     ))]
     pub(super) fn wait_recv(&mut self, id: ProcId, end: LinkEnd) {
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        let links = verus_exec_expr!(Ghost(self.links));
         if let Some(ends) = self.links.rest_mut(end.link) {
             ends.end_mut(end.side).recv_wait = true;
         }
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! { verus_proofs::queues_unchanged(links@, self.links, end.link); }
         #[cfg(all(verus_keep_ghost, verus_world))]
         let before = verus_exec_expr!(Ghost(self.procs));
         if let Some(rest) = self.procs.rest_mut(id.0) {
@@ -1191,9 +1199,13 @@ impl Core {
     ))]
     pub(super) fn wait_send(&mut self, id: ProcId, end: LinkEnd, need: usize) {
         self.unwait_at(end);
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        let links = verus_exec_expr!(Ghost(self.links));
         if let Some(ends) = self.links.rest_mut(end.link) {
             ends.end_mut(end.side).send_wait = Some(need);
         }
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! { verus_proofs::queues_unchanged(links@, self.links, end.link); }
         #[cfg(all(verus_keep_ghost, verus_world))]
         let before = verus_exec_expr!(Ghost(self.procs));
         if let Some(rest) = self.procs.rest_mut(id.0) {
@@ -1215,9 +1227,13 @@ impl Core {
             final(self).procs.keyed_arena() == old(self).procs.keyed_arena(),
     ))]
     pub(super) fn wait_taken(&mut self, id: ProcId, end: LinkEnd) {
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        let links = verus_exec_expr!(Ghost(self.links));
         if let Some(ends) = self.links.rest_mut(end.link) {
             ends.end_mut(end.side).take_wait = true;
         }
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! { verus_proofs::queues_unchanged(links@, self.links, end.link); }
         #[cfg(all(verus_keep_ghost, verus_world))]
         let before = verus_exec_expr!(Ghost(self.procs));
         if let Some(rest) = self.procs.rest_mut(id.0) {
@@ -1685,12 +1701,11 @@ impl Core {
         };
         let (open, payer, inbox) = (ends.open(), link.payer, link.inbox);
         let end = ends.end_mut(at.side);
-        let Some(packet) = end.inbox.pop_front() else {
+        let Some(Queued { packet, counted }) = end.inbox.pop_front() else {
             return if open { Taken::Empty } else { Taken::Closed };
         };
-        let held = cost(&packet).expect("a queued packet was counted");
-        end.held -= held;
-        let freed = self.budgets.uncount_held(payer, held);
+        end.held -= counted;
+        let freed = self.budgets.uncount_held(payer, counted);
         if inbox {
             self.ready_posters(at.link);
         } else if !without!(self, TakeSkipsSender) {
@@ -1799,7 +1814,7 @@ impl Core {
         };
         let end = ends.end_mut(to.side);
         end.held += counted;
-        end.inbox.push_back(packet);
+        end.inbox.push_back(Queued { packet, counted });
         if let (Some(owner), true) = (link.owner(to.side), end.recv_wait) {
             ready_in(procs, ready, owner);
         }

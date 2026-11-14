@@ -27,7 +27,10 @@ Open on the current core, each with what it needs:
   procs' and links' paired arenas, the asks' arena and the posts table
   each keep their own invariant, and the ready queue names each proc at
   most once, a live proc exactly when its rest says it is queued
-  (`queued_kept`). The wake keys' order is proved from the
+  (`queued_kept`), and each link end's count is the sum of what its
+  queued packets counted, within the link's limit if it has one
+  (`links_kept`). Each queued packet carries the count it was queued
+  with, and a take gives back that count. The wake keys' order is proved from the
   instants' and the proc ids'; the links' keys' order from the proc ids'
   and budget ids' ([world/link.rs](world/link.rs)); and the posts table's
   keys' order from the link ids' and armings'. `World::step`, `step_one`, and the
