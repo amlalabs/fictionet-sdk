@@ -1,12 +1,11 @@
 //! [`ConnectionProc`]: one TCP connection as a proc of its own.
 
-use std::convert::Infallible;
 use std::net::SocketAddr;
 use std::task::Poll;
 
 use fictionet::stdlib::layer::{
-    Admit, Budget, ByteStream, Discard, Env as LayerEnv, Layer, Pool, StreamCommand, StreamEvent,
-    Timetable, Top,
+    Admit, Budget, ByteStream, Discard, Env as LayerEnv, Layer, LayerWork, Pool, StreamCommand,
+    StreamEvent, Timetable, Top, Works,
 };
 use fictionet::stdlib::network::charges::{Charges, Draws};
 use fictionet::stdlib::network::ip::Header;
@@ -54,10 +53,11 @@ use super::{ClosedPort, EGRESS_PACKETS, Settings};
 /// takes no bytes and runs no stack until it does, so the proc holds past
 /// its charges at most what one step made.
 ///
-/// `C` is a stack that asks the world for no work, whose
-/// [`Work`](Layer::Work) is [`Infallible`]. A stack whose work is a job,
-/// such as one with an HTTP handler, stays under the endpoint until jobs
-/// become steps, which widens this to stacks whose work is a step.
+/// The work `C` hands out ([`Layer::Work`]) is a step of the proc's
+/// world. The proc keeps it in a [`Works`] table, steps it with its own
+/// `Env`, so what the work charges and waits for is the connection's, and
+/// gives each result back to the stack. Work still running when the stack
+/// ends, breaks or the proc is cancelled is cancelled.
 ///
 /// What it holds is about a kilobyte, so it keeps it behind one `Box`, and
 /// the proc slot stays the size of a pointer for this arm.
@@ -102,6 +102,8 @@ struct Connection<C: Layer, O> {
     timers: Timetable<C::Timer>,
     up: Option<StreamEvent>,
     down: Option<StreamCommand>,
+    /// The work the stack handed over that has not finished.
+    works: Works<C::Work>,
     /// Bytes the socket took from the stack, not yet said.
     written: u64,
     /// The end of the peer's bytes went up.
@@ -262,6 +264,7 @@ impl<C: Layer, O> ConnectionProc<C, O> {
             timers: Timetable::new(),
             up: None,
             down: None,
+            works: Works::new(),
             written: 0,
             ended_up: false,
             reset_up: false,
@@ -296,7 +299,8 @@ impl<C: Layer, O: stcp::SegmentOptions> ConnectionProc<C, O> {
 impl<S, P, C, O> Step<S, P> for ConnectionProc<C, O>
 where
     S: Network,
-    C: Layer<Lower = ByteStream, Upper = Top, Work = Infallible>,
+    C: Layer<Lower = ByteStream, Upper = Top>,
+    C::Work: LayerWork<S, P, Output = C::Done>,
     O: stcp::SegmentOptions,
 {
     type Output = ();
@@ -334,6 +338,11 @@ where
                 }
             }
         };
+        // A stack that broke or ended has no use for the results of its
+        // work: the work is cancelled and gives back what it holds.
+        if c.broken || c.stack.is_terminal() {
+            c.works.cancel(env);
+        }
         c.settle(now);
         c.egress(env);
         c.post(env);
@@ -359,6 +368,7 @@ where
     /// is dropped if not, as a host going away sends what it can.
     fn cancel(self, env: &mut Env<'_, S, P>) {
         let mut c = self.0;
+        c.works.cancel(env);
         c.cx.set_now(smol(env.now()));
         c.socket.abort();
         c.egress(env);
@@ -400,7 +410,7 @@ impl<C: Layer, O> Connection<C, O> {
 
 impl<C, O> Connection<C, O>
 where
-    C: Layer<Lower = ByteStream, Upper = Top, Work = Infallible>,
+    C: Layer<Lower = ByteStream, Upper = Top>,
     O: stcp::SegmentOptions,
 {
     /// The bytes it holds: everything drawn on its own budget, which is
@@ -660,18 +670,45 @@ where
         }
     }
 
-    /// Moves bytes between the socket and the stack until nothing moves,
-    /// or its rounds run out: then it returns true, as it has more to do.
-    fn drive<S, P>(&mut self, env: &mut Env<'_, S, P>) -> Result<bool, Broken> {
+    /// Moves bytes between the socket and the stack, and steps the stack's
+    /// work, until nothing moves, or its rounds run out: then it returns
+    /// true, as it has more to do.
+    fn drive<S, P>(&mut self, env: &mut Env<'_, S, P>) -> Result<bool, Broken>
+    where
+        C::Work: LayerWork<S, P, Output = C::Done>,
+    {
         for _ in 0..ROUNDS {
             let mut moved = self.feed(env)?;
             moved |= self.run(env)?;
+            moved |= self.work(env)?;
             moved |= self.drain(env);
             if !moved {
                 return Ok(false);
             }
         }
         Ok(true)
+    }
+
+    /// Takes the stack's new work and steps all of its work once, giving
+    /// each result back to the stack. Returns whether anything moved.
+    fn work<S, P>(&mut self, env: &mut Env<'_, S, P>) -> Result<bool, Broken>
+    where
+        C::Work: LayerWork<S, P, Output = C::Done>,
+    {
+        if self.stack.is_terminal() {
+            return Ok(false);
+        }
+        let mut works = std::mem::take(&mut self.works);
+        let stack = &mut self.stack;
+        let took = works.take(env, || stack.take_work());
+        let stepped = works.step(env, |env, done| {
+            self.call(env, |stack, env| stack.on_done(env, done))
+        });
+        self.works = works;
+        match stepped {
+            Ok(finished) => Ok(took || finished),
+            Err(_) => Err(Broken),
+        }
     }
 
     /// Closes the socket as the stack asks. Its FIN goes once every byte
@@ -821,6 +858,7 @@ impl<C, O> Fork for ConnectionProc<C, O>
 where
     C: Layer + Fork,
     C::Timer: Fork,
+    C::Work: Fork,
     O: Fork,
 {
     fn fork(&self) -> ConnectionProc<C, O> {
@@ -847,6 +885,7 @@ where
             timers: c.timers.fork(),
             up: (c.up.as_ref()).map(|event| fork_event(event, &budget)),
             down: (c.down.as_ref()).map(|command| fork_command(command, &budget)),
+            works: c.works.fork(),
             written: c.written,
             ended_up: c.ended_up,
             reset_up: c.reset_up,
@@ -863,6 +902,7 @@ where
 
 #[cfg(test)]
 mod tests {
+    use std::convert::Infallible;
     use std::net::{IpAddr, Ipv4Addr};
 
     use fictionet::stdlib::layer::{Audit, Chunk};

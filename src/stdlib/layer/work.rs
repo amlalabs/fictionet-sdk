@@ -1,9 +1,355 @@
-//! The lifetime of work a layer issues.
+//! The work a layer issues: its lifetime, and the table its runner steps
+//! it in.
+//!
+//! A layer never runs its work. It hands each piece out in
+//! [`take_work`](super::Layer::take_work), and whatever runs the stack
+//! keeps it in a [`Works`] table in its own proc, steps it with the proc's
+//! [`Env`], and gives each result back through
+//! [`on_done`](super::Layer::on_done). A piece of work is a [`Step`] of
+//! the world it runs in, and a [`LayerWork`], which says whether the part
+//! of the layer that asked for it has ended.
 
+use std::convert::Infallible;
+use std::mem::size_of;
 use std::sync::Arc;
+use std::task::Poll;
 
-use fictionet::stdlib::layer::Audit;
+use fictionet::stdlib::layer::{Audit, ChildId, ChildWork, FIRST_PLACES, Held, Side};
+use fictionet::world::{Charge, Env, Step};
+use fictionet_buf::Fork;
 use std::sync::atomic::{AtomicBool, Ordering};
+
+/// Work a layer hands its runner ([`Layer::Work`](super::Layer::Work)):
+/// a step of the world the runner's proc is in, whose output the runner
+/// gives back to the layer ([`Layer::on_done`](super::Layer::on_done)).
+///
+/// The runner cancels a piece whose part of the layer has ended
+/// ([`ended`](Self::ended)) before it steps it again, with
+/// [`Step::cancel`], which gives back what it holds. So work that a reset
+/// stream or a closed child asked for stops with them, and the rest goes
+/// on.
+pub trait LayerWork<S, P>: Step<S, P> {
+    /// Whether the part of the layer that asked for this work has ended.
+    /// Ended work is cancelled and never stepped again.
+    fn ended(&self) -> bool {
+        false
+    }
+}
+
+/// How many pieces of new work a runner takes from its stack in one call:
+/// the rest waits with the stack for the next, so a stack that makes work
+/// as fast as it is taken still lets its runner step the work it has.
+const INTAKE: usize = 8;
+
+/// The work a stack handed its runner that has not finished, in the order
+/// it was handed over, kept in the runner's proc.
+///
+/// Its places are charged to the proc's node before the work that goes in
+/// them is taken from the stack: a place the node refuses leaves the work
+/// with the stack, and the proc waits for room. It grows by doubling, each
+/// growth a charge of its own, and when it is empty it gives back all but
+/// its first places, so work that comes and goes one piece at a time
+/// neither grows nor shrinks it.
+pub struct Works<W> {
+    running: Vec<W>,
+    /// The places charged for, which `running` has room for.
+    places: usize,
+    /// One charge per growth, the first for the first places.
+    charges: Vec<Charge>,
+}
+
+impl<W> Default for Works<W> {
+    fn default() -> Works<W> {
+        Works::new()
+    }
+}
+
+impl<W> Works<W> {
+    /// No work, and no places yet.
+    pub const fn new() -> Works<W> {
+        Works {
+            running: Vec::new(),
+            places: 0,
+            charges: Vec::new(),
+        }
+    }
+
+    /// How many pieces of work are running.
+    pub fn len(&self) -> usize {
+        self.running.len()
+    }
+
+    /// Whether no work is running.
+    pub fn is_empty(&self) -> bool {
+        self.running.is_empty()
+    }
+
+    /// The pieces of work running, oldest first.
+    pub fn iter(&self) -> impl Iterator<Item = &W> {
+        self.running.iter()
+    }
+
+    /// Takes new work from `next`, a place for each charged first: work
+    /// taken from a stack cannot go back. Stops when `next` has none, when
+    /// the node has no room for more places, which leaves the proc waiting
+    /// for room, or after a few pieces. Returns whether it took any.
+    pub fn take<S, P>(
+        &mut self,
+        env: &mut Env<'_, S, P>,
+        mut next: impl FnMut() -> Option<W>,
+    ) -> bool {
+        let mut took = false;
+        for _ in 0..INTAKE {
+            if self.running.len() == self.places && !self.grow(env) {
+                break;
+            }
+            let Some(work) = next() else {
+                break;
+            };
+            self.running.push(work);
+            took = true;
+        }
+        took
+    }
+
+    /// Charges for as many places again as there are, or for the first
+    /// ones, and makes room for them. `false`, with nothing changed, when
+    /// the node refuses: the proc waits for room.
+    fn grow<S, P>(&mut self, env: &mut Env<'_, S, P>) -> bool {
+        let more = self.places.max(FIRST_PLACES);
+        let Some(charge) = env.charge(more.saturating_mul(size_of::<W>())) else {
+            return false;
+        };
+        self.charges.push(charge);
+        self.places += more;
+        self.running.reserve_exact(self.places - self.running.len());
+        true
+    }
+
+    /// Steps each piece of work once, oldest first, and hands each output
+    /// to `done` as it comes, with the proc's `Env`. Work whose part of the
+    /// layer has ended is cancelled first and never stepped. Returns
+    /// whether any finished or was cancelled. An error from `done` stops
+    /// the round there, and the work after it waits for the next.
+    pub fn step<S, P, E>(
+        &mut self,
+        env: &mut Env<'_, S, P>,
+        mut done: impl FnMut(&mut Env<'_, S, P>, W::Output) -> Result<(), E>,
+    ) -> Result<bool, E>
+    where
+        W: LayerWork<S, P>,
+    {
+        let mut finished = false;
+        let mut i = 0;
+        while i < self.running.len() {
+            if self.running[i].ended() {
+                self.running.remove(i).cancel(env);
+                finished = true;
+                continue;
+            }
+            match self.running[i].step(env) {
+                Poll::Pending => i += 1,
+                Poll::Ready(output) => {
+                    drop(self.running.remove(i));
+                    finished = true;
+                    let given = done(env, output);
+                    if given.is_err() {
+                        self.settle(env);
+                        return given.map(|()| finished);
+                    }
+                }
+            }
+        }
+        self.settle(env);
+        Ok(finished)
+    }
+
+    /// Cancels every piece of work, oldest first, and gives back every
+    /// place: for a stack that has ended, or a proc that goes.
+    pub fn cancel<S, P>(&mut self, env: &mut Env<'_, S, P>)
+    where
+        W: Step<S, P>,
+    {
+        for work in self.running.drain(..) {
+            work.cancel(env);
+        }
+        for charge in self.charges.drain(..) {
+            env.release(charge);
+        }
+        self.places = 0;
+        self.running = Vec::new();
+    }
+
+    /// Gives back every place past the first ones once no work is left.
+    fn settle<S, P>(&mut self, env: &mut Env<'_, S, P>) {
+        if !self.running.is_empty() || self.charges.len() <= 1 {
+            return;
+        }
+        for charge in self.charges.drain(1..) {
+            env.release(charge);
+        }
+        self.places = FIRST_PLACES;
+        self.running.shrink_to(FIRST_PLACES);
+    }
+}
+
+/// What the work holds of a stack's budget is part of the stack's audit.
+/// The places are core charges, which the core counts.
+impl<W: Audit> Audit for Works<W> {
+    fn audit(&self, held: &mut Held) {
+        self.running.audit(held);
+    }
+}
+
+/// A fork's work is a fork of each piece, in places of its own charged
+/// with the forked world's counts.
+impl<W: Fork> Fork for Works<W> {
+    fn fork(&self) -> Works<W> {
+        let mut running = Vec::with_capacity(self.places);
+        running.extend(self.running.iter().map(Fork::fork));
+        Works {
+            running,
+            places: self.places,
+            charges: self.charges.iter().map(Fork::fork).collect(),
+        }
+    }
+}
+
+/// The work of a layer that asks for none.
+impl<S, P> Step<S, P> for () {
+    type Output = ();
+
+    fn step(&mut self, _: &mut Env<'_, S, P>) -> Poll<()> {
+        Poll::Ready(())
+    }
+}
+
+impl<S, P> LayerWork<S, P> for () {}
+
+/// Work that cannot exist.
+impl<S, P> LayerWork<S, P> for Infallible {}
+
+/// A composed layer's work: whichever part asked for it does it.
+impl<S, P, A: Step<S, P>, B: Step<S, P>> Step<S, P> for Side<A, B> {
+    type Output = Side<A::Output, B::Output>;
+
+    fn step(&mut self, env: &mut Env<'_, S, P>) -> Poll<Self::Output> {
+        match self {
+            Side::Lower(a) => a.step(env).map(Side::Lower),
+            Side::Upper(b) => b.step(env).map(Side::Upper),
+        }
+    }
+
+    fn cancel(self, env: &mut Env<'_, S, P>) {
+        match self {
+            Side::Lower(a) => a.cancel(env),
+            Side::Upper(b) => b.cancel(env),
+        }
+    }
+}
+
+impl<S, P, A: LayerWork<S, P>, B: LayerWork<S, P>> LayerWork<S, P> for Side<A, B> {
+    fn ended(&self) -> bool {
+        match self {
+            Side::Lower(a) => a.ended(),
+            Side::Upper(b) => b.ended(),
+        }
+    }
+}
+
+impl<S, P, W: Step<S, P>> Step<S, P> for OwnedWork<W> {
+    type Output = W::Output;
+
+    fn step(&mut self, env: &mut Env<'_, S, P>) -> Poll<W::Output> {
+        self.work.step(env)
+    }
+
+    fn cancel(self, env: &mut Env<'_, S, P>) {
+        self.work.cancel(env);
+    }
+}
+
+impl<S, P, W: LayerWork<S, P>> LayerWork<S, P> for OwnedWork<W> {
+    fn ended(&self) -> bool {
+        self.cancelled() || self.work.ended()
+    }
+}
+
+/// A child's work goes back to the child, which is visited each time its
+/// work is stepped and does not finish, so a layer that shares state with
+/// its work sees it move.
+impl<S, P, W: Step<S, P>> Step<S, P> for ChildWork<W> {
+    type Output = (ChildId, W::Output);
+
+    fn step(&mut self, env: &mut Env<'_, S, P>) -> Poll<Self::Output> {
+        let work = self
+            .work
+            .as_mut()
+            .expect("cancelled work is not stepped again");
+        match work.step(env) {
+            Poll::Ready(done) => {
+                self.finished = true;
+                Poll::Ready((self.id(), done))
+            }
+            Poll::Pending => {
+                self.wake.notify();
+                Poll::Pending
+            }
+        }
+    }
+
+    /// The child is visited when its work goes without a result: dropping
+    /// unfinished work queues it.
+    fn cancel(mut self, env: &mut Env<'_, S, P>) {
+        if let Some(work) = self.work.take() {
+            work.cancel(env);
+        }
+    }
+}
+
+impl<S, P, W: LayerWork<S, P>> LayerWork<S, P> for ChildWork<W> {
+    fn ended(&self) -> bool {
+        self.work.as_ref().is_none_or(LayerWork::ended)
+    }
+}
+
+impl<S, P, W: Step<S, P>> Step<S, P> for (ChildId, W) {
+    type Output = (ChildId, W::Output);
+
+    fn step(&mut self, env: &mut Env<'_, S, P>) -> Poll<Self::Output> {
+        let id = self.0;
+        self.1.step(env).map(|done| (id, done))
+    }
+
+    fn cancel(self, env: &mut Env<'_, S, P>) {
+        self.1.cancel(env);
+    }
+}
+
+impl<S, P, W: LayerWork<S, P>> LayerWork<S, P> for (ChildId, W) {
+    fn ended(&self) -> bool {
+        self.1.ended()
+    }
+}
+
+/// Work kept behind a box, as a large piece is.
+impl<S, P, W: Step<S, P>> Step<S, P> for Box<W> {
+    type Output = W::Output;
+
+    fn step(&mut self, env: &mut Env<'_, S, P>) -> Poll<W::Output> {
+        (**self).step(env)
+    }
+
+    fn cancel(self, env: &mut Env<'_, S, P>) {
+        (*self).cancel(env);
+    }
+}
+
+impl<S, P, W: LayerWork<S, P>> LayerWork<S, P> for Box<W> {
+    fn ended(&self) -> bool {
+        (**self).ended()
+    }
+}
 
 /// The lifetime of work issued by a layer. Dropping or cancelling it makes
 /// every outstanding lease invalid; the runner drops the work before polling.
