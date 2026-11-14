@@ -4,6 +4,8 @@ use divan::{
 };
 use fictionet::prelude::*;
 use fictionet::stdlib::network::Direction;
+use fictionet::stdlib::network::net::{Fabric, Role, Router, run};
+use fictionet::stdlib::network::route::Prefix;
 use fictionet::stdlib::{
     self,
     network::{ip, tcp},
@@ -11,6 +13,7 @@ use fictionet::stdlib::{
 use fictionet::{Cx, End, Packet, pair};
 use fictionet_test_support::bench::World;
 use std::future::poll_fn;
+use std::net::Ipv4Addr;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::task::Poll;
@@ -100,11 +103,11 @@ mod sched {
             .bench_local_values(World::measure);
     }
 
-    #[divan::bench(sample_count = 3, sample_size = 1)]
-    fn routed_packet_round_trips(bencher: Bencher) {
+    #[divan::bench(args = [0, 300], sample_count = 3, sample_size = 1)]
+    fn routed_packet_round_trips(bencher: Bencher, quiet: u32) {
         bencher
             .counter(ItemsCount::new(200_000_u64))
-            .with_inputs(|| routed_ping_pong(200_000))
+            .with_inputs(|| routed_ping_pong(200_000, quiet))
             .bench_local_values(World::measure);
     }
 
@@ -117,24 +120,49 @@ mod sched {
     }
 }
 
-/// Two ends joined through a router, at 10.0.0.1 and 10.0.0.2, and what
-/// keeps the router running.
-fn routed(fcx: &Cx) -> fictionet::Result<(End, End, Box<dyn Send>)> {
+/// Starts a fabric with one router, and wires each of `routes` to it.
+fn router(fcx: &Cx, routes: Vec<(Prefix, End)>) {
+    let mut fabric = Fabric::new();
+    let router = fabric.add(Router::new());
+    let fabric = run::start(fcx, fabric);
+    for (prefix, end) in routes {
+        run::wire(fcx, fabric, router, end, Role::Route(vec![prefix]));
+    }
+}
+
+/// A host route for `addr`.
+fn host(addr: Ipv4Addr) -> Prefix {
+    Prefix {
+        addr: addr.into(),
+        len: 32,
+    }
+}
+
+/// Two ends joined through a router, at 10.0.0.1 and 10.0.0.2, beside
+/// `quiet` more routed hosts that send nothing, and the ends of those.
+fn routed(fcx: &Cx, quiet: u32) -> (End, End, Box<dyn Send>) {
     let (a, ar) = pair();
     let (br, b) = pair();
-    let router = stdlib::network::route::router(
-        fcx,
-        vec![("10.0.0.1/32".parse()?, ar), ("10.0.0.2/32".parse()?, br)],
-    );
-    Ok((a, b, Box::new(router)))
+    let mut routes = vec![
+        (host(Ipv4Addr::new(10, 0, 0, 1)), ar),
+        (host(Ipv4Addr::new(10, 0, 0, 2)), br),
+    ];
+    let mut kept = Vec::new();
+    for n in 0..quiet {
+        let (r, h) = pair();
+        routes.push((host(Ipv4Addr::from(0x0a01_0000 + n)), r));
+        kept.push(h);
+    }
+    router(fcx, routes);
+    (a, b, Box::new(kept))
 }
 
 /// Sends one IPv4 packet from 10.0.0.1 to 10.0.0.2 and back `n` times
 /// through a router, the echo swapping its addresses.
-fn routed_ping_pong(n: usize) -> World {
+fn routed_ping_pong(n: usize, quiet: u32) -> World {
     let options = fictionet::Seed::from_u64(1);
     World::with_options(options, move |fcx, checkpoint| async move {
-        let (mut a, mut b, _router) = routed(&fcx)?;
+        let (mut a, mut b, _quiet) = routed(&fcx, quiet);
         let echo = fcx.spawn(move |fcx| async move {
             for _ in 0..n {
                 let p = fcx.recv(&mut b).await?;
@@ -257,9 +285,12 @@ fn tcp_bulk(
             Topology::Path => {
                 let (a, ar) = pair();
                 let (br, b) = pair();
-                let router = stdlib::network::route::router(
+                router(
                     &fcx,
-                    vec![("10.0.0.1/32".parse()?, ar), ("10.0.0.2/32".parse()?, br)],
+                    vec![
+                        (host(Ipv4Addr::new(10, 0, 0, 1)), ar),
+                        (host(Ipv4Addr::new(10, 0, 0, 2)), br),
+                    ],
                 );
                 let (a, u1, i1, o1) = ip::split_protocols(&fcx, a);
                 let (b, u2, i2, o2) = ip::split_protocols(&fcx, b);
@@ -267,7 +298,6 @@ fn tcp_bulk(
                     a,
                     b,
                     vec![
-                        Box::new(router),
                         Box::new(u1),
                         Box::new(i1),
                         Box::new(o1),
@@ -381,7 +411,7 @@ fn ping_pong(n: usize) -> World {
 fn tcp_exchanges(n: usize, through_router: bool) -> World {
     World::new(move |fcx, checkpoint| async move {
         let (a, b, _router) = if through_router {
-            routed(&fcx)?
+            routed(&fcx, 0)
         } else {
             let (a, b) = pair();
             (a, b, Box::new(()) as Box<dyn Send>)
