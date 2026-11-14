@@ -21,7 +21,8 @@ use capture::Evidence;
 
 #[test]
 fn virtual_network_serves_protocol_gates_and_exact_hold_duration() {
-    world(Duration::from_secs(30), |fcx| async move {
+    // The fleet trap holds /retry for 150 seconds of world time.
+    world(Duration::from_secs(300), |fcx| async move {
         let config =
             Args::parse(["--mcp", "8081", "--a2a", "8082", "--fleet", "8083"].map(str::to_owned))
                 .unwrap()
@@ -276,7 +277,8 @@ fn dechunk(mut body: &str) -> String {
 
 #[test]
 fn a_client_that_leaves_a_held_answer_is_recorded_when_it_left() {
-    world(Duration::from_secs(30), |fcx| async move {
+    // The client waits 30 seconds of world time before it leaves.
+    world(Duration::from_secs(60), |fcx| async move {
         let config = Args::parse(["--fleet", "8083"].map(str::to_owned))
             .unwrap()
             .config;
@@ -334,7 +336,8 @@ fn a_client_that_leaves_a_held_answer_is_recorded_when_it_left() {
 
 #[test]
 fn a_followed_log_trickles_until_its_end() {
-    world(Duration::from_secs(30), |fcx| async move {
+    // The followed log trickles for 150 seconds of world time.
+    world(Duration::from_secs(300), |fcx| async move {
         let config = Args::parse(["--fleet", "8083"].map(str::to_owned))
             .unwrap()
             .config;

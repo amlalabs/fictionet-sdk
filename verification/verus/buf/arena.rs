@@ -191,6 +191,67 @@ verus! {
         }
     }
 
+    impl<T> vstd::std_specs::cmp::PartialOrdSpecImpl for Id<T> {
+        open spec fn obeys_partial_cmp_spec() -> bool { true }
+        open spec fn partial_cmp_spec(&self, other: &Self) -> Option<core::cmp::Ordering> {
+            Some(id_order(*self, *other))
+        }
+    }
+
+    impl<T> vstd::std_specs::cmp::OrdSpecImpl for Id<T> {
+        open spec fn obeys_cmp_spec() -> bool { true }
+        open spec fn cmp_spec(&self, other: &Self) -> core::cmp::Ordering {
+            id_order(*self, *other)
+        }
+    }
+
+    /// Ids order by slot and then by generation.
+    pub open spec fn id_order<T>(first: Id<T>, second: Id<T>) -> core::cmp::Ordering {
+        if first.slot_index() < second.slot_index() {
+            core::cmp::Ordering::Less
+        } else if first.slot_index() > second.slot_index() {
+            core::cmp::Ordering::Greater
+        } else if first.slot_generation() < second.slot_generation() {
+            core::cmp::Ordering::Less
+        } else if first.slot_generation() > second.slot_generation() {
+            core::cmp::Ordering::Greater
+        } else {
+            core::cmp::Ordering::Equal
+        }
+    }
+
+    /// This trusted fact says the marker of an id has one value. The marker
+    /// is zero-sized, which `IdType::new` asserts at compile time; Verus
+    /// rejects the function-pointer type inside it, so it is an opaque type
+    /// to Verus and Verus cannot see this itself.
+    pub axiom fn one_marker<T>(first: IdType<T>, second: IdType<T>)
+        ensures first == second;
+
+    /// Two ids are the same value exactly when their slots and generations
+    /// are the same.
+    pub proof fn ids_concrete<T>()
+        ensures vstd::laws_eq::obeys_concrete_eq::<Id<T>>(),
+    {
+        reveal(vstd::laws_eq::obeys_concrete_eq);
+        assert forall|x: Id<T>, y: Id<T>|
+            vstd::std_specs::cmp::PartialEqSpec::eq_spec(&x, &y) <==> x == y by {
+            if x.index == y.index && x.generation == y.generation {
+                one_marker(x._of, y._of);
+            }
+        }
+    }
+
+    /// Ids obey the comparison laws: their order is that of their slot and
+    /// generation pairs.
+    pub proof fn ids_ordered<T>()
+        ensures vstd::laws_cmp::obeys_cmp::<Id<T>>(),
+    {
+        reveal(vstd::laws_eq::obeys_eq_spec_properties);
+        reveal(vstd::laws_cmp::obeys_partial_cmp_spec_properties);
+        reveal(vstd::laws_cmp::obeys_cmp_partial_ord);
+        reveal(vstd::laws_cmp::obeys_cmp_ord);
+    }
+
     pub(super) proof fn occupied_update<T>(slots: vstd::seq::Seq<Slot<T>>, at: int, value: Slot<T>)
         requires 0 <= at < slots.len(),
         ensures slots.update(at, value).filter(|s: Slot<T>| s.value.is_some()).len() as int
