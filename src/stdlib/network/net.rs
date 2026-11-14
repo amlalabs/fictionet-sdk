@@ -1140,14 +1140,14 @@ impl<E: Element, M> Graph<E, M> {
 
     /// Makes the element the world keeps under `key`, joins it to `join`
     /// and wires `end` to it, as [`Change::Open`] says. A refusal is
-    /// counted, and `end` closes.
+    /// counted, and `end` closes, with what the new element sent and asked
+    /// for as it took its plugs.
     fn open_element<S: Network, P>(
         &mut self,
         env: &mut Env<'_, S, P>,
         key: ElementKey,
         (join, join_role): (ElementId, Role),
         end: LinkEnd,
-        out: &mut Out,
     ) where
         E: Open<S, P>,
     {
@@ -1164,13 +1164,14 @@ impl<E: Element, M> Graph<E, M> {
         let id = self.add(element);
         // Its way to `join`, its sandbox's end, and `join`'s plug for it.
         let (mine, at, theirs) = (self.next_plug(id), self.next_plug(id), self.next_plug(join));
-        // Each element's unplugs are its own plugs, so each gets an `Out`.
-        let mut joined = Out::default();
-        let accepted = self.element_mut(id).plug(mine, Role::Gateway, out)
-            && self.element_mut(id).plug(at, Role::Attachment, out)
+        // What each element does is its own, so each gets an `Out`.
+        let (mut opened, mut joined) = (Out::default(), Out::default());
+        let accepted = self.element_mut(id).plug(mine, Role::Gateway, &mut opened)
+            && self.element_mut(id).plug(at, Role::Attachment, &mut opened)
             && self.element_mut(join).plug(theirs, join_role, &mut joined);
         if !accepted {
-            // An element that refuses changes nothing, and the new one goes.
+            // An element that refuses changes nothing, and the new one
+            // goes, with what it did in `opened`.
             self.elements.remove(&id);
             self.plugs.remove(&id);
             return refuse(env, OpenRefused::Role);
@@ -1182,7 +1183,7 @@ impl<E: Element, M> Graph<E, M> {
         self.ends.insert(end, (id, at));
         self.opened.insert(id, at);
         self.take_out(env, join, &mut joined, 0);
-        self.take_out(env, id, out, 0);
+        self.take_out(env, id, &mut opened, 0);
     }
 
     /// Takes out `element`, opened while the net ran, whose sandbox's end
@@ -1268,7 +1269,7 @@ impl<E: Element, M> Graph<E, M> {
                     join,
                     join_role,
                     end,
-                } => self.open_element(env, key, (join, join_role), end, out),
+                } => self.open_element(env, key, (join, join_role), end),
                 Change::Detach { machine } => self.detach(env, machine),
                 Change::Stop => return true,
             }
