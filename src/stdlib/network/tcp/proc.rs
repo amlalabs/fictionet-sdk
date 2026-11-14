@@ -44,9 +44,11 @@ pub mod exploration;
 /// What it holds is charged to its own node: the bytes its socket keeps,
 /// the segments it has not posted, and what waits between the socket and
 /// the stack. It charges for a segment's bytes before its socket takes
-/// them, and for a write's before the socket queues it. A charge its node
-/// refuses drops the segment, which the peer sends again, or keeps the
-/// write, and the proc waits for room alone: the other connections go on.
+/// them, and for a write's before the socket queues it. A write its stack
+/// hands over is paid by its own budget from then on, whoever paid for it
+/// before. A charge its node refuses drops the segment, which the peer
+/// sends again, or keeps the write, and the proc waits for room alone: the
+/// other connections go on.
 /// It gives back what it no longer holds at the end of each step. Its
 /// socket's stores draw their blocks from a budget and a pool of its own
 /// with no limit, which its node's charges stand for, and a fork makes its
@@ -727,6 +729,13 @@ where
             };
             match command {
                 StreamCommand::Write(mut chunk) => {
+                    // The write is the connection's from here, wherever it
+                    // waits, so its own budget pays for it, and what it
+                    // holds counts it. Bytes it pays for already stay as
+                    // they are.
+                    if !chunk.repay(&self.budget) {
+                        unreachable!("a connection's own budget has no limit");
+                    }
                     // As much as the send buffer has room for, as a piece
                     // of the chunk; the rest waits for the peer's ACKs.
                     let room = self.socket.send_capacity() - self.socket.send_queue();
@@ -735,10 +744,9 @@ where
                         self.down = Some(StreamCommand::Write(chunk));
                         return moved;
                     }
-                    // The write waits here, still the stack's, until its
-                    // node has room for it.
-                    if self.charges_first() && !self.charges.cover(env, self.holds() + chunk.len())
-                    {
+                    // The write waits here, counted, until its node has
+                    // room for it.
+                    if self.charges_first() && !self.charges.cover(env, self.holds()) {
                         self.down = Some(StreamCommand::Write(chunk));
                         return moved;
                     }
@@ -1970,6 +1978,51 @@ mod tests {
             grown > 0 && grown <= EACH + ONE_STEP,
             "it made {grown} bytes"
         );
+    }
+
+    /// A write the socket has no room for waits in the proc, counted on the
+    /// proc's own budget and charged to its node while it waits, whoever
+    /// paid for its bytes before the stack handed it over: this stack's
+    /// writes are paid by nothing.
+    #[test]
+    fn a_write_that_waits_for_room_is_charged_to_its_node() {
+        const FLOOD_PORT: u16 = 15;
+        let mut world = lan(Host::Open {
+            pairs: vec![Pair {
+                client_port: 40_004,
+                server_port: FLOOD_PORT,
+                client: Role::Hoard,
+                server: Role::Flood(4 * BUFFER),
+            }],
+            each: UNLIMITED,
+            twice: false,
+        });
+        let end = world.now() + Duration::from_secs(10);
+        run_until(&mut world, end);
+        let flooder = server(&world, FLOOD_PORT);
+        let waiting = match &flooder.0.down {
+            Some(StreamCommand::Write(chunk)) => chunk.len(),
+            _ => 0,
+        };
+        // The hoarder reads nothing, so once its receive buffer and the
+        // flooder's send buffer are full, the rest of the one write waits.
+        assert!(waiting > 0, "the rest of the write waits in the proc");
+        // What the proc counts as held is its own budget's: the waiting
+        // bytes are on it beside the queued ones, and its node's charges
+        // cover all of it.
+        let queued = flooder.0.socket.send_queue();
+        let counted = flooder.0.budget.used();
+        assert!(
+            counted >= queued + waiting,
+            "its budget counts {counted} bytes for {queued} queued and {waiting} waiting"
+        );
+        let holds = flooder.0.holds();
+        let charged = flooder.0.charges.bytes();
+        assert!(
+            charged >= holds,
+            "its node is charged {charged} bytes for the {holds} it holds"
+        );
+        assert!(used(&world, FLOOD_PORT) >= charged);
     }
 
     /// What each live connection proc of `world` holds, by its id.
