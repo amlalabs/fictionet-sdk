@@ -114,7 +114,15 @@ fn a_job_in_a_region_that_takes_no_more_tasks_never_starts() {
     let ran = Arc::new(AtomicUsize::new(0));
     let count = ran.clone();
     block_on(lab(Seed::from_u64(5), |fcx| async move {
-        let ended = fcx.region(|region| async move { Ok(region.job_region()) }).await?;
+        // A region whose tasks have all ended, kept by its handle.
+        let kept = Arc::new(std::sync::Mutex::new(None));
+        let keep = kept.clone();
+        fcx.region(|region| async move {
+            *keep.lock().unwrap() = Some(region.job_region());
+            Ok(())
+        })
+        .await?;
+        let ended = kept.lock().unwrap().take().expect("the region was kept");
         let code = Spawned::new(move |_: Cx| async move {
             count.fetch_add(1, Ordering::Relaxed);
         });
