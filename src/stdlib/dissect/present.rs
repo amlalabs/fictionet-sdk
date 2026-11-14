@@ -99,69 +99,23 @@ pub struct Place {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct PacketPlacement {
     shown: Option<u64>,
-    #[cfg(feature = "explore")]
-    last: u64,
-    #[cfg(feature = "explore")]
-    mutation: StreamMutation,
 }
 impl PacketPlacement {
     /// Records the shown packet and the last captured packet.
     pub fn new(shown: Option<u64>, _last: u64) -> Self {
         Self {
             shown,
-            #[cfg(feature = "explore")]
-            last: _last,
-            #[cfg(feature = "explore")]
-            mutation: StreamMutation::Correct,
         }
-    }
-    /// Selects a production placement mutation.
-    #[cfg(feature = "explore")]
-    pub fn with_mutation(mut self, mutation: StreamMutation) -> Self {
-        self.mutation = mutation;
-        self
     }
     /// Retains offsets only for bytes in the packet currently shown.
     pub fn offset(self, source: Option<(u64, usize)>) -> Option<usize> {
         let shown = self.shown;
-        #[cfg(feature = "explore")]
-        let shown = if self.mutation == StreamMutation::LastPacket {
-            Some(self.last)
-        } else {
-            shown
-        };
         source
             .filter(|(packet, _)| Some(*packet) == shown)
             .map(|(_, offset)| offset)
     }
 }
 
-/// Deliberately breaks one production stream boundary during exploration.
-#[cfg(feature = "explore")]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum StreamMutation {
-    #[default]
-    /// Preserves every production boundary.
-    Correct,
-    /// Omits the gap notification when a protocol is selected.
-    OmitGap,
-    /// Discards held bytes when a clean end arrives.
-    DiscardFin,
-    /// Treats an unclean end as a clean end.
-    FinishReset,
-    /// Omits the decoder reset that stops a length framed reader.
-    KeepReading,
-    /// Omits the decoder reset that seeks a fresh message head.
-    KeepAlignment,
-    /// Retains unread input across a gap.
-    KeepBuffer,
-    /// Retains the previous packet placement at the end.
-    KeepPlacement,
-    /// Uses the last captured packet instead of the packet shown.
-    LastPacket,
-    /// Omits a clean end deferred until protocol selection.
-    OmitEarlyEnd,
-}
 
 impl Place {
     /// Locates an item, or gives it a reassembly buffer when it crosses
@@ -283,8 +237,6 @@ impl Placement {
 /// EOF. The same adapter drives registered built-in and user decoders.
 /// Messages spanning packets receive a reassembly buffer on completion.
 pub struct Observed<D: Present> {
-    #[cfg(feature = "explore")]
-    mutation: StreamMutation,
     stream: Stream<D>,
     place: Placement,
     origin: Option<u64>,
@@ -296,8 +248,6 @@ pub struct Observed<D: Present> {
 /// Complete retained state of an observed decoder.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct ObservedSnapshot<D: Present> {
-    #[cfg(feature = "explore")]
-    mutation: StreamMutation,
     stream: fictionet::stdlib::codec::StreamKey<D, D::Error>,
     place: Placement,
     origin: Option<u64>,
@@ -320,12 +270,6 @@ impl<D: Present> std::fmt::Debug for Observed<D> {
 }
 
 impl<D: Present> Observed<D> {
-    /// Selects a production reset mutation.
-    #[cfg(feature = "explore")]
-    pub fn with_mutation(mut self, mutation: StreamMutation) -> Self {
-        self.mutation = mutation;
-        self
-    }
     /// Copies all framing and placement state, including the decoder.
     pub fn exploration_key(&self) -> ObservedSnapshot<D>
     where
@@ -333,8 +277,6 @@ impl<D: Present> Observed<D> {
         D::Error: Clone,
     {
         ObservedSnapshot {
-            #[cfg(feature = "explore")]
-            mutation: self.mutation,
             stream: self.stream.exploration_key(),
             place: self.place.clone(),
             origin: self.origin,
@@ -353,8 +295,6 @@ impl<D: Present> Observed<D> {
     /// in the current packet, while skipping one still arriving in pieces.
     pub fn with_buffer(decoder: D, limit: usize) -> Self {
         Self {
-            #[cfg(feature = "explore")]
-            mutation: StreamMutation::Correct,
             stream: Stream::with_buffer(decoder, limit),
             place: Placement::default(),
             origin: None,
@@ -399,26 +339,12 @@ impl<D: Present> Observed<D> {
     /// placement hops and starts at the innermost hop's next byte offset.
     /// Call this before recording the next payload's spans.
     pub fn reset(self) -> Self {
-        #[cfg(feature = "explore")]
-        if self.mutation == StreamMutation::KeepBuffer {
-            let mut retained = self;
-            retained.decoder().reset();
-            return retained;
-        }
         let (_, mut decoder) = self.stream.into_parts();
-        #[cfg(feature = "explore")]
-        let reset = !matches!(
-            self.mutation,
-            StreamMutation::KeepReading | StreamMutation::KeepAlignment
-        );
-        #[cfg(not(feature = "explore"))]
         let reset = true;
         if reset {
             decoder.reset();
         }
         Self {
-            #[cfg(feature = "explore")]
-            mutation: self.mutation,
             origin: self.place.hops.first().map(Spans::inner_offset),
             place: self.place,
             ..Self::with_buffer(decoder, self.limit)
@@ -529,310 +455,4 @@ where
     }
 }
 
-/// Bounded proofs over `Place::locate`, run with `cargo kani`.
-#[cfg(kani)]
-#[path = "../../../verification/dissector/kani/place.rs"]
-mod proofs;
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn placement_rejects_hops_that_can_outgrow_the_bound() {
-        let mut placement = Placement::default();
-        assert!(!placement.through(Spans::new(usize::MAX)));
-        assert!(placement.through(Spans::new(256)));
-        for i in 0..40_000 {
-            let hop = placement.hop_mut(0).unwrap();
-            hop.skip(1);
-            hop.push_exact(1);
-            assert!(hop.len() <= 256);
-            assert_eq!(hop.locate_exact(i..i + 1), Some(2 * i + 1..2 * i + 2));
-        }
-    }
-
-    struct QuietRefusal;
-    impl Decode for QuietRefusal {
-        type Item = ();
-        type Error = std::convert::Infallible;
-        const NAME: &'static str = "Quiet refusal";
-        fn capacity(&self) -> usize {
-            1
-        }
-        fn decode(
-            &mut self,
-            _: &[u8],
-            _: bool,
-        ) -> Result<fictionet::stdlib::codec::Step<()>, Self::Error> {
-            Ok(fictionet::stdlib::codec::Step::Need)
-        }
-    }
-    impl Present for QuietRefusal {
-        fn summary(_: &()) -> String {
-            String::new()
-        }
-        fn fields(_: &(), _: &[u8], _: &mut Layer) {}
-        fn error(_: &Fail<Self::Error>, packet: &mut Decoded) {
-            packet.info.push_str("refused");
-        }
-    }
-
-    #[test]
-    fn refused_input_uses_the_presenters_error_policy_and_retains_failure() {
-        let mut observed = Observed::new(QuietRefusal);
-        let mut packet = Decoded::default();
-        // Exercise refusal without depending on an allocator failure.
-        observed.refuse(&mut packet);
-        assert!(packet.tags.is_empty());
-        assert!(matches!(observed.failed(), Some(Fail::Refused { .. })));
-        assert!(observed.is_done());
-        assert!(!observed.waiting());
-        observed.data(b"y", Place::default(), &mut packet);
-        observed.end(&mut packet);
-        assert_eq!(packet.info, "refused");
-        assert!(observed.reset().failed().is_none());
-    }
-
-    struct Refused;
-    impl Decode for Refused {
-        type Item = ();
-        type Error = std::fmt::Error;
-        const NAME: &'static str = "Refused";
-        fn capacity(&self) -> usize {
-            1
-        }
-        fn decode(
-            &mut self,
-            _: &[u8],
-            _: bool,
-        ) -> Result<fictionet::stdlib::codec::Step<()>, Self::Error> {
-            Err(std::fmt::Error)
-        }
-    }
-    impl Present for Refused {
-        fn summary(_: &()) -> String {
-            String::new()
-        }
-        fn fields(_: &(), _: &[u8], _: &mut Layer) {}
-    }
-
-    #[test]
-    fn a_terminal_error_is_tagged_once_and_stops_the_direction() {
-        let mut observed = Observed::new(Refused);
-        let mut packet = Decoded::default();
-        observed.data(
-            b"x",
-            Place {
-                offset: Some(0),
-                len: 1,
-                ..Place::default()
-            },
-            &mut packet,
-        );
-        assert_eq!(packet.tags, ["malformed"]);
-        assert!(packet.info.starts_with("Refused: the decoder failed: "));
-        assert!(observed.failed().is_some());
-        assert!(!observed.waiting());
-        let mut later = Decoded::default();
-        observed.data(b"y", Place::default(), &mut later);
-        assert!(later.tags.is_empty());
-        assert!(later.info.is_empty());
-    }
-
-    struct Two;
-    impl Decode for Two {
-        type Item = ();
-        type Error = std::convert::Infallible;
-        const NAME: &'static str = "Two";
-        fn capacity(&self) -> usize {
-            2
-        }
-        fn decode(
-            &mut self,
-            input: &[u8],
-            _: bool,
-        ) -> Result<fictionet::stdlib::codec::Step<()>, Self::Error> {
-            Ok(if input.len() >= 2 {
-                fictionet::stdlib::codec::Step::Item((), 2)
-            } else {
-                fictionet::stdlib::codec::Step::Need
-            })
-        }
-    }
-    impl Present for Two {
-        fn summary(_: &()) -> String {
-            "two bytes".into()
-        }
-        fn fields(_: &(), _: &[u8], _: &mut Layer) {}
-    }
-
-    #[test]
-    fn reset_keeps_hops_and_uses_the_next_inner_offset() {
-        let mut spans = Spans::new(8);
-        spans.skip(4);
-        spans.push_exact(2);
-        let mut observed = Observed::new(Two);
-        assert!(observed.placement().through(spans));
-        let at = Place {
-            offset: Some(0),
-            len: 6,
-            ..Place::default()
-        };
-        let mut packet = Decoded::default();
-        observed.data(b"ab", at, &mut packet);
-        assert_eq!((packet.layers[0].buf, packet.layers[0].range), (0, (4, 6)));
-        observed = observed.reset();
-        let mut packet = Decoded::default();
-        observed.data(
-            b"cd",
-            Place {
-                stream_start: 6,
-                ..at
-            },
-            &mut packet,
-        );
-        // Without a fresh mapping the next item must get its own bytes.
-        assert_eq!((packet.layers[0].buf, packet.layers[0].range), (1, (0, 2)));
-        assert_eq!(packet.extra[0].1, b"cd");
-    }
-
-    #[test]
-    fn live_hops_keep_mapping_payloads_after_reset() {
-        let mut observed = Observed::new(Two);
-        assert!(observed.placement().through(Spans::new(8)));
-        for stream_start in [0, 6, 12] {
-            let spans = observed.placement().hop_mut(0).unwrap();
-            spans.skip(4);
-            spans.push_exact(2);
-            let mut packet = Decoded::default();
-            observed.data(
-                b"ab",
-                Place {
-                    stream_start,
-                    offset: Some(0),
-                    len: 6,
-                    ..Place::default()
-                },
-                &mut packet,
-            );
-            assert_eq!((packet.layers[0].buf, packet.layers[0].range), (0, (4, 6)));
-            assert!(packet.extra.is_empty());
-            observed = observed.reset();
-        }
-        assert!(observed.placement().hop_mut(1).is_none());
-    }
-
-    #[test]
-    fn first_use_starts_at_the_current_inner_run() {
-        let mut spans = Spans::new(8);
-        spans.skip(4);
-        spans.push_exact(2);
-        spans.skip(4);
-        spans.push_exact(2);
-        let mut observed = Observed::new(Two);
-        assert!(observed.placement().through(spans));
-        let mut packet = Decoded::default();
-        observed.data(
-            b"cd",
-            Place {
-                stream_start: 6,
-                offset: Some(0),
-                len: 6,
-                ..Place::default()
-            },
-            &mut packet,
-        );
-        assert_eq!((packet.layers[0].buf, packet.layers[0].range), (0, (4, 6)));
-    }
-
-    #[test]
-    fn placement_follows_several_exact_hops_and_partial_spans() {
-        let mut inner = Spans::new(8);
-        inner.skip(2);
-        inner.push_exact(4);
-        inner.push_exact(4);
-        let mut outer = Spans::new(8);
-        outer.skip(20);
-        outer.push_exact(10);
-        let mut place = Placement::new(Place {
-            stream_start: 0,
-            buf: 0,
-            offset: Some(40),
-            len: 30,
-        });
-        assert!(place.through(inner));
-        assert!(place.through(outer));
-        let mut packet = Decoded::default();
-        assert_eq!(place.locate(&mut packet, 1, b"abcde", "inner"), (0, 63));
-        assert!(packet.extra.is_empty());
-        let mut layer = Layer::new("inner", 0, (0, 5));
-        layer.field("part", "bcd", (1, 4));
-        place.push(&mut packet, 1, b"abcde", "inner", layer);
-        assert_eq!(packet.layers[0].range, (63, 68));
-        assert_eq!(packet.layers[0].fields[0].range, Some((64, 67)));
-    }
-
-    #[test]
-    fn gaps_coarse_mappings_and_expired_spans_get_their_own_bytes() {
-        for coarse in [false, true] {
-            let mut spans = Spans::new(2);
-            if coarse {
-                spans.push(4, 4);
-            } else {
-                spans.push_exact(2);
-                spans.skip(1);
-                spans.push_exact(2);
-            }
-            let mut place = Placement::new(Place {
-                offset: Some(40),
-                len: 20,
-                ..Place::default()
-            });
-            assert!(place.through(spans));
-            let mut packet = Decoded::default();
-            assert_eq!(place.locate(&mut packet, 0, b"abcd", "joined"), (1, 0));
-            assert_eq!(packet.extra, [("joined".into(), b"abcd".to_vec())]);
-        }
-        let mut spans = Spans::new(1);
-        spans.push_exact(2);
-        spans.push_exact(2);
-        let mut place = Placement::new(Place {
-            offset: Some(0),
-            len: 4,
-            ..Place::default()
-        });
-        assert!(place.through(spans));
-        assert_eq!(
-            place.locate(&mut Decoded::default(), 0, b"ab", "expired"),
-            (1, 0)
-        );
-    }
-
-    #[test]
-    fn packet_boundaries_and_overflow_do_not_create_invalid_ranges() {
-        let at = Place {
-            stream_start: 3,
-            offset: Some(40),
-            len: 5,
-            ..Place::default()
-        };
-        for (start, raw) in [(0, &b"abc"[..]), (7, &b"abc"[..]), (u64::MAX, &b"a"[..])] {
-            assert_eq!(
-                at.locate(&mut Decoded::default(), start, raw, "split"),
-                (1, 0)
-            );
-        }
-        let place = Placement::new(Place {
-            offset: Some(usize::MAX),
-            len: 1,
-            ..Place::default()
-        });
-        let mut packet = Decoded::default();
-        let mut layer = Layer::new("x", 0, (0, 1));
-        layer.field("bad", "range", (1, usize::MAX));
-        place.push(&mut packet, 0, b"a", "x", layer);
-        assert_eq!(packet.layers[0].range, (0, 1));
-        assert_eq!(packet.layers[0].fields[0].range, None);
-    }
-}

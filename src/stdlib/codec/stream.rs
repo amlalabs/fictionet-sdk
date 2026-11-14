@@ -69,7 +69,6 @@ impl<E: Error + 'static> Error for Fail<E> {
 /// A terminal error is returned once. Later calls return no items and
 /// [`failed`](Self::failed) retains the error. Driving methods require
 /// `D::Error: Clone` to keep an owned copy without changing [`Fail`].
-#[cfg_attr(feature = "explore", derive(Clone, Debug, PartialEq, Eq, Hash))]
 pub struct Stream<D: Decode, S = Vec<u8>> {
     buf: Buffer<S>,
     dec: D,
@@ -231,12 +230,6 @@ impl<D: Decode, S: Storage> Stream<D, S> {
     /// stays at most what it is now, with no larger suffix handed over.
     pub fn most_allocated(&self) -> usize {
         self.buf.most_allocated()
-    }
-    /// Cumulative bytes copied by input-buffer compaction and shrinking.
-    /// Excludes incoming bytes and allocator moves. Saturates at `usize::MAX`.
-    #[cfg(test)]
-    pub fn moved(&self) -> usize {
-        self.buf.moved
     }
     /// Releases spare input capacity while preserving unread bytes, offset,
     /// decoder state, EOF, and terminal status.

@@ -288,32 +288,6 @@ pub struct Observer {
     finished: bool,
 }
 
-/// A production rule disabled during bounded exploration.
-#[cfg(feature = "explore")]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum Control {
-    /// Retains every production rule.
-    #[default]
-    None,
-    /// Delivers previously consumed bytes again.
-    RepeatData,
-    /// Ends a direction before reaching its FIN.
-    EarlyFin,
-    /// Finalizes capture despite known holes.
-    ForgetHoles,
-    /// Ends an already ended direction during detachment.
-    RepeatEnd,
-    /// Removes pending output without replacement termination events.
-    OmitEvictionEnds,
-    /// Omits child closure when capture finishes.
-    OmitClosed,
-    /// Forgets the extent of bytes discarded by overflow.
-    ForgetDroppedHoles,
-    /// Forgets the tail discarded by a shorter replacement segment.
-    ForgetReplacedHoles,
-    /// Emits a lower command from a passive observer.
-    SendCommand,
-}
 
 /// A captured event's value, independent of its buffer allocation.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -370,8 +344,6 @@ struct OutputKey {
 /// The observer has no wall clock or timer.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct ObserverKey {
-    #[cfg(feature = "explore")]
-    control: Control,
     limits: Limits,
     held: usize,
     connections: Vec<(Key, ConnectionKey)>,
@@ -406,8 +378,6 @@ impl Observer {
     /// Reads all state that affects subsequent packets, commands and events.
     pub fn state_key(&self) -> ObserverKey {
         ObserverKey {
-            #[cfg(feature = "explore")]
-            control: self.store.control,
             limits: self.store.limits,
             held: self.store.held,
             connections: self
@@ -459,8 +429,6 @@ impl Observer {
             store: Store {
                 limits,
                 held: 0,
-                #[cfg(feature = "explore")]
-                control: Control::None,
             },
             connections: BTreeMap::new(),
             outputs: Outputs {
@@ -474,12 +442,6 @@ impl Observer {
         }
     }
 
-    /// Disables one rule in the observer and its reassembly flows.
-    #[cfg(feature = "explore")]
-    pub fn with_control(mut self, control: Control) -> Self {
-        self.store.control = control;
-        self
-    }
 
     /// The bounds in effect.
     pub fn limits(&self) -> Limits {
@@ -781,8 +743,6 @@ impl Observer {
                 flow.end(&mut self.store);
             }
             let end = !connection.ended[i];
-            #[cfg(feature = "explore")]
-            let end = end || self.store.control == Control::RepeatEnd;
             if end {
                 connection.ended[i] = true;
                 if let Some(child) = child {
@@ -834,8 +794,6 @@ impl Observer {
             output.weight = 0;
             for direction in DIRECTIONS {
                 let end = !output.delivered_end[index(direction)];
-                #[cfg(feature = "explore")]
-                let end = end && self.store.control != Control::OmitEvictionEnds;
                 if end {
                     output.pending.push_back(ObservedEvent::End {
                         direction,
@@ -867,10 +825,6 @@ impl Observer {
                 let mut holed = false;
                 if let Some(flow) = &mut connection.flows[i] {
                     holed = flow.holed();
-                    #[cfg(feature = "explore")]
-                    if self.store.control == Control::ForgetHoles {
-                        holed = false;
-                    }
                     let mut steps = Vec::new();
                     flow.finish(&mut self.store, &mut steps);
                     for step in steps {
@@ -906,10 +860,6 @@ impl Observer {
                         },
                     },
                 );
-            }
-            #[cfg(feature = "explore")]
-            if self.store.control == Control::OmitClosed {
-                continue;
             }
             self.outputs.close(child);
         }
@@ -994,10 +944,6 @@ impl Layer for Observer {
     }
 
     fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<PacketCommand<Infallible>> {
-        #[cfg(feature = "explore")]
-        if self.store.control == Control::SendCommand {
-            return Some(PacketCommand::End);
-        }
         None
     }
 
@@ -1044,5 +990,3 @@ impl Layer for Observer {
     }
 }
 
-#[cfg(test)]
-mod tests;

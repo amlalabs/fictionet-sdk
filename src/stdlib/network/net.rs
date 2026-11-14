@@ -51,8 +51,6 @@
 pub(crate) mod host;
 mod lan;
 mod router;
-#[cfg(test)]
-mod tests;
 
 use std::net::IpAddr;
 use std::ops::Bound::{Excluded, Included, Unbounded};

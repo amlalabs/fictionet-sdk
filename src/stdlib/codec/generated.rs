@@ -54,8 +54,6 @@ macro_rules! generated_runtime {
             pub trait Codec: Sized {
                 fn read(r: &mut Reader<'_>, le: bool) -> Result<Self, $error>;
                 fn encode(&self, w: &mut Writer, le: bool) -> Result<(), $error>;
-                #[cfg(test)]
-                fn sample(s: &mut Sampler) -> Result<Self, $error>;
             }
             pub trait Scalar: Copy + PartialOrd {
                 fn read(r: &mut Reader<'_>, le: bool) -> Result<Self, $error>;
@@ -562,120 +560,6 @@ macro_rules! generated_runtime {
                             Ok(())
                         }
                         None => self.scalar(null, le),
-                    }
-                }
-            }
-            #[cfg(test)]
-            pub struct Sampler {
-                pub rng: fictionet::stdlib::codec::Lcg,
-                budget: Budget,
-                minimal: bool,
-            }
-            #[cfg(test)]
-            impl Sampler {
-                pub fn number(&mut self) -> u64 {
-                    (self.rng.next() << 33) | (self.rng.next() << 2) | self.rng.below(4)
-                }
-                pub fn seed(seed: u64) -> Self {
-                    Self {
-                        rng: fictionet::stdlib::codec::Lcg::new(seed),
-                        budget: Budget::default(),
-                        minimal: seed == 0,
-                    }
-                }
-                pub fn nested<T>(
-                    &mut self,
-                    f: impl FnOnce(&mut Self) -> Result<T, $error>,
-                ) -> Result<T, $error> {
-                    self.budget.enter()?;
-                    let result = f(self);
-                    self.budget.depth -= 1;
-                    result
-                }
-                pub fn bytes(&mut self, width: usize, size: usize) -> Result<Vec<u8>, $error> {
-                    let n = if width == 0 {
-                        size
-                    } else if self.minimal {
-                        0
-                    } else {
-                        self.rng.index(size.min(8).saturating_add(1))
-                    };
-                    self.budget.charge(n)?;
-                    let mut bytes = Vec::new();
-                    bytes.try_reserve_exact(n).map_err(|_| $error::Allocation)?;
-                    bytes.resize(n, 0);
-                    self.rng.fill(&mut bytes);
-                    Ok(bytes)
-                }
-                pub fn text(&mut self, width: usize, size: usize) -> Result<String, $error> {
-                    let mut bytes = self.bytes(width, size)?;
-                    for b in &mut bytes {
-                        *b = b'a' + *b % 26;
-                    }
-                    String::from_utf8(bytes).map_err(|_| $error::Utf8)
-                }
-                pub fn reference<T: Codec>(&mut self) -> Result<Box<T>, $error> {
-                    self.budget.charge(std::mem::size_of::<T>())?;
-                    Ok(Box::new(T::sample(self)?))
-                }
-                pub fn group<T>(
-                    &mut self,
-                    limit: usize,
-                    mut f: impl FnMut(&mut Self) -> Result<T, $error>,
-                ) -> Result<Vec<T>, $error> {
-                    let n = if !self.minimal && self.budget.depth < 4 {
-                        self.rng.index(limit.min(2).saturating_add(1))
-                    } else {
-                        0
-                    };
-                    self.budget.charge(
-                        n.checked_mul(std::mem::size_of::<T>())
-                            .ok_or($error::Limit)?,
-                    )?;
-                    let mut values = Vec::new();
-                    values
-                        .try_reserve_exact(n)
-                        .map_err(|_| $error::Allocation)?;
-                    for _ in 0..n {
-                        values.push(self.nested(&mut f)?);
-                    }
-                    Ok(values)
-                }
-                pub fn optional<T>(
-                    &mut self,
-                    f: impl FnOnce(&mut Self) -> Result<T, $error>,
-                ) -> Result<Option<T>, $error> {
-                    if !self.minimal && self.budget.depth < 4 && self.rng.coin() {
-                        self.nested(f).map(Some)
-                    } else {
-                        Ok(None)
-                    }
-                }
-                pub fn nullable<T: Scalar>(
-                    &mut self,
-                    value: T,
-                    null: T,
-                ) -> Result<Option<T>, $error> {
-                    Ok(if value.same(null) || self.rng.coin() {
-                        None
-                    } else {
-                        Some(value)
-                    })
-                }
-                /// A uniform-ish value in `min..=max`.
-                pub fn ranged(&mut self, min: i128, max: i128) -> i128 {
-                    let span = max.saturating_sub(min).saturating_add(1).max(1);
-                    let offset = i128::from(self.number()) % span;
-                    min.saturating_add(offset)
-                }
-                pub fn maybe<T>(
-                    &mut self,
-                    f: impl FnOnce(&mut Self) -> Result<T, $error>,
-                ) -> Result<Option<T>, $error> {
-                    if !self.minimal && self.rng.coin() {
-                        f(self).map(Some)
-                    } else {
-                        Ok(None)
                     }
                 }
             }

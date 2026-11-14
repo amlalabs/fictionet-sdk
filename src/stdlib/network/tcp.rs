@@ -76,8 +76,6 @@ pub use factory::{Build, Native, Opening, Transport};
 pub use layer::TcpLayer;
 pub(crate) use proc::connect_in;
 pub use proc::{ConnectionChange, ConnectionProc};
-#[cfg(feature = "explore")]
-pub use proc::{ConnectionMutation, exploration};
 
 /// The MTU the endpoint assumes. Segments it sends are at most the smaller
 /// of this and what the peer's MSS option allows.

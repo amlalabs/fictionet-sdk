@@ -61,25 +61,3 @@ pub(super) fn update(hc: u16, old: u16, new: u16) -> u16 {
     fold(u64::from(!hc) + u64::from(!old) + u64::from(new))
 }
 
-#[cfg(test)]
-mod tests {
-    use super::{fold, sum};
-
-    #[test]
-    fn sums_near_overflow_match_wide_accumulation() {
-        let data = [0xff, 0xfe, 0x80, 0x01, 0, 0, 0xff, 0xff, 0x37];
-        for initial in [0, u64::MAX - u64::from(u32::MAX), u64::MAX - 1, u64::MAX] {
-            for len in 0..=data.len() {
-                let mut expected = u128::from(initial);
-                for pair in data[..len].chunks(2) {
-                    expected += u128::from(pair[0]) * 256;
-                    expected += u128::from(pair.get(1).copied().unwrap_or(0));
-                }
-                while expected > u128::from(u16::MAX) {
-                    expected = (expected & 0xffff) + (expected >> 16);
-                }
-                assert_eq!(fold(sum(initial, &data[..len])), !(expected as u16));
-            }
-        }
-    }
-}

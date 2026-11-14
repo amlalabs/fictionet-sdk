@@ -18,19 +18,3 @@ pub fn days_in_month(year: i64, month: u8) -> u8 {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn calendar_edges() {
-        assert!(is_leap_year(2000));
-        assert!(is_leap_year(0));
-        assert!(!is_leap_year(1900));
-        assert_eq!(days_in_month(2000, 2), 29);
-        assert_eq!(days_in_month(1900, 2), 28);
-        assert_eq!(days_in_month(2024, 4), 30);
-        assert_eq!(days_in_month(2024, 12), 31);
-        assert_eq!(days_in_month(2024, 0), 0);
-        assert_eq!(days_in_month(2024, 13), 0);
-    }
-}

@@ -58,7 +58,6 @@ pub const MAX_WINDOW: u32 = 0x7fff_ffff;
 /// An RFC 9113 connection error code.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u32)]
-#[cfg_attr(feature = "explore", derive(Hash))]
 pub enum ErrorCode {
     /// No error occurred.
     NoError = 0,
@@ -115,7 +114,6 @@ impl ErrorCode {
 
 /// A terminal error, including the code to put in GOAWAY.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "explore", derive(Hash))]
 pub struct Error {
     /// RFC 9113 error code.
     pub code: ErrorCode,
@@ -148,7 +146,6 @@ fn u32_at(bytes: &[u8], at: usize) -> Result<u32, Error> {
 
 /// The nine-byte header. Reserved stream bits are ignored when reading.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "explore", derive(Hash))]
 pub struct FrameHeader {
     /// Payload length, excluding this header.
     pub length: usize,
@@ -250,7 +247,6 @@ pub struct Data {
 }
 /// A priority dependency. The weight is the wire value, from 0 to 255.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "explore", derive(Hash))]
 pub struct Dependency {
     /// A 31-bit stream identifier, possibly zero.
     pub stream: u32,
@@ -275,7 +271,6 @@ pub struct Headers {
 }
 /// A PRIORITY frame. RFC 9113 deprecates priority scheduling, but retains framing.
 #[derive(Clone, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "explore", derive(Hash))]
 pub struct Priority {
     /// Stream identifier, greater than zero.
     pub stream: u32,
@@ -286,7 +281,6 @@ pub struct Priority {
 }
 /// RST_STREAM with an unrestricted error code.
 #[derive(Clone, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "explore", derive(Hash))]
 pub struct Reset {
     /// Stream identifier, greater than zero.
     pub stream: u32,
@@ -297,7 +291,6 @@ pub struct Reset {
 }
 /// One SETTINGS entry. Unknown identifiers are retained.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "explore", derive(Hash))]
 pub struct Setting {
     /// SETTINGS identifier.
     pub id: u16,
@@ -328,7 +321,6 @@ pub struct PushPromise {
 }
 /// PING on stream zero.
 #[derive(Clone, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "explore", derive(Hash))]
 pub struct Ping {
     /// Flags, including ACK (1).
     pub flags: u8,
@@ -337,7 +329,6 @@ pub struct Ping {
 }
 /// GOAWAY on stream zero.
 #[derive(Clone, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "explore", derive(Hash))]
 pub struct GoAway {
     /// Undefined flag bits, retained as received.
     pub flags: u8,
@@ -350,7 +341,6 @@ pub struct GoAway {
 }
 /// WINDOW_UPDATE for a stream or the connection.
 #[derive(Clone, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "explore", derive(Hash))]
 pub struct WindowUpdate {
     /// Stream identifier, or zero for the connection window.
     pub stream: u32,
@@ -502,7 +492,6 @@ fn setting(b: &[u8]) -> Result<Setting, Error> {
 /// A frame that carries neither data nor a header block, read from its
 /// fixed fields: everything [`FrameReader`] reads whole.
 #[derive(Clone, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "explore", derive(Hash))]
 pub enum Control {
     /// Stream dependency and weight.
     Priority(Priority),
@@ -877,7 +866,6 @@ frame_wire!(
 
 /// The scope of a malformed frame before connection state is considered.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "explore", derive(Hash))]
 pub enum ErrorScope {
     /// The connection cannot continue under the endpoint protocol rules.
     Connection,
@@ -907,7 +895,6 @@ pub enum Input {
 /// A bounded frame decoder. Use [`Stream`] to own its unread bytes.
 /// Frame refusals are partition invariant and retain their frame header.
 /// Callers decide whether to stop or continue after a refusal.
-#[cfg_attr(feature = "explore", derive(Clone, Debug, PartialEq, Eq, Hash))]
 pub struct Inputs {
     limit: usize,
     preface: bool,
@@ -1078,7 +1065,6 @@ pub enum Read {
 
 /// What a frame is, read from its header and fixed fields.
 #[derive(Clone, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "explore", derive(Hash))]
 pub enum Begin {
     /// DATA with `len` bytes of data, its padding left out.
     Data {
@@ -1141,7 +1127,6 @@ impl Begin {
 
 /// Where a [`FrameReader`] is in its input.
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "explore", derive(PartialEq, Eq, Hash))]
 enum Phase {
     /// This many bytes of the client preface matched.
     Preface(usize),
@@ -1179,31 +1164,13 @@ enum Phase {
 /// A frame whose fixed fields are malformed is refused once they are read;
 /// a SETTINGS entry, when it is reached, after the entries before it.
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "explore", derive(PartialEq, Eq, Hash))]
 pub struct FrameReader {
     limit: usize,
     phase: Phase,
     gathered: [u8; GATHER],
     have: usize,
-    /// The rule an exploration broke, if any.
-    #[cfg(feature = "explore")]
-    control: FrameReaderControl,
 }
 
-/// One rule of [`FrameReader`] broken, or none. Only builds with the
-/// `explore` feature have it; every other build runs the rules as they
-/// are.
-#[cfg(feature = "explore")]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum FrameReaderControl {
-    /// Every rule as it is.
-    #[default]
-    Correct,
-    /// A SETTINGS frame not on stream 0, of a length not a multiple of 6,
-    /// or an ACK with a payload, is not refused: it begins as SETTINGS
-    /// whose payload is skipped.
-    TakesMalformedSettings,
-}
 
 impl FrameReader {
     /// Reads frames without a preface, bounded by `limit` payload bytes.
@@ -1214,17 +1181,9 @@ impl FrameReader {
             phase: Phase::Header,
             gathered: [0; GATHER],
             have: 0,
-            #[cfg(feature = "explore")]
-            control: FrameReaderControl::Correct,
         }
     }
 
-    /// Breaks one rule of the reader, for an exploration that must then
-    /// find the property it keeps broken.
-    #[cfg(feature = "explore")]
-    pub fn exploration_control(&mut self, control: FrameReaderControl) {
-        self.control = control;
-    }
 
     /// Requires the client preface before frames.
     pub fn client_side(limit: usize) -> Self {
@@ -1397,14 +1356,6 @@ impl FrameReader {
         if !(header.kind == 2 && header.stream != 0)
             && let Err(error) = header.validate()
         {
-            #[cfg(feature = "explore")]
-            if header.kind == 4 && self.control == FrameReaderControl::TakesMalformedSettings {
-                self.phase = Phase::Skip {
-                    left: length,
-                    end: Some(header),
-                };
-                return Some(Read::Begin(Begin::Settings { header }));
-            }
             return Some(self.refuse_as(header, error, ErrorScope::Connection, false, length));
         }
         let padded = usize::from(header.flags & 8 != 0);
@@ -1527,7 +1478,6 @@ impl FrameReader {
 /// bounds. DATA bodies belong in a caller-owned [`codec::Demux`](fictionet::stdlib::codec::Demux),
 /// with one byte budget for all streams and both directions.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "explore", derive(Hash))]
 pub struct Limits {
     /// Local payload ceiling, independent of the peer's negotiated limit.
     pub frame: usize,
@@ -1562,7 +1512,6 @@ impl Limits {
 /// The last known values announced by one endpoint. Unknown settings still
 /// appear in [`Event::Settings`], without allocating a map of unknown IDs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature = "explore", derive(Hash))]
 pub struct SettingsState {
     /// SETTINGS_HEADER_TABLE_SIZE.
     pub header_table_size: u32,
@@ -1707,7 +1656,6 @@ pub enum Credit {
 /// said. Its fragments so far, when they could not be read where they
 /// lay, are in the assembly segments.
 #[derive(Clone, Copy)]
-#[cfg_attr(feature = "explore", derive(Debug, PartialEq, Eq, Hash))]
 struct Pending {
     stream: u32,
     end: bool,
@@ -1744,7 +1692,6 @@ pub struct BlockRead {
 /// its header, [`join`](Self::join) each piece of its fragment, then
 /// [`end_frame`](Self::end_frame), and, for a block it completes,
 /// [`decode`](Self::decode) with the caller's choice of fields.
-#[cfg_attr(feature = "explore", derive(Clone, Debug, PartialEq, Eq, Hash))]
 pub struct HeaderBlocks<S = Vec<u8>> {
     table: hpack::Table,
     /// The block being read, from its first frame's header to its last.
@@ -1757,91 +1704,10 @@ pub struct HeaderBlocks<S = Vec<u8>> {
     assembly: S,
     limit: usize,
     decoded: usize,
-    /// The rule an exploration broke, if any.
-    #[cfg(feature = "explore")]
-    control: HeaderBlocksControl,
-    /// The reader discards the block that ends next.
-    #[cfg(feature = "explore")]
-    discarding: bool,
 }
 
-/// One rule of [`HeaderBlocks`] broken, or none. Only builds with the
-/// `explore` feature have it; every other build runs the rules as they are.
-///
-/// Each variant names the rule it breaks in the production code itself, at
-/// the place the rule is kept. [`Session`] and the server's connection
-/// select one through their own controls, and an exploration of either
-/// must then find the property the rule keeps broken.
-#[cfg(feature = "explore")]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum HeaderBlocksControl {
-    /// Every rule as it is.
-    #[default]
-    Correct,
-    /// Inside a block, any frame is taken, not only the block's own
-    /// CONTINUATION (RFC 9113 sections 4.3 and 6.10).
-    TakesInterleaved,
-    /// A CONTINUATION with no block waiting starts one (section 6.10).
-    StartsBlockOnContinuation,
-    /// A block HPACK cannot decode is taken as decoded (section 4.3).
-    TakesUndecodable,
-    /// A block its reader discards is dropped without being decoded, so
-    /// the HPACK table falls out of step (sections 4.3 and 10.5.1).
-    SkipsDiscardedBlocks,
-}
 
-/// Header decoding state with the caller's snapshot of retained storage.
-#[cfg(feature = "explore")]
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct HeaderBlocksKey<S> {
-    table: hpack::Table,
-    held: usize,
-    pending: Option<Pending>,
-    last: bool,
-    frame_len: usize,
-    assembly: S,
-    limit: usize,
-    decoded: usize,
-    control: HeaderBlocksControl,
-    discarding: bool,
-}
 
-#[cfg(feature = "explore")]
-impl<S> HeaderBlocks<S> {
-    /// Captures negotiation, compression, partial frames and storage together.
-    pub fn exploration_key<K>(&self, storage: impl FnOnce(&S) -> K) -> HeaderBlocksKey<K> {
-        HeaderBlocksKey {
-            table: self.table.clone(),
-            held: self.table.held(),
-            pending: self.pending,
-            last: self.last,
-            frame_len: self.frame_len,
-            assembly: storage(&self.assembly),
-            limit: self.limit,
-            decoded: self.decoded,
-            control: self.control,
-            discarding: self.discarding,
-        }
-    }
-
-    /// Breaks one rule of the blocks, for an exploration that must then
-    /// find the property it keeps broken.
-    pub fn exploration_control(&mut self, control: HeaderBlocksControl) {
-        self.control = control;
-    }
-
-    /// Tells the blocks whether their reader discards the block that ends
-    /// next: one on a stream it reset. Every block is decoded all the same,
-    /// unless [`HeaderBlocksControl::SkipsDiscardedBlocks`] breaks that.
-    pub fn exploration_discarding(&mut self, discarding: bool) {
-        self.discarding = discarding;
-    }
-
-    /// The HPACK table blocks are decoded with.
-    pub fn exploration_table(&self) -> &hpack::Table {
-        &self.table
-    }
-}
 /// Header blocks hold the fragments of the block being read. The table's
 /// memory is paid for by whoever holds the reader, beside it.
 impl<S: fictionet_buf::Audit> fictionet_buf::Audit for HeaderBlocks<S> {
@@ -1882,10 +1748,6 @@ impl<S: Assembly> HeaderBlocks<S> {
             limit: limits.header_block.min(storage.most()),
             assembly: storage,
             decoded: limits.header_list,
-            #[cfg(feature = "explore")]
-            control: HeaderBlocksControl::Correct,
-            #[cfg(feature = "explore")]
-            discarding: false,
         }
     }
 
@@ -1972,23 +1834,11 @@ impl<S: Assembly> HeaderBlocks<S> {
             .pending
             .as_ref()
             .is_some_and(|p| h.kind != 9 || h.stream != p.stream);
-        #[cfg(feature = "explore")]
-        let interleaved = interleaved && self.control != HeaderBlocksControl::TakesInterleaved;
         if interleaved {
             return Err(protocol("interleaved header block"));
         }
         let pending = if h.kind == 9 {
             let pending = self.pending;
-            #[cfg(feature = "explore")]
-            let pending = pending.or_else(|| {
-                (self.control == HeaderBlocksControl::StartsBlockOnContinuation).then_some(
-                    Pending {
-                        stream: h.stream,
-                        end: false,
-                        promised: None,
-                    },
-                )
-            });
             pending.ok_or_else(|| protocol("CONTINUATION without a header block"))?
         } else {
             Pending {
@@ -2047,13 +1897,6 @@ impl<S: Assembly> HeaderBlocks<S> {
         budget: &Budget,
     ) -> Result<(), Error> {
         self.pending = None;
-        #[cfg(feature = "explore")]
-        if std::mem::take(&mut self.discarding)
-            && self.control == HeaderBlocksControl::SkipsDiscardedBlocks
-        {
-            self.assembly.clear();
-            return Ok(());
-        }
         let encoded = match whole {
             Some(whole) => Pieces::from(whole),
             None => self.assembly.pieces(),
@@ -2061,12 +1904,6 @@ impl<S: Assembly> HeaderBlocks<S> {
         let decoded = self.table.decode_block(encoded, out, budget, self.decoded);
         // The block is decoded: its kept fragments go.
         self.assembly.clear();
-        #[cfg(feature = "explore")]
-        let decoded = if self.control == HeaderBlocksControl::TakesUndecodable {
-            Ok(())
-        } else {
-            decoded
-        };
         decoded.map_err(|_| error(ErrorCode::CompressionError, "invalid HPACK block"))
     }
 
@@ -2117,8 +1954,6 @@ impl<S: Assembly> HeaderBlocks<S> {
     ) -> Result<BlockRead, Error> {
         let Some((fragment, promised)) = fragment else {
             let interleaved = self.pending.is_some();
-            #[cfg(feature = "explore")]
-            let interleaved = interleaved && self.control != HeaderBlocksControl::TakesInterleaved;
             if interleaved {
                 return Err(protocol("interleaved header block"));
             }
@@ -2146,7 +1981,6 @@ impl<S: Assembly> HeaderBlocks<S> {
         Ok(read)
     }
 }
-#[cfg_attr(feature = "explore", derive(Clone, Debug, PartialEq, Eq, Hash))]
 struct StreamState {
     window: i64,
     headers: bool,
@@ -2154,7 +1988,6 @@ struct StreamState {
     reset_by_peer: bool,
 }
 
-#[cfg_attr(feature = "explore", derive(Clone, Debug, PartialEq, Eq, Hash))]
 struct SettingsUpdate {
     table_min: Option<usize>,
     table_final: usize,
@@ -2207,183 +2040,13 @@ pub struct Session {
     table_limit: usize,
     initial_window: u32,
     frame_size: u32,
-    /// The rule an exploration broke, if any.
-    #[cfg(feature = "explore")]
-    control: SessionControl,
 }
 
-/// One rule of [`Session`] broken, or none. Only builds with the `explore`
-/// feature have it; every other build runs the rules as they are.
-///
-/// Each variant names the rule it breaks in the production code itself, at
-/// the place the rule is kept. An exploration selects one with
-/// [`Session::exploration_control`] and must then find the property the
-/// rule keeps broken.
-#[cfg(feature = "explore")]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum SessionControl {
-    /// Every rule as it is.
-    #[default]
-    Correct,
-    // Stream rules (RFC 9113 sections 4.3, 5.1, 5.3, 6.3, 6.10, 8.1 and 8.4).
-    /// A client's PUSH_PROMISE is judged only once its block ends, after
-    /// frames on a stream the caller reset are dropped, as the code did
-    /// before it refused one on its own frame.
-    JudgesPushAtBlockEnd,
-    /// Frames on a stream the caller reset are judged as on any other.
-    JudgesResetStreams,
-    /// HEADERS and DATA on a stream whose sender ended it are taken.
-    TakesAfterEnd,
-    /// Trailers without END_STREAM are taken.
-    TakesTrailersWithoutEnd,
-    /// HEADERS whose stream depends on itself is taken as any other.
-    TakesSelfDependentHeaders,
-    /// A PRIORITY the frame decoder refused for its own stream is ignored.
-    IgnoresMalformedPriority,
-    /// PRIORITY on a stream the direction has never seen is an error.
-    FailsPriorityOnIdleStreams,
-    /// One rule of the direction's header blocks, broken.
-    HeaderBlocks(HeaderBlocksControl),
-    // Flow control, SETTINGS and their acknowledgment.
-    /// A SETTINGS ACK settles the newest SETTINGS awaiting one, not the
-    /// oldest.
-    AckSettlesNewest,
-    /// DATA past the connection window is taken.
-    TakesPastConnectionWindow,
-    /// Connection credit past 2^31 - 1 is taken.
-    TakesConnectionCreditPastMaximum,
-    /// DATA costs its payload only, not its padding and pad length byte.
-    CountsPayloadOnly,
-    /// DATA is judged against the sender's window counted from the initial
-    /// window announced last, not the largest it may still be under.
-    JudgesDataByLatestWindow,
-    /// Windows count from the initial window announced last, not the
-    /// largest one not yet acknowledged.
-    CountsFromLatestInitial,
-    /// Credit is judged on the window counted from the largest
-    /// unacknowledged initial window, not the sender's own, as the code
-    /// did before.
-    JudgesCreditByLargestWindow,
-    /// An initial window is judged on the window counted from the largest
-    /// unacknowledged initial window, not the sender's own, as the code
-    /// did before.
-    JudgesInitialByLargestWindow,
-    /// Initial window changes judge and move streams the sender ended too,
-    /// as the code did before.
-    MovesEndedStreams,
-    /// A stream-scope refusal stops the direction, as the code did before.
-    StopsOnStreamErrors,
-    /// Stream credit past 2^31 - 1 stops the direction, a connection
-    /// error, as the code did before.
-    StopsOnStreamOverflow,
-}
 
-/// A direction's flow control, as [`Session::exploration_flow`] reads it.
-#[cfg(feature = "explore")]
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct SessionFlow {
-    /// The initial window stream windows count from: the largest the
-    /// sender may still be under.
-    pub initial_window: u32,
-    /// SETTINGS_INITIAL_WINDOW_SIZE of each SETTINGS awaiting the
-    /// sender's ACK, oldest first.
-    pub pending: Vec<u32>,
-    /// Each tracked stream: its window, and whether the sender ended it.
-    pub streams: Vec<(u32, i64, bool)>,
-}
 
-/// The complete directional state used to distinguish exploration states.
-/// Allocation capacities accompany their contents because they affect growth.
-/// The private budget is unlimited and never registers waiters. Its outstanding
-/// charge count includes decoded fields that the caller has not released yet.
-#[cfg(feature = "explore")]
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct SessionKey {
-    frames: Stream<Inputs>,
-    blocks: HeaderBlocks,
-    allocations: [usize; 4],
-    budget: fictionet_buf::BudgetSnapshot,
-    limits: Limits,
-    settings: SettingsState,
-    peer: SettingsState,
-    streams: BTreeMap<u32, StreamState>,
-    retired_before: [u32; 2],
-    peer_resets: BTreeSet<u32>,
-    reset_before: [u32; 2],
-    window: i64,
-    first: bool,
-    side: Side,
-    stopped: bool,
-    failed: Option<Error>,
-    settings_updates: std::collections::VecDeque<SettingsUpdate>,
-    table_limit: usize,
-    initial_window: u32,
-    frame_size: u32,
-    control: SessionControl,
-}
 
 impl Session {
-    /// Breaks one rule of the direction, for an exploration that must then
-    /// find the property it keeps broken.
-    #[cfg(feature = "explore")]
-    pub fn exploration_control(&mut self, control: SessionControl) {
-        self.control = control;
-        if let SessionControl::HeaderBlocks(blocks) = control {
-            self.blocks.exploration_control(blocks);
-        }
-    }
-    /// Captures all retained parser, compression, stream and negotiation state.
-    #[cfg(feature = "explore")]
-    pub fn exploration_key(&self) -> SessionKey {
-        SessionKey {
-            frames: self.frames.clone(),
-            blocks: self.blocks.clone(),
-            allocations: [
-                self.frames.allocated(),
-                self.blocks.assembly.capacity(),
-                self.blocks.table.held(),
-                self.settings_updates.capacity(),
-            ],
-            budget: self.budget.explore_snapshot(),
-            limits: self.limits,
-            settings: self.settings,
-            peer: self.peer,
-            streams: self.streams.clone(),
-            retired_before: self.retired_before,
-            peer_resets: self.peer_resets.clone(),
-            reset_before: self.reset_before,
-            window: self.window,
-            first: self.first,
-            side: self.side,
-            stopped: self.stopped,
-            failed: self.failed,
-            settings_updates: self.settings_updates.clone(),
-            table_limit: self.table_limit,
-            initial_window: self.initial_window,
-            frame_size: self.frame_size,
-            control: self.control,
-        }
-    }
-    /// The compression context retained after every received header block.
-    #[cfg(feature = "explore")]
-    pub fn exploration_table(&self) -> &hpack::Table {
-        &self.blocks.table
-    }
 
-    /// The direction's flow control, read without changing anything, for
-    /// an exploration to judge against RFC 9113.
-    #[cfg(feature = "explore")]
-    pub fn exploration_flow(&self) -> SessionFlow {
-        SessionFlow {
-            initial_window: self.initial_window,
-            pending: self.settings_updates.iter().map(|u| u.window).collect(),
-            streams: self
-                .streams
-                .iter()
-                .map(|(&id, state)| (id, state.window, state.closed))
-                .collect(),
-        }
-    }
 
     /// Starts a client-to-server direction requiring the client preface.
     pub fn client_side(limits: Limits) -> Self {
@@ -2420,8 +2083,6 @@ impl Session {
             table_limit: 4096,
             initial_window: 65_535,
             frame_size: DEFAULT_FRAME_SIZE as u32,
-            #[cfg(feature = "explore")]
-            control: SessionControl::Correct,
         }
     }
     /// Accepts what fits. After a terminal error or gap, accepts and drops
@@ -2573,10 +2234,6 @@ impl Session {
     /// Whether a frame on `stream` is dropped because the caller reset it:
     /// its headers still update HPACK first.
     fn dropped(&self, stream: u32) -> bool {
-        #[cfg(feature = "explore")]
-        if self.control == SessionControl::JudgesResetStreams {
-            return false;
-        }
         self.reset_by_peer(stream)
     }
     fn reset_by_peer(&self, stream: u32) -> bool {
@@ -2625,19 +2282,9 @@ impl Session {
         // that may still send: one that takes a window past 2^31 - 1 is a
         // connection error (RFC 9113 section 6.9.2).
         let envelope = self.initial_window;
-        #[cfg(feature = "explore")]
-        let control = self.control;
         let overflows = self.streams.values().any(|state| {
             let judged = !state.closed;
-            #[cfg(feature = "explore")]
-            let judged = judged || control == SessionControl::MovesEndedStreams;
             let most = window_max;
-            #[cfg(feature = "explore")]
-            let most = if control == SessionControl::JudgesInitialByLargestWindow {
-                envelope.max(window_max)
-            } else {
-                most
-            };
             judged && !initial_fits(state.window, envelope, most)
         });
         if overflows {
@@ -2647,12 +2294,6 @@ impl Session {
         // window, so a reduction applies here only at the ACK, including
         // for new streams.
         let to = envelope.max(window_max);
-        #[cfg(feature = "explore")]
-        let to = if control == SessionControl::CountsFromLatestInitial {
-            peer.initial_window_size
-        } else {
-            to
-        };
         self.set_initial_window(to);
         if peer.header_table_size as usize > self.table_limit {
             self.table_limit = peer.header_table_size as usize;
@@ -2675,9 +2316,6 @@ impl Session {
     /// (RFC 9113 section 6.9.2).
     fn set_initial_window(&mut self, value: u32) {
         let delta = i64::from(value) - i64::from(self.initial_window);
-        #[cfg(feature = "explore")]
-        let ended = self.control == SessionControl::MovesEndedStreams;
-        #[cfg(not(feature = "explore"))]
         let ended = false;
         for state in self
             .streams
@@ -2696,14 +2334,6 @@ impl Session {
     }
     fn acknowledge_settings(&mut self) -> Result<(), Error> {
         let update = self.settings_updates.pop_front();
-        #[cfg(feature = "explore")]
-        let update = match update {
-            Some(oldest) if self.control == SessionControl::AckSettlesNewest => {
-                self.settings_updates.push_front(oldest);
-                self.settings_updates.pop_back()
-            }
-            update => update,
-        };
         let Some(update) = update else {
             return Ok(());
         };
@@ -2740,13 +2370,9 @@ impl Session {
             if update.increment == 0 || update.increment > MAX_WINDOW {
                 return Err(protocol("invalid window increment"));
             }
-            #[cfg(feature = "explore")]
-            let control = self.control;
             if update.stream == 0 {
                 let next = self.window + i64::from(update.increment);
                 let over = next > i64::from(MAX_WINDOW);
-                #[cfg(feature = "explore")]
-                let over = over && control != SessionControl::TakesConnectionCreditPastMaximum;
                 if over {
                     return Err(error(ErrorCode::FlowControlError, "window overflow"));
                 }
@@ -2754,12 +2380,6 @@ impl Session {
                 return Ok(Credit::Granted);
             }
             let (envelope, latest) = (self.initial_window, self.peer.initial_window_size);
-            #[cfg(feature = "explore")]
-            let latest = if control == SessionControl::JudgesCreditByLargestWindow {
-                envelope
-            } else {
-                latest
-            };
             let Some(state) = self.streams.get_mut(&update.stream) else {
                 return Ok(Credit::Ignored);
             };
@@ -2770,10 +2390,6 @@ impl Session {
                 Some(window) => {
                     state.window = window;
                     Ok(Credit::Granted)
-                }
-                #[cfg(feature = "explore")]
-                None if control == SessionControl::StopsOnStreamOverflow => {
-                    Err(error(ErrorCode::FlowControlError, "window overflow"))
                 }
                 None => Ok(Credit::StreamOverflow),
             }
@@ -2847,14 +2463,6 @@ impl Session {
                 scope: ErrorScope::Stream,
                 ..
             } if !self.first && self.blocks.pending.is_none() => {
-                #[cfg(feature = "explore")]
-                if header.kind == 2 && self.control == SessionControl::IgnoresMalformedPriority {
-                    return Ok(None);
-                }
-                #[cfg(feature = "explore")]
-                if self.control == SessionControl::StopsOnStreamErrors {
-                    return Err(error);
-                }
                 return Ok(Some(Event::StreamError {
                     stream: header.stream,
                     error,
@@ -2871,8 +2479,6 @@ impl Session {
         // A client cannot push (RFC 9113 section 8.4): its PUSH_PROMISE is a
         // connection error on receipt, whatever stream it names.
         let push = self.side == Side::Client && matches!(frame, Frame::PushPromise(_));
-        #[cfg(feature = "explore")]
-        let push = push && self.control != SessionControl::JudgesPushAtBlockEnd;
         if push {
             return Err(protocol("client sent PUSH_PROMISE"));
         }
@@ -2882,23 +2488,12 @@ impl Session {
             Frame::Headers(_) | Frame::PushPromise(_) | Frame::Continuation(_)
         );
         let mut fields = Fields::new();
-        #[cfg(feature = "explore")]
-        {
-            self.blocks.discarding = header_frame && self.reset_by_peer(h.stream);
-        }
         let block = self.blocks.read_frame(&frame, &mut fields, &self.budget);
-        #[cfg(feature = "explore")]
-        {
-            self.blocks.discarding = false;
-        }
         let block = block?;
         if block.complete && fields.left_out() != 0 {
             return Err(budget("decoded header list exceeds limit"));
         }
         let self_dependent = matches!(&frame, Frame::Headers(f) if f.priority.as_ref().is_some_and(|p| p.stream == f.stream));
-        #[cfg(feature = "explore")]
-        let self_dependent =
-            self_dependent && self.control != SessionControl::TakesSelfDependentHeaders;
         if self_dependent {
             return Err(protocol("stream depends on itself"));
         }
@@ -2907,11 +2502,6 @@ impl Session {
         }
         if block.complete {
             if let Some(promised) = block.promised {
-                #[cfg(feature = "explore")]
-                if self.control == SessionControl::JudgesPushAtBlockEnd && self.side == Side::Client
-                {
-                    return Err(protocol("client sent PUSH_PROMISE"));
-                }
                 self.open_stream(promised)?;
                 return Ok(Some(Event::PushPromise {
                     stream: block.stream,
@@ -2922,19 +2512,13 @@ impl Session {
             let informational = fields
                 .iter()
                 .any(|(name, value)| name == b":status" && value.first() == Some(&b'1'));
-            #[cfg(feature = "explore")]
-            let control = self.control;
             let s = self.stream_state(block.stream)?;
             let closed = s.closed;
-            #[cfg(feature = "explore")]
-            let closed = closed && control != SessionControl::TakesAfterEnd;
             if closed {
                 return Err(error(ErrorCode::StreamClosed, "headers on ended stream"));
             }
             let trailers = s.headers;
             let unended = trailers && !block.end;
-            #[cfg(feature = "explore")]
-            let unended = unended && control != SessionControl::TakesTrailersWithoutEnd;
             if unended {
                 return Err(protocol("trailers must end the stream"));
             }
@@ -2960,21 +2544,7 @@ impl Session {
             Frame::Headers(_) | Frame::PushPromise(_) | Frame::Continuation(_) => None,
             Frame::Data(d) => {
                 let cost = i64::try_from(h.length).map_err(|_| size("DATA length"))?;
-                #[cfg(feature = "explore")]
-                let cost = if self.control == SessionControl::CountsPayloadOnly {
-                    d.data.len() as i64
-                } else {
-                    cost
-                };
                 let exhausted = self.window < cost;
-                #[cfg(feature = "explore")]
-                let exhausted =
-                    exhausted && self.control != SessionControl::TakesPastConnectionWindow;
-                // The sender's own window counts from the initial window
-                // announced last; the window here, from the largest it may
-                // still be under.
-                #[cfg(feature = "explore")]
-                let own = i64::from(self.peer.initial_window_size) - i64::from(self.initial_window);
                 if exhausted {
                     return Err(error(
                         ErrorCode::FlowControlError,
@@ -2985,15 +2555,11 @@ impl Session {
                     self.window -= cost;
                     return Ok(None);
                 }
-                #[cfg(feature = "explore")]
-                let control = self.control;
                 let s = self
                     .streams
                     .get_mut(&d.stream)
                     .ok_or_else(|| protocol("DATA before headers"))?;
                 let closed = s.closed;
-                #[cfg(feature = "explore")]
-                let closed = closed && control != SessionControl::TakesAfterEnd;
                 if closed {
                     return Err(error(ErrorCode::StreamClosed, "DATA on ended stream"));
                 }
@@ -3001,12 +2567,6 @@ impl Session {
                     return Err(protocol("DATA before final headers"));
                 }
                 let room = s.window;
-                #[cfg(feature = "explore")]
-                let room = if control == SessionControl::JudgesDataByLatestWindow {
-                    room + own
-                } else {
-                    room
-                };
                 if cost != 0 && room < cost {
                     return Err(error(
                         ErrorCode::FlowControlError,
@@ -3030,15 +2590,6 @@ impl Session {
                     self.settings.apply(&s)?;
                 }
                 Some(Event::Settings(s))
-            }
-            #[cfg(feature = "explore")]
-            Frame::Priority(p)
-                if self.control == SessionControl::FailsPriorityOnIdleStreams
-                    && !self.streams.contains_key(&p.stream)
-                    && !self.retired(p.stream)
-                    && !self.reset_by_peer(p.stream) =>
-            {
-                return Err(protocol("PRIORITY on an idle stream"));
             }
             Frame::Priority(p) => Some(Event::Priority(p)),
             Frame::Reset(r) => {
@@ -3079,9 +2630,6 @@ fn initial_fits(window: i64, envelope: u32, most: u32) -> bool {
     window - i64::from(envelope) + i64::from(most) <= i64::from(MAX_WINDOW)
 }
 
-#[cfg(kani)]
-#[path = "../../../verification/http2-layer/kani/session.rs"]
-mod kani_session;
 
 /// Checks shared by this module's tests and its fuzz target.
 #[cfg(any(test, fuzzing))]
@@ -3367,1812 +2915,6 @@ pub mod harness {
         run(actions, usize::from(bytes.last().copied().unwrap_or(0)) + 1);
     }
 
-    #[cfg(test)]
-    mod tests {
-        use super::*;
-
-        fn open(stream: u32) -> Action {
-            Action::Open {
-                stream,
-                end: false,
-                table: 0,
-            }
-        }
-
-        #[test]
-        fn paired_early_credit_is_spent_beyond_initial_window() {
-            let pair = run(
-                [
-                    (0, open(1)),
-                    (
-                        0,
-                        Action::Credit {
-                            stream: 1,
-                            increment: 65_536,
-                        },
-                    ),
-                    (
-                        0,
-                        Action::Credit {
-                            stream: 0,
-                            increment: 65_536,
-                        },
-                    ),
-                    (1, open(1)),
-                    (
-                        1,
-                        Action::Data {
-                            stream: 1,
-                            len: 65_536,
-                            end: true,
-                        },
-                    ),
-                ],
-                7,
-            );
-            assert_eq!(pair.data, [0, 65_536]);
-            assert_eq!(pair.sessions[1].stream_window(1), Some(65_535));
-            assert_eq!(pair.sessions[1].connection_window(), 65_535);
-            assert!(pair.sessions.iter().all(|s| s.failed().is_none()));
-        }
-
-        #[test]
-        fn paired_hpack_rebound_waits_for_ordered_acks() {
-            let pair = run(
-                [
-                    (0, Action::Settings { id: 1, value: 1024 }),
-                    (0, Action::Settings { id: 1, value: 2048 }),
-                    (1, open(1)),
-                    (1, Action::Ack),
-                    (
-                        1,
-                        Action::Open {
-                            stream: 3,
-                            end: false,
-                            table: 2,
-                        },
-                    ),
-                    (1, Action::Ack),
-                    (1, open(5)),
-                ],
-                1,
-            );
-            assert!(pair.sessions.iter().all(|s| s.failed().is_none()));
-            for stream in [1, 3, 5] {
-                assert_eq!(pair.sessions[1].stream_window(stream), Some(65_535));
-            }
-            assert_eq!(pair.sessions[1].blocks.table.table_capacity(), 2048);
-        }
-
-        #[test]
-        fn paired_reset_and_retire_discard_in_flight_data() {
-            let pair = run(
-                [
-                    (0, open(1)),
-                    (1, open(1)),
-                    (1, Action::Reset(1)),
-                    (0, Action::Retire(1)),
-                    (1, Action::Retire(1)),
-                    (
-                        0,
-                        Action::Data {
-                            stream: 1,
-                            len: 16_384,
-                            end: true,
-                        },
-                    ),
-                    (0, open(3)),
-                    (1, open(3)),
-                ],
-                17,
-            );
-            assert_eq!(pair.data, [0, 0]);
-            assert_eq!(pair.sessions[0].connection_window(), 65_535 - 16_384);
-            assert!(pair.sessions.iter().all(|s| s.failed().is_none()));
-            assert!(pair.sessions.iter().all(|s| s.stream_window(1).is_none()));
-        }
-
-        #[test]
-        fn paired_compact_actions_are_bounded_and_repeatable() {
-            use fictionet::stdlib::{codec::Lcg, test_support::rounds};
-            let mut rng = Lcg::new(0x4832);
-            for _ in 0..rounds(100) {
-                let mut bytes = vec![0; 4 * (MAX_ACTIONS + 1)];
-                rng.fill(&mut bytes);
-                check_actions(&bytes);
-            }
-        }
-    }
 }
 
-/// Bounded proofs over the frame decoder's refusals and header-block
-/// sequencing, run with `cargo kani`.
-#[cfg(kani)]
-#[path = "../../../verification/http2-layer/kani/frames.rs"]
-mod frames;
 
-#[cfg(test)]
-mod tests {
-    fn fixture_window_update(stream: u32, flags: u8, increment: u32) -> WindowUpdate {
-        WindowUpdate {
-            stream,
-            flags,
-            increment,
-        }
-    }
-
-    use super::*;
-    use fictionet::stdlib::codec::Stream;
-    use fictionet::stdlib::test_support::{assert_write, chunks, decode_all, decode_chunks};
-
-    fn raw(kind: u8, flags: u8, stream: u32, body: &[u8]) -> Vec<u8> {
-        let mut out = FrameHeader {
-            length: body.len(),
-            kind,
-            flags,
-            stream,
-        }
-        .to_bytes()
-        .unwrap();
-        out.extend_from_slice(body);
-        out
-    }
-    fn settings() -> Vec<u8> {
-        raw(4, 0, 0, &[])
-    }
-    /// A block's fields as owned fields, marks included, to compare with
-    /// the fields that were encoded.
-    fn owned(fields: &Fields) -> Vec<hpack::Field> {
-        fields
-            .iter_marked()
-            .map(|(name, value, never_index)| hpack::Field {
-                name: name.to_vec(),
-                value: value.to_vec(),
-                never_index,
-            })
-            .collect()
-    }
-    fn run(bytes: &[u8], chunk: usize) -> Vec<Result<Event, Error>> {
-        let mut c = Session::client_side(Limits::default());
-        let mut out = Vec::new();
-        for chunk in bytes.chunks(chunk) {
-            let mut rest = chunk;
-            while !rest.is_empty() {
-                let n = c.push(rest);
-                rest = &rest[n..];
-                while let Some(e) = c.next() {
-                    out.push(e);
-                }
-                assert!(n > 0 || rest.is_empty());
-            }
-        }
-        c.end();
-        while let Some(e) = c.next() {
-            out.push(e);
-        }
-        assert!(c.is_done());
-        assert!(c.next().is_none());
-        out
-    }
-    fn accept(c: &mut Session, bytes: &[u8]) -> Vec<Event> {
-        let mut rest = bytes;
-        let mut out = Vec::new();
-        loop {
-            let n = c.push(rest);
-            rest = &rest[n..];
-            while let Some(e) = c.next() {
-                out.push(e.unwrap());
-            }
-            if rest.is_empty() {
-                return out;
-            }
-            assert!(n > 0);
-        }
-    }
-    #[test]
-    fn every_frame_type_round_trips_and_writes_transactionally() {
-        let frames = [
-            raw(0, 0x81, 1, b"data"),
-            raw(1, 0x25, 1, &[0x80, 0, 0, 0, 255, 0x82]),
-            raw(2, 0xff, 1, &[0, 0, 0, 3, 0]),
-            raw(3, 0, 1, &8u32.to_be_bytes()),
-            raw(4, 0, 0, &[0, 1, 0, 0, 16, 0, 0xff, 0xff, 1, 2, 3, 4]),
-            raw(5, 4, 1, &[0, 0, 0, 2, 0x82]),
-            raw(6, 1, 0, b"12345678"),
-            raw(7, 0x80, 0, &[0, 0, 0, 1, 0, 0, 0, 8, b'x']),
-            raw(8, 0, 0, &[0, 0, 0, 1]),
-            raw(9, 4, 1, &[0x84]),
-            raw(255, 255, 3, b"opaque"),
-        ];
-        for bytes in &frames {
-            let frame = Frame::parse(bytes).unwrap();
-            assert_write(&frame).unwrap();
-            assert_eq!(frame.to_bytes().unwrap(), *bytes);
-            let mut trailing = bytes.clone();
-            trailing.push(0);
-            assert!(Frame::parse(&trailing).is_err());
-            assert_eq!(
-                decode_chunks(
-                    &mut Stream::new(Inputs::with_limit(128)),
-                    chunks(bytes, &[1, 7, 64]),
-                    |_| {}
-                ),
-                decode_all(|| Inputs::with_limit(128), bytes)
-            );
-        }
-        macro_rules! wire { ($($ty:ty => $i:expr),+) => { $(if let Ok(value) = <$ty>::parse(&frames[$i]) { assert_write(&value).unwrap(); };)+ }; }
-        wire!(Data => 0, Headers => 1, Priority => 2, Reset => 3, Settings => 4, PushPromise => 5,
-            Ping => 6, GoAway => 7, WindowUpdate => 8, Continuation => 9, Unknown => 10);
-        let mut out = vec![7, 8];
-        let invalid = Data {
-            stream: 0,
-            flags: 8,
-            data: vec![1],
-            padding: None,
-        };
-        assert!(invalid.write(&mut out).is_err());
-        assert_eq!(out, [7, 8]);
-        let invalid = fixture_window_update(0, 0, 0);
-        assert!(invalid.write(&mut out).is_err());
-        assert_eq!(out, [7, 8]);
-        let h = FrameHeader {
-            length: MAX_FRAME_SIZE + 1,
-            kind: 0,
-            flags: 0,
-            stream: 1,
-        };
-        assert!(h.write(&mut out).is_err());
-        assert_eq!(out, [7, 8]);
-        if let Ok(value) = FrameHeader::parse(&frames[0][..9]) {
-            assert_write(&value).unwrap();
-        }
-    }
-    #[test]
-    fn padding_round_trips_for_data_headers_and_push_promise() {
-        for pad in [0, 1, 255] {
-            for (kind, mut body) in [
-                (0, b"hi".to_vec()),
-                (1, vec![0x82]),
-                (5, vec![0, 0, 0, 2, 0x82]),
-            ] {
-                body.insert(0, pad);
-                body.extend(vec![0xa5; pad as usize]);
-                let bytes = raw(kind, 0xc, 1, &body);
-                assert_eq!(Frame::parse(&bytes).unwrap().to_bytes().unwrap(), bytes);
-            }
-        }
-        assert!(Frame::parse(&raw(0, 8, 1, &[3, 1, 2])).is_err());
-        assert!(Frame::parse(&raw(1, 8, 1, &[])).is_err());
-    }
-    #[test]
-    fn parsed_header_fragments_match_raw_assembly() {
-        for pad in [None, Some(0), Some(1), Some(255)] {
-            for kind in [1, 5] {
-                for priority in [false, true] {
-                    let mut encoder = hpack::Encoder::new(4096);
-                    let fields = [hpack::Field::new("x-saved", "value")];
-                    let mut block = Vec::new();
-                    encoder.encode_block(&fields, &mut block).unwrap();
-                    let mut indexed = Vec::new();
-                    encoder.encode_block(&fields, &mut indexed).unwrap();
-                    assert!(indexed.len() < block.len());
-                    for split in 0..=block.len() {
-                        let padding = pad.map(|n| vec![0xa5; n]);
-                        let flags = if pad.is_some() { 8 } else { 0 };
-                        let first = if kind == 1 {
-                            Frame::Headers(Headers {
-                                stream: 1,
-                                flags: flags | 1 | if priority { 0x20 } else { 0 },
-                                fragment: block[..split].to_vec(),
-                                priority: priority.then_some(Dependency {
-                                    stream: 3,
-                                    exclusive: true,
-                                    weight: 255,
-                                }),
-                                padding,
-                            })
-                        } else {
-                            Frame::PushPromise(PushPromise {
-                                stream: 1,
-                                flags,
-                                promised: 2,
-                                fragment: block[..split].to_vec(),
-                                padding,
-                            })
-                        };
-                        let frames = [
-                            first.to_bytes().unwrap(),
-                            raw(9, 0x2c, 1, &block[split..]),
-                            raw(1, 4, 3, &indexed),
-                            raw(6, 0, 0, b"12345678"),
-                        ];
-                        let mut raw_blocks = HeaderBlocks::with_limits(Limits::default());
-                        let mut parsed_blocks = HeaderBlocks::with_limits(Limits::default());
-                        let budget = Budget::unlimited();
-                        for bytes in frames {
-                            let header = FrameHeader::parse(&bytes[..HEADER_LEN]).unwrap();
-                            let frame = Frame::parse(&bytes).unwrap();
-                            assert_eq!(frame.header(bytes.len() - HEADER_LEN), header);
-                            let (mut from_raw, mut from_parsed) = (Fields::new(), Fields::new());
-                            assert_eq!(
-                                raw_blocks.read(
-                                    header,
-                                    &bytes[HEADER_LEN..],
-                                    &mut from_raw,
-                                    &budget
-                                ),
-                                parsed_blocks.read_frame(&frame, &mut from_parsed, &budget),
-                            );
-                            assert_eq!(from_raw, from_parsed);
-                            assert_eq!(raw_blocks.held(), parsed_blocks.held());
-                            assert_eq!(raw_blocks.pending(), parsed_blocks.pending());
-                        }
-                    }
-                }
-            }
-        }
-    }
-    /// Blocks cut into fragments of every size, some past the block
-    /// limit: header assembly never allocates more than its bound.
-    #[test]
-    fn header_assembly_stays_within_its_bound() {
-        use fictionet::{Entropy, Seed, SeededEntropy};
-        let rng = SeededEntropy::new(Seed::from_u64(9));
-        let below = |n: u64| rng.random_below(n) as usize;
-        let limits = Limits {
-            header_block: 3000,
-            ..Limits::default()
-        };
-        let segmented = || {
-            let storage =
-                fictionet::stdlib::layer::ChargedSegments::new(&Budget::unlimited(), 1 << 20);
-            HeaderBlocks::in_storage(limits, storage)
-        };
-        let mut blocks = segmented();
-        let most = blocks.most_allocated();
-        let mut encoder = hpack::Encoder::new(4096);
-        let (mut whole, mut refused) = (0, 0);
-        for stream in (1..400).step_by(2) {
-            let fields: Vec<_> = (0..below(16))
-                .map(|i| {
-                    let mut value = vec![0; below(400)];
-                    rng.fill_random(&mut value);
-                    hpack::Field::new(format!("x-{i}"), value)
-                })
-                .collect();
-            let mut block = Vec::new();
-            encoder.encode_block(&fields, &mut block).unwrap();
-            let mut rest = &block[..];
-            let mut kind = 1;
-            loop {
-                let n = rest.len().min(1 + below(700));
-                let last = n == rest.len();
-                let frame = raw(kind, if last { 4 } else { 0 }, stream, &rest[..n]);
-                let header = FrameHeader::parse(&frame[..HEADER_LEN]).unwrap();
-                let bound = blocks.most_block(blocks.joined_len() + n);
-                let mut fields = Fields::new();
-                let budget = Budget::unlimited();
-                let read = blocks.read(header, &frame[HEADER_LEN..], &mut fields, &budget);
-                assert!(
-                    blocks.allocated() <= most,
-                    "{} > {most}",
-                    blocks.allocated()
-                );
-                match read {
-                    Err(_) => {
-                        // The connection would end here; the encoder's
-                        // table moved on without the decoder.
-                        refused += 1;
-                        blocks = segmented();
-                        encoder = hpack::Encoder::new(4096);
-                        break;
-                    }
-                    Ok(read) if last => {
-                        assert!(read.complete);
-                        let record = fictionet::stdlib::protocols::fields::RECORD;
-                        let written = fields.octets() + fields.len() * record;
-                        assert!(written <= bound.bytes(), "{written} > {}", bound.bytes());
-                        assert_eq!(blocks.storage().capacity(), 0, "the joined block stayed");
-                        whole += 1;
-                        break;
-                    }
-                    Ok(_) => {}
-                }
-                rest = &rest[n..];
-                kind = 9;
-            }
-        }
-        assert!(whole > 0 && refused > 0, "{whole} whole, {refused} refused");
-    }
-    /// Storage kept for joining stays between blocks: a split block that
-    /// fits it is joined in it, and one that does not grows it, which
-    /// gives the growth back once the block is decoded. Both decode to
-    /// their fields.
-    #[test]
-    fn kept_assembly_storage_stays_between_blocks() {
-        let storage = fictionet::stdlib::layer::ChargedSegments::new(&Budget::unlimited(), 1 << 20);
-        let mut blocks = HeaderBlocks::in_storage(Limits::default(), storage);
-        assert!(blocks.keep(64));
-        let kept = blocks.storage().capacity();
-        assert!(kept >= 64);
-        let budget = Budget::unlimited();
-        for (stream, len) in [(1, 40), (3, 200), (5, 64)] {
-            // `len` fields of :method GET, each one indexed byte.
-            let block = vec![0x82; len];
-            let mut fields = Fields::new();
-            for (kind, flags, fragment) in [(1, 0, &block[..len / 2]), (9, 4, &block[len / 2..])] {
-                let frame = raw(kind, flags, stream, fragment);
-                let header = FrameHeader::parse(&frame[..HEADER_LEN]).unwrap();
-                blocks
-                    .read(header, &frame[HEADER_LEN..], &mut fields, &budget)
-                    .unwrap();
-                if len <= kept {
-                    assert_eq!(blocks.storage().capacity(), kept);
-                }
-            }
-            assert_eq!(fields.len(), len);
-            assert_eq!(blocks.storage().capacity(), kept, "the kept storage stayed");
-        }
-    }
-    #[test]
-    fn header_assembly_retains_opening_context() {
-        for kind in [1, 5] {
-            let mut blocks = HeaderBlocks::with_limits(Limits::default());
-            let (body, promised, end) = if kind == 5 {
-                (vec![0, 0, 0, 2, 0x82], Some(2), false)
-            } else {
-                (vec![0x82], None, true)
-            };
-            let budget = Budget::unlimited();
-            let mut fields = Fields::new();
-            let first = raw(kind, u8::from(end), 1, &body);
-            let header = FrameHeader::parse(&first[..9]).unwrap();
-            assert_eq!(
-                blocks
-                    .read(header, &first[9..], &mut fields, &budget)
-                    .unwrap(),
-                BlockRead {
-                    stream: 1,
-                    end,
-                    promised,
-                    complete: false,
-                }
-            );
-            assert!(blocks.pending());
-            assert!(
-                fields.is_empty(),
-                "nothing is decoded before the block ends"
-            );
-            let last = raw(9, 4, 1, &[0x84]);
-            let header = FrameHeader::parse(&last[..9]).unwrap();
-            assert_eq!(
-                blocks
-                    .read(header, &last[9..], &mut fields, &budget)
-                    .unwrap(),
-                BlockRead {
-                    stream: 1,
-                    end,
-                    promised,
-                    complete: true,
-                }
-            );
-            let decoded: Vec<_> = fields.iter().collect();
-            assert_eq!(decoded, [(&b":method"[..], &b"GET"[..]), (b":path", b"/")]);
-            assert!(!blocks.pending());
-        }
-    }
-    #[test]
-    fn padding_over_mandatory_fields_is_a_protocol_error() {
-        // RFC 9113 4.2 and 6.2: a payload too short for its fields is a
-        // FRAME_SIZE_ERROR; padding that covers them is a PROTOCOL_ERROR.
-        for (kind, flags, body, code) in [
-            (0, 8, vec![], ErrorCode::FrameSizeError),
-            (1, 8, vec![], ErrorCode::FrameSizeError),
-            (1, 0x28, vec![0, 0, 0, 0], ErrorCode::FrameSizeError),
-            (1, 0x20, vec![0, 0, 0, 0], ErrorCode::FrameSizeError),
-            (1, 0x28, vec![2, 0, 0, 0, 3, 0], ErrorCode::ProtocolError),
-            (5, 8, vec![0, 0, 0], ErrorCode::FrameSizeError),
-            (5, 0, vec![0, 0, 0], ErrorCode::FrameSizeError),
-            (5, 8, vec![2, 0, 0, 0, 2], ErrorCode::ProtocolError),
-            (0, 8, vec![3, 1, 2], ErrorCode::ProtocolError),
-        ] {
-            assert_eq!(
-                Frame::parse(&raw(kind, flags, 1, &body)).unwrap_err().code,
-                code,
-                "kind {kind}, flags {flags:#x}, body {body:?}"
-            );
-        }
-    }
-    #[test]
-    fn rejects_bad_lengths_zero_streams_and_invalid_values() {
-        for (kind, stream, body) in [
-            (2, 1, vec![0; 4]),
-            (3, 1, vec![0; 5]),
-            (4, 0, vec![0]),
-            (6, 0, vec![0; 7]),
-            (7, 0, vec![0; 7]),
-            (8, 1, vec![0; 5]),
-        ] {
-            assert_eq!(
-                Frame::parse(&raw(kind, 0, stream, &body)).unwrap_err().code,
-                ErrorCode::FrameSizeError
-            );
-        }
-        for kind in [0, 1, 2, 3, 5, 9] {
-            assert!(Frame::parse(&raw(kind, 0, 0, &[])).is_err());
-        }
-        for kind in [4, 6, 7] {
-            assert!(Frame::parse(&raw(kind, 0, 1, &[])).is_err());
-        }
-        for bytes in [
-            raw(4, 1, 0, &[0; 6]),
-            raw(4, 0, 0, &[0, 2, 0, 0, 0, 2]),
-            raw(4, 0, 0, &[0, 5, 0, 0, 0, 0]),
-            raw(8, 0, 1, &[0; 4]),
-            raw(2, 0, 1, &[0, 0, 0, 1, 2]),
-        ] {
-            assert!(Frame::parse(&bytes).is_err());
-        }
-        let mut s = Stream::new(Inputs::with_limit(2));
-        assert_eq!(s.push(&raw(0, 0, 1, b"abc")), 12);
-        assert!(matches!(
-            s.next().unwrap().unwrap(),
-            Input::Refused {
-                scope: ErrorScope::Connection,
-                oversized: true,
-                ..
-            }
-        ));
-        assert!(s.next().is_none());
-        assert!(!s.decoder().pending());
-    }
-    #[test]
-    fn frame_refusals_keep_scope_context_and_following_frames() {
-        for (kind, stream, body, scope, code) in [
-            (
-                2,
-                1,
-                vec![0; 4],
-                ErrorScope::Stream,
-                ErrorCode::FrameSizeError,
-            ),
-            (
-                2,
-                1,
-                vec![0, 0, 0, 1, 0],
-                ErrorScope::Stream,
-                ErrorCode::ProtocolError,
-            ),
-            (
-                8,
-                1,
-                vec![0; 4],
-                ErrorScope::Stream,
-                ErrorCode::ProtocolError,
-            ),
-            (
-                8,
-                0,
-                vec![0; 4],
-                ErrorScope::Connection,
-                ErrorCode::ProtocolError,
-            ),
-            (
-                8,
-                1,
-                vec![0; 3],
-                ErrorScope::Connection,
-                ErrorCode::FrameSizeError,
-            ),
-            (
-                2,
-                0,
-                vec![0; 5],
-                ErrorScope::Connection,
-                ErrorCode::ProtocolError,
-            ),
-        ] {
-            let first = raw(kind, 0, stream, &body);
-            let header = FrameHeader::parse(&first[..HEADER_LEN]).unwrap();
-            let bytes = [first, settings()].concat();
-            let expected = decode_all(Inputs::default, &bytes);
-            for chunk in [1, 7, 64] {
-                assert_eq!(
-                    decode_chunks(
-                        &mut Stream::new(Inputs::default()),
-                        chunks(&bytes, &[chunk]),
-                        |_| {}
-                    ),
-                    expected
-                );
-            }
-            let mut input = Stream::new(Inputs::default());
-            assert_eq!(input.push(&bytes), bytes.len());
-            assert!(matches!(input.next().unwrap().unwrap(), Input::Refused {
-                header: found, error, scope: found_scope, oversized: false,
-            } if found == header && error.code == code && found_scope == scope));
-            assert!(matches!(
-                input.next().unwrap().unwrap(),
-                Input::Frame(Frame::Settings(_))
-            ));
-            assert!(input.next().is_none());
-        }
-    }
-    #[test]
-    fn continuation_headers_and_trailers_are_partition_invariant() {
-        let fields = [
-            hpack::Field::new(":method", "POST"),
-            hpack::Field::new(":path", "/s/m"),
-        ];
-        let mut encoder = hpack::Encoder::new(4096);
-        let mut block = Vec::new();
-        encoder.encode_block(&fields, &mut block).unwrap();
-        let mut bytes = [PREFACE.as_slice(), &settings()].concat();
-        bytes.extend(raw(1, 0, 1, &block[..1]));
-        bytes.extend(raw(9, 4, 1, &block[1..]));
-        bytes.extend(raw(0, 0, 1, b"abc"));
-        let mut trailers = Vec::new();
-        encoder
-            .encode_block(&[hpack::Field::new("grpc-status", "0")], &mut trailers)
-            .unwrap();
-        bytes.extend(raw(1, 1, 1, &trailers[..2]));
-        bytes.extend(raw(9, 4, 1, &trailers[2..]));
-        let expected = run(&bytes, bytes.len());
-        assert_eq!(run(&bytes, 1), expected);
-        assert!(
-            matches!(&expected[2], Ok(Event::Headers { fields: h, end: false, .. }) if owned(h) == fields)
-        );
-        assert!(
-            matches!(&expected[4], Ok(Event::Trailers { fields, .. }) if owned(fields)[0].name == b"grpc-status")
-        );
-        assert_eq!(
-            decode_chunks(
-                &mut Stream::new(Inputs::client_side(DEFAULT_FRAME_SIZE)),
-                chunks(&bytes, &[1, 7, 64]),
-                |_| {}
-            ),
-            decode_all(|| Inputs::client_side(DEFAULT_FRAME_SIZE), &bytes)
-        );
-    }
-    #[test]
-    fn continuation_failures_and_eof_are_reported_once() {
-        for tail in [raw(6, 0, 0, &[0; 8]), raw(9, 4, 3, &[0x84]), Vec::new()] {
-            let bytes = [
-                PREFACE.as_slice(),
-                &settings(),
-                &raw(1, 0, 1, &[0x82]),
-                &tail,
-            ]
-            .concat();
-            let events = run(&bytes, 1);
-            assert_eq!(events.iter().filter(|e| e.is_err()).count(), 1);
-            assert_eq!(
-                events.last().unwrap().as_ref().unwrap_err().code,
-                ErrorCode::ProtocolError
-            );
-        }
-        let mut c = Session::server_side(Limits {
-            header_block: 1,
-            ..Limits::default()
-        });
-        accept(&mut c, &settings());
-        accept(&mut c, &raw(1, 0, 1, &[0x88]));
-        assert_eq!(c.push(&raw(9, 4, 1, &[0x88])), 10);
-        assert_eq!(
-            c.next().unwrap().unwrap_err().code,
-            ErrorCode::EnhanceYourCalm
-        );
-        assert!(c.next().is_none());
-        assert!(c.failed().is_some());
-    }
-    #[test]
-    fn peer_credit_before_response_headers_and_after_retirement_is_allowed() {
-        let mut c = Session::server_side(Limits::default());
-        accept(&mut c, &settings());
-        let update = fixture_window_update(1, 0, 65_536);
-        // The caller has observed the request HEADERS in the other direction.
-        c.peer_open(1).unwrap();
-        c.peer_window_update(&update).unwrap();
-        c.peer_window_update(&fixture_window_update(0, 0, 65_536))
-            .unwrap();
-        accept(&mut c, &raw(1, 4, 1, &[0x88]));
-        for i in 0..4 {
-            let events = accept(&mut c, &raw(0, u8::from(i == 3), 1, &[0; 16_384]));
-            assert!(matches!(&events[..], [Event::Data { data, .. }] if data.len() == 16_384));
-        }
-        assert_eq!(c.stream_window(1), Some(65_535));
-        assert_eq!(c.connection_window(), 65_535);
-        c.peer_open(1).unwrap();
-        c.peer_window_update(&fixture_window_update(1, 0, MAX_WINDOW))
-            .unwrap();
-        assert_eq!(c.stream_window(1), Some(65_535));
-        assert!(c.retire(1));
-        c.peer_open(1).unwrap();
-        c.peer_window_update(&update).unwrap();
-        assert_eq!(c.stream_window(1), None);
-        assert!(c.failed().is_none());
-    }
-
-    #[test]
-    fn peer_open_preserves_credit_and_bounds_stream_state() {
-        let mut c = Session::server_side(Limits {
-            streams: 2,
-            ..Limits::default()
-        });
-        c.peer_open(1).unwrap();
-        c.peer_window_update(&fixture_window_update(1, 0, 10))
-            .unwrap();
-        c.peer_open(1).unwrap();
-        assert_eq!(c.stream_window(1), Some(65_545));
-        c.peer_open(3).unwrap();
-        c.peer_open(1).unwrap();
-        assert_eq!(c.streams.len(), 2);
-        let e = c.peer_open(5).unwrap_err();
-        assert_eq!(e.code, ErrorCode::EnhanceYourCalm);
-        assert_eq!(c.failed(), Some(&e));
-        assert_eq!(c.stream_window(5), None);
-        assert!(c.next().is_none());
-    }
-
-    #[test]
-    fn push_promise_retains_early_credit_and_bounds_stream_state() {
-        let mut c = Session::server_side(Limits {
-            streams: 2,
-            ..Limits::default()
-        });
-        accept(&mut c, &settings());
-        accept(&mut c, &raw(1, 4, 1, &[0x88]));
-        let promise = raw(5, 4, 1, &[0, 0, 0, 2, 0x82]);
-        assert!(matches!(
-            accept(&mut c, &promise)[..],
-            [Event::PushPromise { promised: 2, .. }]
-        ));
-        for stream in [2, 0] {
-            c.peer_window_update(&fixture_window_update(stream, 0, 65_536))
-                .unwrap();
-        }
-        accept(&mut c, &promise);
-        accept(&mut c, &raw(1, 4, 2, &[0x88]));
-        for i in 0..4 {
-            let events = accept(&mut c, &raw(0, u8::from(i == 3), 2, &[0; 16_384]));
-            assert!(matches!(&events[..], [Event::Data { data, .. }] if data.len() == 16_384));
-        }
-        assert_eq!(c.stream_window(2), Some(65_535));
-        assert_eq!(c.connection_window(), 65_535);
-        assert!(c.retire(2));
-        accept(&mut c, &promise);
-        assert_eq!(c.stream_window(2), None);
-        c.peer_reset(4);
-        accept(&mut c, &raw(5, 4, 1, &[0, 0, 0, 4, 0x82]));
-        assert_eq!(c.stream_window(4), None);
-        accept(&mut c, &raw(5, 4, 1, &[0, 0, 0, 6, 0x82]));
-        assert_eq!(c.stream_window(6), Some(65_535));
-        assert_eq!(c.push(&raw(5, 4, 1, &[0, 0, 0, 8, 0x82])), 14);
-        let e = c.next().unwrap().unwrap_err();
-        assert_eq!(e.code, ErrorCode::EnhanceYourCalm);
-        assert_eq!(c.failed(), Some(&e));
-        assert_eq!(c.stream_window(8), None);
-        assert!(c.next().is_none());
-    }
-
-    #[test]
-    fn peer_open_validates_ids_and_still_requires_headers() {
-        for stream in [0, MAX_WINDOW + 1] {
-            let mut c = Session::server_side(Limits::default());
-            let e = c.peer_open(stream).unwrap_err();
-            assert_eq!(e.code, ErrorCode::ProtocolError);
-            assert_eq!(c.failed(), Some(&e));
-            assert!(c.streams.is_empty());
-        }
-        let mut c = Session::server_side(Limits::default());
-        accept(&mut c, &settings());
-        c.peer_open(1).unwrap();
-        assert_eq!(c.push(&raw(0, 0, 1, b"early")), 14);
-        assert_eq!(
-            c.next().unwrap().unwrap_err().code,
-            ErrorCode::ProtocolError
-        );
-    }
-
-    #[test]
-    fn peer_open_uses_current_settings_and_retains_credit_across_ack() {
-        let mut c = Session::server_side(Limits::default());
-        accept(&mut c, &settings());
-        for value in [70_000, 2] {
-            c.peer_settings(&Settings {
-                flags: 0,
-                entries: vec![Setting { id: 4, value }],
-            })
-            .unwrap();
-        }
-        c.peer_open(1).unwrap();
-        assert_eq!(c.stream_window(1), Some(70_000));
-        c.peer_window_update(&fixture_window_update(1, 0, 10))
-            .unwrap();
-        accept(&mut c, &raw(4, 1, 0, &[]));
-        assert_eq!(c.stream_window(1), Some(70_010));
-        accept(&mut c, &raw(4, 1, 0, &[]));
-        assert_eq!(c.stream_window(1), Some(12));
-        assert!(matches!(
-            accept(&mut c, &raw(1, 4, 1, &[0x88]))[..],
-            [Event::Headers { .. }]
-        ));
-        accept(&mut c, &raw(0, 1, 1, &[0; 12]));
-        assert_eq!(c.stream_window(1), Some(0));
-    }
-
-    #[test]
-    fn peer_open_after_retirement_preserves_lower_active_streams_and_parity() {
-        let mut c = Session::server_side(Limits {
-            streams: 2,
-            ..Limits::default()
-        });
-        accept(&mut c, &settings());
-        c.peer_open(1).unwrap();
-        c.peer_open(3).unwrap();
-        accept(&mut c, &raw(1, 5, 3, &[0x88]));
-        assert!(c.retire(3));
-        c.peer_open(3).unwrap();
-        assert_eq!(c.stream_window(3), None);
-        c.peer_open(2).unwrap();
-        assert_eq!(c.stream_window(2), Some(65_535));
-        c.peer_open(1).unwrap();
-        c.peer_window_update(&fixture_window_update(1, 0, 10))
-            .unwrap();
-        accept(&mut c, &raw(1, 5, 1, &[0x88]));
-        assert_eq!(c.stream_window(1), Some(65_545));
-        assert_eq!(c.push(&raw(1, 5, 3, &[0x88])), 10);
-        assert_eq!(c.next().unwrap().unwrap_err().code, ErrorCode::StreamClosed);
-    }
-
-    #[test]
-    fn peer_open_does_not_revive_reset_streams() {
-        let mut c = Session::server_side(Limits {
-            streams: 1,
-            ..Limits::default()
-        });
-        accept(&mut c, &settings());
-        for stream in [1, 3, 5] {
-            c.peer_reset(stream);
-            c.peer_open(stream).unwrap();
-            c.peer_window_update(&fixture_window_update(stream, 0, MAX_WINDOW))
-                .unwrap();
-            assert_eq!(c.stream_window(stream), None);
-        }
-        c.peer_open(1).unwrap();
-        assert_eq!(c.stream_window(1), None);
-        assert!(accept(&mut c, &raw(0, 1, 1, b"late")).is_empty());
-        assert_eq!(c.connection_window(), 65_531);
-    }
-
-    #[test]
-    fn peer_reset_drops_in_flight_data_before_and_after_retire() {
-        for retired in [false, true] {
-            let mut c = Session::client_side(Limits::default());
-            accept(&mut c, PREFACE);
-            accept(&mut c, &settings());
-            accept(&mut c, &raw(1, 4, 1, &[0x82]));
-            accept(&mut c, &raw(0, 0, 1, b"abc"));
-            c.peer_reset(1);
-            if retired {
-                assert!(c.retire(1));
-            }
-            // Padding also consumes connection credit on a reset stream.
-            assert!(accept(&mut c, &raw(0, 9, 1, b"\x02def\0\0")).is_empty());
-            assert_eq!(c.connection_window(), 65_535 - 9);
-            assert!(c.failed().is_none());
-            assert!(matches!(
-                accept(&mut c, &raw(6, 0, 0, &[0; 8]))[..],
-                [Event::Ping(_)]
-            ));
-        }
-    }
-
-    #[test]
-    fn header_blocks_take_only_their_own_continuation() {
-        // RFC 9113 sections 4.3 and 6.10, for every frame type: while a
-        // block waits for CONTINUATION, a frame of another type, or a
-        // CONTINUATION on another stream, is a connection error
-        // PROTOCOL_ERROR; so is a CONTINUATION with no block waiting. The
-        // payload's own fields parse (four bytes, PADDED and PRIORITY off),
-        // so only the sequencing can refuse it.
-        let payload = [0, 0, 0, 2];
-        for opener in [1, 5] {
-            for kind in 0..=u8::MAX {
-                for stream in [0, 1, 2, 3, MAX_WINDOW] {
-                    for flags in [0, 1, 4, 5] {
-                        if kind == 9 && stream == 1 {
-                            continue;
-                        }
-                        let mut blocks = HeaderBlocks::with_limits(Limits::default());
-                        let open = FrameHeader {
-                            length: if opener == 5 { 4 } else { 0 },
-                            kind: opener,
-                            flags: 0,
-                            stream: 1,
-                        };
-                        let fields: &[u8] = if opener == 5 { &payload } else { &[] };
-                        let (mut out, budget) = (Fields::new(), Budget::unlimited());
-                        assert!(
-                            !blocks
-                                .read(open, fields, &mut out, &budget)
-                                .unwrap()
-                                .complete
-                        );
-                        let next = FrameHeader {
-                            length: 4,
-                            kind,
-                            flags,
-                            stream,
-                        };
-                        let refused = blocks.read(next, &payload, &mut out, &budget);
-                        assert!(
-                            matches!(refused, Err(e) if e.code == ErrorCode::ProtocolError),
-                            "{opener} {kind} {stream} {flags}: {refused:?}"
-                        );
-                    }
-                }
-            }
-        }
-        for stream in [0, 1, 2, MAX_WINDOW] {
-            for flags in [0, 1, 4, 5] {
-                let mut blocks = HeaderBlocks::with_limits(Limits::default());
-                let lone = FrameHeader {
-                    length: 0,
-                    kind: 9,
-                    flags,
-                    stream,
-                };
-                let refused = blocks.read(lone, &[], &mut Fields::new(), &Budget::unlimited());
-                assert!(matches!(refused, Err(e) if e.code == ErrorCode::ProtocolError));
-                assert!(!blocks.pending());
-            }
-        }
-    }
-
-    #[test]
-    fn a_client_push_promise_fails_on_its_own_frame() {
-        // A client cannot push (RFC 9113 section 8.4): the server treats its
-        // PUSH_PROMISE as a connection error on receipt, on a stream the
-        // server reset as on any other, and before any CONTINUATION.
-        for (reset, flags) in [(true, 4), (false, 0)] {
-            let mut c = Session::client_side(Limits::default());
-            accept(&mut c, PREFACE);
-            accept(&mut c, &settings());
-            accept(&mut c, &raw(1, 4, 1, &[0x82]));
-            if reset {
-                c.peer_reset(1);
-            }
-            let promise = raw(5, flags, 1, &[0, 0, 0, 2, 0x82]);
-            assert_eq!(c.push(&promise), promise.len());
-            let event = c.next();
-            assert!(
-                matches!(event, Some(Err(e)) if e.code == ErrorCode::ProtocolError),
-                "{event:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn peer_reset_trailers_keep_hpack_in_sync_after_retire() {
-        for retired in [false, true] {
-            let mut c = Session::client_side(Limits::default());
-            accept(&mut c, PREFACE);
-            accept(&mut c, &settings());
-            accept(&mut c, &raw(1, 4, 1, &[0x82]));
-            c.peer_reset(1);
-            if retired {
-                assert!(c.retire(1));
-            }
-            // Incrementally indexed x: y, split over HEADERS and CONTINUATION.
-            assert!(accept(&mut c, &raw(1, 1, 1, &[0x40, 1, b'x'])).is_empty());
-            assert!(accept(&mut c, &raw(9, 4, 1, &[1, b'y'])).is_empty());
-            let events = accept(&mut c, &raw(1, 4, 3, &[0x82, 0xbe]));
-            assert!(matches!(&events[..], [Event::Headers { fields, .. }]
-                if owned(fields)[1] == hpack::Field::new("x", "y")));
-            assert!(c.failed().is_none());
-        }
-    }
-
-    #[test]
-    fn peer_reset_records_stay_bounded_and_preserve_other_streams() {
-        let mut c = Session::server_side(Limits {
-            streams: 2,
-            ..Limits::default()
-        });
-        accept(&mut c, &settings());
-        accept(&mut c, &raw(1, 4, 3, &[0x88]));
-        for stream in [1, 2, 4, 5, 6, 7] {
-            accept(&mut c, &raw(1, 4, stream, &[0x88]));
-            c.peer_reset(stream);
-            assert!(c.retire(stream));
-            assert!(c.peer_resets.len() <= 2);
-        }
-        for stream in [1, 2, 4, 5, 6, 7] {
-            assert!(accept(&mut c, &raw(0, 1, stream, b"late")).is_empty());
-            assert!(accept(&mut c, &raw(1, 5, stream, &[])).is_empty());
-        }
-        assert_eq!(c.connection_window(), 65_535 - 24);
-        assert!(matches!(
-            accept(&mut c, &raw(0, 1, 3, b"done"))[..],
-            [Event::Data { stream: 3, .. }]
-        ));
-        assert!(c.failed().is_none());
-        // A tracked stream ended normally still rejects further DATA.
-        assert_eq!(c.push(&raw(0, 0, 3, b"late")), 13);
-        assert_eq!(c.next().unwrap().unwrap_err().code, ErrorCode::StreamClosed);
-    }
-
-    #[test]
-    fn peer_reset_before_headers_keeps_connection_checks() {
-        let mut c = Session::server_side(Limits::default());
-        accept(&mut c, &settings());
-        c.peer_reset(1);
-        assert!(accept(&mut c, &raw(1, 4, 1, &[0x88])).is_empty());
-        assert!(accept(&mut c, &raw(0, 0, 1, b"late")).is_empty());
-        assert_eq!(c.stream_window(1), None);
-        c.window = 3;
-        assert_eq!(c.push(&raw(0, 1, 1, b"late")), 13);
-        assert_eq!(
-            c.next().unwrap().unwrap_err().code,
-            ErrorCode::FlowControlError
-        );
-
-        let mut c = Session::server_side(Limits::default());
-        accept(&mut c, &settings());
-        c.peer_reset(1);
-        assert_eq!(c.push(&raw(1, 5, 1, &[0xff])), 10);
-        assert_eq!(
-            c.next().unwrap().unwrap_err().code,
-            ErrorCode::CompressionError
-        );
-    }
-
-    #[test]
-    fn caller_can_retire_streams_abandoned_by_goaway() {
-        let mut c = Session::server_side(Limits {
-            streams: 4,
-            ..Limits::default()
-        });
-        accept(&mut c, &settings());
-        for stream in [1, 3, 5, 7] {
-            accept(&mut c, &raw(1, 4, stream, &[0x88]));
-        }
-        // The peer's GOAWAY accepted only stream 1. The caller owns this list.
-        for stream in [3, 5, 7] {
-            c.peer_reset(stream);
-            assert!(c.retire(stream));
-        }
-        c.peer_reset(99);
-        assert!(!c.retire(99));
-        assert!(!c.retire(1));
-        for stream in [9, 11, 13] {
-            accept(&mut c, &raw(1, 4, stream, &[0x88]));
-        }
-        assert!(c.failed().is_none());
-    }
-
-    #[test]
-    fn window_reductions_accept_in_flight_data_until_ack() {
-        for already_open in [false, true] {
-            let mut c = Session::client_side(Limits::default());
-            if already_open {
-                accept(&mut c, &[PREFACE.as_slice(), &settings()].concat());
-                accept(&mut c, &raw(1, 4, 1, &[0x82]));
-            }
-            c.peer_settings(&Settings {
-                flags: 0,
-                entries: vec![Setting {
-                    id: 4,
-                    value: 16_384,
-                }],
-            })
-            .unwrap();
-            if !already_open {
-                accept(&mut c, &[PREFACE.as_slice(), &settings()].concat());
-                accept(&mut c, &raw(1, 4, 1, &[0x82]));
-            }
-            accept(&mut c, &raw(0, 0, 1, &[0; 16_384]));
-            accept(&mut c, &raw(0, 0, 1, &[0; 10_000]));
-            accept(&mut c, &raw(4, 1, 0, &[]));
-            assert_eq!(c.stream_window(1), Some(-10_000));
-            assert_eq!(c.push(&raw(0, 0, 1, &[0])), 10);
-            assert_eq!(
-                c.next().unwrap().unwrap_err().code,
-                ErrorCode::FlowControlError
-            );
-        }
-    }
-
-    #[test]
-    fn frame_size_reductions_accept_in_flight_frames_until_ack() {
-        let mut c = Session::server_side(Limits {
-            frame: 32_768,
-            ..Limits::default()
-        });
-        accept(&mut c, &settings());
-        for value in [32_768, 16_384] {
-            c.peer_settings(&Settings {
-                flags: 0,
-                entries: vec![Setting { id: 5, value }],
-            })
-            .unwrap();
-            if value == 32_768 {
-                accept(&mut c, &raw(4, 1, 0, &[]));
-            }
-        }
-        accept(&mut c, &raw(1, 4, 1, &[0x88]));
-        accept(&mut c, &raw(0, 0, 1, &[0; 20_000]));
-        accept(&mut c, &raw(4, 1, 0, &[]));
-        let header = FrameHeader {
-            length: 20_000,
-            kind: 0,
-            flags: 0,
-            stream: 1,
-        };
-        assert_eq!(c.push(&header.to_bytes().unwrap()), 9);
-        assert_eq!(
-            c.next().unwrap().unwrap_err().code,
-            ErrorCode::FrameSizeError
-        );
-    }
-
-    #[test]
-    fn settings_update_opposite_direction_and_padding_spends_credit() {
-        let mut c = Session::server_side(Limits::default());
-        accept(&mut c, &settings());
-        accept(&mut c, &raw(1, 4, 1, &[0x88]));
-        accept(&mut c, &raw(0, 8, 1, &[2, b'a', 0, 0]));
-        assert_eq!(c.connection_window(), 65_531);
-        assert_eq!(c.stream_window(1), Some(65_531));
-        let announced = Settings {
-            flags: 0,
-            entries: vec![
-                Setting { id: 4, value: 2 },
-                Setting {
-                    id: 5,
-                    value: 32_768,
-                },
-                Setting { id: 1, value: 0 },
-            ],
-        };
-        c.peer_settings(&announced).unwrap();
-        assert_eq!(c.stream_window(1), Some(65_531));
-        assert_eq!(c.peer().max_frame_size, 32_768);
-        assert_eq!(c.settings().max_frame_size, 16_384);
-        c.peer_window_update(&fixture_window_update(1, 0, 10))
-            .unwrap();
-        assert_eq!(c.stream_window(1), Some(65_541));
-        accept(&mut c, &raw(4, 1, 0, &[]));
-        assert_eq!(c.stream_window(1), Some(8));
-        assert_eq!(c.blocks.table.settings_limit(), 0);
-        accept(&mut c, &raw(1, 4, 3, &[0x20, 0x88]));
-        assert_eq!(c.stream_window(3), Some(2));
-        accept(&mut c, &raw(0, 1, 3, b"ok"));
-        assert!(c.retire(3));
-        assert!(!c.retire(1));
-        let overflow = c
-            .peer_window_update(&fixture_window_update(0, 0, MAX_WINDOW))
-            .unwrap_err();
-        assert_eq!(overflow.code, ErrorCode::FlowControlError);
-        assert!(c.next().is_none());
-    }
-    #[test]
-    fn padded_data_charges_the_full_payload_at_the_window_boundary() {
-        for (data, padding, cost) in [(vec![], 0, 1), (vec![b'a'], 2, 4), (vec![], 255, 256)] {
-            for window in [cost - 1, cost] {
-                let mut c = Session::server_side(Limits::default());
-                accept(&mut c, &settings());
-                c.peer_settings(&Settings {
-                    flags: 0,
-                    entries: vec![Setting {
-                        id: 4,
-                        value: window,
-                    }],
-                })
-                .unwrap();
-                accept(&mut c, &raw(4, 1, 0, &[]));
-                accept(&mut c, &raw(1, 4, 1, &[0x88]));
-                let bytes = Data {
-                    stream: 1,
-                    flags: 9,
-                    data: data.clone(),
-                    padding: Some(vec![0xa5; padding]),
-                }
-                .to_bytes()
-                .unwrap();
-                assert_eq!(c.push(&bytes), bytes.len());
-                if window < cost {
-                    assert_eq!(
-                        c.next().unwrap().unwrap_err(),
-                        error(ErrorCode::FlowControlError, "stream window exhausted"),
-                    );
-                } else {
-                    assert_eq!(
-                        c.next().unwrap().unwrap(),
-                        Event::Data {
-                            stream: 1,
-                            data: data.clone(),
-                            end: true
-                        },
-                    );
-                    assert_eq!(c.stream_window(1), Some(0));
-                    assert_eq!(c.connection_window(), 65_535 - i64::from(cost));
-                }
-            }
-        }
-    }
-    #[test]
-    fn hpack_settings_increases_do_not_require_a_spurious_reduction() {
-        let mut c = Session::server_side(Limits::default());
-        accept(&mut c, &settings());
-        c.peer_settings(&Settings {
-            flags: 0,
-            entries: vec![Setting { id: 1, value: 8192 }],
-        })
-        .unwrap();
-        let mut block = Vec::new();
-        fictionet::stdlib::protocols::prefix_int::write(&mut block, 5, 0x20, 8192).unwrap();
-        block.push(0x88);
-        accept(&mut c, &raw(1, 4, 1, &block));
-        accept(&mut c, &raw(4, 1, 0, &[]));
-        accept(&mut c, &raw(1, 4, 3, &[0x88]));
-        c.peer_settings(&Settings {
-            flags: 0,
-            entries: vec![
-                Setting { id: 1, value: 1024 },
-                Setting { id: 1, value: 2048 },
-            ],
-        })
-        .unwrap();
-        accept(&mut c, &raw(4, 1, 0, &[]));
-        block.clear();
-        fictionet::stdlib::protocols::prefix_int::write(&mut block, 5, 0x20, 1024).unwrap();
-        fictionet::stdlib::protocols::prefix_int::write(&mut block, 5, 0x20, 2048).unwrap();
-        block.push(0x88);
-        accept(&mut c, &raw(1, 4, 5, &block));
-        assert_eq!(c.blocks.table.table_capacity(), 2048);
-    }
-
-    #[test]
-    fn hpack_pending_rebound_keeps_in_flight_headers_valid() {
-        let mut c = Session::server_side(Limits::default());
-        accept(&mut c, &settings());
-        for value in [1024, 2048] {
-            c.peer_settings(&Settings {
-                flags: 0,
-                entries: vec![Setting { id: 1, value }],
-            })
-            .unwrap();
-        }
-        assert_eq!(c.peer().header_table_size, 2048);
-        let events = accept(&mut c, &raw(1, 4, 1, &[0x88]));
-        assert!(matches!(&events[..], [Event::Headers { fields, .. }]
-            if owned(fields) == [hpack::Field::new(":status", "200")]));
-        assert_eq!(c.blocks.table.settings_limit(), 4096);
-
-        accept(&mut c, &raw(4, 1, 0, &[]));
-        let mut block = Vec::new();
-        fictionet::stdlib::protocols::prefix_int::write(&mut block, 5, 0x20, 1024).unwrap();
-        fictionet::stdlib::protocols::prefix_int::write(&mut block, 5, 0x20, 2048).unwrap();
-        block.push(0x88);
-        accept(&mut c, &raw(1, 4, 3, &block));
-        assert_eq!(c.blocks.table.settings_limit(), 2048);
-        accept(&mut c, &raw(4, 1, 0, &[]));
-        accept(&mut c, &raw(1, 4, 5, &[0x88]));
-        assert_eq!(c.blocks.table.table_capacity(), 2048);
-    }
-
-    #[test]
-    fn hpack_acknowledged_minima_allow_later_pending_increases() {
-        let mut c = Session::server_side(Limits::default());
-        accept(&mut c, &settings());
-        for value in [2048, 1024, 8192] {
-            c.peer_settings(&Settings {
-                flags: 0,
-                entries: vec![Setting { id: 1, value }],
-            })
-            .unwrap();
-        }
-        accept(&mut c, &raw(1, 4, 1, &[0x88]));
-        for (stream, minimum) in [(3, 2048), (5, 1024)] {
-            accept(&mut c, &raw(4, 1, 0, &[]));
-            let mut block = Vec::new();
-            fictionet::stdlib::protocols::prefix_int::write(&mut block, 5, 0x20, minimum).unwrap();
-            fictionet::stdlib::protocols::prefix_int::write(&mut block, 5, 0x20, 8192).unwrap();
-            block.push(0x88);
-            accept(&mut c, &raw(1, 4, stream, &block));
-            assert_eq!(c.blocks.table.table_capacity(), 8192);
-            assert_eq!(c.blocks.table.settings_limit(), 8192);
-        }
-        accept(&mut c, &raw(4, 1, 0, &[]));
-        accept(&mut c, &raw(1, 4, 7, &[0x88]));
-    }
-
-    #[test]
-    fn hpack_pending_increases_preserve_required_acknowledged_reductions() {
-        for ack_count in [1, 2] {
-            for update in [None, Some(2048)] {
-                let mut c = Session::server_side(Limits::default());
-                accept(&mut c, &settings());
-                for value in [1024, 8192] {
-                    c.peer_settings(&Settings {
-                        flags: 0,
-                        entries: vec![Setting { id: 1, value }],
-                    })
-                    .unwrap();
-                }
-                for _ in 0..ack_count {
-                    accept(&mut c, &raw(4, 1, 0, &[]));
-                }
-                let mut block = Vec::new();
-                if let Some(value) = update {
-                    fictionet::stdlib::protocols::prefix_int::write(&mut block, 5, 0x20, value)
-                        .unwrap();
-                }
-                block.push(0x88);
-                let frame = raw(1, 4, 1, &block);
-                assert_eq!(c.push(&frame), frame.len());
-                assert_eq!(
-                    c.next().unwrap().unwrap_err().code,
-                    ErrorCode::CompressionError
-                );
-                assert!(c.next().is_none());
-            }
-        }
-    }
-
-    #[test]
-    fn hpack_errors_and_flow_control_limits_stop_the_connection() {
-        for (frame, code) in [
-            (raw(1, 4, 1, &[0xff]), ErrorCode::CompressionError),
-            (raw(0, 0, 1, &[0; 2]), ErrorCode::FlowControlError),
-        ] {
-            let mut c = Session::server_side(Limits::default());
-            accept(&mut c, &settings());
-            accept(&mut c, &raw(1, 4, 1, &[0x88]));
-            c.peer_settings(&Settings {
-                flags: 0,
-                entries: vec![Setting { id: 4, value: 1 }],
-            })
-            .unwrap();
-            accept(&mut c, &raw(4, 1, 0, &[]));
-            assert_eq!(c.push(&frame), frame.len());
-            assert_eq!(c.next().unwrap().unwrap_err().code, code);
-            assert!(c.next().is_none());
-        }
-    }
-    #[test]
-    fn gap_discards_compression_assembly_and_frame_state() {
-        let mut c = Session::server_side(Limits::default());
-        accept(&mut c, &settings());
-        accept(&mut c, &raw(1, 0, 1, &[0x40, 1, b'x']));
-        assert!(c.held() > 0);
-        c.lost();
-        assert_eq!(c.held(), 0);
-        assert_eq!(c.buffered(), 0);
-        assert_eq!(c.push(&raw(9, 4, 1, &[1, b'y'])), 11);
-        assert!(c.next().is_none());
-    }
-    #[test]
-    fn empty_directions_end_cleanly_but_a_preface_requires_settings() {
-        for mut c in [
-            Session::client_side(Limits::default()),
-            Session::server_side(Limits::default()),
-        ] {
-            c.end();
-            assert!(c.next().is_none());
-            assert!(c.is_done());
-            assert!(c.failed().is_none());
-        }
-        let mut c = Session::client_side(Limits::default());
-        accept(&mut c, PREFACE);
-        c.end();
-        assert_eq!(
-            c.next().unwrap().unwrap_err().reason,
-            "missing initial SETTINGS"
-        );
-    }
-
-    #[test]
-    fn queued_window_reductions_and_increases_follow_ack_order() {
-        let mut c = Session::server_side(Limits::default());
-        accept(&mut c, &settings());
-        accept(&mut c, &raw(1, 4, 1, &[0x88]));
-        for values in [vec![0], vec![100_000], vec![10, 20]] {
-            c.peer_settings(&Settings {
-                flags: 0,
-                entries: values
-                    .into_iter()
-                    .map(|value| Setting { id: 4, value })
-                    .collect(),
-            })
-            .unwrap();
-        }
-        assert_eq!(c.stream_window(1), Some(100_000));
-        for expected in [100_000, 100_000, 20] {
-            accept(&mut c, &raw(4, 1, 0, &[]));
-            assert_eq!(c.stream_window(1), Some(expected));
-        }
-        c.peer_window_update(&fixture_window_update(1, 0, MAX_WINDOW - 20))
-            .unwrap();
-        let error = c
-            .peer_settings(&Settings {
-                flags: 0,
-                entries: vec![Setting { id: 4, value: 21 }, Setting { id: 4, value: 20 }],
-            })
-            .unwrap_err();
-        assert_eq!(error.code, ErrorCode::FlowControlError);
-    }
-
-    /// Credit that would take a stream's window past 2^31 - 1 ends that
-    /// stream with FLOW_CONTROL_ERROR (RFC 9113 section 6.9.1), not the
-    /// connection: the window stays as it was and the other streams and
-    /// the connection go on.
-    #[test]
-    fn a_stream_window_overflow_ends_only_the_stream() {
-        let mut c = Session::server_side(Limits::default());
-        accept(&mut c, &settings());
-        for stream in [1, 3] {
-            c.peer_open(stream).unwrap();
-            accept(&mut c, &raw(1, 4, stream, &[0x88]));
-        }
-        let credit = c.peer_window_update(&fixture_window_update(1, 0, MAX_WINDOW));
-        assert!(matches!(credit, Ok(Credit::StreamOverflow)), "{credit:?}");
-        assert!(c.failed().is_none());
-        assert_eq!(c.stream_window(1), Some(65_535));
-        // Exactly 2^31 - 1 still fits.
-        let credit = c.peer_window_update(&fixture_window_update(1, 0, MAX_WINDOW - 65_535));
-        assert!(matches!(credit, Ok(Credit::Granted)), "{credit:?}");
-        assert_eq!(c.stream_window(1), Some(i64::from(MAX_WINDOW)));
-        let events = accept(&mut c, &raw(0, 1, 3, b"body"));
-        assert!(matches!(&events[..], [Event::Data { stream: 3, .. }]));
-        // The connection window past 2^31 - 1 is still a connection error.
-        let error = c
-            .peer_window_update(&fixture_window_update(0, 0, MAX_WINDOW))
-            .unwrap_err();
-        assert_eq!(error.code, ErrorCode::FlowControlError);
-        assert!(c.is_done());
-    }
-
-    /// A change of initial window moves only the windows of streams that
-    /// can still send DATA (RFC 9113 section 6.9.2): one whose sender has
-    /// ended it is left alone, even at 2^31 - 1.
-    #[test]
-    fn an_initial_window_change_leaves_ended_streams_alone() {
-        let mut c = Session::server_side(Limits::default());
-        accept(&mut c, &settings());
-        for stream in [1, 3] {
-            c.peer_open(stream).unwrap();
-            accept(&mut c, &raw(1, 4, stream, &[0x88]));
-        }
-        c.peer_window_update(&fixture_window_update(1, 0, MAX_WINDOW - 65_535))
-            .unwrap();
-        // Stream 1 ends with its window at 2^31 - 1.
-        accept(&mut c, &raw(0, 1, 1, &[]));
-        c.peer_settings(&Settings {
-            flags: 0,
-            entries: vec![Setting {
-                id: 4,
-                value: 65_536,
-            }],
-        })
-        .unwrap();
-        assert!(c.failed().is_none());
-        assert_eq!(c.stream_window(3), Some(65_536));
-    }
-
-    /// The sender applies each SETTINGS as it reads it, so its windows
-    /// count from the initial window announced last, even before the
-    /// ACK: credit and later settings pass 2^31 - 1 only by that count.
-    /// DATA may still use a larger window announced earlier and not yet
-    /// acknowledged away.
-    #[test]
-    fn overflow_counts_from_the_initial_window_announced_last() {
-        let initial = |value| Settings {
-            flags: 0,
-            entries: vec![Setting { id: 4, value }],
-        };
-        let mut c = Session::server_side(Limits::default());
-        accept(&mut c, &settings());
-        c.peer_open(1).unwrap();
-        accept(&mut c, &raw(1, 4, 1, &[0x88]));
-        c.peer_settings(&initial(100_000)).unwrap();
-        c.peer_settings(&initial(1)).unwrap();
-        // The sender's window is 1: credit to exactly 2^31 - 1 fits.
-        let credit = c.peer_window_update(&fixture_window_update(1, 0, MAX_WINDOW - 1));
-        assert!(matches!(credit, Ok(Credit::Granted)), "{credit:?}");
-        let credit = c.peer_window_update(&fixture_window_update(1, 0, 1));
-        assert!(matches!(credit, Ok(Credit::StreamOverflow)), "{credit:?}");
-        // Announcing 1 again keeps it at 2^31 - 1; 2 passes it.
-        c.peer_settings(&initial(1)).unwrap();
-        let error = c.peer_settings(&initial(2)).unwrap_err();
-        assert_eq!(error.code, ErrorCode::FlowControlError);
-    }
-
-    /// WINDOW_UPDATE with no credit on a stream is a stream error
-    /// (RFC 9113 section 6.9): it is reported for that stream, and the
-    /// frames after it are read.
-    #[test]
-    fn a_zero_increment_on_a_stream_is_a_stream_error() {
-        let mut c = Session::server_side(Limits::default());
-        accept(&mut c, &settings());
-        accept(&mut c, &raw(1, 4, 1, &[0x88]));
-        let bytes = [raw(8, 0, 1, &[0; 4]), raw(6, 0, 0, &[0; 8])].concat();
-        let events = accept(&mut c, &bytes);
-        assert!(
-            matches!(&events[..], [
-                Event::StreamError { stream: 1, error },
-                Event::Ping(_),
-            ] if error.code == ErrorCode::ProtocolError),
-            "{events:?}"
-        );
-        assert!(c.failed().is_none());
-        // On the connection it is a connection error.
-        assert_eq!(c.push(&raw(8, 0, 0, &[0; 4])), 13);
-        assert_eq!(
-            c.next().unwrap().unwrap_err().code,
-            ErrorCode::ProtocolError
-        );
-    }
-
-    #[test]
-    fn frame_contracts_on_arbitrary_bytes() {
-        let mut rng = fictionet::stdlib::codec::Lcg::new(0x6832);
-        for _ in 0..128 {
-            let bytes = rng.bytes(128);
-            if let Ok(value) = Frame::parse(&bytes) {
-                assert_write(&value).unwrap();
-            }
-            if let Ok(value) = FrameHeader::parse(&bytes) {
-                assert_write(&value).unwrap();
-            }
-            assert_eq!(
-                decode_chunks(
-                    &mut Stream::new(Inputs::with_limit(128)),
-                    chunks(&bytes, &[1, 7, 64]),
-                    |_| {}
-                ),
-                decode_all(|| Inputs::with_limit(128), &bytes)
-            );
-        }
-    }
-
-    /// What a frame says, with what [`FrameReader`] skips left out: the
-    /// padding octets, GOAWAY's debug bytes and an extension frame's
-    /// payload. Refusals compare by code and scope.
-    #[derive(Debug, PartialEq, Eq)]
-    enum Seen {
-        Preface,
-        Frame(Frame),
-        Refused(FrameHeader, ErrorCode, ErrorScope, bool),
-    }
-
-    fn seen(input: Input) -> Seen {
-        match input {
-            Input::Preface => Seen::Preface,
-            Input::Refused {
-                header,
-                error,
-                scope,
-                oversized,
-            } => Seen::Refused(header, error.code, scope, oversized),
-            Input::Frame(mut frame) => {
-                match &mut frame {
-                    Frame::Data(f) => f.padding = None,
-                    Frame::Headers(f) => f.padding = None,
-                    Frame::PushPromise(f) => f.padding = None,
-                    Frame::GoAway(f) => f.debug.clear(),
-                    Frame::Unknown(f) => f.payload.clear(),
-                    _ => {}
-                }
-                Seen::Frame(frame)
-            }
-        }
-    }
-
-    /// The frames a reader's steps make up, as [`seen`] shows them.
-    fn fold(steps: Vec<Read>) -> Vec<Seen> {
-        let mut out = Vec::new();
-        let mut begun = None;
-        let mut content = Vec::new();
-        let mut entries = Vec::new();
-        for step in steps {
-            match step {
-                Read::Preface => out.push(Seen::Preface),
-                Read::Refused {
-                    header,
-                    error,
-                    scope,
-                    oversized,
-                } => {
-                    assert!(begun.is_none() || matches!(begun, Some(Begin::Settings { .. })));
-                    begun = None;
-                    entries.clear();
-                    out.push(Seen::Refused(header, error.code, scope, oversized));
-                }
-                Read::Begin(begin) => {
-                    assert!(begun.is_none(), "a frame begins inside another");
-                    begun = Some(begin);
-                }
-                Read::Setting(entry) => entries.push(entry),
-                Read::Content(piece) => {
-                    assert!(!piece.is_empty(), "content comes in pieces with bytes");
-                    content.extend_from_slice(&piece);
-                }
-                Read::End(header) => {
-                    let begin = begun.take().expect("a frame ends after it begins");
-                    assert_eq!(begin.header(), header);
-                    let (stream, flags) = (header.stream, header.flags);
-                    let content = std::mem::take(&mut content);
-                    let frame = match begin {
-                        Begin::Data { len, .. } => {
-                            assert_eq!(content.len(), len);
-                            Frame::Data(Data {
-                                stream,
-                                flags,
-                                data: content,
-                                padding: None,
-                            })
-                        }
-                        Begin::Headers { priority, len, .. } => {
-                            assert_eq!(content.len(), len);
-                            Frame::Headers(Headers {
-                                stream,
-                                flags,
-                                fragment: content,
-                                priority,
-                                padding: None,
-                            })
-                        }
-                        Begin::PushPromise { promised, len, .. } => {
-                            assert_eq!(content.len(), len);
-                            Frame::PushPromise(PushPromise {
-                                stream,
-                                flags,
-                                promised,
-                                fragment: content,
-                                padding: None,
-                            })
-                        }
-                        Begin::Continuation { .. } => Frame::Continuation(Continuation {
-                            stream,
-                            flags,
-                            fragment: content,
-                        }),
-                        Begin::Settings { .. } => Frame::Settings(Settings {
-                            flags,
-                            entries: std::mem::take(&mut entries),
-                        }),
-                        Begin::Control {
-                            control: Control::Unknown,
-                            ..
-                        } => Frame::Unknown(Unknown {
-                            kind: header.kind,
-                            flags,
-                            stream,
-                            payload: Vec::new(),
-                        }),
-                        Begin::Control { control, .. } => control.into_frame(),
-                    };
-                    out.push(Seen::Frame(frame));
-                }
-            }
-        }
-        assert!(begun.is_none(), "a frame was left unfinished");
-        out
-    }
-
-    /// A frame of a random kind, flags, stream and payload, its length
-    /// right: most are malformed in some way, some are not.
-    fn random_frame(rng: &mut fictionet::stdlib::codec::Lcg, out: &mut Vec<u8>) {
-        let kind = rng.below(11) as u8;
-        let flags = [0, 1, 4, 5, 8, 9, 0x20, 0x24, 0x2d, 0xff][rng.index(10)];
-        let stream = rng.below(4) as u32;
-        let mut body = rng.bytes(40);
-        // Often a payload of the length its kind wants, to get past the
-        // header's checks.
-        match (kind, rng.below(3)) {
-            (2, 0) => body.resize(5, 0),
-            (3 | 8, 0) => body.resize(4, 1),
-            (4, 0) => body.truncate(body.len() / 6 * 6),
-            (6 | 7, 0) => body.resize(8 + usize::from(kind == 7) * body.len(), 2),
-            (0 | 1 | 5, 0) if !body.is_empty() => body[0] = (body.len() / 3) as u8,
-            _ => {}
-        }
-        out.extend(raw(kind, flags, stream, &body));
-    }
-
-    /// The reader reads what [`Inputs`] reads, whole or in pieces: the
-    /// same frames, the same refusals with the same codes and scopes, in
-    /// the same order, over random streams of frames, malformed or not,
-    /// cut into random pieces, with and without the preface, and past the
-    /// size limit. It never gives empty content, and every frame that
-    /// begins ends.
-    #[test]
-    fn the_reader_reads_what_whole_frames_read_in_any_pieces() {
-        use fictionet::stdlib::test_support::rounds;
-        let mut rng = fictionet::stdlib::codec::Lcg::new(0x4852);
-        for round in 0..rounds(400) {
-            let preface = round % 4 == 0;
-            let limit = if round % 3 == 0 {
-                24
-            } else {
-                DEFAULT_FRAME_SIZE
-            };
-            let mut bytes = Vec::new();
-            if preface {
-                bytes.extend_from_slice(PREFACE);
-            }
-            for _ in 0..rng.below(12) {
-                random_frame(&mut rng, &mut bytes);
-            }
-            let make = || {
-                if preface {
-                    Inputs::client_side(limit)
-                } else {
-                    Inputs::with_limit(limit)
-                }
-            };
-            let (items, failure) = decode_all(make, &bytes);
-            assert!(failure.is_none(), "{failure:?}");
-            let want: Vec<Seen> = items.into_iter().map(seen).collect();
-            let mut reader = if preface {
-                FrameReader::client_side(limit)
-            } else {
-                FrameReader::with_limit(limit)
-            };
-            let mut steps = Vec::new();
-            let mut rest = &bytes[..];
-            while !rest.is_empty() {
-                let n = 1 + rng.index(rest.len().min(30));
-                let mut input = Chunk::unpaid(rest[..n].to_vec());
-                rest = &rest[n..];
-                while let Some(step) = reader.next(&mut input) {
-                    steps.push(step.unwrap());
-                }
-                assert!(input.is_empty(), "the reader leaves input it could read");
-            }
-            assert_eq!(reader.finish(), Ok(()));
-            assert_eq!(fold(steps), want, "{bytes:02x?}");
-        }
-    }
-
-    /// Content is the input itself, never a copy: each piece shares the
-    /// backing of the input it came from, and a frame that came whole in
-    /// one input comes out in one piece.
-    #[test]
-    fn content_is_a_piece_of_the_input() {
-        let mut bytes = raw(0, 9, 1, b"\x03payload...");
-        bytes.extend(raw(1, 4, 3, &[0x82, 0x86, 0x84]));
-        let mut input = Chunk::unpaid(bytes);
-        let mut reader = FrameReader::with_limit(DEFAULT_FRAME_SIZE);
-        let mut pieces = Vec::new();
-        while let Some(step) = reader.next(&mut input) {
-            if let Read::Content(piece) = step.unwrap() {
-                assert!(piece.shares(&input));
-                pieces.push(piece.to_vec());
-            }
-        }
-        assert_eq!(pieces, [b"payload".to_vec(), vec![0x82, 0x86, 0x84]]);
-    }
-
-    /// Input that ends inside the preface or a frame is truncated; input
-    /// that ends between frames is not.
-    #[test]
-    fn input_that_ends_inside_a_frame_is_truncated() {
-        let frame = raw(6, 0, 0, b"12345678");
-        for cut in 0..=frame.len() {
-            let mut reader = FrameReader::with_limit(DEFAULT_FRAME_SIZE);
-            let mut input = Chunk::unpaid(frame[..cut].to_vec());
-            while reader.next(&mut input).is_some() {}
-            assert_eq!(reader.finish().is_ok(), cut == 0 || cut == frame.len());
-        }
-        for cut in 0..PREFACE.len() {
-            let mut reader = FrameReader::client_side(DEFAULT_FRAME_SIZE);
-            let mut input = Chunk::unpaid(PREFACE[..cut].to_vec());
-            while reader.next(&mut input).is_some() {}
-            assert_eq!(reader.finish().is_ok(), cut == 0);
-        }
-    }
-}

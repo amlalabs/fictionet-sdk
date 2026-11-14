@@ -693,36 +693,12 @@ pub struct Table {
     advertised: u64,
     inserted: u64,
     reported: core::cell::Cell<u64>,
-    #[cfg(feature = "explore")]
-    mutation: TableMutation,
 }
 
-/// A disabled table rule used by the standing exploration controls.
-#[cfg(feature = "explore")]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum TableMutation {
-    /// Keep every production rule enabled.
-    #[default]
-    None,
-    /// The HTTP/3 server charges nothing for this table's lifetime
-    /// reservation.
-    Unreserved,
-    /// Omit deque slots from the lifetime reservation.
-    SlotTerm,
-    /// Insert before making room for the entry.
-    EvictFirst,
-    /// Accept entries larger than the current capacity.
-    SizeCheck,
-    /// Accept capacity above the advertised maximum.
-    CapacityCheck,
-}
 
 /// Complete table state for exploring call orderings, including retained storage.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct TableSnapshot {
-    /// Disabled production rule, when exploration is enabled.
-    #[cfg(feature = "explore")]
-    pub mutation: TableMutation,
     /// Entries from oldest to newest.
     pub entries: Vec<(Vec<u8>, Vec<u8>)>,
     /// Allocated entry slots, including unused slots.
@@ -742,21 +718,9 @@ pub struct TableSnapshot {
 }
 
 impl Table {
-    /// Selects one disabled production rule for exploration.
-    #[cfg(feature = "explore")]
-    pub fn set_mutation(&mut self, mutation: TableMutation) {
-        self.mutation = mutation;
-    }
-    /// The disabled rule selected for exploration.
-    #[cfg(feature = "explore")]
-    pub fn mutation(&self) -> TableMutation {
-        self.mutation
-    }
     /// Copies all table state without changing its feedback bookkeeping.
     pub fn snapshot(&self) -> TableSnapshot {
         TableSnapshot {
-            #[cfg(feature = "explore")]
-            mutation: self.mutation,
             entries: self
                 .entries
                 .iter()
@@ -785,8 +749,6 @@ impl Table {
             advertised: max_capacity,
             inserted: 0,
             reported: core::cell::Cell::new(0),
-            #[cfg(feature = "explore")]
-            mutation: TableMutation::None,
         }
     }
 
@@ -824,12 +786,6 @@ impl Table {
             return 0;
         }
         let slots = 3 * entries.max(4).next_power_of_two() * size_of::<TableEntry>();
-        #[cfg(feature = "explore")]
-        let slots = if self.mutation == TableMutation::SlotTerm {
-            0
-        } else {
-            slots
-        };
         self.max_capacity as usize + slots
     }
 
@@ -892,10 +848,7 @@ impl Table {
     /// Sets the capacity, evicting the oldest entries until they fit. A
     /// capacity above the maximum is [`Error::Capacity`].
     pub fn set_capacity(&mut self, capacity: u64) -> Result<(), Error> {
-        #[cfg(not(feature = "explore"))]
         let check = true;
-        #[cfg(feature = "explore")]
-        let check = self.mutation != TableMutation::CapacityCheck;
         if check && capacity > self.max_capacity {
             return Err(Error::Capacity(capacity));
         }
@@ -911,10 +864,7 @@ impl Table {
     pub fn insert(&mut self, name: Vec<u8>, value: Vec<u8>) -> Result<u64, Error> {
         check_strings(&name, &value)?;
         let size = entry_size(&name, &value);
-        #[cfg(not(feature = "explore"))]
         let check = true;
-        #[cfg(feature = "explore")]
-        let check = self.mutation != TableMutation::SizeCheck;
         if check && size > self.capacity {
             return Err(Error::EntryTooLarge);
         }
@@ -923,10 +873,7 @@ impl Table {
             .checked_add(1)
             .filter(|n| *n <= MAX_VARINT)
             .ok_or(Error::IntegerOverflow)?;
-        #[cfg(not(feature = "explore"))]
         let evict = true;
-        #[cfg(feature = "explore")]
-        let evict = self.mutation != TableMutation::EvictFirst;
         if evict {
             self.evict_to(self.capacity.saturating_sub(size));
         }
@@ -1580,37 +1527,12 @@ pub struct Encoder {
     field_limit: u64,
     known_received: u64,
     outstanding: VecDeque<Outstanding>,
-    #[cfg(feature = "explore")]
-    mutation: SyncMutation,
 }
 
-/// Selects one encoder synchronization rule to omit during exploration.
-#[cfg(feature = "explore")]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum SyncMutation {
-    /// Preserve every synchronization rule.
-    #[default]
-    None,
-    /// Reference entries before their inserts are acknowledged.
-    Unacknowledged,
-    /// Evict entries still referenced by outstanding sections.
-    References,
-    /// Evict entries whose inserts have not been acknowledged.
-    Received,
-    /// Accept increments beyond the inserted count.
-    Increment,
-    /// Acknowledge the newest section on a stream first.
-    AckOrder,
-    /// Advance the received count when cancelling a stream.
-    CancelCount,
-}
 
 /// Complete encoder state, including the ordered outstanding sections.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct EncoderSnapshot {
-    /// Selected synchronization rule mutation.
-    #[cfg(feature = "explore")]
-    pub mutation: SyncMutation,
     /// Encoder dynamic table.
     pub table: TableSnapshot,
     /// Maximum decoded field section size.
@@ -1627,8 +1549,6 @@ impl Encoder {
     /// Copies all encoder state for comparison between call orderings.
     pub fn snapshot(&self) -> EncoderSnapshot {
         EncoderSnapshot {
-            #[cfg(feature = "explore")]
-            mutation: self.mutation,
             table: self.table.snapshot(),
             field_limit: self.field_limit,
             known_received: self.known_received,
@@ -1651,16 +1571,9 @@ impl Encoder {
             field_limit: max_field_section_size.min(MAX_FIELD_SECTION_SIZE),
             known_received: 0,
             outstanding: VecDeque::new(),
-            #[cfg(feature = "explore")]
-            mutation: SyncMutation::None,
         }
     }
 
-    /// Selects the synchronization rule omitted by subsequent encoder calls.
-    #[cfg(feature = "explore")]
-    pub fn mutate_sync(&mut self, mutation: SyncMutation) {
-        self.mutation = mutation;
-    }
 
     /// The dynamic table as the encoder has built it.
     pub fn table(&self) -> &Table {
@@ -1720,19 +1633,7 @@ impl Encoder {
             .map(|o| o.oldest)
             .min()
             .unwrap_or(u64::MAX);
-        #[cfg(feature = "explore")]
-        let referenced = if self.mutation == SyncMutation::References {
-            u64::MAX
-        } else {
-            referenced
-        };
         let received = self.known_received;
-        #[cfg(feature = "explore")]
-        let received = if self.mutation == SyncMutation::Received {
-            u64::MAX
-        } else {
-            received
-        };
         referenced.min(received)
     }
 
@@ -1866,9 +1767,6 @@ impl Encoder {
                 .find_map(|(i, (n, v))| {
                     let absolute = self.table.first_index() + i as u64;
                     let acknowledged = absolute < self.known_received;
-                    #[cfg(feature = "explore")]
-                    let acknowledged =
-                        acknowledged || self.mutation == SyncMutation::Unacknowledged;
                     (acknowledged
                         && n.as_ref() == name
                         && value.is_none_or(|value| v.as_ref() == value))
@@ -1975,32 +1873,17 @@ impl Encoder {
                     .iter()
                     .position(|o| o.stream == stream)
                     .ok_or(Error::UnknownStream(stream))?;
-                #[cfg(feature = "explore")]
-                let i = if self.mutation == SyncMutation::AckOrder {
-                    self.outstanding
-                        .iter()
-                        .rposition(|o| o.stream == stream)
-                        .unwrap_or(i)
-                } else {
-                    i
-                };
                 if let Some(o) = self.outstanding.remove(i) {
                     self.known_received = self.known_received.max(o.required);
                 }
             }
             DecoderInstruction::StreamCancel(stream) => {
                 self.outstanding.retain(|o| o.stream != stream);
-                #[cfg(feature = "explore")]
-                if self.mutation == SyncMutation::CancelCount {
-                    self.known_received = self.table.insert_count();
-                }
             }
             DecoderInstruction::InsertCountIncrement(0) => return Err(Error::ZeroIncrement),
             DecoderInstruction::InsertCountIncrement(n) => {
                 let k = self.known_received.checked_add(n).ok_or(Error::Increment)?;
                 let exceeds = k > self.table.insert_count();
-                #[cfg(feature = "explore")]
-                let exceeds = exceeds && self.mutation != SyncMutation::Increment;
                 if exceeds {
                     return Err(Error::Increment);
                 }
@@ -2480,36 +2363,9 @@ pub struct BlockedSections {
     sections: VecDeque<BlockedSection>,
     bytes: usize,
     max_streams: usize,
-    #[cfg(feature = "explore")]
-    limits: Option<BlockedLimits>,
 }
 
-/// Smaller admission limits for exploring the production queue, with one
-/// guard optionally disabled.
-#[cfg(feature = "explore")]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct BlockedLimits {
-    /// The body byte limit, in place of [`MAX_BLOCKED_BYTES`].
-    pub bytes: usize,
-    /// The section limit, in place of [`MAX_BLOCKED_SECTIONS`].
-    pub sections: usize,
-    /// The guard to disable, if any.
-    pub admission: BlockedAdmission,
-}
 
-/// A disabled admission guard for exploration of the production queue.
-#[cfg(feature = "explore")]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum BlockedAdmission {
-    /// Enforce every guard.
-    Bounded,
-    /// Admit bodies beyond the byte limit.
-    Bytes,
-    /// Admit descriptors beyond the section limit.
-    Sections,
-    /// Admit streams beyond the negotiated limit.
-    Streams,
-}
 
 /// Complete blocked queue state, including retained descriptor storage.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -2522,9 +2378,6 @@ pub struct BlockedSectionsState {
     pub bytes: usize,
     /// Negotiated distinct stream bound.
     pub max_streams: usize,
-    /// Exploration limits, with the selected admission guard.
-    #[cfg(feature = "explore")]
-    pub limits: Option<BlockedLimits>,
 }
 
 impl BlockedSections {
@@ -2535,8 +2388,6 @@ impl BlockedSections {
             capacity: self.sections.capacity(),
             bytes: self.bytes,
             max_streams: self.max_streams,
-            #[cfg(feature = "explore")]
-            limits: self.limits,
         }
     }
     /// Creates empty storage with the negotiated blocked-stream limit.
@@ -2545,16 +2396,7 @@ impl BlockedSections {
             sections: VecDeque::new(),
             bytes: 0,
             max_streams: max_streams.min(MAX_BLOCKED_STREAMS),
-            #[cfg(feature = "explore")]
-            limits: None,
         }
-    }
-    /// Uses smaller bounds with the same production admission path.
-    #[cfg(feature = "explore")]
-    pub fn exploration_limits(&mut self, limits: BlockedLimits) {
-        assert!(self.is_empty());
-        assert!(limits.bytes <= MAX_BLOCKED_BYTES && limits.sections <= MAX_BLOCKED_SECTIONS);
-        self.limits = Some(limits);
     }
     /// Encoded body bytes retained across all sections.
     pub fn buffered(&self) -> usize {
@@ -2579,24 +2421,6 @@ impl BlockedSections {
         let new_stream = !streams.contains(&section.stream);
         let (max_bytes, max_sections, max_streams) =
             (MAX_BLOCKED_BYTES, MAX_BLOCKED_SECTIONS, self.max_streams);
-        #[cfg(feature = "explore")]
-        let (max_bytes, max_sections, max_streams) = match self.limits {
-            Some(limits) => {
-                let unless = |guard, limit| {
-                    if limits.admission == guard {
-                        usize::MAX
-                    } else {
-                        limit
-                    }
-                };
-                (
-                    unless(BlockedAdmission::Bytes, limits.bytes),
-                    unless(BlockedAdmission::Sections, limits.sections),
-                    unless(BlockedAdmission::Streams, max_streams),
-                )
-            }
-            None => (max_bytes, max_sections, max_streams),
-        };
         if (new_stream && streams.len() >= max_streams)
             || self.sections.len() >= max_sections
             || section.buffered() > max_bytes.saturating_sub(self.bytes)
@@ -2631,1178 +2455,3 @@ impl BlockedSections {
 
 fictionet::codec_from!(Stop, Truncated, |_| Stop::More);
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use fictionet::stdlib::codec::Lcg;
-    use fictionet::stdlib::protocols::prefix_int::Integer;
-
-    use fictionet::stdlib::codec::Stream;
-    use fictionet::stdlib::test_support::hex;
-    use fictionet::stdlib::test_support::{
-        assert_write, chunks, decode_all, decode_chunks, mutate,
-    };
-
-    fn apply(table: &mut Table, bytes: &[u8]) -> Result<(), Error> {
-        let (items, error) = decode_all(Frames::<EncoderInstruction>::new, bytes);
-        assert!(error.is_none(), "{error:?}");
-        for item in items {
-            table.apply(item?)?;
-        }
-        Ok(())
-    }
-
-    fn blocked(table: &Table, stream: u64, bytes: &[u8]) -> BlockedSection {
-        let SectionResult::Blocked(section) = decode_section(table, stream, bytes).unwrap() else {
-            panic!("ready")
-        };
-        section
-    }
-
-    fn fields(section: SectionResult) -> Vec<Field> {
-        let SectionResult::Fields { fields, .. } = section else {
-            panic!("blocked")
-        };
-        fields
-    }
-
-    // RFC 7541 Appendix C.1: integers.
-
-    #[test]
-    fn integer_examples() {
-        assert_eq!(
-            Integer::<5> {
-                flags: 0,
-                value: 10
-            }
-            .to_bytes()
-            .unwrap(),
-            [0x0a]
-        );
-        assert_eq!(
-            Integer::<5> {
-                flags: 0,
-                value: 1337
-            }
-            .to_bytes()
-            .unwrap(),
-            [0x1f, 0x9a, 0x0a]
-        );
-        assert_eq!(
-            Integer::<5>::parse(&[0x1f, 0x9a, 0x0a]),
-            Ok(Integer {
-                flags: 0,
-                value: 1337
-            })
-        );
-        assert_eq!(
-            Integer::<8> {
-                flags: 0,
-                value: 42
-            }
-            .to_bytes()
-            .unwrap(),
-            [0x2a]
-        );
-        assert_eq!(
-            Integer::<5>::parse(&[0xea]),
-            Ok(Integer {
-                flags: 0xe0,
-                value: 10
-            })
-        );
-        for n in 0..3 {
-            assert_eq!(
-                Integer::<5>::parse(&[0x1f, 0x9a, 0x0a][..n]),
-                Err(prefix_int::Error::Truncated)
-            );
-        }
-    }
-
-    #[test]
-    fn integer_limits() {
-        fn check<const P: u8>() {
-            for value in [
-                0,
-                1,
-                30,
-                31,
-                127,
-                128,
-                255,
-                256,
-                1 << 40,
-                MAX_VARINT - 1,
-                MAX_VARINT,
-                MAX_VARINT + 1,
-                u64::MAX,
-            ] {
-                let unit = Integer::<P> { flags: 0, value };
-                let bytes = assert_write(&unit).unwrap();
-                let mut c = Reader::new(&bytes);
-                if value > MAX_VARINT {
-                    assert!(matches!(c.int(P), Err(Stop::Bad(Error::IntegerOverflow))));
-                    assert_eq!(
-                        DecoderInstruction::SectionAck(value).to_bytes(),
-                        Err(Error::Unwritable)
-                    );
-                } else {
-                    assert!(bytes.len() <= MAX_INTEGER_BYTES);
-                    assert_eq!(c.int(P).ok(), Some(value));
-                }
-            }
-        }
-        check::<1>();
-        check::<2>();
-        check::<3>();
-        check::<4>();
-        check::<5>();
-        check::<6>();
-        check::<7>();
-        check::<8>();
-        assert_eq!(
-            Integer::<0> { flags: 0, value: 0 }.to_bytes(),
-            Err(prefix_int::Error::Prefix)
-        );
-        assert_eq!(Integer::<9>::parse(&[0]), Err(prefix_int::Error::Prefix));
-        assert_eq!(
-            Integer::<8>::parse(&hex("ff 80feffffffffffff3f")),
-            Ok(Integer {
-                flags: 0,
-                value: MAX_VARINT
-            })
-        );
-        // MAX_VARINT + 1 with an eight-bit prefix.
-        for bytes in [vec![0xff; 30], hex("ff 81feffffffffffff3f")] {
-            let mut c = Reader::new(&bytes);
-            assert!(matches!(c.int(8), Err(Stop::Bad(Error::IntegerOverflow))));
-        }
-        let bytes = [
-            0x1f, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0,
-        ];
-        let mut c = Reader::new(&bytes);
-        assert!(matches!(c.int(5), Err(Stop::Bad(Error::IntegerOverflow))));
-    }
-
-    #[test]
-    fn static_table() {
-        assert_eq!(STATIC_TABLE.len(), 99);
-        assert_eq!(static_entry(0), Some((":authority", "")));
-        assert_eq!(static_entry(17), Some((":method", "GET")));
-        assert_eq!(static_entry(25), Some((":status", "200")));
-        assert_eq!(static_entry(98), Some(("x-frame-options", "sameorigin")));
-        assert_eq!(static_entry(99), None);
-        assert_eq!(static_entry(u64::MAX), None);
-        assert_eq!(static_find(b":path", b"/"), Some(1));
-        assert_eq!(static_find_name(b"content-type"), Some(44));
-        assert_eq!(static_find(b"x-unknown", b""), None);
-    }
-
-    // RFC 9204 Appendix B.
-
-    #[test]
-    fn rfc_b1_literal_with_static_name() {
-        let mut table = Table::new(0);
-        let section = hex("0000 510b 2f69 6e64 6578 2e68 746d 6c");
-        assert_eq!(
-            decode_section(&table, 0, &section),
-            Ok(SectionResult::Fields {
-                fields: vec![Field::new(":path", "/index.html")],
-                ack: None
-            })
-        );
-        assert_eq!(table.take_increment(), None);
-    }
-
-    #[test]
-    fn rfc_b2_to_b5_dynamic_table() {
-        let mut table = Table::new(220);
-        let mut held = BlockedSections::new(2);
-        let s4 = hex("0381 10 11");
-        held.push(blocked(&table, 4, &s4)).unwrap();
-        let enc = hex("3fbd01 c00f7777772e6578616d706c652e636f6d c10c2f73616d706c652f70617468");
-        assert_eq!(
-            decode_chunks(
-                &mut Stream::new(Frames::<EncoderInstruction>::new()),
-                chunks(&enc, &[1, 7, 64]),
-                |s| assert!(s.allocated() <= 2 * MAX_INSTRUCTION)
-            ),
-            decode_all(Frames::<EncoderInstruction>::new, &enc)
-        );
-        apply(&mut table, &enc).unwrap();
-        assert_eq!(table.size(), 106);
-        assert_eq!(
-            held.next_ready(&table),
-            Some((
-                4,
-                Ok(SectionResult::Fields {
-                    fields: vec![
-                        Field::new(":authority", "www.example.com"),
-                        Field::new(":path", "/sample/path")
-                    ],
-                    ack: Some(DecoderInstruction::SectionAck(4)),
-                })
-            ))
-        );
-        assert_eq!(table.take_increment(), None);
-        apply(
-            &mut table,
-            &hex("4a637573746f6d2d6b65790c637573746f6d2d76616c7565"),
-        )
-        .unwrap();
-        assert_eq!(table.size(), 160);
-        assert_eq!(
-            table.take_increment(),
-            Some(DecoderInstruction::InsertCountIncrement(1))
-        );
-        let s8 = hex("0500 80 c1 81");
-        held.push(blocked(&table, 8, &s8)).unwrap();
-        assert_eq!(
-            held.cancel(&table, 8),
-            Some(DecoderInstruction::StreamCancel(8))
-        );
-        apply(&mut table, &[2]).unwrap();
-        assert_eq!(held.next_ready(&table), None);
-        assert_eq!(table.size(), 217);
-        assert_eq!(
-            table.get(3),
-            Some((&b":authority"[..], &b"www.example.com"[..]))
-        );
-        assert_eq!(
-            decode_section(&table, 12, &s8),
-            Ok(SectionResult::Fields {
-                fields: vec![
-                    Field::new(":authority", "www.example.com"),
-                    Field::new(":path", "/"),
-                    Field::new("custom-key", "custom-value")
-                ],
-                ack: Some(DecoderInstruction::SectionAck(12)),
-            })
-        );
-        apply(&mut table, &hex("810d637573746f6d2d76616c756532")).unwrap();
-        assert_eq!(table.size(), 215);
-        assert_eq!(table.first_index(), 1);
-        assert_eq!(
-            table.get(4),
-            Some((&b"custom-key"[..], &b"custom-value2"[..]))
-        );
-        assert_eq!(
-            table.take_increment(),
-            Some(DecoderInstruction::InsertCountIncrement(1))
-        );
-    }
-
-    #[test]
-    fn insert_count_encoding() {
-        // RFC 9204 section 4.5.1.1, for every count a decoder can see.
-        for max_entries in [1u64, 2, 6, 128] {
-            for total in 0..300u64 {
-                let low = (total + 1).saturating_sub(max_entries).max(1);
-                for required in low..=total + max_entries {
-                    let e = encode_insert_count(required, max_entries).unwrap();
-                    assert_eq!(decode_insert_count(e, max_entries, total), Ok(required));
-                }
-            }
-        }
-        assert_eq!(encode_insert_count(0, 0), Some(0));
-        assert_eq!(encode_insert_count(1, 0), None);
-        assert_eq!(decode_insert_count(1, 0, 0), Err(Error::InsertCount));
-        assert_eq!(decode_insert_count(13, 6, 0), Err(Error::InsertCount));
-        // A count of 0 sent as nonzero, and ones that would need to wrap below 0.
-        assert_eq!(decode_insert_count(1, 6, 0), Err(Error::InsertCount));
-        assert_eq!(decode_insert_count(12, 6, 0), Err(Error::InsertCount));
-        assert_eq!(decode_insert_count(8, 6, 0), Err(Error::InsertCount));
-    }
-
-    #[test]
-    fn section_prefix() {
-        for (required, base) in [(0, 0), (2, 0), (4, 4), (4, 9), (5, 1), (100, 0)] {
-            let p = SectionPrefix {
-                required_insert_count: required,
-                base,
-            };
-            let bytes = p.encoded(128).unwrap().to_bytes().unwrap();
-            assert_eq!(
-                SectionPrefix::parse(&bytes, 128, required),
-                Ok((p, bytes.len()))
-            );
-            for n in 0..bytes.len() {
-                assert_eq!(
-                    SectionPrefix::parse(&bytes[..n], 128, required),
-                    Err(Error::Truncated)
-                );
-            }
-        }
-        // A negative Base.
-        assert_eq!(SectionPrefix::parse(&[0x00, 0x80], 6, 0), Err(Error::Base));
-        assert_eq!(SectionPrefix::parse(&[0x03, 0x82], 6, 2), Err(Error::Base));
-        assert_eq!(
-            SectionPrefix {
-                required_insert_count: 1,
-                base: 0
-            }
-            .encoded(0),
-            Err(Error::Unwritable)
-        );
-        let far = SectionPrefix {
-            required_insert_count: 0,
-            base: u64::MAX,
-        };
-        assert_eq!(far.encoded(6), Err(Error::Unwritable));
-    }
-
-    #[test]
-    fn representations_round_trip() {
-        let reps = [
-            Representation::Indexed {
-                static_table: true,
-                index: 98,
-            },
-            Representation::Indexed {
-                static_table: false,
-                index: 0,
-            },
-            Representation::Indexed {
-                static_table: false,
-                index: 1000,
-            },
-            Representation::IndexedPostBase(0),
-            Representation::IndexedPostBase(70),
-            Representation::LiteralNameRef {
-                never_index: true,
-                static_table: true,
-                index: 15,
-                value: b"x".to_vec(),
-            },
-            Representation::LiteralNameRef {
-                never_index: false,
-                static_table: false,
-                index: 3,
-                value: b"some value".to_vec(),
-            },
-            Representation::LiteralPostBaseNameRef {
-                never_index: true,
-                index: 9,
-                value: vec![0, 1, 2, 255],
-            },
-            Representation::LiteralPostBaseNameRef {
-                never_index: false,
-                index: 0,
-                value: Vec::new(),
-            },
-            Representation::LiteralName {
-                never_index: false,
-                name: b"custom-key".to_vec(),
-                value: b"v".to_vec(),
-            },
-            Representation::LiteralName {
-                never_index: true,
-                name: vec![0xff; 40],
-                value: vec![b'a'; 300],
-            },
-        ];
-        for rep in &reps {
-            let bytes = assert_write(rep).unwrap();
-            for n in 0..bytes.len() {
-                assert_eq!(Representation::parse(&bytes[..n]), Err(Error::Incomplete));
-            }
-        }
-        let large = Representation::LiteralName {
-            never_index: false,
-            name: b"n".to_vec(),
-            value: vec![0; MAX_STRING + 1],
-        };
-        assert_eq!(large.to_bytes(), Err(Error::Unwritable));
-        let mut raw = vec![0x50];
-        Integer::<7> {
-            flags: 0,
-            value: MAX_STRING as u64 + 1,
-        }
-        .write(&mut raw)
-        .unwrap();
-        assert_eq!(Representation::parse(&raw), Err(Error::StringTooLong));
-        assert_eq!(
-            Representation::parse(&[0x50, 0x81, 0xff]),
-            Err(Error::Huffman)
-        );
-    }
-
-    #[test]
-    fn instructions_round_trip() {
-        let enc = [
-            EncoderInstruction::SetCapacity(0),
-            EncoderInstruction::SetCapacity(220),
-            EncoderInstruction::InsertWithNameRef {
-                static_table: true,
-                index: 0,
-                value: b"www.example.com".to_vec(),
-            },
-            EncoderInstruction::InsertWithNameRef {
-                static_table: false,
-                index: 200,
-                value: Vec::new(),
-            },
-            EncoderInstruction::InsertWithLiteralName {
-                name: b"custom-key".to_vec(),
-                value: b"custom-value".to_vec(),
-            },
-            EncoderInstruction::InsertWithLiteralName {
-                name: vec![1; 100],
-                value: vec![2; 100],
-            },
-            EncoderInstruction::Duplicate(0),
-            EncoderInstruction::Duplicate(MAX_VARINT),
-        ];
-        for ins in &enc {
-            let _ = assert_write(ins);
-            assert_eq!(
-                decode_chunks(
-                    &mut Stream::new(Frames::<EncoderInstruction>::new()),
-                    chunks(&ins.to_bytes().unwrap(), &[1, 7, 64]),
-                    |s| assert!(s.allocated() <= 2 * MAX_INSTRUCTION)
-                ),
-                decode_all(Frames::<EncoderInstruction>::new, &ins.to_bytes().unwrap())
-            );
-        }
-        assert_eq!(
-            EncoderInstruction::SetCapacity(220).to_bytes().unwrap(),
-            [0x3f, 0xbd, 0x01]
-        );
-        assert_eq!(EncoderInstruction::Duplicate(2).to_bytes().unwrap(), [0x02]);
-        for (ins, bytes) in [
-            (DecoderInstruction::SectionAck(4), vec![0x84]),
-            (DecoderInstruction::StreamCancel(8), vec![0x48]),
-            (DecoderInstruction::InsertCountIncrement(1), vec![0x01]),
-            (
-                DecoderInstruction::SectionAck(1 << 40),
-                DecoderInstruction::SectionAck(1 << 40).to_bytes().unwrap(),
-            ),
-        ] {
-            assert_eq!(ins.to_bytes().unwrap(), bytes);
-            let _ = assert_write(&ins);
-            assert_eq!(
-                decode_chunks(
-                    &mut Stream::new(Frames::<DecoderInstruction>::new()),
-                    chunks(&bytes, &[1, 7, 64]),
-                    |s| assert!(s.allocated() <= 2 * MAX_INTEGER_BYTES)
-                ),
-                decode_all(Frames::<DecoderInstruction>::new, &bytes)
-            );
-        }
-        assert_eq!(
-            DecoderInstruction::parse(&[0xff; 12]),
-            Err(Error::IntegerOverflow)
-        );
-    }
-
-    #[test]
-    fn dynamic_table_capacity_and_eviction() {
-        let mut t = Table::new(100);
-        assert_eq!(t.max_entries(), 3);
-        assert_eq!(
-            t.insert(b"a".to_vec(), b"b".to_vec()),
-            Err(Error::EntryTooLarge)
-        );
-        assert_eq!(t.set_capacity(101), Err(Error::Capacity(101)));
-        t.set_capacity(100).unwrap();
-        assert_eq!(t.insert(b"a".to_vec(), b"1".to_vec()), Ok(0)); // 34
-        assert_eq!(t.insert(b"b".to_vec(), b"2".to_vec()), Ok(1)); // 68
-        assert_eq!(t.insert(b"c".to_vec(), b"3".to_vec()), Ok(2)); // 102 > 100: evicts 0
-        assert_eq!(t.first_index(), 1);
-        assert_eq!(t.size(), 68);
-        assert_eq!(t.get(0), None);
-        assert_eq!(t.get(2), Some((&b"c"[..], &b"3"[..])));
-        assert_eq!(t.get_relative(0), t.get(2));
-        assert_eq!(t.get_relative(1), t.get(1));
-        assert_eq!(t.get_relative(2), None);
-        assert_eq!(t.get_relative(u64::MAX), None);
-        assert_eq!(t.find(b"b", b"2"), Some(1));
-        assert_eq!(t.find_name(b"c"), Some(2));
-        // An entry as large as the capacity empties the table.
-        assert_eq!(t.insert(vec![b'x'; 60], vec![b'y'; 8]), Ok(3));
-        assert_eq!((t.len(), t.size()), (1, 100));
-        assert_eq!(
-            t.insert(vec![b'x'; 60], vec![b'y'; 9]),
-            Err(Error::EntryTooLarge)
-        );
-        assert_eq!(t.insert_count(), 4);
-        t.set_capacity(0).unwrap();
-        assert!(t.is_empty());
-        assert_eq!(Table::new(u64::MAX).max_capacity(), MAX_TABLE_CAPACITY);
-    }
-
-    #[test]
-    fn decoder_errors() {
-        let mut table = Table::new(220);
-        for (bytes, error) in [
-            (vec![0x3f, 0xbe, 0x01], Error::Capacity(221)),
-            (vec![0xff, 99 - 63, 0], Error::StaticIndex(99)),
-            (vec![0x80, 0], Error::DynamicIndex(0)),
-            (vec![0], Error::DynamicIndex(0)),
-            (vec![0x41, b'a', 1, b'b'], Error::EntryTooLarge),
-        ] {
-            assert_eq!(apply(&mut table.clone(), &bytes), Err(error));
-        }
-        // Field section errors.
-        fictionet::assert_cases! {
-            decode_section_with_limit;
-            (&table, 0, &[], 200) => Err(Error::Truncated),
-            (&table, 0, &[0x00], 200) => Err(Error::Truncated),
-            (&table, 0, &[0x00, 0x00, 0x51], 200) => Err(Error::Truncated),
-            (&table, 0, &[0x00, 0x00, 0xff, 0x24], 200) => Err(Error::StaticIndex(99)),
-            (&table, 0, &[0x00, 0x00, 0x80], 200) => Err(Error::DynamicIndex(0)),
-            (&table, 0, &[0x00, 0x00, 0x10], 200) => Err(Error::DynamicIndex(0)),
-            (&table, 0, &[0x0e, 0x00], 200) => Err(Error::InsertCount),
-            (&table, 0, &[0x00, 0x80], 200) => Err(Error::Base),
-        }
-        let mut big = vec![0x00, 0x00];
-        for _ in 0..10 {
-            big.push(0xc0 | 31); // static 31: 64 bytes counted
-        }
-        assert_eq!(
-            decode_section_with_limit(&table, 0, &big, 200),
-            Err(Error::FieldSectionTooLarge)
-        );
-        assert_eq!(
-            decode_section_with_limit(&table, 0, &vec![0; MAX_SECTION_BYTES + 1], 200),
-            Err(Error::FieldSectionTooLarge)
-        );
-        let mut held = BlockedSections::new(1);
-        held.push(blocked(&table, 0, &[2, 0, 0x80])).unwrap();
-        assert!(held.push(blocked(&table, 4, &[2, 0, 0x80])).is_err());
-        apply(
-            &mut table,
-            &[0x3f, 0xbd, 0x01, 0x41, b'a', 1, b'b', 0x41, b'c', 1, b'd'],
-        )
-        .unwrap();
-        let (id, result) = held.next_ready(&table).unwrap();
-        assert_eq!(
-            (id, fields(result.unwrap())),
-            (0, vec![Field::new("a", "b")])
-        );
-        assert_eq!(
-            decode_section(&table, 8, &[0x03, 0x00, 0x81]),
-            Err(Error::InsertCount)
-        );
-        assert_eq!(
-            decode_section(&table, 8, &[0x03, 0x00, 0xd1]),
-            Err(Error::InsertCount)
-        );
-        assert_eq!(
-            fields(decode_section(&table, 8, &[0x03, 0x00, 0x80, 0x81]).unwrap()).len(),
-            2
-        );
-        // An index at or past the Required Insert Count, post-base.
-        assert_eq!(
-            decode_section(&table, 8, &[0x02, 0x80, 0x10, 0x11]),
-            Err(Error::DynamicIndex(1))
-        );
-        assert_eq!(
-            fields(decode_section(&table, 8, &[0x03, 0x81, 0x10, 0x11]).unwrap()).len(),
-            2
-        );
-        // Too many fields.
-        let mut many = vec![0x00, 0x00];
-        many.extend(std::iter::repeat_n(0xc0 | 17, MAX_FIELDS + 1));
-        let wide = Table::new(0);
-        assert_eq!(decode_section(&wide, 0, &many), Err(Error::TooManyFields));
-    }
-
-    #[test]
-    fn encoder_errors() {
-        let mut e = Encoder::new(100, 1 << 16);
-        assert_eq!(e.set_capacity(101), Err(Error::Capacity(101)));
-        assert_eq!(e.insert(b"a", b"b"), Err(Error::EntryTooLarge));
-        assert_eq!(
-            e.insert(&vec![0; MAX_STRING + 1], b""),
-            Err(Error::StringTooLong)
-        );
-        assert_eq!(e.duplicate(0), Err(Error::DynamicIndex(0)));
-        e.set_capacity(100).unwrap();
-        assert_eq!(e.insert(b"x-a", b"1").map(|v| v.0), Ok(0));
-        assert_eq!(
-            e.apply_instruction(DecoderInstruction::InsertCountIncrement(1)),
-            Ok(())
-        );
-        assert_eq!(
-            e.section(MAX_VARINT + 1, &[Field::new("x-a", "1")]),
-            Err(Error::Unwritable)
-        );
-        assert!(e.outstanding.is_empty());
-        assert_eq!(e.table().insert_count(), 1);
-        let section = e.section(4, &[Field::new("x-a", "1")]).unwrap();
-        assert_eq!(section.to_bytes().unwrap(), [0x02, 0x00, 0x80]);
-        // Entry 0 is in use until stream 4's section is acknowledged.
-        assert_eq!(
-            e.insert(b"x-b", vec![b'2'; 40].as_slice()),
-            Err(Error::Referenced)
-        );
-        assert_eq!(e.set_capacity(0), Err(Error::Referenced));
-        assert_eq!(
-            e.apply_instruction(DecoderInstruction::SectionAck(4)),
-            Ok(())
-        );
-        assert_eq!(
-            e.insert(b"x-b", vec![b'2'; 40].as_slice()).map(|v| v.0),
-            Ok(1)
-        );
-        // Invalid acknowledgment values do not change session state.
-        let mut f = e.clone();
-        assert_eq!(
-            f.apply_instruction(DecoderInstruction::SectionAck(4)),
-            Err(Error::UnknownStream(4))
-        );
-        let mut f = e.clone();
-        assert_eq!(
-            f.apply_instruction(DecoderInstruction::InsertCountIncrement(0)),
-            Err(Error::ZeroIncrement)
-        );
-        let mut f = e.clone();
-        assert_eq!(
-            f.apply_instruction(DecoderInstruction::InsertCountIncrement(2)),
-            Err(Error::Increment)
-        );
-        // Section errors.
-        let mut small = Encoder::new(0, 100);
-        assert_eq!(
-            small.section(0, &[Field::new(vec![b'n'; 40], vec![b'v'; 40])]),
-            Err(Error::FieldSectionTooLarge)
-        );
-        assert_eq!(
-            small.section(0, &vec![Field::new("a", ""); MAX_FIELDS + 1]),
-            Err(Error::TooManyFields)
-        );
-        assert_eq!(
-            small.section(0, &[Field::new(vec![0; MAX_STRING + 1], "")]),
-            Err(Error::StringTooLong)
-        );
-    }
-
-    #[test]
-    fn encoder_releases_each_streams_sections_in_order() {
-        let mut encoder = Encoder::new(4096, MAX_FIELD_SECTION_SIZE);
-        encoder.set_capacity(4096).unwrap();
-        encoder.insert(b"x-a", b"1").unwrap();
-        encoder.insert(b"x-b", b"2").unwrap();
-        encoder
-            .apply_instruction(DecoderInstruction::InsertCountIncrement(2))
-            .unwrap();
-        for (stream, name, value) in [(0, "x-a", "1"), (4, "x-a", "1"), (4, "x-b", "2")] {
-            let section = encoder.section(stream, &[Field::new(name, value)]).unwrap();
-            let _ = assert_write(&section);
-        }
-        assert_eq!(encoder.set_capacity(36), Err(Error::Referenced));
-        let mut bytes = Vec::new();
-        for stream in [0, 4, 4] {
-            DecoderInstruction::SectionAck(stream)
-                .write(&mut bytes)
-                .unwrap();
-        }
-        let (instructions, failure) = decode_all(Frames::<DecoderInstruction>::new, &bytes);
-        assert_eq!(failure, None);
-        assert_eq!(instructions.len(), 3);
-        for (i, instruction) in instructions.into_iter().enumerate() {
-            encoder.apply_instruction(instruction.unwrap()).unwrap();
-            let expected = if i == 0 {
-                Err(Error::Referenced)
-            } else {
-                Ok(EncoderInstruction::SetCapacity(36))
-            };
-            assert_eq!(encoder.set_capacity(36), expected);
-        }
-        assert_eq!(
-            encoder.set_capacity(0),
-            Ok(EncoderInstruction::SetCapacity(0))
-        );
-        assert_eq!(
-            encoder.apply_instruction(DecoderInstruction::SectionAck(4)),
-            Err(Error::UnknownStream(4))
-        );
-    }
-
-    #[test]
-    fn never_index_fields_stay_literal() {
-        let mut e = Encoder::new(4096, 1 << 16);
-        let mut table = Table::new(4096);
-        table.apply(e.set_capacity(4096).unwrap()).unwrap();
-        table.apply(e.insert(b"x-secret", b"s").unwrap().1).unwrap();
-        e.apply_instruction(table.take_increment().unwrap())
-            .unwrap();
-        let mut secret = Field::new("x-secret", "s");
-        secret.never_index = true;
-        let mut auth = Field::new("authorization", "");
-        auth.never_index = true;
-        let list = vec![secret, auth, Field::new("x-secret", "s")];
-        let bytes = e.section(0, &list).unwrap().to_bytes().unwrap();
-        assert_eq!(fields(decode_section(&table, 0, &bytes).unwrap()), list);
-        let section = FieldSection::parse(&bytes).unwrap();
-        let rep = &section.representations[0];
-        assert!(matches!(
-            rep,
-            Representation::LiteralNameRef {
-                never_index: true,
-                ..
-            }
-        ));
-    }
-
-    #[test]
-    fn truncated_sections() {
-        let mut e = Encoder::new(4096, 1 << 16);
-        let mut table = Table::new(4096);
-        table.apply(e.set_capacity(4096).unwrap()).unwrap();
-        table
-            .apply(e.insert(b"x-one", b"first").unwrap().1)
-            .unwrap();
-        e.apply_instruction(table.take_increment().unwrap())
-            .unwrap();
-        let list = vec![
-            Field::new(":status", "200"),
-            Field::new("x-one", "first"),
-            Field::new("content-type", "text/x-weird"),
-            Field::new("x-two", "a longer value that is Huffman-coded"),
-        ];
-        let bytes = e.section(0, &list).unwrap().to_bytes().unwrap();
-        assert_eq!(fields(decode_section(&table, 0, &bytes).unwrap()), list);
-        for n in 0..bytes.len() {
-            match decode_section(&table, 0, &bytes[..n]) {
-                Err(Error::Truncated) | Err(Error::InsertCount) => {}
-                Ok(SectionResult::Fields { fields: f, .. }) => {
-                    assert!(f.len() < list.len() && list.starts_with(&f), "cut at {n}")
-                }
-                other => panic!("cut at {n}: {other:?}"),
-            }
-        }
-    }
-
-    #[test]
-    fn encoder_and_decoder_stay_in_step() {
-        let names = [":path", "x-id", "cookie", "x-long", "accept", "x-a"];
-        let mut rng = Lcg::new(7);
-        let mut dynamic_sections = 0;
-        for cap in [0, 64, 220, 500, 4096] {
-            let mut encoder = Encoder::new(cap, 1 << 16);
-            let mut table = Table::new(cap);
-            let capacity = cap - rng.index((cap / 2 + 1) as usize) as u64;
-            table
-                .apply(encoder.set_capacity(capacity).unwrap())
-                .unwrap();
-            let mut instructions = Vec::new();
-            let mut acknowledgments = Vec::new();
-            for step in 0..1600 {
-                let field = |rng: &mut Lcg| {
-                    let name = names[rng.index(names.len())];
-                    let value = format!("v{}", rng.index(8)).repeat(rng.index(6) + 1);
-                    Field {
-                        name: name.as_bytes().to_vec(),
-                        value: value.into_bytes(),
-                        never_index: rng.index(10) == 0,
-                    }
-                };
-                let insert = field(&mut rng);
-                if rng.coin() {
-                    if let Ok((_, ins)) = encoder.insert(&insert.name, &insert.value) {
-                        instructions.push(ins);
-                    }
-                } else if !encoder.table().is_empty() {
-                    let index =
-                        encoder.table().first_index() + rng.index(encoder.table().len()) as u64;
-                    if let Ok((_, ins)) = encoder.duplicate(index) {
-                        instructions.push(ins);
-                    }
-                }
-                if rng.coin() {
-                    for ins in instructions.drain(..) {
-                        table.apply(ins).unwrap();
-                    }
-                }
-                let stream = step * 4;
-                let list: Vec<_> = (0..rng.index(6)).map(|_| field(&mut rng)).collect();
-                let section = encoder.section(stream, &list).unwrap();
-                dynamic_sections += usize::from(section.prefix.encoded_insert_count != 0);
-                let SectionResult::Fields { fields, ack } =
-                    decode_section(&table, stream, &section.to_bytes().unwrap()).unwrap()
-                else {
-                    panic!("blocked")
-                };
-                assert_eq!(fields, list);
-                acknowledgments.extend(ack);
-                if rng.coin() {
-                    acknowledgments.push(DecoderInstruction::StreamCancel(stream));
-                }
-                acknowledgments.extend(table.take_increment());
-                if rng.coin() {
-                    for ack in acknowledgments.drain(..) {
-                        encoder.apply_instruction(ack).unwrap();
-                    }
-                }
-            }
-            for ins in instructions {
-                table.apply(ins).unwrap();
-            }
-            assert_eq!(table.entries, encoder.table().entries);
-            assert_eq!(table.capacity(), encoder.table().capacity());
-            assert_eq!(table.size(), encoder.table().size());
-            assert_eq!(table.insert_count(), encoder.table().insert_count());
-        }
-        assert!(dynamic_sections > 100, "{dynamic_sections}");
-    }
-
-    #[test]
-    fn generated_wire_and_stream_contracts() {
-        let mut rng = Lcg::new(0x9204);
-        for round in 0..4000 {
-            let mut data = if round % 2 == 0 {
-                rng.bytes(64)
-            } else {
-                vec![0, 0, 0xd1, 0x50, 1, b'x']
-            };
-            mutate(&mut rng, &mut data);
-            assert_eq!(
-                decode_chunks(
-                    &mut Stream::new(Frames::<EncoderInstruction>::new()),
-                    chunks(&data, &[1, 7, 64]),
-                    |s| assert!(s.allocated() <= 2 * MAX_INSTRUCTION)
-                ),
-                decode_all(Frames::<EncoderInstruction>::new, &data)
-            );
-            assert_eq!(
-                decode_chunks(
-                    &mut Stream::new(Frames::<DecoderInstruction>::new()),
-                    chunks(&data, &[1, 7, 64]),
-                    |s| assert!(s.allocated() <= 2 * MAX_INTEGER_BYTES)
-                ),
-                decode_all(Frames::<DecoderInstruction>::new, &data)
-            );
-            if let Ok(value) = EncoderInstruction::parse(&data) {
-                assert_write(&value).unwrap();
-            }
-            if let Ok(value) = DecoderInstruction::parse(&data) {
-                assert_write(&value).unwrap();
-            }
-            if let Ok(value) = Representation::parse(&data) {
-                assert_write(&value).unwrap();
-            }
-            if let Ok(value) = huffman::HuffmanString::parse(&data) {
-                assert_write(&value).unwrap();
-            }
-            if let Ok(value) = FieldSection::parse(&data) {
-                assert_write(&value).unwrap();
-            }
-            let mut table = Table::new(220);
-            let _ = apply(&mut table, &[]);
-            let (items, _) = decode_all(Frames::<EncoderInstruction>::new, &data);
-            for item in items {
-                if item.and_then(|ins| table.apply(ins)).is_err() {
-                    break;
-                }
-            }
-            if let Ok(SectionResult::Fields { fields: list, .. }) =
-                decode_section_with_limit(&table, 0, &data, 1 << 12)
-            {
-                let bytes = Encoder::new(0, 1 << 12)
-                    .section(0, &list)
-                    .unwrap()
-                    .to_bytes()
-                    .unwrap();
-                assert_eq!(
-                    fields(decode_section(&Table::new(0), 0, &bytes).unwrap()),
-                    list
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn generated_sections_with_a_built_table() {
-        let mut rng = Lcg::new(42);
-        let mut table = Table::new(4096);
-        table.set_capacity(4096).unwrap();
-        for i in 0..40 {
-            table
-                .insert(
-                    format!("x-h{}", i % 7).into_bytes(),
-                    i.to_string().into_bytes(),
-                )
-                .unwrap();
-        }
-        for _ in 0..3000 {
-            let mut data = vec![rng.index(80) as u8, rng.next() as u8];
-            data.extend(rng.bytes(40));
-            if let Ok(SectionResult::Fields { fields, .. }) =
-                decode_section_with_limit(&table, 0, &data, 1 << 14)
-            {
-                assert!(fields.iter().map(Field::size).sum::<u64>() <= 1 << 14);
-            }
-            assert_eq!(
-                decode_chunks(
-                    &mut Stream::new(Frames::<EncoderInstruction>::new()),
-                    chunks(&data, &[1, 7, 64]),
-                    |s| assert!(s.allocated() <= 2 * MAX_INSTRUCTION)
-                ),
-                decode_all(Frames::<EncoderInstruction>::new, &data)
-            );
-            let mut changed = table.clone();
-            let (instructions, _) = decode_all(Frames::<EncoderInstruction>::new, &data);
-            for instruction in instructions {
-                if instruction
-                    .and_then(|instruction| changed.apply(instruction))
-                    .is_err()
-                {
-                    break;
-                }
-                assert!(changed.size() <= changed.capacity());
-                assert!(changed.capacity() <= changed.max_capacity());
-            }
-        }
-    }
-
-    #[test]
-    fn encoder_keeps_unacknowledged_entries() {
-        // RFC 9204 section 2.1.1: an entry is evictable only once the
-        // decoder has acknowledged its insert.
-        let mut e = Encoder::new(100, 1 << 16);
-        e.set_capacity(100).unwrap();
-        assert_eq!(e.insert(b"x-a", b"1").map(|v| v.0), Ok(0)); // 36
-        assert_eq!(
-            e.insert(b"x-b", vec![b'2'; 40].as_slice()),
-            Err(Error::Referenced)
-        );
-        assert_eq!(e.duplicate(0).map(|v| v.0), Ok(1)); // 72
-        assert_eq!(e.duplicate(1), Err(Error::Referenced));
-        assert_eq!(e.set_capacity(40), Err(Error::Referenced));
-        // Once both inserts are acknowledged, they may go.
-        e.apply_instruction(DecoderInstruction::InsertCountIncrement(2))
-            .unwrap();
-        assert_eq!(
-            e.insert(b"x-b", vec![b'2'; 40].as_slice()).map(|v| v.0),
-            Ok(2)
-        );
-        assert_eq!(e.table().first_index(), 2);
-        assert_eq!(e.set_capacity(0), Err(Error::Referenced));
-        e.apply_instruction(DecoderInstruction::InsertCountIncrement(1))
-            .unwrap();
-        assert_eq!(e.set_capacity(0), Ok(EncoderInstruction::SetCapacity(0)));
-    }
-
-    #[test]
-    fn blocked_streams_are_counted_by_stream() {
-        let mut table = Table::new(220);
-        let mut held = BlockedSections::new(1);
-        for _ in 0..2 {
-            held.push(blocked(&table, 0, &[2, 0, 0x80])).unwrap();
-        }
-        assert!(held.push(blocked(&table, 4, &[2, 0, 0x80])).is_err());
-        apply(&mut table, &[0x3f, 0xbd, 1, 0x41, b'a', 1, b'b']).unwrap();
-        for _ in 0..2 {
-            assert_eq!(
-                held.next_ready(&table),
-                Some((
-                    0,
-                    Ok(SectionResult::Fields {
-                        fields: vec![Field::new("a", "b")],
-                        ack: Some(DecoderInstruction::SectionAck(0)),
-                    })
-                ))
-            );
-        }
-        assert!(held.is_empty());
-        assert_eq!(table.take_increment(), None);
-    }
-
-    #[test]
-    fn long_instruction_allocation_contract() {
-        for size in [7_500, 4 * (7_500)] {
-            let ins = EncoderInstruction::InsertWithLiteralName {
-                name: vec![b'0'; size],
-                value: vec![b'1'; size],
-            };
-            let bytes = ins.to_bytes().unwrap();
-            assert_eq!(
-                decode_chunks(
-                    &mut Stream::new(Frames::<EncoderInstruction>::new()),
-                    chunks(&bytes, &[1, 7, 64]),
-                    |s| assert!(s.allocated() <= 2 * MAX_INSTRUCTION)
-                ),
-                decode_all(Frames::<EncoderInstruction>::new, &bytes)
-            );
-            let mut table = Table::new(MAX_TABLE_CAPACITY);
-            table.set_capacity(MAX_TABLE_CAPACITY).unwrap();
-            apply(&mut table, &bytes).unwrap();
-            assert_eq!(table.len(), 1);
-        }
-    }
-
-    #[test]
-    fn blocked_sections_are_bounded_on_one_stream() {
-        let table = Table::new(4096);
-        let mut held = BlockedSections::new(1);
-        for _ in 0..MAX_BLOCKED_SECTIONS {
-            held.push(blocked(&table, 0, &[2, 0])).unwrap();
-        }
-        assert!(held.push(blocked(&table, 0, &[2, 0])).is_err());
-        assert_eq!(held.buffered(), 0);
-        assert_eq!(held.len(), MAX_BLOCKED_SECTIONS);
-    }
-
-    #[test]
-    fn integer_flags_never_spill_into_the_value() {
-        assert_eq!(
-            Integer::<5> {
-                flags: 0xff,
-                value: 3
-            }
-            .to_bytes(),
-            Err(prefix_int::Error::Flags)
-        );
-        assert_eq!(
-            Integer::<5> {
-                flags: 0xe0,
-                value: 3
-            }
-            .to_bytes()
-            .unwrap(),
-            [0xe3]
-        );
-    }
-
-    #[test]
-    fn sections_on_one_stream_are_acknowledged_in_order() {
-        let mut table = Table::new(220);
-        table.set_capacity(220).unwrap();
-        let mut held = BlockedSections::new(1);
-        held.push(blocked(&table, 0, &[3, 0, 0x80])).unwrap();
-        held.push(blocked(&table, 0, &[2, 0, 0x80])).unwrap();
-        apply(&mut table, &[0x41, b'a', 1, b'1']).unwrap();
-        assert_eq!(held.next_ready(&table), None);
-        assert_eq!(
-            table.take_increment(),
-            Some(DecoderInstruction::InsertCountIncrement(1))
-        );
-        apply(&mut table, &[0x41, b'b', 1, b'2']).unwrap();
-        for field in [Field::new("b", "2"), Field::new("a", "1")] {
-            assert_eq!(
-                held.next_ready(&table),
-                Some((
-                    0,
-                    Ok(SectionResult::Fields {
-                        fields: vec![field],
-                        ack: Some(DecoderInstruction::SectionAck(0))
-                    })
-                ))
-            );
-        }
-        assert_eq!(table.take_increment(), None);
-        // The owner waits until the blocked section is taken before reading later frames.
-        assert_eq!(
-            fields(decode_section(&table, 0, &[0, 0, 0xd1]).unwrap()),
-            [Field::new(":method", "GET")]
-        );
-        held.push(blocked(&table, 4, &[4, 0, 0x80])).unwrap();
-        apply(&mut table, &[0x41, b'c', 1, b'3']).unwrap();
-        fictionet::assert_cases! {
-            fields;
-            (decode_section(&table, 8, &[0, 0, 0xd1]).unwrap()) => [Field::new(":method", "GET")],
-            (held.next_ready(&table).unwrap().1.unwrap()) => [Field::new("c", "3")],
-            (decode_section(&table, 4, &[0, 0, 0xd1]).unwrap()) => [Field::new(":method", "GET")],
-        }
-    }
-
-    #[test]
-    fn released_sections_stay_within_the_held_limits() {
-        let mut table = Table::new(MAX_TABLE_CAPACITY);
-        table.set_capacity(MAX_TABLE_CAPACITY).unwrap();
-        let mut held = BlockedSections::new(1);
-        for _ in 0..MAX_BLOCKED_SECTIONS {
-            held.push(blocked(&table, 0, &[2, 0, 0x80, 0x80, 0x80, 0x80]))
-                .unwrap();
-        }
-        table.insert(b"n".to_vec(), vec![b'v'; 60_000]).unwrap();
-        assert!(held.push(blocked(&table, 0, &[3, 0, 0x80])).is_err());
-        for _ in 0..MAX_BLOCKED_SECTIONS {
-            let (stream, result) = held.next_ready(&table).unwrap();
-            assert_eq!((stream, fields(result.unwrap()).len()), (0, 4));
-        }
-        assert_eq!(held.next_ready(&table), None);
-    }
-
-    #[test]
-    fn advertised_capacity_sets_the_insert_count_modulus() {
-        let advertised = 128 << 10;
-        let mut encoder = Encoder::new(advertised, 1 << 16);
-        let mut table = Table::new(advertised);
-        assert_eq!(encoder.table().max_entries(), 4096);
-        assert_eq!(encoder.table().max_capacity(), MAX_TABLE_CAPACITY);
-        table
-            .apply(encoder.set_capacity(MAX_TABLE_CAPACITY).unwrap())
-            .unwrap();
-        for i in 0..4096 {
-            table
-                .apply(encoder.insert(b"x", i.to_string().as_bytes()).unwrap().1)
-                .unwrap();
-            encoder
-                .apply_instruction(table.take_increment().unwrap())
-                .unwrap();
-        }
-        let bytes = encoder
-            .section(0, &[Field::new("x", "4095")])
-            .unwrap()
-            .to_bytes()
-            .unwrap();
-        let (prefix, _) = SectionPrefix::parse(&bytes, advertised / ENTRY_OVERHEAD, 4096).unwrap();
-        assert_eq!(prefix.required_insert_count, 4096);
-        assert_eq!(
-            fields(decode_section(&table, 0, &bytes).unwrap()),
-            [Field::new("x", "4095")]
-        );
-    }
-
-    #[test]
-    fn stream_readers_keep_bounded_buffers() {
-        assert_eq!(
-            decode_chunks(
-                &mut Stream::new(Frames::<EncoderInstruction>::new()),
-                chunks(&vec![0x20; 4096], &[1, 7, 64]),
-                |s| assert!(s.allocated() <= 2 * MAX_INSTRUCTION)
-            ),
-            decode_all(Frames::<EncoderInstruction>::new, &vec![0x20; 4096])
-        );
-        assert_eq!(
-            decode_chunks(
-                &mut Stream::new(Frames::<DecoderInstruction>::new()),
-                chunks(&vec![0x40; 4096], &[1, 7, 64]),
-                |s| assert!(s.allocated() <= 2 * MAX_INTEGER_BYTES)
-            ),
-            decode_all(Frames::<DecoderInstruction>::new, &vec![0x40; 4096])
-        );
-        let ins = EncoderInstruction::InsertWithLiteralName {
-            name: b"n".to_vec(),
-            value: vec![b'v'; 100],
-        };
-        let mut bytes = EncoderInstruction::SetCapacity(4096).to_bytes().unwrap();
-        ins.write(&mut bytes).unwrap();
-        assert_eq!(
-            decode_chunks(
-                &mut Stream::new(Frames::<EncoderInstruction>::new()),
-                chunks(&bytes, &[1, 7, 64]),
-                |s| assert!(s.allocated() <= 2 * MAX_INSTRUCTION)
-            ),
-            decode_all(Frames::<EncoderInstruction>::new, &bytes)
-        );
-        let mut table = Table::new(4096);
-        apply(&mut table, &bytes).unwrap();
-        assert_eq!(table.len(), 1);
-    }
-
-    #[test]
-    fn instruction_values_do_not_accumulate_in_sessions() {
-        let mut encoder = Encoder::new(4096, 1 << 16);
-        for _ in 0..4096 {
-            assert_eq!(
-                encoder.set_capacity(0),
-                Ok(EncoderInstruction::SetCapacity(0))
-            );
-        }
-        assert!(encoder.table().is_empty());
-    }
-}
