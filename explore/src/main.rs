@@ -1398,6 +1398,7 @@ impl Exploration {
                     variant,
                     bound: match variant {
                         Variant::Holds => Bound::HOLDS,
+                        Variant::Without(_) => Bound::MUTATIONS,
                         _ => Bound::CONTROLS,
                     },
                 };
