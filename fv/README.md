@@ -84,6 +84,7 @@ target: records that fired their own check, of records run.
 | `tcp_stream` | 13 of 13 | `e75112d07` |
 | `sandbox` | 9 of 9 | `0596c917e` |
 | `http2` | 27 of 27 | `f8bb7e766` |
+| `quic` | 21 of 21 | `9f80b3578` |
 
 The other targets are being run now, one at a time. A target joins this
 table when its run ends.
