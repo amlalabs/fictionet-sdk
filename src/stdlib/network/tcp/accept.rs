@@ -6,10 +6,11 @@
 //! the SYN and waits in SYN-RECEIVED. Its proc's first step sends the
 //! SYN-ACK, and the rest of the handshake is the proc's.
 //!
-//! A listener with an [`Answer`](super::Answer) has its say in the
-//! handshake as the engine's listener does: the machine asks it of the
-//! SYN here, and the connection keeps it ([`Handshaking`]) to ask of its
-//! SYN-ACKs sent again and of the ACK that completes the handshake.
+//! A listener with an [`Answer`] has its say in the handshake as the
+//! engine's listener does: the machine asks it of the SYN here, and the
+//! connection keeps its handshake ([`Handshaking`]) and asks the
+//! listener's answer, through the world's state, of its SYN-ACKs sent
+//! again and of the ACK that completes the handshake.
 //!
 //! This is the plain listener: no SYN cookies and no backlog, which the
 //! engine's listener has. ECN is declined: the SYN-ACK carries no ECE, so
@@ -22,7 +23,7 @@ use fictionet::stdlib::layer::Layer;
 use fictionet::stdlib::network::ip::{
     Header, Ipv4Option, Ipv4Reply, encode_ipv4_options, ipv4_options, set_header_checksum,
 };
-use fictionet::stdlib::network::{Flow, MachineId, Network};
+use fictionet::stdlib::network::{Flow, MachineId, Network, Port};
 use fictionet::world::{BudgetId, Env, LinkEnd, ProcId};
 use fictionet::{Packet, Seed, SeededEntropy, Stream};
 use fictionet_buf::Fork;
@@ -32,8 +33,8 @@ use smoltcp::wire::{IpRepr, TcpPacket, TcpRepr, TcpSum};
 use super::engine::{Output, Sequences, new_socket};
 use super::proc::{ConnectionProc, Parts, open, own_blocks};
 use super::{
-    AckAnswer, Answering, BUFFER, Handshake, HandshakeOrigin, Settings, Syn, SynAnswer, TcpOption,
-    Wire, encode, segment_options,
+    AckAnswer, Answer, BUFFER, Handshake, HandshakeOrigin, SegmentsIn, Settings, Syn, SynAnswer,
+    TcpOption, Wire, encode, segment_options,
 };
 
 /// The bytes an accepted connection's inbox holds: as many as its window.
@@ -74,7 +75,7 @@ impl Fork for Keys {
 
 /// What an accepted connection is made with: where its segments go, the
 /// node it counts in, and what runs above it.
-pub(crate) struct Accept<C, O: Answering> {
+pub(crate) struct Accept<C> {
     /// The post end of the machine's inbox in the network.
     pub(crate) to_net: LinkEnd,
     /// The node of the program that listens, where the connection's proc
@@ -84,8 +85,6 @@ pub(crate) struct Accept<C, O: Answering> {
     pub(crate) room: usize,
     /// The stack above it.
     pub(crate) stack: C,
-    /// The listener's say in its handshake, if it has one.
-    pub(crate) answer: Option<O::Answer>,
     /// Its TCP settings, and what its segments show of the stack.
     pub(crate) settings: Settings,
     pub(crate) wire: Wire,
@@ -110,28 +109,28 @@ pub(crate) enum Attempt {
 /// SYN and waits in SYN-RECEIVED, and its proc is opened in `into.node`
 /// with [`open`]. Its first step sends the SYN-ACK.
 ///
-/// A listener's [`Answer`](super::Answer) is asked of the SYN once the
-/// socket would take it, as the engine asks it: what it adds goes on the
-/// SYN-ACK and its IPv4 header, and a refusal is answered with a RST.
+/// The listener's [`Answer`], which the world's state hands out
+/// ([`SegmentsIn::answer`]), is asked of the SYN once the socket would take
+/// it, as the engine asks it: what it adds goes on the SYN-ACK and its
+/// IPv4 header, and a refusal is answered with a RST.
 pub(crate) fn accept<S, P, C, O, W: Default>(
     env: &mut Env<'_, S, P>,
     keys: &Keys,
     flow: Flow,
     syn: Packet,
-    into: Accept<C, O>,
+    into: Accept<C>,
 ) -> Attempt
 where
     S: Network,
     P: From<ConnectionProc<C, O, W>>,
     C: Layer,
-    O: Answering,
+    O: SegmentsIn<S>,
 {
     let Accept {
         to_net,
         node,
         room,
         stack,
-        answer,
         settings,
         wire,
         mut entropy,
@@ -185,9 +184,9 @@ where
         return Attempt::Dropped;
     }
     let mut handshaking = None;
-    if let Some(answer) = answer {
+    if let Some(answer) = O::answer(env.state(), &flow.port) {
         let syn = u32::from_be_bytes([t[4], t[5], t[6], t[7]]);
-        match syn_answer::<O>(answer, &packet, &ip, t, local, flow.remote, syn, wire) {
+        match syn_answer(answer, &packet, &ip, t, local, flow.remote, syn, wire) {
             SynSaid::Accept(said) => handshaking = Some(said),
             SynSaid::Reset(options) => {
                 let machine = flow.port.machine;
@@ -208,7 +207,7 @@ where
     if let Some(offset) = settings.timestamp_offset {
         socket.set_timestamp_offset(offset(&keys.secret, local.ip(), flow.remote.ip()));
     }
-    let handshaking = handshaking.map(|(handshaking, reply): (Handshaking<O>, Ipv4Reply)| {
+    let handshaking = handshaking.map(|(handshaking, reply): (Handshaking, Ipv4Reply)| {
         let added = handshaking.handshake.syn_ack.as_deref().unwrap_or_default();
         let wire: Vec<_> = added.iter().filter_map(TcpOption::to_wire).collect();
         socket
@@ -241,10 +240,10 @@ where
 }
 
 /// What a listener's answer said of a SYN.
-enum SynSaid<O: Answering> {
+enum SynSaid {
     /// Take it: the handshake the connection keeps, and the IPv4 options
     /// of its SYN-ACK.
-    Accept((Handshaking<O>, Ipv4Reply)),
+    Accept((Handshaking, Ipv4Reply)),
     /// Refuse it with a RST that carries these options, whole options from
     /// [`encode`].
     Reset(Vec<u8>),
@@ -254,12 +253,12 @@ enum SynSaid<O: Answering> {
 
 /// Asks `answer` of the SYN `t`, whose IP packet is `packet` with header
 /// `ip`, from `remote` to `local` with sequence number `seq`, as the
-/// engine asks it: [`Answer::syn`](super::Answer::syn), and then, over
-/// IPv4, [`Answer::ipv4_options`](super::Answer::ipv4_options). Options
-/// the SYN-ACK cannot carry refuse it with a plain RST.
+/// engine asks it: [`Answer::syn`], and then, over IPv4,
+/// [`Answer::ipv4_options`]. Options the SYN-ACK cannot carry refuse it
+/// with a plain RST.
 #[allow(clippy::too_many_arguments)]
-fn syn_answer<O: Answering>(
-    answer: O::Answer,
+fn syn_answer(
+    answer: &mut dyn Answer,
     packet: &[u8],
     ip: &Header,
     t: &[u8],
@@ -267,7 +266,7 @@ fn syn_answer<O: Answering>(
     remote: SocketAddr,
     seq: u32,
     wire: Wire,
-) -> SynSaid<O> {
+) -> SynSaid {
     let syn: Arc<[TcpOption]> = segment_options(t)
         .iter()
         .filter(|option| match option {
@@ -292,8 +291,7 @@ fn syn_answer<O: Answering>(
         seq,
         cookie: false,
     };
-    let said = O::answer(&answer);
-    let added = match said.syn(&asked) {
+    let added = match answer.syn(&asked) {
         SynAnswer::Accept(added) => added,
         // Options that cannot be sent leave a plain RST.
         SynAnswer::Refuse(refusal) => return SynSaid::Reset(encode(&refusal).unwrap_or_default()),
@@ -302,7 +300,7 @@ fn syn_answer<O: Answering>(
         return SynSaid::Reset(Vec::new());
     }
     let reply = match local.is_ipv4() {
-        true => match said.ipv4_options(&asked) {
+        true => match answer.ipv4_options(&asked) {
             Some(reply) => reply,
             None => return SynSaid::Drop,
         },
@@ -323,7 +321,6 @@ fn syn_answer<O: Answering>(
         iss: 0,
     };
     let handshaking = Handshaking {
-        answer,
         handshake,
         sent: false,
         done: false,
@@ -331,12 +328,12 @@ fn syn_answer<O: Answering>(
     SynSaid::Accept((handshaking, reply))
 }
 
-/// What a connection whose listener has an [`Answer`](super::Answer)
-/// keeps of its handshake: the answer, which it asks of its SYN-ACKs sent
-/// again and of the ACK that completes the handshake, and the handshake as
-/// the answer sees it.
-pub(super) struct Handshaking<O: Answering> {
-    answer: O::Answer,
+/// What a connection whose listener has an [`Answer`] keeps of its
+/// handshake, as the answer sees it: what the connection shows the
+/// listener's answer at its SYN-ACKs sent again and at the ACK that
+/// completes the handshake. The answer itself stays with the listener.
+#[derive(Clone)]
+pub(super) struct Handshaking {
     handshake: Handshake,
     /// A SYN-ACK went out: the next is one sent again.
     sent: bool,
@@ -356,7 +353,7 @@ pub(super) enum AckSaid<O> {
     Drop,
 }
 
-impl<O: Answering> Handshaking<O> {
+impl Handshaking {
     /// The handshake, as far as it has gone.
     pub(super) fn handshake(&self) -> &Handshake {
         &self.handshake
@@ -364,10 +361,15 @@ impl<O: Answering> Handshaking<O> {
 
     /// Sees `packet`, a segment the connection sends, until its handshake
     /// is done: a SYN-ACK gives the handshake its initial sequence number,
-    /// and one sent again, over IPv4, carries the IPv4 options of
-    /// [`Answer::retransmit_ipv4_options`](super::Answer::retransmit_ipv4_options)
-    /// in place of the first one's, when it gives some that can be sent.
-    pub(super) fn sent(&mut self, packet: &mut Packet) {
+    /// and one sent again, over IPv4, carries the IPv4 options `refresh`
+    /// gives for the handshake, the listener's
+    /// [`Answer::retransmit_ipv4_options`], in place of the first one's,
+    /// when it gives some that can be sent.
+    pub(super) fn sent(
+        &mut self,
+        packet: &mut Packet,
+        refresh: impl FnOnce(&Handshake) -> Option<Vec<Ipv4Option>>,
+    ) {
         if self.done {
             return;
         }
@@ -382,27 +384,34 @@ impl<O: Answering> Handshaking<O> {
         let again = std::mem::replace(&mut self.sent, true);
         if again
             && ip.src.is_ipv4()
-            && let Some(options) = O::answer(&self.answer).retransmit_ipv4_options(&self.handshake)
+            && let Some(options) = refresh(&self.handshake)
         {
             with_ipv4_options(packet, ip.payload.start, &options);
         }
     }
 
     /// The ACK from `from` that completed the handshake came, with
-    /// `options` and `payload` bytes of data: what the answer says of it.
-    /// A handshake answered with a SYN cookie takes what the answer kept
-    /// of its SYN first ([`Answer::cookie`](super::Answer::cookie)).
-    pub(super) fn completed(
+    /// `options` and `payload` bytes of data: what the answer of the
+    /// listener on `port`, which `state` hands out, says of it. A
+    /// handshake answered with a SYN cookie takes what the answer kept of
+    /// its SYN first ([`Answer::cookie`]). A listener that has no answer by
+    /// then, as one that stopped listening, takes it as a listener with no
+    /// say does.
+    pub(super) fn completed<S, O: SegmentsIn<S>>(
         &mut self,
+        state: &mut S,
+        port: &Port,
         from: SocketAddr,
         options: Arc<[TcpOption]>,
         payload: usize,
     ) -> AckSaid<O> {
         self.done = true;
-        let answer = O::answer(&self.answer);
         let handshake = &mut self.handshake;
         handshake.ack = options;
         handshake.ack_payload = payload;
+        let Some(answer) = O::answer(state, port) else {
+            return AckSaid::Take(None);
+        };
         if handshake.syn_ack.is_none()
             && let Some(kept) = answer.cookie(from, handshake)
         {
@@ -412,7 +421,7 @@ impl<O: Answering> Handshaking<O> {
             handshake.syn_ack_ipv4 = kept.syn_ack_ipv4;
         }
         match answer.ack(handshake) {
-            AckAnswer::Accept => AckSaid::Take(O::segments(&self.answer, handshake)),
+            AckAnswer::Accept => AckSaid::Take(O::segments(state, port, handshake)),
             // Options that cannot be sent leave a plain RST.
             AckAnswer::Refuse(refusal) => AckSaid::Reset(encode(&refusal).unwrap_or_default()),
             AckAnswer::Drop => AckSaid::Drop,
@@ -420,19 +429,11 @@ impl<O: Answering> Handshaking<O> {
     }
 }
 
-/// A fork asks the same answer: one with state of its own forks it.
-impl<O> Fork for Handshaking<O>
-where
-    O: Answering,
-    O::Answer: Fork,
-{
-    fn fork(&self) -> Handshaking<O> {
-        Handshaking {
-            answer: self.answer.fork(),
-            handshake: self.handshake.clone(),
-            sent: self.sent,
-            done: self.done,
-        }
+/// A fork keeps the same handshake: the answer is the listener's, in the
+/// world's state, which forks with the world.
+impl Fork for Handshaking {
+    fn fork(&self) -> Handshaking {
+        self.clone()
     }
 }
 

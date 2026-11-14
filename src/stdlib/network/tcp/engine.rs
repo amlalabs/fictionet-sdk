@@ -1513,8 +1513,8 @@ impl TcpLayer {
                         && local.is_ipv4()
                         && let Some(answer) = self
                             .listeners
-                            .get(&local.port())
-                            .and_then(|listener| listener.answer.as_ref())
+                            .get_mut(&local.port())
+                            .and_then(|listener| listener.answer.as_mut())
                     {
                         refreshed = answer.retransmit_ipv4_options(&c.handshake);
                     }
@@ -1948,7 +1948,7 @@ impl TcpLayer {
         now: smoltcp::time::Instant,
     ) -> Option<Attempt> {
         let (src, dst) = (arrived.from, arrived.to);
-        let l = &self.listeners[&dst.port()];
+        let l = self.listeners.get_mut(&dst.port()).expect("a listener");
         let peer_full = self
             .settings
             .backlog_per_peer
@@ -1985,7 +1985,7 @@ impl TcpLayer {
             seq: arrived.seq,
             cookie,
         };
-        let added = match l.answer.as_ref().map(|answer| answer.syn(&asked)) {
+        let added = match l.answer.as_mut().map(|answer| answer.syn(&asked)) {
             None => Vec::new(),
             Some(SynAnswer::Accept(added)) => added,
             Some(SynAnswer::Refuse(refusal)) => {
@@ -2000,7 +2000,7 @@ impl TcpLayer {
             return None;
         };
         let ipv4_reply = if dst.is_ipv4() {
-            l.answer.as_ref().map_or_else(
+            l.answer.as_mut().map_or_else(
                 || Some(Ipv4Reply::default()),
                 |answer| answer.ipv4_options(&asked),
             )?
@@ -2207,7 +2207,7 @@ impl TcpLayer {
         if c.handshake.syn_ack.is_none()
             && let Some(kept) = l
                 .answer
-                .as_ref()
+                .as_mut()
                 .and_then(|a| a.cookie(arrived.from, &c.handshake))
         {
             c.handshake.syn = Some(kept.syn);
@@ -2218,11 +2218,11 @@ impl TcpLayer {
         let handshake = &self.sockets.conn(h).expect("a connection").handshake;
         let answer = l
             .answer
-            .as_ref()
+            .as_mut()
             .map_or(AckAnswer::Accept, |a| a.ack(handshake));
         match answer {
             AckAnswer::Accept => {
-                if let Some(segments) = l.answer.as_ref().and_then(|a| a.segments(handshake)) {
+                if let Some(segments) = l.answer.as_mut().and_then(|a| a.segments(handshake)) {
                     let wire: Vec<_> = handshake
                         .ack
                         .iter()

@@ -302,10 +302,22 @@ pub trait Network {
 /// program on a machine asked for with [`Listen`], by port. A machine
 /// finds the listener for a SYN here. The type is the world's, so a
 /// listener holds what the world's programs need, such as the job region
-/// a run's program puts in each connection's stack.
+/// a run's program puts in each connection's stack, or the
+/// [`Answer`](super::tcp::Answer) it owns, which the state hands out
+/// ([`Answers`](super::tcp::Answers)) from [`listening`](Listeners::listening).
 pub trait Listeners<L>: Network {
     /// The listeners, by port.
     fn listeners(&mut self) -> &mut Table<Port, Listened<L>>;
+
+    /// The listener on `port`, while the lease it was made with still
+    /// holds the port.
+    fn listening(&mut self, port: &Port) -> Option<&mut L> {
+        let holder = self.network().holder(port);
+        self.listeners()
+            .get_mut(port)
+            .filter(|listened| Some(listened.lease) == holder)
+            .map(|listened| &mut listened.listener)
+    }
 }
 
 /// A listener on a port, with the lease that holds the port. It counts

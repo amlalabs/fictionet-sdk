@@ -211,11 +211,11 @@ impl tcp::Segments for Stamp {
 }
 
 impl Answer for DropOrStamp {
-    fn syn(&self, _: &tcp::Syn<'_>) -> SynAnswer {
+    fn syn(&mut self, _: &tcp::Syn<'_>) -> SynAnswer {
         SynAnswer::Accept(Vec::new())
     }
 
-    fn ack(&self, handshake: &Handshake) -> AckAnswer {
+    fn ack(&mut self, handshake: &Handshake) -> AckAnswer {
         let marked = handshake
             .ack
             .iter()
@@ -227,7 +227,7 @@ impl Answer for DropOrStamp {
         }
     }
 
-    fn segments(&self, _: &Handshake) -> Option<Box<dyn tcp::Segments>> {
+    fn segments(&mut self, _: &Handshake) -> Option<Box<dyn tcp::Segments>> {
         Some(Box::new(Stamp(self.0.clone())))
     }
 }
