@@ -338,7 +338,7 @@ impl Cx {
 
     /// Moves a call of a connection on in the task being polled, as
     /// [`poll_with`](Self::poll_with) does, for a future written by hand
-    /// around one, such as a stack's runner or the tokio adapter:
+    /// around one, such as the tokio adapter:
     /// [`ConnError::Cancelled`](crate::stdlib::network::ConnError::Cancelled)
     /// instead once this `Cx`'s [region](Cx#regions) is cancelled, so the
     /// future stops on its own then, as one run with
@@ -347,6 +347,7 @@ impl Cx {
     /// # Panics
     ///
     /// Outside the run's tasks, and inside another call of it.
+    #[cfg(any(test, feature = "tokio"))]
     pub(crate) fn poll_unless_cancelled<T>(
         &self,
         cx: &mut Context<'_>,

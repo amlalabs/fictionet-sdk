@@ -406,7 +406,8 @@ pub use run::{
     RunProc,
 };
 pub use run::{
-    JobRegion, JobStart, RunBoxed, RunBoxedWork, RunWork, Spawn, Spawned, TaskWorks, Waking,
+    InRegion, JobRegion, JobStart, RunBoxed, RunBoxedWork, RunWork, Spawn, Spawned, TaskWorks,
+    Waking,
 };
 pub use sys::random_bytes;
 

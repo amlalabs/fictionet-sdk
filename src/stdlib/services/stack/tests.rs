@@ -4,7 +4,9 @@
 
 use std::collections::BTreeMap;
 use std::convert::Infallible;
+use std::future::poll_fn;
 use std::net::{IpAddr, Ipv4Addr};
+use std::pin::pin;
 
 use std::sync::Arc;
 
@@ -16,8 +18,8 @@ use fictionet::stdlib::network::ConnError;
 use fictionet::stdlib::network::{
     Connection, ConnectionExt, DatagramSocket, DatagramSocketExt, ip, tcp, udp,
 };
-use fictionet::time::Instant;
 use fictionet::sync::Mutex;
+use fictionet::time::Instant;
 use fictionet::world::Env as WorldEnv;
 use fictionet::{Seed, block_on, lab, pair};
 
@@ -1261,19 +1263,18 @@ fn an_oversized_datagram_is_dropped_without_ending_the_conversation() {
                 .into(),
                 sent,
             };
-            let reports = Arc::new(Mutex::new(Vec::new()));
-            let kept = reports.clone();
+            let mut reports = Vec::new();
             let result = datagrams(
                 &fcx,
                 socket,
                 server_addr(),
                 Counter::default(),
                 budget,
-                move |report| kept.lock().push(report),
+                |report| reports.push(report),
             )
             .await;
             assert_eq!(
-                *reports.lock(),
+                reports,
                 [DatagramReport::Dropped {
                     from: first,
                     bytes: 1
@@ -1844,7 +1845,7 @@ fn stream_extraction_reports_before_shutdown_failure() {
 struct WaitingDatagrams;
 
 #[test]
-fn runner_panics_carry_the_stack_connection_and_original_payload() {
+fn a_panicking_stack_ends_its_run_with_the_stack_connection_and_original_payload() {
     for datagram in [false, true] {
         let original = Arc::new(());
         let payload = original.clone();
@@ -1858,44 +1859,50 @@ fn runner_panics_carry_the_stack_connection_and_original_payload() {
             ..ConnInfo::default()
         };
         let connection = info.clone();
-        let panic = std::panic::catch_unwind(|| {
-            block_on(lab(Seed::from_u64(1), move |fcx| async move {
-                let extracted = Arc::new(AtomicUsize::new(0));
-                if datagram {
-                    datagrams(
-                        &fcx,
-                        WaitingDatagrams,
-                        server_addr(),
-                        Extraction::<Datagrams<SocketAddr>> {
-                            command: None,
-                            extracted,
-                        },
-                        Budget::unlimited(),
-                        move |_| std::panic::panic_any(payload.clone()),
-                    )
-                    .await?;
-                } else {
-                    stream(
-                        &fcx,
-                        ExtractionConnection { fail: false },
-                        &connection,
-                        Extraction::<ByteStream> {
-                            command: None,
-                            extracted,
-                        },
-                        Budget::unlimited(),
-                        StreamLimits::default(),
-                        move |_| std::panic::panic_any(payload.clone()),
-                    )
-                    .await?;
-                }
-                Ok(())
-            }))
-        })
-        .expect_err("the panic must still unwind out of the run");
-        let note = panic
-            .downcast::<PanicNote>()
-            .expect("runner context missing");
+        let noted = Arc::new(Mutex::new(None));
+        let slot = noted.clone();
+        block_on(lab(Seed::from_u64(1), move |fcx| async move {
+            let extracted = Arc::new(AtomicUsize::new(0));
+            let ended = if datagram {
+                datagrams(
+                    &fcx,
+                    WaitingDatagrams,
+                    server_addr(),
+                    Extraction::<Datagrams<SocketAddr>> {
+                        command: None,
+                        extracted,
+                    },
+                    Budget::unlimited(),
+                    move |_| std::panic::panic_any(payload.clone()),
+                )
+                .await
+                .map(|_| ())
+            } else {
+                stream(
+                    &fcx,
+                    ExtractionConnection { fail: false },
+                    &connection,
+                    Extraction::<ByteStream> {
+                        command: None,
+                        extracted,
+                    },
+                    Budget::unlimited(),
+                    StreamLimits::default(),
+                    move |_| std::panic::panic_any(payload.clone()),
+                )
+                .await
+                .map(|_| ())
+            };
+            let Err(StackError::Panicked(note)) = ended else {
+                panic!("the run ends with the stack's panic: {ended:?}");
+            };
+            *slot.lock() = Some(note);
+            // The world goes on after a stack's panic.
+            fcx.sleep(std::time::Duration::from_millis(1)).await?;
+            Ok(())
+        }))
+        .expect("the run goes on after a stack panics");
+        let note = noted.lock().take().expect("the run ended with a note");
         assert_eq!(note.conn, info);
         assert_eq!(
             note.service,
@@ -1905,8 +1912,9 @@ fn runner_panics_carry_the_stack_connection_and_original_payload() {
                 std::any::type_name::<Extraction<ByteStream>>()
             }
         );
+        let payload = note.payload.lock();
         assert!(Arc::ptr_eq(
-            note.payload.downcast_ref::<Arc<()>>().unwrap(),
+            payload.downcast_ref::<Arc<()>>().unwrap(),
             &original
         ));
     }

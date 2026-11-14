@@ -551,6 +551,8 @@ async fn run(fcx: Cx, shared: Arc<Mutex<Shared>>, server: Server, wrong: Option<
         Err(StackError::Cancelled) => Ending::Cancelled,
         Err(StackError::Timer { .. }) => Ending::Timer,
         Err(StackError::Unmoved { .. }) => Ending::Unmoved,
+        // A panic of the explored stack is a failure of the exploration.
+        Err(StackError::Panicked(note)) => std::panic::resume_unwind(note),
         Err(StackError::Layer(never)) => match never {},
     };
     lock(&shared).run.ending = Some(ending);

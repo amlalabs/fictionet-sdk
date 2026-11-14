@@ -261,6 +261,7 @@ impl From<StackError<HandshakeError>> for HandshakeError {
             StackError::Layer(e) => e,
             StackError::Timer { layer, refused } => HandshakeError::Timer { layer, refused },
             StackError::Unmoved { layer } => HandshakeError::Unmoved { layer },
+            StackError::Panicked(note) => HandshakeError::Failed(note.to_string()),
             StackError::Cancelled => HandshakeError::Cancelled,
         }
     }
