@@ -55,6 +55,28 @@ impl<S, P> Step<S, P> for Sleep {
 
 /// A sleep that has started holds the time it waits for; one that has
 /// not holds only its duration.
+/// A sleep holds a time, and nothing of a budget.
+impl fictionet_buf::Audit for Sleep {
+    fn audit(&self, _: &mut fictionet_buf::Held) {}
+}
+
+/// A receive holds the name of an end.
+impl fictionet_buf::Audit for Recv {
+    fn audit(&self, _: &mut fictionet_buf::Held) {}
+}
+
+/// A send holds its packet until the link takes it.
+impl fictionet_buf::Audit for SendPacket {
+    fn audit(&self, held: &mut fictionet_buf::Held) {
+        fictionet_buf::Audit::audit(&self.packet, held);
+    }
+}
+
+/// A charge under way holds a count of bytes it has not charged yet.
+impl fictionet_buf::Audit for Charging {
+    fn audit(&self, _: &mut fictionet_buf::Held) {}
+}
+
 impl super::Rebase for Sleep {
     fn rebase(&mut self, basis: &mut super::Basis) {
         if let Until::Time(at) = &mut self.until {

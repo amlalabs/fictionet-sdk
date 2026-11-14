@@ -12,6 +12,7 @@ use super::super::*;
 use crate::Packet;
 use crate::time::{Instant, ms};
 
+mod audit;
 mod scripts;
 
 /// Sleeps as its `inner` does, and notes its tag in the log if it is
