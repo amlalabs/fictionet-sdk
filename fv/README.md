@@ -82,7 +82,7 @@ target: records that fired their own check, of records run.
 |---|---|---|
 | `checksum` | 8 of 8 | `abd1b17dd` |
 | `tcp_stream` | 13 of 13 | `comp/fv-fire` at main `53615a42f` |
-| `sandbox` | 8 of 8 | `397c95f3f` |
+| `sandbox` | 9 of 9 | `0596c917e` |
 | `http2` | 27 of 27 | `f8bb7e766` |
 
 The other targets are being run now, one at a time. A target joins this
