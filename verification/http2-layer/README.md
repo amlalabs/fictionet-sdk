@@ -260,8 +260,15 @@ The results, from the `http2-streams` run on main at 8a12494ae
 (2026-11-14; states and transitions are added up over the pieces; a state
 two pieces both reach counts twice; the pieces also check 2, 3, 6 and 7
 states on the way to their starts). Base and Two have the counts of the
-run of 2026-11-13; H2c and Cont have 288 and 1,716 more states, from
-changes to the code between the runs, not traced to one commit. TLC's counts include the last frame and reaction in the
+run of 2026-11-13; H2c and Cont have 288 and 1,716 more states. The key
+splits more, and no state became newly reachable: 037b5619f added to the
+harness's key the client's count of CONTINUATION frames in a row (`run`),
+for the run's promise. `Http2`'s own count does not restart on a frame the
+reader refuses, a malformed PRIORITY, where the client's does, so paths
+that meet in one connection state with the two counts apart, once merged,
+are now two. In these four setups no run is long enough for that count to
+decide anything, so the extra states are the key holding more than these
+setups need, and the verdicts are unchanged. TLC's counts include the last frame and reaction in the
 state, which these keys leave out; ours hold the code's whole state.
 
 | Exploration | Verdict | Pieces | States | Transitions | Time |
