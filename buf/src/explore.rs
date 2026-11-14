@@ -55,8 +55,6 @@ pub(crate) struct Count {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct View {
     pub refused: u64,
-    pub starved: u64,
-    pub need: usize,
     pub owners: usize,
 }
 

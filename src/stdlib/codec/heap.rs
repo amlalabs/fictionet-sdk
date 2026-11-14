@@ -585,7 +585,6 @@ mod tests {
         let mark = budget.refusals();
         assert!(parse_paid(&budget, b"ab:c", Tagged::parse).is_none());
         assert!(budget.refused_since(mark));
-        assert_eq!(budget.starved_since(mark), None);
         drop(held);
         assert!(matches!(
             parse_paid(&budget, b"ab:c", Tagged::parse),

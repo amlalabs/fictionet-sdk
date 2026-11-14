@@ -259,7 +259,6 @@ type BoxEnv<'e> = Env<'e, BoxReport>;
 trait Erased<Lo: Port, Up: Port, W: BoxedWork>: Send + Audit {
     fn depth(&self) -> usize;
     fn is_terminal(&self) -> bool;
-    fn waits_for_memory(&self) -> bool;
     fn on_event(
         &mut self,
         env: &mut BoxEnv<'_>,
@@ -341,9 +340,6 @@ where
     }
     fn is_terminal(&self) -> bool {
         Layer::is_terminal(&self.layer)
-    }
-    fn waits_for_memory(&self) -> bool {
-        Layer::waits_for_memory(&self.layer)
     }
 
     fn on_event(
@@ -438,9 +434,6 @@ impl<Lo: Port, Up: Port, W: BoxedWork> Layer for Boxed<Lo, Up, W> {
     }
     fn is_terminal(&self) -> bool {
         self.inner.is_terminal()
-    }
-    fn waits_for_memory(&self) -> bool {
-        self.inner.waits_for_memory()
     }
 
     fn on_event(

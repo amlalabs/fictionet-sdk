@@ -63,9 +63,9 @@
 //! what can be read: the mux, the scripts of the children's layers, the
 //! runtime, the budgets' counts, and the explorer's account of each child
 //! (what `Children` took, granted and issued for it, and what its place
-//! holds). After a move that ends with a full run, with no child waiting
-//! for memory, nothing woken, and the commands taken off `Children`'s
-//! queue, `Children` holds no child in its ready or work lists and nothing
+//! holds). After a move that ends with a full run, with no open child's
+//! budget pressed, so that no child can be waiting for memory, nothing
+//! woken, and the commands taken off `Children`'s queue, `Children` holds no child in its ready or work lists and nothing
 //! in its queues, and each child's inbox, credit and debts follow from
 //! that account; the key is then that record alone. Anywhere else the key
 //! is the record at the last such state with the moves made since, which
@@ -1320,14 +1320,16 @@ impl Connection {
     }
 
     /// Whether the record pins the state: the last move ended with a full
-    /// run, nothing woke the stack since, no child waits for memory, and
-    /// the mux read `Children`'s queue.
+    /// run, nothing woke the stack since, no open child's budget is
+    /// pressed, and the mux read `Children`'s queue. A child's budget
+    /// refuses only under pressure, and a refused child waits on its own
+    /// budget, which the record does not show.
     fn pinned(&self, config: &Config) -> bool {
         self.ran
             && !config.lags
             && !self.driver.exhausted()
             && !self.driver.woken()
-            && !self.driver.layer().waits_for_memory()
+            && !self.pressed.keys().any(|id| self.is_open(*id))
     }
 
     fn broke(&mut self, broken: Broken) {

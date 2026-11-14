@@ -1,7 +1,7 @@
 //! Plain data: values that hold no charge. This is the one list of
 //! primitive and standard types for both [`Audit`] and [`Fork`].
 
-use crate::budget::{Refusals, Starved, Waiter};
+use crate::budget::{Refusals, Waiter};
 use crate::wake::{ChildWake, StackWake, Visit, Visits, WakeTarget};
 use crate::{Audit, Fork, Held};
 
@@ -71,7 +71,6 @@ plain!(
     std::any::TypeId,
     std::panic::Location<'static>,
     Refusals,
-    Starved,
 );
 
 // In the browser (wasm32-unknown-unknown) the standard clocks panic, so
