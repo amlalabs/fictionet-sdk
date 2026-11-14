@@ -360,26 +360,6 @@ impl Cx {
         self.poll_with(cx, with)
     }
 
-    /// Calls `with` with the [`Env`](crate::world::Env) of the task being
-    /// polled, for a call that never waits, such as
-    /// [`DatagramSocket::send_to`](crate::stdlib::network::DatagramSocket::send_to).
-    ///
-    /// # Panics
-    ///
-    /// Outside the run's tasks, and inside another call of it.
-    pub(crate) fn with_env<R>(
-        &self,
-        with: impl for<'a, 'w> FnOnce(&'a mut crate::world::Env<'w, AsyncState, RunProc>) -> R,
-    ) -> R {
-        let done = self
-            .run
-            .lend
-            .borrow(with)
-            .unwrap_or_else(|| panic!("{OUTSIDE}"));
-        self.run.cancel_queued();
-        done
-    }
-
     /// Waits for the next packet sent to `end` from the other end of its
     /// link, as a step run with [`run`](Self::run).
     ///

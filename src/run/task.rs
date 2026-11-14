@@ -10,6 +10,7 @@ use std::task::{Context, Poll, Wake, Waker};
 
 use super::region::{Join, RegionId, Regions};
 use super::{Inbox, RunProc, RunShared};
+use crate::JoinError;
 use crate::cx::is_cancel;
 use crate::stdlib::layer::{ByteStream, Datagrams, Top};
 use crate::stdlib::network::tcp::NoSegments;
@@ -18,7 +19,6 @@ use crate::stdlib::proc::Procs;
 use crate::stdlib::services::stack::Boxed;
 use crate::time::Instant;
 use crate::world::{AskId, Env, LinkEnd, ProcId, Step};
-use crate::{Cx, JoinError};
 use std::convert::Infallible;
 use std::net::SocketAddr;
 
@@ -364,15 +364,15 @@ impl AsyncState {
 
 /// The state of a world whose procs are tasks woken by wakers, as a run's
 /// is, for the stdlib's handle connections: a TCP connection or UDP socket
-/// whose endpoint is driven by a task of its own, the tunnel, and the
-/// opened stack. Such a connection keeps the waker of the task being
-/// stepped while it waits, and wakes it when it can move on, which readies
-/// the task. The core does not see that wait, so a proc that waits this
-/// way cannot be forked or explored.
+/// whose endpoint is driven by a task of its own, and the tunnel. Such a
+/// connection keeps the waker of the task being stepped while it waits,
+/// and wakes it when it can move on, which readies the task. The core does
+/// not see that wait, so a proc that waits this way cannot be forked or
+/// explored.
 ///
 /// It goes with the handles: TCP and UDP's when their connections become
-/// procs of their own (M5.T), and the opened stack's and the tunnel's when
-/// the stack runner becomes a step (M5.C). `cargo xtask stdlib-generic`
+/// procs of their own (M5.T), and the tunnel's when the stack runner
+/// hands over a connection that is a step. `cargo xtask stdlib-generic`
 /// allows the bound only in those files until then.
 pub(crate) trait TaskWaker<P>: Sized {
     /// The waker of the task being stepped.
@@ -382,18 +382,6 @@ pub(crate) trait TaskWaker<P>: Sized {
     /// Where no task is being stepped, such as in a proc of the world
     /// that is not a task.
     fn task_waker(&mut self) -> Waker;
-
-    /// Calls `with` with `env` lent to the tasks of `fcx`'s run, which
-    /// reach it as they reach the `Env` of the task being polled: for a
-    /// connection whose runner reaches the world through `fcx`, such as
-    /// the opened stack's under a read.
-    ///
-    /// # Panics
-    ///
-    /// If no task of `fcx`'s run is being polled on this thread, or its
-    /// `Env` is lent: it is lent again only from inside a call that took
-    /// it, such as a connection's.
-    fn lend_again<R>(env: &mut Env<'_, Self, P>, fcx: &Cx, with: impl FnOnce() -> R) -> R;
 }
 
 impl TaskWaker<RunProc> for AsyncState {
@@ -405,14 +393,6 @@ impl TaskWaker<RunProc> for AsyncState {
             .and_then(|proc| tasks.wakers.get(&proc))
             .cloned()
             .unwrap_or_else(|| panic!("{}", super::OUTSIDE))
-    }
-
-    fn lend_again<R>(
-        env: &mut Env<'_, AsyncState, RunProc>,
-        fcx: &Cx,
-        with: impl FnOnce() -> R,
-    ) -> R {
-        fcx.run.lend.lend_again(env, with)
     }
 }
 

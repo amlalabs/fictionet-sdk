@@ -1,18 +1,80 @@
 use std::convert::Infallible;
 use std::sync::Arc;
-use std::task::{Context, Poll};
+use std::task::{Poll, Waker};
 
 use fictionet::stdlib::layer::{
-    Admit, Budget, ByteStream, ChargedBytes, Chunk, Driver, EventOf, Layer, StreamCommand,
-    StreamEvent,
+    Admit, Budget, ByteStream, ChargedBytes, Chunk, Driver, EventOf, Layer, LayerWork,
+    StreamCommand, StreamEvent, Works,
 };
-use fictionet::stdlib::network::{ConnError, Read};
-#[cfg(feature = "explore")]
+use fictionet::stdlib::network::{ConnError, Connection, Read};
 use fictionet::time::Instant;
-use fictionet::{Cx, RunConnection, RunWork, TaskWorks, Timer};
+use fictionet::world::{AskId, Env};
+use fictionet::{Entropy, Waking};
 
 use super::lifetime::{Expiry, Lifetime, Outstanding};
 use super::{StackError, StreamEnd, StreamLimits};
+
+/// The ask a runner waits on for wakes from outside the core: a layer that
+/// wakes its [`Env::waker`](fictionet::stdlib::layer::Env::waker), or
+/// memory freed after a refused charge. Its waker is the driver's.
+#[derive(Default)]
+pub(super) struct Wake {
+    ask: Option<AskId>,
+    waker: Option<Waker>,
+}
+
+impl Wake {
+    /// Waits for the next wake from now on: takes a wake that came, and
+    /// waits for the next. The first time, it makes the ask and hands
+    /// `driver` its waker.
+    pub(super) fn wait<S: Waking, P, L: Layer>(
+        &mut self,
+        env: &mut Env<'_, S, P>,
+        driver: &mut Driver<L>,
+    ) {
+        if let Some(ask) = self.ask
+            && env.ask_again(ask).is_some()
+        {
+            return;
+        }
+        let ask = env.ask();
+        let _ = env.ask_again(ask);
+        let waker = env.state().answering(ask);
+        driver.set_waker(&waker);
+        self.ask = Some(ask);
+        self.waker = Some(waker);
+    }
+
+    /// Has the runner stepped again at the world's next turn, as a wake
+    /// from outside does: for a runner that used its rounds and lets the
+    /// rest of the world run first.
+    pub(super) fn again(&self) {
+        if let Some(waker) = &self.waker {
+            waker.wake_by_ref();
+        }
+    }
+
+    /// Forgets the ask: the next [`wait`](Self::wait) makes another, in
+    /// whatever proc steps the runner then.
+    pub(super) fn forget<S, P>(&mut self, env: &mut Env<'_, S, P>) {
+        if let Some(ask) = self.ask.take() {
+            env.forget(ask);
+        }
+        self.waker = None;
+    }
+}
+
+/// Moves `call` on, unless the proc stepped now is being stopped: then
+/// [`ConnError::Cancelled`].
+fn unless_stopping<S: Waking, P, T>(
+    env: &mut Env<'_, S, P>,
+    call: impl FnOnce(&mut Env<'_, S, P>) -> Poll<Result<T, ConnError>>,
+) -> Poll<Result<T, ConnError>> {
+    if env.state().stopping() {
+        return Poll::Ready(Err(ConnError::Cancelled));
+    }
+    call(env)
+}
 
 /// How big each read is. The buffer is charged to the connection's budget
 /// before anything is read into it, and kept from read to read.
@@ -146,13 +208,13 @@ pub(crate) enum Halt {
 /// [`stream`](super::stream) polls one until its stack is done;
 /// [`Opened`](super::Opened) polls one whenever its connection is read,
 /// written or flushed.
-pub(super) struct Live<L: Layer<Lower = ByteStream>, C>
-where
-    L::Work: RunWork,
-{
+pub(super) struct Live<L: Layer<Lower = ByteStream>, C> {
     conn: C,
     driver: Driver<L>,
-    works: TaskWorks<L::Work>,
+    /// The stack's work, stepped with the runner's `Env`.
+    works: Works<L::Work>,
+    /// What wakes the runner from outside the core.
+    wake: Wake,
     /// The read buffer, [`READ`] bytes paid for: `None` before the first
     /// read and once it went to the stack with bytes there was no room to
     /// pay a copy of, until the budget has room for a new one.
@@ -165,8 +227,8 @@ where
     unreported: u64,
     /// The idle and write limits, and the ends of both directions.
     lifetime: Lifetime,
-    /// Armed for the next deadline, and moved as it moves.
-    timer: Option<Timer>,
+    /// The time the runner last asked the world to step it at.
+    wake_at: Option<Instant>,
     /// The budget refused the stack a charge in the last round that
     /// settled: the stack waits for memory, and the release that makes
     /// room wakes it. The same refusal that registers the wake stops the
@@ -180,12 +242,7 @@ where
     mutation: Option<super::StreamMutation>,
 }
 
-impl<L, C> Live<L, C>
-where
-    L: Layer<Lower = ByteStream>,
-    L::Work: RunWork<Output = L::Done>,
-    C: RunConnection,
-{
+impl<L: Layer<Lower = ByteStream>, C> Live<L, C> {
     /// Leaves a copy of the runner's state in `probe`.
     #[cfg(feature = "explore")]
     pub(super) fn observe(&self, probe: &StreamProbe) {
@@ -218,30 +275,28 @@ where
             stopped: self.stopped,
             works: self.works.len(),
             exhausted: self.driver.exhausted(),
-            wake: self
-                .timer
-                .as_ref()
-                .and_then(Timer::registered_deadline)
-                .map(micros),
+            wake: self.wake_at.map(micros),
         });
     }
 
-    /// Runs `stack` over `conn` in the world of `fcx`, charging `budget`.
-    /// Nothing is charged yet: the first poll pays for the read buffer, or
-    /// waits for memory to, as every later poll does.
+    /// Runs `stack` over `conn`, drawing from `entropy` and charging
+    /// `budget`. Nothing is charged yet: the first step pays for the read
+    /// buffer, or waits for memory to, as every later step does.
     pub(super) fn new(
-        fcx: &Cx,
+        entropy: Arc<dyn Entropy>,
         conn: C,
         stack: L,
         budget: Budget,
         limits: StreamLimits,
     ) -> Live<L, C> {
         // The runner's own charges go through the stack's view, so the
-        // refusals it reads after a round are all of the stack's.
-        let driver = Driver::new(stack, Arc::new(fcx.clone()), budget, fcx.now());
+        // refusals it reads after a round are all of the stack's. Each
+        // step sets the driver's time before it calls the stack.
+        let driver = Driver::new(stack, entropy, budget, Instant::ZERO);
         Live {
             conn,
-            works: TaskWorks::new(fcx),
+            works: Works::new(),
+            wake: Wake::default(),
             driver,
             stopped: None,
             buf: None,
@@ -249,11 +304,28 @@ where
             unflushed: 0,
             unreported: 0,
             lifetime: Lifetime::new(limits),
-            timer: None,
+            wake_at: None,
             memory: false,
             #[cfg(feature = "explore")]
             mutation: None,
         }
+    }
+
+    /// Ends the runner before it is done: cancels the stack's work, which
+    /// gives back what it holds, and forgets the runner's wake.
+    pub(super) fn cancel<S, P>(&mut self, env: &mut Env<'_, S, P>)
+    where
+        L::Work: LayerWork<S, P>,
+    {
+        self.works.cancel(env);
+        self.wake.forget(env);
+    }
+
+    /// Forgets the runner's wake, so the next step waits for wakes in
+    /// whatever proc takes it: for a runner that moves between procs with
+    /// the connection it is under.
+    pub(super) fn rebind<S, P>(&mut self, env: &mut Env<'_, S, P>) {
+        self.wake.forget(env);
     }
 
     #[cfg(feature = "explore")]
@@ -310,26 +382,30 @@ where
     }
 
     /// Moves the stack and its connection on until nothing more can move
-    /// now: `Pending` once it waits, with `cx` woken when something can
-    /// move again. `Ready` when reading or writing the connection failed
-    /// ([`Halt::Conn`]), or when the run ended: the stack reset the
-    /// connection or gave up on it, a charge needed more than the budget's
-    /// whole limit, or a write stalled.
+    /// now, in the step of `env`: `Pending` once it waits, having declared
+    /// through `env` what moves it again. `Ready` when reading or writing
+    /// the connection failed ([`Halt::Conn`]), or when the run ended: the
+    /// stack reset the connection or gave up on it, a charge needed more
+    /// than the budget's whole limit, or a write stalled.
     /// After it ended it keeps answering the same.
     ///
     /// `above` takes the stack's events for what is above it, and `report`
     /// its reports.
-    pub(super) fn poll(
+    pub(super) fn poll<S: Waking, P>(
         &mut self,
-        fcx: &Cx,
-        cx: &mut Context<'_>,
+        env: &mut Env<'_, S, P>,
         above: &mut dyn FnMut(EventOf<L::Upper>) -> Admit<EventOf<L::Upper>>,
         report: &mut dyn FnMut(L::Report),
-    ) -> Poll<Result<Halt, StackError<L::Error>>> {
+    ) -> Poll<Result<Halt, StackError<L::Error>>>
+    where
+        L::Work: LayerWork<S, P, Output = L::Done>,
+        C: Connection<S, P>,
+    {
         if let Some(end) = self.stopped {
             return Poll::Ready(Ok(Halt::End(end)));
         }
-        let polled = self.step(fcx, cx, above, report);
+        self.wake.wait(env, &mut self.driver);
+        let polled = self.step(env, above, report);
         if let Poll::Ready(Err(StackError::Layer(_) | StackError::Timer { .. })) = &polled {
             // A stack that gave up has nothing more to say.
             self.stopped = Some(StreamEnd::Conn(ConnError::Broken));
@@ -342,20 +418,20 @@ where
         end
     }
 
-    fn step(
+    fn step<S: Waking, P>(
         &mut self,
-        fcx: &Cx,
-        cx: &mut Context<'_>,
+        env: &mut Env<'_, S, P>,
         above: &mut dyn FnMut(EventOf<L::Upper>) -> Admit<EventOf<L::Upper>>,
         report: &mut dyn FnMut(L::Report),
-    ) -> Poll<Result<Halt, StackError<L::Error>>> {
-        // One reading of the clock for the batch: time that passes while it
-        // runs is seen when a timer comes due.
-        let mut now = fcx.now();
+    ) -> Poll<Result<Halt, StackError<L::Error>>>
+    where
+        L::Work: LayerWork<S, P, Output = L::Done>,
+        C: Connection<S, P>,
+    {
+        // The step's time: a timer that comes due while it runs is seen in
+        // the next.
+        let now = env.now();
         self.driver.set_now(now);
-        // A layer that wakes from outside its calls wakes this task, and
-        // every round below runs the stack.
-        self.driver.set_waker(cx.waker());
         for _ in 0..ROUNDS {
             // A charge refused in a round that moved something is tried
             // again in the next; one refused in the round that waits is
@@ -377,7 +453,7 @@ where
                 }
                 if let Some(buf) = &mut self.buf {
                     let conn = &mut self.conn;
-                    match fcx.poll_unless_cancelled(cx, |env| conn.poll_read_owned(env, buf)) {
+                    match unless_stopping(env, |env| conn.poll_read_owned(env, buf)) {
                         Poll::Ready(Ok(Read::Copied(0))) => {
                             self.input = Some(StreamEvent::Ended);
                         }
@@ -397,10 +473,10 @@ where
             let driver = &mut self.driver;
             moved |= self
                 .works
-                .step(cx, |done| driver.complete(done))
+                .step(env, |_, done| driver.complete(done))
                 .map_err(StackError::Layer)?;
             let driver = &mut self.driver;
-            moved |= self.works.take(|| driver.take_work());
+            moved |= self.works.take(env, || driver.take_work());
             if self.unreported > 0
                 && !matches!(
                     self.driver
@@ -449,7 +525,7 @@ where
                     if chunk.is_empty() {
                         return Admit::Taken;
                     }
-                    match fcx.poll_unless_cancelled(cx, |env| conn.poll_write_chunk(env, &chunk)) {
+                    match unless_stopping(env, |env| conn.poll_write_chunk(env, &chunk)) {
                         // A connection that takes nothing of a write is closed.
                         Poll::Ready(Ok(0)) => {
                             failed = Some(ConnError::Closed);
@@ -472,7 +548,7 @@ where
                         Poll::Pending => Admit::Blocked(StreamCommand::Write(chunk)),
                     }
                 }
-                StreamCommand::End => match fcx.poll_with(cx, |env| conn.poll_shutdown(env)) {
+                StreamCommand::End => match conn.poll_shutdown(env) {
                     Poll::Ready(Ok(())) => {
                         lifetime.end_output();
                         Admit::Taken
@@ -504,7 +580,7 @@ where
             // Bytes count as written once the connection has handed them on.
             if self.unflushed > 0 {
                 let conn = &mut self.conn;
-                match fcx.poll_with(cx, |env| conn.poll_flush(env)) {
+                match conn.poll_flush(env) {
                     Poll::Ready(Ok(())) => {
                         self.unreported += std::mem::take(&mut self.unflushed);
                         moved = true;
@@ -557,27 +633,22 @@ where
             .flatten()
             .min();
             let Some(at) = deadline else {
+                self.wake_at = None;
                 self.driver.wake_when_freed(refusals);
                 return Poll::Pending;
             };
-            let timer = self.timer.get_or_insert_with(|| Timer::new(fcx));
-            match timer.poll_until(cx, at) {
-                Poll::Pending => {
-                    self.driver.wake_when_freed(refusals);
-                    return Poll::Pending;
-                }
-                Poll::Ready(Ok(())) => {}
-                // Its region was cancelled: the next round arms a timer in
-                // the region of this poll.
-                Poll::Ready(Err(_)) => self.timer = None,
+            // A deadline that is not later than now is due: the next round
+            // keeps it.
+            if env.wake_at(at).is_ok() {
+                self.wake_at = Some(at);
+                self.driver.wake_when_freed(refusals);
+                return Poll::Pending;
             }
-            now = fcx.now();
-            self.driver.set_now(now);
         }
         // Busy for a while: let the rest of the world run, then go on.
         // This pause is internal work, not time spent waiting for the peer.
         self.lifetime.interrupt();
-        cx.waker().wake_by_ref();
+        self.wake.again();
         Poll::Pending
     }
 
