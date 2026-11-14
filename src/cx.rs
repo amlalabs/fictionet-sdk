@@ -468,13 +468,21 @@ impl Cx {
         crate::Entropy::random_f64(self)
     }
 
-    /// Lets the other ready tasks of the run take a turn, then continues.
+    /// Lets the other ready tasks of the run go first, then continues in
+    /// the run's next turn.
     ///
     /// All of a run's tasks share one thread, and a task keeps that thread
     /// until it waits. A loop that always has more to do, such as one reading
     /// a busy [`End`](crate::End), calls this now and then so it
     /// cannot starve the rest of the run. Stdlib tasks yield after at most 64
     /// packets or messages in a row.
+    ///
+    /// A turn is not a length of time ([Taking
+    /// turns](fn@crate::run#taking-turns)), so yielding is not a way to
+    /// make time pass: in a lab the next turn comes at the same instant. A
+    /// world adds delay with its links, such as
+    /// [`delay`](crate::stdlib::network::delay), or waits with
+    /// [`sleep`](Self::sleep).
     ///
     /// Returns [`Cancelled`] instead if this `Cx`'s [region](Cx#regions) is
     /// cancelled.

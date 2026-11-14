@@ -306,12 +306,6 @@ impl End {
             if env.send(end, packet).is_err() || !held {
                 AsyncState::let_go(env, end);
             }
-            // The task waiting at the other end is woken now, at the send,
-            // so that it is polled in the next turn in the order it was
-            // woken.
-            if let Some(waiter) = env.recv_waiter(end.other()) {
-                env.state().wake_task(waiter);
-            }
         });
         if sent.is_none() {
             panic!("{OUTSIDE}");
@@ -375,14 +369,9 @@ impl Drop for End {
             return;
         };
         let closed = run.lend.borrow(|env| {
-            // The tasks waiting at either end are woken now, at the close.
-            let waiters = [end, end.other()].map(|end| env.recv_waiter(end));
             AsyncState::hold(env, end);
             env.close(end);
             AsyncState::let_go(env, end);
-            for waiter in waiters.into_iter().flatten() {
-                env.state().wake_task(waiter);
-            }
         });
         if closed.is_none() {
             run.release(Release::End(end));
