@@ -4,7 +4,7 @@ use super::budget::Want;
 use super::core::{Core, Declared, Put, Refused, SPAWNED, Taken};
 use fictionet_buf::Fifo;
 
-use super::{AskId, BudgetId, Charge, Closed, LinkEnd, ProcId};
+use super::{Arena, AskId, BudgetId, Charge, Closed, LinkEnd, Misstep, ProcId};
 use crate::Packet;
 use crate::time::Instant;
 
@@ -82,11 +82,20 @@ impl Room<'_> {
     /// A charge of `bytes` to the proc's budget node, as
     /// [`Env::charge`]: `None` when it does not fit, which declares a wait
     /// for room for `bytes`.
+    ///
+    /// # Missteps
+    ///
+    /// [`Misstep::ArmingMaximum`] if it does not fit once the world has
+    /// armed the most waits it numbers: `None`, and no wait.
     pub fn charge(&mut self, bytes: usize) -> Option<Charge> {
         match self.core.charge(self.me, bytes) {
             Some(charge) => {
                 self.declared.worked |= bytes > 0;
                 Some(charge)
+            }
+            None if !self.core.arming_left() => {
+                self.declared.misstep(Misstep::ArmingMaximum);
+                None
             }
             None => {
                 self.core
@@ -98,11 +107,15 @@ impl Room<'_> {
 
     /// Gives back a charge, as [`Env::release`].
     ///
-    /// # Panics
+    /// # Missteps
     ///
-    /// If the charge was given back already, or was made in another
-    /// world.
+    /// [`Misstep::ForeignCharge`] if the charge was given back already, or
+    /// was made in another world: nothing is given back.
     pub fn release(&mut self, charge: Charge) {
+        if !self.core.budgets.returnable(&charge) {
+            self.declared.misstep(Misstep::ForeignCharge);
+            return;
+        }
         self.declared.worked |= self.core.release(charge);
     }
 
@@ -164,6 +177,12 @@ impl<'w, S, P> Env<'w, S, P> {
         }
     }
 
+    /// The core, for a test that checks what a call leaves of it.
+    #[cfg(test)]
+    pub(super) fn core(&self) -> &Core {
+        self.core
+    }
+
     /// The time of this step.
     #[cfg_attr(all(verus_keep_ghost, verus_world), vstd::prelude::verus_spec(result =>
         ensures result == self.time(),
@@ -176,13 +195,16 @@ impl<'w, S, P> Env<'w, S, P> {
     /// has one wake time: called more than once in a step, the earliest
     /// time asked for is kept.
     #[cfg_attr(all(verus_keep_ghost, verus_world), vstd::prelude::verus_spec(result =>
-        ensures super::verus_proofs::wake_request(
-            old(self).time(),
-            old(self).declared_wake(),
-            at,
-            final(self).declared_wake(),
-            result,
-        ),
+        requires old(self).kept(),
+        ensures final(self).kept(), old(self).framed(&*final(self)),
+            final(self).reached().0 == old(self).reached().0,
+            super::verus_proofs::wake_request(
+                old(self).time(),
+                old(self).declared_wake(),
+                at,
+                final(self).declared_wake(),
+                result,
+            ),
     ))]
     pub fn wake_at(&mut self, at: Instant) -> Result<(), NotAfterNow> {
         if at <= self.core.now {
@@ -207,7 +229,7 @@ impl<'w, S, P> Env<'w, S, P> {
     /// [`Misstep::AgainWithoutWork`]: super::Misstep::AgainWithoutWork
     #[cfg_attr(all(verus_keep_ghost, verus_world), vstd::prelude::verus_spec(
         requires old(self).kept(),
-        ensures final(self).kept(),
+        ensures final(self).kept(), old(self).framed(&*final(self)),
     ))]
     pub fn again(&mut self) {
         self.declared.again = true;
@@ -224,16 +246,44 @@ impl<'w, S, P> Env<'w, S, P> {
     }
 
     /// The world's state.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), vstd::prelude::verus_spec(
+        requires old(self).kept(),
+        ensures final(self).kept(), final(self).reached().0 == old(self).reached().0,
+    ))]
     pub fn state(&mut self) -> &mut S {
         &mut *self.state
     }
 
-    /// Checks that `end` is this proc's to use.
-    fn mine(&self, end: LinkEnd) {
-        assert!(
-            self.core.may_use(self.me, end),
-            "a proc uses only an end that belongs to it"
-        );
+    /// Whether `end` is this proc's to use. If it is not, the step has
+    /// misstepped with [`Misstep::ForeignEnd`].
+    fn mine(&mut self, end: LinkEnd) -> bool {
+        let mine = self.core.may_use(self.me, end);
+        if !mine {
+            self.declared.misstep(Misstep::ForeignEnd(end));
+        }
+        mine
+    }
+
+    /// Whether `node` is this proc's budget node or one under it. If it is
+    /// not, the step has misstepped with [`Misstep::NodeOutsideTree`].
+    fn in_tree(&mut self, node: BudgetId) -> bool {
+        let inside = node == self.budget || self.core.budgets.is_under(node, self.budget);
+        if !inside {
+            self.declared.misstep(Misstep::NodeOutsideTree(node));
+        }
+        inside
+    }
+
+    /// Whether `full`, the arena found full if any, is none. If it names
+    /// one, the step has misstepped with [`Misstep::ArenaFull`].
+    fn room_in(&mut self, full: Option<Arena>) -> bool {
+        match full {
+            Some(arena) => {
+                self.declared.misstep(Misstep::ArenaFull(arena));
+                false
+            }
+            None => true,
+        }
     }
 
     /// The bytes waiting to be read at `end`, as its link's limit counts
@@ -251,11 +301,14 @@ impl<'w, S, P> Env<'w, S, P> {
     /// which declares a wait for one. [`Closed`] once the link is closed
     /// and every packet sent to `end` has been read.
     ///
-    /// # Panics
+    /// # Missteps
     ///
-    /// If `end` does not belong to this proc.
+    /// [`Misstep::ForeignEnd`] if `end` belongs to another proc:
+    /// [`Closed`], and nothing is taken.
     pub fn recv(&mut self, end: LinkEnd) -> Result<Option<Packet>, Closed> {
-        self.mine(end);
+        if !self.mine(end) {
+            return Err(Closed);
+        }
         match self.core.take(end) {
             Taken::Packet(packet) => {
                 self.declared.worked = true;
@@ -294,13 +347,17 @@ impl<'w, S, P> Env<'w, S, P> {
     /// waits on this proc, in the inbox's line of posters, and the proc
     /// is readied, oldest poster first, when the reader takes from it.
     ///
-    /// # Panics
+    /// # Missteps
     ///
-    /// If `end` does not belong to this proc, and is no inbox's post end.
+    /// [`Misstep::ForeignEnd`] if `end` belongs to another proc and is no
+    /// inbox's post end: `Ok`, and the packet is dropped.
+    /// [`Misstep::ArmingMaximum`] if the packet waits to post or for room
+    /// once the world has armed the most waits it numbers: the packet is
+    /// handed back, and no wait is declared.
     pub fn send(&mut self, end: LinkEnd, packet: Packet) -> Result<(), Packet> {
         let post = self.core.is_post(end);
-        if !post {
-            self.mine(end);
+        if !post && !self.mine(end) {
+            return Ok(());
         }
         match self.core.put(self.me, end, packet) {
             Ok(Put::Queued) => {
@@ -308,12 +365,18 @@ impl<'w, S, P> Env<'w, S, P> {
                 Ok(())
             }
             Ok(Put::Dropped) => Ok(()),
+            Err(Refused::Link { packet, need }) if !post => {
+                self.core.wait_send(self.me, end, need);
+                Err(packet)
+            }
+            Err(Refused::Link { packet, .. } | Refused::Room { packet, .. })
+                if !self.core.arming_left() =>
+            {
+                self.declared.misstep(Misstep::ArmingMaximum);
+                Err(packet)
+            }
             Err(Refused::Link { packet, need }) => {
-                if post {
-                    self.core.wait_post(self.me, end, need);
-                } else {
-                    self.core.wait_send(self.me, end, need);
-                }
+                self.core.wait_post(self.me, end, need);
                 Err(packet)
             }
             Err(Refused::Room {
@@ -343,14 +406,15 @@ impl<'w, S, P> Env<'w, S, P> {
     /// of a proc it spawns into it with [`spawn_in`](Self::spawn_in): what
     /// waits in a link to a connection counts against the connection.
     ///
-    /// # Panics
+    /// # Missteps
     ///
-    /// If `node` is neither this proc's node nor under it.
+    /// [`Misstep::NodeOutsideTree`] if `node` is neither this proc's node
+    /// nor under it, and [`Misstep::ArenaFull`] if the links' arena is
+    /// full: two ends of no link, which read [`Closed`].
     pub fn link_in(&mut self, node: BudgetId, limit: Option<usize>) -> (LinkEnd, LinkEnd) {
-        assert!(
-            node == self.budget || self.core.budgets.is_under(node, self.budget),
-            "a proc's links are paid for by its own node or one under it"
-        );
+        if !self.in_tree(node) || !self.room_in(self.core.links_full()) {
+            return LinkEnd::detached();
+        }
         self.declared.worked = true;
         let (a, b) = self.core.link(limit, Some(node));
         self.core.give(a, self.me);
@@ -375,14 +439,13 @@ impl<'w, S, P> Env<'w, S, P> {
     /// the read end with [`give`](Self::give), so what waits for it counts
     /// against it from the step that made it.
     ///
-    /// # Panics
+    /// # Missteps
     ///
-    /// If `node` is neither this proc's node nor under it.
+    /// As [`link_in`](Self::link_in).
     pub fn inbox_in(&mut self, node: BudgetId, limit: Option<usize>) -> (LinkEnd, LinkEnd) {
-        assert!(
-            node == self.budget || self.core.budgets.is_under(node, self.budget),
-            "a proc's links are paid for by its own node or one under it"
-        );
+        if !self.in_tree(node) || !self.room_in(self.core.links_full()) {
+            return LinkEnd::detached();
+        }
         self.declared.worked = true;
         let (read, post) = self.core.inbox(limit, node);
         self.core.give(read, self.me);
@@ -392,11 +455,14 @@ impl<'w, S, P> Env<'w, S, P> {
     /// Closes `end`, and the link with it. The end stays this proc's: it
     /// reads what was sent to it before, then [`Closed`].
     ///
-    /// # Panics
+    /// # Missteps
     ///
-    /// If `end` does not belong to this proc.
+    /// [`Misstep::ForeignEnd`] if `end` belongs to another proc: it stays
+    /// open.
     pub fn close(&mut self, end: LinkEnd) {
-        self.mine(end);
+        if !self.mine(end) {
+            return;
+        }
         if self.core.close(end) {
             self.declared.worked = true;
         }
@@ -406,11 +472,14 @@ impl<'w, S, P> Env<'w, S, P> {
     /// when `to` retires, and no longer when this proc does. An end handed
     /// to a proc that has retired closes.
     ///
-    /// # Panics
+    /// # Missteps
     ///
-    /// If `end` does not belong to this proc.
+    /// [`Misstep::ForeignEnd`] if `end` belongs to another proc: it stays
+    /// that proc's.
     pub fn give(&mut self, end: LinkEnd, to: ProcId) {
-        self.mine(end);
+        if !self.mine(end) {
+            return;
+        }
         self.declared.worked = true;
         self.core.give(end, to);
     }
@@ -422,20 +491,46 @@ impl<'w, S, P> Env<'w, S, P> {
     /// To move an end between procs, its owner first calls
     /// [`let_go`](Self::let_go), or hands it over with [`give`](Self::give).
     ///
-    /// # Panics
+    /// # Missteps
     ///
-    /// If `end` belongs to another proc.
+    /// [`Misstep::PostEndTaken`] if `end` is an inbox's post end, and
+    /// [`Misstep::ForeignEnd`] if it belongs to another proc: it stays as
+    /// it was.
     pub fn take(&mut self, end: LinkEnd) {
-        self.core.adopt(end, self.me);
+        if self.post_taken(end) {
+            return;
+        }
+        if !self.core.may_take(self.me, end) {
+            self.declared.misstep(Misstep::ForeignEnd(end));
+            return;
+        }
+        self.core.hand_over(end, Some(self.me));
     }
 
     /// Makes `end` this proc's from whichever proc it belongs to, ending
     /// that proc's waits there: for an async run, whose pair ends move
     /// with their handles from task to task. It goes away with the async
     /// run, once every proc owns its ends for its whole life.
+    ///
+    /// # Missteps
+    ///
+    /// [`Misstep::PostEndTaken`] if `end` is an inbox's post end: it
+    /// stays as it was.
     pub(crate) fn take_over(&mut self, end: LinkEnd) {
-        self.core.let_go(end);
-        self.core.adopt(end, self.me);
+        if self.post_taken(end) {
+            return;
+        }
+        self.core.hand_over(end, Some(self.me));
+    }
+
+    /// Whether `end` is an inbox's post end, which no proc takes. If it
+    /// is, the step has misstepped with [`Misstep::PostEndTaken`].
+    fn post_taken(&mut self, end: LinkEnd) -> bool {
+        let post = self.core.is_post(end);
+        if post {
+            self.declared.misstep(Misstep::PostEndTaken(end));
+        }
+        post
     }
 
     /// Whether `end` belongs to this proc: for an async run, whose tasks
@@ -452,12 +547,14 @@ impl<'w, S, P> Env<'w, S, P> {
     /// longer waits there, and the end no longer closes when it retires.
     /// A proc takes it back with [`take`](Self::take) to use it.
     ///
-    /// # Panics
+    /// # Missteps
     ///
-    /// If `end` does not belong to this proc.
+    /// [`Misstep::ForeignEnd`] if `end` belongs to another proc: it stays
+    /// that proc's.
     pub fn let_go(&mut self, end: LinkEnd) {
-        self.mine(end);
-        self.core.let_go(end);
+        if self.mine(end) {
+            self.core.let_go(end);
+        }
     }
 
     /// Ends proc `id`, a proc under this one: once this step returns, the
@@ -465,17 +562,18 @@ impl<'w, S, P> Env<'w, S, P> {
     /// would on this proc's retirement. A proc that has retired already is
     /// passed over.
     ///
-    /// # Panics
+    /// # Missteps
     ///
-    /// If `id` is a live proc that is not under this one.
+    /// [`Misstep::CancelOutsideTree`] if `id` is a live proc that is not
+    /// under this one: it goes on.
     pub fn cancel(&mut self, id: ProcId) {
         if !self.core.is_live(id) {
             return;
         }
-        assert!(
-            self.core.is_under(id, self.me),
-            "a proc ends only a proc under it"
-        );
+        if !self.core.is_under(id, self.me) {
+            self.declared.misstep(Misstep::CancelOutsideTree(id));
+            return;
+        }
         self.declared.worked = true;
         self.declared.ended.push(id);
     }
@@ -506,17 +604,24 @@ impl<'w, S, P> Env<'w, S, P> {
     /// Gives back a charge, and readies whoever waits for the room it
     /// frees, oldest wait first.
     ///
-    /// # Panics
+    /// # Missteps
     ///
-    /// If the charge was given back already, or was made in another
-    /// world: its node holds fewer bytes than it.
+    /// As [`Room::release`].
     pub fn release(&mut self, charge: Charge) {
         self.room().release(charge);
     }
 
     /// A new budget node under this proc's, of at most `limit` bytes.
     /// What is charged to it counts in this proc's node too.
+    ///
+    /// # Missteps
+    ///
+    /// [`Misstep::ArenaFull`] if the nodes' arena is full: an id of no
+    /// node.
     pub fn child_budget(&mut self, limit: usize) -> BudgetId {
+        if !self.room_in(self.core.nodes_full()) {
+            return BudgetId::detached();
+        }
         self.declared.worked = true;
         self.core.add_budget(Some(self.budget), limit)
     }
@@ -528,20 +633,21 @@ impl<'w, S, P> Env<'w, S, P> {
     /// attachment one of them paid for is paid for by the world's root
     /// from then on.
     ///
-    /// # Panics
+    /// # Missteps
     ///
-    /// If `budget` is not under this proc's own node, or if a proc spawned
-    /// into it, or into a node under it, has not retired: a proc charges
-    /// its node for as long as it runs.
+    /// [`Misstep::NodeOutsideTree`] if `budget` is not under this proc's
+    /// own node, and [`Misstep::RetiredCharged`] if a proc spawned into
+    /// it, or into a node under it, has not retired, since a proc charges
+    /// its node for as long as it runs: no node retires.
     pub fn retire(&mut self, budget: BudgetId) {
-        assert!(
-            self.core.budgets.is_under(budget, self.budget),
-            "a proc retires only budget nodes under its own"
-        );
-        assert!(
-            !self.core.charged(budget),
-            "a budget node is retired only once no proc charges it"
-        );
+        if !self.core.budgets.is_under(budget, self.budget) {
+            self.declared.misstep(Misstep::NodeOutsideTree(budget));
+            return;
+        }
+        if self.core.charged(budget) {
+            self.declared.misstep(Misstep::RetiredCharged(budget));
+            return;
+        }
         self.declared.worked = true;
         self.core.retire_budget(budget);
     }
@@ -550,12 +656,14 @@ impl<'w, S, P> Env<'w, S, P> {
     /// stepped once this step ends, after the procs already ready. It is
     /// cancelled when this proc retires, if it has not finished first.
     ///
-    /// # Panics
+    /// # Missteps
     ///
-    /// In a step's [`cancel`](super::Step::cancel): a proc being retired
-    /// starts nothing.
+    /// [`Misstep::SpawnWhileCancelling`] in a step's
+    /// [`cancel`](super::Step::cancel), since a proc being retired starts
+    /// nothing, and [`Misstep::ArenaFull`] if the procs' or the nodes'
+    /// arena is full: an id of no proc, and `part` is dropped.
     pub fn spawn(&mut self, part: impl Into<P>) -> ProcId {
-        self.spawn_charging(None, part.into())
+        self.spawn_charging(Some(self.me), None, part.into())
     }
 
     /// Spawns `part` as [`spawn`](Self::spawn) does, with its charges going
@@ -563,16 +671,15 @@ impl<'w, S, P> Env<'w, S, P> {
     /// with [`child_budget`](Self::child_budget): the child's
     /// [`charge`](Self::charge) waits while `budget` has no room.
     ///
-    /// # Panics
+    /// # Missteps
     ///
-    /// If `budget` is neither this proc's node nor under it, and in a
-    /// step's [`cancel`](super::Step::cancel).
+    /// As [`spawn`](Self::spawn), and [`Misstep::NodeOutsideTree`] if
+    /// `budget` is neither this proc's node nor under it.
     pub fn spawn_in(&mut self, budget: BudgetId, part: impl Into<P>) -> ProcId {
-        assert!(
-            budget == self.budget || self.core.budgets.is_under(budget, self.budget),
-            "a proc spawns only into its own budget node or one under it"
-        );
-        self.spawn_charging(Some(budget), part.into())
+        if !self.in_tree(budget) {
+            return ProcId::detached();
+        }
+        self.spawn_charging(Some(self.me), Some(budget), part.into())
     }
 
     /// Spawns `part` as a proc under no proc, as
@@ -588,21 +695,31 @@ impl<'w, S, P> Env<'w, S, P> {
     /// procs under the caller. It retires when its own step finishes, or
     /// when the world's owner cancels it ([`World::cancel`](super::World::cancel)).
     ///
-    /// # Panics
+    /// # Missteps
     ///
-    /// In a step's [`cancel`](super::Step::cancel).
+    /// As [`spawn`](Self::spawn).
     pub fn spawn_free(&mut self, part: impl Into<P>) -> ProcId {
-        assert!(!self.cancelling, "a step being cancelled spawns nothing");
-        self.declared.worked = true;
-        let id = self.core.add_proc(None, None);
-        self.spawned.push_back((id, part.into()));
-        id
+        self.spawn_charging(None, None, part.into())
     }
 
-    fn spawn_charging(&mut self, budget: Option<BudgetId>, part: P) -> ProcId {
-        assert!(!self.cancelling, "a step being cancelled spawns nothing");
+    /// Spawns `part` under `parent`, charging `budget` or else its
+    /// parent's node or else the root, unless the step is a cancel or an
+    /// arena is full.
+    fn spawn_charging(
+        &mut self,
+        parent: Option<ProcId>,
+        budget: Option<BudgetId>,
+        part: P,
+    ) -> ProcId {
+        if self.cancelling {
+            self.declared.misstep(Misstep::SpawnWhileCancelling);
+            return ProcId::detached();
+        }
+        if !self.room_in(self.core.procs_full()) {
+            return ProcId::detached();
+        }
         self.declared.worked = true;
-        let id = self.core.add_proc(Some(self.me), budget);
+        let id = self.core.add_proc(parent, budget);
         self.spawned.push_back((id, part));
         id
     }
@@ -610,7 +727,15 @@ impl<'w, S, P> Env<'w, S, P> {
     /// Makes a request of the outside, and returns its id. The request
     /// itself goes in the world's state, under this id, for the world's
     /// owner to find; [`AskId`] says how the answer comes back.
+    ///
+    /// # Missteps
+    ///
+    /// [`Misstep::ArenaFull`] if the asks' arena is full: an id of no ask,
+    /// which reads as answered.
     pub fn ask(&mut self) -> AskId {
+        if !self.room_in(self.core.asks_full()) {
+            return AskId::detached();
+        }
         self.declared.worked = true;
         self.core.ask(self.me)
     }
@@ -620,7 +745,7 @@ impl<'w, S, P> Env<'w, S, P> {
     /// asking again is true with nothing to wait for.
     #[cfg_attr(all(verus_keep_ghost, verus_world), vstd::prelude::verus_spec(
         requires old(self).kept(),
-        ensures final(self).kept(),
+        ensures final(self).kept(), old(self).framed(&*final(self)),
     ))]
     pub fn answered(&mut self, id: AskId) -> bool {
         match self.core.answered(id) {
@@ -643,7 +768,7 @@ impl<'w, S, P> Env<'w, S, P> {
     /// another proc, or one the core no longer keeps, is passed over.
     #[cfg_attr(all(verus_keep_ghost, verus_world), vstd::prelude::verus_spec(
         requires old(self).kept(),
-        ensures final(self).kept(),
+        ensures final(self).kept(), old(self).framed(&*final(self)),
     ))]
     pub fn forget(&mut self, id: AskId) {
         self.core.forget(self.me, id);
@@ -660,7 +785,7 @@ impl<'w, S, P> Env<'w, S, P> {
     /// asking anew makes and forgets one for every answer.
     #[cfg_attr(all(verus_keep_ghost, verus_world), vstd::prelude::verus_spec(
         requires old(self).kept(),
-        ensures final(self).kept(),
+        ensures final(self).kept(), old(self).framed(&*final(self)),
     ))]
     pub fn ask_again(&mut self, id: AskId) -> Option<bool> {
         let answered = self.core.ask_again(self.me, id)?;

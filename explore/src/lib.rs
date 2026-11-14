@@ -11,7 +11,10 @@
 //! TLC does, so a large real state costs it a few bytes. Where the state
 //! has no end, [`explore_to_depth`] bounds the walk by the number of
 //! choices from the start instead, and explores each state from its
-//! shortest distance so that none within that number is missed.
+//! shortest distance so that none within that number is missed. Where
+//! the graph would not fit in memory, [`explore_set`] walks every state
+//! keeping only the fingerprints and the path it is on: it checks every
+//! state and finds deadlocks, but keeps no graph to find cycles in.
 //!
 //! Safety is [`Model::check`], run on every arrival before merging. Liveness is checked
 //! on the graph once it is built:
@@ -82,7 +85,8 @@
 //!   cannot stop a task from spinning, so the explorer must report a cycle
 //!   with the clock still. That one is a control, and it fails for good.
 //!   Beside it, a task that waits for nothing must be reported as a
-//!   deadlock, and a task that sleeps must hold.
+//!   deadlock, and a task that sleeps must hold. A layer stack whose layer
+//!   reports a change with nothing moved must hold too: the driver stops it.
 //! - [`world_core`]: the world core, `World<S, P>`, one proc's step at a
 //!   time, each step of each proc a free choice among the core's
 //!   primitives within a bound, keyed on the world itself.
@@ -243,7 +247,7 @@ pub use fictionet_http2_rules::{
 };
 pub use search::{
     After, Begun, Bounds, Ceiling, FromStates, Pieces, Report, Then, Verdict, audit, explore,
-    explore_in_pieces, explore_to_depth, prefixes, replay,
+    explore_in_pieces, explore_set, explore_to_depth, prefixes, replay,
 };
 
 use std::fmt::Debug;
@@ -362,6 +366,9 @@ pub enum Expect {
     Eventually,
     /// A terminal state or fair cycle that misses the recurring predicate.
     Recurrence,
+    /// From [`explore_set`]: every state passed the check and none is a
+    /// deadlock; cycles were not looked for.
+    HoldsBySet,
 }
 
 impl Expect {
@@ -374,6 +381,7 @@ impl Expect {
             Expect::Livelock => matches!(verdict, Verdict::Livelock { .. }),
             Expect::Eventually => matches!(verdict, Verdict::Eventually { .. }),
             Expect::Recurrence => matches!(verdict, Verdict::Recurrence { .. }),
+            Expect::HoldsBySet => matches!(verdict, Verdict::HoldsBySet),
         }
     }
 }

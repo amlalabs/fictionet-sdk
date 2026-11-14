@@ -1278,6 +1278,9 @@ impl Model for TlsLayerModel {
                 Ok(_) => {}
                 Err(DriverError::Layer(_)) => state.world.stopped = true,
                 Err(DriverError::Timer { .. }) => state.violate(Property::DeadlineRule),
+                Err(DriverError::Unmoved { layer }) => {
+                    panic!("{layer} reported a change with nothing moved")
+                }
             },
             Choice::Deliver => state.deliver(false),
             Choice::DeliverFirst => state.deliver(true),
@@ -1391,5 +1394,55 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// The two paths the TLS 1.3 key audit found under one key: the same
+    /// hello work held, but a server holding a client hello with its last
+    /// byte flipped, and one holding it as sent. Answered with the config,
+    /// the first fails and the second goes on, so their keys differ.
+    #[test]
+    fn a_flipped_hello_held_is_another_state() {
+        use super::Peer::{Corrupt, End, Flush};
+        use Choice::*;
+        let model = TlsLayerModel::new(&rustls::version::TLS13, Setup::LIVE);
+        let flipped = [
+            Peer(Corrupt),
+            Write,
+            Retry,
+            Cancel,
+            Write,
+            Retry,
+            Cancel,
+            TakeWork,
+            Run,
+            Deliver,
+            TakeWork,
+            Run,
+            TakeWork,
+            Peer(End),
+        ];
+        let sent = [
+            Peer(Flush),
+            Write,
+            Retry,
+            Cancel,
+            Write,
+            Retry,
+            Cancel,
+            TakeWork,
+            Run,
+            Deliver,
+            Peer(End),
+            TakeWork,
+            Run,
+            TakeWork,
+        ];
+        let answered = |path: &[Choice]| {
+            let mut path = path.to_vec();
+            path.push(Answer(super::Answer::Config));
+            replay(&model, &path).key()
+        };
+        assert_ne!(answered(&flipped), answered(&sent));
+        assert_ne!(replay(&model, &flipped).key(), replay(&model, &sent).key());
     }
 }

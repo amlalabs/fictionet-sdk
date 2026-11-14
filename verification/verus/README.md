@@ -25,7 +25,9 @@ Open on the current core, each with what it needs:
   `next_ready` and `ready`, and `Env::wake_at`, each against a contract
   over the core (`Core::kept()`, in [world/core.rs](world/core.rs)): the
   procs' and links' paired arenas, the asks' arena and the posts table
-  each keep their own invariant. The wake keys' order is proved from the
+  each keep their own invariant, and the ready queue names each proc at
+  most once, a live proc exactly when its rest says it is queued
+  (`queued_kept`). The wake keys' order is proved from the
   instants' and the proc ids'; the links' keys' order from the proc ids'
   and budget ids' ([world/link.rs](world/link.rs)); and the posts table's
   keys' order from the link ids' and armings'. `World::step`, `step_one`, and the
@@ -34,6 +36,23 @@ Open on the current core, each with what it needs:
   asks and waits for room. The proc's own step and cancel have their
   trusted contract (see "Trust boundary"), and the env a step is handed
   is made by a proved `Env::new`.
+- Twenty-three calls on the env have no contract yet. Each waits on one
+  of three groups, by what it needs proved first:
+  1. `room`, `recv` and `send`: the core's `take` and `put`.
+  2. `link`, `link_in`, `inbox`, `inbox_in`, `close`, `give`, `take`,
+     `take_over` and `let_go`: `Core::kept` saying that every link
+     end's owner and every receive wait names a live proc.
+  3. `charge`, `release`, `child_budget`, `retire`, `cancel`, `spawn`,
+     `spawn_in`, `spawn_free`, `ask`, and `Room`'s `charge` and
+     `release`: `Core::kept` saying the ledger tracks, and a contract
+     on `end_waits`.
+
+  A call that breaks a rule of the env records a `Misstep` and changes
+  nothing in the core; its contract will say so. A call that must hand
+  back an id but made nothing returns `Id::detached()`, whose slot
+  index is `u32::MAX`: Verus proves it resolves in no arena that fits
+  (`detached_never_resolves`, in [buf/arena.rs](buf/arena.rs)), and
+  `Arena::insert`'s contract says it never gives it out.
 
 Earlier negative adoption trials are described in [budget.md](budget.md)
 and [world.md](world.md).
@@ -149,9 +168,9 @@ selection's packages first:
 | --- | ---: | --- | ---: | ---: |
 | `store` (normal containers, with `Keys` and `Places`) | 5.310 s | 36 verified, no errors. | 12 | 2 |
 | `fixed` (array containers) | 13.101 s | 45 verified, no errors; partial method coverage. | 9 | 10 |
-| `arena` (`Arena`, both forms of `IndexedArena` and `IndexedTable`, and `PairedArena`) | 24.242 s | 266 verified, no errors. | 15 | 5 |
+| `arena` (`Arena`, both forms of `IndexedArena` and `IndexedTable`, and `PairedArena`) | 10.073 s | 267 verified, no errors. | 15 | 5 |
 | `budget` | 123.127 s | 175 verified, no errors, with the ledger and `retire`. Its dependency pass verifies `fictionet-buf` (300 verified, no errors). | 20 | 5 |
-| `world` | 163.356 s | 206 verified, no errors, for the first part named under "Where it stands". Its dependency pass verifies `fictionet-buf` (300 verified, no errors). | 22 | 9 |
+| `world` | 137.316 s | 229 verified, no errors, for the part named under "Where it stands". Its dependency pass verifies `fictionet-buf` (301 verified, no errors). | 22 | 9 |
 
 The trusted items are those in "Trust boundary" below that the selection
 compiles; the budget and world selections add the two `Duration`

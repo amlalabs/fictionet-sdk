@@ -29,9 +29,8 @@ use crate::{Cancelled, Cx, Packet};
 ///
 /// `pair` is the basic building block: everything in
 /// [`stdlib`](crate::stdlib) is wired together with it. A world uses it to
-/// connect two pieces by hand, for example a
-/// [router](crate::stdlib::network::route::router) and the machine behind one of its
-/// routes. Sandboxes do not come from `pair`: each one reaches the
+/// connect two pieces by hand, for example a route of the network's
+/// [fabric](crate::fabric::wire) and the machine behind it. Sandboxes do not come from `pair`: each one reaches the
 /// world as an [`Attachment`](crate::Attachment).
 pub fn pair() -> (End, End) {
     make(None, None)
