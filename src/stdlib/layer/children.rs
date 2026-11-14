@@ -152,6 +152,243 @@ where
     waiting: usize,
     /// The children and the router's queues, with what pays for them.
     places: Places<B, K>,
+    /// The rule an exploration broke, if any.
+    #[cfg(feature = "explore")]
+    #[audit(skip)]
+    control: ChildrenControl,
+}
+
+/// One rule of [`Children`] broken, or none. Only builds with the
+/// `explore` feature have it; every other build runs the rules as they are.
+///
+/// Each variant names the rule it breaks in the production code itself, at
+/// the place the rule is kept. An exploration selects one with
+/// [`Children::exploration_control`] and must then find the property the
+/// rule keeps broken.
+#[cfg(feature = "explore")]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum ChildrenControl {
+    /// Every rule as it is.
+    #[default]
+    Correct,
+    /// A terminal event, the mux's word that a child's carrier is over,
+    /// goes to the child as any other event, and the child stays open.
+    HandsClosedOn,
+    /// A child closed by its mux is dropped without its work cancelled.
+    KeepsWorkOfClosed,
+}
+
+/// Synchronous router state. Child places are identified by their child ids,
+/// so the slab's vacant places do not introduce allocation-history states.
+#[cfg(feature = "explore")]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct ChildrenKey<F, B, T, E, C, D, U> {
+    factory: F,
+    close_finished: bool,
+    ready: Vec<ChildId>,
+    work: Vec<ChildId>,
+    limit: usize,
+    window: u64,
+    waiting: usize,
+    kids: Vec<KidKey<B, T, E, C>>,
+    order: Vec<ChildId>,
+    woken_any: bool,
+    woken: Vec<ChildId>,
+    down: Vec<D>,
+    up: Vec<U>,
+    spares: Vec<SpareKey>,
+    count: usize,
+    capacities: [usize; 6],
+    charge: Option<fictionet_buf::ChargeKey>,
+    control: ChildrenControl,
+}
+
+#[cfg(feature = "explore")]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+struct KidKey<B, T, E, C> {
+    /// Its waker was made: it wraps the runner's, which the runner keys.
+    waiter: bool,
+    id: ChildId,
+    handle: ChildId,
+    owner: (bool, usize),
+    urgent: Option<E>,
+    layer: B,
+    budget: fictionet_buf::BudgetKey,
+    inbox: super::ChargedDequeKey<(E, bool)>,
+    wake: WakeKey,
+    timers: Vec<T>,
+    window: fictionet_buf::ChargeKey,
+    window_owners: usize,
+    window_borrowers: usize,
+    lent: bool,
+    max_command: u64,
+    granted: u64,
+    owed: u64,
+    credit: u64,
+    outbox: Option<C>,
+    memory: bool,
+}
+
+#[cfg(feature = "explore")]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+struct WakeKey {
+    released: u64,
+    calling: bool,
+    woken: bool,
+    closed: bool,
+    owners: usize,
+    /// A task polls the child's work. Its waker is the runner's, which the
+    /// runner keys.
+    task: bool,
+}
+
+#[cfg(feature = "explore")]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+struct SpareKey {
+    wake: WakeKey,
+    budget: fictionet_buf::BudgetKey,
+    owner: (bool, usize),
+    window: Option<(fictionet_buf::ChargeKey, usize, usize)>,
+}
+
+#[cfg(feature = "explore")]
+fn wake_key(wake: &Arc<ChildWake>, queue: &Arc<Woken>) -> WakeKey {
+    assert!(
+        Arc::ptr_eq(&wake.queue, queue),
+        "child wake belongs to this router"
+    );
+    WakeKey {
+        released: wake.released.load(Ordering::Acquire),
+        calling: wake.calling.load(Ordering::Acquire),
+        woken: wake.woken.load(Ordering::Acquire),
+        closed: wake.closed.load(Ordering::Acquire),
+        owners: Arc::strong_count(wake),
+        task: wake.task.lock().is_some(),
+    }
+}
+
+#[cfg(feature = "explore")]
+impl<B, K, O> Children<B, K, O>
+where
+    B: Layer<Upper = Top>,
+    EventOf<B::Lower>: Credited,
+    CommandOf<B::Lower>: Credited,
+    K: Port,
+{
+    /// Captures a synchronous router and its factory's supplied semantic key.
+    /// Custom budget factories and external task or memory wakers need a runner
+    /// key and are rejected. Item projections share the caller's storage graph.
+    #[allow(clippy::too_many_arguments, clippy::type_complexity)]
+    pub fn exploration_key<F, BK, T, E, C, D, U>(
+        &self,
+        storage: &mut fictionet_buf::Exploration,
+        factory: F,
+        mut layer: impl FnMut(&B, &mut fictionet_buf::Exploration) -> BK,
+        mut timer: impl FnMut(&B::Timer) -> T,
+        mut event: impl FnMut(&EventOf<B::Lower>, &mut fictionet_buf::Exploration) -> E,
+        mut command: impl FnMut(&CommandOf<B::Lower>, &mut fictionet_buf::Exploration) -> C,
+        mut down: impl FnMut(&MuxCommand<B::Lower, K>, &mut fictionet_buf::Exploration) -> D,
+        mut up: impl FnMut(&EventOf<K>, &mut fictionet_buf::Exploration) -> U,
+    ) -> ChildrenKey<F, BK, T, E, C, D, U> {
+        assert!(
+            self.budget_for.is_none(),
+            "custom budget factories need a key"
+        );
+        let places = &self.places;
+        let id = |key: usize| places.kids[key].id;
+        let list = |list: &List| {
+            let mut result = Vec::new();
+            let mut next = list.head;
+            while let Some(key) = next {
+                result.push(id(key));
+                next = places.kids[key].links[list.which].next;
+            }
+            assert_eq!(result.len(), list.len);
+            assert_eq!(result.last().copied(), list.tail.map(id));
+            result
+        };
+        let keys = places.woken.keys.lock();
+        let mut kids: Vec<_> = places.kids.iter().collect();
+        kids.sort_by_key(|(_, kid)| kid.id);
+        ChildrenKey {
+            factory,
+            close_finished: self.close_finished,
+            ready: list(&self.ready),
+            work: list(&self.work),
+            limit: self.limit,
+            window: self.window,
+            waiting: self.waiting,
+            kids: kids
+                .into_iter()
+                .map(|(key, kid)| {
+                    assert_eq!(kid.wake.key, key);
+                    assert!(Arc::ptr_eq(&kid.waiter.child, &kid.wake));
+                    KidKey {
+                        waiter: kid.waiter.made.get().is_some(),
+                        id: kid.id,
+                        handle: kid.handle.id(),
+                        owner: kid.owner.exploration_lifetime(),
+                        urgent: kid.urgent.as_ref().map(|value| event(value, storage)),
+                        layer: layer(&kid.layer, storage),
+                        budget: storage.budget(&kid.budget),
+                        inbox: kid
+                            .inbox
+                            .exploration_key(storage, |(value, credit), storage| {
+                                (event(value, storage), *credit)
+                            }),
+                        wake: wake_key(&kid.wake, &places.woken),
+                        timers: kid.timers.iter().map(&mut timer).collect(),
+                        window: storage.charge(&kid.window),
+                        window_owners: Arc::strong_count(&kid.window),
+                        window_borrowers: Arc::weak_count(&kid.window),
+                        lent: kid.lent,
+                        max_command: kid.max_command,
+                        granted: kid.granted,
+                        owed: kid.owed,
+                        credit: kid.credit,
+                        outbox: kid.outbox.as_ref().map(|value| command(value, storage)),
+                        memory: kid.memory,
+                    }
+                })
+                .collect(),
+            order: places.order.iter().map(|(id, _)| *id).collect(),
+            woken_any: places.woken.any.load(Ordering::Acquire),
+            woken: keys.iter().copied().map(id).collect(),
+            down: places
+                .down
+                .iter()
+                .map(|value| down(value, storage))
+                .collect(),
+            up: places.up.iter().map(|value| up(value, storage)).collect(),
+            spares: places
+                .spares
+                .iter()
+                .map(|spare| SpareKey {
+                    wake: wake_key(&spare.wake, &places.woken),
+                    budget: storage.budget(&spare.budget),
+                    owner: spare.owner.exploration_lifetime(),
+                    window: spare.window.as_ref().map(|window| {
+                        (
+                            storage.charge(window),
+                            Arc::strong_count(window),
+                            Arc::weak_count(window),
+                        )
+                    }),
+                })
+                .collect(),
+            count: places.count,
+            capacities: [
+                places.kids.capacity(),
+                places.order.capacity(),
+                keys.capacity(),
+                places.down.capacity(),
+                places.up.capacity(),
+                places.spares.capacity(),
+            ],
+            charge: places.charge.as_ref().map(|charge| storage.charge(charge)),
+            control: self.control,
+        }
+    }
 }
 
 /// The router's storage, paid for as one: its two queues, and for each
@@ -494,8 +731,9 @@ struct Spare {
 impl<B: Layer> Kid<B> {
     /// The child closed: its work's lifetime ends, and what can serve the
     /// next child is kept, a kept window holding a charge of nothing on
-    /// `idle`, the router's own budget, in place of the child's.
-    fn retire(self, idle: &Budget) -> (Child, Spare) {
+    /// `idle`, the router's own budget, in place of the child's. Only an
+    /// exploration that breaks the rule passes `cancel` false.
+    fn retire(self, idle: &Budget, cancel: bool) -> (Child, Spare) {
         let Kid {
             id: _,
             handle,
@@ -517,7 +755,9 @@ impl<B: Layer> Kid<B> {
             outbox,
             memory: _,
         } = self;
-        owner.cancel();
+        if cancel {
+            owner.cancel();
+        }
         // The rest of the child goes first, its layer and its chunks among
         // them, so a window nothing else holds after is the router's alone.
         drop((urgent, layer, inbox, waiter, outbox));
@@ -928,7 +1168,23 @@ where
             window,
             waiting: 0,
             places: Places::new(),
+            #[cfg(feature = "explore")]
+            control: ChildrenControl::Correct,
         }
+    }
+
+    /// Breaks one rule of the router, for an exploration that must then
+    /// find the property the rule keeps broken.
+    #[cfg(feature = "explore")]
+    pub fn exploration_control(&mut self, control: ChildrenControl) {
+        self.control = control;
+    }
+
+    /// The credit the mux granted child `id` for its commands and the
+    /// child has not used, while the child is open.
+    #[cfg(feature = "explore")]
+    pub fn exploration_command_credit(&self, id: ChildId) -> Option<u64> {
+        Some(self.places.kids[self.key(id)?].credit)
     }
 
     /// Releases a child handle when its application is terminal and every
@@ -981,8 +1237,10 @@ where
     }
 
     /// Keeps what `kid`, which [`remove`](Self::remove) took out, leaves
-    /// for the next child, and hands back its handle for its close.
-    fn retire(&mut self, kid: Kid<B>) -> Child {
+    /// for the next child, and hands back its handle for its close. Its
+    /// work is cancelled, unless `cancel` is false, which only an
+    /// exploration that breaks the rule passes.
+    fn retire(&mut self, kid: Kid<B>, cancel: bool) -> Child {
         let idle = self
             .places
             .charge
@@ -990,7 +1248,7 @@ where
             .expect("a child was opened, so the places are paid for")
             .budget()
             .clone();
-        let (handle, spare) = kid.retire(&idle);
+        let (handle, spare) = kid.retire(&idle, cancel);
         self.places.keep(spare);
         handle
     }
@@ -998,7 +1256,7 @@ where
     /// Takes child `id` out and retires it, handing back its handle.
     fn close(&mut self, env: &mut RouterEnv<'_, B>, id: ChildId) -> Option<Child> {
         let kid = self.remove(env, id)?;
-        Some(self.retire(kid))
+        Some(self.retire(kid, true))
     }
 
     /// Child `key` was called: its layer may have work, and with `ready` it
@@ -1426,9 +1684,18 @@ where
             MuxEvent::Child(id, mut event) => {
                 // Reset ends this lifetime immediately. Notify the child, then
                 // discard its refused input, output, credit and work together.
-                if event.terminal_reset() {
+                let terminal = event.terminal_reset();
+                #[cfg(feature = "explore")]
+                let terminal = terminal && self.control != ChildrenControl::HandsClosedOn;
+                if terminal {
                     if let Some(mut kid) = self.remove(env, id) {
-                        kid.owner.cancel();
+                        #[cfg(feature = "explore")]
+                        let cancel = self.control != ChildrenControl::KeepsWorkOfClosed;
+                        #[cfg(not(feature = "explore"))]
+                        let cancel = true;
+                        if cancel {
+                            kid.owner.cancel();
+                        }
                         // The child is gone: what it arms in its last call
                         // goes with it, and a timer it asks for at a time
                         // not later than now ends nothing else.
@@ -1448,7 +1715,7 @@ where
                         if let Err(error) = heard {
                             env.report(ChildReport::Failed(id, error));
                         }
-                        let handle = self.retire(kid);
+                        let handle = self.retire(kid, cancel);
                         self.places.down.push_back(handle.close(Closing::Done));
                     }
                     return Ok(Admit::Taken);

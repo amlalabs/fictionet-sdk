@@ -23,7 +23,7 @@ pub(super) fn error_response(storage: &super::Responses, e: &Error) -> Response 
 }
 
 /// What a request asks of its response's body.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(super) enum Asked {
     /// The body, when the status has one.
     Body,
@@ -135,7 +135,30 @@ pub(super) struct Dates {
     last: Option<(u64, HeaderValue)>,
 }
 
+/// The date origin and cached header, including the second it represents.
+#[cfg(feature = "explore")]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct DatesKey {
+    start: Option<SystemTime>,
+    current: Option<SystemTime>,
+    last: Option<(u64, Vec<u8>)>,
+}
+
 impl Dates {
+    #[cfg(feature = "explore")]
+    pub(super) fn exploration_key(&self, now: Instant) -> DatesKey {
+        DatesKey {
+            start: self.start,
+            current: self
+                .start
+                .and_then(|start| start.checked_add(now.since_start())),
+            last: self
+                .last
+                .as_ref()
+                .map(|(second, value)| (*second, value.as_bytes().to_vec())),
+        }
+    }
+
     /// Dates from `start`, the world's date at the start of the run; none
     /// without it.
     pub(super) fn new(start: Option<SystemTime>) -> Dates {

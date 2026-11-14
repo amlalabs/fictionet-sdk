@@ -1,7 +1,10 @@
-//! Fragmentation and handoff on the production version detector.
+//! Fragmentation and handoff on the production version detector alone:
+//! every way the peer may cut its first bytes, one byte at a time if it
+//! likes, up to the version decision and the handover.
 //!
-//! This covers the detector's part of the switch contract. It does not
-//! claim to cover HTTP/1 upgrade staging or either successor's parsing.
+//! [`http2_switch`](crate::http2_switch) runs the whole composition with
+//! pieces of the message; this runs the detector under every byte
+//! partition.
 
 use std::time::Duration;
 
@@ -10,7 +13,7 @@ use fictionet::stdlib::layer::{
 };
 use fictionet::stdlib::protocols::http2::PREFACE;
 use fictionet::stdlib::web::httpd::{
-    Body, Detect, DetectKey, Exchange, Handler, Http1, MakeVersion, Reply, Responder,
+    Body, Detect, DetectControl, DetectKey, Exchange, Handler, Http1, MakeVersion, Reply, Responder,
 };
 use fictionet::time::Instant;
 use fictionet::{Seed, SeededEntropy};
@@ -18,7 +21,7 @@ use fictionet::{Seed, SeededEntropy};
 use crate::{Model, StateKey};
 
 /// Factories carry no mutable state. Successors are dropped at handoff:
-/// their parsing is outside this exploration's claim.
+/// [`http2_switch`](crate::http2_switch) follows the bytes into them.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Servers;
 
@@ -68,35 +71,6 @@ impl Input {
     }
 }
 
-/// Wrong adapters use the same returned admission and handoff values.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Adapter {
-    Correct,
-    DropsPrefix,
-    RepeatsDecidingByte,
-}
-
-impl Adapter {
-    fn handover(
-        self,
-        detector: &mut Detect<Servers>,
-    ) -> Option<
-        fictionet::stdlib::layer::Handover<
-            fictionet::stdlib::web::httpd::Versions,
-            fictionet::stdlib::layer::ByteStream,
-            fictionet::stdlib::layer::Top,
-        >,
-    > {
-        let mut handoff = detector.handover()?;
-        if self == Self::DropsPrefix {
-            handoff
-                .below
-                .retain(|event| !matches!(event, StreamEvent::Data(_)));
-        }
-        Some(handoff)
-    }
-}
-
 /// Bytes cannot disappear or appear at the handoff boundary.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Property {
@@ -109,7 +83,8 @@ pub enum Property {
 /// The peer's delivery sizes range over every remaining prefix.
 pub struct Detection {
     pub input: Input,
-    pub adapter: Adapter,
+    /// The detector's rule broken, if any.
+    pub control: DetectControl,
 }
 
 pub struct State {
@@ -130,8 +105,8 @@ pub struct State {
 pub struct Key {
     detector: DetectKey<Servers>,
     deadline: Option<Instant>,
-    used: usize,
-    limit: usize,
+    budget: fictionet_buf::BudgetKey,
+    storage: fictionet_buf::StorageKey,
     sent: usize,
     remaining: Vec<u8>,
     peer_ended: bool,
@@ -144,11 +119,14 @@ impl StateKey for State {
     type Clock = u8;
 
     fn key(&self) -> Key {
+        let mut storage = fictionet_buf::Exploration::default();
+        let budget = storage.budget(&self.budget);
+        let detector = self.detector.exploration_key(&mut storage);
         Key {
-            detector: self.detector.exploration_key(),
+            detector,
             deadline: self.timers.get(&()),
-            used: self.budget.used(),
-            limit: self.budget.limit(),
+            budget,
+            storage: storage.finish(),
             sent: self.sent,
             remaining: self.remaining.clone(),
             peer_ended: self.peer_ended,
@@ -175,8 +153,10 @@ impl Model for Detection {
     type Violation = Property;
 
     fn start(&self) -> State {
+        let mut detector = Detect::with(Duration::from_secs(10), Servers);
+        detector.exploration_control(self.control);
         State {
-            detector: Detect::with(Duration::from_secs(10), Servers),
+            detector,
             timers: Timetable::new(),
             budget: Budget::unlimited(),
             sent: 0,
@@ -224,11 +204,6 @@ impl Model for Detection {
                     Admit::Partial(StreamEvent::Data(rest)) => state.remaining = rest.to_vec(),
                     _ => state.violation = Some(Property::Completes),
                 }
-                if self.adapter == Adapter::RepeatsDecidingByte
-                    && state.sent >= self.input.deciding()
-                {
-                    state.remaining.insert(0, input[self.input.deciding() - 1]);
-                }
             }
             Choice::End => {
                 state.peer_ended = true;
@@ -244,7 +219,7 @@ impl Model for Detection {
             }
             Choice::Handoff => {
                 state.handed = true;
-                let Some(handoff) = self.adapter.handover(&mut state.detector) else {
+                let Some(handoff) = state.detector.handover() else {
                     state.violation = Some(Property::Completes);
                     return;
                 };
@@ -295,17 +270,18 @@ mod tests {
     use crate::{Bounds, Verdict, explore, replay};
 
     #[test]
-    fn every_fragmentation_preserves_the_handoff_and_wrong_adapters_do_not() {
+    fn every_fragmentation_preserves_the_handoff_and_broken_rules_do_not() {
         for input in [Input::PriorKnowledge, Input::Http1, Input::Truncated] {
-            for adapter in [
-                Adapter::Correct,
-                Adapter::DropsPrefix,
-                Adapter::RepeatsDecidingByte,
+            for control in [
+                DetectControl::Correct,
+                DetectControl::DropFirstBytes,
+                DetectControl::LeaveDecidingByte,
             ] {
-                if input == Input::Truncated && adapter == Adapter::RepeatsDecidingByte {
+                if input == Input::Truncated && control == DetectControl::LeaveDecidingByte {
+                    // Nothing decides, so no byte is left behind.
                     continue;
                 }
-                let model = Detection { input, adapter };
+                let model = Detection { input, control };
                 let report = explore(
                     &model,
                     Bounds {
@@ -313,20 +289,18 @@ mod tests {
                         depth: 100,
                     },
                 );
-                match adapter {
-                    Adapter::Correct => {
-                        assert!(matches!(report.verdict, Verdict::Holds), "{report}")
-                    }
-                    _ => {
-                        let Verdict::Violated { path, violation } = &report.verdict else {
-                            panic!("{report}");
-                        };
-                        assert_eq!(*violation, Property::ConservesInput, "{report}");
-                        assert_eq!(
-                            model.check(&replay(&model, path)),
-                            Err(Property::ConservesInput)
-                        );
-                    }
+                println!("{input:?} {control:?}: {report}");
+                if control == DetectControl::Correct {
+                    assert!(matches!(report.verdict, Verdict::Holds), "{report}");
+                } else {
+                    let Verdict::Violated { path, violation } = &report.verdict else {
+                        panic!("{report}");
+                    };
+                    assert_eq!(*violation, Property::ConservesInput, "{report}");
+                    assert_eq!(
+                        model.check(&replay(&model, path)),
+                        Err(Property::ConservesInput)
+                    );
                 }
             }
         }
