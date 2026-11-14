@@ -1,7 +1,7 @@
 //! [`View`]: what a world's core holds, read from outside the world.
 
 use super::budget::Want;
-use super::core::{Core, Poster};
+use super::core::{Core, PostKey, Poster};
 use super::link::Side;
 use fictionet_buf::Fork;
 
@@ -229,7 +229,7 @@ impl<'w> View<'w> {
         self.core
             .posts
             .iter()
-            .map(|(&(link, _), &Poster { by, need })| PostView {
+            .map(|(&PostKey { link, .. }, &Poster { by, need })| PostView {
                 by,
                 to: LinkEnd {
                     link,
