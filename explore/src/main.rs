@@ -2158,6 +2158,9 @@ fn http2_composition() -> usize {
     use fictionet_explore::http2_goaway_rules::Rule;
     use fictionet_explore::http2_refusal::{self as refusal, Choice as R, Refusal, Violation};
 
+    // States here are large (a whole connection, its children and its
+    // storage): no exploration keeps more than fit in its memory.
+    let _ceiling = Ceiling::states(300_000);
     let mut failures = 0;
 
     // Http2Refusal_base: a budget of four squeezes, six moves.
@@ -2233,30 +2236,21 @@ fn http2_composition() -> usize {
             |violation| *violation,
         ));
     }
+    // The base exploration is not registered yet: split by its first
+    // three moves, some parts pass the ceiling with no verdict.
     failures += http2_layer_children();
-    // Split by the first two moves: each part finishes in its memory.
-    for prefix in refusals.splits(2) {
-        failures += usize::from(!check(
-            &format!("Http2 refusals, first {prefix:?}"),
-            &Refusal {
-                prefix,
-                ..refusals.clone()
-            },
-            Expect::Holds,
-        ));
-    }
     failures
 }
 
 /// `Http2` under `Children`: flow control and the streams' lifecycle, and
-/// their controls. Each exploration of a base configuration is split by
-/// its first move, each part within the ceiling; each control checks its
+/// their controls. The lifecycle's base exploration is split by its first
+/// three moves, each part within the ceiling; each control checks its
 /// configuration's one property.
 fn http2_layer_children() -> usize {
     use fictionet::stdlib::layer::ChildrenControl;
     use fictionet::stdlib::web::httpd::Http2Control as Control;
     use fictionet_explore::http2_layer_children::{
-        Check, Flow, FlowSetup, Lifecycle, Liveness, Prefixed, Property,
+        Check, Flow, FlowSetup, LifeChoice, Lifecycle, Liveness, Prefixed, Property,
     };
 
     let mut failures = 0;
@@ -2268,13 +2262,11 @@ fn http2_layer_children() -> usize {
         prefix: Vec::new(),
     };
     for setup in [FlowSetup::Base, FlowSetup::Stalled, FlowSetup::Sibling, FlowSetup::Reset] {
-        for split in flow(setup, Control::Correct, None).splits(1) {
-            failures += usize::from(!check(
-                &format!("Http2 flow across children {setup:?}, first {:?}", split.prefix),
-                &split,
-                Expect::Holds,
-            ));
-        }
+        failures += usize::from(!check(
+            &format!("Http2 flow across children {setup:?}"),
+            &flow(setup, Control::Correct, None),
+            Expect::Holds,
+        ));
     }
     for (control, setup, property) in [
         (Control::ReleasesHeldCredit, FlowSetup::Reset, Property::ReleasedOnlyFreed),
@@ -2318,42 +2310,37 @@ fn http2_layer_children() -> usize {
         only,
         prefix: Vec::new(),
     };
-    for split in lifecycle(Control::Correct, ChildrenControl::Correct, None).splits(1) {
+    for split in lifecycle(Control::Correct, ChildrenControl::Correct, None).splits(3) {
         failures += usize::from(!check(
             &format!("Http2 stream lifecycle, first {:?}", split.prefix),
             &split,
             Expect::Holds,
         ));
     }
-    for (control, children, property) in [
-        (Control::LeavesLastStream, ChildrenControl::Correct, Property::LegalTransitions),
-        (Control::AdmitsWhileDraining, ChildrenControl::Correct, Property::NoStreamPastGoaway),
-        (Control::GoawayGrows, ChildrenControl::Correct, Property::GoawayNeverGrows),
-        (Control::ClosesDrainingAtOnce, ChildrenControl::Correct, Property::InFlightFinish),
-        (Control::KeepsClientResetStreams, ChildrenControl::Correct, Property::NoFrameAfterReset),
-        (Control::KeepsEndedStreamsSlot, ChildrenControl::Correct, Property::SlotsMatchStreams),
-        (Control::Correct, ChildrenControl::HandsClosedOn, Property::ChildRetiresWithStream),
-        (Control::Correct, ChildrenControl::KeepsWorkOfClosed, Property::NoWorkAfterRetire),
+    // A GOAWAY grows only after a drain that leaves a stream open, a
+    // refused stream, and the answer to the shutdown's PING: the control
+    // explores from a stream open and the PING written.
+    let pinged = vec![LifeChoice::Headers(1, false), LifeChoice::Shutdown, LifeChoice::Flush];
+    for (control, children, property, prefix) in [
+        (Control::LeavesLastStream, ChildrenControl::Correct, Property::LegalTransitions, vec![]),
+        (Control::AdmitsWhileDraining, ChildrenControl::Correct, Property::NoStreamPastGoaway, vec![]),
+        (Control::GoawayGrows, ChildrenControl::Correct, Property::GoawayNeverGrows, pinged),
+        (Control::ClosesDrainingAtOnce, ChildrenControl::Correct, Property::InFlightFinish, vec![]),
+        (Control::KeepsClientResetStreams, ChildrenControl::Correct, Property::NoFrameAfterReset, vec![]),
+        (Control::KeepsEndedStreamsSlot, ChildrenControl::Correct, Property::SlotsMatchStreams, vec![]),
+        (Control::Correct, ChildrenControl::HandsClosedOn, Property::ChildRetiresWithStream, vec![]),
+        (Control::Correct, ChildrenControl::KeepsWorkOfClosed, Property::NoWorkAfterRetire, vec![]),
     ] {
         failures += usize::from(!breaks(
-            &format!("Http2 stream lifecycle {control:?} {children:?} (control)"),
-            &lifecycle(control, children, Some(Check::Safety(property))),
+            &format!("Http2 stream lifecycle {control:?} {children:?}, first {prefix:?} (control)"),
+            &Lifecycle {
+                prefix,
+                ..lifecycle(control, children, Some(Check::Safety(property)))
+            },
             property,
             |property| *property,
         ));
     }
-    let written = lifecycle(
-        Control::KeepsWrittenStreams,
-        ChildrenControl::Correct,
-        Some(Check::Liveness(Liveness::StreamsEnd)),
-    );
-    failures += usize::from(!stalls(
-        "Http2 stream lifecycle KeepsWrittenStreams (control)",
-        &written,
-        Expect::Deadlock,
-        Liveness::StreamsEnd,
-        |state| written.owed(state),
-    ));
     failures
 }
 

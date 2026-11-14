@@ -31,12 +31,12 @@ use crate::http2_flow_rules::{
 use crate::{Model, StateKey};
 use fictionet::stdlib::layer::{
     Admit, Budget, Child, ChildId, Chunk, Env, Layer, MuxEvent, ScopeSource, StreamCommand,
-    StreamEvent,
+    StreamEvent, Timetable,
 };
 use fictionet::stdlib::protocols::http2::{self as wire, ErrorCode};
 use fictionet::stdlib::web::httpd::{
-    ExchangeCommand, ExchangeEvent, Http2, Http2Control, Http2Flow, Http2Key, Http2Report, Limits,
-    ResponseHead,
+    ExchangeCommand, ExchangeEvent, Http2, Http2Control, Http2Flow, Http2Key, Http2Report,
+    Http2Timer, Limits, ResponseHead,
 };
 use fictionet::time::Instant;
 use fictionet::{Seed, SeededEntropy};
@@ -240,6 +240,12 @@ pub struct State {
     handles: Vec<Child>,
     /// The transport got the end.
     ended: bool,
+    /// The timers the connection armed, which the harness keeps as a
+    /// driver does.
+    timers: Timetable<Http2Timer>,
+    /// The connection asked for a timer at a time already past, which ends
+    /// its stack.
+    stopped: bool,
     /// Bytes at the front of the frames queued, not yet taken, that were
     /// judged already.
     judged: usize,
@@ -247,6 +253,10 @@ pub struct State {
     outbound: Flow,
     violation: Option<Violation>,
 }
+
+/// The armed timers in firing order with times relative to now, and a
+/// refusal not yet taken: [`Timetable::exploration_key`].
+type TimersKey = (Vec<(i128, Http2Timer)>, Option<(&'static str, i128, i128)>);
 
 /// Every field of [`State`] that bears on what may happen next, with
 /// times relative to now.
@@ -258,6 +268,8 @@ pub struct Key {
     frames: u8,
     kids: Vec<Kid>,
     ended: bool,
+    timers: TimersKey,
+    stopped: bool,
     inbound: Flow,
     outbound: Flow,
     violation: Option<Violation>,
@@ -277,6 +289,8 @@ impl StateKey for State {
             frames: self.frames,
             kids: self.kids.clone(),
             ended: self.ended,
+            timers: self.timers.exploration_key(self.now),
+            stopped: self.stopped,
             inbound: self.inbound.clone(),
             outbound: self.outbound.clone(),
             violation: self.violation,
@@ -383,11 +397,17 @@ impl Connection {
     fn call<T>(
         state: &mut State,
         reports: &mut Vec<Http2Report>,
-        call: impl FnOnce(&mut Http2, &mut Env<'_, Http2Report>) -> T,
+        call: impl FnOnce(&mut Http2, &mut Env<'_, Http2Report, Http2Timer>) -> T,
     ) -> T {
         let entropy = SeededEntropy::new(Seed::from_u64(0));
         let mut sink = |report: Http2Report| reports.push(report);
-        let mut env = Env::new(state.now, &entropy, &state.budget, &mut sink);
+        let mut env = Env::new(
+            state.now,
+            &entropy,
+            &state.budget,
+            &mut sink,
+            &mut state.timers,
+        );
         call(&mut state.connection, &mut env)
     }
 
@@ -900,7 +920,7 @@ impl Connection {
     }
 
     fn closing(state: &State) -> bool {
-        state.ended || state.connection.exploration_closing()
+        state.ended || state.stopped || state.connection.exploration_closing()
     }
 }
 
@@ -935,6 +955,8 @@ impl Model for Connection {
             kids: Vec::new(),
             handles: Vec::new(),
             ended: false,
+            timers: Timetable::new(),
+            stopped: false,
             judged: 0,
             inbound: Flow::new(&View {
                 conn: 0,
@@ -972,7 +994,7 @@ impl Model for Connection {
     }
 
     fn choices(&self, state: &State, out: &mut Vec<Choice>) {
-        if state.violation.is_some() || state.ended {
+        if state.violation.is_some() || state.ended || state.stopped {
             return;
         }
         let flow = state.connection.exploration_flow();
@@ -1005,7 +1027,7 @@ impl Model for Connection {
         if self.transport == Acting::Free && Self::ends_next(&state.connection) {
             out.push(Choice::Write);
         }
-        if self.time && state.connection.deadline().is_some() {
+        if self.time && state.timers.next().is_some() {
             out.push(Choice::Tick);
         }
     }
@@ -1072,17 +1094,19 @@ impl Model for Connection {
             }
             Choice::Tick => {
                 tick = true;
-                let (at, timer) = state
-                    .connection
-                    .deadline()
-                    .expect("time moves only to a deadline");
+                let at = state.timers.next().expect("time moves only to a timer");
                 state.now = state.now.max(at);
-                let _ = Self::call(state, &mut seen.reports, |connection, env| {
-                    connection.on_timer(env, timer)
-                });
+                while let Some(timer) = state.timers.take_due(state.now) {
+                    let _ = Self::call(state, &mut seen.reports, |connection, env| {
+                        connection.on_timer(env, timer)
+                    });
+                }
             }
         }
         self.settle(state, &mut seen);
+        // A timer asked for at a time already past ends the stack, as it
+        // ends a driver's.
+        state.stopped |= state.timers.take_refused().is_some();
         self.judge(state, &before, client, seen, tick);
     }
 
@@ -1356,45 +1380,5 @@ mod tests {
         let state = replay(&model, &path);
         assert_eq!(model.check(&state), Ok(()));
         assert!(state.connection.exploration_closing());
-    }
-
-    #[test]
-    fn scratch_key_size() {
-        let model = base();
-        let path = [
-            send(Send::Settings(&[])),
-            send(Send::Headers { on: On::Stream(1), end: false }),
-            send(Send::Headers { on: On::Stream(3), end: false }),
-            Choice::Up,
-            Choice::Answer(1),
-            send(Send::Data { stream: 1, payload: 1, pad: None, end: false }),
-        ];
-        let held = replay(
-            &model,
-            &[
-                send(Send::Settings(&[(4, 0)])),
-                send(Send::Headers { on: On::Stream(1), end: false }),
-                Choice::Up,
-                Choice::Answer(1),
-            ],
-        );
-        for (name, state) in [("deep", &replay(&model, &path)), ("held response", &held)] {
-            let (key, _, live) = crate::alloc::measuring_as(crate::alloc::Owner::new(), || state.key());
-            eprintln!("{name}: a key holds {live} heap bytes, {} inline", std::mem::size_of_val(&key));
-        }
-        let state = replay(&model, &path);
-        let key = state.key();
-        let size = |name: &str, f: &dyn Fn()| {
-            let ((), stats) = crate::alloc::measuring(|| f());
-            eprintln!("{name}: {} bytes requested, {} peak", stats.bytes_requested, stats.peak_live_bytes);
-        };
-        size("whole key", &|| drop(key.clone()));
-        size("connection", &|| drop(key.connection.clone()));
-        size("storage", &|| drop(key.storage.clone()));
-        size("budget", &|| drop(key.budget.clone()));
-        size("flows", &|| drop((key.inbound.clone(), key.outbound.clone())));
-        size("kids", &|| drop(key.kids.clone()));
-        eprintln!("inline: key {} connection {}", std::mem::size_of::<Key>(), std::mem::size_of::<Http2Key>());
-        std::fs::write("/home/souvik/Projects/amlalabs/.fictionet-comp-work/t/flow-key.txt", format!("{:#?}", key)).unwrap();
     }
 }

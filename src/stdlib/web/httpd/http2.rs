@@ -63,6 +63,7 @@ pub use respond::{Http2Server, Respond, Responder, Work as RespondWork};
 
 /// HTTP/2 connection deadlines.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[cfg_attr(feature = "explore", derive(Hash))]
 pub enum Timer {
     /// The SETTINGS acknowledgment deadline.
     Deadline,

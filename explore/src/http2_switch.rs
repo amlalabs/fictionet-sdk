@@ -30,7 +30,7 @@ use std::time::Duration;
 use fictionet::stdlib::codec::Wire;
 use fictionet::stdlib::layer::{
     Admit, Budget, Chunk, Discard, Env, Layer, ScopeSource, Side, StreamCommand, StreamEvent,
-    Switch, SwitchControl, SwitchKey,
+    Switch, SwitchControl, SwitchKey, Timetable,
 };
 use fictionet::stdlib::protocols::http1;
 use fictionet::stdlib::protocols::http2::{self as wire, Frame, PREFACE};
@@ -211,10 +211,19 @@ impl MakeVersion for Servers {
 
 type Server = Switch<Detect<Servers>, Versions>;
 
+/// The armed timers, in firing order, relative to now, and a refusal.
+type TimersKey = (
+    Vec<(i128, <Server as Layer>::Timer)>,
+    Option<(&'static str, i128, i128)>,
+);
+
 /// The client, the transport and the whole server.
 pub struct State {
     server: Server,
     budget: Budget,
+    /// The server's armed timers. Time never moves here: the model has
+    /// no deadlines, and the key keeps what is armed.
+    timers: Timetable<<Server as Layer>::Timer>,
     /// Pieces the client sent.
     sent: usize,
     ended: bool,
@@ -254,6 +263,7 @@ pub enum VersionsKey {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Key {
     server: SwitchKey<DetectKey<Servers>, VersionsKey, Http1EventKey, Infallible>,
+    timers: TimersKey,
     budget: BudgetKey,
     storage: StorageKey,
     sent: usize,
@@ -352,7 +362,7 @@ impl StateKey for State {
         let budget = storage.budget(&self.budget);
         let server = self.server.exploration_key(
             &mut storage,
-            |detect, storage| detect.exploration_key(Instant::ZERO, storage),
+            |detect, storage| detect.exploration_key(storage),
             versions_key,
             Http1EventKey::capture,
             |never, _| match *never {},
@@ -364,6 +374,7 @@ impl StateKey for State {
         Key {
             server,
             budget,
+            timers: self.timers.exploration_key(Instant::ZERO),
             storage: storage.finish(),
             sent: self.sent,
             ended: self.ended,
@@ -424,6 +435,7 @@ impl Model for Bytes {
         State {
             server,
             budget: Budget::unlimited(),
+            timers: Timetable::new(),
             sent: 0,
             ended: false,
             offered: None,
@@ -465,7 +477,8 @@ impl Model for Bytes {
         let entropy = SeededEntropy::new(Seed::from_u64(0));
         let mut discard = Discard;
         let budget = state.budget.clone();
-        let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut discard);
+        let mut timers = std::mem::take(&mut state.timers);
+        let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut discard, &mut timers);
         match choice {
             Choice::Send(n) => {
                 let bytes = self.pieces()[state.sent..state.sent + n].concat();
@@ -529,6 +542,8 @@ impl Model for Bytes {
                 }
             }
         }
+        drop(env);
+        state.timers = timers;
     }
 
     fn check(&self, state: &State) -> Result<(), Property> {

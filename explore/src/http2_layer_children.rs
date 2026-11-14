@@ -50,13 +50,13 @@ use std::time::Duration;
 
 use fictionet::stdlib::layer::{
     Admit, Budget, Chain, ChainKey, ChildId, ChildReport, ChildWork, Children, ChildrenControl,
-    Chunk, Env, Layer, ScopeSource, Side, StreamCommand, StreamEvent, Top,
+    Chunk, Env, Layer, ScopeSource, Side, StreamCommand, StreamEvent, Timetable, Top,
 };
 use fictionet::stdlib::protocols::http2::{self as wire};
 use fictionet::stdlib::web::httpd::{
     Ending, ExchangeCommand, ExchangeEvent, Http2, Http2Control, Http2DownKey, Http2Flow, Http2Key,
-    Http2LayersKey, Http2Report, Http2UpKey, HttpExchange, Limits, Opening, ResponseHead,
-    http2_layers_key,
+    Http2LayersKey, Http2Report, Http2Timer, Http2UpKey, HttpExchange, Limits, Opening,
+    ResponseHead, http2_layers_key,
 };
 use fictionet::time::Instant;
 use fictionet::{Seed, SeededEntropy};
@@ -165,6 +165,8 @@ pub struct Script {
     left: u64,
     /// When its body deadline is.
     deadline: Option<Instant>,
+    /// The deadline is armed.
+    armed: bool,
     /// The explorer made it fail.
     fail: bool,
     /// Why its stream ended, once it heard.
@@ -179,6 +181,9 @@ pub struct Script {
 pub struct ScriptKey {
     script: Script,
     deadline: Option<i128>,
+    /// It holds a waker. The key holds none: a waker keeps its child's
+    /// wake state alive, which the router's key counts.
+    wake: bool,
 }
 
 impl Script {
@@ -198,6 +203,7 @@ impl Script {
             },
             left: part.response,
             deadline: part.deadline.filter(|_| !ended).map(|after| opened + after),
+            armed: false,
             fail: false,
             closed: None,
             gone: false,
@@ -208,9 +214,11 @@ impl Script {
     fn key(&self, now: Instant) -> ScriptKey {
         let mut script = self.clone();
         script.deadline = None;
+        script.wake = None;
         ScriptKey {
             script,
             deadline: self.deadline.map(|at| relative(at, now)),
+            wake: self.wake.is_some(),
         }
     }
 
@@ -282,6 +290,46 @@ impl Kid {
     }
 }
 
+impl Kid {
+    /// Arms its body deadline in its first call, as `Respond` does; one
+    /// that has come already answers at once.
+    fn arm(&self, env: &mut Env<'_, KidReport>) {
+        let now = env.now();
+        let due = self.with(|script| {
+            let due = script.deadline.filter(|_| !script.armed)?;
+            if due > now {
+                script.armed = true;
+                return Some(due);
+            }
+            script.deadline = None;
+            if script.stage == Stage::Collecting {
+                script.stage = Stage::Answering { head: false };
+            }
+            None
+        });
+        if let Some(at) = due {
+            let _ = env.arm((), at);
+        }
+    }
+
+    /// Disarms its body deadline once its request ended or its stream
+    /// is gone.
+    fn disarm_when_answered(&self, env: &mut Env<'_, KidReport>) {
+        let disarm = self.with(|script| {
+            let over = script.ended || script.closed.is_some();
+            if over && script.deadline.is_some() {
+                script.deadline = None;
+                script.armed = false;
+                return true;
+            }
+            false
+        });
+        if disarm {
+            env.disarm(&());
+        }
+    }
+}
+
 impl Drop for Kid {
     fn drop(&mut self) {
         self.with(|script| script.gone = true);
@@ -309,12 +357,12 @@ impl Layer for Kid {
         env: &mut Env<'_, KidReport>,
         event: ExchangeEvent,
     ) -> Result<Admit<ExchangeEvent>, KidFailed> {
+        self.arm(env);
         let waker = env.waker();
         let taken = self.with(|script| {
             if let ExchangeEvent::Closed { why, .. } = event {
                 script.closed = Some(why);
                 script.stage = Stage::Done;
-                script.deadline = None;
                 return Taken::Closed(why);
             }
             // Its pace is how it reads its request; what was written of its
@@ -329,7 +377,6 @@ impl Layer for Kid {
                 ExchangeEvent::Data(chunk) => script.got += chunk.len() as u64,
                 ExchangeEvent::End | ExchangeEvent::Trailers(_) => {
                     script.ended = true;
-                    script.deadline = None;
                     if script.stage == Stage::Collecting {
                         script.stage = if script.part.work {
                             Stage::Making { out: false }
@@ -344,6 +391,8 @@ impl Layer for Kid {
             }
             Taken::Read
         });
+        // An answer under way, or a stream gone, needs no body deadline.
+        self.disarm_when_answered(env);
         match taken {
             Taken::Refused => Ok(Admit::Blocked(event)),
             Taken::Read => Ok(Admit::Taken),
@@ -363,6 +412,7 @@ impl Layer for Kid {
     }
 
     fn advance(&mut self, env: &mut Env<'_, KidReport>) -> Result<bool, KidFailed> {
+        self.arm(env);
         let waker = env.waker();
         self.with(|script| {
             if script.wake.is_none() {
@@ -375,23 +425,21 @@ impl Layer for Kid {
         })
     }
 
-    fn on_timer(&mut self, env: &mut Env<'_, KidReport>, (): ()) -> Result<bool, KidFailed> {
-        let now = env.now();
-        Ok(self.with(|script| {
-            if script.deadline.is_none_or(|at| at > now) {
-                return false;
-            }
+    fn on_timer(&mut self, _: &mut Env<'_, KidReport>, (): ()) -> Result<(), KidFailed> {
+        self.with(|script| {
             script.deadline = None;
+            script.armed = false;
             // As `Respond` answers a body that took too long: without its
             // work.
             if script.stage == Stage::Collecting {
                 script.stage = Stage::Answering { head: false };
             }
-            true
-        }))
+        });
+        Ok(())
     }
 
-    fn on_done(&mut self, _: &mut Env<'_, KidReport>, done: KidDone) -> Result<(), KidFailed> {
+    fn on_done(&mut self, env: &mut Env<'_, KidReport>, done: KidDone) -> Result<(), KidFailed> {
+        self.arm(env);
         self.with(|script| {
             if matches!(script.stage, Stage::Making { .. }) {
                 script.stage = match done {
@@ -441,10 +489,6 @@ impl Layer for Kid {
                 KidWork
             })
         })
-    }
-
-    fn deadline(&self) -> Option<(Instant, ())> {
-        self.with(|script| script.deadline.map(|at| (at, ())))
     }
 }
 
@@ -745,6 +789,8 @@ pub struct State {
     known: BTreeSet<u32>,
     /// What broke, outside what the client read.
     broken: Option<Property>,
+    /// The timers the composition armed.
+    timers: Timetable<Timer>,
 }
 
 /// A stream's state (RFC 9113 section 5.1), as the server's state shows it.
@@ -790,6 +836,7 @@ pub struct Key {
     states: BTreeMap<u32, Rfc>,
     known: BTreeSet<u32>,
     broken: Option<Property>,
+    timers: TimersKey,
 }
 
 impl StateKey for State {
@@ -826,6 +873,7 @@ impl StateKey for State {
             states: self.states.clone(),
             known: self.known.clone(),
             broken: self.broken,
+            timers: self.timers.exploration_key(self.now),
         }
     }
 
@@ -835,6 +883,12 @@ impl StateKey for State {
 }
 
 type Report = Side<Http2Report, ChildReport<KidReport, KidFailed>>;
+/// A timer of the composition: the connection's, or a child's.
+type Timer = Side<Http2Timer, (ChildId, ())>;
+
+/// The armed timers as a key holds them: in the order they fire, times
+/// relative to now, and a refusal not yet taken.
+type TimersKey = (Vec<(i128, Timer)>, Option<(&'static str, i128, i128)>);
 
 /// What the composition is made of, for one exploration.
 #[derive(Clone, Copy, Debug)]
@@ -888,6 +942,7 @@ impl State {
             states: BTreeMap::new(),
             known: BTreeSet::new(),
             broken: None,
+            timers: Timetable::new(),
         }
     }
 
@@ -902,12 +957,13 @@ impl State {
     /// Runs `step` with an environment at the state's time, then the
     /// composition until nothing moves; the transport, with `flush`, takes
     /// and completes what is written as it is written.
-    fn step(&mut self, flush: bool, step: impl FnOnce(&mut State, &mut Env<'_, Report>)) {
+    fn step(&mut self, flush: bool, step: impl FnOnce(&mut State, &mut Env<'_, Report, Timer>)) {
         let entropy = SeededEntropy::new(Seed::from_u64(0));
         let budget = Budget::unlimited();
         let mut reports: Vec<Report> = Vec::new();
         let mut observe = |report| reports.push(report);
-        let mut env = Env::new(self.now, &entropy, &budget, &mut observe);
+        let mut timers = std::mem::take(&mut self.timers);
+        let mut env = Env::new(self.now, &entropy, &budget, &mut observe, &mut timers);
         step(self, &mut env);
         loop {
             let mut moved = self.server.advance(&mut env).expect("the composition runs");
@@ -926,6 +982,12 @@ impl State {
             }
         }
         drop(env);
+        // A timer armed for a time that has come ends the stack.
+        assert!(
+            timers.take_refused().is_none(),
+            "a timer was armed for now or before"
+        );
+        self.timers = timers;
         // The runtime never polls work whose child closed: it drops it.
         self.work.retain(|work| !work.cancelled());
         for report in reports {
@@ -943,7 +1005,7 @@ impl State {
 
     /// The transport takes every write and the end, and completes the
     /// writes. Returns whether it took anything.
-    fn flush(&mut self, env: &mut Env<'_, Report>) -> bool {
+    fn flush(&mut self, env: &mut Env<'_, Report, Timer>) -> bool {
         let mut written = 0;
         let mut took = false;
         while let Some(command) = self.server.take_command(env) {
@@ -971,7 +1033,7 @@ impl State {
 
     /// Delivers the client's `bytes`; the connection takes a delivery
     /// whole once it read the last.
-    fn deliver(&mut self, env: &mut Env<'_, Report>, bytes: Vec<u8>) {
+    fn deliver(&mut self, env: &mut Env<'_, Report, Timer>, bytes: Vec<u8>) {
         let admit = self
             .server
             .on_event(env, StreamEvent::Data(Chunk::unpaid(bytes)))
@@ -1035,7 +1097,7 @@ pub enum FlowSetup {
 #[derive(Clone, Debug)]
 struct Constants {
     ids: Vec<u32>,
-    /// The bytes of a unit the client sends: half a window, rounded up.
+    /// The bytes of a unit the client sends: half a window, rounded down.
     unit: u64,
     /// Body units on a stream that is not h2c's.
     body: u64,
@@ -1057,9 +1119,9 @@ struct Constants {
 
 impl FlowSetup {
     fn constants(self) -> Constants {
-        // Half of WINDOW, rounded up: two units make a window, the second
-        // one byte short.
-        let unit = 32_768;
+        // Half of WINDOW, rounded down: two units fit a window, with a
+        // byte to spare, as two units of Flow.tla make one.
+        let unit = WINDOW as u64 / 2;
         match self {
             FlowSetup::Base => Constants {
                 ids: vec![1, 3],
@@ -1122,20 +1184,28 @@ impl Constants {
         (self.h2c > 0).then(|| self.ids[0])
     }
 
-    /// The body the client sends on `stream`, in bytes; the h2c body is
-    /// one byte short of its units, so it is not a whole number of
-    /// windows.
+    /// The body the client sends on `stream`, in bytes.
     fn body(&self, stream: u32) -> u64 {
         if self.up() == Some(stream) {
-            self.h2c * self.unit - 1
+            self.h2c * self.unit
         } else {
-            self.body * self.unit - 1
+            self.body * self.unit
         }
     }
 
-    /// The children's credit in bytes: whole windows are the window.
+    /// The next unit of `stream`'s body, after `sent` bytes.
+    fn next(&self, stream: u32, sent: u64) -> u64 {
+        self.unit.min(self.body(stream) - sent)
+    }
+
+    /// The children's credit in bytes: two units are a whole window, as
+    /// `Responder` gives its children (`Http2::WINDOW`).
     fn child_window(&self) -> u64 {
-        (self.child_window * self.unit).min(WINDOW as u64)
+        if self.child_window >= 2 {
+            Http2::WINDOW
+        } else {
+            self.child_window * self.unit
+        }
     }
 }
 
@@ -1169,8 +1239,7 @@ pub enum Check {
 /// What the client, a child or the transport does next in [`Flow`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FlowChoice {
-    /// The client sends the next unit of a body, or what its windows let
-    /// it.
+    /// The client sends the next unit of a body, once both windows take it.
     Data(u32),
     /// A child reads what it holds.
     Read(u32),
@@ -1364,7 +1433,12 @@ impl Model for Flow {
             }
             let allow = client.allow.get(&stream).copied().unwrap_or(0);
             let sent = client.sent.get(&stream).copied().unwrap_or(0);
-            if c.up() != Some(stream) && sent < c.body(stream) && allow > 0 && client.conn_allow > 0
+            // As in Flow.tla, the client sends a unit once both windows
+            // take it whole.
+            if c.up() != Some(stream)
+                && sent < c.body(stream)
+                && allow >= c.next(stream, sent) as i64
+                && client.conn_allow >= c.next(stream, sent) as i64
             {
                 out.push(FlowChoice::Data(stream));
             }
@@ -1413,9 +1487,8 @@ impl Model for Flow {
         match choice {
             FlowChoice::Data(stream) => {
                 let client = &state.client;
-                let allow = client.allow[&stream].min(client.conn_allow) as u64;
                 let sent = client.sent.get(&stream).copied().unwrap_or(0);
-                let n = c.unit.min(allow).min(c.body(stream) - sent);
+                let n = c.next(stream, sent);
                 let end = sent + n == c.body(stream);
                 // In frames no larger than the client may send, the last
                 // with END_STREAM when it ends the body.
@@ -1788,12 +1861,10 @@ impl Lifecycle {
         {
             broken.push(Property::NoWorkAfterRetire);
         }
-        // Every deadline the router holds is an open child's.
-        if children
-            .exploration_timers()
-            .iter()
-            .any(|id| id.is_none_or(|id| children.child(id).is_none()))
-        {
+        // Every timer of a child is an open child's.
+        if state.timers.exploration_key(state.now).0.iter().any(
+            |(_, timer)| matches!(timer, Side::Upper((id, ())) if children.child(*id).is_none()),
+        ) {
             broken.push(Property::NoTimerAfterRetire);
         }
         // The slots hold exactly the open streams.
@@ -1805,6 +1876,18 @@ impl Lifecycle {
         }
         if let Some(property) = broken.into_iter().find(|&p| self.checked(p)) {
             state.broken.get_or_insert(property);
+        }
+        // What decides nothing from here on is let go, so states that
+        // differ only in it are one: the scripts of children gone (a
+        // stream opened again makes a new one), and what the client read
+        // of responses, which these properties do not read.
+        lock(&state.shared).scripts.retain(|_, script| !script.gone);
+        let client = &mut state.client;
+        client.received.clear();
+        client.heads.clear();
+        client.finished.clear();
+        for code in client.server_resets.values_mut() {
+            *code = 0;
         }
     }
 }
@@ -1897,7 +1980,7 @@ impl Model for Lifecycle {
             out.push(LifeChoice::Done(work.id(), KidDone::Made));
             out.push(LifeChoice::Done(work.id(), KidDone::Reset));
         }
-        if state.server.deadline().is_some() {
+        if state.timers.next().is_some() {
             out.push(LifeChoice::Tick);
         }
         if http2.exploration_output().next().is_some() || (!open && !state.ended) {
@@ -1969,8 +2052,9 @@ impl Model for Lifecycle {
                 });
             }
             LifeChoice::Tick => {
-                let (at, timer) = s.state.server.deadline().expect("a deadline");
+                let at = s.state.timers.next().expect("a timer armed");
                 s.state.now = s.state.now.max(at);
+                let timer = s.state.timers.take_due(s.state.now).expect("a timer due");
                 s.state.step(false, |state, env| {
                     state
                         .server
@@ -2060,76 +2144,5 @@ impl Prefixed for Lifecycle {
             prefix,
             ..self.clone()
         }
-    }
-}
-
-#[cfg(test)]
-mod sizing {
-    use super::*;
-    use crate::{Bounds, explore};
-
-    fn env(name: &str, default: usize) -> usize {
-        std::env::var(name)
-            .ok()
-            .and_then(|n| n.parse().ok())
-            .unwrap_or(default)
-    }
-
-    fn run<M: Prefixed>(name: &str, model: M)
-    where
-        M::Choice: std::fmt::Debug,
-    {
-        let bound = env("SIZING_STATES", 20_000);
-        let depth = env("SIZING_DEPTH", 0);
-        let mut total = 0;
-        for split in model.splits(depth) {
-            let t = std::time::Instant::now();
-            let report = explore(&split, Bounds { states: bound, depth: 100_000 });
-            total += report.states;
-            let line = format!("{report}");
-            eprintln!(
-                "{name} {:?}: in {:?}: {}",
-                split.prefix(),
-                t.elapsed(),
-                line.lines().take(12).collect::<Vec<_>>().join(" | ")
-            );
-        }
-        eprintln!("{name}: {total} states in all");
-    }
-
-    #[test]
-    #[ignore = "sizing only"]
-    fn flow_sizes() {
-        let setups = [FlowSetup::Base, FlowSetup::Stalled, FlowSetup::Sibling, FlowSetup::Reset];
-        let only = env("SIZING_SETUP", 9);
-        for (k, setup) in setups.into_iter().enumerate() {
-            if only != 9 && only != k {
-                continue;
-            }
-            let model = Flow {
-                setup,
-                extra: env("SIZING_EXTRA", 2) as u8,
-                control: Http2Control::Correct,
-                only: None,
-                prefix: Vec::new(),
-            };
-            run(&format!("{setup:?}"), model);
-        }
-    }
-
-    #[test]
-    #[ignore = "sizing only"]
-    fn lifecycle_sizes() {
-        let model = Lifecycle {
-            ids: vec![1, 3, 5],
-            streams: 2,
-            frames: env("SIZING_FRAMES", 4) as u8,
-            refusable: vec![1],
-            control: Http2Control::Correct,
-            children: ChildrenControl::Correct,
-            only: None,
-            prefix: Vec::new(),
-        };
-        run("Lifecycle", model);
     }
 }
