@@ -8,7 +8,7 @@ use fictionet::time::Instant;
 use fictionet_buf::{Fork, Table};
 
 use super::super::route::Prefix;
-use super::{Element, Ending, Out, Plug, Role};
+use super::{Element, Ending, Out, Plug, Role, Room};
 
 /// An IP LAN: an element that joins machines on one subnet, each a plug in
 /// [`Role::Member`] at its address, with one plug in [`Role::Gateway`] as
@@ -70,7 +70,7 @@ impl Lan {
 }
 
 impl Element for Lan {
-    fn forward(&mut self, _: Instant, from: Plug, packet: Packet, out: &mut Out) {
+    fn forward(&mut self, _: Instant, from: Plug, packet: Packet, _: &mut Room<'_>, out: &mut Out) {
         let Some(dst) = ip::destination(&packet) else {
             return;
         };
@@ -174,28 +174,31 @@ mod tests {
     /// to the gateway.
     #[test]
     fn a_lan_floods_in_address_order() {
-        let mut lan = Lan::new(prefix("10.0.0.0/24"));
-        let mut out = Out::default();
-        let joined = [40u8, 10, 30, 20, 50];
-        for (n, last) in joined.into_iter().enumerate() {
-            let member = Role::Member(Ipv4Addr::new(10, 0, 0, last).into());
-            assert!(lan.plug(Plug(n as u32), member, &mut out));
-        }
-        let gateway = Plug(joined.len() as u32);
-        assert!(lan.plug(gateway, Role::Gateway, &mut out));
-        let sender = Plug(2);
-        for dst in [[255; 4], [10, 0, 0, 255], [224, 0, 0, 1]] {
+        super::super::tests::with_room(|room| {
+            let mut lan = Lan::new(prefix("10.0.0.0/24"));
             let mut out = Out::default();
-            lan.forward(Instant::ZERO, sender, v4([10, 0, 0, 30], dst), &mut out);
-            let order: Vec<u8> = out
-                .sent
-                .iter()
-                .map(|(plug, _)| joined[plug.0 as usize])
-                .collect();
-            let mut expected: Vec<u8> = joined.into_iter().filter(|&n| n != 30).collect();
-            expected.sort_unstable();
-            assert_eq!(order, expected, "{dst:?}");
-        }
+            let joined = [40u8, 10, 30, 20, 50];
+            for (n, last) in joined.into_iter().enumerate() {
+                let member = Role::Member(Ipv4Addr::new(10, 0, 0, last).into());
+                assert!(lan.plug(Plug(n as u32), member, &mut out));
+            }
+            let gateway = Plug(joined.len() as u32);
+            assert!(lan.plug(gateway, Role::Gateway, &mut out));
+            let sender = Plug(2);
+            for dst in [[255; 4], [10, 0, 0, 255], [224, 0, 0, 1]] {
+                let mut out = Out::default();
+                let packet = v4([10, 0, 0, 30], dst);
+                lan.forward(Instant::ZERO, sender, packet, room, &mut out);
+                let order: Vec<u8> = out
+                    .sent
+                    .iter()
+                    .map(|(plug, _)| joined[plug.0 as usize])
+                    .collect();
+                let mut expected: Vec<u8> = joined.into_iter().filter(|&n| n != 30).collect();
+                expected.sort_unstable();
+                assert_eq!(order, expected, "{dst:?}");
+            }
+        });
     }
 
     #[test]

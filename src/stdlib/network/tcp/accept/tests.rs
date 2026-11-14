@@ -1,6 +1,7 @@
-//! A program on a machine in a world that forks: it listens, the machine
-//! accepts a client's connection for it, and the connection answers an
-//! HTTP request.
+//! A program on a machine: it listens, the machine accepts a client's
+//! connection for it, and the connection answers an HTTP request. The
+//! program may listen with an [`Answer`], which has its say in each
+//! handshake.
 
 use std::convert::Infallible;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
@@ -23,10 +24,14 @@ use fictionet_buf::Table;
 
 use super::super::engine::{Sequences, new_socket};
 use super::super::proc::{Parts, open, own_blocks};
-use super::super::{BUFFER, NoSegments, Settings, Wire};
+use super::super::{Answered, Answers, BUFFER, Settings, Wire};
 use super::ROOM;
 use fictionet::SeededEntropy;
 use fictionet::stdlib::network::ip::{self, Header, protocol};
+
+mod answers;
+
+use answers::{Says, Stamp};
 
 /// The client's address, and the server's.
 const CLIENT: IpAddr = IpAddr::V4(Ipv4Addr::new(192, 0, 2, 1));
@@ -164,19 +169,21 @@ impl Layer for Http {
 struct Site {
     node: BudgetId,
     post: LinkEnd,
+    /// Its say in each handshake, its own, if it has one.
+    answer: Option<Says>,
 }
 
 impl Listener for Site {
     type Stack = Http;
-    type Segments = NoSegments;
+    type Segments = Answered<Stamp>;
     type Wake = ();
 
-    fn stack(&self) -> Http {
-        Http::new(None)
+    fn stack(&self, _: &Flow) -> Option<(Http, ())> {
+        Some((Http::new(None), ()))
     }
 
-    fn node(&self) -> BudgetId {
-        self.node
+    fn node(&self) -> Option<BudgetId> {
+        Some(self.node)
     }
 
     fn post(&self) -> LinkEnd {
@@ -198,8 +205,17 @@ struct Web {
     accepted: Vec<Accepted>,
     /// What came back on the cable for no connection of the client.
     stray: Vec<Packet>,
+    /// Everything that came back on the cable, for a connection of the
+    /// client or not.
+    returned: Vec<Packet>,
     /// The datagrams the server's UDP socket received.
     received: Vec<Packet>,
+    /// The node of the program that listens last, and the end that holds
+    /// its port.
+    program: Option<(BudgetId, LinkEnd)>,
+    /// The say in each handshake the program listens with, until it
+    /// listens, if it has one.
+    answer: Option<Says>,
 }
 
 impl Network for Web {
@@ -211,6 +227,15 @@ impl Network for Web {
 impl Listeners<Site> for Web {
     fn listeners(&mut self) -> &mut Table<Port, Listened<Site>> {
         &mut self.listeners
+    }
+}
+
+/// Each listener's answer is its own.
+impl Answers for Web {
+    type Answer = Says;
+
+    fn answer(&mut self, port: &Port) -> Option<&mut Says> {
+        self.listening(port)?.answer.as_mut()
     }
 }
 
@@ -280,11 +305,18 @@ impl Step<Web, Proc<Kinds>> for Own {
                 };
                 let read = *inbox.get_or_insert_with(|| {
                     let (read, post) = env.inbox(None);
-                    let site = Site { node: *node, post };
+                    let answer = env.state().answer.take();
+                    let site = Site {
+                        node: *node,
+                        post,
+                        answer,
+                    };
                     let Poll::Ready(held) = Listen::new(web, site).step(env) else {
                         unreachable!("a listen is done at once")
                     };
-                    *port = Some(held.expect("port 80 is free"));
+                    let held = held.expect("port 80 is free");
+                    env.state().program = Some((*node, held));
+                    *port = Some(held);
                     read
                 });
                 while let Ok(Some(_ring)) = env.recv(read) {}
@@ -304,6 +336,7 @@ impl Step<Web, Proc<Kinds>> for Own {
                 }
                 let client = env.state().client;
                 while let Ok(Some(packet)) = env.recv(*end) {
+                    env.state().returned.push(packet.clone());
                     match flow_to(client, &packet)
                         .and_then(|flow| env.state().network().connection(&flow))
                     {
@@ -378,9 +411,10 @@ impl Step<Web, Proc<Kinds>> for Own {
                     stack: Http::client("/hello"),
                     entropy: Stream::new(Seed::from_u64(6)),
                     budget,
+                    handshaking: None,
                 };
                 let node = env.child_budget(PROGRAM);
-                let id = open(env, node, ROOM, parts).expect("the client's flow is free");
+                let id = open(env, node, ROOM, parts, ()).expect("the client's flow is free");
                 env.state().client_proc = Some(id);
                 Poll::Pending
             }
@@ -409,10 +443,17 @@ fn flow_to(machine: MachineId, packet: &Packet) -> Option<Flow> {
 /// A TCP segment from `from` to `to` with sequence number `seq` and
 /// `flags`, and no data.
 fn segment(from: SocketAddr, to: SocketAddr, seq: u32, flags: u8) -> Packet {
+    acking(from, to, seq, 0, flags)
+}
+
+/// A TCP segment from `from` to `to` with sequence number `seq`,
+/// acknowledgment number `ack` and `flags`, and no data.
+fn acking(from: SocketAddr, to: SocketAddr, seq: u32, ack: u32, flags: u8) -> Packet {
     let mut t = [0; 20];
     t[0..2].copy_from_slice(&from.port().to_be_bytes());
     t[2..4].copy_from_slice(&to.port().to_be_bytes());
     t[4..8].copy_from_slice(&seq.to_be_bytes());
+    t[8..12].copy_from_slice(&ack.to_be_bytes());
     t[12] = 5 << 4;
     t[13] = flags;
     t[14..16].copy_from_slice(&1024u16.to_be_bytes());
@@ -471,7 +512,7 @@ struct Kinds;
 impl Procs for Kinds {
     type Own = Own;
     type Stack = Http;
-    type Segments = NoSegments;
+    type Segments = Answered<Stamp>;
     type Wake = ();
     type Socket = NoStack<Datagrams<SocketAddr>>;
     type Element = fictionet::stdlib::network::net::Elem;
@@ -482,6 +523,11 @@ impl Procs for Kinds {
 /// [`SERVER6`], and the client's cable as the router's fallback, run until
 /// the server's program listens.
 fn site() -> World<Web, Proc<Kinds>> {
+    answering(None)
+}
+
+/// The world of [`site`], whose program listens with `answer`.
+fn answering(answer: Option<Says>) -> World<Web, Proc<Kinds>> {
     let mut network = NetState::default();
     let (server, client) = (network.add_machine(), network.add_machine());
     let mut world = World::new(Web {
@@ -493,7 +539,10 @@ fn site() -> World<Web, Proc<Kinds>> {
         client_proc: None,
         accepted: Vec::new(),
         stray: Vec::new(),
+        returned: Vec::new(),
         received: Vec::new(),
+        program: None,
+        answer,
     });
     let (wired, end) = world.link(None);
     let cable = world.spawn(None, Proc::Own(Own::Cable { end, inbox: None }));
@@ -523,7 +572,11 @@ fn send(world: &mut World<Web, Proc<Kinds>>, packets: Vec<Packet>) {
 
 /// A world whose client dials `port` on the server, run for a second.
 fn dial(port: u16) -> World<Web, Proc<Kinds>> {
-    let mut world = site();
+    dial_into(site(), port)
+}
+
+/// `world`, whose client dials `port` on the server, run for a second.
+fn dial_into(mut world: World<Web, Proc<Kinds>>, port: u16) -> World<Web, Proc<Kinds>> {
     world.spawn(
         None,
         Proc::Own(Own::Dial {

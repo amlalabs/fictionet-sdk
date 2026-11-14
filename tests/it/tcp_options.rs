@@ -815,11 +815,13 @@ fn every_refused_attempt_in_a_burst_gets_its_rst() {
 struct RefuseMarkedAcks;
 
 impl Answer for RefuseMarkedAcks {
-    fn syn(&self, _: &tcp::Syn<'_>) -> SynAnswer {
+    type Segments = Box<dyn fictionet::stdlib::network::tcp::Segments>;
+
+    fn syn(&mut self, _: &tcp::Syn<'_>) -> SynAnswer {
         SynAnswer::Accept(Vec::new())
     }
 
-    fn ack(&self, handshake: &Handshake) -> AckAnswer {
+    fn ack(&mut self, handshake: &Handshake) -> AckAnswer {
         let marked = TcpOption::Unknown {
             kind: 253,
             data: vec![1],
@@ -913,11 +915,13 @@ impl tcp::Segments for Stamp {
 }
 
 impl Answer for DropOrStamp {
-    fn syn(&self, _: &tcp::Syn<'_>) -> SynAnswer {
+    type Segments = Box<dyn fictionet::stdlib::network::tcp::Segments>;
+
+    fn syn(&mut self, _: &tcp::Syn<'_>) -> SynAnswer {
         SynAnswer::Accept(Vec::new())
     }
 
-    fn ack(&self, handshake: &Handshake) -> AckAnswer {
+    fn ack(&mut self, handshake: &Handshake) -> AckAnswer {
         let marked = handshake
             .ack
             .iter()
@@ -929,7 +933,7 @@ impl Answer for DropOrStamp {
         }
     }
 
-    fn segments(&self, _: &Handshake) -> Option<Box<dyn tcp::Segments>> {
+    fn segments(&mut self, _: &Handshake) -> Option<Box<dyn tcp::Segments>> {
         Some(Box::new(Stamp(self.0.clone())))
     }
 }
@@ -1289,10 +1293,12 @@ fn ipv4_syn_options_and_source_route_reply_survive_retransmission_and_cookies() 
         consumed: bool,
     }
     impl Answer for RouteReply {
-        fn syn(&self, _syn: &tcp::Syn<'_>) -> SynAnswer {
+        type Segments = Box<dyn fictionet::stdlib::network::tcp::Segments>;
+
+        fn syn(&mut self, _syn: &tcp::Syn<'_>) -> SynAnswer {
             SynAnswer::Accept(Vec::new())
         }
-        fn ipv4_options(&self, syn: &tcp::Syn<'_>) -> Option<Ipv4Reply> {
+        fn ipv4_options(&mut self, syn: &tcp::Syn<'_>) -> Option<Ipv4Reply> {
             assert_eq!(syn.to, SocketAddr::new(ip(SERVER), 80));
             assert!(matches!(
                 syn.ipv4_options.first(),
@@ -1402,11 +1408,13 @@ fn declining_ipv4_options_drops_the_syn_without_consuming_backlog() {
 
     struct DeclineOptions;
     impl Answer for DeclineOptions {
-        fn syn(&self, _syn: &tcp::Syn<'_>) -> SynAnswer {
+        type Segments = Box<dyn fictionet::stdlib::network::tcp::Segments>;
+
+        fn syn(&mut self, _syn: &tcp::Syn<'_>) -> SynAnswer {
             SynAnswer::Accept(Vec::new())
         }
 
-        fn ipv4_options(&self, syn: &tcp::Syn<'_>) -> Option<Ipv4Reply> {
+        fn ipv4_options(&mut self, syn: &tcp::Syn<'_>) -> Option<Ipv4Reply> {
             (syn.from.port() == 4001).then(Ipv4Reply::default)
         }
     }
