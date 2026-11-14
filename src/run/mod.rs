@@ -17,6 +17,7 @@ use crate::time::{Duration, Instant};
 use crate::world::{Edge, Env, LinkEnd, Turn, World};
 use crate::{Cx, Result, Seed};
 
+pub mod fabric;
 mod lend;
 mod region;
 mod task;

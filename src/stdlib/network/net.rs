@@ -56,7 +56,7 @@
 
 mod lan;
 mod router;
-pub mod run;
+pub use crate::run::fabric as run;
 #[cfg(test)]
 mod tests;
 
