@@ -847,7 +847,7 @@ impl<'k, Q> Named<'k, Q> {
     }
 }
 
-impl<Q: Clone + Eq> Nest<(ChildId, Q), Q> for Named<'_, Q> {
+impl<Q: Copy + Eq> Nest<(ChildId, Q), Q> for Named<'_, Q> {
     fn wrap(&self, timer: Q) -> (ChildId, Q) {
         (self.id, timer)
     }
@@ -858,7 +858,7 @@ impl<Q: Clone + Eq> Nest<(ChildId, Q), Q> for Named<'_, Q> {
 
     fn armed(&mut self, timer: &Q) {
         if !self.names.contains(timer) {
-            self.names.push(timer.clone());
+            self.names.push(*timer);
         }
     }
 
