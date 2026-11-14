@@ -24,6 +24,8 @@ struct Wired {
     opened: u32,
     /// The segments its connections took.
     segments: u32,
+    /// The keys the world keeps a [`Tap`] under, for the fabric to open.
+    taps: Table<ElementKey, ()>,
 }
 
 impl Network for Wired {
@@ -124,6 +126,31 @@ fn routed() -> (Wiring, FabricId, ElementId, [AttachId; 3]) {
     let id = start(&mut world, net);
     assert_eq!(world.step(world.now()), Ok(Turn::Settled));
     (world, id, router, [a, b, c])
+}
+
+#[test]
+fn a_route_plug_with_no_prefix_yet_carries_what_comes_in_and_gets_only_its_later_prefixes() {
+    let now = fictionet::time::Instant::ZERO;
+    let mut router = Router::new().keep_ttl();
+    let mut out = Out::default();
+    let (early, fallback, other) = (Plug(0), Plug(1), Plug(2));
+    assert!(router.plug(early, Role::Route(Vec::new()), &mut out));
+    assert!(router.plug(fallback, Role::Fallback, &mut out));
+    assert!(out.unplugged.is_empty());
+    // What comes in at it goes on; nothing is routed to it yet.
+    router.forward(now, early, packet("10.0.0.5", "192.0.2.1", 64), &mut out);
+    router.forward(now, fallback, packet("192.0.2.1", "10.0.0.5", 64), &mut out);
+    let went: Vec<Plug> = out.sent.drain(..).map(|(plug, _)| plug).collect();
+    assert_eq!(went, [fallback, fallback]);
+    // A later route for it gives it exactly its prefixes.
+    assert!(router.plug(early, Role::Route(vec![prefix("10.0.0.5/32")]), &mut out));
+    router.forward(now, fallback, packet("192.0.2.1", "10.0.0.5", 64), &mut out);
+    router.forward(now, fallback, packet("192.0.2.1", "10.0.0.6", 64), &mut out);
+    let went: Vec<Plug> = out.sent.drain(..).map(|(plug, _)| plug).collect();
+    assert_eq!(went, [early, fallback]);
+    // Once its routes all move away, it is unplugged.
+    assert!(router.plug(other, Role::Route(vec![prefix("10.0.0.5/32")]), &mut out));
+    assert_eq!(out.unplugged, [early]);
 }
 
 #[test]
@@ -495,7 +522,7 @@ impl Element for Prompt {
         true
     }
 
-    fn closed(&mut self, _: Plug) {}
+    fn closed(&mut self, _: fictionet::time::Instant, _: Plug) {}
 }
 
 /// A test machine: it opens a connection for a SYN to its listening port,
@@ -599,12 +626,67 @@ enum Parts {
     Conn(Conn),
 }
 
-/// The test's elements: the stdlib's, and [`Prompt`].
+/// The test's elements: the stdlib's, [`Prompt`], [`Nag`] and [`Tap`].
 #[derive(Fork)]
 enum Owned {
     Std(Elem),
     Prompt(Prompt),
     Nag(Nag),
+    Tap(Tap),
+}
+
+/// A [`Tap`] for a key the world keeps one under ([`Wired::taps`]).
+impl Open<Wired, Parts> for Owned {
+    fn open(env: &mut Env<'_, Wired, Parts>, key: ElementKey) -> Option<Owned> {
+        env.state().taps.get(&key)?;
+        Some(Owned::Tap(Tap::default()))
+    }
+}
+
+/// An element opened for one sandbox while the fabric runs: it carries
+/// what the sandbox sends to its way out, and what comes back to the
+/// sandbox, and asks to be routed the address the sandbox first sends
+/// from.
+#[derive(Default, Fork)]
+struct Tap {
+    way_out: Option<Plug>,
+    sandbox: Option<Plug>,
+    routed: bool,
+}
+
+impl Element for Tap {
+    fn forward(&mut self, _: Instant, from: Plug, packet: Packet, out: &mut Out) {
+        let (Some(way_out), Some(sandbox)) = (self.way_out, self.sandbox) else {
+            return;
+        };
+        if from == sandbox {
+            if !self.routed
+                && let Some(src) = ip::source(&packet)
+            {
+                self.routed = true;
+                let len = if src.is_ipv4() { 32 } else { 128 };
+                out.route(way_out, vec![Prefix { addr: src, len }]);
+            }
+            out.send(way_out, packet);
+        } else {
+            out.send(sandbox, packet);
+        }
+    }
+
+    fn plug(&mut self, plug: Plug, role: Role, _: &mut Out) -> bool {
+        match role {
+            Role::Gateway => self.way_out = Some(plug),
+            Role::Attachment => self.sandbox = Some(plug),
+            _ => return false,
+        }
+        true
+    }
+
+    fn closed(&mut self, _: Instant, plug: Plug) {
+        if self.sandbox == Some(plug) {
+            self.sandbox = None;
+        }
+    }
 }
 
 impl Element for Owned {
@@ -613,6 +695,7 @@ impl Element for Owned {
             Owned::Std(e) => e.forward(now, from, packet, out),
             Owned::Prompt(e) => e.forward(now, from, packet, out),
             Owned::Nag(e) => e.forward(now, from, packet, out),
+            Owned::Tap(e) => e.forward(now, from, packet, out),
         }
     }
 
@@ -621,6 +704,7 @@ impl Element for Owned {
             Owned::Std(e) => e.on_wake(now, out),
             Owned::Prompt(e) => e.on_wake(now, out),
             Owned::Nag(e) => e.on_wake(now, out),
+            Owned::Tap(e) => e.on_wake(now, out),
         }
     }
 
@@ -629,14 +713,16 @@ impl Element for Owned {
             Owned::Std(e) => e.plug(plug, role, out),
             Owned::Prompt(e) => e.plug(plug, role, out),
             Owned::Nag(e) => e.plug(plug, role, out),
+            Owned::Tap(e) => e.plug(plug, role, out),
         }
     }
 
-    fn closed(&mut self, plug: Plug) {
+    fn closed(&mut self, now: fictionet::time::Instant, plug: Plug) {
         match self {
-            Owned::Std(e) => e.closed(plug),
-            Owned::Prompt(e) => e.closed(plug),
-            Owned::Nag(e) => e.closed(plug),
+            Owned::Std(e) => e.closed(now, plug),
+            Owned::Prompt(e) => e.closed(now, plug),
+            Owned::Nag(e) => e.closed(now, plug),
+            Owned::Tap(e) => e.closed(now, plug),
         }
     }
 }
@@ -727,6 +813,57 @@ fn listening() -> (
     let id = start(&mut world, net);
     assert_eq!(world.step(world.now()).unwrap(), Turn::Settled);
     (world, sandbox, id, router, machine)
+}
+
+/// An element opened while the fabric runs is made from what the world
+/// keeps under its key, joined to the router and wired to its sandbox's
+/// end: what the sandbox sends goes on at once, and what comes back to
+/// the address it asked to be routed reaches it. A key the world keeps
+/// nothing under is refused and counted, and its end closes.
+#[test]
+fn an_element_opened_while_the_fabric_runs_carries_its_sandbox_both_ways() {
+    let (mut world, sandbox, id, router, _) = listening();
+    let (tapped, tapped_end) = attach_part(&mut world, "tapped");
+    let key = world.state_mut().network().add_element();
+    world.state_mut().taps.insert(key, ());
+    change(
+        &mut world,
+        id,
+        Change::Open {
+            key,
+            join: router,
+            end: tapped_end,
+        },
+    );
+    // Out to the sandbox at the router's fallback, then back.
+    let out = packet("192.0.2.7", "198.51.100.1", 64);
+    assert!(exchange(&mut world, tapped, out).is_empty());
+    let came = std::iter::from_fn(|| world.egress(sandbox)).count();
+    assert_eq!(came, 1, "what the tapped sandbox sent went on");
+    let back = exchange(&mut world, sandbox, packet("198.51.100.1", "192.0.2.7", 64));
+    assert!(back.is_empty(), "not back to the sender");
+    let reached: Vec<Packet> = std::iter::from_fn(|| world.egress(tapped)).collect();
+    assert_eq!(reached.len(), 1, "the answer reached the tapped sandbox");
+    // A key the world keeps nothing under.
+    let (_, stray_end) = attach_part(&mut world, "stray");
+    let nothing = world.state_mut().network().add_element();
+    change(
+        &mut world,
+        id,
+        Change::Open {
+            key: nothing,
+            join: router,
+            end: stray_end,
+        },
+    );
+    assert_eq!(world.step(world.now()).unwrap(), Turn::Settled);
+    let network = world.state_mut().network();
+    assert_eq!(network.refused_opens(OpenRefused::NoElement), 1);
+    assert!(!world.view().links().any(|link| {
+        link.ends
+            .iter()
+            .any(|end| end.end == Some(stray_end) && end.open)
+    }));
 }
 
 /// A machine attached while the fabric runs is made from the world's
@@ -906,7 +1043,7 @@ impl Element for Nag {
         true
     }
 
-    fn closed(&mut self, _: Plug) {}
+    fn closed(&mut self, _: fictionet::time::Instant, _: Plug) {}
 }
 /// Two routers whose default routes point at each other, once routers
 /// that keep the TTL and once routers that lower it: a packet with no
