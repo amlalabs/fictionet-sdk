@@ -93,9 +93,11 @@ pub struct Env<'a, E, T: Ord + Copy = ()> {
     layer: &'static str,
     /// The budget node of the proc the stack runs in, when it runs in one.
     world: Option<Room<'a>>,
-    /// Whether the layer, or a part of it, took input or made output in
+    /// Whether the layer, or a part of it, took input, made output or had a
+    /// timer fire in
     /// this call ([`took_input`](Self::took_input),
-    /// [`made_output`](Self::made_output)). A part's call hands it up to
+    /// [`made_output`](Self::made_output), [`timer_fired`](Self::timer_fired)).
+    /// A part's call hands it up to
     /// the layer that made the part's environment.
     moved: bool,
 }
@@ -253,12 +255,17 @@ impl<'a, E, T: Ord + Copy> Env<'a, E, T> {
     }
 
     /// The stack's timer due first, taken out, if this is the environment
-    /// for the top of a stack and one is due now: what a driver fires.
+    /// for the top of a stack and one is due now: what a driver fires. It
+    /// is noted as fired.
     pub(super) fn take_due(&mut self) -> Option<T>
     where
         T: Ord + Copy,
     {
-        self.alarms.take_due(self.now)
+        let due = self.alarms.take_due(self.now);
+        if due.is_some() {
+            self.timer_fired();
+        }
+        due
     }
 
     /// Whether a timer was refused in the stack's call so far.
@@ -369,9 +376,17 @@ impl<'a, E, T: Ord + Copy> Env<'a, E, T> {
         self.moved = true;
     }
 
-    /// Whether this call, or a call into a part of it, took input or made
-    /// output so far, and forgets it: what the driver reads after each
-    /// [`advance`](Layer::advance).
+    /// Notes that a timer fired in this call: one of the stack's, which the
+    /// driver took out to hand to [`on_timer`](Layer::on_timer) and notes
+    /// itself, or one of an engine the layer runs, such as a QUIC
+    /// connection's timeout, which came due and which the layer ran.
+    pub fn timer_fired(&mut self) {
+        self.moved = true;
+    }
+
+    /// Whether this call, or a call into a part of it, took input, made
+    /// output or had a timer fire so far, and forgets it: what the driver
+    /// reads after each [`advance`](Layer::advance).
     pub(super) fn take_moved(&mut self) -> bool {
         core::mem::take(&mut self.moved)
     }

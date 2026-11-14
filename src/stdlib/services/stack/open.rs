@@ -237,7 +237,9 @@ where
             Poll::Ready(Ok(Halt::End(_))) => Err(ConnError::Broken),
             Poll::Ready(Err(StackError::Cancelled)) => Err(ConnError::Cancelled),
             Poll::Ready(Err(StackError::Layer(e))) => Err(e.into()),
-            Poll::Ready(Err(StackError::Timer { .. })) => Err(ConnError::Broken),
+            Poll::Ready(Err(StackError::Timer { .. } | StackError::Unmoved { .. })) => {
+                Err(ConnError::Broken)
+            }
         }
     }
 

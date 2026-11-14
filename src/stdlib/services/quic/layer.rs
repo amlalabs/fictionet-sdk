@@ -1207,9 +1207,9 @@ impl Layer for QuicLayer {
                 moved = true;
             }
         }
-        // A timeout of the engine's that ran is time it took in.
+        // A timeout of the engine's that came due and ran is a timer fired.
         if self.schedule(env, now) {
-            env.took_input();
+            env.timer_fired();
             moved = true;
         }
         Ok(moved)

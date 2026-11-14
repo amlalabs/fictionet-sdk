@@ -471,7 +471,9 @@ mod tests {
             };
             let mut driver = driver(chain);
             let error = run_to_100ms(&mut driver).unwrap_err();
-            let DriverError::Timer { layer, refused } = error;
+            let DriverError::Timer { layer, refused } = error else {
+                panic!("the stack ended for another reason: {error:?}");
+            };
             assert!(layer.ends_with("::Tick"), "the part is named: {layer}");
             assert_eq!((refused.at, refused.now), (ms(3), ms(3)));
             assert_eq!(driver.now(), ms(3));
@@ -507,6 +509,9 @@ mod tests {
                     assert_eq!(refused.at, ms(3));
                 }
                 Err(DriverError::Layer(_)) => panic!("a layer failed"),
+                Err(DriverError::Unmoved { layer }) => {
+                    panic!("{layer} reported a change with nothing moved")
+                }
                 Ok(()) => panic!("the stuck part did not end the stack"),
             }
             assert_eq!(driver.now(), ms(3));

@@ -1099,7 +1099,8 @@ mod tests {
             }
             self.armed = true;
             let _ = env.arm((), env.now() + Duration::from_millis(1));
-            Ok(true)
+            // Arming is no change.
+            Ok(false)
         }
 
         /// A grower makes a kilobyte of its own, charged to its stack's
