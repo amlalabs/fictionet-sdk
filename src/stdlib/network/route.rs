@@ -1,9 +1,9 @@
-//! Forwarding packets between interfaces by destination address.
+//! Forwarding packets between link ends by destination address.
 //!
 //! Use a [`router`] when a world has more than one machine, or more than
 //! one sandbox. You give it a list of routes, each an address [`Prefix`]
-//! and the [`Interface`] that leads there. It forwards every packet that
-//! arrives on any of those interfaces out of the one whose prefix best
+//! and the [`End`] that leads there. It forwards every packet that
+//! arrives on any of those ends out of the one whose prefix best
 //! matches the packet's destination. The [`router`] docs show a sandbox and
 //! two machines wired together.
 //!
@@ -26,7 +26,7 @@ use fictionet::stdlib::network::{
     ip,
     ports::{self, Ports},
 };
-use fictionet::{Cx, Error, Interface, Packet};
+use fictionet::{Cx, End, Error, Packet};
 
 /// An address prefix, such as `104.18.32.7/32` or `::/0`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -187,33 +187,33 @@ impl Prefix {
 /// Starts a background task and returns immediately with a [`Router`]
 /// handle, which can add more routes while the router runs.
 ///
-/// A packet that arrives on any interface goes out on the interface whose
+/// A packet that arrives on any end goes out on the end whose
 /// prefix best matches its destination address (the longest prefix wins).
 /// A packet with no matching prefix goes to the [fallback](Router::fallback)
-/// interface, if set, or is dropped.
+/// end, if set, or is dropped.
 ///
-/// When one route's interface closes, the router drops that route and keeps
+/// When one route's end closes, the router drops that route and keeps
 /// running. Packets for its prefix then match the next-best route, use the
 /// fallback, or are dropped. The router's task stops when the caller's
 /// [region](fictionet::Cx#regions) is
-/// cancelled, or when all route interfaces and the fallback have closed and
+/// cancelled, or when all route ends and the fallback have closed and
 /// every [`Router`] handle has been dropped.
 ///
-/// Each route needs an interface whose other end is held by whatever lies
+/// Each route needs an end whose other end is held by whatever lies
 /// in that direction. Make the two ends with [`pair`](fictionet::pair), give
 /// one to the router, and build a machine on the other. Here the sandbox
 /// gets the default route, and two machines each get one address:
 ///
 /// ```
-/// # use fictionet::{Cx, End, Interface, Result, pair};
+/// # use fictionet::{Cx, End, Result, pair};
 /// # use fictionet::stdlib::network::{ip, route, tcp};
 /// # fn wire(fcx: Cx, toward_sandbox: End) -> Result {
 /// let (router_side, stripe_side) = pair();
 /// let (router_side_dns, dns_side) = pair();
 /// route::router(&fcx, vec![
-///     ("0.0.0.0/0".parse()?, Box::new(toward_sandbox) as Box<dyn Interface>),
-///     ("104.18.32.7/32".parse()?, Box::new(router_side)),
-///     ("1.1.1.1/32".parse()?, Box::new(router_side_dns)),
+///     ("0.0.0.0/0".parse()?, toward_sandbox),
+///     ("104.18.32.7/32".parse()?, router_side),
+///     ("1.1.1.1/32".parse()?, router_side_dns),
 /// ]);
 /// let (tcp, _udp, _icmp, _other) = ip::split_protocols(&fcx, stripe_side);
 /// let stripe = tcp::endpoint(&fcx, tcp, "104.18.32.7".parse()?);
@@ -222,12 +222,14 @@ impl Prefix {
 /// # }
 /// ```
 ///
-/// Interfaces of different types share the list as `I`.
+/// The routes share one type `I` that turns into an [`End`], such as `End`
+/// itself or an [`Attachment`](fictionet::Attachment). To mix the two, turn
+/// each into an `End` first.
 ///
 /// A route's prefix is compared with its address bits past the length
 /// cleared. A packet that is neither IPv4 nor IPv6, or too short to hold a
 /// destination address, is dropped. A packet whose best route is the
-/// interface it came in on goes back out on that interface, as on a real
+/// end it came in on goes back out on that end, as on a real
 /// router.
 ///
 /// Except for the exemptions below, it lowers each packet's TTL or hop limit
@@ -249,11 +251,11 @@ impl Prefix {
 /// loop could carry them forever. A router told to
 /// [`keep_ttl`](Router::keep_ttl) changes no packet.
 #[track_caller]
-pub fn router<I: Interface>(fcx: &Cx, routes: Vec<(Prefix, I)>) -> Router<I> {
+pub fn router<I: Into<End>>(fcx: &Cx, routes: Vec<(Prefix, I)>) -> Router {
     let (sender, changes) = Changes::channel(
         routes
             .into_iter()
-            .map(|(p, i)| Edit::Route(vec![p], i))
+            .map(|(p, i)| Edit::Route(vec![p], i.into()))
             .collect(),
     );
     let router = Router {
@@ -275,10 +277,10 @@ pub fn router<I: Interface>(fcx: &Cx, routes: Vec<(Prefix, I)>) -> Router<I> {
             let (edits, gone) = changes.drain();
             handles_gone = handles_gone || gone;
             for edit in edits {
-                let (prefixes, interface) = match edit {
-                    Edit::Route(prefixes, interface) => (prefixes, interface),
-                    Edit::Fallback(interface) => {
-                        if let Some(old) = fallback.replace(ports.add(interface)) {
+                let (prefixes, end) = match edit {
+                    Edit::Route(prefixes, end) => (prefixes, end),
+                    Edit::Fallback(end) => {
+                        if let Some(old) = fallback.replace(ports.add(end)) {
                             ports.close(old);
                         }
                         continue;
@@ -302,9 +304,9 @@ pub fn router<I: Interface>(fcx: &Cx, routes: Vec<(Prefix, I)>) -> Router<I> {
                 if prefixes.is_empty() {
                     continue;
                 }
-                let i = ports.add(interface);
+                let i = ports.add(end);
                 for prefix in prefixes {
-                    // The prefix moves to the new interface. An old one left
+                    // The prefix moves to the new end. An old one left
                     // with no prefix is dropped, which closes it.
                     if let Some(old) = table.unroute(prefix)
                         && !table.has_port(old)
@@ -353,11 +355,11 @@ pub fn router<I: Interface>(fcx: &Cx, routes: Vec<(Prefix, I)>) -> Router<I> {
 /// Drops a packet whose TTL or hop limit ran out, records the drop, and
 /// sends the "time exceeded" answer back toward its source, when the router
 /// has an address of its family.
-fn expired<I: Interface>(
+fn expired(
     addrs: Addrs,
     table: &Table,
     fallback: Option<usize>,
-    ports: &mut Ports<I>,
+    ports: &mut Ports,
     packet: Packet,
 ) {
     let v4 = ip::version(&packet) == Some(4);
@@ -546,9 +548,9 @@ impl<C> Drop for Receiver<C> {
     }
 }
 
-enum Edit<I> {
-    Route(Vec<Prefix>, I),
-    Fallback(I),
+enum Edit {
+    Route(Vec<Prefix>, End),
+    Fallback(End),
     Address(IpAddr),
     KeepTtl,
 }
@@ -557,12 +559,12 @@ enum Edit<I> {
 ///
 /// Clones share the same router. Dropping a handle does not stop the
 /// router. Once every handle is dropped, no more routes can be added, and
-/// the router stops when every route interface and the fallback have closed.
-pub struct Router<I: Interface> {
-    handle: Arc<Sender<Edit<I>>>,
+/// the router stops when every route end and the fallback have closed.
+pub struct Router {
+    handle: Arc<Sender<Edit>>,
 }
 
-impl<I: Interface> Clone for Router<I> {
+impl Clone for Router {
     fn clone(&self) -> Self {
         Self {
             handle: self.handle.clone(),
@@ -570,35 +572,35 @@ impl<I: Interface> Clone for Router<I> {
     }
 }
 
-impl<I: Interface> Router<I> {
-    /// Adds a route. Packets for `prefix` now go out on `interface`, and
-    /// packets that arrive on `interface` are forwarded like any others.
+impl Router {
+    /// Adds a route. Packets for `prefix` now go out on `end`, and
+    /// packets that arrive on `end` are forwarded like any others.
     ///
     /// If a route for exactly `prefix` already exists, the new one replaces
-    /// it. An old interface left with no route is dropped, which closes it.
+    /// it. An old end left with no route is dropped, which closes it.
     ///
-    /// If the router has stopped, `interface` is dropped.
-    pub fn add(&self, prefix: Prefix, interface: I) {
-        self.add_prefixes(vec![prefix], interface);
+    /// If the router has stopped, `end` is dropped.
+    pub fn add(&self, prefix: Prefix, end: impl Into<End>) {
+        self.add_prefixes(vec![prefix], end);
     }
 
-    /// Adds one interface for several prefixes, such as an IPv4 and an IPv6
+    /// Adds one end for several prefixes, such as an IPv4 and an IPv6
     /// prefix for a machine with an address of each family. Packets for any
-    /// of `prefixes` go out on `interface`, as [`add`](Router::add) says for
-    /// one. With no prefixes, `interface` is dropped.
-    pub fn add_prefixes(&self, prefixes: Vec<Prefix>, interface: I) {
-        drop(self.handle.send(Edit::Route(prefixes, interface)));
+    /// of `prefixes` go out on `end`, as [`add`](Router::add) says for
+    /// one. With no prefixes, `end` is dropped.
+    pub fn add_prefixes(&self, prefixes: Vec<Prefix>, end: impl Into<End>) {
+        drop(self.handle.send(Edit::Route(prefixes, end.into())));
     }
 
-    /// Sets the interface for packets with no matching route, in either
+    /// Sets the end for packets with no matching route, in either
     /// address family. Packets arriving on it are forwarded like any others.
     ///
     /// The fallback is separate from the route table: adding or closing a
     /// default route does not replace or close it. Calling this again
     /// replaces and closes the old fallback. If the router has stopped,
-    /// `interface` is dropped.
-    pub fn fallback(&self, interface: I) {
-        drop(self.handle.send(Edit::Fallback(interface)));
+    /// `end` is dropped.
+    pub fn fallback(&self, end: impl Into<End>) {
+        drop(self.handle.send(Edit::Fallback(end.into())));
     }
 
     /// Gives the router an address of `addr`'s family, replacing the one it
@@ -658,31 +660,28 @@ impl<I: Interface> Router<I> {
 /// else:
 ///
 /// ```
-/// # use fictionet::{Cx, End, Interface, Result, pair};
+/// # use fictionet::{Cx, End, Result, pair};
 /// # use fictionet::stdlib::network::route;
 /// # fn wire(fcx: Cx, toward_sandbox: End, dc_side: End, pc_side: End) -> Result {
-/// let lan = route::lan::<Box<dyn Interface>>(&fcx, "192.168.56.0/24".parse()?);
-/// lan.add("192.168.56.10".parse()?, Box::new(dc_side))?;
-/// lan.add("192.168.56.100".parse()?, Box::new(pc_side))?;
+/// let lan = route::lan(&fcx, "192.168.56.0/24".parse()?);
+/// lan.add("192.168.56.10".parse()?, dc_side)?;
+/// lan.add("192.168.56.100".parse()?, pc_side)?;
 /// let (lan_side, router_side) = pair();
-/// lan.gateway(Box::new(lan_side))?;
+/// lan.gateway(lan_side)?;
 /// route::router(&fcx, vec![
-///     ("192.168.56.0/24".parse()?, Box::new(router_side) as Box<dyn Interface>),
-///     ("0.0.0.0/0".parse()?, Box::new(toward_sandbox)),
+///     ("192.168.56.0/24".parse()?, router_side),
+///     ("0.0.0.0/0".parse()?, toward_sandbox),
 /// ]);
 /// # Ok(())
 /// # }
 /// ```
 ///
 /// An address has one member: adding it again replaces and closes the old
-/// interface. The task stops when the caller's [region](fictionet::Cx#regions)
+/// end. The task stops when the caller's [region](fictionet::Cx#regions)
 /// is cancelled, or when every member and the gateway have closed and the
 /// last [`Lan`] handle has been dropped.
 #[track_caller]
-pub fn lan<I>(fcx: &Cx, subnet: Prefix) -> Lan<I>
-where
-    I: Interface,
-{
+pub fn lan(fcx: &Cx, subnet: Prefix) -> Lan {
     let subnet = subnet.canonical();
     let (sender, changes) = Changes::channel(Vec::new());
     let lan = Lan {
@@ -749,9 +748,9 @@ struct Members {
 }
 
 /// What a [`Lan`] handle adds.
-enum Join<I: Interface> {
-    Member(IpAddr, I),
-    Gateway(I),
+enum Join {
+    Member(IpAddr, End),
+    Gateway(End),
 }
 
 impl Members {
@@ -768,24 +767,24 @@ impl Members {
     }
 
     /// Adds a member or the gateway. One already there is replaced, which
-    /// closes its interface.
-    fn join<I: Interface>(&mut self, ports: &mut Ports<I>, join: Join<I>) {
+    /// closes its end.
+    fn join(&mut self, ports: &mut Ports, join: Join) {
         match join {
-            Join::Member(addr, interface) => match self.by_addr.get(&addr).copied() {
+            Join::Member(addr, end) => match self.by_addr.get(&addr).copied() {
                 Some(i) => {
-                    ports.replace(i, interface);
+                    ports.replace(i, end);
                 }
                 None => {
-                    let i = ports.add(interface);
+                    let i = ports.add(end);
                     self.by_addr.insert(addr, i);
                     self.by_port.insert(i, addr);
                 }
             },
-            Join::Gateway(interface) => match self.gateway {
+            Join::Gateway(end) => match self.gateway {
                 Some(i) => {
-                    ports.replace(i, interface);
+                    ports.replace(i, end);
                 }
-                None => self.gateway = Some(ports.add(interface)),
+                None => self.gateway = Some(ports.add(end)),
             },
         }
     }
@@ -800,13 +799,7 @@ impl Members {
     }
 
     /// Sends `packet`, which arrived on port `from`, where it belongs, or drops it.
-    fn forward<I: Interface>(
-        &self,
-        ports: &mut Ports<I>,
-        subnet: Prefix,
-        from: usize,
-        packet: Packet,
-    ) {
+    fn forward(&self, ports: &mut Ports, subnet: Prefix, from: usize, packet: Packet) {
         let Some(dst) = ip::destination(&packet) else {
             return;
         };
@@ -839,13 +832,13 @@ impl Members {
     }
 }
 
-struct LanHandle<I: Interface> {
+struct LanHandle {
     subnet: Prefix,
-    sender: Sender<Join<I>>,
+    sender: Sender<Join>,
 }
 
-impl<I: Interface> LanHandle<I> {
-    fn join(&self, join: Join<I>) -> Result<(), Error> {
+impl LanHandle {
+    fn join(&self, join: Join) -> Result<(), Error> {
         self.sender.send(join).map_err(|join| {
             drop(join);
             fictionet::Error::msg("the LAN has stopped")
@@ -858,11 +851,11 @@ impl<I: Interface> LanHandle<I> {
 /// Clones share the same LAN. Dropping a handle does not disconnect
 /// members. Once every handle has gone, no more members can be added, and
 /// the LAN stops when its last member and the gateway have closed.
-pub struct Lan<I: Interface> {
-    handle: Arc<LanHandle<I>>,
+pub struct Lan {
+    handle: Arc<LanHandle>,
 }
 
-impl<I: Interface> Clone for Lan<I> {
+impl Clone for Lan {
     fn clone(&self) -> Self {
         Self {
             handle: self.handle.clone(),
@@ -870,20 +863,20 @@ impl<I: Interface> Clone for Lan<I> {
     }
 }
 
-impl<I: Interface> Lan<I> {
+impl Lan {
     /// Adds the member at `addr`.
     /// Packets for `addr` now go out on
-    /// `interface`, and packets that arrive on it are forwarded like any
+    /// `end`, and packets that arrive on it are forwarded like any
     /// others.
     ///
     /// `addr` must be a unicast address in the LAN's subnet: not its
     /// broadcast address, `255.255.255.255`, a multicast address or the
     /// unspecified address. If `addr` already has a member, the new one
-    /// replaces it, and the old interface is dropped, which closes it.
+    /// replaces it, and the old end is dropped, which closes it.
     ///
-    /// Fails, and drops `interface`, if `addr` is not such an address or
+    /// Fails, and drops `end`, if `addr` is not such an address or
     /// the LAN has stopped.
-    pub fn add(&self, addr: IpAddr, interface: I) -> Result<(), Error> {
+    pub fn add(&self, addr: IpAddr, end: impl Into<End>) -> Result<(), Error> {
         let subnet = self.handle.subnet;
         if !subnet.contains(addr) {
             return Err(fictionet::Error::msg(format!(
@@ -896,13 +889,13 @@ impl<I: Interface> Lan<I> {
                 "{addr} is not a unicast address, so no member can have it"
             )));
         }
-        self.handle.join(Join::Member(addr, interface))
+        self.handle.join(Join::Member(addr, end.into()))
     }
 
-    /// Makes `interface` the gateway: the way out of the subnet.
+    /// Makes `end` the gateway: the way out of the subnet.
     ///
     /// A unicast packet from a member for an address outside the subnet
-    /// goes out on `interface`, where a [`router`] can take it. Packets
+    /// goes out on `end`, where a [`router`] can take it. Packets
     /// that arrive on it are delivered like a member's: unicast to the
     /// member at the destination, broadcast and multicast to every member.
     /// Broadcast, multicast and link-local traffic from members do not
@@ -910,17 +903,16 @@ impl<I: Interface> Lan<I> {
     /// the subnet is dropped.
     ///
     /// A LAN has one gateway. Calling this again replaces it, and the old
-    /// interface is dropped, which closes it. Fails, and drops `interface`,
+    /// end is dropped, which closes it. Fails, and drops `end`,
     /// if the LAN has stopped.
-    pub fn gateway(&self, interface: I) -> Result<(), Error> {
-        self.handle.join(Join::Gateway(interface))
+    pub fn gateway(&self, end: impl Into<End>) -> Result<(), Error> {
+        self.handle.join(Join::Gateway(end.into()))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use fictionet::InterfaceExt;
     use std::time::Duration;
 
     #[cfg(kani)]
@@ -952,10 +944,10 @@ mod tests {
         Packet::new(p)
     }
 
-    /// The packet waiting on `iface`, if any, without waiting.
-    fn ready(fcx: &Cx, iface: &mut fictionet::End) -> Option<Packet> {
+    /// The packet waiting on `end`, if any, without waiting.
+    fn ready(fcx: &Cx, end: &mut End) -> Option<Packet> {
         let mut cx = std::task::Context::from_waker(Waker::noop());
-        match iface.poll_recv(fcx, &mut cx) {
+        match fcx.poll_recv(end, &mut cx) {
             Poll::Ready(Ok(p)) => Some(p),
             _ => None,
         }
@@ -986,7 +978,7 @@ mod tests {
                 let (source_side, mut source) = fictionet::pair();
                 let (fallback_side, mut fallback) = fictionet::pair();
                 let (default_side, mut default) = fictionet::pair();
-                let r = router(&fcx, Vec::new());
+                let r = router(&fcx, Vec::<(Prefix, End)>::new());
                 r.add_prefixes(
                     vec!["10.0.0.2/32".parse()?, "2001:db8::2/128".parse()?],
                     source_side,
@@ -999,13 +991,13 @@ mod tests {
                 ];
                 for (from, to) in destinations {
                     source.send(ip(from, to, 64));
-                    let packet = fallback.recv(&fcx).await?;
+                    let packet = fcx.recv(&mut fallback).await?;
                     assert_eq!(ip::destination(&packet), Some(to.parse()?));
                 }
                 r.add_prefixes(defaults, default_side);
                 for (from, to) in destinations {
                     source.send(ip(from, to, 64));
-                    let packet = default.recv(&fcx).await?;
+                    let packet = fcx.recv(&mut default).await?;
                     assert_eq!(ip::destination(&packet), Some(to.parse()?));
                 }
                 drop(default);
@@ -1014,7 +1006,7 @@ mod tests {
                     let packet = fcx
                         .race(
                             Some(fcx.now() + Duration::from_secs(1)),
-                            fallback.recv(&fcx),
+                            fcx.recv(&mut fallback),
                         )
                         .await??;
                     assert_eq!(ip::destination(&packet), Some(to.parse()?));
@@ -1041,22 +1033,16 @@ mod tests {
                 let r1 = router(
                     &fcx,
                     vec![
-                        (
-                            "10.0.0.2/32".parse()?,
-                            Box::new(r1_s4) as Box<dyn Interface>,
-                        ),
-                        ("fd00::2/128".parse()?, Box::new(r1_s6)),
-                        ("0.0.0.0/0".parse()?, Box::new(r1_r2)),
-                        ("::/0".parse()?, Box::new(r1_r2_6)),
+                        ("10.0.0.2/32".parse()?, r1_s4),
+                        ("fd00::2/128".parse()?, r1_s6),
+                        ("0.0.0.0/0".parse()?, r1_r2),
+                        ("::/0".parse()?, r1_r2_6),
                     ],
                 );
                 r1.address("10.0.0.1".parse()?);
                 let r2 = router(
                     &fcx,
-                    vec![
-                        ("0.0.0.0/0".parse()?, Box::new(r2_r1) as Box<dyn Interface>),
-                        ("::/0".parse()?, Box::new(r2_r1_6)),
-                    ],
+                    vec![("0.0.0.0/0".parse()?, r2_r1), ("::/0".parse()?, r2_r1_6)],
                 );
                 r2.address("fd00:1::1".parse()?);
 
@@ -1102,26 +1088,26 @@ mod tests {
                 let r = router(
                     &fcx,
                     vec![
-                        ("10.0.0.2/32".parse()?, Box::new(ra) as Box<dyn Interface>),
-                        ("10.0.0.3/32".parse()?, Box::new(rb)),
-                        ("10.0.0.1/32".parse()?, Box::new(rg)),
+                        ("10.0.0.2/32".parse()?, ra),
+                        ("10.0.0.3/32".parse()?, rb),
+                        ("10.0.0.1/32".parse()?, rg),
                     ],
                 );
                 r.address("10.0.0.1".parse()?);
                 a.send(ip("10.0.0.2", "10.0.0.3", 64));
-                let p = b.recv(&fcx).await?;
+                let p = fcx.recv(&mut b).await?;
                 assert_eq!(p[8], 63);
                 assert_eq!(ip::checksum(&p[..20]), 0, "the header checksum holds");
                 // An expired packet for the router itself is still delivered.
                 a.send(ip("10.0.0.2", "10.0.0.1", 1));
-                assert_eq!(g.recv(&fcx).await?[8], 1);
+                assert_eq!(fcx.recv(&mut g).await?[8], 1);
                 g.send(ip("10.0.0.1", "10.0.0.2", 64));
-                assert_eq!(a.recv(&fcx).await?[8], 64);
+                assert_eq!(fcx.recv(&mut a).await?[8], 64);
                 // A private router changes nothing, and forwards even TTL 1.
                 r.keep_ttl();
                 fcx.sleep(Duration::from_millis(1)).await?;
                 a.send(ip("10.0.0.2", "10.0.0.3", 1));
-                assert_eq!(b.recv(&fcx).await?[8], 1);
+                assert_eq!(fcx.recv(&mut b).await?[8], 1);
                 fcx.cancel();
                 Ok(())
             },
@@ -1131,24 +1117,22 @@ mod tests {
 
     #[test]
     fn lan_floods_in_address_order() {
-        struct Receiver(u8, Arc<Mutex<Vec<u8>>>);
-        impl Interface for Receiver {
-            fn poll_recv(
-                &mut self,
-                _: &Cx,
-                _: &mut std::task::Context<'_>,
-            ) -> Poll<Result<Packet, fictionet::RecvError>> {
-                Poll::Pending
-            }
-
-            fn send(&mut self, _: Packet) {
-                self.1.lock().push(self.0);
-            }
+        /// An end whose every packet adds `n` to `sent`, from a task that
+        /// receives on the other end of its link.
+        fn receiver(fcx: &Cx, n: u8, sent: Arc<Mutex<Vec<u8>>>) -> End {
+            let (end, mut far) = fictionet::pair();
+            fcx.spawn(move |fcx| async move {
+                while fcx.recv(&mut far).await.is_ok() {
+                    sent.lock().push(n);
+                }
+                Ok(())
+            });
+            end
         }
 
         fictionet::block_on(fictionet::run(
             fictionet::Seed::random(),
-            |_fcx| async move {
+            |fcx| async move {
                 for _ in 0..128 {
                     let sent = Arc::new(Mutex::new(Vec::new()));
                     let mut members = Members::new();
@@ -1158,11 +1142,14 @@ mod tests {
                             &mut ports,
                             Join::Member(
                                 Ipv4Addr::new(10, 0, 0, n).into(),
-                                Receiver(n, sent.clone()),
+                                receiver(&fcx, n, sent.clone()),
                             ),
                         );
                     }
-                    members.join(&mut ports, Join::Gateway(Receiver(99, sent.clone())));
+                    members.join(&mut ports, Join::Gateway(receiver(&fcx, 99, sent.clone())));
+                    // Every receiver waits at its end, so they take the
+                    // packets in the order they were sent.
+                    fcx.idle().await?;
                     for dst in [[255; 4], [10, 0, 0, 255], [224, 0, 0, 1]] {
                         members.forward(
                             &mut ports,
@@ -1170,6 +1157,7 @@ mod tests {
                             2,
                             v4([10, 0, 0, 30], dst),
                         );
+                        fcx.idle().await?;
                         assert_eq!(*sent.lock(), [10, 20, 40, 50]);
                         sent.lock().clear();
                     }
@@ -1236,7 +1224,7 @@ mod tests {
         fictionet::block_on(fictionet::run(
             fictionet::Seed::random(),
             |fcx| async move {
-                let lan = lan::<Box<dyn Interface>>(&fcx, "192.168.56.0/24".parse()?);
+                let lan = lan(&fcx, "192.168.56.0/24".parse()?);
                 for bad in [
                     "192.168.57.1",
                     "192.168.56.255",
@@ -1246,33 +1234,30 @@ mod tests {
                     "fd00::1",
                 ] {
                     let (end, mut far) = fictionet::pair();
-                    let err = lan
-                        .add(bad.parse()?, Box::new(end))
-                        .unwrap_err()
-                        .to_string();
+                    let err = lan.add(bad.parse()?, end).unwrap_err().to_string();
                     assert!(err.contains(bad), "{bad}: {err}");
                     assert_eq!(
-                        far.recv(&fcx).await,
+                        fcx.recv(&mut far).await,
                         Err(fictionet::RecvError::Closed),
-                        "{bad}: the interface is dropped"
+                        "{bad}: the end is dropped"
                     );
                 }
                 let (end, _far) = fictionet::pair();
-                lan.add("192.168.56.0".parse()?, Box::new(end))?;
+                lan.add("192.168.56.0".parse()?, end)?;
                 Ok(())
             },
         ))
         .unwrap();
     }
 
-    /// Once the LAN's task has ended, adding fails and the interface is
+    /// Once the LAN's task has ended, adding fails and the end is
     /// dropped.
     #[test]
     fn joining_a_stopped_lan_fails() {
         fictionet::block_on(fictionet::run(
             fictionet::Seed::random(),
             |fcx| async move {
-                let kept = Arc::new(Mutex::new(None::<Lan<Box<dyn Interface>>>));
+                let kept = Arc::new(Mutex::new(None::<Lan>));
                 let k = kept.clone();
                 let r = fcx
                     .region(|fcx| async move {
@@ -1284,18 +1269,16 @@ mod tests {
                 let lan = kept.lock().take().unwrap();
                 let (end, mut far) = fictionet::pair();
                 assert_eq!(
-                    lan.add("10.0.0.2".parse()?, Box::new(end))
-                        .unwrap_err()
-                        .to_string(),
+                    lan.add("10.0.0.2".parse()?, end).unwrap_err().to_string(),
                     "the LAN has stopped"
                 );
-                assert_eq!(far.recv(&fcx).await, Err(fictionet::RecvError::Closed));
+                assert_eq!(fcx.recv(&mut far).await, Err(fictionet::RecvError::Closed));
                 let (end, mut far) = fictionet::pair();
                 assert_eq!(
-                    lan.gateway(Box::new(end)).unwrap_err().to_string(),
+                    lan.gateway(end).unwrap_err().to_string(),
                     "the LAN has stopped"
                 );
-                assert_eq!(far.recv(&fcx).await, Err(fictionet::RecvError::Closed));
+                assert_eq!(fcx.recv(&mut far).await, Err(fictionet::RecvError::Closed));
                 Ok(())
             },
         ))

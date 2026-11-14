@@ -9,7 +9,7 @@ use fictionet::stdlib::network::ethernet::frame::Mac;
 use fictionet::stdlib::network::ethernet::host::{self, Host, Ipv4Config, Ipv6Config, Received};
 use fictionet::sync::Mutex;
 use fictionet::time::Instant;
-use fictionet::{Cx, Interface, Packet};
+use fictionet::{Cx, Packet};
 use fictionet_host::raw::{DeviceStats, EthernetFrame, QueueStats, RawAttachment, RawSender};
 
 use crate::evidence::EventSink;
@@ -193,7 +193,7 @@ pub fn start_raw(
     let device_stats = raw.device_stats();
     let (sender, mut receiver) = raw.split();
     let (attacher, attachments) = fictionet::attachments();
-    let end = Arc::new(Mutex::new(attacher.attach(INTERNET)?));
+    let end = attacher.attach(INTERNET)?;
     let honeypot = crate::start(fcx, config, clock, events.clone(), attachments)?;
     let link = Arc::new(Mutex::new(Link {
         host,
@@ -211,27 +211,42 @@ pub fn start_raw(
         sender,
         timer: None,
     }));
-    let incoming_end = end.clone();
-    let incoming = link.clone();
+    let carried = link.clone();
+    // One task owns the end, so it both receives the world's packets and
+    // sends the card's into it.
     fcx.spawn(move |fcx| async move {
         // Keep the attacher alive for the lifetime of its internet endpoint.
         let _attacher = attacher;
+        let mut end = end;
         loop {
-            let received = receiver.recv_with_timestamp(&fcx).await?;
-            let EthernetFrame(bytes) = received.frame;
-            incoming
-                .lock()
-                .capture
-                .frame(&fcx, Direction::In, bytes.clone(), received.received_at);
-            fcx.yield_now().await?;
-            let mut link = incoming.lock();
-            if let Received::World(packet) = link.host.receive(fcx.now(), &bytes) {
-                incoming_end.lock().send(Packet::new(packet.to_vec()));
+            tokio::select! {
+                biased;
+                received = receiver.recv_with_timestamp(&fcx) => {
+                    let received = received?;
+                    let EthernetFrame(bytes) = received.frame;
+                    carried
+                        .lock()
+                        .capture
+                        .frame(&fcx, Direction::In, bytes.clone(), received.received_at);
+                    fcx.yield_now().await?;
+                    let mut link = carried.lock();
+                    if let Received::World(packet) = link.host.receive(fcx.now(), &bytes) {
+                        end.send(Packet::new(packet.to_vec()));
+                    }
+                    link.transmit(&fcx)?;
+                }
+                packet = fcx.recv(&mut end) => {
+                    let packet = packet?;
+                    let mut link = carried.lock();
+                    if let Ok(frame) = link.host.send(fcx.now(), &packet) {
+                        link.put(&fcx, frame)?;
+                    }
+                    link.wake_timer();
+                }
             }
-            link.transmit(&fcx)?;
         }
     });
-    let timed = link.clone();
+    let timed = link;
     fcx.spawn(move |fcx| async move {
         let mut timer = fictionet::Timer::new(&fcx);
         loop {
@@ -246,16 +261,6 @@ pub fn start_raw(
             })
             .await?;
             timed.lock().transmit(&fcx)?;
-        }
-    });
-    fcx.spawn(move |fcx| async move {
-        loop {
-            let packet = std::future::poll_fn(|cx| end.lock().poll_recv(&fcx, cx)).await?;
-            let mut link = link.lock();
-            if let Ok(frame) = link.host.send(fcx.now(), &packet) {
-                link.put(&fcx, frame)?;
-            }
-            link.wake_timer();
         }
     });
     Ok(honeypot)

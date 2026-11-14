@@ -19,14 +19,20 @@ harness at a time, through `cargo xtask kani`, with no time limit; a
 harness stopped before it finishes has no verdict and is never a proof.
 
 For a replacement lane with a short proof budget, use
-`cargo xtask kani --memory-gib 4 --timeout-secs 60 <package> lib|tests <harness>`,
+`cargo xtask kani --timeout-secs 60 <package> lib|tests <harness>`,
 one harness at a time. It builds the harness first, in a scope of its
 own capped by `--build-memory-gib` (16 by default), and then checks it
-in four GiB, with sixty seconds for the solver. Kani's work before the
-solver has no time limit; xtask prints its time beside the solver's, so a
-slow one shows. The codec, observer and dissector replacements use
-these limits and record timeouts as open proofs. Their Rust exploration
-commands are in the area table below.
+in a scope capped by `--memory-gib` (12 by default), with sixty seconds
+for CBMC: reading the harness's program, its symbolic execution, which
+unwinds loops and recursion, and the SAT solve. The check gets 12 GiB
+because Kani links and instruments the whole `fictionet` crate in the
+same scope, before CBMC starts, and that takes more than 4 GiB; CBMC
+stays held to sixty seconds. Kani's work before CBMC has no time limit;
+xtask prints its time beside CBMC's, so a slow one shows, and names each
+harness that timed out. Still open: a slimmer proof crate for each
+harness, so that the work before CBMC fits in a few GiB again. The codec, observer and dissector replacements ran
+with a 4 GiB check and record timeouts as open proofs. Their Rust
+exploration commands are in the area table below.
 
 Set `TLA2TOOLS` to `tla2tools.jar`, `JAVA` to Java, and `LAKE` to `lake`.
 Run Cargo in the work slice with its own target directory:
@@ -67,7 +73,7 @@ does not prove it.
 | Prover's form | Seen by | Ships | Switch | Tied by |
 | --- | --- | --- | --- | --- |
 | The array containers `Seq`, `Fifo`, `Table` of a fixed number of places (`buf/src/store/fixed.rs`), with the proof sizes in `src/world/core.rs` | Kani | The standard containers, `Vec`, `VecDeque`, `BTreeMap` (`buf/src/store/grown.rs`) | `buf/src/store.rs`, `cfg(kani)` | The comparison tests in `buf/src/store/tests.rs`: every sequence of six calls, at two sizes. Verus proves both forms against the same contracts (`verus/README.md`), but not that they agree on calls past a full array |
-| The scan form of `IndexedArena` and `IndexedTable`, which keeps the values alone and scans them (`buf/src/store/fixed/indexed.rs`) | Kani and Verus | The tree form, with a set of key and id pairs beside the values (`buf/src/store/grown/indexed.rs`) | `buf/src/store.rs`, `cfg(any(kani, verus_keep_ghost))` | The comparison tests in `buf/src/store/indexed/tests.rs`: every sequence of five calls, at two sizes. Verus proves the tree form's set of pairs on a trusted `BTreeSet::range` contract (`verus/README.md`); a Verus proof that the tree form returns what the scan form does is open |
+| The scan form of `IndexedArena` and `IndexedTable`, which keeps the values alone and scans them (`buf/src/store/fixed/indexed.rs`) | Kani | The tree form, with a set of key and id pairs beside the values (`buf/src/store/grown/indexed.rs`), which Verus reads | `buf/src/store.rs`, `cfg(kani)` | Verus proves both forms against the same contracts over the same specifications, so every call but `Fork` gives what the same specification fixes in either form; the tree form's proof rests on a trusted `BTreeSet::range` contract, and `Fork` in the tree form is open (`verus/README.md`, "Indexed containers"). The comparison tests in `buf/src/store/indexed/tests.rs` also run every sequence of five calls, at two sizes |
 | `Budget`'s update in one pass, a load and then a store (`update_in_one_pass`, `buf/src/budget.rs`) | Kani | `AtomicUsize::try_update`, whose loop retries when another thread changed the count between its load and its compare-and-swap | `buf/src/budget.rs`, `cfg(kani)` | `one_pass_update_matches_try_update` in `buf/src/budget.rs`, which compares the two on one thread. The retry under other threads has no check yet |
 | `Mutex::lock` as a lock taken when no other thread exists (`lock_alone`, `buf/src/sync.rs`) | Kani | `std`'s `Mutex::lock`, which waits for another thread to let go | `buf/src/sync.rs`, `cfg(kani)` | `locking_alone_gives_what_lock_gives` and `locking_alone_a_held_lock_fails` in `buf/src/sync.rs` |
 
@@ -88,7 +94,7 @@ does not prove it.
 | [`hpack-grpc`](hpack-grpc/README.md) | Lean: RFC 7541 integers, Huffman with its padding and EOS rules, the dynamic table, size updates, and encoder-decoder round trips (34 theorems, standard axioms only); TLA+: encoder and decoder table sizes stay in step through SETTINGS and size updates (`HpackSync.tla`); resources: neither table holds more than its charge at any moment, in TLA+, in counted Kani harnesses on the production insertion, and on every replayed block, whose copying stays linear | `Gen.lean` vectors replayed by `tests/hpack_vectors.rs`; `cargo xtask hpack-verify lean|vectors|diff`; model named to `hpack.rs` and `http2.rs` | `cargo xtask hpack-verify lean`, `diff` and `resources`; TLC per config |
 | [`websocket`](websocket/README.md) | message ordering, control frames, measured assembly allocation and close; existing parser and writer Kani harnesses | exploration on the production decoder and the actual test echo handlers, with public caller, decoder and handler controls; Kani on production functions | `cargo xtask explore websocket`; existing Kani harnesses retained, not rerun under this lane's resource bound |
 | [`codec`](codec/README.md) | demultiplexer accounting, scheduling and excess ownership under bounded owner calls; codec stream, buffers and limits in existing Kani harnesses | exploration of production `Demux` with complete typed snapshots; private owner mutations cannot be supplied through its public API | `cargo xtask explore codec`; existing Kani harnesses |
-| [`dissector`](dissector/README.md) | stream framing and placement, HTTP request pairing, passive HPACK agreement, authenticated TLS records and inner stream gaps and ends | bounded explorations of production drivers and readers, wrong public adapters with exact expected violations, independently sealed TLS records; existing framing Kani harnesses | `cargo xtask explore dissector dissector-tls`; `cargo xtask kani --memory-gib 4 --timeout-secs 60 fictionet lib <harness>` |
+| [`dissector`](dissector/README.md) | stream framing and placement, HTTP request pairing, passive HPACK agreement, authenticated TLS records and inner stream gaps and ends | bounded explorations of production drivers and readers, wrong public adapters with exact expected violations, independently sealed TLS records; existing framing Kani harnesses | `cargo xtask explore dissector dissector-tls`; `cargo xtask kani --timeout-secs 60 fictionet lib <harness>` |
 | [`dns`](dns/README.md) | Lean: the wire format, request checks, TCP framing, size limits, the answer algorithm, signature windows in serial arithmetic, key tags, the negative cache with the NXDOMAIN cut, and QNAME minimisation (86 headline theorems, standard axioms only); TLA+: exchanges, resolution (bailiwick, work bounds, negative caching, spoofing), DNSSEC validation | `Gen.lean` vectors replayed by `tests/dns_vectors.rs`; `cargo xtask dns-verify lean|vectors|diff`; models named to the resolver's functions; one control per property | `cargo xtask dns-verify lean` and `diff`; TLC per config |
 | [`mptcp`](mptcp/README.md) | Lean: options, sequence mapping, crypto and IPv4 handling (42 theorems); TLA+: the join handshake, data mapping, the listener's backlog with cookies, the honeypot's observation | `Gen.lean` vectors replayed by `tests/mptcp_vectors.rs`; `cargo xtask mptcp-verify lean|diff`; models named to `extras/src/linux/mptcp.rs`, `tcp/engine.rs`, `demos/honeypot` | `cargo xtask mptcp-verify lean` and `diff`; TLC per config |
 | [`ot`](ot/README.md) | industrial protocols: Modbus read device identification, Omron FINS over UDP and TCP, MELSEC MC protocol 3E frames. Readers never panic and what they read writes back (Kani); every device identification answer is one a device may send (Kani); FINS/TCP answers frames only after the node address exchange (Kani on the production server); servers agree with nmap's modbus-discover and omron-info, pymodbus, the fins library and pymcprotocol | Kani on the production codecs and servers, no stubs; differential tests over real sockets; no TLA+ or Lean models | `cargo xtask ot-verify kani`, `resources`, `diff` |

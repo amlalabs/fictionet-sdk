@@ -614,7 +614,7 @@ mod tests {
             fcx: fcx.clone(),
             subnet,
             subnet6,
-            router: route::router(fcx, Vec::new()),
+            router: route::router(fcx, Vec::<(Prefix, End)>::new()),
             world: world.clone(),
             leases: Arc::default(),
             gateway_tcp: Arc::default(),

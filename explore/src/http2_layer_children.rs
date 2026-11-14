@@ -981,7 +981,6 @@ impl State {
                 break;
             }
         }
-        drop(env);
         // A timer armed for a time that has come ends the stack.
         assert!(
             timers.take_refused().is_none(),

@@ -3,27 +3,26 @@
 ## Where it stands
 
 On the current core, the containers verify: the normal and array forms of
-`Seq`, `Fifo` and `Table`, the `Arena`, and the scan form of
-`IndexedArena`, with what `matching` yields. The scan form is what Verus
-sees under its switch; the tree form ships, and is tied to the scan form
-by comparison tests, not yet by a proof (`../README.md`, "Where a prover
-sees other code than the build"). The budget tree and the world do not
-verify on the current core. The world core was rebuilt on indexed containers and a room rule
-kept in `Budgets` after the budget proofs below were written. Those proofs
-held on the arena-based tree, at commit `5375c5986`, and have not been
-carried over to the new `Budgets`. Until they are, nothing in this
-directory is a theorem about the budget tree or the world as they ship.
+`Seq`, `Fifo` and `Table`, the `Arena`, and both forms of `IndexedArena`
+and `IndexedTable`. Verus reads the tree form of the indexed containers,
+the one that ships. The scan form, which Kani reads, is proved against
+the same contracts, so for every call but `Fork` both forms give what the
+same specification fixes ("Indexed containers" below). The budget
+selection verifies on the current core, with the ledger, except
+`retire`; the world does not verify yet.
 
 Open on the current core, each with what it needs:
 
-- The budget selection does not compile under Verus. `retire` now finds the
-  subtree through the node index (`under`, through `IndexedArena::matching`)
-  and ends the waits for room that name the retired nodes (`unwait`, which
-  rewrites node watches). Its contract needs the index's correctness, not
-  only the values the index sits beside, and a frame on nodes that allows
-  watches to change. `found`, the waits table (`IndexedTable::new`,
-  `matching`), `Retired`, and `release`'s new contract, which reads a
-  charge's private node, need contracts or specifications.
+- `Budgets::retire` is outside the budget selection. It ends the waits for
+  room that name the retiring nodes (`unwait`, which rewrites node
+  watches) and then gives back and takes out the nodes. The proved part
+  is ready: `under` lists the subtree, each node once (`world/subtree.rs`),
+  and the giving back and taking out are proved against that list. It
+  goes in with `retire` split into `under`, then the ending of the waits,
+  then the retirement, once the core's other changes to retirement have
+  landed. The calls on waits for room (`wait`, `renew`, `settle`,
+  `unwait`, `admits` and the rest) have no contracts yet and are outside
+  the selection too.
 - The world selection does not compile under Verus. Beyond the budget
   tree, it needs specifications for `PairedArena`, `Poster` and the posts
   table, then every function on `World::step`'s call graph, and the two
@@ -31,9 +30,6 @@ Open on the current core, each with what it needs:
   so Verus cannot tell that its `Env` still holds the world's core
   afterwards, and `step_one`'s `debug_assert!` that a proc which asked to
   go again did work is a proof obligation about that code.
-- The ledger theorems (`world/ledger.rs`) are stated over the node map and
-  verified on the arena-based tree. They carry over once the budget
-  selection compiles, but are not checked on the current core.
 
 Earlier negative adoption trials are described in [budget.md](budget.md)
 and [world.md](world.md).
@@ -58,13 +54,14 @@ directory, and every run verifies.
 For each selection the runner prints Verus's own count of verified items
 and errors, one line for each crate Verus checked, and fails a run that
 reports none. It then prints what the selection rests on without proof:
-each axiom, standard-library contract, opaque type and external body in
-the sources the selection compiles, and each `assume` or `admit` in their
-Verus code. Last, it lists the items the selection leaves out
+each axiom, standard-library contract (`external_fn_specification` or
+`assume_specification`), opaque type and external body in the sources
+the selection compiles, and each `assume` or `admit` in their Verus code. Last, it lists the items the selection leaves out
 (`verifier::external`): they have no contract, and verified code cannot
 call them, so no result rests on them. It finds both lists by reading the
 sources from the crate roots through every module whose `cfg` holds for
-the selection.
+the selection. A `verifier::` attribute it does not know fails the run, so
+code cannot be left unproved by an attribute the lists do not show.
 
 The container selections use Cargo Verus focus mode on `fictionet-buf`.
 An `arena` run checks Arena bodies using Seq contracts; it does not recheck
@@ -79,11 +76,11 @@ The budget selection checks construction, queries, charging, refunds,
 retirement and their proof helpers together. The temporary narrower query
 selection was removed after the complete numeric update run passed.
 
-The verifier reads `buf/src/lib.rs` and the actual container implementations,
-with one exception: for `IndexedArena` and `IndexedTable` it reads their
-scan form, which a switch in `buf/src/store.rs` selects for the provers,
-while the tree form ships. No other algorithm is copied or swapped for
-Verus. Specifications and proof statements
+The verifier reads `buf/src/lib.rs` and the actual container
+implementations, the forms that ship. For `IndexedArena` and
+`IndexedTable` it also proves the scan form, which a switch in
+`buf/src/store.rs` selects for Kani alone. No algorithm is copied or
+swapped for Verus. Specifications and proof statements
 are erased from ordinary builds. `verus_store`, `verus_fixed`, and
 `verus_arena` select annotations; `fixed` compiles the existing array module
 alongside the normal module without selecting Kani. The SDK remains on
@@ -105,7 +102,7 @@ Verus selection, the way the Kani proofs are included:
 | `buf/src/store/indexed.rs`, the ordering both forms are proved against | [`buf/store/indexed.rs`](buf/store/indexed.rs) |
 | `src/time.rs` | [`time.rs`](time.rs) |
 | `src/packet.rs` | [`packet.rs`](packet.rs) |
-| `src/world/budget.rs` | [`world/budget.rs`](world/budget.rs), with the ledger in [`world/ledger.rs`](world/ledger.rs) |
+| `src/world/budget.rs` | [`world/budget.rs`](world/budget.rs), with the ledger in [`world/ledger.rs`](world/ledger.rs) and the subtree `under` lists in [`world/subtree.rs`](world/subtree.rs) |
 | `src/world/mod.rs` and `src/world/env.rs` | [`world/world.rs`](world/world.rs) |
 
 Each proof module holds the views, the specification functions, the
@@ -141,17 +138,15 @@ selection's packages first:
 
 | Selection | Runner wall time | Result | Trusted items | Left out |
 | --- | ---: | --- | ---: | ---: |
-| `store` (normal containers, with `Keys` and `Places`) | 1.771 s | 34 verified, no errors. | 9 | 2 |
-| `fixed` (array containers) | 2.321 s | 45 verified, no errors; partial method coverage. | 9 | 8 |
-| `arena` (`Arena`, and both forms of `IndexedArena`) | 3.539 s | 154 verified, no errors. | 12 | 5 |
-| `budget` | 17.642 s | Does not compile under Verus: open, see above. Its dependency pass verifies `fictionet-buf` (186 verified, no errors). | 15 | 5 |
-| `world` | 16.344 s | Does not compile under Verus: open, see above. Its dependency pass is the budget selection's. | 15 | 5 |
+| `store` (normal containers, with `Keys` and `Places`) | 6.050 s | 34 verified, no errors. | 9 | 2 |
+| `fixed` (array containers) | 9.097 s | 45 verified, no errors; partial method coverage. | 9 | 8 |
+| `arena` (`Arena`, and both forms of `IndexedArena` and `IndexedTable`) | 12.839 s | 236 verified, no errors. | 12 | 4 |
+| `budget` | 152.918 s | 154 verified, no errors, with the ledger; `retire` is outside the selection, see above. Its dependency pass verifies `fictionet-buf` (268 verified, no errors). | 15 | 4 |
+| `world` | 44.226 s | Does not compile under Verus: open, see above. Its dependency pass is the budget selection's (268 verified, no errors). | 15 | 4 |
 
 The trusted items are those in "Trust boundary" below that the selection
 compiles; the budget and world selections add the two `Duration`
-contracts and the opaque packet. The last budget run on the arena-based
-tree, at `5375c5986`, reported 99 verified, no errors, with the ledger
-theorems; it is not a result about the current core.
+contracts and the opaque packet.
 
 The count is a diagnostic, not a measure of correctness coverage. The
 contracts and exclusions below define what was checked.
@@ -182,7 +177,12 @@ Table mutations specify exact map updates and return values. Mutable lookup
 preserves all other keys. Ordered table access specifies the least key;
 iteration covers the map exactly, without duplicates, in key order.
 Table comparison operations require `vstd::laws_cmp::obeys_cmp::<K>()`
-and concrete equality consistent with the mathematical map keys.
+and concrete equality consistent with the mathematical map keys; `get`
+states its result under those two conditions rather than requiring them,
+as vstd's own contract for the map does, so that an iterator, whose `next`
+can require nothing, can call it. Iteration also states the walk's
+length, that each entry it gives is the map's and that it gives every
+entry, and its iteration laws and measure, all from vstd's contract.
 That condition must be discharged for concrete key types; an arbitrary Rust
 implementation of `Ord` is not automatically a proof of comparison laws.
 
@@ -218,7 +218,10 @@ the normal generation history, and exclude switching to a different arena.
 and sets generations to zero. It does not preserve the retirement invariant.
 Iteration is verified to cover all and only live slots, in increasing index
 order, with the correct identities and values. Its `next` and size bound
-are also checked. The empty default constructor has the constructor contract.
+are also checked. The walk behind it, `scan`, needs only that the slots fit
+an id's 32-bit index (`fits`), which a valid arena meets, so it also
+walks a renumbered arena.
+The empty default constructor has the constructor contract.
 `Fork`, `Audit`, hashing, formatting and the unrelated buffer types are not
 covered by these Arena proofs.
 
@@ -274,10 +277,20 @@ The fixed queues and tables also have unproved constructors, default
 construction and iterator contracts. The equality, hashing, Fork and Audit
 trait implementations are outside the checked fixed-method coverage.
 
-## Indexed arena
+## Indexed containers
 
-Verus sees the scan form of `IndexedArena` (`buf/src/store/fixed/indexed.rs`),
-which keeps the values in an `Arena` and nothing beside them. Its `new`,
+Each indexed container has two forms. The tree form
+(`buf/src/store/grown/indexed.rs`) keeps a set of key and id pairs
+beside its values, ships, and is what Verus reads wherever the
+containers are used. The scan form (`buf/src/store/fixed/indexed.rs`)
+keeps the values alone and scans them; Kani reads it, over the array
+containers. Verus proves both forms, each against the same contracts
+over the same specifications (`buf/store/indexed.rs`), so a call's result
+is the one its specification fixes in either form. The comparison tests
+in `buf/src/store/indexed/tests.rs` run the two side by side as well.
+
+The scan form of `IndexedArena` keeps the values in an `Arena` and
+nothing beside them. Its `new`,
 `insert`, `get`, `replace`, `remove`, `iter`, `len`, `is_empty`,
 `live_generation` and `renumber` carry the `Arena`'s own contracts,
 restated over its values as an arena (`arena()`). `matching`
@@ -286,14 +299,16 @@ order, for keys whose equality obeys its specification: one pass over the
 arena's values through `ArenaIter::advance`, whose contract holds from any
 position. `Keys` and `Places` state their results as specifications, and
 Verus checks each `keys` implementation in the world against its
-specification. `first` and `range` have no contract yet: they are marked
-`verifier::external`, which gives them no contract and keeps them out of
-verified callers.
+specification. `range` and `first` carry the tree form's contracts, stated
+over the same specifications (`buf/store/indexed.rs`): `range` gives the
+pairs the values name within its bounds, by key and then id, each with
+its value, and `first` the least of them. Each step of `Range` scans
+every slot for the least pair left after the last one it gave; the proof
+keeps the least pair seen so far through the scan of slots and of each
+value's keys.
 
-This is not the shipping form. The tree form, which keeps a set of key and
-id pairs beside the values, ships, and is tied to the scan form by the
-comparison tests in `buf/src/store/indexed/tests.rs`. Its set of pairs is
-proved (`buf/store/grown/indexed.rs`): adding, taking out and rekeying an
+The tree form's set of pairs is proved (`buf/store/grown/indexed.rs`):
+adding, taking out and rekeying an
 id change the pairs held by exactly that id's keys, `range` gives the
 pairs held within its bounds, by key and then id, and `first` gives the
 least pair held. These rest on the `BTreeSet::range` contract under
@@ -308,11 +323,51 @@ then id, each with its value; `first` the least of them; and `matching`
 the ids of the values that name its key, in id order, each with its
 value. The walk behind `range` gives each pair of the set whose id names
 a value here; the invariant makes that every pair, so it passes none
-over. Still open: `renumber`, `Fork` and `IndexedTable`, which have no
-contracts in the tree form yet; contracts for the scan form's `first`
-and `range`; and the lemma that the two forms' `matching` contracts
-name the same ids. Until those are done, that the tree form returns what
-the scan form does is not proved.
+over: the skip in `Found::next` is dead code, by that proof.
+
+Both forms carry the same contracts for `range`, `first` and
+`matching`, over the same specifications, and the scan form proves its
+pass of `matching` gives the ids the tree form names (`named_in_ids`, in
+`buf/store/fixed/indexed.rs`). Each contract fixes its result: a list in
+order of exactly a set's elements is that set's one listing
+(`sorted_unique`), and each value is the one its id names.
+
+The tree form's `renumber` keeps the invariant too: it renumbers the
+values, then rebuilds the set by a walk of the renumbered arena, and the
+set it builds is the pairs the renumbered values name. The queries'
+contracts need a valid arena, which a renumbered one is not: as its
+documentation says, it is not an arena to go on with.
+
+`IndexedTable` is a `Table` that also answers which of its values name a
+key. Its calls carry the `Table`'s contracts, restated over its entries as
+a map (`table()`), in both forms. `matching` gives the keys of the entries
+whose value names the key, in key order, each with the value under it
+(`found_keys` equals `named_keys`, and `stored`). In the scan form each
+step of `Matched` scans the table for the least such key after the last
+one it gave, and the proof keeps the least key seen so far through the
+walk of the table. `Matched` keeps, as a type invariant, that the table's
+keys and the keys values name obey their order laws, which the walk needs
+to end. In the tree form the table keeps an invariant (`indexed()`): its
+set holds exactly the pairs of a key a value names and that value's table
+key (`table_pairs`), and no bound. `new`, `insert`, `replace`, `remove`
+and `pop_first` keep it. Its `Matched` walks the set's pairs under the
+key and gives each with the value under its table key, passing over a
+pair whose table key the table does not hold. The invariant makes the
+table hold every one, so the skip never fires on a state the calls reach:
+the proof of `matching` shows each pair the walk gives is kept
+(`matched_named`). That pass replaced an `expect` that would have
+panicked on such a pair; on every reachable state the two do the same.
+`range` is left out in both forms: it returns the standard map's range,
+whose contract vstd lacks.
+
+Still open: `Fork`, in the tree form of both containers. A fork clones
+the set of pairs beside the forked values, which is right only if each
+value's fork names the same keys as the value. `Fork` states no such
+contract, and giving it one would make every `Fork` implementation Verus
+cannot check (the capacity of `Vec` and `VecDeque`, `String`, the derive's
+output) a trusted fact, so it stays open. For every other call, that the
+tree form returns what the scan form does is proved, from a state that
+the calls above reach.
 
 ## Instant
 
@@ -332,18 +387,30 @@ contract to `tracks` after it: `add` under a live parent, `charge`,
 `count_held` and `count_at_root` adding a holding, `release` and
 `uncount_held` taking one out, and `retire` of a node other than the root
 dropping its subtree's holdings. `tracks` also gives the numeric conditions
-`release` and `retire` require. These verified on the arena-based tree; on
-the current core they are open with the rest of the budget selection.
+`release` and `retire` require. These verify on the current core; the
+lemma for `retire` is about its contract, which `retire` itself does not
+yet carry (see "Where it stands").
 
-## Numeric budget updates, on the arena-based tree
+## Numeric budget updates
 
-This section describes the proofs as they verified at `5375c5986`, before
-the indexed core. They are open on the current core.
+Verus checks the actual `src/world/budget.rs` implementation over the
+proved contracts of the tree form of `IndexedArena`, which holds the
+nodes and finds each node's children by its parent. Its calls need the
+node arena's index to hold exactly the pairs the live nodes name
+(`indexed()`), which `storage_valid` includes, and budget ids to obey the
+order laws. `BudgetId`'s comparisons are written out, comparing the arena
+ids as the derive did, so that Verus checks them against their
+specification, and `BudgetId::ordered` proves the laws from the arena ids'.
+Keys are index/generation pairs, so no equality of opaque phantom markers
+is assumed. The query and mutation proofs use the actual live-node count,
+not a fixed proof size.
 
-Verus checks the actual `src/world/budget.rs` implementation over Arena's
-proved finite map and mutation contracts. Keys are index/generation pairs,
-so no equality of opaque phantom markers is assumed. The query and mutation
-proofs use the actual live-node count, not a fixed proof size.
+`under` lists `id` and every node under it, each once, breadth first: for
+each node listed it walks the node arena's `matching` of that node, whose
+contract gives the ids of the live nodes whose parent it is
+(`named_ids_live`, in `buf/store/indexed.rs`), and the proof in
+`world/subtree.rs` keeps that the list starts at `id`, names live nodes
+under it once each, and has every child of each node already walked.
 
 The checked contracts establish:
 
@@ -357,29 +424,24 @@ The checked contracts establish:
   graph, and keep each count within its limit. Refusal leaves the map unchanged.
 - `release`, `uncount` and `uncount_held` subtract exactly the returned bytes
   from the old ancestor chain, with the specified zero/stale return behavior.
-- `retire` removes exactly the old subtree, returns its complete,
-  duplicate-free identity list, and refunds the retired node's old total
-  exactly once from each surviving ancestor. Missing-node retirement is
-  unchanged. Remaining nodes retain their limits and valid parent graph.
+- `under` returns exactly the subtree, as a duplicate-free identity list.
 - `count_at_root` performs the exact root transfer under its root and room
   preconditions. Its runtime root assertion is proved, not assumed.
 
 The internal `count` and `uncount` bodies are proved too; the successful
 wrapper proofs do not rest on unproved helper contracts. Loop invariants
 track exact changes to a duplicate-free visited ancestor prefix. Finite-map
-cardinality proves traversal exhaustion and ancestor coverage. Retirement
-tracks the filtered iterator prefix and exact successive map removals.
+cardinality proves traversal exhaustion and ancestor coverage.
 
 The caller conditions matter. `valid_tree` means valid Arena storage,
 counts within limits, live parents and no parent cycles. It permits a
 forest: it does not establish a unique world root. Charging checks room;
 the unchecked counting helper and root transfer require sufficient numeric
 room. Returning bytes requires every affected ancestor to hold at least
-that amount. Retirement requires that numerical refund condition for the
-retired node's old total. These are explicit preconditions, not assumed
+that amount. These are explicit preconditions, not assumed
 postconditions.
 
-**Still open, besides the carry-over:** `tracks` is a lemma per call, not
+**Still open, besides `retire`:** `tracks` is a lemma per call, not
 yet an invariant the core keeps, so no theorem says the world's charges
 and queued bytes are the holdings. Numerical refundability does not prove
 that a Charge belongs to this world, is owned by the caller, or is
@@ -469,17 +531,8 @@ different from the trusted items above. These remain, each open:
   `FnMut`, which has no specification here.
 - The fixed `Seq::iter` and `Fifo::iter`: they are built from standard
   iterator adapters (`map_while`, `filter`) that vstd does not specify.
-- The normal `Table::range`: it returns the standard map's range, whose
-  contract vstd lacks.
-- The scan form's `IndexedArena::first` and `range`: their iterator,
-  `Range`, has no specification yet. Giving them one is the next step of
-  the proof that the tree form returns what the scan form does.
-- The tree form's `IndexedArena::renumber`: it rebuilds the set of pairs
-  by a walk of the renumbered arena, whose ids no longer meet the arena's
-  invariant, so its contract needs a weaker invariant first.
-
-`IndexedTable`, in both forms, is not under Verus at all yet: it has no
-contracts, and verified code does not call it.
+- The normal `Table::range`, and `IndexedTable::range` in both forms,
+  which returns it: the standard map's range, whose contract vstd lacks.
 
 ## Toolchain
 

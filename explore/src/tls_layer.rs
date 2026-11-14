@@ -118,6 +118,32 @@ pub struct TlsLayerModel {
     /// A config with no protocol version in common with the client.
     incompatible: Arc<rustls::ServerConfig>,
     client: Arc<rustls::ClientConfig>,
+    /// Which part of the graph this run covers.
+    part: Part,
+    /// The established run's start states: a fork of each quiet
+    /// established state the handshake run reaches.
+    starts: Vec<State>,
+    /// What a handshake run has reached of those so far: their keys, and
+    /// a fork of each, in the order first reached.
+    ends: Mutex<(std::collections::HashSet<Key>, Vec<State>)>,
+}
+
+/// Which part of the graph an exploration covers. The whole graph is the
+/// handshake part and the established part: every execution that
+/// reaches a quiet established layer ([`State::forks`]) is the
+/// handshake part's execution up to that state, then one of the
+/// established part's from a fork of it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Part {
+    /// Every state, from the client's first byte.
+    Whole,
+    /// Every state up to a quiet established layer, which ends this
+    /// part and owes nothing in it.
+    Handshake,
+    /// Every state from a fork of a quiet established layer the
+    /// handshake part reaches. A fork holds what the state held, its
+    /// rustls connections included, so nothing replays the handshake.
+    Established,
 }
 
 /// The date the run states read.
@@ -185,7 +211,33 @@ impl TlsLayerModel {
             config: Arc::new(config),
             incompatible: Arc::new(incompatible),
             client: Arc::new(client),
+            part: Part::Whole,
+            starts: Vec::new(),
+            ends: Mutex::default(),
         }
+    }
+
+    /// The same, covering the handshake part alone.
+    pub fn handshake(mut self) -> Self {
+        self.part = Part::Handshake;
+        self
+    }
+
+    /// The established part, starting from a fork of every quiet
+    /// established state this handshake run reached.
+    pub fn established(self) -> Self {
+        let (_, starts) = self.ends.into_inner().expect("the ends' lock");
+        Self {
+            part: Part::Established,
+            starts,
+            ends: Mutex::default(),
+            ..self
+        }
+    }
+
+    /// How many states the established part starts from.
+    pub fn starts(&self) -> usize {
+        self.starts.len()
     }
 
     /// Runs a whole handshake between a client and a server of these
@@ -305,6 +357,8 @@ pub enum Choice {
     Report,
     /// The driver hands the layer's events up.
     Up,
+    /// The established part begins from its start of this index.
+    Begin(usize),
 }
 
 impl Choice {
@@ -351,6 +405,7 @@ impl Choice {
             Choice::TakeAll => 23,
             Choice::Report => 24,
             Choice::Up => 25,
+            Choice::Begin(_) => 26,
         };
         1 << index
     }
@@ -442,7 +497,12 @@ pub struct State {
     /// The client's randomness, time and sessions.
     client_state: rustls::RunState,
     pick: Option<tls::Pick>,
+    /// The stream the driver draws from, kept so a fork draws on from
+    /// where this state is.
+    entropy: Arc<SeededEntropy>,
     world: World,
+    /// The established part's root, before it begins from a start.
+    root: bool,
 }
 
 /// What two states must share to be one.
@@ -451,7 +511,10 @@ pub struct Key {
     layer: TlsSnapshot,
     client: rustls::explore::Snapshot,
     held: Option<TlsHeld>,
+    /// The world holds the hello work, to answer.
+    pick: bool,
     world: World,
+    root: bool,
 }
 
 impl StateKey for State {
@@ -463,7 +526,9 @@ impl StateKey for State {
             layer: self.driver.layer().snapshot(self.driver.now()),
             client: self.client.snapshot(),
             held: self.driver.held_command().map(TlsHeld::command),
+            pick: self.pick.is_some(),
             world: self.world.clone(),
+            root: self.root,
         }
     }
 
@@ -538,6 +603,66 @@ fn client_output(client: &mut rustls::ClientConnection) -> Vec<u8> {
         client.write_tls(&mut bytes).unwrap();
     }
     bytes
+}
+
+/// The keys of every state `model` reaches, its established part's root
+/// left out, found by a walk of its own that replays each path. A handshake
+/// part's model collects its ends as it goes.
+pub fn reached(model: &TlsLayerModel) -> std::collections::HashSet<Key> {
+    let mut seen = std::collections::HashSet::new();
+    let mut paths = vec![Vec::new()];
+    while let Some(path) = paths.pop() {
+        let state = crate::replay(model, &path);
+        if !seen.insert(state.key()) {
+            continue;
+        }
+        let mut choices = Vec::new();
+        model.choices(&state, &mut choices);
+        paths.extend(choices.into_iter().map(|choice| {
+            let mut path = path.clone();
+            path.push(choice);
+            path
+        }));
+    }
+    seen.retain(|key| !key.root);
+    seen
+}
+
+/// How the split of a setup's graph checked: the states the whole graph
+/// has, the handshake part, and the established part, and whether the
+/// whole graph's are exactly the parts' together.
+#[derive(Debug)]
+pub struct Split {
+    pub whole: usize,
+    pub handshake: usize,
+    pub established: usize,
+    pub starts: usize,
+    pub exact: bool,
+}
+
+/// Checks that the two parts of `setup`'s graph reach exactly the states
+/// the whole graph reaches, by walking all three.
+pub fn split(version: &'static rustls::SupportedProtocolVersion, setup: Setup) -> Split {
+    let whole = reached(&TlsLayerModel::new(version, setup));
+    let handshake_model = TlsLayerModel::new(version, setup).handshake();
+    let handshake = reached(&handshake_model);
+    let established_model = handshake_model.established();
+    let starts = established_model.starts();
+    let established = reached(&established_model);
+    let exact = whole
+        .iter()
+        .all(|key| handshake.contains(key) || established.contains(key))
+        && handshake
+            .iter()
+            .chain(&established)
+            .all(|key| whole.contains(key));
+    Split {
+        whole: whole.len(),
+        handshake: handshake.len(),
+        established: established.len(),
+        starts,
+        exact,
+    }
 }
 
 /// The safety properties, checked on every state.
@@ -616,6 +741,47 @@ pub fn owed(state: &State) -> Vec<LeadsTo> {
 }
 
 impl State {
+    /// A copy of a quiet established state, with every part of it
+    /// copied: the layer through its fork, the client's rustls
+    /// connection and run state through theirs, a driver holding nothing
+    /// around the layer at the same instant, and the environment's
+    /// counters. `None` for any other state, and for one that ended.
+    pub fn fork(&self) -> Option<State> {
+        if self.root
+            || self.pick.is_some()
+            || self.driver.holds_output()
+            || self.driver.layer().is_handshaking()
+            || self.world.stopped
+            || self.world.violation.is_some()
+        {
+            return None;
+        }
+        let budget = Budget::unlimited();
+        let layer = self.driver.layer().fork_quiet(&budget)?;
+        let entropy = Arc::new(fictionet_buf::Fork::fork(&*self.entropy));
+        Some(State {
+            driver: Driver::new(layer, entropy.clone(), budget, self.driver.now()),
+            entropy,
+            client: fictionet_buf::Fork::fork(&self.client),
+            client_state: fictionet_buf::Fork::fork(&self.client_state),
+            pick: None,
+            world: self.world.clone(),
+            root: false,
+        })
+    }
+
+    /// Whether the handshake part ends here: a quiet established layer
+    /// the established part starts from.
+    fn ends_handshake(&self) -> bool {
+        !self.root
+            && self.pick.is_none()
+            && !self.driver.holds_output()
+            && !self.driver.layer().is_handshaking()
+            && !self.world.stopped
+            && self.world.violation.is_none()
+            && self.driver.layer().is_quiet()
+    }
+
     fn violate(&mut self, property: Property) {
         self.world.violation.get_or_insert(property);
     }
@@ -976,22 +1142,27 @@ impl Model for TlsLayerModel {
         let layer = tls::TlsLayer::new(self.config.clone(), server_state)
             .handshake_by(Instant::ZERO + DEADLINE)
             .mutate(self.mutation);
-        let driver = Driver::new(
-            layer,
-            Arc::new(SeededEntropy::new(Seed::from_u64(48))),
-            Budget::unlimited(),
-            Instant::ZERO,
-        );
+        let entropy = Arc::new(SeededEntropy::new(Seed::from_u64(48)));
+        let driver = Driver::new(layer, entropy.clone(), Budget::unlimited(), Instant::ZERO);
         State {
             driver,
             client,
             client_state,
             pick: None,
+            entropy,
             world,
+            root: self.part == Part::Established,
         }
     }
 
     fn choices(&self, state: &State, out: &mut Vec<Choice>) {
+        if state.root {
+            out.extend((0..self.starts.len()).map(Choice::Begin));
+            return;
+        }
+        if self.part == Part::Handshake && state.ends_handshake() {
+            return;
+        }
         let world = &state.world;
         // An error ends the run: the runner drives the layer no more.
         if world.violation.is_some() || world.stopped {
@@ -1136,12 +1307,25 @@ impl Model for TlsLayerModel {
             Choice::TakeAll => state.below(true),
             Choice::Report => state.report(),
             Choice::Up => state.up(),
+            Choice::Begin(start) => {
+                *state = self.starts[start].fork().expect("a start forks");
+                return;
+            }
         }
         let quiescent = choice == Choice::Run && !state.driver.exhausted();
         if state.key() == before {
             state.world.stale |= choice.bit();
         } else {
             state.world.stale = if quiescent { Choice::Run.bit() } else { 0 };
+        }
+        // An end is recorded as it stands after the step, its stale choices
+        // brought up to date.
+        if self.part == Part::Handshake && state.ends_handshake() {
+            let mut ends = self.ends.lock().expect("the ends' lock");
+            let (seen, starts) = &mut *ends;
+            if seen.insert(state.key()) {
+                starts.push(state.fork().expect("an end forks"));
+            }
         }
     }
 
@@ -1157,10 +1341,81 @@ impl Model for TlsLayerModel {
     }
 
     fn recurring(&self, state: &State) -> bool {
-        owed(state).is_empty()
+        // Where the handshake part ends, the established part goes on.
+        (self.part == Part::Handshake && state.ends_handshake()) || owed(state).is_empty()
     }
 
     fn fair_choice(&self, _: &State, choice: &Choice) -> bool {
         choice.driver()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::replay;
+
+    /// The first `count` paths of the handshake part that end it, found
+    /// depth first.
+    fn ends(model: &TlsLayerModel, count: usize) -> Vec<Vec<Choice>> {
+        let mut seen = std::collections::HashSet::new();
+        let mut ends = Vec::new();
+        let mut paths = vec![Vec::new()];
+        while let Some(path) = paths.pop() {
+            if ends.len() == count {
+                break;
+            }
+            let state = replay(model, &path);
+            if !seen.insert(state.key()) {
+                continue;
+            }
+            if state.ends_handshake() {
+                ends.push(path);
+                continue;
+            }
+            let mut choices = Vec::new();
+            model.choices(&state, &mut choices);
+            paths.extend(choices.into_iter().map(|choice| {
+                let mut path = path.clone();
+                path.push(choice);
+                path
+            }));
+        }
+        ends
+    }
+
+    /// A fork of a quiet established state is that state: the same key,
+    /// and the same key after every step of runs taken from it, against
+    /// the state the path replays to with every handshake step redone.
+    #[test]
+    fn a_fork_steps_as_the_state_it_was_taken_from() {
+        for version in [&rustls::version::TLS13, &rustls::version::TLS12] {
+            for setup in [Setup::BASE, Setup::REPEAT] {
+                let model = TlsLayerModel::new(version, setup).handshake();
+                let ends = ends(&model, 12);
+                assert!(!ends.is_empty(), "{version:?} {setup:?} ends somewhere");
+                for path in ends {
+                    for run in 0..4usize {
+                        let mut replayed = replay(&model, &path);
+                        let mut fork = replayed.fork().expect("an end forks");
+                        assert_eq!(fork.key(), replayed.key(), "{path:?}");
+                        let mut whole = TlsLayerModel::new(version, setup);
+                        whole.part = Part::Whole;
+                        for step in 0..12usize {
+                            let mut choices = Vec::new();
+                            whole.choices(&fork, &mut choices);
+                            if choices.is_empty() {
+                                break;
+                            }
+                            let choice = choices[(run * 7 + step * 3) % choices.len()];
+                            whole.apply(&mut fork, choice);
+                            whole.apply(&mut replayed, choice);
+                            assert_eq!(fork.key(), replayed.key(), "{path:?} then {choice:?}");
+                            assert_eq!(check(&fork), check(&replayed));
+                        }
+                    }
+                }
+            }
+        }
     }
 }

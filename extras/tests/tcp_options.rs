@@ -4,7 +4,7 @@ use fictionet::stdlib::network::ConnectionExt;
 use fictionet::stdlib::network::ip::{Fields, packet_with, transport_checksum};
 use fictionet::stdlib::network::tcp::{self, AckAnswer, Answer, Handshake, SynAnswer, TcpOption};
 use fictionet::stdlib::protocols::mptcp::{self, Capable, Keys, MptcpOption, algorithm};
-use fictionet::{Cx, End, Interface, InterfaceExt, Packet, pair};
+use fictionet::{Cx, End, Packet, pair};
 use fictionet_extras::linux;
 use fictionet_test_support::{Done, ended_with_done, timeout, within};
 use std::collections::HashSet;
@@ -135,7 +135,7 @@ async fn read_n(fcx: &Cx, conn: &mut tcp::TcpConnection, n: usize) -> fictionet:
 
 /// The next packet from the server, within a second.
 async fn next(fcx: &Cx, raw: &mut End) -> Option<Packet> {
-    timeout(fcx, Duration::from_secs(1), raw.recv(fcx))
+    timeout(fcx, Duration::from_secs(1), fcx.recv(raw))
         .await
         .map(|p| p.unwrap())
 }
@@ -429,7 +429,9 @@ fn hostile_syn_options_get_well_formed_answers() {
                 })
                 .collect();
             raw.send(segment(10_000 + i, 1000, 0, SYN, &options));
-            while let Some(reply) = timeout(&fcx, Duration::from_millis(50), raw.recv(&fcx)).await {
+            while let Some(reply) =
+                timeout(&fcx, Duration::from_millis(50), fcx.recv(&mut raw)).await
+            {
                 let t = tcp_of(&reply?).to_vec();
                 assert_eq!(t[13], SYN | ACK);
                 let port = dport_of(&t);
@@ -607,7 +609,7 @@ fn an_unanswered_handshake_is_dropped_quietly() {
         let start = fcx.now();
         raw.send(segment(4000, 1000, 0, SYN, &LINUX_SYN));
         let mut sent = Vec::new();
-        while let Some(p) = timeout(&fcx, Duration::from_secs(100), raw.recv(&fcx)).await {
+        while let Some(p) = timeout(&fcx, Duration::from_secs(100), fcx.recv(&mut raw)).await {
             let p = p?;
             assert_eq!(tcp_of(&p)[13], SYN | ACK, "only SYN-ACKs");
             sent.push((fcx.now().since_start() - start.since_start()).as_secs());
