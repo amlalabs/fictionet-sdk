@@ -19,6 +19,11 @@ verus! {
             self.core.now
         }
 
+        /// The proc the step is of.
+        pub open(super) spec fn proc(&self) -> ProcId {
+            self.me
+        }
+
         /// The earliest wake time the step has asked for.
         pub open(super) spec fn declared_wake(&self) -> Option<Instant> {
             self.declared.wake
@@ -104,7 +109,7 @@ verus! {
             }
         }
 
-        /// What `attach_paid` leaves: the step has worked; a new node of
+        /// What `attach_paid` leaves: a new node of
         /// `limit` bytes is under the root; and the core is what
         /// `Core::attach` leaves of the core with that node, paid for by
         /// it: the attachment, that node and the attachment's inside end,
@@ -117,7 +122,7 @@ verus! {
             let made = match result { Ok((id, _, _)) => Ok(id), Err((_, error)) => Err(error) };
             let paid = Core { budgets: after.core.budgets, ..*self.core };
             &&& self.framed(after)
-            &&& *after.declared == (Declared { worked: true, ..*self.declared })
+            &&& *after.declared == *self.declared
             &&& after.core.budgets.added_node(self.core.budgets, node, limit, Some(self.core.root))
             &&& attach_done(paid, *after.core, name, mtu, node, made)
             &&& result matches Ok((id, _, end)) ==> end == (LinkEnd {

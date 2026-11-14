@@ -83,8 +83,7 @@ impl Rebase for Misstep {
             Misstep::ForeignEnd(end) | Misstep::PostEndTaken(end) => basis.end(end),
             Misstep::NodeOutsideTree(node) | Misstep::RetiredCharged(node) => basis.budget(node),
             Misstep::CancelOutsideTree(proc) => basis.proc(proc),
-            Misstep::AgainWithoutWork
-            | Misstep::SpawnWhileCancelling
+            Misstep::SpawnWhileCancelling
             | Misstep::ForeignCharge
             | Misstep::ArmingMaximum
             | Misstep::ArenaFull(_) => {}

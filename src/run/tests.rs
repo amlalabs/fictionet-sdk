@@ -785,15 +785,19 @@ fn tasks_answering_over_a_pair_let_an_outside_wake_in() {
     assert!(seen_at < HOPS, "the outside wake waited for every hop");
 }
 
-/// A proc that goes again having done nothing, which the world ends.
+/// A proc that gives one charge back twice, which the world ends.
 #[derive(fictionet_buf::Fork)]
-struct Spin;
+struct Twice;
 
-impl crate::world::Step<(), Spin> for Spin {
+impl crate::world::Step<(), Twice> for Twice {
     type Output = ();
 
-    fn step(&mut self, env: &mut crate::world::Env<'_, (), Spin>) -> Poll<()> {
-        env.again();
+    fn step(&mut self, env: &mut crate::world::Env<'_, (), Twice>) -> Poll<()> {
+        use fictionet_buf::Fork;
+        let charge = env.charge(1).expect("the root has room");
+        let again = charge.fork();
+        env.release(charge);
+        env.release(again);
         Poll::Pending
     }
 }
@@ -802,12 +806,12 @@ impl crate::world::Step<(), Spin> for Spin {
 /// run's tasks cannot misstep, so one marks a bug in the runtime.
 #[test]
 fn a_turn_ended_for_a_misstep_panics_in_a_run() {
-    let mut world: crate::world::World<(), Spin> = crate::world::World::new(());
-    let spinner = world.spawn(None, Spin);
+    let mut world: crate::world::World<(), Twice> = crate::world::World::new(());
+    let stray = world.spawn(None, Twice);
     let turned = world.step(world.now()).unwrap();
     assert_eq!(
         turned,
-        crate::world::Turn::Ended(spinner, crate::world::Misstep::AgainWithoutWork)
+        crate::world::Turn::Ended(stray, crate::world::Misstep::ForeignCharge)
     );
     assert!(
         panic_of(|| super::settled(turned)).is_some(),

@@ -1,7 +1,7 @@
 //! [`Env`]: what a step reaches the world through.
 
 use super::budget::Want;
-use super::core::{Core, Declared, Put, Refused, SPAWNED, Taken};
+use super::core::{Core, Declared, Refused, SPAWNED, Taken};
 use fictionet_buf::Fifo;
 
 use super::{Arena, AskId, BudgetId, Charge, Closed, LinkEnd, Misstep, ProcId};
@@ -94,21 +94,16 @@ impl Room<'_> {
             self.declared.misstep(Misstep::ArenaFull(Arena::Charges));
             return None;
         }
-        match self.core.charge(self.me, bytes) {
-            Some(charge) => {
-                self.declared.worked |= bytes > 0;
-                Some(charge)
-            }
-            None if !self.core.arming_left() => {
-                self.declared.misstep(Misstep::ArmingMaximum);
-                None
-            }
-            None => {
+        let charge = self.core.charge(self.me, bytes);
+        if charge.is_none() {
+            if self.core.arming_left() {
                 self.core
                     .wait_room(self.me, Want::Charge, self.budget, bytes);
-                None
+            } else {
+                self.declared.misstep(Misstep::ArmingMaximum);
             }
         }
+        charge
     }
 
     /// A charge of `bytes` to the proc's budget node, as
@@ -126,9 +121,7 @@ impl Room<'_> {
             self.declared.misstep(Misstep::ArenaFull(Arena::Charges));
             return None;
         }
-        let charge = self.core.charge(self.me, bytes)?;
-        self.declared.worked |= bytes > 0;
-        Some(charge)
+        self.core.charge(self.me, bytes)
     }
 
     /// Gives back a charge, as [`Env::release`].
@@ -143,7 +136,36 @@ impl Room<'_> {
             self.declared.misstep(Misstep::ForeignCharge);
             return;
         }
-        self.declared.worked |= self.core.release(charge);
+        self.core.release(charge);
+    }
+
+    /// Makes `charge`, a charge on the proc's own node, stand for `bytes`,
+    /// as [`Env::resize`]: false when more bytes do not fit, which leaves
+    /// the charge as it was and declares a wait for room for the
+    /// difference.
+    ///
+    /// # Missteps
+    ///
+    /// [`Misstep::ForeignCharge`] if the charge was given back already, was
+    /// made in another world, or counts against a node other than this
+    /// proc's own: false, and nothing changes. [`Misstep::ArmingMaximum`]
+    /// if more bytes do not fit once the world has armed the most waits it
+    /// numbers: false, and no wait.
+    pub fn resize(&mut self, charge: &mut Charge, bytes: usize) -> bool {
+        if charge.node() != self.budget || !self.core.budgets.holds_charge(charge) {
+            self.declared.misstep(Misstep::ForeignCharge);
+            return false;
+        }
+        if self.core.resize(self.me, charge, bytes) {
+            return true;
+        }
+        if !self.core.arming_left() {
+            self.declared.misstep(Misstep::ArmingMaximum);
+            return false;
+        }
+        self.core
+            .wait_room(self.me, Want::Charge, self.budget, bytes - charge.bytes());
+        false
     }
 
     /// This view again, for a shorter time: what a call that hands it on
@@ -247,13 +269,13 @@ impl<'w, S, P> Env<'w, S, P> {
         Ok(())
     }
 
-    /// Asks to be stepped again in this turn: "I did work and have more".
-    /// A step that did no work does not call it: the world ends a proc that
-    /// does, and reports it as [`Misstep::AgainWithoutWork`] in the
-    /// [`Turn`](super::Turn) that [`World::step`](super::World::step)
-    /// returns.
-    ///
-    /// [`Misstep::AgainWithoutWork`]: super::Misstep::AgainWithoutWork
+    /// Asks to be stepped again in this turn, behind the procs that are
+    /// ready now: "I made progress and have more". The step says so
+    /// itself, since only it knows what progress is: work between its own
+    /// parts, such as bytes moved from a socket to the stack above it,
+    /// changes nothing the world sees. A step that calls it every time
+    /// keeps the turn from settling, as two procs that send each other
+    /// packets with no delay do.
     #[cfg_attr(all(verus_keep_ghost, verus_world), vstd::prelude::verus_spec(
         requires old(self).kept(),
         ensures final(self).kept(), old(self).framed(&*final(self)),
@@ -262,14 +284,29 @@ impl<'w, S, P> Env<'w, S, P> {
         self.declared.again = true;
     }
 
-    /// Whether this step has done work that permits [`Self::again`].
-    /// Taking or queuing a packet, creating a resource, handing on or
-    /// closing an end, consuming an answer, and taking or releasing a
-    /// charge count as work. A timer firing or a dropped send alone does
-    /// not.
-    #[cfg_attr(all(verus_keep_ghost, verus_world), vstd::prelude::verus_verify)]
-    pub fn worked(&self) -> bool {
-        self.declared.worked
+    /// The proc this step is of: what another proc rings it by
+    /// ([`ring`](Self::ring)), once this one has left its id in the state.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), vstd::prelude::verus_spec(result =>
+        ensures result == self.proc(),
+    ))]
+    pub fn id(&self) -> ProcId {
+        self.me
+    }
+
+    /// Rings proc `proc`: it is stepped in this turn, behind the procs
+    /// that are ready now, whatever it waits for. It is how one proc tells
+    /// another that something in the world's state is there for it, such
+    /// as a connection queued for a listener. The bell carries nothing: what
+    /// was rung for is in the state, and a proc that is rung looks there. A
+    /// proc that is ready already is stepped once, and a proc that has
+    /// retired hears nothing.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), vstd::prelude::verus_spec(
+        requires old(self).kept(),
+        ensures final(self).kept(), old(self).framed(&*final(self)),
+            final(self).reached().3 == old(self).reached().3,
+    ))]
+    pub fn ring(&mut self, proc: ProcId) {
+        self.core.ready(proc);
     }
 
     /// The world's state.
@@ -372,10 +409,7 @@ impl<'w, S, P> Env<'w, S, P> {
             return Err(Closed);
         }
         match self.core.take(end) {
-            Taken::Packet(packet) => {
-                self.declared.worked = true;
-                Ok(Some(packet))
-            }
+            Taken::Packet(packet) => Ok(Some(packet)),
             Taken::Empty => {
                 if !without!(self.core, RecvForgetsWait) {
                     self.core.wait_recv(self.me, end);
@@ -446,11 +480,7 @@ impl<'w, S, P> Env<'w, S, P> {
             return Ok(());
         }
         match self.core.put(self.me, end, packet) {
-            Ok(Put::Queued) => {
-                self.declared.worked = true;
-                Ok(())
-            }
-            Ok(Put::Dropped) => Ok(()),
+            Ok(()) => Ok(()),
             Err(Refused::Link { packet, need }) if !post => {
                 self.core.wait_send(self.me, end, need);
                 Err(packet)
@@ -501,7 +531,6 @@ impl<'w, S, P> Env<'w, S, P> {
         if !self.in_tree(node) || !self.room_in(self.core.links_full()) {
             return LinkEnd::detached();
         }
-        self.declared.worked = true;
         let (a, b) = self.core.link(limit, Some(node));
         self.core.give(a, self.me);
         self.core.give(b, self.me);
@@ -532,7 +561,6 @@ impl<'w, S, P> Env<'w, S, P> {
         if !self.in_tree(node) || !self.room_in(self.core.links_full()) {
             return LinkEnd::detached();
         }
-        self.declared.worked = true;
         let (read, post) = self.core.inbox(limit, node);
         self.core.give(read, self.me);
         (read, post)
@@ -601,7 +629,7 @@ impl<'w, S, P> Env<'w, S, P> {
     /// called `name`, whose largest packet is `mtu` bytes, paid for by it:
     /// the attachment, the node, and the attachment's world end. If the
     /// core refuses the attachment, the node and the refusal, for the
-    /// caller to retire the node. The step has worked either way.
+    /// caller to retire the node.
     #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
     #[cfg_attr(all(verus_keep_ghost, verus_world), vstd::prelude::verus_spec(result =>
         requires old(self).kept(), old(self).core.budgets.can_add(),
@@ -614,7 +642,6 @@ impl<'w, S, P> Env<'w, S, P> {
         mtu: u16,
         limit: usize,
     ) -> Result<(super::AttachId, BudgetId, LinkEnd), (BudgetId, crate::AttachError)> {
-        self.declared.worked = true;
         let node = self.core.add_budget(None, limit);
         match self.core.attach(name, mtu, node) {
             Ok(id) => {
@@ -642,9 +669,7 @@ impl<'w, S, P> Env<'w, S, P> {
         if !self.mine(end) {
             return;
         }
-        if self.core.close(end) {
-            self.declared.worked = true;
-        }
+        self.core.close(end);
     }
 
     /// Hands `end`, which belongs to this proc, to proc `to`: it closes
@@ -659,7 +684,6 @@ impl<'w, S, P> Env<'w, S, P> {
         if !self.mine(end) {
             return;
         }
-        self.declared.worked = true;
         self.core.give(end, to);
     }
 
@@ -758,7 +782,6 @@ impl<'w, S, P> Env<'w, S, P> {
             self.declared.misstep(Misstep::CancelOutsideTree(id));
             return;
         }
-        self.declared.worked = true;
         self.declared.ended.push(id);
     }
 
@@ -771,16 +794,23 @@ impl<'w, S, P> Env<'w, S, P> {
     /// more room than is left: the proc that asked for too much waits
     /// alone. A release readies the waits whose bytes now go through,
     /// oldest first. Against starvation, once charges have passed the
-    /// oldest wait a node with a limit has no room for as many times as
-    /// the world's room skip bound
-    /// ([`World::with_room_skip_bound`](super::World::with_room_skip_bound)),
-    /// that wait holds the node's reservation: a charge through the node
-    /// that would eat into the room it needs is refused, and one that
-    /// leaves that room goes through, until the wait is served or its proc
-    /// ends. A wait keeps its age across steps while each step asks again,
-    /// and ends with a step that does not. A charge larger than a node's
-    /// whole limit waits until the step's own timer ends the wait, and
-    /// holds no one back.
+    /// oldest wait a node with a limit has no room for
+    /// [`ROOM_SKIP_BOUND`](super::ROOM_SKIP_BOUND) times, that wait holds
+    /// the node's one reservation: a charge of another proc through the
+    /// node that would eat into the room it needs is refused, and one that
+    /// leaves that room goes through, until the wait is served or ends. The
+    /// bound is a count of passes, not a time, so a world with no traffic
+    /// reserves nothing, and its reservations follow from its calls alone.
+    /// A wait keeps its age across steps while each step asks again, and
+    /// ends with a step that does not, or when its proc retires. A charge
+    /// larger than a node's whole limit waits until the step's own timer
+    /// ends the wait, and holds no one back.
+    ///
+    /// A reservation stands until its wait ends. So a proc that waits for
+    /// room with no timer of its own, at a node where room frees only when
+    /// another proc's charge goes through, holds that node for good once
+    /// it has the reservation: give such a wait a timer
+    /// ([`timeout`](super::timeout)).
     ///
     /// # Missteps
     ///
@@ -799,6 +829,21 @@ impl<'w, S, P> Env<'w, S, P> {
         self.room().release(charge);
     }
 
+    /// Makes `charge`, a charge on this proc's own node, stand for `bytes`:
+    /// one charge for what a proc holds as that grows and shrinks, such as
+    /// the bytes a connection keeps. Fewer bytes are given back, as
+    /// [`release`](Self::release) gives a charge back. More go through by
+    /// the rule [`charge`](Self::charge) has, as a charge of the
+    /// difference: false when they do not fit, which leaves the charge as
+    /// it was and declares a wait for room for the difference.
+    ///
+    /// # Missteps
+    ///
+    /// As [`Room::resize`].
+    pub fn resize(&mut self, charge: &mut Charge, bytes: usize) -> bool {
+        self.room().resize(charge, bytes)
+    }
+
     /// A new budget node under this proc's, of at most `limit` bytes.
     /// What is charged to it counts in this proc's node too.
     ///
@@ -810,7 +855,6 @@ impl<'w, S, P> Env<'w, S, P> {
         if !self.room_in(self.core.nodes_full()) {
             return BudgetId::detached();
         }
-        self.declared.worked = true;
         self.core.add_budget(Some(self.budget), limit)
     }
 
@@ -836,7 +880,6 @@ impl<'w, S, P> Env<'w, S, P> {
             self.declared.misstep(Misstep::RetiredCharged(budget));
             return;
         }
-        self.declared.worked = true;
         self.core.retire_budget(budget);
     }
 
@@ -906,7 +949,6 @@ impl<'w, S, P> Env<'w, S, P> {
         if !self.room_in(self.core.procs_full()) {
             return ProcId::detached();
         }
-        self.declared.worked = true;
         let id = self.core.add_proc(parent, budget);
         self.spawned.push_back((id, part));
         id
@@ -924,7 +966,6 @@ impl<'w, S, P> Env<'w, S, P> {
         if !self.room_in(self.core.asks_full()) {
             return AskId::detached();
         }
-        self.declared.worked = true;
         self.core.ask(self.me)
     }
 
@@ -943,10 +984,7 @@ impl<'w, S, P> Env<'w, S, P> {
     ))]
     pub fn answered(&mut self, id: AskId) -> bool {
         match self.core.answered(id) {
-            Some(true) => {
-                self.declared.worked = true;
-                true
-            }
+            Some(true) => true,
             Some(false) => {
                 self.core.wait_answer(self.me, id);
                 false
@@ -982,11 +1020,7 @@ impl<'w, S, P> Env<'w, S, P> {
         ensures final(self).kept(), old(self).framed(&*final(self)),
     ))]
     pub fn ask_again(&mut self, id: AskId) -> Option<bool> {
-        let answered = self.core.ask_again(self.me, id)?;
-        if answered {
-            self.declared.worked = true;
-        }
-        Some(answered)
+        self.core.ask_again(self.me, id)
     }
 }
 

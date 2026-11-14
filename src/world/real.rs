@@ -222,10 +222,11 @@ mod host {
         #[test]
         fn the_real_loop_hands_on_a_misstep_and_keeps_running() {
             let mut world = logged();
-            let spinner = world.spawn(
+            let stray = world.spawn(
                 None,
+                // Retires a node that is not under its own.
                 script(|env| {
-                    env.again();
+                    env.retire(BudgetId::detached());
                     Poll::Pending
                 }),
             );
@@ -247,7 +248,10 @@ mod host {
             let mut real = Real::new().unwrap();
             real.run(&mut world, &mut Edge::new(), &mut |event| seen.push(event))
                 .unwrap();
-            assert_eq!(seen, [(spinner, Misstep::AgainWithoutWork)]);
+            assert_eq!(
+                seen,
+                [(stray, Misstep::NodeOutsideTree(BudgetId::detached()))]
+            );
             assert_eq!(world.state().tags(), [1], "the rest of the world ran on");
         }
 

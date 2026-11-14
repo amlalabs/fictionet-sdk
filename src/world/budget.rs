@@ -101,6 +101,18 @@ pub struct Charge {
     held: Id<Held>,
 }
 
+impl Charge {
+    /// The bytes it stands for.
+    pub fn bytes(&self) -> usize {
+        self.bytes
+    }
+
+    /// The node it counts against.
+    pub fn node(&self) -> BudgetId {
+        self.node
+    }
+}
+
 /// A charge not given back yet: its node and its bytes. The budget tree
 /// keeps one for each [`Charge`] it made, until that charge is given back
 /// or its node retires, so that a charge is given back once, and by
@@ -347,7 +359,8 @@ pub(super) struct Budgets {
     charges: IndexedArena<Held, CHARGES>,
     /// How many times bytes of other procs may go through a node past the
     /// oldest wait it has no room for before that wait holds its
-    /// reservation. See [`World::with_room_skip_bound`](super::World::with_room_skip_bound).
+    /// reservation: [`ROOM_SKIP_BOUND`](super::ROOM_SKIP_BOUND) in a
+    /// world a program runs.
     skips: usize,
     /// The rule the explorer has taken out of the core, if any. It is kept
     /// here, where the budget rules read it, and the rest of the core
@@ -513,7 +526,9 @@ impl Budgets {
 }
 
 impl Budgets {
-    /// Sets the skip bound for waits for room.
+    /// Sets the skip bound for waits for room, for a check of the
+    /// reservation.
+    #[cfg(any(test, feature = "explore"))]
     pub(super) fn set_skips(&mut self, skips: usize) {
         self.skips = skips;
     }
@@ -753,11 +768,87 @@ impl Budgets {
         }
     }
 
+    /// Makes `charge` stand for `more` bytes more, counted against its
+    /// node and every node above it, if the tree holds the charge and the
+    /// bytes fit. False, with nothing changed, if not.
+    #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_spec(result =>
+        requires old(self).valid_tree(), old(self).charges_kept(),
+        ensures final(self).valid_tree(), final(self).charges_kept(),
+            final(charge).node_of() == old(charge).node_of(),
+            result ==> old(self).holds(*old(charge))
+                && old(self).charged(*final(self), old(charge).node_of(), more)
+                && final(self).holds(*final(charge))
+                && final(charge).bytes_of() == old(charge).bytes_of() + more,
+            !result ==> *final(self) == *old(self) && *final(charge) == *old(charge)
+    ))]
+    pub(super) fn grow(&mut self, charge: &mut Charge, more: usize) -> bool {
+        let Some(bytes) = charge.bytes.checked_add(more) else {
+            return false;
+        };
+        if !self.holds_charge(charge) || self.room(charge.node) < more {
+            return false;
+        }
+        #[cfg(all(verus_keep_ghost, verus_budget))]
+        proof! { BudgetId::ordered(); Node::keys_compare(); }
+        self.count(charge.node, more);
+        #[cfg(all(verus_keep_ghost, verus_budget))]
+        let counted = verus_exec_expr!(Ghost(*self));
+        charge.bytes = bytes;
+        self.charges.replace(
+            charge.held,
+            Held {
+                node: charge.node,
+                bytes,
+            },
+        );
+        #[cfg(all(verus_keep_ghost, verus_budget))]
+        proof! { Budgets::nodes_alike(counted@, *self); }
+        true
+    }
+
+    /// Makes `charge`, which the tree holds, stand for `less` bytes fewer,
+    /// and gives those back to its node and every node above it. The node
+    /// if that freed room, as [`release`](Self::release).
+    #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_spec(result =>
+        requires old(self).valid_tree(), old(self).charges_kept(),
+            old(self).holds(*old(charge)), less <= old(charge).bytes_of(),
+            old(self).refundable(old(charge).node_of(), less),
+        ensures final(self).valid_tree(), final(self).charges_kept(),
+            final(self).holds(*final(charge)),
+            final(charge).node_of() == old(charge).node_of(),
+            final(charge).bytes_of() == old(charge).bytes_of() - less,
+            old(self).released(*final(self), old(charge).node_of(), less),
+            result.is_some() == (old(self).lookup(old(charge).node_of()).is_some() && less > 0),
+            result.is_some() ==> result.unwrap() == old(charge).node_of()
+    ))]
+    pub(super) fn shrink(&mut self, charge: &mut Charge, less: usize) -> Option<BudgetId> {
+        #[cfg(all(verus_keep_ghost, verus_budget))]
+        let before = verus_exec_expr!(Ghost(*self));
+        #[cfg(all(verus_keep_ghost, verus_budget))]
+        proof! { BudgetId::ordered(); Node::keys_compare(); }
+        charge.bytes -= less;
+        self.charges.replace(
+            charge.held,
+            Held {
+                node: charge.node,
+                bytes: charge.bytes,
+            },
+        );
+        #[cfg(all(verus_keep_ghost, verus_budget))]
+        proof! { Budgets::nodes_alike(before@, *self); }
+        if self.uncount(charge.node, less) {
+            Some(charge.node)
+        } else {
+            None
+        }
+    }
+
     /// Takes `bytes` off `id` and every node above it.
     #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_spec(result =>
         requires old(self).valid_tree(), old(self).refundable(id, bytes),
         ensures final(self).valid_tree(), old(self).released(*final(self), id, bytes),
-            result == (old(self).lookup(id).is_some() && bytes > 0)
+            result == (old(self).lookup(id).is_some() && bytes > 0),
+            final(self).charges == old(self).charges,
     ))]
     fn uncount(&mut self, id: BudgetId, bytes: usize) -> bool {
         if !self.contains(id) {
@@ -772,6 +863,7 @@ impl Budgets {
         let own_only = without!(self, CountsOwnOnly);
         #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_spec(progress =>
             invariant self.walking(*old(self), id, -(bytes as int), progress.index@, progress.seq().len() as int),
+                self.charges == old(self).charges,
             invariant_except_break self.follows(at, old(self).path(id), progress.index@ as nat),
             ensures self.walked(*old(self), id, -(bytes as int))
         ))]
@@ -887,7 +979,7 @@ impl Budgets {
     #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_spec(result =>
         ensures result == self.holds(*charge)
     ))]
-    fn holds_charge(&self, charge: &Charge) -> bool {
+    pub(super) fn holds_charge(&self, charge: &Charge) -> bool {
         match self.charges.get(charge.held) {
             Some(held) => held.node == charge.node && held.bytes == charge.bytes,
             None => false,

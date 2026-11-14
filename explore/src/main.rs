@@ -1800,27 +1800,6 @@ impl Exploration {
                     &core(Variant::Without(Mutation::None)),
                     Expect::Holds,
                 ));
-                // A proc that spins, calling `again` having done nothing, is
-                // ended by the world; without that rule it keeps the clock
-                // still for good. In the controls' bound, so the cycle is found
-                // well within the state ceiling, beside the same world with the
-                // rule kept.
-                let spinning = |mutation| WorldCore {
-                    variant: Variant::Without(mutation),
-                    bound: Bound::CONTROLS,
-                };
-                let spins = failed([
-                    check(
-                        "world core with free procs that may spin, every rule of the core kept",
-                        &spinning(Mutation::None),
-                        Expect::Holds,
-                    ),
-                    check(
-                        "world core with free procs that may spin, without the rule AgainUnchecked takes out, as LabClock without_idlewoken (control)",
-                        &spinning(Mutation::AgainUnchecked),
-                        Expect::ClockStill,
-                    ),
-                ]);
                 let without: usize = world_core::CONTROLS
                     .into_iter()
                     .map(|(mutation, broken, model)| {
@@ -1836,7 +1815,6 @@ impl Exploration {
                     })
                     .sum();
                 kept + without
-                    + spins
                     + failed([
                         check("world core", &core(Variant::Holds), Expect::Holds),
                         check(

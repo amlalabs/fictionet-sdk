@@ -99,23 +99,20 @@
 //! most, kept in its slot, and a retired proc has no slot. `step` asserts
 //! it before it returns, in every build. A step that never lets the
 //! ready queue empty, such as two procs that send each other packets with
-//! no delay, never returns: that is a program that does not halt. A proc
-//! that calls [`Env::again`] in a step that did no work, which would keep
-//! the clock still for good, is ended instead, as [`World::cancel`] ends
-//! it, and `step` returns at once with it and its [`Misstep`] in
-//! [`Turn::Ended`], which the caller must handle; stepping again at the
-//! same time goes on with the turn. Before, a debug build panicked there
-//! and a release build stepped it for good. Of the loops on `step`,
-//! [`lab`] stops with [`LabError::Misstep`], the real loop
-//! ([`Real::run`]) hands the misstep to its caller and goes on, and the
-//! async runtime panics, since its tasks cannot misstep.
+//! no delay, or a proc that calls [`Env::again`] every time it is stepped,
+//! never returns: that is a program that does not halt.
 //!
-//! A proc that breaks another rule of its calls on the [`Env`], such as
-//! using an end that belongs to another proc, is ended the same way, with
-//! the [`Misstep`] that names the rule; the call that broke it changes
-//! nothing. A misstep in a proc's [`Step::cancel`] is reported the same
-//! way, by the next [`World::step`], though its proc was retiring
-//! already.
+//! A proc that breaks a rule of its calls on the [`Env`], such as using
+//! an end that belongs to another proc, is ended, as [`World::cancel`]
+//! ends it, and `step` returns at once with it and the [`Misstep`] that
+//! names the rule in [`Turn::Ended`], which the caller must handle;
+//! stepping again at the same time goes on with the turn. The call that
+//! broke the rule changes nothing. Of the loops on `step`, [`lab`] stops
+//! with [`LabError::Misstep`], the real loop ([`Real::run`]) hands the
+//! misstep to its caller and goes on, and the async runtime panics, since
+//! its tasks cannot misstep. A misstep in a proc's [`Step::cancel`] is
+//! reported the same way, by the next [`World::step`], though its proc
+//! was retiring already.
 //!
 //! # Maxima
 //!
@@ -148,8 +145,8 @@
 //! a node and a byte count, given back with [`Env::release`]. A charge
 //! that fits goes through, and one that does not waits alone, as a packet
 //! sent on a link whose paying node is full does; a release readies the
-//! waits that now fit, oldest first, and a wait passed over too often
-//! holds its node's reservation ([`World::with_room_skip_bound`]). The
+//! waits that now fit, oldest first, and a wait passed over
+//! [`ROOM_SKIP_BOUND`] times holds its node's reservation. The
 //! queues of an attachment count their frames against the node that pays
 //! for it, so the world holds no more of a sandbox's frames than that
 //! node has room for. A fork of a world forks the tree with its counts.
@@ -344,11 +341,6 @@ pub struct Stepped {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Fork)]
 #[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
 pub enum Misstep {
-    /// It called [`Env::again`] in a step that did no work: it took no
-    /// packet, queued none, made nothing, handed on or closed no end, and
-    /// took or gave back no charge. Stepped again at once, it would do
-    /// the same for good, and keep the clock still.
-    AgainWithoutWork,
     /// It used, handed on, let go of or took an end that belongs to
     /// another proc.
     ForeignEnd(LinkEnd),
@@ -400,9 +392,6 @@ pub enum Arena {
 impl std::fmt::Display for Misstep {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Misstep::AgainWithoutWork => {
-                f.write_str("a proc called again() in a step that did no work")
-            }
             Misstep::ForeignEnd(end) => {
                 write!(f, "a proc used {end:?}, which belongs to another proc")
             }
@@ -439,13 +428,12 @@ impl std::fmt::Display for Misstep {
 
 impl std::error::Error for Misstep {}
 
-/// The room skip bound a world has unless it is built with another, by
-/// [`World::with_room_skip_bound`].
+/// How many charges may pass the oldest wait for room in a node before
+/// that wait holds the node's reservation ([`Env::charge`]).
 pub const ROOM_SKIP_BOUND: usize = 4;
 
 impl<S, P> World<S, P> {
-    /// An empty world with state `state`, its clock at zero, and the room
-    /// skip bound [`ROOM_SKIP_BOUND`].
+    /// An empty world with state `state`, and its clock at zero.
     pub fn new(state: S) -> World<S, P> {
         World {
             core: Core::new(Instant::ZERO, ROOM_SKIP_BOUND),
@@ -455,32 +443,11 @@ impl<S, P> World<S, P> {
         }
     }
 
-    /// The world, with `skips` as its room skip bound: how many charges
-    /// may pass the oldest wait for room in a node before that wait holds
-    /// the node's reservation. Set it where the world is built, before any
-    /// proc waits.
-    ///
-    /// A charge that fits goes through, and one that does not waits, so a
-    /// large charge under steady small ones could wait until its own timer
-    /// ends it. The bound is the count of passes after which it does not:
-    /// once charges of other procs, or packets of theirs counted against
-    /// the node, none of whose own waits is older, have gone through a
-    /// node with a limit `skips` times while the oldest wait under it that
-    /// it had no room for waited, that wait holds the node's one
-    /// reservation. Then no bytes of another proc may go through the node
-    /// into the room the wait needs, while bytes that leave that room
-    /// still go through. The reservation goes when its wait is served or
-    /// ends: its proc's step does not ask for that room again, or its proc
-    /// retires. With `0`, the oldest such wait holds the reservation as
-    /// soon as it waits. A count, not a time, so that a world with no
-    /// traffic reserves nothing, and a run's reservations follow from its
-    /// calls alone.
-    ///
-    /// A reservation stands until its wait ends, and nothing else ends it.
-    /// So a proc that waits for room with no timer of its own, at a node
-    /// where room frees only when another proc's charge goes through,
-    /// holds that node for good once it has the reservation: give every
-    /// wait for room a timer ([`timeout`]) where that can happen.
+    /// The world, whose waits for room hold their reservation after
+    /// `skips` passes in place of [`ROOM_SKIP_BOUND`]: for the checks of
+    /// the reservation, which run it at bounds small enough to reach. A
+    /// world a program runs has the one bound.
+    #[cfg(any(test, feature = "explore"))]
     pub fn with_room_skip_bound(mut self, skips: usize) -> World<S, P> {
         self.core.budgets.set_skips(skips);
         self
@@ -499,12 +466,18 @@ impl<S, P> World<S, P> {
             .as_ref()
     }
 
-    /// The world's state, to change. A proc whose wait the change ends
-    /// learns of it the next time it is stepped for another reason; an
-    /// answer to an ask is given with [`answer`](Self::answer), which
+    /// The world's state, to change. A proc learns of the change when it
+    /// is next stepped: [`ring`](Self::ring) the proc the change is for.
+    /// An answer to an ask is given with [`answer`](Self::answer), which
     /// readies the proc that asked.
     pub fn state_mut(&mut self) -> &mut S {
         &mut self.state
+    }
+
+    /// Rings proc `proc`, as [`Env::ring`] does: the next step steps it,
+    /// whatever it waits for. A proc that has retired hears nothing.
+    pub fn ring(&mut self, proc: ProcId) {
+        self.core.ready(proc);
     }
 
     /// A new link between two ends, each of whose queues holds at most
@@ -811,10 +784,6 @@ impl<S, P: Step<S, P, Output = ()>> World<S, P> {
             false,
         );
         let poll = part.step(&mut env);
-        // A proc that goes again having done no work would be stepped again
-        // at once, do the same, and keep the clock still for good: the world
-        // ends it, and reports why.
-        let spun = declared.again && !declared.worked && !without!(self.core, AgainUnchecked);
         let noted = declared.misstep;
         for _ in 0..spawned.len() {
             let (child, part) = spawned.pop_front().expect("within the length");
@@ -833,7 +802,6 @@ impl<S, P: Step<S, P, Output = ()>> World<S, P> {
             Poll::Pending => {
                 let misstep = match noted {
                     Some(misstep) => Some(misstep),
-                    None if spun => Some(Misstep::AgainWithoutWork),
                     None if !self.core.install(id, declared) => Some(Misstep::ArmingMaximum),
                     None => None,
                 };

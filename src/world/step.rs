@@ -41,13 +41,9 @@ use vstd::prelude::*;
 /// - A wake time is later than [`Env::now`]. [`Env::wake_at`] refuses
 ///   any other time with [`NotAfterNow`](super::NotAfterNow), and the step
 ///   passes that refusal up or takes it to mean the time has come.
-/// - [`Env::again`] means "I did work and have more". A step that did
-///   nothing does not call it. In debug builds the world checks this
-///   after each step: a step that called `again` and in that same step
-///   took no packet, queued none, made no proc, link, ask or budget node,
-///   closed or handed on no end, and took or gave back no charge fails an
-///   assertion that names its type. A call that changed nothing, such as
-///   closing a closed end or sending into a closed link, is not work.
+/// - [`Env::again`] means "I made progress and have more". A step that
+///   made none does not call it: one that calls it every time keeps the
+///   world's turn from settling.
 /// - What a step waits for is declared afresh each time it returns
 ///   `Pending`. Whatever it declared the time before is forgotten when it
 ///   is stepped.

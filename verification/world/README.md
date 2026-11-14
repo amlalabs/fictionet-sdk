@@ -91,8 +91,8 @@ fits still goes through. A release readies every wait whose bytes now go
 through, oldest first. Each node with a limit watches the oldest wait
 under it that it has no room for, and counts the times bytes of other
 procs, none of whose waits is older, go through it while that wait
-waits; at the world's skip bound (`World::with_room_skip_bound`, 4
-unless the world is built with another) that wait holds the node's one
+waits; at the skip bound (`ROOM_SKIP_BOUND`, 4, which only a check of
+the reservation builds a world without) that wait holds the node's one
 reservation until it is served, its step does not ask again, or its proc
 retires. A proc's own timer ends any wait. The bound is a count, not a
 time, so a world with no traffic reserves nothing.
@@ -106,7 +106,7 @@ relative to what they name, as the key of a state. Run them with
 
 | Exploration | Claim | Controls | Status |
 | --- | --- | --- | --- |
-| `world-core` | Free procs on the core's primitives, stepped one at a time. At each step of each proc the explorer chooses what it does: sleep 1 or 2 ms, read, send or close on the link it holds (and, in the world the core's mutations run in, wait for the other end to take a packet it sent, `Env::wait_taken`), charge 1 or 8 bytes or give the charge back, spawn a child into a node of 10 bytes its children share or into its own, read or close the inbox its children post to, post to its parent's inbox, ask the outside or look for the answer, or end, which cancels its children. A step that did work goes again; a step that waits does so with a wake 2 ms out. The bound: three procs at the start, two of them on a link with room for one packet; two spawns; five steps in all, after which the procs may only end. The lab moves time to the deadline or one or two milliseconds past it once no proc is ready, and answers asks at any turn. On every state: once the ready queue is empty the deadline is none or later than now (StepPost); a proc waiting to read an end with a packet, or a closed link, is ready, and so is the oldest poster to an inbox once its packet fits there (NoLostWake, with PostLost); a fired wake is out of its slot and is delivered before time moves again (WakeOnce); no wait, post, wait for room or ask names a retired proc (NoStale); a proc whose wait for room the core's own rule says goes through (`View::rooms`), or that waits to send a packet `View::fits` says fits, is ready (RoomFits); in the shared node's cases, the large wait is served or ended by its timer within 32 ms (NoStarvation). Beside the free procs, two cases of a node of 10 bytes shared by a large wait for all of it and a small proc that must charge a byte to give one back: with the skip bound at 0, where the small proc's own timer is the only way out, and with the bound at 3, where the small charges pass the wait three times before it holds the reservation. And a tree: a root that ends its branch, whose twig is under it, at 2 ms with `Env::cancel` and is done at 3 ms while its own twig waits; a proc of it that has retired has no live proc under it (CancelReaches), and each child's cancel comes before its parent's (ChildrenFirst). On the graph: no cycle keeps the clock still, and no state with procs left has nothing to do (TimeMoves). | beside two free procs, one spawn and two steps: a proc that declares nothing (deadlock); a proc that goes again for nothing, one that also arms a wake on every step, and one that also spawns a child on every step (each a cycle with the clock still); two procs that each wait for the other (deadlock); a lab that moves time with procs ready (WakeOnce); an allocator that sleeps and retries (RoomFits); the shared node with a skip bound its small charges never reach (NoStarvation, at 32 ms); a root that spawns the branch's twig under itself and says it is the branch's (CancelReaches); a branch that notes its end before its twig's (ChildrenFirst) | Holds: 1,764,195 states, 4,134,927 transitions, depth 12, 43 s, within the explorer's ceiling of 2,000,000 states, 0.79 GiB at its peak under the 6 GiB cap. The timer case: 3,046 states, depth 15. The bound of 3: 6,890 states, depth 21. Each control finds what it names. |
+| `world-core` | Free procs on the core's primitives, stepped one at a time. At each step of each proc the explorer chooses what it does: sleep 1 or 2 ms, read, send or close on the link it holds (and, in the world the core's mutations run in, wait for the other end to take a packet it sent, `Env::wait_taken`), charge 1 or 8 bytes or give the charge back, spawn a child into a node of 10 bytes its children share or into its own, read or close the inbox its children post to, post to its parent's inbox, ask the outside or look for the answer, or end, which cancels its children. A step that made progress goes again; a step that waits does so with a wake 2 ms out. The bound: three procs at the start, two of them on a link with room for one packet; two spawns; five steps in all, after which the procs may only end. The lab moves time to the deadline or one or two milliseconds past it once no proc is ready, and answers asks at any turn. On every state: once the ready queue is empty the deadline is none or later than now (StepPost); a proc waiting to read an end with a packet, or a closed link, is ready, and so is the oldest poster to an inbox once its packet fits there (NoLostWake, with PostLost); a fired wake is out of its slot and is delivered before time moves again (WakeOnce); no wait, post, wait for room or ask names a retired proc (NoStale); a proc whose wait for room the core's own rule says goes through (`View::rooms`), or that waits to send a packet `View::fits` says fits, is ready (RoomFits); in the shared node's cases, the large wait is served or ended by its timer within 32 ms (NoStarvation). Beside the free procs, two cases of a node of 10 bytes shared by a large wait for all of it and a small proc that must charge a byte to give one back: with the skip bound at 0, where the small proc's own timer is the only way out, and with the bound at 3, where the small charges pass the wait three times before it holds the reservation. And a tree: a root that ends its branch, whose twig is under it, at 2 ms with `Env::cancel` and is done at 3 ms while its own twig waits; a proc of it that has retired has no live proc under it (CancelReaches), and each child's cancel comes before its parent's (ChildrenFirst). On the graph: no cycle keeps the clock still, and no state with procs left has nothing to do (TimeMoves). | beside two free procs, one spawn and two steps: a proc that declares nothing (deadlock); a proc that goes again for nothing, one that also arms a wake on every step, and one that also spawns a child on every step (each a cycle with the clock still); two procs that each wait for the other (deadlock); a lab that moves time with procs ready (WakeOnce); an allocator that sleeps and retries (RoomFits); the shared node with a skip bound its small charges never reach (NoStarvation, at 32 ms); a root that spawns the branch's twig under itself and says it is the branch's (CancelReaches); a branch that notes its end before its twig's (ChildrenFirst) | Holds: 1,998,527 states, 4,617,148 transitions, depth 12, 23 s, within the explorer's ceiling of 2,000,000 states. The timer case: 3,459 states, depth 15. The bound of 3: 8,484 states, depth 21. Each control finds what it names. |
 | `world-edge` | Two attachments of four frames each, through devices, lanes, the core's `Edge` and a world that echoes them, paid by nodes with room for one frame. On every state: each attachment's frames reach the world and come back in order (InOrder); every frame sent is in its device, a lane, the adapter, the world or back in its sandbox, once (NoLoss); a device and its ingress lane hold no more than the lane, and the world no more than the paying node (Bounded). | an adapter with one shared queue that puts a refused frame at the back and goes on (InOrder); a device that pulls into a full lane (Bounded) | Holds: 2,410 states, 6,803 transitions, 285 ms. Each control finds what it names. |
 
 ### The core with a rule taken out
@@ -155,30 +155,26 @@ found the break.
 | `RefusalKeepsCount`: a refused charge stays counted against the proc's node | Rollback | 8 | `RegionTree_without_rollback` |
 | `ReusesIds`: a proc spawned into a retired proc's slot gets its id | FreshIds | 1,136 | a retired proc's id reused |
 | `RetireLeavesChildren`: a proc that finishes retires before its children are cancelled | NodesHeld | 15 | a proc that finishes retires before its children |
-| `AgainUnchecked`: a proc that calls `again()` having done no work is stepped again | TimeMoves (a cycle with the clock still) | 102,899 (in the controls' bound) | `LabClock_without_idlewoken` |
-
 `JobContext_without_borrow` has no mutation: the rule it took out, that
 a job's context is not retired while it is lent, is held by the borrow
 of `Env`, which lends a step the core for the length of the step and no
 longer, so the compiler refuses a program that keeps it.
 
 `LabClock_without_idlewoken` took out the rule that a task waiting for
-idle in a loop does not keep the clock still. On the new core that rule
-is `step_one`'s for `again()`: a proc that calls it in a step that did no
-work is ended, as `World::cancel` ends it, and the step returns the
-`Misstep` with the proc: `step_one` in its `Stepped`, `World::step` as
-`Turn::Ended`, which the caller must handle. Before, it was a
-`debug_assert!`, whose panic ended the whole exploration, and a release
-build did not check it at all. The world stores no misstep, so none is
-part of its key. The lab reads the misstep from the `Stepped` of the
-step that made it.
+idle in a loop does not keep the clock still. The new core has no such
+rule to take out. A proc that calls `again()` says it made progress and
+has more, and the world steps it again in the same turn: only the proc
+knows what its progress is, and a rule that read it from the core's
+calls was passed by a proc that takes a charge and gives it back
+(`Spins`, below), and ended a proc whose progress was between its own
+parts. A proc that calls `again()` for good is a program that does not
+halt, as two procs that send each other packets with no delay are, and
+the three spinning controls (`Spins`, `ArmsAndSpins`, `SpawnsAndSpins`)
+show the explorer finds it: TimeMoves, as a cycle with the clock still.
 
-Its control runs in the controls' bound (two procs, one spawn, two
-steps) with the tree and the allocator pair, where a free proc may spin,
-calling `again()` having done nothing. With the rule kept every spinning
-proc is ended (MisstepEnds), and the world holds: 25,724 states, depth
-25. Without it (`AgainUnchecked`), the explorer finds a cycle with the
-clock still at 102,899 states, a verdict well within the ceiling.
+A proc that breaks a rule of its calls is ended (MisstepEnds). In the
+world the mutations run in, a free proc may give its charge back twice,
+which is `Misstep::ForeignCharge`.
 
 ### What Holds does not check
 

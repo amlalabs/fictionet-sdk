@@ -101,18 +101,22 @@ mod tests {
     fn a_proc_that_missteps_stops_the_lab() {
         let mut world = logged();
         world.spawn(None, sleep(crate::time::ms(5)));
-        let spinner = world.spawn(
+        let stray = world.spawn(
             None,
+            // Retires a node that is not under its own.
             script(|env| {
-                env.again();
+                env.retire(super::super::BudgetId::detached());
                 Poll::Pending
             }),
         );
         assert_eq!(
             lab(&mut world, &mut Edge::new()),
-            Err(LabError::Misstep(spinner, Misstep::AgainWithoutWork))
+            Err(LabError::Misstep(
+                stray,
+                Misstep::NodeOutsideTree(super::super::BudgetId::detached())
+            ))
         );
-        assert!(!world.view().is_live(spinner), "the world ended it");
+        assert!(!world.view().is_live(stray), "the world ended it");
         assert_eq!(world.now(), at(0), "the lab stopped at once");
     }
 
