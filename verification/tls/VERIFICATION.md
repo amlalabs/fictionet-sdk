@@ -408,6 +408,51 @@ without end; the second has a bound of 8 and runs out of memory on the
 wake path instead. The cause is the one recorded in
 `verification/layer/VERIFICATION.md` under "Kani on main `3db7a847e`".
 
+### Open since November 13, 2026
+
+The three harnesses are open. Each reaches CBMC and runs out its 60 s
+under `cargo xtask kani` without a verdict, and no check fails. The 18
+PLC harnesses in `verification/layer-runtime/kani/plc.rs` are open for the
+same reason.
+
+The cause is in Kani 0.68 with CBMC 6.11. When a value of an enum is made
+on two paths and dropped after they join, Kani drops variants that
+neither path built. The layer's `on_event` returns a
+`Result<Admit<StreamEvent>, HandshakeError>`, and on the joined paths
+CBMC also drops a `StreamEvent::Data`. That `Chunk` does not exist, and
+everything read through it is unknown. Its drop reaches `Chunk::drop`,
+which upgrades the backing's `Weak` link to its pool. std's
+`Weak::upgrade` retries a compare-and-swap, and on unknown values CBMC
+unrolls that retry without bound. A second effect makes it worse: an
+empty `Vec` in a struct shaped like `BudgetInner` gets its elements
+dropped when an `Arc` of the struct drops. Both reproduce with std types
+alone, written up with their commands in the CRM at
+`crm/upstream-bugs/kani-empty-vec-drop-in-arc-20261113.md`.
+
+Before November 13 the phantom drops also walked the budget's waiter
+list and every wake it reaches. Under Kani the waiter list is now an
+array of two places, and a child's wake has one visit place. The runs
+after those changes, on a machine shared with other build jobs, were
+these:
+
+| Harness | Kani build | Check, all phases | Loop unrolled most |
+| --- | --- | --- | --- |
+| `a_completion_credits_the_pending_write_once_at_its_fence` | 122.1 s | 229.2 s | `Weak::upgrade`'s retry, 205 times |
+| `a_reset_drops_what_is_owed_and_sends_only_a_reset` | 92.2 s | 338.4 s | `Weak::upgrade`'s retry, 149 times |
+| `a_write_is_acknowledged_once_after_its_ciphertext_completes` | 112.2 s | 270.6 s | none more than 8 times |
+| PLC `each_request_gets_one_answer_in_order_zero_pdu_1` | 85.1 s | 80.9 s | none more than 18 times |
+
+In each, CBMC's 60 s ran out before the solver. In the write and PLC
+harnesses no loop dominates, so their time goes to the size of what CBMC
+executes symbolically.
+
+These harnesses move to the core's integer budgets in M7, which replace
+the budget and pool in `fictionet-buf`. The pool also keeps a task's std
+waker (`waiter: Option<Waker>` in `buf/src/pool.rs`). Dropping a pool
+drops that waker through its function table, which a proof checker
+resolves to the drop of every waker type. The budget's waiters no longer
+have that fan-out, and M7 drops the pool's.
+
 ## Entropy: `entropy.rs`
 
 A connection's randomness comes from the random stream of its
@@ -431,17 +476,36 @@ ECDSA key and an RSA-2048 key from the rustls test CA, for each group
   connections with different run states, stepped alternately on one
   thread, send exactly what each sends alone: no state is shared between
   connections, and nothing depends on a thread-local.
+- `key_shares_follow_the_stream_they_are_handed`: for each of the
+  provider's groups, two streams seeded alike give the same key share,
+  two seeded otherwise give different ones, and two exchanges in turn
+  from one stream, as two connections of one run make, give different
+  ones.
+- `a_connection_on_the_sdks_run_state_draws_from_its_own_stream`:
+  connections whose run states come from the SDK's own `run_state`, so
+  rustls draws through `provider.rs`'s `SecureRandom` for
+  `fictionet::Stream`, send the same bytes from the same lab seed, and the
+  second connection of a run sends other bytes than the first.
 
-All three pass. The tests took this form when the randomness moved from
-the provider into the run state (2026-11-13). The mutation runs below were
-made against the earlier provider, which held the entropy itself, and
-have not been repeated since:
+All five pass. The first three took this form when the randomness moved
+from the provider into the run state (2026-11-13). The mutations were
+first made against the earlier provider, which held the entropy itself.
+They were made again on 2026-11-13 against the current code, each
+applied alone, `cargo test -p fictionet --test it tls::entropy` run, and
+the change reverted. The X25519 secret is now drawn in rustls's
+key-exchange group (`rustls/src/crypto/ring/kx.rs`), and a connection's
+stream is the run state's `fictionet::Stream`. Against the first three
+tests alone two mutations survived, the last two rows; the two tests
+above were added for them, and the table is the run with all five:
 
-| Mutation of `provider.rs` | Result |
-| --- | --- |
-| X25519 secrets from `ring::rand::SystemRandom` (operating-system randomness) | all three fail; first: `example.test X25519 TLSv1_2: the same seeds sent different bytes` |
-| `CxRandom::fill` from one process-wide seeded source instead of its own | all three fail; the interleaving test with `connection a` |
-| X25519 secrets constant, ignoring the entropy | `each_part_...` fails with `key exchange`; the other two pass |
+| Mutation | Earlier provider | 2026-11-13, five tests |
+| --- | --- | --- |
+| X25519 secrets from `ring::rand::SystemRandom` (operating-system randomness) instead of the stream (`kx.rs`) | all three fail; first: `example.test X25519 TLSv1_2: the same seeds sent different bytes` | all five fail |
+| The stream filled from one process-wide seeded source instead of its own: the earlier `CxRandom::fill`; now `fictionet::Stream::fill` (`src/entropy.rs`) | all three fail; the interleaving test with `connection a` | all five fail |
+| The same mutation in `provider.rs`'s `SecureRandom` impl for `Stream`, which `run_state_from` hands to rustls | no counterpart | caught: `key_shares_...` fails with `X25519: the same seed gave another key share`, and `a_connection_on_the_sdks_run_state_...` with `the same lab seed sent different bytes`; the first three tests pass, since they give rustls their own counting stream |
+| X25519 secrets constant, ignoring the stream (`kx.rs`) | `each_part_...` fails with `key exchange`; the other two pass | caught: `key_shares_...` fails with `X25519: another seed gave the same key share`; the other four pass |
+
+All four are caught.
 
 What the tests do not cover: a draw whose bytes never reach the wire, or
 ambient randomness that happens to repeat within one process, would not
