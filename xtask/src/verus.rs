@@ -39,6 +39,15 @@ impl Subject {
         }
     }
 
+    /// Further modules a focused selection checks: the arena selection also
+    /// checks the indexed arena, which keeps its values in an arena.
+    fn also(self) -> &'static [&'static str] {
+        match self {
+            Self::Arena => &["store::grown::indexed"],
+            Self::Store | Self::Fixed | Self::World | Self::Budget => &[],
+        }
+    }
+
     /// Whether the selection verifies the containers it uses and imports
     /// their proofs, instead of focusing on one module of one crate.
     fn imports(self) -> bool {
@@ -173,6 +182,9 @@ pub fn run(args: &[String]) -> Result {
             command.env("CARGO_ENCODED_RUSTFLAGS", flags.join("\u{1f}"));
         } else {
             command.args(["--verify-module", module]);
+            for &also in subject.also() {
+                command.args(["--verify-module", also]);
+            }
         }
         let status = command.status();
         println!(
