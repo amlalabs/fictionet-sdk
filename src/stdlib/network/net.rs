@@ -15,8 +15,10 @@
 //! another, until it leaves on an end or an element keeps or drops it. A
 //! packet an element sends goes on a work list inside the net, never into
 //! a call of the next element, so a loop of elements runs no deeper than
-//! one call. After [`TURN`] packets from one end it yields with
-//! [`Env::again`], so one busy sandbox does not hold the world.
+//! one call. After [`TURN`] packets from one end, or once it has handed on
+//! about [`TURN`] packets in all, it yields with [`Env::again`], so one
+//! busy sandbox, or a broadcast flooded to many members, does not hold the
+//! world.
 //!
 //! # Wiring
 //!
@@ -74,8 +76,9 @@ use super::state::{MachineId, NetState, Network};
 pub use host::{EndHost, Listener, Programs};
 pub use lan::Lan;
 pub use router::Router;
-/// The most packets the net takes from one end in one step before it
-/// lets the rest of the world run, and steps again in the same turn.
+/// The most packets the net takes from one end in one step, and about the
+/// most it hands on in one step, before it lets the rest of the world run
+/// and steps again in the same turn.
 pub const TURN: usize = 64;
 
 /// One of an element's numbered connections: a packet comes in at a plug
@@ -435,14 +438,16 @@ fn close_unowned<S, P>(env: &mut Env<'_, S, P>, end: LinkEnd) {
 }
 
 /// Turns `items` to start at `*from`, wrapped to their number, and moves
-/// `*from` one place on, for the next step to start there.
-fn rotate<T>(items: &mut [T], from: &mut usize) {
+/// `*from` one place on, for the next step to start there. Returns where
+/// they start now.
+fn rotate<T>(items: &mut [T], from: &mut usize) -> usize {
     if items.is_empty() {
-        return;
+        return 0;
     }
     let start = *from % items.len();
     items.rotate_left(start);
     *from = start + 1;
+    start
 }
 
 /// What a [`Fabric`] holds: elements, the table of where each plug leads, and
@@ -478,6 +483,10 @@ struct Graph<E, M> {
     /// a link they lead to fills, no inbox or end always comes first.
     inboxes_from: usize,
     ends_from: usize,
+    /// The packets this step has handed on, out of the net on an end or
+    /// to a machine, since it began to read: once one more packet could
+    /// take it past [`TURN`], the step takes no more.
+    sent: usize,
     /// The machines attached before the net ran, which it opens in its
     /// first step.
     unopened: Vec<MachineId>,
@@ -628,6 +637,7 @@ impl<E: Element, M> Graph<E, M> {
             inboxes: Table::default(),
             inboxes_from: 0,
             ends_from: 0,
+            sent: 0,
             unopened: Vec::new(),
             door: None,
             ask: None,
@@ -852,8 +862,12 @@ impl<E: Element, M> Graph<E, M> {
     ) {
         match hop {
             Hop::Element(next, at) => self.work.push_back(Work::Element(next, at, packet, hops)),
-            Hop::Machine(machine) => self.work.push_back(Work::Machine(machine, packet, hops)),
+            Hop::Machine(machine) => {
+                self.sent += 1;
+                self.work.push_back(Work::Machine(machine, packet, hops));
+            }
             Hop::End(end) => {
+                self.sent += 1;
                 // A packet the end's link has no room for is dropped, as a
                 // full queue drops it, and the peer sends it again. The
                 // world's state counts it.
@@ -862,6 +876,25 @@ impl<E: Element, M> Graph<E, M> {
                 }
             }
         }
+    }
+
+    /// Takes `packet`, read from an end or an inbox, to `hop` and follows
+    /// it through the net. Returns how many packets it led the net to hand
+    /// on.
+    fn take<S: Network, P>(
+        &mut self,
+        env: &mut Env<'_, S, P>,
+        hop: Hop,
+        packet: Packet,
+        out: &mut Out,
+    ) -> usize
+    where
+        M: Machine<S, P>,
+    {
+        let before = self.sent;
+        self.send(env, hop, packet, 0);
+        self.follow(env, out);
+        self.sent - before
     }
 
     /// Keeps the wake `node` asked for in its last call, in place of the
@@ -1091,16 +1124,31 @@ impl<E: Element, M> Graph<E, M> {
         // What the changes and the wakes sent.
         self.follow(env, &mut out);
         let mut more = false;
+        // What the step reads from here hands on at most about [`TURN`]
+        // packets: it takes another only while one that hands on as many
+        // as the widest so far still fits. A packet a LAN floods to every
+        // member counts once for each, so one busy sender's broadcasts do
+        // not hold the members that take them. The next step starts at the
+        // first inbox or end this one left a packet waiting at.
+        self.sent = 0;
+        let mut widest = 0;
+        let mut full = false;
         // What the machines' connections sent, each packet in through its
         // machine's wire.
         let mut inboxes: Vec<(LinkEnd, MachineId)> =
             self.inboxes.iter().map(|(&end, &m)| (end, m)).collect();
-        rotate(&mut inboxes, &mut self.inboxes_from);
-        for (inbox, machine) in inboxes {
+        let start = rotate(&mut inboxes, &mut self.inboxes_from);
+        for (at, (inbox, machine)) in inboxes.into_iter().enumerate() {
             let mut taken = 0;
             loop {
                 if taken == TURN {
                     more = true;
+                    break;
+                }
+                if self.sent + widest > TURN && env.queued(inbox) > 0 {
+                    self.inboxes_from = start + at;
+                    more = true;
+                    full = true;
                     break;
                 }
                 // A packet followed in this loop can unplug the machine,
@@ -1113,19 +1161,30 @@ impl<E: Element, M> Graph<E, M> {
                 };
                 taken += 1;
                 if let Some(hop) = self.wire_of.get(&machine).copied() {
-                    self.send(env, hop, packet, 0);
-                    self.follow(env, &mut out);
+                    widest = widest.max(self.take(env, hop, packet, &mut out));
                 }
             }
+            if full {
+                break;
+            }
         }
-        let mut ends: Vec<(LinkEnd, (ElementId, Plug))> =
-            self.ends.iter().map(|(&end, &at)| (end, at)).collect();
-        rotate(&mut ends, &mut self.ends_from);
-        for (end, (element, plug)) in ends {
+        let mut ends: Vec<(LinkEnd, (ElementId, Plug))> = if full {
+            Vec::new()
+        } else {
+            self.ends.iter().map(|(&end, &at)| (end, at)).collect()
+        };
+        let start = rotate(&mut ends, &mut self.ends_from);
+        for (at, (end, (element, plug))) in ends.into_iter().enumerate() {
             let mut taken = 0;
             loop {
                 if taken == TURN {
                     more = true;
+                    break;
+                }
+                if self.sent + widest > TURN && env.queued(end) > 0 {
+                    self.ends_from = start + at;
+                    more = true;
+                    full = true;
                     break;
                 }
                 // A packet followed in this loop can unplug the end, which
@@ -1136,8 +1195,8 @@ impl<E: Element, M> Graph<E, M> {
                 match env.recv(end) {
                     Ok(Some(packet)) => {
                         taken += 1;
-                        self.send(env, Hop::Element(element, plug), packet, 0);
-                        self.follow(env, &mut out);
+                        let hop = Hop::Element(element, plug);
+                        widest = widest.max(self.take(env, hop, packet, &mut out));
                     }
                     Ok(None) => break,
                     Err(_closed) => {
@@ -1151,6 +1210,9 @@ impl<E: Element, M> Graph<E, M> {
                         break;
                     }
                 }
+            }
+            if full {
+                break;
             }
         }
         // A node asked, in this step, to be woken at a time that has come.
