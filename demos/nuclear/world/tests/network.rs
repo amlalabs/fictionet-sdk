@@ -5,9 +5,9 @@
 use std::net::{Ipv4Addr, SocketAddr};
 
 use fictionet::stdlib::codec::Wire;
-use fictionet::stdlib::network::{ConnError, Connection, ConnectionExt};
+use fictionet::stdlib::network::{ConnError, ConnectionExt};
 use fictionet::stdlib::protocols::modbus::{Frame, Request, Response};
-use fictionet::{Cx, Seed};
+use fictionet::{Cx, RunConnection, Seed};
 use fictionet_test_support::sandbox;
 use nuclear_world::driver::Driver;
 use nuclear_world::registers::{self, Plc};
@@ -21,7 +21,7 @@ const PAM1: Ipv4Addr = Ipv4Addr::new(192, 168, 95, 14);
 const MODBUS: u16 = 502;
 
 /// Sends one request on `conn` and returns the response to it.
-async fn exchange<C: Connection>(fcx: &Cx, conn: &mut C, request: &Request) -> Response {
+async fn exchange<C: RunConnection>(fcx: &Cx, conn: &mut C, request: &Request) -> Response {
     let pdu = request.to_pdu().expect("the request is valid");
     let bytes = Frame {
         transaction: 1,
