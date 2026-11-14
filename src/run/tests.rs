@@ -676,3 +676,34 @@ fn tasks_answering_over_a_pair_take_a_turn_per_hop() {
     assert!(seen_at < HOPS, "the outside wake waited for every hop");
     assert!(polls > HOPS, "each hop took a turn of its own");
 }
+
+/// A proc that goes again having done nothing, which the world ends.
+#[derive(fictionet_buf::Fork)]
+struct Spin;
+
+impl crate::world::Step<(), Spin> for Spin {
+    type Output = ();
+
+    fn step(&mut self, env: &mut crate::world::Env<'_, (), Spin>) -> Poll<()> {
+        env.again();
+        Poll::Pending
+    }
+}
+
+/// A turn a world ended for a misstep stops a run's turn with a panic: a
+/// run's tasks cannot misstep, so one marks a bug in the runtime.
+#[test]
+fn a_turn_ended_for_a_misstep_panics_in_a_run() {
+    let mut world: crate::world::World<(), Spin> = crate::world::World::new(());
+    let spinner = world.spawn(None, Spin);
+    let turned = world.step(world.now()).unwrap();
+    assert_eq!(
+        turned,
+        crate::world::Turn::Ended(spinner, crate::world::Misstep::AgainWithoutWork)
+    );
+    assert!(
+        panic_of(|| super::settled(turned)).is_some(),
+        "a misstep in a run panics"
+    );
+    assert!(panic_of(|| super::settled(crate::world::Turn::Settled)).is_none());
+}

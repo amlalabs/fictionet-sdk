@@ -7,6 +7,8 @@ use std::task::Poll;
 use fictionet::world::{Closed, Env, LinkEnd, ProcId, Step};
 use fictionet_buf::{Fork, Table};
 
+use super::net::{Door, NetId};
+
 /// The stdlib's part of a world's state: what its network procs share.
 /// A world keeps one in its state and says where with [`Network`].
 ///
@@ -33,6 +35,11 @@ pub struct NetState {
     /// The next IPv4 identification of each machine that shares one
     /// counter across its connections.
     ipv4_ids: Table<MachineId, u16>,
+    /// The net the next [`add_net`](Self::add_net) names.
+    nets: u32,
+    /// What each net that has not ended keeps here: the changes waiting
+    /// for it and its doors.
+    doors: Table<NetId, Door>,
 }
 
 impl NetState {
@@ -125,6 +132,33 @@ impl NetState {
         let id = *next;
         *next = id.wrapping_add(1);
         Some(id)
+    }
+
+    /// A new net: the name a [`Net`](super::net::Net) is made with, under
+    /// which the changes for it wait until it applies them.
+    pub fn add_net(&mut self) -> NetId {
+        let net = NetId::new(self.nets);
+        self.nets = self
+            .nets
+            .checked_add(1)
+            .expect("a world makes fewer than 2^32 nets");
+        self.doors.insert(net, Door::default());
+        net
+    }
+
+    /// What the world keeps for net `net`, until it ends.
+    pub(super) fn door(&mut self, net: NetId) -> Option<&mut Door> {
+        self.doors.get_mut(&net)
+    }
+
+    /// Forgets net `net`, which has ended, with the changes it did not
+    /// apply: the ends in them, which belong to no proc, are handed back
+    /// to be closed.
+    pub(super) fn close_door(&mut self, net: NetId) -> Vec<LinkEnd> {
+        self.doors
+            .remove(&net)
+            .map(Door::into_ends)
+            .unwrap_or_default()
     }
 }
 
@@ -285,6 +319,8 @@ impl<S: Network, P> Step<S, P> for Lease {
 
 #[cfg(test)]
 mod tests {
+    use crate::world::Turn;
+
     use std::net::{IpAddr, Ipv4Addr};
 
     use super::*;
@@ -424,6 +460,7 @@ mod tests {
         type Stack = crate::stdlib::NoStack<crate::stdlib::layer::ByteStream>;
         type Segments = crate::stdlib::network::tcp::NoSegments;
         type Socket = crate::stdlib::NoStack<crate::stdlib::layer::Datagrams<std::net::SocketAddr>>;
+        type Element = crate::stdlib::network::net::Elem;
     }
 
     impl From<Host> for Proc<Hosting> {
@@ -456,7 +493,7 @@ mod tests {
                 hand_on: false,
             },
         );
-        world.step(world.now()).unwrap();
+        assert_eq!(world.step(world.now()), Ok(Turn::Settled));
         assert!(
             world.state().bound[0].is_ok(),
             "the first bind takes the port"
@@ -486,7 +523,7 @@ mod tests {
                 hand_on: true,
             },
         );
-        world.step(world.now()).unwrap();
+        assert_eq!(world.step(world.now()), Ok(Turn::Settled));
         assert!(world.state().bound[0].is_ok());
         // The binder ended; the server it handed the end to and the lease
         // live on, and the port is still taken.
@@ -496,7 +533,7 @@ mod tests {
         // The server ends, its end closes, and the lease gives the port
         // back.
         world.cancel(server);
-        world.step(world.now()).unwrap();
+        assert_eq!(world.step(world.now()), Ok(Turn::Settled));
         assert_eq!(world.state().network.holder(&port), None);
         assert_eq!(world.live(), 0);
     }
@@ -564,7 +601,7 @@ mod tests {
                 end: None,
             },
         );
-        world.step(world.now()).unwrap();
+        assert_eq!(world.step(world.now()), Ok(Turn::Settled));
         assert!(world.state().bound[0].is_ok(), "the listener has the port");
         assert_eq!(
             world.state().opened,
