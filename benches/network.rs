@@ -96,9 +96,66 @@ mod sched {
     fn tcp_round_trips(bencher: Bencher) {
         bencher
             .counter(ItemsCount::new(10_000_u64))
-            .with_inputs(|| tcp_exchanges(10_000))
+            .with_inputs(|| tcp_exchanges(10_000, false))
             .bench_local_values(World::measure);
     }
+
+    #[divan::bench(sample_count = 3, sample_size = 1)]
+    fn routed_packet_round_trips(bencher: Bencher) {
+        bencher
+            .counter(ItemsCount::new(200_000_u64))
+            .with_inputs(|| routed_ping_pong(200_000))
+            .bench_local_values(World::measure);
+    }
+
+    #[divan::bench(sample_count = 3, sample_size = 1)]
+    fn routed_tcp_round_trips(bencher: Bencher) {
+        bencher
+            .counter(ItemsCount::new(10_000_u64))
+            .with_inputs(|| tcp_exchanges(10_000, true))
+            .bench_local_values(World::measure);
+    }
+}
+
+/// Two ends joined through a router, at 10.0.0.1 and 10.0.0.2, and what
+/// keeps the router running.
+fn routed(fcx: &Cx) -> fictionet::Result<(End, End, Box<dyn Send>)> {
+    let (a, ar) = pair();
+    let (br, b) = pair();
+    let router = stdlib::network::route::router(
+        fcx,
+        vec![("10.0.0.1/32".parse()?, ar), ("10.0.0.2/32".parse()?, br)],
+    );
+    Ok((a, b, Box::new(router)))
+}
+
+/// Sends one IPv4 packet from 10.0.0.1 to 10.0.0.2 and back `n` times
+/// through a router, the echo swapping its addresses.
+fn routed_ping_pong(n: usize) -> World {
+    let options = fictionet::Seed::from_u64(1);
+    World::with_options(options, move |fcx, checkpoint| async move {
+        let (mut a, mut b, _router) = routed(&fcx)?;
+        let echo = fcx.spawn(move |fcx| async move {
+            for _ in 0..n {
+                let p = fcx.recv(&mut b).await?;
+                let back = ip::packet("10.0.0.2".parse()?, "10.0.0.1".parse()?, 253, &p[20..]);
+                b.send(back);
+            }
+            Ok(())
+        });
+        let mut p = ip::packet("10.0.0.1".parse()?, "10.0.0.2".parse()?, 253, &[0x5a; 1480]);
+        checkpoint.wait().await;
+        for _ in 0..n {
+            a.send(p.clone());
+            let back = fcx.recv(&mut a).await?;
+            assert_eq!(back.len(), p.len());
+            p = ip::packet("10.0.0.1".parse()?, "10.0.0.2".parse()?, 253, &back[20..]);
+        }
+        echo.join(&fcx).await?;
+        checkpoint.wait().await;
+        fcx.cancel();
+        Ok(())
+    })
 }
 
 mod memory {
@@ -319,10 +376,16 @@ fn ping_pong(n: usize) -> World {
     })
 }
 
-/// `n` sequential 64-byte requests and replies on one TCP connection.
-fn tcp_exchanges(n: usize) -> World {
+/// `n` sequential 64-byte requests and replies on one TCP connection,
+/// through a router when `through_router`.
+fn tcp_exchanges(n: usize, through_router: bool) -> World {
     World::new(move |fcx, checkpoint| async move {
-        let (a, b) = pair();
+        let (a, b, _router) = if through_router {
+            routed(&fcx)?
+        } else {
+            let (a, b) = pair();
+            (a, b, Box::new(()) as Box<dyn Send>)
+        };
         let client = tcp::endpoint(&fcx, a, "10.0.0.1".parse()?);
         let server = tcp::endpoint(&fcx, b, "10.0.0.2".parse()?);
         let mut listener = server.listen(80)?;
