@@ -32,6 +32,16 @@ Where the explorations stand:
 No TLA+ model is left in this directory. "What the deleted RFC models
 found" at the end keeps their results.
 
+The last full runs on main, each a run of the whole exploration:
+
+| Exploration | Commit | Result |
+| --- | --- | --- |
+| `http2-flow-rules` | 5fb4aaf9a | 41 cases as registered; `Http2Rfc_base` at five client frames on the small alphabet holds (449 pieces, 31,471,227 states); `SessionRfc_base` holds (1,267 pieces, 31,736,083 states) |
+| `http2-streams` | 8a12494ae | 42 cases as registered; the four base configurations hold (4,163,719, 7,772,687, 8,205,856 and 10,362,093 states over their pieces) |
+| `http2-switch` | 8a12494ae | 20 cases as registered |
+| `http2-layer` | 8a12494ae | 3 cases as registered |
+| `http2-composition` | 8c8a531ef | every case as registered; refusals 6,708,254 states over 10 pieces, lifecycle 12,229,257 over 1,263 |
+
 The explorations run in the shared build slice, each exploration process
 under 6 GiB:
 
@@ -246,18 +256,30 @@ reaches the ceiling is explored again from after each move its prefix
 allows next, one move longer. The pieces together cover the whole
 configuration, and each finishes with a verdict.
 
-The results, from one `http2-streams` run on 2026-11-13 (states and
-transitions are added up over the pieces; a state two pieces both reach
-counts twice). TLC's counts include the last frame and reaction in the
+The results, from the `http2-streams` run on main at 8a12494ae
+(2026-11-14; states and transitions are added up over the pieces; a state
+two pieces both reach counts twice; the pieces also check 2, 3, 6 and 7
+states on the way to their starts). Base and Two have the counts of the
+run of 2026-11-13; H2c and Cont have 288 and 1,716 more states. The key
+splits more, and no state became newly reachable: 037b5619f added to the
+harness's key the client's count of CONTINUATION frames in a row (`run`),
+for the run's promise. `Http2`'s own count does not restart on a frame the
+reader refuses, a malformed PRIORITY, where the client's does, so paths
+that meet in one connection state with the two counts apart, once merged,
+are now two. In these four setups no run is long enough for that count to
+decide anything, so the extra states are the key holding more than these
+setups need, and the verdicts are unchanged. A run of H2c at 8a12494ae with
+`run` taken out of the key confirmed it: 290 pieces, 7,772,399 states and
+16,896,779 transitions, the counts of 2026-11-13. TLC's counts include the last frame and reaction in the
 state, which these keys leave out; ours hold the code's whole state.
 
 | Exploration | Verdict | Pieces | States | Transitions | Time |
 | --- | --- | --- | --- | --- | --- |
-| `Http2`, Base | holds | 192, prefixes of up to 2 moves | 4,163,719 | 8,825,594 | 255 s |
-| `Http2`, H2c | holds | 290, up to 2 moves | 7,772,399 | 16,896,779 | 458 s |
-| `Http2`, Two | holds | 426, up to 2 moves | 8,205,856 | 19,448,559 | 597 s |
-| `Http2`, Cont | holds | 600, up to 2 moves | 10,360,377 | 20,959,745 | 556 s |
-| `Http2`, Run | holds | 1 | 3,191 | 4,219 | under 2 s |
+| `Http2`, Base | holds | 192, prefixes of up to 2 moves | 4,163,719 | 8,825,594 | 325 s |
+| `Http2`, H2c | holds | 290, up to 2 moves | 7,772,687 | 16,896,480 | 694 s |
+| `Http2`, Two | holds | 426, up to 2 moves | 8,205,856 | 19,448,559 | 759 s |
+| `Http2`, Cont | holds | 600, up to 2 moves | 10,362,093 | 20,959,403 | 746 s |
+| `Http2`, Run | holds, key audited | 1 | 3,191 | 4,219 | 0.2 s |
 | `Session` | holds | 1 | 605,995 | 1,067,510 | 11 s |
 
 ### Properties
@@ -478,23 +500,22 @@ left, the `Flow` and the violation.
 
 | Exploration | Replaces | Bound | States, transitions, time |
 | --- | --- | --- | --- |
-| `Http2` flow and SETTINGS rules, small values, five client frames | `Http2Rfc_base` | streams 1 and 3; the base config's frames and as many of each, with the values the peer chooses as small as the model had them (see "Five client frames"): nine SETTINGS frames, three malformed SETTINGS, ACK, HEADERS opening 1 or 3 with or without END_STREAM, DATA of 0, 1 or 2 bytes unpadded or padded with 0 or 1 byte, with or without END_STREAM, on 1 or 3, WINDOW_UPDATE of 0, 1, 2 and 2^31 - 1 on 0, 1 or 3; responses of 2 bytes; children and transport free; **five** client frames, as TLC ran; explored once from each path of its first two choices, under the large bound | holds: 449 explorations, 31,471,227 states and 78,390,843 transitions in all (a state reached from two prefixes counts in each), 4,354 s (TLC: 6,368,221 distinct, 5 min 49 s) |
-| `Http2` flow and SETTINGS rules, full scale, four client frames | `Http2Rfc_base`, at full scale | the same frames with full-scale values: eight SETTINGS frames (initial window 2^31 - 2; 0; 1 then 2^31 - 1; 2^31; frame size 2^24 - 1 with identifier 9; frame size 0; ENABLE_PUSH 2; empty), DATA of 0, 1 or 16,382 bytes, WINDOW_UPDATE of 0, 1, 2^31 - 65,536 and 2^31 - 1 (64 frames); **four** client frames, explored once from each first frame | holds: 64 explorations, 596,208 states and 1,135,120 transitions in all, 185 s |
+| `Http2` flow and SETTINGS rules, small values, five client frames | `Http2Rfc_base` | streams 1 and 3; the base config's frames and as many of each, with the values the peer chooses as small as the model had them (see "Five client frames"): nine SETTINGS frames, three malformed SETTINGS, ACK, HEADERS opening 1 or 3 with or without END_STREAM, DATA of 0, 1 or 2 bytes unpadded or padded with 0 or 1 byte, with or without END_STREAM, on 1 or 3, WINDOW_UPDATE of 0, 1, 2 and 2^31 - 1 on 0, 1 or 3; responses of 2 bytes; children and transport free; **five** client frames, as TLC ran; explored once from each path of its first two choices, under the large bound | holds: 449 explorations, 31,471,227 states and 78,390,843 transitions in all (a state reached from two prefixes counts in each), 3,584 s (TLC: 6,368,221 distinct, 5 min 49 s) |
+| `Http2` flow and SETTINGS rules, full scale, four client frames | `Http2Rfc_base`, at full scale | the same frames with full-scale values: eight SETTINGS frames (initial window 2^31 - 2; 0; 1 then 2^31 - 1; 2^31; frame size 2^24 - 1 with identifier 9; frame size 0; ENABLE_PUSH 2; empty), DATA of 0, 1 or 16,382 bytes, WINDOW_UPDATE of 0, 1, 2^31 - 65,536 and 2^31 - 1 (64 frames); **four** client frames, explored once from each first frame | holds: 64 explorations, 596,208 states and 1,135,120 transitions in all, 91 s |
 | `Http2` receive windows at their edges | the window edges `Http2Rfc_base` reached with `Default` 2 | SETTINGS, HEADERS on 1, DATA of 16,383 and 16,384 bytes on 1; six client frames, so four full DATA frames pass a window of 65,535 and three and one of 16,383 fill it exactly; children free not to take their events, so credit can wait | 972 states, 1,813 transitions, 51 ms |
 | `Http2` SETTINGS and their deadline, prior knowledge | `Settings_base` | seven client frames of SETTINGS with an initial window of 0, 1 or 2^31 - 1, ACK, PING, HEADERS opening the next stream while none is open, WINDOW_UPDATE of 1 on the stream opened last; time moves to the deadline | 1,455 states, 3,585 transitions, 80 ms (TLC: 377 distinct) |
 | `Http2` SETTINGS and their deadline, after `Upgrade: h2c` | `Settings_h2c_base` | the same, from `Http2::upgraded` with HTTP2-Settings of an initial window of 1, stream 1 open | 1,820 states, 4,371 transitions, 134 ms (TLC: 449 distinct) |
-| `Session` flow and SETTINGS rules, six steps | `SessionRfc_base` | streams 1 and 3; six steps of: B opens a stream; A's HEADERS with or without END_STREAM; A's DATA of 0, 1 or 16,383 bytes, unpadded or with the pad length byte alone, with or without END_STREAM; B's SETTINGS (2^31 - 2; 1; 0; 2^31 - 1 then 1; 2^31; ENABLE_PUSH 2; empty); A's ACK; B's WINDOW_UPDATE of 1, 2^31 - 65,536, 2^31 - 2 and 2^31 - 1 on 0, 1 or 3; A's WINDOW_UPDATE of 0 on 0, 1 or 3. Explored once from each path of its first two steps, which together cover it | 1,267 explorations, 31,736,083 states and 65,945,531 transitions in all (a state reached from two prefixes counts in each), 661 s (TLC: 917,670 distinct, 1 min 3 s) |
+| `Session` flow and SETTINGS rules, six steps | `SessionRfc_base` | streams 1 and 3; six steps of: B opens a stream; A's HEADERS with or without END_STREAM; A's DATA of 0, 1 or 16,383 bytes, unpadded or with the pad length byte alone, with or without END_STREAM; B's SETTINGS (2^31 - 2; 1; 0; 2^31 - 1 then 1; 2^31; ENABLE_PUSH 2; empty); A's ACK; B's WINDOW_UPDATE of 1, 2^31 - 65,536, 2^31 - 2 and 2^31 - 1 on 0, 1 or 3; A's WINDOW_UPDATE of 0 on 0, 1 or 3. Explored once from each path of its first two steps, which together cover it | 1,267 explorations, 31,736,083 states and 65,945,531 transitions in all (a state reached from two prefixes counts in each), 1,123 s (TLC: 917,670 distinct, 1 min 3 s) |
 
 The `Settings` explorations reach their configs' constants (seven frames of
 the same values; PING is added). `SessionRfc_base`'s and `Http2Rfc_base`'s
 constants are reached.
 
-The `Http2` rows and the controls below are from the run of 2026-11-14 on
-main (`merged-http2-flow-rules.log`). That run's `Session` half was cut
-off: the workstation stopped the run (exit 137) during the `SessionRfc_base`
-explorations, before the `Session` controls. Until it is run again, the
-`Session` row and its controls stand on the earlier run on main, whose
-counts are the ones in their rows.
+The rows and the controls below are from the `http2-flow-rules` run on
+main at 5fb4aaf9a (2026-11-14): every case as registered, 41 in all. The
+`Session` row's counts are that run's and match the run before it: 1,267
+pieces, 31,736,083 states, 65,945,531 transitions, 1,123 s, with 18 states
+on the way to the pieces' starts checked as well.
 
 ### Five client frames
 
@@ -514,7 +535,7 @@ window of 65,535 and its frame size stay real, so the window edges, which
 small values cannot reach against them, are their own exploration above.
 
 At five client frames the small alphabet holds: 449 explorations, one from
-each path of the first two choices, 31,471,227 states in all, 4,354 s.
+each path of the first two choices, 31,471,227 states in all, 3,584 s on main at 5fb4aaf9a (4,354 s in the first run, with the same counts).
 Each exploration fits in memory under the large bound. The four-frame run
 at full scale holds as well.
 
@@ -598,10 +619,6 @@ whose signatures are unchanged.
 
 ### Left open
 
-- **The `Session` half of the 2026-11-14 run.** The workstation stopped
-  that run during the `SessionRfc_base` explorations. The `Session` row and
-  controls above are from the earlier run on main (31,736,083 states) until
-  `http2-flow-rules` runs through again.
 - **`Http2Rfc_without_framecap` has no exploration control; the Kani harness in its row checks the rule.** Why no exploration can: `send_one` caps a DATA
   frame at the client's frame size, but a child's queued piece is at most
   `SEND_CREDIT`, 16,384 bytes, the least frame size any client may set:

@@ -71,6 +71,11 @@ pub struct AsyncState {
     /// The seed of each machine of the run's ([`fabric::machine`](super::fabric::machine)),
     /// which its random stream starts from when a fabric opens it.
     pub(super) machines: BTreeMap<MachineId, Seed>,
+    /// What the run's fabrics open as their own elements, each under the
+    /// key a task rang it in with ([`fabric::open`](super::fabric::open)),
+    /// until the fabric takes it.
+    pub(crate) opening:
+        BTreeMap<crate::stdlib::network::ElementKey, crate::stdlib::world::net::WorldElem>,
 }
 
 impl Network for AsyncState {
@@ -94,6 +99,15 @@ impl Programs<RunProc> for AsyncState {
             .machines
             .get(&machine)
             .map(|&seed| Stream::new(seed))
+    }
+}
+
+impl crate::stdlib::world::net::Openings for AsyncState {
+    fn openings(
+        &mut self,
+    ) -> &mut BTreeMap<crate::stdlib::network::ElementKey, crate::stdlib::world::net::WorldElem>
+    {
+        &mut self.opening
     }
 }
 
@@ -735,7 +749,7 @@ impl Procs for AsyncProcs {
     /// A run's sockets run any stack that asks the world for no work, as
     /// its connections do.
     type Socket = Boxed<Datagrams<SocketAddr>, Top, Infallible>;
-    type Element = crate::stdlib::network::net::Elem;
+    type Element = crate::stdlib::world::net::WorldElem;
     /// A run's machines are the stdlib's, whose programs are the run's
     /// tasks.
     type Machine = EndHost<RunListener>;

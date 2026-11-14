@@ -86,7 +86,7 @@ target: records that fired their own check, of records run.
 | `sandbox` | 9 of 9 | `0596c917e` |
 | `http2` | 27 of 27 | `f8bb7e766` |
 | `quic` | 21 of 21 | `6f2cda9ab` |
-| `budget` | 27 of 27 | `0ef4ca872` |
+| `budget` | 27 of 27 at `0ef4ca872`; rerun pending | `0ef4ca872` |
 | `http1_framing` | 20 of 20 | `6f2cda9ab` |
 | `tls` | 29 of 30 | `697aaae0a` |
 | `hpack` | 24 of 24 | `6f2cda9ab` |
@@ -99,6 +99,10 @@ The one `tls` record that did not fire is `tls.rs:442` on seed-14
 refused by `check_writable` and `send_appdata_encrypt`, so that one edit
 never reached the check. It is now one grouped record over all three
 refusals and waits for its run.
+
+Main has moved `budget`'s refusal code since its run (`95ea001e0`), so
+four of its records were repointed in `4315fcaa8` and have not run yet;
+its row stands for `0ef4ca872` until its rerun.
 
 The other targets are being run now, one at a time. A target joins this
 table when its run ends.
