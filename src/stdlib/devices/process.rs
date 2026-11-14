@@ -321,6 +321,7 @@ mod tests {
     impl Procs for Clocks {
         type Own = Clock<InLine>;
         type Stack = std::convert::Infallible;
+        type Segments = crate::stdlib::network::tcp::NoSegments;
     }
 
     /// Finds the plant in a [`Line`].

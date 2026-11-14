@@ -154,6 +154,15 @@ impl Bound {
         steps: 4,
     };
 
+    /// The bound the run with children that read an inbox goes in: two
+    /// procs on the link and two spawns, so a child that reads its inbox
+    /// can have a child of its own that posts to it, in four steps.
+    pub const READING: Bound = Bound {
+        procs: 2,
+        spawns: 2,
+        steps: 4,
+    };
+
     /// The bound the controls run in: enough for the free procs to arm
     /// wakes, wait and spawn around the wrong part.
     pub const CONTROLS: Bound = Bound {
@@ -228,6 +237,10 @@ pub enum Variant {
     /// byte back and sends. No wait is left on the end it let go: every
     /// property holds.
     LetsGo,
+    /// The free procs, which may also spawn a child that reads an inbox
+    /// made in their node and handed to it in the same step: every property
+    /// holds.
+    Reading,
     /// The free procs and the tree, run by a core with one rule taken out:
     /// they must break the property [`CONTROLS`] names for that rule. With
     /// [`Mutation::None`], every rule is kept, and every property holds.
@@ -374,6 +387,9 @@ pub struct WorldCore {
 pub struct Seen {
     /// The action of the next free proc's step, until it takes it.
     pub action: Option<Action>,
+    /// Whether the free procs may spawn a child that reads an inbox made in
+    /// their node ([`Action::SpawnReading`]).
+    pub spawn_reading: bool,
     /// The children the free procs may still spawn.
     pub spawns_left: u8,
     /// The steps the free procs may still take, all together.
@@ -1290,7 +1306,7 @@ impl WorldCore {
     /// The variant's fixed procs, beside the free ones.
     fn add_fixed(&self, world: &mut World<Seen, Part>) {
         match self.variant {
-            Variant::Holds | Variant::HastyLab => {}
+            Variant::Holds | Variant::HastyLab | Variant::Reading => {}
             Variant::Silent => {
                 world.spawn(None, Part::Silent);
             }
@@ -1373,6 +1389,7 @@ impl Model for WorldCore {
         let mut world = World::new(Seen {
             spawns_left: spawns,
             steps_left: steps,
+            spawn_reading: self.variant == Variant::Reading,
             accounts: self.extras(),
             ..Seen::default()
         })
