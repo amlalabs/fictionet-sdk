@@ -209,7 +209,7 @@ The baselines, one line for each deleted base config:
 | Deleted config | Rust run | Verdict | States | Transitions | Depth | Time |
 | --- | --- | --- | ---: | ---: | ---: | ---: |
 | `Layer_live_base.cfg` | TLS 1.3, `Setup::LIVE`, key audited | fails the audit: one key for states that step apart (see below); rerun pending | 320,947 | 1,270,119 | 29 | 3,483 s |
-| `Layer_live_base.cfg` | TLS 1.2, `Setup::LIVE`, key audited | rerun pending | | | | |
+| `Layer_live_base.cfg` | TLS 1.2, `Setup::LIVE`, key audited | holds | 160,189 | 622,423 | 28 | 842 s |
 | `Layer_base.cfg` | TLS 1.3, `Setup::BASE`, to the established layer | rerun pending | | | | |
 | | TLS 1.3, `Setup::BASE`, from its 160 established layers | rerun pending | | | | |
 | `Layer_base.cfg` | TLS 1.2, `Setup::BASE`, to the established layer | rerun pending | | | | |
