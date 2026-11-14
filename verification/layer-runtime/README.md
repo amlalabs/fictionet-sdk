@@ -37,9 +37,8 @@ systemd-run --user --scope -q --slice=fictionet-work.slice -p MemoryMax=10G -p M
   --harness a_decoded_allocation_keeps_its_charge_outside_the_layer \
   --harness a_reply_comes_only_for_a_request --harness a_header_of_mode_0_6_or_7 \
   --harness connections_are_counted_up_to_the_maximum
-systemd-run --user --scope -q --slice=fictionet-work.slice -p MemoryMax=10G -p MemorySwapMax=0 env CARGO_BUILD_JOBS=6 CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0 CARGO_TARGET_DIR=/home/souvik/Projects/amlalabs/.fictionet-comp-work/target-reviewfix cargo kani -p nuclear-world --output-format terse -j 1 --harness each_request_gets_one_answer_in_order \
-  --harness a_pipelined_request_waits -Z unstable-options \
-  --cbmc-args --unwindset "$(cat verification/layer-runtime/kani/plant.unwindset)"
+# The PLC harnesses, one call each, for each name in kani/plc.rs.
+cargo xtask kani --memory-gib 4 nuclear-world lib plc::proofs::each_request_gets_one_answer_in_order_zero_pdu_1
 systemd-run --user --scope -q --slice=fictionet-work.slice -p MemoryMax=10G -p MemorySwapMax=0 env CARGO_BUILD_JOBS=6 CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0 CARGO_TARGET_DIR=/home/souvik/Projects/amlalabs/.fictionet-comp-work/target-reviewfix cargo kani -p web-world --output-format terse -Z stubbing -j 1 --harness the_time_server \
   --harness one_conversation_answers_each_request_in_turn
 
