@@ -83,6 +83,9 @@ fn a_task_takes_a_connection_its_machine_accepted_and_talks_over_it() {
         fcx.run(conn.write_all(b"ping")).await?;
         assert_eq!(read_some(&fcx, &mut conn, 5).await, b"pong");
         served.join(&fcx).await?;
+        // The client's tasks read an end the fabric holds for as long as
+        // the run: the lab ends once they are cancelled.
+        fcx.cancel();
         Ok(())
     }))
     .unwrap();
@@ -122,6 +125,7 @@ fn a_listener_that_refuses_a_peer_resets_its_syn_and_a_dropped_one_frees_the_por
         });
         client.connect(&fcx, SocketAddr::new(SERVER, 80)).await?;
         taken.join(&fcx).await?;
+        fcx.cancel();
         Ok(())
     }))
     .unwrap();
