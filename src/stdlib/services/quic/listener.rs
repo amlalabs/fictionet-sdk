@@ -321,6 +321,9 @@ impl Listener {
             ..
         } = self.sessions.remove(id).unwrap();
         env.disarm_where(|(session, _)| *session == id);
+        // The session's end is taken in, and told above once it was
+        // announced.
+        env.took_input();
         if announced {
             self.up = Some(MuxEvent::Closed(id));
         }
@@ -594,11 +597,16 @@ impl Layer for Listener {
                 if let Some(event) = self.endpoint.as_mut().unwrap().handle_event(*handle, event) {
                     session.layer.deliver(event, env.now());
                 }
+                env.took_input();
                 moved = true;
             }
             moved |= session.call(env, id, |layer, env| layer.advance(env))?;
             if session.closing || (!session.announced && session.layer.ending) {
-                moved |= session.layer.take_event().is_some();
+                // What a closing session still had for above is dropped.
+                if session.layer.take_event().is_some() {
+                    env.took_input();
+                    moved = true;
+                }
             }
         }
         if self.up.is_none() {
@@ -637,6 +645,7 @@ impl Layer for Listener {
                         },
                         0,
                     ));
+                    env.made_output();
                     return Ok(true);
                 }
                 if session.announced
@@ -644,6 +653,7 @@ impl Layer for Listener {
                     && let Some(event) = session.layer.take_event()
                 {
                     self.up = Some(MuxEvent::Child(id, event));
+                    env.made_output();
                     return Ok(true);
                 }
             }
