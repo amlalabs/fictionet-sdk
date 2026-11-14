@@ -2,27 +2,26 @@
 use crate::stdlib::web::Response;
 
 use std::convert::Infallible;
-use std::future::Future;
-use std::pin::Pin;
 use std::sync::Arc;
 use std::task::{Context, Poll, ready};
 use std::time::SystemTime;
 
 use http::{HeaderMap, HeaderName, HeaderValue, Request, StatusCode};
 
+use fictionet::Spawn;
 use fictionet::stdlib::layer::{
-    Budget, Chain, Charge, ChargedSegments, Children, Chunk, Env, Layer, ScopeSource, Top,
+    Budget, Chain, Charge, ChargedSegments, Children, Chunk, Env, Layer, LayerWork, ScopeSource,
+    Top,
 };
 use fictionet::stdlib::network::ConnInfo;
 use fictionet::stdlib::protocols::http2::{ErrorCode, Setting};
-use fictionet::stdlib::services::stack::Job;
 use fictionet::time::Instant;
-use fictionet::{Cx, Error};
+use fictionet::world::{Env as WorldEnv, Step};
 
+use super::super::answering::{Answer, Answering};
 use super::super::response::{Asked, ResponsePolicy, error_response};
 use super::super::{
-    AltSvc, Body, Delivery, Exchange, Handler, Later, Limits, Observe, PIECE, Received, Reply,
-    Reset, text,
+    AltSvc, Body, Delivery, Exchange, Handler, Limits, Observe, PIECE, Received, Reply, Reset, text,
 };
 use super::{Ending, ExchangeCommand, ExchangeEvent, Http2, HttpExchange, Opening, ResponseHead};
 use fictionet_buf::Audit;
@@ -522,10 +521,7 @@ impl Respond {
                 self.generation += 1;
                 self.work = Some(Work {
                     generation: self.generation,
-                    op: Op::Make {
-                        later: Some(later),
-                        making: None,
-                    },
+                    op: Answering::make(later, None),
                 });
                 self.stage = Stage::Making;
             }
@@ -679,7 +675,7 @@ impl Respond {
                 self.generation += 1;
                 self.work = Some(Work {
                     generation: self.generation,
-                    op: Op::Frame(Some(body)),
+                    op: Answering::frame(body, None),
                 });
                 self.stage = Stage::Polling;
                 true
@@ -818,9 +814,14 @@ impl Layer for Respond {
         self.arm_body(env);
         if matches!(self.stage, Stage::Collecting) && self.ended && self.head.is_some() {
             self.dispatch(env, Received::Complete);
+            env.took_input();
             return Ok(true);
         }
-        Ok(self.respond())
+        let responded = self.respond();
+        if responded {
+            env.made_output();
+        }
+        Ok(responded)
     }
 
     fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<ExchangeCommand> {
@@ -836,41 +837,12 @@ impl Layer for Respond {
     }
 }
 
-/// A handler's answer on its way.
-type Making = Pin<Box<dyn Future<Output = Result<Response, Error>> + Send>>;
-
 /// Work [`Respond`] asks the world to do: make a handler's async answer, or
-/// poll a streamed body for its next frame.
+/// take a streamed body's next frame.
 #[derive(Audit)]
 pub struct Work {
     generation: u64,
-    op: Op,
-}
-
-enum Op {
-    Make {
-        later: Option<Later>,
-        making: Option<Making>,
-    },
-    Frame(Option<Body>),
-}
-
-/// A handler's answer to come, and the future making it, may keep the
-/// request's bytes. The audit cannot see into either, and names them.
-impl Audit for Op {
-    fn audit(&self, held: &mut fictionet_buf::Held) {
-        match self {
-            Op::Make { later, making } => {
-                if later.is_some() {
-                    held.unseen::<Later>();
-                }
-                if making.is_some() {
-                    held.unseen::<Making>();
-                }
-            }
-            Op::Frame(body) => body.audit(held),
-        }
-    }
+    op: Answering,
 }
 
 /// The result of [`Work`].
@@ -879,45 +851,23 @@ pub struct Done {
     answer: Answer,
 }
 
-enum Answer {
-    Made(Result<Response, Error>),
-    /// The body back, with its next frame or its end.
-    Frame(Body, Option<Result<Chunk, Error>>),
-}
+impl<S: Spawn, P> Step<S, P> for Work {
+    type Output = Done;
 
-impl Job for Work {
-    type Done = Done;
+    fn step(&mut self, env: &mut WorldEnv<'_, S, P>) -> Poll<Done> {
+        let answer = ready!(self.op.step(env));
+        Poll::Ready(Done {
+            generation: self.generation,
+            answer,
+        })
+    }
 
-    fn poll(&mut self, fcx: Option<&Cx>, cx: &mut Context<'_>) -> Poll<Done> {
-        let generation = self.generation;
-        let answer = match &mut self.op {
-            Op::Make { later, making } => {
-                if let Some(later) = later.take() {
-                    *making = Some(match fcx {
-                        Some(fcx) => later(fcx.clone()),
-                        None => Box::pin(std::future::ready(Err(Error::msg(
-                            "this answer needs a Cx: run the harness's work with one",
-                        )))),
-                    });
-                }
-                let made = match making {
-                    Some(making) => ready!(making.as_mut().poll(cx)),
-                    None => Err(Error::msg("this answer was already made")),
-                };
-                *making = None;
-                Answer::Made(made)
-            }
-            Op::Frame(body) => {
-                let frame = match body {
-                    Some(body) => ready!(body.poll_next(cx)),
-                    None => None,
-                };
-                Answer::Frame(body.take().unwrap_or_default(), frame)
-            }
-        };
-        Poll::Ready(Done { generation, answer })
+    fn cancel(self, env: &mut WorldEnv<'_, S, P>) {
+        self.op.cancel(env);
     }
 }
+
+impl<S: Spawn, P> LayerWork<S, P> for Work {}
 
 /// The storage a request body is collected in, charged to `budget` as it
 /// grows and moving nothing it keeps: at most its `length`, when

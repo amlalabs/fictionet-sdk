@@ -69,7 +69,7 @@ fn serve_one<L, F, Fut>(
 ) -> Result<StreamEnd, String>
 where
     L: Layer<Lower = ByteStream, Upper = Top> + Send + 'static,
-    L::Work: Job<Done = L::Done>,
+    L::Work: RunWork<Output = L::Done>,
     L::Report: Send,
     L::Error: core::fmt::Debug + Send,
     F: FnOnce(Cx, tcp::Endpoint) -> Fut + Send + 'static,
@@ -209,7 +209,7 @@ impl Layer for Loud {
     type Report = Infallible;
     type Timer = ();
     type Work = Infallible;
-    type Done = Infallible;
+    type Done = ();
     type Error = Infallible;
 
     fn on_event(
@@ -255,7 +255,7 @@ impl Layer for Pauses {
     type Report = Infallible;
     type Timer = ();
     type Work = Infallible;
-    type Done = Infallible;
+    type Done = ();
     type Error = Infallible;
 
     fn on_event(
@@ -368,7 +368,7 @@ impl Layer for Ticks {
     type Report = Infallible;
     type Timer = ();
     type Work = Infallible;
-    type Done = Infallible;
+    type Done = ();
     type Error = Infallible;
 
     fn on_event(
@@ -533,7 +533,7 @@ impl Layer for Floods {
     type Report = Infallible;
     type Timer = ();
     type Work = Infallible;
-    type Done = Infallible;
+    type Done = ();
     type Error = Infallible;
 
     fn on_event(
@@ -741,7 +741,7 @@ impl Layer for Counter {
     type Report = Infallible;
     type Timer = ();
     type Work = Infallible;
-    type Done = Infallible;
+    type Done = ();
     type Error = Infallible;
 
     fn on_event(
@@ -876,7 +876,7 @@ fn datagram_send_completion_releases_the_next_send() {
         type Report = Infallible;
         type Timer = ();
         type Work = Infallible;
-        type Done = Infallible;
+        type Done = ();
         type Error = Infallible;
 
         fn on_event(
@@ -953,7 +953,7 @@ impl Layer for Goodbyes {
     type Report = Infallible;
     type Timer = ();
     type Work = Infallible;
-    type Done = Infallible;
+    type Done = ();
     type Error = Infallible;
 
     fn on_event(
@@ -975,12 +975,13 @@ impl Layer for Goodbyes {
         match command {}
     }
 
-    fn advance(&mut self, _env: &mut Env<'_, Infallible>) -> Result<bool, Infallible> {
+    fn advance(&mut self, env: &mut Env<'_, Infallible>) -> Result<bool, Infallible> {
         if !self.closing || self.left == 0 || self.slot.is_some() {
             return Ok(false);
         }
         self.left -= 1;
         self.slot = Some(Datagram::new(Chunk::unpaid(b"bye".to_vec()), server_addr()));
+        env.made_output();
         Ok(true)
     }
 
@@ -1042,7 +1043,7 @@ fn a_closed_socket_waits_for_memory_the_stack_needs_to_send() {
         type Report = Infallible;
         type Timer = ();
         type Work = Infallible;
-        type Done = Infallible;
+        type Done = ();
         type Error = Infallible;
 
         fn on_event(
@@ -1116,7 +1117,7 @@ impl Layer for HalfClosed {
     type Report = Infallible;
     type Timer = ();
     type Work = Infallible;
-    type Done = Infallible;
+    type Done = ();
     type Error = Infallible;
 
     fn on_event(
@@ -1239,7 +1240,8 @@ fn an_oversized_datagram_is_dropped_without_ending_the_conversation() {
         }
     }
     for limit in [255, 256] {
-        let mut bytes = Vec::with_capacity(256);
+        // Its storage is one byte past what the budget allows.
+        let mut bytes = Vec::with_capacity(limit + 1);
         bytes.push(1);
         let budget = Budget::new(limit);
         let retained = budget.clone();
@@ -1291,27 +1293,38 @@ struct BusyDatagram {
     visits: usize,
 }
 
-struct TwoPolls(bool);
+/// Work that finishes at a later turn of the run: its code yields once.
+struct YieldsOnce(fictionet::Spawned<()>);
 
-impl Job for TwoPolls {
-    type Done = ();
-
-    fn poll(&mut self, _: Option<&Cx>, cx: &mut std::task::Context<'_>) -> Poll<()> {
-        if std::mem::replace(&mut self.0, true) {
-            Poll::Ready(())
-        } else {
-            cx.waker().wake_by_ref();
-            Poll::Pending
-        }
+impl YieldsOnce {
+    fn new() -> YieldsOnce {
+        YieldsOnce(fictionet::Spawned::new(|fcx: Cx| async move {
+            // A cancelled yield ends the code as well.
+            let _ = fcx.yield_now().await;
+        }))
     }
 }
+
+impl<S: fictionet::Spawn, P> fictionet::world::Step<S, P> for YieldsOnce {
+    type Output = ();
+
+    fn step(&mut self, env: &mut WorldEnv<'_, S, P>) -> Poll<()> {
+        self.0.step(env).map(|_| ())
+    }
+
+    fn cancel(self, env: &mut WorldEnv<'_, S, P>) {
+        self.0.cancel(env);
+    }
+}
+
+impl<S: fictionet::Spawn, P> fictionet::stdlib::layer::LayerWork<S, P> for YieldsOnce {}
 
 impl Layer for BusyDatagram {
     type Lower = Datagrams<SocketAddr>;
     type Upper = Top;
     type Report = Infallible;
     type Timer = ();
-    type Work = TwoPolls;
+    type Work = YieldsOnce;
     type Done = ();
     type Error = Infallible;
 
@@ -1340,8 +1353,8 @@ impl Layer for BusyDatagram {
         Ok(false)
     }
 
-    fn take_work(&mut self) -> Option<TwoPolls> {
-        std::mem::take(&mut self.work).then_some(TwoPolls(false))
+    fn take_work(&mut self) -> Option<YieldsOnce> {
+        std::mem::take(&mut self.work).then(YieldsOnce::new)
     }
 
     fn on_done(&mut self, _: &mut Env<'_, Infallible>, _: ()) -> Result<(), Infallible> {
@@ -1427,7 +1440,7 @@ impl Layer for StreamChild {
     type Report = Infallible;
     type Timer = ();
     type Work = Infallible;
-    type Done = Infallible;
+    type Done = ();
     type Error = Infallible;
 
     fn on_event(
@@ -1678,7 +1691,7 @@ impl<P: fictionet::stdlib::layer::Port> Layer for Extraction<P> {
     type Report = ();
     type Timer = ();
     type Work = Infallible;
-    type Done = Infallible;
+    type Done = ();
     type Error = Infallible;
 
     fn report_bytes(_: &()) -> Option<usize> {
@@ -2028,7 +2041,7 @@ impl<P: Ends> Layer for StopsWhenAsked<P> {
     type Report = Infallible;
     type Timer = ();
     type Work = Infallible;
-    type Done = Infallible;
+    type Done = ();
     type Error = Infallible;
 
     fn is_terminal(&self) -> bool {
@@ -2039,6 +2052,10 @@ impl<P: Ends> Layer for StopsWhenAsked<P> {
         let asked = self.stop.asked(env);
         let moved = asked && !self.stopping;
         self.stopping |= asked;
+        if moved {
+            // The ask to stop is the input it took.
+            env.took_input();
+        }
         Ok(moved)
     }
 
@@ -2153,7 +2170,7 @@ mod flush {
         type Report = Infallible;
         type Timer = ();
         type Work = Infallible;
-        type Done = Infallible;
+        type Done = ();
         type Error = ConnError;
 
         fn on_event(
@@ -2277,7 +2294,7 @@ mod flush {
         type Report = Infallible;
         type Timer = ();
         type Work = Infallible;
-        type Done = Infallible;
+        type Done = ();
         type Error = ConnError;
 
         fn on_event(
@@ -2428,6 +2445,9 @@ mod memory {
             }
             self.held = env.budget().charge(WANT);
             if self.held.is_some() {
+                // With its memory it ends its direction: the end is the
+                // output it now hands down.
+                env.made_output();
                 *self.got.lock() = Some(env.now());
             }
             self.held.is_some()
@@ -2447,7 +2467,7 @@ mod memory {
         type Report = Infallible;
         type Timer = ();
         type Work = Infallible;
-        type Done = Infallible;
+        type Done = ();
         type Error = Infallible;
 
         fn is_terminal(&self) -> bool {
@@ -2492,7 +2512,7 @@ mod memory {
         type Report = Infallible;
         type Timer = ();
         type Work = Infallible;
-        type Done = Infallible;
+        type Done = ();
         type Error = Infallible;
 
         fn on_event(
@@ -2632,7 +2652,7 @@ mod memory {
         type Report = Infallible;
         type Timer = ();
         type Work = Infallible;
-        type Done = Infallible;
+        type Done = ();
         type Error = Infallible;
 
         fn on_event(
@@ -2823,7 +2843,7 @@ mod memory {
         type Report = Infallible;
         type Timer = ();
         type Work = Infallible;
-        type Done = Infallible;
+        type Done = ();
         type Error = Infallible;
 
         fn on_event(
@@ -2893,7 +2913,7 @@ mod memory {
     fn run_waiting_child<L>(make: impl FnOnce(&ScopeSource, Got, Got) -> L + Send + 'static)
     where
         L: Layer<Lower = ByteStream, Upper = Top> + Send + 'static,
-        L::Work: super::super::Job<Done = L::Done>,
+        L::Work: fictionet::RunWork<Output = L::Done>,
         L::Report: Send,
         L::Error: core::fmt::Debug + Send,
     {

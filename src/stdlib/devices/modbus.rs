@@ -467,7 +467,7 @@ impl Layer for ModbusServer {
     type Report = Infallible;
     type Timer = ();
     type Work = Infallible;
-    type Done = Infallible;
+    type Done = ();
     type Error = Infallible;
 
     fn on_event(

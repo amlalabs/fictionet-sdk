@@ -56,9 +56,10 @@ pub struct AsyncState {
     /// start a job's task ([`Spawn`](super::Spawn)). Set when the run
     /// starts.
     pub(crate) run: Weak<RunShared>,
-    /// The run's root region, where a job started outside any task runs.
-    /// Set when the run starts.
-    pub(crate) root: Option<RegionId>,
+    /// Where a job started with no region given goes while a runner steps
+    /// its work ([`TaskWorks`](super::TaskWorks)): the runner's region, not
+    /// that of the task that polls the runner.
+    pub(crate) job_parent: Option<super::JobRegion>,
 }
 
 impl Network for AsyncState {

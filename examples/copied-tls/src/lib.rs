@@ -5,20 +5,21 @@ use std::future::Future;
 use std::io::{self, BufRead, Write};
 use std::pin::Pin;
 use std::sync::Arc;
-use std::task::{Context, Poll};
+use std::task::Poll;
 
 use rustls::ServerConfig;
 use rustls::server::{Accepted, AcceptedAlert, Acceptor, IntoConnectionError, ServerConnection};
 
-use fictionet::Cx;
 use fictionet::stdlib::layer::{
-    Admit, Budget, ByteStream, Charge, ChargedBytes, Chunk, Env, Layer, StreamCommand, StreamEvent,
+    Admit, Budget, ByteStream, Charge, ChargedBytes, Chunk, Env, Layer, LayerWork, StreamCommand,
+    StreamEvent,
 };
-use fictionet::stdlib::services::stack::Job;
 use fictionet::stdlib::services::tls::{
     Handshake, HandshakeError, Lent, Negotiation, RunClock, SelectedConfig, SessionStore, TlsBudget,
 };
 use fictionet::time::Instant;
+use fictionet::world::{Env as WorldEnv, Step};
+use fictionet::{Cx, Spawn, Spawned};
 use fictionet_buf::Audit;
 
 const CHUNK: usize = 16 * 1024;
@@ -60,15 +61,21 @@ enum Select {
 /// [`Hello`]. Its result is the config, or `None` to refuse the name the
 /// client asked for with `unrecognized_name`.
 ///
-/// Whatever runs the layer polls it as a [`Job`], or, in a
-/// [`Harness`](fictionet::stdlib::layer::Harness) that does not, the test
+/// A layer with one config has it at once. One that picks with the world's
+/// context runs its code as a task of the run ([`Spawned`]). In a
+/// [`Harness`](fictionet::stdlib::layer::Harness) with no worker, the test
 /// reads the hello here and completes the work itself.
 #[derive(Audit)]
 pub struct Pick {
     hello: Arc<Hello>,
-    select: Select,
     #[audit(skip)]
-    picking: Option<Picking>,
+    way: Way,
+}
+
+/// How a [`Pick`] gets its config.
+enum Way {
+    Config(Arc<ServerConfig>),
+    With(Spawned<Option<SelectedConfig>>),
 }
 
 impl Pick {
@@ -78,27 +85,25 @@ impl Pick {
     }
 }
 
-impl Job for Pick {
-    type Done = Option<SelectedConfig>;
+impl<S: Spawn, P> Step<S, P> for Pick {
+    type Output = Option<SelectedConfig>;
 
-    /// A layer that picks with the world's context refuses the name when
-    /// there is no world to pick in.
-    fn poll(&mut self, fcx: Option<&Cx>, cx: &mut Context<'_>) -> Poll<Self::Done> {
-        let picking = match (&self.select, &mut self.picking, fcx) {
-            (Select::Config(config), _, _) => return Poll::Ready(Some(config.clone().into())),
-            (Select::With(_), Some(picking), _) => picking,
-            (Select::With(select), picking @ None, Some(fcx)) => {
-                picking.insert(select(fcx.clone(), self.hello.clone()))
-            }
-            (Select::With(_), None, None) => return Poll::Ready(None),
-        };
-        let result = picking.as_mut().poll(cx);
-        if result.is_ready() {
-            self.picking = None;
+    fn step(&mut self, env: &mut WorldEnv<'_, S, P>) -> Poll<Option<SelectedConfig>> {
+        match &mut self.way {
+            Way::Config(config) => Poll::Ready(Some(config.clone().into())),
+            // A pick that ended without a config refuses the name.
+            Way::With(picking) => picking.step(env).map(Result::ok).map(Option::flatten),
         }
-        result
+    }
+
+    fn cancel(self, env: &mut WorldEnv<'_, S, P>) {
+        if let Way::With(picking) = self.way {
+            picking.cancel(env);
+        }
     }
 }
+
+impl<S: Spawn, P> LayerWork<S, P> for Pick {}
 
 /// Server TLS over an ordered stream, exposing a decrypted ordered stream.
 ///
@@ -691,6 +696,7 @@ impl TlsLayer {
             if self.below.is_none() && !self.reset_sent {
                 self.below = Some(StreamCommand::Reset);
                 self.reset_sent = true;
+                env.made_output();
                 return Ok(true);
             }
             return Ok(false);
@@ -722,6 +728,7 @@ impl TlsLayer {
                 _charge: charge,
             }));
             self.work = true;
+            env.made_output();
             return Ok(true);
         }
         // Memory freed since the budget had no room for the server's
@@ -735,13 +742,19 @@ impl TlsLayer {
             if !self.connect(config) {
                 return Ok(false);
             }
+            // The config the pick gave is in.
+            env.took_input();
             moved = true;
         }
         if let Some(tls) = self.tls.as_mut()
             && tls.wants_budget()
         {
             self.process();
-            moved |= !self.tls.as_ref().is_some_and(|tls| tls.wants_budget());
+            // Records that waited for memory are read.
+            if !self.tls.as_ref().is_some_and(|tls| tls.wants_budget()) {
+                env.took_input();
+                moved = true;
+            }
         }
         // At most one charged chunk each way is retained by this layer.
         if self.below.is_none()
@@ -753,20 +766,33 @@ impl TlsLayer {
                 return Ok(moved);
             };
             self.reject = false;
-            if bytes.is_empty() {
-                self.alert = None;
-            } else {
+            let wrote = !bytes.is_empty();
+            if wrote {
                 self.produced += bytes.len() as u64;
                 self.below = Some(StreamCommand::Write(Chunk::from(bytes)));
+                env.made_output();
+            } else {
+                self.alert = None;
             }
+            let mut credited = false;
             if self.pending_plaintext != 0
                 && self.fence.is_none()
                 && !self.tls.as_ref().is_some_and(|tls| tls.wants_write())
             {
                 self.fence = Some(self.produced);
+                let before = self.credit;
                 self.credit_written();
+                // Credit for the layer above is a write completion to come.
+                credited = self.credit != before;
+                if credited {
+                    env.made_output();
+                }
             }
-            return Ok(true);
+            // An answer with no bytes and no credit is no change, and the
+            // rest of the step goes on.
+            if wrote || credited {
+                return Ok(true);
+            }
         }
         if self.above.is_none()
             && !self.ended
@@ -778,6 +804,7 @@ impl TlsLayer {
                     self.ended = true;
                     self.input_ended = true;
                     self.above = Some(StreamEvent::Ended);
+                    env.made_output();
                     return Ok(true);
                 }
                 Ok(plaintext) => {
@@ -787,12 +814,14 @@ impl TlsLayer {
                     };
                     tls.reader().consume(n);
                     self.above = Some(StreamEvent::Data(Chunk::from(bytes)));
+                    env.made_output();
                     return Ok(true);
                 }
                 Err(error) if error.kind() == io::ErrorKind::WouldBlock => {}
                 Err(error) if error.kind() == io::ErrorKind::UnexpectedEof => {
                     self.ended = true;
                     self.above = Some(StreamEvent::Ended);
+                    env.made_output();
                     return Ok(true);
                 }
                 Err(error) => self.fail(HandshakeError::Failed(error.to_string())),
@@ -801,6 +830,7 @@ impl TlsLayer {
         if self.closing && !self.end_sent && !self.output_pending() {
             self.end_sent = true;
             self.below = Some(StreamCommand::End);
+            env.made_output();
             return Ok(true);
         }
         if self.failed
@@ -884,11 +914,15 @@ impl Layer for TlsLayer {
         if !std::mem::take(&mut self.work) {
             return None;
         }
-        Some(Pick {
-            hello: self.hello.clone()?,
-            select: self.select.clone(),
-            picking: None,
-        })
+        let hello = self.hello.clone()?;
+        let way = match &self.select {
+            Select::Config(config) => Way::Config(config.clone()),
+            Select::With(select) => {
+                let (select, asked) = (select.clone(), hello.clone());
+                Way::With(Spawned::new(move |fcx| select(fcx, asked)))
+            }
+        };
+        Some(Pick { hello, way })
     }
 }
 

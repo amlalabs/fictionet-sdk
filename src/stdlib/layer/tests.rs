@@ -15,9 +15,10 @@ use std::convert::Infallible;
 use std::time::Duration;
 
 use super::*;
+use fictionet::RunBoxed;
 use fictionet::stdlib::codec::{Ending, Lines, Stream};
 use fictionet::stdlib::layer::ScopeSource;
-use fictionet::stdlib::services::stack::{BoxError, Boxed, Job};
+use fictionet::stdlib::services::stack::{BoxError, Boxed, Erases};
 use fictionet::time::Instant;
 use fictionet::{Entropy, Seed, SeededEntropy};
 
@@ -435,12 +436,14 @@ impl Layer for Echo {
                 }
             };
             written.map_err(|_| EchoError::Budget)?;
+            env.took_input();
             moved = true;
         }
         if self.ready.is_none()
             && let Some(out) = self.out.take_if(|out| !out.is_empty())
         {
             self.ready = Some(Chunk::from(out));
+            env.made_output();
             moved = true;
         }
         Ok(moved)
@@ -621,7 +624,8 @@ impl Layer for Beat {
         }
         self.started = true;
         let _ = env.arm((), env.now() + self.every);
-        Ok(true)
+        // Arming is no change.
+        Ok(false)
     }
 
     fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<StreamCommand> {
@@ -930,7 +934,7 @@ impl Layer for Toy {
         Ok(Admit::Taken)
     }
 
-    fn advance(&mut self, _env: &mut Env<'_, ()>) -> Result<bool, ToyError> {
+    fn advance(&mut self, env: &mut Env<'_, ()>) -> Result<bool, ToyError> {
         let mut moved = false;
         while self.up.len() < Toy::UP {
             let Some((kind, peer, payload, used)) = split_frame(&self.input) else {
@@ -939,6 +943,7 @@ impl Layer for Toy {
             let payload = payload.to_vec();
             self.input.drain(..used);
             self.frame_in(kind, peer, &payload)?;
+            env.took_input();
             moved = true;
         }
         Ok(moved)
@@ -1737,14 +1742,15 @@ fn slots_never_answer_to_a_stale_or_foreign_id() {
 // Depth: a composition that grows while it runs stays within MAX_DEPTH
 
 /// `layer` inside as many boxes as make it `depth` deep. Every box is a
-/// real level of calls.
-fn boxed_to<L>(layer: L, depth: usize) -> Boxed<L::Lower, L::Upper>
+/// real level of calls. The boxes erase the stack's work as `W`.
+fn boxed_to<L, W>(layer: L, depth: usize) -> Boxed<L::Lower, L::Upper, W>
 where
     L: Layer + Audit + Send + 'static,
     L::Report: core::fmt::Debug + Send + 'static,
-    L::Work: Job<Done = L::Done> + Audit,
     L::Done: Send + 'static,
     L::Error: Into<BoxError> + Send + Sync + 'static,
+    W: Erases<L> + Erases<Boxed<L::Lower, L::Upper, W>>,
+    Boxed<L::Lower, L::Upper, W>: Send + 'static,
 {
     let mut stack = Boxed::new(layer);
     while stack.depth() < depth {
@@ -1763,7 +1769,7 @@ impl Layer for Hands {
     type Upper = Top;
     type Report = ();
     type Timer = ();
-    type Work = ();
+    type Work = Infallible;
     type Done = ();
     type Error = Infallible;
     fn on_event(
@@ -1815,7 +1821,7 @@ fn switching_to(depth: usize) -> Chain<Mask, Chain<Mask, Switch<Hands, Boxed>>> 
 }
 
 /// [`Muxed`] with boxed children.
-type DeepMuxed = Chain<Chain<Toy, Children<Boxed<Exchange, Top>, Ctl>>, Pong>;
+type DeepMuxed = Chain<Chain<Toy, Children<RunBoxed<Exchange, Top>, Ctl>>, Pong>;
 
 /// A mux one chain down, under the application on its control port, with
 /// children `depth` deep.
@@ -1894,12 +1900,14 @@ fn a_later_layer_must_fit_where_its_later_sits() {
     // chain, is a level itself: what it holds may be MAX_DEPTH - 3 deep.
     let fits = MAX_DEPTH - 3;
     let mut later = Later::new();
-    env.part(|env| env.part(|env| later.set(env, boxed_to(Hands(None), fits))));
+    env.part(|env| env.part(|env| later.set(env, boxed_to::<_, Infallible>(Hands(None), fits))));
     assert_eq!(later.depth() + 2, MAX_DEPTH);
 
     let mut deeper = Later::new();
     let set = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        env.part(|env| env.part(|env| deeper.set(env, boxed_to(Hands(None), fits + 1))));
+        env.part(|env| {
+            env.part(|env| deeper.set(env, boxed_to::<_, Infallible>(Hands(None), fits + 1)))
+        });
     }));
     assert!(set.is_err(), "a layer one level too deep was set");
 }

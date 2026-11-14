@@ -3884,7 +3884,7 @@ impl Layer for Transport {
     type Report = Infallible;
     type Timer = ();
     type Work = Infallible;
-    type Done = Infallible;
+    type Done = ();
     type Error = Infallible;
 
     fn on_event(
@@ -4010,7 +4010,12 @@ impl Layer for Transport {
         if !self.bind(env.budget()) {
             return Ok(false);
         }
-        Ok(self.pump(env.budget()))
+        // Packets read from the input, or the end of it.
+        let pumped = self.pump(env.budget());
+        if pumped {
+            env.took_input();
+        }
+        Ok(pumped)
     }
 
     fn take_command(&mut self, env: &mut Env<'_, Infallible>) -> Option<StreamCommand> {
@@ -5154,7 +5159,7 @@ impl<P: Plc> Layer for Server<P> {
     type Report = Infallible;
     type Timer = ();
     type Work = Infallible;
-    type Done = Infallible;
+    type Done = ();
     type Error = ServerError;
 
     fn on_event(

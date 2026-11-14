@@ -19,9 +19,9 @@ use fictionet::stdlib::layer::{
     DatagramEvent, Datagrams, Env, Handoff, Handover, Layer, StreamCommand, StreamEvent, Top,
 };
 use fictionet::stdlib::network::{ConnInfo, tcp};
-use fictionet::stdlib::services::stack::{self, Job, StreamLimits};
+use fictionet::stdlib::services::stack::{self, StreamLimits};
 use fictionet::time::Instant;
-use fictionet::{Cx, Entropy};
+use fictionet::{Cx, Entropy, RunWork};
 
 /// How many lines one `advance` hands the application.
 const LINES_PER_ADVANCE: usize = 64;
@@ -253,6 +253,31 @@ impl<A: LineApp> Lined<A> {
         &self.app
     }
 
+    /// Opens the connection, in its first call that reads or advances:
+    /// the line buffer is paid for and the application hears it opened.
+    /// Returns whether the application said something.
+    fn open(
+        &mut self,
+        env: &mut Env<'_, Infallible, A::Timer>,
+    ) -> Result<bool, LinedError<A::Error>> {
+        // The buffer keeps a consumed prefix until it is as long as what
+        // is left, so it grows to twice its limit.
+        let limit = self
+            .stream
+            .limit()
+            .max(Decode::capacity(self.stream.decoder()));
+        let charge = env.budget().charge(limit * 2).ok_or(LinedError::Budget)?;
+        self.charge = Some(charge);
+        self.opened = true;
+        let said = (self.writes.len(), self.work.len(), self.close);
+        self.call(env, |app, out| app.open(out))?;
+        let spoke = (self.writes.len(), self.work.len(), self.close) != said;
+        if spoke {
+            env.made_output();
+        }
+        Ok(spoke)
+    }
+
     fn call(
         &mut self,
         env: &mut Env<'_, Infallible, A::Timer>,
@@ -304,6 +329,9 @@ impl<A: LineApp> Layer for Lined<A> {
         env: &mut Env<'_, Infallible, A::Timer>,
         event: StreamEvent,
     ) -> Result<Admit<StreamEvent>, Self::Error> {
+        if !self.opened && matches!(event, StreamEvent::Data(_) | StreamEvent::Ended) {
+            self.open(env)?;
+        }
         match event {
             StreamEvent::Written(_) => Ok(Admit::Taken),
             StreamEvent::Reset => {
@@ -314,7 +342,6 @@ impl<A: LineApp> Layer for Lined<A> {
                 env.disarm_where(|_| true);
                 Ok(Admit::Taken)
             }
-            event if !self.opened => Ok(Admit::Blocked(event)),
             event if self.next.is_some() => Ok(Admit::Blocked(event)),
             event if self.close || self.peer_ended => Ok(Admit::Closed(event)),
             StreamEvent::Data(mut chunk) => {
@@ -371,20 +398,7 @@ impl<A: LineApp> Layer for Lined<A> {
         if self.reset {
             return Ok(false);
         }
-        let mut moved = false;
-        if !self.opened {
-            // The buffer keeps a consumed prefix until it is as long as
-            // what is left, so it grows to twice its limit.
-            let limit = self
-                .stream
-                .limit()
-                .max(Decode::capacity(self.stream.decoder()));
-            let charge = env.budget().charge(limit * 2).ok_or(LinedError::Budget)?;
-            self.charge = Some(charge);
-            self.opened = true;
-            self.call(env, |app, out| app.open(out))?;
-            moved = true;
-        }
+        let mut moved = !self.opened && self.open(env)?;
         for _ in 0..LINES_PER_ADVANCE {
             // A reply goes below before the next line is read.
             if !self.reading() || !self.writes.is_empty() {
@@ -398,11 +412,13 @@ impl<A: LineApp> Layer for Lined<A> {
                 Err(fail) => unreachable!("lines never fail: {fail:?}"),
             };
             self.call(env, |app, out| app.line(line, out))?;
+            env.took_input();
             moved = true;
         }
         if self.peer_ended && !self.ended_heard && self.reading() && self.stream.is_done() {
             self.ended_heard = true;
             self.call(env, |app, out| app.ended(out))?;
+            env.took_input();
             self.close = true;
             moved = true;
         }
@@ -466,7 +482,7 @@ impl<A: LineApp> Handoff for Lined<A> {
 pub(crate) fn listen<L, M>(fcx: &Cx, mut listener: tcp::Listener, limits: StreamLimits, make: M)
 where
     L: Layer<Lower = ByteStream, Upper = Top> + Send + 'static,
-    L::Work: Job<Done = L::Done>,
+    L::Work: RunWork<Output = L::Done>,
     L::Report: Send,
     L::Done: Send,
     L::Error: Send,
@@ -587,7 +603,7 @@ impl<A: DatagramApp> Layer for Datagrammed<A> {
     type Report = Infallible;
     type Timer = A::Timer;
     type Work = Infallible;
-    type Done = Infallible;
+    type Done = ();
     type Error = Infallible;
 
     fn on_event(
@@ -645,8 +661,14 @@ impl<A: DatagramApp> Layer for Datagrammed<A> {
             return Ok(false);
         }
         self.opened = true;
+        // Opening is a change when the application sends something.
+        let sent = self.sends.len();
         self.call(env, |app, sends| app.open(sends));
-        Ok(true)
+        let moved = self.sends.len() != sent;
+        if moved {
+            env.made_output();
+        }
+        Ok(moved)
     }
 
     fn take_command(

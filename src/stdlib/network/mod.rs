@@ -26,4 +26,7 @@ pub use connection::{
     Read, Reading, Receiving, ShuttingDown, Transport, Writing, WritingAll,
 };
 pub use link::{Direction, bottleneck, delay, filter, tap};
-pub use state::{Bind, Flow, InUse, Lease, MachineId, NetState, Network, Port, Protocol};
+pub use state::{
+    Accepted, Bind, Flow, InUse, Lease, Listen, Listened, Listeners, MachineId, NetState, Network,
+    Port, Protocol, TakeAccepted,
+};
