@@ -625,12 +625,12 @@ mod tests {
     fn work_is_stepped_in_the_proc_and_each_result_goes_back() {
         let mut world: World<Seen, Part> = World::new(Seen::default());
         world.spawn(None, Part::Taker(Taker::new(&[(1, 10), (2, 5)], None)));
-        assert_eq!(world.step(at(0)), Ok(Turn::Settled));
+        assert_eq!(world.step(at(0)).unwrap(), Turn::Settled);
         assert_eq!(world.state().running, 2, "both pieces were taken");
         assert!(world.state().done.is_empty());
-        assert_eq!(world.step(at(5)), Ok(Turn::Settled));
+        assert_eq!(world.step(at(5)).unwrap(), Turn::Settled);
         assert_eq!(world.state().done, [2]);
-        assert_eq!(world.step(at(10)), Ok(Turn::Settled));
+        assert_eq!(world.step(at(10)).unwrap(), Turn::Settled);
         assert_eq!(world.state().done, [2, 1]);
         assert_eq!(world.live(), 0, "the taker ends with its work");
         assert!(world.state().cancelled.is_empty());
@@ -657,13 +657,13 @@ mod tests {
                 ],
             ))),
         );
-        assert_eq!(world.step(at(0)), Ok(Turn::Settled));
+        assert_eq!(world.step(at(0)).unwrap(), Turn::Settled);
         assert_eq!(world.state().queued, 1, "the work waits with the stack");
         assert_eq!(world.state().running, 0);
-        assert_eq!(world.step(at(10)), Ok(Turn::Settled));
+        assert_eq!(world.step(at(10)).unwrap(), Turn::Settled);
         assert_eq!(world.state().queued, 0, "taken once the hog let go");
         assert_eq!(world.state().running, 1);
-        assert_eq!(world.step(at(20)), Ok(Turn::Settled));
+        assert_eq!(world.step(at(20)).unwrap(), Turn::Settled);
         assert_eq!(world.state().done, [1]);
         assert_eq!(world.live(), 1, "only the parent is left");
     }
@@ -677,10 +677,10 @@ mod tests {
             None,
             Part::Taker(Taker::new(&[(1, 5), (2, 50), (3, 60)], Some(10))),
         );
-        assert_eq!(world.step(at(0)), Ok(Turn::Settled));
-        assert_eq!(world.step(at(5)), Ok(Turn::Settled));
+        assert_eq!(world.step(at(0)).unwrap(), Turn::Settled);
+        assert_eq!(world.step(at(5)).unwrap(), Turn::Settled);
         assert_eq!(world.state().done, [1]);
-        assert_eq!(world.step(at(10)), Ok(Turn::Settled));
+        assert_eq!(world.step(at(10)).unwrap(), Turn::Settled);
         assert_eq!(world.state().cancelled, [2, 3], "oldest first");
         assert_eq!(world.state().done, [1], "no result from ended work");
         assert_eq!(world.live(), 0);
@@ -695,10 +695,10 @@ mod tests {
             .collect();
         let mut world: World<Seen, Part> = World::new(Seen::default());
         world.spawn(None, Part::Taker(Taker::new(&naps, None)));
-        assert_eq!(world.step(at(0)), Ok(Turn::Settled));
+        assert_eq!(world.step(at(0)).unwrap(), Turn::Settled);
         assert_eq!(world.state().running, naps.len().min(INTAKE));
         assert!(world.state().places >= naps.len(), "the table grew");
-        assert_eq!(world.step(at(5)), Ok(Turn::Settled));
+        assert_eq!(world.step(at(5)).unwrap(), Turn::Settled);
         assert_eq!(world.state().done.len(), naps.len());
         assert_eq!(
             world.state().places,

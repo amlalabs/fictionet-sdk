@@ -116,14 +116,20 @@ async fn read_frame(cx: &Cx, connection: &mut impl Connection) -> Frame {
     let mut bytes = vec![0; 9];
     let mut at = 0;
     while at < bytes.len() {
-        let n = connection.read(cx, &mut bytes[at..]).await.unwrap();
+        let n = cx
+            .until_cancelled(connection.read(&mut bytes[at..]))
+            .await
+            .unwrap();
         assert_ne!(n, 0, "connection ended inside a frame");
         at += n;
     }
     let header = http2::FrameHeader::parse(&bytes).unwrap();
     bytes.resize(9 + header.length, 0);
     while at < bytes.len() {
-        let n = connection.read(cx, &mut bytes[at..]).await.unwrap();
+        let n = cx
+            .until_cancelled(connection.read(&mut bytes[at..]))
+            .await
+            .unwrap();
         assert_ne!(n, 0);
         at += n;
     }
@@ -642,21 +648,21 @@ fn replay() -> Trace {
         input.extend(headers(1, "/", false));
         http2::Reset { stream: 1, flags: 0, code: 8 }.write(&mut input)?;
         input.extend(headers(3, "/", true));
-        conn.write_all(&cx, &input).await?;
+        cx.until_cancelled(conn.write_all(&input)).await?;
         loop {
             if matches!(read_frame(&cx, &mut conn).await, Frame::Data(d) if d.stream == 3 && d.flags & 1 != 0) { break }
         }
         // Late frames must be classified by elapsed world time in both replays.
         cx.sleep(Duration::from_millis(1100)).await?;
         let late = http2::Data { stream: 1, flags: 1, data: vec![1, 2, 3], padding: None }.to_bytes()?;
-        conn.write_all(&cx, &late).await?;
+        cx.until_cancelled(conn.write_all(&late)).await?;
         loop {
             if matches!(read_frame(&cx, &mut conn).await, Frame::Reset(r) if r.stream == 1) { break }
         }
         // Expiry of the local reset must also follow the world clock: once
         // it expires, HEADERS on the closed stream ends the connection.
         cx.sleep(Duration::from_millis(1100)).await?;
-        conn.write_all(&cx, &headers(1, "/", true)).await?;
+        cx.until_cancelled(conn.write_all(&headers(1, "/", true))).await?;
         loop {
             if let Frame::GoAway(goaway) = read_frame(&cx, &mut conn).await {
                 assert_eq!(goaway.code, 1);

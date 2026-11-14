@@ -610,11 +610,16 @@ mod tests {
         let subnet = Subnet::new(subnet.parse().unwrap()).unwrap();
         let subnet6 = subnet6.map(|s| Subnet6::new(s.parse().unwrap()).unwrap());
         let world = Arc::new(Mutex::new(World::new(TEST_POOLS)));
+        let mut net = graph::Fabric::new();
+        let router = net.add(graph::Router::new().keep_ttl());
         Arc::new(Shared {
             fcx: fcx.clone(),
             subnet,
             subnet6,
-            router: route::router(fcx, Vec::<(Prefix, End)>::new()),
+            wires: Wires {
+                net: graph::run::start(fcx, net),
+                router,
+            },
             world: world.clone(),
             leases: Arc::default(),
             gateway_tcp: Arc::default(),

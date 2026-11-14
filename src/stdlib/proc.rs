@@ -58,7 +58,7 @@ use fictionet_buf::Fork;
 
 use super::layer::{Admit, CommandOf, Env as LayerEnv, EventOf, Layer, Port, Top};
 use super::network::Lease;
-use super::network::net::{Element, Net};
+use super::network::net::{Element, Fabric};
 use super::network::tcp::ConnectionProc;
 use super::network::udp::SocketProc;
 
@@ -147,7 +147,7 @@ procs! {
     /// A port held in the network's port table.
     Lease(Lease),
     /// The network: its forwarding elements, and the ends they lead to.
-    Net(Net<K::Element>),
+    Fabric(Fabric<K::Element>),
 }
 
 /// The stack above the connections or the sockets of a world that runs

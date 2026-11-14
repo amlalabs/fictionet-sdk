@@ -430,6 +430,8 @@ where
 mod tests {
     use super::*;
     use fictionet::stdlib::layer::{Admit, Budget, Env, Top, WorkOwner};
+    use fictionet::stdlib::network::poll_unless_cancelled;
+    use fictionet::world::Env as WorldEnv;
     use fictionet::{Seed, SeededEntropy};
     use std::sync::atomic::AtomicUsize;
 
@@ -1098,28 +1100,22 @@ mod tests {
             }
         }
         struct Waiting;
-        impl Connection for Waiting {
+        impl<S: 'static, P: 'static> Connection<S, P> for Waiting {
             fn poll_read(
                 &mut self,
-                _: &Cx,
-                _: &mut Context<'_>,
+                _: &mut WorldEnv<'_, S, P>,
                 _: &mut [u8],
             ) -> Poll<Result<usize, ConnError>> {
                 Poll::Pending
             }
             fn poll_write(
                 &mut self,
-                _: &Cx,
-                _: &mut Context<'_>,
+                _: &mut WorldEnv<'_, S, P>,
                 _: &[u8],
             ) -> Poll<Result<usize, ConnError>> {
                 Poll::Pending
             }
-            fn poll_shutdown(
-                &mut self,
-                _: &Cx,
-                _: &mut Context<'_>,
-            ) -> Poll<Result<(), ConnError>> {
+            fn poll_shutdown(&mut self, _: &mut WorldEnv<'_, S, P>) -> Poll<Result<(), ConnError>> {
                 Poll::Pending
             }
         }
@@ -1138,7 +1134,11 @@ mod tests {
                     Budget::unlimited(),
                 );
                 std::future::poll_fn(|cx| {
-                    assert!(opened.poll_read(&region, cx, &mut [0; 1]).is_pending());
+                    assert!(
+                        poll_unless_cancelled(&region, cx, |env| opened
+                            .poll_read(env, &mut [0; 1]))
+                        .is_pending()
+                    );
                     Poll::Ready(())
                 })
                 .await;

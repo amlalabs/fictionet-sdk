@@ -36,12 +36,13 @@ fuzz_target!(|steps: Vec<Step>| {
                 while let Ok(mut c) = listener.accept(&fcx).await {
                     fcx.spawn(move |fcx| async move {
                         let mut buf = [0u8; 2048];
-                        while let Ok(n) = c.read(&fcx, &mut buf).await {
-                            if n == 0 || c.write_all(&fcx, &buf[..n]).await.is_err() {
+                        while let Ok(n) = fcx.until_cancelled(c.read(&mut buf)).await {
+                            if n == 0 || fcx.until_cancelled(c.write_all(&buf[..n])).await.is_err()
+                            {
                                 break;
                             }
                         }
-                        let _ = c.shutdown(&fcx).await;
+                        let _ = fcx.until_cancelled(c.shutdown()).await;
                         Ok(())
                     });
                 }
@@ -50,7 +51,7 @@ fuzz_target!(|steps: Vec<Step>| {
             let udp = udp::endpoint(&fcx, u, addr);
             let mut socket = udp.bind(53).unwrap();
             fcx.spawn(move |fcx| async move {
-                while let Ok((d, from)) = socket.recv(&fcx).await {
+                while let Ok((d, from)) = fcx.until_cancelled(socket.recv()).await {
                     socket.send_to(&d, from);
                 }
                 Ok(())
