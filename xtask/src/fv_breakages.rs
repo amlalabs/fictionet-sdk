@@ -44,7 +44,7 @@ struct Record {
     input: String,
     /// The message of the check below the record, which its run must
     /// print: a panic of another check does not count.
-    expect: Option<String>,
+    expect: String,
 }
 
 /// How far from its recorded line a record's text may be found when the
@@ -239,14 +239,8 @@ pub fn place_all(root: &Path, only: &[String]) -> Result {
                 bad.push(format!("{}: {why}", r.at));
             }
         }
-        if r.expect.is_none() {
-            bad.push(format!(
-                "{}: no check message below the record to match",
-                r.at
-            ));
-        }
     }
-    println!("{n} records: {} do not place or have no message", bad.len());
+    println!("{n} records: {} do not place", bad.len());
     for b in &bad {
         println!("  {b}");
     }
@@ -394,16 +388,13 @@ pub fn run(live: &Path, only: &[String]) -> Result {
             // Fired: the target stopped on a broken property.
             Some(Ok(out)) if !out.status.success() => {
                 let err = String::from_utf8_lossy(&out.stderr);
-                match &r.expect {
-                    Some(text) if err.contains(text.as_str()) => held += 1,
-                    Some(text) => missed.push(format!(
-                        "{}: {} stopped, but not on its check (`{text}`)",
-                        r.at, r.input
-                    )),
-                    None => missed.push(format!(
-                        "{}: no check message below the record to match",
-                        r.at
-                    )),
+                if err.contains(r.expect.as_str()) {
+                    held += 1;
+                } else {
+                    missed.push(format!(
+                        "{}: {} stopped, but not on its check (`{}`)",
+                        r.at, r.input, r.expect
+                    ));
                 }
             }
             Some(Ok(_)) => missed.push(format!("{}: {} did not fire", r.at, r.input)),
@@ -470,19 +461,19 @@ fn records(src: &Path) -> Result<Vec<Record>> {
                 }
             } else if let Some(input) = line.split("input: ").nth(1) {
                 let input = input.trim().to_string();
-                let expect = match message_below(&lines[n + 1..]) {
-                    Ok(text) => Some(text),
-                    Err(why) => {
-                        if !waiting.is_empty() {
-                            errors.push(format!("{at}: {why}"));
+                match message_below(&lines[n + 1..]) {
+                    Ok(expect) => {
+                        for mut r in waiting.drain(..) {
+                            r.input.clone_from(&input);
+                            r.expect.clone_from(&expect);
+                            out.push(r);
                         }
-                        None
                     }
-                };
-                for mut r in waiting.drain(..) {
-                    r.input.clone_from(&input);
-                    r.expect.clone_from(&expect);
-                    out.push(r);
+                    Err(why) if !waiting.is_empty() => {
+                        errors.push(format!("{at}: {why}"));
+                        waiting.clear();
+                    }
+                    Err(_) => {}
                 }
             }
         }
@@ -594,6 +585,6 @@ fn parse(target: &str, at: &str, rest: &str) -> Option<Record> {
             new: new.to_string(),
         }],
         input: String::new(),
-        expect: None,
+        expect: String::new(),
     })
 }
