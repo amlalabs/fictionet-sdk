@@ -1175,3 +1175,25 @@ impl Model for BudgetWake {
         Some(state.clone())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A copy, which the explorer and the audit go on from, steps as the
+    /// state replayed from the start, with every operation a step and with
+    /// the reduction, and with a spurious failure.
+    #[test]
+    fn a_copy_steps_as_the_state_it_was_taken_from() {
+        for steps in [Steps::Every, Steps::Reduced] {
+            let model = BudgetWake {
+                case: Case::ThreeRunners,
+                mutation: WakeMutation::None,
+                spurious: true,
+                steps,
+            };
+            let compared = crate::copies_step_alike(&model, 5_000).expect("a copy steps apart");
+            assert!(compared > 0, "some state was copied");
+        }
+    }
+}

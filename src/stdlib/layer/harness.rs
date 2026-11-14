@@ -1,5 +1,6 @@
 use std::collections::VecDeque;
 use std::sync::{Arc, Weak};
+use std::task::{Context, Waker};
 use std::time::Duration;
 
 use fictionet::stdlib::layer::{
@@ -7,18 +8,21 @@ use fictionet::stdlib::layer::{
     StreamCommand, StreamEvent,
 };
 use fictionet::time::Instant;
-use fictionet::{Entropy, Seed, SeededEntropy};
+use fictionet::{Entropy, RunWork, Seed, SeededEntropy, TaskWorks};
 
 /// How many rounds a harness call makes before it calls the stack stuck:
 /// a stack that keeps moving with no new input never settles.
 const ROUNDS: usize = 1 << 20;
 
-/// Does a stack's work for a [`Harness`]: whatever polls the futures that
-/// a layer's [`Work`](Layer::Work) carries, which neither a layer nor the
-/// harness ever does.
+/// Does a stack's work for a [`Harness`]: whatever steps a layer's
+/// [`Work`](Layer::Work), which neither a layer nor the harness ever does.
 ///
-/// [`services::stack::Polling`](fictionet::stdlib::services::stack::Polling)
-/// is the one the live runners use, with or without a world.
+/// [`TaskWorks`] is the one the live runners use: made in a task of a
+/// run, such as a [`lab`](fictionet::lab)'s, it steps the work with that
+/// task's `Env`, and gives the stack the run's entropy and clock. Work
+/// that runs async code, such as a handler's answer, runs it in tasks of
+/// the run, so the test lets the run move between calls of the harness,
+/// as with [`Cx::idle`](fictionet::Cx::idle).
 ///
 /// A worker holds the work it is doing, and what that work holds of the
 /// stack's budget is part of the harness's audit.
@@ -41,6 +45,39 @@ pub trait Worker<L: Layer>: Send + Audit {
     /// moves it.
     fn now(&self) -> Option<Instant> {
         None
+    }
+}
+
+/// Steps the stack's work in the run's task that calls the harness. Work
+/// not done waits for the next call.
+///
+/// # Panics
+///
+/// When the harness runs the stack outside the run's tasks.
+impl<L> Worker<L> for TaskWorks<L::Work>
+where
+    L: Layer,
+    L::Work: RunWork<Output = L::Done> + Audit,
+{
+    fn work(&mut self, driver: &mut Driver<L>) -> Result<bool, L::Error> {
+        let took = self.take(|| driver.take_work());
+        // The harness has no waker of its own: the task that calls it is
+        // readied by the work it waits for.
+        let cx = Context::from_waker(Waker::noop());
+        let finished = self.step(&cx, |done| driver.complete(done))?;
+        Ok(took || finished)
+    }
+
+    fn running(&self) -> usize {
+        self.len()
+    }
+
+    fn entropy(&self) -> Option<Arc<dyn Entropy>> {
+        Some(Arc::new(self.cx().clone()))
+    }
+
+    fn now(&self) -> Option<Instant> {
+        Some(self.cx().now())
     }
 }
 

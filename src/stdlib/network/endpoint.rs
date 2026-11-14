@@ -6,12 +6,11 @@ use std::sync::Arc;
 use std::task::Poll;
 
 use fictionet::stdlib::layer::{Admit, Driver, PacketCommand, PacketEvent};
-use fictionet::{Cx, End};
+use fictionet::{Cx, End, TaskWorks};
 
 use super::Transport;
 use super::packet::{CheckedIpPacket, Factory, Opening, Sort, Stack};
 use super::{icmp, tcp, udp};
-use fictionet::stdlib::services::stack::Jobs;
 
 /// Where the dispatcher sends one packet its IP layer handed up.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -62,7 +61,7 @@ pub(crate) async fn drive(
     let mut raw = None;
     let mut output = Vec::new();
     let mut outgoing = std::collections::VecDeque::new();
-    let mut jobs = Jobs::new(ip.budget());
+    let mut works = TaskWorks::new(&fcx);
     let mut closed = false;
     poll_fn(|cx| {
         if fcx.is_cancelled() {
@@ -102,9 +101,9 @@ pub(crate) async fn drive(
                 moved = true;
             }
             moved |= ip.run().map_err(|e| fictionet::Error::msg(e.to_string()))?;
-            jobs.take(&mut ip);
-            moved |= jobs
-                .poll(Some(&fcx), cx, |done| ip.complete(done))
+            works.take(|| ip.take_work());
+            moved |= works
+                .step(cx, |done| ip.complete(done))
                 .map_err(|e| fictionet::Error::msg(e.to_string()))?;
             moved |= send_below(&mut ip, &mut below);
             moved |= ip.send_above(|event| {

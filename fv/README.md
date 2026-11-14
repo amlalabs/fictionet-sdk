@@ -91,6 +91,7 @@ target: records that fired their own check, of records run.
 | `tls` | 29 of 30 | `697aaae0a` |
 | `hpack` | 24 of 24 | `6f2cda9ab` |
 | `ssh` | 19 of 19 | `268e3fa63` |
+| `websocket` | 24 of 24 | `42a955b0b` |
 
 The one `tls` record that did not fire is `tls.rs:442` on seed-14
 (`rustls/src/vecbuf.rs:push_paid`): after close_notify a write is also

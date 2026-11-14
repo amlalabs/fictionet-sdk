@@ -72,3 +72,18 @@ impl Model for ConnectionCharges {
         Some(State(state.0.fork()))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A copy, which the explorer and the audit go on from, steps as the
+    /// state replayed from the start, on the first states of the
+    /// connection proc's world.
+    #[test]
+    fn a_copy_steps_as_the_state_it_was_taken_from() {
+        let compared = crate::copies_step_alike(&ConnectionCharges { mutation: None }, 2_000)
+            .expect("a copy steps apart");
+        assert!(compared > 0, "some state was copied");
+    }
+}
