@@ -1,6 +1,6 @@
 use super::*;
-use fictionet::stdlib::layer::Children;
 use fictionet::RunBoxed;
+use fictionet::stdlib::layer::Children;
 
 type Make = dyn Fn(TcpOpening, GoneWatch, &Budget) -> Option<RunBoxed> + Send + Sync;
 type SelectBudget = dyn Fn(&TcpOpening, &GoneWatch) -> Budget + Send + Sync;

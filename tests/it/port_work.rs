@@ -79,6 +79,8 @@ fn a_later_answer_reaches_the_client_through_the_endpoint() {
         assert!(response.starts_with("HTTP/1.1 200"), "{response}");
         assert!(response.ends_with("later /made"), "{response}");
         assert!(fcx.now() >= asked + Duration::from_millis(5));
+        // The network runs until the lab is stopped.
+        fcx.cancel();
         Ok(())
     }))
     .unwrap();
@@ -121,6 +123,8 @@ fn code_that_takes_the_connection_over_answers_through_the_endpoint() {
             .await
             .unwrap();
         assert_eq!(read_to_end(&fcx, &mut conn).await, b"QUIET WORDS");
+        // The network runs until the lab is stopped.
+        fcx.cancel();
         Ok(())
     }))
     .unwrap();

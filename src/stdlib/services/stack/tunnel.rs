@@ -8,8 +8,7 @@ use std::task::{Poll, Waker};
 use fictionet::run::TaskWaker;
 use fictionet::stdlib::layer::{
     Admit, Budget, ByteStream, ChargedBytes, Chunk, CommandOf, Env, EventOf, Layer, LayerWork,
-    StreamCommand,
-    StreamEvent, Successor, Top,
+    StreamCommand, StreamEvent, Successor, Top,
 };
 use fictionet::stdlib::network::{ConnError, Connection};
 use fictionet::sync::Mutex;

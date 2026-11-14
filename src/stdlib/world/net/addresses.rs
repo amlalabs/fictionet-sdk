@@ -592,9 +592,9 @@ mod tests {
     use super::super::hosts::{DatagramServer, PortSpec};
     use super::super::*;
     use super::*;
+    use fictionet::RunBoxed;
     use fictionet::stdlib::layer::{Budget, Datagrams};
     use fictionet::stdlib::network::ConnInfo;
-    use fictionet::RunBoxed;
     use fictionet::stdlib::test_support::rounds;
     use std::net::SocketAddr;
 

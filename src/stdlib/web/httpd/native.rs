@@ -14,8 +14,8 @@ use http::{HeaderValue, StatusCode, Version};
 use fictionet::stdlib::codec::{Fail, base64};
 use fictionet::stdlib::layer::{
     Admit, Armed, Budget, ByteStream, Charge, ChargedBytes, Chunk, CommandOf, Env, Handoff,
-    Handover, Layer, LayerWork, OwnedWork, Side, StreamCommand, StreamEvent, Successor, Switch, Top,
-    WorkOwner,
+    Handover, Layer, LayerWork, OwnedWork, Side, StreamCommand, StreamEvent, Successor, Switch,
+    Top, WorkOwner,
 };
 use fictionet::stdlib::network::ConnInfo;
 use fictionet::stdlib::protocols::http1::{self, Event as H1, RequestError};
@@ -2045,10 +2045,7 @@ mod router_tests {
             let work = Work {
                 generation: 0,
                 lease: owner.own(()),
-                op: Answering::frame(
-                    Body::from(vec![b'x'; PIECE + 1]),
-                    Some(budget.clone()),
-                ),
+                op: Answering::frame(Body::from(vec![b'x'; PIECE + 1]), Some(budget.clone())),
             };
             let done = fcx.run(work).await;
             assert_eq!(budget.used(), PIECE + 1);
@@ -2466,10 +2463,11 @@ mod tests {
 
     #[test]
     fn a_pipelined_request_survives_a_response_slower_than_the_head_timeout() {
-        fictionet::block_on(fictionet::lab(fictionet::Seed::from_u64(0), |fcx| async move {
+        use fictionet::{Seed, TaskWorks, block_on, lab};
+        block_on(lab(Seed::from_u64(0), |fcx| async move {
             let open = Arc::new(Opened::default());
-            let mut h = Harness::new(fictionet::Seed::from_u64(0), Http1::new(Slow(open.clone())))
-                .with_worker(fictionet::TaskWorks::new(&fcx));
+            let mut h = Harness::new(Seed::from_u64(0), Http1::new(Slow(open.clone())))
+                .with_worker(TaskWorks::new(&fcx));
             h.push(b"GET /slow HTTP/1.1\r\nHost: a\r\n\r\nGET /next HTTP/1.1\r\nHost: a\r\n\r\n")
                 .unwrap();
             // The first response takes longer than the 30-second head

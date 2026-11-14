@@ -86,9 +86,7 @@ use fictionet::stdlib::layer::{
 };
 use fictionet::stdlib::network::{ConnError, ConnInfo, Transport};
 use fictionet::sync::Mutex;
-use fictionet::{
-    Cancelled, Cx, RecvError, RunConnection, RunDatagramSocket, RunWork, TaskWorks,
-};
+use fictionet::{Cancelled, Cx, RecvError, RunConnection, RunDatagramSocket, RunWork, TaskWorks};
 
 use fictionet_buf::Audit;
 pub(crate) use live::Halt;
@@ -657,9 +655,7 @@ where
         driver.set_now(fcx.now());
         // Poll work even while a productive layer keeps the runner busy.
         poll_fn(|cx| {
-            Poll::Ready(works.step(cx, |done| {
-                driver.complete(done).map_err(StackError::Layer)
-            }))
+            Poll::Ready(works.step(cx, |done| driver.complete(done).map_err(StackError::Layer)))
         })
         .await?;
         let mut ended = false;
@@ -761,9 +757,8 @@ where
                 if cancelled.as_mut().poll(cx).is_ready() {
                     return Poll::Ready(Err(StackError::Cancelled));
                 }
-                let done = works.step(cx, |done| {
-                    driver.complete(done).map_err(StackError::Layer)
-                })?;
+                let done =
+                    works.step(cx, |done| driver.complete(done).map_err(StackError::Layer))?;
                 if receive && let Poll::Ready(r) = fcx.poll_with(cx, |env| socket.poll_recv(env)) {
                     return Poll::Ready(Ok(Some(r)));
                 }

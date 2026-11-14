@@ -3,13 +3,13 @@ use std::task::{Context, Poll};
 
 use fictionet::Cx;
 use fictionet::RunConnection;
+use fictionet::RunWork;
 use fictionet::run::TaskWaker;
 use fictionet::stdlib::layer::{
     Admit, Budget, ByteStream, ChargedBytes, Chunk, Layer, StreamCommand, StreamEvent,
 };
 use fictionet::stdlib::network::{ConnError, Connection};
 use fictionet::world::Env;
-use fictionet::RunWork;
 
 use super::live::{Halt, Live};
 use super::{StackError, StreamEnd, StreamLimits};

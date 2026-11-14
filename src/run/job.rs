@@ -16,11 +16,11 @@ use std::task::{Context, Poll, Wake, Waker};
 use super::region::RegionKey;
 use super::task::BoxFuture;
 use super::{AsyncState, Inbox, OUTSIDE, RunProc};
-use crate::{Cancelled, Cx};
 use crate::stdlib::layer::{ByteStream, LayerWork, Top, Works};
 use crate::stdlib::services::stack::{Boxed, ErasedWork};
 use crate::sync::Mutex;
 use crate::world::{AskId, Env, Step};
+use crate::{Cancelled, Cx};
 
 /// A world state whose steps can start async code as tasks: the run's
 /// [`AsyncState`]. A step that runs async code bounds the state by this.

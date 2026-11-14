@@ -84,12 +84,13 @@ impl<S: Spawn, P> Step<S, P> for Answering {
 
     fn step(&mut self, env: &mut Env<'_, S, P>) -> Poll<Answer> {
         Poll::Ready(match self {
-            Answering::Make(making) => {
-                Answer::Made(ready!(making.step(env)).unwrap_or_else(|cancelled| Err(cancelled.into())))
-            }
+            Answering::Make(making) => Answer::Made(
+                ready!(making.step(env)).unwrap_or_else(|cancelled| Err(cancelled.into())),
+            ),
             Answering::Frame { body, next } => {
                 // A job cancelled before its frame ends the body with the cancel.
-                let frame = ready!(next.step(env)).unwrap_or_else(|cancelled| Some(Err(cancelled.into())));
+                let frame =
+                    ready!(next.step(env)).unwrap_or_else(|cancelled| Some(Err(cancelled.into())));
                 Answer::Frame(body.lock().take().unwrap_or_default(), frame)
             }
         })

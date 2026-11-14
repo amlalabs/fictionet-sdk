@@ -1813,8 +1813,7 @@ impl Http2 {
             let minimum = (self.limits.head.head / wire::DEFAULT_FRAME_SIZE).max(1);
             let suspicious = self.continuations > minimum.saturating_add(minimum >> 2).max(5);
             #[cfg(feature = "explore")]
-            let suspicious =
-                suspicious && self.control != Http2Control::TakesEveryContinuation;
+            let suspicious = suspicious && self.control != Http2Control::TakesEveryContinuation;
             if suspicious {
                 return Err(problem(
                     ErrorCode::EnhanceYourCalm,

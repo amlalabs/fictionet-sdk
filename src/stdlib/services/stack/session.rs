@@ -5,14 +5,14 @@ use std::sync::{
 };
 use std::task::Poll;
 
-use fictionet::world::{Env as WorldEnv, Step};
 use fictionet::stdlib::layer::{
     Admit, Armed, ByteStream, Env, Layer, LayerWork, Nest, StreamCommand, StreamEvent, Top,
 };
 use fictionet::time::Instant;
+use fictionet::world::{Env as WorldEnv, Step};
 
-use super::lifetime::{Expiry, Lifetime, Outstanding};
 use super::StreamLimits;
+use super::lifetime::{Expiry, Lifetime, Outstanding};
 use fictionet_buf::Audit;
 
 /// Stream lifetime and timeouts for an application on a transport child.
