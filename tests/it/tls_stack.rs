@@ -17,8 +17,8 @@ use fictionet::{Entropy, SeededEntropy};
 /// TLS with HTTP/1 on top, the HTTP/1 able to hand its stream on.
 type Https = Chain<tls::TlsLayer, Switch<Http1, httpd::Upgraded>>;
 
-fn https(config: Arc<ServerConfig>, handler: impl httpd::Handler) -> Https {
-    Chain::new(tls::TlsLayer::new(config), Http1::new(handler).upgradable())
+fn https(config: tls::SelectedConfig, handler: impl httpd::Handler) -> Https {
+    Chain::new(serving(&config), Http1::new(handler).upgradable())
 }
 
 /// Answers `GET /` with a body long enough to take several records, and
@@ -49,12 +49,8 @@ fn page() -> Vec<u8> {
     (0..40_000u32).map(|n| b'a' + (n % 26) as u8).collect()
 }
 
-fn client(config: Arc<ClientConfig>) -> rustls::ClientConnection {
-    rustls::ClientConnection::new(
-        config,
-        rustls::pki_types::ServerName::try_from("example.test").unwrap(),
-    )
-    .unwrap()
+fn client(config: Arc<ClientConfig>) -> RustlsClient {
+    RustlsClient::new(config, "example.test").unwrap()
 }
 
 /// The client's ciphertext waiting to go out.
@@ -68,7 +64,7 @@ fn ciphertext(client: &mut rustls::ClientConnection) -> Vec<u8> {
 
 /// Gives the client the server's ciphertext and returns the plaintext it
 /// decrypts.
-fn decrypt(client: &mut rustls::ClientConnection, mut bytes: &[u8]) -> Vec<u8> {
+fn decrypt(client: &mut RustlsClient, mut bytes: &[u8]) -> Vec<u8> {
     let mut plaintext = Vec::new();
     while !bytes.is_empty() {
         assert!(client.read_tls(&mut bytes).unwrap() > 0);
@@ -100,11 +96,7 @@ where
 
 /// Shakes hands through the stack in `server`, the client's bytes cut by
 /// `cuts`.
-fn handshake(
-    server: &mut Harness<Https>,
-    client: &mut rustls::ClientConnection,
-    cuts: &SeededEntropy,
-) {
+fn handshake(server: &mut Harness<Https>, client: &mut RustlsClient, cuts: &SeededEntropy) {
     for _ in 0..32 {
         push_cut(server, &ciphertext(client), cuts);
         decrypt(client, &server.take_output());
@@ -129,7 +121,7 @@ fn https_in_one_chain_means_the_same_however_its_input_is_cut() {
     block_on(lab(Seed::from_u64(31), |fcx| async move {
         let ca = Ca::new(&fcx, "Test CA")?;
         let config = server_config(&fcx, &ca, "example.test", &[b"http/1.1"]);
-        let client_config = client_config(&fcx, &ca, &[b"http/1.1"]);
+        let client_config = client_config(&ca, &[b"http/1.1"]);
         let mut answers = Vec::new();
         for seed in 0..8 {
             let cuts = SeededEntropy::new(Seed::from_u64(seed));
@@ -170,7 +162,7 @@ fn https_that_closes_is_terminal_once_its_close_notify_is_down() {
         let cuts = SeededEntropy::new(Seed::from_u64(43));
         let mut server =
             Harness::new(Seed::from_u64(44), https(config, handler())).with_worker(Polling::new());
-        let mut client = client(client_config(&fcx, &ca, &[b"http/1.1"]));
+        let mut client = client(client_config(&ca, &[b"http/1.1"]));
         handshake(&mut server, &mut client, &cuts);
         assert!(!server.layer().is_terminal());
         client
@@ -204,7 +196,7 @@ fn a_reset_after_tls_establishes_terminates_the_application_session() {
     block_on(lab(Seed::from_u64(40), |fcx| async move {
         let ca = Ca::new(&fcx, "Test CA")?;
         let config = server_config(&fcx, &ca, "example.test", &[b"http/1.1"]);
-        let secure = Secure::new(tls::TlsLayer::new(config), |_| {
+        let secure = Secure::new(serving(&config), |_| {
             Some(stack::Session::new(
                 Http1::new(handler()),
                 StreamLimits::default(),
@@ -212,7 +204,7 @@ fn a_reset_after_tls_establishes_terminates_the_application_session() {
             ))
         });
         let mut server = Harness::new(Seed::from_u64(41), secure).with_worker(Polling::new());
-        let mut client = client(client_config(&fcx, &ca, &[b"http/1.1"]));
+        let mut client = client(client_config(&ca, &[b"http/1.1"]));
         for _ in 0..32 {
             server.push(&ciphertext(&mut client))?;
             decrypt(&mut client, &server.take_output());
@@ -248,7 +240,7 @@ fn https_in_one_chain_loses_nothing_when_its_writes_are_held_back() {
     block_on(lab(Seed::from_u64(33), |fcx| async move {
         let ca = Ca::new(&fcx, "Test CA")?;
         let config = server_config(&fcx, &ca, "example.test", &[b"http/1.1"]);
-        let client_config = client_config(&fcx, &ca, &[b"http/1.1"]);
+        let client_config = client_config(&ca, &[b"http/1.1"]);
         let cuts = SeededEntropy::new(Seed::from_u64(34));
         let mut server = Harness::new(Seed::from_u64(35), https(config, handler()))
             .with_worker(Polling::new());
@@ -291,7 +283,7 @@ fn a_connect_inside_tls_hands_its_bytes_on_under_backpressure() {
     block_on(lab(Seed::from_u64(36), |fcx| async move {
         let ca = Ca::new(&fcx, "Test CA")?;
         let config = server_config(&fcx, &ca, "example.test", &[b"http/1.1"]);
-        let client_config = client_config(&fcx, &ca, &[b"http/1.1"]);
+        let client_config = client_config(&ca, &[b"http/1.1"]);
         let cuts = SeededEntropy::new(Seed::from_u64(37));
         let mut server = Harness::new(Seed::from_u64(38), https(config, handler()))
             .with_worker(Polling::in_world(fcx.clone()));
@@ -361,7 +353,7 @@ fn two_machines(fcx: &Cx) -> (tcp::Endpoint, tcp::Endpoint) {
 fn serve_https(
     fcx: &Cx,
     server: &tcp::Endpoint,
-    config: Arc<ServerConfig>,
+    config: tls::SelectedConfig,
 ) -> mpsc::Receiver<Result<StreamEnd, String>> {
     let mut listener = server.listen(443).unwrap();
     let (ended, ends) = mpsc::channel();
@@ -399,7 +391,7 @@ fn serve_https(
 async fn connect_tls(
     fcx: &Cx,
     conn: &mut tcp::TcpConnection,
-    tls: &mut rustls::ClientConnection,
+    tls: &mut RustlsClient,
 ) -> fictionet::Result {
     let mut buf = vec![0u8; 16 << 10];
     while tls.is_handshaking() {
@@ -425,7 +417,7 @@ fn https_in_one_chain_answers_live_and_finishes_with_the_client() {
         let mut conn = client_machine
             .connect(&fcx, SocketAddr::new(SERVER.into(), 443))
             .await?;
-        let mut tls = client(client_config(&fcx, &ca, &[b"http/1.1"]));
+        let mut tls = client(client_config(&ca, &[b"http/1.1"]));
         connect_tls(&fcx, &mut conn, &mut tls).await?;
         tls.writer()
             .write_all(b"GET / HTTP/1.1\r\nHost: example.test\r\nConnection: close\r\n\r\n")?;
@@ -458,7 +450,7 @@ fn https_in_one_chain_answers_live_and_finishes_with_the_client() {
 async fn exchange<C: Connection>(
     fcx: &Cx,
     conn: &mut C,
-    tls: &mut rustls::ClientConnection,
+    tls: &mut RustlsClient,
     data: &[u8],
     want: usize,
     quiet: Duration,
@@ -526,7 +518,7 @@ fn a_connect_inside_tls_keeps_every_byte_live_while_its_client_reads_nothing() {
         let mut conn = client_machine
             .connect(&fcx, SocketAddr::new(SERVER.into(), 443))
             .await?;
-        let mut tls = client(client_config(&fcx, &ca, &[b"http/1.1"]));
+        let mut tls = client(client_config(&ca, &[b"http/1.1"]));
         connect_tls(&fcx, &mut conn, &mut tls).await?;
         let payload: Vec<u8> = (0..(512u32 << 10)).map(|n| (n % 251) as u8).collect();
         let mut sent = b"CONNECT a.test:443 HTTP/1.1\r\nHost: a.test:443\r\n\r\n".to_vec();
@@ -554,13 +546,13 @@ fn a_tls_connection_that_only_writes_finishes_while_its_client_sends() {
         block_on(lab(Seed::from_u64(39), |fcx| async move {
             let ca = Ca::new(&fcx, "Test CA")?;
             let config = server_config(&fcx, &ca, "example.test", &[]);
-            let client_config = client_config(&fcx, &ca, &[]);
+            let client_config = client_config(&ca, &[]);
             let (server_side, mut client_side) = mem_pair();
             let from_server: Vec<u8> = (0..(256u32 << 10)).map(|n| (n % 241) as u8).collect();
             let from_client: Vec<u8> = (0..(256u32 << 10)).map(|n| (n % 239) as u8).collect();
             let (sent, expected) = (from_server.clone(), from_client.clone());
             let server = fcx.spawn(move |fcx| async move {
-                let hello = tls::server(&fcx, server_side).await?;
+                let hello = tls::server(&fcx, start(), server_side).await?;
                 let mut conn = hello.finish(&fcx, config).await?;
                 conn.write_all(&fcx, &sent).await?;
                 let mut got = vec![0u8; expected.len()];
@@ -614,7 +606,7 @@ fn ip_tcp_tls_and_http_run_in_the_pure_packet_harness() {
     #[derive(fictionet_buf::Audit)]
     struct Client {
         #[audit(skip)]
-        tls: rustls::ClientConnection,
+        tls: RustlsClient,
         response: Arc<Mutex<Vec<u8>>>,
     }
     impl Layer for Client {
@@ -657,7 +649,7 @@ fn ip_tcp_tls_and_http_run_in_the_pure_packet_harness() {
     block_on(lab(Seed::from_u64(31), |fcx| async move {
         let ca = Ca::new(&fcx, "Test CA")?;
         let config = server_config(&fcx, &ca, "example.test", &[b"http/1.1"]);
-        let client_config = client_config(&fcx, &ca, &[b"http/1.1"]);
+        let client_config = client_config(&ca, &[b"http/1.1"]);
         let received = Arc::new(Mutex::new(Vec::new()));
         let response = received.clone();
         crate::packet_composition::exchange(

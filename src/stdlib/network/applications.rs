@@ -189,12 +189,17 @@ mod tests {
         ) -> Result<Admit<Infallible>, Infallible> {
             match command {}
         }
-        fn on_timer(&mut self, _: &mut Env<'_, Infallible>, _: ()) -> Result<bool, Infallible> {
+        fn on_timer(&mut self, _: &mut Env<'_, Infallible>, _: ()) -> Result<(), Infallible> {
             self.ready = true;
-            Ok(true)
+            Ok(())
         }
-        fn deadline(&self) -> Option<(Instant, ())> {
-            (!self.ready).then_some((self.at, ()))
+        /// Arms its timer in its first call, as a layer cannot when it is
+        /// made.
+        fn advance(&mut self, env: &mut Env<'_, Infallible>) -> Result<bool, Infallible> {
+            if !self.ready {
+                let _ = env.arm((), self.at);
+            }
+            Ok(false)
         }
         fn take_event(&mut self) -> Option<Infallible> {
             None

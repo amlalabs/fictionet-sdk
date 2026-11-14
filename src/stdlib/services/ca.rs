@@ -6,7 +6,6 @@
 //! the ones [`keys`](super::keys) makes.
 
 use std::sync::Arc;
-use std::time::SystemTime;
 
 use fictionet::stdlib::codec::Wire;
 use fictionet::stdlib::layer::Budget;
@@ -375,21 +374,20 @@ impl Leaf {
         })
     }
 
-    /// Builds a TLS server configuration using the run's clock and
-    /// randomness, its [`session_store`](tls::session_store) paid for from
-    /// `sessions`, the budget of whatever keeps the configuration.
-    pub fn server_config(
-        self,
-        fcx: &Cx,
-        start: SystemTime,
-        sessions: &Budget,
-    ) -> Result<Arc<tls::ServerConfig>, Error> {
-        let mut config = tls::config_builder(fcx, start)
+    /// Builds a TLS server configuration with the
+    /// [`session_store`](tls::session_store) its connections share, paid
+    /// for from `sessions`, the budget of whatever keeps it. Each
+    /// connection's [`run_state`](tls::run_state) supplies its clock and
+    /// randomness.
+    pub fn server_config(self, sessions: &Budget) -> Result<tls::SelectedConfig, Error> {
+        let config = tls::config_builder()
             .with_safe_default_protocol_versions()?
             .with_no_client_auth()
             .with_single_cert(self.chain, self.key)?;
-        config.session_storage = tls::session_store(sessions)?;
-        Ok(Arc::new(config))
+        Ok(tls::SelectedConfig {
+            config: Arc::new(config),
+            sessions: Some(tls::session_store(sessions)?),
+        })
     }
 }
 
@@ -632,7 +630,7 @@ mod tests {
                     assert!(verify("other.test", 1_800_000_000).is_err());
                     assert!(verify("example.test", 2_100_000_000).is_err());
                     *output.lock() = leaf.chain[0].to_vec();
-                    leaf.server_config(&fcx, SystemTime::UNIX_EPOCH, &Budget::unlimited())?;
+                    leaf.server_config(&Budget::unlimited())?;
                     Ok(())
                 },
             ))

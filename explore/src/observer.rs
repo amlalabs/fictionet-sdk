@@ -8,7 +8,7 @@
 use crate::{Bounds, Model, Report, StateKey, Verdict, explore};
 use fictionet::stdlib::layer::{
     Admit, Budget, Child, ChildId, Closing, Direction, Discard, Env, Layer, MuxEvent, PacketEvent,
-    ScopeSource, Termination,
+    ScopeSource, Termination, Timetable,
 };
 use fictionet::stdlib::network::{
     ip,
@@ -124,11 +124,13 @@ fn environment<T>(
     let entropy = SeededEntropy::new(Seed::from_u64(3));
     let budget = Budget::unlimited();
     let mut discard = Discard;
+    let mut timers = Timetable::new();
     f(&mut Env::new(
         Instant::ZERO,
         &entropy,
         &budget,
         &mut discard,
+        &mut timers,
     ))
 }
 

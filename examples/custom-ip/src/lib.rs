@@ -1,6 +1,7 @@
 //! A copied IP layer installed under unchanged world applications using only
 //! public SDK contracts. It owns validation, fragment reassembly, buffering,
-//! deadlines, and the outgoing hop-limit policy. It never constructs `IpLayer`.
+//! its reassembly timer, and the outgoing hop-limit policy. It never
+//! constructs `IpLayer`.
 
 use fictionet::Packet;
 use fictionet::stdlib::layer::{
@@ -8,7 +9,6 @@ use fictionet::stdlib::layer::{
 };
 use fictionet::stdlib::network::ip::{Header, Intake, Reassembly, set_header_checksum};
 use fictionet::stdlib::network::packet::{CheckedIpPacket, IpReport, Origin};
-use fictionet::time::Instant;
 use fictionet_buf::Audit;
 use std::convert::Infallible;
 
@@ -39,8 +39,10 @@ impl HopLimit {
         }
     }
 
-    /// Takes in one raw packet the layer has room for.
+    /// Takes in one raw packet the layer has room for, after the packets
+    /// whose time is up have gone, as their timer would take them.
     fn take_in(&mut self, env: &mut Env<'_, IpReport>, raw: Packet) {
+        self.reassembly.expire(env.now());
         let bytes = raw.into_chunk();
         let before = Header::parse(&bytes);
         let fragment = before.as_ref().is_some_and(|h| h.fragment.is_some());
@@ -74,6 +76,28 @@ impl HopLimit {
             }
         }
     }
+
+    /// Arms the layer's timer for when the oldest unfinished packet
+    /// expires, or disarms it when none waits. Called after the call
+    /// expired what was due, so the time armed is later than now.
+    fn rearm(&self, env: &mut Env<'_, IpReport>) {
+        match self.reassembly.next_expiry() {
+            Some(at) => {
+                let _ = env.arm((), at);
+            }
+            None => {
+                env.disarm(&());
+            }
+        }
+    }
+
+    /// Disarms the layer's timer once both ends are closed, as the core
+    /// IP layer does: fragments still waiting then have nowhere to go.
+    fn closed(&self, env: &mut Env<'_, IpReport>) {
+        if self.is_terminal() {
+            env.disarm(&());
+        }
+    }
 }
 
 impl Layer for HopLimit {
@@ -105,10 +129,14 @@ impl Layer for HopLimit {
             return Ok(Admit::Blocked(event));
         }
         match event {
-            PacketEvent::Packet(raw) => self.take_in(env, raw),
+            PacketEvent::Packet(raw) => {
+                self.take_in(env, raw);
+                self.rearm(env);
+            }
             PacketEvent::Ended => {
                 self.input_closed = true;
                 self.up = Some(PacketEvent::Ended);
+                self.closed(env);
             }
         }
         Ok(Admit::Taken)
@@ -116,7 +144,7 @@ impl Layer for HopLimit {
 
     fn on_command(
         &mut self,
-        _env: &mut Env<'_, IpReport>,
+        env: &mut Env<'_, IpReport>,
         command: CommandOf<Self::Upper>,
     ) -> Result<Admit<CommandOf<Self::Upper>>, Infallible> {
         if self.output_closed {
@@ -127,12 +155,14 @@ impl Layer for HopLimit {
         }
         self.output_closed = matches!(command, PacketCommand::End);
         self.down = Some(command);
+        self.closed(env);
         Ok(Admit::Taken)
     }
 
-    fn on_timer(&mut self, env: &mut Env<'_, IpReport>, (): ()) -> Result<bool, Infallible> {
+    fn on_timer(&mut self, env: &mut Env<'_, IpReport>, (): ()) -> Result<(), Infallible> {
         self.reassembly.expire(env.now());
-        Ok(true)
+        self.rearm(env);
+        Ok(())
     }
 
     fn take_command(&mut self, env: &mut Env<'_, Self::Report>) -> Option<CommandOf<Self::Lower>> {
@@ -173,15 +203,6 @@ impl Layer for HopLimit {
     fn take_event(&mut self) -> Option<EventOf<Self::Upper>> {
         self.up.take()
     }
-
-    /// None once both ends are closed, as in the core IP layer: fragments
-    /// still waiting then have nowhere to go.
-    fn deadline(&self) -> Option<(Instant, ())> {
-        if self.is_terminal() {
-            return None;
-        }
-        self.reassembly.next_expiry().map(|at| (at, ()))
-    }
 }
 
 #[cfg(test)]
@@ -189,6 +210,7 @@ mod tests {
     use super::*;
     use fictionet::stdlib::layer::{Budget, Driver};
     use fictionet::stdlib::network::ip;
+    use fictionet::time::Instant;
     use fictionet::{Seed, SeededEntropy};
     use std::sync::Arc;
 
@@ -258,10 +280,10 @@ mod tests {
     }
 
     /// A first fragment waits for the rest, then both ends close. The layer
-    /// is terminal, and a driver ends the run without a timer fault: the
-    /// waiting fragment's expiry is no longer a deadline.
+    /// is terminal and disarms the waiting fragment's timer itself, and a
+    /// driver ends the run without a timer fault.
     #[test]
-    fn a_closed_layer_keeps_no_deadline_for_waiting_fragments() {
+    fn a_closed_layer_keeps_no_timer_for_waiting_fragments() {
         let mut first = ip::packet(
             "10.0.0.2".parse().unwrap(),
             "10.0.0.1".parse().unwrap(),
@@ -291,9 +313,8 @@ mod tests {
             driver.command(PacketCommand::End),
             Ok(Admit::Taken)
         ));
-        driver
-            .run()
-            .expect("a closed layer has no deadline to keep");
+        assert!(driver.timers().is_empty());
+        driver.run().expect("a closed layer has no timer to keep");
         assert!(driver.layer().is_terminal());
         assert_eq!(driver.deadline(), None);
     }

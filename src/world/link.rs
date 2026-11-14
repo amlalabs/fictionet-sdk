@@ -1,6 +1,6 @@
 //! Links: two-ended packet queues kept in the world's arena.
 
-use fictionet_buf::{Audit, Fifo, Fork, Id};
+use fictionet_buf::{Audit, Fifo, Fork, Id, Keys};
 
 use super::core::QUEUED;
 use super::{AttachId, BudgetId, ProcId};
@@ -17,15 +17,28 @@ use crate::Packet;
 /// was handed to with [`Env::give`](super::Env::give) or
 /// [`World::give`](super::World::give), and only that proc uses it: a
 /// proc that sends, receives, closes or hands on an end that is not its
-/// own panics. Retiring a proc closes the ends that belong to it, and
-/// [`Env::close`](super::Env::close) closes one at once. Closing an end
-/// closes the link both ways: the packets queued for the closed end are
-/// lost, the other end reads what was already sent to it and then
-/// [`Closed`], and packets sent either way after that are dropped.
+/// own panics. The post end of an inbox, made by
+/// [`Env::inbox`](super::Env::inbox), belongs to no proc: any proc sends
+/// through it, and only through it. Retiring a proc closes the ends that
+/// belong to it, and [`Env::close`](super::Env::close) closes one at
+/// once. Closing an end closes the link both ways: the packets queued
+/// for the closed end are lost, the other end reads what was already sent
+/// to it and then [`Closed`], and packets sent either way after that are
+/// dropped.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Audit, Fork)]
 pub struct LinkEnd {
     pub(super) link: Id<Link>,
     pub(super) side: Side,
+}
+
+impl LinkEnd {
+    /// The other end of its link.
+    pub fn other(self) -> LinkEnd {
+        LinkEnd {
+            link: self.link,
+            side: self.side.other(),
+        }
+    }
 }
 
 /// Which end of a link: the two are alike, apart from an attachment's
@@ -78,6 +91,10 @@ pub(super) struct Link {
     /// node of the proc that made the link, the node that pays for an
     /// attachment, or the world's root for a link the world's owner made.
     pub(super) payer: BudgetId,
+    /// Whether it is an inbox: its [`Side::Inside`] end belongs to the proc
+    /// that reads it, and any proc may send through its [`Side::Outside`]
+    /// end, which belongs to no proc.
+    pub(super) inbox: bool,
     /// The attachment whose end is [`Side::Outside`], for an attachment's
     /// link.
     pub(super) attachment: Option<AttachId>,
@@ -100,17 +117,11 @@ pub(super) struct End {
     pub(super) owner: Option<ProcId>,
     /// The owner found `inbox` empty and waits for a packet.
     pub(super) recv_wait: bool,
-    /// The owner was refused room at the other end, and waits for it.
-    pub(super) send_wait: Option<SendWait>,
-}
-
-/// What an end's owner waits for to send: room for a packet that needs
-/// `need` bytes, armed after `armed` other waits, so that of the waits for
-/// room in one budget node, the oldest is readied first.
-#[derive(Clone, Copy, Fork, PartialEq, Eq, Hash)]
-pub(super) struct SendWait {
-    pub(super) need: usize,
-    pub(super) armed: u64,
+    /// The bytes of a packet the owner was refused because the queue at
+    /// the other end is full to the link's limit: it waits for that room.
+    /// Room in the link's paying node it waits for as a charge does, in the
+    /// queue of waits for room.
+    pub(super) send_wait: Option<usize>,
 }
 
 impl End {
@@ -131,13 +142,39 @@ impl End {
     }
 }
 
+/// What a link is found by: the proc that owns one of its ends, or the
+/// budget node that pays for it.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum LinkKey {
+    Owner(ProcId),
+    Payer(BudgetId),
+}
+
+/// A link is found by each end's [`End::owner`] and by its
+/// [`Link::payer`], which stay the one copy of who owns an end and who
+/// pays.
+impl Keys for Link {
+    type Key = LinkKey;
+    type Keys = [Option<LinkKey>; 3];
+
+    fn keys(&self) -> Self::Keys {
+        let [inside, outside] = &self.ends;
+        [
+            inside.owner.map(LinkKey::Owner),
+            outside.owner.map(LinkKey::Owner),
+            Some(LinkKey::Payer(self.payer)),
+        ]
+    }
+}
+
 impl Link {
-    pub(super) fn new(limit: Option<usize>, payer: BudgetId, attachment: Option<AttachId>) -> Link {
+    pub(super) fn new(limit: Option<usize>, payer: BudgetId, inbox: bool) -> Link {
         Link {
             limit,
             ends: [End::new(), End::new()],
             payer,
-            attachment,
+            inbox,
+            attachment: None,
         }
     }
 

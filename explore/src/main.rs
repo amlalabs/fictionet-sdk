@@ -38,7 +38,7 @@ use fictionet_explore::tcp_port_zero_socket::{SocketLifecycle, Violation as Sock
 use fictionet_explore::websocket_assembly::{self, Assembly, Implementation};
 use fictionet_explore::websocket_echo::{self, Echo, Style};
 use fictionet_explore::websocket_messages::{self, Caller, Receive};
-use fictionet_explore::world_core::{self, Variant, WorldCore};
+use fictionet_explore::world_core::{self, Bound, Variant, WorldCore};
 use fictionet_explore::world_edge::{self, Adapter, Device, WorldEdge};
 use fictionet_explore::{Bounds, Expect, Model, Report, Verdict, Watch, audit, explore, replay};
 use fictionet_explore::{http2_detect, http2_flow, http2_session, http2_session_streams};
@@ -58,15 +58,17 @@ enum Exploration {
     /// and removes, which must hold.
     Arena,
     /// Both runners over the whole family of layers, every one of which
-    /// must hold, and over the layer that never declares its timer, which
-    /// must be a deadlock.
+    /// must hold, the one that does nothing for its timer included, and
+    /// over the layer that never arms its timer, which must be a deadlock.
     Runners,
     /// A lab beside a task that spins, which must keep the clock still,
     /// beside one that waits for nothing, which must be a deadlock, and
     /// beside one that sleeps, which must hold.
     LabClock,
-    /// The world core one proc's step at a time, which must hold, and its
-    /// five controls, each of which must break the property it names.
+    /// The world core with each proc's step a free choice among the core's
+    /// primitives, which must hold, its cases of a shared node and of a
+    /// tree, which must hold, and its ten controls, each of which
+    /// must break the property it names.
     WorldCore,
     /// Two attachments' frames through the lanes, the edge and a world
     /// that may refuse, which must hold, and its two controls.
@@ -1310,7 +1312,13 @@ impl Exploration {
                 failed([spins, hangs, sleeps])
             }
             Exploration::WorldCore => {
-                let core = |variant| WorldCore { variant };
+                let core = |variant| WorldCore {
+                    variant,
+                    bound: match variant {
+                        Variant::Holds => Bound::HOLDS,
+                        _ => Bound::CONTROLS,
+                    },
+                };
                 let property = |broken: &world_core::Broken| broken.property();
                 failed([
                     check("world core", &core(Variant::Holds), Expect::Holds),
@@ -1349,6 +1357,44 @@ impl Exploration {
                         "world core with an allocator that polls (control)",
                         &core(Variant::Polls),
                         world_core::Property::RoomFits,
+                        property,
+                    ),
+                    check(
+                        "world core with a wait at a shared node that only a timer frees",
+                        &core(Variant::SharedRoom),
+                        Expect::Holds,
+                    ),
+                    check(
+                        "world core with small charges passing a wait until it reserves",
+                        &core(Variant::SharedTraffic),
+                        Expect::Holds,
+                    ),
+                    breaks(
+                        "world core with small charges passing a wait that never reserves (control)",
+                        &core(Variant::Starves),
+                        world_core::Property::NoStarvation,
+                        property,
+                    ),
+                    check(
+                        "world core with an end let go while a send on it waits for room",
+                        &core(Variant::LetsGo),
+                        Expect::Holds,
+                    ),
+                    check(
+                        "world core with a tree whose root ends its branch",
+                        &core(Variant::Tree),
+                        Expect::Holds,
+                    ),
+                    breaks(
+                        "world core with a root that says a twig under it is its branch's (control)",
+                        &core(Variant::Strays),
+                        world_core::Property::CancelReaches,
+                        property,
+                    ),
+                    breaks(
+                        "world core with a branch that notes its end before its twig's (control)",
+                        &core(Variant::EndsFirst),
+                        world_core::Property::ChildrenFirst,
                         property,
                     ),
                 ])

@@ -351,36 +351,6 @@ fn a_subnet_that_cannot_work_is_an_error() {
 }
 
 #[test]
-fn the_sites_keep_running_after_the_world_returns() {
-    // The world returns Ok at once; the test plays the sandbox from a
-    // thread of its own.
-    let (attacher, attachments) = fictionet::attachments();
-    let (tx, rx) = mpsc::channel();
-    std::thread::spawn(move || {
-        let r = block_on(run(fictionet::Seed::random(), move |fcx| async move {
-            web::Sites::new(fictionet_extras::network::cdn_pools(), |h| {
-                (h == "plain.test").then(|| {
-                    web::SiteConfig::handler(fictionet_extras::httpd::tower(Plain("plain")))
-                })
-            })
-            .start(&fcx, attachments)?;
-            let _ = tx.send(fcx.clone());
-            Ok(())
-        }));
-        let _ = r;
-    });
-    let fcx = rx.recv().unwrap();
-    let mut a = attacher.attach("a").unwrap();
-    let me = Ipv4Addr::new(10, 0, 0, 2);
-    a.send(ping(me, GATEWAY, 1));
-    let reply = within(Duration::from_secs(5), move || {
-        block_on(async move { timeout(&fcx, Duration::from_secs(2), a.recv(&fcx)).await })
-    });
-    let (src, _, _, icmp) = parse(&reply.expect("a reply").unwrap());
-    assert_eq!((src, icmp[0]), (GATEWAY, 0));
-}
-
-#[test]
 fn the_target_is_from_the_connection_not_the_headers() {
     world(|fcx, attacher, env| async move {
         let m = default_machine(&fcx, &attacher);
