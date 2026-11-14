@@ -13,11 +13,14 @@
 //! - [`datagrams`] runs a stack over [`Datagrams`] on a [`DatagramSocket`](fictionet::stdlib::network::DatagramSocket),
 //!   one conversation for the socket's whole life.
 //!
-//! Both drive the stack with a [`Driver`]: the world's time, the world's
-//! entropy, and timers when the stack names them. Both step the stack's
-//! [`Work`](Layer::Work) in a [`TaskWorks`] and give back what finished, and
-//! both hand the stack's [reports](Layer::Report) to a function the
-//! caller gives. A [`TaskWorks`] does the same work for a
+//! Each is a step, [`StreamRunner`] and [`DatagramRunner`], which the
+//! functions run in a region of their own ([`InRegion`]). Both drive the
+//! stack with a [`Driver`]: the world's time, the world's entropy, and
+//! timers when the stack names them. Both step the stack's
+//! [`Work`](Layer::Work) in a [`Works`] table with their own `Env` and give
+//! back what finished, and both hand the stack's
+//! [reports](Layer::Report) to a function the caller gives. A
+//! [`TaskWorks`](fictionet::TaskWorks) does the same work for a
 //! [`Harness`](fictionet::stdlib::layer::Harness) called in a run's task.
 //!
 //! Two pieces join stacks to code written against a [`Connection`](fictionet::stdlib::network::Connection):
@@ -72,9 +75,8 @@ pub use open::{OpenedSnapshot, WriteMutation};
 pub use session::{Session, SessionTimer, SessionWork};
 pub use tunnel::{Takeover, Tunnel};
 
-use std::future::{Future, poll_fn};
 use std::net::SocketAddr;
-use std::pin::pin;
+use std::panic::AssertUnwindSafe;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::task::Poll;
@@ -82,15 +84,19 @@ use std::time::Duration;
 
 use fictionet::stdlib::layer::{
     Admit, Budget, ByteStream, Chunk, Datagram, DatagramCommand, DatagramEvent, Datagrams, Driver,
-    DriverError, Layer, NotAfterNow, Top,
+    DriverError, Layer, LayerWork, NotAfterNow, Top, Works,
 };
-use fictionet::stdlib::network::{ConnError, ConnInfo, Transport};
+use fictionet::stdlib::network::{ConnError, ConnInfo, Connection, DatagramSocket, Transport};
 use fictionet::sync::Mutex;
-use fictionet::{Cancelled, Cx, RecvError, RunConnection, RunDatagramSocket, RunWork, TaskWorks};
+use fictionet::time::Instant;
+use fictionet::world::{Env, Step};
+use fictionet::{
+    Cancelled, Cx, Entropy, InRegion, RecvError, RunConnection, RunDatagramSocket, RunWork, Waking,
+};
 
 use fictionet_buf::Audit;
 pub(crate) use live::Halt;
-use live::Live;
+use live::{Live, Wake};
 
 /// How many rounds a runner makes before it lets the rest of the world
 /// run.
@@ -202,6 +208,10 @@ pub enum StackError<E> {
         /// The type name of the stack, for the report.
         layer: &'static str,
     },
+    /// The stack panicked while it ran ([`Guarded`]): it ends its own
+    /// connection, and the note says which stack, for which connection,
+    /// with the original payload.
+    Panicked(Box<PanicNote>),
     /// The run's [region](fictionet::Cx#regions) was cancelled.
     Cancelled,
 }
@@ -214,6 +224,7 @@ impl<E: core::fmt::Display> core::fmt::Display for StackError<E> {
             StackError::Unmoved { layer } => {
                 write!(f, "{layer} reported a change with nothing moved")
             }
+            StackError::Panicked(note) => note.fmt(f),
             StackError::Cancelled => f.write_str("cancelled"),
         }
     }
@@ -223,7 +234,7 @@ impl<E: core::error::Error + 'static> core::error::Error for StackError<E> {
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             StackError::Layer(e) => Some(e),
-            StackError::Timer { .. } | StackError::Unmoved { .. } => None,
+            StackError::Timer { .. } | StackError::Unmoved { .. } | StackError::Panicked(_) => None,
             StackError::Cancelled => Some(&Cancelled),
         }
     }
@@ -245,16 +256,18 @@ impl<E> From<Cancelled> for StackError<E> {
     }
 }
 
-/// Context attached to a panic while a stack runner is polled.
-/// The runner resumes unwinding with this value and the original payload.
-/// An integrator that catches the panic can inspect or log it at the edge.
+/// A panic of a stack while its runner ran ([`Guarded`]), with what the
+/// runner knows of it: the runner ends with it as
+/// [`StackError::Panicked`].
 pub struct PanicNote {
     /// The type of the stack that was running.
     pub service: &'static str,
     /// The connection or datagram socket served by the stack.
     pub conn: ConnInfo,
-    /// The original panic payload, preserved for the caller.
-    pub payload: Box<dyn std::any::Any + Send>,
+    /// The original panic payload. It is behind a lock so that the note,
+    /// and the [`StackError`] that carries it, can be shared between
+    /// threads as any error can: a payload is only `Send`.
+    pub payload: Mutex<Box<dyn std::any::Any + Send>>,
 }
 
 impl std::fmt::Display for PanicNote {
@@ -280,19 +293,71 @@ impl std::fmt::Debug for PanicNote {
     }
 }
 
-async fn note_panics<F: Future>(service: &'static str, conn: &ConnInfo, future: F) -> F::Output {
-    let mut future = pin!(future);
-    poll_fn(|cx| {
-        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| future.as_mut().poll(cx)))
-            .unwrap_or_else(|payload| {
-                std::panic::resume_unwind(Box::new(PanicNote {
-                    service,
-                    conn: conn.clone(),
-                    payload,
-                }))
-            })
-    })
-    .await
+/// A step that turns a panic of the step it guards into an error: a
+/// [`PanicNote`] with the type of the stack that was running, the
+/// connection or socket it served, and the original payload.
+///
+/// Once the guarded step has panicked it is not stepped again: it is
+/// cancelled, so that it gives back what it holds, and a panic while it is
+/// cancelled is dropped. A stack that panics then ends its own connection,
+/// as one that gives up does, and the run goes on.
+pub struct Guarded<T> {
+    step: Option<T>,
+    service: &'static str,
+    conn: ConnInfo,
+}
+
+impl<T> Guarded<T> {
+    /// Guards `step`, which runs a stack of type `service` for `conn`.
+    pub fn new(service: &'static str, conn: ConnInfo, step: T) -> Guarded<T> {
+        Guarded {
+            step: Some(step),
+            service,
+            conn,
+        }
+    }
+}
+
+impl<S, P, T: Step<S, P>> Step<S, P> for Guarded<T> {
+    type Output = Result<T::Output, PanicNote>;
+
+    fn step(&mut self, env: &mut Env<'_, S, P>) -> Poll<Self::Output> {
+        let step = self
+            .step
+            .as_mut()
+            .expect("a guarded step is not stepped after it is done");
+        let payload = match std::panic::catch_unwind(AssertUnwindSafe(|| step.step(env))) {
+            Ok(polled) => return polled.map(Ok),
+            Err(payload) => payload,
+        };
+        if let Some(step) = self.step.take() {
+            let _ = std::panic::catch_unwind(AssertUnwindSafe(|| step.cancel(env)));
+        }
+        Poll::Ready(Err(PanicNote {
+            service: self.service,
+            conn: self.conn.clone(),
+            payload: Mutex::new(payload),
+        }))
+    }
+
+    fn cancel(self, env: &mut Env<'_, S, P>) {
+        if let Some(step) = self.step {
+            step.cancel(env);
+        }
+    }
+}
+
+/// What a guarded runner gives: how it ended, or the note of its panic.
+type Guarding<T, E> = Result<Result<T, StackError<E>>, PanicNote>;
+
+/// How a guarded runner run in a region of its own ended, as the runners'
+/// functions give it.
+fn settle<T, E>(ran: Result<Guarding<T, E>, Cancelled>) -> Result<T, StackError<E>> {
+    match ran {
+        Ok(Ok(ended)) => ended,
+        Ok(Err(note)) => Err(StackError::Panicked(Box::new(note))),
+        Err(Cancelled) => Err(StackError::Cancelled),
+    }
 }
 
 /// Counts one open connection of a listener until dropped, so a listener
@@ -342,9 +407,9 @@ impl Drop for Counted {
 /// itself terminal, or when the connection fails, the stack
 /// resets it or gives up on it, or `limits` give up on it. A cancel of the
 /// run's region wins over any of these but the stack giving up
-/// ([`StackError::Cancelled`]). A panic while polling the runner resumes
-/// unwinding with the stack type, `info` and its original payload in a
-/// [`PanicNote`]. Dropping the run drops the stack and its work.
+/// ([`StackError::Cancelled`]). A panic of the stack ends the run
+/// with [`StackError::Panicked`], whose note has the stack type, `info`
+/// and the original payload. Dropping the run drops the stack and its work.
 pub async fn stream<L, C>(
     fcx: &Cx,
     conn: C,
@@ -411,7 +476,7 @@ async fn run_stream<L, C>(
     stack: L,
     budget: Budget,
     limits: StreamLimits,
-    mut report: impl FnMut(L::Report) + Send,
+    report: impl FnMut(L::Report) + Send,
     #[cfg(feature = "explore")] explored: (Option<StreamMutation>, Option<StreamProbe>),
 ) -> Result<StreamEnd, StackError<L::Error>>
 where
@@ -419,53 +484,146 @@ where
     L::Work: RunWork<Output = L::Done>,
     C: RunConnection,
 {
-    let running = in_region(fcx, move |fcx| async move {
-        let mut live = Live::new(&fcx, conn, stack, budget, limits);
-        #[cfg(feature = "explore")]
-        live.mutate(explored.0);
-        let mut cancelled = pin!(fcx.cancelled());
-        poll_fn(|cx| {
-            if cancelled.as_mut().poll(cx).is_ready() {
-                return Poll::Ready(Err(StackError::Cancelled));
-            }
-            let above = &mut |event| match event {};
-            let polled = live.poll(&fcx, cx, above, &mut report);
+    let entropy = Arc::new(fcx.clone());
+    let stream = StreamRunner::new(entropy, conn, stack, budget, limits, report);
+    #[cfg(feature = "explore")]
+    let stream = stream.explored(explored.0, explored.1);
+    let guarded = Guarded::new(std::any::type_name::<L>(), info.clone(), stream);
+    let child: InRegion<_, Guarding<StreamEnd, L::Error>> =
+        InRegion::new(fcx.job_region(), guarded);
+    settle(fcx.run(child).await)
+}
+
+/// A stack running over a connection, as a step: what [`stream`] runs.
+///
+/// Each step moves the stack and the connection on as far as they go
+/// now, and waits, through the step's `Env`, for whatever can move them
+/// next: the connection, the stack's timers and limits, its work, room in
+/// its budget, or a layer that wakes it from outside its calls. It is
+/// ready once the run ended, as [`stream`] says. When the proc that steps
+/// it is stopped ([`Waking::stopping`]), it ends with
+/// [`StackError::Cancelled`], unless the stack gave up first. Cancelled,
+/// it cancels the stack's work, which gives back what it holds.
+pub struct StreamRunner<L: Layer<Lower = ByteStream>, C, R>(Box<Running<L, C, R>>);
+
+/// What a [`StreamRunner`] holds: the runner, the stack's reports' destination,
+/// and, for explorations, where it leaves its state.
+struct Running<L: Layer<Lower = ByteStream>, C, R> {
+    live: Live<L, C>,
+    report: R,
+    #[cfg(feature = "explore")]
+    probe: Option<StreamProbe>,
+}
+
+impl<L, C, R> StreamRunner<L, C, R>
+where
+    L: Layer<Lower = ByteStream, Upper = Top>,
+    R: FnMut(L::Report),
+{
+    /// Runs `stack` over `conn`, drawing from `entropy`, charging what it
+    /// holds to `budget`, keeping `limits` and handing its reports to
+    /// `report`.
+    pub fn new(
+        entropy: Arc<dyn Entropy>,
+        conn: C,
+        stack: L,
+        budget: Budget,
+        limits: StreamLimits,
+        report: R,
+    ) -> StreamRunner<L, C, R> {
+        StreamRunner(Box::new(Running {
+            live: Live::new(entropy, conn, stack, budget, limits),
+            report,
             #[cfg(feature = "explore")]
-            if let Some(probe) = &explored.1 {
-                live.observe(probe);
-            }
-            // A cancel that landed while the stack ran, as a read or the
-            // stack's work did something, wins over how the stack ended.
-            if fcx.is_cancelled()
-                && !matches!(
-                    polled,
-                    Poll::Ready(Err(StackError::Layer(_) | StackError::Timer { .. }))
-                )
-            {
-                return Poll::Ready(Err(StackError::Cancelled));
-            }
-            let failed = match polled {
-                Poll::Ready(Ok(Halt::End(end))) => return Poll::Ready(Ok(end)),
-                Poll::Ready(Ok(Halt::Conn(e))) => e,
-                Poll::Ready(Err(e)) => return Poll::Ready(Err(e)),
-                Poll::Pending => match live.finished() {
-                    Some(end) => return Poll::Ready(Ok(end)),
-                    // A peer that reset the connection while nothing was
-                    // read or written.
-                    None if fcx
-                        .poll_with(cx, |env| live.conn().poll_gone(env))
-                        .is_ready() =>
-                    {
-                        ConnError::Reset
-                    }
-                    None => return Poll::Pending,
-                },
-            };
-            Poll::Ready(live.broken(failed, above, &mut report))
-        })
-        .await
-    });
-    note_panics(std::any::type_name::<L>(), info, running).await
+            probe: None,
+        }))
+    }
+
+    /// The same, for an exploration: it leaves the runner's state in
+    /// `probe` after each step and, with a mutation, breaks that one rule.
+    #[cfg(feature = "explore")]
+    pub fn explored(
+        mut self,
+        mutation: Option<StreamMutation>,
+        probe: Option<StreamProbe>,
+    ) -> StreamRunner<L, C, R> {
+        self.0.live.mutate(mutation);
+        self.0.probe = probe;
+        self
+    }
+}
+
+impl<L, C, R> Running<L, C, R>
+where
+    L: Layer<Lower = ByteStream, Upper = Top>,
+    R: FnMut(L::Report),
+{
+    fn poll<S: Waking, P>(
+        &mut self,
+        env: &mut Env<'_, S, P>,
+    ) -> Poll<Result<StreamEnd, StackError<L::Error>>>
+    where
+        L::Work: LayerWork<S, P, Output = L::Done>,
+        C: Connection<S, P>,
+    {
+        if env.state().stopping() {
+            return Poll::Ready(Err(StackError::Cancelled));
+        }
+        let above = &mut |event| match event {};
+        let polled = self.live.poll(env, above, &mut self.report);
+        #[cfg(feature = "explore")]
+        if let Some(probe) = &self.probe {
+            self.live.observe(probe);
+        }
+        // A stop that landed while the stack ran, as a read or the stack's
+        // work did something, wins over how the stack ended.
+        if env.state().stopping()
+            && !matches!(
+                polled,
+                Poll::Ready(Err(StackError::Layer(_) | StackError::Timer { .. }))
+            )
+        {
+            return Poll::Ready(Err(StackError::Cancelled));
+        }
+        let failed = match polled {
+            Poll::Ready(Ok(Halt::End(end))) => return Poll::Ready(Ok(end)),
+            Poll::Ready(Ok(Halt::Conn(e))) => e,
+            Poll::Ready(Err(e)) => return Poll::Ready(Err(e)),
+            Poll::Pending => match self.live.finished() {
+                Some(end) => return Poll::Ready(Ok(end)),
+                // A peer that reset the connection while nothing was read
+                // or written.
+                None if self.live.conn().poll_gone(env).is_ready() => ConnError::Reset,
+                None => return Poll::Pending,
+            },
+        };
+        Poll::Ready(self.live.broken(failed, above, &mut self.report))
+    }
+}
+
+impl<S, P, L, C, R> Step<S, P> for StreamRunner<L, C, R>
+where
+    S: Waking,
+    L: Layer<Lower = ByteStream, Upper = Top>,
+    L::Work: LayerWork<S, P, Output = L::Done>,
+    C: Connection<S, P>,
+    R: FnMut(L::Report),
+{
+    type Output = Result<StreamEnd, StackError<L::Error>>;
+
+    fn step(&mut self, env: &mut Env<'_, S, P>) -> Poll<Self::Output> {
+        let polled = self.0.poll(env);
+        if polled.is_ready() {
+            // The work of a stack that is done is of no use: it is
+            // cancelled, and gives back what it holds.
+            self.0.live.cancel(env);
+        }
+        polled
+    }
+
+    fn cancel(mut self, env: &mut Env<'_, S, P>) {
+        self.0.live.cancel(env);
+    }
 }
 
 /// A datagram stack's observation, or an input dropped by its runner.
@@ -505,9 +663,9 @@ pub enum DatagramEnd {
 /// the stack has not taken holds up the next receive, so the socket queues
 /// them. When the socket closes the stack hears [`DatagramEvent::Ended`]
 /// and sends what it still has. The stack's work runs, and a refused
-/// charge is tried again, as in [`stream`]. A panic while polling the runner resumes
-/// unwinding with the stack type, socket identity and original payload
-/// in a [`PanicNote`].
+/// charge is tried again, as in [`stream`]. A panic of the stack ends the
+/// run with [`StackError::Panicked`], whose note has the stack type, the
+/// socket's address and the original payload.
 pub async fn datagrams<L, D>(
     fcx: &Cx,
     socket: D,
@@ -591,13 +749,18 @@ where
 #[cfg(feature = "explore")]
 type DatagramMutationParts<L> = (Option<DatagramMutation>, Option<fn(&L) -> L>);
 
+/// How an exploration starts a fresh conversation for each datagram: a
+/// stack made from the old one, drawing from this entropy.
+#[cfg(feature = "explore")]
+type Recreate<L> = (fn(&L) -> L, Arc<dyn Entropy>);
+
 async fn datagrams_inner<L, D>(
     fcx: &Cx,
     socket: D,
     local: SocketAddr,
     stack: L,
     budget: Budget,
-    mut report: impl FnMut(DatagramReport<L::Report>) + Send,
+    report: impl FnMut(DatagramReport<L::Report>) + Send,
     #[cfg(feature = "explore")] mutation: DatagramMutationParts<L>,
 ) -> Result<DatagramEnd, StackError<L::Error>>
 where
@@ -610,232 +773,291 @@ where
         transport: Transport::Udp,
         ..ConnInfo::default()
     };
-    let running = in_region(fcx, move |fcx| async move {
-        run_datagrams(
-            &fcx,
-            socket,
-            stack,
-            budget,
-            &mut report,
-            #[cfg(feature = "explore")]
-            mutation,
-        )
-        .await
-    });
-    note_panics(std::any::type_name::<L>(), &info, running).await
+    let entropy: Arc<dyn Entropy> = Arc::new(fcx.clone());
+    let runner = DatagramRunner::new(entropy.clone(), socket, stack, budget, report);
+    #[cfg(feature = "explore")]
+    let runner = runner.explored(mutation.0, mutation.1.map(|fresh| (fresh, entropy)));
+    let guarded = Guarded::new(std::any::type_name::<L>(), info, runner);
+    let child: InRegion<_, Guarding<DatagramEnd, L::Error>> =
+        InRegion::new(fcx.job_region(), guarded);
+    settle(fcx.run(child).await)
 }
 
-async fn run_datagrams<L, D>(
-    fcx: &Cx,
-    mut socket: D,
-    stack: L,
-    budget: Budget,
-    report: &mut (impl FnMut(DatagramReport<L::Report>) + Send),
-    #[cfg(feature = "explore")] mutation: DatagramMutationParts<L>,
-) -> Result<DatagramEnd, StackError<L::Error>>
+/// A stack running over a datagram socket, as a step: what [`datagrams`]
+/// runs.
+///
+/// Each step moves the stack and the socket on as far as they go now, and
+/// waits, through the step's `Env`, for whatever can move them next: a
+/// datagram, the stack's timers, its work, room in its budget, or a layer
+/// that wakes it from outside its calls. It is ready once the run ended,
+/// as [`datagrams`] says. When the proc that steps it is stopped
+/// ([`Waking::stopping`]), it ends with [`StackError::Cancelled`].
+/// Cancelled, it cancels the stack's work, which gives back what it holds.
+pub struct DatagramRunner<L: Layer<Lower = Datagrams<SocketAddr>>, D, R>(Box<Conversing<L, D, R>>);
+
+/// What a [`DatagramRunner`] holds.
+struct Conversing<L: Layer<Lower = Datagrams<SocketAddr>>, D, R> {
+    socket: D,
+    driver: Driver<L>,
+    /// The stack's work, stepped with the runner's `Env`.
+    works: Works<L::Work>,
+    wake: Wake,
+    /// Received and not yet taken by the stack.
+    input: Option<DatagramEvent<SocketAddr>>,
+    /// The completion of a tracked send, not yet taken by the stack.
+    completion: Option<DatagramEvent<SocketAddr>>,
+    socket_closed: bool,
+    report: R,
+    #[cfg(feature = "explore")]
+    mutation: Option<DatagramMutation>,
+    /// Makes a fresh stack from the old one for each datagram received.
+    #[cfg(feature = "explore")]
+    recreate: Option<Recreate<L>>,
+}
+
+impl<L, D, R> DatagramRunner<L, D, R>
 where
     L: Layer<Lower = Datagrams<SocketAddr>, Upper = Top>,
-    L::Work: RunWork<Output = L::Done>,
-    D: RunDatagramSocket,
+    R: FnMut(DatagramReport<L::Report>),
 {
-    #[cfg(feature = "explore")]
-    let (mutation, recreate) = mutation;
-    let mut driver = Driver::new(stack, std::sync::Arc::new(fcx.clone()), budget, fcx.now());
-    let mut works = TaskWorks::new(fcx);
-    let mut input: Option<DatagramEvent<SocketAddr>> = None;
-    let mut completion = None;
-    let mut socket_closed = false;
-    let mut rounds = 0u32;
-    loop {
-        driver.set_now(fcx.now());
-        // Poll work even while a productive layer keeps the runner busy.
-        poll_fn(|cx| {
-            Poll::Ready(works.step(cx, |done| driver.complete(done).map_err(StackError::Layer)))
-        })
-        .await?;
-        let mut ended = false;
-        let mut settled = false;
-        let mut refusals = driver.refusals();
-        for _ in 0..FAIR {
-            // As in the stream runner: a charge refused in the round that
-            // settles is tried again when memory frees.
-            refusals = driver.refusals();
-            let mut moved = false;
-            moved |= works.take(|| driver.take_work());
-            if let Some(event) = completion.take() {
-                match driver.deliver(event).map_err(StackError::Layer)? {
-                    Admit::Taken | Admit::Closed(_) => moved = true,
-                    Admit::Partial(rest) | Admit::Blocked(rest) => completion = Some(rest),
-                }
-            }
-            if let Some(event) = input.take() {
-                match driver.deliver(event).map_err(StackError::Layer)? {
-                    Admit::Taken | Admit::Closed(_) => moved = true,
-                    Admit::Partial(rest) | Admit::Blocked(rest) => input = Some(rest),
-                }
-            }
-            moved |= driver.run()?;
-            let sent = driver.send_below(|command| match command {
-                _ if ended && !datagram_mutation!(mutation, SendAfterEnd) => Admit::Closed(command),
-                _ if completion.is_some() => Admit::Blocked(command),
-                DatagramCommand::Send(datagram) => {
-                    let tracked = datagram.wants_completion();
-                    let (payload, to) = datagram.into_parts();
-                    if !datagram_mutation!(mutation, DropSend) {
-                        fcx.with_env(|env| socket.send_to(env, &payload, to));
-                    }
-                    if tracked {
-                        completion = Some(DatagramEvent::Sent(1));
-                    }
-                    Admit::Taken
-                }
-                DatagramCommand::End => {
-                    ended = true;
-                    Admit::Taken
-                }
-            });
-            driver
-                .observations()
-                .drain()
-                .for_each(|event| report(DatagramReport::Layer(event)));
-            moved |= sent;
-            if !moved {
-                settled = true;
-                break;
-            }
-        }
-        // A closed socket still gets what the stack has left, so only a
-        // settled stack is done with it, and one that waits for memory to
-        // send what it has is not settled.
-        let waits_for_memory = driver.budget().refused_since(refusals);
-        if ended
-            || ((settled || datagram_mutation!(mutation, EndBeforeSettled))
-                && !waits_for_memory
-                && socket_closed
-                && !datagram_mutation!(mutation, KeepClosed)
-                && input.is_none()
-                && completion.is_none()
-                && works.is_empty())
-        {
-            // As the stream runner does, a cancel that landed meanwhile wins.
-            if fcx.is_cancelled() {
-                return Err(StackError::Cancelled);
-            }
-            return Ok(DatagramEnd::Finished);
-        }
-        if !settled {
-            rounds = 0;
-            fcx.yield_now().await?;
-            continue;
-        }
-        // Memory freed after a refusal marks the stack woken, which ends
-        // the wait below.
-        driver.wake_when_freed(refusals);
+    /// Runs `stack` over every datagram of `socket`, drawing from
+    /// `entropy`, charging retained input and layer state to `budget`, and
+    /// handing its reports to `report`.
+    pub fn new(
+        entropy: Arc<dyn Entropy>,
+        socket: D,
+        stack: L,
+        budget: Budget,
+        report: R,
+    ) -> DatagramRunner<L, D, R> {
+        DatagramRunner(Box::new(Conversing {
+            socket,
+            // Each step sets the driver's time before it calls the stack.
+            driver: Driver::new(stack, entropy, budget, Instant::ZERO),
+            works: Works::new(),
+            wake: Wake::default(),
+            input: None,
+            completion: None,
+            socket_closed: false,
+            report,
+            #[cfg(feature = "explore")]
+            mutation: None,
+            #[cfg(feature = "explore")]
+            recreate: None,
+        }))
+    }
 
-        let deadline = if datagram_mutation!(mutation, IgnoreDeadline) {
-            None
-        } else {
-            driver.deadline()
-        };
-        let got = {
-            let receive = (input.is_none() || datagram_mutation!(mutation, ReceiveWhileHeld))
-                && !socket_closed;
-            let mut sleep = pin!(deadline.map(|t| fcx.sleep_until(t)));
-            let mut cancelled = pin!(fcx.cancelled());
-            poll_fn(|cx| {
-                if cancelled.as_mut().poll(cx).is_ready() {
-                    return Poll::Ready(Err(StackError::Cancelled));
-                }
-                let done =
-                    works.step(cx, |done| driver.complete(done).map_err(StackError::Layer))?;
-                if receive && let Poll::Ready(r) = fcx.poll_with(cx, |env| socket.poll_recv(env)) {
-                    return Poll::Ready(Ok(Some(r)));
-                }
-                let due = sleep
-                    .as_mut()
-                    .as_pin_mut()
-                    .is_some_and(|s| s.poll(cx).is_ready());
-                // A layer woken from outside its calls runs again: the
-                // waker first, so a wake after the check wakes this task.
-                driver.set_waker(cx.waker());
-                if done || due || driver.woken() {
-                    return Poll::Ready(Ok(None));
-                }
-                Poll::Pending
-            })
-            .await?
-        };
-        match got {
-            Some(Ok((bytes, from))) => {
-                #[cfg(feature = "explore")]
-                if let Some(recreate) = recreate {
-                    let stack = recreate(driver.layer());
-                    let budget = driver.budget().clone();
-                    driver =
-                        Driver::new(stack, std::sync::Arc::new(fcx.clone()), budget, fcx.now());
-                    works = TaskWorks::new(fcx);
-                }
-                // What the socket received is paid for as it is taken in.
-                let mut bytes = Chunk::unpaid(bytes);
-                if bytes.repay(driver.budget()) {
-                    input = Some(DatagramEvent::Datagram(Datagram::new(bytes, from)));
-                } else {
-                    if datagram_mutation!(mutation, EndOnRefusal) {
-                        return Ok(DatagramEnd::Finished);
-                    }
-                    report(DatagramReport::Dropped {
-                        from,
-                        bytes: bytes.len(),
-                    });
-                }
-            }
-            Some(Err(RecvError::Closed)) => {
-                socket_closed = true;
-                input = Some(DatagramEvent::Ended);
-            }
-            Some(Err(RecvError::Cancelled)) => return Err(StackError::Cancelled),
-            None => {}
-        }
-        rounds = (rounds + 1) % FAIR;
-        if rounds == 0 {
-            fcx.yield_now().await?;
-        }
+    /// The same, for an exploration: with a mutation, it breaks that one
+    /// rule, and with `recreate` it starts a fresh conversation, drawing
+    /// from `entropy`, for each datagram received.
+    #[cfg(feature = "explore")]
+    pub fn explored(
+        mut self,
+        mutation: Option<DatagramMutation>,
+        recreate: Option<Recreate<L>>,
+    ) -> DatagramRunner<L, D, R> {
+        self.0.mutation = mutation;
+        self.0.recreate = recreate;
+        self
     }
 }
 
-/// Runs `run` with a context for a [region](fictionet::Cx#regions) of its
-/// own, and stops that region's work once `run` returns: work a stack
-/// spawned does not outlive its run, and its failures stay its own.
-async fn in_region<T, E, F, Fut>(fcx: &Cx, run: F) -> Result<T, StackError<E>>
+impl<L, D, R> Conversing<L, D, R>
 where
-    F: FnOnce(Cx) -> Fut,
-    Fut: Future<Output = Result<T, StackError<E>>>,
+    L: Layer<Lower = Datagrams<SocketAddr>, Upper = Top>,
+    R: FnMut(DatagramReport<L::Report>),
 {
-    let mut result = None;
+    fn poll<S: Waking, P>(
+        &mut self,
+        env: &mut Env<'_, S, P>,
+    ) -> Poll<Result<DatagramEnd, StackError<L::Error>>>
+    where
+        L::Work: LayerWork<S, P, Output = L::Done>,
+        D: DatagramSocket<S, P>,
     {
-        let slot = &mut result;
-        let finished = Mutex::new(None);
-        let finished_ref = &finished;
-        let mut region = pin!(fcx.region(|child| async move {
-            *slot = Some(run(child.clone()).await);
-            *finished_ref.lock() = Some(child);
-            Ok(())
-        }));
-        // The region's failures belong to the work that failed.
-        let _ = poll_fn(|cx| {
-            let polled = region.as_mut().poll(cx);
-            if polled.is_pending() {
-                // The run is over but work it spawned still runs: stop it.
-                let child = finished.lock().take();
-                if let Some(child) = child {
-                    child.cancel();
+        #[cfg(feature = "explore")]
+        let mutation = self.mutation;
+        if env.state().stopping() {
+            return Poll::Ready(Err(StackError::Cancelled));
+        }
+        self.wake.wait(env, &mut self.driver);
+        for _ in 0..FAIR {
+            self.driver.set_now(env.now());
+            // Step work even while a productive layer keeps the runner busy.
+            let driver = &mut self.driver;
+            self.works
+                .step(env, |_, done| driver.complete(done))
+                .map_err(StackError::Layer)?;
+            let mut ended = false;
+            let mut settled = false;
+            let mut refusals = self.driver.refusals();
+            for _ in 0..FAIR {
+                // As in the stream runner: a charge refused in the round
+                // that settles is tried again when memory frees.
+                refusals = self.driver.refusals();
+                let mut moved = false;
+                let driver = &mut self.driver;
+                moved |= self.works.take(env, || driver.take_work());
+                if let Some(event) = self.completion.take() {
+                    match self.driver.deliver(event).map_err(StackError::Layer)? {
+                        Admit::Taken | Admit::Closed(_) => moved = true,
+                        Admit::Partial(rest) | Admit::Blocked(rest) => self.completion = Some(rest),
+                    }
+                }
+                if let Some(event) = self.input.take() {
+                    match self.driver.deliver(event).map_err(StackError::Layer)? {
+                        Admit::Taken | Admit::Closed(_) => moved = true,
+                        Admit::Partial(rest) | Admit::Blocked(rest) => self.input = Some(rest),
+                    }
+                }
+                moved |= self.driver.run()?;
+                let (socket, completion) = (&mut self.socket, &mut self.completion);
+                let sent = self.driver.send_below(|command| match command {
+                    _ if ended && !datagram_mutation!(mutation, SendAfterEnd) => {
+                        Admit::Closed(command)
+                    }
+                    _ if completion.is_some() => Admit::Blocked(command),
+                    DatagramCommand::Send(datagram) => {
+                        let tracked = datagram.wants_completion();
+                        let (payload, to) = datagram.into_parts();
+                        if !datagram_mutation!(mutation, DropSend) {
+                            socket.send_to(env, &payload, to);
+                        }
+                        if tracked {
+                            *completion = Some(DatagramEvent::Sent(1));
+                        }
+                        Admit::Taken
+                    }
+                    DatagramCommand::End => {
+                        ended = true;
+                        Admit::Taken
+                    }
+                });
+                let report = &mut self.report;
+                self.driver
+                    .observations()
+                    .drain()
+                    .for_each(|event| report(DatagramReport::Layer(event)));
+                moved |= sent;
+                if !moved {
+                    settled = true;
+                    break;
                 }
             }
-            polled
-        })
-        .await;
+            // A closed socket still gets what the stack has left, so only a
+            // settled stack is done with it, and one that waits for memory
+            // to send what it has is not settled.
+            let waits_for_memory = self.driver.budget().refused_since(refusals);
+            if ended
+                || ((settled || datagram_mutation!(mutation, EndBeforeSettled))
+                    && !waits_for_memory
+                    && self.socket_closed
+                    && !datagram_mutation!(mutation, KeepClosed)
+                    && self.input.is_none()
+                    && self.completion.is_none()
+                    && self.works.is_empty())
+            {
+                // As the stream runner does, a stop that landed meanwhile
+                // wins.
+                if env.state().stopping() {
+                    return Poll::Ready(Err(StackError::Cancelled));
+                }
+                return Poll::Ready(Ok(DatagramEnd::Finished));
+            }
+            if !settled {
+                break;
+            }
+            // Memory freed after a refusal marks the stack woken, which
+            // ends the wait below.
+            self.driver.wake_when_freed(refusals);
+
+            let deadline = if datagram_mutation!(mutation, IgnoreDeadline) {
+                None
+            } else {
+                self.driver.deadline()
+            };
+            let driver = &mut self.driver;
+            let done = self
+                .works
+                .step(env, |_, done| driver.complete(done))
+                .map_err(StackError::Layer)?;
+            let receive = (self.input.is_none() || datagram_mutation!(mutation, ReceiveWhileHeld))
+                && !self.socket_closed;
+            let got = match receive {
+                true => match self.socket.poll_recv(env) {
+                    Poll::Ready(got) => Some(got),
+                    Poll::Pending => None,
+                },
+                false => None,
+            };
+            // A deadline that is not later than now is due.
+            let due = deadline.is_some_and(|at| env.wake_at(at).is_err());
+            match got {
+                Some(Ok((bytes, from))) => {
+                    #[cfg(feature = "explore")]
+                    if let Some((recreate, entropy)) = &self.recreate {
+                        let stack = recreate(self.driver.layer());
+                        let budget = self.driver.budget().clone();
+                        self.works.cancel(env);
+                        self.wake.forget(env);
+                        self.driver = Driver::new(stack, entropy.clone(), budget, env.now());
+                        self.wake.wait(env, &mut self.driver);
+                    }
+                    // What the socket received is paid for as it is taken in.
+                    let mut bytes = Chunk::unpaid(bytes);
+                    if bytes.repay(self.driver.budget()) {
+                        self.input = Some(DatagramEvent::Datagram(Datagram::new(bytes, from)));
+                    } else {
+                        if datagram_mutation!(mutation, EndOnRefusal) {
+                            return Poll::Ready(Ok(DatagramEnd::Finished));
+                        }
+                        (self.report)(DatagramReport::Dropped {
+                            from,
+                            bytes: bytes.len(),
+                        });
+                    }
+                }
+                Some(Err(RecvError::Closed)) => {
+                    self.socket_closed = true;
+                    self.input = Some(DatagramEvent::Ended);
+                }
+                Some(Err(RecvError::Cancelled)) => {
+                    return Poll::Ready(Err(StackError::Cancelled));
+                }
+                // A layer woken from outside its calls runs again.
+                None if done || due || self.driver.woken() => {}
+                None => return Poll::Pending,
+            }
+        }
+        // Busy for a while: let the rest of the world run, then go on.
+        self.wake.again();
+        Poll::Pending
     }
-    result.unwrap_or(Err(StackError::Cancelled))
+}
+
+impl<S, P, L, D, R> Step<S, P> for DatagramRunner<L, D, R>
+where
+    S: Waking,
+    L: Layer<Lower = Datagrams<SocketAddr>, Upper = Top>,
+    L::Work: LayerWork<S, P, Output = L::Done>,
+    D: DatagramSocket<S, P>,
+    R: FnMut(DatagramReport<L::Report>),
+{
+    type Output = Result<DatagramEnd, StackError<L::Error>>;
+
+    fn step(&mut self, env: &mut Env<'_, S, P>) -> Poll<Self::Output> {
+        let polled = self.0.poll(env);
+        if polled.is_ready() {
+            self.0.works.cancel(env);
+            self.0.wake.forget(env);
+        }
+        polled
+    }
+
+    fn cancel(mut self, env: &mut Env<'_, S, P>) {
+        self.0.works.cancel(env);
+        self.0.wake.forget(env);
+    }
 }
 
 #[cfg(test)]
