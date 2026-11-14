@@ -20,7 +20,7 @@ use fictionet::stdlib::devices::modbus::{
 use fictionet::stdlib::devices::plc::{
     self, Config, Controller, Event, Io, Mode, Origin, Plc, Scan,
 };
-use fictionet::stdlib::devices::process::{Plant, Process, Shared, Tank, drive, shared};
+use fictionet::stdlib::devices::process::{Clock, Plant, Process, Shared, Tank, shared};
 use fictionet::stdlib::devices::relay::{
     self, Command, Curve, Feeder, Measurements, Overcurrent, Relay,
 };
@@ -1035,7 +1035,11 @@ fn a_modbus_client_reads_and_writes_controller_memory_over_the_network() {
     world(Duration::from_secs(60), |fcx| async move {
         let plc = tank_plc(800, 1200);
         let plant = shared(Plant::new(Tank::default(), ms(50)).device(plc.clone()));
-        drive(&fcx, plant.clone());
+        let clock = Clock::new(plant.clone(), ms(50));
+        fcx.spawn(move |fcx| async move {
+            let _ = fcx.race(None, fcx.run(clock)).await;
+            Ok(())
+        });
         let station = Station::new().view(ModbusView::new(Arc::new(Mapped::new(
             plc.clone(),
             tank_map(),
@@ -1241,7 +1245,11 @@ fn an_hmi_shows_device_values_and_writes_setpoints_through_a_gateway() {
                 .device(plc.clone())
                 .device(rtu.clone()),
         );
-        drive(&fcx, plant.clone());
+        let clock = Clock::new(plant.clone(), ms(50));
+        fcx.spawn(move |fcx| async move {
+            let _ = fcx.race(None, fcx.run(clock)).await;
+            Ok(())
+        });
         let gateway = Gateway::new()
             .unit(1, Arc::new(Mapped::new(plc.clone(), tank_map())))
             .unit(2, rtu.clone());

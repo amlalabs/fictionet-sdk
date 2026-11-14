@@ -11,8 +11,9 @@
 //! `previous_response_id` and send only its new input.
 
 use super::*;
+use fictionet::BoxedConnection;
 use fictionet::stdlib::codec::{AssembleError, Fail, PumpError, Side, Stream, Wire, try_pump};
-use fictionet::stdlib::network::{Connection, ConnectionExt};
+use fictionet::stdlib::network::ConnectionExt;
 use fictionet::stdlib::protocols::sse;
 use fictionet::stdlib::protocols::websocket::{self as ws, Message, Messages, close_code};
 use std::collections::{HashMap, VecDeque};
@@ -588,7 +589,7 @@ impl Session {
             }
         }
     }
-    async fn flush(&mut self, cx: &Cx, conn: &mut Box<dyn Connection>) -> Result<(), ()> {
+    async fn flush(&mut self, cx: &Cx, conn: &mut BoxedConnection) -> Result<(), ()> {
         for message in std::mem::take(&mut self.outbox) {
             let bytes = message
                 .to_frame(None)
@@ -729,7 +730,7 @@ fn broken(fail: &Fail<AssembleError<ws::Error>>) -> u16 {
 }
 
 /// Serves one socket until either side closes it or the world stops.
-async fn serve(model: Model, head: http::request::Parts, cx: Cx, mut conn: Box<dyn Connection>) {
+async fn serve(model: Model, head: http::request::Parts, cx: Cx, mut conn: BoxedConnection) {
     let (tx, mut rx) = mpsc::unbounded_channel();
     let mut session = Session {
         model: model.clone(),

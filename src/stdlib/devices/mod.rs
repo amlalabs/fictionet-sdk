@@ -44,7 +44,7 @@
 //!     memory::{AccessError, Area, Image, Layout},
 //!     modbus::{Encoding, Gateway, Mapped, MemoryMap, ModbusView, Words},
 //!     plc::{self, Controller, Io, Plc, Scan},
-//!     process::{Plant, Tank, drive, shared},
+//!     process::{Clock, Plant, Tank, shared},
 //!     relay::{self, Curve, Feeder, Measurements, Overcurrent, Relay},
 //!     rtu::{self, Analog, Field, Rtu},
 //!     station::Station,
@@ -135,7 +135,12 @@
 //!         .device(level.clone())
 //!         .device(protection.clone()),
 //! );
-//! drive(&fcx, plant.clone());
+//! // The plant's clock runs in a task until the lab is cancelled.
+//! let clock = Clock::new(plant.clone(), ms(10));
+//! fcx.spawn(move |fcx| async move {
+//!     let _ = fcx.race(None, fcx.run(clock)).await;
+//!     Ok(())
+//! });
 //!
 //! // Modbus holding registers 0 and 1 are MW0 and MW2; input register 0 is IW0.
 //! let map = MemoryMap {

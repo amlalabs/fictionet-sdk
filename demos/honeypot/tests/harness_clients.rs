@@ -10,8 +10,8 @@ use std::future::Future;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::time::Duration;
 
-use fictionet::Cx;
-use fictionet::stdlib::network::{Connection, ConnectionExt};
+use fictionet::stdlib::network::ConnectionExt;
+use fictionet::{BoxedConnection, Cx};
 use fictionet_test_support::sandbox::{Machine, machine};
 use fictionet_test_support::world::world;
 use honeypot_world::inference::{Agreement, Harness, HarnessReading, infer, visitors};
@@ -91,18 +91,13 @@ fn assert_named(reading: &HarnessReading, harness: Harness) {
     assert_eq!(named.capabilities, Agreement::Agrees, "{reading:?}");
 }
 
-async fn connect(fcx: &Cx, client: &Machine) -> Box<dyn Connection> {
+async fn connect(fcx: &Cx, client: &Machine) -> BoxedConnection {
     let honeypot = SocketAddr::new(Ipv4Addr::new(203, 0, 113, 10).into(), 8081);
     Box::new(client.tcp.connect(fcx, honeypot).await.unwrap())
 }
 
 /// Writes `request` with `extra` headers, as one HTTP/1.1 request.
-async fn write(
-    fcx: &Cx,
-    conn: &mut Box<dyn Connection>,
-    request: &Recorded,
-    extra: &[(&str, &str)],
-) {
+async fn write(fcx: &Cx, conn: &mut BoxedConnection, request: &Recorded, extra: &[(&str, &str)]) {
     let mut head = format!(
         "{} {} HTTP/1.1\r\nHost: 51.24.117.250:8081\r\nConnection: close\r\n",
         request.method, request.target
@@ -170,7 +165,7 @@ fn rpc(like: &Recorded, target: &str, message: Value) -> Recorded {
 /// past the first `skip` of them, and returns that event's data.
 async fn next_event(
     fcx: &Cx,
-    conn: &mut Box<dyn Connection>,
+    conn: &mut BoxedConnection,
     seen: &mut String,
     event: &str,
     skip: usize,
