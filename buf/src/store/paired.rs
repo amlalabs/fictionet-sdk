@@ -9,6 +9,8 @@ use crate::{Arena, Audit, Fork, Held, Id};
 
 #[cfg(all(verus_keep_ghost, verus_arena))]
 use vstd::prelude::*;
+#[cfg(all(verus_keep_ghost, verus_arena))]
+use vstd::std_specs::iter::IteratorSpec;
 
 // A change in place to one arena keeps the two shaped alike, and an id's
 // index fits the other arena's.
@@ -254,18 +256,85 @@ impl<K: Keys, R, const N: usize> PairedArena<K, R, N> {
         self.keyed.matching(key)
     }
 
-    /// Calls `change` with each value whose keyed part names `key`, in id
-    /// order, with its rest to change in place. The keys stay as they are,
-    /// so no list of the values is made first.
-    #[cfg_attr(all(verus_keep_ghost, verus_arena), verifier::external)]
-    pub fn change_matching(&mut self, key: K::Key, mut change: impl FnMut(Id<K>, &K, &mut R)) {
+    /// Calls `change` once with each value whose keyed part names `key`, in
+    /// id order, with its rest to change in place. The keys stay as they
+    /// are, so no list of the values is made first.
+    #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(
+        requires old(self).paired(), super::indexed::verus_proofs::ordered::<K::Key>(),
+            forall|id: Id<K>, keyed: &K, rest: &mut R| #[trigger] change.requires((id, keyed, rest)),
+        ensures final(self).paired(),
+            final(self).keyed_arena() == old(self).keyed_arena(),
+            forall|id: Id<K>| #[trigger] final(self).rest_at(id) != old(self).rest_at(id) ==>
+                super::indexed::verus_proofs::named_ids(old(self).keyed_arena(), key).contains(id),
+            forall|id: Id<K>| #[trigger] super::indexed::verus_proofs::named_ids(old(self).keyed_arena(), key).contains(id) ==>
+                verus_proofs::changed_by(change, id, old(self).keyed_arena().resolve(id).unwrap(),
+                    old(self).rest_at(id).unwrap(), final(self).rest_at(id).unwrap()),
+    ))]
+    pub fn change_matching(&mut self, key: K::Key, change: impl Fn(Id<K>, &K, &mut R)) {
+        #[cfg(all(verus_keep_ghost, verus_arena))]
+        let before = verus_exec_expr!(Ghost(*self));
+        #[cfg(all(verus_keep_ghost, verus_arena))]
+        let ids = verus_exec_expr!(Ghost(super::indexed::verus_proofs::named_ids(before@.keyed_arena(), key)));
         let rest = &mut self.rest;
-        for (id, keyed) in self.keyed.matching(key) {
+        let mut found = self.keyed.matching(key);
+        #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(
+            invariant
+                super::indexed::verus_proofs::ordered::<K::Key>(), before@.paired(),
+                ids@ == super::indexed::verus_proofs::named_ids(before@.keyed_arena(), key),
+                forall|id: Id<K>, keyed: &K, rest: &mut R| #[trigger] change.requires((id, keyed, rest)),
+                IteratorSpec::obeys_prophetic_iter_laws(&found), IteratorSpec::decrease(&found).is_some(),
+                super::indexed::verus_proofs::resolved(before@.keyed_arena(), IteratorSpec::remaining(&found)),
+                verus_proofs::walked(ids@, IteratorSpec::remaining(&found)) + super::indexed::verus_proofs::found_ids(IteratorSpec::remaining(&found)) == ids@,
+                rest.valid(), before@.keyed_arena().shaped_alike(*rest),
+                forall|id: Id<K>| #[trigger] verus_proofs::rest_in(*rest, id) != before@.rest_at(id) ==>
+                    verus_proofs::walked(ids@, IteratorSpec::remaining(&found)).contains(id),
+                forall|id: Id<K>| #[trigger] verus_proofs::walked(ids@, IteratorSpec::remaining(&found)).contains(id) ==>
+                    verus_proofs::changed_by(change, id, before@.keyed_arena().resolve(id).unwrap(),
+                        before@.rest_at(id).unwrap(), verus_proofs::rest_in(*rest, id).unwrap()),
+            ensures IteratorSpec::remaining(&found).len() == 0,
+            decreases IteratorSpec::decrease(&found).unwrap(),
+        ))]
+        loop {
+            #[cfg(all(verus_keep_ghost, verus_arena))]
+            let was = verus_exec_expr!(Ghost(found));
+            let Some((id, keyed)) = found.next() else {
+                break;
+            };
+            let at = rest_of(id);
+            #[cfg(all(verus_keep_ghost, verus_arena))]
+            proof! {
+                verus_proofs::rest_names(id, at);
+                verus_proofs::others_apart(id, at);
+                verus_proofs::walk_step(ids@, IteratorSpec::remaining(&was@), IteratorSpec::remaining(&found));
+                before@.paired_valid();
+                super::indexed::verus_proofs::named_ids_live(before@.keyed_arena(), key);
+                verus_proofs::not_walked(ids@, IteratorSpec::remaining(&was@));
+                before@.keyed_arena().resolves_alike(*rest, id, at);
+            }
+            #[cfg(all(verus_keep_ghost, verus_arena))]
+            let held = verus_exec_expr!(Ghost(*rest));
             let other = rest
-                .get_mut(rest_of(id))
+                .get_mut(at)
                 .expect("the two parts of a paired arena sit at the same id");
             change(id, keyed, other);
+            #[cfg(all(verus_keep_ghost, verus_arena))]
+            proof! {
+                assert(verus_proofs::changed_by(change, id, *keyed, before@.rest_at(id).unwrap(),
+                    verus_proofs::rest_in(*rest, id).unwrap()));
+                assert forall|other: Id<K>| other != id implies
+                    #[trigger] verus_proofs::rest_in(*rest, other) == verus_proofs::rest_in(held@, other) by {}
+                assert(before@.keyed_arena().resolve(id) == Some(*keyed));
+                assert forall|done: Id<K>| #[trigger] verus_proofs::walked(ids@, IteratorSpec::remaining(&found)).contains(done)
+                    implies verus_proofs::changed_by(change, done, before@.keyed_arena().resolve(done).unwrap(),
+                        before@.rest_at(done).unwrap(), verus_proofs::rest_in(*rest, done).unwrap()) by {
+                    if done != id {
+                        assert(verus_proofs::walked(ids@, IteratorSpec::remaining(&was@)).contains(done));
+                    }
+                }
+            }
         }
+        #[cfg(all(verus_keep_ghost, verus_arena))]
+        proof! { assert(verus_proofs::walked(ids@, IteratorSpec::remaining(&found)) =~= ids@); }
     }
 
     /// The least key any keyed part names, with the value of least id
