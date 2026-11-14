@@ -617,7 +617,7 @@ mod tests {
             subnet,
             subnet6,
             wires: Wires {
-                net: graph::run::start(fcx, net),
+                net: fictionet::fabric::start(fcx, net),
                 router,
             },
             world: world.clone(),

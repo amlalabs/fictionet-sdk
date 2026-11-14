@@ -218,18 +218,18 @@ impl Wires {
     /// `fcx`'s run. A prefix routed already moves to `end`, and an end
     /// left with no prefix closes.
     fn route(self, fcx: &Cx, prefixes: Vec<Prefix>, end: End) {
-        graph::run::wire(fcx, self.net, self.router, end, Role::Route(prefixes));
+        fictionet::fabric::wire(fcx, self.net, self.router, end, Role::Route(prefixes));
     }
 
     /// Makes `end` the router's way out for packets no route matches.
     fn fallback(self, fcx: &Cx, end: End) {
-        graph::run::wire(fcx, self.net, self.router, end, Role::Fallback);
+        fictionet::fabric::wire(fcx, self.net, self.router, end, Role::Fallback);
     }
 
     /// Makes `end` the member of LAN `lan` at `addr`, which must be an
     /// address the LAN takes ([`graph::Lan::takes`]).
     fn member(self, fcx: &Cx, lan: ElementId, addr: IpAddr, end: End) {
-        graph::run::wire(fcx, self.net, lan, end, Role::Member(addr));
+        fictionet::fabric::wire(fcx, self.net, lan, end, Role::Member(addr));
     }
 }
 
@@ -701,7 +701,7 @@ impl Net {
             &self.members,
         )?;
         let wires = Wires {
-            net: graph::run::start(fcx, net),
+            net: fictionet::fabric::start(fcx, net),
             router,
         };
         let world = Arc::new(Mutex::new(World::new(self.pools)));
@@ -1213,7 +1213,7 @@ mod tests {
                     subnet,
                     subnet6: None,
                     wires: Wires {
-                        net: graph::run::start(&fcx, net),
+                        net: fictionet::fabric::start(&fcx, net),
                         router,
                     },
                     world,
@@ -1314,7 +1314,7 @@ mod tests {
                 let mut outside = graph::Fabric::new();
                 let router = outside.add(graph::Router::new());
                 let internet = Wires {
-                    net: graph::run::start(&fcx, outside),
+                    net: fictionet::fabric::start(&fcx, outside),
                     router,
                 };
                 internet.route(
