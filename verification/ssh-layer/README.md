@@ -912,3 +912,13 @@ systemd-run --user --scope -p MemoryMax=12G -p MemorySwapMax=0 \
 ```
 
 Delete `CARGO_TARGET_DIR` after all commands have completed.
+
+## Key audit baseline
+
+These baselines ran on 2026-11-14 under the 6 GiB cap, after the Layer
+contract and runner changes. The commit column names the merged source
+with this audit series applied. Other bounds retain their earlier strength.
+
+| Baseline | States | Transitions | Merges | Time | Verdict | Commit |
+| --- | ---: | ---: | ---: | --- | --- | --- |
+| SSH full window adjustments | 51,907 | 106,086 | 54,180 | 477.53ms | Holds, key audited | 9fd7baa1f with these changes |
