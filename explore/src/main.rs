@@ -20,6 +20,7 @@ use fictionet::stdlib::codec::Side;
 use fictionet::stdlib::protocols::qpack::{SyncMutation, TableMutation};
 use fictionet::world::Mutation;
 use fictionet_explore::arena::ArenaCalls;
+use fictionet_explore::budget_retry::{self, BudgetRetry, Case, Swap};
 use fictionet_explore::children::{self, ChildrenOverMux};
 
 use fictionet::stdlib::network::udp::SocketMutation;
@@ -70,6 +71,10 @@ enum Exploration {
     /// The real arena from empty through every order of seven inserts
     /// and removes, which must hold.
     Arena,
+    /// Two of a budget's compare-and-swap retries on one count in every
+    /// order of their steps, which must hold in each case, and a count
+    /// whose compare-exchange is a plain store, which must lose an update.
+    BudgetRetry,
     /// Both runners over the whole family of layers, every one of which
     /// must hold, the one that does nothing for its timer included, and
     /// over the layer that never arms its timer, which must be a deadlock.
@@ -1442,6 +1447,30 @@ impl Exploration {
                     Expect::Holds,
                 );
                 usize::from(!met)
+            }
+            Exploration::BudgetRetry => {
+                let cases = Case::ALL.into_iter().map(|case| {
+                    check(
+                        &format!("two budget retries on one count, {case:?}"),
+                        &BudgetRetry {
+                            case,
+                            swap: Swap::CompareExchange,
+                        },
+                        Expect::Holds,
+                    )
+                });
+                let controls = [Case::BothFit, Case::OneFits].map(|case| {
+                    breaks(
+                        &format!("two budget retries over a blind store, {case:?} (control)"),
+                        &BudgetRetry {
+                            case,
+                            swap: Swap::BlindStore,
+                        },
+                        budget_retry::Property::NoLostUpdate,
+                        budget_retry::Violation::property,
+                    )
+                });
+                cases.chain(controls).filter(|met| !met).count()
             }
             Exploration::Runners => {
                 let family: usize = Kind::ALL

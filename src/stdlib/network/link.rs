@@ -1,6 +1,6 @@
 //! Packet delays, rate limits, and filters.
 //!
-//! These functions start tasks that forward packets through interfaces with
+//! These functions start tasks that forward packets between link ends with
 //! delays, rate limits, or caller-selected filtering. They do not parse or
 //! write protocol messages, implement sessions or services, or encrypt traffic.
 
@@ -10,7 +10,7 @@ use std::task::Poll;
 use fictionet::PACKET_COST;
 use fictionet::stdlib::network::ports;
 use fictionet::time::{Duration, Instant};
-use fictionet::{Cx, End, Interface, Packet};
+use fictionet::{Cx, End, Packet};
 
 /// Delays every packet by `by`, in both directions, as a link with fixed
 /// latency does.
@@ -34,7 +34,7 @@ use fictionet::{Cx, End, Interface, Packet};
 /// 2.6 MB/s. [`fictionet::stdlib::network::tcp::Options::buffer`] sets larger
 /// ones.
 ///
-/// The task stops when either interface closes, or when the caller's
+/// The task stops when either side closes, or when the caller's
 /// [region](Cx#regions) is cancelled. Packets it still holds are lost.
 ///
 /// A delay holds at most 32 MiB of packets in each direction, counting each
@@ -49,14 +49,14 @@ use fictionet::{Cx, End, Interface, Packet};
 /// world that never reads the returned end, would grow the world's memory
 /// without end.
 ///
-/// How it works: `delay` makes two connected interfaces with
+/// How it works: `delay` makes two connected ends with
 /// [`pair`](fictionet::pair), returns one, and starts a task with
 /// [`Cx::spawn`] that holds the other and `inner`. The task stamps each
 /// packet with `fcx.now() + by` and puts it in a queue for its direction. Because the delay is fixed, each queue is
 /// already in the order packets leave. The task waits for whichever comes
 /// first: a packet from either side, or the time at the front of a queue.
 #[track_caller]
-pub fn delay(fcx: &Cx, by: Duration, inner: impl Interface) -> End {
+pub fn delay(fcx: &Cx, by: Duration, inner: impl Into<End>) -> End {
     shape(
         fcx,
         inner,
@@ -79,7 +79,7 @@ pub fn delay(fcx: &Cx, by: Duration, inner: impl Interface) -> End {
 ///
 /// A queue limit only matters where packets wait, and packets only wait
 /// where something is slower than its input. That is why the limit comes
-/// with a rate. Interfaces made by [`pair`](fictionet::pair) never fill up on
+/// with a rate. Ends made by [`pair`](fictionet::pair) never fill up on
 /// their own.
 ///
 /// Whatever `queue` says, a direction also holds at most 32 MiB, counting
@@ -91,7 +91,7 @@ pub fn delay(fcx: &Cx, by: Duration, inner: impl Interface) -> End {
 /// Each direction has its own rate and queue, as on a real link. Like
 /// [`delay`], it starts a background task and returns immediately with a
 /// new [`End`] to use in place of `inner`. The task stops when either
-/// interface closes, or when the caller's [region](Cx#regions) is
+/// side closes, or when the caller's [region](Cx#regions) is
 /// cancelled.
 ///
 /// ```
@@ -109,7 +109,7 @@ pub fn delay(fcx: &Cx, by: Duration, inner: impl Interface) -> End {
 /// So with `queue` 10, a burst of 11 packets loses the 11th. A rate of 0
 /// sends nothing: the queue fills and every later packet is dropped.
 #[track_caller]
-pub fn bottleneck(fcx: &Cx, bits_per_second: u64, queue: usize, inner: impl Interface) -> End {
+pub fn bottleneck(fcx: &Cx, bits_per_second: u64, queue: usize, inner: impl Into<End>) -> End {
     shape(
         fcx,
         inner,
@@ -165,18 +165,18 @@ pub enum Direction {
 /// `keep` slows the whole world. To write packets to a file, hand them to
 /// a channel that never waits, and write them on another thread.
 ///
-/// The task stops when either interface closes, or when the caller's
+/// The task stops when either side closes, or when the caller's
 /// [region](Cx#regions) is cancelled.
 #[track_caller]
-pub fn filter<F>(fcx: &Cx, inner: impl Interface, mut keep: F) -> End
+pub fn filter<F>(fcx: &Cx, inner: impl Into<End>, mut keep: F) -> End
 where
     F: FnMut(&Cx, Direction, &Packet) -> bool + Send + 'static,
 {
+    let inner = inner.into();
     let (outer, mine) = link_pair();
     fcx.spawn(move |fcx| async move {
         // Port 0 is `inner`, port 1 our end of the new pair.
-        let mut ports =
-            ports::Ports::new(vec![Box::new(inner) as Box<dyn Interface>, Box::new(mine)]);
+        let mut ports = ports::Ports::new(vec![inner, mine]);
         loop {
             match ports.next(&fcx, None, |_| Poll::Pending).await? {
                 ports::Event::Packet(i, packet) => {
@@ -285,7 +285,7 @@ impl Queue {
 /// queue on a real link drops it.
 const LINK_STORE: usize = 32 << 20;
 
-/// The most each direction of the interface returned by [`delay`],
+/// The most each direction of the end returned by [`delay`],
 /// [`bottleneck`] and [`filter`] holds while it waits to be read, each
 /// packet counted as its buffer's capacity plus
 /// [`PACKET_COST`](fictionet::PACKET_COST). Past that, packets sent into
@@ -303,16 +303,16 @@ fn link_pair() -> (End, End) {
 /// `admit(queue, now, len)` gives the time it leaves, or `None` to drop it.
 /// Leaving times must not go down within a direction.
 #[track_caller]
-fn shape<F>(fcx: &Cx, inner: impl Interface, admit: F) -> End
+fn shape<F>(fcx: &Cx, inner: impl Into<End>, admit: F) -> End
 where
     F: Fn(&Queue, Instant, usize) -> Option<Instant> + Send + 'static,
 {
+    let inner = inner.into();
     let (outer, mine) = link_pair();
     fcx.spawn(move |fcx| async move {
         // Port 0 is `inner`, port 1 our end of the new pair. A packet from
         // port `i` waits in `queues[i]`, then goes out on port `1 - i`.
-        let mut ports =
-            ports::Ports::new(vec![Box::new(inner) as Box<dyn Interface>, Box::new(mine)]);
+        let mut ports = ports::Ports::new(vec![inner, mine]);
         let mut queues = [Queue::default(), Queue::default()];
         loop {
             let deadline = queues.iter().filter_map(Queue::first).min();
@@ -350,7 +350,7 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use fictionet::{InterfaceExt, block_on, pair, run};
+    use fictionet::{block_on, pair, run};
     use std::future::poll_fn;
 
     /// How many 1,500-byte packets fit in 32 MiB, at [`PACKET_COST`] more
@@ -378,7 +378,7 @@ mod tests {
     /// Takes every packet that is ready on `end` now.
     async fn drain(fcx: &Cx, end: &mut End) -> usize {
         let mut n = 0;
-        while let Poll::Ready(Ok(_)) = poll_fn(|t| Poll::Ready(end.poll_recv(fcx, t))).await {
+        while let Poll::Ready(Ok(_)) = poll_fn(|t| Poll::Ready(fcx.poll_recv(end, t))).await {
             n += 1;
         }
         n
@@ -415,7 +415,7 @@ mod tests {
                 assert_eq!(fcx.now().since_start(), Duration::from_secs(1));
                 // Room again, once the queue has emptied.
                 sandbox.send(Packet::new(vec![1; 100]));
-                assert_eq!(far.recv(&fcx).await?, Packet::new(vec![1; 100]));
+                assert_eq!(fcx.recv(&mut far).await?, Packet::new(vec![1; 100]));
                 assert_eq!(fcx.now().since_start(), Duration::from_secs(2));
                 Ok(())
             },
@@ -434,7 +434,7 @@ mod tests {
                     sandbox.send(Packet::new(vec![byte; 1250]));
                 }
                 for byte in 0..10 {
-                    assert_eq!(far.recv(&fcx).await?, Packet::new(vec![byte; 1250]));
+                    assert_eq!(fcx.recv(&mut far).await?, Packet::new(vec![byte; 1250]));
                     assert_eq!(
                         fcx.now().since_start(),
                         Duration::from_millis(10 * (u64::from(byte) + 1))
@@ -462,47 +462,105 @@ mod tests {
         }))
         .unwrap();
     }
+
+    /// The task under [`delay`] and [`bottleneck`] takes at most 64
+    /// packets in a row from its input before another ready task runs.
+    /// The `admit` given to [`shape`] runs once per packet taken and logs
+    /// `p`; the world's own task logs `t` once per turn while the 1,000
+    /// packets sent at once are taken. All of this happens at one instant,
+    /// so the clock standing still while the world's task is busy changes
+    /// nothing.
+    #[test]
+    fn a_shaped_link_takes_at_most_64_packets_in_a_row() {
+        let log = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let taken = log.clone();
+        block_on(fictionet::lab(
+            fictionet::Seed::from_u64(0),
+            move |fcx| async move {
+                let (mut sandbox, inner) = pair();
+                for _ in 0..1000 {
+                    sandbox.send(Packet::new(vec![0x45; 100]));
+                }
+                let _far = shape(&fcx, inner, move |_, now, _| {
+                    taken.lock().unwrap().push('p');
+                    Some(now + Duration::from_secs(1))
+                });
+                while log.lock().unwrap().iter().filter(|c| **c == 'p').count() < 1000 {
+                    log.lock().unwrap().push('t');
+                    fcx.yield_now().await?;
+                }
+                let log = log.lock().unwrap();
+                let longest = log.split(|c| *c == 't').map(<[char]>::len).max();
+                let longest = longest.unwrap_or(0);
+                assert!(longest <= 64, "{longest} packets taken in a row");
+                assert!(longest >= 16, "the test did not load the link ({longest})");
+                Ok(())
+            },
+        ))
+        .unwrap();
+    }
+
+    /// A delay sends at most 64 packets on in a row when more than that
+    /// come due at once. The 1,000 packets sent at once all come due 1 ms
+    /// later. From then, the world's own task runs every turn and takes
+    /// every packet that has come out since its last turn: no turn's batch
+    /// is over 64.
+    #[test]
+    fn a_delay_sends_at_most_64_due_packets_in_a_row() {
+        block_on(fictionet::lab(
+            fictionet::Seed::from_u64(0),
+            |fcx| async move {
+                let (mut sandbox, inner) = pair();
+                for _ in 0..1000 {
+                    sandbox.send(Packet::new(vec![0x45; 100]));
+                }
+                let mut far = delay(&fcx, Duration::from_millis(1), inner);
+                fcx.sleep(Duration::from_millis(1)).await?;
+                let mut batches = Vec::new();
+                let mut total = 0;
+                while total < 1000 {
+                    let n = drain(&fcx, &mut far).await;
+                    batches.push(n);
+                    total += n;
+                    fcx.yield_now().await?;
+                }
+                assert_eq!(fcx.now().since_start(), Duration::from_millis(1));
+                assert_eq!(total, 1000);
+                let largest = batches.iter().copied().max().unwrap_or(0);
+                assert!(largest <= 64, "{largest} packets sent on in a row");
+                assert!(largest >= 16, "the test did not load the delay ({largest})");
+                Ok(())
+            },
+        ))
+        .unwrap();
+    }
 }
 
 /// Copies packets in both directions to a bounded channel chosen by the world.
 /// A full or closed channel drops the copy and leaves forwarding unaffected.
-pub fn tap<I: Interface>(
-    inner: I,
+///
+/// It is a [`filter`] that keeps every packet: it starts a background task
+/// and returns immediately with a new [`End`] to use in place of `inner`.
+/// A packet out of `inner` is copied as [`Direction::FromInner`], and a
+/// packet sent into the returned end as [`Direction::ToInner`], when the
+/// task passes it on. The task stops, and drops the channel's sender,
+/// when either side closes, or when the caller's [region](Cx#regions) is
+/// cancelled.
+#[track_caller]
+pub fn tap(
+    fcx: &Cx,
+    inner: impl Into<End>,
     packets: std::sync::mpsc::SyncSender<(Direction, Packet)>,
-) -> impl Interface {
-    Tap { inner, packets }
-}
-
-struct Tap<I> {
-    inner: I,
-    packets: std::sync::mpsc::SyncSender<(Direction, Packet)>,
-}
-
-impl<I: Interface> Interface for Tap<I> {
-    fn poll_recv(
-        &mut self,
-        fcx: &Cx,
-        cx: &mut std::task::Context<'_>,
-    ) -> Poll<Result<Packet, crate::RecvError>> {
-        let result = self.inner.poll_recv(fcx, cx);
-        if let Poll::Ready(Ok(packet)) = &result {
-            let _ = self
-                .packets
-                .try_send((Direction::FromInner, packet.clone()));
-        }
-        result
-    }
-
-    fn send(&mut self, packet: Packet) {
-        let _ = self.packets.try_send((Direction::ToInner, packet.clone()));
-        self.inner.send(packet);
-    }
+) -> End {
+    filter(fcx, inner, move |_, direction, packet| {
+        let _ = packets.try_send((direction, packet.clone()));
+        true
+    })
 }
 
 #[cfg(test)]
 mod tap_tests {
     use super::*;
-    use fictionet::InterfaceExt;
 
     #[test]
     fn packet_copies_never_hold_up_forwarding() {
@@ -511,26 +569,27 @@ mod tap_tests {
             |cx| async move {
                 let (inner, mut peer) = fictionet::pair();
                 let (send, receive) = std::sync::mpsc::sync_channel(1);
-                let mut tapped = tap(inner, send);
+                let mut tapped = tap(&cx, inner, send);
                 let outbound = Packet::new(vec![1, 2, 3]);
                 peer.send(outbound.clone());
-                assert_eq!(tapped.recv(&cx).await?, outbound);
+                assert_eq!(cx.recv(&mut tapped).await?, outbound);
                 let inbound = Packet::new(vec![4, 5, 6]);
                 tapped.send(inbound.clone());
-                assert_eq!(peer.recv(&cx).await?, inbound);
+                assert_eq!(cx.recv(&mut peer).await?, inbound);
                 assert_eq!(
                     receive.try_recv().unwrap(),
                     (Direction::FromInner, outbound)
                 );
                 tapped.send(inbound.clone());
+                // The copy is made when the tap's task passes the packet on.
+                assert_eq!(cx.recv(&mut peer).await?, inbound);
                 assert_eq!(
                     receive.try_recv().unwrap(),
                     (Direction::ToInner, inbound.clone())
                 );
-                assert_eq!(peer.recv(&cx).await?, inbound);
                 drop(receive);
                 tapped.send(Packet::new(vec![7]));
-                assert_eq!(peer.recv(&cx).await?, Packet::new(vec![7]));
+                assert_eq!(cx.recv(&mut peer).await?, Packet::new(vec![7]));
                 Ok(())
             },
         ))

@@ -1,7 +1,7 @@
 //! TCP: listeners and connections for a machine on the simulated network.
 //!
 //! Use this module to give a machine TCP, so that a sandbox can connect to
-//! it, or so that it can connect out. [`endpoint`] takes an [`Interface`]
+//! it, or so that it can connect out. [`endpoint`] takes an [`End`]
 //! that carries the machine's TCP packets, and the machine's address. It
 //! returns an [`Endpoint`], one machine's TCP. From it you
 //! [`listen`](Endpoint::listen) on a port and [`accept`](Listener::accept)
@@ -19,7 +19,7 @@
 //! stack with no I/O of its own. An endpoint is one background task that
 //! feeds it packets and sends what it gives back, and its listeners and
 //! connections send it commands and read the events it gives up. The
-//! interface an endpoint takes comes from
+//! end an endpoint takes comes from
 //! [`ip::split_protocols`](fictionet::stdlib::network::ip::split_protocols), which
 //! splits a machine's packets so that only TCP, and ICMP errors about it,
 //! reach this layer.
@@ -82,7 +82,7 @@ use fictionet::stdlib::network::transport::{
 };
 use fictionet::stdlib::network::{ConnError, Connection, Read};
 use fictionet::time::{Duration, Instant};
-use fictionet::{Cx, Entropy, Error, Interface, Packet};
+use fictionet::{Cx, End, Entropy, Error, Packet};
 
 mod applications;
 mod engine;
@@ -965,7 +965,7 @@ pub use smoltcp::wire::{OptionLayout, OptionOrder};
 /// RSTs. Live handles and sockets still closing are not evicted. A socket
 /// in TIME-WAIT has nothing to read or send, so it holds no buffer.
 #[track_caller]
-pub fn endpoint(fcx: &Cx, inner: impl Interface, addr: IpAddr) -> Endpoint {
+pub fn endpoint(fcx: &Cx, inner: impl Into<End>, addr: IpAddr) -> Endpoint {
     endpoint_with(fcx, inner, addr, Options::default())
 }
 
@@ -1022,7 +1022,7 @@ impl Options {
     /// suite, described in `CONTRIBUTING.md`.
     ///
     /// Larger buffers cost memory only as data passes through them, but they
-    /// let each connection put more packets in flight at once. Interfaces
+    /// let each connection put more packets in flight at once. Links
     /// with a size limit on the way, such as those of
     /// [`split_protocols`](fictionet::stdlib::network::ip::split_protocols), drop what
     /// does not fit, and TCP then sends it again.
@@ -1078,7 +1078,7 @@ impl Options {
 /// # }
 /// ```
 #[track_caller]
-pub fn endpoint_with(fcx: &Cx, inner: impl Interface, addr: IpAddr, options: Options) -> Endpoint {
+pub fn endpoint_with(fcx: &Cx, inner: impl Into<End>, addr: IpAddr, options: Options) -> Endpoint {
     let (endpoint, task) = prepare_endpoint(fcx, inner, addr, options);
     task.start(fcx);
     endpoint
@@ -1104,7 +1104,7 @@ impl<F: Future<Output = fictionet::Result> + Send + 'static> Prepared<F> {
 /// discard the preparation. Uses `fcx` for the clock and randomness.
 pub fn prepare_endpoint(
     fcx: &Cx,
-    inner: impl Interface,
+    inner: impl Into<End>,
     addr: IpAddr,
     options: Options,
 ) -> (
@@ -1119,7 +1119,7 @@ pub fn prepare_endpoint(
         addr,
         budget: fcx.unlimited_budget(),
     });
-    let task = super::endpoint::drive(fcx, inner, Some(tcp), None, None, ip);
+    let task = super::endpoint::drive(fcx, inner.into(), Some(tcp), None, None, ip);
     (endpoint, Prepared { task })
 }
 

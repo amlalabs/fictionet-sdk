@@ -1,0 +1,79 @@
+# fv: Fictionet's specifications as fuzz targets
+
+Each target here takes any bytes, drives the code it covers with them, and
+panics when that code does something its specification forbids. The
+specification is the RFC's rule, a property the area's TLA+ or Lean model
+proves, or a rule from `SECURITY.md`. So "this target exits 0 on every
+input" says the code meets its specification on every input, and never
+crashes or hangs.
+
+That statement is the one Theorem's OSS Verify proves in Rocq about a
+compiled program: a static riscv64 Linux binary, linked against musl, with
+the vendored smoltcp, rustls and quinn-proto inside it. `cargo xtask fv`
+builds the same programs here and runs them under QEMU. The rules a target
+follows so that such a proof means what it says are at the top of
+`src/lib.rs`.
+
+## Targets
+
+| Target | What it checks | From |
+|---|---|---|
+| `checksum` | RFC 1071 checksums word by word; pseudo-headers (RFC 9293, 768, 8200); the RFC 1624 TTL update | Lean `Ip/Checksum.lean` |
+| `tcp_seq` | Sequence comparison and segment acceptability over the 32-bit space; RFC 5961 RST, SYN and ACK rules | Lean `TcpRfc/Arrive.lean` |
+| `ip_reassembly` | Fragments in any order with any copies give the original; RFC 5722 overlaps; IPv4 header rules | Lean `Ip/Reassembly.lean`, `RfcReassembly.tla` |
+| `mptcp` | RFC 8684 options, 64-bit data sequence numbers, token, IDSN, join HMAC, DSS checksum and mapping | Lean `verification/mptcp` |
+| `http1_framing` | RFC 9112 framing for every permitted recipient choice: no request smuggling | Lean `request_agrees`, `head_agrees` |
+| `hpack` | RFC 7541 integers, strings, Huffman and tables; encoder and decoder tables in step | Lean `hpack-grpc`, `HpackSync.tla` |
+| `qpack` | RFC 9204 encoder and decoder, references and eviction | `QpackSync.tla` |
+| `http3` | RFC 9114 frames, streams and errors; RFC 9218 priority updates | RFC 9114, RFC 9218 |
+| `dns` | Names on the wire, the authoritative answer, serial numbers (RFC 1034, 1035, 1982), RFC 2181 bailiwick | The deleted Lean files in `verification/dns/lean` |
+| `websocket` | RFC 6455 framing, masking, control frames, the Close body and UTF-8; nothing delivered after a Close | `Rfc6455.tla`, `Assembly.tla` |
+| `tcp_stream` | Every byte read is the peer's byte at that position, once, in order; window and RFC 5961 rules | RFC 9293, `Rfc9293.tla` |
+| `budget` | Never over a limit; a refused charge changes nothing; nothing counted after retire | `Resources.tla` |
+| `sandbox` | Frames reach only the sandbox they are addressed to; budgets hold; the world keeps answering | `SECURITY.md` |
+| `tls` | rustls: nothing read before Finished; plaintext only from authenticated records; no nonce twice; key update order; nothing sent after close | RFC 8446, `tls-rfc` TLA+ |
+| `quic` | quinn-proto: anti-amplification; no nonce twice; flow control; stream data in order | RFC 9000, RFC 9001 |
+
+The pure targets are written as a `Spec` (`src/spec.rs`). The same
+specification then runs under the fuzz driver and under the explorer
+(`explore/examples/fv.rs`), which visits every state up to a bound.
+
+## Commands
+
+From the repository root:
+
+```sh
+cargo xtask fv [--random N] [target]...   # riscv64 builds under QEMU, seeds plus N random inputs
+cargo xtask fv breakages [target]...      # every breakage record must fire its own check
+cargo xtask fv breakages --place [target]... # every record must name one line, without building
+cargo xtask fv findings [target]...       # replays fv/findings/; fails while any still breaks
+cargo fuzz run <target> --features libfuzzer   # from fv/
+```
+
+`cargo xtask fv` needs `clang`, `qemu-riscv64`, and the toolchain in
+`rust-toolchain.toml` with its riscv64 target and `rust-src`.
+
+## Breakage records
+
+Each property check carries a record of a one-line change to the code
+under it that makes the check fire:
+
+```rust
+// mutant: src/stdlib/protocols/http1.rs:chunk_framing `let Some(second) = input.get(1) else {` -> `let Some(second) = input.get(1) else { return Err(error);`
+// input: seed-3
+ensure_eq!(normal(split), normal(decode_all(make, bytes)), "the same items however the input is split");
+```
+
+The place is a function (`path:function`, or `path:Type::method`) whose
+body holds the old text on exactly one line, or a line number with the text
+near it. `and:` lines add more edits to the same build. The runner applies
+each record to a copy of the tree, holding only the files git lists, then
+runs the input. It counts the record only if the run stops on that record's
+own check: the message in the check's call, 12 characters or more. A record
+whose check has no such message is an error.
+
+## Findings
+
+`findings/<target>/` holds inputs on which the code breaks its
+specification. Once the code is fixed, the input moves to the target's
+seeds, and a breakage record that reverts the fix takes its place.

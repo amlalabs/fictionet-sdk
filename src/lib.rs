@@ -93,20 +93,21 @@
 //! traffic into IPv4 and IPv6. A complete world would go on to connect `v4`
 //! and `v6` to more stdlib code, such as a router and the machines behind
 //! it. The `delay` and `split_versions` calls each start one background
-//! task, return immediately, and hand back new interfaces for the next call
+//! task, return immediately, and hand back new ends for the next call
 //! to use:
 //!
 #![doc = include_str!("../docs/diagrams/world.svg")]
 //!
 //! A few types do all the work in that example:
 //!
-//! - An [`Interface`] is anything that carries IP packets: you send packets
-//!   into it and receive packets from it. Every piece of a world talks to
-//!   the next piece through an `Interface`.
-//! - [`pair`] makes two connected interfaces. A packet sent into one comes
-//!   out of the other. It is how you join two pieces of a world by hand.
-//! - An [`Attachment`] is one attached sandbox, as seen by the world. It is
-//!   an `Interface` like any other, so stdlib functions take it directly.
+//! - An [`End`] is one end of a link that carries IP packets: you send
+//!   packets into it and receive packets from it. Every piece of a world
+//!   talks to the next piece through an `End`.
+//! - [`pair`] makes two connected ends. A packet sent into one comes out
+//!   of the other. It is how you join two pieces of a world by hand.
+//! - An [`Attachment`] is one attached sandbox, as seen by the world. It
+//!   turns into an `End` like any other, so stdlib functions take it
+//!   directly.
 //!   [`Attachments`] hands them to the world by name or in arrival order.
 //! - A [`Cx`] is the context that world code runs in. World code reads
 //!   Fictionet's clock, waits, draws random numbers and starts background
@@ -355,7 +356,6 @@ mod error;
 #[doc(hidden)]
 pub mod fuzzing;
 pub mod guide;
-mod interface;
 #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
 #[allow(unsafe_code, reason = "Linux listener and readiness system calls")]
 mod listen;
@@ -376,13 +376,12 @@ pub mod tokio;
 pub mod world;
 
 /// The extension traits. Import this to call methods such as
-/// [`recv`](InterfaceExt::recv) and [`read`](stdlib::network::ConnectionExt::read).
+/// [`read`](stdlib::network::ConnectionExt::read).
 ///
 /// ```
 /// use fictionet::prelude::*;
 /// ```
 pub mod prelude {
-    pub use crate::InterfaceExt;
     pub use crate::stdlib::network::ConnectionExt;
     #[cfg(feature = "tokio")]
     pub use crate::tokio::ConnectionTokioExt;
@@ -390,11 +389,10 @@ pub mod prelude {
 
 pub use attach::{AttachError, Attacher, Attachment, Attachments, attachments};
 pub use block_on::block_on;
-pub use cable::{End, PACKET_COST, pair, pair_with_limit};
+pub use cable::{End, PACKET_COST, Recv, RecvError, pair, pair_with_limit};
 pub use cx::{Cancelled, Cx, JoinError, RaceError, Run, RunStep, Task, Timer};
 pub use error::{Error, ErrorChain};
 pub use fictionet_buf::{Budget, Budgets, Charge, Chunk, Pool};
-pub use interface::{Interface, InterfaceExt, Recv, RecvError};
 #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
 pub use listen::{Listening, ParseWorldSocketError, WorldSocket, listen};
 pub use packet::{Checksums, Packet};

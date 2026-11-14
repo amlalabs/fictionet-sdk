@@ -363,7 +363,7 @@ fn connections_that_send_nothing_are_closed() {
         let mut closed = std::collections::BTreeSet::new();
         while closed.len() < opened.len() {
             let packet = fcx
-                .race(Some(deadline), raw.recv(&fcx))
+                .race(Some(deadline), fcx.recv(&mut raw))
                 .await
                 .expect("idle connections did not close")
                 .unwrap();

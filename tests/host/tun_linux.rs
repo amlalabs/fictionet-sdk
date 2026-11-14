@@ -6,7 +6,6 @@
 
 use fictionet_test_support::{Done, ended_with_done, pattern};
 
-use std::future::poll_fn;
 use std::io::{ErrorKind, Read, Write};
 use std::net::{IpAddr, Shutdown, SocketAddr, TcpStream, UdpSocket};
 use std::os::fd::{AsRawFd, OwnedFd};
@@ -16,34 +15,21 @@ use std::task::Poll;
 use std::time::{Duration, Instant};
 
 use fictionet::prelude::*;
+use fictionet::stdlib::network::ports::{Event, Ports};
 use fictionet::stdlib::network::{tcp, udp};
-use fictionet::{Cx, End, Interface, Packet, RecvError, block_on, pair, run};
+use fictionet::{Cx, End, Packet, block_on, pair, run};
 
 /// The world's side of the tun device: packets the kernel sends come out of
-/// `rx` (fed by a reading thread), and `send` writes to the device.
+/// `rx` (fed by a reading thread), and [`write`] writes to the device `fd`.
 struct Tun {
     fd: Arc<OwnedFd>,
     rx: End,
 }
 
-impl Interface for Tun {
-    fn poll_recv(
-        &mut self,
-        fcx: &Cx,
-        cx: &mut std::task::Context<'_>,
-    ) -> Poll<Result<Packet, RecvError>> {
-        self.rx.poll_recv(fcx, cx)
-    }
-    fn send(&mut self, packet: Packet) {
-        // SAFETY: packet owns all bytes passed to write and the descriptor stays open.
-        unsafe {
-            libc::write(
-                self.fd.as_raw_fd(),
-                packet.0.as_ptr().cast(),
-                packet.0.len(),
-            )
-        };
-    }
+/// Writes one packet to the tun device `fd`, for the kernel.
+fn write(fd: &OwnedFd, packet: Packet) {
+    // SAFETY: packet owns all bytes passed to write and the descriptor stays open.
+    unsafe { libc::write(fd.as_raw_fd(), packet.as_ptr().cast(), packet.len()) };
 }
 
 fn open_tun(name: &str) -> Tun {
@@ -100,22 +86,21 @@ fn demux(fcx: &Cx, tun: Tun) -> [End; 4] {
     let (c, wc) = pair();
     let (d, wd) = pair();
     fcx.spawn(move |fcx| async move {
-        let mut tun = tun;
-        let mut sides = [wa, wb, wc, wd];
+        let sides = [wa, wb, wc, wd];
         let mut seed = 0x9e3779b97f4a7c15u64;
         let mut lose = move |p: &Packet| {
             let loss = LOSS.load(Ordering::Relaxed) as u64;
             if loss == 0 {
                 return false;
             }
-            let (proto, hdr) = if p.0[0] >> 4 == 4 {
-                (p.0[9], (p.0[0] & 15) as usize * 4)
+            let (proto, hdr) = if p[0] >> 4 == 4 {
+                (p[9], (p[0] & 15) as usize * 4)
             } else {
-                (p.0[6], 40)
+                (p[6], 40)
             };
             if proto != 6
-                || p.0.len() < hdr + 20
-                || p.0.len() <= hdr + ((p.0[hdr + 12] >> 4) as usize) * 4
+                || p.len() < hdr + 20
+                || p.len() <= hdr + ((p[hdr + 12] >> 4) as usize) * 4
             {
                 return false;
             }
@@ -124,43 +109,38 @@ fn demux(fcx: &Cx, tun: Tun) -> [End; 4] {
             seed ^= seed << 17;
             seed % 1000 < loss
         };
+        // Port 0 carries what the kernel sends; ports 1 to 4 are the
+        // endpoints' cables.
+        let Tun { fd, rx } = tun;
+        let mut ports = Ports::new([rx].into_iter().chain(sides).collect());
         loop {
-            let ev = poll_fn(|cx| {
-                if let Poll::Ready(r) = tun.poll_recv(&fcx, cx) {
-                    return Poll::Ready(r.map(|p| (None, p)));
-                }
-                for (i, s) in sides.iter_mut().enumerate() {
-                    if let Poll::Ready(r) = s.poll_recv(&fcx, cx) {
-                        return Poll::Ready(r.map(|p| (Some(i), p)));
-                    }
-                }
-                Poll::Pending
-            })
-            .await;
-            let lost = matches!(&ev, Ok((_, p)) if lose(p));
-            if let Ok((from, p)) = &ev {
-                trace_packet(&fcx, from.is_none(), p, lost);
+            let (from_kernel, p) = match ports.next(&fcx, None, |_| Poll::Pending).await {
+                Ok(Event::Packet(i, p)) => (i == 0, p),
+                Ok(Event::Timer) => continue,
+                Ok(Event::Closed(_) | Event::Extra) | Err(_) => return Ok(()),
+            };
+            let lost = lose(&p);
+            trace_packet(&fcx, from_kernel, &p, lost);
+            if lost {
+                continue;
             }
-            match ev {
-                Ok(_) if lost => {}
-                Ok((Some(_), p)) => tun.send(p),
-                Ok((None, p)) => {
-                    let (v6, proto) = if p.0[0] >> 4 == 6 {
-                        (true, p.0[6])
-                    } else {
-                        (false, p.0[9])
-                    };
-                    let i = match (v6, proto) {
-                        (false, 6) => 0,
-                        (false, 17) => 1,
-                        (true, 6) => 2,
-                        (true, 17) => 3,
-                        _ => continue,
-                    };
-                    sides[i].send(p);
-                }
-                Err(_) => return Ok(()),
+            if !from_kernel {
+                write(&fd, p);
+                continue;
             }
+            let (v6, proto) = if p[0] >> 4 == 6 {
+                (true, p[6])
+            } else {
+                (false, p[9])
+            };
+            let side = match (v6, proto) {
+                (false, 6) => 0,
+                (false, 17) => 1,
+                (true, 6) => 2,
+                (true, 17) => 3,
+                _ => continue,
+            };
+            ports.send(1 + side, p);
         }
     });
     [a, b, c, d]
@@ -171,15 +151,15 @@ static RING: Mutex<std::collections::VecDeque<String>> =
     Mutex::new(std::collections::VecDeque::new());
 
 fn trace_packet(fcx: &Cx, from_kernel: bool, p: &Packet, lost: bool) {
-    let (proto, hdr) = if p.0[0] >> 4 == 4 {
-        (p.0[9], (p.0[0] & 15) as usize * 4)
+    let (proto, hdr) = if p[0] >> 4 == 4 {
+        (p[9], (p[0] & 15) as usize * 4)
     } else {
-        (p.0[6], 40)
+        (p[6], 40)
     };
     if proto != 6 {
         return;
     }
-    let t = &p.0[hdr..];
+    let t = &p[hdr..];
     let off = ((t[12] >> 4) as usize) * 4;
     let line = format!(
         "{:>12.6} {} {}>{} seq={} ack={} flags={:02x} win={} len={}{}",
@@ -191,7 +171,7 @@ fn trace_packet(fcx: &Cx, from_kernel: bool, p: &Packet, lost: bool) {
         u32::from_be_bytes([t[8], t[9], t[10], t[11]]),
         t[13],
         u16::from_be_bytes([t[14], t[15]]),
-        p.0.len() - hdr - off,
+        p.len() - hdr - off,
         if lost { " LOST" } else { "" }
     );
     let mut ring = RING.lock().unwrap();
