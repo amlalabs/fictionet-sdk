@@ -645,10 +645,10 @@ where
         }
         // The handshake of a connection a machine accepted is done: the
         // program that listens hears of it now.
-        if completed && let Some(ring) = env.state().network().established(&self.flow) {
+        if completed && let Some((accepted, ring)) = env.state().network().established(&self.flow) {
             // What the program takes the connection through, if anything,
             // goes to it before the ring that tells it.
-            self.wake.established(env, &self.flow);
+            self.wake.established(env, &accepted);
             // The ring is only a wake: one the inbox has no room for is
             // dropped, and the connection waits in the queue all the same.
             let _ = env.send(ring, Packet::new(Vec::new()));

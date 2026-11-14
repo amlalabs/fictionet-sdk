@@ -275,12 +275,13 @@ impl NetState {
 
     /// The connection on `flow` finished its handshake: if a machine
     /// accepted it for a program, its [`Accepted`] is queued for the
-    /// program, and the post end of the program's inbox, to ring, is
-    /// given.
-    pub(crate) fn established(&mut self, flow: &Flow) -> Option<LinkEnd> {
+    /// program and given, with the post end of the program's inbox, to
+    /// ring.
+    pub(crate) fn established(&mut self, flow: &Flow) -> Option<(Accepted, LinkEnd)> {
         let (proc, ring) = self.handshaking.remove(flow)?;
-        self.queue_accepted(Accepted { flow: *flow, proc });
-        Some(ring)
+        let accepted = Accepted { flow: *flow, proc };
+        self.queue_accepted(accepted);
+        Some((accepted, ring))
     }
 
     /// Queues `accepted` for the program that listens on its port.
