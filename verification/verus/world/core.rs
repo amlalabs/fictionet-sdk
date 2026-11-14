@@ -20,7 +20,7 @@ use vstd::std_specs::cmp::{OrdSpec, PartialEqSpec};
 use vstd::std_specs::range::{RangeBoundsSpec, RangeInclusiveView};
 
 #[cfg(verus_world)]
-use super::{Core, Link, PostKey};
+use super::{Asked, Core, Link, PostKey};
 use super::{ProcId, ProcKey, ProcKeyed};
 use crate::time::Instant;
 
@@ -171,6 +171,23 @@ verus! {
             reveal(vstd::laws_cmp::obeys_cmp_partial_ord);
             reveal(vstd::laws_cmp::obeys_cmp_ord);
             assert(vstd::laws_cmp::obeys_cmp::<u64>());
+        }
+    }
+
+    #[cfg(verus_world)]
+    impl Asked {
+        /// Two asks' keys compare equal exactly when they are the same.
+        pub(in crate::world) proof fn keys_compare()
+            ensures vstd::laws_eq::obeys_concrete_eq::<[Option<ProcId>; 1]>(),
+        {
+            ProcKey::ordered();
+            reveal(vstd::laws_eq::obeys_concrete_eq);
+            broadcast use vstd::laws_eq::group_laws_eq;
+            assert(vstd::laws_eq::obeys_concrete_eq::<Option<ProcId>>());
+            assert forall|x: [Option<ProcId>; 1], y: [Option<ProcId>; 1]|
+                vstd::std_specs::cmp::PartialEqSpec::eq_spec(&x, &y) <==> x == y by {
+                assert(x =~= y <==> x[0] == y[0]);
+            }
         }
     }
 
