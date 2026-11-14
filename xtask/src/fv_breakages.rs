@@ -89,7 +89,7 @@ fn place(e: &Edit, lines: &[&str]) -> std::result::Result<(usize, bool), String>
             {
                 return Ok((*n, false));
             }
-            (0..lines.len(), Some(*n))
+            ((0..lines.len()).collect(), Some(*n))
         }
         Place::Function(name) => {
             // `Type::method` looks only inside `Type`'s impl blocks.
@@ -104,15 +104,29 @@ fn place(e: &Edit, lines: &[&str]) -> std::result::Result<(usize, bool), String>
                     .map(|i| (i, block_end(lines, i)))
                     .collect(),
             };
-            let start = ranges
+            // Every function of that name there, such as `sub` in both
+            // `impl Sub for T` and `impl Sub<usize> for T`: the text must
+            // be on one line of them all.
+            let mut starts: Vec<usize> = ranges
                 .iter()
-                .find_map(|&(from, to)| (from..to).find(|&i| is_fn(lines[i], name)))
-                .ok_or_else(|| format!("no function `{}` in {}", e.place, e.path))?;
-            let end = block_end(lines, start);
-            (start..end, None)
+                .flat_map(|&(from, to)| (from..to).filter(|&i| is_fn(lines[i], name)))
+                .collect();
+            starts.dedup();
+            if starts.is_empty() {
+                return Err(format!("no function `{}` in {}", e.place, e.path));
+            }
+            let range: Vec<usize> = starts
+                .iter()
+                .flat_map(|&start| start..block_end(lines, start))
+                .collect();
+            (range, None)
         }
     };
-    let found: Vec<usize> = range.filter(|&i| has(i)).map(|i| i + 1).collect();
+    let found: Vec<usize> = range
+        .into_iter()
+        .filter(|&i| has(i))
+        .map(|i| i + 1)
+        .collect();
     let found = match near {
         Some(n) if found.len() > 1 => {
             let close: Vec<usize> = found
