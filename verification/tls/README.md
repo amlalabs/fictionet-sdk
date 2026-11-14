@@ -89,9 +89,11 @@ A state costs about a millisecond, most of it handshake cryptography: the
 explorer reaches a state by replaying its path from the start, so every
 backtrack redoes the key exchange, the server's signature and the client's
 certificate checks (in a profile of the Layer_base run, x25519 about 23%,
-P-256 signing about 20%, verification about 9%, SHA-384 about 7%). The fix
-is keeping forked states instead of replaying paths, which the explorer
-gets when it moves to Stateright after M9; rustls connections already fork.
+P-256 signing about 20%, verification about 9%, SHA-384 about 7%). The
+large baselines therefore start their second part from forks of quiet
+established states (below), which hold the rustls connections as they
+were. Keeping forked states for every state, not replaying paths, comes
+when the explorer moves to Stateright after M9.
 
 A write while handshaking can only happen when the config sends data
 before the client's Finished, and early data only reaches the layer when
@@ -202,12 +204,39 @@ The TLS layer's controls, each on TLS 1.3:
 | `KeepWrittenAlert` | `Layer_live_base`, leads-to only | `FailureReported` and `CloseCompletes` | 316,899 | 346 s |
 | `NoReadAfterClose` | `Layer_live_base`, leads-to only | `PlaintextDelivered` | 318,884 | 360 s |
 
-The baselines:
+The baselines, one line for each deleted base config:
 
-| Exploration | States | Transitions | Depth | Time |
-| --- | ---: | ---: | ---: | ---: |
-| TLS 1.3, `Layer_live_base` | 318,111 | 1,258,387 | 29 | 421 s |
-| TLS 1.2, `Layer_live_base` | 157,450 | 611,038 | 28 | 130 s |
+| Deleted config | Rust run | Verdict | States | Transitions | Depth | Time |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| `Layer_live_base.cfg` | TLS 1.3, `Setup::LIVE` | holds | 318,111 | 1,258,387 | 29 | 421 s |
+| `Layer_live_base.cfg` | TLS 1.2, `Setup::LIVE` | holds | 157,450 | 611,038 | 28 | 130 s |
+| `Layer_base.cfg` | TLS 1.3, `Setup::BASE`, to the established layer and from it | no verdict | | | | |
+| `Layer_base.cfg` | TLS 1.2, `Setup::BASE`, to the established layer and from it | no verdict | | | | |
+| `Layer_repeat_base.cfg` | TLS 1.3, `Setup::REPEAT`, to the established layer and from it | no verdict | | | | |
+| `Layer_repeat_base.cfg` | TLS 1.2, `Setup::REPEAT`, to the established layer and from it | no verdict | | | | |
+| (none: `RustlsHoldsEarlyData` was a flag) | TLS 1.3, `Setup::EARLY` | no verdict | | | | |
+| `Write_base.cfg` | `Setup` of five calls, a stack that takes two bytes a write | holds | 935 | 11,820 | 9 | 680 ms |
+
+`Layer_base` and `Layer_repeat_base` run in two parts. The first covers
+every state up to a quiet established layer: the handshake done, the
+deadline gone, and nothing held each way. That run keeps a fork of each
+such state it reaches, and the second starts from those forks, so it
+replays no handshake cryptography. A fork carries the driver's entropy
+stream from where the state was. Two checks hold the split to the whole
+graph: at `Layer_live_base`, whose whole graph closes, `tls_layer::split`
+walks the whole graph and both parts and requires the whole graph's states
+to be exactly the parts' together; and
+`a_fork_steps_as_the_state_it_was_taken_from` steps forks and the states
+they were taken from side by side. With early data the layer refuses the
+data and fails, so that setup never reaches an established layer and runs
+whole.
+
+Open, with no verdict: the three Kani harnesses over the layer's write
+accounting (`kani/LayerProof.rs`),
+`a_completion_credits_the_pending_write_once_at_its_fence`,
+`a_reset_drops_what_is_owed_and_sends_only_a_reset` and
+`a_write_is_acknowledged_once_after_its_ciphertext_completes`, each end
+with CBMC timed out at 12 GiB on November 13, 2026.
 
 Depths count the exploration's own steps; one driver run is several of
 the model's `Advance` steps.

@@ -397,9 +397,24 @@ impl Exploration {
                         ("Layer_base", Setup::BASE),
                         ("Layer_repeat_base", Setup::REPEAT),
                     ] {
+                        let handshake = TlsLayerModel::new(version, setup).handshake();
                         failures += usize::from(!check_within(
-                            &format!("TLS layer {:?}, {name}", version.version),
-                            &TlsLayerModel::new(version, setup),
+                            &format!(
+                                "TLS layer {:?}, {name}, to the established layer",
+                                version.version
+                            ),
+                            &handshake,
+                            Expect::Holds,
+                            LARGE,
+                        ));
+                        let established = handshake.established();
+                        failures += usize::from(!check_within(
+                            &format!(
+                                "TLS layer {:?}, {name}, from the {} established layers",
+                                version.version,
+                                established.starts()
+                            ),
+                            &established,
                             Expect::Holds,
                             LARGE,
                         ));
@@ -1438,6 +1453,7 @@ impl Exploration {
                     variant,
                     bound: match variant {
                         Variant::Holds => Bound::HOLDS,
+                        Variant::Reading => Bound::READING,
                         Variant::Without(_) => Bound::MUTATIONS,
                         _ => Bound::CONTROLS,
                     },
@@ -1450,12 +1466,25 @@ impl Exploration {
                 ));
                 // A proc that spins, calling `again` having done nothing, is
                 // ended by the world; without that rule it keeps the clock
-                // still for good.
-                let spins = usize::from(!check(
-                    "world core with the tree, without the rule AgainUnchecked takes out, as LabClock without_idlewoken (control)",
-                    &core(Variant::Without(Mutation::AgainUnchecked)),
-                    Expect::ClockStill,
-                ));
+                // still for good. In the controls' bound, so the cycle is found
+                // well within the state ceiling, beside the same world with the
+                // rule kept.
+                let spinning = |mutation| WorldCore {
+                    variant: Variant::Without(mutation),
+                    bound: Bound::CONTROLS,
+                };
+                let spins = failed([
+                    check(
+                        "world core with free procs that may spin, every rule of the core kept",
+                        &spinning(Mutation::None),
+                        Expect::Holds,
+                    ),
+                    check(
+                        "world core with free procs that may spin, without the rule AgainUnchecked takes out, as LabClock without_idlewoken (control)",
+                        &spinning(Mutation::AgainUnchecked),
+                        Expect::ClockStill,
+                    ),
+                ]);
                 let without: usize = world_core::CONTROLS
                     .into_iter()
                     .map(|(mutation, broken, model)| {
@@ -1474,6 +1503,11 @@ impl Exploration {
                     + spins
                     + failed([
                         check("world core", &core(Variant::Holds), Expect::Holds),
+                        check(
+                            "world core with children that read an inbox made in their node",
+                            &core(Variant::Reading),
+                            Expect::Holds,
+                        ),
                         check(
                             "world core with a proc that declares nothing (control)",
                             &core(Variant::Silent),

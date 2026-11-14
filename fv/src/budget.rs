@@ -800,7 +800,7 @@ impl Flat {
                 };
                 if !grew {
                     // A refused growth changes nothing: not its holder,
-                    // mutant: src/stdlib/layer/charged.rs:455 `return false;` -> `self.items.reserve_exact(1); return false;`
+                    // mutant: src/stdlib/layer/charged.rs:ChargedDeque::reserve `        ) else {` -> `        ) else { self.items.reserve_exact(1);`
                     // input: seed-4
                     assert_eq!(
                         self.holders[at].shape(),

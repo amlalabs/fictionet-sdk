@@ -4,9 +4,9 @@
 use std::collections::VecDeque;
 use std::ops::Range;
 
-use fictionet_buf::{Budget, Chunk, Fork, Pool};
+use fictionet_buf::{Budget, Chunk, Pool};
 
-use super::rx::{SEGMENTS, SLOT, SMALL, copies, join_pair};
+use super::rx::{SEGMENTS, SLOT, SMALL, copies, copy_in, join_pair};
 
 /// Room for the IP and TCP headers in front of a segment's payload: an
 /// IPv4 header with options or an IPv6 header, and a TCP header with
@@ -39,24 +39,23 @@ pub(crate) struct TxStore {
     pool: Pool,
 }
 
-/// A store with the same bytes, each chunk copied and charged to the
-/// store's budget, sharing nothing with this one: see
-/// [`Socket`](super::Socket)'s fork. A copy has no room past its bytes,
-/// so the next short write starts a block of its own.
-impl Fork for TxStore {
-    fn fork(&self) -> TxStore {
+impl TxStore {
+    /// A store with the same bytes as this one, each chunk copied and
+    /// charged to `budget`, which must have room for them all, and new
+    /// blocks taken from `pool`: see [`Socket::fork_in`](super::Socket::fork_in).
+    /// A copy has no room past its bytes, so the next short write starts a
+    /// block of its own.
+    pub(crate) fn fork_in(&self, budget: Budget, pool: &Pool) -> TxStore {
         TxStore {
             capacity: self.capacity,
             queued: self.queued,
-            chunks: copies(self.chunks.iter().map(|c| c.fork_in(&self.budget))),
+            chunks: copies(self.chunks.iter().map(|c| copy_in(c, &budget))),
             gathering: false,
-            budget: self.budget.clone(),
-            pool: self.pool.clone(),
+            budget,
+            pool: pool.clone(),
         }
     }
-}
 
-impl TxStore {
     pub(crate) fn new(capacity: usize, budget: Budget, pool: &Pool) -> TxStore {
         TxStore {
             capacity,
