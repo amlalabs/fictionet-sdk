@@ -3,7 +3,7 @@ use crate::stdlib::layer::{
     Budgets, Chain, Charge, ChargedVec, Credited, Driver, LayerWork, Lower, Side, Top, Waiter,
     WakeTarget, Works,
 };
-use crate::stdlib::network::{ConnInfo, ConnectionWake, DatagramSocket, Transport};
+use crate::stdlib::network::{ConnInfo, Transport};
 use crate::sync::Mutex;
 use crate::world::{BudgetId, Env as WorldEnv, ProcId, Step, TURN};
 use fictionet_buf::Audit;
@@ -802,40 +802,6 @@ where
         LayerWork<S, P, Output = <Chain<QuicLayer, Deferred<A>> as Layer>::Done>,
 {
     type Output = ();
-    fn step(&mut self, env: &mut WorldEnv<'_, S, P>) -> Poll<()> {
-        self.wake.arm(env);
-        if let Some(stack) = self.wake.stack() {
-            self.driver
-                .set_waker(&std::task::Waker::from(stack.clone()));
-        }
-        self.driver.set_now(env.now());
-        let refusals = self.driver.refusals();
-        for _ in 0..TURN {
-            match self.drive(env) {
-                Err(()) => {
-                    self.finish(env);
-                    return Poll::Ready(());
-                }
-                Ok(moved) => {
-                    if self.ended && self.driver.layer().lower().is_terminal() {
-                        self.finish(env);
-                        return Poll::Ready(());
-                    }
-                    if !moved {
-                        self.driver.wake_when_freed(refusals);
-                        if let Some(at) = self.driver.deadline() {
-                            if at > env.now() {
-                                let _ = env.wake_at(at);
-                            }
-                        }
-                        return Poll::Pending;
-                    }
-                }
-            }
-        }
-        env.again();
-        Poll::Pending
-    }
     fn cancel(mut self, env: &mut WorldEnv<'_, S, P>) {
         self.finish(env);
     }

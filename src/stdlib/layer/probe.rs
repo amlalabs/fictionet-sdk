@@ -5,7 +5,6 @@ use core::convert::Infallible;
 use core::marker::PhantomData;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
-use std::task::{Wake, Waker};
 
 use fictionet::stdlib::layer::{Admit, CommandOf, Env, EventOf, Layer, MAX_DEPTH, Port};
 
@@ -81,14 +80,6 @@ impl<Lo: Port, Up: Port> Probe<Lo, Up> {
             .unwrap_or(MAX_DEPTH + 1)
     }
 
-    fn note<E, T: Ord + Copy>(&self, env: &Env<'_, E, T>, call: Call) {
-        let seen = Seen {
-            call,
-            room: Self::room(env),
-            waker: env.waker(),
-        };
-        self.notes.0.lock().unwrap().push(seen);
-    }
 }
 
 impl<Lo: Port, Up: Port> Layer for Probe<Lo, Up> {
@@ -160,25 +151,8 @@ impl<Lo: Port, Up: Port> Layer for Probe<Lo, Up> {
 pub(crate) struct Task(AtomicUsize);
 
 impl Task {
-    /// A task, and a waker for it.
-    pub(crate) fn new() -> (Arc<Task>, Waker) {
-        let task = Arc::new(Task::default());
-        let waker = Waker::from(task.clone());
-        (task, waker)
-    }
-
     fn wakes(&self) -> usize {
         self.0.load(Ordering::Relaxed)
-    }
-}
-
-impl Wake for Task {
-    fn wake(self: Arc<Self>) {
-        self.wake_by_ref();
-    }
-
-    fn wake_by_ref(self: &Arc<Self>) {
-        self.0.fetch_add(1, Ordering::Relaxed);
     }
 }
 

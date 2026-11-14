@@ -141,19 +141,6 @@ fn routed() -> (Wiring, FabricId, ElementId, [AttachId; 3]) {
     (world, id, router, [a, b, c])
 }
 
-/// Calls `f` with the room of a task's step in a run, for a test that
-/// calls an element by hand.
-pub(super) fn with_room(f: impl FnOnce(&mut Room<'_>) + Send + 'static) {
-    fictionet::block_on(fictionet::run(Seed::from_u64(0), |fcx| async move {
-        fcx.run
-            .lend
-            .borrow(|env| f(&mut env.room()))
-            .expect("a task's step");
-        Ok(())
-    }))
-    .unwrap();
-}
-
 #[test]
 fn a_route_plug_with_no_prefix_yet_carries_what_comes_in_and_gets_only_its_later_prefixes() {
     with_room(|room| {
@@ -406,43 +393,6 @@ fn a_router_and_a_lan_in_one_net_carry_a_packet_through_both_in_one_step() {
     assert_eq!(ttl(&to_pc[0]), 63, "one router on the way");
     send(&mut world, pc, packet("192.168.56.10", "10.0.0.2", 64));
     assert_eq!(taken(&mut world, sandbox).len(), 1);
-}
-
-#[test]
-fn a_net_in_an_async_run_forwards_between_tasks_ends() {
-    fictionet::block_on(fictionet::lab(Seed::from_u64(1), |fcx| async move {
-        let (mut a, a_net) = fictionet::pair();
-        let (mut b, b_net) = fictionet::pair();
-        let a_link = fcx.run(a_net.into_link(&fcx)).await;
-        let b_link = fcx.run(b_net.into_link(&fcx)).await;
-        let mut net = Fabric::new();
-        let router = net.add(Router::new());
-        assert!(net.plug(router, a_link, Role::Route(vec![prefix("10.0.0.1/32")])));
-        assert!(net.plug(router, b_link, Role::Fallback));
-        let id = fcx.run(Start::new(net)).await;
-        a.send(packet("10.0.0.1", "198.51.100.7", 64));
-        let forwarded = fcx.recv(&mut b).await?;
-        assert_eq!(ttl(&forwarded), 63);
-        // A third task's end joins the running net.
-        let (mut c, c_net) = fictionet::pair();
-        let c_link = fcx.run(c_net.into_link(&fcx)).await;
-        fcx.run(Ring::new(
-            id,
-            Change::Plug {
-                element: router,
-                end: c_link,
-                role: Role::Route(vec![prefix("192.0.2.0/24")]),
-            },
-        ))
-        .await;
-        b.send(packet("198.51.100.7", "192.0.2.1", 64));
-        let joined = fcx.recv(&mut c).await?;
-        assert_eq!(ip::destination(&joined), Some("192.0.2.1".parse()?));
-        b.send(packet("198.51.100.7", "10.0.0.1", 64));
-        assert_eq!(ttl(&fcx.recv(&mut a).await?), 63);
-        Ok(())
-    }))
-    .unwrap();
 }
 
 /// A LAN joined to a second router: the LAN's old gateway plug goes, and

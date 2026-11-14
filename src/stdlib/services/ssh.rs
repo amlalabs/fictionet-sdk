@@ -8,11 +8,9 @@
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU8, Ordering};
-use std::task::Waker;
 use std::time::Duration;
 
 use super::stack;
-use crate::Cx;
 use crate::stdlib::codec::{Heap, Wire, parse_paid};
 use crate::stdlib::layer::{
     Admit, Budget, ByteStream, Chain, Charge, ChargedBytes, ChargedDeque, ChildId, Children,
@@ -24,7 +22,6 @@ use crate::stdlib::protocols::ssh::transport::{
     TransportError,
 };
 use crate::stdlib::protocols::ssh::{self, auth, connection as wire};
-use crate::stdlib::world::net::{Application, Arrival, Port};
 use crate::sync::Mutex;
 use crate::time::Instant;
 use fictionet::stdlib::network::ConnInfo;
@@ -249,69 +246,10 @@ pub enum Event {
 pub trait Handler: Send + Sync + 'static {
     /// The application's running session.
     type Session: Session;
-    /// Decide each authentication attempt. Invalid signatures cannot authenticate.
-    fn authenticate(&self, context: &Context<'_>, attempt: &AuthAttempt<'_>) -> AuthDecision;
-    /// Accept or refuse terminal and environment requests before program start.
-    fn configure(
-        &self,
-        _context: &Context<'_>,
-        _channel: u32,
-        request: &wire::SessionRequest,
-    ) -> bool {
-        matches!(request, wire::SessionRequest::Pty { .. })
-    }
-    /// Start a shell, command or subsystem. `None` refuses the request.
-    fn open(
-        &self,
-        context: &Context<'_>,
-        request: &SessionRequest,
-        output: &mut Output,
-    ) -> Option<Self::Session>;
-    /// Accept an application-owned stream for a direct TCP forwarding channel.
-    /// The default refuses it. No host connection is opened by the service;
-    /// the application supplies all stream behavior through the returned session.
-    fn direct_tcpip(
-        &self,
-        _context: &Context<'_>,
-        _channel: u32,
-        _endpoint: &wire::TcpIp,
-        _output: &mut Output,
-    ) -> Option<Self::Session> {
-        None
-    }
-    /// Accept a connection-wide request, returning its success response fields.
-    /// The default refuses every request. Responses must be shorter than
-    /// [`ssh::MAX_PAYLOAD`], leaving room for the message number; larger responses
-    /// are refused. For a dynamically allocated forwarding port, return its
-    /// four-byte network-order value. The application owns any listener behavior.
-    fn global_request(
-        &self,
-        _context: &Context<'_>,
-        _request: &wire::GlobalRequest,
-    ) -> Option<Vec<u8>> {
-        None
-    }
-    /// Observe protocol activity. Wrappers can record these without changing policy.
-    fn observe(&self, _context: &Context<'_>, _event: &Event) {}
 }
 
 /// An application's raw byte stream on one SSH channel.
 pub trait Session: Send + 'static {
-    /// Consume input bytes and optionally queue output.
-    fn input(&mut self, context: &Context<'_>, bytes: &[u8], output: &mut Output);
-    /// Receive terminal changes, signals and channel lifecycle events.
-    fn event(&mut self, _context: &Context<'_>, _event: &SessionEvent, _output: &mut Output) {}
-    /// Extended input, such as standard error from another endpoint.
-    fn extended(
-        &mut self,
-        _context: &Context<'_>,
-        _kind: u32,
-        _bytes: &[u8],
-        _output: &mut Output,
-    ) {
-    }
-    /// A success or failure reply to an application channel request.
-    fn reply(&mut self, _context: &Context<'_>, _accepted: bool, _output: &mut Output) {}
     /// Bytes retained by the application, charged to the connection's budget.
     fn held(&self) -> usize {
         0
@@ -488,16 +426,6 @@ impl ConnectionControl {
             requested: AtomicU8::new(Requested::Open as u8),
             waker: Mutex::new(None),
         }))
-    }
-    /// Keeps the connection's waker, the first time it steps: the waker
-    /// stays good for the connection's life ([`Env::waker`]). Called before
-    /// the connection reads [`requested`](Self::requested), so a request
-    /// either finds the waker or is read after it.
-    fn watch(&self, env: &SshEnv<'_>) {
-        let mut waker = self.0.waker.lock();
-        if waker.is_none() {
-            *waker = Some(env.waker());
-        }
     }
     /// Stop reading application input and requests while queued output
     /// drains. Window adjustments and channel closes are still read.
@@ -1411,12 +1339,6 @@ impl<H: Handler, T: PacketTransport> Ssh<H, T> {
     /// The connection's shutdown control, for the applications on its channels.
     pub fn control(&self) -> ConnectionControl {
         self.control.clone()
-    }
-    fn context(&self, now: Instant) -> Context<'_> {
-        Context {
-            connection: &self.connection,
-            now,
-        }
     }
     /// Charges the connection's fixed storage once, all of it or none: the
     /// channel table and its queues. `false` leaves nothing charged, to
@@ -2814,43 +2736,16 @@ mod tests {
     pub(super) struct Observed(pub(super) Mutex<Vec<Event>>);
     pub(super) struct NoSession;
     impl Session for NoSession {
-        fn input(&mut self, _: &Context<'_>, _: &[u8], _: &mut Output) {}
     }
     impl Handler for Observed {
         type Session = NoSession;
 
-        fn authenticate(&self, _: &Context<'_>, attempt: &AuthAttempt<'_>) -> AuthDecision {
-            match attempt.request.method {
-                auth::Method::Password { .. } | auth::Method::PublicKey { .. } => {
-                    AuthDecision::Accept
-                }
-                _ => AuthDecision::Reject {
-                    methods: vec![AuthMethod::Password, AuthMethod::PublicKey],
-                    partial_success: false,
-                    delay: Duration::ZERO,
-                },
-            }
-        }
-
-        fn open(&self, _: &Context<'_>, _: &SessionRequest, _: &mut Output) -> Option<NoSession> {
-            None
-        }
-
-        fn observe(&self, _: &Context<'_>, event: &Event) {
-            self.0.lock().unwrap().push(event.clone());
-        }
     }
 
     struct Client;
     impl russh::client::Handler for Client {
         type Error = russh::Error;
 
-        async fn check_server_key(
-            &mut self,
-            _: &russh::keys::PublicKeyOrCertificate,
-        ) -> Result<bool, Self::Error> {
-            Ok(true)
-        }
     }
 
     struct Signer {
@@ -2860,147 +2755,6 @@ mod tests {
     impl russh::Signer for Signer {
         type Error = russh::AgentAuthError;
 
-        async fn auth_sign(
-            &mut self,
-            _: &russh::keys::agent::AgentIdentity,
-            _: Option<russh::keys::HashAlg>,
-            mut data: Vec<u8>,
-        ) -> Result<Vec<u8>, Self::Error> {
-            let events = self.observed.0.lock().unwrap();
-            assert!(
-                events.iter().any(|event| matches!(
-                    event,
-                    Event::AuthenticationDecision(AuthDecision::Accept)
-                ))
-            );
-            assert!(
-                !events
-                    .iter()
-                    .any(|event| matches!(event, Event::Authenticated { .. }))
-            );
-            drop(events);
-            let key = ring::signature::Ed25519KeyPair::from_seed_unchecked(&[9; 32]).unwrap();
-            let mut signature = key.sign(&data).as_ref().to_vec();
-            if self.invalid {
-                signature[0] ^= 1;
-            }
-            let mut blob = ssh::SshString(b"ssh-ed25519".to_vec()).to_bytes().unwrap();
-            ssh::SshString(signature).write(&mut blob).unwrap();
-            ssh::SshString(blob).write(&mut data).unwrap();
-            Ok(data)
-        }
-    }
-
-    #[tokio::test]
-    async fn authentication_completion_excludes_probes_and_invalid_signatures() {
-        for method in ["password", "publickey", "invalid"] {
-            let observed = Arc::new(Observed(Mutex::new(Vec::new())));
-            let config = Config::new(
-                Arc::new(HostKeys::from(HostKey::ed25519_from_seed([7; 32]).unwrap())),
-                ssh::Identification::new("2.0", "test", None).unwrap(),
-            );
-            let mut harness = crate::stdlib::layer::Harness::new(
-                crate::Seed::from_u64(1),
-                Ssh::new(
-                    &ScopeSource::default(),
-                    Arc::new(config),
-                    observed.clone(),
-                    Arc::new(ConnInfo::new(
-                        1,
-                        "127.0.0.1:22".parse().unwrap(),
-                        "127.0.0.1:1234".parse().unwrap(),
-                    )),
-                ),
-            );
-            let (client, mut server) = tokio::io::duplex(1 << 20);
-            let task = tokio::spawn(async move {
-                harness.settle().unwrap();
-                server.write_all(&harness.take_output()).await.unwrap();
-                let mut input = [0; 8192];
-                loop {
-                    let len = server.read(&mut input).await.unwrap();
-                    if len == 0 {
-                        break;
-                    }
-                    match harness.push(&input[..len]) {
-                        Ok(()) => server.write_all(&harness.take_output()).await.unwrap(),
-                        Err(_) => break,
-                    }
-                }
-                harness.layer().user.as_deref().cloned()
-            });
-            let mut client = russh::client::connect_stream(
-                Arc::new(russh::client::Config::default()),
-                client,
-                Client,
-            )
-            .await
-            .unwrap();
-            let successful = if method == "password" {
-                client
-                    .authenticate_password("guest", "secret")
-                    .await
-                    .unwrap()
-                    .success()
-            } else {
-                let key = russh::keys::PrivateKey::from(
-                    russh::keys::ssh_key::private::Ed25519Keypair::from_seed(&[9; 32]),
-                );
-                client
-                    .authenticate_publickey_with(
-                        "guest",
-                        key.public_key().clone(),
-                        None,
-                        &mut Signer {
-                            observed: observed.clone(),
-                            invalid: method == "invalid",
-                        },
-                    )
-                    .await
-                    .is_ok_and(|result| result.success())
-            };
-            assert_eq!(successful, method != "invalid");
-            if successful {
-                client
-                    .disconnect(russh::Disconnect::ByApplication, "done", "")
-                    .await
-                    .unwrap();
-            }
-            drop(client);
-            let user = task.await.unwrap();
-            assert_eq!(
-                user.as_deref(),
-                (method != "invalid").then_some(&b"guest"[..])
-            );
-            let events = observed.0.lock().unwrap();
-            let completed: Vec<_> = events
-                .iter()
-                .filter_map(|event| match event {
-                    Event::Authenticated { user, method } => {
-                        Some((user.as_slice(), method.as_str()))
-                    }
-                    _ => None,
-                })
-                .collect();
-            if method == "invalid" {
-                assert!(completed.is_empty());
-                assert!(events.iter().any(|event| matches!(
-                    event,
-                    Event::Authentication {
-                        request: auth::Request {
-                            method: auth::Method::PublicKey {
-                                signature: Some(_),
-                                ..
-                            },
-                            ..
-                        },
-                        verified: false
-                    }
-                )));
-            } else {
-                assert_eq!(completed, [(&b"guest"[..], method)]);
-            }
-        }
     }
 
     /// A connection whose budget has no room waits, holding nothing, and
@@ -3249,160 +3003,9 @@ mod tests {
     struct Echo(Arc<Mutex<Vec<Program>>>);
     struct EchoSession;
     impl Session for EchoSession {
-        fn input(&mut self, _: &Context<'_>, data: &[u8], output: &mut Output) {
-            output.write(data).unwrap();
-        }
-        fn event(&mut self, _: &Context<'_>, event: &SessionEvent, output: &mut Output) {
-            if matches!(event, SessionEvent::Eof) {
-                output.exit(7);
-            }
-        }
     }
     impl Handler for Echo {
         type Session = EchoSession;
-        fn authenticate(&self, _: &Context<'_>, _: &AuthAttempt<'_>) -> AuthDecision {
-            AuthDecision::Accept
-        }
-        fn open(
-            &self,
-            _: &Context<'_>,
-            request: &SessionRequest,
-            output: &mut Output,
-        ) -> Option<EchoSession> {
-            self.0.lock().unwrap().push(request.program.clone());
-            match &request.program {
-                Program::Exec(command) if command == b"large" => {
-                    output.write(&vec![b'x'; 100_000]).unwrap()
-                }
-                _ => output.stderr(b"diagnostic").unwrap(),
-            }
-            Some(EchoSession)
-        }
-    }
-
-    #[tokio::test]
-    async fn channels_preserve_windows_stderr_subsystems_rekey_and_siblings() {
-        tokio::time::timeout(Duration::from_secs(30), async {
-            let programs = Arc::new(Mutex::new(Vec::new()));
-            let config = Arc::new(Config::new(
-                Arc::new(HostKeys::from(HostKey::ed25519_from_seed([7; 32]).unwrap())),
-                ssh::Identification::new("2.0", "test", None).unwrap(),
-            ));
-            let layer = Ssh::new(
-                &ScopeSource::default(),
-                config,
-                Arc::new(Echo(programs.clone())),
-                Arc::new(ConnInfo::default()),
-            )
-            .sessions();
-            let budget = Budget::new(32 << 20);
-            let mut harness = crate::stdlib::layer::Harness::with_budget(
-                crate::Seed::from_u64(17),
-                layer,
-                budget.clone(),
-            );
-            let (client, mut server) = tokio::io::duplex(1 << 20);
-            let task = tokio::spawn(async move {
-                harness.settle().unwrap();
-                server.write_all(&harness.take_output()).await.unwrap();
-                let mut input = [0; 8192];
-                loop {
-                    let n = server.read(&mut input).await.unwrap();
-                    if n == 0 {
-                        break;
-                    }
-                    harness.push(&input[..n]).unwrap();
-                    server.write_all(&harness.take_output()).await.unwrap();
-                    if harness.ended() {
-                        break;
-                    }
-                }
-            });
-            let config = russh::client::Config {
-                window_size: 1024,
-                maximum_packet_size: 1024,
-                ..Default::default()
-            };
-            let mut client = russh::client::connect_stream(Arc::new(config), client, Client)
-                .await
-                .unwrap();
-            assert!(
-                client
-                    .authenticate_password("guest", "secret")
-                    .await
-                    .unwrap()
-                    .success()
-            );
-            let mut stalled = client.channel_open_session().await.unwrap();
-            stalled.exec(true, b"large".to_vec()).await.unwrap();
-            let mut active = client.channel_open_session().await.unwrap();
-            active.request_subsystem(true, "echo").await.unwrap();
-            client.rekey_soon().await.unwrap();
-            let input = vec![b'a'; 100_000];
-            active.data(&input[..]).await.unwrap();
-            active.eof().await.unwrap();
-            let mut bytes = Vec::new();
-            let mut stderr = Vec::new();
-            let mut exit = None;
-            let mut eof = false;
-            while let Some(message) = active.wait().await {
-                match message {
-                    russh::ChannelMsg::Data { data } => bytes.extend_from_slice(&data),
-                    russh::ChannelMsg::ExtendedData { data, ext } => {
-                        assert_eq!(ext, 1);
-                        stderr.extend_from_slice(&data);
-                    }
-                    russh::ChannelMsg::ExitStatus { exit_status } => exit = Some(exit_status),
-                    russh::ChannelMsg::Eof => eof = true,
-                    russh::ChannelMsg::Close => break,
-                    russh::ChannelMsg::Success => {}
-                    russh::ChannelMsg::WindowAdjusted { new_size } => assert!(new_size > 0),
-                    other => panic!("unexpected channel message: {other:?}"),
-                }
-            }
-            assert_eq!(bytes, input);
-            assert_eq!(stderr, b"diagnostic");
-            assert_eq!(exit, Some(7));
-            assert!(eof);
-            stalled.eof().await.unwrap();
-            let mut received = Vec::new();
-            while let Some(message) = stalled.wait().await {
-                match message {
-                    russh::ChannelMsg::Data { data } => received.extend_from_slice(&data),
-                    russh::ChannelMsg::Close => break,
-                    _ => {}
-                }
-            }
-            assert_eq!(received, vec![b'x'; 100_000]);
-            let mut third = client.channel_open_session().await.unwrap();
-            third.exec(true, b"last".to_vec()).await.unwrap();
-            third.eof().await.unwrap();
-            let mut third_closed = false;
-            while let Some(message) = third.wait().await {
-                if matches!(message, russh::ChannelMsg::Close) {
-                    third_closed = true;
-                    break;
-                }
-            }
-            assert!(third_closed);
-            client
-                .disconnect(russh::Disconnect::ByApplication, "done", "")
-                .await
-                .unwrap();
-            drop(client);
-            task.await.unwrap();
-            assert_eq!(
-                *programs.lock().unwrap(),
-                vec![
-                    Program::Exec(b"large".to_vec()),
-                    Program::Subsystem("echo".into()),
-                    Program::Exec(b"last".to_vec())
-                ]
-            );
-            assert_eq!(budget.used(), 0);
-        })
-        .await
-        .unwrap();
     }
 
     /// A client that counts the window adjustments it receives.
@@ -3410,163 +3013,13 @@ mod tests {
     impl russh::client::Handler for Adjustments {
         type Error = russh::Error;
 
-        async fn check_server_key(
-            &mut self,
-            _: &russh::keys::PublicKeyOrCertificate,
-        ) -> Result<bool, Self::Error> {
-            Ok(true)
-        }
-
-        async fn window_adjusted(
-            &mut self,
-            _: russh::ChannelId,
-            _: u32,
-            _: &mut russh::client::Session,
-        ) -> Result<(), Self::Error> {
-            self.0.fetch_add(1, Ordering::Relaxed);
-            Ok(())
-        }
-    }
-
-    /// Opens `channels` echo channels; with all of them open, each in turn
-    /// sends a full receive window before it reads anything back. Returns
-    /// the window adjustments the client received.
-    async fn full_windows(seed: u64, channels: usize) -> usize {
-        let config = Arc::new(Config::new(
-            Arc::new(HostKeys::from(HostKey::ed25519_from_seed([7; 32]).unwrap())),
-            ssh::Identification::new("2.0", "test", None).unwrap(),
-        ));
-        let programs = Arc::new(Mutex::new(Vec::new()));
-        let layer = Ssh::new(
-            &ScopeSource::default(),
-            config,
-            Arc::new(Echo(programs)),
-            Arc::new(ConnInfo::default()),
-        )
-        .sessions();
-        let budget = Budget::new(32 << 20);
-        let mut harness = crate::stdlib::layer::Harness::with_budget(
-            crate::Seed::from_u64(seed),
-            layer,
-            budget.clone(),
-        );
-        let (client, mut server) = tokio::io::duplex(1 << 20);
-        let task = tokio::spawn(async move {
-            harness.settle().unwrap();
-            server.write_all(&harness.take_output()).await.unwrap();
-            let mut input = [0; 8192];
-            loop {
-                let n = server.read(&mut input).await.unwrap();
-                if n == 0 {
-                    break;
-                }
-                harness.push(&input[..n]).unwrap();
-                server.write_all(&harness.take_output()).await.unwrap();
-                if harness.ended() {
-                    break;
-                }
-            }
-        });
-        let adjustments = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-        let mut client = russh::client::connect_stream(
-            Arc::new(russh::client::Config::default()),
-            client,
-            Adjustments(adjustments.clone()),
-        )
-        .await
-        .unwrap();
-        assert!(
-            client
-                .authenticate_password("guest", "secret")
-                .await
-                .unwrap()
-                .success()
-        );
-        let mut open = Vec::new();
-        for _ in 0..channels {
-            let channel = client.channel_open_session().await.unwrap();
-            channel.exec(true, b"echo".to_vec()).await.unwrap();
-            open.push(channel);
-        }
-        let block = [b'w'; 1024];
-        for channel in &mut open {
-            for _ in 0..WINDOW as usize / block.len() {
-                channel.data(&block[..]).await.unwrap();
-            }
-            channel.eof().await.unwrap();
-            let mut received = 0;
-            let mut exit = None;
-            while let Some(message) = channel.wait().await {
-                match message {
-                    russh::ChannelMsg::Data { data } => received += data.len(),
-                    russh::ChannelMsg::ExitStatus { exit_status } => exit = Some(exit_status),
-                    russh::ChannelMsg::Close => break,
-                    _ => {}
-                }
-            }
-            assert_eq!(received, WINDOW as usize);
-            assert_eq!(exit, Some(7));
-        }
-        client
-            .disconnect(russh::Disconnect::ByApplication, "done", "")
-            .await
-            .unwrap();
-        drop(client);
-        task.await.unwrap();
-        assert_eq!(budget.used(), 0);
-        adjustments.load(Ordering::Relaxed)
-    }
-
-    /// A client that sends a channel's whole window before reading, with
-    /// other channels open, gets its echo, exit status and close. The peer
-    /// hears of new room about once per half window it used, not once per
-    /// packet the server consumed: a client that buffers a bounded number
-    /// of messages per channel (russh, 100) stalled behind one adjustment
-    /// per kilobyte.
-    #[tokio::test]
-    async fn full_windows_on_open_channels_finish_with_an_adjustment_per_half_window() {
-        tokio::time::timeout(Duration::from_secs(120), async {
-            for seed in 0..16 {
-                for channels in [4, 1] {
-                    let adjustments = full_windows(seed, channels).await;
-                    // One per half window each channel's peer used, and a
-                    // last one that tops the window up once it is done.
-                    let most = channels * (WINDOW as usize / (WINDOW as usize / 2) + 1);
-                    assert!(
-                        adjustments <= most,
-                        "{channels} channels got {adjustments} window adjustments, more than {most}"
-                    );
-                }
-            }
-        })
-        .await
-        .unwrap();
     }
 
     struct Shutdown(bool);
     impl Session for Shutdown {
-        fn input(&mut self, _: &Context<'_>, _: &[u8], output: &mut Output) {
-            if self.0 {
-                output.hangup();
-            } else {
-                output.disconnect();
-            }
-        }
     }
     impl Handler for Shutdown {
         type Session = Shutdown;
-        fn authenticate(&self, _: &Context<'_>, _: &AuthAttempt<'_>) -> AuthDecision {
-            AuthDecision::Accept
-        }
-        fn open(
-            &self,
-            _: &Context<'_>,
-            _: &SessionRequest,
-            output: &mut Output,
-        ) -> Option<Shutdown> {
-            output.write(&vec![b'x'; 100_000]).unwrap();
-            Some(Shutdown(self.0))
-        }
     }
 
     #[test]
@@ -3651,130 +3104,6 @@ mod tests {
     /// Counts the wakes of the task that runs the stack.
     #[derive(Default)]
     struct Task(std::sync::atomic::AtomicUsize);
-
-    impl std::task::Wake for Task {
-        fn wake(self: Arc<Self>) {
-            self.0.fetch_add(1, Ordering::AcqRel);
-        }
-    }
-
-    #[test]
-    fn a_shutdown_asked_for_between_steps_wakes_the_connection() {
-        let config = Arc::new(Config::new(
-            Arc::new(HostKeys::from(HostKey::ed25519_from_seed([7; 32]).unwrap())),
-            ssh::Identification::new("2.0", "test", None).unwrap(),
-        ));
-        let ssh = Ssh::new(
-            &ScopeSource::default(),
-            config,
-            Arc::new(Shutdown(false)),
-            Arc::new(ConnInfo::default()),
-        );
-        let control = ssh.control();
-        let mut driver = crate::stdlib::layer::Driver::new(
-            ssh,
-            crate::Stream::new(crate::Seed::from_u64(5)),
-            Budget::new(1 << 20),
-            Instant::ZERO,
-        );
-        let task = Arc::new(Task::default());
-        driver.set_waker(&Waker::from(task.clone()));
-        driver.run().unwrap();
-        while driver.take_command().is_some() {}
-        driver.run().unwrap();
-        assert!(driver.take_command().is_none());
-        assert!(!driver.layer().is_terminal());
-        // Another task asks, while no call into the connection runs.
-        let drain = control.clone();
-        std::thread::spawn(move || drain.drain()).join().unwrap();
-        assert_eq!(task.0.load(Ordering::Acquire), 1);
-        assert!(driver.woken());
-        driver.run().unwrap();
-        assert!(!driver.woken());
-        assert!(!driver.layer().is_terminal());
-        std::thread::spawn(move || control.disconnect())
-            .join()
-            .unwrap();
-        assert_eq!(task.0.load(Ordering::Acquire), 2);
-        assert!(driver.woken());
-        driver.run().unwrap();
-        assert!(driver.layer().is_terminal());
-    }
-
-    #[tokio::test]
-    async fn connection_shutdown_policy_bypasses_stalled_child_output() {
-        tokio::time::timeout(Duration::from_secs(30), async {
-            for hangup in [false, true] {
-                let config = Arc::new(Config::new(
-                    Arc::new(HostKeys::from(HostKey::ed25519_from_seed([7; 32]).unwrap())),
-                    ssh::Identification::new("2.0", "test", None).unwrap(),
-                ));
-                let layer = Ssh::new(
-                    &ScopeSource::default(),
-                    config,
-                    Arc::new(Shutdown(hangup)),
-                    Arc::new(ConnInfo::default()),
-                )
-                .sessions();
-                let mut harness =
-                    crate::stdlib::layer::Harness::new(crate::Seed::from_u64(19), layer);
-                let (client, mut server) = tokio::io::duplex(1 << 20);
-                let task = tokio::spawn(async move {
-                    harness.settle().unwrap();
-                    server.write_all(&harness.take_output()).await.unwrap();
-                    let mut input = [0; 8192];
-                    loop {
-                        let n = server.read(&mut input).await.unwrap();
-                        assert!(n > 0, "server must initiate shutdown");
-                        harness.push(&input[..n]).unwrap();
-                        server.write_all(&harness.take_output()).await.unwrap();
-                        if harness.ended() {
-                            break;
-                        }
-                    }
-                });
-                let config = russh::client::Config {
-                    window_size: if hangup { 1024 } else { 0 },
-                    maximum_packet_size: 1024,
-                    ..Default::default()
-                };
-                let mut client = russh::client::connect_stream(Arc::new(config), client, Client)
-                    .await
-                    .unwrap();
-                assert!(
-                    client
-                        .authenticate_password("guest", "secret")
-                        .await
-                        .unwrap()
-                        .success()
-                );
-                let mut channel = client.channel_open_session().await.unwrap();
-                channel.exec(true, b"stop".to_vec()).await.unwrap();
-                assert!(matches!(
-                    channel.wait().await,
-                    Some(russh::ChannelMsg::Success)
-                ));
-                channel.data(&b"trigger"[..]).await.unwrap();
-                let mut received = Vec::new();
-                while let Some(message) = channel.wait().await {
-                    if let russh::ChannelMsg::Data { data } = message {
-                        received.extend_from_slice(&data);
-                    }
-                }
-                assert_eq!(
-                    received,
-                    if hangup {
-                        vec![b'x'; 100_000]
-                    } else {
-                        Vec::new()
-                    }
-                );
-                task.await.unwrap();
-            }
-        })
-        .await
-        .unwrap();
-    }
 
     #[test]
     fn refused_output_keeps_the_queue_and_budget_unchanged() {

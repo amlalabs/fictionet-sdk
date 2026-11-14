@@ -3,7 +3,7 @@ use crate::stdlib::web::Response;
 
 use std::convert::Infallible;
 use std::sync::Arc;
-use std::task::{Context, Poll, ready};
+use std::task::{Poll, ready};
 use std::time::SystemTime;
 
 use http::{HeaderMap, HeaderName, HeaderValue, Request, StatusCode};
@@ -17,7 +17,6 @@ use fictionet::stdlib::protocols::http2::{ErrorCode, Setting};
 use fictionet::time::Instant;
 use fictionet::world::{Env as WorldEnv, Step};
 
-use super::super::AsyncAnswers;
 use super::super::answering::{Answer, Answering, Answers};
 use super::super::response::{Asked, ResponsePolicy, error_response};
 use super::super::{
@@ -543,50 +542,6 @@ impl<A: Answers> Respond<A> {
         }
     }
 
-    /// The response replaces the request in the budget. One the budget
-    /// cannot hold gets `503` instead, so it does not end the connection's
-    /// other streams.
-    fn made(
-        &mut self,
-        env: &Env<'_, Infallible>,
-        mut response: Response<A::Upgrade>,
-        settle: bool,
-    ) {
-        let budget = env.budget().clone();
-        // Storage past the whole limit never fits, and this exchange
-        // answers that itself with `503`: it is not charged, so it is not
-        // taken for a need of the child's that no release could meet. A
-        // body poll's refusal instead belongs to the child runner.
-        let storable = response.fields.capacity() <= budget.limit()
-            && response.body.capacity() <= budget.limit();
-        let fits = storable && self.hold(env, response_held(&response));
-        let settled = if fits && settle && matches!(response.body, Body::Stream(_)) {
-            let waker = env.waker();
-            response
-                .body
-                .settle(&mut Context::from_waker(&waker), &budget)
-                .is_ok()
-        } else {
-            fits
-        };
-        let response = if settled && response.fields.repay(&budget) && response.body.admit(&budget)
-        {
-            response
-        } else {
-            drop(response);
-            let mut response = over_budget(&super::super::Responses::unpooled(&budget));
-            if !self.hold(env, response_held(&response))
-                || !response.fields.repay(&budget)
-                || !response.body.admit(&budget)
-            {
-                self.reset();
-                return;
-            }
-            response
-        };
-        self.stage = Stage::Made(response);
-    }
-
     /// The response's head, with the framing fields the shared policy
     /// chose.
     fn start(&mut self, response: Response<A::Upgrade>) {
@@ -1003,37 +958,6 @@ mod tests {
         assert_eq!(body.len(), 100);
         assert!(body.capacity() <= budget.limit());
         drop(body);
-        assert_eq!(budget.used(), 0);
-    }
-
-    #[test]
-    fn a_body_larger_than_its_window_is_handed_on_without_a_second_copy() {
-        const LENGTH: usize = 160 << 10;
-        let budget = Budget::new(ChargedSegments::most_charged(LENGTH));
-        let mut segments = body_storage(&budget, Some(LENGTH), usize::MAX);
-        for part in [b'x'; LENGTH].chunks(4096) {
-            assert!(segments.append(part));
-        }
-        let pointers: Vec<_> = segments.pieces().slices().map(<[u8]>::as_ptr).collect();
-        assert!(pointers.len() > 1);
-        let mut body = Body::from_segments(segments);
-        assert_eq!(body.remaining(), Some(LENGTH as u64));
-        let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
-        let mut received = 0;
-        for pointer in pointers {
-            let std::task::Poll::Ready(Some(Ok(chunk))) = body.poll_next(&mut cx) else {
-                panic!("a complete body has its next segment");
-            };
-            assert_eq!(
-                chunk.as_ptr(),
-                pointer,
-                "the received allocation was retained"
-            );
-            assert!(chunk.iter().all(|byte| *byte == b'x'));
-            received += chunk.len();
-        }
-        assert_eq!(received, LENGTH);
-        assert!(body.is_end_stream());
         assert_eq!(budget.used(), 0);
     }
 

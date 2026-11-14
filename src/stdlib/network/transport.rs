@@ -6,7 +6,7 @@ use fictionet::stdlib::network::packet::Scope;
 use fictionet::stdlib::network::tcp::Handshake;
 use fictionet::time::Duration;
 use std::net::SocketAddr;
-use std::task::{Context, Poll};
+use std::task::Poll;
 
 /// One child byte stream for each passively observed TCP connection.
 pub type TcpObserver = Mux<ObservedStream, Top, ObservedConnection>;

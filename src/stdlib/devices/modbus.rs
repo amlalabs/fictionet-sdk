@@ -28,7 +28,6 @@ use fictionet::stdlib::layer::{
 use fictionet::stdlib::protocols::modbus::{
     self, Exception, Frame, MAX_PDU, Request, Response, function,
 };
-use fictionet::stdlib::world::net::Host;
 use fictionet::sync::Mutex;
 
 use super::identity::Identity;

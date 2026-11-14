@@ -11,7 +11,7 @@ use fictionet::stdlib::layer::{
 use fictionet::stdlib::network::blocks::PacketBlocks;
 use fictionet::stdlib::network::charges::Charges;
 use fictionet::stdlib::network::ip::{self, Fields, Header, protocol};
-use fictionet::stdlib::network::{ConnectionWake, InUse, Network, Port};
+use fictionet::stdlib::network::{InUse, Network, Port};
 use fictionet::world::{Basis, BudgetId, Closed, Env, LinkEnd, ProcId, Rebase, Step};
 use fictionet::{Packet, Stream};
 use fictionet_buf::Fork;
@@ -1394,46 +1394,6 @@ mod tests {
             let hoarder = socket(&world, PORT).expect("the hoarder waits for room");
             assert!(hoarder.0.timers.next().is_some(), "its timer has not fired");
         }
-    }
-
-    #[test]
-    fn two_socket_procs_in_a_run_talk_and_the_talker_unbinds_its_port() {
-        fictionet::block_on(fictionet::lab(Seed::from_u64(3), |fcx| async move {
-            let [client_machine, server_machine] = fcx.run(Machines).await;
-            let (read, to_net) = fcx.run(Inbox).await;
-            let stack = |role| -> fictionet::RunBoxed<Datagrams<SocketAddr>> {
-                fictionet::RunBoxed::new(Peer::new(role))
-            };
-            let sockets = [
-                (server_machine, SERVER, SERVER_PORT, Role::Echo),
-                (client_machine, CLIENT, CLIENT_PORT, Role::Talk),
-            ];
-            for (machine, addr, number, role) in sockets {
-                let parts = parts(
-                    machine,
-                    addr,
-                    number,
-                    to_net,
-                    stack(role),
-                    fictionet::run::RunWake::default(),
-                );
-                fcx.run(Start(Some(parts))).await.expect("the port is free");
-            }
-            let machines = [(CLIENT, client_machine), (SERVER, server_machine)];
-            let from_server = fcx
-                .run(Carry {
-                    read,
-                    machines,
-                    until: fcx.now() + Duration::from_secs(1),
-                    from_server: Vec::new(),
-                })
-                .await;
-            assert_eq!(from_server, echoed(2));
-            assert!(!fcx.run(Bound(port(client_machine, CLIENT_PORT))).await);
-            assert!(fcx.run(Bound(port(server_machine, SERVER_PORT))).await);
-            Ok(())
-        }))
-        .unwrap();
     }
 
     #[test]

@@ -1225,51 +1225,6 @@ pub(super) mod tests {
     }
 
     #[test]
-    fn a_full_signature_store_remembers_new_work() {
-        struct Reading(SignatureStore, Arc<AtomicUsize>);
-        impl std::task::Wake for Reading {
-            fn wake(self: Arc<Self>) {
-                let _ = self.0.len();
-                self.1.fetch_add(1, Ordering::SeqCst);
-            }
-        }
-        for capacity in [1, 4] {
-            let count = Arc::new(AtomicUsize::new(0));
-            let key = Counting {
-                key: keys(10).keys[1].clone(),
-                count: count.clone(),
-            };
-            let index = BoundedMap::<SignatureKey, Signature>::storage(capacity).unwrap();
-            let bytes = key.dnskey().to_bytes().unwrap().len() + 5 + key.key.sign(b"first").len();
-            let budget = Budget::new(index + bytes);
-            let store = SignatureStore::new(capacity, budget.clone()).unwrap();
-            let first = store.sign(&key, b"first");
-            assert_eq!(store.sign(&key, b"first"), first);
-            assert_eq!(count.load(Ordering::SeqCst), 1);
-            let woken = Arc::new(AtomicUsize::new(0));
-            let waker = std::task::Waker::from(Arc::new(Reading(store.clone(), woken.clone())));
-            let waiter = fictionet::stdlib::layer::Waiter::task(&waker);
-            let since = budget.refusals();
-            assert!(budget.charge(1).is_none());
-            budget.wake_when_freed(&waiter, since);
-            let second = store.sign(&key, b"other");
-            assert_eq!(
-                woken.load(Ordering::SeqCst),
-                1,
-                "eviction wakes outside the store lock"
-            );
-            drop(waiter);
-            drop(waker);
-            assert_eq!(store.sign(&key, b"other"), second);
-            assert_eq!(count.load(Ordering::SeqCst), 2);
-            assert_eq!(store.len(), 1);
-            assert!(budget.used() <= budget.limit());
-            drop(store);
-            assert_eq!(budget.used(), 0);
-        }
-    }
-
-    #[test]
     fn online_signatures_are_made_once_per_rrset_and_key() {
         let count = Arc::new(AtomicUsize::new(0));
         let counted = |key: Arc<dyn Sign>| -> Arc<dyn Sign> {

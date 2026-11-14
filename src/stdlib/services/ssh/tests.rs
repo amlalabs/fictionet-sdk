@@ -1266,22 +1266,6 @@ fn channel_output_waits_for_its_copies() {
 struct Challenging;
 impl Handler for Challenging {
     type Session = tests::NoSession;
-    fn authenticate(&self, _: &Context<'_>, attempt: &AuthAttempt<'_>) -> AuthDecision {
-        if attempt.responses.is_some() {
-            return AuthDecision::Accept;
-        }
-        AuthDecision::Challenge {
-            name: String::new(),
-            instruction: String::new(),
-            prompts: vec![auth::Prompt {
-                text: "Password: ".into(),
-                echo: false,
-            }],
-        }
-    }
-    fn open(&self, _: &Context<'_>, _: &SessionRequest, _: &mut Output) -> Option<Self::Session> {
-        None
-    }
 }
 
 /// A challenged request is kept with the charge its parse made, for what
@@ -1457,16 +1441,6 @@ fn what_the_peer_sent_before_our_close_arrived_is_dropped() {
 struct Slow;
 impl Handler for Slow {
     type Session = tests::NoSession;
-    fn authenticate(&self, _: &Context<'_>, _: &AuthAttempt<'_>) -> AuthDecision {
-        AuthDecision::Reject {
-            methods: vec![AuthMethod::Password],
-            partial_success: false,
-            delay: Duration::from_secs(1),
-        }
-    }
-    fn open(&self, _: &Context<'_>, _: &SessionRequest, _: &mut Output) -> Option<Self::Session> {
-        None
-    }
 }
 
 /// RFC 4252 section 5: a client may send several requests without
@@ -1561,19 +1535,6 @@ fn a_request_sent_before_the_last_failure_waits_for_it() {
 struct Verifying;
 impl Handler for Verifying {
     type Session = tests::NoSession;
-    fn authenticate(&self, _: &Context<'_>, attempt: &AuthAttempt<'_>) -> AuthDecision {
-        if attempt.signature_verified {
-            return AuthDecision::Accept;
-        }
-        AuthDecision::Reject {
-            methods: vec![AuthMethod::PublicKey],
-            partial_success: false,
-            delay: Duration::ZERO,
-        }
-    }
-    fn open(&self, _: &Context<'_>, _: &SessionRequest, _: &mut Output) -> Option<Self::Session> {
-        None
-    }
 }
 
 /// RFC 4252 section 7: a signature that is not correct fails the request
@@ -1739,22 +1700,6 @@ fn a_hostbound_signature_for_another_host_key_ends_the_connection() {
 struct ConnectionOnly(std::sync::Mutex<Vec<bool>>);
 impl Handler for ConnectionOnly {
     type Session = tests::NoSession;
-    fn authenticate(&self, _: &Context<'_>, attempt: &AuthAttempt<'_>) -> AuthDecision {
-        self.0.lock().unwrap().push(attempt.service_available);
-        if attempt.service_available
-            && matches!(attempt.request.method, auth::Method::Password { .. })
-        {
-            return AuthDecision::Accept;
-        }
-        AuthDecision::Reject {
-            methods: vec![AuthMethod::Password],
-            partial_success: false,
-            delay: Duration::ZERO,
-        }
-    }
-    fn open(&self, _: &Context<'_>, _: &SessionRequest, _: &mut Output) -> Option<Self::Session> {
-        None
-    }
 }
 
 /// The farewells a server said, each fault's users and services kept.

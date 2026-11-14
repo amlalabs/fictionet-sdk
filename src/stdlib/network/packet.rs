@@ -95,9 +95,7 @@ use fictionet::time::Instant;
 use fictionet::{Checksums, Packet};
 use fictionet_buf::Audit;
 
-mod factory;
 mod framed;
-pub use factory::{Factory, Opening, Stack};
 pub use framed::{FrameError, Framed};
 
 /// Which network a packet belongs to: the world's own, or the network

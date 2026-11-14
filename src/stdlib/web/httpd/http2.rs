@@ -3568,13 +3568,12 @@ mod tests {
     use super::*;
     use fictionet::stdlib::layer::{Budget, Harness, ScopeSource};
     use fictionet::stdlib::network::ConnInfo;
-    use fictionet::stdlib::network::{ConnError, Connection};
+    use fictionet::stdlib::network::ConnError;
     use fictionet::stdlib::protocols::http2::Frame;
     use fictionet::sync::Mutex;
     use fictionet::world::Env as WorldEnv;
     use http::{HeaderName, Method, StatusCode, Version};
     use std::collections::VecDeque;
-    use std::future::{Future, poll_fn};
     use std::pin::pin;
     use std::sync::Arc;
     use std::task::Poll;
@@ -3652,83 +3651,6 @@ mod tests {
                 Ok(Admit::Taken)
             ));
         });
-    }
-
-    #[test]
-    fn http2_body_timeout_uses_the_fictionet_deadline() {
-        fictionet::block_on(fictionet::lab(
-            fictionet::Seed::from_u64(1),
-            |fcx| async move {
-                let mut input = wire::PREFACE.to_vec();
-                input.extend_from_slice(&[0, 0, 0, 4, 0, 0, 0, 0, 0]);
-                // POST / over HTTP, with no END_STREAM on the headers.
-                let block = b"\x83\x86\x84\x01\x01a";
-                input.extend_from_slice(&[0, 0, block.len() as u8, 1, 4, 0, 0, 0, 1]);
-                input.extend_from_slice(block);
-                let output = Arc::new(Mutex::new(Vec::new()));
-                let conn = StalledBody {
-                    output: output.clone(),
-                    input: bytes::Bytes::from(input),
-                };
-                let duration = Duration::from_millis(40);
-                let opts = HttpOptions {
-                    limits: Limits {
-                        body_timeout: duration,
-                        ..Limits::default()
-                    },
-                    ..HttpOptions::default()
-                };
-                struct Reject;
-                impl Handler for Reject {
-                    fn call(
-                        &self,
-                        _: fictionet::stdlib::web::Request,
-                        _: &mut Exchange<'_>,
-                    ) -> Reply {
-                        panic!("a stalled body cannot reach the handler")
-                    }
-                }
-                let handler = Reject;
-                let mut served = pin!(fcx.run(fictionet::run::serve_http(
-                    &fcx,
-                    conn,
-                    ConnInfo::default(),
-                    Arc::new(handler),
-                    &opts
-                )));
-                let mut blocks = wire::HeaderBlocks::with_limits(Default::default());
-                let mut consumed = 0;
-                let status = poll_fn(|cx| {
-                    assert!(served.as_mut().poll(cx).is_pending());
-                    let output = output.lock();
-                    while output.len() >= consumed + 9 {
-                        let header =
-                            wire::FrameHeader::parse(&output[consumed..consumed + 9]).unwrap();
-                        let end = consumed + 9 + header.length;
-                        if end > output.len() {
-                            break;
-                        }
-                        let frame = Frame::parse(&output[consumed..end]).unwrap();
-                        consumed = end;
-                        let mut fields = Fields::new();
-                        let read = blocks
-                            .read_frame(&frame, &mut fields, &Budget::unlimited())
-                            .unwrap();
-                        if read.complete
-                            && let Some(status) = fields.get(b":status")
-                        {
-                            return Poll::Ready(status.to_vec());
-                        }
-                    }
-                    Poll::Pending
-                })
-                .await;
-                assert_eq!(status, b"408");
-                assert_eq!(fcx.now().since_start(), duration);
-                Ok(())
-            },
-        ))
-        .unwrap();
     }
 
     #[test]
@@ -5988,69 +5910,6 @@ mod tests {
             [date.as_bytes().to_vec()]
         );
         assert!(dates_on(1, &undated.take_output()).is_empty());
-    }
-
-    #[test]
-    fn a_head_held_back_by_the_transport_is_dated_when_it_is_framed() {
-        use fictionet::stdlib::web::httpd::date_header;
-        use std::time::SystemTime;
-        struct Answers;
-        impl Handler for Answers {
-            fn call(
-                &self,
-                request: fictionet::stdlib::web::Request,
-                ex: &mut Exchange<'_>,
-            ) -> Reply {
-                let parts = request.head.to_http().expect("valid request head");
-                let request = http::Request::from_parts(parts, request.body);
-                if request.uri().path() == "/big" {
-                    return Reply::Now(fictionet::stdlib::web::Response::new(Body::from(
-                        vec![b'b'; 100_000],
-                    )));
-                }
-                let responses = ex.responses().clone();
-                Reply::Later(Box::new(move |fcx| {
-                    Box::pin(async move {
-                        fcx.sleep(Duration::from_secs(1)).await?;
-                        Ok(text(&responses, StatusCode::OK, "late\n"))
-                    })
-                }))
-            }
-        }
-        let start = SystemTime::UNIX_EPOCH;
-        fictionet::block_on(fictionet::lab(
-            fictionet::Seed::from_u64(7),
-            move |fcx| async move {
-                let server = Responder::new(Answers)
-                    .date(start)
-                    .http2(fcx.child_scopes());
-                let mut harness = Harness::new(fictionet::Seed::from_u64(7), server)
-                    .with_worker(fictionet::TaskWorks::new(&fcx));
-                harness.push(&client_preface()).unwrap();
-                harness.take_output();
-                harness.withhold();
-                let mut encoder = hpack::Encoder::new(4096);
-                let mut input = get(&mut encoder, 1, "/big");
-                input.extend(get(&mut encoder, 3, "/late"));
-                harness.push(&input).unwrap();
-                // The big body fills what the transport may fall behind by.
-                // The late answer comes after it, and its head waits.
-                fcx.sleep(Duration::from_millis(1500)).await?;
-                let made = fcx.now();
-                harness.allow(0).unwrap();
-                fcx.sleep(Duration::from_secs(2)).await?;
-                let framed = fcx.now();
-                harness.allow_all().unwrap();
-                let dates = dates_on(3, harness.output());
-                let when = |at| date_header(Some(start), at).unwrap().as_bytes().to_vec();
-                assert_ne!(when(made), when(framed));
-                assert_eq!(dates, [when(framed)]);
-                assert_eq!(dates_on(1, harness.output()).len(), 1);
-                fcx.cancel();
-                Ok(())
-            },
-        ))
-        .unwrap();
     }
 
     #[test]

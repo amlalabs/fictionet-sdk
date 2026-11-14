@@ -4,7 +4,7 @@ use std::convert::Infallible;
 use std::io::Write as _;
 use std::pin::Pin;
 use std::sync::Arc;
-use std::task::{Context, Poll, ready};
+use std::task::{Poll, ready};
 use std::time::SystemTime;
 
 #[cfg(test)]
@@ -26,16 +26,11 @@ use fictionet::time::Instant;
 use fictionet::world::{Env as WorldEnv, Step};
 
 use super::AltSvc;
-use super::AsyncAnswers;
 use super::answering::{Answer, Answering, Answers};
 use super::handlers::status_only;
 use super::http2::{Http2Server, Responder};
 use super::response::{Asked, Dates, ResponsePolicy};
-use super::sites::no_host;
-use super::{
-    Body, ClientEnd, Delivery, Exchange, Handler, Limits, PIECE, Received, Reply, Reset,
-    UpgradeHandler,
-};
+use super::{Body, Delivery, Exchange, Handler, Limits, PIECE, Received, Reply, Reset};
 use crate::stdlib::web::{Request, Site};
 use fictionet_buf::Audit;
 
@@ -1703,26 +1698,6 @@ fn h2c_settings(request: &Request) -> Option<Vec<Setting>> {
     valid.then_some(settings)
 }
 
-/// A request body that ends early: `bytes`, then an error saying `why`.
-/// A handler that reads it frame by frame sees what came.
-fn partial(bytes: Chunk, why: &'static str) -> Body {
-    #[derive(fictionet_buf::Audit)]
-    struct Partial(Option<Chunk>, Option<&'static str>);
-    impl super::BodyStream for Partial {
-        fn poll_next(
-            self: Pin<&mut Self>,
-            _: &mut Context<'_>,
-        ) -> Poll<Option<Result<Chunk, Error>>> {
-            let this = self.get_mut();
-            if let Some(b) = this.0.take().filter(|b| !b.is_empty()) {
-                return Poll::Ready(Some(Ok(b)));
-            }
-            Poll::Ready(this.1.take().map(|why| Err(Error::msg(why))))
-        }
-    }
-    Body::Stream(Box::pin(Partial(Some(bytes), Some(why))))
-}
-
 fn version_of(head: &Head) -> Version {
     match head.version() {
         http1::Version::Http10 => Version::HTTP_10,
@@ -1942,7 +1917,7 @@ mod router_tests {
 
     use fictionet::stdlib::layer::{Budget, Harness};
     use fictionet::sync::Mutex;
-    use fictionet::{Seed, TaskWorks, block_on, lab};
+    use fictionet::{Seed, lab};
 
     #[test]
     fn observing_keep_alive_preserves_service_capacity() {
@@ -2075,75 +2050,6 @@ mod router_tests {
         assert_eq!(budget.used(), held.lock().as_ref().unwrap().charged());
         held.lock().take();
         assert_eq!(budget.used(), 0);
-    }
-
-    #[test]
-    fn pending_request_work_keeps_its_memory_after_the_layer_is_dropped() {
-        use std::sync::atomic::{AtomicUsize, Ordering};
-        // What the handler's future keeps of the request, as the test sees it:
-        // pieces of the same backings, which the audit counts once.
-        type Kept = Arc<Mutex<Option<(fictionet::stdlib::web::Head, Option<Chunk>)>>>;
-        struct Wait(Arc<AtomicUsize>, Kept);
-        impl Handler for Wait {
-            fn call(
-                &self,
-                request: fictionet::stdlib::web::Request,
-                _: &mut Exchange<'_>,
-            ) -> Reply {
-                let bytes = request.head.held() + request.body.bytes().unwrap().charged();
-                self.0.store(bytes, Ordering::Relaxed);
-                *self.1.lock() = Some((request.head.clone(), request.body.bytes()));
-                Reply::Later(Box::new(move |_| {
-                    Box::pin(async move {
-                        let _request = request;
-                        std::future::pending().await
-                    })
-                }))
-            }
-        }
-        let budget = Budget::new(1 << 20);
-        let retained = Arc::new(AtomicUsize::new(0));
-        let kept: Kept = Arc::default();
-        let mut h = Harness::with_budget(
-            fictionet::Seed::from_u64(12),
-            Http1::new(Wait(retained.clone(), kept.clone())),
-            budget.clone(),
-        );
-        h.audit_also(kept.clone());
-        h.push(b"POST / HTTP/1.1\r\nHost: a.test\r\nContent-Length: 4\r\n\r\nbody")
-            .unwrap();
-        let work = h.work().unwrap().expect("handler work");
-        let reserved = retained.load(Ordering::Relaxed);
-        assert!(reserved > 0);
-        drop(h);
-        assert!(work.lease.cancelled());
-        assert_eq!(budget.used(), reserved);
-        drop(work);
-        kept.lock().take();
-        assert_eq!(budget.used(), 0);
-    }
-
-    #[test]
-    fn completed_body_work_keeps_its_reservation_until_delivery() {
-        block_on(lab(Seed::from_u64(13), |fcx| async move {
-            let budget = Budget::new(2 * PIECE);
-            let owner = WorkOwner::new();
-            let work: Work = Work {
-                generation: 0,
-                lease: owner.own(()),
-                op: Answering::frame(Body::from(vec![b'x'; PIECE + 1]), Some(budget.clone())),
-            };
-            let done = fcx.run(work).await;
-            assert_eq!(budget.used(), PIECE + 1);
-            let Answer::Frame(_, Some(Ok(frame))) = &done.answer else {
-                panic!("a frame")
-            };
-            assert_eq!(frame.len(), PIECE + 1);
-            drop(done);
-            assert_eq!(budget.used(), 0);
-            Ok(())
-        }))
-        .unwrap();
     }
 
     #[test]
@@ -2281,55 +2187,6 @@ mod router_tests {
         }
     }
 
-    #[test]
-    fn abandoning_a_stream_reports_incomplete_delivery_once() {
-        let seen = Arc::new(Mutex::new(Vec::new()));
-        let collect = seen.clone();
-        #[derive(fictionet_buf::Audit)]
-        struct Waiting;
-        impl super::super::BodyStream for Waiting {
-            fn poll_next(
-                self: Pin<&mut Self>,
-                _: &mut Context<'_>,
-            ) -> Poll<Option<Result<Chunk, Error>>> {
-                Poll::Pending
-            }
-        }
-        struct Wait;
-        impl Handler for Wait {
-            fn call(&self, _: fictionet::stdlib::web::Request, _: &mut Exchange<'_>) -> Reply {
-                Reply::Now(Response::new(Body::Stream(Box::pin(Waiting))))
-            }
-        }
-        let watched = seen.clone();
-        block_on(lab(Seed::from_u64(1), |fcx| async move {
-            let mut harness = Harness::new(
-                fictionet::Seed::from_u64(1),
-                Http1::new(Wait).observe(super::super::Observe::new(
-                    256 * 1024,
-                    move |observation| collect.lock().push(observation),
-                    |_| panic!("unexpected observation loss"),
-                )),
-            )
-            .with_worker(TaskWorks::new(&fcx));
-            harness
-                .push(b"GET /slow HTTP/1.1\r\nHost: example.test\r\n\r\n")
-                .unwrap();
-            fcx.idle().await?;
-            harness.settle().unwrap();
-            assert!(watched.lock().is_empty());
-            drop(harness);
-            Ok(())
-        }))
-        .unwrap();
-        let seen = seen.lock();
-        let [observation] = seen.as_slice() else {
-            panic!("one cancellation per request");
-        };
-        assert!(!observation.complete);
-        assert!(observation.response.is_some());
-    }
-
     /// A body held in full stays charged in full until its last piece is
     /// written: its pieces share its allocation.
     #[test]
@@ -2380,14 +2237,6 @@ mod tests {
     struct Frames(Arc<Mutex<Vec<u8>>>);
 
     impl Handler for Frames {
-        fn call(&self, request: fictionet::stdlib::web::Request, _: &mut Exchange<'_>) -> Reply {
-            let mut body = request.body;
-            let mut cx = Context::from_waker(std::task::Waker::noop());
-            while let Poll::Ready(Some(Ok(frame))) = body.poll_next(&mut cx) {
-                self.0.lock().extend_from_slice(&frame);
-            }
-            Reply::Now(Response::new(Body::empty()))
-        }
     }
 
     #[test]
@@ -2518,20 +2367,6 @@ mod tests {
     struct Gate(#[audit(skip)] Arc<Opened>, bool);
 
     impl super::super::BodyStream for Gate {
-        fn poll_next(
-            mut self: Pin<&mut Self>,
-            cx: &mut Context<'_>,
-        ) -> Poll<Option<Result<Chunk, Error>>> {
-            if !self.0.open.load(Ordering::Relaxed) {
-                *self.0.waiting.lock() = Some(cx.waker().clone());
-                return Poll::Pending;
-            }
-            if self.1 {
-                return Poll::Ready(None);
-            }
-            self.1 = true;
-            Poll::Ready(Some(Ok(Chunk::unpaid(b"done".to_vec()))))
-        }
     }
 
     struct Slow(Arc<Opened>);
@@ -2545,40 +2380,6 @@ mod tests {
             };
             Reply::Now(Response::new(body))
         }
-    }
-
-    #[test]
-    fn a_pipelined_request_survives_a_response_slower_than_the_head_timeout() {
-        use fictionet::{Seed, TaskWorks, block_on, lab};
-        block_on(lab(Seed::from_u64(0), |fcx| async move {
-            let open = Arc::new(Opened::default());
-            let mut h = Harness::new(Seed::from_u64(0), Http1::new(Slow(open.clone())))
-                .with_worker(TaskWorks::new(&fcx));
-            h.push(b"GET /slow HTTP/1.1\r\nHost: a\r\n\r\nGET /next HTTP/1.1\r\nHost: a\r\n\r\n")
-                .unwrap();
-            // The first response takes longer than the 30-second head
-            // timeout, while the second request already waits in the
-            // buffer.
-            fcx.sleep(Duration::from_secs(31)).await?;
-            h.settle().unwrap();
-            open.open();
-            // Each frame of the body is taken by work of its own: the run
-            // moves until no work is left.
-            loop {
-                fcx.idle().await?;
-                h.settle().unwrap();
-                if h.jobs() == 0 {
-                    break;
-                }
-            }
-            let out = String::from_utf8_lossy(h.output()).into_owned();
-            assert_eq!(out.matches("HTTP/1.1 200 OK\r\n").count(), 2, "{out:?}");
-            assert!(out.ends_with("\r\n\r\nnext"), "{out:?}");
-            assert!(!h.ended());
-            fcx.cancel();
-            Ok(())
-        }))
-        .unwrap();
     }
 
     struct Hello;

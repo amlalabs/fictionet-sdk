@@ -1,5 +1,4 @@
 use std::sync::Arc;
-use std::task::Waker;
 
 use fictionet::Stream;
 use fictionet::stdlib::layer::{
@@ -8,7 +7,7 @@ use fictionet::stdlib::layer::{
 };
 use fictionet::time::Instant;
 use fictionet::world::{Room, TURN};
-use fictionet_buf::{StackWake, TaskHold};
+use fictionet_buf::TaskHold;
 
 /// How many reports a driver keeps before it counts instead.
 const KEPT: usize = 1024;
@@ -266,28 +265,6 @@ impl<L: Layer> Driver<L> {
     /// [`wake_when_freed`](Self::wake_when_freed) after it.
     pub fn refusals(&self) -> Refusals {
         self.budget.refusals()
-    }
-
-    /// Gets the stack run again once memory frees, if its budget refused a
-    /// charge since `since`: the runner's last round, which ended with
-    /// nothing moving. A layer whose charge was refused tries again when it
-    /// is next advanced (rule 9), so the runner calls this before it waits,
-    /// and the release that leaves room for the refused charge marks the
-    /// stack [`woken`](Self::woken) and wakes the task
-    /// ([`set_waker`](Self::set_waker)). When nothing was refused it does
-    /// nothing; when memory was freed after the refusal already, the stack
-    /// is woken at once. Children of [`Children`](super::Children) with
-    /// budgets of their own wait on those themselves.
-    pub fn wake_when_freed(&self, since: Refusals) {
-        self.budget.wake_when_freed(&self.waiter, since);
-    }
-
-    /// `task` runs the stack from now on: a layer that wakes its
-    /// [`Env::waker`] wakes it. A runner that waits says so each time it
-    /// is polled. Until a runner says, a wake is only noted
-    /// ([`woken`](Self::woken)).
-    pub fn set_waker(&mut self, task: &Waker) {
-        self.task.set(task);
     }
 
     /// Whether a layer woke its [`Env::waker`] since the last
@@ -655,7 +632,7 @@ mod tests {
     use crate::stdlib::layer::{Port, Top};
     use std::convert::Infallible;
     use std::sync::atomic::Ordering;
-    use std::task::{Poll, Wake};
+    use std::task::Poll;
 
     struct Units;
     impl Port for Units {
@@ -844,57 +821,6 @@ mod tests {
     /// The task that runs a stack, counting its wakes.
     #[derive(Default)]
     struct Task(std::sync::atomic::AtomicUsize);
-    impl Wake for Task {
-        fn wake(self: Arc<Self>) {
-            self.wake_by_ref();
-        }
-        fn wake_by_ref(self: &Arc<Self>) {
-            self.0.fetch_add(1, Ordering::Relaxed);
-        }
-    }
-
-    #[test]
-    fn a_round_that_was_refused_wakes_the_stack_when_memory_frees() {
-        let budget = Budget::new(64);
-        let hog = budget.charge(48).unwrap();
-        let mut driver = Driver::new(
-            Hungry {
-                want: budget.limit() - hog.bytes() + 1,
-                held: None,
-                tries: 0,
-            },
-            fictionet::Stream::new(Seed::from_u64(0)),
-            budget.clone(),
-            Instant::ZERO,
-        );
-        let task = Arc::new(Task::default());
-        driver.set_waker(&Waker::from(task.clone()));
-        let woken = || task.0.load(Ordering::Relaxed);
-
-        // A round with no refusal waits for nothing.
-        let quiet = driver.refusals();
-        driver.wake_when_freed(quiet);
-        let mark = driver.refusals();
-        let mut world = crate::stdlib::layer::LayerWorld::new(driver.budget().limit());
-        assert!(
-            !world.enter(driver.now(), |room| driver.run(room)).unwrap(),
-            "the charge is refused"
-        );
-        driver.wake_when_freed(mark);
-        assert!(!driver.woken());
-        assert_eq!(woken(), 0, "no memory freed yet");
-        let tries = driver.layer().tries;
-
-        drop(hog);
-        assert!(driver.woken(), "the release marks the stack");
-        assert_eq!(woken(), 1, "and wakes its task once");
-        // The layer tries again and fits: a charge alone is no change.
-        assert!(!world.enter(driver.now(), |room| driver.run(room)).unwrap());
-        assert!(driver.layer().tries > tries);
-        assert!(driver.layer().held.is_some());
-        assert!(!driver.woken(), "the run served the wake");
-    }
-
     /// Two stacks on one budget, as two connections of one sandbox: a
     /// refusal of one shows in its own record only, a need past the limit
     /// included, so a runner never acts on another stack's refusal. Given the same handle, each still charges
@@ -977,47 +903,6 @@ mod tests {
         fn take_event(&mut self, _: &mut Env<'_, Self::Report, Self::Timer>) -> Option<Infallible> {
             None
         }
-    }
-
-    /// A stack whose charge was refused, and which frees and takes back a
-    /// little memory in every round, is not woken by that memory: it is
-    /// too little for the refused charge, so the runner waits instead of
-    /// running round after round. Room for the charge wakes it once.
-    #[test]
-    fn memory_that_churns_below_the_refused_charge_wakes_nothing() {
-        let budget = Budget::new(64);
-        let hog = budget.charge(40).unwrap();
-        let mut driver = Driver::new(
-            Churns {
-                small: None,
-                size: 8,
-                want: 32,
-                held: None,
-            },
-            fictionet::Stream::new(Seed::from_u64(0)),
-            budget.clone(),
-            Instant::ZERO,
-        );
-        let task = Arc::new(Task::default());
-        driver.set_waker(&Waker::from(task.clone()));
-        let woken = || task.0.load(Ordering::Relaxed);
-        let mut world = crate::stdlib::layer::LayerWorld::new(driver.budget().limit());
-        for _ in 0..16 {
-            let since = driver.refusals();
-            assert!(
-                !world.enter(driver.now(), |room| driver.run(room)).unwrap(),
-                "the charge is refused"
-            );
-            driver.wake_when_freed(since);
-        }
-        assert!(driver.layer().held.is_none());
-        assert_eq!(woken(), 0, "the memory that came and went was too little");
-
-        drop(hog);
-        assert_eq!(woken(), 1);
-        // The layer tries again and fits: a charge alone is no change.
-        assert!(!world.enter(driver.now(), |room| driver.run(room)).unwrap());
-        assert!(driver.layer().held.is_some());
     }
 
     fn timed(layer: Timed) -> Driver<Timed> {
@@ -1479,30 +1364,6 @@ mod tests {
         driver.set_now(ms(5));
         world.enter(driver.now(), |room| driver.run(room)).unwrap();
         assert!(driver.layer().held.is_none());
-    }
-
-    #[test]
-    fn a_stack_driven_in_a_task_of_a_run_charges_the_task_node() {
-        crate::block_on(crate::lab(Seed::from_u64(0), |fcx| async move {
-            let mut driver = Driver::new(
-                Holder {
-                    held: None,
-                    charged_at: None,
-                    give_back_at: ms(5),
-                },
-                fictionet::Stream::new(Seed::from_u64(0)),
-                Budget::new(64),
-                fcx.now(),
-            );
-            fcx.room(|room| driver.run(room)).unwrap();
-            assert_eq!(driver.layer().charged_at, Some(ms(0)));
-            fcx.sleep(std::time::Duration::from_millis(5)).await?;
-            driver.set_now(fcx.now());
-            fcx.room(|room| driver.run(room)).unwrap();
-            assert!(driver.layer().held.is_none(), "it gave the charge back");
-            Ok(())
-        }))
-        .unwrap();
     }
 
     /// Reports a change from every advance. It notes output made only when

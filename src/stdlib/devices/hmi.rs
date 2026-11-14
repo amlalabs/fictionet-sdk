@@ -24,12 +24,9 @@ use std::net::SocketAddr;
 use std::task::Poll;
 use std::time::Duration;
 
-use fictionet::Cx;
 use fictionet::stdlib::codec::Wire;
-use fictionet::stdlib::network::tcp::{Connect, TcpConnection};
-use fictionet::stdlib::network::{ConnError, Connection};
+use fictionet::stdlib::network::ConnError;
 use fictionet::stdlib::protocols::modbus::{Exception, Frame, Request, Response};
-use fictionet::stdlib::world::net::{Endpoints, Program};
 use fictionet::time::Instant;
 use fictionet::world::{Env, Step};
 use fictionet_buf::Audit;
