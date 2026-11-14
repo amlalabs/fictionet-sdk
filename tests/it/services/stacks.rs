@@ -267,7 +267,19 @@ fn the_datagram_runner_answers_each_datagram() {
             };
             let stack = Datagrammed::new(count, Some(local));
             let budget = Budget::unlimited();
-            let _ = stack::datagrams(&fcx, socket, local, stack, budget, |_| {}).await;
+            let _ = stack::datagrams(
+                &fcx,
+                socket,
+                local,
+                stack,
+                budget,
+                // Far past this test's run, so the limit never ends it.
+                stack::DatagramLimits {
+                    idle: Duration::from_secs(3600),
+                },
+                |_| {},
+            )
+            .await;
             Ok(())
         });
         let mut s = client.bind(4000)?;
@@ -1209,6 +1221,10 @@ fn every_serving_wait_reports_a_cancel() {
                 local,
                 stack,
                 Budget::unlimited(),
+                // Far past this test's run, so the limit never ends it.
+                stack::DatagramLimits {
+                    idle: Duration::from_secs(3600),
+                },
                 |_| {},
             )
             .await

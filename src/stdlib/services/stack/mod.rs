@@ -90,8 +90,11 @@ use fictionet::stdlib::network::{ConnError, ConnInfo, Transport};
 use fictionet::sync::Mutex;
 use fictionet::{Cancelled, Cx, RecvError, RunConnection, RunDatagramSocket};
 
+#[cfg(feature = "explore")]
+use fictionet::time::Instant;
 use fictionet_buf::Audit;
 pub(crate) use job::Jobs;
+use lifetime::{Expiry, Lifetime, Outstanding};
 pub(crate) use live::Halt;
 use live::Live;
 
@@ -139,6 +142,8 @@ pub enum DatagramMutation {
     EndBeforeSettled,
     /// Waits without the stack's timer deadline.
     IgnoreDeadline,
+    /// Keeps the idle limit counting after a datagram came in.
+    KeepIdleOnReceive,
 }
 
 /// The limits [`stream`] keeps on a connection.
@@ -475,12 +480,91 @@ pub enum DatagramReport<R> {
     },
 }
 
+/// When a datagram run gives up on its socket. Every run has one: the
+/// caller chooses it, as a stream's caller chooses its [`StreamLimits`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DatagramLimits {
+    /// End the run once nothing moves for this long: no datagram comes in
+    /// or goes out, and nothing is under way but a wait for memory. A
+    /// charge that never fits then ends with this limit, as an idle stream
+    /// does. The run ends at once, with [`DatagramEnd::Idle`], whatever the
+    /// stack still waits to send.
+    pub idle: Duration,
+}
+
 /// How a datagram run ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DatagramEnd {
     /// The stack ended the conversation, or the socket closed and the
     /// stack sent everything it still had.
     Finished,
+    /// The idle limit ran out ([`DatagramLimits::idle`]).
+    Idle,
+}
+
+/// The datagram runner's own state as it left it before its last wait,
+/// read for explorations. Its instant is microseconds from the time the
+/// snapshot is read, negative for one in the past. The rest of what the
+/// runner holds follows from its socket and its stack, so this is only
+/// the clock it keeps.
+#[cfg(feature = "explore")]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct DatagramSnapshot {
+    /// When the idle limit started counting.
+    idle_from: Option<i64>,
+}
+
+/// Where the datagram runner leaves a [`DatagramSnapshot`] before each
+/// wait.
+#[cfg(feature = "explore")]
+#[derive(Clone, Default)]
+pub struct DatagramProbe(Arc<std::sync::Mutex<Option<DatagramSnapshot>>>);
+
+#[cfg(feature = "explore")]
+impl DatagramProbe {
+    /// The last snapshot, with its instant taken from `now`; `None` before
+    /// the runner first waits. An idle clock that started more than
+    /// `horizon` ago reads as `horizon` ago. The runner only asks whether
+    /// its limit has run out, so with a limit no longer than `horizon` the
+    /// two behave the same.
+    pub fn snapshot(&self, now: Instant, horizon: Duration) -> Option<DatagramSnapshot> {
+        let mut snapshot = self.0.lock().expect("datagram snapshot lock").clone()?;
+        let now = live::micros(now);
+        let horizon = i64::try_from(horizon.as_micros()).expect("a short horizon");
+        if let Some(at) = &mut snapshot.idle_from {
+            *at = (*at - now).max(-horizon);
+        }
+        Some(snapshot)
+    }
+
+    /// Leaves the runner's clock, as `lifetime` holds it.
+    fn leave(&self, lifetime: &Lifetime) {
+        let (idle_from, _) = lifetime.clocks();
+        *self.0.lock().expect("datagram snapshot lock") = Some(DatagramSnapshot {
+            idle_from: idle_from.map(live::micros),
+        });
+    }
+}
+
+/// What an exploration changes in a datagram run: one rule broken, a fresh
+/// stack for each datagram received, and where the runner leaves its state.
+#[cfg(feature = "explore")]
+struct DatagramExploration<L> {
+    mutation: Option<DatagramMutation>,
+    recreate: Option<fn(&L) -> L>,
+    probe: Option<DatagramProbe>,
+}
+
+#[cfg(feature = "explore")]
+impl<L> DatagramExploration<L> {
+    /// Nothing changed and nothing left behind, as in production.
+    fn none() -> DatagramExploration<L> {
+        DatagramExploration {
+            mutation: None,
+            recreate: None,
+            probe: None,
+        }
+    }
 }
 
 /// Runs `stack` over every datagram of `socket`, which is bound at
@@ -498,7 +582,8 @@ pub enum DatagramEnd {
 /// the stack has not taken holds up the next receive, so the socket queues
 /// them. When the socket closes the stack hears [`DatagramEvent::Ended`]
 /// and sends what it still has. The stack's work runs, and a refused
-/// charge is tried again, as in [`stream`]. A panic while polling the runner resumes
+/// charge is tried again, as in [`stream`]. `limits` may end a run that
+/// nothing moves, a wait for memory included. A panic while polling the runner resumes
 /// unwinding with the stack type, socket identity and original payload
 /// in a [`PanicNote`].
 pub async fn datagrams<L, D>(
@@ -507,6 +592,7 @@ pub async fn datagrams<L, D>(
     local: SocketAddr,
     stack: L,
     budget: Budget,
+    limits: DatagramLimits,
     report: impl FnMut(DatagramReport<L::Report>) + Send,
 ) -> Result<DatagramEnd, StackError<L::Error>>
 where
@@ -520,21 +606,24 @@ where
         local,
         stack,
         budget,
+        limits,
         report,
         #[cfg(feature = "explore")]
-        (None, None),
+        DatagramExploration::none(),
     )
     .await
 }
 
-/// Runs datagrams with one production rule deliberately disabled.
+/// Runs [`datagrams`] for an exploration: it leaves the runner's state in
+/// the probe before each wait and, with a mutation, breaks that one rule.
 #[cfg(feature = "explore")]
-pub async fn datagrams_mutated<L, D>(
+pub async fn datagrams_explored<L, D>(
     fcx: &Cx,
     socket: D,
     local: SocketAddr,
     stack: L,
-    budget: (Budget, DatagramMutation),
+    budget: Budget,
+    limits: (DatagramLimits, Option<DatagramMutation>, DatagramProbe),
     report: impl FnMut(DatagramReport<L::Report>) + Send,
 ) -> Result<DatagramEnd, StackError<L::Error>>
 where
@@ -542,19 +631,26 @@ where
     L::Work: Job<Done = L::Done>,
     D: RunDatagramSocket,
 {
+    let (limits, mutation, probe) = limits;
     datagrams_inner(
         fcx,
         socket,
         local,
         stack,
-        budget.0,
+        budget,
+        limits,
         report,
-        (Some(budget.1), None),
+        DatagramExploration {
+            mutation,
+            recreate: None,
+            probe: Some(probe),
+        },
     )
     .await
 }
 
-/// Deliberately starts a fresh conversation for each received datagram.
+/// Deliberately starts a fresh conversation for each received datagram,
+/// leaving the runner's state in the probe before each wait.
 #[cfg(feature = "explore")]
 pub async fn datagrams_recreated<L, D>(
     fcx: &Cx,
@@ -562,6 +658,7 @@ pub async fn datagrams_recreated<L, D>(
     local: SocketAddr,
     stack: (L, fn(&L) -> L),
     budget: Budget,
+    limits: (DatagramLimits, DatagramProbe),
     report: impl FnMut(DatagramReport<L::Report>) + Send,
 ) -> Result<DatagramEnd, StackError<L::Error>>
 where
@@ -569,29 +666,35 @@ where
     L::Work: Job<Done = L::Done>,
     D: RunDatagramSocket,
 {
+    let (stack, recreate) = stack;
+    let (limits, probe) = limits;
     datagrams_inner(
         fcx,
         socket,
         local,
-        stack.0,
+        stack,
         budget,
+        limits,
         report,
-        (None, Some(stack.1)),
+        DatagramExploration {
+            mutation: None,
+            recreate: Some(recreate),
+            probe: Some(probe),
+        },
     )
     .await
 }
 
-#[cfg(feature = "explore")]
-type DatagramMutationParts<L> = (Option<DatagramMutation>, Option<fn(&L) -> L>);
-
+#[allow(clippy::too_many_arguments)]
 async fn datagrams_inner<L, D>(
     fcx: &Cx,
     socket: D,
     local: SocketAddr,
     stack: L,
     budget: Budget,
+    limits: DatagramLimits,
     mut report: impl FnMut(DatagramReport<L::Report>) + Send,
-    #[cfg(feature = "explore")] mutation: DatagramMutationParts<L>,
+    #[cfg(feature = "explore")] explored: DatagramExploration<L>,
 ) -> Result<DatagramEnd, StackError<L::Error>>
 where
     L: Layer<Lower = Datagrams<SocketAddr>, Upper = Top>,
@@ -609,9 +712,10 @@ where
             socket,
             stack,
             budget,
+            limits,
             &mut report,
             #[cfg(feature = "explore")]
-            mutation,
+            explored,
         )
         .await
     });
@@ -623,8 +727,9 @@ async fn run_datagrams<L, D>(
     mut socket: D,
     stack: L,
     budget: Budget,
+    limits: DatagramLimits,
     report: &mut (impl FnMut(DatagramReport<L::Report>) + Send),
-    #[cfg(feature = "explore")] mutation: DatagramMutationParts<L>,
+    #[cfg(feature = "explore")] explored: DatagramExploration<L>,
 ) -> Result<DatagramEnd, StackError<L::Error>>
 where
     L: Layer<Lower = Datagrams<SocketAddr>, Upper = Top>,
@@ -632,13 +737,30 @@ where
     D: RunDatagramSocket,
 {
     #[cfg(feature = "explore")]
-    let (mutation, recreate) = mutation;
+    let DatagramExploration {
+        mutation,
+        recreate,
+        probe,
+    } = explored;
+    // The runner's state, left for an exploration before each wait: it
+    // changes only while the runner runs, so the last one left is its state.
+    #[cfg(feature = "explore")]
+    let leave = |lifetime: &Lifetime| {
+        if let Some(probe) = &probe {
+            probe.leave(lifetime);
+        }
+    };
     let mut driver = Driver::new(stack, std::sync::Arc::new(fcx.clone()), budget, fcx.now());
     let mut jobs = Jobs::new(driver.budget());
     let mut input: Option<DatagramEvent<SocketAddr>> = None;
     let mut completion = None;
     let mut socket_closed = false;
     let mut rounds = 0u32;
+    // The stream runner's clocks, with only the idle limit.
+    let mut lifetime = Lifetime::new(StreamLimits {
+        idle: Some(limits.idle),
+        write_timeout: None,
+    });
     loop {
         driver.set_now(fcx.now());
         if driver.layer().is_terminal() {
@@ -654,6 +776,9 @@ where
         let mut ended = false;
         let mut settled = false;
         let mut refusals = driver.refusals();
+        // The stack handed the input back because a charge it made for it
+        // was refused: the input waits for memory.
+        let mut input_waits_for_memory = false;
         for _ in 0..FAIR {
             // As in the stream runner: a charge refused in the round that
             // settles is tried again when memory frees.
@@ -667,9 +792,13 @@ where
                 }
             }
             if let Some(event) = input.take() {
+                let offered = driver.refusals();
                 match driver.deliver(event).map_err(StackError::Layer)? {
                     Admit::Taken | Admit::Closed(_) => moved = true,
-                    Admit::Partial(rest) | Admit::Blocked(rest) => input = Some(rest),
+                    Admit::Partial(rest) | Admit::Blocked(rest) => {
+                        input_waits_for_memory = driver.budget().refused_since(offered);
+                        input = Some(rest);
+                    }
                 }
             }
             moved |= driver.run()?;
@@ -685,6 +814,7 @@ where
                     if tracked {
                         completion = Some(DatagramEvent::Sent(1));
                     }
+                    lifetime.wrote();
                     Admit::Taken
                 }
                 DatagramCommand::End => {
@@ -724,8 +854,26 @@ where
         }
         if !settled {
             rounds = 0;
+            #[cfg(feature = "explore")]
+            leave(&lifetime);
             fcx.yield_now().await?;
             continue;
+        }
+        // The idle limit, as of now. A wait for memory with nothing else
+        // under way is idle, input the stack handed back for memory
+        // included, so a charge that never fits ends with the limit.
+        let now = fcx.now();
+        lifetime.settle(
+            now,
+            Outstanding {
+                output: false,
+                input: (input.is_some() && !input_waits_for_memory) || completion.is_some(),
+                work: !jobs.is_empty(),
+            },
+        );
+        if lifetime.due(now) == Some(Expiry::Idle) {
+            jobs.close_completed();
+            return Ok(DatagramEnd::Idle);
         }
         // Memory freed after a refusal marks the stack woken, which ends
         // the wait below.
@@ -734,8 +882,13 @@ where
         let deadline = if datagram_mutation!(mutation, IgnoreDeadline) {
             None
         } else {
-            driver.deadline()
+            [driver.deadline(), lifetime.deadline().map(|(at, _)| at)]
+                .into_iter()
+                .flatten()
+                .min()
         };
+        #[cfg(feature = "explore")]
+        leave(&lifetime);
         let got = {
             let receive = (input.is_none() || datagram_mutation!(mutation, ReceiveWhileHeld))
                 && !socket_closed;
@@ -770,6 +923,9 @@ where
         };
         match got {
             Some(Ok((bytes, from))) => {
+                if !datagram_mutation!(mutation, KeepIdleOnReceive) {
+                    lifetime.took_input();
+                }
                 #[cfg(feature = "explore")]
                 if let Some(recreate) = recreate {
                     let stack = recreate(driver.layer());
@@ -801,6 +957,8 @@ where
         }
         rounds = (rounds + 1) % FAIR;
         if rounds == 0 {
+            #[cfg(feature = "explore")]
+            leave(&lifetime);
             fcx.yield_now().await?;
         }
     }

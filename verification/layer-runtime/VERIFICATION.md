@@ -226,21 +226,28 @@ it, say nothing, refuse datagrams until a 2 ms timer fires and then send
 one of its own, or close the socket with one more datagram queued after
 the close. When it hears the socket close it owes 65 replies, one more
 than the rounds the runner makes before it lets the world run, and sends
-them one per round through one slot.
+them one per round through one slot. The runner's idle limit is 3 ms, a
+millisecond past the stack's timer.
 
 | Model property | Rust check |
 | --- | --- |
 | `InOrderOnce` | the stack takes the datagrams the socket handed over, less those dropped, in order, each once; a receive that brings a datagram or the close comes only while the runner holds no datagram the stack has not taken; when every task waits it holds one only that the stack refused, and has given the stack the close |
-| `ReturnHasReason` | a finished run had the stack close the socket or hear it close |
+| `ReturnHasReason` | a finished run had the stack close the socket or hear it close; an idle run had earned it (`IdleNeedsQuiet`) |
 | `SentInOrder` | what went out before the stack's close is exactly what the stack handed down, in order; when every task waits the stack has nothing left to hand down unless it waits for memory |
 | `NothingAfterEnd` | nothing goes out after the stack handed down its close |
 | `CloseFlushes` | a run that finished because the socket closed has the stack owing nothing and holding nothing |
-| `TimerFires`, `CloseEnds` | `Model::recurring` requires a runner result or an open socket with no armed timer; finite executions must end there too |
+| (new) `CloseEnds` | once the socket closed and the stack heard it and owes and holds nothing, the run has finished before every task waits again, and it never ends with the idle limit then |
+| (new) `IdleNeedsQuiet` | the idle limit ends the run only once, at every point where every task waited for the whole limit, no datagram had come in or gone out and the runner held none; a wait for memory is quiet |
+| `TimerFires`, closed socket ends | `Model::recurring` requires a runner result or an open socket with no armed timer; finite executions must end there too |
 | (new) `CancelEnds` | a run whose region is cancelled ends with `StackError::Cancelled` before every task waits again |
 
-The runner keeps no clock of its own, so the key is what the stack, the
-socket, the peer and the budget hold, with the stack's timer relative to
-now.
+The runner's only clock is its idle limit's. It leaves when that limit
+started counting in a `DatagramProbe` before each wait, behind the
+`explore` feature, and the key holds it, with what the stack, the socket,
+the peer and the budget hold, the stack's timer and the quiet time
+relative to now. What went out is left out of the key: a state in which
+the socket's record and the stack's differ breaks `SentInOrder` and is
+never merged, so what goes out later follows from the rest of the key.
 
 ## Bug 6: a closed socket returned while the stack waited for memory
 
@@ -290,8 +297,11 @@ under load:
 The first five controls are one wrong part outside the runner: in the stack, through
 the `Layer` trait, or in the limits. The deadline rule's exploration
 (`cargo xtask explore runners`) keeps the datagram model's
-`_without_deadlineinwait` control: a layer that never declares its timer
-is a deadlock under both runners.
+`_without_deadlineinwait` control: a layer that never declares its timer.
+Under the stream runner, with no limits, it is a deadlock. The datagram
+runner always has its idle limit to wake for, so the run ends idle with
+the layer's timer overdue, and the exploration reports the lost wake as
+`runners::Violation::TimerWakeLost`.
 
 The following table records the earlier manual mutations inside
 `live.rs`, `lifetime.rs` and `run_datagrams`. These rules now have standing
@@ -333,9 +343,13 @@ The stream mutations, in table order, are `ReadWhileHeld`, `KeepReported`,
 `DropPartial`, `KeepWriteClock`, `KeepIdleOnRead`, `KeepIdleOnWrite`,
 `KeepIdleWhileBusy`, `IdleWhileMemory`, `OmitReset` and `IgnoreStarvation`.
 The datagram mutations are `EndOnRefusal`, `SendAfterEnd`,
-`ReceiveWhileHeld`, `KeepClosed`, `DropSend`, `EndBeforeSettled` and
-`IgnoreDeadline`. Each command requires the intended property or
-deadlock result, rather than accepting any failure.
+`ReceiveWhileHeld`, `KeepClosed`, `DropSend`, `EndBeforeSettled`,
+`IgnoreDeadline` and `KeepIdleOnReceive`. Each command requires the
+intended property or deadlock result, rather than accepting any failure.
+`KeepClosed` was a deadlock while the datagram runner had no idle limit;
+with one, its run ends idle after the close, so it breaks `CloseEnds`
+instead. `KeepIdleOnReceive` breaks `IdleNeedsQuiet`. `IgnoreDeadline`
+drops the idle deadline with the stack's, so it is still a deadlock.
 
 `Wrong::RearmsForever` adds a separate termination control. It drives the
 real stream runner through the public layer interface with a stack that
@@ -349,8 +363,10 @@ The recurring target of the datagram runner and of the deadline rule's
 exploration has a control of the same kind. `datagrams::Wrong::RearmsForever`
 is a time server that arms its timer again each time it fires, and
 `runners::Kind::RearmsForever` a layer that does the same under both
-runners. The runner fires every one of those timers and time moves, but a
-timer is always armed, so each must be reported as a recurrence failure.
+runners. Each sends a datagram or a write every time its timer fires, so
+that the datagram runner's idle limit never ends its run. The runner
+fires every one of those timers and time moves, but a timer is always
+armed, so each must be reported as a recurrence failure.
 
 The deleted configurations used two stream bytes, one byte of stack
 capacity, idle and write limits of two ticks, and at most one pause. The

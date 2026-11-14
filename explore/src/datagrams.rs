@@ -10,6 +10,10 @@
 //! be cancelled. Or a millisecond passes, or nothing happens until the
 //! next deadline.
 //!
+//! The runner has an idle limit a millisecond longer than the stack's
+//! timer, so a run that nothing moves ends with it, and a run whose stack
+//! waits on its timer does not.
+//!
 //! Each datagram says what the stack ([`Server`]) does with it
 //! ([`Plan`]): answer it, say nothing, refuse the next datagrams until a
 //! timer of its own fires and then send one of its own, or close the
@@ -25,33 +29,56 @@
 //!   receives only while it holds no datagram the stack has not taken;
 //!   and when every task waits, it holds one only that the stack refused.
 //! - **ReturnHasReason.** A run finishes only because the stack closed the
-//!   socket or heard it close.
+//!   socket or heard it close, and ends idle only once it has earned it
+//!   (IdleNeedsQuiet).
 //! - **SentInOrder.** Each datagram the stack hands down goes to the socket
 //!   at once, once, in order, until the stack closes it.
 //! - **NothingAfterEnd.** Nothing goes out after the stack closed the
 //!   socket.
 //! - **CloseFlushes.** When the socket closes, the stack hears it and sends
-//!   everything it still has before the run returns.
+//!   everything it still has before the run finishes. Only the idle limit
+//!   may end the run first, while the stack waits for memory to send.
+//! - **CloseEnds.** Once the socket closed and the stack has sent
+//!   everything it has, the run finishes before every task waits again,
+//!   and does not wait for the idle limit.
+//! - **IdleNeedsQuiet.** The idle limit ends the run only after no datagram
+//!   came in or went out for the whole limit, while the runner held no
+//!   datagram the stack refused. A wait for memory is quiet: a stack whose
+//!   sends never fit ends with the idle limit. The stack here never hands
+//!   a datagram back for memory, so a datagram the runner holds is always
+//!   one the stack refused until its timer fires.
 //! - **CancelEnds.** A run whose region is cancelled ends, with
 //!   `StackError::Cancelled`, before every task waits again.
 //!
 //! On the graph: **TimerFires**, a timer the stack armed goes off, even if
-//! no datagram comes; and **CloseEnds**, once the socket closes the run
-//! ends. The recurring target is a finished run or an open socket with no
-//! timer armed. Other connections eventually release their memory. Idle
-//! points alone do not discharge the timer or close obligations, and no
-//! cycle may keep the clock still.
+//! no datagram comes, and once the socket closes the run ends. The
+//! recurring target is a finished run or an open socket with no timer
+//! armed. Other connections eventually release their memory. Idle points
+//! alone do not discharge the timer or close obligations, and no cycle may
+//! keep the clock still.
 //!
 //! # The key
 //!
-//! `run_datagrams` keeps no clock of its own: its only deadline is the
-//! stack's, which the key holds. The datagram it holds is what the socket
-//! handed over less what the stack took and what was dropped; whether the
-//! socket closed is whether the socket said so; it hands no datagram on
-//! for a completion. Its count of waits, after which it lets the world run,
-//! never reaches its limit in these runs. So the key is everything the
-//! stack, the socket, the peer and the budget hold, with times relative to
-//! now, and the number of turns since the last move.
+//! The key is everything the stack, the socket, the peer and the budget
+//! hold, with times relative to now, the time IdleNeedsQuiet measures
+//! from, the number of turns since the last move, and the runner's own
+//! clock. The production runner leaves that clock, when its idle limit
+//! started counting, in a [`DatagramProbe`] before each wait, behind the
+//! `explore` feature. It changes only while the runner runs, so the last
+//! one left is the runner's. The rest of what `run_datagrams` holds
+//! follows from the key: the datagram it holds is what the socket handed
+//! over less what the stack took and what was dropped; whether the socket
+//! closed is whether the socket said so; it hands no datagram on for a
+//! completion. Its count of waits, after which it lets the world run,
+//! reaches its limit only under a stack that arms its timer for ever, a
+//! control whose run never ends either way.
+//!
+//! What went out, as the socket and the stack each record it, is left out
+//! of the key. A state in which the two records differ breaks SentInOrder
+//! and is never merged, so in every state that is merged they are equal,
+//! and what goes out later, and every later check, follows from the rest
+//! of the key. Without them a stack that sends for ever comes back to a
+//! state it was in.
 
 use std::collections::VecDeque;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
@@ -64,7 +91,9 @@ use fictionet::stdlib::layer::{
     Top,
 };
 use fictionet::stdlib::network::DatagramSocket;
-use fictionet::stdlib::services::stack::{self, DatagramEnd, DatagramReport, StackError};
+use fictionet::stdlib::services::stack::{
+    self, DatagramEnd, DatagramLimits, DatagramProbe, DatagramReport, DatagramSnapshot, StackError,
+};
 use fictionet::time::{Instant, ms};
 use fictionet::{AsyncState, Cx, RecvError, RunProc, Seed, world};
 
@@ -85,12 +114,14 @@ pub struct Setup {
     pub stack_may_end: bool,
     /// How many times other connections may fill the budget.
     pub fills: u8,
+    /// The runner's idle limit.
+    pub limits: DatagramLimits,
 }
 
 impl Setup {
     /// Three datagrams, any plan for each, a backlog past the rounds the
-    /// runner makes before it lets the world run, and memory that may run
-    /// out once.
+    /// runner makes before it lets the world run, memory that may run out
+    /// once, and an idle limit a millisecond past the stack's timer.
     pub fn base() -> Setup {
         Setup {
             datagrams: 3,
@@ -98,7 +129,14 @@ impl Setup {
             delay: ms(2),
             stack_may_end: true,
             fills: 1,
+            limits: DatagramLimits { idle: ms(3) },
         }
+    }
+
+    /// How far back the runner's clock and the quiet time can reach: the
+    /// longer of the idle limit and the stack's timer.
+    pub fn horizon(&self) -> Duration {
+        self.limits.idle.max(self.delay)
     }
 }
 
@@ -138,14 +176,22 @@ pub enum Property {
     /// the runner receives only while it holds none; when every task
     /// waits, it holds one only that the stack refused.
     InOrderOnce,
-    /// A run finishes only for the stack's close or the socket's.
+    /// A run finishes only for the stack's close or the socket's, and ends
+    /// idle only once it has earned it.
     ReturnHasReason,
     /// What the stack hands down goes out at once, once, in order.
     SentInOrder,
     /// Nothing goes out after the stack closed the socket.
     NothingAfterEnd,
-    /// A socket that closes gets everything the stack still has.
+    /// A socket that closes gets everything the stack still has before
+    /// the run finishes.
     CloseFlushes,
+    /// A socket that closed, once the stack sent everything it has, ends
+    /// the run, finished, before every task waits again.
+    CloseEnds,
+    /// The idle limit ends the run only after the whole limit with no
+    /// datagram in or out and none held.
+    IdleNeedsQuiet,
     /// A cancelled run ends with `StackError::Cancelled` before every task
     /// waits again.
     CancelEnds,
@@ -156,6 +202,8 @@ pub enum Property {
 pub enum Ending {
     /// `DatagramEnd::Finished`.
     Finished,
+    /// `DatagramEnd::Idle`.
+    Idle,
     /// `StackError::Cancelled`.
     Cancelled,
     /// `StackError::Timer`, which the stack here never calls for.
@@ -198,6 +246,9 @@ enum Out {
     Owed(u16),
     /// Its close.
     End,
+    /// The datagram a timer that arms itself again sends each time it
+    /// fires.
+    Again,
 }
 
 impl Out {
@@ -205,7 +256,7 @@ impl Out {
         let [hi, lo] = match self {
             Out::Owed(n) => n.to_be_bytes(),
             Out::Reply(n) | Out::Tick(n) | Out::Late(n) => [0, n],
-            Out::End => [0, 0],
+            Out::End | Out::Again => [0, 0],
         };
         let kind = match self {
             Out::Reply(_) => 0,
@@ -213,6 +264,7 @@ impl Out {
             Out::Late(_) => 2,
             Out::Owed(_) => 3,
             Out::End => 4,
+            Out::Again => 5,
         };
         [kind, hi, lo]
     }
@@ -224,7 +276,9 @@ impl Out {
             1 => Out::Tick(bytes[2]),
             2 => Out::Late(bytes[2]),
             3 => Out::Owed(n),
-            _ => Out::End,
+            4 => Out::End,
+            5 => Out::Again,
+            kind => unreachable!("the stack sends no datagram of kind {kind}"),
         }
     }
 }
@@ -235,8 +289,21 @@ struct Shared {
     server: ServerState,
     memory: MemoryState,
     run: RunState,
+    truth: Truth,
     /// The move the peer makes at the next point where every task waits.
     next: Option<Choice>,
+}
+
+/// What IdleNeedsQuiet measures the runner against, kept at each point
+/// where every task waits.
+#[derive(Default)]
+struct Truth {
+    /// The first such point since a datagram last came in or went out
+    /// that found the runner holding none. The socket clears it as a
+    /// datagram passes.
+    quiet_from: Option<Instant>,
+    /// The idle limit ended the run too early.
+    early_idle: bool,
 }
 
 fn lock(shared: &Mutex<Shared>) -> MutexGuard<'_, Shared> {
@@ -327,6 +394,24 @@ impl Shared {
     fn held(&self) -> usize {
         self.kept().count().saturating_sub(self.server.seen.len())
     }
+
+    /// The truth at a point where every task waits, as of now. A datagram
+    /// the runner holds is under way; a wait for memory is not.
+    fn settle(&mut self) {
+        let now = self.now();
+        if self.held() > 0 {
+            self.truth.quiet_from = None;
+        } else {
+            self.truth.quiet_from.get_or_insert(now);
+        }
+    }
+
+    /// Whether the socket closed and the stack heard it and has sent
+    /// everything it had, so that nothing is left for the run to do.
+    fn closed_and_flushed(&self) -> bool {
+        let server = &self.server;
+        self.socket.told_closed && server.heard_end && server.owe == 0 && server.out.is_empty()
+    }
 }
 
 /// The address a datagram with number `n` comes from.
@@ -342,7 +427,7 @@ pub struct Server {
     delay: Duration,
     backlog: u16,
     /// The control's wrong part: the timer arms itself again each time it
-    /// fires.
+    /// fires, and sends a datagram each time.
     rearms: bool,
 }
 
@@ -425,6 +510,10 @@ impl Layer for Server {
             if env.arm((), at).is_ok() {
                 server.timer = Some(at);
             }
+            // It sends so that the run is never idle: a quiet run would
+            // end with the idle limit, and its timer must stay armed for
+            // ever.
+            server.out.push_back(Out::Again);
             return Ok(());
         }
         server.ticks += 1;
@@ -486,12 +575,14 @@ impl DatagramSocket<AsyncState, RunProc> for Socket {
     ) -> Poll<Result<(Vec<u8>, SocketAddr), RecvError>> {
         let mut shared = lock(&self.shared);
         let held = shared.held() > 0 || shared.socket.told_closed;
+        let shared = &mut *shared;
         let socket = &mut shared.socket;
         // A receive that brings a datagram or the close while the runner
         // holds one, or after it was told the socket closed.
         socket.bad_receive |= held && (!socket.queue.is_empty() || socket.closed);
         if let Some((n, plan)) = socket.queue.pop_front() {
             socket.received += 1;
+            shared.truth.quiet_from = None;
             return Poll::Ready(Ok((vec![n, plan.byte()], peer(n))));
         }
         if socket.closed {
@@ -504,6 +595,7 @@ impl DatagramSocket<AsyncState, RunProc> for Socket {
 
     fn send_to(&mut self, _: &mut world::Env<'_, AsyncState, RunProc>, data: &[u8], _: SocketAddr) {
         let mut shared = lock(&self.shared);
+        shared.truth.quiet_from = None;
         let ended = shared.server.ended;
         let socket = &mut shared.socket;
         if ended {
@@ -514,9 +606,15 @@ impl DatagramSocket<AsyncState, RunProc> for Socket {
     }
 }
 
-/// Runs the real runner over the socket and the server, and keeps how it
-/// ended.
-async fn run(fcx: Cx, shared: Arc<Mutex<Shared>>, server: Server, wrong: Option<Wrong>) {
+/// Runs the real runner over the socket and the server under `limits`,
+/// leaving its state in `probe`, and keeps how it ended.
+async fn run(
+    fcx: Cx,
+    shared: Arc<Mutex<Shared>>,
+    server: Server,
+    wrong: Option<Wrong>,
+    (limits, probe): (DatagramLimits, DatagramProbe),
+) {
     let budget = lock(&shared).memory.budget.clone();
     let socket = Socket {
         shared: shared.clone(),
@@ -530,23 +628,58 @@ async fn run(fcx: Cx, shared: Arc<Mutex<Shared>>, server: Server, wrong: Option<
     };
     let result = match wrong {
         Some(Wrong::FreshConversation) => {
-            stack::datagrams_recreated(&fcx, socket, LOCAL, (server, Server::fresh), budget, report)
-                .await
+            stack::datagrams_recreated(
+                &fcx,
+                socket,
+                LOCAL,
+                (server, Server::fresh),
+                budget,
+                (limits, probe),
+                report,
+            )
+            .await
         }
         Some(Wrong::Runner(mutation)) => {
-            stack::datagrams_mutated(&fcx, socket, LOCAL, server, (budget, mutation), report).await
+            stack::datagrams_explored(
+                &fcx,
+                socket,
+                LOCAL,
+                server,
+                budget,
+                (limits, Some(mutation), probe),
+                report,
+            )
+            .await
         }
         None | Some(Wrong::RearmsForever) => {
-            stack::datagrams(&fcx, socket, LOCAL, server, budget, report).await
+            stack::datagrams_explored(
+                &fcx,
+                socket,
+                LOCAL,
+                server,
+                budget,
+                (limits, None, probe),
+                report,
+            )
+            .await
         }
     };
     let ending = match result {
         Ok(DatagramEnd::Finished) => Ending::Finished,
+        Ok(DatagramEnd::Idle) => Ending::Idle,
         Err(StackError::Cancelled) => Ending::Cancelled,
         Err(StackError::Timer { .. }) => Ending::Timer,
         Err(StackError::Layer(never)) => match never {},
     };
-    lock(&shared).run.ending = Some(ending);
+    let mut shared = lock(&shared);
+    if ending == Ending::Idle {
+        let now = fcx.now();
+        shared.truth.early_idle = shared
+            .truth
+            .quiet_from
+            .is_none_or(|quiet| now < quiet + limits.idle);
+    }
+    shared.run.ending = Some(ending);
 }
 
 /// The runner over one setup.
@@ -565,7 +698,9 @@ pub enum Wrong {
     /// The production runner makes a fresh stack for every datagram it
     /// receives: InOrderOnce.
     FreshConversation,
-    /// The stack arms its timer again each time it fires: TimerFires.
+    /// The stack arms its timer again each time it fires, and sends a
+    /// datagram each time so that the idle limit never ends the run: its
+    /// timer stays armed for ever, against TimerFires.
     RearmsForever,
 }
 
@@ -589,9 +724,13 @@ pub struct World {
     run: LabRun,
     shared: Arc<Mutex<Shared>>,
     idle: IdlePoint,
+    horizon: Duration,
+    /// Where the runner leaves its state before each wait.
+    probe: DatagramProbe,
 }
 
-/// What a state means. Every time is relative to now.
+/// What a state means. Every time is relative to now. What went out is
+/// left out, as the module's notes say.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Key {
     lab: LabState,
@@ -599,9 +738,14 @@ pub struct Key {
     ending: Option<Ending>,
     cancelled: bool,
     turns: u32,
+    /// The runner's own clock, as it left it before its last wait.
+    runner: Option<DatagramSnapshot>,
     socket: SocketKey,
     server: ServerKey,
     memory: (usize, usize, u8, Vec<u8>),
+    /// How long the run has been quiet, up to the horizon, and whether the
+    /// idle limit ended it too early.
+    truth: (Option<Duration>, bool),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -611,7 +755,6 @@ struct SocketKey {
     closed: bool,
     received: u8,
     told_closed: bool,
-    sent: Vec<Out>,
     bad_receive: bool,
     after_end: bool,
     reading: bool,
@@ -622,7 +765,6 @@ struct ServerKey {
     seen: Vec<u8>,
     blocked: bool,
     out: Vec<Out>,
-    handed: Vec<Out>,
     ended: bool,
     heard_end: bool,
     owe: u16,
@@ -646,13 +788,13 @@ impl StateKey for World {
             ending: shared.run.ending,
             cancelled: shared.run.cancelled,
             turns: shared.run.turns,
+            runner: self.probe.snapshot(now, self.horizon),
             socket: SocketKey {
                 queue: socket.queue.iter().copied().collect(),
                 arrived: socket.arrived,
                 closed: socket.closed,
                 received: socket.received,
                 told_closed: socket.told_closed,
-                sent: socket.sent.clone(),
                 bad_receive: socket.bad_receive,
                 after_end: socket.after_end,
                 reading: socket.reader.is_some(),
@@ -661,7 +803,6 @@ impl StateKey for World {
                 seen: server.seen.clone(),
                 blocked: server.blocked,
                 out: server.out.iter().copied().collect(),
-                handed: server.handed.clone(),
                 ended: server.ended,
                 heard_end: server.heard_end,
                 owe: server.owe,
@@ -677,6 +818,14 @@ impl StateKey for World {
                 memory.others.as_ref().map_or(0, Charge::bytes),
                 memory.fills,
                 memory.dropped.clone(),
+            ),
+            truth: (
+                shared.truth.quiet_from.map(|at| {
+                    now.since_start()
+                        .saturating_sub(at.since_start())
+                        .min(self.horizon)
+                }),
+                shared.truth.early_idle,
             ),
         }
     }
@@ -704,9 +853,11 @@ impl Model for DatagramRun {
                 dropped: Vec::new(),
             },
             run: RunState::default(),
+            truth: Truth::default(),
             next: None,
         }));
         let idle = IdlePoint::default();
+        let probe = DatagramProbe::default();
         let server = Server {
             shared: shared.clone(),
             delay: setup.delay,
@@ -714,7 +865,7 @@ impl Model for DatagramRun {
             rearms: wrong == Some(Wrong::RearmsForever),
         };
         let world = {
-            let (shared, idle) = (shared.clone(), idle.clone());
+            let (shared, idle, probe) = (shared.clone(), idle.clone(), probe.clone());
             move |fcx: Cx| async move {
                 lock(&shared).run.world = Some(fcx.clone());
                 let runner = shared.clone();
@@ -724,7 +875,7 @@ impl Model for DatagramRun {
                     let _ = fcx
                         .region(|region| async move {
                             lock(&runner).run.region = Some(region.clone());
-                            run(region, runner, server, wrong).await;
+                            run(region, runner, server, wrong, (setup.limits, probe)).await;
                             Ok(())
                         })
                         .await;
@@ -757,6 +908,8 @@ impl Model for DatagramRun {
             run: LabRun::new(Seed::from_u64(0), world),
             shared,
             idle,
+            horizon: setup.horizon(),
+            probe,
         }
     }
 
@@ -811,6 +964,10 @@ impl Model for DatagramRun {
         }
         world.idle.clear();
         world.run.turn();
+        let mut shared = lock(&world.shared);
+        if world.idle.reached() && shared.run.ending.is_none() {
+            shared.settle();
+        }
     }
 
     fn check(&self, world: &World) -> Result<(), Property> {
@@ -839,9 +996,19 @@ impl Model for DatagramRun {
         if socket.after_end {
             return Err(Property::NothingAfterEnd);
         }
+        if shared.truth.early_idle {
+            return Err(Property::IdleNeedsQuiet);
+        }
+        // A run with nothing left to do after the close finishes at once:
+        // it neither waits nor ends with the idle limit.
+        let closed_and_flushed = shared.closed_and_flushed();
+        if closed_and_flushed && (waiting || shared.run.ending == Some(Ending::Idle)) {
+            return Err(Property::CloseEnds);
+        }
         if let Some(ending) = shared.run.ending {
             let reason = match ending {
                 Ending::Finished => server.heard_end || server.ended,
+                Ending::Idle => !shared.truth.early_idle,
                 Ending::Cancelled => shared.run.cancelled,
                 Ending::Timer => false,
             };
@@ -985,5 +1152,19 @@ mod tests {
         assert_eq!(shared.run.ending, Some(Ending::Finished));
         assert_eq!(shared.server.seen, [1, 2]);
         assert_eq!(shared.server.ticks, 1);
+    }
+
+    /// One run by hand, so IdleNeedsQuiet is not met by a run that never
+    /// idles: a millisecond in, a datagram the stack says nothing to, and
+    /// then nothing more. The idle limit ends the run, no sooner than the
+    /// whole limit after that datagram came in.
+    #[test]
+    fn a_quiet_run_ends_at_its_idle_limit_after_the_last_datagram() {
+        let model = DatagramRun::new(Setup::base());
+        let world = by_hand(&model, &[Choice::Tick, Choice::Arrive(Plan::Silent)]);
+        let shared = lock(&world.shared);
+        assert_eq!(shared.run.ending, Some(Ending::Idle));
+        assert_eq!(shared.server.seen, [1]);
+        assert!(shared.now() >= Instant::ZERO + ms(1) + model.setup.limits.idle);
     }
 }

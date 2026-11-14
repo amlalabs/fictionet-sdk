@@ -109,7 +109,7 @@ impl StreamProbe {
 
 /// `at` in microseconds from the start of the run.
 #[cfg(feature = "explore")]
-fn micros(at: Instant) -> i64 {
+pub(super) fn micros(at: Instant) -> i64 {
     i64::try_from(at.since_start().as_micros()).expect("an explored run is short")
 }
 
