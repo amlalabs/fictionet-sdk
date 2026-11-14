@@ -71,6 +71,13 @@ Open on the current core, each with what it needs:
   a forked world names the same place as its twin in the fork, and
   nothing tells the two apart, so giving it back in the fork gives the
   twin back.
+- Fixed, a separate fork case: the bytes a socket's or a connection's
+  stack keeps came out of a fork paid by nothing, so the forked node
+  did not count them. A stack now forks with `Fork::fork_into` and the
+  fork's own budget ([buf/src/fork.rs](../../buf/src/fork.rs), and the
+  `Chunk` fork in [buf/src/chunk.rs](../../buf/src/chunk.rs)). The test
+  is `a_fork_pays_for_what_its_stack_keeps`, in both
+  `src/stdlib/network/udp/proc.rs` and `src/stdlib/network/tcp/proc.rs`.
 
 Earlier negative adoption trials are described in [budget.md](budget.md)
 and [world.md](world.md).
