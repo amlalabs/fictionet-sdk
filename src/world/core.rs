@@ -506,6 +506,9 @@ pub(super) struct Core {
     /// by inbox and then age, with what each one's packet needs, found
     /// also by the proc that waits.
     pub(super) posts: IndexedTable<PostKey, Poster, PROCS>,
+    /// The blocks of memory the world keeps bytes in, and what pays for
+    /// each.
+    pub(super) buffers: super::buffers::Buffers,
 }
 
 // A walk over every attachment that found none called a name finds that
@@ -576,6 +579,7 @@ impl Core {
             attachments: Arena::new(),
             asks: IndexedArena::new(),
             posts: IndexedTable::new(),
+            buffers: super::buffers::Buffers::new(),
         };
         #[cfg(all(verus_keep_ghost, verus_world))]
         proof! { verus_proofs::new_kept(made); }
@@ -1586,6 +1590,7 @@ impl Core {
             Lives::of(self.asks.iter().map(|(id, _)| id)),
             self.budgets.charge_places(),
         )
+        .with_buffers(self.buffers.lives())
     }
 
     /// Reads every time and id in the core by `basis`, and renumbers the
@@ -1703,6 +1708,7 @@ impl Core {
                 poster,
             );
         }
+        self.buffers.rebase(basis);
     }
 
     /// Sets the generations of every arena to zero, once every id into
@@ -1713,6 +1719,7 @@ impl Core {
         self.budgets.renumber();
         self.attachments.renumber();
         self.asks.renumber();
+        self.buffers.renumber();
     }
 
     // Links.
@@ -2301,6 +2308,7 @@ impl Core {
         let retired = self.budgets.end_waits(&gone);
         self.budgets.let_go_of_all(&gone);
         self.budgets.retire(node, &gone);
+        self.buffers.retired(&self.budgets);
         // Their procs try again, against the root.
         for at in 0..retired.waiters.len() {
             self.ready(*retired.waiters.get(at).expect("within the length"));
