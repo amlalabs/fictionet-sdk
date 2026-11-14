@@ -11,7 +11,10 @@
 //! TLC does, so a large real state costs it a few bytes. Where the state
 //! has no end, [`explore_to_depth`] bounds the walk by the number of
 //! choices from the start instead, and explores each state from its
-//! shortest distance so that none within that number is missed.
+//! shortest distance so that none within that number is missed. Where
+//! the graph would not fit in memory, [`explore_set`] walks every state
+//! keeping only the fingerprints and the path it is on: it checks every
+//! state and finds deadlocks, but keeps no graph to find cycles in.
 //!
 //! Safety is [`Model::check`], run on every arrival before merging. Liveness is checked
 //! on the graph once it is built:
@@ -244,7 +247,7 @@ pub use fictionet_http2_rules::{
 };
 pub use search::{
     After, Begun, Bounds, Ceiling, FromStates, Pieces, Report, Then, Verdict, audit, explore,
-    explore_in_pieces, explore_to_depth, prefixes, replay,
+    explore_in_pieces, explore_set, explore_to_depth, prefixes, replay,
 };
 
 use std::fmt::Debug;
@@ -363,6 +366,9 @@ pub enum Expect {
     Eventually,
     /// A terminal state or fair cycle that misses the recurring predicate.
     Recurrence,
+    /// From [`explore_set`]: every state passed the check and none is a
+    /// deadlock; cycles were not looked for.
+    HoldsBySet,
 }
 
 impl Expect {
@@ -375,6 +381,7 @@ impl Expect {
             Expect::Livelock => matches!(verdict, Verdict::Livelock { .. }),
             Expect::Eventually => matches!(verdict, Verdict::Eventually { .. }),
             Expect::Recurrence => matches!(verdict, Verdict::Recurrence { .. }),
+            Expect::HoldsBySet => matches!(verdict, Verdict::HoldsBySet),
         }
     }
 }
