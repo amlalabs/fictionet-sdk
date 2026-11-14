@@ -1,5 +1,6 @@
 use super::*;
 use fictionet::stdlib::layer::ScopeSource;
+use fictionet::stdlib::network::DatagramSocketExt;
 
 struct Client {
     quic: quiche::Connection,
@@ -183,7 +184,6 @@ fn listener_stack_with_controller(
         &child_scopes,
         &fictionet::stdlib::layer::Budgets::default(),
         config,
-        std::time::Instant::now(),
         Some(local),
     );
     httpd::Responder::new(Recording { local, seen }).http3_listener(&child_scopes, listener)
@@ -306,7 +306,7 @@ fn world_udp_host_serves_several_http3_connections_on_one_socket() {
             if peers.iter().all(|peer| peer.finished) {
                 break;
             }
-            let (mut bytes, source) = socket.recv(&fcx).await?;
+            let (mut bytes, source) = fcx.until_cancelled(socket.recv()).await?;
             assert_eq!(source, local);
             let header = quiche::Header::from_slice(&mut bytes, 16).unwrap();
             let peer = peers
@@ -411,7 +411,7 @@ fn world_http3_transfers_recover_from_bidirectional_handshake_and_packet_loss() 
                     match fcx
                         .race(
                             Some((fcx.now() + timeout).min(finish_by)),
-                            socket.recv(&fcx),
+                            fcx.until_cancelled(socket.recv()),
                         )
                         .await
                     {
@@ -472,7 +472,6 @@ fn refused_listener_admission_allocates_nothing() {
             validation: AddressValidation::Accept,
             cancel: |_| 0u32.into(),
         };
-        let epoch = std::time::Instant::now();
         // Configuration and caller-owned input precede admission. A refused
         // listener must not create its endpoint, queues or packet copies.
         let input = DatagramEvent::Datagram(Datagram::new(
@@ -489,8 +488,7 @@ fn refused_listener_admission_allocates_nothing() {
                 fixed: 0,
             },
             || {
-                let mut listener =
-                    Listener::new(cx.child_scopes(), cx.budgets(), config, epoch, None);
+                let mut listener = Listener::new(cx.child_scopes(), cx.budgets(), config, None);
                 let result = listener.on_event(&mut env, input).unwrap();
                 assert!(matches!(result, Admit::Blocked(_)));
                 Charged::new((listener, result), budget.used())
@@ -556,14 +554,13 @@ fn an_unread_connection_does_not_block_another_http3_handler() {
             validation: AddressValidation::Accept,
             cancel: |_| 0x10cu32.into(),
         },
-        std::time::Instant::now(),
         Some(local),
     );
     let stack = Chain::new(
         listener,
         Children::new(2, 0, move |_, accepted: Accepted, _| {
             Some(if accepted.info.peer == Some(blocked) {
-                Boxed::new(Unread)
+                Boxed::<_, _>::new(Unread)
             } else {
                 Boxed::new(
                     httpd::Responder::new(Echo { streamed: false })
@@ -745,7 +742,6 @@ fn an_exhausted_listener_budget_refuses_new_connections_and_keeps_the_others() {
         &child_scopes,
         &fictionet::stdlib::layer::Budgets::default(),
         config,
-        std::time::Instant::now(),
         Some(local),
     );
     let stack = httpd::Responder::new(Recording {
@@ -806,7 +802,6 @@ fn a_retry_listener_keeps_no_state_until_a_client_proves_its_address() {
         &child_scopes,
         &fictionet::stdlib::layer::Budgets::default(),
         config,
-        std::time::Instant::now(),
         Some(local),
     );
     let stack = httpd::Responder::new(Recording {

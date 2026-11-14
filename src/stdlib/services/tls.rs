@@ -103,7 +103,9 @@ use fictionet::sync::Mutex;
 pub use rustls::ServerConfig;
 
 use fictionet::Cx;
+use fictionet::RunConnection;
 use fictionet::stdlib::network::{ConnError, Connection};
+use fictionet::world::Env;
 
 /// The name of a TLS alert, or "unknown" for an unrecognized code.
 pub fn alert_name(code: u8) -> &'static str {
@@ -287,7 +289,7 @@ fn answer(answered: &Answered, config: Option<SelectedConfig>) {
 
 /// Moves the handshake on until `done` says it has gone far enough, or it
 /// fails. A failure that sends an alert is returned once the alert is out.
-fn poll_handshake<C: Connection>(
+fn poll_handshake<C: RunConnection>(
     tls: &mut Opened<TlsLayer, C>,
     fcx: &Cx,
     cx: &mut Context<'_>,
@@ -322,7 +324,7 @@ fn poll_handshake<C: Connection>(
 ///
 /// `start` is the world's date when the run started: the connection's
 /// [`run_state`] reads its time from it and the run's clock.
-pub async fn server<C: Connection>(
+pub async fn server<C: RunConnection>(
     fcx: &Cx,
     start: SystemTime,
     conn: C,
@@ -332,7 +334,7 @@ pub async fn server<C: Connection>(
 
 /// [`server`], failing with how the hello went wrong. A malformed hello
 /// gets rustls' fatal alert first. Input that is not TLS gets no answer.
-pub async fn server_detailed<C: Connection>(
+pub async fn server_detailed<C: RunConnection>(
     fcx: &Cx,
     start: SystemTime,
     conn: C,
@@ -366,7 +368,7 @@ pub struct ClientHello<C> {
     answered: Answered,
 }
 
-impl<C: Connection> ClientHello<C> {
+impl<C: RunConnection> ClientHello<C> {
     /// The name the client asked for (SNI), such as `api.stripe.com`. `None`
     /// if the client sent no name, for example when it connected to a bare
     /// IP address.
@@ -441,7 +443,7 @@ pub struct TlsConnection<C> {
     tls: Opened<TlsLayer, C>,
 }
 
-impl<C: Connection> TlsConnection<C> {
+impl<C: RunConnection> TlsConnection<C> {
     /// The connection underneath.
     pub fn inner(&self) -> &C {
         self.tls.conn()
@@ -453,14 +455,17 @@ impl<C: Connection> TlsConnection<C> {
     }
 }
 
-impl<C: Connection> Connection for TlsConnection<C> {
+impl<S, P, C> Connection<S, P> for TlsConnection<C>
+where
+    C: RunConnection,
+    Opened<TlsLayer, C>: Connection<S, P>,
+{
     fn poll_read(
         &mut self,
-        fcx: &Cx,
-        cx: &mut Context<'_>,
+        env: &mut Env<'_, S, P>,
         buf: &mut [u8],
     ) -> Poll<Result<usize, ConnError>> {
-        match self.tls.poll_read(fcx, cx, buf) {
+        match self.tls.poll_read(env, buf) {
             read @ Poll::Ready(Ok(_)) => read,
             // A protocol failure is the reader's to hear at once, before its
             // alert is out, and before a failure of the connection
@@ -472,23 +477,22 @@ impl<C: Connection> Connection for TlsConnection<C> {
 
     fn poll_write(
         &mut self,
-        fcx: &Cx,
-        cx: &mut Context<'_>,
+        env: &mut Env<'_, S, P>,
         data: &[u8],
     ) -> Poll<Result<usize, ConnError>> {
-        self.tls.poll_write(fcx, cx, data)
+        self.tls.poll_write(env, data)
     }
 
-    fn poll_flush(&mut self, fcx: &Cx, cx: &mut Context<'_>) -> Poll<Result<(), ConnError>> {
-        self.tls.poll_flush(fcx, cx)
+    fn poll_flush(&mut self, env: &mut Env<'_, S, P>) -> Poll<Result<(), ConnError>> {
+        self.tls.poll_flush(env)
     }
 
-    fn poll_shutdown(&mut self, fcx: &Cx, cx: &mut Context<'_>) -> Poll<Result<(), ConnError>> {
-        self.tls.poll_shutdown(fcx, cx)
+    fn poll_shutdown(&mut self, env: &mut Env<'_, S, P>) -> Poll<Result<(), ConnError>> {
+        self.tls.poll_shutdown(env)
     }
 
-    fn poll_gone(&self, cx: &mut Context<'_>) -> Poll<()> {
-        self.tls.poll_gone(cx)
+    fn poll_gone(&self, env: &mut Env<'_, S, P>) -> Poll<()> {
+        self.tls.poll_gone(env)
     }
 }
 

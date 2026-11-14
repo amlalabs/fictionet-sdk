@@ -6,10 +6,10 @@ use fictionet::stdlib::layer::{
     Admit, Budget, ByteStream, ChargedBytes, Chunk, Driver, EventOf, Layer, StreamCommand,
     StreamEvent,
 };
-use fictionet::stdlib::network::{ConnError, Connection, Read};
+use fictionet::stdlib::network::{ConnError, Read};
 #[cfg(feature = "explore")]
 use fictionet::time::Instant;
-use fictionet::{Cx, Timer};
+use fictionet::{Cx, RunConnection, Timer};
 
 use super::job::Jobs;
 use super::lifetime::{Expiry, Lifetime, Outstanding};
@@ -182,7 +182,7 @@ impl<L, C> Live<L, C>
 where
     L: Layer<Lower = ByteStream>,
     L::Work: Job<Done = L::Done>,
-    C: Connection,
+    C: RunConnection,
 {
     /// Leaves a copy of the runner's state in `probe`.
     #[cfg(feature = "explore")]
@@ -374,7 +374,8 @@ where
                     self.buf = read_buffer(self.driver.budget());
                 }
                 if let Some(buf) = &mut self.buf {
-                    match self.conn.poll_read_owned(fcx, cx, buf) {
+                    let conn = &mut self.conn;
+                    match fcx.poll_unless_cancelled(cx, |env| conn.poll_read_owned(env, buf)) {
                         Poll::Ready(Ok(Read::Copied(0))) => {
                             self.input = Some(StreamEvent::Ended);
                         }
@@ -450,7 +451,7 @@ where
                     if chunk.is_empty() {
                         return Admit::Taken;
                     }
-                    match conn.poll_write_chunk(fcx, cx, &chunk) {
+                    match fcx.poll_unless_cancelled(cx, |env| conn.poll_write_chunk(env, &chunk)) {
                         // A connection that takes nothing of a write is closed.
                         Poll::Ready(Ok(0)) => {
                             failed = Some(ConnError::Closed);
@@ -473,7 +474,7 @@ where
                         Poll::Pending => Admit::Blocked(StreamCommand::Write(chunk)),
                     }
                 }
-                StreamCommand::End => match conn.poll_shutdown(fcx, cx) {
+                StreamCommand::End => match fcx.poll_with(cx, |env| conn.poll_shutdown(env)) {
                     Poll::Ready(Ok(())) => {
                         lifetime.end_output();
                         Admit::Taken
@@ -504,7 +505,8 @@ where
             }
             // Bytes count as written once the connection has handed them on.
             if self.unflushed > 0 {
-                match self.conn.poll_flush(fcx, cx) {
+                let conn = &mut self.conn;
+                match fcx.poll_with(cx, |env| conn.poll_flush(env)) {
                     Poll::Ready(Ok(())) => {
                         self.unreported += std::mem::take(&mut self.unflushed);
                         moved = true;

@@ -60,7 +60,17 @@
 //!   changes. No update may be lost or counted twice, `Ok` must hand back
 //!   the value swapped out, `Err` only a value the change refuses, and
 //!   takes must stay within the limit. A count whose compare-exchange is a
-//!   plain store must lose an update.
+//!   plain store must lose an update. Each case also runs on a count whose
+//!   weak compare-exchange fails spuriously once.
+//! - [`budget_wake`]: the budget's real wake protocol (`take_with`,
+//!   `release`, `wake_when_freed`) on runner threads, one atomic operation
+//!   at a time in every order, a scheduler standing in for the counts and
+//!   the waiter list. No charge may be lost or counted twice, the count
+//!   stays within the limit, a need past the limit never waits, no
+//!   refused runner sleeps for good while its need fits, and no runner is
+//!   woken over and over while nothing frees, also with a weak
+//!   compare-exchange that fails spuriously. Each rule taken out of the
+//!   protocol finds what it guards broken.
 //! - [`runners`]: the real datagram and stream runners over a small family
 //!   of layers, some of which do nothing when their timer fires and one of
 //!   which asks for a timer at the time of its call. The property is that
@@ -172,6 +182,7 @@
 mod alloc;
 pub mod arena;
 pub mod budget_retry;
+pub mod budget_wake;
 pub mod children;
 pub mod codec;
 pub mod datagrams;
@@ -179,15 +190,12 @@ pub mod dissector;
 pub mod dissector_tls;
 pub mod http2_detect;
 pub mod http2_flow;
-pub mod http2_flow_rules;
-pub mod http2_goaway_rules;
 pub mod http2_layer_children;
 pub mod http2_layer_flow;
 pub mod http2_layer_streams;
 pub mod http2_refusal;
 pub mod http2_session;
 pub mod http2_session_streams;
-pub mod http2_stream_rules;
 pub mod http2_switch;
 pub mod lab;
 pub mod lab_clock;
@@ -211,6 +219,7 @@ pub mod runners;
 mod search;
 pub mod ssh_channel;
 pub mod stream;
+pub mod tcp_connection;
 pub mod tcp_port_zero_binding;
 pub mod tcp_port_zero_socket;
 pub mod tls_contract_dns;
@@ -219,6 +228,7 @@ pub mod tls_contract_secure;
 pub mod tls_layer;
 pub mod tls_starttls;
 pub mod tls_write;
+pub mod udp_socket;
 pub mod websocket_assembly;
 pub mod websocket_echo;
 pub mod websocket_messages;
@@ -226,6 +236,11 @@ pub mod world;
 pub mod world_core;
 pub mod world_edge;
 
+/// RFC 9113's rules, in their own crate so that the fv specifications
+/// judge by the same ones.
+pub use fictionet_http2_rules::{
+    flow as http2_flow_rules, goaway as http2_goaway_rules, streams as http2_stream_rules,
+};
 pub use search::{Bounds, Ceiling, Report, Verdict, audit, explore, explore_to_depth, replay};
 
 use std::fmt::Debug;

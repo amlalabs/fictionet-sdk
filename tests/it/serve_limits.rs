@@ -3,6 +3,7 @@
 //! same limits, budget and seed as HTTP/1.
 
 use crate::common::io;
+use fictionet::RunConnection;
 use fictionet_test_support::world;
 
 use fictionet_extras::hyper_io;
@@ -29,7 +30,7 @@ use fictionet::stdlib::web::httpd::{
     self, Body, Closing, Exchange, Handler, Http1, HttpOptions, Limits, Reply,
 };
 use fictionet::stdlib::{
-    network::{Connection, ConnectionExt, ip, tcp},
+    network::{ConnectionExt, ip, tcp},
     protocols::http1,
 };
 use fictionet::{Cx, pair};
@@ -231,7 +232,7 @@ fn a_client_that_stops_reading_times_out() {
         let mut conn = client
             .connect(&fcx, SocketAddr::new(SERVER.into(), 7))
             .await?;
-        conn.write_all(&fcx, b"go\n").await?;
+        fcx.until_cancelled(conn.write_all(b"go\n")).await?;
         let outcome = finished.await.unwrap();
         assert_eq!(
             outcome,
@@ -470,7 +471,7 @@ fn a_response_cut_off_by_a_reset_is_logged_incomplete() {
         let mut conn = client
             .connect(&fcx, SocketAddr::new(SERVER.into(), 80))
             .await?;
-        conn.write_all(&fcx, b"GET / HTTP/1.1\r\nHost: a.test\r\n\r\n")
+        fcx.until_cancelled(conn.write_all(b"GET / HTTP/1.1\r\nHost: a.test\r\n\r\n"))
             .await?;
         let head = io::read_some(&fcx, &mut conn, 64).await;
         assert!(head.starts_with(b"HTTP/1.1 200 OK\r\n"));
@@ -479,15 +480,14 @@ fn a_response_cut_off_by_a_reset_is_logged_incomplete() {
         let mut conn = client
             .connect(&fcx, SocketAddr::new(SERVER.into(), 80))
             .await?;
-        conn.write_all(
-            &fcx,
-            b"GET / HTTP/1.1\r\nHost: a.test\r\nConnection: close\r\n\r\n",
+        fcx.until_cancelled(
+            conn.write_all(b"GET / HTTP/1.1\r\nHost: a.test\r\nConnection: close\r\n\r\n"),
         )
         .await?;
         let mut all = Vec::new();
         let mut buf = vec![0u8; 64 << 10];
         loop {
-            match conn.read(&fcx, &mut buf).await? {
+            match fcx.until_cancelled(conn.read(&mut buf)).await? {
                 0 => break,
                 n => all.extend_from_slice(&buf[..n]),
             }
@@ -510,9 +510,8 @@ fn http2_caps_the_streams_a_connection_opens() {
         let mut conn = client
             .connect(&fcx, SocketAddr::new(SERVER.into(), 80))
             .await?;
-        conn.write_all(
-            &fcx,
-            b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n\x00\x00\x00\x04\x00\x00\x00\x00\x00",
+        fcx.until_cancelled(
+            conn.write_all(b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n\x00\x00\x00\x04\x00\x00\x00\x00\x00"),
         )
         .await?;
         let mut got = io::read_some(&fcx, &mut conn, 9).await;
@@ -1010,7 +1009,7 @@ fn http1_pending_metadata_releases_on_reset() {
             "GET / HTTP/1.1\r\nHost: a.test\r\nX-Large: {}\r\n\r\n",
             "x".repeat(4096)
         );
-        conn.write_all(&fcx, head.as_bytes()).await?;
+        fcx.until_cancelled(conn.write_all(head.as_bytes())).await?;
         fcx.idle().await?;
         assert_eq!(waiting.load(std::sync::atomic::Ordering::SeqCst), 1);
         assert!(budget.used() >= 4096);
@@ -1150,7 +1149,7 @@ fn default_first_bytes_uses_the_header_deadline() {
         let result = fcx
             .race(
                 Some(start + Duration::from_secs(1)),
-                conn.read(&fcx, &mut [0; 1]),
+                fcx.until_cancelled(conn.read(&mut [0; 1])),
             )
             .await;
         assert!(matches!(result, Ok(Ok(0))));
@@ -1160,7 +1159,7 @@ fn default_first_bytes_uses_the_header_deadline() {
 }
 
 /// Reads one Content-Length response without consuming the next response.
-async fn keep_alive_response(fcx: &Cx, conn: &mut impl Connection) -> http1::Response {
+async fn keep_alive_response(fcx: &Cx, conn: &mut impl RunConnection) -> http1::Response {
     let deadline = fcx.now() + Duration::from_secs(1);
     let mut bytes = io::read_until_async(fcx, conn, deadline, b"\r\n\r\n")
         .await
@@ -1179,7 +1178,10 @@ async fn keep_alive_response(fcx: &Cx, conn: &mut impl Connection) -> http1::Res
         let mut buf = [0; 4096];
         while bytes.len() < end {
             let want = buf.len().min(end - bytes.len());
-            let n = conn.read(fcx, &mut buf[..want]).await.unwrap();
+            let n = fcx
+                .until_cancelled(conn.read(&mut buf[..want]))
+                .await
+                .unwrap();
             assert_ne!(n, 0, "EOF before response body ends");
             bytes.extend_from_slice(&buf[..n]);
         }
@@ -1207,19 +1209,18 @@ fn upgrade_keep_alive_preserves_header_timeout() {
         let mut conn = client
             .connect(&fcx, SocketAddr::new(SERVER.into(), 80))
             .await?;
-        conn.write_all(
-            &fcx,
+        fcx.until_cancelled(conn.write_all(
             b"GET / HTTP/1.1\r\nHost: a.test\r\nConnection: upgrade\r\nUpgrade: websocket\r\n\r\n",
-        )
+        ))
         .await?;
         let response = keep_alive_response(&fcx, &mut conn).await;
         assert_eq!(response.head.status, 200);
         assert_eq!(response.body, b"xxxx");
-        conn.write_all(&fcx, b"GET /").await?;
+        fcx.until_cancelled(conn.write_all(b"GET /")).await?;
         let result = fcx
             .race(
                 Some(fcx.now() + Duration::from_secs(1)),
-                conn.read(&fcx, &mut [0; 1]),
+                fcx.until_cancelled(conn.read(&mut [0; 1])),
             )
             .await;
         assert!(matches!(result, Ok(Ok(0))));
@@ -1239,7 +1240,7 @@ fn silent_limit_failure() {
         let result = fcx
             .race(
                 Some(fcx.now() + Duration::from_secs(1)),
-                conn.read(&fcx, &mut [0; 1]),
+                fcx.until_cancelled(conn.read(&mut [0; 1])),
             )
             .await;
         // Silence is a deadline, not the EOF required for limit rejection.
@@ -1259,8 +1260,8 @@ fn partial_200_not_rejection() {
             let mut listener = server.listen(80)?;
             fcx.spawn(move |fcx| async move {
                 let mut peer = listener.accept(&fcx).await?;
-                peer.write_all(&fcx, bytes).await?;
-                peer.shutdown(&fcx).await?;
+                fcx.until_cancelled(peer.write_all(bytes)).await?;
+                fcx.until_cancelled(peer.shutdown()).await?;
                 Ok(())
             });
             let mut conn = client
@@ -1270,7 +1271,7 @@ fn partial_200_not_rejection() {
             let result = fcx
                 .race(
                     Some(fcx.now() + Duration::from_secs(1)),
-                    conn.read(&fcx, &mut first),
+                    fcx.until_cancelled(conn.read(&mut first)),
                 )
                 .await;
             // A response byte, including a non-200 status, is not rejection EOF.
@@ -1321,13 +1322,13 @@ fn peer_admission_is_shared_by_machines_and_dns() {
             Ipv4Addr::new(10, 0, 0, 2),
         );
         let mut first = m.tcp.connect(&fcx, "104.18.0.2:7".parse()?).await?;
-        first.write_all(&fcx, b"hello\n").await?;
+        fcx.until_cancelled(first.write_all(b"hello\n")).await?;
         assert_eq!(io::read_some(&fcx, &mut first, 1).await, b"x");
         let mut second = m.tcp.connect(&fcx, "104.18.0.3:7".parse()?).await?;
         let result = fcx
             .race(
                 Some(fcx.now() + Duration::from_secs(1)),
-                second.read(&fcx, &mut [0; 1]),
+                fcx.until_cancelled(second.read(&mut [0; 1])),
             )
             .await;
         assert!(matches!(
@@ -1338,7 +1339,7 @@ fn peer_admission_is_shared_by_machines_and_dns() {
         let result = fcx
             .race(
                 Some(fcx.now() + Duration::from_secs(1)),
-                dns.read(&fcx, &mut [0; 1]),
+                fcx.until_cancelled(dns.read(&mut [0; 1])),
             )
             .await;
         assert!(matches!(
@@ -1369,7 +1370,7 @@ fn dns_tcp_uses_the_sandbox_service_budget() {
         let result = fcx
             .race(
                 Some(fcx.now() + Duration::from_secs(1)),
-                conn.read(&fcx, &mut [0; 1]),
+                fcx.until_cancelled(conn.read(&mut [0; 1])),
             )
             .await;
         assert!(matches!(result, Ok(Ok(0))));
@@ -1394,11 +1395,11 @@ fn protocol_detection_does_not_restart_the_first_head_deadline() {
             .await?;
         let start = fcx.now();
         fcx.sleep(Duration::from_millis(70)).await?;
-        conn.write_all(&fcx, b"GET /").await?;
+        fcx.until_cancelled(conn.write_all(b"GET /")).await?;
         let result = fcx
             .race(
                 Some(start + Duration::from_millis(120)),
-                conn.read(&fcx, &mut [0; 1]),
+                fcx.until_cancelled(conn.read(&mut [0; 1])),
             )
             .await;
         assert!(matches!(result, Ok(Ok(0))));

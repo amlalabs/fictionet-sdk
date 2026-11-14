@@ -5,12 +5,12 @@
 //! work between it and the world, and nothing else. There is one runner for
 //! byte streams and one for datagrams:
 //!
-//! - [`stream`] reads a [`Connection`] into a stack's [`ByteStream`] and
+//! - [`stream`] reads a [`Connection`](fictionet::stdlib::network::Connection) into a stack's [`ByteStream`] and
 //!   writes what the stack gives back, with the write completions, the ends
 //!   and the resets between them, until the stack is done. [`Opened`] is
 //!   the same runner for a stack with a byte stream above it, such as TLS:
-//!   it is a [`Connection`] that carries the stack's bytes from above.
-//! - [`datagrams`] runs a stack over [`Datagrams`] on a [`DatagramSocket`],
+//!   it is a [`Connection`](fictionet::stdlib::network::Connection) that carries the stack's bytes from above.
+//! - [`datagrams`] runs a stack over [`Datagrams`] on a [`DatagramSocket`](fictionet::stdlib::network::DatagramSocket),
 //!   one conversation for the socket's whole life.
 //!
 //! Both drive the stack with a [`Driver`]: the world's time, the world's
@@ -20,7 +20,7 @@
 //! gives. [`Polling`] does the same work for a
 //! [`Harness`](fictionet::stdlib::layer::Harness), with or without a world.
 //!
-//! Two pieces join stacks to code written against a [`Connection`]:
+//! Two pieces join stacks to code written against a [`Connection`](fictionet::stdlib::network::Connection):
 //! [`Tunnel`] is a layer that hands the rest of a byte stream to such code,
 //! as what runs after a CONNECT does, and [`Boxed`] is any server stack
 //! behind one type, for whatever picks one at run time.
@@ -86,9 +86,9 @@ use fictionet::stdlib::layer::{
     Admit, Budget, ByteStream, Chunk, Datagram, DatagramCommand, DatagramEvent, Datagrams, Driver,
     DriverError, Layer, NotAfterNow, Starved, Top,
 };
-use fictionet::stdlib::network::{ConnError, ConnInfo, Connection, DatagramSocket, Transport};
+use fictionet::stdlib::network::{ConnError, ConnInfo, Transport};
 use fictionet::sync::Mutex;
-use fictionet::{Cancelled, Cx, RecvError};
+use fictionet::{Cancelled, Cx, RecvError, RunConnection, RunDatagramSocket};
 
 use fictionet_buf::Audit;
 pub(crate) use job::Jobs;
@@ -359,7 +359,7 @@ pub async fn stream<L, C>(
 where
     L: Layer<Lower = ByteStream, Upper = Top>,
     L::Work: Job<Done = L::Done>,
-    C: Connection,
+    C: RunConnection,
 {
     run_stream(
         fcx,
@@ -390,7 +390,7 @@ pub async fn stream_explored<L, C>(
 where
     L: Layer<Lower = ByteStream, Upper = Top>,
     L::Work: Job<Done = L::Done>,
-    C: Connection,
+    C: RunConnection,
 {
     run_stream(
         fcx,
@@ -419,7 +419,7 @@ async fn run_stream<L, C>(
 where
     L: Layer<Lower = ByteStream, Upper = Top>,
     L::Work: Job<Done = L::Done>,
-    C: Connection,
+    C: RunConnection,
 {
     let running = in_region(fcx, move |fcx| async move {
         let mut live = Live::new(&fcx, conn, stack, budget, limits);
@@ -454,7 +454,12 @@ where
                     Some(end) => return Poll::Ready(Ok(end)),
                     // A peer that reset the connection while nothing was
                     // read or written.
-                    None if live.conn().poll_gone(cx).is_ready() => ConnError::Reset,
+                    None if fcx
+                        .poll_with(cx, |env| live.conn().poll_gone(env))
+                        .is_ready() =>
+                    {
+                        ConnError::Reset
+                    }
                     None => return Poll::Pending,
                 },
             };
@@ -522,7 +527,7 @@ pub async fn datagrams<L, D>(
 where
     L: Layer<Lower = Datagrams<SocketAddr>, Upper = Top>,
     L::Work: Job<Done = L::Done>,
-    D: DatagramSocket,
+    D: RunDatagramSocket,
 {
     datagrams_inner(
         fcx,
@@ -550,7 +555,7 @@ pub async fn datagrams_mutated<L, D>(
 where
     L: Layer<Lower = Datagrams<SocketAddr>, Upper = Top>,
     L::Work: Job<Done = L::Done>,
-    D: DatagramSocket,
+    D: RunDatagramSocket,
 {
     datagrams_inner(
         fcx,
@@ -577,7 +582,7 @@ pub async fn datagrams_recreated<L, D>(
 where
     L: Layer<Lower = Datagrams<SocketAddr>, Upper = Top>,
     L::Work: Job<Done = L::Done>,
-    D: DatagramSocket,
+    D: RunDatagramSocket,
 {
     datagrams_inner(
         fcx,
@@ -606,7 +611,7 @@ async fn datagrams_inner<L, D>(
 where
     L: Layer<Lower = Datagrams<SocketAddr>, Upper = Top>,
     L::Work: Job<Done = L::Done>,
-    D: DatagramSocket,
+    D: RunDatagramSocket,
 {
     let info = ConnInfo {
         local: Some(local),
@@ -639,7 +644,7 @@ async fn run_datagrams<L, D>(
 where
     L: Layer<Lower = Datagrams<SocketAddr>, Upper = Top>,
     L::Work: Job<Done = L::Done>,
-    D: DatagramSocket,
+    D: RunDatagramSocket,
 {
     #[cfg(feature = "explore")]
     let (mutation, recreate) = mutation;
@@ -690,7 +695,7 @@ where
                     let tracked = datagram.wants_completion();
                     let (payload, to) = datagram.into_parts();
                     if !datagram_mutation!(mutation, DropSend) {
-                        socket.send_to(&payload, to);
+                        fcx.with_env(|env| socket.send_to(env, &payload, to));
                     }
                     if tracked {
                         completion = Some(DatagramEvent::Sent(1));
@@ -756,7 +761,6 @@ where
         let got = {
             let receive = (input.is_none() || datagram_mutation!(mutation, ReceiveWhileHeld))
                 && !socket_closed;
-            let mut recv = pin!(socket.recv(fcx));
             let mut sleep = pin!(deadline.map(|t| fcx.sleep_until(t)));
             let mut cancelled = pin!(fcx.cancelled());
             poll_fn(|cx| {
@@ -769,7 +773,7 @@ where
                 let done = jobs.poll(Some(fcx), cx, |done| {
                     driver.complete(done).map_err(StackError::Layer)
                 })?;
-                if receive && let Poll::Ready(r) = recv.as_mut().poll(cx) {
+                if receive && let Poll::Ready(r) = fcx.poll_with(cx, |env| socket.poll_recv(env)) {
                     return Poll::Ready(Ok(Some(r)));
                 }
                 let due = sleep

@@ -9,7 +9,7 @@ use vstd::prelude::*;
 use vstd::std_specs::cmp::OrdSpec;
 use vstd::std_specs::range::RangeBoundsSpec;
 
-use super::{Fifo, Seq, Table};
+use super::{Fifo, Seq, Table, Within};
 
 verus! {
     /// This trusted standard library contract exchanges a value with its destination.
@@ -151,6 +151,97 @@ verus! {
         },
     {
         <std::collections::btree_set::Range<'a, T> as Iterator>::next(range)
+    }
+
+    /// The iteration `BTreeMap::range` returns, as an opaque type.
+    #[verifier::external_type_specification]
+    #[verifier::external_body]
+    #[verifier::accept_recursive_types(K)]
+    #[verifier::accept_recursive_types(V)]
+    pub struct MapRange<'a, K, V>(std::collections::btree_map::Range<'a, K, V>);
+
+    /// The entries a range of a map has still to give, in the order it
+    /// gives them. The two contracts below say what they are.
+    pub uninterp spec fn map_range_left<'a, K, V>(range: std::collections::btree_map::Range<'a, K, V>) -> vstd::seq::Seq<(&'a K, &'a V)>;
+
+    /// Whether `key` is within the bounds of a range.
+    pub open spec fn within_bounds<K, Q: ?Sized>(key: K, start: Bound<&Q>, end: Bound<&Q>) -> bool {
+        !vstd::std_specs::btree::before_lower_bound(key, start)
+            && vstd::std_specs::btree::before_upper_bound(key, end)
+    }
+
+    /// The keys of a walk of entries.
+    pub open spec fn entry_keys<'a, K, V>(entries: vstd::seq::Seq<(&'a K, &'a V)>) -> vstd::seq::Seq<K> {
+        entries.map_values(|entry: (&'a K, &'a V)| *entry.0)
+    }
+
+    /// A walk of entries gives exactly the map's entries whose keys are
+    /// within the bounds, each with the map's value, in increasing order
+    /// of key, so each once.
+    pub open spec fn entries_within<'a, K, V, Q: ?Sized>(
+        map: vstd::map::Map<K, V>,
+        entries: vstd::seq::Seq<(&'a K, &'a V)>,
+        start: Bound<&Q>,
+        end: Bound<&Q>,
+    ) -> bool {
+        &&& entry_keys(entries).to_set() == map.dom().filter(|key: K| within_bounds(key, start, end))
+        &&& forall|i: int| 0 <= i < entries.len() ==> map[*(#[trigger] entries[i]).0] == *entries[i].1
+        &&& vstd::std_specs::btree::increasing_seq(entry_keys(entries))
+    }
+
+    /// This trusted standard library contract, with the next one, gives
+    /// the map's entries whose keys are within the bounds, each once, in
+    /// order of key: the range starts with exactly those entries left, each
+    /// with the map's value, in increasing order of key. It says nothing of
+    /// any other entry.
+    #[verifier::external_fn_specification]
+    pub fn map_range<'a, K: Ord + std::borrow::Borrow<Q>, V, A: std::alloc::Allocator + Clone, Q: Ord + ?Sized, R: RangeBounds<Q>>(
+        map: &'a BTreeMap<K, V, A>,
+        range: R,
+    ) -> (result: std::collections::btree_map::Range<'a, K, V>)
+        requires !bounds_cross(range.spec_start_bound(), range.spec_end_bound()),
+        ensures vstd::laws_cmp::obeys_cmp::<K>() && vstd::std_specs::btree::borrowed_key_ordering_matches::<K, Q>() ==>
+            entries_within(map@, map_range_left(result), range.spec_start_bound(), range.spec_end_bound()),
+    {
+        map.range(range)
+    }
+
+    /// This trusted standard library contract is the second half of the
+    /// map range's: each step gives the first entry left and leaves the
+    /// rest, and gives nothing once none is left.
+    #[verifier::external_fn_specification]
+    pub fn map_range_next<'a, K, V>(range: &mut std::collections::btree_map::Range<'a, K, V>) -> (result: Option<(&'a K, &'a V)>)
+        ensures if map_range_left(*old(range)).len() > 0 {
+            &&& result == Some(map_range_left(*old(range))[0])
+            &&& map_range_left(*final(range)) == map_range_left(*old(range)).drop_first()
+        } else {
+            &&& result.is_none()
+            &&& map_range_left(*final(range)) == map_range_left(*old(range))
+        },
+    {
+        <std::collections::btree_map::Range<'a, K, V> as Iterator>::next(range)
+    }
+
+    impl<'a, K, V> vstd::std_specs::iter::IteratorSpecImpl for Within<'a, K, V> {
+        open(super) spec fn obeys_prophetic_iter_laws(&self) -> bool {
+            true
+        }
+
+        open(super) spec fn remaining(&self) -> vstd::seq::Seq<(&'a K, &'a V)> {
+            map_range_left(self.0)
+        }
+
+        open(super) spec fn produces(&self) -> vstd::seq::Seq<bool> {
+            vstd::seq::Seq::new(map_range_left(self.0).len(), |i: int| true)
+        }
+
+        open(super) spec fn decrease(&self) -> Option<nat> {
+            Some(map_range_left(self.0).len())
+        }
+
+        open(super) spec fn peek(&self, index: int) -> Option<(&'a K, &'a V)> {
+            if 0 <= index < map_range_left(self.0).len() { Some(map_range_left(self.0)[index]) } else { None }
+        }
     }
 
     /// This trusted standard library contract removes exactly the least key and returns its entry.

@@ -108,11 +108,14 @@ impl<W: Job> Job for OwnedWork<W> {
 impl<W: Job> Job for ChildWork<W> {
     type Done = (ChildId, W::Done);
     fn cancelled(&self) -> bool {
-        Job::cancelled(&self.work)
+        self.work.as_ref().is_none_or(Job::cancelled)
     }
     fn poll(&mut self, fcx: Option<&Cx>, cx: &mut Context<'_>) -> Poll<Self::Done> {
+        let Some(work) = &mut self.work else {
+            return Poll::Pending;
+        };
         let waker = self.wake.waker(cx.waker());
-        let result = self.work.poll(fcx, &mut Context::from_waker(&waker));
+        let result = work.poll(fcx, &mut Context::from_waker(&waker));
         if result.is_ready() {
             self.finished = true;
         }
@@ -427,6 +430,7 @@ where
 mod tests {
     use super::*;
     use fictionet::stdlib::layer::{Admit, Budget, Env, Top, WorkOwner};
+    use fictionet::world::Env as WorldEnv;
     use fictionet::{Seed, SeededEntropy};
     use std::sync::atomic::AtomicUsize;
 
@@ -1095,28 +1099,22 @@ mod tests {
             }
         }
         struct Waiting;
-        impl Connection for Waiting {
+        impl<S: 'static, P: 'static> Connection<S, P> for Waiting {
             fn poll_read(
                 &mut self,
-                _: &Cx,
-                _: &mut Context<'_>,
+                _: &mut WorldEnv<'_, S, P>,
                 _: &mut [u8],
             ) -> Poll<Result<usize, ConnError>> {
                 Poll::Pending
             }
             fn poll_write(
                 &mut self,
-                _: &Cx,
-                _: &mut Context<'_>,
+                _: &mut WorldEnv<'_, S, P>,
                 _: &[u8],
             ) -> Poll<Result<usize, ConnError>> {
                 Poll::Pending
             }
-            fn poll_shutdown(
-                &mut self,
-                _: &Cx,
-                _: &mut Context<'_>,
-            ) -> Poll<Result<(), ConnError>> {
+            fn poll_shutdown(&mut self, _: &mut WorldEnv<'_, S, P>) -> Poll<Result<(), ConnError>> {
                 Poll::Pending
             }
         }
@@ -1135,7 +1133,11 @@ mod tests {
                     Budget::unlimited(),
                 );
                 std::future::poll_fn(|cx| {
-                    assert!(opened.poll_read(&region, cx, &mut [0; 1]).is_pending());
+                    assert!(
+                        region
+                            .poll_unless_cancelled(cx, |env| opened.poll_read(env, &mut [0; 1]))
+                            .is_pending()
+                    );
                     Poll::Ready(())
                 })
                 .await;

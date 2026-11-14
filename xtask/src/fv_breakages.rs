@@ -476,13 +476,21 @@ pub fn run(live: &Path, only: &[String]) -> Result {
     }
 }
 
+/// Cargo in `fv/`, building the release profile for speed of build rather
+/// than size: every record is a rebuild, and the shipped profile's fat LTO
+/// over one codegen unit costs minutes a link. The checks and their
+/// messages are the same; `panic = "abort"` stays.
 fn cargo(fv: &Path) -> Command {
     let mut c = Command::new("cargo");
     c.current_dir(fv)
         .env_remove("RUSTUP_TOOLCHAIN")
         .env_remove("CARGO")
         .env_remove("RUSTC")
-        .env_remove("RUSTFLAGS");
+        .env_remove("RUSTFLAGS")
+        .env("CARGO_PROFILE_RELEASE_LTO", "false")
+        .env("CARGO_PROFILE_RELEASE_CODEGEN_UNITS", "16")
+        .env("CARGO_PROFILE_RELEASE_INCREMENTAL", "true")
+        .env("CARGO_PROFILE_RELEASE_DEBUG", "0");
     c
 }
 

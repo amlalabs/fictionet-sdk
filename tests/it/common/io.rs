@@ -1,20 +1,21 @@
+use fictionet::RunConnection;
 use std::time::Duration;
 
 use fictionet::prelude::*;
-use fictionet::stdlib::network::{ConnError, Connection};
+use fictionet::stdlib::network::ConnError;
 use fictionet::{Cx, RaceError, time::Instant};
 
 /// Requires EOF by the deadline. Race failures stay separate from transport errors.
 pub async fn read_to_end(
     fcx: &Cx,
-    conn: &mut impl Connection,
+    conn: &mut impl RunConnection,
     deadline: Instant,
 ) -> Result<Result<Vec<u8>, ConnError>, RaceError> {
     fcx.race(Some(deadline), async {
         let mut bytes = Vec::new();
         let mut buf = [0; 4096];
         loop {
-            let n = conn.read(fcx, &mut buf).await?;
+            let n = fcx.until_cancelled(conn.read(&mut buf)).await?;
             if n == 0 {
                 return Ok(bytes);
             }
@@ -25,14 +26,14 @@ pub async fn read_to_end(
 }
 
 /// Reads until `want` bytes arrived, the stream ends, or a second passes.
-pub async fn read_some(fcx: &Cx, conn: &mut impl Connection, want: usize) -> Vec<u8> {
+pub async fn read_some(fcx: &Cx, conn: &mut impl RunConnection, want: usize) -> Vec<u8> {
     let mut got = Vec::new();
     let mut buf = [0u8; 4096];
     while got.len() < want {
         match fcx
             .race(
                 Some(fcx.now() + Duration::from_secs(1)),
-                conn.read(fcx, &mut buf),
+                fcx.until_cancelled(conn.read(&mut buf)),
             )
             .await
         {
@@ -46,7 +47,7 @@ pub async fn read_some(fcx: &Cx, conn: &mut impl Connection, want: usize) -> Vec
 /// Includes the delimiter without read-ahead. EOF and transport errors panic.
 pub async fn read_until_async(
     fcx: &Cx,
-    conn: &mut impl Connection,
+    conn: &mut impl RunConnection,
     deadline: Instant,
     delimiter: &[u8],
 ) -> Result<Vec<u8>, RaceError> {
@@ -55,8 +56,8 @@ pub async fn read_until_async(
         let mut bytes = Vec::new();
         while !bytes.ends_with(delimiter) {
             let mut byte = [0];
-            let n = conn
-                .read(fcx, &mut byte)
+            let n = fcx
+                .until_cancelled(conn.read(&mut byte))
                 .await
                 .expect("read until delimiter");
             assert_ne!(n, 0, "EOF before delimiter");

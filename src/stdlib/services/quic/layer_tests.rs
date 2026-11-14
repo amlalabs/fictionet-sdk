@@ -31,7 +31,6 @@ fn a_stuck_engine_timeout_refuses_an_already_armed_timer() {
         &mut env,
         endpoint,
         None,
-        EngineInstant::now(),
         1,
         |_| 0u32.into(),
         shared,
@@ -57,7 +56,7 @@ fn a_stuck_engine_timeout_refuses_an_already_armed_timer() {
         assert!(at > driver.now());
         driver.set_now(at);
         driver.with_layer(|layer, env| {
-            let now = layer.now(env).unwrap();
+            let now = layer.now(env);
             assert!(layer.schedule(env, now));
         });
     }
@@ -215,7 +214,6 @@ fn a_chain_over_a_draining_connection_ends_with_the_drain() {
     let (client_config, server_config, endpoint) =
         crate::stdlib::services::quic::tests::configs(false);
     let scopes = ScopeSource::default();
-    let epoch = EngineInstant::now();
     let client_at: SocketAddr = "127.0.0.1:4444".parse().unwrap();
     let server_at: SocketAddr = "127.0.0.1:4433".parse().unwrap();
     let layer = |server: Option<Arc<quinn_proto::ServerConfig>>| {
@@ -235,7 +233,6 @@ fn a_chain_over_a_draining_connection_ends_with_the_drain() {
             &mut env,
             endpoint.clone(),
             server,
-            epoch,
             16,
             |_| 0u32.into(),
             shared,
@@ -576,7 +573,6 @@ fn page(seed: u64) -> bool {
     client_config.transport_config(transport.clone());
     server_config.transport_config(transport);
     let scopes = ScopeSource::default();
-    let epoch = EngineInstant::now();
     let client_at: SocketAddr = "127.0.0.1:4444".parse().unwrap();
     let server_at: SocketAddr = "127.0.0.1:4433".parse().unwrap();
     let layer = |server: Option<Arc<quinn_proto::ServerConfig>>| {
@@ -596,7 +592,6 @@ fn page(seed: u64) -> bool {
             &mut env,
             endpoint.clone(),
             server,
-            epoch,
             64,
             |_| 0x100u32.into(),
             shared,

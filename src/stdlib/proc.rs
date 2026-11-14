@@ -58,6 +58,7 @@ use fictionet_buf::Fork;
 
 use super::layer::{Admit, CommandOf, Env as LayerEnv, EventOf, Layer, Port, Top};
 use super::network::Lease;
+use super::network::net::{Element, Fabric};
 use super::network::tcp::ConnectionProc;
 use super::network::udp::SocketProc;
 
@@ -77,6 +78,13 @@ pub trait Procs {
     /// each with the peer's address. A world that runs no sockets names
     /// [`NoStack`]`<Datagrams<SocketAddr>>`.
     type Socket: Layer;
+    /// The elements of the network proc: the stdlib's [`Elem`](super::network::net::Elem), or an
+    /// enum of the world's own that implements [`Element`].
+    type Element: Element;
+    /// The machines of the network proc: [`NoMachine`](super::network::net::NoMachine)
+    /// for a network of elements alone, or the world's machine type,
+    /// which implements [`Machine`](super::network::net::Machine).
+    type Machine;
 }
 
 /// Writes [`Proc`] from its list of stdlib arms, with the world's own
@@ -142,6 +150,8 @@ procs! {
     Socket(SocketProc<K::Socket>),
     /// A port held in the network's port table.
     Lease(Lease),
+    /// The network: its forwarding elements, and the ends they lead to.
+    Fabric(Fabric<K::Element, K::Machine>),
 }
 
 /// The stack above the connections or the sockets of a world that runs

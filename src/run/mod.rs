@@ -14,22 +14,50 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::task::{Context, Poll, Waker};
 
 use crate::time::{Duration, Instant};
-use crate::world::{Edge, Env, LinkEnd, World};
+use crate::world::{AskId, Edge, Env, LinkEnd, Turn, World};
 use crate::{Cx, Result, Seed};
 
+pub mod fabric;
 mod lend;
 mod region;
 mod task;
 
+mod job;
+pub use self::job::{JobRegion, JobStart, Spawn, Spawned};
+
 pub(crate) use self::lend::Lend;
 pub(crate) use self::region::{RegionId, RegionKey};
+pub(crate) use self::task::TaskWaker;
 pub use self::task::{Async, AsyncProcs, AsyncState};
 
-/// The proc type of the run's world, named here and nowhere else: the
-/// stdlib's proc enum, with the run's tasks as its own procs and boxed
-/// stacks above its connections. [`RunStep`](crate::RunStep), the public
-/// bound, is a step of a world with this proc type.
-pub(crate) type RunProc = crate::stdlib::Proc<AsyncProcs>;
+/// The proc type of the run's world: the stdlib's proc enum, with the
+/// run's tasks as its own procs and boxed stacks above its connections.
+/// [`RunStep`](crate::RunStep) bounds a step of a world with this proc
+/// type, and a connection of a run is a [`RunConnection`].
+pub type RunProc = crate::stdlib::Proc<AsyncProcs>;
+
+/// A connection that works in the run's world, which async code moves on
+/// with [`Cx::until_cancelled`]: a
+/// [`Connection<AsyncState, RunProc>`](crate::stdlib::network::Connection),
+/// by a shorter name, as [`RunStep`](crate::RunStep) is for a step.
+/// Every such connection is one.
+pub trait RunConnection: crate::stdlib::network::Connection<AsyncState, RunProc> {}
+
+impl<C: crate::stdlib::network::Connection<AsyncState, RunProc> + ?Sized> RunConnection for C {}
+
+/// A datagram socket that works in the run's world: a
+/// [`DatagramSocket<AsyncState, RunProc>`](crate::stdlib::network::DatagramSocket),
+/// by a shorter name. Every such socket is one.
+pub trait RunDatagramSocket: crate::stdlib::network::DatagramSocket<AsyncState, RunProc> {}
+
+impl<D: crate::stdlib::network::DatagramSocket<AsyncState, RunProc> + ?Sized> RunDatagramSocket
+    for D
+{
+}
+
+/// A connection of the run's world of any type, boxed, as lists of
+/// connections of different types hold them.
+pub type BoxedConnection = Box<dyn crate::stdlib::network::Connection<AsyncState, RunProc>>;
 
 /// The world a run's tasks are procs of.
 pub(crate) type RunWorld = World<AsyncState, RunProc>;
@@ -174,6 +202,7 @@ where
 {
     let mut state = RunState::new(seed, mode);
     let root = state.world.state_mut().regions.add(None);
+    state.world.state_mut().root = Some(root);
     let key = RegionKey::new(root, &state.world.state().regions, &state.shared);
     state.root = Some(key.clone());
     let shared = state.shared.clone();
@@ -225,6 +254,9 @@ struct Queue {
     /// Tasks woken, by their place in spawn order, in the order they were
     /// woken.
     woken: Vec<u64>,
+    /// Asks of steps that are not tasks, answered by the wakers of their
+    /// jobs ([`Spawned`]), in the order they were answered.
+    asks: Vec<AskId>,
     /// Handles dropped where the run's state was out of reach.
     released: Vec<Release>,
     /// Regions cancelled where the run's state was out of reach, and
@@ -239,7 +271,10 @@ struct Queue {
 
 impl Queue {
     fn is_empty(&self) -> bool {
-        self.woken.is_empty() && self.released.is_empty() && self.cancels.is_empty()
+        self.woken.is_empty()
+            && self.asks.is_empty()
+            && self.released.is_empty()
+            && self.cancels.is_empty()
     }
 }
 
@@ -272,6 +307,12 @@ impl Inbox {
     /// ask.
     pub(super) fn schedule(&self, seq: u64) {
         self.push(|q| q.woken.push(seq));
+    }
+
+    /// Notes that ask `ask` of a step that is not a task was answered,
+    /// for the next turn to hand the world.
+    pub(super) fn answer(&self, ask: AskId) {
+        self.push(|q| q.asks.push(ask));
     }
 }
 
@@ -317,7 +358,28 @@ impl RunShared {
             }
             polled
         });
-        polled.unwrap_or_else(|| panic!("{OUTSIDE}"))
+        let polled = polled.unwrap_or_else(|| panic!("{OUTSIDE}"));
+        self.cancel_queued();
+        polled
+    }
+
+    /// Applies the cancels made while the task's `Env` was out, as by a
+    /// connection that cancels a region in its call: a cancel inside the
+    /// run is seen once the call returns, not at the next turn.
+    pub(crate) fn cancel_queued(&self) {
+        let cancels = std::mem::take(&mut self.queue.lock().cancels);
+        if cancels.is_empty() {
+            return;
+        }
+        let applied = self.lend.borrow(|env| {
+            for &(region, stop) in &cancels {
+                env.state().cancel_region(region, stop);
+            }
+        });
+        if applied.is_none() {
+            // The `Env` is out further up: the next turn applies them.
+            self.queue.lock().cancels.extend(cancels);
+        }
     }
 
     /// Calls `with` with the run's state, from inside one of its tasks or
@@ -393,10 +455,12 @@ impl RunState {
             lend: Lend::new(),
             setup: Mutex::new(None),
         });
+        let mut tasks = AsyncState::default();
+        tasks.run = Arc::downgrade(&shared);
         RunState {
             wait: Arc::default(),
+            world: World::new(tasks),
             shared,
-            world: World::new(AsyncState::default()),
             root: None,
             edge: Edge::new(),
             idle_woken: None,
@@ -411,6 +475,12 @@ impl RunState {
     /// comes back for another turn, wakes the idle waits, or waits for the
     /// next deadline: a lab moves its clock there, and a real run reports
     /// it to the executor.
+    ///
+    /// # Panics
+    ///
+    /// If the world ends a task for a misstep: the run steps a task again
+    /// only when it has work, so a task cannot misstep, and one that does
+    /// marks a bug in the runtime.
     fn poll(&mut self, cx: &mut Context<'_>) -> Poll<Result> {
         self.wait.clear();
         let old = {
@@ -421,6 +491,7 @@ impl RunState {
             };
             q.polling = true;
             std::mem::swap(&mut q.woken, &mut self.taken.woken);
+            std::mem::swap(&mut q.asks, &mut self.taken.asks);
             std::mem::swap(&mut q.released, &mut self.taken.released);
             std::mem::swap(&mut q.cancels, &mut self.taken.cancels);
             old
@@ -429,8 +500,10 @@ impl RunState {
         self.begin();
         let before = self.world.state().tasks.stepped;
         let now = self.shared.now().max(self.world.now());
-        crate::world::turn(&mut self.world, &mut self.edge, now)
-            .expect("a run's clock never moves back");
+        settled(
+            crate::world::turn(&mut self.world, &mut self.edge, now)
+                .expect("a run's clock never moves back"),
+        );
         let stepped = self.world.state().tasks.stepped - before;
         if self.shared.mode == RunMode::Lab {
             self.shared.lab_now.set(now.since_start());
@@ -526,6 +599,9 @@ impl RunState {
                 self.world.answer(ask);
             }
         }
+        for ask in self.taken.asks.drain(..) {
+            self.world.answer(ask);
+        }
         let state = self.world.state_mut();
         if std::mem::take(&mut state.wake_all) {
             let asks: Vec<_> = state
@@ -609,6 +685,22 @@ impl LabNow {
             u64::try_from(now.as_nanos()).expect("lab time fits its nanosecond clock"),
             Ordering::Relaxed,
         );
+    }
+}
+
+/// Takes the turn a run's world took, which is settled: a task cannot
+/// misstep, since the run steps it again only when it has work.
+///
+/// # Panics
+///
+/// On a turn the world ended for a misstep, which marks a bug in the
+/// runtime.
+fn settled(turned: Turn) {
+    match turned {
+        Turn::Settled => {}
+        Turn::Ended(proc, misstep) => {
+            panic!("a run's task {proc:?} misstepped, a bug in the runtime: {misstep}")
+        }
     }
 }
 

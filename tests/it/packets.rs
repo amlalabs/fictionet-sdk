@@ -11,10 +11,15 @@ use std::task::Poll;
 use std::time::Duration;
 
 use etherparse::PacketBuilder;
-use fictionet::stdlib::network::route::{Prefix, lan, router};
+use fictionet::stdlib::network::Network;
+use fictionet::stdlib::network::net::{
+    ElementId, Fabric, FabricEvent, FabricId, Lan, Role, Router, run,
+};
+use fictionet::stdlib::network::route::Prefix;
 use fictionet::stdlib::network::{bottleneck, delay, icmp, ip, udp};
 use fictionet::time::ms;
-use fictionet::{Cx, End, Packet, RecvError, pair};
+use fictionet::world::{Env, Step};
+use fictionet::{AsyncState, Cx, End, Packet, RecvError, RunProc, pair};
 
 /// Runs a world to the end, within a minute of world time: its longest
 /// waits are a few seconds.
@@ -652,6 +657,70 @@ fn to4(dst: [u8; 4], tag: u8) -> Packet {
     Packet::new(v4_udp(A4, dst, &[tag]))
 }
 
+/// A router and its fabric, started in `fcx`'s run.
+#[derive(Clone, Copy)]
+struct Routed {
+    fabric: FabricId,
+    router: ElementId,
+}
+
+impl Routed {
+    /// Starts a fabric with one router, `router`, and wires `routes` to it.
+    fn start(fcx: &Cx, router: Router, routes: Vec<(Prefix, End)>) -> Routed {
+        let mut fabric = Fabric::new();
+        let router = fabric.add(router);
+        let routed = Routed {
+            fabric: run::start(fcx, fabric),
+            router,
+        };
+        for (prefix, end) in routes {
+            routed.add(fcx, prefix, end);
+        }
+        routed
+    }
+
+    /// Routes `prefix` to `end`.
+    fn add(self, fcx: &Cx, prefix: Prefix, end: End) {
+        run::wire(
+            fcx,
+            self.fabric,
+            self.router,
+            end,
+            Role::Route(vec![prefix]),
+        );
+    }
+}
+
+/// A LAN and its fabric, started in `fcx`'s run.
+#[derive(Clone, Copy)]
+struct Joined {
+    fabric: FabricId,
+    lan: ElementId,
+}
+
+impl Joined {
+    /// Starts a fabric with one LAN on `subnet`.
+    fn start(fcx: &Cx, subnet: Prefix) -> Joined {
+        let mut fabric = Fabric::new();
+        let lan = fabric.add(Lan::new(subnet));
+        Joined {
+            fabric: run::start(fcx, fabric),
+            lan,
+        }
+    }
+
+    /// Makes `end` the member at `addr`.
+    fn add(self, fcx: &Cx, addr: &str, end: End) {
+        let addr = addr.parse().expect("an address");
+        run::wire(fcx, self.fabric, self.lan, end, Role::Member(addr));
+    }
+
+    /// Makes `end` the gateway.
+    fn gateway(self, fcx: &Cx, end: End) {
+        run::wire(fcx, self.fabric, self.lan, end, Role::Gateway);
+    }
+}
+
 #[test]
 fn prefixes_parse() {
     let p: Prefix = "10.0.0.0/8".parse().unwrap();
@@ -841,7 +910,7 @@ fn router_longest_prefix_add_replace_and_removal_on_close() {
             ("0.0.0.0/0".parse()?, c_router),
             ("::/0".parse()?, d_router),
         ];
-        let r = router(&fcx, routes);
+        let r = Routed::start(&fcx, Router::new(), routes);
 
         // Longest prefix wins, from any cable. The router lowers the TTL.
         let hop = |src, dst, payload: &[u8]| {
@@ -876,7 +945,7 @@ fn router_longest_prefix_add_replace_and_removal_on_close() {
 
         // Add a longer prefix.
         let (e_router, mut e) = pair();
-        r.add("10.1.2.0/24".parse()?, e_router);
+        r.add(&fcx, "10.1.2.0/24".parse()?, e_router);
         c.send(to4([10, 1, 2, 3], 6));
         assert_eq!(recv_soon(&fcx, &mut e).await[28], 6);
         c.send(to4([10, 1, 3, 3], 7));
@@ -884,7 +953,7 @@ fn router_longest_prefix_add_replace_and_removal_on_close() {
 
         // Replace 10.1.0.0/16: the old cable is dropped.
         let (f_router, mut f) = pair();
-        r.add("10.1.0.0/16".parse()?, f_router);
+        r.add(&fcx, "10.1.0.0/16".parse()?, f_router);
         assert_eq!(fcx.recv(&mut b).await, Err(RecvError::Closed));
         c.send(to4([10, 1, 3, 3], 8));
         assert_eq!(recv_soon(&fcx, &mut f).await[28], 8);
@@ -902,29 +971,25 @@ fn router_longest_prefix_add_replace_and_removal_on_close() {
             assert!(recv_within(&fcx, end, ms(30)).await.is_none());
         }
 
-        // The router ends once its last cable has closed and the handle is
-        // gone. The run then ends, which `world` checks.
-        drop(r);
         drop((a, d, f));
         Ok(())
     });
 }
 
 #[test]
-fn router_keeps_running_while_the_handle_can_add_routes() {
+fn a_router_whose_cables_all_closed_still_takes_new_routes() {
     world(|fcx| async move {
         let (a_router, a) = pair();
-        let r = router(&fcx, vec![("10.0.0.0/8".parse()?, a_router)]);
+        let r = Routed::start(&fcx, Router::new(), vec![("10.0.0.0/8".parse()?, a_router)]);
         drop(a);
         fcx.idle().await?;
-        // Every cable is closed, but the handle is alive: a new route works.
+        // Every cable is closed, and a new route works.
         let (b_router, mut b) = pair();
         let (c_router, mut c) = pair();
-        r.add("10.0.0.0/8".parse()?, b_router);
-        r.add("0.0.0.0/0".parse()?, c_router);
+        r.add(&fcx, "10.0.0.0/8".parse()?, b_router);
+        r.add(&fcx, "0.0.0.0/0".parse()?, c_router);
         c.send(to4([10, 0, 0, 1], 1));
         assert_eq!(recv_soon(&fcx, &mut b).await[28], 1);
-        drop(r);
         drop((b, c));
         Ok(())
     });
@@ -934,13 +999,13 @@ fn router_keeps_running_while_the_handle_can_add_routes() {
 fn lan_forwards_unicast_and_floods_ip_group_traffic() {
     world(|fcx| async move {
         let network: Prefix = "192.168.56.0/24".parse()?;
-        let lan = lan(&fcx, network);
+        let lan = Joined::start(&fcx, network);
         let (a_lan, mut a) = pair();
         let (b_lan, mut b) = pair();
         let (c_lan, mut c) = pair();
-        lan.add("192.168.56.10".parse()?, a_lan)?;
-        lan.add("192.168.56.11".parse()?, b_lan)?;
-        lan.add("192.168.56.22".parse()?, c_lan)?;
+        lan.add(&fcx, "192.168.56.10", a_lan);
+        lan.add(&fcx, "192.168.56.11", b_lan);
+        lan.add(&fcx, "192.168.56.22", c_lan);
 
         // Unicast goes only to the member that owns the destination.
         a.send(Packet::new(v4_udp(
@@ -966,7 +1031,7 @@ fn lan_forwards_unicast_and_floods_ip_group_traffic() {
 
         // Reconnecting an address replaces the old member.
         let (new_b_lan, mut new_b) = pair();
-        lan.add("192.168.56.11".parse()?, new_b_lan)?;
+        lan.add(&fcx, "192.168.56.11", new_b_lan);
         assert_eq!(fcx.recv(&mut b).await, Err(RecvError::Closed));
         a.send(Packet::new(v4_udp(
             [192, 168, 56, 10],
@@ -975,10 +1040,11 @@ fn lan_forwards_unicast_and_floods_ip_group_traffic() {
         )));
         assert_eq!(recv_soon(&fcx, &mut new_b).await[28], 5);
 
-        let (outside_lan, _outside) = pair();
-        assert!(lan.add("192.168.57.1".parse()?, outside_lan).is_err());
+        // An address outside the subnet is refused: its end is closed.
+        let (outside_lan, mut outside) = pair();
+        lan.add(&fcx, "192.168.57.1", outside_lan);
+        assert_eq!(fcx.recv(&mut outside).await, Err(RecvError::Closed));
 
-        drop(lan);
         drop((a, b, c, new_b));
         Ok(())
     });
@@ -987,11 +1053,11 @@ fn lan_forwards_unicast_and_floods_ip_group_traffic() {
 #[test]
 fn lan_sends_off_subnet_unicast_to_the_gateway_or_drops_it() {
     world(|fcx| async move {
-        let lan = lan(&fcx, "192.168.56.0/24".parse()?);
+        let lan = Joined::start(&fcx, "192.168.56.0/24".parse()?);
         let (a_lan, mut a) = pair();
         let (b_lan, mut b) = pair();
-        lan.add("192.168.56.10".parse()?, a_lan)?;
-        lan.add("192.168.56.11".parse()?, b_lan)?;
+        lan.add(&fcx, "192.168.56.10", a_lan);
+        lan.add(&fcx, "192.168.56.11", b_lan);
 
         // With no gateway, a packet for another subnet goes nowhere, and
         // the LAN carries on.
@@ -1007,7 +1073,7 @@ fn lan_sends_off_subnet_unicast_to_the_gateway_or_drops_it() {
         // With one, it goes there. The gateway's packets come in like a
         // member's: unicast to the owner, broadcast to everyone.
         let (gw_lan, mut gw) = pair();
-        lan.gateway(gw_lan)?;
+        lan.gateway(&fcx, gw_lan);
         a.send(Packet::new(v4_udp([192, 168, 56, 10], [10, 0, 0, 1], &[3])));
         assert_eq!(recv_soon(&fcx, &mut gw).await[28], 3);
         gw.send(Packet::new(v4_udp([10, 0, 0, 1], [192, 168, 56, 11], &[4])));
@@ -1043,7 +1109,7 @@ fn lan_sends_off_subnet_unicast_to_the_gateway_or_drops_it() {
 
         // A new gateway replaces the old one, which is closed.
         let (gw2_lan, mut gw2) = pair();
-        lan.gateway(gw2_lan)?;
+        lan.gateway(&fcx, gw2_lan);
         assert_eq!(fcx.recv(&mut gw).await, Err(RecvError::Closed));
         a.send(Packet::new(v4_udp([192, 168, 56, 10], [10, 0, 0, 1], &[9])));
         assert_eq!(recv_soon(&fcx, &mut gw2).await[28], 9);
@@ -1060,7 +1126,6 @@ fn lan_sends_off_subnet_unicast_to_the_gateway_or_drops_it() {
             assert!(recv_within(&fcx, end, ms(20)).await.is_none());
         }
 
-        drop(lan);
         drop((a, b));
         Ok(())
     });
@@ -1074,13 +1139,13 @@ fn lan_carries_one_address_family() {
     world(|fcx| async move {
         // IPv6 on an IPv4 LAN is dropped: link-local multicast and unicast
         // alike, gateway or not. IPv4 still flows.
-        let lan4 = lan(&fcx, "192.168.56.0/24".parse()?);
+        let lan4 = Joined::start(&fcx, "192.168.56.0/24".parse()?);
         let (a_lan, mut a) = pair();
         let (b_lan, mut b) = pair();
         let (gw_lan, mut gw) = pair();
-        lan4.add("192.168.56.10".parse()?, a_lan)?;
-        lan4.add("192.168.56.11".parse()?, b_lan)?;
-        lan4.gateway(gw_lan)?;
+        lan4.add(&fcx, "192.168.56.10", a_lan);
+        lan4.add(&fcx, "192.168.56.11", b_lan);
+        lan4.gateway(&fcx, gw_lan);
         a.send(Packet::new(v6_udp(LL_A, LLMNR6, &[1])));
         a.send(Packet::new(v6_udp(LL_A, B6, &[2])));
         // IPv4 link-local stays on the LAN too: no member, so dropped.
@@ -1102,18 +1167,19 @@ fn lan_carries_one_address_family() {
         // An IPv6 LAN forwards unicast, floods multicast, takes no IPv4
         // member and drops IPv4 packets. Link-local unicast is on the LAN,
         // so it never reaches the gateway.
-        let lan6 = lan(&fcx, "fd00::/64".parse()?);
+        let lan6 = Joined::start(&fcx, "fd00::/64".parse()?);
         let fd = |host: u8| -> [u8; 16] { [0xfd, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, host] };
         let (c_lan, mut c) = pair();
         let (d_lan, mut d) = pair();
         let (e_lan, mut e) = pair();
         let (gw6_lan, mut gw6) = pair();
-        lan6.add("fd00::10".parse()?, c_lan)?;
-        lan6.add("fd00::11".parse()?, d_lan)?;
-        lan6.add("fd00::22".parse()?, e_lan)?;
-        lan6.gateway(gw6_lan)?;
-        let (x_lan, _x) = pair();
-        assert!(lan6.add("192.168.56.10".parse()?, x_lan).is_err());
+        lan6.add(&fcx, "fd00::10", c_lan);
+        lan6.add(&fcx, "fd00::11", d_lan);
+        lan6.add(&fcx, "fd00::22", e_lan);
+        lan6.gateway(&fcx, gw6_lan);
+        let (x_lan, mut x) = pair();
+        lan6.add(&fcx, "192.168.56.10", x_lan);
+        assert_eq!(fcx.recv(&mut x).await, Err(RecvError::Closed));
         c.send(Packet::new(v6_udp(fd(0x10), fd(0x11), &[5])));
         assert_eq!(recv_soon(&fcx, &mut d).await[48], 5);
         assert!(recv_within(&fcx, &mut e, ms(20)).await.is_none());
@@ -1132,7 +1198,6 @@ fn lan_carries_one_address_family() {
             assert!(recv_within(&fcx, end, ms(20)).await.is_none());
         }
 
-        drop((lan4, lan6));
         drop((a, b, gw, c, d, e, gw6));
         Ok(())
     });
@@ -1141,13 +1206,13 @@ fn lan_carries_one_address_family() {
 #[test]
 fn lan_forgets_a_member_whose_interface_closed() {
     world(|fcx| async move {
-        let lan = lan(&fcx, "192.168.56.0/24".parse()?);
+        let lan = Joined::start(&fcx, "192.168.56.0/24".parse()?);
         let (a_lan, mut a) = pair();
         let (b_lan, b) = pair();
         let (c_lan, mut c) = pair();
-        lan.add("192.168.56.10".parse()?, a_lan)?;
-        lan.add("192.168.56.11".parse()?, b_lan)?;
-        lan.add("192.168.56.22".parse()?, c_lan)?;
+        lan.add(&fcx, "192.168.56.10", a_lan);
+        lan.add(&fcx, "192.168.56.11", b_lan);
+        lan.add(&fcx, "192.168.56.22", c_lan);
         drop(b);
         fcx.idle().await?;
 
@@ -1167,7 +1232,7 @@ fn lan_forgets_a_member_whose_interface_closed() {
 
         // The address is free for a new member.
         let (b2_lan, mut b2) = pair();
-        lan.add("192.168.56.11".parse()?, b2_lan)?;
+        lan.add(&fcx, "192.168.56.11", b2_lan);
         a.send(Packet::new(v4_udp(
             [192, 168, 56, 10],
             [192, 168, 56, 11],
@@ -1175,9 +1240,6 @@ fn lan_forgets_a_member_whose_interface_closed() {
         )));
         assert_eq!(recv_soon(&fcx, &mut b2).await[28], 3);
 
-        // The LAN ends once every member has closed and the handle is
-        // gone. The run then ends, which `world` checks.
-        drop(lan);
         drop((a, b2, c));
         Ok(())
     });
@@ -1212,55 +1274,109 @@ fn logged(fcx: &Cx, mut from: End, log: Arc<Mutex<Vec<char>>>, mark: char) -> En
     out
 }
 
-/// A broadcast to seven members is seven sends, and the LAN counts each
-/// of them toward its budget, so it yields after eight broadcasts, not
-/// after 64.
-#[test]
-fn lan_fan_out_counts_toward_the_budget() {
-    let log = Arc::new(Mutex::new(Vec::new()));
-    let l = log.clone();
-    world(move |fcx| async move {
-        let done = Arc::new(AtomicBool::new(false));
-        let lan = lan(&fcx, "10.0.0.0/24".parse()?);
-        let (sender_lan, mut sender) = pair();
-        lan.add("10.0.0.1".parse()?, sender_lan)?;
-        let mut members = Vec::new();
-        for i in 0..7u8 {
-            let (lan_side, far) = pair();
-            let addr = IpAddr::V4(Ipv4Addr::new(10, 0, 0, 10 + i));
-            lan.add(addr, lan_side)?;
-            members.push(logged(&fcx, far, l.clone(), 's'));
-        }
-        for i in 0..200u32 {
-            sender.send(Packet::new(v4_udp(
-                [10, 0, 0, 1],
-                [10, 0, 0, 255],
-                &i.to_be_bytes(),
-            )));
-        }
-        ticker(&fcx, l.clone(), done.clone());
-        for far in &mut members {
-            for _ in 0..200 {
-                recv_soon(&fcx, far).await;
-            }
-        }
-        done.store(true, Ordering::SeqCst);
-        drop(lan);
-        drop((sender, members));
-        Ok(())
-    });
-    let log = log.lock().unwrap();
-    assert_eq!(log.iter().filter(|c| **c == 's').count(), 1400);
-    let longest = longest_run(&log);
-    assert!(longest <= 64, "the LAN sent {longest} packets in a row");
-    assert!(longest >= 16, "the test did not load the LAN ({longest})");
+/// What the run's fabrics reported in its state, taken in one step.
+struct FabricReports;
+
+impl Step<AsyncState, RunProc> for FabricReports {
+    type Output = Vec<(FabricId, FabricEvent)>;
+
+    fn step(&mut self, env: &mut Env<'_, AsyncState, RunProc>) -> Poll<Self::Output> {
+        let network = env.state().network();
+        Poll::Ready(std::iter::from_fn(|| network.fabric_event()).collect())
+    }
 }
 
+/// Waits until the run has nothing to do now, which it reaches only when
+/// its fabrics stop stepping, then requires that no fabric reported a
+/// packet that went around a loop or a step it took with no work.
+async fn settles(fcx: &Cx) -> fictionet::Result {
+    fcx.sleep(ms(1)).await?;
+    let reports = fcx.run(FabricReports).await;
+    assert!(reports.is_empty(), "the fabric reported {reports:?}");
+    Ok(())
+}
+
+/// A broadcast to seven members is seven copies, one on each member's
+/// link. A task sends 200 broadcasts at once, and a task at each member
+/// takes them: every member gets every broadcast, in the order sent, every
+/// task ends, and the run settles once the copies are out.
 #[test]
-fn a_router_with_no_routes_and_no_handle_ends() {
+fn lan_fan_out_reaches_every_member_in_order() {
     world(|fcx| async move {
-        drop(router::<End>(&fcx, Vec::new()));
-        Ok(())
+        let lan = Joined::start(&fcx, "10.0.0.0/24".parse()?);
+        let mut members = Vec::new();
+        for i in 0..7u8 {
+            let (lan_side, mut far) = pair();
+            let addr = IpAddr::V4(Ipv4Addr::new(10, 0, 0, 10 + i));
+            lan.add(&fcx, &addr.to_string(), lan_side);
+            members.push(fcx.spawn(move |fcx| async move {
+                for i in 0..200u32 {
+                    let copy = recv_soon(&fcx, &mut far).await;
+                    assert_eq!(copy[28..32], i.to_be_bytes(), "copies come in order");
+                }
+                Ok(())
+            }));
+        }
+        let (sender_lan, mut sender) = pair();
+        lan.add(&fcx, "10.0.0.1", sender_lan);
+        let sending = fcx.spawn(move |_| async move {
+            for i in 0..200u32 {
+                sender.send(Packet::new(v4_udp(
+                    [10, 0, 0, 1],
+                    [10, 0, 0, 255],
+                    &i.to_be_bytes(),
+                )));
+            }
+            Ok(())
+        });
+        sending.join(&fcx).await?;
+        for member in members {
+            member.join(&fcx).await?;
+        }
+        settles(&fcx).await
+    });
+}
+
+/// Three tasks each send 1000 packets through a router as fast as they
+/// can, none of them waiting: every packet reaches the far side of the
+/// router, each task's in the order it sent them, every task ends, and the
+/// run settles once they are through.
+#[test]
+fn a_router_carries_every_packet_of_each_task_in_order() {
+    world(|fcx| async move {
+        let (out_router, mut out) = pair();
+        let routed = Routed::start(
+            &fcx,
+            Router::new(),
+            vec![("1.1.1.1/32".parse()?, out_router)],
+        );
+        let mut senders = Vec::new();
+        for task in 0..3u8 {
+            let (router_side, mut sandbox) = pair();
+            routed.add(&fcx, format!("10.0.{task}.0/24").parse()?, router_side);
+            senders.push(fcx.spawn(move |_| async move {
+                for i in 0..1000u32 {
+                    sandbox.send(Packet::new(v4_udp([10, 0, task, 2], B4, &i.to_be_bytes())));
+                }
+                Ok(())
+            }));
+        }
+        let mut next = [0u32; 3];
+        for _ in 0..3000 {
+            let packet = recv_soon(&fcx, &mut out).await;
+            // The third byte of the IPv4 source names the task.
+            let task = usize::from(packet[14]);
+            assert_eq!(
+                packet[28..32],
+                next[task].to_be_bytes(),
+                "task {task}'s packets come in order"
+            );
+            next[task] += 1;
+        }
+        for sender in senders {
+            sender.join(&fcx).await?;
+        }
+        settles(&fcx).await
     });
 }
 
@@ -1282,15 +1398,17 @@ fn longest_run(log: &[char]) -> usize {
     log.split(|c| *c == 't').map(|s| s.len()).max().unwrap_or(0)
 }
 
-/// The IP splits and the router yield after 64 packets in a row. Each
-/// task's output is logged as it comes out, a turn's worth at a time, by
-/// [`logged`]. These tasks send each packet on as they take it, so this
-/// checks how many they take in a turn. The delay and the bottleneck send
-/// packets on only as time passes, which a ticker that keeps the run busy
-/// would stop; their unit tests in the stdlib check them.
+/// The IP splits yield after 64 packets in a row. Each task's output is
+/// logged as it comes out, a turn's worth at a time, by [`logged`]. These
+/// tasks send each packet on as they take it, so this checks how many they
+/// take in a turn. The delay and the bottleneck send packets on only as
+/// time passes, which a ticker that keeps the run busy would stop; their
+/// unit tests in the stdlib check them. A router is an element of a
+/// fabric, not a task: [`a_router_carries_every_packet_of_each_task_in_order`]
+/// checks it.
 #[test]
 fn each_task_yields_after_64_packets_in_a_row() {
-    for which in ["split_versions", "split_protocols", "router"] {
+    for which in ["split_versions", "split_protocols"] {
         let log = Arc::new(Mutex::new(Vec::new()));
         let l = log.clone();
         world(move |fcx| async move {
@@ -1303,19 +1421,7 @@ fn each_task_yields_after_64_packets_in_a_row() {
             let inner = world_side;
             let out: End = match which {
                 "split_versions" => ip::split_versions(&fcx, inner).0,
-                "split_protocols" => ip::split_protocols(&fcx, inner).1,
-                _ => {
-                    let (out_router, out) = pair();
-                    let r = router(
-                        &fcx,
-                        vec![
-                            ("0.0.0.0/0".parse()?, inner),
-                            ("1.1.1.1/32".parse()?, out_router),
-                        ],
-                    );
-                    drop(r);
-                    out
-                }
+                _ => ip::split_protocols(&fcx, inner).1,
             };
             let mut out = logged(&fcx, out, l.clone(), 'p');
             for _ in 0..1000 {
@@ -1523,11 +1629,11 @@ fn every_task_stops_when_its_region_is_cancelled() {
             keep.extend([w, x, y, z]);
             let (a, b) = pair();
             keep.push(a);
-            let r = router(&fcx, vec![("0.0.0.0/0".parse()?, b)]);
+            let r = Routed::start(&fcx, Router::new(), vec![("0.0.0.0/0".parse()?, b)]);
             let (a, b) = pair();
             keep.push(a);
-            let l = lan(&fcx, "10.0.0.0/24".parse()?);
-            l.add("10.0.0.2".parse()?, b)?;
+            let l = Joined::start(&fcx, "10.0.0.0/24".parse()?);
+            l.add(&fcx, "10.0.0.2", b);
             fcx.idle().await?;
             let _keep = (keep, r, l);
             Err(fictionet::Error::msg("stop"))

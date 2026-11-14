@@ -11,8 +11,9 @@
 //! `previous_response_id` and send only its new input.
 
 use super::*;
+use fictionet::BoxedConnection;
 use fictionet::stdlib::codec::{AssembleError, Fail, PumpError, Side, Stream, Wire, try_pump};
-use fictionet::stdlib::network::{Connection, ConnectionExt};
+use fictionet::stdlib::network::ConnectionExt;
 use fictionet::stdlib::protocols::sse;
 use fictionet::stdlib::protocols::websocket::{self as ws, Message, Messages, close_code};
 use std::collections::{HashMap, VecDeque};
@@ -588,13 +589,15 @@ impl Session {
             }
         }
     }
-    async fn flush(&mut self, cx: &Cx, conn: &mut Box<dyn Connection>) -> Result<(), ()> {
+    async fn flush(&mut self, cx: &Cx, conn: &mut BoxedConnection) -> Result<(), ()> {
         for message in std::mem::take(&mut self.outbox) {
             let bytes = message
                 .to_frame(None)
                 .and_then(|frame| Wire::to_bytes(&frame))
                 .map_err(|_| ())?;
-            conn.write_all(cx, &bytes).await.map_err(|_| ())?;
+            cx.until_cancelled(conn.write_all(&bytes))
+                .await
+                .map_err(|_| ())?;
         }
         Ok(())
     }
@@ -727,7 +730,7 @@ fn broken(fail: &Fail<AssembleError<ws::Error>>) -> u16 {
 }
 
 /// Serves one socket until either side closes it or the world stops.
-async fn serve(model: Model, head: http::request::Parts, cx: Cx, mut conn: Box<dyn Connection>) {
+async fn serve(model: Model, head: http::request::Parts, cx: Cx, mut conn: BoxedConnection) {
     let (tx, mut rx) = mpsc::unbounded_channel();
     let mut session = Session {
         model: model.clone(),
@@ -755,7 +758,9 @@ async fn serve(model: Model, head: http::request::Parts, cx: Cx, mut conn: Box<d
                     if let Poll::Ready(Some(note)) = rx.poll_recv(context) {
                         return Poll::Ready(Wake::Note(note));
                     }
-                    conn.poll_read(&cx, context, &mut buf).map(Wake::Read)
+                    std::pin::Pin::new(&mut cx.until_cancelled(conn.read(&mut buf)))
+                        .poll(context)
+                        .map(Wake::Read)
                 }),
             )
             .await;
@@ -779,7 +784,7 @@ async fn serve(model: Model, head: http::request::Parts, cx: Cx, mut conn: Box<d
     if let Some(close) = close {
         session.outbox.push(close);
         if session.flush(&cx, &mut conn).await.is_ok() {
-            let _ = conn.shutdown(&cx).await;
+            let _ = cx.until_cancelled(conn.shutdown()).await;
         }
     }
 }

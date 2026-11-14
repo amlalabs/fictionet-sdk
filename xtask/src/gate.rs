@@ -13,6 +13,11 @@ use crate::work_slice::{Gib, scoped};
 /// to `--timeout-secs`.
 const KANI_MEMORY: Gib = Gib(12);
 
+/// The limit on each harness's CBMC run, in seconds, unless
+/// `--timeout-secs` gives another: a harness left without one once ran
+/// 350 s and took 4.6 GB.
+pub(crate) const KANI_TIMEOUT_SECS: u64 = 60;
+
 /// The cap on building a grouped Kani run's harnesses: Kani's compiler
 /// takes a crate as large as `fictionet` whole, past a proof's few GiB.
 const KANI_BUILD_MEMORY: Gib = Gib(16);
@@ -150,13 +155,54 @@ pub fn run(args: &[String]) -> Result {
     })
 }
 
+/// What `cargo kani list` writes: each source file with the harnesses
+/// Kani compiled from it, after every macro is expanded.
+#[derive(serde::Deserialize)]
+pub(crate) struct KaniList {
+    #[serde(rename = "standard-harnesses")]
+    pub(crate) harnesses: std::collections::BTreeMap<String, Vec<String>>,
+}
+
+/// The harnesses Kani compiles in `package`'s `target` (`lib` or
+/// `tests`), as `cargo kani list` gives them, built in the same scope as a
+/// harness's build. The list is written into `out`.
+pub(crate) fn kani_list(root: &Path, out: &Path, package: &str, target: &str) -> Result<KaniList> {
+    std::fs::create_dir_all(out)?;
+    let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
+    let mut list = scoped(&cargo, KANI_BUILD_MEMORY);
+    list.args(["kani", "--manifest-path"])
+        .arg(root.join("Cargo.toml"))
+        .args(["-p", package])
+        .arg(format!("--{target}"))
+        .args([
+            "list",
+            "-Z",
+            "stubbing",
+            "-Z",
+            "restrict-vtable",
+            "--format",
+            "json",
+        ])
+        .current_dir(out)
+        .env("CARGO_BUILD_JOBS", "8");
+    let status = {
+        let _slot = crate::kani_slot::take(root, KANI_BUILD_MEMORY)?;
+        list.status()?
+    };
+    if !status.success() {
+        return Err(format!("listing the Kani harnesses of {package} failed: {status}").into());
+    }
+    let text = std::fs::read_to_string(out.join("kani-list.json"))?;
+    Ok(serde_json::from_str(&text)?)
+}
+
 /// Batch explicitly selected passing harnesses in one compiler invocation.
 ///
 /// It runs in two scopes. The first builds the harnesses, with Kani's
 /// `--only-codegen`, under `--build-memory-gib` (16 by default) and no time
 /// limit. The second checks them, reusing that build, under `--memory-gib`
 /// (12 by default).
-/// `--timeout-secs` bounds each harness's CBMC run, through Kani's
+/// `--timeout-secs` (60 by default) bounds each harness's CBMC run, through Kani's
 /// `--harness-timeout`: CBMC reading the harness's program, its symbolic
 /// execution, which unwinds the loops and recursion, and the SAT solve.
 /// The work before CBMC, Kani's linking and instrumentation of the build,
@@ -167,7 +213,7 @@ pub fn kani(args: &[String]) -> Result {
     let mut args = args;
     let mut memory = KANI_MEMORY;
     let mut build_memory = KANI_BUILD_MEMORY;
-    let mut timeout = None;
+    let mut timeout = KANI_TIMEOUT_SECS;
     let gib = |value: &str| -> Result<Gib> {
         let limit = value.parse::<u64>()?;
         if limit == 0 || limit > u64::MAX >> 30 {
@@ -184,7 +230,7 @@ pub fn kani(args: &[String]) -> Result {
                 if limit == 0 {
                     return Err("timeout must be a positive number of seconds".into());
                 }
-                timeout = Some(limit);
+                timeout = limit;
             }
             _ => break,
         }
@@ -237,14 +283,12 @@ pub fn kani(args: &[String]) -> Result {
 
     let mut check = scoped(&cargo, memory);
     kani_args(&mut check);
-    if let Some(seconds) = timeout {
-        check.args([
-            "-Z",
-            "unstable-options",
-            "--harness-timeout",
-            &format!("{seconds}s"),
-        ]);
-    }
+    check.args([
+        "-Z",
+        "unstable-options",
+        "--harness-timeout",
+        &format!("{timeout}s"),
+    ]);
     check.stdout(std::process::Stdio::piped());
     let _slot = crate::kani_slot::take(root, memory)?;
     let began = Instant::now();
@@ -269,11 +313,10 @@ pub fn kani(args: &[String]) -> Result {
          {:.1?} before and around it",
         checked.saturating_sub(cbmc)
     );
-    let limit = timeout.map_or("its".to_string(), |seconds| format!("the {seconds} s"));
     for (harness, before) in &timed_out {
         println!(
-            "Kani check: {harness} timed out at {limit} limit, {before:.1?} into the check, \
-             before CBMC finished"
+            "Kani check: {harness} timed out at the {timeout} s limit, {before:.1?} into the \
+             check, before CBMC finished"
         );
     }
     if !timed_out.is_empty() {

@@ -6,8 +6,8 @@
 //! must retire tracked sends, including local drops. Each connection offers
 //! independently credited, directionally cancellable byte streams above,
 //! plus the connection's application datagram carrier in its control port.
-//! The engine does no socket I/O. The caller supplies its monotonic epoch;
-//! every subsequent timestamp is derived from the layer environment.
+//! The engine does no socket I/O and reads no clock: every time it uses is
+//! the layer environment's, counted from the run's zero.
 //!
 //! This integration is under construction. Adapter queues and outgoing
 //! application backings, wire input, datagram receive arenas and reassembly
@@ -22,7 +22,7 @@ mod layer;
 pub use layer::{FlightProbe, FlightSnapshot, PreparedSnapshot};
 
 pub use layer::{
-    Accepted, AddressValidation, Connections, Control, ControlCommand, ControlEvent, Epoch, Error,
+    Accepted, AddressValidation, Connections, Control, ControlCommand, ControlEvent, Error,
     Listener, ListenerConfig, MakeRunState, Quic, QuicLayer, Stream,
 };
 pub use quinn_proto::version::{QUIC_V1, QUIC_V2, VersionList};

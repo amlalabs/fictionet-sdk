@@ -379,6 +379,8 @@ impl<T: Keys, const N: usize> IndexedArena<T, N> {
                 id.slot_index() as int, (id.slot_generation(), Some(value))),
             result.is_none() ==> final(self).arena().values() == old(self).arena().values(),
             result.is_none() ==> final(self).arena().slot_view() == old(self).arena().slot_view(),
+            result.is_some() ==> old(self).arena().value_updated(final(self).arena(), id, value),
+            result.is_none() ==> old(self).arena().same_contents(final(self).arena()),
             final(self).arena().stored_live() == old(self).arena().stored_live(),
             forall|other: Id<T>| old(self).arena().retired(other) ==> final(self).arena().retired(other),
             forall|other: Id<T>| other.slot_index() != id.slot_index() ==>
@@ -851,7 +853,17 @@ impl<K: Ord + Copy, V: Keys, const N: usize> IndexedTable<K, V, N> {
     /// # Panics
     ///
     /// If `range` starts after it ends.
-    #[cfg_attr(all(verus_keep_ghost, verus_arena), verifier::external)]
+    #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(result =>
+        requires super::super::indexed::verus_proofs::ordered::<K>(),
+            !super::verus_proofs::bounds_cross(vstd::std_specs::range::RangeBoundsSpec::spec_start_bound(&range),
+                vstd::std_specs::range::RangeBoundsSpec::spec_end_bound(&range)),
+        ensures
+            vstd::std_specs::iter::IteratorSpec::obeys_prophetic_iter_laws(&result),
+            vstd::std_specs::iter::IteratorSpec::decrease(&result) is Some,
+            super::verus_proofs::entries_within(self.table(), vstd::std_specs::iter::IteratorSpec::remaining(&result),
+                vstd::std_specs::range::RangeBoundsSpec::spec_start_bound(&range),
+                vstd::std_specs::range::RangeBoundsSpec::spec_end_bound(&range))
+    ))]
     pub fn range(&self, range: impl RangeBounds<K>) -> impl Iterator<Item = (&K, &V)> {
         self.entries.range(range)
     }

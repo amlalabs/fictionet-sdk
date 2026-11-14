@@ -6,12 +6,12 @@
 //! than parsing them, because the proofs sit in `verus!` blocks whose
 //! syntax is not Rust's.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
-use proc_macro2::{Delimiter, Spacing, TokenStream, TokenTree};
+use proc_macro2::{Delimiter, Group, Spacing, TokenStream, TokenTree};
 
 use crate::Result;
 
@@ -24,10 +24,16 @@ pub enum Kind {
     StdContract,
     /// A standard-library type Verus reads as opaque.
     StdType,
+    /// A standard-library type whose fields or variants are stated to
+    /// Verus without proof.
+    StdShape,
     /// A type of ours whose fields Verus does not read.
     OpaqueType,
     /// A body Verus does not read, whose contract it takes as given.
     ExternalBody,
+    /// A contract on a trait's methods that an implementation Verus does
+    /// not read is taken to keep.
+    TraitContract,
     /// An `assume` in a proof.
     Assume,
     /// An `admit` in a proof.
@@ -63,11 +69,14 @@ impl Kind {
 
 /// The `verifier::` attributes that change how Verus checks an item and
 /// leave nothing unproved: which recursive types it accepts, what a loop
-/// sees of the code before it, which solver process checks a function, and
-/// which property a type keeps, which Verus checks wherever one is made.
+/// sees of the code before it, which specification may read the value a
+/// mutable reference ends with, which solver process checks a function,
+/// and which property a type keeps, which Verus checks wherever one is
+/// made.
 const CHECKED: &[&str] = &[
     "accept_recursive_types",
     "loop_isolation",
+    "prophetic",
     "spinoff_prover",
     "type_invariant",
 ];
@@ -78,8 +87,10 @@ impl fmt::Display for Kind {
             Kind::Axiom => "axiom",
             Kind::StdContract => "standard-library contract",
             Kind::StdType => "opaque standard-library type",
+            Kind::StdShape => "standard-library type shape",
             Kind::OpaqueType => "opaque type",
             Kind::ExternalBody => "external body",
+            Kind::TraitContract => "trait contract kept by implementations Verus does not read",
             Kind::Assume => "assume",
             Kind::Admit => "admit",
             Kind::LeftOut => "left out",
@@ -104,11 +115,14 @@ pub fn scan(root: &Path, roots: &[PathBuf], cfgs: &[&str]) -> Result<Vec<Item>> 
         cfgs,
         items: BTreeSet::new(),
         seen: BTreeSet::new(),
+        contracts: BTreeMap::new(),
+        unread: BTreeSet::new(),
     };
     for file in roots {
         let dir = file.parent().ok_or("a crate root has no directory")?;
         scan.file(file, dir)?;
     }
+    scan.trait_contracts();
     Ok(scan.items.into_iter().collect())
 }
 
@@ -117,6 +131,11 @@ struct Scan<'a> {
     cfgs: &'a [&'a str],
     items: BTreeSet<Item>,
     seen: BTreeSet<PathBuf>,
+    /// The traits with a contract on a method, by name, with where each is.
+    contracts: BTreeMap<String, (PathBuf, usize)>,
+    /// The names of the traits some implementation of which Verus does not
+    /// read.
+    unread: BTreeSet<String>,
 }
 
 /// What an outer attribute says to the scan.
@@ -127,6 +146,8 @@ enum Attribute {
     Path(String),
     /// A mark of trusted or left-out code.
     Mark(Kind),
+    /// `verus_verify`: Verus reads the item.
+    Verified,
 }
 
 impl Scan<'_> {
@@ -240,9 +261,20 @@ impl Scan<'_> {
                                 ident_at(&tokens, at + 1)
                             };
                             if let Some(kind) = item_kind(&pending, &word) {
-                                self.record(&pending, kind, shown, line, name);
+                                self.record(&pending, kind, shown, line, name.clone());
                             }
                             let holds = cfg_holds(&pending);
+                            if holds && word == "trait" && self.has_contract(&tokens, at) {
+                                self.contracts.insert(name, (shown.to_path_buf(), line));
+                            } else if holds
+                                && word == "impl"
+                                && !pending
+                                    .iter()
+                                    .any(|mark| matches!(mark, Attribute::Verified))
+                                && let Some(implemented) = implemented_trait(&tokens, at + 1)
+                            {
+                                self.unread.insert(implemented);
+                            }
                             pending.clear();
                             if !holds {
                                 at = past_item(&tokens, at);
@@ -308,6 +340,9 @@ impl Scan<'_> {
                     pending.push(Attribute::Path(text.trim_matches('"').to_owned()));
                 }
             }
+            _ if path_end(&tokens).is_some_and(|(name, _)| name == "verus_verify") => {
+                pending.push(Attribute::Verified);
+            }
             "verifier" => {
                 if let Some(TokenTree::Ident(name)) = tokens.get(3)
                     && let Some(kind) = Kind::of_verifier_attribute(&name.to_string())
@@ -319,6 +354,58 @@ impl Scan<'_> {
             _ => {}
         }
         Ok(())
+    }
+
+    /// Lists each trait with a contract on a method that an implementation
+    /// Verus does not read takes as kept.
+    fn trait_contracts(&mut self) {
+        for (name, (file, line)) in &self.contracts {
+            if self.unread.contains(name) {
+                self.items.insert(Item {
+                    kind: Kind::TraitContract,
+                    file: file.clone(),
+                    line: *line,
+                    name: name.clone(),
+                });
+            }
+        }
+    }
+
+    /// Whether the body of the trait whose keyword is at `at` gives a
+    /// method a contract, as the selection compiles it.
+    fn has_contract(&self, tokens: &[TokenTree], at: usize) -> bool {
+        let Some(body) = tokens[at..].iter().find_map(|token| match token {
+            TokenTree::Group(group) if group.delimiter() == Delimiter::Brace => Some(group),
+            _ => None,
+        }) else {
+            return false;
+        };
+        let body: Vec<TokenTree> = body.stream().into_iter().collect();
+        body.windows(2).any(|pair| match pair {
+            [TokenTree::Punct(hash), TokenTree::Group(attribute)]
+                if hash.as_char() == '#' && attribute.delimiter() == Delimiter::Bracket =>
+            {
+                self.is_contract(attribute.stream())
+            }
+            _ => false,
+        })
+    }
+
+    /// Whether an attribute is a `verus_spec` with a `requires` or an
+    /// `ensures`, directly or through a `cfg_attr` that holds.
+    fn is_contract(&self, attribute: TokenStream) -> bool {
+        let tokens: Vec<TokenTree> = attribute.into_iter().collect();
+        match path_end(&tokens) {
+            Some((name, Some(arguments))) if name == "verus_spec" => {
+                names_any(arguments.stream(), &["requires", "ensures"])
+            }
+            Some((name, Some(arguments))) if name == "cfg_attr" => {
+                let mut parts = split_commas(arguments.stream()).into_iter();
+                parts.next().is_some_and(|predicate| self.holds(predicate))
+                    && parts.any(|part| self.is_contract(part))
+            }
+            _ => false,
+        }
     }
 
     /// Whether a cfg predicate holds for the selection.
@@ -344,8 +431,8 @@ impl Scan<'_> {
 
 /// How the marks among an item's attributes place it, for an item whose
 /// keyword is `keyword`: a standard-library type spelled out for Verus
-/// carries `external_body` too, and is one opaque type; `external_body` on
-/// a type of ours hides its fields.
+/// with `external_body` too is one opaque type, and without it states its
+/// fields or variants; `external_body` on a type of ours hides its fields.
 fn item_kind(pending: &[Attribute], keyword: &str) -> Option<Kind> {
     let marks: BTreeSet<Kind> = pending
         .iter()
@@ -355,8 +442,10 @@ fn item_kind(pending: &[Attribute], keyword: &str) -> Option<Kind> {
         })
         .collect();
     let is_type = matches!(keyword, "struct" | "enum" | "union");
-    if marks.contains(&Kind::StdType) {
+    if marks.contains(&Kind::StdType) && marks.contains(&Kind::ExternalBody) {
         Some(Kind::StdType)
+    } else if marks.contains(&Kind::StdType) {
+        Some(Kind::StdShape)
     } else if marks.contains(&Kind::ExternalBody) && is_type {
         Some(Kind::OpaqueType)
     } else {
@@ -433,6 +522,66 @@ fn impl_name(tokens: &[TokenTree], from: usize) -> String {
         }
     }
     name.trim_end().to_owned()
+}
+
+/// The last name of the path an attribute starts with, such as
+/// `verus_spec` in `vstd::prelude::verus_spec(...)`, and the group of
+/// arguments after it, if any.
+fn path_end(tokens: &[TokenTree]) -> Option<(String, Option<&Group>)> {
+    let mut name = None;
+    for (index, token) in tokens.iter().enumerate() {
+        match token {
+            TokenTree::Ident(ident) => name = Some(ident.to_string()),
+            TokenTree::Punct(punct) if punct.as_char() == ':' => {}
+            TokenTree::Group(group) => return name.map(|name| (name, Some(group))),
+            _ => return name.map(|name| (name, None)),
+        }
+        if index + 1 == tokens.len() {
+            return name.map(|name| (name, None));
+        }
+    }
+    None
+}
+
+/// Whether a stream, at any depth, holds one of the words.
+fn names_any(tokens: TokenStream, words: &[&str]) -> bool {
+    tokens.into_iter().any(|token| match token {
+        TokenTree::Ident(ident) => words.iter().any(|word| ident == word),
+        TokenTree::Group(group) => names_any(group.stream(), words),
+        _ => false,
+    })
+}
+
+/// The trait an `impl` whose header starts at `from` implements, by its
+/// last name: `Step` in `impl<S, P> super::Step<S, P> for Then<A, B>`.
+/// None for an inherent `impl`.
+fn implemented_trait(tokens: &[TokenTree], from: usize) -> Option<String> {
+    let mut depth = 0usize;
+    let mut name = None;
+    let mut arrow = false;
+    for (index, token) in tokens.iter().enumerate().skip(from) {
+        match token {
+            TokenTree::Group(group) if group.delimiter() == Delimiter::Brace => return None,
+            TokenTree::Punct(punct) if punct.as_char() == '-' => arrow = true,
+            TokenTree::Punct(punct) if punct.as_char() == '<' => depth += 1,
+            TokenTree::Punct(punct) if punct.as_char() == '>' && !arrow => {
+                depth = depth.saturating_sub(1);
+            }
+            TokenTree::Ident(ident) if depth == 0 && ident == "for" => {
+                let higher_ranked = matches!(tokens.get(index + 1),
+                    Some(TokenTree::Punct(punct)) if punct.as_char() == '<');
+                if !higher_ranked {
+                    return name;
+                }
+            }
+            TokenTree::Ident(ident) if depth == 0 => name = Some(ident.to_string()),
+            _ => {}
+        }
+        if !matches!(token, TokenTree::Punct(punct) if punct.as_char() == '-') {
+            arrow = false;
+        }
+    }
+    None
 }
 
 /// The index just past the item whose keyword is at `at`: past its body,
@@ -516,7 +665,47 @@ mod tests {
             cfgs,
             items: BTreeSet::new(),
             seen: BTreeSet::new(),
+            contracts: BTreeMap::new(),
+            unread: BTreeSet::new(),
         }
+    }
+
+    #[test]
+    fn a_trait_contract_is_trusted_where_an_implementation_is_not_read() {
+        let contracts = |source: &str| {
+            let mut scan = scan_with(&["verus_keep_ghost", "verus_world"]);
+            let tokens = TokenStream::from_str(source).expect("source lexes");
+            scan.stream(
+                tokens,
+                Path::new("a.rs"),
+                Path::new("a.rs"),
+                Path::new("."),
+                false,
+            )
+            .expect("no module files are read");
+            scan.trait_contracts();
+            scan.items
+                .into_iter()
+                .filter(|item| item.kind == Kind::TraitContract)
+                .map(|item| item.name)
+                .collect::<Vec<_>>()
+        };
+        let declared = "#[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)] \
+             pub trait Step<S> { \
+             #[cfg_attr(all(verus_keep_ghost, verus_world), vstd::prelude::verus_spec( \
+             requires old(env).kept(), ensures final(env).kept(), ))] \
+             fn step(&mut self, env: &mut Env<S>) -> bool; } ";
+        let read = "#[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)] \
+             impl<S> Step<S> for Read { fn step(&mut self, env: &mut Env<S>) -> bool { true } }";
+        let unread = "impl<S, T: Fn() -> u8> super::Step<S> for Unread<T> \
+             where for<'a> T: Fn(&'a u8) { fn step(&mut self, env: &mut Env<S>) -> bool { true } }";
+        assert!(contracts(&format!("{declared} {read}")).is_empty());
+        assert_eq!(
+            contracts(&format!("{declared} {read} {unread}")),
+            ["Step".to_owned()]
+        );
+        let elsewhere = declared.replace("verus_world), vstd", "verus_fixed), vstd");
+        assert!(contracts(&format!("{elsewhere} {unread}")).is_empty());
     }
 
     #[test]

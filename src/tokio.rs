@@ -3,7 +3,7 @@
 //!
 //! Read this page when a world serves a connection with a library that
 //! expects tokio's `AsyncRead` and `AsyncWrite`. Fictionet's own
-//! [`Connection`] trait is not tied to any runtime. Calling
+//! [`Connection`](crate::stdlib::network::Connection) trait is not tied to any runtime. Calling
 //! [`into_tokio`](ConnectionTokioExt::into_tokio) on a connection wraps it
 //! in a [`Compat`], which implements tokio's traits. Nothing in the core
 //! depends on this module, which the opt-in `tokio` feature turns on.
@@ -32,12 +32,11 @@
 use std::pin::Pin;
 use std::task::{Context, Poll};
 
-use crate::Cx;
-use crate::stdlib::network::Connection;
+use crate::{Cx, RunConnection};
 
 /// Adds [`into_tokio`](ConnectionTokioExt::into_tokio) to every
-/// [`Connection`]. Imported by [`prelude`](crate::prelude).
-pub trait ConnectionTokioExt: Connection + Sized {
+/// [`RunConnection`]. Imported by [`prelude`](crate::prelude).
+pub trait ConnectionTokioExt: RunConnection + Sized {
     /// Wraps this connection in a [`Compat`], which implements tokio's
     /// `AsyncRead` and `AsyncWrite`.
     ///
@@ -58,9 +57,9 @@ pub trait ConnectionTokioExt: Connection + Sized {
     }
 }
 
-impl<C: Connection> ConnectionTokioExt for C {}
+impl<C: RunConnection> ConnectionTokioExt for C {}
 
-/// A [`Connection`] with tokio's `AsyncRead` and `AsyncWrite`. Made by
+/// A [`RunConnection`] with tokio's `AsyncRead` and `AsyncWrite`. Made by
 /// [`into_tokio`](ConnectionTokioExt::into_tokio).
 pub struct Compat<C> {
     inner: C,
@@ -79,17 +78,16 @@ impl<C> Compat<C> {
     }
 }
 
-impl<C: Connection + Unpin> ::tokio::io::AsyncRead for Compat<C> {
+impl<C: RunConnection + Unpin> ::tokio::io::AsyncRead for Compat<C> {
     fn poll_read(
         self: Pin<&mut Self>,
         cx: &mut Context<'_>,
         buf: &mut ::tokio::io::ReadBuf<'_>,
     ) -> Poll<std::io::Result<()>> {
         let this = self.get_mut();
-        match this
-            .inner
-            .poll_read(&this.fcx, cx, buf.initialize_unfilled())
-        {
+        let (inner, fcx) = (&mut this.inner, &this.fcx);
+        let unfilled = buf.initialize_unfilled();
+        match fcx.poll_unless_cancelled(cx, |env| inner.poll_read(env, unfilled)) {
             Poll::Ready(Ok(n)) => {
                 buf.advance(n);
                 Poll::Ready(Ok(()))
@@ -100,29 +98,29 @@ impl<C: Connection + Unpin> ::tokio::io::AsyncRead for Compat<C> {
     }
 }
 
-impl<C: Connection + Unpin> ::tokio::io::AsyncWrite for Compat<C> {
+impl<C: RunConnection + Unpin> ::tokio::io::AsyncWrite for Compat<C> {
     fn poll_write(
         self: Pin<&mut Self>,
         cx: &mut Context<'_>,
         data: &[u8],
     ) -> Poll<std::io::Result<usize>> {
         let this = self.get_mut();
-        this.inner
-            .poll_write(&this.fcx, cx, data)
+        let (inner, fcx) = (&mut this.inner, &this.fcx);
+        fcx.poll_unless_cancelled(cx, |env| inner.poll_write(env, data))
             .map_err(std::io::Error::from)
     }
 
     fn poll_flush(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
         let this = self.get_mut();
-        this.inner
-            .poll_flush(&this.fcx, cx)
+        let (inner, fcx) = (&mut this.inner, &this.fcx);
+        fcx.poll_unless_cancelled(cx, |env| inner.poll_flush(env))
             .map_err(std::io::Error::from)
     }
 
     fn poll_shutdown(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
         let this = self.get_mut();
-        this.inner
-            .poll_shutdown(&this.fcx, cx)
+        let (inner, fcx) = (&mut this.inner, &this.fcx);
+        fcx.poll_unless_cancelled(cx, |env| inner.poll_shutdown(env))
             .map_err(std::io::Error::from)
     }
 }

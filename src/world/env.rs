@@ -118,9 +118,17 @@ impl Room<'_> {
     }
 }
 
+// Verus reads this block, and not the one after it, whose methods a proc's
+// step calls.
+#[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
 impl<'w, S, P> Env<'w, S, P> {
     /// An env for one step of `me`, or for its cancel, which declares
     /// what the step waits for in `declared`.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(made =>
+        requires old(core).kept(), old(core).has_proc(me),
+        ensures made.kept(), made.time() == old(core).now,
+            made.landing() == (*final(core), *final(state), *final(spawned), *final(declared)),
+    ))]
     pub(super) fn new(
         core: &'w mut Core,
         state: &'w mut S,
@@ -142,7 +150,9 @@ impl<'w, S, P> Env<'w, S, P> {
             cancelling,
         }
     }
+}
 
+impl<'w, S, P> Env<'w, S, P> {
     /// The proc's budget node, for code that charges it without the
     /// world's state or procs.
     pub fn room(&mut self) -> Room<'_> {
@@ -164,10 +174,10 @@ impl<'w, S, P> Env<'w, S, P> {
     /// time asked for is kept.
     #[cfg_attr(all(verus_keep_ghost, verus_world), vstd::prelude::verus_spec(result =>
         ensures super::verus_proofs::wake_request(
-            old(self).core.now,
-            old(self).declared.wake,
+            old(self).time(),
+            old(self).declared_wake(),
             at,
-            final(self).declared.wake,
+            final(self).declared_wake(),
             result,
         ),
     ))]
@@ -178,6 +188,8 @@ impl<'w, S, P> Env<'w, S, P> {
                 now: self.core.now,
             });
         }
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! { super::verus_proofs::instants_equal(); }
         let wake = self.declared.wake.get_or_insert(at);
         *wake = (*wake).min(at);
         Ok(())
@@ -185,8 +197,9 @@ impl<'w, S, P> Env<'w, S, P> {
 
     /// Asks to be stepped again in this turn: "I did work and have more".
     /// A step that did no work does not call it: the world ends a proc that
-    /// does, and reports it as [`Misstep::AgainWithoutWork`] through
-    /// [`World::take_misstep`](super::World::take_misstep).
+    /// does, and reports it as [`Misstep::AgainWithoutWork`] in the
+    /// [`Turn`](super::Turn) that [`World::step`](super::World::step)
+    /// returns.
     ///
     /// [`Misstep::AgainWithoutWork`]: super::Misstep::AgainWithoutWork
     pub fn again(&mut self) {
@@ -608,6 +621,15 @@ impl<'w, S, P> Env<'w, S, P> {
         }
     }
 
+    /// Forgets ask `id` of this proc, answered or not: the core keeps it
+    /// no longer, and an answer to it that comes later is dropped. A step
+    /// cancelled while it waits for an answer forgets its ask, so a proc
+    /// that outlives many such steps keeps none of their asks. An ask of
+    /// another proc, or one the core no longer keeps, is passed over.
+    pub fn forget(&mut self, id: AskId) {
+        self.core.forget(self.me, id);
+    }
+
     /// Waits for the next answer to `id`, which keeps its id: an answer
     /// that has come is taken, and is true; false while none has come.
     /// Either way this proc is readied by the next answer. `None` if the
@@ -625,3 +647,7 @@ impl<'w, S, P> Env<'w, S, P> {
         Some(answered)
     }
 }
+
+#[cfg(all(verus_keep_ghost, verus_world))]
+#[path = "../../verification/verus/world/env.rs"]
+mod verus_proofs;

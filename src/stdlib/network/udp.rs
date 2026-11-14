@@ -49,13 +49,15 @@ mod wire;
 
 pub use proc::SocketProc;
 #[cfg(feature = "explore")]
+pub use proc::{SocketMutation, exploration};
+#[cfg(feature = "explore")]
 pub use sockets::CompletionState;
 pub use sockets::{Dropped, Overrun, UdpLayer, UdpReport};
 pub use wire::{Datagram, Error, encode, encoded_len};
 
 use fictionet::sync::Mutex;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
-use std::future::{Future, poll_fn};
+use std::future::Future;
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 use std::task::{Poll, Waker};
@@ -66,8 +68,10 @@ use fictionet::stdlib::layer::{
 };
 use fictionet::stdlib::network::icmp;
 
+use fictionet::run::TaskWaker;
 use fictionet::stdlib::network::packet::CheckedIpPacket;
 use fictionet::stdlib::network::transport::{Request, Udp, UdpControl, UdpNotice};
+use fictionet::world::Env;
 use fictionet::{Cx, End, Packet, RecvError};
 
 /// Choices for a machine's UDP that a world passes in with
@@ -662,12 +666,49 @@ pub struct Socket {
     port: u16,
 }
 
-impl fictionet::stdlib::network::DatagramSocket for Socket {
-    async fn recv(&mut self, fcx: &Cx) -> Result<(Vec<u8>, SocketAddr), RecvError> {
-        Socket::recv(self, fcx).await
+/// A socket in any world whose procs are tasks woken by wakers: its
+/// endpoint is driven by a task of its own, and a reader waits on its
+/// task's waker.
+impl<S: TaskWaker<P>, P> fictionet::stdlib::network::DatagramSocket<S, P> for Socket {
+    /// The next datagram: its bytes and who sent it.
+    /// [`RecvError::Closed`] once the endpoint has stopped and every
+    /// datagram already queued for this socket has been received.
+    fn poll_recv(
+        &mut self,
+        env: &mut Env<'_, S, P>,
+    ) -> Poll<Result<(Vec<u8>, SocketAddr), RecvError>> {
+        let port = self.port;
+        let got = self.shared.with(|inner| {
+            if let Some(got) = inner.take(port) {
+                return Some(got);
+            }
+            // Ask the UDP layer for one datagram, which it hands up at
+            // once if it holds one.
+            let mailbox = inner.mailbox(port);
+            if !mailbox.asked {
+                mailbox.asked = true;
+                let grant = mailbox.child.grant(1);
+                inner.command(grant);
+                if let Some(got) = inner.take(port) {
+                    return Some(got);
+                }
+            }
+            let waker = env.state().task_waker();
+            let mailbox = inner.mailbox(port);
+            let old = match &mailbox.waker {
+                Some(w) if w.will_wake(&waker) => None,
+                _ => mailbox.waker.replace(waker),
+            };
+            drop(old);
+            None
+        });
+        match got {
+            Some(got) => Poll::Ready(got),
+            None => Poll::Pending,
+        }
     }
 
-    fn send_to(&mut self, data: &[u8], to: SocketAddr) {
+    fn send_to(&mut self, _env: &mut Env<'_, S, P>, data: &[u8], to: SocketAddr) {
         Socket::send_to(self, data, to);
     }
 }
@@ -701,50 +742,6 @@ impl Socket {
     /// The address and port this socket receives on.
     pub fn local_addr(&self) -> SocketAddr {
         SocketAddr::new(self.shared.addr, self.port)
-    }
-
-    /// Waits for the next datagram. Returns its bytes and who sent it.
-    ///
-    /// Returns early with [`RecvError::Cancelled`] if `fcx`'s
-    /// [region](fictionet::Cx#regions) is cancelled, and fails with
-    /// [`RecvError::Closed`] once the endpoint has stopped and every
-    /// datagram already queued for this socket has been received.
-    pub async fn recv(&mut self, fcx: &Cx) -> Result<(Vec<u8>, SocketAddr), RecvError> {
-        let port = self.port;
-        let shared = &self.shared;
-        poll_fn(|cx| {
-            if fcx.is_cancelled() {
-                return Poll::Ready(Err(RecvError::Cancelled));
-            }
-            let got = shared.with(|inner| {
-                if let Some(got) = inner.take(port) {
-                    return Some(got);
-                }
-                // Ask the UDP layer for one datagram, which it hands up at
-                // once if it holds one.
-                let mailbox = inner.mailbox(port);
-                if !mailbox.asked {
-                    mailbox.asked = true;
-                    let grant = mailbox.child.grant(1);
-                    inner.command(grant);
-                    if let Some(got) = inner.take(port) {
-                        return Some(got);
-                    }
-                }
-                let mailbox = inner.mailbox(port);
-                let old = match &mailbox.waker {
-                    Some(w) if w.will_wake(cx.waker()) => None,
-                    _ => mailbox.waker.replace(cx.waker().clone()),
-                };
-                drop(old);
-                None
-            });
-            if let Some(got) = got {
-                return Poll::Ready(got);
-            }
-            Poll::Pending
-        })
-        .await
     }
 
     /// Sends `data` to `to`.
@@ -809,6 +806,7 @@ mod tests {
     use super::sockets::{DATAGRAM_COST, QUEUE};
     use super::*;
     use fictionet::Packet;
+    use fictionet::stdlib::network::DatagramSocketExt;
     use fictionet::stdlib::network::ip::{self, protocol};
     use fictionet::{block_on, pair, run};
 
@@ -967,11 +965,11 @@ mod tests {
             fcx.sleep(fictionet::time::ms(10)).await?;
             let fits = QUEUE / (big.len() + DATAGRAM_COST);
             for _ in 0..fits {
-                assert_eq!(socket.recv(&fcx).await?.0.len(), big.len());
+                assert_eq!(fcx.until_cancelled(socket.recv()).await?.0.len(), big.len());
             }
             // The rest were dropped, and the room is there again.
             raw.send(datagram(b"after"));
-            assert_eq!(socket.recv(&fcx).await?.0, b"after");
+            assert_eq!(fcx.until_cancelled(socket.recv()).await?.0, b"after");
             Err::<(), fictionet::Error>(fictionet::Error::msg("done"))
         }));
         assert_eq!(result.unwrap_err().to_string(), "done");

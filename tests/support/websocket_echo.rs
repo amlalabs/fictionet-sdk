@@ -2,7 +2,7 @@
 
 use fictionet::stdlib::{
     codec::{Side, Stream, Wire},
-    network::{Connection, ConnectionExt},
+    network::ConnectionExt,
     protocols::websocket::{Message, Messages},
 };
 
@@ -18,7 +18,7 @@ pub enum Style {
 /// Handles messages serially and returns after writing the close reply.
 pub async fn echo(
     cx: &fictionet::Cx,
-    mut conn: Box<dyn Connection>,
+    mut conn: fictionet::BoxedConnection,
     style: Style,
 ) -> fictionet::Result {
     let mut stream = Stream::new(Messages::for_receiver(Side::Server));
@@ -35,13 +35,13 @@ pub async fn echo(
                 other => other,
             };
             let closing = matches!(reply, Message::Close(_));
-            conn.write_all(cx, &reply.to_frame(None)?.to_bytes()?)
+            cx.until_cancelled(conn.write_all(&reply.to_frame(None)?.to_bytes()?))
                 .await?;
             if closing {
                 return Ok(());
             }
         }
-        let n = conn.read(cx, &mut buf).await?;
+        let n = cx.until_cancelled(conn.read(&mut buf)).await?;
         if n == 0 {
             return Ok(());
         }
