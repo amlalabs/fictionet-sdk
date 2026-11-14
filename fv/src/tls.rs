@@ -1035,7 +1035,7 @@ impl Party {
         let result = self.conn.process_new_packets(shared);
         // RFC 8446 section 6.2, Layer.tla: a failure is sticky. Every call
         // after the first error fails too.
-        // mutant: rustls/src/conn.rs:1130 `return Err(e);` -> `return Ok(self.common_state.current_io_state());`
+        // mutant: rustls/src/conn.rs:ConnectionCore::process_new_packets `Ok(state) => state,` -> `Ok(state) => state, Err(_) => return Ok(self.common_state.current_io_state()),`
         // input: seed-6
         assert!(
             !(self.failed && result.is_ok()),
@@ -1126,7 +1126,7 @@ fn check(me: &Party, peer: &Party, name_ok: bool) {
                 me_log(&|s| s.peer_verify),
                 "plaintext read before CertificateVerify"
             );
-            // mutant: fv/src/tls.rs:1129 `END_DER` -> `CA_DER`
+            // mutant: rustls/src/client/tls13.rs:ExpectCertificateVerify::handle `cx.common.peer_certificates = Some(self.server_cert.cert_chain);` -> `cx.common.peer_certificates = None;`
             // input: seed-0
             assert_eq!(
                 me.conn.peer_certificates(),
