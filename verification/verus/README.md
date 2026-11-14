@@ -313,8 +313,8 @@ and `world` on 2026-11-14:
 | `store` (normal containers, with `Keys` and `Places`) | 5.310 s | 36 verified, no errors. | 12 | 2 |
 | `fixed` (array containers) | 13.101 s | 45 verified, no errors; partial method coverage. | 9 | 10 |
 | `arena` (`Arena`, both forms of `IndexedArena` and `IndexedTable`, and `PairedArena`) | 16.400 s | 277 verified, no errors. | 15 | 5 |
-| `budget` | 59.366 s | 290 verified, no errors, with the ledger, `retire` and the waits for room. Its dependency pass verifies `fictionet-buf` (311 verified, no errors). | 20 | 5 |
-| `world` | 49.995 s | 405 verified, no errors, for the part named under "Where it stands". Its dependency pass verifies `fictionet-buf` (311 verified, no errors). | 23 | 14 |
+| `budget` | 59.366 s | 290 verified, no errors, with the ledger, `retire` and the waits for room. Its dependency pass verifies `fictionet-buf` (312 verified, no errors). | 20 | 5 |
+| `world` | 49.995 s | 405 verified, no errors, for the part named under "Where it stands". Its dependency pass verifies `fictionet-buf` (312 verified, no errors). | 23 | 14 |
 
 The trusted items are those in "Trust boundary" below that the selection
 compiles; the budget and world selections add the two `Duration`
