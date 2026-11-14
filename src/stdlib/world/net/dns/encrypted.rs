@@ -73,6 +73,7 @@ use http::StatusCode;
 use fictionet::Cx;
 use fictionet::stdlib::codec::Wire;
 use fictionet::stdlib::codec::base64::{self, Padding};
+use fictionet::stdlib::layer::LayerWork;
 use fictionet::stdlib::layer::{
     Admit, Chain, Charge, Decoded, Env, Framed, Framing, Layer, MessageCommand, MessageEvent,
     Owned, OwnedWork, Top, WorkOwner,
@@ -86,11 +87,10 @@ use fictionet::stdlib::protocols::dns::{
 use fictionet::stdlib::protocols::urlencoded_form::{self, Form};
 use fictionet::stdlib::services::dns::Client;
 use fictionet::stdlib::services::stack::{self, StreamEnd, StreamLimits};
-use fictionet::stdlib::layer::LayerWork;
-use fictionet::world::{Env as WorldEnv, Step};
-use fictionet::{RunBoxed, Spawn, Spawned};
 use fictionet::stdlib::services::tls::{self, CertifiedKey};
 use fictionet::stdlib::web::httpd::{self, Body, Exchange, Handler, Reply};
+use fictionet::world::{Env as WorldEnv, Step};
+use fictionet::{RunBoxed, Spawn, Spawned};
 
 use super::super::{Application, Arrival, Host, Limits, Opening, Port, PortStack, Sni};
 use super::ResolverHandle;
@@ -753,9 +753,7 @@ impl<S: Spawn, P> Step<S, P> for Ask {
     fn step(&mut self, env: &mut WorldEnv<'_, S, P>) -> Poll<Answered> {
         if let Some((client, query)) = self.query.take() {
             let resolver = self.resolver.clone();
-            self.asking = Some(Spawned::new(move |fcx| {
-                resolver.query(fcx, client, query)
-            }));
+            self.asking = Some(Spawned::new(move |fcx| resolver.query(fcx, client, query)));
         }
         let answer = match &mut self.asking {
             // A query whose code was cancelled is unanswered.

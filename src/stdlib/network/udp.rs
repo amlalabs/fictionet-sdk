@@ -809,8 +809,8 @@ mod tests {
 
     #[test]
     fn stopping_releases_native_applications_before_their_first_poll() {
-        use fictionet::stdlib::layer::{Datagrams, Env, EventOf, Layer, Top};
         use fictionet::RunBoxed;
+        use fictionet::stdlib::layer::{Datagrams, Env, EventOf, Layer, Top};
         use std::convert::Infallible;
         use std::sync::atomic::{AtomicBool, Ordering};
         #[derive(fictionet_buf::Audit)]

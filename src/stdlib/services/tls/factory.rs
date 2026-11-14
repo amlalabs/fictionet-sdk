@@ -6,8 +6,8 @@ use fictionet::Cx;
 use fictionet::stdlib::layer::{Audit, Budget, ByteStream, Layer, Side};
 use fictionet::stdlib::network::ConnInfo;
 use fictionet::stdlib::services::stack::BoxError;
-use fictionet::{RunBoxed, RunWork};
 use fictionet::time::Instant;
+use fictionet::{RunBoxed, RunWork};
 
 use super::{HandshakeError, Secure, SelectedConfig, TlsLayer};
 use rustls_pki_types::{CertificateDer, PrivateKeyDer};

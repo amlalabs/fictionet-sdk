@@ -896,7 +896,6 @@ impl ChildReach {
         self.leave();
         self.released.swap(0, Ordering::AcqRel)
     }
-
 }
 
 impl Wake for ChildReach {
@@ -4437,11 +4436,11 @@ mod tests {
 #[cfg(test)]
 mod http_children {
     use super::*;
+    use crate::TaskWorks;
     use crate::stdlib::layer::{
         Chunk, Driver, MessageEvent, Messages, MuxOp, ScopeSource, Slots, StreamCommand,
         StreamEvent, Worker,
     };
-    use crate::TaskWorks;
     use crate::stdlib::web::httpd::{Body, Exchange, Handler, Http1, Reply};
     use crate::{Seed, block_on, lab};
     use std::sync::atomic::AtomicBool;

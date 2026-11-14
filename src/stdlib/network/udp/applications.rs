@@ -1,6 +1,6 @@
 use super::*;
-use fictionet::stdlib::layer::{Children, Datagrams};
 use fictionet::RunBoxed;
+use fictionet::stdlib::layer::{Children, Datagrams};
 
 type Application = RunBoxed<Datagrams<SocketAddr>>;
 pub(super) type ApplicationEvent = MuxEvent<Datagrams<SocketAddr>, Control, (Application, Budget)>;

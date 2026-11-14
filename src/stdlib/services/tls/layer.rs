@@ -15,12 +15,12 @@ use rustls::unbuffered::{ConnectionState, EncryptError, UnbufferedStatus};
 
 use super::budget::{Lent, TlsBudget};
 use super::{HandshakeError, RunClock, SessionStore};
-use fictionet::{Cx, Spawn, Spawned};
 use fictionet::stdlib::layer::{
     Admit, Budget, ByteStream, Charge, Chunk, Env, Layer, LayerWork, StreamCommand, StreamEvent,
 };
-use fictionet::world::{Env as WorldEnv, Step as WorldStep};
 use fictionet::time::Instant;
+use fictionet::world::{Env as WorldEnv, Step as WorldStep};
+use fictionet::{Cx, Spawn, Spawned};
 use fictionet_buf::Audit;
 
 /// The most plaintext one record carries (RFC 8446 section 5.1, RFC 5246

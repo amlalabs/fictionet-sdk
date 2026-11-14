@@ -8,8 +8,8 @@ use fictionet::Cx;
 use fictionet::stdlib::layer::{
     Admit, Children, CommandOf, Credited, Driver, EventOf, Layer, Port, Top,
 };
-use fictionet::{RunWork, TaskWorks};
 use fictionet::time::Instant;
+use fictionet::{RunWork, TaskWorks};
 
 pub(crate) struct Applications<L: Layer>
 where

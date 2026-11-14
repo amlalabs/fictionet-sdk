@@ -158,7 +158,6 @@ impl<L: Layer<Work = Infallible>> Erases<L> for Infallible {
     }
 }
 
-
 /// Any stack between ports `Lo` and `Up` behind one type: for whatever
 /// picks a stack at run time from an open set, such as the server that
 /// answers a name on a shared TLS port.
