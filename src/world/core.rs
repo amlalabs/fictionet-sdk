@@ -1959,6 +1959,13 @@ impl Core {
         }
     }
 
+    /// Takes ask `id` out, answered or not, if `by` made it.
+    pub(super) fn forget(&mut self, by: ProcId, id: AskId) {
+        if self.asks.get(id.0).is_some_and(|ask| ask.by == by) {
+            self.asks.remove(id.0);
+        }
+    }
+
     /// Whether ask `id` was answered, taking it out if it was. `None` if
     /// the core keeps no such ask.
     pub(super) fn answered(&mut self, id: AskId) -> Option<bool> {
