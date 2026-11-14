@@ -49,14 +49,17 @@
 //! writes the variant, its part of `fork`, `step` and `cancel`, and its
 //! `From`.
 
+use std::convert::Infallible;
+use std::marker::PhantomData;
 use std::task::Poll;
 
 use fictionet::world::{Env, Step};
 use fictionet_buf::Fork;
 
-use super::layer::Layer;
+use super::layer::{Admit, CommandOf, Env as LayerEnv, EventOf, Layer, Port, Top};
 use super::network::Lease;
 use super::network::tcp::ConnectionProc;
+use super::network::udp::SocketProc;
 
 /// The open types of a world's [`Proc`], by name.
 pub trait Procs {
@@ -64,12 +67,16 @@ pub trait Procs {
     /// own enum.
     type Own;
     /// The stack above each TCP connection: a layer over its byte stream.
-    /// A world that runs no connections names [`Infallible`](std::convert::Infallible).
+    /// A world that runs no connections names [`NoStack`]`<ByteStream>`.
     type Stack: Layer;
     /// The options a listener puts on each of its connections' segments,
     /// such as Multipath TCP's. A world whose listeners put none names
     /// [`NoSegments`](super::network::tcp::NoSegments).
     type Segments;
+    /// The stack above each bound UDP socket: a layer over its datagrams,
+    /// each with the peer's address. A world that runs no sockets names
+    /// [`NoStack`]`<Datagrams<SocketAddr>>`.
+    type Socket: Layer;
 }
 
 /// Writes [`Proc`] from its list of stdlib arms, with the world's own
@@ -131,6 +138,66 @@ macro_rules! procs {
 procs! {
     /// One TCP connection, with its stack above it.
     Connection(ConnectionProc<K::Stack, K::Segments>),
+    /// One bound UDP socket, with its stack above it.
+    Socket(SocketProc<K::Socket>),
     /// A port held in the network's port table.
     Lease(Lease),
+}
+
+/// The stack above the connections or the sockets of a world that runs
+/// none, over the port `Lo` such a stack would run over: it has no values,
+/// so no proc of it is ever made.
+pub enum NoStack<Lo> {
+    /// No value: its first field has none.
+    Unmade(Infallible, PhantomData<fn() -> Lo>),
+}
+
+impl<Lo> NoStack<Lo> {
+    /// What any call on it gives: there is no call, since it has no
+    /// values.
+    fn never<T>(&self) -> T {
+        match *self {
+            NoStack::Unmade(never, _) => match never {},
+        }
+    }
+}
+
+impl<Lo: Port> Layer for NoStack<Lo> {
+    type Lower = Lo;
+    type Upper = Top;
+    type Report = Infallible;
+    type Timer = ();
+    type Work = Infallible;
+    type Done = ();
+    type Error = Infallible;
+
+    fn on_event(
+        &mut self,
+        _: &mut LayerEnv<'_, Infallible>,
+        _: EventOf<Lo>,
+    ) -> Result<Admit<EventOf<Lo>>, Infallible> {
+        self.never()
+    }
+
+    fn on_command(
+        &mut self,
+        _: &mut LayerEnv<'_, Infallible>,
+        command: Infallible,
+    ) -> Result<Admit<Infallible>, Infallible> {
+        match command {}
+    }
+
+    fn take_command(&mut self, _: &mut LayerEnv<'_, Infallible>) -> Option<CommandOf<Lo>> {
+        self.never()
+    }
+
+    fn take_event(&mut self) -> Option<Infallible> {
+        self.never()
+    }
+}
+
+impl<Lo> Fork for NoStack<Lo> {
+    fn fork(&self) -> NoStack<Lo> {
+        self.never()
+    }
 }
