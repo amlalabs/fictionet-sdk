@@ -3,19 +3,30 @@
 //! stack answers by itself.
 
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::time::Duration;
 
 use super::*;
 use crate::stdlib::network::net::Router;
 use crate::stdlib::network::{ConnectionExt, Protocol, ip, tcp};
-use crate::{Seed, block_on, lab, pair};
+use crate::sync::Mutex;
+use crate::{Packet, Seed, block_on, lab, pair};
 
 const CLIENT: IpAddr = IpAddr::V4(Ipv4Addr::new(192, 0, 2, 1));
 const SERVER: IpAddr = IpAddr::V4(Ipv4Addr::new(10, 0, 0, 2));
 
-/// A fabric of one router, with the server machine routed at [`SERVER`]
-/// and a client's TCP endpoint at [`CLIENT`]. Gives the machine and the
-/// client.
-fn network(fcx: &Cx) -> (MachineId, tcp::Endpoint) {
+/// A peer that sends SYNs and never finishes a handshake.
+const FLOODER: IpAddr = IpAddr::V4(Ipv4Addr::new(192, 0, 2, 66));
+
+/// A fabric of one router, its server machine routed at [`SERVER`], and a
+/// client's TCP endpoint at [`CLIENT`].
+struct Net {
+    fabric: FabricId,
+    router: ElementId,
+    server: MachineId,
+    client: tcp::Endpoint,
+}
+
+fn network(fcx: &Cx) -> Net {
     let (router_side, client_side) = pair();
     let mut fabric = RunFabric::new();
     let router = fabric.add(Router::new());
@@ -36,7 +47,38 @@ fn network(fcx: &Cx) -> (MachineId, tcp::Endpoint) {
         Role::Route(vec!["10.0.0.2/32".parse().expect("a prefix")]),
     );
     let (tcp, _udp, _icmp, _other) = ip::split_protocols(fcx, client_side);
-    (server, tcp::endpoint(fcx, tcp, CLIENT))
+    Net {
+        fabric: net,
+        router,
+        server,
+        client: tcp::endpoint(fcx, tcp, CLIENT),
+    }
+}
+
+/// A SYN from `from` to `to`, its checksum filled in.
+fn syn(from: SocketAddr, to: SocketAddr) -> Packet {
+    let mut tcp = [0u8; 20];
+    tcp[0..2].copy_from_slice(&from.port().to_be_bytes());
+    tcp[2..4].copy_from_slice(&to.port().to_be_bytes());
+    tcp[4..8].copy_from_slice(&1000u32.to_be_bytes());
+    tcp[12] = 5 << 4;
+    tcp[13] = 0x02;
+    tcp[14..16].copy_from_slice(&u16::MAX.to_be_bytes());
+    let sum = ip::transport_checksum(from.ip(), to.ip(), ip::protocol::TCP, &tcp);
+    tcp[16..18].copy_from_slice(&sum.to_be_bytes());
+    ip::packet(from.ip(), to.ip(), ip::protocol::TCP, &tcp)
+}
+
+/// The connections `accepting` holds for its task that the task has not
+/// taken: in the listener, and in the network's accepted queue.
+fn held(fcx: &Cx, accepting: &Accepting) -> usize {
+    let port = accepting.port();
+    fcx.run.state(|state| {
+        let handed = state
+            .listening(&port)
+            .map_or(0, |listener| listener.handed.len());
+        handed + state.network().accepted(&port)
+    })
 }
 
 fn web(machine: MachineId) -> Port {
@@ -68,7 +110,7 @@ async fn read_some<C: ConnectionExt<AsyncState, RunProc> + Unpin>(
 #[test]
 fn a_task_takes_a_connection_its_machine_accepted_and_talks_over_it() {
     block_on(lab(Seed::from_u64(7), |fcx| async move {
-        let (server, client) = network(&fcx);
+        let Net { server, client, .. } = network(&fcx);
         let mut accepting = accepting(&fcx, web(server))?;
         let served = fcx.spawn(move |fcx| async move {
             let (flow, mut conn) = accepting.accept(&fcx).await?;
@@ -94,7 +136,7 @@ fn a_task_takes_a_connection_its_machine_accepted_and_talks_over_it() {
 #[test]
 fn a_listener_that_refuses_a_peer_resets_its_syn_and_a_dropped_one_frees_the_port() {
     block_on(lab(Seed::from_u64(8), |fcx| async move {
-        let (server, client) = network(&fcx);
+        let Net { server, client, .. } = network(&fcx);
         let refusing = listen(&fcx, web(server), |_| None)?;
         assert!(
             matches!(listen(&fcx, web(server), |_| None), Err(InUse::Port(_))),
@@ -124,6 +166,73 @@ fn a_listener_that_refuses_a_peer_resets_its_syn_and_a_dropped_one_frees_the_por
             Ok(())
         });
         client.connect(&fcx, SocketAddr::new(SERVER, 80)).await?;
+        taken.join(&fcx).await?;
+        fcx.cancel();
+        Ok(())
+    }))
+    .unwrap();
+}
+
+#[test]
+fn a_syn_flood_that_never_finishes_a_handshake_leaves_nothing_with_the_listener() {
+    block_on(lab(Seed::from_u64(9), |fcx| async move {
+        let Net {
+            fabric,
+            router,
+            server,
+            client,
+        } = network(&fcx);
+        let mut accepting = accepting(&fcx, web(server))?;
+        let (router_side, mut flooder) = pair();
+        wire(
+            &fcx,
+            fabric,
+            router,
+            router_side,
+            Role::Route(vec!["192.0.2.66/32".parse().expect("a prefix")]),
+        );
+        let to = SocketAddr::new(SERVER, 80);
+        let flows: Vec<Flow> = (0..64)
+            .map(|i| Flow {
+                port: web(server),
+                local: SERVER,
+                remote: SocketAddr::new(FLOODER, 40_000 + i),
+            })
+            .collect();
+        for flow in &flows {
+            flooder.send(syn(flow.remote, to));
+        }
+        // Each SYN is answered: the machine opened a connection for it.
+        for _ in &flows {
+            fcx.recv(&mut flooder).await?;
+        }
+        let open = |fcx: &Cx| {
+            fcx.run.state(|state| {
+                let network = state.network();
+                flows
+                    .iter()
+                    .filter(|flow| network.connection(flow).is_some())
+                    .count()
+            })
+        };
+        assert_eq!(open(&fcx), flows.len(), "each SYN opened a connection");
+        assert_eq!(
+            held(&fcx, &accepting),
+            0,
+            "a handshake under way holds nothing for the listener"
+        );
+        // The flooder never answers a SYN-ACK: each connection gives up by
+        // its own timer, well within ten minutes.
+        fcx.sleep(Duration::from_secs(600)).await?;
+        assert_eq!(open(&fcx), 0, "every half-open connection ended");
+        assert_eq!(held(&fcx, &accepting), 0);
+        // The listener still takes a peer that finishes its handshake.
+        let taken = fcx.spawn(move |fcx| async move {
+            let (flow, _) = accepting.accept(&fcx).await?;
+            assert_eq!(flow.remote.ip(), CLIENT);
+            Ok(())
+        });
+        client.connect(&fcx, to).await?;
         taken.join(&fcx).await?;
         fcx.cancel();
         Ok(())

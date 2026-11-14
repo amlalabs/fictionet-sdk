@@ -178,8 +178,8 @@ impl Listener for Site {
     type Segments = Answered;
     type Wake = ();
 
-    fn stack(&self, _: &Flow) -> Option<Http> {
-        Some(Http::new(None))
+    fn stack(&self, _: &Flow) -> Option<(Http, ())> {
+        Some((Http::new(None), ()))
     }
 
     fn node(&self) -> Option<BudgetId> {
@@ -407,7 +407,7 @@ impl Step<Web, Proc<Kinds>> for Own {
                     handshaking: None,
                 };
                 let node = env.child_budget(PROGRAM);
-                let id = open(env, node, ROOM, parts).expect("the client's flow is free");
+                let id = open(env, node, ROOM, parts, ()).expect("the client's flow is free");
                 env.state().client_proc = Some(id);
                 Poll::Pending
             }
