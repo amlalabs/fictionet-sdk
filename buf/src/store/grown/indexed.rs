@@ -502,6 +502,7 @@ impl<T: Keys, const N: usize> IndexedArena<T, N> {
     #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(result =>
         requires self.arena().valid(), self.indexed(), super::super::indexed::verus_proofs::ordered::<T::Key>(),
         ensures vstd::std_specs::iter::IteratorSpec::obeys_prophetic_iter_laws(&result),
+            vstd::std_specs::iter::IteratorSpec::decrease(&result).is_some(),
             verus_proofs::found_ids(vstd::std_specs::iter::IteratorSpec::remaining(&result))
                 == verus_proofs::named_ids(self.arena(), key),
             verus_proofs::resolved(self.arena(), vstd::std_specs::iter::IteratorSpec::remaining(&result))
