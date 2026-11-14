@@ -87,6 +87,7 @@ target: records that fired their own check, of records run.
 | `quic` | 21 of 21 | `9f80b3578` |
 | `budget` | 27 of 27 | `0ef4ca872` |
 | `tls` | 29 of 30 | `697aaae0a` |
+| `hpack` | 24 of 24 | `6f2cda9ab` |
 
 The one `tls` record that did not fire is `tls.rs:442` on seed-14
 (`rustls/src/vecbuf.rs:push_paid`): after close_notify a write is also
