@@ -388,17 +388,23 @@ pub enum Change {
         role: Role,
     },
     /// Make an element from what the world keeps under `key` ([`Open`]),
-    /// join it to `join`, its side in [`Role::Gateway`] and `join`'s in a
-    /// [`Role::Route`] with no prefix yet, and wire `end`, which belongs to
-    /// no proc, to it in [`Role::Attachment`]. The element asks for its
-    /// routes later ([`Out::route`]). Nothing is made, and `end` closes,
-    /// when the fabric has no element `join`, the world keeps no element
-    /// there, or an element refuses its role.
+    /// join it to `join`, its side in [`Role::Gateway`] and `join`'s in
+    /// `join_role`, and wire `end`, which belongs to no proc, to it in
+    /// [`Role::Attachment`]. An element joined to a router in a route with
+    /// no prefix yet asks for its routes later ([`Out::route`]). When
+    /// `end` closes, the element goes, and its plug on `join` is unwired.
+    /// Nothing is made, and `end` closes, when the fabric has no element
+    /// `join`, the world keeps no element there, or an element refuses its
+    /// role.
     Open {
         /// What the element is made from, as the world's state names it.
         key: ElementKey,
         /// The element it joins.
         join: ElementId,
+        /// What the new element is to `join`: for a router, a
+        /// [`Role::Route`], with no prefix yet if the element asks for
+        /// its routes later; for a LAN, a [`Role::Member`].
+        join_role: Role,
         /// The end, which the net takes.
         end: LinkEnd,
     },
@@ -578,6 +584,9 @@ struct Graph<E, M> {
     wire_of: Table<MachineId, Hop>,
     /// The read end of each open machine's inbox.
     inbox_of: Table<MachineId, LinkEnd>,
+    /// Each element opened while the net runs ([`Change::Open`]), and the
+    /// plug of its sandbox's end: when that end closes, the element goes.
+    opened: Table<ElementId, Plug>,
     /// Each open machine's inbox, by its read end.
     inboxes: Table<LinkEnd, MachineId>,
     /// The inbox and the end the next step starts its reading at, by key:
@@ -738,6 +747,7 @@ impl<E: Element, M> Graph<E, M> {
             machines: Table::default(),
             wire_of: Table::default(),
             inbox_of: Table::default(),
+            opened: Table::default(),
             inboxes: Table::default(),
             inboxes_from: None,
             ends_from: None,
@@ -1135,7 +1145,7 @@ impl<E: Element, M> Graph<E, M> {
         &mut self,
         env: &mut Env<'_, S, P>,
         key: ElementKey,
-        join: ElementId,
+        (join, join_role): (ElementId, Role),
         end: LinkEnd,
         out: &mut Out,
     ) where
@@ -1158,11 +1168,9 @@ impl<E: Element, M> Graph<E, M> {
         let mut joined = Out::default();
         let accepted = self.element_mut(id).plug(mine, Role::Gateway, out)
             && self.element_mut(id).plug(at, Role::Attachment, out)
-            && self
-                .element_mut(join)
-                .plug(theirs, Role::Route(Vec::new()), &mut joined);
+            && self.element_mut(join).plug(theirs, join_role, &mut joined);
         if !accepted {
-            // An empty route gives nothing up, and the new element goes.
+            // An element that refuses changes nothing, and the new one goes.
             self.elements.remove(&id);
             self.plugs.remove(&id);
             return refuse(env, OpenRefused::Role);
@@ -1172,8 +1180,25 @@ impl<E: Element, M> Graph<E, M> {
         self.graph.insert((id, at), Hop::End(end));
         env.take(end);
         self.ends.insert(end, (id, at));
+        self.opened.insert(id, at);
         self.take_out(env, join, &mut joined, 0);
         self.take_out(env, id, out, 0);
+    }
+
+    /// Takes out `element`, opened while the net ran, whose sandbox's end
+    /// has closed: each of its other plugs is unwired, which tells the
+    /// element at the far side, and it is forgotten with its wake.
+    fn retire<S, P>(&mut self, env: &mut Env<'_, S, P>, element: ElementId) {
+        self.opened.remove(&element);
+        let plugs = self.plugs.get(&element).copied().unwrap_or(0);
+        for plug in 0..plugs {
+            self.unplug(env, element, Plug(plug));
+        }
+        self.elements.remove(&element);
+        self.plugs.remove(&element);
+        if let Some(at) = self.wake_of.remove(&Node::Element(element)) {
+            self.wakes.remove(&(at, Node::Element(element)));
+        }
     }
 
     /// Empties the door inbox, notes an answer to the ask, and applies the
@@ -1238,7 +1263,12 @@ impl<E: Element, M> Graph<E, M> {
                     }
                     self.take_out(env, element, out, 0);
                 }
-                Change::Open { key, join, end } => self.open_element(env, key, join, end, out),
+                Change::Open {
+                    key,
+                    join,
+                    join_role,
+                    end,
+                } => self.open_element(env, key, (join, join_role), end, out),
                 Change::Detach { machine } => self.detach(env, machine),
                 Change::Stop => return true,
             }
@@ -1400,6 +1430,9 @@ impl<E: Element, M> Graph<E, M> {
                         self.graph.remove(&(element, plug));
                         if let Some(e) = self.elements.get_mut(&element) {
                             e.closed(now, plug);
+                        }
+                        if self.opened.get(&element) == Some(&plug) {
+                            self.retire(env, element);
                         }
                         break;
                     }
