@@ -274,6 +274,19 @@ impl End {
         env.recv(end).map_err(|_| RecvError::Closed)
     }
 
+    /// How many packets wait to be taken at this end, as a step of the task
+    /// being polled in `run`'s world. Nothing is taken. The end is the
+    /// task's for the rest of its step, as for a take.
+    pub(crate) fn waiting(
+        &mut self,
+        run: &Arc<RunShared>,
+        env: &mut Env<'_, AsyncState, RunProc>,
+    ) -> usize {
+        let end = self.bind(run, env);
+        AsyncState::hold_to_use(env, end);
+        env.waiting(end)
+    }
+
     /// Sends a packet to the other end.
     ///
     /// This never waits, so it takes no context and cannot be cancelled.
