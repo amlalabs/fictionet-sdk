@@ -239,17 +239,19 @@ stage in the key fixes. Its control, an asker that wakes itself at once
 instead of waiting, is found on the set walk as a cycle with the clock
 still.
 
-The verdicts below came from the set walk before it had the cycle check,
-so they are safety and deadlock only, and liveness at these bounds is
-open until they are run again with it. The graph walk carries liveness
-below them: three runners twice each without a spurious failure
-(14,555,530 states), and four runners once each with one (618,561
-states).
+The graph walk also carries liveness below these bounds: three runners
+twice each without a spurious failure (14,555,530 states), and four
+runners once each with one (618,561 states).
 
 - Three runners twice each with a spurious failure: holds on the set
-  walk, safety and deadlock only, at 109,172,142 states. Liveness open.
-- Four runners twice each, as the model ran them: holds on the set walk,
-  safety and deadlock only, at 76,293,347 states. Liveness open.
+  walk without the cycle check, safety and deadlock only, at 109,172,142
+  states. Liveness open until it runs with the cycle check.
+- Four runners twice each, as the model ran them: holds on the set walk
+  with the cycle check, at 76,293,347 states and 260,602,381 transitions
+  (2,347 s, 4.3 GiB): every state checked, no lost wake, and no runner
+  woken in a loop. Run on 3f3e6c4ce; the model's sources (`buf/`,
+  `explore/src/budget_wake.rs` and `explore/src/search.rs`) are
+  unchanged at 9fd7baa1f.
 
 Counts and the room check that went are in
 [VERIFICATION.md](VERIFICATION.md).
