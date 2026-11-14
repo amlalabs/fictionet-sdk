@@ -2525,7 +2525,7 @@ fn http2_layer_children() -> usize {
     use fictionet::stdlib::layer::ChildrenControl;
     use fictionet::stdlib::web::httpd::Http2Control as Control;
     use fictionet_explore::http2_layer_children::{
-        Check, Flow, FlowSetup, LifeChoice, Lifecycle, Liveness, Prefixed, Property,
+        Check, Flow, FlowSetup, KidDone, LifeChoice, Lifecycle, Liveness, Prefixed, Property,
     };
 
     let mut failures = 0;
@@ -2616,6 +2616,31 @@ fn http2_layer_children() -> usize {
             |property| *property,
         ));
     }
+    // A stream must end once its END_STREAM is written: the control
+    // explores from a request whose answer is made and written.
+    let mut written = lifecycle(
+        Control::KeepsWrittenStreams,
+        ChildrenControl::Correct,
+        Some(Check::Liveness(Liveness::StreamsEnd)),
+    );
+    written.prefix = vec![LifeChoice::Headers(1, true)];
+    let mut firsts = Vec::new();
+    written.choices(&written.start(), &mut firsts);
+    let made = firsts
+        .into_iter()
+        .find(|choice| matches!(choice, LifeChoice::Done(_, KidDone::Made)))
+        .expect("the request's work is out");
+    written.prefix.extend([made, LifeChoice::Flush]);
+    failures += usize::from(!stalls(
+        &format!(
+            "Http2 stream lifecycle KeepsWrittenStreams, first {:?} (control)",
+            written.prefix
+        ),
+        &written,
+        Expect::Deadlock,
+        Liveness::StreamsEnd,
+        |state| written.owed(state),
+    ));
     failures
 }
 
