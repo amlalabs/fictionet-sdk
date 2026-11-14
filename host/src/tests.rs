@@ -55,7 +55,13 @@ fn new_client() -> Client {
 }
 
 fn trusted_client(tls: Arc<rustls::ClientConfig>) -> Client {
-    Client::with_config((*tls).clone(), &fictionet::Budget::unlimited(), Duration::from_secs(30), 64).unwrap()
+    Client::with_config(
+        (*tls).clone(),
+        &fictionet::Budget::unlimited(),
+        Duration::from_secs(30),
+        64,
+    )
+    .unwrap()
 }
 
 fn forward(
@@ -85,15 +91,25 @@ fn accept(listener: &TcpListener) -> TcpStream {
     tcp
 }
 
+/// A test server's run state: the system's randomness and clock, and no
+/// sessions kept.
+fn server_state() -> rustls::RunState {
+    rustls::RunState::new(
+        Box::new(rustls::crypto::ring::Ring),
+        rustls::pki_types::UnixTime::now(),
+    )
+}
+
 fn serve_tls(
     config: Arc<rustls::ServerConfig>,
     mut tcp: TcpStream,
+    mut shared: rustls::RunState,
 ) -> rustls::StreamOwned<rustls::ServerConnection, TcpStream> {
-    let mut conn = rustls::ServerConnection::new(config).unwrap();
+    let mut conn = rustls::ServerConnection::new(config, &mut shared).unwrap();
     while conn.is_handshaking() {
-        conn.complete_io(&mut tcp).unwrap();
+        conn.complete_io(&mut tcp, &mut shared).unwrap();
     }
-    rustls::StreamOwned::new(conn, tcp)
+    rustls::StreamOwned::new(conn, tcp, shared)
 }
 
 /// An upstream on 127.0.0.1 that serves one connection.
@@ -117,7 +133,7 @@ fn upstream(
     let worker = thread::spawn(move || {
         let mut tcp = accept(&listener);
         if let Some(server) = server {
-            let mut stream = serve_tls(server, tcp);
+            let mut stream = serve_tls(server, tcp, server_state());
             assert_eq!(stream.conn.alpn_protocol(), Some(b"http/1.1".as_slice()));
             serve(&mut stream);
             assert!(stream.conn.send_close_notify());
@@ -365,7 +381,7 @@ fn tls_without_close_notify_uses_the_response_framing() {
             let address = listener.local_addr()?;
             let (trust, config) = certificates(&fcx, "127.0.0.1");
             let server = thread::spawn(move || {
-                let mut socket = serve_tls(config, accept(&listener));
+                let mut socket = serve_tls(config, accept(&listener), server_state());
                 read_head(&mut socket);
                 socket.write_all(response).unwrap();
                 socket.flush().unwrap();
@@ -507,7 +523,7 @@ fn a_pooled_connection_the_server_closed_is_replaced_for_idempotent_requests() {
                 let open = || -> Box<dyn Socket> {
                     let tcp = accept(&listener);
                     match &config {
-                        Some(config) => Box::new(serve_tls(config.clone(), tcp)),
+                        Some(config) => Box::new(serve_tls(config.clone(), tcp, server_state())),
                         None => Box::new(tcp),
                     }
                 };
@@ -596,7 +612,7 @@ fn tls_sends_and_checks_the_dns_name() {
         let port = listener.local_addr()?.port();
         let (trust, config) = certificates(&fcx, "localhost");
         let server = thread::spawn(move || {
-            let mut stream = serve_tls(config, accept(&listener));
+            let mut stream = serve_tls(config, accept(&listener), server_state());
             assert_eq!(stream.conn.server_name(), Some("localhost"));
             read_head(&mut stream);
             stream.write_all(OK).unwrap();
@@ -629,9 +645,10 @@ fn tls_refuses_a_certificate_for_another_name_or_from_an_unknown_ca() {
             let port = listener.local_addr()?.port();
             let server = thread::spawn(move || {
                 let mut tcp = accept(&listener);
-                let mut conn = rustls::ServerConnection::new(config).unwrap();
+                let mut shared = server_state();
+                let mut conn = rustls::ServerConnection::new(config, &mut shared).unwrap();
                 while conn.is_handshaking() {
-                    if conn.complete_io(&mut tcp).is_err() {
+                    if conn.complete_io(&mut tcp, &mut shared).is_err() {
                         return;
                     }
                 }
@@ -679,7 +696,7 @@ fn an_exchange_waits_until_its_budget_has_room(full_at: Full) {
         let (asked, request_arrived) = mpsc::channel();
         let (answer, answered) = mpsc::channel();
         let server = thread::spawn(move || {
-            let mut stream = serve_tls(config, accept(&listener));
+            let mut stream = serve_tls(config, accept(&listener), server_state());
             read_head(&mut stream);
             asked.send(()).unwrap();
             answered.recv().unwrap();
@@ -742,10 +759,17 @@ fn a_new_tls_connection_resumes_the_session_the_client_kept() {
         let listener = TcpListener::bind("127.0.0.1:0")?;
         let address = listener.local_addr()?;
         let (trust, config) = certificates(&fcx, "127.0.0.1");
+        // The server's two connections share its sessions.
+        let sessions =
+            fictionet::stdlib::services::tls::session_store(&fictionet::Budget::unlimited())?;
         let server = thread::spawn(move || {
             (0..2)
                 .map(|_| {
-                    let mut stream = serve_tls(config.clone(), accept(&listener));
+                    let shared = rustls::RunState {
+                        server_sessions: Box::new(sessions.clone()),
+                        ..server_state()
+                    };
+                    let mut stream = serve_tls(config.clone(), accept(&listener), shared);
                     let kind = stream.conn.handshake_kind();
                     read_head(&mut stream);
                     stream.write_all(OK_CLOSE).unwrap();
@@ -974,7 +998,9 @@ fn malformed_heads_record_bad_gateway_responses() {
 #[test]
 fn stalled_connections_time_out_with_bad_gateway_responses() {
     let quick = || {
-        let client = Client::with_timeout(&fictionet::Budget::unlimited(), Duration::from_millis(100)).unwrap();
+        let client =
+            Client::with_timeout(&fictionet::Budget::unlimited(), Duration::from_millis(100))
+                .unwrap();
         Arc::new(client)
     };
     run(async move |fcx| {

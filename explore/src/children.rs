@@ -1452,8 +1452,8 @@ impl Connection {
                     self.mux.overrun = true;
                     return;
                 }
-                Err(DriverError::Timer { layer, fault }) => {
-                    panic!("no child has a timer, yet {layer} {fault}")
+                Err(DriverError::Timer { layer, refused }) => {
+                    panic!("no child has a timer, yet {layer} armed {refused}")
                 }
             }
             if !self.driver.exhausted() {

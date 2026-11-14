@@ -9,7 +9,7 @@ publish = false
 
 [dependencies]
 siphasher = "1"
-fictionet = { path = "..", default-features = false }
+fictionet = { path = "..", default-features = false, features = ["listen"] }
 fictionet-buf = { path = "../buf" }
 hyper = "1"
 bytes = "1"

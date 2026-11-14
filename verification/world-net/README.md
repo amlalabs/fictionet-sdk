@@ -7,7 +7,7 @@ leaves out is in [VERIFICATION.md](VERIFICATION.md).
 
 | Part | What it is | Where |
 |---|---|---|
-| TLA+ | Four specs checked with TLC: `Attachments`, `Ports`, `Table`, `Cable`. Each has a base config that must pass and ablations, marked `\* expect violation: <Property>`, that must fail on exactly that property | [`tla/`](tla) |
+| TLA+ | Three specs checked with TLC: `Attachments`, `Ports` and `Table`. Each has a base config that must pass and ablations, marked `\* expect violation: <Property>`, that must fail on exactly that property | [`tla/`](tla) |
 | Kani | Harnesses over the production `Prefix` arithmetic in `route.rs`, included into its test module under `cfg(kani)` | [`kani/`](kani) |
 
 ## Running

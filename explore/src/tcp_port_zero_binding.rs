@@ -502,7 +502,7 @@ impl Layer for ObservedTcp {
         self.seen.lock().unwrap().held = self.inner.bindings().listeners;
         result
     }
-    fn on_timer(&mut self, env: &mut Env<'_, ()>, timer: ()) -> Result<bool, Infallible> {
+    fn on_timer(&mut self, env: &mut Env<'_, ()>, timer: ()) -> Result<(), Infallible> {
         self.inner.on_timer(env, timer)
     }
     fn on_done(&mut self, env: &mut Env<'_, ()>, done: ()) -> Result<(), Infallible> {
@@ -522,9 +522,6 @@ impl Layer for ObservedTcp {
     }
     fn take_work(&mut self) -> Option<()> {
         self.inner.take_work()
-    }
-    fn deadline(&self) -> Option<(Instant, ())> {
-        self.inner.deadline()
     }
 }
 

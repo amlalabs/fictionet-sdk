@@ -6,7 +6,7 @@
 use std::time::Duration;
 
 use fictionet::stdlib::layer::{
-    Admit, Budget, Chunk, Discard, Env, Handoff, Layer, ScopeSource, Side, StreamEvent,
+    Admit, Budget, Chunk, Discard, Env, Handoff, Layer, ScopeSource, Side, StreamEvent, Timetable,
 };
 use fictionet::stdlib::protocols::http2::PREFACE;
 use fictionet::stdlib::web::httpd::{
@@ -114,6 +114,8 @@ pub struct Detection {
 
 pub struct State {
     detector: Detect<Servers>,
+    /// The detector's timers, which a driver would keep.
+    timers: Timetable<()>,
     budget: Budget,
     sent: usize,
     remaining: Vec<u8>,
@@ -122,10 +124,12 @@ pub struct State {
     violation: Option<Property>,
 }
 
-/// Every detector field, its budget, and every piece held by the peer.
+/// Every detector field, its armed deadline, its budget, and every piece
+/// held by the peer. The clock never moves, so the deadline is its time.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Key {
     detector: DetectKey<Servers>,
+    deadline: Option<Instant>,
     used: usize,
     limit: usize,
     sent: usize,
@@ -141,7 +145,8 @@ impl StateKey for State {
 
     fn key(&self) -> Key {
         Key {
-            detector: self.detector.exploration_key(Instant::ZERO),
+            detector: self.detector.exploration_key(),
+            deadline: self.timers.get(&()),
             used: self.budget.used(),
             limit: self.budget.limit(),
             sent: self.sent,
@@ -172,6 +177,7 @@ impl Model for Detection {
     fn start(&self) -> State {
         State {
             detector: Detect::with(Duration::from_secs(10), Servers),
+            timers: Timetable::new(),
             budget: Budget::unlimited(),
             sent: 0,
             remaining: Vec::new(),
@@ -197,7 +203,13 @@ impl Model for Detection {
     fn apply(&self, state: &mut State, choice: Choice) {
         let entropy = SeededEntropy::new(Seed::from_u64(0));
         let mut discard = Discard;
-        let mut env = Env::new(Instant::ZERO, &entropy, &state.budget, &mut discard);
+        let mut env = Env::new(
+            Instant::ZERO,
+            &entropy,
+            &state.budget,
+            &mut discard,
+            &mut state.timers,
+        );
         match choice {
             Choice::Send(n) => {
                 let input = self.input.bytes();

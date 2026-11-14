@@ -24,6 +24,12 @@
 //! sizes, that every sequence of a bounded number of calls gives the same
 //! answers from the two.
 //!
+//! Two more, [`IndexedArena`] and [`IndexedTable`], also find values by
+//! keys the values name ([`Keys`]), with the same switch: in a normal
+//! build each keeps a tree of key and id beside its values, and under Kani
+//! it keeps the values alone and scans them, with no standard container
+//! in it. Their comparison test runs the two forms side by side.
+//!
 //! What only the standard form has is room: [`Seq::capacity`] is the
 //! `Vec`'s, and a fork keeps it. Claims about when storage grows are about
 //! the standard form, and are checked on it, not under Kani.
@@ -32,10 +38,16 @@
 use vstd::prelude::*;
 
 #[cfg(not(kani))]
-pub use grown::{Fifo, Seq, Table};
+pub use grown::indexed::Changing;
+#[cfg(not(kani))]
+pub use grown::{Fifo, IndexedArena, IndexedTable, Seq, Table};
 
 #[cfg(kani)]
-pub use fixed::{Fifo, Seq, Table};
+pub use fixed::indexed::Changing;
+#[cfg(kani)]
+pub use fixed::{Fifo, IndexedArena, IndexedTable, Seq, Table};
+
+pub use indexed::Keys;
 
 /// How many items a container holds under Kani when its declaration names
 /// no other proof size. The arena's harnesses need five slots, so this is
@@ -51,6 +63,8 @@ mod grown;
 
 #[cfg(any(kani, test, all(verus_keep_ghost, verus_fixed)))]
 mod fixed;
+
+mod indexed;
 
 #[cfg(test)]
 mod tests;

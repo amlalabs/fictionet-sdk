@@ -7,7 +7,11 @@
 //! walks every state reachable within its [`Bounds`] and returns a
 //! [`Report`]: how many states and transitions it saw, and a [`Verdict`].
 //! Two states with the same [key](StateKey::key) are one state, and are
-//! explored once.
+//! explored once. The search keeps a 128-bit fingerprint of each key, as
+//! TLC does, so a large real state costs it a few bytes. Where the state
+//! has no end, [`explore_to_depth`] bounds the walk by the number of
+//! choices from the start instead, and explores each state from its
+//! shortest distance so that none within that number is missed.
 //!
 //! Safety is [`Model::check`], run on every arrival before merging. Liveness is checked
 //! on the graph once it is built:
@@ -52,23 +56,29 @@
 //!   id to its own value, and the count and order must match lowest-first
 //!   placement.
 //! - [`runners`]: the real datagram and stream runners over a small family
-//!   of layers, some of which do nothing for a due timer. The property is
-//!   that no cycle keeps the clock still, that the lab never stalls while a
+//!   of layers, some of which do nothing when their timer fires and one of
+//!   which asks for a timer at the time of its call. The property is that
+//!   no cycle keeps the clock still, that the lab never stalls while a
 //!   layer has a timer armed, and that a run ends the way its layer calls
-//!   for. A layer that never declares its timer is the control, and the
-//!   explorer must report it as a deadlock.
+//!   for. A layer that never gives its timer to its environment is the
+//!   control, and the explorer must report it as a deadlock.
 //! - [`lab_clock`]: a lab with a task that wakes itself on every poll. A lab
 //!   cannot stop a task from spinning, so the explorer must report a cycle
 //!   with the clock still. That one is a control, and it fails for good.
 //!   Beside it, a task that waits for nothing must be reported as a
 //!   deadlock, and a task that sleeps must hold.
 //! - [`world_core`]: the world core, `World<S, P>`, one proc's step at a
-//!   time, with a few small procs and links, keyed on the world itself.
+//!   time, each step of each proc a free choice among the core's
+//!   primitives within a bound, keyed on the world itself.
 //!   The step guarantee, no lost wake, a fired wake delivered once, no
-//!   wait naming a retired proc, and a proc waiting for room readied once
-//!   its bytes fit must hold on every state, and no cycle may keep the
-//!   clock still. Five controls, a wrong proc or a wrong lab each, must
-//!   each break the one property they name.
+//!   wait naming a retired proc, a proc waiting for room readied once
+//!   its bytes fit, and a large wait at a shared node served or ended by
+//!   its timer in time must hold on every state, and so must a tree's
+//!   cancels reaching every proc under the one ended, children first;
+//!   no cycle may keep the clock still. Two cases of a shared node, one
+//!   whose only way out is a timer, and the tree must hold too. Ten
+//!   controls, a wrong proc, a wrong lab or a skip bound never reached,
+//!   must each break the one property they name.
 //! - [`world_edge`]: two attachments' frames through devices, lanes, the
 //!   core's edge and a world that may refuse. Frames must stay in order,
 //!   none may be lost, and what a device and the world hold must stay
@@ -191,7 +201,7 @@ pub mod world;
 pub mod world_core;
 pub mod world_edge;
 
-pub use search::{Bounds, Ceiling, Report, Verdict, audit, explore, replay};
+pub use search::{Bounds, Ceiling, Report, Verdict, audit, explore, explore_to_depth, replay};
 
 use std::fmt::Debug;
 use std::hash::Hash;
@@ -241,6 +251,13 @@ pub trait Model {
     /// Whether `state` is an acceptable place to stop: waiting for the
     /// environment, or finished.
     fn settled(&self, state: &Self::State) -> bool;
+
+    /// A copy of `state` that goes on as `state` would, if the model can
+    /// make one. The explorer goes back to a state it left by its copy;
+    /// without one, it runs the choices to it again from the start.
+    fn copy(&self, _state: &Self::State) -> Option<Self::State> {
+        None
+    }
 
     /// The state that every execution must eventually reach, under the
     /// time fairness described in the crate documentation. This predicate
@@ -315,5 +332,60 @@ impl Expect {
             Expect::Eventually => matches!(verdict, Verdict::Eventually { .. }),
             Expect::Recurrence => matches!(verdict, Verdict::Recurrence { .. }),
         }
+    }
+}
+
+/// A model whose check names every property a state breaks, explored for
+/// one of them only. A state that breaks other properties is explored on,
+/// so the search answers whether `property` can be broken at all, as a TLC
+/// configuration that lists one invariant does. The model's own check
+/// decides; this only reads its answer.
+pub struct Watch<'m, M, P> {
+    /// The model.
+    pub model: &'m M,
+    /// The one property the search looks for.
+    pub property: P,
+}
+
+impl<M, P> Model for Watch<'_, M, P>
+where
+    M: Model<Violation = Vec<P>>,
+    P: Clone + Debug + PartialEq,
+{
+    type State = M::State;
+    type Choice = M::Choice;
+    type Violation = P;
+    fn start(&self) -> M::State {
+        self.model.start()
+    }
+    fn choices(&self, state: &M::State, out: &mut Vec<M::Choice>) {
+        self.model.choices(state, out);
+    }
+    fn apply(&self, state: &mut M::State, choice: M::Choice) {
+        self.model.apply(state, choice);
+    }
+    fn check(&self, state: &M::State) -> Result<(), P> {
+        match self.model.check(state) {
+            Err(broken) if broken.contains(&self.property) => Err(self.property.clone()),
+            _ => Ok(()),
+        }
+    }
+    fn settled(&self, state: &M::State) -> bool {
+        self.model.settled(state)
+    }
+    fn copy(&self, state: &M::State) -> Option<M::State> {
+        self.model.copy(state)
+    }
+    fn eventually(&self, state: &M::State) -> bool {
+        self.model.eventually(state)
+    }
+    fn recurring(&self, state: &M::State) -> bool {
+        self.model.recurring(state)
+    }
+    fn fair_choice(&self, state: &M::State, choice: &M::Choice) -> bool {
+        self.model.fair_choice(state, choice)
+    }
+    fn fair_pending(&self, state: &M::State) -> bool {
+        self.model.fair_pending(state)
     }
 }

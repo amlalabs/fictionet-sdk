@@ -28,10 +28,12 @@ use crate::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerC
 use crate::client::{ClientConnection, Resumption};
 use crate::crypto::ring::default_provider;
 use crate::enums::{AlertDescription, SignatureScheme};
-use crate::server::{NoServerSessionStorage, ServerConnection};
+use crate::server::ServerConnection;
 use crate::sync::Arc;
 use crate::version::{TLS12, TLS13};
-use crate::{ClientConfig, DigitallySignedStruct, Error, ServerConfig, SupportedProtocolVersion};
+use crate::{
+    ClientConfig, DigitallySignedStruct, Error, RunState, ServerConfig, SupportedProtocolVersion,
+};
 
 /// How many schedules each version runs.
 const SEEDS: u64 = 24;
@@ -56,9 +58,9 @@ fn server_config() -> Arc<ServerConfig> {
         .with_no_client_auth()
         .with_single_cert(chain, key)
         .unwrap();
-    // No tickets and no session cache: the records are the handshake's own.
+    // No tickets: the records are the handshake's own. The run stores no
+    // sessions either.
     config.send_tls13_tickets = 0;
-    config.session_storage = Arc::new(NoServerSessionStorage {});
     Arc::new(config)
 }
 
@@ -111,7 +113,7 @@ impl ServerCertVerifier for TrustAnything {
     }
 }
 
-fn client(version: &'static SupportedProtocolVersion) -> ClientConnection {
+fn client(version: &'static SupportedProtocolVersion, shared: &mut RunState) -> ClientConnection {
     let mut config = ClientConfig::builder_with_provider(Arc::new(default_provider()))
         .with_protocol_versions(&[version])
         .unwrap()
@@ -122,6 +124,7 @@ fn client(version: &'static SupportedProtocolVersion) -> ClientConnection {
     ClientConnection::new(
         Arc::new(config),
         ServerName::try_from("testserver.com").unwrap(),
+        shared,
     )
     .unwrap()
 }
@@ -260,6 +263,7 @@ struct Run {
     rng: Rng,
     limit: Arc<Limit>,
     server: ServerConnection,
+    shared: RunState,
     client: ClientConnection,
     /// Records from the client, then from the server, in order.
     to_server: VecDeque<InFlight>,
@@ -280,6 +284,14 @@ fn index(side: Side) -> usize {
 impl Run {
     fn new(version: &'static SupportedProtocolVersion, seed: u64) -> Self {
         let limit = Limit::new(ROOM);
+        let mut shared = crate::run_state::test_state_without_sessions();
+        let server = ServerConnection::with_budget(
+            server_config(),
+            crate::budget::BudgetHandle::from_shared(limit.clone()),
+            &mut shared,
+        )
+        .unwrap();
+        let client = client(version, &mut shared);
         let mut run = Self {
             version: if version.version == TLS13.version {
                 "1.3"
@@ -287,13 +299,10 @@ impl Run {
                 "1.2"
             },
             rng: Rng(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1),
-            server: ServerConnection::with_budget(
-                server_config(),
-                crate::budget::BudgetHandle::from_shared(limit.clone()),
-            )
-            .unwrap(),
+            server,
+            shared,
             limit,
-            client: client(version),
+            client,
             to_server: VecDeque::new(),
             to_client: VecDeque::new(),
             log: Vec::new(),
@@ -484,7 +493,7 @@ impl Run {
         }
         if side == Side::Server && self.rng.chance(15) {
             let before = self.no_room();
-            let result = self.server.process_new_packets();
+            let result = self.server.process_new_packets(&mut self.shared);
             if result.is_ok() && self.server.wants_budget() {
                 self.refused(before, "process");
             } else {
@@ -499,8 +508,14 @@ impl Run {
             }
         }
         let result = match side {
-            Side::Server => self.server.process_new_packets().map(|_| ()),
-            Side::Client => self.client.process_new_packets().map(|_| ()),
+            Side::Server => self
+                .server
+                .process_new_packets(&mut self.shared)
+                .map(|_| ()),
+            Side::Client => self
+                .client
+                .process_new_packets(&mut self.shared)
+                .map(|_| ()),
         };
         self.processed(side, record, flight.sent, result, (decrypting, read_seq));
     }

@@ -12,7 +12,9 @@ description = "Fictionet's specifications as fuzz targets, for proofs about the 
 cargo-fuzz = true
 
 [dependencies]
-fictionet = { path = ".." }
+# No default features: the real socket link (`listen`) stays out of every
+# binary we prove, so none can make a network system call through it.
+fictionet = { path = "..", default-features = false }
 rustls = { package = "fictionet-rustls", path = "../rustls", default-features = false, features = ["std", "ring", "tls12"] }
 quinn-proto = { package = "fictionet-quinn-proto", path = "../quinn-proto", default-features = false }
 smoltcp = { path = "../smoltcp", default-features = false }
