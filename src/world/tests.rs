@@ -1828,6 +1828,7 @@ fn in_step<T>(
         core.budgets.waits_hold(),
         "the waits for room are indexed right"
     );
+    assert!(core.owners_hold(), "each proc counts the ends it owns");
     out
 }
 
@@ -1852,6 +1853,7 @@ fn readied(core: &mut super::core::Core) -> Vec<ProcId> {
         core.budgets.waits_hold(),
         "the waits for room are indexed right"
     );
+    assert!(core.owners_hold(), "each proc counts the ends it owns");
     std::iter::from_fn(|| core.next_ready()).collect()
 }
 
