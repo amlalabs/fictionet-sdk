@@ -5,7 +5,6 @@
 use fictionet_test_support::world::lab_world;
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::task::Poll;
 use std::time::Duration;
@@ -1245,10 +1244,11 @@ fn lan_forgets_a_member_whose_interface_closed() {
 }
 
 /// Carries packets between `from` and the returned end, logging `mark`
-/// for each that comes out of `from`. Each time it is woken it takes every
-/// packet waiting at `from` without yielding, so a run of marks between
-/// two ticks is what the task sending into `from` sent since the relay's
-/// last turn. Ends when either side closes, with the `Cx`'s region.
+/// for each that comes out of `from`, and [`WAIT`] each time it waits.
+/// Each time it is polled it takes every packet waiting at `from`, so a
+/// run of marks between two waits is what the proc sending into `from`
+/// sent before the world let the relay go. Ends when either side closes,
+/// with the `Cx`'s region.
 fn logged(fcx: &Cx, mut from: End, log: Arc<Mutex<Vec<char>>>, mark: char) -> End {
     let (mut to, out) = pair();
     fcx.spawn(move |fcx| async move {
@@ -1257,7 +1257,11 @@ fn logged(fcx: &Cx, mut from: End, log: Arc<Mutex<Vec<char>>>, mark: char) -> En
                 if let Poll::Ready(r) = fcx.poll_recv(&mut from, cx) {
                     return Poll::Ready(r.map(|p| (true, p)));
                 }
-                fcx.poll_recv(&mut to, cx).map(|r| r.map(|p| (false, p)))
+                let polled = fcx.poll_recv(&mut to, cx).map(|r| r.map(|p| (false, p)));
+                if polled.is_pending() {
+                    log.lock().unwrap().push(WAIT);
+                }
+                polled
             })
             .await;
             match next {
@@ -1302,19 +1306,33 @@ async fn settles(fcx: &Cx) -> fictionet::Result {
 /// A broadcast to seven members is seven copies, one on each member's
 /// link. A task sends 200 broadcasts at once, and a task at each member
 /// takes them: every member gets every broadcast, in the order sent, every
-/// task ends, and the run settles once the copies are out.
+/// task ends, and the run settles once the copies are out. The fabric lets
+/// the rest of the world go while it floods them: each member logs the
+/// copies it takes, and the first member's copies come through
+/// [`logged`], whose waits fall between the fabric's steps.
 #[test]
-fn lan_fan_out_reaches_every_member_in_order() {
-    world(|fcx| async move {
+fn lan_fan_out_reaches_every_member_in_order_and_yields() {
+    let log = Arc::new(Mutex::new(Vec::new()));
+    let l = log.clone();
+    world(move |fcx| async move {
         let lan = Joined::start(&fcx, "10.0.0.0/24".parse()?);
         let mut members = Vec::new();
         for i in 0..7u8 {
-            let (lan_side, mut far) = pair();
+            let (lan_side, far) = pair();
             let addr = IpAddr::V4(Ipv4Addr::new(10, 0, 0, 10 + i));
             lan.add(&fcx, &addr.to_string(), lan_side);
+            // The relay logs the first member's copies, the others their
+            // own.
+            let (mut far, log) = match i {
+                0 => (logged(&fcx, far, l.clone(), 's'), None),
+                _ => (far, Some(l.clone())),
+            };
             members.push(fcx.spawn(move |fcx| async move {
                 for i in 0..200u32 {
                     let copy = recv_soon(&fcx, &mut far).await;
+                    if let Some(log) = &log {
+                        log.lock().unwrap().push('s');
+                    }
                     assert_eq!(copy[28..32], i.to_be_bytes(), "copies come in order");
                 }
                 Ok(())
@@ -1338,6 +1356,13 @@ fn lan_fan_out_reaches_every_member_in_order() {
         }
         settles(&fcx).await
     });
+    let log = log.lock().unwrap();
+    assert_eq!(log.iter().filter(|c| **c == 's').count(), 1400);
+    let longest = longest_run(&log);
+    assert!(
+        longest < 1400,
+        "the fabric sent every copy without letting the world go on"
+    );
 }
 
 /// Three tasks each send 1000 packets through a router as fast as they
@@ -1385,52 +1410,58 @@ fn a_router_carries_every_packet_of_each_task_in_order() {
 
 // -------------------------------------------------------------- yielding
 
-/// Starts a ticker that logs `t` once per turn of the run until `done`.
-fn ticker(fcx: &Cx, log: Arc<Mutex<Vec<char>>>, done: Arc<AtomicBool>) {
-    fcx.spawn(move |fcx| async move {
-        while !done.load(Ordering::SeqCst) {
-            log.lock().unwrap().push('t');
-            fcx.yield_now().await?;
-        }
-        Ok(())
-    });
-}
+/// What [`logged`] logs each time it waits.
+const WAIT: char = '|';
 
-/// The longest run of packets taken with no tick in between.
+/// The longest run of packets taken with no wait of the relay in between.
 fn longest_run(log: &[char]) -> usize {
-    log.split(|c| *c == 't').map(|s| s.len()).max().unwrap_or(0)
+    log.split(|c| *c == WAIT)
+        .map(|s| s.len())
+        .max()
+        .unwrap_or(0)
 }
 
-/// The IP splits yield after 64 packets in a row. Each task's output is
-/// logged as it comes out, a turn's worth at a time, by [`logged`]. These
-/// tasks send each packet on as they take it, so this checks how many they
-/// take in a turn. The delay and the bottleneck send packets on only as
-/// time passes, which a ticker that keeps the run busy would stop; their
-/// unit tests in the stdlib check them. A router is an element of a
-/// fabric, not a task: [`a_router_carries_every_packet_of_each_task_in_order`]
-/// checks it.
+/// The IP splits and the router yield after 64 packets in a row. Each
+/// one's output is logged as it comes out by [`logged`], whose relay the
+/// world readies at the first packet and runs before the sender goes
+/// again. These send each packet on as they take it, so a run of packets
+/// between two waits of the relay is what they took before letting the
+/// rest of the world go. The delay and the bottleneck send packets on only
+/// as time passes; their unit tests in the stdlib check them.
 #[test]
 fn each_task_yields_after_64_packets_in_a_row() {
-    for which in ["split_versions", "split_protocols"] {
+    for which in ["split_versions", "split_protocols", "router"] {
         let log = Arc::new(Mutex::new(Vec::new()));
         let l = log.clone();
         world(move |fcx| async move {
-            let done = Arc::new(AtomicBool::new(false));
-            let (mut sandbox, world_side) = pair();
+            let (mut sandbox, inner) = pair();
+            let out: End = match which {
+                "split_versions" => ip::split_versions(&fcx, inner).0,
+                "split_protocols" => ip::split_protocols(&fcx, inner).1,
+                _ => {
+                    let (out_router, out) = pair();
+                    Routed::start(
+                        &fcx,
+                        Router::new(),
+                        vec![
+                            ("0.0.0.0/0".parse()?, inner),
+                            ("1.1.1.1/32".parse()?, out_router),
+                        ],
+                    );
+                    out
+                }
+            };
+            let mut out = logged(&fcx, out, l.clone(), 'p');
+            // The relay and the piece under test start in the next turn
+            // and wait: only then do the packets come, all at once.
+            fcx.yield_now().await?;
+            fcx.yield_now().await?;
             for i in 0..1000u32 {
                 sandbox.send(Packet::new(v4_udp(A4, B4, &i.to_be_bytes())));
             }
-            ticker(&fcx, l.clone(), done.clone());
-            let inner = world_side;
-            let out: End = match which {
-                "split_versions" => ip::split_versions(&fcx, inner).0,
-                _ => ip::split_protocols(&fcx, inner).1,
-            };
-            let mut out = logged(&fcx, out, l.clone(), 'p');
             for _ in 0..1000 {
                 recv_soon(&fcx, &mut out).await;
             }
-            done.store(true, Ordering::SeqCst);
             Ok(())
         });
         let log = log.lock().unwrap();
