@@ -226,6 +226,7 @@ judged, including one into a state reached before.
 | `Http2`, H2c | as Base, after `Http2::upgraded`: stream 1 half closed (remote) | `H2Streams_h2c_base`. TLC: 258,069 |
 | `Http2`, Two | streams 1, 3 and 5, two at once, four frames, no even stream, push, unknown frame or undecodable block | `H2Streams_two_base`. TLC: 470,241 |
 | `Http2`, Cont | five frames of DATA, HEADERS, CONTINUATION, PRIORITY and RST_STREAM, no shutdown | `H2Streams_cont_base`. TLC: 217,727 |
+| `Http2`, Run | seven frames of HEADERS and CONTINUATION on stream 1, with and without END_STREAM and END_HEADERS | the CONTINUATION limit that `ContMax` 1 and 2 reached in `H2Streams_base` and `H2Streams_cont_base` |
 | `Session` | streams 1 and 3, PRIORITY also on 2, four client frames, `Limits::streams` 1 | `SessionStreams_base`. TLC: 57,214 |
 
 The constants that are the code's own differ from the model's stand-ins
@@ -233,8 +234,17 @@ in two places. The reset list holds 50 streams in the code (`RMax` was 2
 and 3 so the bound was never reached; four frames never fill 50 either,
 and `ResetListOfOne` shows the bound reached). A run of CONTINUATION
 frames ends the connection with ENHANCE_YOUR_CALM after five in the code
-(`ContMax` was 1 and 2); five frames never make a run of six, so that
-departure is not reached, and the RFC side allows the reaction anyway.
+(`ContMax` was 1 and 2). The base configurations' four and five frames
+never make a run of six, so the Run exploration has seven: HEADERS
+without END_HEADERS and six CONTINUATION frames reach the count, and the
+frame after it. Beside every stream rule, it checks the server's own
+promise there (`Found::ContinuationRun`): the CONTINUATION after five in
+a row ends the connection with ENHANCE_YOUR_CALM. That is not a rule of
+RFC 9113, which allows any number of CONTINUATION frames (section 6.10).
+It is a departure kept: section 10.5 lets an endpoint treat such use as
+ENHANCE_YOUR_CALM, and the count (the header limit in whole frames plus a
+quarter, and at least five) bounds the work a block of tiny frames costs;
+the block's bytes have their own limit.
 
 A whole Base exploration holds more states than fit in the 6 GiB a run may
 take (about 15 KiB a state, for the connection's whole key). So each base
@@ -255,6 +265,7 @@ state, which these keys leave out; ours hold the code's whole state.
 | `Http2`, H2c | holds | 290, up to 2 moves | 7,772,399 | 16,896,779 | 458 s |
 | `Http2`, Two | holds | 426, up to 2 moves | 8,205,856 | 19,448,559 | 597 s |
 | `Http2`, Cont | holds | 600, up to 2 moves | 10,360,377 | 20,959,745 | 556 s |
+| `Http2`, Run | holds | 1 | 3,191 | 4,219 | under 2 s |
 | `Session` | holds | 1 | 605,995 | 1,067,510 | 11 s |
 
 ### Properties
@@ -263,6 +274,7 @@ state, which these keys leave out; ours hold the code's whole state.
 | --- | --- |
 | `IdleFrames`, `EvenHeaders`, `LowerIdHeaders`, `HalfClosedRemote`, `ServerResetDiscarded`, `ClosedAfterEnd`, `ClosedData`, `Concurrency`, `NoRstForRst_`, `GoawayRefuses`, `GoawayNeverGrows`, `GoawayCovers`, `Interleave`, `ContWithoutBlock`, `Compression`, `BlocksDecoded`, `HeaderListSize`, `PriorityAnyState`, `PriorityMalformed`, `SelfDependentHeaders`, `PushRefused_`, `TrailersEnd_` | The `Rule` of the same name, judged by `Streams::receive` (the GOAWAY rules also by `Streams::goaway`) on every step of every `Http2` exploration |
 | `Refines` | `Rule::Refines`: every reaction in `Streams::allowed`, a completed block decoded unless the connection ends, a GOAWAY only with a connection error or drain and never growing, every server step one the RFC allows, and after every step `Streams::maps` |
+| (the code's own promise, no model property) | `Found::ContinuationRun`: in the Run exploration, the CONTINUATION after `CONTINUATION_RUN` (five) in a row gets ENHANCE_YOUR_CALM |
 | `TypeOK` | The Rust types |
 | `SessionStreams`' eleven properties | The same `Rule`s, `Rule::DIRECTION`, on every step of the `Session` exploration |
 
@@ -294,7 +306,8 @@ counterexample, except where the table says otherwise.
 | `H2Streams_without_closedcheck` | `TakesAfterRemoteEnd` in `data` and `on_trailers` | breaks `HalfClosedRemote`, 3,293 states |
 | `H2Streams_without_idlecheck` | `TakesIdleFrames` in `Http2::idle` (DATA, WINDOW_UPDATE, RST_STREAM) | breaks `IdleFrames`, 1 state |
 | `H2Streams_without_wuclosedignore` | `FailsUpdatesOnClosedStreams` | breaks `ClosedAfterEnd`, 3,587 states |
-| `H2Streams_without_closeddatarefused` | none: see below | open |
+| `H2Streams_without_closeddatarefused` | `UncountsDataOnClosedStreams` in `data`: DATA refused on a closed stream gives back what it took from the connection's receive window. Registered in `http2-flow-rules`, on `Http2Rfc_base`'s alphabet with three client frames: DATA taken and DATA discarded on a closed stream look the same on the wire and to the children, but both must count against the connection window (RFC 9113 sections 6.9 and 5.1) | breaks the flow rules' `DataDebits` (client to server), 5,723 states |
+| (the CONTINUATION limit, which `ContMax` reached) | `TakesEveryContinuation` in `begin`: the count never ends the connection. On the Run exploration | breaks `Found::ContinuationRun`, 31 states, after HEADERS and six CONTINUATION frames |
 | `H2Streams_without_limit` | `AdmitsPastTheLimit` in `on_block` | breaks `Concurrency`, 515 states |
 | `H2Streams_without_refusedraining`, and `Lifecycle_without_refusewhendraining` | `AdmitsWhileDraining` in `on_block`, explored in the Two configuration with three frames: with one stream at a time the connection closes as it drains, so a stream must stay open across the drain | breaks `GoawayRefuses`, 15,583 states, 0.7 s |
 | `H2Streams_without_mingoaway`, and `Lifecycle_without_mingoaway` | `GoawayGrows` in `goaway`, explored with the base configuration's four frames in pieces: a growing GOAWAY takes a stream, a drain, a refused stream that raises `last_stream`, and a second drain | breaks `GoawayNeverGrows`, 189,498 states, 9.9 s |
@@ -335,17 +348,6 @@ explorations above read frames through the same decoder.
 
 ### Open
 
-- `H2Streams_without_closeddatarefused` has no standing control. Its
-  broken rule, "DATA on a closed stream is taken", has no behavior a
-  client can see that the RFC forbids: the code has no stream to give the
-  bytes to, so taking them and discarding them look the same from the
-  wire and from the children, and `ClosedData` (section 5.1 for closed
-  streams, as `StreamRules` reads it) allows a closed stream's DATA to be
-  discarded. The TLA+ control failed only because the model labelled the
-  code's silent acceptance "take". A mutation that does that silently
-  holds against the RFC's rules, so it is not registered.
-- The CONTINUATION count (ENHANCE_YOUR_CALM after five in a row) is not
-  reached at five frames; see Bounds.
 - `verification/http2-layer/kani/frames.rs` names the deleted models in
   its module comment (line 2). Kani files are left as they are in this
   lane; the comment wants rewording when that file is next touched.
