@@ -1,6 +1,9 @@
 use std::fmt;
 #[cfg(feature = "qlog")]
-use std::{io, sync::Mutex, time::Instant};
+use std::{io, sync::Mutex};
+
+#[cfg(feature = "qlog")]
+use crate::Instant;
 
 #[cfg(feature = "qlog")]
 use qlog::streamer::QlogStreamer;
@@ -552,8 +555,10 @@ impl Default for AckFrequencyConfig {
     }
 }
 
-/// Configuration for qlog trace logging
+/// Configuration for qlog trace logging. Event times count from
+/// `start_time`, the clock's zero unless set.
 #[cfg(feature = "qlog")]
+#[derive(Default)]
 pub struct QlogConfig {
     writer: Option<Box<dyn io::Write + Send + Sync>>,
     title: Option<String>,
@@ -612,30 +617,23 @@ impl QlogConfig {
             self.title,
             self.description,
             None,
-            self.start_time,
+            // The qlog crate wants a std instant to stamp events against;
+            // events are stamped here from `start_time`, so it is never read.
+            std::time::Instant::now(),
             trace,
             qlog::events::EventImportance::Core,
             writer,
         );
 
         match streamer.start_log() {
-            Ok(()) => Some(QlogStream(Arc::new(Mutex::new(streamer)))),
+            Ok(()) => Some(QlogStream {
+                streamer: std::sync::Arc::new(Mutex::new(streamer)),
+                start: self.start_time,
+            }),
             Err(e) => {
                 warn!("could not initialize endpoint qlog streamer: {e}");
                 None
             }
-        }
-    }
-}
-
-#[cfg(feature = "qlog")]
-impl Default for QlogConfig {
-    fn default() -> Self {
-        Self {
-            writer: None,
-            title: None,
-            description: None,
-            start_time: Instant::now(),
         }
     }
 }

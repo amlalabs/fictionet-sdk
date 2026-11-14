@@ -164,7 +164,6 @@ fn layer(
         env,
         endpoint,
         server.map(Arc::new),
-        std::time::Instant::now(),
         16,
         |_| 0u32.into(),
         shared,
@@ -519,7 +518,6 @@ impl SdkH3 {
                 validation: AddressValidation::Accept,
                 cancel: |_| 0x10cu32.into(),
             },
-            std::time::Instant::now(),
             Some(SERVER.parse().unwrap()),
         );
         let stack = httpd::Responder::new(Files(files.clone()))

@@ -7,7 +7,7 @@ use fictionet::stdlib::layer::{ByteStream, Datagrams};
 use fictionet::stdlib::network::tcp::NoSegments;
 use fictionet::stdlib::network::{Flow, MachineId, NetState, Network, Port, Protocol, ip};
 use fictionet::stdlib::{NoStack, Proc, Procs};
-use fictionet::world::{AttachId, Input, LinkEnd, World};
+use fictionet::world::{AttachId, Input, LinkEnd, Turn, World};
 use fictionet::{Packet, Seed};
 use fictionet_buf::Fork;
 
@@ -89,7 +89,7 @@ fn send(world: &mut Wiring, from: AttachId, frame: Packet) {
             frame,
         })
         .unwrap();
-    world.step(world.now()).unwrap();
+    assert_eq!(world.step(world.now()), Ok(Turn::Settled));
 }
 
 /// Every frame waiting for `id`.
@@ -118,7 +118,7 @@ fn routed() -> (Wiring, FabricId, ElementId, [AttachId; 3]) {
     assert!(net.plug(router, b_end, Role::Route(vec![prefix("10.0.0.0/24")])));
     assert!(net.plug(router, c_end, Role::Fallback));
     let id = start(&mut world, net);
-    world.step(world.now()).unwrap();
+    assert_eq!(world.step(world.now()), Ok(Turn::Settled));
     (world, id, router, [a, b, c])
 }
 
@@ -179,7 +179,7 @@ fn an_attachment_the_owner_makes_while_the_net_runs_joins_it() {
             role: Role::Route(vec![prefix("192.0.2.0/24")]),
         },
     );
-    world.step(world.now()).unwrap();
+    assert_eq!(world.step(world.now()), Ok(Turn::Settled));
     send(&mut world, a, packet("10.0.0.1", "192.0.2.5", 64));
     assert_eq!(
         destinations(&mut world, d),
@@ -203,7 +203,7 @@ fn an_end_a_proc_rings_in_joins_the_net() {
             },
         ),
     );
-    world.step(world.now()).unwrap();
+    assert_eq!(world.step(world.now()), Ok(Turn::Settled));
     send(&mut world, a, packet("2001:db8:1::1", "2001:db8::5", 64));
     assert_eq!(
         destinations(&mut world, d),
@@ -224,12 +224,12 @@ fn a_route_moved_to_a_new_end_closes_the_old_one_and_a_closed_end_loses_its_rout
             role: Role::Route(vec![prefix("10.0.0.0/24")]),
         },
     );
-    world.step(world.now()).unwrap();
+    assert_eq!(world.step(world.now()), Ok(Turn::Settled));
     assert!(!world.wants(b), "b's end was closed with its last route");
     send(&mut world, a, packet("10.0.0.1", "10.0.0.9", 64));
     assert_eq!(destinations(&mut world, d).len(), 1);
     world.detach(d);
-    world.step(world.now()).unwrap();
+    assert_eq!(world.step(world.now()), Ok(Turn::Settled));
     send(&mut world, a, packet("10.0.0.1", "10.0.0.9", 64));
     assert_eq!(
         destinations(&mut world, c),
@@ -250,9 +250,8 @@ fn a_net_takes_a_turn_from_one_end_at_a_time_and_goes_on_in_the_same_step() {
             })
             .unwrap();
     }
-    world.step(world.now()).unwrap();
+    assert_eq!(world.step(world.now()), Ok(Turn::Settled));
     assert_eq!(taken(&mut world, b).len(), frames);
-    assert!(world.take_misstep().is_none());
 }
 
 /// A world with a LAN of three members and a gateway, each a sandbox.
@@ -272,7 +271,7 @@ fn lan() -> (Wiring, [AttachId; 4]) {
         ids.push(id);
     }
     start(&mut world, net);
-    world.step(world.now()).unwrap();
+    assert_eq!(world.step(world.now()), Ok(Turn::Settled));
     (world, ids.try_into().unwrap())
 }
 
@@ -337,7 +336,7 @@ fn a_router_and_a_lan_in_one_net_carry_a_packet_through_both_in_one_step() {
     assert!(net.plug(router, sandbox_end, Role::Fallback));
     assert!(net.plug(lan, pc_end, Role::Member("192.168.56.10".parse().unwrap())));
     start(&mut world, net);
-    world.step(world.now()).unwrap();
+    assert_eq!(world.step(world.now()), Ok(Turn::Settled));
     send(&mut world, sandbox, packet("10.0.0.2", "192.168.56.10", 64));
     let to_pc = taken(&mut world, pc);
     assert_eq!(to_pc.len(), 1);

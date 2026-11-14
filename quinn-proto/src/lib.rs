@@ -127,11 +127,13 @@ pub use token_memory_cache::{TokenCacheEntrySnapshot, TokenCacheSnapshot};
 #[cfg(feature = "arbitrary")]
 use arbitrary::Arbitrary;
 
-// Deal with time
+// Deal with time: instants are the caller's, never read from a clock here.
+mod time;
+pub use crate::time::Instant;
 #[cfg(not(all(target_family = "wasm", target_os = "unknown")))]
-pub(crate) use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+pub(crate) use std::time::{Duration, SystemTime, UNIX_EPOCH};
 #[cfg(all(target_family = "wasm", target_os = "unknown"))]
-pub(crate) use web_time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+pub(crate) use web_time::{Duration, SystemTime, UNIX_EPOCH};
 
 #[cfg(fuzzing)]
 pub mod fuzzing {
