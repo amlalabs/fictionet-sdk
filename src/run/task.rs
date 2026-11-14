@@ -328,11 +328,12 @@ impl Step<AsyncState, RunProc> for Async {
 
     fn step(&mut self, env: &mut Env<'_, AsyncState, RunProc>) -> Poll<()> {
         let seq = self.seq;
-        // The ask the waker answers: the last one while it has not been
-        // answered, which this waits for again, or a fresh one.
+        // The ask the waker answers: the last one, whose answer, if it
+        // came, is taken, and which this waits for again; or, the first
+        // time, a fresh one.
         let last = env.state().tasks.live.get(&seq).and_then(|entry| entry.ask);
         let ask = match last {
-            Some(ask) if !env.answered(ask) => ask,
+            Some(ask) if env.ask_again(ask).is_some() => ask,
             _ => {
                 let ask = env.ask();
                 let answered = env.answered(ask);

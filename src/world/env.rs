@@ -482,4 +482,21 @@ impl<'w, S, P> Env<'w, S, P> {
             None => true,
         }
     }
+
+    /// Waits for the next answer to `id`, which keeps its id: an answer
+    /// that has come is taken, and is true; false while none has come.
+    /// Either way this proc is readied by the next answer. `None` if the
+    /// core keeps no such ask: its answer was read with
+    /// [`answered`](Self::answered), and a new ask is needed.
+    ///
+    /// A proc that waits on one ask again and again, as an async task's
+    /// waker does, keeps one ask this way, where reading each answer and
+    /// asking anew makes and forgets one for every answer.
+    pub fn ask_again(&mut self, id: AskId) -> Option<bool> {
+        let answered = self.core.ask_again(self.me, id)?;
+        if answered {
+            self.declared.worked = true;
+        }
+        Some(answered)
+    }
 }

@@ -1513,6 +1513,26 @@ impl Core {
         Some(answered)
     }
 
+    /// Makes ask `id` of `by`'s wait for its next answer, under the same
+    /// id: an answer that came is taken, and `by` waits for the next one.
+    /// Whether the answer had come; `None` if the core keeps no such ask.
+    pub(super) fn ask_again(&mut self, by: ProcId, id: AskId) -> Option<bool> {
+        let ask = self.asks.get(id.0)?;
+        let (answered, waited) = (ask.answered, ask.waited);
+        if answered || !waited {
+            let mut ask = self.asks.get_mut(id.0).expect("looked up above");
+            ask.answered = false;
+            ask.waited = true;
+        }
+        if let Some(proc) = self.procs.get(by.0)
+            && !proc.on_asks
+            && let Some(mut proc) = self.procs.get_mut(by.0)
+        {
+            proc.on_asks = true;
+        }
+        Some(answered)
+    }
+
     #[cfg(test)]
     pub(super) fn room(&self, node: BudgetId) -> usize {
         self.budgets.room(node)
