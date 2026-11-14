@@ -17,3 +17,7 @@
 - After a change to src/world/ merges, run `cargo xtask explore
   world-core`. Every case must give its expected verdict: the worlds
   that hold, hold, and every control finds what it names.
+- After a change to src/stdlib/web/httpd/http2.rs, its http2/ module or
+  src/stdlib/layer/ merges, run the HTTP/2 explorations: `cargo xtask
+  explore http2-layer http2-streams http2-flow-rules http2-composition
+  http2-switch`, with the same bar.
