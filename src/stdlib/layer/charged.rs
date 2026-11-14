@@ -1310,7 +1310,7 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::task::{Wake, Waker};
 
-    use fictionet::stdlib::layer::{Refusals, Starved, Waiter};
+    use fictionet::stdlib::layer::{Refusals, Starved, Waiter, WakeTarget};
     use fictionet::{Entropy, Seed, SeededEntropy};
 
     #[test]
@@ -1496,7 +1496,7 @@ mod tests {
                 .map(|_| {
                     let count = Arc::new(Count::default());
                     Runner {
-                        waiter: Waiter::new(Waker::from(count.clone())),
+                        waiter: Waiter::new(WakeTarget::Task(Waker::from(count.clone()))),
                         count,
                         woken: 0,
                     }

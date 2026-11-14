@@ -4,6 +4,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::task::Waker;
 
 use crate::sync::Mutex;
+use crate::wake::WakeTarget;
 
 /// Bytes that connections may hold, shared by everything charged to it:
 /// one sandbox's connections in a world, or one stack's.
@@ -79,8 +80,8 @@ struct View {
     need: AtomicUsize,
 }
 
-/// What a budget wakes when memory frees after a refusal: a stack, or one
-/// child of a stack, with the waker that gets it run again.
+/// What a budget wakes when memory frees after a refusal: a stack, one
+/// child of a stack, or a task, as its [`WakeTarget`] says.
 ///
 /// Its owner makes it once and keeps it, so asking again while it waits
 /// adds nothing to the budget's list. Dropping it takes it off: it is
@@ -89,33 +90,12 @@ struct View {
 /// the last registration.
 pub struct Waiter {
     inner: Arc<Node>,
-    waker: Waker,
 }
 
-/// What waking a waiter wakes.
-enum Wakes {
-    /// One waker.
-    One(Waker),
-    /// A first waker, then a second.
-    Both(Waker, Waker),
-}
-
-impl Wakes {
-    fn wake(&self) {
-        match self {
-            Wakes::One(waker) => waker.wake_by_ref(),
-            Wakes::Both(first, then) => {
-                first.wake_by_ref();
-                then.wake_by_ref();
-            }
-        }
-    }
-}
-
-/// A waiter's shared part: what waking it does, and whether its owner
+/// A waiter's shared part: what waking it wakes, and whether its owner
 /// dropped it.
 struct Node {
-    wakes: Wakes,
+    target: WakeTarget,
     gone: AtomicBool,
 }
 
@@ -123,7 +103,7 @@ impl Node {
     /// Wakes it, unless its owner dropped it.
     fn wake(&self) {
         if !self.gone() {
-            self.wakes.wake();
+            self.target.wake();
         }
     }
 
@@ -137,46 +117,26 @@ impl Node {
     }
 }
 
-/// The waker of a waiter made by [`Waiter::chained`] is its node.
-impl std::task::Wake for Node {
-    fn wake(self: Arc<Self>) {
-        self.wakes.wake();
-    }
-
-    fn wake_by_ref(self: &Arc<Self>) {
-        self.wakes.wake();
-    }
-}
-
 impl Waiter {
-    /// A waiter that wakes `waker`.
-    pub fn new(waker: Waker) -> Waiter {
+    /// A waiter that wakes `target`.
+    pub fn new(target: WakeTarget) -> Waiter {
         Waiter {
             inner: Arc::new(Node {
-                wakes: Wakes::One(waker.clone()),
+                target,
                 gone: AtomicBool::new(false),
             }),
-            waker,
-        }
-    }
-
-    /// A waiter that wakes `first`, then `then`, when woken, and whose
-    /// [`waker`](Self::waker) wakes both too: for an owner that makes the
-    /// waker only to wait with it, as a child of a multiplexing layer does.
-    pub fn chained(first: Waker, then: Waker) -> Waiter {
-        let node = Arc::new(Node {
-            wakes: Wakes::Both(first, then),
-            gone: AtomicBool::new(false),
-        });
-        Waiter {
-            waker: Waker::from(node.clone()),
-            inner: node,
         }
     }
 
     /// What it wakes.
-    pub fn waker(&self) -> &Waker {
-        &self.waker
+    pub fn target(&self) -> &WakeTarget {
+        &self.inner.target
+    }
+
+    /// Whether it is a task's waiter that wakes `task`: a task that waits
+    /// again with a different waker makes a new waiter.
+    pub fn wakes_task(&self, task: &Waker) -> bool {
+        matches!(self.target(), WakeTarget::Task(own) if own.will_wake(task))
     }
 }
 
@@ -1064,7 +1024,7 @@ mod tests {
 
     /// A waiter whose wakes `count` counts.
     fn waiter(count: &Arc<Count>) -> Waiter {
-        Waiter::new(Waker::from(count.clone()))
+        Waiter::new(WakeTarget::Task(Waker::from(count.clone())))
     }
 
     #[test]
