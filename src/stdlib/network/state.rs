@@ -291,19 +291,27 @@ impl NetState {
         self.handshaking.insert(flow, (proc, ring));
     }
 
-    /// The connection on `flow` finished its handshake: if a machine
-    /// accepted it for a program, its [`Accepted`] is queued for the
-    /// program and given, with the post end of the program's inbox, to
-    /// ring.
-    pub(crate) fn established(&mut self, flow: &Flow) -> Option<(Accepted, LinkEnd)> {
-        let (proc, ring) = self.handshaking.remove(flow)?;
-        let accepted = Accepted { flow: *flow, proc };
-        self.queue_accepted(accepted);
-        Some((accepted, ring))
+    /// Whether the connection on `flow`, which a machine accepted for a
+    /// program, waits for its handshake to finish.
+    pub(crate) fn handshaking(&self, flow: &Flow) -> bool {
+        self.handshaking.get(flow).is_some()
     }
 
-    /// Queues `accepted` for the program that listens on its port.
-    fn queue_accepted(&mut self, accepted: Accepted) {
+    /// The connection on `flow` finished its handshake: if a machine
+    /// accepted it for a program, its [`Accepted`], with the post end of
+    /// the program's inbox to ring. The connection rings it, and queues
+    /// the [`Accepted`] once the ring is in ([`queue_accepted`](Self::queue_accepted)).
+    pub(crate) fn established(&mut self, flow: &Flow) -> Option<(Accepted, LinkEnd)> {
+        let (proc, ring) = self.handshaking.remove(flow)?;
+        Some((Accepted { flow: *flow, proc }, ring))
+    }
+
+    /// Queues `accepted` for the program that listens on its port, whose
+    /// inbox holds one ring for each connection queued, until
+    /// [`TakeAccepted`] takes both. A connection that ends before it is
+    /// taken stays queued, and its reads say how it ended, as Linux keeps
+    /// a connection reset in its accept queue.
+    pub(crate) fn queue_accepted(&mut self, accepted: Accepted) {
         let port = accepted.flow.port;
         match self.accepted.get_mut(&port) {
             Some(queue) => queue.push_back(accepted),
@@ -316,8 +324,9 @@ impl NetState {
     }
 
     /// The oldest connection accepted on `port` that the program that
-    /// listens there has not taken, taken now.
-    pub fn take_accepted(&mut self, port: &Port) -> Option<Accepted> {
+    /// listens there has not taken, taken now, for a program that has
+    /// taken its ring.
+    pub(crate) fn take_accepted(&mut self, port: &Port) -> Option<Accepted> {
         let queue = self.accepted.get_mut(port)?;
         let accepted = queue.pop_front();
         if queue.is_empty() {
@@ -452,17 +461,21 @@ pub struct Accepted {
 }
 
 /// A step that takes the oldest connection accepted on a port that the
-/// program has not taken, done at once: what a program does when its
-/// inbox rings ([`NetState::take_accepted`]).
+/// program has not taken, with its ring from the program's inbox, which
+/// counted on the program's node while the connection waited. It waits
+/// for a ring while none is in. `None` once the inbox is closed, or once
+/// the port is given back, with the connections queued there.
 #[derive(Clone, Copy, Debug, Fork)]
 pub struct TakeAccepted {
     port: Port,
+    inbox: LinkEnd,
 }
 
 impl TakeAccepted {
-    /// A take of the connections accepted on `port`.
-    pub fn new(port: Port) -> TakeAccepted {
-        TakeAccepted { port }
+    /// A take of the connections accepted on `port`, rung at the read end
+    /// `inbox` of the inbox the program listens with.
+    pub fn new(port: Port, inbox: LinkEnd) -> TakeAccepted {
+        TakeAccepted { port, inbox }
     }
 }
 
@@ -470,7 +483,11 @@ impl<S: Network, P> Step<S, P> for TakeAccepted {
     type Output = Option<Accepted>;
 
     fn step(&mut self, env: &mut Env<'_, S, P>) -> Poll<Option<Accepted>> {
-        Poll::Ready(env.state().network().take_accepted(&self.port))
+        match env.recv(self.inbox) {
+            Ok(Some(_ring)) => Poll::Ready(env.state().network().take_accepted(&self.port)),
+            Ok(None) => Poll::Pending,
+            Err(Closed) => Poll::Ready(None),
+        }
     }
 }
 

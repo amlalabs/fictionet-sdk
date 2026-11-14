@@ -13,6 +13,7 @@ use fictionet::stdlib::layer::{
 use fictionet::stdlib::network::net::{EndHost, Fabric, Listener, Programs, Role, Router, start};
 use fictionet::stdlib::network::{
     Accepted, Flow, Listen, Listened, Listeners, MachineId, NetState, Network, Port, Protocol,
+    TakeAccepted,
 };
 use fictionet::stdlib::protocols::http1::{self, Header as Field};
 use fictionet::stdlib::web::Head;
@@ -30,6 +31,7 @@ use fictionet::SeededEntropy;
 use fictionet::stdlib::network::ip::{self, Header, protocol};
 
 mod answers;
+mod backlog;
 
 use answers::{Says, Stamp};
 
@@ -171,6 +173,9 @@ struct Site {
     post: LinkEnd,
     /// Its say in each handshake, its own, if it has one.
     answer: Option<Says>,
+    /// Its backlog, and whether a SYN past it gets a RST.
+    backlog: usize,
+    reset_full_queue: bool,
 }
 
 impl Listener for Site {
@@ -188,6 +193,41 @@ impl Listener for Site {
 
     fn post(&self) -> LinkEnd {
         self.post
+    }
+
+    fn backlog(&self) -> usize {
+        self.backlog
+    }
+
+    fn settings(&self) -> Settings {
+        Settings {
+            reset_full_queue: self.reset_full_queue,
+            ..Settings::default()
+        }
+    }
+}
+
+/// How the server's program listens.
+#[derive(Clone, Copy)]
+struct Listening {
+    /// The listener's backlog, and whether a SYN past it gets a RST.
+    backlog: usize,
+    reset_full_queue: bool,
+    /// Whether the program takes the connections it is rung for.
+    takes: bool,
+    /// The limit of a node of its own for its inbox, which then holds
+    /// nothing but rings, if it has one.
+    rings: Option<usize>,
+}
+
+impl Default for Listening {
+    fn default() -> Listening {
+        Listening {
+            backlog: 16,
+            reset_full_queue: false,
+            takes: true,
+            rings: None,
+        }
     }
 }
 
@@ -216,6 +256,8 @@ struct Web {
     /// The say in each handshake the program listens with, until it
     /// listens, if it has one.
     answer: Option<Says>,
+    /// How the program listens.
+    listening: Listening,
 }
 
 impl Network for Web {
@@ -303,13 +345,22 @@ impl Step<Web, Proc<Kinds>> for Own {
                     protocol: Protocol::Tcp,
                     number: WEB,
                 };
+                let listening = env.state().listening;
                 let read = *inbox.get_or_insert_with(|| {
-                    let (read, post) = env.inbox(None);
+                    let (read, post) = match listening.rings {
+                        Some(limit) => {
+                            let rings = env.child_budget(limit);
+                            env.inbox_in(rings, None)
+                        }
+                        None => env.inbox(None),
+                    };
                     let answer = env.state().answer.take();
                     let site = Site {
                         node: *node,
                         post,
                         answer,
+                        backlog: listening.backlog,
+                        reset_full_queue: listening.reset_full_queue,
                     };
                     let Poll::Ready(held) = Listen::new(web, site).step(env) else {
                         unreachable!("a listen is done at once")
@@ -319,9 +370,10 @@ impl Step<Web, Proc<Kinds>> for Own {
                     *port = Some(held);
                     read
                 });
-                while let Ok(Some(_ring)) = env.recv(read) {}
-                while let Some(accepted) = env.state().network().take_accepted(&web) {
-                    env.state().accepted.push(accepted);
+                if listening.takes {
+                    while let Poll::Ready(Some(accepted)) = TakeAccepted::new(web, read).step(env) {
+                        env.state().accepted.push(accepted);
+                    }
                 }
                 Poll::Pending
             }
@@ -528,6 +580,17 @@ fn site() -> World<Web, Proc<Kinds>> {
 
 /// The world of [`site`], whose program listens with `answer`.
 fn answering(answer: Option<Says>) -> World<Web, Proc<Kinds>> {
+    world(answer, Listening::default())
+}
+
+/// The world of [`site`], whose program listens as `listening` says.
+fn listening(listening: Listening) -> World<Web, Proc<Kinds>> {
+    world(None, listening)
+}
+
+/// The world of [`site`], whose program listens with `answer`, as
+/// `listening` says.
+fn world(answer: Option<Says>, listening: Listening) -> World<Web, Proc<Kinds>> {
     let mut network = NetState::default();
     let (server, client) = (network.add_machine(), network.add_machine());
     let mut world = World::new(Web {
@@ -543,6 +606,7 @@ fn answering(answer: Option<Says>) -> World<Web, Proc<Kinds>> {
         received: Vec::new(),
         program: None,
         answer,
+        listening,
     });
     let (wired, end) = world.link(None);
     let cable = world.spawn(None, Proc::Own(Own::Cable { end, inbox: None }));
