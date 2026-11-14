@@ -7,7 +7,7 @@ use fictionet::stdlib::layer::{ByteStream, Datagrams};
 use fictionet::stdlib::network::tcp::NoSegments;
 use fictionet::stdlib::network::{Flow, MachineId, NetState, Network, Port, Protocol, ip};
 use fictionet::stdlib::{NoStack, Proc, Procs};
-use fictionet::world::{AttachId, Input, LinkEnd, Turn, World};
+use fictionet::world::{AttachId, Input, LinkEnd, LinkView, Turn, World};
 use fictionet::{Packet, Seed};
 use fictionet_buf::{Fork, Table};
 
@@ -646,7 +646,8 @@ impl Open<Wired, Parts> for Owned {
 /// An element opened for one sandbox while the fabric runs: it carries
 /// what the sandbox sends to its way out, and what comes back to the
 /// sandbox, and asks to be routed the address the sandbox first sends
-/// from.
+/// from, and to be woken a second later, as a filter waiting out a
+/// reassembly does.
 #[derive(Default, Fork)]
 struct Tap {
     way_out: Option<Plug>,
@@ -655,7 +656,7 @@ struct Tap {
 }
 
 impl Element for Tap {
-    fn forward(&mut self, _: Instant, from: Plug, packet: Packet, out: &mut Out) {
+    fn forward(&mut self, now: Instant, from: Plug, packet: Packet, out: &mut Out) {
         let (Some(way_out), Some(sandbox)) = (self.way_out, self.sandbox) else {
             return;
         };
@@ -666,6 +667,7 @@ impl Element for Tap {
                 self.routed = true;
                 let len = if src.is_ipv4() { 32 } else { 128 };
                 out.route(way_out, vec![Prefix { addr: src, len }]);
+                out.wake_at(now + std::time::Duration::from_secs(1));
             }
             out.send(way_out, packet);
         } else {
@@ -872,6 +874,59 @@ fn an_element_opened_while_the_fabric_runs_carries_its_sandbox_both_ways() {
             .iter()
             .any(|end| end.end == Some(stray_end) && end.open)
     }));
+}
+
+/// Sandboxes that attach through an opened element and leave, again and
+/// again, leave nothing behind. Each one's element joins the router,
+/// gets a route, asks to be woken, and has packets for its sandbox
+/// waiting unread when the sandbox leaves. Once it has left, its route
+/// is gone, no proc waits to be woken for it, and the world holds the
+/// links and the bytes it held before the first came.
+#[test]
+fn sandboxes_that_attach_and_leave_again_and_again_leave_nothing_behind() {
+    let (mut world, sandbox, id, router, _) = listening();
+    // What the world holds: its links, the packets and bytes waiting on
+    // them, and each proc's wake.
+    let held = |world: &World<Wired, Parts>| {
+        let view = world.view();
+        let links: Vec<LinkView> = view.links().collect();
+        let queued: usize = links.iter().flat_map(|l| &l.ends).map(|e| e.queued).sum();
+        let bytes: usize = links.iter().flat_map(|l| &l.ends).map(|e| e.held).sum();
+        let wakes: Vec<Option<Instant>> = view.procs().map(|p| p.wake).collect();
+        (links.len(), queued, bytes, wakes)
+    };
+    let before = held(&world);
+    for round in 0..8u8 {
+        let (tapped, tapped_end) = attach_part(&mut world, "tapped");
+        let key = world.state_mut().network().add_element();
+        world.state_mut().taps.insert(key, ());
+        change(
+            &mut world,
+            id,
+            Change::Open {
+                key,
+                join: router,
+                join_role: Role::Route(Vec::new()),
+                end: tapped_end,
+            },
+        );
+        let addr = format!("192.0.2.{}", 10 + round);
+        assert!(exchange(&mut world, tapped, packet(&addr, "198.51.100.1", 64)).is_empty());
+        assert_eq!(std::iter::from_fn(|| world.egress(sandbox)).count(), 1);
+        assert!(
+            world.view().procs().any(|p| p.wake.is_some()),
+            "the element asked to be woken"
+        );
+        for _ in 0..3 {
+            let back = exchange(&mut world, sandbox, packet("198.51.100.1", &addr, 64));
+            assert!(back.is_empty(), "routed to the tapped sandbox");
+        }
+        world.detach(tapped);
+        assert_eq!(world.step(world.now()).unwrap(), Turn::Settled);
+        let back = exchange(&mut world, sandbox, packet("198.51.100.1", &addr, 64));
+        assert_eq!(back.len(), 1, "with its route gone, it takes the fallback");
+        assert_eq!(held(&world), before, "round {round} left something behind");
+    }
 }
 
 /// A machine attached while the fabric runs is made from the world's
