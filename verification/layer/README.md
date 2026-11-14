@@ -287,6 +287,9 @@ cycle check.
   other three runners' two rounds each. The same rule took four runners
   once each from 116,783 states to 5,566,315. Safety, deadlock and
   liveness are open at this bound.
+  Stopped there on 2026-11-14, when verification paused for Step. Next
+  step: run it again on the set walk with a bound past 230,000,000
+  states, which needs a larger set table and so a scope above 6 GB.
 
 Counts and the room check that went are in
 [VERIFICATION.md](VERIFICATION.md).
