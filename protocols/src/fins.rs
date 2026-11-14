@@ -22,7 +22,7 @@
 //! a reader would refuse or read as something else.
 //!
 //! The server layer is
-//! [`services::ot::fins`](fictionet::stdlib::services::ot::fins).
+//! `services::ot::fins`.
 
 use crate::codec::{Wire, be16};
 

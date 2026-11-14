@@ -14,7 +14,7 @@
 //! type. This module follows the OASIS MQTT Version 3.1.1 standard
 //! (Plus Errata 01).
 //!
-//! A broker is a [layer](fictionet::stdlib::layer) that reads a byte stream
+//! A broker is a [layer](fictionet_layer) that reads a byte stream
 //! with `codec::Frames<Packet>` to receive [`Packet`]s and writes the bytes of
 //! its replies, from [`Packet::to_bytes`], back down the stream. Which clients
 //! may connect, which topics exist, and who receives what is up to world code.

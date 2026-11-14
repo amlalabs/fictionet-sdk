@@ -16,7 +16,7 @@
 //! sections 5 and 7.2.
 //!
 //! Nothing here reads a socket or touches a key. A world that plays a KDC
-//! pushes the bytes it reads from a [`tcp`](fictionet::stdlib::network::tcp) connection
+//! pushes the bytes it reads from a `tcp` connection
 //! to a [`Stream<Frames<Frame>>`](crate::codec::Stream), or takes a UDP datagram as it is, and reads each
 //! message with [`Message::parse`]. It writes the reply with
 //! [`Wire::write`], with a [`Frame`] around its DER for TCP. The parts

@@ -10,7 +10,7 @@
 //! list (SZL), list, read, upload and download program blocks, and start
 //! and stop the CPU. Each job carries a reference the answer repeats.
 //!
-//! This module has three parts:
+//! This module has two parts:
 //!
 //! - **The wire format**, both directions: [`Header`] and [`Message`], the
 //!   jobs a client sends ([`Job`] to read, the `*Request` types to write),
@@ -19,33 +19,8 @@
 //!   Every reader checks lengths and ranges and never panics: the agent can
 //!   send any bytes it likes. Readers borrow from the message and allocate
 //!   nothing.
-//! - **Two layers**: [`Transport`] reads TPKT packets from the byte stream
-//!   and runs the COTP class 0 connection (connection request and confirm,
-//!   TSAPs and TPDU size, segmented data, disconnect), and [`Server`] runs
-//!   the S7 connection on top of it and answers from world code through the
-//!   [`Plc`] trait. [`stack`] composes them; a world serves port 102 with
-//!   [`Host::tcp_stack`](fictionet::stdlib::world::net::Host::tcp_stack).
 //! - **A client codec**, [`Client`], that writes requests and reads
 //!   replies, enough to drive a server.
-//!
-//! The server keeps to what the client negotiated. A message longer than
-//! the PDU length is a protocol error, and so is a COTP data TPDU longer
-//! than the TPDU size. A read whose answer would not fit the PDU is refused
-//! with [`ErrorCode::WRONG_FRAMES`]. Jobs past the AmQ wait, unread, until
-//! answers go out. A system status list or block list longer than a PDU
-//! goes out in fragments the client fetches one at a time. An upload is
-//! sent a PDU at a time. A download is pulled by the PLC: after the
-//! client's request, the server sends the download jobs and the client
-//! answers them with the block.
-//!
-//! Everything a peer makes the server hold is charged to the connection's
-//! [`Budget`] before it is allocated: the input waiting to be read, a
-//! message being put back together, each answer and the queue of answers,
-//! the rest of a fragmented list, and a block being downloaded. When the
-//! budget refuses an answer's storage the server answers
-//! [`ErrorCode::OUT_OF_MEMORY`] instead, as a CPU out of memory does, and
-//! when it cannot even hold that, it waits for memory before it reads the
-//! job, so a refusal changes nothing.
 //!
 //! What the PLC holds is the world's: the [`Plc`] trait reads and writes
 //! memory areas, answers the system status list with typed records, keeps
@@ -3111,7 +3086,8 @@ impl BlockEntry {
     /// The bytes of one entry.
     pub const LEN: usize = 4;
 
-    fn write(&self, out: &mut Vec<u8>) {
+    /// Appends the entry.
+    pub fn write(&self, out: &mut Vec<u8>) {
         out.extend_from_slice(&self.number.to_be_bytes());
         out.extend_from_slice(&[self.flags, self.language.0]);
     }
@@ -3291,7 +3267,7 @@ pub struct Identity {
     pub components: Vec<ComponentIdentification>,
 }
 
-/// The PLC behind a [`Server`]: world code that holds the memory, the
+/// The PLC behind an S7 server: world code that holds the memory, the
 /// program and the run state. The server reads the wire and calls these
 /// with typed values; the world never sees bytes it must decode.
 ///

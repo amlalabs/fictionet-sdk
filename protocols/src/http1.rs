@@ -2,7 +2,7 @@
 //!
 //! Complete requests, responses, and heads implement `Wire`. Directional
 //! decoders yield whole messages or head/body events. Serving belongs to
-//! `fictionet::stdlib::web::httpd`, and this module provides no live transport.
+//! the HTTP server, and this module provides no live transport.
 //! Content-Length, chunked bodies, connection close, Expect: 100-continue,
 //! and CONNECT handoff use the shared codec drivers. Non-empty trailers and
 //! chunk extensions are refused, unless a response decoder is told to skip

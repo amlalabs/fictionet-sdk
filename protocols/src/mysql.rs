@@ -21,7 +21,7 @@
 //!
 //! Nothing here reads a socket. A world that plays a database server sends a
 //! [`Handshake`] inside a [`Message`]. A server
-//! [layer](fictionet::stdlib::layer) over the byte stream reads it with
+//! [layer](fictionet_layer) over the byte stream reads it with
 //! `codec::Frames<Packet>` for packets or [`Messages`] to join split packets
 //! and check their sequence IDs. It reads each payload as a
 //! [`HandshakeResponse`] or [`Command`], then builds reply messages from

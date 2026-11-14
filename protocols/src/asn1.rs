@@ -76,7 +76,7 @@ use crate::codec::{Decode, Step, Wire, ber};
 #[macro_export]
 macro_rules! der_wire {
     (impl Wire for $item:ty, $error:ty, $unwritable:expr) => {
-        crate::der_wire!(impl Wire for $item, $error, $unwritable, [
+        $crate::der_wire!(impl Wire for $item, $error, $unwritable, [
             /// Reads one complete DER value. Refuses malformed fields,
             /// trailing bytes, and exceeded limits. See this type's docs.
         ], [
@@ -87,7 +87,7 @@ macro_rules! der_wire {
     };
     (impl Wire for $item:ty, $error:ty, $unwritable:expr,
      [$(#[$parse:meta])*], [$(#[$write:meta])*]) => {
-        impl crate::codec::Wire for $item {
+        impl $crate::codec::Wire for $item {
             type ParseError = $error;
             type WriteError = $error;
 
@@ -98,7 +98,7 @@ macro_rules! der_wire {
 
             $(#[$write])*
             fn write(&self, out: &mut Vec<u8>) -> Result<(), $error> {
-                crate::codec::write_checked(self, Self::encode, Self::decode, $unwritable, out)
+                $crate::codec::write_checked(self, Self::encode, Self::decode, $unwritable, out)
             }
         }
     };

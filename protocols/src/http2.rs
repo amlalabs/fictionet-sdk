@@ -2,8 +2,8 @@
 //!
 //! `Frame` implements `Wire`, `Inputs` decodes the stream, and `Session` tracks
 //! one direction rather than a whole client or server. This module has no
-//! server layer or live transport. The native server in
-//! `fictionet::stdlib::web::httpd` and the observe presenter share this frame layer.
+//! server layer or live transport. The HTTP server
+//! and the capture presenter share this frame layer.
 //!
 //! Use [`Session`] for endpoint decoding. [`Inputs`] reports frame errors
 //! with their scope and frame context. Passive capture reconstruction lives

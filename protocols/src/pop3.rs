@@ -16,7 +16,7 @@
 //! `[IN-USE]`), RFC 2595 (`STLS`) and RFC 3206 (the `SYS` and `AUTH`
 //! response codes).
 //!
-//! A mail server is a [layer](fictionet::stdlib::layer) over a byte stream
+//! A mail server is a [layer](fictionet_layer) over a byte stream
 //! that reads it with a [`Stream`](crate::codec::Stream) of
 //! [`Inputs`] to interpret each [`Request`] and write a [`Reply`]; it calls
 //! `stream.decoder().expect_line()` to read an AUTH answer.

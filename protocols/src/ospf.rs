@@ -50,7 +50,7 @@
 //! step 1). The packet still fails if an LSA's length does not fit.
 //!
 //! ```
-//! use crate::ip::Endpoints;
+//! use fictionet_protocols::ip::Endpoints;
 //! use std::net::Ipv4Addr;
 //! use fictionet_protocols::ospf::{ALL_SPF_ROUTERS_V4, Auth, Body, Header, HelloV2, Packet};
 //!

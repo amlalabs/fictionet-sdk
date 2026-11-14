@@ -1,7 +1,7 @@
 //! HTTP/3 frames, streams and field sections, with no I/O.
 //!
-//! The server connection layer is [`Http3`](fictionet::stdlib::web::httpd::Http3),
-//! over [`QuicLayer`](fictionet::stdlib::services::quic::QuicLayer). These codecs
+//! The server connection layer is `Http3`,
+//! over `QuicLayer`. These codecs
 //! also work independently on ordered QUIC stream bytes.
 //!
 //! Callers supply ordered QUIC stream bytes. This module follows
@@ -2083,7 +2083,7 @@ type StreamFactory = Box<dyn FnMut(&u64) -> StreamItems + Send>;
 
 /// Ordered QUIC stream input under one aggregate connection budget.
 ///
-/// This is an input owner, separate from the I/O [`fictionet::stdlib::network::Connection`] trait.
+/// This is an input owner, separate from the I/O `Connection` trait.
 /// Each stream has its own decoder inside [`codec::Demux`]. The constructor
 /// bounds both stream count and the sum of input allocations and decoder-held bytes.
 /// Buffers allocate as input arrives. Metadata and allocator overhead are

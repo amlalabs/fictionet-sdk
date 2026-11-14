@@ -141,7 +141,7 @@ pub enum Reject {
     /// option's action bits say to discard it silently.
     Discard,
     /// Drop the packet and answer with ICMPv6 Parameter Problem (type 4)
-    /// with this code; [`parameter_problem`] builds the answer. `pointer`
+    /// with this code; the network's `parameter_problem` builds the answer. `pointer`
     /// is the offset, from the start of the IPv6 header, of the byte at
     /// fault.
     Problem {
@@ -193,7 +193,7 @@ impl Header {
     ///   it, 01 discard the packet, 10 and 11 discard it and answer with
     ///   Parameter Problem code 2, pointing at the option. (RFC 8200
     ///   answers 10, but not 11, even to a multicast address.
-    ///   [`parameter_problem`] answers neither, as it has no address of its
+    ///   the network's `parameter_problem` answers neither, as it has no address of its
     ///   own to answer from.)
     /// - A Routing header with Segments Left 0 is skipped. Any other is
     ///   answered with Parameter Problem code 0, pointing at its Routing

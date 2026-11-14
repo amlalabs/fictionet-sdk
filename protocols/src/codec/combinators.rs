@@ -39,7 +39,7 @@ impl<D: Decode, U, F: FnMut(D::Item) -> U> Decode for Map<D, F> {
 /// Input stays in the driver's buffer.
 ///
 /// Read with a fresh collector and EOF for each datagram, as a datagram
-/// [layer](fictionet::stdlib::layer) may, `Collect<T>` yields one `T: Wire`
+/// [layer](fictionet_layer) may, `Collect<T>` yields one `T: Wire`
 /// per datagram. A parse error rejects that datagram without ending the socket.
 pub struct Collect<M, const RAW: bool = false> {
     limit: usize,

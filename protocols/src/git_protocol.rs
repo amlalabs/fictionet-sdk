@@ -15,7 +15,7 @@
 //! gitprotocol-v2.
 //!
 //! A world that plays a Git server passes bytes from a
-//! [`tcp`](fictionet::stdlib::network::tcp) connection to
+//! `tcp` connection to
 //! [`Stream<codec::Frames<Packet>>`](crate::codec::Stream), reads the client's [`ProtoRequest`],
 //! and writes back an
 //! [`Advertisement`] (version 0 or 1) or a [`CapabilityAdvertisement`]

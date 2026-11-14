@@ -58,7 +58,7 @@
 //! group, but RFC 5059 forbids sending one, so it is not written.
 //!
 //! ```
-//! use crate::ip::Endpoints;
+//! use fictionet_protocols::ip::Endpoints;
 //! use std::net::Ipv4Addr;
 //! use fictionet_protocols::pim::{ALL_PIM_ROUTERS_V4, HelloOption, Message};
 //!

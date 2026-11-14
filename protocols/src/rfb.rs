@@ -21,13 +21,13 @@
 //! like.
 //!
 //! A world that plays a server keeps a [`Server`] session. It pushes bytes from
-//! a [`tcp`](fictionet::stdlib::network::tcp) connection, takes
+//! a `tcp` connection, takes
 //! [`ClientMessage`]s out, and answers with [`ServerMessage`]s. A client uses
 //! [`Client`]. Each session tracks both directions, since the next peer unit
 //! depends on what was sent. The byte layers are
 //! [`Stream<ClientMessages>`](crate::codec::Stream) and
 //! [`Stream<ServerMessages>`](crate::codec::Stream). A server
-//! [layer](fictionet::stdlib::layer) over a byte stream can instead read it
+//! [layer](fictionet_layer) over a byte stream can instead read it
 //! with a stream of [`ClientMessages`], calling
 //! `stream.decoder().set_phase()` between items as the handshake advances.
 //! Unsupported security and closed sessions preserve the unread suffix for

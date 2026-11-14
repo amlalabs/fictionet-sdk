@@ -20,7 +20,7 @@
 //! SERVICE_REQUEST, SERVICE_ACCEPT, KEXINIT and NEWKEYS. Use [`transport`]
 //! for seeded cryptography, algorithm negotiation, encryption and rekeying.
 //!
-//! A plaintext server [layer](fictionet::stdlib::layer) over a byte stream
+//! A plaintext server [layer](fictionet_layer) over a byte stream
 //! uses [`Events`] for the version exchange and numbered packets, or
 //! `codec::Frames<Packet>` after the version exchange. It reads payloads with
 //! [`Message::parse`] and builds replies with [`Identification::new`] and

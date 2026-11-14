@@ -3,7 +3,7 @@
 //!
 //! `Packet` implements `Wire` and supports `codec::Frames<Packet>`. Request and
 //! response helpers interpret its payload. This module provides no file-transfer
-//! session or filesystem policy; [`services::ssh`](crate::stdlib::services::ssh)
+//! session or filesystem policy; `services::ssh`
 //! supplies encrypted transport, authentication and channels.
 //!
 //! SFTP is how most file transfers over SSH happen. The client opens an
@@ -13,12 +13,12 @@
 //! draft-ietf-secsh-filexfer-02, which describes version 3, the version
 //! OpenSSH and almost every other implementation speak.
 //!
-//! A world can accept [`Program::Subsystem`](crate::stdlib::services::ssh::Program::Subsystem)
-//! with the name [`SUBSYSTEM`] in its [`Handler::open`](crate::stdlib::services::ssh::Handler::open).
-//! Its [`Session`](crate::stdlib::services::ssh::Session) passes input bytes to
+//! A world can accept `Program::Subsystem`
+//! with the name [`SUBSYSTEM`] in its `Handler::open`.
+//! Its `Session` passes input bytes to
 //! [`Stream<codec::Frames<Packet>>`](crate::codec::Stream), reads
 //! each decoded [`Packet`]'s [`Request`], and queues encoded [`Response`] bytes
-//! through [`Output`](crate::stdlib::services::ssh::Output). Which files exist,
+//! through `Output`. Which files exist,
 //! what they hold and who may touch them is up to world code.
 //!
 //! Each field has a limit (see [`MAX_PATH`], [`MAX_DATA`] and the

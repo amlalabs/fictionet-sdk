@@ -15,7 +15,7 @@
 //! (terminal type) and RFC 1073 (window size), and negotiates options with
 //! the Q method of RFC 1143, which never loops.
 //!
-//! A terminal is a [layer](fictionet::stdlib::layer) over a byte stream that
+//! A terminal is a [layer](fictionet_layer) over a byte stream that
 //! reads it with a [`Stream`](crate::codec::Stream) of [`Events`]
 //! and hands each negotiation to [`Negotiation`]. It writes each returned
 //! reply event and calls `stream.decoder().set_binary()` when binary mode

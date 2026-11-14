@@ -9,7 +9,7 @@
 //! Command lines use the base 512-byte limit; extension-specific increases
 //! and BDAT binary chunk framing are not implemented.
 //!
-//! A mail server is a [layer](fictionet::stdlib::layer) over a byte stream
+//! A mail server is a [layer](fictionet_layer) over a byte stream
 //! that reads it with a [`Stream`](crate::codec::Stream) of
 //! [`Inputs`]. After accepting DATA and sending a 354 reply, it calls
 //! `stream.decoder().start_data()` before it reads the next item, which may

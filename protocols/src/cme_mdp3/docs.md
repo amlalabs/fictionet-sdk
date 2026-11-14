@@ -23,8 +23,8 @@ reads the same size-prefixed messages from a byte stream. It yields a
 message it refuses as an `Err` item and reads on from the next size.
 
 ```
-use crate::cme_mdp3::{AdminHeartbeat12, Message, Packet, PacketHeader};
-use crate::codec::Wire;
+use fictionet_protocols::cme_mdp3::{AdminHeartbeat12, Message, Packet, PacketHeader};
+use fictionet_protocols::codec::Wire;
 
 let packet = Packet {
     header: PacketHeader { sequence: 1, sending_time: 1_700_000_000_000_000_000 },
@@ -33,5 +33,5 @@ let packet = Packet {
 let bytes = packet.to_bytes()?;
 assert_eq!(bytes.len(), 12 + 2 + 8);
 assert_eq!(Packet::parse(&bytes)?, packet);
-# Ok::<(), crate::cme_mdp3::Error>(())
+# Ok::<(), fictionet_protocols::cme_mdp3::Error>(())
 ```

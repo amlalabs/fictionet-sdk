@@ -5,7 +5,7 @@
 //! response helpers interpret its PDU, including read device identification
 //! (function 43, MEI type 14), whose objects a device keeps in an
 //! [`Identification`]. The server layer is
-//! [`services::ot::modbus`](fictionet::stdlib::services::ot::modbus). The
+//! `services::ot::modbus`. The
 //! observe presenter is separate from this wire layer.
 //!
 //! Modbus is how most industrial equipment is read and controlled: a PLC
@@ -17,7 +17,7 @@
 //! Implementation Guide v1.0b.
 //!
 //! Nothing here reads a socket. A world that plays a PLC pushes bytes
-//! from a [`tcp`](fictionet::stdlib::network::tcp) connection into a
+//! from a `tcp` connection into a
 //! [`Stream<codec::Frames<Frame>>`](crate::codec::Stream), gets [`Frame`]s back, reads each one's [`Request`], and
 //! writes the reply's bytes back to the connection. Which coils and
 //! registers exist, and what they hold, is up to world code. So is whether
