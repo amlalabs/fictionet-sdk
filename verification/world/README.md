@@ -119,7 +119,7 @@ without each rule in turn. That world is the free procs in
 tree, and a node of 10 bytes with two allocators that each charge 8, the
 second refused while the first holds. Each run must break the property
 `world_core::CONTROLS` names for its rule. The same world with every rule
-kept must hold: 1,269,510 states, 2,137,732 transitions, depth 28.
+kept must hold: 1,269,510 states, 2,483,878 transitions, depth 28.
 
 In that world alone, the lab also reads the clock once to use late,
 closes a waiting end from outside, and keeps the order wakes at one
@@ -154,17 +154,23 @@ found the break.
 | `RefusalKeepsCount`: a refused charge stays counted against the proc's node | Rollback | 8 | `RegionTree_without_rollback` |
 | `ReusesIds`: a proc spawned into a retired proc's slot gets its id | FreshIds | 1,136 | a retired proc's id reused |
 | `RetireLeavesChildren`: a proc that finishes retires before its children are cancelled | NodesHeld | 15 | a proc that finishes retires before its children |
+| `AgainUnchecked`: a proc that calls `again()` having done no work is stepped again | TimeMoves (a cycle with the clock still) | 2,000,000 | `LabClock_without_idlewoken` |
 
 `JobContext_without_borrow` has no mutation: the rule it took out, that
 a job's context is not retired while it is lent, is held by the borrow
 of `Env`, which lends a step the core for the length of the step and no
 longer, so the compiler refuses a program that keeps it.
 
-`LabClock_without_idlewoken` has no row yet. The rule it took out, that a
-task waiting for idle in a loop does not keep the clock still, is
-`step_one`'s refusal of `again()` after a step that did no work. That
-refusal is a `debug_assert!`, whose panic ends the whole exploration
-rather than giving a verdict, and which a release build does not have.
+`LabClock_without_idlewoken` took out the rule that a task waiting for
+idle in a loop does not keep the clock still. On the new core that rule
+is `step_one`'s for `again()`: a proc that calls it in a step that did no
+work is ended, as `World::cancel` ends it, and `World::take_misstep`
+reports a `Misstep`. Before, it was a `debug_assert!`, whose panic ended
+the whole exploration, and a release build did not check it at all. In
+the mutations' world a free proc may spin, calling `again()` having done
+nothing; with the rule kept every spinning proc is ended (MisstepEnds),
+and without it (`AgainUnchecked`) the explorer finds a cycle with the
+clock still, which it reports once it has kept 2,000,000 states.
 
 ### Beside the runtime's TLC models
 

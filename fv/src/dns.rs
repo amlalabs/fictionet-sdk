@@ -1379,15 +1379,15 @@ impl Dns {
         // A zone is built exactly when its data keeps the rules: a CNAME
         // alone, nothing but glue below a cut, in-domain glue, no alias as
         // a target, every owner in the zone (`Zone.lean`).
-        // mutant: src/stdlib/services/dns/zone/zone.rs:550 `if others || set.records_count() > 1 {` -> `if set.records_count() > 1 {`
+        // mutant: src/stdlib/services/dns/zone/zone.rs:check `if others || set.records_count() > 1 {` -> `if set.records_count() > 1 {`
         // input: seed-2
-        // mutant: src/stdlib/services/dns/zone/zone.rs:589 `if let Some(owner) = data_owners().find(|owner| child.zone_of(owner)) {` -> `if let Some(owner) = data_owners().find(|owner| child.zone_of(owner) && false) {`
+        // mutant: src/stdlib/services/dns/zone/zone.rs:check `if let Some(owner) = data_owners().find(|owner| child.zone_of(owner)) {` -> `if let Some(owner) = data_owners().find(|owner| child.zone_of(owner) && false) {`
         // input: seed-3
-        // mutant: src/stdlib/services/dns/zone/zone.rs:623 `if child.zone_of(&target) && !glued {` -> `if child.zone_of(&target) && !glued && false {`
+        // mutant: src/stdlib/services/dns/zone/zone.rs:check `if child.zone_of(&target) && !glued {` -> `if child.zone_of(&target) && !glued && false {`
         // input: seed-4
-        // mutant: src/stdlib/services/dns/zone/zone.rs:636 `self.sets.contains_key(&(target.clone(), RecordType::CNAME)) || below_dname(target)` -> `below_dname(target)`
+        // mutant: src/stdlib/services/dns/zone/zone.rs:check `self.sets.contains_key(&(target.clone(), RecordType::CNAME)) || below_dname(target)` -> `below_dname(target)`
         // input: seed-5
-        // mutant: src/stdlib/services/dns/zone/zone.rs:525 `if let Some(set) = all_sets().find(|set| !apex.zone_of(&LowerName::new(set.name()))) {` -> `if let Some(set) = all_sets().find(|set| !apex.zone_of(&LowerName::new(set.name())) && false) {`
+        // mutant: src/stdlib/services/dns/zone/zone.rs:check `if let Some(set) = all_sets().find(|set| !apex.zone_of(&LowerName::new(set.name()))) {` -> `if let Some(set) = all_sets().find(|set| !apex.zone_of(&LowerName::new(set.name())) && false) {`
         // input: seed-6
         ensure!(
             built.is_ok() == valid,

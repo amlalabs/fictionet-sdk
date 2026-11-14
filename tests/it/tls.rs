@@ -1,7 +1,7 @@
 //! TLS: the world as a TLS server, with a rustls client over an in-memory
 //! connection, all under the lab, with a real-time throughput test.
 
-use fictionet_test_support::within;
+use fictionet_test_support::world::lab_world;
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, mpsc};
@@ -356,8 +356,10 @@ pub(crate) fn client_config(ca: &Ca, alpn: &[&[u8]]) -> Arc<ClientConfig> {
 
 #[test]
 fn handshake_with_sni_and_alpn() {
-    within(Duration::from_secs(20), || {
-        block_on(lab(Seed::from_u64(1), |fcx| async move {
+    lab_world(
+        Seed::from_u64(1),
+        Duration::from_secs(30),
+        |fcx| async move {
             let ca = Ca::new(&fcx, "Test CA").unwrap();
             let config = server_config(&fcx, &ca, "example.test", &[b"h2", b"http/1.1"]);
             let client_config = client_config(&ca, &[b"h2", b"http/1.1"]);
@@ -398,15 +400,17 @@ fn handshake_with_sni_and_alpn() {
             }
             assert_eq!(&buf, b"pong");
             Ok(server.join(&fcx).await?)
-        }))
-    })
+        },
+    )
     .unwrap();
 }
 
 #[test]
 fn the_world_picks_a_config_per_handshake() {
-    within(Duration::from_secs(20), || {
-        block_on(lab(Seed::from_u64(1), |fcx| async move {
+    lab_world(
+        Seed::from_u64(1),
+        Duration::from_secs(30),
+        |fcx| async move {
             let ca = Ca::new(&fcx, "Test CA").unwrap();
             let a = server_config(&fcx, &ca, "a.test", &[]);
             let b = server_config(&fcx, &ca, "b.test", &[]);
@@ -465,15 +469,17 @@ fn the_world_picks_a_config_per_handshake() {
                 "{err:?}"
             );
             Ok(server.join(&fcx).await?)
-        }))
-    })
+        },
+    )
     .unwrap();
 }
 
 #[test]
 fn reject_sends_unrecognized_name() {
-    within(Duration::from_secs(20), || {
-        block_on(lab(Seed::from_u64(1), |fcx| async move {
+    lab_world(
+        Seed::from_u64(1),
+        Duration::from_secs(30),
+        |fcx| async move {
             let ca = Ca::new(&fcx, "Test CA").unwrap();
             let client_config = client_config(&ca, &[]);
             let (server_side, client_side) = mem_pair();
@@ -503,15 +509,17 @@ fn reject_sends_unrecognized_name() {
                 "{err:?}"
             );
             Ok(server.join(&fcx).await?)
-        }))
-    })
+        },
+    )
     .unwrap();
 }
 
 #[test]
 fn a_dropped_hello_closes_with_no_alert() {
-    within(Duration::from_secs(20), || {
-        block_on(lab(Seed::from_u64(1), |fcx| async move {
+    lab_world(
+        Seed::from_u64(1),
+        Duration::from_secs(30),
+        |fcx| async move {
             let ca = Ca::new(&fcx, "Test CA").unwrap();
             let client_config = client_config(&ca, &[]);
             let (server_side, client_side) = mem_pair();
@@ -526,15 +534,17 @@ fn a_dropped_hello_closes_with_no_alert() {
             // The client reads the end of the stream, not an alert.
             assert!(matches!(err, ClientError::Truncated), "{err:?}");
             Ok(server.join(&fcx).await?)
-        }))
-    })
+        },
+    )
     .unwrap();
 }
 
 #[test]
 fn a_malformed_hello_gets_a_decode_error_alert() {
-    within(Duration::from_secs(20), || {
-        block_on(lab(Seed::from_u64(1), |fcx| async move {
+    lab_world(
+        Seed::from_u64(1),
+        Duration::from_secs(30),
+        |fcx| async move {
             let (server_side, mut client_side) = mem_pair();
             let server = fcx.spawn(move |fcx| async move {
                 assert_eq!(
@@ -557,15 +567,17 @@ fn a_malformed_hello_gets_a_decode_error_alert() {
             // Then the end of the stream.
             assert_eq!(client_side.read(&fcx, &mut buf).await?, 0);
             Ok(())
-        }))
-    })
+        },
+    )
     .unwrap();
 }
 
 #[test]
 fn a_first_message_that_is_not_a_hello_is_broken() {
-    within(Duration::from_secs(20), || {
-        block_on(lab(Seed::from_u64(1), |fcx| async move {
+    lab_world(
+        Seed::from_u64(1),
+        Duration::from_secs(30),
+        |fcx| async move {
             let (server_side, mut client_side) = mem_pair();
             let server = fcx.spawn(move |fcx| async move {
                 assert_eq!(
@@ -594,20 +606,22 @@ fn a_first_message_that_is_not_a_hello_is_broken() {
             client_side.write_all(&fcx, &[22, 3, 1, 0, 200, 1]).await?;
             client_side.shutdown(&fcx).await?;
             Ok(server.join(&fcx).await?)
-        }))
-    })
+        },
+    )
     .unwrap();
 }
 
 /// The server checks the client's certificate against its config's clock:
 /// `start` plus the time since the run started.
 fn client_auth_at(start: SystemTime) -> (Result<(), ConnError>, Result<(), String>) {
-    within(Duration::from_secs(20), move || {
-        let result = Arc::new(Mutex::new(None));
-        let r = result.clone();
-        let outcome = Arc::new(Mutex::new(None));
-        let o = outcome.clone();
-        block_on(lab(Seed::from_u64(1), move |fcx| async move {
+    let result = Arc::new(Mutex::new(None));
+    let r = result.clone();
+    let outcome = Arc::new(Mutex::new(None));
+    let o = outcome.clone();
+    lab_world(
+        Seed::from_u64(1),
+        Duration::from_secs(30),
+        move |fcx| async move {
             let ca = Ca::new(&fcx, "Test CA").unwrap();
             // Valid only in 2019.
             let (client_chain, client_key) = issue(&fcx, &ca, &["client.test"], 2019, 2020, true);
@@ -682,10 +696,10 @@ fn client_auth_at(start: SystemTime) -> (Result<(), ConnError>, Result<(), Strin
                 client_result,
             ));
             Ok(())
-        }))
-        .unwrap();
-        outcome.lock().unwrap().take().unwrap()
-    })
+        },
+    )
+    .unwrap();
+    outcome.lock().unwrap().take().unwrap()
 }
 
 #[test]
@@ -702,8 +716,10 @@ fn certificates_are_checked_against_the_worlds_date() {
 
 #[test]
 fn close_notify_both_ways() {
-    within(Duration::from_secs(20), || {
-        block_on(lab(Seed::from_u64(1), |fcx| async move {
+    lab_world(
+        Seed::from_u64(1),
+        Duration::from_secs(30),
+        |fcx| async move {
             let ca = Ca::new(&fcx, "Test CA").unwrap();
             let config = server_config(&fcx, &ca, "example.test", &[]);
             let client_config = client_config(&ca, &[]);
@@ -756,8 +772,8 @@ fn close_notify_both_ways() {
             client.write_all(&fcx, b"last words").await.unwrap();
             client.close(&fcx).await.unwrap();
             Ok(server.join(&fcx).await?)
-        }))
-    })
+        },
+    )
     .unwrap();
 }
 
@@ -768,8 +784,10 @@ fn pattern(i: usize) -> u8 {
 #[test]
 fn five_megabytes_each_way() {
     const SIZE: usize = 5 * 1024 * 1024;
-    within(Duration::from_secs(120), || {
-        block_on(fictionet::lab(Seed::from_u64(1), |fcx| async move {
+    lab_world(
+        Seed::from_u64(1),
+        Duration::from_secs(30),
+        |fcx| async move {
             let ca = Ca::new(&fcx, "Test CA").unwrap();
             let config = server_config(&fcx, &ca, "example.test", &[]);
             let client_config = client_config(&ca, &[]);
@@ -825,15 +843,17 @@ fn five_megabytes_each_way() {
             let n = client.read(&fcx, &mut buf).await.unwrap();
             assert_eq!(n, 0);
             Ok(server.join(&fcx).await?)
-        }))
-    })
+        },
+    )
     .unwrap();
 }
 
 #[test]
 fn tls12_clients_work_too() {
-    within(Duration::from_secs(20), || {
-        block_on(lab(Seed::from_u64(1), |fcx| async move {
+    lab_world(
+        Seed::from_u64(1),
+        Duration::from_secs(30),
+        |fcx| async move {
             let ca = Ca::new(&fcx, "Test CA").unwrap();
             let config = server_config(&fcx, &ca, "example.test", &[b"http/1.1"]);
             let mut client_config =
@@ -878,8 +898,8 @@ fn tls12_clients_work_too() {
             }
             assert_eq!(got, b"twelve");
             Ok(server.join(&fcx).await?)
-        }))
-    })
+        },
+    )
     .unwrap();
 }
 
@@ -888,8 +908,10 @@ fn tls12_clients_work_too() {
 /// connection.
 #[test]
 fn a_cancel_comes_first_and_is_never_a_broken_handshake() {
-    within(Duration::from_secs(20), || {
-        block_on(lab(Seed::from_u64(1), |fcx| async move {
+    lab_world(
+        Seed::from_u64(1),
+        Duration::from_secs(30),
+        |fcx| async move {
             let ca = Ca::new(&fcx, "Test CA").unwrap();
             let config = server_config(&fcx, &ca, "example.test", &[]);
             let client_config = client_config(&ca, &[]);
@@ -925,12 +947,14 @@ fn a_cancel_comes_first_and_is_never_a_broken_handshake() {
             server.join(&fcx).await?;
             assert_eq!(rx.recv().unwrap(), Err(ConnError::Cancelled));
             Ok(())
-        }))
-    })
+        },
+    )
     .unwrap();
 
-    within(Duration::from_secs(20), || {
-        block_on(lab(Seed::from_u64(1), |fcx| async move {
+    lab_world(
+        Seed::from_u64(1),
+        Duration::from_secs(30),
+        |fcx| async move {
             let (server_side, _client_side) = mem_pair();
             fcx.region(|region_fcx| async move {
                 let stopper = region_fcx.clone();
@@ -949,8 +973,8 @@ fn a_cancel_comes_first_and_is_never_a_broken_handshake() {
                 Ok(())
             })
             .await
-        }))
-    })
+        },
+    )
     .unwrap();
 }
 

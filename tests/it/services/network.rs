@@ -14,6 +14,7 @@ use fictionet::stdlib::world::net::dns::{
 use fictionet::stdlib::world::net::{Lan, Pools};
 use fictionet_test_support::ended_with_done;
 use fictionet_test_support::lookup_authority::LookupAuthority;
+use fictionet_test_support::world::lab_world;
 
 // ---------------------------------------------------------------------------
 // A network: a PLC and a web server
@@ -1779,8 +1780,11 @@ fn a_resolver_without_room_for_its_cache_fails_the_world() {
     let clock = WallClock {
         start: std::time::SystemTime::UNIX_EPOCH,
     };
-    let result = fictionet_test_support::within(Duration::from_secs(60), move || {
-        block_on(lab(fictionet::Seed::from_u64(1), move |fcx| async move {
+    // ask waits at most 2 seconds for its answer.
+    let result = lab_world(
+        fictionet::Seed::from_u64(1),
+        Duration::from_secs(10),
+        move |fcx| async move {
             let (attacher, attachments) = fictionet::attachments();
             Net::new(fictionet_extras::network::cdn_pools())
                 .ipv4_only()
@@ -1794,8 +1798,8 @@ fn a_resolver_without_room_for_its_cache_fails_the_world() {
             Err(fictionet::Error::msg(format!(
                 "the world ran on after the query, answered with {answer:?}"
             )))
-        }))
-    });
+        },
+    );
     let error = result.expect_err("the world fails");
     assert_eq!(
         error.downcast_ref::<CacheTooSmall>(),
