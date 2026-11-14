@@ -314,6 +314,42 @@ impl Visit {
     }
 }
 
+#[cfg(feature = "explore")]
+impl Visits {
+    /// Whether anything is queued, the queued keys in the order they came,
+    /// and the room the queue holds: what decides its future, for an
+    /// exploration's key.
+    pub fn exploration_key(&self) -> (bool, Vec<usize>, usize) {
+        let keys = self.keys.lock();
+        (
+            self.any.load(Ordering::Acquire),
+            keys.clone(),
+            keys.capacity(),
+        )
+    }
+}
+
+#[cfg(feature = "explore")]
+impl Visit {
+    /// Whether the child waits in its queue, and whether it closed, for an
+    /// exploration's key. `queue` must be the router's queue, and `place`
+    /// the child's place in it while it is open; a spare's place is given
+    /// anew when it is renewed, so it has none.
+    pub fn exploration_key(&self, queue: &Arc<Visits>, place: Option<usize>) -> (bool, bool) {
+        assert!(
+            Arc::ptr_eq(&self.queue, queue),
+            "a visit is keyed by its own router"
+        );
+        if let Some(place) = place {
+            assert_eq!(self.key, place, "a visit is keyed at its own place");
+        }
+        (
+            self.woken.load(Ordering::Acquire),
+            self.closed.load(Ordering::Acquire),
+        )
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
