@@ -1302,7 +1302,7 @@ mod tests {
                         .connect(&fcx, SocketAddr::new(server.into(), 22))
                         .await?;
                     let mut buf = [0; 1];
-                    assert_eq!(conn.read(&fcx, &mut buf).await?, 0);
+                    assert_eq!(fcx.until_cancelled(conn.read(&mut buf)).await?, 0);
                 }
                 let held = machines[0]
                     .connect(&fcx, SocketAddr::new(server.into(), 23))
