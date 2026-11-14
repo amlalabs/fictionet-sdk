@@ -391,12 +391,74 @@ pub fn explore_set<M: Model>(model: &M, bounds: Bounds) -> Report<M::Choice, M::
 /// must offer the same choices, and each choice must take both to states
 /// with one key and the same verdicts. A key that merges states with
 /// different futures is [`Verdict::KeyMerges`]. Each merge is replayed
-/// once for every choice, so this costs more than [`explore`].
+/// from the start once, and the state it reaches is copied for each of its
+/// choices ([`Model::copy`], which [`copies_step_alike`] checks); a model
+/// that makes no copy is replayed once for every choice. Either way this
+/// costs more than [`explore`].
 pub fn audit<M: Model>(model: &M, bounds: Bounds) -> Report<M::Choice, M::Violation>
 where
     M::Choice: PartialEq,
 {
     search(model, bounds, Walk::Audited, |search| search.audit())
+}
+
+/// Checks that `model`'s copies ([`Model::copy`]) step as the states they
+/// were copied from, on its first `states` distinct states: for each one,
+/// reached again from the start, the copy has the same key, the same
+/// check, the same choices, and after each choice the same key and check
+/// as the state replayed and stepped. The explorer and [`audit`] go on
+/// from copies where a model makes them, so a copy that drifts would
+/// change what they find. Returns how many states had a copy to compare,
+/// or the path to the first state whose copy steps apart, with the
+/// choice after which it does, if any.
+pub fn copies_step_alike<M: Model>(
+    model: &M,
+    states: usize,
+) -> Result<usize, (Vec<M::Choice>, Option<M::Choice>)>
+where
+    M::Choice: PartialEq,
+    M::Violation: PartialEq,
+{
+    let mut seen = HashSet::new();
+    let mut todo = vec![Vec::new()];
+    let mut compared = 0;
+    while let Some(path) = todo.pop() {
+        if seen.len() == states {
+            break;
+        }
+        let state = replay(model, &path);
+        if !seen.insert(fingerprint(&state.key())) {
+            continue;
+        }
+        let mut choices = Vec::new();
+        model.choices(&state, &mut choices);
+        if let Some(copy) = model.copy(&state) {
+            compared += 1;
+            let mut offered = Vec::new();
+            model.choices(&copy, &mut offered);
+            if copy.key() != state.key()
+                || model.check(&copy) != model.check(&state)
+                || offered != choices
+            {
+                return Err((path, None));
+            }
+            for choice in &choices {
+                let mut stepped = replay(model, &path);
+                model.apply(&mut stepped, choice.clone());
+                let mut copied = model.copy(&state).expect("it copied once");
+                model.apply(&mut copied, choice.clone());
+                if copied.key() != stepped.key() || model.check(&copied) != model.check(&stepped) {
+                    return Err((path, Some(choice.clone())));
+                }
+            }
+        }
+        for choice in choices.into_iter().rev() {
+            let mut longer = path.clone();
+            longer.push(choice);
+            todo.push(longer);
+        }
+    }
+    Ok(compared)
 }
 
 /// How the graph is built.
@@ -1065,7 +1127,13 @@ where
                 let Some(&to) = next.get(&(edge.to, index)) else {
                     continue;
                 };
-                let mut stepped = replay(self.model, &path);
+                // The merged state, reached once above, copied for each
+                // choice where the model copies its states; replayed from
+                // the start again where it does not.
+                let mut stepped = self
+                    .model
+                    .copy(&merged)
+                    .unwrap_or_else(|| replay(self.model, &path));
                 self.model.apply(&mut stepped, choice.clone());
 
                 if fingerprint(&stepped.key()) != self.nodes[to].print || !agrees(&stepped, to) {
@@ -1333,6 +1401,34 @@ pub fn explore_in_pieces<M: Model>(
     starts: Vec<Vec<M::Choice>>,
     bounds: Bounds,
 ) -> Pieces<M::Choice, M::Violation> {
+    in_pieces(model, starts, bounds, |piece, bounds| {
+        explore(piece, bounds)
+    })
+}
+
+/// As [`explore_in_pieces`], with each piece's key audited ([`audit`]):
+/// wherever a state merged with one already kept, the two must step alike,
+/// and a key that merges states with different futures stops it with
+/// [`Verdict::KeyMerges`].
+pub fn audit_in_pieces<M: Model>(
+    model: &M,
+    starts: Vec<Vec<M::Choice>>,
+    bounds: Bounds,
+) -> Pieces<M::Choice, M::Violation>
+where
+    M::Choice: PartialEq,
+{
+    in_pieces(model, starts, bounds, |piece, bounds| audit(piece, bounds))
+}
+
+/// The pieces of [`explore_in_pieces`], each explored with `walk`. Each
+/// piece prints a line when it ends, as a pieced run can take hours.
+fn in_pieces<M: Model>(
+    model: &M,
+    starts: Vec<Vec<M::Choice>>,
+    bounds: Bounds,
+    walk: impl Fn(&After<'_, M>, Bounds) -> Report<M::Choice, M::Violation>,
+) -> Pieces<M::Choice, M::Violation> {
     let mut pieces = Pieces {
         runs: 0,
         states: 0,
@@ -1369,7 +1465,14 @@ pub fn explore_in_pieces<M: Model>(
             model,
             prefix: prefix.clone(),
         };
-        let report = explore(&piece, bounds);
+        let began = std::time::Instant::now();
+        let report = walk(&piece, bounds);
+        print!(
+            "  piece {} after {} choices {prefix:?}, in {:.2?}: {report}",
+            pieces.runs + 1,
+            prefix.len(),
+            began.elapsed()
+        );
         pieces.runs += 1;
         pieces.states += report.states;
         pieces.transitions += report.transitions;
@@ -1614,6 +1717,25 @@ mod tests {
         let mut choices = Vec::new();
         model.choices(&state, &mut choices);
         assert!(choices.is_empty() && !model.settled(&state));
+    }
+
+    /// A table's copies step as its states replayed, and the audit goes on
+    /// from them to the same verdict as from replays.
+    #[test]
+    fn a_copy_steps_alike_and_the_audit_agrees_with_and_without_copies() {
+        let rows = [(0, 1, 0), (1, 2, 1), (2, 1, 1), (0, 2, 0)];
+        let copying = Table {
+            copies: true,
+            ..table(&rows, &[1])
+        };
+        assert!(copies_step_alike(&copying, 100).is_ok_and(|compared| compared > 0));
+        let (with, without) = (audit(&copying, WIDE), audit(&table(&rows, &[1]), WIDE));
+        assert!(matches!(with.verdict, Verdict::Holds), "{with}");
+        assert!(matches!(without.verdict, Verdict::Holds), "{without}");
+        assert_eq!(
+            (with.states, with.transitions),
+            (without.states, without.transitions)
+        );
     }
 
     /// The set walk finds the same verdicts as the graph walk on the
