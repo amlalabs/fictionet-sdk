@@ -615,6 +615,19 @@ pub const SEGMENT_OPTIONS_ROOM: usize = stcp::SEGMENT_OPTIONS_ROOM;
 /// A [`Segments`] as smoltcp asks for it.
 struct SegmentsOnWire(Box<dyn Segments>);
 
+/// The options print as their room: what they are is the listener's.
+impl std::fmt::Debug for SegmentsOnWire {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Segments")
+            .field("room", &self.0.room())
+            .finish()
+    }
+}
+
+/// A socket of the engine: its connections' segment options are a
+/// listener's [`Segments`], whatever they are.
+type EngineSocket = stcp::Socket<SegmentsOnWire>;
+
 impl stcp::SegmentOptions for SegmentsOnWire {
     fn room(&self) -> usize {
         self.0.room()

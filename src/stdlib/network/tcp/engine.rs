@@ -419,7 +419,7 @@ struct Slot {
 /// once and keeps its slots. Transport changes and application credit
 /// share the socket set's retained queue.
 pub(super) struct Sockets {
-    set: SocketSet,
+    set: SocketSet<SegmentsOnWire>,
     /// One per slot of `set`, empty slots included.
     slots: Vec<Slot>,
     /// How many slots hold a socket.
@@ -438,7 +438,7 @@ impl Sockets {
         }
     }
 
-    fn add(&mut self, socket: stcp::Socket) -> Id {
+    fn add(&mut self, socket: EngineSocket) -> Id {
         let slot = self.set.add(socket);
         if slot.index() == self.slots.len() {
             self.slots.push(Slot::default());
@@ -468,7 +468,7 @@ impl Sockets {
 
     /// Removes the socket of `id` and its connection, if it still has one.
     /// The slot's next socket gets the next generation.
-    fn remove(&mut self, id: Id) -> stcp::Socket {
+    fn remove(&mut self, id: Id) -> EngineSocket {
         let entry = self.slot_mut(id).expect("a live socket");
         entry.used = false;
         entry.conn = None;
@@ -493,11 +493,11 @@ impl Sockets {
         id.slot
     }
 
-    fn get(&self, id: Id) -> &stcp::Socket {
+    fn get(&self, id: Id) -> &EngineSocket {
         self.set.get(self.handle(id))
     }
 
-    fn get_mut(&mut self, id: Id) -> &mut stcp::Socket {
+    fn get_mut(&mut self, id: Id) -> &mut EngineSocket {
         assert!(self.contains(id), "a live socket");
         self.set.get_mut(id.slot)
     }
@@ -524,7 +524,7 @@ impl Sockets {
     }
 
     /// The socket of `id` and its connection, together.
-    fn socket_and_conn(&mut self, id: Id) -> (&mut stcp::Socket, &mut Conn) {
+    fn socket_and_conn(&mut self, id: Id) -> (&mut EngineSocket, &mut Conn) {
         assert!(self.contains(id), "a live socket");
         let conn = self.slots[id.slot.index()]
             .conn
@@ -908,7 +908,7 @@ impl Conn {
 /// It keeps the chunks segments and writes come in, not rings, so an idle
 /// connection holds no buffer; the blocks it makes to gather short pieces
 /// are charged to `budget`.
-pub(super) fn new_socket(buffer: usize, budget: &Budget, pool: &Pool) -> stcp::Socket {
+pub(super) fn new_socket(buffer: usize, budget: &Budget, pool: &Pool) -> EngineSocket {
     let mut s = stcp::Socket::new(buffer, buffer, budget.clone(), pool);
     s.set_tsval_generator(Some(|now| (now.total_micros() / 1000) as u32));
     s.set_nagle_enabled(false);
@@ -1055,7 +1055,7 @@ impl TcpLayer {
         // and the terminal events a batch of socket removals can produce.
         // Four times the entries covers geometric vector/hash capacity and tree
         // nodes.
-        let entry = size_of::<Option<stcp::Socket>>()
+        let entry = size_of::<Option<EngineSocket>>()
             + size_of::<Slot>()
             + size_of::<Listen>()
             + size_of::<Charge>()
@@ -1114,7 +1114,7 @@ impl TcpLayer {
 
     /// Adds a socket made by [`new_socket`], drawing its IPv4
     /// identification from `entropy` when the settings ask for it.
-    pub(super) fn add_socket(&mut self, entropy: &dyn Entropy, mut s: stcp::Socket) -> Id {
+    pub(super) fn add_socket(&mut self, entropy: &dyn Entropy, mut s: EngineSocket) -> Id {
         s.set_settings(self.settings.socket);
         s.set_syn_mss(self.output.wire.mss);
         if let Some(id) = self.settings.ipv4_id {
@@ -1146,11 +1146,11 @@ impl TcpLayer {
         self.reserved.remove(&h);
     }
 
-    pub(super) fn sock(&mut self, h: Id) -> &mut stcp::Socket {
+    pub(super) fn sock(&mut self, h: Id) -> &mut EngineSocket {
         self.sockets.get_mut(h)
     }
 
-    pub(super) fn get(&self, h: Id) -> &stcp::Socket {
+    pub(super) fn get(&self, h: Id) -> &EngineSocket {
         self.sockets.get(h)
     }
 
@@ -2041,7 +2041,7 @@ impl TcpLayer {
                         .expect("received handshake options fit a TCP header");
                     let irs = handshake.irs;
                     let s = self.sockets.get_mut(h);
-                    s.set_segment_options(Box::new(SegmentsOnWire(segments)));
+                    s.set_segment_options(SegmentsOnWire(segments));
                     s.process_handshake_data(irs.wrapping_add(1), &options);
                 }
                 if arrived.from.port() == 0
