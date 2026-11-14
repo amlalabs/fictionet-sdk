@@ -39,6 +39,9 @@
 //!   old buffer is let go. The other pieces keep the old buffer and its
 //!   payer.
 //!
+//! A bare [`Charge`] that passes from one proc to another moves the same
+//! way, with [`admit_charge`](Room::admit_charge).
+//!
 //! Letting a piece go never moves payment, so a buffer is never held
 //! across two budgets with one of them paying for the other: a holder
 //! that keeps a piece it did not admit holds bytes its own node does not
@@ -715,6 +718,31 @@ impl Room<'_> {
         // release, not when its payment moves.
         core.unpay(old, capacity);
         Ok(kept)
+    }
+
+    /// [`admit`](Self::admit) for a bare charge, such as one for what a
+    /// layer keeps beside its bytes: makes this proc's node pay for what
+    /// `charge` stands for, by the same rule. What a proc does with a
+    /// charge it takes from another proc, in its own step. A charge its
+    /// node holds already comes back as it is. Otherwise its node is
+    /// charged the same bytes first, and then the old charge is given
+    /// back to its node, whichever proc's that is. `Err` with the charge,
+    /// unchanged, and a wait for room declared, if this proc's node has
+    /// no room: the old payer still pays. A charge whose node has retired
+    /// stands for bytes nothing pays for, and is paid for afresh.
+    ///
+    /// # Missteps
+    ///
+    /// As [`charge`](Self::charge).
+    pub fn admit_charge(&mut self, charge: Charge) -> Result<Charge, Charge> {
+        if charge.node() == self.node() {
+            return Ok(charge);
+        }
+        let Some(paid) = self.charge(charge.bytes()) else {
+            return Err(charge);
+        };
+        self.core().give_back(charge);
+        Ok(paid)
     }
 
     /// Takes the first `at` bytes of `kept` off as a piece of their own,
