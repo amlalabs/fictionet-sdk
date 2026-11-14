@@ -82,6 +82,9 @@ pub struct Free {
     held: Option<Charge>,
     /// Its ask whose answer it has not taken.
     ask: Option<AskId>,
+    /// The end it found empty in its last step, and waits for a packet at,
+    /// by its own account.
+    reading: Option<LinkEnd>,
 }
 
 impl Free {
@@ -94,7 +97,23 @@ impl Free {
             node: None,
             held: None,
             ask: None,
+            reading: None,
         }
+    }
+
+    /// The end it waits for a packet at, by its own account: one it found
+    /// empty in its last step.
+    pub fn reading(&self) -> Option<LinkEnd> {
+        self.reading
+    }
+
+    /// Reads `end`, noting it as the end it waits at if it finds nothing.
+    fn recv(&mut self, end: LinkEnd, env: &mut Env<'_, Seen, Part>) -> Waits {
+        let waits = env.recv(end).is_ok_and(|packet| packet.is_none());
+        if waits {
+            self.reading = Some(end);
+        }
+        Waits::from(waits)
     }
 
     /// Every action this proc may take in its next step, given what the
@@ -140,12 +159,12 @@ impl Free {
                     .expect("a sleep is later than now");
                 return Waits::Woken;
             }
-            Action::Recv => return Waits::from(env.recv(self.end()).is_ok_and(|p| p.is_none())),
+            Action::Recv => return self.recv(self.end(), env),
             Action::Send => return Waits::from(env.send(self.end(), packet()).is_err()),
             Action::Close => env.close(self.end()),
             Action::RecvMail => {
                 let (read, _) = self.inbox.expect("a proc reads only an inbox it made");
-                return Waits::from(env.recv(read).is_ok_and(|p| p.is_none()));
+                return self.recv(read, env);
             }
             Action::CloseMail => {
                 let (read, _) = self.inbox.expect("a proc closes only an inbox it made");
@@ -220,6 +239,8 @@ impl Step<Seen, Part> for Free {
             .action
             .take()
             .expect("the explorer chose this step's action");
+        // What it waited for before, it no longer waits for once stepped.
+        self.reading = None;
         if action == Action::Done {
             return Poll::Ready(());
         }
@@ -245,6 +266,7 @@ impl Rebase for Free {
         self.node.rebase(basis);
         self.held.rebase(basis);
         self.ask.rebase(basis);
+        self.reading.rebase(basis);
     }
 }
 

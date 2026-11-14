@@ -1,0 +1,46 @@
+//! [`Mutation`]: one rule of the core taken out, for the explorer to show
+//! that its properties catch the core that breaks it. Only builds with the
+//! `explore` feature have it.
+
+use fictionet_buf::Fork;
+
+/// A rule of the world core taken out, chosen at run time with
+/// [`World::set_mutation`](super::World::set_mutation). The explorer runs
+/// the world with each, and must find the property the rule keeps broken.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Fork)]
+pub enum Mutation {
+    /// Every rule kept.
+    #[default]
+    None,
+    /// [`World::deadline`](super::World::deadline) gives the earliest wake
+    /// even while a proc is ready, so a loop that waits for the deadline
+    /// leaves ready work waiting.
+    DeadlineIgnoresReady,
+    /// Taking a proc off the ready queue leaves its queued flag set, so a
+    /// later readying finds it queued and does nothing.
+    KeepsQueued,
+    /// A proc that arms a wake again keeps the arming number of the wake it
+    /// had when its step began, so it fires before wakes at the same time
+    /// armed after that one.
+    KeepsArming,
+    /// [`World::advance`](super::World::advance) takes a time earlier than
+    /// the last step's.
+    MovesBack,
+    /// A cancelled proc's part is dropped without its
+    /// [`cancel`](super::Step::cancel), as if it had finished.
+    DropsCancelled,
+    /// A proc that retires leaves the link ends it owns open.
+    EndsLeftOpen,
+    /// A cancelled proc's own cancel runs before its children's.
+    ParentFirst,
+    /// Closing an end does not ready the proc that owns it and waits there.
+    CloseSkipsOwner,
+    /// A wake that comes takes the wake out, and does not ready its proc.
+    FireSkipsReady,
+    /// Closing an end does not ready the proc that owns the other end and
+    /// waits there.
+    CloseSkipsPeer,
+    /// A receive that finds its end empty does not note that the proc
+    /// waits there.
+    RecvForgetsWait,
+}

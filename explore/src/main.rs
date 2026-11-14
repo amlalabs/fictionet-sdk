@@ -18,6 +18,7 @@ use clap::{Parser, ValueEnum};
 
 use fictionet::stdlib::codec::Side;
 use fictionet::stdlib::protocols::qpack::{SyncMutation, TableMutation};
+use fictionet::world::Mutation;
 use fictionet_explore::arena::ArenaCalls;
 use fictionet_explore::children::{self, ChildrenOverMux};
 
@@ -1401,84 +1402,104 @@ impl Exploration {
                     },
                 };
                 let property = |broken: &world_core::Broken| broken.property();
-                failed([
-                    check("world core", &core(Variant::Holds), Expect::Holds),
-                    check(
-                        "world core with a proc that declares nothing (control)",
-                        &core(Variant::Silent),
-                        Expect::Deadlock,
-                    ),
-                    check(
-                        "world core with a proc that goes again for nothing (control)",
-                        &core(Variant::Spins),
-                        Expect::ClockStill,
-                    ),
-                    check(
-                        "world core with a proc that goes again and arms a wake each step (control)",
-                        &core(Variant::ArmsAndSpins),
-                        Expect::ClockStill,
-                    ),
-                    check(
-                        "world core with a proc that goes again and spawns a child each step (control)",
-                        &core(Variant::SpawnsAndSpins),
-                        Expect::ClockStill,
-                    ),
-                    check(
-                        "world core with two procs that wait for each other (control)",
-                        &core(Variant::Crossed),
-                        Expect::Deadlock,
-                    ),
-                    breaks(
-                        "world core under a lab that moves time with procs ready (control)",
-                        &core(Variant::HastyLab),
-                        world_core::Property::WakeOnce,
-                        property,
-                    ),
-                    breaks(
-                        "world core with an allocator that polls (control)",
-                        &core(Variant::Polls),
-                        world_core::Property::RoomFits,
-                        property,
-                    ),
-                    check(
-                        "world core with a wait at a shared node that only a timer frees",
-                        &core(Variant::SharedRoom),
-                        Expect::Holds,
-                    ),
-                    check(
-                        "world core with small charges passing a wait until it reserves",
-                        &core(Variant::SharedTraffic),
-                        Expect::Holds,
-                    ),
-                    breaks(
-                        "world core with small charges passing a wait that never reserves (control)",
-                        &core(Variant::Starves),
-                        world_core::Property::NoStarvation,
-                        property,
-                    ),
-                    check(
-                        "world core with an end let go while a send on it waits for room",
-                        &core(Variant::LetsGo),
-                        Expect::Holds,
-                    ),
-                    check(
-                        "world core with a tree whose root ends its branch",
-                        &core(Variant::Tree),
-                        Expect::Holds,
-                    ),
-                    breaks(
-                        "world core with a root that says a twig under it is its branch's (control)",
-                        &core(Variant::Strays),
-                        world_core::Property::CancelReaches,
-                        property,
-                    ),
-                    breaks(
-                        "world core with a branch that notes its end before its twig's (control)",
-                        &core(Variant::EndsFirst),
-                        world_core::Property::ChildrenFirst,
-                        property,
-                    ),
-                ])
+                let kept = usize::from(!check(
+                    "world core with the tree, every rule of the core kept",
+                    &core(Variant::Without(Mutation::None)),
+                    Expect::Holds,
+                ));
+                let without: usize = world_core::CONTROLS
+                    .into_iter()
+                    .map(|(mutation, broken, model)| {
+                        let name = format!(
+                            "world core with the tree, without the rule {mutation:?} takes out, as {model} (control)"
+                        );
+                        usize::from(!breaks(
+                            &name,
+                            &core(Variant::Without(mutation)),
+                            broken,
+                            property,
+                        ))
+                    })
+                    .sum();
+                kept + without
+                    + failed([
+                        check("world core", &core(Variant::Holds), Expect::Holds),
+                        check(
+                            "world core with a proc that declares nothing (control)",
+                            &core(Variant::Silent),
+                            Expect::Deadlock,
+                        ),
+                        check(
+                            "world core with a proc that goes again for nothing (control)",
+                            &core(Variant::Spins),
+                            Expect::ClockStill,
+                        ),
+                        check(
+                            "world core with a proc that goes again and arms a wake each step (control)",
+                            &core(Variant::ArmsAndSpins),
+                            Expect::ClockStill,
+                        ),
+                        check(
+                            "world core with a proc that goes again and spawns a child each step (control)",
+                            &core(Variant::SpawnsAndSpins),
+                            Expect::ClockStill,
+                        ),
+                        check(
+                            "world core with two procs that wait for each other (control)",
+                            &core(Variant::Crossed),
+                            Expect::Deadlock,
+                        ),
+                        breaks(
+                            "world core under a lab that moves time with procs ready (control)",
+                            &core(Variant::HastyLab),
+                            world_core::Property::WakeOnce,
+                            property,
+                        ),
+                        breaks(
+                            "world core with an allocator that polls (control)",
+                            &core(Variant::Polls),
+                            world_core::Property::RoomFits,
+                            property,
+                        ),
+                        check(
+                            "world core with a wait at a shared node that only a timer frees",
+                            &core(Variant::SharedRoom),
+                            Expect::Holds,
+                        ),
+                        check(
+                            "world core with small charges passing a wait until it reserves",
+                            &core(Variant::SharedTraffic),
+                            Expect::Holds,
+                        ),
+                        breaks(
+                            "world core with small charges passing a wait that never reserves (control)",
+                            &core(Variant::Starves),
+                            world_core::Property::NoStarvation,
+                            property,
+                        ),
+                        check(
+                            "world core with an end let go while a send on it waits for room",
+                            &core(Variant::LetsGo),
+                            Expect::Holds,
+                        ),
+                        check(
+                            "world core with a tree whose root ends its branch",
+                            &core(Variant::Tree),
+                            Expect::Holds,
+                        ),
+                        breaks(
+                            "world core with a root that says a twig under it is its branch's (control)",
+                            &core(Variant::Strays),
+                            world_core::Property::CancelReaches,
+                            property,
+                        ),
+                        breaks(
+                            "world core with a branch that notes its end before its twig's (control)",
+                            &core(Variant::EndsFirst),
+                            world_core::Property::ChildrenFirst,
+                            property,
+                        ),
+                    ])
             }
             Exploration::WorldEdge => {
                 let property = |broken: &world_edge::Broken| broken.property();
