@@ -50,6 +50,13 @@ const BOUNDS: Bounds = Bounds {
     depth: 100_000,
 };
 
+/// For the explorations whose closed graphs pass [`BOUNDS`]. The 6 GB the
+/// explorer runs in is the bound that holds them: this ceiling is above it.
+const LARGE: Bounds = Bounds {
+    states: 40_000_000,
+    depth: 100_000,
+};
+
 /// The explorations, by name: each variant's name in kebab case, such as
 /// `world-core`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
@@ -364,23 +371,31 @@ impl Exploration {
                 use fictionet_explore::tls_layer::{self, LeadsTo, Property, Setup, TlsLayerModel};
                 let tls13 = &rustls::version::TLS13;
                 let mut failures = 0;
+                // The live bounds run with the key audited; the larger ones,
+                // of the same key, run past the usual ceiling without it.
                 for version in [&rustls::version::TLS12, tls13] {
+                    failures += usize::from(!audited(
+                        &format!("TLS layer {:?}, Layer_live_base", version.version),
+                        &TlsLayerModel::new(version, Setup::LIVE),
+                        Expect::Holds,
+                    ));
                     for (name, setup) in [
                         ("Layer_base", Setup::BASE),
-                        ("Layer_live_base", Setup::LIVE),
                         ("Layer_repeat_base", Setup::REPEAT),
                     ] {
-                        failures += usize::from(!audited(
+                        failures += usize::from(!check_within(
                             &format!("TLS layer {:?}, {name}", version.version),
                             &TlsLayerModel::new(version, setup),
                             Expect::Holds,
+                            LARGE,
                         ));
                     }
                 }
-                failures += usize::from(!audited(
+                failures += usize::from(!check_within(
                     "TLS layer TLSv1_3, Layer_base with early data",
                     &TlsLayerModel::new(tls13, Setup::EARLY),
                     Expect::Holds,
+                    LARGE,
                 ));
                 for (mutation, setup, property) in [
                     (
@@ -2006,6 +2021,17 @@ fn timed<M: Model>(model: &M) -> (Report<M::Choice, M::Violation>, Duration) {
     let began = Instant::now();
     let report = explore(model, BOUNDS);
     (report, began.elapsed())
+}
+
+/// As [`check`], within `bounds`.
+fn check_within<M: Model>(name: &str, model: &M, expect: Expect, bounds: Bounds) -> bool {
+    let began = Instant::now();
+    let report = explore(model, bounds);
+    let took = began.elapsed();
+    let met = expect.met_by(&report.verdict);
+    let mark = if met { "ok" } else { "FAILED" };
+    println!("{mark}: {name}, expected {expect:?}, in {took:.2?}, {report}");
+    met
 }
 
 /// Explores `model`, prints the report, and says whether it met `expect`.
