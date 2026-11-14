@@ -60,6 +60,21 @@
 //! - **CancelSeen.** In the tree's variants, a proc of the tree that
 //!   retires without finishing was told it was cancelled, as it notes in
 //!   the world's state.
+//! - **CancelIsolated.** In the tree's variants, a twig is cancelled only
+//!   once its parent has retired: ending one proc ends only the procs
+//!   under it.
+//! - **Counts.** Every budget node holds at least what each node under it
+//!   holds, and no more than its limit ([`View::nodes`]).
+//!
+//! In the world the core's mutations run in, also:
+//!
+//! - **Delivered.** A proc told its packet went, on a link open both
+//!   ways, finds one more packet waiting at the other end.
+//! - **Rollback.** A step in which a proc says a charge of its was refused
+//!   changes no node's count.
+//! - **FreshIds.** The id of a proc of the tree whose cancel was noted
+//!   names no live proc.
+//! - **NodesHeld.** Every live proc's budget node is there.
 //!
 //! "Ready" is read from the ready queue itself, never from the flag the
 //! core keeps of it. NoLostWake also takes a free proc's own account of
@@ -129,12 +144,13 @@ impl Bound {
     };
 
     /// The bound the core's mutations and the run that keeps every rule
-    /// go in: two procs on the link, one spawn and four steps, enough for
-    /// one proc to fill the link and send again while the other sleeps,
-    /// and then for the other to read.
+    /// go in: two procs on the link, two spawns and four steps. That is
+    /// enough for one proc to fill the link and send again while the other
+    /// sleeps, and then for the other to read; and for a proc to spawn two
+    /// children into its node of [`ROOM`] bytes, both of which charge 8.
     pub const MUTATIONS: Bound = Bound {
         procs: 2,
-        spawns: 1,
+        spawns: 2,
         steps: 4,
     };
 
@@ -221,7 +237,7 @@ pub enum Variant {
 /// Each rule the core's [`Mutation`]s take out, with the property the free
 /// procs break without it, and the deleted model's control that took out
 /// the same rule.
-pub const CONTROLS: [(Mutation, Property, &str); 15] = [
+pub const CONTROLS: [(Mutation, Property, &str); 19] = [
     (
         Mutation::DeadlineIgnoresReady,
         Property::OuterIsWoken,
@@ -297,6 +313,26 @@ pub const CONTROLS: [(Mutation, Property, &str); 15] = [
         Property::Counts,
         "RegionTree without_ancestorcounts",
     ),
+    (
+        Mutation::AdmitsOwnOnly,
+        Property::Counts,
+        "RegionTree without_ancestoradmission",
+    ),
+    (
+        Mutation::RefusalKeepsCount,
+        Property::Rollback,
+        "RegionTree without_rollback",
+    ),
+    (
+        Mutation::ReusesIds,
+        Property::FreshIds,
+        "a retired proc's id reused",
+    ),
+    (
+        Mutation::RetireLeavesChildren,
+        Property::NodesHeld,
+        "a proc that finishes retires before its children",
+    ),
 ];
 
 /// The skip bound of a world that never reserves in the shared node's
@@ -362,6 +398,13 @@ pub struct Seen {
     /// said it went. The lab takes it as the step returns, so no state
     /// holds it.
     pub sent: Option<LinkEnd>,
+    /// Whether the free procs keep an account of the end they wait to read
+    /// at: only in the world the core's mutations run in.
+    pub accounts: bool,
+    /// Whether the proc being stepped had a charge refused, by its own
+    /// account. The lab takes it as the step returns, so no state holds
+    /// it.
+    pub refused: bool,
 }
 
 /// A proc of the tree, by where it is in it.
@@ -664,12 +707,14 @@ impl Rebase for Seen {
 }
 
 /// Makes a node with room for one allocation and spawns into it an
-/// [`Allocator`] and a [`Poller`], then waits 8 ms, by which time both
-/// are done.
+/// [`Allocator`] and a second [`Allocator`] or a [`Poller`], then waits
+/// 8 ms, by which time both are done.
 #[derive(Debug, PartialEq, Eq, Hash, Fork)]
 pub struct Budgeter {
     /// Whether it has spawned them.
     spawned: bool,
+    /// Whether the second is a [`Poller`].
+    polls: bool,
     until: Sleep,
 }
 
@@ -681,8 +726,12 @@ impl Step<Seen, Part> for Budgeter {
             self.spawned = true;
             let node = env.child_budget(ROOM);
             env.spawn_in(node, Part::Allocator(Allocator::new()));
-            let id = env.spawn_in(node, Part::Poller(Poller::Trying));
-            env.state().wanter = Some(id);
+            if self.polls {
+                let id = env.spawn_in(node, Part::Poller(Poller::Trying));
+                env.state().wanter = Some(id);
+            } else {
+                env.spawn_in(node, Part::Allocator(Allocator::new()));
+            }
         }
         self.until.step(env)
     }
@@ -720,6 +769,8 @@ impl Step<Seen, Part> for Allocator {
             match &mut self.now {
                 Allocating::Charging(charging) => {
                     let Poll::Ready(charge) = charging.step(env) else {
+                        // Refused, by its own account.
+                        env.state().refused = true;
                         return Poll::Pending;
                     };
                     self.now = Allocating::Holding(charge, sleep(ms(2)));
@@ -1062,6 +1113,23 @@ pub enum Broken {
         /// The proc.
         role: Role,
     },
+    /// A proc's charge was refused, and a budget node's count changed.
+    Rollback {
+        /// The proc.
+        proc: ProcId,
+        /// The node whose count changed.
+        node: BudgetId,
+    },
+    /// The id of a proc of the tree that was cancelled names a live proc.
+    FreshIds {
+        /// The proc of the tree.
+        role: Role,
+    },
+    /// A live proc charges a budget node that has retired.
+    NodesHeld {
+        /// The proc.
+        proc: ProcId,
+    },
 }
 
 /// The properties a state may break.
@@ -1099,6 +1167,12 @@ pub enum Property {
     Counts,
     /// See the module.
     CancelIsolated,
+    /// See the module.
+    Rollback,
+    /// See the module.
+    FreshIds,
+    /// See the module.
+    NodesHeld,
 }
 
 impl Broken {
@@ -1121,6 +1195,9 @@ impl Broken {
             Broken::Lost { .. } => Property::Delivered,
             Broken::Counts { .. } => Property::Counts,
             Broken::CancelIsolated { .. } => Property::CancelIsolated,
+            Broken::Rollback { .. } => Property::Rollback,
+            Broken::FreshIds { .. } => Property::FreshIds,
+            Broken::NodesHeld { .. } => Property::NodesHeld,
         }
     }
 }
@@ -1236,13 +1313,27 @@ impl WorldCore {
                     None,
                     Part::Budgeter(Budgeter {
                         spawned: false,
+                        polls: true,
                         until: sleep(ms(8)),
                     }),
                 );
             }
             Variant::SharedRoom => spawn_sharer(world, 0),
             Variant::SharedTraffic | Variant::Starves => spawn_sharer(world, SHARED_ROUNDS),
-            Variant::Tree | Variant::Without(_) => spawn_tree(world, false, false),
+            Variant::Tree => spawn_tree(world, false, false),
+            Variant::Without(_) => {
+                spawn_tree(world, false, false);
+                // Two allocators in a node with room for one: the second's
+                // charge is refused while the first holds its bytes.
+                world.spawn(
+                    None,
+                    Part::Budgeter(Budgeter {
+                        spawned: false,
+                        polls: false,
+                        until: sleep(ms(8)),
+                    }),
+                );
+            }
             Variant::Strays => spawn_tree(world, true, false),
             Variant::EndsFirst => spawn_tree(world, false, true),
             Variant::LetsGo => {
@@ -1282,6 +1373,7 @@ impl Model for WorldCore {
         let mut world = World::new(Seen {
             spawns_left: spawns,
             steps_left: steps,
+            accounts: self.extras(),
             ..Seen::default()
         })
         .with_room_skip_bound(self.skip_bound());
@@ -1334,23 +1426,25 @@ impl Model for WorldCore {
             if let Some(at) = deadline {
                 out.extend([at, at + ms(1), at + ms(2)].map(Choice::Advance));
             }
-            // Between turns, a loop reads the clock; once in a run, it
-            // steps the world at that reading after the clock moved on.
-            match lab.reading {
-                Reading::Unread if deadline.is_some() => out.push(Choice::Read),
-                Reading::Read(at) if at < lab.world.now() => out.push(Choice::Late(at)),
-                Reading::Unread | Reading::Read(_) | Reading::Used => {}
-            }
-            // The outside may close an end of the free procs' link while
-            // its owner waits to read there, with nothing else to wake it
-            // but the close or a packet.
-            for end in view.links().flat_map(|link| link.ends) {
-                if let Some(at) = end.end
-                    && (at == lab.link.0 || at == lab.link.1)
-                    && end.open
-                    && end.recv_wait
-                {
-                    out.push(Choice::HangUp(at));
+            if self.extras() {
+                // Between turns, a loop reads the clock; once in a run, it
+                // steps the world at that reading after the clock moved on.
+                match lab.reading {
+                    Reading::Unread if deadline.is_some() => out.push(Choice::Read),
+                    Reading::Read(at) if at < lab.world.now() => out.push(Choice::Late(at)),
+                    Reading::Unread | Reading::Read(_) | Reading::Used => {}
+                }
+                // The outside may close an end of the free procs' link
+                // while its owner waits to read there, with nothing else to
+                // wake it but the close or a packet.
+                for end in view.links().flat_map(|link| link.ends) {
+                    if let Some(at) = end.end
+                        && (at == lab.link.0 || at == lab.link.1)
+                        && end.open
+                        && end.recv_wait
+                    {
+                        out.push(Choice::HangUp(at));
+                    }
                 }
             }
         }
@@ -1401,7 +1495,10 @@ impl Model for WorldCore {
                 lab.world
                     .advance(at)
                     .expect("the lab's clock never moves back");
-                note_order(lab, &before);
+                if self.extras() {
+                    note_order(lab, &before);
+                    prune_armed(lab);
+                }
             }
             Choice::Answer(id) => lab.world.answer(id),
             Choice::Read => lab.reading = Reading::Read(lab.world.now()),
@@ -1430,6 +1527,9 @@ impl Model for WorldCore {
         wake_once(lab, &view)?;
         ends_close(&view)?;
         counts(&view)?;
+        if self.extras() {
+            fresh(lab, &view)?;
+        }
         links(&view)?;
         reads(lab, &view)?;
         posts(&view)?;
@@ -1464,23 +1564,67 @@ impl WorldCore {
     /// that was cancelled before it was stepped. Returns the end the proc
     /// says it sent a packet from, if it says one went.
     fn step(&self, lab: &mut Lab) -> Option<LinkEnd> {
-        // What a free proc says it sent, the lab takes at once: it is never
-        // part of a state.
+        // What each node holds before the step, for Rollback.
+        let before = if self.extras() {
+            used(&lab.world.view())
+        } else {
+            Vec::new()
+        };
         let stepped = lab.world.step_one();
+        // What a proc says it sent, or that it was refused a charge, the
+        // lab takes at once: it is never part of a state.
         let sent = lab.world.state_mut().sent.take();
+        let refused = std::mem::take(&mut lab.world.state_mut().refused);
+        if let Some(id) = stepped
+            && refused
+            && self.extras()
+        {
+            note_rollback(lab, id, &before);
+        }
         if let Some(id) = stepped {
             lab.fired.retain(|&(proc, _)| proc != id);
-            // Its step took out the wake it had, and armed any it has now.
-            lab.armed.retain(|&proc| proc != id);
-            if proc(&lab.world.view(), id).is_some_and(|proc| proc.wake.is_some()) {
-                lab.armed.push(id);
+            if self.extras() {
+                // Its step took out the wake it had, and armed any it has
+                // now.
+                lab.armed.retain(|&proc| proc != id);
+                if proc(&lab.world.view(), id).is_some_and(|proc| proc.wake.is_some()) {
+                    lab.armed.push(id);
+                }
             }
         }
         let view = lab.world.view();
         lab.fired.retain(|&(proc, _)| view.is_live(proc));
-        lab.armed.retain(|&proc| view.is_live(proc));
+        prune_armed(lab);
         sent
     }
+
+    /// Whether the lab does more than step, move time and answer: in the
+    /// world the core's mutations run in, it also reads the clock once to
+    /// use late, closes a waiting end from outside, keeps the order wakes
+    /// were armed in, and the free procs keep an account of their reads.
+    /// Rollback and FreshIds are checked there too.
+    fn extras(&self) -> bool {
+        matches!(self.variant, Variant::Without(_))
+    }
+}
+
+/// Keeps, of the order wakes were armed in, only the procs whose wake is
+/// due at the same instant as another's: only those can come out of order.
+/// A proc left out was armed before every proc kept at its instant, since
+/// it was alone there when it was armed or when its peers left.
+fn prune_armed(lab: &mut Lab) {
+    let view = lab.world.view();
+    let wakes: Vec<(ProcId, Instant)> = view
+        .procs()
+        .filter_map(|proc| Some((proc.id, proc.wake?)))
+        .collect();
+    let shared = |id: ProcId| {
+        wakes
+            .iter()
+            .find(|&&(proc, _)| proc == id)
+            .is_some_and(|&(_, at)| wakes.iter().any(|&(other, time)| other != id && time == at))
+    };
+    lab.armed.retain(|&proc| shared(proc));
 }
 
 /// After an advance, with `before` the procs that were ready before it:
@@ -1566,6 +1710,42 @@ fn note_delivered(
     {
         lab.broken.get_or_insert(Broken::Lost { sender });
     }
+}
+
+/// What each budget node holds.
+fn used(view: &View<'_>) -> Vec<(BudgetId, usize)> {
+    view.nodes().map(|node| (node.id, node.used)).collect()
+}
+
+/// Rollback, after `proc`'s step with `before` held in each node: if the
+/// proc says a charge of its was refused in it, every node holds what it
+/// held. A step that is refused a charge does nothing else to a count.
+fn note_rollback(lab: &mut Lab, proc: ProcId, before: &[(BudgetId, usize)]) {
+    let after = used(&lab.world.view());
+    let changed = before
+        .iter()
+        .find(|&&(node, held)| after.iter().any(|&(at, now)| at == node && now != held));
+    if let Some(&(node, _)) = changed {
+        lab.broken.get_or_insert(Broken::Rollback { proc, node });
+    }
+}
+
+/// FreshIds: the id of a proc of the tree whose cancel was noted names no
+/// live proc. NodesHeld: every live proc's budget node is there.
+fn fresh(lab: &Lab, view: &View<'_>) -> Result<(), Broken> {
+    let seen = lab.world.state();
+    for &role in &seen.ended {
+        if seen.tree[role.at()].is_some_and(|id| view.is_live(id)) {
+            return Err(Broken::FreshIds { role });
+        }
+    }
+    let nodes = used(view);
+    for proc in view.procs() {
+        if !nodes.iter().any(|&(node, _)| node == proc.budget) {
+            return Err(Broken::NodesHeld { proc: proc.id });
+        }
+    }
+    Ok(())
 }
 
 /// Counts: every budget node holds at least what each node under it

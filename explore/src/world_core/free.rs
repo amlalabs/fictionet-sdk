@@ -131,7 +131,7 @@ impl Free {
     /// Reads `end`, noting it as the end it waits at if it finds nothing.
     fn recv(&mut self, end: LinkEnd, env: &mut Env<'_, Seen, Part>) -> Waits {
         let waits = env.recv(end).is_ok_and(|packet| packet.is_none());
-        if waits {
+        if waits && env.state().accounts {
             self.reading = Some(end);
         }
         Waits::from(waits)
@@ -197,6 +197,8 @@ impl Free {
             }
             Action::Charge(bytes) => {
                 self.held = env.charge(bytes);
+                // Refused, by its own account, which the lab takes at once.
+                env.state().refused = self.held.is_none();
                 return Waits::from(self.held.is_none());
             }
             Action::Release => env.release(self.held.take().expect("a proc gives back a charge")),
