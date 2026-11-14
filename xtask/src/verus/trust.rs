@@ -43,16 +43,34 @@ impl Kind {
         self != Kind::LeftOut
     }
 
-    fn of_verifier_attribute(name: &str) -> Option<Kind> {
+    /// What a `verifier::` attribute marks. An attribute the runner does
+    /// not know is an error, so a new way to leave code unproved cannot
+    /// pass unlisted.
+    fn of_verifier_attribute(name: &str) -> std::result::Result<Option<Kind>, String> {
         match name {
-            "external_body" => Some(Kind::ExternalBody),
-            "external_fn_specification" => Some(Kind::StdContract),
-            "external_type_specification" => Some(Kind::StdType),
-            "external" => Some(Kind::LeftOut),
-            _ => None,
+            "external_body" => Ok(Some(Kind::ExternalBody)),
+            "external_fn_specification" => Ok(Some(Kind::StdContract)),
+            "external_type_specification" => Ok(Some(Kind::StdType)),
+            "external" => Ok(Some(Kind::LeftOut)),
+            _ if CHECKED.contains(&name) => Ok(None),
+            _ => Err(format!(
+                "unknown attribute verifier::{name}: list it in xtask/src/verus/trust.rs, \
+                 as a mark of unproved code or as one that leaves the proof whole"
+            )),
         }
     }
 }
+
+/// The `verifier::` attributes that change how Verus checks an item and
+/// leave nothing unproved: which recursive types it accepts, what a loop
+/// sees of the code before it, which solver process checks a function, and
+/// which property a type keeps, which Verus checks wherever one is made.
+const CHECKED: &[&str] = &[
+    "accept_recursive_types",
+    "loop_isolation",
+    "spinoff_prover",
+    "type_invariant",
+];
 
 impl fmt::Display for Kind {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -152,7 +170,7 @@ impl Scan<'_> {
                     if let Some(TokenTree::Group(group)) = tokens.get(next)
                         && group.delimiter() == Delimiter::Bracket
                     {
-                        self.attribute(group.stream(), &mut pending);
+                        self.attribute(group.stream(), &mut pending, shown)?;
                         at = next + 1;
                         continue;
                     }
@@ -172,6 +190,11 @@ impl Scan<'_> {
                         "axiom" if is_ident(tokens.get(at + 1), "fn") => {
                             let name = ident_at(&tokens, at + 2);
                             self.record(&pending, Kind::Axiom, shown, line, name);
+                            pending.clear();
+                        }
+                        "assume_specification" => {
+                            let name = specified(&tokens, at + 1);
+                            self.record(&pending, Kind::StdContract, shown, line, name);
                             pending.clear();
                         }
                         "assume" | "admit" if ghost && is_paren(tokens.get(at + 1)) => {
@@ -254,11 +277,12 @@ impl Scan<'_> {
         }
     }
 
-    /// Adds what the attribute with these tokens says to `pending`.
-    fn attribute(&self, tokens: TokenStream, pending: &mut Vec<Attribute>) {
+    /// Adds what the attribute with these tokens, in the file shown as
+    /// `shown`, says to `pending`.
+    fn attribute(&self, tokens: TokenStream, pending: &mut Vec<Attribute>, shown: &Path) -> Result {
         let tokens: Vec<TokenTree> = tokens.into_iter().collect();
         let Some(TokenTree::Ident(head)) = tokens.first() else {
-            return;
+            return Ok(());
         };
         match head.to_string().as_str() {
             "cfg" => {
@@ -273,7 +297,7 @@ impl Scan<'_> {
                         && self.holds(predicate)
                     {
                         for attribute in parts {
-                            self.attribute(attribute, pending);
+                            self.attribute(attribute, pending, shown)?;
                         }
                     }
                 }
@@ -287,12 +311,14 @@ impl Scan<'_> {
             "verifier" => {
                 if let Some(TokenTree::Ident(name)) = tokens.get(3)
                     && let Some(kind) = Kind::of_verifier_attribute(&name.to_string())
+                        .map_err(|error| format!("{}: {error}", shown.display()))?
                 {
                     pending.push(Attribute::Mark(kind));
                 }
             }
             _ => {}
         }
+        Ok(())
     }
 
     /// Whether a cfg predicate holds for the selection.
@@ -359,6 +385,24 @@ fn opens_ghost(before: &[TokenTree]) -> bool {
 
 fn is_ident(token: Option<&TokenTree>, word: &str) -> bool {
     matches!(token, Some(TokenTree::Ident(ident)) if ident == word)
+}
+
+/// The function an `assume_specification` gives a contract to: the path
+/// in the brackets after its generics, written without spaces.
+fn specified(tokens: &[TokenTree], from: usize) -> String {
+    tokens[from.min(tokens.len())..]
+        .iter()
+        .find_map(|token| match token {
+            TokenTree::Group(group) if group.delimiter() == Delimiter::Bracket => Some(
+                group
+                    .stream()
+                    .to_string()
+                    .split_whitespace()
+                    .collect::<String>(),
+            ),
+            _ => None,
+        })
+        .unwrap_or_default()
 }
 
 fn is_paren(token: Option<&TokenTree>) -> bool {
@@ -487,6 +531,34 @@ mod tests {
     }
 
     #[test]
+    fn an_unknown_verifier_attribute_fails_the_scan() {
+        let scan = |source: &str| {
+            let tokens = TokenStream::from_str(source).expect("source lexes");
+            scan_with(&["verus_keep_ghost", "verus_arena"]).stream(
+                tokens,
+                Path::new("a.rs"),
+                Path::new("a.rs"),
+                Path::new("."),
+                false,
+            )
+        };
+        assert!(scan("verus! { #[verifier::truncate] fn cut() {} }").is_err());
+        assert!(
+            scan(
+                "#[cfg_attr(all(verus_keep_ghost, verus_arena), verifier::rlimit(100))] fn slow() {}"
+            )
+            .is_err()
+        );
+        assert!(scan("#[cfg_attr(verus_fixed, verifier::rlimit(100))] fn elsewhere() {}").is_ok());
+        assert!(
+            scan(
+                "#[cfg_attr(all(verus_keep_ghost, verus_arena), verifier::spinoff_prover)] fn alone() {}"
+            )
+            .is_ok()
+        );
+    }
+
+    #[test]
     fn marks_count_only_under_a_holding_cfg() {
         let scan = |cfgs: &[&str]| {
             let mut scan = scan_with(cfgs);
@@ -494,8 +566,10 @@ mod tests {
                 "#[cfg_attr(all(verus_keep_ghost, verus_fixed), verifier::external)] \
                  pub fn new() {} \
                  verus! { #[verifier::external_fn_specification] pub fn replace_value() {} \
-                 pub axiom fn one_marker(); } \
-                 #[cfg(kani)] mod proofs { #[verifier::external_body] fn hidden() {} } \
+                 pub axiom fn one_marker(); \
+                 pub assume_specification<K, V>[ BTreeMap::<K, V>::len ](m: &BTreeMap<K, V>) -> usize; } \
+                 #[cfg(kani)] mod proofs { #[verifier::external_body] fn hidden() {} \
+                 verus! { pub assume_specification[ Vec::len ](v: &Vec<u8>) -> usize; } } \
                  fn admits(peer: u8) { admit(peer);\n proof! { admit(); } }",
             )
             .expect("source lexes");
@@ -518,6 +592,8 @@ mod tests {
         assert!(!arena.iter().any(|(kind, _)| *kind == Kind::LeftOut));
         assert!(arena.contains(&(Kind::StdContract, "replace_value".to_owned())));
         assert!(arena.contains(&(Kind::Axiom, "one_marker".to_owned())));
+        assert!(arena.contains(&(Kind::StdContract, "BTreeMap::<K,V>::len".to_owned())));
+        assert!(!arena.iter().any(|(_, name)| name == "Vec::len"));
         assert!(!arena.iter().any(|(_, name)| name == "hidden"));
         let admits = arena
             .iter()

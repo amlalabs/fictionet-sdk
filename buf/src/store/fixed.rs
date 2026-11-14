@@ -177,10 +177,12 @@ impl<T, const N: usize> Seq<T, N> {
     /// The items are the places up to the first empty one. Each step of
     /// the iterator looks at one place, with no loop of its own, so a
     /// loop over a sequence unrolls once per place and not once per
-    /// place for each place.
+    /// place for each place. It counts over the place numbers `0..N`, as
+    /// every loop here does, so a proof sees at most `N` steps even where
+    /// it cannot tell which sequence it is reading.
     #[cfg_attr(all(verus_keep_ghost, verus_fixed), verifier::external)]
     pub fn iter(&self) -> impl Iterator<Item = &T> {
-        self.items.iter().map_while(Option::as_ref)
+        (0..N).map_while(|place| self.items[place].as_ref())
     }
 }
 

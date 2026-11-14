@@ -8,11 +8,11 @@ use fictionet::stdlib::layer::{
     Admit, Budget, ByteStream, Discard, Env as LayerEnv, Layer, Pool, StreamCommand, StreamEvent,
     Timetable, Top,
 };
+use fictionet::stdlib::network::charges::{Charges, Draws};
 use fictionet::stdlib::network::ip::Header;
 use fictionet::stdlib::network::{Flow, InUse, Network};
-use fictionet::sync::Mutex;
 use fictionet::time::{Duration, Instant};
-use fictionet::world::{BudgetId, Charge, Closed, Env, LinkEnd, ProcId, Step};
+use fictionet::world::{BudgetId, Closed, Env, LinkEnd, ProcId, Step};
 use fictionet::{Packet, Stream};
 use fictionet_buf::Fork;
 use smoltcp::socket::PollAt;
@@ -48,7 +48,11 @@ use super::{ClosedPort, EGRESS_PACKETS, Settings};
 /// It gives back what it no longer holds at the end of each step. Its
 /// socket's stores and its output draw their blocks from a budget and a
 /// pool of its own with no limit, which its node's charges stand for, and
-/// a fork makes its own of both.
+/// a fork makes its own of both. What a step comes to hold without asking
+/// first, such as the replies its socket writes and what its stack makes,
+/// is charged at its end; when the node has no room for it, the next step
+/// takes no bytes and runs no stack until it does, so the proc holds past
+/// its charges at most what one step made.
 ///
 /// `C` is a stack that asks the world for no work, whose
 /// [`Work`](Layer::Work) is [`Infallible`]. A stack whose work is a job,
@@ -58,42 +62,6 @@ use super::{ClosedPort, EGRESS_PACKETS, Settings};
 /// What it holds is about a kilobyte, so it keeps it behind one `Box`, and
 /// the proc slot stays the size of a pointer for this arm.
 pub struct ConnectionProc<C: Layer, O>(Box<Connection<C, O>>);
-
-/// The stack above the connections of a world that runs none: it has no
-/// values, so no connection proc of it is ever made.
-impl Layer for Infallible {
-    type Lower = ByteStream;
-    type Upper = Top;
-    type Report = Infallible;
-    type Timer = ();
-    type Work = Infallible;
-    type Done = ();
-    type Error = Infallible;
-
-    fn on_event(
-        &mut self,
-        _: &mut LayerEnv<'_, Infallible>,
-        _: StreamEvent,
-    ) -> Result<Admit<StreamEvent>, Infallible> {
-        match *self {}
-    }
-
-    fn on_command(
-        &mut self,
-        _: &mut LayerEnv<'_, Infallible>,
-        command: Infallible,
-    ) -> Result<Admit<Infallible>, Infallible> {
-        match command {}
-    }
-
-    fn take_command(&mut self, _: &mut LayerEnv<'_, Infallible>) -> Option<StreamCommand> {
-        match *self {}
-    }
-
-    fn take_event(&mut self) -> Option<Infallible> {
-        match *self {}
-    }
-}
 
 /// What a connection proc holds.
 struct Connection<C: Layer, O> {
@@ -158,7 +126,7 @@ struct Connection<C: Layer, O> {
     /// What it holds, charged to its node: each charge with its bytes. A
     /// charge is given back whole, so the node may stand for up to one
     /// charge more than it holds, until the next step that gives back.
-    charges: Vec<(usize, Charge)>,
+    charges: Charges,
 }
 
 /// The most rounds of the stack one step makes before it lets the rest of
@@ -171,18 +139,6 @@ const STEPS: usize = 1024;
 
 /// The stack gave up on the connection.
 struct Broken;
-
-/// A connection's random stream, lent to its stack for one call as the
-/// [`Entropy`](fictionet::Entropy) a layer draws from. A layer draws
-/// through `&self`, so the stream is behind a lock for the call, until a
-/// layer's environment lends its entropy by `&mut`.
-struct Draws<'a>(Mutex<&'a mut Stream>);
-
-impl fictionet::Entropy for Draws<'_> {
-    fn fill_random(&self, out: &mut [u8]) {
-        self.0.lock().fill(out);
-    }
-}
 
 /// A budget with no limit and a pool of packet blocks drawn from it, for
 /// one connection: its node's charges stand for what they hold.
@@ -315,7 +271,7 @@ impl<C: Layer, O> ConnectionProc<C, O> {
             given_up: false,
             entropy,
             budget,
-            charges: Vec::new(),
+            charges: Charges::default(),
         }))
     }
 
@@ -349,6 +305,11 @@ where
         let c = &mut *self.0;
         let now = env.now();
         c.cx.set_now(smol(now));
+        // What the last step came to hold and could not charge for is
+        // charged first. Until it is, the proc runs no stack and takes no
+        // bytes, so it holds past its charges at most what one step made
+        // without asking first, and it waits for room alone.
+        let covered = c.charges.cover(env, c.holds());
         loop {
             match env.recv(c.from_net) {
                 Ok(Some(packet)) => c.ingress(packet, env),
@@ -360,7 +321,7 @@ where
         // goes on with more rounds in this step: going again is for work
         // the core sees, and the stack has not stopped.
         let busy = loop {
-            if c.broken {
+            if c.broken || !covered {
                 break false;
             }
             match c.drive(env) {
@@ -377,7 +338,7 @@ where
         c.egress(env);
         c.post(env);
         if c.over() {
-            c.release(env, 0);
+            c.charges.release(env, 0);
             env.state().network().give_back(&c.flow, c.post);
             return Poll::Ready(());
         }
@@ -402,7 +363,7 @@ where
         c.socket.abort();
         c.egress(env);
         c.post(env);
-        c.release(env, 0);
+        c.charges.release(env, 0);
         env.state().network().give_back(&c.flow, c.post);
     }
 }
@@ -416,7 +377,7 @@ impl<C: Layer, O> Connection<C, O> {
         world: &mut Env<'_, S, P>,
         body: impl FnOnce(&mut C, &mut LayerEnv<'_, C::Report, C::Timer>) -> R,
     ) -> R {
-        let draws = Draws(Mutex::new(&mut self.entropy));
+        let draws = Draws::new(&mut self.entropy);
         let mut discard = Discard;
         let now = world.now();
         let mut env = LayerEnv::new(now, &draws, &self.budget, &mut discard, &mut self.timers)
@@ -433,41 +394,6 @@ impl<C: Layer, O> Connection<C, O> {
                 self.output.put_back(packet);
                 return;
             }
-        }
-    }
-
-    /// The bytes its node's charges stand for.
-    fn charged(&self) -> usize {
-        self.charges.iter().map(|(bytes, _)| bytes).sum()
-    }
-
-    /// Makes what it holds charged to its node at least `bytes`. False
-    /// when the node has no room for the rest, and the proc then waits for
-    /// that room.
-    fn cover<S, P>(&mut self, env: &mut Env<'_, S, P>, bytes: usize) -> bool {
-        let more = bytes.saturating_sub(self.charged());
-        if more == 0 {
-            return true;
-        }
-        match env.charge(more) {
-            Some(charge) => {
-                self.charges.push((more, charge));
-                true
-            }
-            None => false,
-        }
-    }
-
-    /// Gives back charges, the last made first, while those left stand for
-    /// at least `bytes`.
-    fn release<S, P>(&mut self, env: &mut Env<'_, S, P>, bytes: usize) {
-        let mut charged = self.charged();
-        while let Some(&(last, _)) = self.charges.last()
-            && charged - last >= bytes
-        {
-            let (_, charge) = self.charges.pop().expect("the last charge");
-            env.release(charge);
-            charged -= last;
         }
     }
 }
@@ -492,8 +418,8 @@ where
     /// room.
     fn charge<S, P>(&mut self, env: &mut Env<'_, S, P>) {
         let holds = self.holds();
-        self.release(env, holds);
-        let _ = self.cover(env, holds);
+        self.charges.release(env, holds);
+        let _ = self.charges.cover(env, holds);
     }
 
     /// Takes one segment the network sent this connection. One that
@@ -527,7 +453,7 @@ where
         ) else {
             return;
         };
-        if !repr.payload.is_empty() && !self.cover(env, self.holds() + size) {
+        if !repr.payload.is_empty() && !self.charges.cover(env, self.holds() + size) {
             return;
         }
         let wire = self.output.wire();
@@ -679,7 +605,7 @@ where
                     }
                     // The write waits here, still the stack's, until its
                     // node has room for it.
-                    if !self.cover(env, self.holds() + chunk.len()) {
+                    if !self.charges.cover(env, self.holds() + chunk.len()) {
                         self.down = Some(StreamCommand::Write(chunk));
                         return moved;
                     }
@@ -976,6 +902,9 @@ mod tests {
         Hoard,
         /// Takes every byte the peer sends, and keeps it.
         Keep,
+        /// Makes a kilobyte of its own every millisecond, and keeps it,
+        /// whatever the peer sends.
+        Grow,
     }
 
     /// The stack above a test connection. It is done once it has ended
@@ -996,6 +925,8 @@ mod tests {
         /// What a keeper read, in the chunks it came in: charged to the
         /// connection's own budget for as long as it keeps them.
         kept: Vec<Chunk>,
+        /// A grower armed its timer.
+        armed: bool,
     }
 
     /// A fork's keeper holds copies of what it kept, which nothing pays
@@ -1016,6 +947,7 @@ mod tests {
                     .iter()
                     .map(|c| Chunk::unpaid(c.to_vec()))
                     .collect(),
+                armed: self.armed,
             }
         }
     }
@@ -1032,6 +964,7 @@ mod tests {
                 ended_in: false,
                 reset: false,
                 kept: Vec::new(),
+                armed: false,
             }
         }
     }
@@ -1107,13 +1040,37 @@ mod tests {
             let said_all = match self.role {
                 Role::Talk => self.next == SAID.len(),
                 Role::Echo => self.ended_in,
-                Role::Flood(_) | Role::Hoard | Role::Keep => false,
+                Role::Flood(_) | Role::Hoard | Role::Keep | Role::Grow => false,
             };
             if said_all && !self.ended_out && !self.reset {
                 self.ended_out = true;
                 return Some(StreamCommand::End);
             }
             None
+        }
+
+        /// A grower arms its timer the first time it is advanced.
+        fn advance(&mut self, env: &mut LayerEnv<'_, Infallible>) -> Result<bool, Infallible> {
+            if self.role != Role::Grow || self.armed {
+                return Ok(false);
+            }
+            self.armed = true;
+            let _ = env.arm((), env.now() + Duration::from_millis(1));
+            Ok(true)
+        }
+
+        /// A grower makes a kilobyte of its own, charged to its stack's
+        /// budget, and arms its timer again.
+        fn on_timer(
+            &mut self,
+            env: &mut LayerEnv<'_, Infallible>,
+            (): (),
+        ) -> Result<(), Infallible> {
+            let grown = Chunk::copy_of(env.budget(), &[0; 1024])
+                .expect("a connection's own budget has no limit");
+            self.kept.push(grown);
+            let _ = env.arm((), env.now() + Duration::from_millis(1));
+            Ok(())
         }
 
         fn take_event(&mut self) -> Option<Infallible> {
@@ -1123,7 +1080,7 @@ mod tests {
         fn is_terminal(&self) -> bool {
             match self.role {
                 Role::Talk | Role::Echo => self.reset || (self.ended_out && self.ended_in),
-                Role::Flood(_) | Role::Hoard | Role::Keep => self.reset,
+                Role::Flood(_) | Role::Hoard | Role::Keep | Role::Grow => self.reset,
             }
         }
     }
@@ -1435,6 +1392,7 @@ mod tests {
         type Own = Host;
         type Stack = Peer;
         type Segments = NoSegments;
+        type Socket = fictionet::stdlib::NoStack<fictionet::stdlib::layer::Datagrams<SocketAddr>>;
     }
 
     /// A world with its cable, then the opener `opener`, each stepped once.
@@ -1602,7 +1560,7 @@ mod tests {
                 "port {port} holds {held} of {EACH}"
             );
             let server = server(&world, port);
-            assert!(server.0.holds() <= server.0.charged());
+            assert!(server.0.holds() <= server.0.charges.bytes());
         }
         // The keeper's bytes are its stack's, not its socket's: the node
         // stops it from reading all that was sent.
@@ -1617,6 +1575,48 @@ mod tests {
         // gone.
         assert_eq!(world.state().from_echo, SAID.concat());
         assert!(!live(&world, ECHO_PORT));
+    }
+
+    #[test]
+    fn a_stack_that_grows_past_its_node_holds_past_its_charges_at_most_one_step() {
+        const GROW_PORT: u16 = 13;
+        const EACH: usize = 16 * 1024;
+        /// What the grower makes in one step: one kilobyte, on one timer.
+        const ONE_STEP: usize = 1024;
+        let grow = Pair {
+            client_port: 40_003,
+            server_port: GROW_PORT,
+            client: Role::Hoard,
+            server: Role::Grow,
+        };
+        let mut world = lan(Host::Under {
+            limit: 1 << 20,
+            pairs: vec![grow],
+            each: EACH,
+        });
+        // A second of the grower's timer, after every proc's step.
+        let end = world.now() + Duration::from_secs(1);
+        while let Some(at) = world.deadline().filter(|&at| at <= end) {
+            world.advance(at).unwrap();
+            while world.step_one().is_some() {
+                let opened = world.state().servers.iter().find(|(p, _)| *p == GROW_PORT);
+                if let Some(&(_, id)) = opened
+                    && let Some(Proc::Connection(grower)) = world.part(id)
+                {
+                    let past = grower.0.holds().saturating_sub(grower.0.charges.bytes());
+                    assert!(past <= ONE_STEP, "it holds {past} bytes past its charges");
+                }
+            }
+        }
+        // Its node stopped it: it waits for room, having made no more than
+        // its node holds and one step.
+        let grower = server(&world, GROW_PORT);
+        assert!(grower.0.charges.bytes() <= EACH);
+        let grown = grower.stack().kept.len() * 1024;
+        assert!(
+            grown > 0 && grown <= EACH + ONE_STEP,
+            "it made {grown} bytes"
+        );
     }
 
     /// Names two machines in the network's state.
