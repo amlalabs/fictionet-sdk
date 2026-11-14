@@ -10,7 +10,8 @@
 //! ```
 //!
 //! `<line>` may instead be the name of the function that holds the text,
-//! which survives edits elsewhere in the file. `cargo xtask fv breakages
+//! `function` or `Type::method`, which survives edits elsewhere in the
+//! file. `cargo xtask fv breakages
 //! --place [target]...` finds where every record applies and builds
 //! nothing: run it before merging a change to `fv/` or the code it covers.
 //!
@@ -91,46 +92,23 @@ fn place(e: &Edit, lines: &[&str]) -> std::result::Result<(usize, bool), String>
             (0..lines.len(), Some(*n))
         }
         Place::Function(name) => {
-            let start = lines
+            // `Type::method` looks only inside `Type`'s impl blocks.
+            let (ty, name) = match name.rsplit_once("::") {
+                Some((ty, name)) => (Some(ty), name),
+                None => (None, name.as_str()),
+            };
+            let ranges: Vec<(usize, usize)> = match ty {
+                None => vec![(0, lines.len())],
+                Some(ty) => (0..lines.len())
+                    .filter(|&i| impl_of(lines[i]) == Some(ty))
+                    .map(|i| (i, block_end(lines, i)))
+                    .collect(),
+            };
+            let start = ranges
                 .iter()
-                .position(|l| {
-                    let l = l.trim_start();
-                    // Any visibility: `pub`, `pub(crate)`, `pub(super)`.
-                    let l = match l.strip_prefix("pub") {
-                        Some(r) if r.starts_with(' ') => r.trim_start(),
-                        Some(r) if r.starts_with('(') => {
-                            r.split_once(')').map_or(l, |(_, r)| r.trim_start())
-                        }
-                        _ => l,
-                    };
-                    let l = ["const ", "async ", "unsafe "]
-                        .iter()
-                        .fold(l, |l, q| l.strip_prefix(q).unwrap_or(l));
-                    l.strip_prefix("fn ")
-                        .and_then(|r| r.strip_prefix(name.as_str()))
-                        .is_some_and(|r| r.starts_with('(') || r.starts_with('<'))
-                })
-                .ok_or_else(|| format!("no function `{name}` in {}", e.path))?;
-            // The function runs until its braces close.
-            let mut depth = 0i32;
-            let mut end = lines.len();
-            let mut opened = false;
-            for (i, l) in lines.iter().enumerate().skip(start) {
-                for c in l.chars() {
-                    match c {
-                        '{' => {
-                            depth += 1;
-                            opened = true;
-                        }
-                        '}' => depth -= 1,
-                        _ => {}
-                    }
-                }
-                if opened && depth <= 0 {
-                    end = i + 1;
-                    break;
-                }
-            }
+                .find_map(|&(from, to)| (from..to).find(|&i| is_fn(lines[i], name)))
+                .ok_or_else(|| format!("no function `{}` in {}", e.place, e.path))?;
+            let end = block_end(lines, start);
             (start..end, None)
         }
     };
@@ -154,6 +132,87 @@ fn place(e: &Edit, lines: &[&str]) -> std::result::Result<(usize, bool), String>
             e.old, e.path, e.place
         )),
     }
+}
+
+/// Whether `line` declares the function `name`, with any visibility and
+/// qualifiers.
+fn is_fn(line: &str, name: &str) -> bool {
+    let l = line.trim_start();
+    // Any visibility: `pub`, `pub(crate)`, `pub(super)`.
+    let l = match l.strip_prefix("pub") {
+        Some(r) if r.starts_with(' ') => r.trim_start(),
+        Some(r) if r.starts_with('(') => r.split_once(')').map_or(l, |(_, r)| r.trim_start()),
+        _ => l,
+    };
+    let l = ["const ", "async ", "unsafe "]
+        .iter()
+        .fold(l, |l, q| l.strip_prefix(q).unwrap_or(l));
+    l.strip_prefix("fn ")
+        .and_then(|r| r.strip_prefix(name))
+        .is_some_and(|r| r.starts_with('(') || r.starts_with('<'))
+}
+
+/// The type an `impl` line implements for: the name after `for`, or after
+/// `impl` and its generics.
+fn impl_of(line: &str) -> Option<&str> {
+    let l = line.trim_start().strip_prefix("impl")?;
+    if !(l.starts_with(' ') || l.starts_with('<')) {
+        return None;
+    }
+    let l = match l.split_once(" for ") {
+        Some((_, ty)) => ty,
+        None => {
+            let l = l.trim_start();
+            if l.starts_with('<') {
+                let mut depth = 0;
+                let mut cut = l.len();
+                for (i, c) in l.char_indices() {
+                    match c {
+                        '<' => depth += 1,
+                        '>' => {
+                            depth -= 1;
+                            if depth == 0 {
+                                cut = i + 1;
+                                break;
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                &l[cut..]
+            } else {
+                l
+            }
+        }
+    };
+    let l = l.trim_start();
+    let end = l
+        .find(|c: char| !(c.is_alphanumeric() || c == '_'))
+        .unwrap_or(l.len());
+    Some(&l[..end]).filter(|t| !t.is_empty())
+}
+
+/// The line after the one where the braces opened at or after `start`
+/// close again.
+fn block_end(lines: &[&str], start: usize) -> usize {
+    let mut depth = 0i32;
+    let mut opened = false;
+    for (i, l) in lines.iter().enumerate().skip(start) {
+        for c in l.chars() {
+            match c {
+                '{' => {
+                    depth += 1;
+                    opened = true;
+                }
+                '}' => depth -= 1,
+                _ => {}
+            }
+        }
+        if opened && depth <= 0 {
+            return i + 1;
+        }
+    }
+    lines.len()
 }
 
 /// `--place`: reads every record and finds where it applies, building
@@ -473,7 +532,7 @@ const MIN_MESSAGE: usize = 12;
 /// `<path>:<line> `<old>` -> `<new>``.
 fn parse(target: &str, at: &str, rest: &str) -> Option<Record> {
     let (place, rest) = rest.split_once(' ')?;
-    let (path, line) = place.rsplit_once(':')?;
+    let (path, line) = place.split_once(':')?;
     let rest = rest.trim().strip_prefix('`')?;
     let (old, rest) = rest.split_once("` -> `")?;
     let new = rest.strip_suffix('`')?;

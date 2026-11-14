@@ -156,6 +156,36 @@ impl<T: Ord + Copy, const N: usize> Timetable<T, N> {
         self.entries.by_time.is_empty()
     }
 
+    /// The armed timers in the order they fire, each with its time as
+    /// nanoseconds from `now`, and the refusal not yet taken: what decides
+    /// the table's future, for an exploration's key. The arming numbers are
+    /// left out, since only their order decides anything, and the order is
+    /// the list's.
+    #[cfg(feature = "explore")]
+    #[allow(clippy::type_complexity)]
+    pub fn exploration_key(
+        &self,
+        now: Instant,
+    ) -> (Vec<(i128, T)>, Option<(&'static str, i128, i128)>) {
+        let relative = |at: Instant| {
+            at.since_start().as_nanos() as i128 - now.since_start().as_nanos() as i128
+        };
+        let armed = self
+            .entries
+            .by_time
+            .iter()
+            .map(|(&(at, _), timer)| (relative(at), timer.0))
+            .collect();
+        let refused = self.refused.map(|refused| {
+            (
+                refused.layer,
+                relative(refused.refused.at),
+                relative(refused.refused.now),
+            )
+        });
+        (armed, refused)
+    }
+
     /// The first timer refused since this was last called, if any, with
     /// the layer that asked for it.
     pub fn take_refused(&mut self) -> Option<Refused> {
@@ -298,6 +328,14 @@ impl<T: Ord + Copy, const N: usize> Alarms<T> for Entries<T, N> {
 pub struct Armed(Option<Instant>);
 
 impl Armed {
+    /// The time it is armed for, as nanoseconds from `now`, for an
+    /// exploration's key.
+    #[cfg(feature = "explore")]
+    pub fn exploration_key(self, now: Instant) -> Option<i128> {
+        self.0
+            .map(|at| at.since_start().as_nanos() as i128 - now.since_start().as_nanos() as i128)
+    }
+
     /// Has `timer` fire no later than `at`: arms it for `at` unless it is
     /// armed for that time or an earlier one. A time not later than now
     /// is refused as [`Env::arm`](super::Env::arm) refuses it.

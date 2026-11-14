@@ -12,9 +12,10 @@ use std::task::{Wake, Waker};
 use fictionet::stdlib::layer::{
     Admit, Audit, Budget, Charge, ChargedDeque, Child, ChildId, Closing, CommandOf, Credited, Env,
     EventOf, Held, Layer, Mux, MuxCommand, MuxEvent, Nest, NotAfterNow, OwnedWork, Port, Refusals,
-    Refused, Starved, Top, Waiter, WorkOwner,
+    Refused, Starved, Top, Waiter, WakeTarget, WorkOwner,
 };
 use fictionet::sync::Mutex;
+use fictionet_buf::{ChildWake, Visit, Visits};
 use slab::Slab;
 
 /// How many commands wait for the mux, and how many of those places only
@@ -152,6 +153,243 @@ where
     waiting: usize,
     /// The children and the router's queues, with what pays for them.
     places: Places<B, K>,
+    /// The rule an exploration broke, if any.
+    #[cfg(feature = "explore")]
+    #[audit(skip)]
+    control: ChildrenControl,
+}
+
+/// One rule of [`Children`] broken, or none. Only builds with the
+/// `explore` feature have it; every other build runs the rules as they are.
+///
+/// Each variant names the rule it breaks in the production code itself, at
+/// the place the rule is kept. An exploration selects one with
+/// [`Children::exploration_control`] and must then find the property the
+/// rule keeps broken.
+#[cfg(feature = "explore")]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum ChildrenControl {
+    /// Every rule as it is.
+    #[default]
+    Correct,
+    /// A terminal event, the mux's word that a child's carrier is over,
+    /// goes to the child as any other event, and the child stays open.
+    HandsClosedOn,
+    /// A child closed by its mux is dropped without its work cancelled.
+    KeepsWorkOfClosed,
+}
+
+/// Synchronous router state. Child places are identified by their child ids,
+/// so the slab's vacant places do not introduce allocation-history states.
+#[cfg(feature = "explore")]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct ChildrenKey<F, B, T, E, C, D, U> {
+    factory: F,
+    close_finished: bool,
+    ready: Vec<ChildId>,
+    work: Vec<ChildId>,
+    limit: usize,
+    window: u64,
+    waiting: usize,
+    kids: Vec<KidKey<B, T, E, C>>,
+    order: Vec<ChildId>,
+    woken_any: bool,
+    woken: Vec<ChildId>,
+    down: Vec<D>,
+    up: Vec<U>,
+    spares: Vec<SpareKey>,
+    count: usize,
+    capacities: [usize; 6],
+    charge: Option<fictionet_buf::ChargeKey>,
+    control: ChildrenControl,
+}
+
+#[cfg(feature = "explore")]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+struct KidKey<B, T, E, C> {
+    /// Its waker was made: it wraps the runner's, which the runner keys.
+    waiter: bool,
+    id: ChildId,
+    handle: ChildId,
+    owner: (bool, usize),
+    urgent: Option<E>,
+    layer: B,
+    budget: fictionet_buf::BudgetKey,
+    inbox: super::ChargedDequeKey<(E, bool)>,
+    wake: WakeKey,
+    timers: Vec<T>,
+    window: fictionet_buf::ChargeKey,
+    window_owners: usize,
+    window_borrowers: usize,
+    lent: bool,
+    max_command: u64,
+    granted: u64,
+    owed: u64,
+    credit: u64,
+    outbox: Option<C>,
+    memory: bool,
+}
+
+#[cfg(feature = "explore")]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+struct WakeKey {
+    released: u64,
+    calling: bool,
+    woken: bool,
+    closed: bool,
+    owners: usize,
+    /// A task polls the child's work. Its waker is the runner's, which the
+    /// runner keys.
+    task: bool,
+}
+
+#[cfg(feature = "explore")]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+struct SpareKey {
+    wake: WakeKey,
+    budget: fictionet_buf::BudgetKey,
+    owner: (bool, usize),
+    window: Option<(fictionet_buf::ChargeKey, usize, usize)>,
+}
+
+#[cfg(feature = "explore")]
+fn wake_key(wake: &Arc<ChildWake>, queue: &Arc<Woken>) -> WakeKey {
+    assert!(
+        Arc::ptr_eq(&wake.queue, queue),
+        "child wake belongs to this router"
+    );
+    WakeKey {
+        released: wake.released.load(Ordering::Acquire),
+        calling: wake.calling.load(Ordering::Acquire),
+        woken: wake.woken.load(Ordering::Acquire),
+        closed: wake.closed.load(Ordering::Acquire),
+        owners: Arc::strong_count(wake),
+        task: wake.task.lock().is_some(),
+    }
+}
+
+#[cfg(feature = "explore")]
+impl<B, K, O> Children<B, K, O>
+where
+    B: Layer<Upper = Top>,
+    EventOf<B::Lower>: Credited,
+    CommandOf<B::Lower>: Credited,
+    K: Port,
+{
+    /// Captures a synchronous router and its factory's supplied semantic key.
+    /// Custom budget factories and external task or memory wakers need a runner
+    /// key and are rejected. Item projections share the caller's storage graph.
+    #[allow(clippy::too_many_arguments, clippy::type_complexity)]
+    pub fn exploration_key<F, BK, T, E, C, D, U>(
+        &self,
+        storage: &mut fictionet_buf::Exploration,
+        factory: F,
+        mut layer: impl FnMut(&B, &mut fictionet_buf::Exploration) -> BK,
+        mut timer: impl FnMut(&B::Timer) -> T,
+        mut event: impl FnMut(&EventOf<B::Lower>, &mut fictionet_buf::Exploration) -> E,
+        mut command: impl FnMut(&CommandOf<B::Lower>, &mut fictionet_buf::Exploration) -> C,
+        mut down: impl FnMut(&MuxCommand<B::Lower, K>, &mut fictionet_buf::Exploration) -> D,
+        mut up: impl FnMut(&EventOf<K>, &mut fictionet_buf::Exploration) -> U,
+    ) -> ChildrenKey<F, BK, T, E, C, D, U> {
+        assert!(
+            self.budget_for.is_none(),
+            "custom budget factories need a key"
+        );
+        let places = &self.places;
+        let id = |key: usize| places.kids[key].id;
+        let list = |list: &List| {
+            let mut result = Vec::new();
+            let mut next = list.head;
+            while let Some(key) = next {
+                result.push(id(key));
+                next = places.kids[key].links[list.which].next;
+            }
+            assert_eq!(result.len(), list.len);
+            assert_eq!(result.last().copied(), list.tail.map(id));
+            result
+        };
+        let keys = places.woken.keys.lock();
+        let mut kids: Vec<_> = places.kids.iter().collect();
+        kids.sort_by_key(|(_, kid)| kid.id);
+        ChildrenKey {
+            factory,
+            close_finished: self.close_finished,
+            ready: list(&self.ready),
+            work: list(&self.work),
+            limit: self.limit,
+            window: self.window,
+            waiting: self.waiting,
+            kids: kids
+                .into_iter()
+                .map(|(key, kid)| {
+                    assert_eq!(kid.wake.key, key);
+                    assert!(Arc::ptr_eq(&kid.waiter.child, &kid.wake));
+                    KidKey {
+                        waiter: kid.waiter.made.get().is_some(),
+                        id: kid.id,
+                        handle: kid.handle.id(),
+                        owner: kid.owner.exploration_lifetime(),
+                        urgent: kid.urgent.as_ref().map(|value| event(value, storage)),
+                        layer: layer(&kid.layer, storage),
+                        budget: storage.budget(&kid.budget),
+                        inbox: kid
+                            .inbox
+                            .exploration_key(storage, |(value, credit), storage| {
+                                (event(value, storage), *credit)
+                            }),
+                        wake: wake_key(&kid.wake, &places.woken),
+                        timers: kid.timers.iter().map(&mut timer).collect(),
+                        window: storage.charge(&kid.window),
+                        window_owners: Arc::strong_count(&kid.window),
+                        window_borrowers: Arc::weak_count(&kid.window),
+                        lent: kid.lent,
+                        max_command: kid.max_command,
+                        granted: kid.granted,
+                        owed: kid.owed,
+                        credit: kid.credit,
+                        outbox: kid.outbox.as_ref().map(|value| command(value, storage)),
+                        memory: kid.memory,
+                    }
+                })
+                .collect(),
+            order: places.order.iter().map(|(id, _)| *id).collect(),
+            woken_any: places.woken.any.load(Ordering::Acquire),
+            woken: keys.iter().copied().map(id).collect(),
+            down: places
+                .down
+                .iter()
+                .map(|value| down(value, storage))
+                .collect(),
+            up: places.up.iter().map(|value| up(value, storage)).collect(),
+            spares: places
+                .spares
+                .iter()
+                .map(|spare| SpareKey {
+                    wake: wake_key(&spare.wake, &places.woken),
+                    budget: storage.budget(&spare.budget),
+                    owner: spare.owner.exploration_lifetime(),
+                    window: spare.window.as_ref().map(|window| {
+                        (
+                            storage.charge(window),
+                            Arc::strong_count(window),
+                            Arc::weak_count(window),
+                        )
+                    }),
+                })
+                .collect(),
+            count: places.count,
+            capacities: [
+                places.kids.capacity(),
+                places.order.capacity(),
+                keys.capacity(),
+                places.down.capacity(),
+                places.up.capacity(),
+                places.spares.capacity(),
+            ],
+            charge: places.charge.as_ref().map(|charge| storage.charge(charge)),
+            control: self.control,
+        }
+    }
 }
 
 /// The router's storage, paid for as one: its two queues, and for each
@@ -167,8 +405,8 @@ struct Places<B: Layer, K: Port> {
     kids: Slab<Kid<B>>,
     /// Their ids and keys, in id order.
     order: Vec<(ChildId, usize)>,
-    /// The children something outside a call reached ([`ChildWake`]).
-    woken: Arc<Woken>,
+    /// The children something outside a call reached ([`ChildReach`]).
+    woken: Arc<Visits>,
     /// Commands for the mux: [`QUEUE`] places, and one more for each child
     /// place, for the child's closing.
     down: VecDeque<MuxCommand<B::Lower, K>>,
@@ -210,10 +448,7 @@ impl<B: Layer, K: Port> Places<B, K> {
         Places {
             kids: Slab::new(),
             order: Vec::new(),
-            woken: Arc::new(Woken {
-                any: AtomicBool::new(false),
-                keys: Mutex::new(Vec::new()),
-            }),
+            woken: Arc::new(Visits::new()),
             down: VecDeque::new(),
             up: VecDeque::new(),
             spares: Vec::new(),
@@ -228,16 +463,17 @@ impl<B: Layer, K: Port> Places<B, K> {
     }
 
     /// One child place: the child itself, a vacant place's next key
-    /// included, its wake state with its two counts, its place in the wake
-    /// queue, its id in order, its closing place in the command queue, and
-    /// its place among the spares with what a child's other parts hold
-    /// behind their counts: its budget's record, its work's lifetime and
-    /// its receive window's charge.
+    /// included, its wake state and its visit, each with its two counts,
+    /// its place in the wake queue, its id in order, its closing place in
+    /// the command queue, and its place among the spares with what a
+    /// child's other parts hold behind their counts: its budget's record,
+    /// its work's lifetime and its receive window's charge.
     fn place_bytes() -> usize {
         let counted = |bytes: usize| 2 * size_of::<usize>() + bytes;
         size_of::<Kid<B>>()
             + size_of::<usize>()
-            + counted(size_of::<ChildWake>())
+            + counted(size_of::<ChildReach>())
+            + counted(size_of::<Visit>())
             + size_of::<usize>()
             + size_of::<(ChildId, usize)>()
             + size_of::<MuxCommand<B::Lower, K>>()
@@ -307,10 +543,7 @@ impl<B: Layer, K: Port> Places<B, K> {
         self.kids.reserve_exact(count - self.kids.len());
         self.order.reserve_exact(count - self.order.len());
         // Only open children wait in the wake queue, fewer than `count`.
-        let mut keys = self.woken.keys.lock();
-        let queued = keys.len();
-        keys.reserve_exact(count - queued);
-        drop(keys);
+        self.woken.reserve(count);
         self.down.reserve_exact(QUEUE + count - self.down.len());
         self.spares.reserve_exact(count - self.spares.len());
         self.count = count;
@@ -344,7 +577,7 @@ impl<B: Layer, K: Port> Places<B, K> {
         self.kids = Slab::with_capacity(count);
         self.order = Vec::with_capacity(count);
         // Closed children left the wake queue, so it is empty.
-        *self.woken.keys.lock() = Vec::with_capacity(count);
+        self.woken.reset(count);
         self.down.shrink_to(QUEUE + count);
         let mut spares = Vec::with_capacity(count);
         spares.extend(self.spares.drain(..).take(count));
@@ -439,7 +672,7 @@ struct Kid<B: Layer> {
     budget: Budget,
     /// Events the mux sent within credit that the layer has not taken.
     inbox: ChargedDeque<(EventOf<B::Lower>, bool)>,
-    wake: Arc<ChildWake>,
+    wake: Arc<ChildReach>,
     /// Its waker ([`within`]): what its calls get, and what waits on its
     /// budget after a charge of its was refused.
     waiter: ChildWaker,
@@ -480,7 +713,7 @@ struct Kid<B: Layer> {
 /// what it held before its first child.
 #[derive(Audit)]
 struct Spare {
-    wake: Arc<ChildWake>,
+    wake: Arc<ChildReach>,
     /// The closed child's view of its budget.
     budget: Budget,
     /// Cancelled when its child closed.
@@ -494,8 +727,9 @@ struct Spare {
 impl<B: Layer> Kid<B> {
     /// The child closed: its work's lifetime ends, and what can serve the
     /// next child is kept, a kept window holding a charge of nothing on
-    /// `idle`, the router's own budget, in place of the child's.
-    fn retire(self, idle: &Budget) -> (Child, Spare) {
+    /// `idle`, the router's own budget, in place of the child's. Only an
+    /// exploration that breaks the rule passes `cancel` false.
+    fn retire(self, idle: &Budget, cancel: bool) -> (Child, Spare) {
         let Kid {
             id: _,
             handle,
@@ -517,7 +751,9 @@ impl<B: Layer> Kid<B> {
             outbox,
             memory: _,
         } = self;
-        owner.cancel();
+        if cancel {
+            owner.cancel();
+        }
         // The rest of the child goes first, its layer and its chunks among
         // them, so a window nothing else holds after is the router's alone.
         drop((urgent, layer, inbox, waiter, outbox));
@@ -564,7 +800,7 @@ impl<B: Layer> Kid<B> {
         let starved = self.budget.starved_since(since);
         let refused = starved.is_none() && self.budget.refused_since(since);
         if refused {
-            let waiter = self.waiter.waiter(|| around.waker());
+            let waiter = self.waiter.waiter(&around);
             self.budget.wake_when_freed(waiter, since);
         }
         let was = self.memory;
@@ -580,62 +816,37 @@ impl<B: Layer> Kid<B> {
 /// wakes of the [`Env::waker`] its calls get. Each gets the child visited
 /// at the next advance.
 #[derive(Audit)]
-pub(crate) struct ChildWake {
-    /// The child's place in `Children`, its own while it is open.
-    key: usize,
+pub(crate) struct ChildReach {
     released: AtomicU64,
     /// `Children` is calling the child and collects what it releases.
     calling: AtomicBool,
-    /// The child waits in `queue`, or is being readied from it. A closed
-    /// child's stays set.
-    woken: AtomicBool,
-    /// The child closed, so a wake queues nothing. Changed and read with
-    /// the queue locked.
-    closed: AtomicBool,
-    /// Where the child waits once woken.
-    queue: Arc<Woken>,
+    /// The child's place in `Children`'s queue of children to visit.
+    visit: Arc<Visit>,
     /// The task that polls the child's work, woken with it.
     task: Mutex<Option<Waker>>,
 }
 
-/// The open children woken from outside `Children`'s calls, each once until
-/// it is collected. Collecting them costs what was woken, not every open
-/// child. A child leaves the queue when it closes, so the queue never holds
-/// more keys than there are open children, and a key in it is never a
-/// later child's at the same place.
-#[derive(Audit)]
-struct Woken {
-    /// Something is queued: an advance with nothing woken skips the lock.
-    any: AtomicBool,
-    /// Their keys.
-    keys: Mutex<Vec<usize>>,
-}
-
-impl ChildWake {
-    fn new(key: usize, queue: Arc<Woken>) -> ChildWake {
-        ChildWake {
-            key,
+impl ChildReach {
+    fn new(key: usize, queue: Arc<Visits>) -> ChildReach {
+        ChildReach {
             released: AtomicU64::new(0),
             calling: AtomicBool::new(false),
-            woken: AtomicBool::new(false),
-            closed: AtomicBool::new(false),
-            queue,
+            visit: Arc::new(Visit::new(key, queue)),
             task: Mutex::new(None),
         }
     }
 
     /// `this`, a closed child's, made the wake state of a new child at
-    /// `key`, as [`new`](Self::new) makes one, when nothing else holds it:
-    /// no waker the closed child's work kept, no lease of its credit, no
-    /// waiter of its budget. `None` while something holds it, which keeps
-    /// it, so nothing of the closed child's ever reaches the new one.
+    /// `key`, as [`new`](Self::new) makes one, when nothing else holds it
+    /// or its visit: no waker the closed child's work kept, no lease of its
+    /// credit, no waiter of its budget. `None` while something holds it,
+    /// which keeps it, so nothing of the closed child's ever reaches the
+    /// new one.
     fn renewed(mut this: Arc<Self>, key: usize) -> Option<Arc<Self>> {
         let wake = Arc::get_mut(&mut this)?;
-        wake.key = key;
+        Arc::get_mut(&mut wake.visit)?.renew(key);
         *wake.released.get_mut() = 0;
         *wake.calling.get_mut() = false;
-        *wake.woken.get_mut() = false;
-        *wake.closed.get_mut() = false;
         *wake.task.get_mut() = None;
         Some(this)
     }
@@ -648,38 +859,26 @@ impl ChildWake {
     // Outside those calls the release queues the child and wakes its work
     // task and what it runs in, so the credit is collected on the next run.
 
-    /// Payload holding `units` of receive credit was released.
-    pub(crate) fn release(self: &Arc<Self>, units: u64, around: &Waker) {
+    /// Payload holding `units` of receive credit was released. `around` is
+    /// what the child runs in, if anything.
+    pub(crate) fn release(self: &Arc<Self>, units: u64, around: Option<&WakeTarget>) {
         self.released.fetch_add(units, Ordering::AcqRel);
         if !self.calling.load(Ordering::Acquire) {
             self.wake_by_ref();
-            around.wake_by_ref();
+            if let Some(around) = around {
+                around.wake();
+            }
         }
     }
 
     /// Queues the child, unless it waits in the queue already or closed.
-    /// Collecting clears `woken` before the visit, so a wake after that
-    /// queues it again.
     fn notify(&self) {
-        if self.woken.swap(true, Ordering::AcqRel) {
-            return;
-        }
-        let mut keys = self.queue.keys.lock();
-        if !self.closed.load(Ordering::Relaxed) {
-            keys.push(self.key);
-            self.queue.any.store(true, Ordering::Release);
-        }
+        self.visit.notify();
     }
 
     /// The child closed: it leaves the queue, and later wakes queue nothing.
-    /// A wake that set `woken` before this either queued the child before
-    /// the lock was taken here, and is taken out, or finds it closed.
     fn close(&self) {
-        let mut keys = self.queue.keys.lock();
-        self.closed.store(true, Ordering::Relaxed);
-        if self.woken.load(Ordering::Relaxed) {
-            keys.retain(|&key| key != self.key);
-        }
+        self.visit.close();
     }
 
     /// `Children` starts calling the child: credit released meanwhile is
@@ -707,7 +906,8 @@ impl ChildWake {
         self.released.swap(0, Ordering::AcqRel)
     }
 
-    /// A waker for the child's work that also wakes `task`, the poller.
+    /// A waker for the child's work that also wakes `task`, the poller:
+    /// the edge where the work's task hands its waker to the child.
     pub(crate) fn waker(self: &Arc<Self>, task: &Waker) -> Waker {
         {
             let mut current = self.task.lock();
@@ -719,7 +919,7 @@ impl ChildWake {
     }
 }
 
-impl Wake for ChildWake {
+impl Wake for ChildReach {
     fn wake(self: Arc<Self>) {
         self.wake_by_ref();
     }
@@ -734,7 +934,7 @@ impl Wake for ChildWake {
 }
 
 /// A child's [`Env::waker`], and what its budget wakes when memory frees
-/// after a charge of the child's was refused, one waiter for both: it
+/// after a charge of the child's was refused, one target for both: it
 /// queues the child, then wakes what the child runs in. It is made the
 /// first time a call asks for the waker or the child waits for memory, so
 /// a child that does neither costs nothing for it, and then kept, so every
@@ -743,38 +943,51 @@ impl Wake for ChildWake {
 /// good while the child is open.
 #[derive(Audit)]
 pub(super) struct ChildWaker {
-    child: Arc<ChildWake>,
-    made: OnceCell<Waiter>,
+    child: Arc<ChildReach>,
+    made: OnceCell<Made>,
+}
+
+/// A child's wake target, and the budget's waiter for it.
+#[derive(Audit)]
+struct Made {
+    wake: Arc<ChildWake>,
+    waiter: Waiter,
 }
 
 impl ChildWaker {
-    fn new(child: Arc<ChildWake>) -> ChildWaker {
+    fn new(child: Arc<ChildReach>) -> ChildWaker {
         ChildWaker {
             child,
             made: OnceCell::new(),
         }
     }
 
-    /// The waiter, made now to wake `around`'s waker if there is none yet.
-    pub(super) fn waiter(&self, around: impl FnOnce() -> Waker) -> &Waiter {
+    /// The child's wake, made now to wake what `around` wakes after the
+    /// child if there is none yet.
+    pub(super) fn wake(&self, around: &Wakes<'_>) -> &Arc<ChildWake> {
+        &self.made(around).wake
+    }
+
+    /// The budget's waiter for the child's wake, made now as
+    /// [`wake`](Self::wake) makes it.
+    pub(super) fn waiter(&self, around: &Wakes<'_>) -> &Waiter {
+        &self.made(around).waiter
+    }
+
+    fn made(&self, around: &Wakes<'_>) -> &Made {
         self.made.get_or_init(|| {
-            let child = Waker::from(Arc::new(ChildNotice(self.child.clone())));
-            Waiter::chained(child, around())
+            let visit = self.child.visit.clone();
+            let wake = Arc::new(match *around {
+                Wakes::Stack(stack) => ChildWake::new(visit, stack.cloned()),
+                Wakes::Child(outer, outer_around) => {
+                    ChildWake::within(visit, outer.wake(outer_around))
+                }
+            });
+            Made {
+                waiter: Waiter::new(WakeTarget::Child(wake.clone())),
+                wake,
+            }
         })
-    }
-}
-
-/// The child's part of a waiter's wake: the child is queued to be
-/// visited, and the waker around it does the rest.
-struct ChildNotice(Arc<ChildWake>);
-
-impl Wake for ChildNotice {
-    fn wake(self: Arc<Self>) {
-        self.0.notify();
-    }
-
-    fn wake_by_ref(self: &Arc<Self>) {
-        self.0.notify();
     }
 }
 
@@ -784,7 +997,7 @@ impl Wake for ChildNotice {
 pub struct ChildWork<W> {
     id: ChildId,
     pub(crate) work: OwnedWork<W>,
-    pub(crate) wake: Arc<ChildWake>,
+    pub(crate) wake: Arc<ChildReach>,
     pub(crate) finished: bool,
 }
 
@@ -928,7 +1141,23 @@ where
             window,
             waiting: 0,
             places: Places::new(),
+            #[cfg(feature = "explore")]
+            control: ChildrenControl::Correct,
         }
+    }
+
+    /// Breaks one rule of the router, for an exploration that must then
+    /// find the property the rule keeps broken.
+    #[cfg(feature = "explore")]
+    pub fn exploration_control(&mut self, control: ChildrenControl) {
+        self.control = control;
+    }
+
+    /// The credit the mux granted child `id` for its commands and the
+    /// child has not used, while the child is open.
+    #[cfg(feature = "explore")]
+    pub fn exploration_command_credit(&self, id: ChildId) -> Option<u64> {
+        Some(self.places.kids[self.key(id)?].credit)
     }
 
     /// Releases a child handle when its application is terminal and every
@@ -981,8 +1210,10 @@ where
     }
 
     /// Keeps what `kid`, which [`remove`](Self::remove) took out, leaves
-    /// for the next child, and hands back its handle for its close.
-    fn retire(&mut self, kid: Kid<B>) -> Child {
+    /// for the next child, and hands back its handle for its close. Its
+    /// work is cancelled, unless `cancel` is false, which only an
+    /// exploration that breaks the rule passes.
+    fn retire(&mut self, kid: Kid<B>, cancel: bool) -> Child {
         let idle = self
             .places
             .charge
@@ -990,7 +1221,7 @@ where
             .expect("a child was opened, so the places are paid for")
             .budget()
             .clone();
-        let (handle, spare) = kid.retire(&idle);
+        let (handle, spare) = kid.retire(&idle, cancel);
         self.places.keep(spare);
         handle
     }
@@ -998,7 +1229,7 @@ where
     /// Takes child `id` out and retires it, handing back its handle.
     fn close(&mut self, env: &mut RouterEnv<'_, B>, id: ChildId) -> Option<Child> {
         let kid = self.remove(env, id)?;
-        Some(self.retire(kid))
+        Some(self.retire(kid, true))
     }
 
     /// Child `key` was called: its layer may have work, and with `ready` it
@@ -1041,16 +1272,14 @@ where
     /// Readies the children something reached from outside a call, in id
     /// order, whatever order their wakes came in.
     fn collect_wakes(&mut self) {
-        let any = &self.places.woken.any;
-        if !any.load(Ordering::Relaxed) || !any.swap(false, Ordering::Acquire) {
+        let Some(mut keys) = self.places.woken.take() else {
             return;
-        }
-        let mut keys = self.places.woken.keys.lock();
+        };
         let kids = &mut self.places.kids;
         keys.sort_unstable_by_key(|&key| kids[key].id);
         for key in keys.drain(..) {
             // Reads the wake that queued it, and whatever came before it.
-            kids[key].wake.woken.swap(false, Ordering::Acquire);
+            kids[key].wake.visit.taken();
             self.ready.push(kids, key);
             self.work.push(kids, key);
         }
@@ -1390,8 +1619,8 @@ where
                 let place = self.places.kids.vacant_entry();
                 let key = place.key();
                 let wake = kept_wake
-                    .and_then(|wake| ChildWake::renewed(wake, key))
-                    .unwrap_or_else(|| Arc::new(ChildWake::new(key, self.places.woken.clone())));
+                    .and_then(|wake| ChildReach::renewed(wake, key))
+                    .unwrap_or_else(|| Arc::new(ChildReach::new(key, self.places.woken.clone())));
                 let waiter = ChildWaker::new(wake.clone());
                 place.insert(Kid {
                     id,
@@ -1426,9 +1655,18 @@ where
             MuxEvent::Child(id, mut event) => {
                 // Reset ends this lifetime immediately. Notify the child, then
                 // discard its refused input, output, credit and work together.
-                if event.terminal_reset() {
+                let terminal = event.terminal_reset();
+                #[cfg(feature = "explore")]
+                let terminal = terminal && self.control != ChildrenControl::HandsClosedOn;
+                if terminal {
                     if let Some(mut kid) = self.remove(env, id) {
-                        kid.owner.cancel();
+                        #[cfg(feature = "explore")]
+                        let cancel = self.control != ChildrenControl::KeepsWorkOfClosed;
+                        #[cfg(not(feature = "explore"))]
+                        let cancel = true;
+                        if cancel {
+                            kid.owner.cancel();
+                        }
                         // The child is gone: what it arms in its last call
                         // goes with it, and a timer it asks for at a time
                         // not later than now ends nothing else.
@@ -1448,7 +1686,7 @@ where
                         if let Err(error) = heard {
                             env.report(ChildReport::Failed(id, error));
                         }
-                        let handle = self.retire(kid);
+                        let handle = self.retire(kid, cancel);
                         self.places.down.push_back(handle.close(Closing::Done));
                     }
                     return Ok(Admit::Taken);
@@ -1501,7 +1739,7 @@ where
                         let retained = cost > 0
                             && match event.retain_lease(CreditLease::new(
                                 kid.wake.clone(),
-                                env.waker(),
+                                env.wakes().target(),
                                 cost,
                             )) {
                                 Some(lease) => {
@@ -1860,8 +2098,8 @@ mod tests {
         let _ = driver
             .deliver(MuxEvent::Child(id, observed_byte()))
             .unwrap();
-        assert!(!driver.layer().places.woken.any.load(Ordering::Acquire));
-        assert!(driver.layer().places.woken.keys.lock().is_empty());
+        assert!(!driver.layer().places.woken.woken());
+        assert!(driver.layer().places.woken.is_empty());
         driver.run().unwrap();
         assert_eq!(driver.layer().child(id).unwrap().0, 1);
         assert!(matches!(
@@ -2812,9 +3050,9 @@ mod tests {
         // Woken, then closed before it was collected.
         let (queued, chunk) = holding(&mut driver, &mut slots);
         drop(chunk);
-        assert!(!driver.layer().places.woken.keys.lock().is_empty());
+        assert!(!driver.layer().places.woken.is_empty());
         let _ = driver.deliver(MuxEvent::Closed(queued)).unwrap();
-        assert!(driver.layer().places.woken.keys.lock().is_empty());
+        assert!(driver.layer().places.woken.is_empty());
         // Closed, then woken: a later child has its place by then.
         let (closed, chunk) = holding(&mut driver, &mut slots);
         let place = driver.layer().key(closed);
@@ -2822,7 +3060,7 @@ mod tests {
         let (later, later_chunk) = holding(&mut driver, &mut slots);
         assert_eq!(driver.layer().key(later), place);
         drop(chunk);
-        assert!(driver.layer().places.woken.keys.lock().is_empty());
+        assert!(driver.layer().places.woken.is_empty());
         driver.run().unwrap();
         assert!(driver.take_command().is_none());
         // The later child's own wake still reaches it.
@@ -3917,7 +4155,7 @@ mod tests {
             let count = places.count;
             assert!(places.kids.capacity() >= count);
             assert!(places.order.capacity() >= count);
-            assert!(places.woken.keys.lock().capacity() >= count);
+            assert!(places.woken.capacity() >= count);
             assert!(places.down.capacity() >= QUEUE + count);
             assert_eq!(
                 places.charge.as_ref().unwrap().bytes(),
