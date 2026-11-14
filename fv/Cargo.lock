@@ -447,6 +447,7 @@ dependencies = [
  "fictionet-buf",
  "fictionet-quinn-proto",
  "fictionet-rustls",
+ "http",
  "libfuzzer-sys",
  "ring",
  "smoltcp",

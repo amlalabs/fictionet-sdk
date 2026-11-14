@@ -33,6 +33,7 @@ pub mod budget;
 pub mod checksum;
 pub mod dns;
 pub mod hpack;
+pub mod http2;
 pub mod http1_framing;
 pub mod http3;
 pub mod input;
@@ -75,6 +76,11 @@ pub const TARGETS: &[Target] = &[
         name: "hpack",
         run: hpack::run,
         seeds: hpack::seeds,
+    },
+    Target {
+        name: "http2",
+        run: http2::run,
+        seeds: http2::seeds,
     },
     Target {
         name: "tcp_stream",

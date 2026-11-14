@@ -41,7 +41,7 @@ use std::task::Poll;
 
 use fictionet::stdlib::layer::{Audit, ChargedBytes, ChargedDeque, ChargedVec, Held};
 use fictionet::time::{Instant, ms};
-use fictionet::world::{BudgetId, Charge as NodeCharge, Env, ProcId, Step, World};
+use fictionet::world::{BudgetId, Charge as NodeCharge, Env, ProcId, Step, Turn, World};
 use fictionet::{Budget, Charge};
 
 use crate::input::Input;
@@ -210,7 +210,8 @@ impl Tree {
     /// One millisecond of the world: every proc is stepped once.
     fn tick(&mut self) {
         self.now = self.now + ms(1);
-        self.world.step(self.now).expect("the clock moves on");
+        let turned = self.world.step(self.now).expect("the clock moves on");
+        assert_eq!(turned, Turn::Settled, "no proc of the model missteps");
     }
 
     /// Runs `order` in proc `p`'s next step and returns what it did. A

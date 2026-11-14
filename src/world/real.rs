@@ -1,21 +1,23 @@
 //! The real loop: a world run on the host's clock, waiting between turns
 //! for its deadline or for a device.
 
-use super::{Edge, Step, World, WorldError};
+use super::{Edge, Step, Turn, World, WorldError};
 use crate::time::Instant;
 
 /// One turn of a loop: offers the edge's ingress lanes to the world,
 /// steps it at `now`, and pulls its egress into the edge's egress lanes.
-/// The lab and the real loop both run on it.
+/// The lab and the real loop both run on it. It returns how the step
+/// ended: a turn [`Turn::Ended`] for a misstep is not settled, and a turn
+/// at the same time goes on with it.
 pub fn turn<S, P: Step<S, P, Output = ()>>(
     world: &mut World<S, P>,
     edge: &mut Edge,
     now: Instant,
-) -> Result<(), WorldError> {
+) -> Result<Turn, WorldError> {
     edge.offer(world);
-    world.step(now)?;
+    let turned = world.step(now)?;
     edge.pull(world);
-    Ok(())
+    Ok(turned)
 }
 
 /// The host's monotonic clock, counted from when it was made: the time a
@@ -59,8 +61,9 @@ mod host {
     use std::io;
 
     use super::super::poll::{Poller, Ringer};
-    use super::super::{Edge, Step, World, WorldError};
+    use super::super::{Edge, Misstep, ProcId, Step, Turn, World, WorldError};
     use super::{RealClock, turn};
+    use crate::stdlib::layer::Observe;
 
     /// What a device side rings to wake the real loop: when it puts a
     /// frame in an empty ingress lane, or takes one from a full egress
@@ -147,7 +150,7 @@ mod host {
             &mut self,
             world: &mut World<S, P>,
             edge: &mut Edge,
-        ) -> Result<(), WorldError> {
+        ) -> Result<Turn, WorldError> {
             turn(world, edge, self.clock.now())
         }
 
@@ -173,13 +176,25 @@ mod host {
         }
 
         /// Turns and waits until every proc is done.
+        ///
+        /// A proc that missteps is ended by the world, and the loop hands
+        /// the proc and its misstep to `missteps`, the sink its caller
+        /// picks, and goes on with the turn: a live world does not stop
+        /// for one proc.
         pub fn run<S, P: Step<S, P, Output = ()>>(
             &mut self,
             world: &mut World<S, P>,
             edge: &mut Edge,
+            missteps: &mut impl Observe<(ProcId, Misstep)>,
         ) -> Result<(), RealError> {
             loop {
-                self.turn(world, edge).map_err(RealError::World)?;
+                match self.turn(world, edge).map_err(RealError::World)? {
+                    Turn::Settled => {}
+                    Turn::Ended(proc, misstep) => {
+                        missteps.observe((proc, misstep));
+                        continue;
+                    }
+                }
                 if world.live() == 0 {
                     return Ok(());
                 }
@@ -202,6 +217,39 @@ mod host {
         use super::super::super::tests::{logged, note, script, spawn_with};
         use super::super::super::*;
         use crate::Packet;
+        use crate::stdlib::layer::Discard;
+
+        #[test]
+        fn the_real_loop_hands_on_a_misstep_and_keeps_running() {
+            let mut world = logged();
+            let spinner = world.spawn(
+                None,
+                script(|env| {
+                    env.again();
+                    Poll::Pending
+                }),
+            );
+            // A proc that outlives the misstep and notes when it is done.
+            let mut slept = false;
+            world.spawn(
+                None,
+                script(move |env| {
+                    if slept {
+                        note(env, 1);
+                        return Poll::Ready(());
+                    }
+                    slept = true;
+                    env.wake_at(env.now() + Duration::from_millis(10)).unwrap();
+                    Poll::Pending
+                }),
+            );
+            let mut seen = Vec::new();
+            let mut real = Real::new().unwrap();
+            real.run(&mut world, &mut Edge::new(), &mut |event| seen.push(event))
+                .unwrap();
+            assert_eq!(seen, [(spinner, Misstep::AgainWithoutWork)]);
+            assert_eq!(world.state().tags(), [1], "the rest of the world ran on");
+        }
 
         #[test]
         fn the_real_loop_waits_for_the_deadline() {
@@ -209,7 +257,8 @@ mod host {
             world.spawn(None, sleep(Duration::from_millis(30)));
             let mut real = Real::new().unwrap();
             let started = std::time::Instant::now();
-            real.run(&mut world, &mut Edge::new()).unwrap();
+            real.run(&mut world, &mut Edge::new(), &mut Discard)
+                .unwrap();
             assert!(started.elapsed() >= Duration::from_millis(30));
             assert!(world.now().since_start() >= Duration::from_millis(30));
         }
@@ -245,7 +294,7 @@ mod host {
                     bell.ring();
                 }
             });
-            real.run(&mut world, &mut edge).unwrap();
+            real.run(&mut world, &mut edge, &mut Discard).unwrap();
             device.join().unwrap();
             assert_eq!(world.state().tags(), [5]);
             assert!(world.now().since_start() >= Duration::from_millis(20));
