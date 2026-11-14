@@ -93,6 +93,11 @@ pub struct Env<'a, E, T: Ord + Copy = ()> {
     layer: &'static str,
     /// The budget node of the proc the stack runs in, when it runs in one.
     world: Option<Room<'a>>,
+    /// Whether the layer, or a part of it, took input or made output in
+    /// this call ([`took_input`](Self::took_input),
+    /// [`made_output`](Self::made_output)). A part's call hands it up to
+    /// the layer that made the part's environment.
+    moved: bool,
 }
 
 /// What gets a layer called again ([`Env::waker`]). Each target is made
@@ -152,6 +157,7 @@ impl<'a, E, T: Ord + Copy> Env<'a, E, T> {
             refused,
             layer: OUTSIDE,
             world: None,
+            moved: false,
         }
     }
 
@@ -189,6 +195,7 @@ impl<'a, E, T: Ord + Copy> Env<'a, E, T> {
             refused,
             layer,
             world: None,
+            moved: false,
         }
     }
 }
@@ -343,6 +350,32 @@ impl<'a, E, T: Ord + Copy> Env<'a, E, T> {
         }
     }
 
+    /// Notes that this call took input: bytes or an item the layer held,
+    /// or a part of it was offered, are now used up or handed on. A layer
+    /// calls it where the input goes, not where it reports a change; an
+    /// [`advance`](Layer::advance) that reports a change has taken input,
+    /// made output, or had a timer fire before it.
+    pub fn took_input(&mut self) {
+        self.moved = true;
+    }
+
+    /// Notes that this call made output: a command, an event or work that
+    /// a [`take_command`](Layer::take_command),
+    /// [`take_event`](Layer::take_event),
+    /// [`take_urgent`](Layer::take_urgent) or
+    /// [`take_work`](Layer::take_work) now hands over, or that a part now
+    /// holds.
+    pub fn made_output(&mut self) {
+        self.moved = true;
+    }
+
+    /// Whether this call, or a call into a part of it, took input or made
+    /// output so far, and forgets it: what the driver reads after each
+    /// [`advance`](Layer::advance).
+    pub(super) fn take_moved(&mut self) -> bool {
+        core::mem::take(&mut self.moved)
+    }
+
     /// Runs `body` with an environment for a part of this layer, one level
     /// below it, that reports as this layer does and whose timers are this
     /// layer's, named the same. A layer that counts itself in its
@@ -381,8 +414,11 @@ impl<'a, E, T: Ord + Copy> Env<'a, E, T> {
             refused: &mut *self.refused,
             layer: self.layer,
             world: self.world.as_mut().map(Room::reborrow),
+            moved: false,
         };
-        body(&mut env)
+        let result = body(&mut env);
+        self.moved |= env.moved;
+        result
     }
 
     /// Runs `body` on `part`, a part of this layer one level below it,
@@ -469,8 +505,11 @@ impl<'a, E, T: Ord + Copy> Env<'a, E, T> {
             refused: &mut *self.refused,
             layer: core::any::type_name::<L>(),
             world: self.world.as_mut().map(Room::reborrow),
+            moved: false,
         };
-        body(part, &mut env)
+        let result = body(part, &mut env);
+        self.moved |= env.moved;
+        result
     }
 
     fn scope<L: Layer, R>(
@@ -505,8 +544,11 @@ impl<'a, E, T: Ord + Copy> Env<'a, E, T> {
             refused: &mut *self.refused,
             layer: core::any::type_name::<L>(),
             world: self.world.as_mut().map(Room::reborrow),
+            moved: false,
         };
-        body(part, &mut env)
+        let result = body(part, &mut env);
+        self.moved |= env.moved;
+        result
     }
 }
 

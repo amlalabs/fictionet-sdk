@@ -414,6 +414,12 @@ impl<L: Layer> Driver<L> {
     /// now, in this run or in a call since the last, is ended with
     /// [`DriverError::Timer`], naming the layer. A stack that is terminal
     /// at the end of the run has its timers disarmed.
+    ///
+    /// In debug builds, a stack whose [`advance`](Layer::advance) reports
+    /// a change with no input taken and no output made fails an assertion
+    /// that names its type. Each step then moves a byte or an item, so at
+    /// one time the steps, and the runs after an exhausted one, are
+    /// bounded by what the stack holds and is offered.
     pub fn run(&mut self) -> Result<bool, DriverError<L::Error>> {
         self.run_in(None)
     }
@@ -442,7 +448,19 @@ impl<L: Layer> Driver<L> {
             if env.refused() {
                 break;
             }
-            let step = self.layer.advance(&mut env).map_err(DriverError::Layer)? || step;
+            // What the timer moved is the timer's: the advance answers for
+            // its own change.
+            env.take_moved();
+            let advanced = self.layer.advance(&mut env).map_err(DriverError::Layer)?;
+            // A change with no input taken and no output made would be
+            // reported again in the next step, and in the next run after
+            // an exhausted one, for ever at the same time.
+            debug_assert!(
+                !advanced || env.take_moved(),
+                "{} reported a change from advance with no input taken and no output made",
+                core::any::type_name::<L>(),
+            );
+            let step = advanced || step;
             if env.refused() {
                 break;
             }
