@@ -42,10 +42,12 @@ impl PacketBlocks {
     /// bytes: the smallest block it fits, or its length if it fits none.
     /// It is what the proc that holds the packet counts until it posts it.
     pub(crate) const fn capacity(len: usize) -> usize {
-        match len {
-            ..=SMALL => SMALL,
-            ..=LARGE => LARGE,
-            _ => len,
+        if len <= SMALL {
+            SMALL
+        } else if len <= LARGE {
+            LARGE
+        } else {
+            len
         }
     }
 
@@ -53,14 +55,14 @@ impl PacketBlocks {
     /// smallest block it fits, or in an allocation of its own when it fits
     /// none.
     pub(crate) fn write(&self, len: usize, write: impl FnOnce(&mut [u8])) -> Chunk {
-        let pool = match len {
-            ..=SMALL => &self.small,
-            ..=LARGE => &self.large,
-            _ => {
-                let mut bytes = vec![0; len];
-                write(&mut bytes);
-                return Chunk::unpaid(bytes);
-            }
+        let pool = if len <= SMALL {
+            &self.small
+        } else if len <= LARGE {
+            &self.large
+        } else {
+            let mut bytes = vec![0; len];
+            write(&mut bytes);
+            return Chunk::unpaid(bytes);
         };
         let mut block =
             (pool.take(&self.budget, 0)).expect("a budget with no limit pays for every block");
