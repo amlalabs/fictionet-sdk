@@ -260,12 +260,13 @@ cycle check.
 - Four runners once each with a spurious failure, on 6c30249ba with the
   cycle check: holds on the set walk at 34,480,208 states and 106,803,937
   transitions (903 s), with the same three checks.
-- Three runners twice each, with and without a spurious failure, and
-  four runners twice each, as the model ran them: these do not finish
-  under the 6 GB the explorer runs in. Three runners twice each without
-  a spurious failure passes 6 GB on the set walk and is ended there, so
-  the other two are not reached. Safety, deadlock and liveness are open
-  at those bounds.
+- Three runners twice each, on 6c30249ba with the cycle check: holds on
+  the set walk at 14,555,530 states and 38,354,444 transitions (267 s,
+  4.3 GiB), with the same three checks, in its own 6 GB scope.
+- Three runners twice each with a spurious failure, and four runners
+  twice each, as the model ran them: running next on the set walk.
+  Safety, deadlock and liveness are open at those bounds until they
+  report.
 
 Counts and the room check that went are in
 [VERIFICATION.md](VERIFICATION.md).
