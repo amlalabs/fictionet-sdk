@@ -20,9 +20,6 @@ pub trait Tally {
     /// The value now.
     fn load(&self) -> u64;
 
-    /// Sets the value.
-    fn store(&self, value: u64);
-
     /// Adds one, and returns the value before.
     fn fetch_add_one(&self) -> u64;
 }
@@ -30,10 +27,6 @@ pub trait Tally {
 impl Tally for AtomicU64 {
     fn load(&self) -> u64 {
         AtomicU64::load(self, Ordering::SeqCst)
-    }
-
-    fn store(&self, value: u64) {
-        AtomicU64::store(self, value, Ordering::SeqCst);
     }
 
     fn fetch_add_one(&self) -> u64 {

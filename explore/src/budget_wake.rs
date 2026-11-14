@@ -13,9 +13,9 @@
 //! ([`Shared`], [`Record`], [`Waiters`], [`Wake`]). Here those are plain
 //! values the explorer owns, and each operation is a step the explorer
 //! chooses: in every state, any runner may make the operation it waits
-//! at, so every order of the runners' loads, stores, fetches,
-//! compare-exchanges, locks, list changes and wakes is tried, with the
-//! protocol's own code in between.
+//! at, so every order of the runners' loads, fetches, compare-exchanges,
+//! locks, list changes and wakes is tried, with the protocol's own code
+//! in between.
 //!
 //! A runner runs in stages: an attempt (mark, take, and when refused ask
 //! to be woken), a sleep, a hold, a release. A stage's code is run again
@@ -154,8 +154,6 @@ pub enum Cell {
 pub enum Op {
     /// Reads a count.
     Load(Cell),
-    /// Sets a count.
-    Store(Cell, u64),
     /// Takes from a count.
     FetchSub(Cell, u64),
     /// Adds one to a count.
@@ -326,14 +324,10 @@ impl Key {
                     .map(|(op, got)| (op, Some(got)))
                     .chain(runner.waits.as_mut().map(|op| (op, None)));
                 for (op, got) in ops {
-                    match op {
-                        Op::Store(cell, value) => shift(*cell, value),
-                        Op::Load(cell) | Op::FetchAddOne(cell) => {
-                            if let Some(Got::Value(value)) = got {
-                                shift(*cell, value);
-                            }
-                        }
-                        _ => {}
+                    if let (Op::Load(cell) | Op::FetchAddOne(cell), Some(Got::Value(value))) =
+                        (op, got)
+                    {
+                        shift(*cell, value);
                     }
                 }
             }
@@ -388,10 +382,6 @@ fn perform(state: &mut State, me: u8, op: Op, spurious: bool) -> Got {
     let key = &mut state.key;
     match op {
         Op::Load(cell) => Got::Value(key.get(cell)),
-        Op::Store(cell, value) => {
-            *key.cell(cell) = value;
-            Got::Done
-        }
         Op::FetchSub(cell, value) => {
             let before = key.get(cell);
             *key.cell(cell) = before - value;
@@ -507,10 +497,6 @@ impl Count for Plain {
         as_usize(value(op(Op::Load(self.0))))
     }
 
-    fn store(&self, value: usize) {
-        op(Op::Store(self.0, as_u64(value)));
-    }
-
     fn fetch_sub(&self, value: usize) -> usize {
         as_usize(self::value(op(Op::FetchSub(self.0, as_u64(value)))))
     }
@@ -527,10 +513,6 @@ impl Count for Plain {
 impl Tally for Plain {
     fn load(&self) -> u64 {
         value(op(Op::Load(self.0)))
-    }
-
-    fn store(&self, value: u64) {
-        op(Op::Store(self.0, value));
     }
 
     fn fetch_add_one(&self) -> u64 {

@@ -18,9 +18,6 @@ pub trait Count {
     /// The value now.
     fn load(&self) -> usize;
 
-    /// Sets the value.
-    fn store(&self, value: usize);
-
     /// Takes `value` off, and returns the value before.
     fn fetch_sub(&self, value: usize) -> usize;
 
@@ -35,10 +32,6 @@ pub trait Count {
 impl Count for AtomicUsize {
     fn load(&self) -> usize {
         AtomicUsize::load(self, Ordering::SeqCst)
-    }
-
-    fn store(&self, value: usize) {
-        AtomicUsize::store(self, value, Ordering::SeqCst);
     }
 
     fn fetch_sub(&self, value: usize) -> usize {
