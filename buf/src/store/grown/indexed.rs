@@ -452,6 +452,15 @@ impl<T: Keys, const N: usize> IndexedArena<T, N> {
         self.values.len()
     }
 
+    /// Whether [`insert`](Self::insert) has nowhere to put a value, as
+    /// [`Arena::is_full`] says.
+    #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(result =>
+        ensures result == !self.arena().has_room()
+    ))]
+    pub fn is_full(&self) -> bool {
+        self.values.is_full()
+    }
+
     /// Whether no value is here.
     #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(result =>
         ensures result == (self.arena().stored_live() == 0)
@@ -853,7 +862,17 @@ impl<K: Ord + Copy, V: Keys, const N: usize> IndexedTable<K, V, N> {
     /// # Panics
     ///
     /// If `range` starts after it ends.
-    #[cfg_attr(all(verus_keep_ghost, verus_arena), verifier::external)]
+    #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(result =>
+        requires super::super::indexed::verus_proofs::ordered::<K>(),
+            !super::verus_proofs::bounds_cross(vstd::std_specs::range::RangeBoundsSpec::spec_start_bound(&range),
+                vstd::std_specs::range::RangeBoundsSpec::spec_end_bound(&range)),
+        ensures
+            vstd::std_specs::iter::IteratorSpec::obeys_prophetic_iter_laws(&result),
+            vstd::std_specs::iter::IteratorSpec::decrease(&result) is Some,
+            super::verus_proofs::entries_within(self.table(), vstd::std_specs::iter::IteratorSpec::remaining(&result),
+                vstd::std_specs::range::RangeBoundsSpec::spec_start_bound(&range),
+                vstd::std_specs::range::RangeBoundsSpec::spec_end_bound(&range))
+    ))]
     pub fn range(&self, range: impl RangeBounds<K>) -> impl Iterator<Item = (&K, &V)> {
         self.entries.range(range)
     }

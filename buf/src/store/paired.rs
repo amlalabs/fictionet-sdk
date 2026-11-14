@@ -173,17 +173,18 @@ impl<K: Keys, R, const N: usize> PairedArena<K, R, N> {
     /// The rest of the value `id` names, to change in place.
     #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(result =>
         ensures result.is_some() == old(self).rest_at(id).is_some(),
+            result.is_none() ==> final(self).rest_at(id) == old(self).rest_at(id),
             result.is_some() ==> *result.unwrap() == old(self).rest_at(id).unwrap()
                 && final(self).rest_at(id) == Some(*final(result.unwrap())),
             final(self).keyed_arena() == old(self).keyed_arena(),
             old(self).paired() ==> final(self).paired(),
-            forall|other: Id<K>| other.slot_index() != id.slot_index() ==>
+            forall|other: Id<K>| other != id ==>
                 final(self).rest_at(other) == old(self).rest_at(other)
     ))]
     pub fn rest_mut(&mut self, id: Id<K>) -> Option<&mut R> {
         let at = rest_of(id);
         #[cfg(all(verus_keep_ghost, verus_arena))]
-        proof! { verus_proofs::rest_names(id, at); }
+        proof! { verus_proofs::rest_names(id, at); verus_proofs::others_apart(id, at); }
         self.rest.get_mut(at)
     }
 
@@ -196,14 +197,14 @@ impl<K: Keys, R, const N: usize> PairedArena<K, R, N> {
                 && final(self).rest_at(id) == Some(*final(result.unwrap().1)),
             final(self).keyed_arena() == old(self).keyed_arena(),
             old(self).paired() ==> final(self).paired(),
-            forall|other: Id<K>| other.slot_index() != id.slot_index() ==>
+            forall|other: Id<K>| other != id ==>
                 final(self).rest_at(other) == old(self).rest_at(other)
     ))]
     pub fn parts_mut(&mut self, id: Id<K>) -> Option<(&K, &mut R)> {
         let keyed = self.keyed.get(id)?;
         let at = rest_of(id);
         #[cfg(all(verus_keep_ghost, verus_arena))]
-        proof! { verus_proofs::rest_names(id, at); }
+        proof! { verus_proofs::rest_names(id, at); verus_proofs::others_apart(id, at); }
         let rest = self.rest.get_mut(at)?;
         Some((keyed, rest))
     }
@@ -268,6 +269,15 @@ impl<K: Keys, R, const N: usize> PairedArena<K, R, N> {
     ))]
     pub fn len(&self) -> usize {
         self.keyed.len()
+    }
+
+    /// Whether [`insert`](Self::insert) has nowhere to put a value, as
+    /// [`Arena::is_full`] says.
+    #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(result =>
+        ensures result == !self.keyed_arena().has_room()
+    ))]
+    pub fn is_full(&self) -> bool {
+        self.keyed.is_full()
     }
 
     /// Whether no value is here.

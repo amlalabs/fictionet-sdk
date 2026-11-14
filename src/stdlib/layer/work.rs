@@ -215,6 +215,35 @@ impl<W: Fork> Fork for Works<W> {
     }
 }
 
+/// Two works go on the same when they run the same pieces, in order, in
+/// the same places, held by the same charges.
+impl<W: PartialEq> PartialEq for Works<W> {
+    fn eq(&self, other: &Works<W>) -> bool {
+        self.running == other.running
+            && self.places == other.places
+            && self.charges == other.charges
+    }
+}
+
+impl<W: Eq> Eq for Works<W> {}
+
+impl<W: std::hash::Hash> std::hash::Hash for Works<W> {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.running.hash(state);
+        self.places.hash(state);
+        self.charges.hash(state);
+    }
+}
+
+/// Each piece's own times and ids, and each charge's node, go to the
+/// basis.
+impl<W: crate::world::Rebase> crate::world::Rebase for Works<W> {
+    fn rebase(&mut self, basis: &mut crate::world::Basis) {
+        self.running.rebase(basis);
+        self.charges.rebase(basis);
+    }
+}
+
 /// The work of a layer that asks for none.
 impl<S, P> Step<S, P> for () {
     type Output = ();

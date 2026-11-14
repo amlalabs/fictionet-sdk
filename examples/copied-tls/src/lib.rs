@@ -691,6 +691,7 @@ impl TlsLayer {
             if self.below.is_none() && !self.reset_sent {
                 self.below = Some(StreamCommand::Reset);
                 self.reset_sent = true;
+                env.made_output();
                 return Ok(true);
             }
             return Ok(false);
@@ -722,6 +723,7 @@ impl TlsLayer {
                 _charge: charge,
             }));
             self.work = true;
+            env.made_output();
             return Ok(true);
         }
         // Memory freed since the budget had no room for the server's
@@ -735,13 +737,19 @@ impl TlsLayer {
             if !self.connect(config) {
                 return Ok(false);
             }
+            // The config the pick gave is in.
+            env.took_input();
             moved = true;
         }
         if let Some(tls) = self.tls.as_mut()
             && tls.wants_budget()
         {
             self.process();
-            moved |= !self.tls.as_ref().is_some_and(|tls| tls.wants_budget());
+            // Records that waited for memory are read.
+            if !self.tls.as_ref().is_some_and(|tls| tls.wants_budget()) {
+                env.took_input();
+                moved = true;
+            }
         }
         // At most one charged chunk each way is retained by this layer.
         if self.below.is_none()
@@ -753,20 +761,33 @@ impl TlsLayer {
                 return Ok(moved);
             };
             self.reject = false;
-            if bytes.is_empty() {
-                self.alert = None;
-            } else {
+            let wrote = !bytes.is_empty();
+            if wrote {
                 self.produced += bytes.len() as u64;
                 self.below = Some(StreamCommand::Write(Chunk::from(bytes)));
+                env.made_output();
+            } else {
+                self.alert = None;
             }
+            let mut credited = false;
             if self.pending_plaintext != 0
                 && self.fence.is_none()
                 && !self.tls.as_ref().is_some_and(|tls| tls.wants_write())
             {
                 self.fence = Some(self.produced);
+                let before = self.credit;
                 self.credit_written();
+                // Credit for the layer above is a write completion to come.
+                credited = self.credit != before;
+                if credited {
+                    env.made_output();
+                }
             }
-            return Ok(true);
+            // An answer with no bytes and no credit is no change, and the
+            // rest of the step goes on.
+            if wrote || credited {
+                return Ok(true);
+            }
         }
         if self.above.is_none()
             && !self.ended
@@ -778,6 +799,7 @@ impl TlsLayer {
                     self.ended = true;
                     self.input_ended = true;
                     self.above = Some(StreamEvent::Ended);
+                    env.made_output();
                     return Ok(true);
                 }
                 Ok(plaintext) => {
@@ -787,12 +809,14 @@ impl TlsLayer {
                     };
                     tls.reader().consume(n);
                     self.above = Some(StreamEvent::Data(Chunk::from(bytes)));
+                    env.made_output();
                     return Ok(true);
                 }
                 Err(error) if error.kind() == io::ErrorKind::WouldBlock => {}
                 Err(error) if error.kind() == io::ErrorKind::UnexpectedEof => {
                     self.ended = true;
                     self.above = Some(StreamEvent::Ended);
+                    env.made_output();
                     return Ok(true);
                 }
                 Err(error) => self.fail(HandshakeError::Failed(error.to_string())),
@@ -801,6 +825,7 @@ impl TlsLayer {
         if self.closing && !self.end_sent && !self.output_pending() {
             self.end_sent = true;
             self.below = Some(StreamCommand::End);
+            env.made_output();
             return Ok(true);
         }
         if self.failed

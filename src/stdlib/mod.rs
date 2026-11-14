@@ -19,10 +19,13 @@
 //!   by protocol, and [`tcp::endpoint`](network::tcp::endpoint) and
 //!   [`udp::endpoint`](network::udp::endpoint) give the TCP and UDP parts
 //!   listeners, connections and sockets.
-//! - **Routes.** [`route::router`](network::route::router) forwards packets
-//!   between routes by destination address. [`route::lan`](network::route::lan)
-//!   joins machines on one IP subnet, floods broadcast and multicast traffic to
-//!   its members, and hands packets for other subnets to a gateway.
+//! - **Routes.** A [`Fabric`](network::net::Fabric) is the network as one
+//!   proc: a [`Router`](network::net::Router) in it forwards packets between
+//!   routes by destination address, and a [`Lan`](network::net::Lan) joins
+//!   machines on one IP subnet, floods broadcast and multicast traffic to its
+//!   members, and hands packets for other subnets to a gateway. In a run,
+//!   [`fabric::start`](fictionet::fabric::start) starts one and
+//!   [`fabric::wire`](fictionet::fabric::wire) wires a task's end to it.
 //! - **Links.** [`delay`](network::delay) and
 //!   [`bottleneck`](network::bottleneck) sit on an end and change how its
 //!   packets travel, as a slow or distant link would.
@@ -65,12 +68,6 @@
 //!   [`filter`](network::filter) stop when either of their sides closes.
 //! - The splits in [`ip`](network::ip) stop when the end they split
 //!   closes, or when all of the ends they returned have closed.
-//! - [`route::router`](network::route::router) stops when the last of its
-//!   ends has closed and no [`Router`](network::route::Router) handle is
-//!   left to add more.
-//! - [`route::lan`](network::route::lan) stops when its members and gateway
-//!   have all closed and no [`Lan`](network::route::Lan) handle is left to add
-//!   more.
 //! - [`tcp::endpoint`](network::tcp::endpoint) and
 //!   [`udp::endpoint`](network::udp::endpoint) stop when their end
 //!   closes.
@@ -87,8 +84,7 @@
 //! | [`filter`](network::filter) | an end, and a callback | the packets the callback keeps |
 //! | [`ip::split_versions`](network::ip::split_versions) | an end | IPv4, IPv6 and other packets, split apart |
 //! | [`ip::split_protocols`](network::ip::split_protocols) | an end | TCP, UDP, ICMP and other packets, split apart |
-//! | [`route::router`](network::route::router) | many ends with prefixes | a handle for adding routes later; it forwards between them |
-//! | [`route::lan`](network::route::lan) | one IP subnet | a handle for adding members and a gateway; it forwards unicast and floods broadcast and multicast |
+//! | [`fabric::start`](fictionet::fabric::start) | a [`Fabric`](network::net::Fabric) of routers and LANs | its name, for [`fabric::wire`](fictionet::fabric::wire); the fabric is a proc that forwards for as long as the run, not a task |
 //! | [`tcp::endpoint`](network::tcp::endpoint) | TCP packets and an address | listeners and connections |
 //! | [`udp::endpoint`](network::udp::endpoint) | UDP packets and an address | sockets |
 //! | [`net::Net::start`](world::net::Net::start) | the attachments, and the hosts with their services | nothing: it builds DNS, routing, machines and every service |
@@ -140,8 +136,8 @@
 //!
 //! The sandbox here talks to one machine directly, with no router. Every packet
 //! it sends goes to that machine, which drops any packet not addressed to
-//! `10.0.0.1`. A real world puts a [`route::router`](network::route::router)
-//! between them, as [`route`](network::route) shows.
+//! `10.0.0.1`. A real world puts a [`Router`](network::net::Router) of a
+//! [`Fabric`](network::net::Fabric) between them, as [`net::Net`](world::net::Net) does.
 //!
 //! # Protocols
 //!

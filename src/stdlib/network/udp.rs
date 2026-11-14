@@ -68,11 +68,11 @@ use fictionet::stdlib::layer::{
 };
 use fictionet::stdlib::network::icmp;
 
-use fictionet::run::RunProc;
+use fictionet::run::TaskWaker;
 use fictionet::stdlib::network::packet::CheckedIpPacket;
 use fictionet::stdlib::network::transport::{Request, Udp, UdpControl, UdpNotice};
 use fictionet::world::Env;
-use fictionet::{AsyncState, Cx, End, Packet, RecvError};
+use fictionet::{Cx, End, Packet, RecvError};
 
 /// Choices for a machine's UDP that a world passes in with
 /// [`Endpoint::settings`]. The default is what the standards say.
@@ -588,7 +588,7 @@ impl Endpoint {
     /// Joins the multicast group `group`: datagrams sent to it reach this
     /// endpoint's sockets on their ports, as datagrams to its own address
     /// do. Delivering them is the network's job: a
-    /// [`route::lan`](fictionet::stdlib::network::route::lan) floods multicast to every
+    /// [`Lan`](fictionet::stdlib::network::net::Lan) floods multicast to every
     /// member.
     ///
     /// Fails if `group` is not a multicast address of the endpoint's family.
@@ -666,15 +666,16 @@ pub struct Socket {
     port: u16,
 }
 
-/// A socket of a run: its endpoint is driven by a task of its own, and a
-/// reader waits on its task's waker.
-impl fictionet::stdlib::network::DatagramSocket for Socket {
+/// A socket in any world whose procs are tasks woken by wakers: its
+/// endpoint is driven by a task of its own, and a reader waits on its
+/// task's waker.
+impl<S: TaskWaker<P>, P> fictionet::stdlib::network::DatagramSocket<S, P> for Socket {
     /// The next datagram: its bytes and who sent it.
     /// [`RecvError::Closed`] once the endpoint has stopped and every
     /// datagram already queued for this socket has been received.
     fn poll_recv(
         &mut self,
-        env: &mut Env<'_, AsyncState, RunProc>,
+        env: &mut Env<'_, S, P>,
     ) -> Poll<Result<(Vec<u8>, SocketAddr), RecvError>> {
         let port = self.port;
         let got = self.shared.with(|inner| {
@@ -692,7 +693,7 @@ impl fictionet::stdlib::network::DatagramSocket for Socket {
                     return Some(got);
                 }
             }
-            let waker = env.task_waker();
+            let waker = env.state().task_waker();
             let mailbox = inner.mailbox(port);
             let old = match &mailbox.waker {
                 Some(w) if w.will_wake(&waker) => None,
@@ -707,7 +708,7 @@ impl fictionet::stdlib::network::DatagramSocket for Socket {
         }
     }
 
-    fn send_to(&mut self, _env: &mut Env<'_, AsyncState, RunProc>, data: &[u8], to: SocketAddr) {
+    fn send_to(&mut self, _env: &mut Env<'_, S, P>, data: &[u8], to: SocketAddr) {
         Socket::send_to(self, data, to);
     }
 }

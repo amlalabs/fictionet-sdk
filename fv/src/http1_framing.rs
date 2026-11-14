@@ -659,7 +659,7 @@ fn check_request(input: &[u8], seen: &Seen, end: usize) -> Result<(), Why> {
         // mutant: src/stdlib/protocols/http1.rs:begin `Framing::Length(n) => State::Length(n),` -> `Framing::Length(n) => State::Length(n + 1),`
         // input: seed-14
         ensure_eq!(request.body, seen.body, "the body, for {c:?}");
-        // mutant: src/stdlib/protocols/http1.rs:1753 `Step::Item(BorrowedEvent::Done, 0)` -> `Step::Item(BorrowedEvent::Done, 1)`
+        // mutant: src/stdlib/protocols/http1.rs:body `self.state = State::Boundary;` -> `self.state = State::Boundary; return Ok(Some(Step::Item(BorrowedEvent::Done, 1)));`
         // input: seed-14
         ensure_eq!(
             seen.start + request.end,

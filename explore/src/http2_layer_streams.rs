@@ -29,7 +29,7 @@
 use crate::http2_stream_rules::{
     Broken, Code, Flaw, Frame, Kind, Reaction, Rule, State as Rfc, Streams,
 };
-use crate::{Bounds, Ceiling, Model, Report, StateKey, Verdict, explore};
+use crate::{Model, StateKey};
 use fictionet::stdlib::layer::{
     Admit, Budget, Child, ChildId, Chunk, Closing, Discard, Env, Layer, MuxEvent, ScopeSource,
     StreamCommand, StreamEvent, Timetable,
@@ -62,6 +62,9 @@ pub enum Setup {
     /// Header blocks: five frames of the kinds a block can meet, no
     /// graceful shutdown.
     Cont,
+    /// A run of CONTINUATION: seven frames of HEADERS and CONTINUATION on
+    /// stream 1, long enough to pass [`CONTINUATION_RUN`].
+    Run,
 }
 
 /// What a setup lets the client and the environment do.
@@ -151,6 +154,19 @@ impl Setup {
                     Kind::Reset,
                 ],
                 priorities: &[Flaw::None, Flaw::Length],
+                shutdown: false,
+                ..base
+            },
+            Setup::Run => Shape {
+                odd: &[1],
+                even: &[],
+                frames: CONTINUATION_RUN + 2,
+                kinds: &[Kind::Headers, Kind::Continuation],
+                headers: &[Flaw::None],
+                continuations: &[Flaw::None],
+                priorities: &[],
+                refusable: &[],
+                reset_by_child: &[],
                 shutdown: false,
                 ..base
             },
@@ -367,10 +383,6 @@ pub struct H2Streams {
     pub control: Http2Control,
     /// The client sends no block HPACK cannot decode.
     pub decodable_only: bool,
-    /// Moves made before the exploration starts, to split it by its first
-    /// moves ([`H2Streams::explore_in_pieces`]). Empty explores from the
-    /// connection's start.
-    pub prefix: Vec<Choice>,
     /// How many frames the client sends, if not as many as the setup has:
     /// a control finds its broken rule within fewer, in a smaller space.
     pub frames: Option<u8>,
@@ -423,10 +435,12 @@ pub struct State {
     responses: hpack::Table,
     reference: Reference,
     remaining: u8,
+    /// CONTINUATION frames the client sent in a row, last.
+    run: u8,
     /// The opaque of the server's last PING.
     ping: [u8; 8],
     shutdown: bool,
-    broken: Option<Broken>,
+    broken: Option<Found>,
 }
 
 /// The armed timers, each relative to now, and a refusal not yet taken.
@@ -444,10 +458,11 @@ pub struct Key {
     responses: hpack::Table,
     reference: Reference,
     remaining: u8,
+    run: u8,
     ping: [u8; 8],
     timers: Armed,
     shutdown: bool,
-    broken: Option<Broken>,
+    broken: Option<Found>,
 }
 
 impl StateKey for State {
@@ -470,6 +485,7 @@ impl StateKey for State {
             responses: self.responses.clone(),
             reference: self.reference.clone(),
             remaining: self.remaining,
+            run: self.run,
             ping: self.ping,
             timers: self.timers.exploration_key(self.now),
             shutdown: self.shutdown,
@@ -822,6 +838,16 @@ impl H2Streams {
                 };
                 s.rules
                     .receive(&frame, reaction, decoded, goaway, &Rule::ALL)?;
+                s.run = if frame.kind == Kind::Continuation {
+                    s.run + 1
+                } else {
+                    0
+                };
+                if s.run > CONTINUATION_RUN
+                    && reaction != Reaction::Connection(Code::EnhanceYourCalm)
+                {
+                    return Err(Failure::ContinuationRun);
+                }
                 if seen.ended && !matches!(reaction, Reaction::Connection(_)) {
                     s.rules.end()?;
                 }
@@ -910,7 +936,34 @@ enum Failure {
     /// no step of a server. It breaks [`Rule::Refines`], and nothing after
     /// it can be judged.
     Unnamed,
+    /// The server took a CONTINUATION past its promised run.
+    ContinuationRun,
 }
+
+/// What a state found wrong.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum Found {
+    /// A step broke these rules of RFC 9113.
+    Rules(Broken),
+    /// The server took one more CONTINUATION in a row than
+    /// [`CONTINUATION_RUN`] without ending the connection with
+    /// ENHANCE_YOUR_CALM: its own promise, which RFC 9113 section 10.5
+    /// allows and which bounds the work a block of tiny frames costs.
+    ContinuationRun,
+}
+
+impl Found {
+    /// Whether `rule` of RFC 9113 is among the rules broken.
+    pub fn breaks(&self, rule: Rule) -> bool {
+        matches!(self, Found::Rules(broken) if broken.breaks(rule))
+    }
+}
+
+/// The CONTINUATION frames in a row the server promises to take before it
+/// ends the connection with ENHANCE_YOUR_CALM, the count `Http2::begin` keeps:
+/// the header limit in whole frames of 16,384 bytes plus a quarter, and at
+/// least five. With the header limit of [`LIST_LIMIT`], five.
+pub const CONTINUATION_RUN: u8 = 5;
 
 impl From<Broken> for Failure {
     fn from(broken: Broken) -> Failure {
@@ -921,7 +974,7 @@ impl From<Broken> for Failure {
 impl Model for H2Streams {
     type State = State;
     type Choice = Choice;
-    type Violation = Broken;
+    type Violation = Found;
 
     fn start(&self) -> State {
         let shape = self.setup.shape();
@@ -945,6 +998,7 @@ impl Model for H2Streams {
             responses: hpack::Table::default(),
             reference: Reference::default(),
             remaining: self.frames.unwrap_or(shape.frames),
+            run: 0,
             ping: [0; 8],
             shutdown: false,
             broken: None,
@@ -975,12 +1029,7 @@ impl Model for H2Streams {
                 .find(|open| open.stream == id)
                 .map(|open| open.ended)
         }) {
-            s.broken = Some(broken);
-        }
-        for &choice in &self.prefix {
-            if s.broken.is_none() {
-                self.apply(&mut s, choice);
-            }
+            s.broken = Some(Found::Rules(broken));
         }
         s
     }
@@ -1027,20 +1076,21 @@ impl Model for H2Streams {
         match self.step(s, choice) {
             Ok(()) => {}
             Err(Failure::Unnamed) => {
-                s.broken = Some(Broken {
+                s.broken = Some(Found::Rules(Broken {
                     rules: vec![Rule::Refines],
-                });
+                }));
             }
             Err(Failure::Rules(mut broken)) => {
                 if !self.refines {
                     broken.rules.retain(|&rule| rule != Rule::Refines);
                 }
-                s.broken = (!broken.rules.is_empty()).then_some(broken);
+                s.broken = (!broken.rules.is_empty()).then_some(Found::Rules(broken));
             }
+            Err(Failure::ContinuationRun) => s.broken = Some(Found::ContinuationRun),
         }
     }
 
-    fn check(&self, s: &State) -> Result<(), Broken> {
+    fn check(&self, s: &State) -> Result<(), Found> {
         match &s.broken {
             Some(broken) => Err(broken.clone()),
             None => Ok(()),
@@ -1053,82 +1103,92 @@ impl Model for H2Streams {
     }
 }
 
-/// What exploring a configuration in pieces found.
-pub struct Pieces {
-    /// How many explorations ran.
-    pub runs: usize,
-    /// Their distinct states, added up.
-    pub states: usize,
-    /// Their transitions, added up.
-    pub transitions: usize,
-    /// The longest prefix explored from.
-    pub deepest: usize,
-    /// The first exploration whose verdict was not that every rule holds,
-    /// with the prefix it started after.
-    pub found: Option<(Vec<Choice>, Report<Choice, Broken>)>,
-}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::http2_flow_rules::Rule as FlowRule;
+    use crate::http2_layer_flow::{self as flow, Direction, Violation};
+    use crate::{Bounds, Verdict, explore};
 
-impl H2Streams {
-    /// Explores this configuration in pieces that each fit in `ceiling`
-    /// states, and together cover it: from its start, and, for any piece
-    /// that reaches the ceiling, once from after each of the moves its
-    /// prefix allows next, one move longer. A piece is explored from the
-    /// state after its prefix, which is checked like any other. Stops at
-    /// the first piece with another verdict: a broken rule, or a ceiling
-    /// reached by a piece that cannot be split.
-    pub fn explore_in_pieces(&self, ceiling: usize) -> Pieces {
-        let mut pieces = Pieces {
-            runs: 0,
-            states: 0,
-            transitions: 0,
-            deepest: 0,
-            found: None,
-        };
-        let mut todo = vec![self.prefix.clone()];
-        while let Some(prefix) = todo.pop() {
-            let piece = H2Streams {
-                setup: self.setup,
-                control: self.control,
-                decodable_only: self.decodable_only,
-                prefix: prefix.clone(),
-                frames: self.frames,
-                refines: self.refines,
-            };
-            let report = explore(
-                &piece,
-                Bounds {
-                    states: ceiling,
-                    depth: usize::MAX,
-                },
-            );
-            pieces.runs += 1;
-            pieces.states += report.states;
-            pieces.transitions += report.transitions;
-            pieces.deepest = pieces.deepest.max(prefix.len());
-            match report.verdict {
-                Verdict::Holds => {}
-                Verdict::Unfinished {
-                    ceiling: Ceiling::States,
-                } => {
-                    let mut next = Vec::new();
-                    piece.choices(&piece.start(), &mut next);
-                    if next.is_empty() {
-                        pieces.found = Some((prefix, report));
-                        return pieces;
-                    }
-                    // In reverse, so the first move is explored first.
-                    for choice in next.into_iter().rev() {
-                        let mut longer = prefix.clone();
-                        longer.push(choice);
-                        todo.push(longer);
-                    }
-                }
-                _ => {
-                    pieces.found = Some((prefix, report));
-                    return pieces;
-                }
-            }
+    fn run(control: Http2Control) -> H2Streams {
+        H2Streams {
+            setup: Setup::Run,
+            control,
+            decodable_only: false,
+            frames: None,
+            refines: true,
         }
-        pieces
+    }
+
+    /// Seven frames of HEADERS and CONTINUATION on stream 1 reach the
+    /// count past which the server ends the connection, and every rule
+    /// and the promise hold.
+    #[test]
+    fn a_run_of_continuation_ends_the_connection_past_the_count() {
+        let report = explore(
+            &run(Http2Control::Correct),
+            Bounds {
+                states: 300_000,
+                depth: usize::MAX,
+            },
+        );
+        eprintln!("{report}");
+        assert!(matches!(report.verdict, Verdict::Holds), "{report}");
+    }
+
+    /// With the count never firing, a seventh frame of the block is taken,
+    /// and the promise breaks.
+    #[test]
+    fn a_count_that_never_fires_breaks_the_promise() {
+        let report = explore(
+            &run(Http2Control::TakesEveryContinuation),
+            Bounds {
+                states: 300_000,
+                depth: usize::MAX,
+            },
+        );
+        eprintln!("{report}");
+        assert!(
+            matches!(
+                report.verdict,
+                Verdict::Violated {
+                    violation: Found::ContinuationRun,
+                    ..
+                }
+            ),
+            "{report}"
+        );
+    }
+
+    /// DATA refused on a closed stream that gives its bytes back to the
+    /// connection window breaks the debit RFC 9113 section 6.9 asks of it.
+    #[test]
+    fn closed_data_given_back_breaks_the_connection_debit() {
+        let model = flow::Connection {
+            only: Some(Direction::ClientToServer),
+            ..flow::rfc::base(
+                3,
+                Http2Control::UncountsDataOnClosedStreams,
+                &[FlowRule::DataDebits],
+            )
+        };
+        let report = explore(
+            &model,
+            Bounds {
+                states: 300_000,
+                depth: usize::MAX,
+            },
+        );
+        eprintln!("{report}");
+        assert!(
+            matches!(
+                report.verdict,
+                Verdict::Violated {
+                    violation: Violation::Rfc(Direction::ClientToServer, FlowRule::DataDebits),
+                    ..
+                }
+            ),
+            "{report}"
+        );
     }
 }

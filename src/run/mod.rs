@@ -27,14 +27,37 @@ pub use self::job::{JobRegion, JobStart, Spawn, Spawned};
 
 pub(crate) use self::lend::Lend;
 pub(crate) use self::region::{RegionId, RegionKey};
+pub(crate) use self::task::TaskWaker;
 pub use self::task::{Async, AsyncProcs, AsyncState};
 
 /// The proc type of the run's world: the stdlib's proc enum, with the
 /// run's tasks as its own procs and boxed stacks above its connections.
 /// [`RunStep`](crate::RunStep) bounds a step of a world with this proc
-/// type, and a connection of a run is a
-/// [`Connection<AsyncState, RunProc>`](crate::stdlib::network::Connection).
+/// type, and a connection of a run is a [`RunConnection`].
 pub type RunProc = crate::stdlib::Proc<AsyncProcs>;
+
+/// A connection that works in the run's world, which async code moves on
+/// with [`Cx::until_cancelled`]: a
+/// [`Connection<AsyncState, RunProc>`](crate::stdlib::network::Connection),
+/// by a shorter name, as [`RunStep`](crate::RunStep) is for a step.
+/// Every such connection is one.
+pub trait RunConnection: crate::stdlib::network::Connection<AsyncState, RunProc> {}
+
+impl<C: crate::stdlib::network::Connection<AsyncState, RunProc> + ?Sized> RunConnection for C {}
+
+/// A datagram socket that works in the run's world: a
+/// [`DatagramSocket<AsyncState, RunProc>`](crate::stdlib::network::DatagramSocket),
+/// by a shorter name. Every such socket is one.
+pub trait RunDatagramSocket: crate::stdlib::network::DatagramSocket<AsyncState, RunProc> {}
+
+impl<D: crate::stdlib::network::DatagramSocket<AsyncState, RunProc> + ?Sized> RunDatagramSocket
+    for D
+{
+}
+
+/// A connection of the run's world of any type, boxed, as lists of
+/// connections of different types hold them.
+pub type BoxedConnection = Box<dyn crate::stdlib::network::Connection<AsyncState, RunProc>>;
 
 /// The world a run's tasks are procs of.
 pub(crate) type RunWorld = World<AsyncState, RunProc>;

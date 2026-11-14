@@ -10,6 +10,7 @@
 //! it took and the path to anything it found, and fails if any exploration
 //! found other than what it expects.
 
+use std::collections::HashSet;
 use std::fmt::Debug;
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
@@ -22,9 +23,11 @@ use fictionet::world::Mutation;
 use fictionet_buf::budget_protocol::WakeMutation;
 use fictionet_explore::arena::ArenaCalls;
 use fictionet_explore::budget_retry::{self, BudgetRetry, Case, Swap};
-use fictionet_explore::budget_wake::{BudgetWake, Case as WakeCase, Owed};
+use fictionet_explore::budget_wake::{BudgetWake, Case as WakeCase, Owed, Steps};
 use fictionet_explore::children::{self, ChildrenOverMux};
 
+use fictionet::stdlib::network::tcp::ConnectionMutation;
+use fictionet::stdlib::network::tcp::exploration::Violation as TcpConnectionViolation;
 use fictionet::stdlib::network::udp::SocketMutation;
 use fictionet::stdlib::network::udp::exploration::Violation as UdpSocketViolation;
 use fictionet_explore::datagrams::{self, DatagramRun};
@@ -40,6 +43,7 @@ use fictionet_explore::route::{
 use fictionet_explore::runners::{Carrier, DatagramRunner, Kind, Runner, StreamRunner};
 use fictionet_explore::ssh_channel::{Adjust, Claim, Policy, Violation};
 use fictionet_explore::stream::{self, Stream};
+use fictionet_explore::tcp_connection::ConnectionCharges;
 use fictionet_explore::tcp_port_zero_binding::{
     Allocation, Exhaustion, INSTALLATIONS, Preparation,
 };
@@ -50,7 +54,10 @@ use fictionet_explore::websocket_echo::{self, Echo, Style};
 use fictionet_explore::websocket_messages::{self, Caller, Receive};
 use fictionet_explore::world_core::{self, Bound, Variant, WorldCore};
 use fictionet_explore::world_edge::{self, Adapter, Device, WorldEdge};
-use fictionet_explore::{Bounds, Expect, Model, Report, Verdict, Watch, audit, explore, replay};
+use fictionet_explore::{
+    After, Bounds, Expect, Model, Report, Verdict, Watch, audit, explore, explore_in_pieces,
+    explore_set, prefixes, replay,
+};
 use fictionet_explore::{qpack_feedback, qpack_storage, qpack_sync, qpack_table};
 
 /// Far more than any exploration here needs; reaching it is no verdict.
@@ -63,6 +70,14 @@ const BOUNDS: Bounds = Bounds {
 /// explorer runs in is the bound that holds them: this ceiling is above it.
 const LARGE: Bounds = Bounds {
     states: 40_000_000,
+    depth: 100_000,
+};
+
+/// For the set walk ([`explore_set`]), which keeps a 16-byte fingerprint a
+/// state in a set made at its full size: 230 million fingerprints take a
+/// table of 2^28 places, 4.3 GB, inside the 6 GB the explorer runs in.
+const SET: Bounds = Bounds {
+    states: 230_000_000,
     depth: 100_000,
 };
 
@@ -101,6 +116,10 @@ enum Exploration {
     /// its node's room and of forks, which must hold with its key audited,
     /// and a proc that charges after it holds, which must not.
     UdpSocket,
+    /// The TCP connection proc's charges under every fate of its segments,
+    /// of its node's room and of forks, which must hold with its key
+    /// audited, and a proc that charges after it holds, which must not.
+    TcpConnection,
     /// TCP port identity, admission, resets, allocation and preparation.
     TcpPortZero,
     /// Receive credit and adjustments on the production SSH channel.
@@ -425,7 +444,7 @@ impl Exploration {
                         let name = format!(
                             "TLS layer {:?}, {name}, from the {} established layers",
                             version.version,
-                            established.starts()
+                            established.starts.len()
                         );
                         // TLS 1.2's established parts fit the audit; TLS
                         // 1.3's, millions of states, run unaudited.
@@ -1263,6 +1282,21 @@ impl Exploration {
                     |violation| matches!(violation, UdpSocketViolation::Uncovered { .. }),
                 ),
             ]),
+            Exploration::TcpConnection => failed([
+                audited(
+                    "TCP connection proc charges",
+                    &ConnectionCharges { mutation: None },
+                    Expect::Holds,
+                ),
+                breaks(
+                    "TCP connection proc that charges after it holds (control)",
+                    &ConnectionCharges {
+                        mutation: Some(ConnectionMutation::ChargesAfter),
+                    },
+                    true,
+                    |violation| matches!(violation, TcpConnectionViolation::Uncovered { .. }),
+                ),
+            ]),
             Exploration::TcpPortZero => failed([
                 check("TCP port allocation", &Allocation, Expect::Holds),
                 check("TCP ephemeral range exhaustion", &Exhaustion, Expect::Holds),
@@ -1521,27 +1555,60 @@ impl Exploration {
                     case,
                     mutation,
                     spurious,
+                    steps: Steps::Reduced,
                 };
                 // The protocol as it ships, on a count whose weak
                 // compare-exchange never fails spuriously and on one where
-                // it fails once. FourRunners has over four million states,
-                // and a spurious failure would take it past the 6 GB the
-                // explorer runs in, so it runs once (an open case).
+                // it fails once. The graph walk keeps about 240 bytes a
+                // state, and two of these pass the 6 GB the explorer runs
+                // in on it: FourRunnersTwice, and ThreeRunnersTwice with a
+                // spurious failure. They take the set walk, which checks
+                // every state and every dead end but finds no cycle; the
+                // cycle check stays on the graph walk of the others.
+                // FourRunnersTwice with a spurious failure is not run.
                 let cases = WakeCase::ALL.into_iter().flat_map(|case| {
-                    let spurious: &[bool] = if case == WakeCase::FourRunners {
+                    let spurious: &[bool] = if case == WakeCase::FourRunnersTwice {
                         &[false]
                     } else {
                         &[false, true]
                     };
                     spurious.iter().map(move |&spurious| {
-                        check_within(
-                            &format!("the budget's wake, {case:?}, a spurious failure {spurious}"),
-                            &wake(case, WakeMutation::None, spurious),
-                            Expect::Holds,
-                            LARGE,
-                        )
+                        let name =
+                            format!("the budget's wake, {case:?}, a spurious failure {spurious}");
+                        let model = wake(case, WakeMutation::None, spurious);
+                        match (case, spurious) {
+                            (WakeCase::FourRunnersTwice, _)
+                            | (WakeCase::ThreeRunnersTwice, true) => check_set(&name, &model, SET),
+                            _ => check_within(&name, &model, Expect::Holds, LARGE),
+                        }
                     })
                 });
+                // The set walk reaches the same states as the graph walk.
+                let same_states = {
+                    let model = wake(WakeCase::ThreeRunners, WakeMutation::None, true);
+                    let (graph, set) = (explore(&model, LARGE), explore_set(&model, LARGE));
+                    let met = matches!(graph.verdict, Verdict::Holds)
+                        && matches!(set.verdict, Verdict::HoldsBySet)
+                        && graph.states == set.states
+                        && graph.transitions == set.transitions;
+                    let mark = if met { "ok" } else { "FAILED" };
+                    println!(
+                        "{mark}: the budget's wake, ThreeRunners, a spurious failure true, the set walk and the graph walk see {} and {} states, {} and {} transitions",
+                        set.states, graph.states, set.transitions, graph.transitions
+                    );
+                    met
+                };
+                // The reduction's verdict checked against every operation
+                // as a step of its own, on every state.
+                let every = check_within(
+                    "the budget's wake, ThreeRunners, every operation a step",
+                    &BudgetWake {
+                        steps: Steps::Every,
+                        ..wake(WakeCase::ThreeRunners, WakeMutation::None, false)
+                    },
+                    Expect::Holds,
+                    LARGE,
+                );
                 let lost_wake = |name: &str, case, mutation| {
                     let model = wake(case, mutation, false);
                     stalls(name, &model, Expect::Deadlock, Owed::LostWake, |state| {
@@ -1565,7 +1632,34 @@ impl Exploration {
                         Expect::ClockStill,
                     ),
                 ];
-                cases.chain(controls).filter(|met| !met).count()
+                // The reduction drops orders that cannot differ, and with
+                // them no place a run can stop.
+                let same_endings = {
+                    let began = Instant::now();
+                    let endings = |steps| {
+                        BudgetWake {
+                            steps,
+                            ..wake(WakeCase::ThreeRunners, WakeMutation::None, false)
+                        }
+                        .endings(LARGE.states)
+                    };
+                    let (every, reduced) = (endings(Steps::Every), endings(Steps::Reduced));
+                    let met = every.is_some() && every == reduced;
+                    let mark = if met { "ok" } else { "FAILED" };
+                    let count = |endings: &Option<HashSet<_>>| endings.as_ref().map(HashSet::len);
+                    println!(
+                        "{mark}: the budget's wake, ThreeRunners, the same endings with every operation a step ({:?}) and with the reduction ({:?}), in {:.2?}",
+                        count(&every),
+                        count(&reduced),
+                        began.elapsed()
+                    );
+                    met
+                };
+                cases
+                    .chain(controls)
+                    .chain([same_states, every, same_endings])
+                    .filter(|met| !met)
+                    .count()
             }
             Exploration::Runners => {
                 let family: usize = Kind::ALL
@@ -1592,7 +1686,14 @@ impl Exploration {
                     &LabClock { task: Task::Sleeps },
                     Expect::Holds,
                 );
-                failed([spins, hangs, sleeps])
+                // Without the driver ending the stack this is a cycle with the
+                // clock still.
+                let claims = check(
+                    "lab clock beside a stack whose layer claims a change for nothing, which the driver ends (control)",
+                    &LabClock { task: Task::Claims },
+                    Expect::Holds,
+                );
+                failed([spins, hangs, sleeps, claims])
             }
             Exploration::WorldCore => {
                 let core = |variant| WorldCore {
@@ -2162,7 +2263,7 @@ fn case<C: Carrier>(kind: Kind, expect: Expect) -> bool {
 fn http2_streams() -> usize {
     use fictionet::stdlib::protocols::http2::{HeaderBlocksControl as Blocks, SessionControl};
     use fictionet::stdlib::web::httpd::Http2Control as Control;
-    use fictionet_explore::http2_layer_streams::{H2Streams, Setup};
+    use fictionet_explore::http2_layer_streams::{Found, H2Streams, Setup};
     use fictionet_explore::http2_session_streams::SessionStreams;
     use fictionet_explore::http2_stream_rules::Rule;
 
@@ -2240,7 +2341,6 @@ fn http2_streams() -> usize {
                 setup: Setup::Base,
                 control,
                 decodable_only,
-                prefix: Vec::new(),
                 frames: Some(3),
                 refines: false,
             },
@@ -2256,7 +2356,6 @@ fn http2_streams() -> usize {
             setup: Setup::Two,
             control: Control::AdmitsWhileDraining,
             decodable_only: false,
-            prefix: Vec::new(),
             frames: Some(3),
             refines: false,
         },
@@ -2276,11 +2375,14 @@ fn http2_streams() -> usize {
             setup: Setup::Base,
             control: Control::GoawayGrows,
             decodable_only: false,
-            prefix: Vec::new(),
             frames: None,
             refines: false,
         },
-        Some(Rule::GoawayNeverGrows),
+        vec![Vec::new()],
+        PIECE,
+        Some(("GoawayNeverGrows", &|found: &Found| {
+            found.breaks(Rule::GoawayNeverGrows)
+        })),
     ));
     failures += usize::from(!check(
         "HTTP/2 stream rules on Session",
@@ -2354,6 +2456,27 @@ fn http2_streams() -> usize {
             |broken| broken.breaks(rule).then_some(rule),
         ));
     }
+    // A run of CONTINUATION past the server's promised count: every rule
+    // and the promise hold, and with the count's check dropped the promise
+    // breaks.
+    let run = |control| H2Streams {
+        setup: Setup::Run,
+        control,
+        decodable_only: false,
+        frames: None,
+        refines: true,
+    };
+    failures += usize::from(!check(
+        "HTTP/2 stream rules on Http2, a run of CONTINUATION",
+        &run(Control::Correct),
+        Expect::Holds,
+    ));
+    failures += usize::from(!breaks(
+        "HTTP/2 stream rules on Http2 with TakesEveryContinuation (control)",
+        &run(Control::TakesEveryContinuation),
+        true,
+        |found| *found == Found::ContinuationRun,
+    ));
     // Each base configuration is larger than one exploration may hold in
     // the memory a run may take, so it is explored in pieces that together
     // cover it.
@@ -2364,10 +2487,11 @@ fn http2_streams() -> usize {
                 setup,
                 control: Control::Correct,
                 decodable_only: false,
-                prefix: Vec::new(),
                 frames: None,
                 refines: true,
             },
+            vec![Vec::new()],
+            PIECE,
             None,
         ));
     }
@@ -2376,46 +2500,49 @@ fn http2_streams() -> usize {
 
 /// The most states one piece of an HTTP/2 stream-rule exploration keeps: at
 /// about 15 KiB a state, it fits in the 6 GiB a run may take.
-const PIECE: usize = 300_000;
+const PIECE: Bounds = Bounds {
+    states: 300_000,
+    depth: usize::MAX,
+};
 
-/// Explores `model` in pieces ([`H2Streams::explore_in_pieces`]), prints
-/// the summary, and says whether every piece holds (`rule` is `None`) or
-/// the first piece that does not reaches a state that breaks `rule`, as one
-/// exploration of the whole would, depth first, had it the memory.
-fn in_pieces(
+/// The property a control expects broken, and the test of a violation
+/// that says it was that one.
+type Breaks<'a, V> = (&'a str, &'a dyn Fn(&V) -> bool);
+
+/// Explores `model` in pieces from `starts` ([`explore_in_pieces`]), each
+/// within `bounds`, prints the summary, and says whether every piece holds
+/// (`breaks` is `None`) or the first piece that does not reaches a state
+/// whose violation `breaks` accepts, as one exploration of the whole
+/// would, depth first, had it the memory.
+fn in_pieces<M: Model>(
     name: &str,
-    model: &fictionet_explore::http2_layer_streams::H2Streams,
-    rule: Option<fictionet_explore::http2_stream_rules::Rule>,
+    model: &M,
+    starts: Vec<Vec<M::Choice>>,
+    bounds: Bounds,
+    breaks: Option<Breaks<'_, M::Violation>>,
 ) -> bool {
     let began = Instant::now();
-    let pieces = model.explore_in_pieces(PIECE);
+    let pieces = explore_in_pieces(model, starts, bounds);
     let took = began.elapsed();
-    let counts = format!(
-        "{} pieces, prefixes of up to {} moves, {} states, {} transitions",
-        pieces.runs, pieces.deepest, pieces.states, pieces.transitions
-    );
-    let (met, found) = match (&pieces.found, rule) {
-        (None, None) => (true, "holds".to_string()),
-        (None, Some(_)) => (false, "holds".to_string()),
-        (Some((prefix, report)), rule) => {
-            let met = rule.is_some_and(|rule| {
-                matches!(
-                    &report.verdict,
-                    Verdict::Violated { violation, .. } if violation.breaks(rule)
-                )
-            });
-            (met, format!("after {prefix:?}: {report}"))
-        }
+    let met = match (&pieces.found, &breaks) {
+        (None, None) => true,
+        (Some((_, report)), Some((_, breaks))) => matches!(
+            &report.verdict,
+            Verdict::Violated { violation, .. } if breaks(violation)
+        ),
+        _ => false,
     };
     let mark = if met { "ok" } else { "FAILED" };
-    let expected = match rule {
+    let expected = match breaks {
         None => "every piece holds".to_string(),
-        Some(rule) => format!("a state that breaks {rule:?}"),
+        Some((property, _)) => format!("a state that breaks {property}"),
     };
-    println!("{mark}: {name}, expected {expected}, in {took:.2?}, {counts}, {found}");
+    print!("{mark}: {name}, expected {expected}, in {took:.2?}, {pieces}");
+    if pieces.found.is_some() {
+        println!();
+    }
     met
 }
-
 /// RFC 9113's flow control and SETTINGS on `Http2` and `Session`, and their
 /// controls.
 fn http2_flow_rules() -> usize {
@@ -2429,12 +2556,26 @@ fn http2_flow_rules() -> usize {
 
     let mut failures = 0;
 
-    // Http2Rfc's alphabet with three client frames, every first choice
-    // explored on its own, and the receive windows at their edges.
-    failures += usize::from(!check(
-        "Http2 flow and SETTINGS rules, three client frames",
-        &layer::rfc::base(3, C::Correct, Rule::ALL),
-        Expect::Holds,
+    // Http2Rfc_base: its alphabet with the values the peer chooses small,
+    // five client frames, explored once from each path of its first two
+    // choices; the same frames at full scale, four client frames, once from
+    // each first choice; and the receive windows at their edges.
+    let small = layer::rfc::small(5, C::Correct, Rule::ALL);
+    failures += usize::from(!in_pieces(
+        "Http2 flow and SETTINGS rules, small values, five client frames, from the paths of \
+         the first two choices",
+        &small,
+        prefixes(&small, 2),
+        LARGE,
+        None,
+    ));
+    let base = layer::rfc::base(4, C::Correct, Rule::ALL);
+    failures += usize::from(!in_pieces(
+        "Http2 flow and SETTINGS rules, four client frames, from each first choice",
+        &base,
+        prefixes(&base, 1),
+        BOUNDS,
+        None,
     ));
     failures += usize::from(!check(
         "Http2 receive windows at their edges",
@@ -2455,6 +2596,7 @@ fn http2_flow_rules() -> usize {
             Some(3),
         ),
         (C::CountsPayloadOnly, i, R::DataDebits, Some(3)),
+        (C::UncountsDataOnClosedStreams, i, R::DataDebits, Some(3)),
         (C::TakesPastConnectionWindow, i, R::ConnExcess, None),
         (C::TakesPastStreamWindow, i, R::StreamExcessRefused, None),
         (C::JudgesDataBySendWindow, i, R::NoFalseFlowError, Some(3)),
@@ -2482,7 +2624,7 @@ fn http2_flow_rules() -> usize {
     ] {
         let rules = std::slice::from_ref(rule_static(rule));
         let model = match frames {
-            Some(frames) => layer::rfc::base(frames, control, rules),
+            Some(frames) => layer::rfc::small(frames, control, rules),
             None => layer::rfc::windows(control, rules),
         };
         let model = layer::Connection {
@@ -2559,34 +2701,13 @@ fn http2_flow_rules() -> usize {
         control: S::Correct,
         rules: session::RULES,
     };
-    let began = Instant::now();
-    let (mut states, mut transitions, mut splits) = (0, 0, 0);
-    let mut held = true;
-    for prefix in session::prefixes(&direction, 2) {
-        let model = session::AfterPrefix {
-            model: &direction,
-            prefix,
-        };
-        let report = explore(&model, BOUNDS);
-        states += report.states;
-        transitions += report.transitions;
-        splits += 1;
-        if !matches!(report.verdict, Verdict::Holds) {
-            println!(
-                "FAILED: Session flow and SETTINGS rules after {:?}, expected Holds, {report}",
-                model.prefix
-            );
-            held = false;
-        }
-    }
-    let mark = if held { "ok" } else { "FAILED" };
-    println!(
-        "{mark}: Session flow and SETTINGS rules, six steps, expected Holds, in {:.2?}, \
-         {splits} explorations from the paths of the first two steps: {states} states, \
-         {transitions} transitions",
-        began.elapsed()
-    );
-    failures += usize::from(!held);
+    failures += usize::from(!in_pieces(
+        "Session flow and SETTINGS rules, six steps, from the paths of the first two steps",
+        &direction,
+        prefixes(&direction, 2),
+        BOUNDS,
+        None,
+    ));
     // Each control with as many steps as the shortest break takes.
     for (control, rule, steps) in [
         (S::AckSettlesNewest, Rule::AckHandling, 3),
@@ -2637,9 +2758,6 @@ fn http2_composition() -> usize {
     use fictionet_explore::http2_goaway_rules::Rule;
     use fictionet_explore::http2_refusal::{self as refusal, Choice as R, Refusal, Violation};
 
-    // States here are large (a whole connection, its children and its
-    // storage): no exploration keeps more than fit in its memory.
-    let _ceiling = Ceiling::states(300_000);
     let mut failures = 0;
 
     // Http2Refusal_base: a budget of four squeezes, six moves.
@@ -2648,7 +2766,6 @@ fn http2_composition() -> usize {
         room: 4 * refusal::SQUEEZE,
         squeeze: refusal::SQUEEZE,
         control: Control::Correct,
-        prefix: Vec::new(),
         only: None,
     };
     // Each control checks its configuration's one property, from the first
@@ -2705,18 +2822,27 @@ fn http2_composition() -> usize {
     ] {
         failures += usize::from(!breaks(
             &format!("Http2 refusals {control:?}, first {first:?} (control)"),
-            &Refusal {
-                control,
+            &After {
+                model: &Refusal {
+                    control,
+                    only: Some(violation),
+                    ..refusals.clone()
+                },
                 prefix: vec![first],
-                only: Some(violation),
-                ..refusals.clone()
             },
             violation,
             |violation| *violation,
         ));
     }
-    // The base exploration is not registered yet: split by its first
-    // three moves, some parts pass the ceiling with no verdict.
+    // The base exploration, split by its first move. Its parts are larger
+    // than the default bound; together they keep about 420 bytes a state.
+    failures += usize::from(!in_pieces(
+        "Http2 refusals, from each first move",
+        &refusals,
+        prefixes(&refusals, 1),
+        LARGE,
+        None,
+    ));
     failures += http2_layer_children();
     failures
 }
@@ -2729,7 +2855,7 @@ fn http2_layer_children() -> usize {
     use fictionet::stdlib::layer::ChildrenControl;
     use fictionet::stdlib::web::httpd::Http2Control as Control;
     use fictionet_explore::http2_layer_children::{
-        Check, Flow, FlowSetup, LifeChoice, Lifecycle, Liveness, Prefixed, Property,
+        Check, Flow, FlowSetup, KidDone, LifeChoice, Lifecycle, Liveness, Property,
     };
 
     let mut failures = 0;
@@ -2738,7 +2864,6 @@ fn http2_layer_children() -> usize {
         extra: 2,
         control,
         only,
-        prefix: Vec::new(),
     };
     for setup in [
         FlowSetup::Base,
@@ -2836,15 +2961,15 @@ fn http2_layer_children() -> usize {
         control,
         children,
         only,
-        prefix: Vec::new(),
     };
-    for split in lifecycle(Control::Correct, ChildrenControl::Correct, None).splits(3) {
-        failures += usize::from(!check(
-            &format!("Http2 stream lifecycle, first {:?}", split.prefix),
-            &split,
-            Expect::Holds,
-        ));
-    }
+    let base = lifecycle(Control::Correct, ChildrenControl::Correct, None);
+    failures += usize::from(!in_pieces(
+        "Http2 stream lifecycle, from the paths of the first three moves",
+        &base,
+        prefixes(&base, 3),
+        BOUNDS,
+        None,
+    ));
     // A GOAWAY grows only after a drain that leaves a stream open, a
     // refused stream, and the answer to the shutdown's PING: the control
     // explores from a stream open and the PING written.
@@ -2905,14 +3030,42 @@ fn http2_layer_children() -> usize {
     ] {
         failures += usize::from(!breaks(
             &format!("Http2 stream lifecycle {control:?} {children:?}, first {prefix:?} (control)"),
-            &Lifecycle {
+            &After {
+                model: &lifecycle(control, children, Some(Check::Safety(property))),
                 prefix,
-                ..lifecycle(control, children, Some(Check::Safety(property)))
             },
             property,
             |property| *property,
         ));
     }
+    // A stream must end once its END_STREAM is written: the control
+    // explores from a request whose answer is made and written.
+    let keeps = lifecycle(
+        Control::KeepsWrittenStreams,
+        ChildrenControl::Correct,
+        Some(Check::Liveness(Liveness::StreamsEnd)),
+    );
+    let mut written = After {
+        model: &keeps,
+        prefix: vec![LifeChoice::Headers(1, true)],
+    };
+    let mut firsts = Vec::new();
+    written.choices(&written.start(), &mut firsts);
+    let made = firsts
+        .into_iter()
+        .find(|choice| matches!(choice, LifeChoice::Done(_, KidDone::Made)))
+        .expect("the request's work is out");
+    written.prefix.extend([made, LifeChoice::Flush]);
+    failures += usize::from(!stalls(
+        &format!(
+            "Http2 stream lifecycle KeepsWrittenStreams, first {:?} (control)",
+            written.prefix
+        ),
+        &written,
+        Expect::Deadlock,
+        Liveness::StreamsEnd,
+        |state| keeps.owed(state),
+    ));
     failures
 }
 
@@ -3056,40 +3209,10 @@ fn http2_switch() -> usize {
     failures
 }
 
-/// The most states an exploration keeps, while a [`Ceiling`] is held.
-static CEILING: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-
-/// A lower state ceiling for the explorations run while it is held, for
-/// those whose states are large: reaching it is no verdict, and it keeps
-/// a run within its memory.
-struct Ceiling;
-
-impl Ceiling {
-    fn states(states: usize) -> Ceiling {
-        CEILING.store(states, std::sync::atomic::Ordering::Relaxed);
-        Ceiling
-    }
-}
-
-impl Drop for Ceiling {
-    fn drop(&mut self) {
-        CEILING.store(0, std::sync::atomic::Ordering::Relaxed);
-    }
-}
-
 /// Explores `model`, and how long that took.
 fn timed<M: Model>(model: &M) -> (Report<M::Choice, M::Violation>, Duration) {
     let began = Instant::now();
-    let ceiling = CEILING.load(std::sync::atomic::Ordering::Relaxed);
-    let bounds = if ceiling == 0 {
-        BOUNDS
-    } else {
-        Bounds {
-            states: ceiling,
-            ..BOUNDS
-        }
-    };
-    let report = explore(model, bounds);
+    let report = explore(model, BOUNDS);
     (report, began.elapsed())
 }
 
@@ -3101,6 +3224,19 @@ fn check_within<M: Model>(name: &str, model: &M, expect: Expect, bounds: Bounds)
     let met = expect.met_by(&report.verdict);
     let mark = if met { "ok" } else { "FAILED" };
     println!("{mark}: {name}, expected {expect:?}, in {took:.2?}, {report}");
+    met
+}
+
+/// Walks every state of `model` within `bounds` with the set walk
+/// ([`explore_set`]), prints the report, and says whether every state
+/// passed the check with no deadlock.
+fn check_set<M: Model>(name: &str, model: &M, bounds: Bounds) -> bool {
+    let began = Instant::now();
+    let report = explore_set(model, bounds);
+    let took = began.elapsed();
+    let met = Expect::HoldsBySet.met_by(&report.verdict);
+    let mark = if met { "ok" } else { "FAILED" };
+    println!("{mark}: {name}, set walk, expected HoldsBySet, in {took:.2?}, {report}");
     met
 }
 

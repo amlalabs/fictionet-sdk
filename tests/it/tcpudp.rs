@@ -1,5 +1,6 @@
 //! TCP and UDP endpoints, two machines joined by a `pair()` cable.
 
+use fictionet::{BoxedConnection, RunConnection};
 use fictionet_test_support::world;
 
 use world::world;
@@ -33,7 +34,7 @@ fn two_tcp(fcx: &Cx, a: &str, b: &str) -> (tcp::Endpoint, tcp::Endpoint) {
     (tcp::endpoint(fcx, ca, ip(a)), tcp::endpoint(fcx, cb, ip(b)))
 }
 
-async fn read_to_end(fcx: &Cx, conn: &mut impl Connection) -> Result<Vec<u8>, ConnError> {
+async fn read_to_end(fcx: &Cx, conn: &mut impl RunConnection) -> Result<Vec<u8>, ConnError> {
     let mut out = Vec::new();
     let mut buf = vec![0; 64 * 1024];
     loop {
@@ -47,7 +48,11 @@ async fn read_to_end(fcx: &Cx, conn: &mut impl Connection) -> Result<Vec<u8>, Co
 
 /// Sends `data` and reads until EOF at the same time, on one connection.
 /// Shuts down after the last byte. Returns what it read.
-async fn duplex(fcx: &Cx, conn: &mut impl Connection, data: &[u8]) -> Result<Vec<u8>, ConnError> {
+async fn duplex(
+    fcx: &Cx,
+    conn: &mut impl RunConnection,
+    data: &[u8],
+) -> Result<Vec<u8>, ConnError> {
     fcx.until_cancelled(Duplex {
         conn,
         data,
@@ -71,7 +76,7 @@ struct Duplex<'a, C> {
     buf: Vec<u8>,
 }
 
-impl<C: Connection> Step<AsyncState, RunProc> for Duplex<'_, C> {
+impl<C: RunConnection> Step<AsyncState, RunProc> for Duplex<'_, C> {
     type Output = Result<Vec<u8>, ConnError>;
 
     fn step(&mut self, env: &mut Env<'_, AsyncState, RunProc>) -> Poll<Self::Output> {
@@ -1507,16 +1512,15 @@ fn boxed_connections_and_write_all() {
     world(Duration::from_secs(10), |fcx| async move {
         let (ea, eb) = two_tcp(&fcx, A, B);
         let mut listener = eb.listen(80)?;
-        let client: Box<dyn Connection> =
-            Box::new(ea.connect(&fcx, SocketAddr::new(ip(B), 80)).await?);
-        let server: Box<dyn Connection> = Box::new(listener.accept(&fcx).await?);
+        let client: BoxedConnection = Box::new(ea.connect(&fcx, SocketAddr::new(ip(B), 80)).await?);
+        let server: BoxedConnection = Box::new(listener.accept(&fcx).await?);
         let mut conns = [client, server];
         fcx.until_cancelled(conns[0].write_all(b"through a box"))
             .await?;
         fcx.until_cancelled(conns[0].shutdown()).await?;
         assert_eq!(read_to_end(&fcx, &mut conns[1]).await?, b"through a box");
         // write_all stops instead of looping when nothing is taken.
-        let mut broken: Box<dyn Connection> = Box::new(TakesNothing);
+        let mut broken: BoxedConnection = Box::new(TakesNothing);
         assert_eq!(
             fcx.until_cancelled(broken.write_all(b"x")).await.err(),
             Some(ConnError::Closed)

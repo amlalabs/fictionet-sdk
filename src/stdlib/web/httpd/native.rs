@@ -271,12 +271,14 @@ pub struct Http1 {
     #[audit(skip)]
     control: Http1Control,
     /// Every byte the connection took from below, in order, for an
-    /// exploration to compare with what the peer sent. It is history, not
+    /// exploration to compare with what the peer sent, once the exploration
+    /// asked for it ([`Http1::exploration_record`]). It is history, not
     /// state: [`Http1Key`] leaves it out, and an exploration that judges it
-    /// keys it itself.
+    /// keys it itself. Until asked for it is `None`, so a connection built
+    /// with the feature allocates for it no more than one without.
     #[cfg(feature = "explore")]
     #[audit(skip)]
-    received: Vec<u8>,
+    received: Option<Vec<u8>>,
 }
 
 /// One rule of [`Http1`]'s handoff to its successor broken, or none. Only
@@ -561,7 +563,7 @@ impl Http1 {
             #[cfg(feature = "explore")]
             control: Http1Control::Correct,
             #[cfg(feature = "explore")]
-            received: Vec::new(),
+            received: None,
         }
     }
 
@@ -572,10 +574,33 @@ impl Http1 {
         self.control = control;
     }
 
-    /// Every byte the connection took from below, in order.
+    /// Keeps every byte the connection takes from below from now on, for
+    /// [`exploration_received`](Self::exploration_received), and in the
+    /// HTTP/2 that `Upgrade: h2c` hands the connection to.
+    #[cfg(feature = "explore")]
+    pub fn exploration_record(&mut self) {
+        self.received.get_or_insert_with(Vec::new);
+    }
+
+    /// Every byte the connection took from below since
+    /// [`exploration_record`](Self::exploration_record), in order.
+    ///
+    /// # Panics
+    ///
+    /// If the exploration never asked for the bytes to be kept.
     #[cfg(feature = "explore")]
     pub fn exploration_received(&self) -> &[u8] {
-        &self.received
+        self.received
+            .as_deref()
+            .expect("an exploration reads the bytes it asked to keep")
+    }
+
+    /// Keeps `bytes`, taken from below, if an exploration asked for them.
+    #[cfg(feature = "explore")]
+    fn record(&mut self, bytes: &[u8]) {
+        if let Some(received) = &mut self.received {
+            received.extend_from_slice(bytes);
+        }
     }
 
     /// Sends a `Date` header with each response: `start`, the world's date
@@ -626,12 +651,23 @@ impl Http1 {
 
     /// HTTP/2 for this connection after `Upgrade: h2c`.
     fn http2(&self, settings: &[Setting], request: Request) -> Option<Http2Server> {
-        Responder::shared(self.handler.clone())
+        let server = Responder::shared(self.handler.clone())
             .limits(self.opts)
             .maybe_observe(self.observe.clone())
             .maybe_date(self.dates.start())
             .conn(self.conn.clone())
-            .upgraded(self.h2c.as_ref()?, settings, request)
+            .upgraded(self.h2c.as_ref()?, settings, request)?;
+        // An exploration that keeps what HTTP/1 took keeps what the HTTP/2
+        // it hands on to takes too.
+        #[cfg(feature = "explore")]
+        let server = {
+            let mut server = server;
+            if self.received.is_some() {
+                server.lower_mut().exploration_record();
+            }
+            server
+        };
+        Some(server)
     }
 
     /// Takes the first charge and starts waiting for the first head.
@@ -731,6 +767,7 @@ impl Http1 {
         self.next = None;
         self.phase = Phase::Closing;
         self.out.push_back(StreamCommand::End);
+        env.made_output();
     }
 
     /// The connection holds more than its budget allows: nothing more is
@@ -1318,7 +1355,7 @@ impl Layer for Http1 {
                         return Ok(Admit::Closed(StreamEvent::Data(chunk)));
                     }
                     #[cfg(feature = "explore")]
-                    self.received.extend_from_slice(&chunk);
+                    self.record(&chunk);
                     self.leftover.push(StreamEvent::Data(chunk));
                     return Ok(Admit::Taken);
                 }
@@ -1342,7 +1379,7 @@ impl Layer for Http1 {
                         .extend_within(&chunk[..n])
                         .expect("handoff growth reserved room");
                     #[cfg(feature = "explore")]
-                    self.received.extend_from_slice(&chunk[..n]);
+                    self.record(&chunk[..n]);
                     chunk.advance(n);
                     return Ok(if chunk.is_empty() {
                         Admit::Taken
@@ -1351,10 +1388,12 @@ impl Layer for Http1 {
                     });
                 }
                 #[cfg(feature = "explore")]
-                let offered = chunk.to_vec();
+                let offered = self.received.is_some().then(|| chunk.to_vec());
                 let n = self.stream.push(&mut chunk);
                 #[cfg(feature = "explore")]
-                self.received.extend_from_slice(&offered[..n]);
+                if let Some(offered) = offered {
+                    self.record(&offered[..n]);
+                }
                 Ok(if n == 0 {
                     Admit::Blocked(StreamEvent::Data(chunk))
                 } else if !chunk.is_empty() {
@@ -1469,14 +1508,32 @@ impl Layer for Http1 {
     }
 
     fn advance(&mut self, env: &mut Env<'_, Report, Timer>) -> Result<bool, Self::Error> {
-        let moved = match self.phase {
-            Phase::Opening => {
-                self.open(env);
-                true
+        let mut moved = false;
+        if self.phase == Phase::Opening {
+            self.open(env);
+            // Opening pays for the connection and arms the head's
+            // deadline, which is no change. One that found no room closed,
+            // which is, and one that opened reads at once.
+            moved = self.phase == Phase::Closing;
+        }
+        moved |= match self.phase {
+            Phase::Reading => {
+                // An item of the request read, or the end of the input.
+                let read = self.read(env);
+                if read {
+                    env.took_input();
+                }
+                read
             }
-            Phase::Reading => self.read(env),
-            Phase::Answering => self.respond(env),
-            Phase::Switching | Phase::Closing | Phase::Closed => false,
+            Phase::Answering => {
+                // A piece of the response, or work to make the next one.
+                let responded = self.respond(env);
+                if responded {
+                    env.made_output();
+                }
+                responded
+            }
+            Phase::Opening | Phase::Switching | Phase::Closing | Phase::Closed => false,
         };
         Ok(moved)
     }

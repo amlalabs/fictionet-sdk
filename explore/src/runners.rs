@@ -97,6 +97,8 @@ pub enum Ending {
     /// `StackError::Timer`: a layer asked for a timer at a time not later
     /// than its call's.
     Timer,
+    /// `StackError::Unmoved`: a layer reported a change with nothing moved.
+    Unmoved,
     /// `DatagramEnd::Finished` or `StreamEnd::Finished`.
     Finished,
     /// `StreamEnd::Idle`.
@@ -118,6 +120,7 @@ impl Ending {
             Err(StackError::Cancelled) => Ending::Cancelled,
             Err(StackError::Layer(never)) => match never {},
             Err(StackError::Timer { .. }) => Ending::Timer,
+            Err(StackError::Unmoved { .. }) => Ending::Unmoved,
         }
     }
 
@@ -127,9 +130,12 @@ impl Ending {
         match self {
             Ending::Finished => !refused,
             Ending::Timer => refused,
-            Ending::Idle | Ending::Reset | Ending::Budget | Ending::Conn | Ending::Cancelled => {
-                false
-            }
+            Ending::Unmoved
+            | Ending::Idle
+            | Ending::Reset
+            | Ending::Budget
+            | Ending::Conn
+            | Ending::Cancelled => false,
         }
     }
 }
@@ -502,7 +508,7 @@ struct Socket {
     shared: Arc<Mutex<Shared>>,
 }
 
-impl DatagramSocket for Socket {
+impl DatagramSocket<AsyncState, RunProc> for Socket {
     fn poll_recv(
         &mut self,
         env: &mut world::Env<'_, AsyncState, RunProc>,
@@ -527,7 +533,7 @@ struct Pipe {
     shared: Arc<Mutex<Shared>>,
 }
 
-impl Connection for Pipe {
+impl Connection<AsyncState, RunProc> for Pipe {
     fn poll_read(
         &mut self,
         env: &mut world::Env<'_, AsyncState, RunProc>,

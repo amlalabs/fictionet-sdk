@@ -16,7 +16,7 @@ use fictionet::stdlib::{
     services::tls,
 };
 use fictionet::world::{Env, Step};
-use fictionet::{Cx, End, Error};
+use fictionet::{Cx, End, Error, RunConnection};
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
 use rustls::{
@@ -138,7 +138,7 @@ pub struct TlsClient<C> {
     pending: Vec<u8>,
 }
 
-impl<C: Connection + Unpin> TlsClient<C> {
+impl<C: RunConnection + Unpin> TlsClient<C> {
     /// Creates a client with trusted roots and the world's starting date.
     pub fn new(
         fcx: &Cx,
@@ -362,7 +362,7 @@ pub fn client_config(
 /// The decoder bounds the response with the HTTP module's default limits.
 pub async fn request(
     fcx: &Cx,
-    conn: &mut impl Connection,
+    conn: &mut impl RunConnection,
     request: &fictionet::stdlib::protocols::http1::Request,
 ) -> Result<fictionet::stdlib::protocols::http1::Response, Error> {
     let mut decoder = http1::Responses::new();
@@ -487,6 +487,7 @@ pub fn watch_dns(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use fictionet::{AsyncState, RunProc};
 
     struct Writes {
         bytes: Vec<u8>,
@@ -495,19 +496,19 @@ mod tests {
         terminal: Option<Result<usize, ConnError>>,
     }
 
-    impl Connection for Writes {
+    /// Every other write waits once, readying its task at once, as a
+    /// connection with no room for a moment does.
+    impl Connection<AsyncState, RunProc> for Writes {
         fn poll_read(
             &mut self,
-            _: &Cx,
-            _: &mut Context<'_>,
+            _: &mut Env<'_, AsyncState, RunProc>,
             _: &mut [u8],
         ) -> Poll<Result<usize, ConnError>> {
             Poll::Pending
         }
         fn poll_write(
             &mut self,
-            _: &Cx,
-            cx: &mut Context<'_>,
+            env: &mut Env<'_, AsyncState, RunProc>,
             data: &[u8],
         ) -> Poll<Result<usize, ConnError>> {
             if let Some(result) = self.terminal.take() {
@@ -516,15 +517,29 @@ mod tests {
             let pause = self.pause;
             self.pause = !pause;
             if self.max != usize::MAX && pause {
-                cx.waker().wake_by_ref();
+                env.task_waker().wake_by_ref();
                 return Poll::Pending;
             }
             let n = data.len().min(self.max);
             self.bytes.extend_from_slice(&data[..n]);
             Poll::Ready(Ok(n))
         }
-        fn poll_shutdown(&mut self, _: &Cx, _: &mut Context<'_>) -> Poll<Result<(), ConnError>> {
+        fn poll_shutdown(
+            &mut self,
+            _: &mut Env<'_, AsyncState, RunProc>,
+        ) -> Poll<Result<(), ConnError>> {
             Poll::Ready(Ok(()))
+        }
+    }
+
+    /// Polls the client's flush once and gives what that poll returned.
+    struct FlushOnce<'a>(&'a mut TlsClient<Writes>);
+
+    impl Step<AsyncState, RunProc> for FlushOnce<'_> {
+        type Output = Poll<Result<(), ConnError>>;
+
+        fn step(&mut self, env: &mut Env<'_, AsyncState, RunProc>) -> Poll<Self::Output> {
+            Poll::Ready(self.0.poll_flush(env))
         }
     }
 
@@ -548,22 +563,19 @@ mod tests {
                     &[b"http/1.1"],
                     SystemTime::UNIX_EPOCH,
                 )?;
-                poll_fn(|cx| client.poll_flush(&fcx, cx)).await?;
-                {
-                    let mut cx = Context::from_waker(std::task::Waker::noop());
-                    client.output.bytes.extend_from_slice(b"next flight");
-                    client.conn.terminal = Some(Ok(0));
-                    assert_eq!(
-                        client.poll_flush(&fcx, &mut cx),
-                        Poll::Ready(Err(ConnError::Closed))
-                    );
-                    client.conn.terminal = Some(Err(ConnError::Broken));
-                    assert_eq!(
-                        client.poll_flush(&fcx, &mut cx),
-                        Poll::Ready(Err(ConnError::Broken))
-                    );
-                }
-                poll_fn(|cx| client.poll_flush(&fcx, cx)).await?;
+                fcx.until_cancelled(client.flush()).await?;
+                client.output.bytes.extend_from_slice(b"next flight");
+                client.conn.terminal = Some(Ok(0));
+                assert_eq!(
+                    fcx.run(FlushOnce(&mut client)).await,
+                    Poll::Ready(Err(ConnError::Closed))
+                );
+                client.conn.terminal = Some(Err(ConnError::Broken));
+                assert_eq!(
+                    fcx.run(FlushOnce(&mut client)).await,
+                    Poll::Ready(Err(ConnError::Broken))
+                );
+                fcx.until_cancelled(client.flush()).await?;
                 assert!(client.output.bytes.is_empty());
                 *out.lock() = client.conn.bytes;
                 Ok(())

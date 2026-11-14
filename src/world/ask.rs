@@ -23,6 +23,14 @@ use vstd::prelude::*;
 #[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_verify)]
 pub struct AskId(pub(super) Id<Asked>);
 
+impl AskId {
+    /// The id an ask that made nothing returns: it names no ask, and
+    /// never will ([`Id::detached`]), so it reads as answered.
+    pub(super) fn detached() -> AskId {
+        AskId(Id::detached())
+    }
+}
+
 /// What the core keeps of an ask until its proc learns it was answered.
 #[derive(Clone, Copy, Fork, PartialEq, Eq, Hash)]
 #[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_verify)]
