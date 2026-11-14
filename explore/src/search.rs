@@ -2,7 +2,7 @@
 //! states merged by a fingerprint of their keys, and the graph read for
 //! deadlocks and cycles at the end.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::fmt;
 use std::hash::{DefaultHasher, Hash, Hasher};
 
@@ -107,6 +107,10 @@ pub enum Verdict<C, V> {
         /// The most choices from the start to a state explored.
         depth: usize,
     },
+    /// From [`explore_set`]: every state reached passed the check and no
+    /// state is a deadlock. That walk keeps no graph, so it did not look
+    /// for cycles, eventuality or recurrence.
+    HoldsBySet,
     /// The exploration reached a bound with nothing found. No verdict.
     Unfinished {
         /// The bound it reached.
@@ -192,6 +196,12 @@ impl<C: fmt::Debug, V: fmt::Debug> fmt::Display for Report<C, V> {
             Verdict::HoldsToDepth { depth } => {
                 writeln!(f, "holds within {depth} choices of the start: {counts}")
             }
+            Verdict::HoldsBySet => {
+                writeln!(
+                    f,
+                    "holds, every state checked, no deadlock, cycles not looked for: {counts}"
+                )
+            }
             Verdict::Unfinished { ceiling } => {
                 writeln!(f, "no verdict, reached the {ceiling:?} bound: {counts}")
             }
@@ -226,6 +236,112 @@ pub fn explore_to_depth<M: Model>(
     depth: usize,
 ) -> Report<M::Choice, M::Violation> {
     search(model, Bounds { states, depth }, Walk::Breadth, |_| None)
+}
+
+/// Explores every state of `model` within `bounds` keeping only the
+/// fingerprint of each state's key and the path it is walking: no node, no
+/// edge. Each state is checked as [`explore`] checks it, and a state with
+/// no choice that is not settled is a deadlock. With no graph kept there
+/// is nothing to read cycles from, so a walk that finds nothing is
+/// [`Verdict::HoldsBySet`]: the clock-still, livelock, eventuality and
+/// recurrence checks need [`explore`]. It keeps a fingerprint, 16 bytes,
+/// in a hash set for each state, where [`explore`] keeps a node and its
+/// edges. It walks depth first and never shortens a path, so the
+/// report's depth is the longest path walked, not a shortest one, and
+/// reaching [`Bounds::depth`] here does not mean the model is that deep:
+/// a state first met at the end of a long path may lie near the start.
+pub fn explore_set<M: Model>(model: &M, bounds: Bounds) -> Report<M::Choice, M::Violation> {
+    /// A state on the path, with its choices and the next one to take.
+    struct Frame<S, C> {
+        /// Taken out for the last choice, which needs no copy.
+        state: Option<S>,
+        choices: Vec<C>,
+        next: usize,
+    }
+    // Room for the whole bound at once, so the set never grows by copying
+    // itself, which would hold the old table and the new together.
+    let mut seen: HashSet<Fingerprint> = HashSet::with_capacity(bounds.states + 1);
+    let mut transitions = 0;
+    let mut deepest = 0;
+    let mut path: Vec<M::Choice> = Vec::new();
+    let verdict = 'walk: {
+        let start = model.start();
+        seen.insert(fingerprint(&start.key()));
+        if let Err(violation) = model.check(&start) {
+            break 'walk Verdict::Violated { path, violation };
+        }
+        let mut choices = Vec::new();
+        model.choices(&start, &mut choices);
+        if choices.is_empty() && !model.settled(&start) {
+            break 'walk Verdict::Deadlock { path };
+        }
+        let mut stack = vec![Frame {
+            state: Some(start),
+            choices,
+            next: 0,
+        }];
+        while let Some(top) = stack.last_mut() {
+            let Some(choice) = top.choices.get(top.next).cloned() else {
+                stack.pop();
+                path.pop();
+                continue;
+            };
+            top.next += 1;
+            let mut state = if top.next == top.choices.len() {
+                top.state
+                    .take()
+                    .expect("a state is kept until its last choice")
+            } else {
+                let kept = top
+                    .state
+                    .as_ref()
+                    .expect("a state is kept until its last choice");
+                model.copy(kept).unwrap_or_else(|| replay(model, &path))
+            };
+            model.apply(&mut state, choice.clone());
+            transitions += 1;
+            path.push(choice);
+            if !seen.insert(fingerprint(&state.key())) {
+                path.pop();
+                continue;
+            }
+            if seen.len() > bounds.states {
+                break 'walk Verdict::Unfinished {
+                    ceiling: Ceiling::States,
+                };
+            }
+            if path.len() > bounds.depth {
+                break 'walk Verdict::Unfinished {
+                    ceiling: Ceiling::Depth,
+                };
+            }
+            deepest = deepest.max(path.len());
+            if let Err(violation) = model.check(&state) {
+                break 'walk Verdict::Violated { path, violation };
+            }
+            let mut choices = Vec::new();
+            model.choices(&state, &mut choices);
+            if choices.is_empty() {
+                if !model.settled(&state) {
+                    break 'walk Verdict::Deadlock { path };
+                }
+                path.pop();
+                continue;
+            }
+            stack.push(Frame {
+                state: Some(state),
+                choices,
+                next: 0,
+            });
+        }
+        Verdict::HoldsBySet
+    };
+    Report {
+        states: seen.len(),
+        transitions,
+        depth: deepest,
+        verdict,
+    }
 }
 
 /// Explores `model` within `bounds` as [`explore`] does, and checks its
