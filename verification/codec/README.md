@@ -14,47 +14,85 @@ fixes.
 
 ## Rust exploration
 
-`cargo test -p fictionet-explore codec:: --lib -- --nocapture` explores
-four owner calls with three keys, two stream slots and a three-byte shared
-budget. Each push supplies zero to two bytes and permits zero to three
-bytes of growth. Mutable access changes held bytes to zero, one, two or
-four, pushes two bytes, or shrinks storage, allowing one outstanding excess.
-The factory begins with zero to
-two held bytes. Four supplied decoders respectively yield items, need
-input, finish, or return a protocol error. Each search must finish below
-its state ceiling; an unfinished search fails the test.
+`cargo xtask explore codec` explores the production `Demux` through every
+order of eleven owner calls, with three keys, two stream slots and a
+three-byte shared budget. Each push supplies zero to two bytes and permits
+zero to three bytes of growth. Mutable access changes held bytes to zero,
+one, two or four, pushes two bytes, or shrinks storage, allowing one
+outstanding excess. Each factory call independently begins with zero to two
+held bytes. Each visit independently chooses whether the supplied decoder
+yields an item, needs input, finishes, or returns a protocol error, and
+chooses its next held state from zero to two bytes. A need-input reply may
+only shrink held state, as the decoder contract requires. The peer's bytes
+are all zero: no check reads their values, and the buffers still hold real
+lengths, cursors and offsets.
 
-The state key includes initialized buffer contents, capacity, read and
-write cursors, offered space, limit, offset, decoder state, EOF, terminal
-state and error, every live or closed entry, pending errors, ready order,
-rotation cursor, cached total, dirty owner, excess owner and limits.
-Snapshots do not settle dirty accounting. The factory captures constants
-that never change within a search. The key also includes remaining calls
-and any transition violation. These are finite safety searches; they make
-no liveness claim and do not invent clock advancement.
+The state key is the owner's state alone: initialized buffer contents,
+capacity, read and write cursors, offered space, limit, offset, decoder
+state, EOF, terminal state and error, every live or closed entry, pending
+errors, ready order, rotation cursor, cached total, dirty owner, excess
+owner and limits, and any transition violation. Snapshots do not settle
+dirty accounting and deep-copy decoder input cells. Factory and decoder
+inputs are reset after every owner call and chosen afresh before the next
+applicable call. The number of calls made is not in the key.
+
+The real owner's state has no end: a stream's offset counts every byte it
+consumed. So the graph does not close, and the bound is the number of calls.
+The exploration uses `explore_to_depth`, which explores every state within
+eleven calls of the start, each from its shortest distance: when the depth
+first search meets a state again by a shorter path, it walks on from it
+again. Eleven is the depth at which TLC closed the deleted model's graph,
+so every abstract state TLC reached lies within it. The verdict is
+`HoldsToDepth`, which says exactly that and no more.
 
 `Charged`, `BudgetKept`, `ExcessLive`, `PendingVisited` and `ReadyHasEntry`
 are checked after each call. `ExcessReleasedFirst` checks the actual next
-result, closure of the excess key, and preservation of other entries.
-An additional six-call replay grows one decoder, borrows an unchanged
-decoder, removes that innocent entry and checks that the grower is refused.
+result, closure of the excess key, and preservation of other entries. Each
+owner call moves the caller's clock, so no cycle keeps it still, and every
+state is settled, as the deleted model had no liveness or fairness
+requirement. An additional six-call replay grows one decoder, borrows an
+unchanged decoder, removes that innocent entry and checks that the grower is
+refused.
 
-The Rust search replaces the Demux model and its four configurations.
-It is bounded by sequence length and the supplied decoder family,
-whereas the old finite abstraction closed its reachable graph. The three
-old controls altered private owner bookkeeping: admission of factory-held
-bytes, settlement of an escaped excess, and assignment of blame to an
-unchanged stream. `Demux` exposes no policy trait through which those
-implementations can be supplied. A dishonest decoder would test a
-different contract and is not used as a replacement control. These three
-mutations are unavailable through the public API; no control claims to
-exercise them. The original wrong-blame sequence remains an ordinary test.
+One public `codec::check` states all properties for exploration and replay.
+`ExcessReleasedFirst` was an action property and remains a transition check.
 
-All twelve searches completed with `Holds`, totaling 38,357 states and
-413,088 transitions in 4.77 seconds of exploration in the command run.
-Two ordinary tests also passed: the wrong-blame
-replay and delivery of a successful item before its pending refusal.
-These counts describe the run, not an assertion about future runs.
+| Deleted property | Replacement |
+|---|---|
+| `Charged` | Cached charge equals live allocation plus held bytes when no stream is borrowed. |
+| `BudgetKept` | Settled accounting with no excess stays within the shared budget. |
+| `ExcessLive` | The excess owner has a live stream. |
+| `PendingVisited` | A pending error has a closed entry in the ready set. |
+| `ReadyHasEntry` | Ready keys have entries and the entry count fits the limit. |
+| `ExcessReleasedFirst` | The next visit refuses and releases the excess owner while preserving the other entries. |
+
+The controls change the production accounting decisions under the
+`explore` feature. Normal builds have neither their selector nor their
+mutated branches. Each is registered in `cargo xtask explore codec` and
+must produce `Violated(BudgetKept)`.
+
+| Deleted configuration | Production control | Shortest violation in TLC |
+|---|---|---|
+| `Demux_without_chargeopenheld` | `AdmitUnchargedFactory` bypasses the factory-held admission guard. | depth 3 |
+| `Demux_without_chargeexcess` | `ForgetExcess` settles the charge without recording its excess owner. | depth 5 |
+| `Demux_without_blamegrower` | `BlameUnchanged` assigns excess to the last borrowed stream even when it did not grow. | depth 7 |
+
+The wrong-blame replay and delivery of a successful item before its pending
+refusal remain ordinary tests and use the same property check.
+
+`cargo xtask explore codec` completed on 2026-11-13, in the test profile, on a
+loaded workstation. These counts describe the run; no test asserts them.
+
+| Exploration | Verdict | States | Transitions | Time |
+| --- | --- | ---: | ---: | ---: |
+| Every order of eleven owner calls | holds within eleven calls | 7,940,524 | 710,328,248 | 1,411 s |
+| `AdmitUnchargedFactory` | `BudgetKept` | 82 | 395 | 0.6 ms |
+| `ForgetExcess` | `BudgetKept` | 483 | 4,200 | 6 ms |
+| `BlameUnchanged` | `BudgetKept` | 29,468 | 462,750 | 0.9 s |
+
+TLC kept 29,167 distinct abstract states. The Rust count is larger because
+each real state holds buffer cursors, capacities and offsets where the model
+held one allocation count per stream.
 
 ## Kani
 

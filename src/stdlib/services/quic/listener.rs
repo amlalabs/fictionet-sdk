@@ -22,9 +22,16 @@ pub struct Accepted {
     pub budget: Budget,
 }
 
+/// Makes an admitted connection's TLS run state from the run's entropy
+/// and the world's instant when the listener admits the connection.
+pub type MakeRunState = Arc<dyn Fn(&dyn crate::Entropy, Instant) -> rustls::RunState + Send + Sync>;
+
 /// Limits and configuration shared by connections on a listener.
 #[derive(Clone)]
 pub struct ListenerConfig {
+    /// Makes each admitted connection's TLS run state: its randomness, its
+    /// time, and the session store the listener's connections share.
+    pub run_state: MakeRunState,
     /// Packet protection, connection identifiers and wire admission.
     pub endpoint: Arc<quinn_proto::EndpointConfig>,
     /// TLS and transport settings for new connections.
@@ -55,15 +62,23 @@ struct Session {
     routing: bool,
 }
 
+/// A session's timer, named by the session's id, generation included.
+type SessionTimer = (ChildId, <QuicLayer as Layer>::Timer);
+
+/// The listener's environment: its sessions' timers.
+type ListenerEnv<'e> = Env<'e, (), SessionTimer>;
+
 impl Session {
-    /// Calls the connection's engine in the connection's own budget.
+    /// Calls the connection's engine in the connection's own budget, with
+    /// its timers named by `id`, its own.
     fn call<R>(
         &mut self,
-        env: &mut Env<'_, ()>,
+        env: &mut ListenerEnv<'_>,
+        id: ChildId,
         call: impl FnOnce(&mut QuicLayer, &mut Env<'_, ()>) -> R,
     ) -> R {
         let Self { layer, share, .. } = self;
-        env.scoped_in(&share.budget, |report| report, |env| call(layer, env))
+        env.scoped_in(&share.budget, layer, |report| report, id, call)
     }
 }
 
@@ -247,7 +262,7 @@ impl Listener {
             .filter_map(QuicLayer::version)
     }
 
-    fn init(&mut self, env: &mut Env<'_, ()>) -> bool {
+    fn init(&mut self, env: &mut ListenerEnv<'_>) -> bool {
         if self.initialized {
             return true;
         }
@@ -276,7 +291,7 @@ impl Listener {
         true
     }
 
-    fn now(&self, env: &Env<'_, ()>) -> Result<EngineInstant, Error> {
+    fn now(&self, env: &ListenerEnv<'_>) -> Result<EngineInstant, Error> {
         self.epoch
             .checked_add(env.now().since_start())
             .ok_or(Error::Time)
@@ -302,13 +317,15 @@ impl Listener {
             .or_else(|| self.sessions.ids().next())
     }
 
-    fn retire(&mut self, id: ChildId) {
+    /// Removes connection `id`, whose timers go with it.
+    fn retire(&mut self, env: &mut ListenerEnv<'_>, id: ChildId) {
         let Session {
             layer,
             share,
             announced,
             ..
         } = self.sessions.remove(id).unwrap();
+        env.disarm_where(|(session, _)| *session == id);
         if announced {
             self.up = Some(MuxEvent::Closed(id));
         }
@@ -327,7 +344,7 @@ impl Listener {
     /// A share of the listener's budget and the stream slots for one more
     /// connection, or `None` when the listener has no room for it. Shares
     /// whose storage is all freed come back first.
-    fn admit(&mut self, env: &Env<'_, ()>) -> Option<(Share, Slots<Channel>)> {
+    fn admit(&mut self, env: &ListenerEnv<'_>) -> Option<(Share, Slots<Channel>)> {
         let released = self.released.as_mut()?;
         released.retain(|share| !share.freed());
         if self.sessions.len() + released.len() >= self.config.connections {
@@ -350,21 +367,22 @@ impl Layer for Listener {
     type Lower = Datagrams<SocketAddr>;
     type Upper = Connections;
     type Report = ();
-    type Timer = ();
+    /// Each connection's timers are its own, named by its id.
+    type Timer = SessionTimer;
     type Work = ();
     type Done = ();
     type Error = Error;
 
     fn on_event(
         &mut self,
-        env: &mut Env<'_, ()>,
+        env: &mut ListenerEnv<'_>,
         event: DatagramEvent<SocketAddr>,
     ) -> Result<Admit<DatagramEvent<SocketAddr>>, Error> {
         match event {
             DatagramEvent::Sent(count) => {
                 if let Some(id) = self.flight.complete(count)? {
                     let session = self.sessions.get_mut(id).expect("send owner retained");
-                    let _ = session.call(env, |layer, env| {
+                    let _ = session.call(env, id, |layer, env| {
                         layer.on_event(env, DatagramEvent::Sent(1))
                     })?;
                 }
@@ -375,6 +393,9 @@ impl Layer for Listener {
                 self.wire = None;
                 self.flight = Transmission::Idle;
                 self.endpoint = None;
+                // The socket is gone, and with it every connection's use
+                // for time: the connections are only retired from here on.
+                env.disarm_where(|_| true);
             }
             DatagramEvent::Datagram(datagram) => {
                 if self.ended {
@@ -421,10 +442,10 @@ impl Layer for Listener {
                 let transmit = match event {
                     Some(quinn_proto::DatagramEvent::ConnectionEvent(handle, event)) => {
                         if let Some(id) = self.routed(handle) {
-                            let layer = &mut self.sessions.get_mut(id).unwrap().layer;
-                            layer.connection.as_mut().unwrap().1.handle_event(event);
-                            layer.update_deadline();
-                            layer.scan = layer.channels.len();
+                            let session = self.sessions.get_mut(id).unwrap();
+                            session.call(env, id, |layer, env| {
+                                layer.connection_event(env, now, event)
+                            });
                         }
                         None
                     }
@@ -440,6 +461,14 @@ impl Layer for Listener {
                                 .map_err(|refused| endpoint.ignore(refused.into_incoming()))
                                 .ok()
                         } else if let Some((share, channels)) = self.admit(env) {
+                            let mut layer = QuicLayer::with_channels(
+                                None,
+                                self.epoch,
+                                channels,
+                                self.config.cancel,
+                                (self.config.run_state)(env.entropy(), env.now()),
+                            );
+                            layer.clock.tick(&mut layer.tls, env.now());
                             match response
                                 .fill(|buf| {
                                     Ok::<_, ()>(self.endpoint.as_mut().unwrap().accept(
@@ -448,19 +477,13 @@ impl Layer for Listener {
                                         buf,
                                         None,
                                         Some(&share.budget),
+                                        &mut layer.tls,
                                     ))
                                 })
                                 .expect("accept response fits a UDP payload")
                             {
                                 Ok(connection) => {
-                                    let mut layer = QuicLayer::with_channels(
-                                        None,
-                                        self.epoch,
-                                        channels,
-                                        self.config.cancel,
-                                    );
                                     layer.connection = Some(connection);
-                                    layer.update_deadline();
                                     let child = self
                                         .sessions
                                         .insert(Session {
@@ -475,7 +498,9 @@ impl Layer for Listener {
                                             unreachable!("connection slot admitted")
                                         });
                                     let id = child.id();
-                                    self.sessions.get_mut(id).unwrap().opening = Some(child);
+                                    let session = self.sessions.get_mut(id).unwrap();
+                                    session.opening = Some(child);
+                                    session.call(env, id, |layer, env| layer.schedule(env, now));
                                     None
                                 }
                                 Err(error) => error.response,
@@ -507,7 +532,7 @@ impl Layer for Listener {
 
     fn on_command(
         &mut self,
-        env: &mut Env<'_, ()>,
+        env: &mut ListenerEnv<'_>,
         command: ListenerCommand,
     ) -> Result<Admit<ListenerCommand>, Error> {
         if self.ended {
@@ -520,7 +545,8 @@ impl Layer for Listener {
                 let Some(session) = self.sessions.get_mut(id) else {
                     return Ok(Admit::Taken);
                 };
-                let admitted = session.call(env, |layer, env| layer.on_command(env, command))?;
+                let admitted =
+                    session.call(env, id, |layer, env| layer.on_command(env, command))?;
                 return Ok(match admitted {
                     Admit::Taken => Admit::Taken,
                     Admit::Blocked(command) => {
@@ -537,19 +563,19 @@ impl Layer for Listener {
                     session.closing = true;
                     let close =
                         MuxCommand::control(ControlCommand::Close((self.config.cancel)(why)));
-                    let _ = session.call(env, |layer, env| layer.on_command(env, close))?;
+                    let _ = session.call(env, id, |layer, env| layer.on_command(env, close))?;
                 }
             }
         }
         Ok(Admit::Taken)
     }
 
-    fn advance(&mut self, env: &mut Env<'_, ()>) -> Result<bool, Error> {
+    fn advance(&mut self, env: &mut ListenerEnv<'_>) -> Result<bool, Error> {
         if self.ended {
             if self.up.is_none()
                 && let Some(id) = self.after(None)
             {
-                self.retire(id);
+                self.retire(env, id);
                 return Ok(true);
             }
             return Ok(false);
@@ -572,11 +598,11 @@ impl Layer for Listener {
                     session.routing = false;
                 }
                 if let Some(event) = self.endpoint.as_mut().unwrap().handle_event(*handle, event) {
-                    connection.handle_event(event);
+                    session.layer.deliver(event, env.now());
                 }
                 moved = true;
             }
-            moved |= session.call(env, |layer, env| layer.advance(env))?;
+            moved |= session.call(env, id, |layer, env| layer.advance(env))?;
             if session.closing || (!session.announced && session.layer.ending) {
                 moved |= session.layer.take_event().is_some();
             }
@@ -587,7 +613,7 @@ impl Layer for Listener {
                 self.event_cursor = Some(id);
                 let session = self.sessions.get_mut(id).unwrap();
                 if !session.routing && session.layer.is_terminal() {
-                    self.retire(id);
+                    self.retire(env, id);
                     return Ok(true);
                 }
                 if !session.announced && session.layer.connected && !session.layer.ending {
@@ -631,7 +657,7 @@ impl Layer for Listener {
         Ok(moved)
     }
 
-    fn take_command(&mut self, env: &mut Env<'_, ()>) -> Option<DatagramCommand<SocketAddr>> {
+    fn take_command(&mut self, env: &mut ListenerEnv<'_>) -> Option<DatagramCommand<SocketAddr>> {
         if self.ended || !matches!(self.flight, Transmission::Idle) {
             return None;
         }
@@ -643,12 +669,13 @@ impl Layer for Listener {
             let id = self.next(self.send_cursor)?;
             self.send_cursor = Some(id);
             let session = self.sessions.get_mut(id).unwrap();
-            match session.call(env, |layer, env| layer.take_command(env)) {
+            match session.call(env, id, |layer, env| layer.take_command(env)) {
                 Some(DatagramCommand::Send(datagram)) => {
                     self.flight = Transmission::Connection(id);
                     return Some(DatagramCommand::Send(datagram));
                 }
-                Some(DatagramCommand::End) | None => {}
+                Some(DatagramCommand::End) => env.waker().wake_by_ref(),
+                None => {}
             }
         }
         None
@@ -677,28 +704,20 @@ impl Layer for Listener {
         None
     }
 
-    fn deadline(&self) -> Option<(Instant, ())> {
+    /// A connection's timer is due: the connection serves it. One retired
+    /// since has no timers, and an ended listener serves none.
+    fn on_timer(
+        &mut self,
+        env: &mut ListenerEnv<'_>,
+        (id, timer): SessionTimer,
+    ) -> Result<(), Error> {
         if self.ended {
-            return None;
+            return Ok(());
         }
-        self.sessions
-            .ids()
-            .filter_map(|id| self.sessions.get(id).unwrap().layer.deadline())
-            .min()
-    }
-
-    fn on_timer(&mut self, env: &mut Env<'_, ()>, _: ()) -> Result<bool, Error> {
-        if self.ended {
-            return Ok(false);
-        }
-        let mut moved = false;
-        let mut cursor = None;
-        while let Some(id) = self.after(cursor) {
-            cursor = Some(id);
-            let session = self.sessions.get_mut(id).unwrap();
-            moved |= session.call(env, |layer, env| layer.on_timer(env, ()))?;
-        }
-        Ok(moved)
+        let Some(session) = self.sessions.get_mut(id) else {
+            return Ok(());
+        };
+        session.call(env, id, |layer, env| layer.on_timer(env, timer))
     }
 
     fn is_terminal(&self) -> bool {

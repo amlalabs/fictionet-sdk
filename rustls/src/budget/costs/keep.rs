@@ -21,7 +21,6 @@ use crate::crypto::ring::default_provider;
 use crate::msgs::codec::Reader;
 use crate::msgs::handshake::{HandshakeMessagePayload, HandshakePayload};
 use crate::server::danger::{ClientCertVerified, ClientCertVerifier};
-use crate::server::NoServerSessionStorage;
 use crate::sync::Arc;
 use crate::{
     ClientConfig, ClientConnection, DigitallySignedStruct, DistinguishedName, Error,
@@ -161,7 +160,6 @@ fn configs(
         .with_client_cert_verifier(Arc::new(AnyClient(schemes)))
         .with_single_cert(server_chain, key())
         .unwrap();
-    server.session_storage = Arc::new(NoServerSessionStorage {});
     server.send_tls13_tickets = 0;
     let mut client = ClientConfig::builder_with_provider(Arc::new(default_provider()))
         .with_protocol_versions(&[version])
@@ -191,6 +189,7 @@ fn handshake_checking(
     session: &str,
     check_server: bool,
 ) -> (ClientConnection, ServerConnection) {
+    let mut shared = crate::run_state::test_state_without_sessions();
     let client_budget = Checked::new(1 << 30);
     let server_budget = Checked::new(1 << 30);
     let mut client_costs = Costs::new(alloc_name(session, "client"));
@@ -200,6 +199,7 @@ fn handshake_checking(
             client_config.clone(),
             ServerName::try_from("testserver.com").unwrap(),
             BudgetHandle::from_shared(client_budget.clone()),
+            &mut shared,
         )
         .unwrap()
     });
@@ -213,6 +213,7 @@ fn handshake_checking(
             ServerConnection::with_budget(
                 server_config.clone(),
                 BudgetHandle::from_shared(server_budget.clone()),
+                &mut shared,
             )
             .unwrap(),
         );
@@ -231,7 +232,7 @@ fn handshake_checking(
             let mut rest = &wire[..];
             while !rest.is_empty() {
                 assert!(server.read_tls(&mut rest).unwrap() > 0);
-                server.process_new_packets().unwrap();
+                server.process_new_packets(&mut shared).unwrap();
             }
         });
         wire.clear();
@@ -245,7 +246,7 @@ fn handshake_checking(
             let mut rest = &wire[..];
             while !rest.is_empty() {
                 assert!(client.read_tls(&mut rest).unwrap() > 0);
-                client.process_new_packets().unwrap();
+                client.process_new_packets(&mut shared).unwrap();
             }
         });
         if !client.is_handshaking()
@@ -551,6 +552,7 @@ fn a_client_with_a_large_chain_never_fails_its_handshake_for_memory() {
         server_config.max_fragment_size = Some(512);
         let server_config = Arc::new(server_config);
         for start in (0..64 << 10).step_by(4 << 10) {
+            let mut shared = crate::run_state::test_state_without_sessions();
             let limit = Limit::new(start);
             let mut room = start;
             let mut client = loop {
@@ -558,6 +560,7 @@ fn a_client_with_a_large_chain_never_fails_its_handshake_for_memory() {
                     client_config.clone(),
                     ServerName::try_from("testserver.com").unwrap(),
                     BudgetHandle::from_shared(limit.clone()),
+                    &mut shared,
                 ) {
                     Ok(client) => break client,
                     Err(Error::BudgetExhausted) => {
@@ -568,7 +571,7 @@ fn a_client_with_a_large_chain_never_fails_its_handshake_for_memory() {
                     Err(error) => panic!("{version:?} from {start}: {error}"),
                 }
             };
-            let mut server = ServerConnection::new(server_config.clone()).unwrap();
+            let mut server = ServerConnection::new(server_config.clone(), &mut shared).unwrap();
             let mut wire = Vec::new();
             for _ in 0..10_000 {
                 while server.wants_write() {
@@ -591,7 +594,7 @@ fn a_client_with_a_large_chain_never_fails_its_handshake_for_memory() {
                         ),
                     }
                 }
-                if let Err(error) = client.process_new_packets() {
+                if let Err(error) = client.process_new_packets(&mut shared) {
                     panic!("{version:?} from {start} bytes: {error}");
                 }
                 let mut sent = Vec::new();
@@ -602,7 +605,7 @@ fn a_client_with_a_large_chain_never_fails_its_handshake_for_memory() {
                 let mut rest = &sent[..];
                 while !rest.is_empty() {
                     server.read_tls(&mut rest).unwrap();
-                    server.process_new_packets().unwrap();
+                    server.process_new_packets(&mut shared).unwrap();
                 }
                 if !client.is_handshaking() && !server.is_handshaking() && wire.is_empty() {
                     break;

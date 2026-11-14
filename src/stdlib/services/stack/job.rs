@@ -292,14 +292,14 @@ impl<W: Job> Jobs<W> {
             let drained = (running.completed || running.work.is_none())
                 && running.region.as_ref().is_none_or(|region| {
                     (running.work.is_none() || region.poll_job_context_released(cx).is_ready())
-                        && region.region.poll_done(cx).is_ready()
+                        && region.poll_region_done(cx).is_ready()
                 });
             if drained {
                 if let Some(region) = running.region.take() {
-                    if let Some(error) = region.region.take_error()
+                    if let Some(error) = region.take_region_error()
                         && let Some(parent) = fcx
                     {
-                        parent.region.fail(error);
+                        parent.fail_region(error);
                     }
                     self.spare.extend(region.retire_job_context());
                 }

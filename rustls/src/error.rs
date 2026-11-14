@@ -107,6 +107,11 @@ pub enum Error {
     /// room charged for it, and was dropped rather than held unpaid.
     BudgetExhausted,
 
+    /// This side sent its `close_notify` or a fatal alert, or received a
+    /// fatal alert: it protects and sends nothing more (RFC 8446 sections
+    /// 6.1 and 6.2).
+    SendingClosed,
+
     /// The peer sent an oversized record/fragment.
     PeerSentOversizedRecord,
 
@@ -1025,6 +1030,7 @@ impl fmt::Display for Error {
             Self::PeerSentOversizedRecord => write!(f, "peer sent excess record size"),
             Self::HandshakeNotComplete => write!(f, "handshake not complete"),
             Self::BudgetExhausted => write!(f, "no budget for the connection's buffers"),
+            Self::SendingClosed => write!(f, "close_notify or a fatal alert ended sending"),
             Self::NoApplicationProtocol => write!(f, "peer doesn't support any known protocol"),
             Self::FailedToGetCurrentTime => write!(f, "failed to get current time"),
             Self::FailedToGetRandomBytes => write!(f, "failed to get random bytes"),
@@ -1367,6 +1373,7 @@ mod tests {
             Error::FailedToGetRandomBytes,
             Error::HandshakeNotComplete,
             Error::BudgetExhausted,
+            Error::SendingClosed,
             Error::PeerSentOversizedRecord,
             Error::NoApplicationProtocol,
             Error::BadMaxFragmentSize,

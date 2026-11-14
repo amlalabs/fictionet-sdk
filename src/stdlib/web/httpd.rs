@@ -193,7 +193,7 @@ mod sites;
 
 pub use body::{Body, BodyStream};
 #[cfg(feature = "explore")]
-pub use detect::DetectKey;
+pub use detect::{DetectControl, DetectKey};
 pub use detect::{Detect, Http, MakeVersion, Versions};
 pub use handlers::{
     AltSvc, BadGateway, ClientEnd, Exchange, Handler, Later, Reply, Reset, Responses,
@@ -205,9 +205,20 @@ pub use http2::{
     HttpExchange, Opening, Report as Http2Report, RequestHead as Http2RequestHead, RequestTrailers,
     Respond, RespondWork, Responder, ResponseHead, Timer as Http2Timer,
 };
+#[cfg(feature = "explore")]
+pub use http2::{
+    DownKey as Http2DownKey, Http2ServerKey, LayersKey as Http2LayersKey,
+    RouterKey as Http2RouterKey, UpKey as Http2UpKey,
+    exploration_layers_key as http2_layers_key, exploration_server_key as http2_server_key,
+};
+#[cfg(feature = "explore")]
+pub use http2::{ExchangeCommandKey, ExchangeEventKey, HeaderMapKey, Http2Control, Http2Key, OpeningKey, RequestHeadKey as Http2RequestHeadKey, RespondKey};
+#[cfg(feature = "explore")]
+pub use http2::{Http2Flow, Http2StreamFlow};
 pub use http3::{
     Checked as CheckedHttp3Profile, Http3, Local as Http3Stream, Profile as Http3Profile,
     ProfileError as Http3ProfileError, Setting as Http3Setting, Standard as Http3Standard,
+    Timer as Http3Timer,
 };
 /// HTTP/3 with the SDK handler on each exchange.
 pub type Http3Server = fictionet::stdlib::layer::Chain<
@@ -229,6 +240,10 @@ use fictionet_buf::Audit;
 pub use native::{
     Closing, Done as Http1Done, FieldCase, FieldPosition, HeadFormat, Http1, Next,
     Report as Http1Report, Timer as Http1Timer, Upgraded, Work as Http1Work,
+};
+#[cfg(feature = "explore")]
+pub use native::{
+    CommandKey as Http1CommandKey, EventKey as Http1EventKey, Http1Control, Http1Key,
 };
 use response::Dates;
 pub use response::{date_header, http_date};
@@ -463,7 +478,7 @@ impl Drop for Delivery {
 }
 
 /// HTTP's limits and timers, for both versions.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Limits {
     /// Head limits for HTTP/1's decoder.
     pub head: http1::Limits,

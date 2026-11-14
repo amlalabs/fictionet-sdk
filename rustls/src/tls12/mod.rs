@@ -506,9 +506,7 @@ mod tests {
     fn server_ecdhe_remaining_bytes() {
         let mut room = CryptoRoom::new(None);
         assert!(room.reserve(X25519.start_room()));
-        let key = X25519
-            .start(&mut room, &*provider::default_provider().secure_random)
-            .unwrap();
+        let key = X25519.start(&mut room, &mut crypto::ring::Ring).unwrap();
         let server_params = ServerEcdhParams::new(&*key);
         let mut server_buf = Vec::new();
         server_params.encode(&mut server_buf);
@@ -644,7 +642,7 @@ mod message_costs {
             let mut fixture_room = CryptoRoom::new(None);
             assert!(fixture_room.reserve(group.start_room()));
             let exchange = group
-                .start(&mut fixture_room, &*provider.secure_random)
+                .start(&mut fixture_room, &mut crypto::ring::Ring)
                 .unwrap();
             let declared =
                 server_kx_sizes(group.name(), group.public_key_len(), group.ffdhe_group()).unwrap();

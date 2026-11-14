@@ -116,6 +116,61 @@ verus! {
                 == entries(start.arena.slots@.as_ref(), start.at as int, start.marker)
         }
 
+        /// The entries the iteration has still to give, read from its
+        /// position: what `remaining` is, for a container that keeps one.
+        pub(crate) open(super) spec fn entries_left(&self) -> vstd::seq::Seq<(Id<T>, &'a T)> {
+            entries(self.arena.slots@.as_ref(), self.at as int, self.marker)
+        }
+
+        /// The iteration's laws hold, read from its position.
+        pub(crate) open(super) spec fn in_bounds(&self) -> bool {
+            self.at <= self.arena.slots@.len() && self.arena.slots@.len() <= u32::MAX
+        }
+
+        /// From `before`, one step gave `result`: the front entry, with the
+        /// rest left, or nothing when none was left. The position stays in
+        /// bounds exactly when it was.
+        pub(crate) open spec fn moved_on(&self, before: Self, result: Option<(Id<T>, &'a T)>) -> bool {
+            &&& self.in_bounds() == before.in_bounds()
+            &&& match result {
+                Some(item) => before.entries_left().len() > 0 && item == before.entries_left()[0]
+                    && self.entries_left() == before.entries_left().drop_first(),
+                None => before.entries_left().len() == 0 && self.entries_left().len() == 0,
+            }
+        }
+
+        /// The step found a value in slot `index`, the first occupied slot
+        /// from where it began, and moved past it.
+        pub(super) proof fn took(&self, after: Self, index: int)
+            requires after.arena == self.arena, after.marker == self.marker,
+                self.at <= index < self.arena.slots@.len(), after.at == index + 1,
+                entries(self.arena.slots@.as_ref(), index, self.marker) == self.entries_left(),
+                self.arena.slots@[index].value.is_some(),
+            ensures after.moved_on(*self, Some((
+                Id { index: index as u32, generation: self.arena.slots@[index].generation, _of: self.marker },
+                &self.arena.slots@[index].value.unwrap(),
+            ))),
+        {
+            let slots = self.arena.slots@.as_ref();
+            assert(entries(slots, index, self.marker).drop_first() =~= entries(slots, index + 1, self.marker));
+        }
+
+        /// The step found no value from where it began to the last slot.
+        pub(super) proof fn ran_out(&self, after: Self)
+            requires after.scanned_from(*self), after.at >= after.arena.slots@.len(),
+            ensures after.moved_on(*self, None),
+        {
+        }
+
+        /// The entries left, the laws and the decrease are those the
+        /// iterator specification gives.
+        pub(crate) proof fn entries_are_remaining(&self)
+            ensures self.entries_left() == vstd::std_specs::iter::IteratorSpec::remaining(self),
+                self.in_bounds() == vstd::std_specs::iter::IteratorSpec::obeys_prophetic_iter_laws(self),
+                vstd::std_specs::iter::IteratorSpec::decrease(self) == Some(self.entries_left().len()),
+        {
+        }
+
         /// The entries left are no more than the slots left.
         pub(super) proof fn remaining_fit(&self)
             ensures self.at <= self.arena.slots@.len() && self.arena.slots@.len() <= u32::MAX ==>
@@ -134,6 +189,67 @@ verus! {
             self.slot_index() == other.slot_index()
                 && self.slot_generation() == other.slot_generation()
         }
+    }
+
+    impl<T> vstd::std_specs::cmp::PartialOrdSpecImpl for Id<T> {
+        open spec fn obeys_partial_cmp_spec() -> bool { true }
+        open spec fn partial_cmp_spec(&self, other: &Self) -> Option<core::cmp::Ordering> {
+            Some(id_order(*self, *other))
+        }
+    }
+
+    impl<T> vstd::std_specs::cmp::OrdSpecImpl for Id<T> {
+        open spec fn obeys_cmp_spec() -> bool { true }
+        open spec fn cmp_spec(&self, other: &Self) -> core::cmp::Ordering {
+            id_order(*self, *other)
+        }
+    }
+
+    /// Ids order by slot and then by generation.
+    pub open spec fn id_order<T>(first: Id<T>, second: Id<T>) -> core::cmp::Ordering {
+        if first.slot_index() < second.slot_index() {
+            core::cmp::Ordering::Less
+        } else if first.slot_index() > second.slot_index() {
+            core::cmp::Ordering::Greater
+        } else if first.slot_generation() < second.slot_generation() {
+            core::cmp::Ordering::Less
+        } else if first.slot_generation() > second.slot_generation() {
+            core::cmp::Ordering::Greater
+        } else {
+            core::cmp::Ordering::Equal
+        }
+    }
+
+    /// This trusted fact says the marker of an id has one value. The marker
+    /// is zero-sized, which `IdType::new` asserts at compile time; Verus
+    /// rejects the function-pointer type inside it, so it is an opaque type
+    /// to Verus and Verus cannot see this itself.
+    pub axiom fn one_marker<T>(first: IdType<T>, second: IdType<T>)
+        ensures first == second;
+
+    /// Two ids are the same value exactly when their slots and generations
+    /// are the same.
+    pub proof fn ids_concrete<T>()
+        ensures vstd::laws_eq::obeys_concrete_eq::<Id<T>>(),
+    {
+        reveal(vstd::laws_eq::obeys_concrete_eq);
+        assert forall|x: Id<T>, y: Id<T>|
+            vstd::std_specs::cmp::PartialEqSpec::eq_spec(&x, &y) <==> x == y by {
+            if x.index == y.index && x.generation == y.generation {
+                one_marker(x._of, y._of);
+            }
+        }
+    }
+
+    /// Ids obey the comparison laws: their order is that of their slot and
+    /// generation pairs.
+    pub proof fn ids_ordered<T>()
+        ensures vstd::laws_cmp::obeys_cmp::<Id<T>>(),
+    {
+        reveal(vstd::laws_eq::obeys_eq_spec_properties);
+        reveal(vstd::laws_cmp::obeys_partial_cmp_spec_properties);
+        reveal(vstd::laws_cmp::obeys_cmp_partial_ord);
+        reveal(vstd::laws_cmp::obeys_cmp_ord);
     }
 
     pub(super) proof fn occupied_update<T>(slots: vstd::seq::Seq<Slot<T>>, at: int, value: Slot<T>)

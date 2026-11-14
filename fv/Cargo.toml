@@ -12,8 +12,10 @@ description = "Fictionet's specifications as fuzz targets, for proofs about the 
 cargo-fuzz = true
 
 [dependencies]
-fictionet = { path = ".." }
-rustls = { package = "fictionet-rustls", path = "../rustls", default-features = false, features = ["std", "ring", "tls12"] }
+# No default features: the real socket link (`listen`) stays out of every
+# binary we prove, so none can make a network system call through it.
+fictionet = { path = "..", default-features = false }
+rustls = { package = "fictionet-rustls", path = "../rustls", default-features = false, features = ["std", "ring"] }
 quinn-proto = { package = "fictionet-quinn-proto", path = "../quinn-proto", default-features = false }
 smoltcp = { path = "../smoltcp", default-features = false }
 # Without libFuzzer linked in: `cargo xtask fv` links its own driver, and
@@ -28,13 +30,15 @@ http = "1"
 # takes its datagrams as BytesMut.
 ring = "0.17"
 bytes = "1"
-
-# The explore example drives the same specifications through the explorer.
-[dev-dependencies]
-fictionet-explore = { path = "../explore" }
+# The quic harness keeps a fork of every packet key rustls makes, to open
+# each datagram with it as well as with ring.
+fictionet-buf = { path = "../buf" }
 
 [features]
-libfuzzer = ["libfuzzer-sys/link_libfuzzer"]
+libfuzzer = ["libfuzzer-sys/link_libfuzzer", "reasons"]
+# Failure reasons formatted with the values they name, for the explorer
+# and libFuzzer. The proved binaries format nothing.
+reasons = []
 
 # Not part of the SDK's workspace.
 [workspace]
@@ -132,6 +136,34 @@ bench = false
 [[bin]]
 name = "http2"
 path = "fuzz_targets/http2.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "websocket"
+path = "fuzz_targets/websocket.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "qpack"
+path = "fuzz_targets/qpack.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "dns"
+path = "fuzz_targets/dns.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "http3"
+path = "fuzz_targets/http3.rs"
 test = false
 doc = false
 bench = false

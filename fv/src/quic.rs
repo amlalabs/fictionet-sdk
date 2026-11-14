@@ -11,17 +11,24 @@
 //! The specification is stated over what each side puts on the wire and
 //! what its application reads, each independent of quinn-proto's state:
 //!
-//! * Every QUIC packet either side protects goes through a packet key
-//!   written here around rustls's. It opens the packet with *ring* under
-//!   the nonce of RFC 9001 section 5.3, keeps every packet number used
-//!   under each key, and parses the plaintext as RFC 9000 section 19
-//!   frames. From the frames it keeps what each side allowed its peer
-//!   (MAX_DATA, MAX_STREAM_DATA, MAX_STREAMS, on top of the windows the
-//!   peer's configuration sets) and what each side sent (STREAM frames,
-//!   final sizes, PATH_CHALLENGE). Every packet the server opens is
-//!   opened again here, so plaintext that does not authenticate is
-//!   caught, and the server's Handshake packets and PATH_RESPONSE frames
-//!   are what this harness counts as address validation.
+//! * Every packet key and header protection key either side's key
+//!   schedule makes passes through a QUIC algorithm written here around
+//!   rustls's, which keeps the key's bytes and a fork of rustls's key.
+//!   Every datagram either side sends is read here: each packet's header
+//!   protection is removed with *ring* (RFC 9001 section 5.4), its packet
+//!   number decoded (RFC 9000 appendix A.3), and the packet opened with
+//!   *ring* under the nonce of RFC 9001 section 5.3. Every packet number
+//!   used in each space and under each key is kept, and the plaintext is
+//!   parsed as RFC 9000 section 19 frames. From the frames it keeps what
+//!   each side allowed its peer (MAX_DATA, MAX_STREAM_DATA, MAX_STREAMS,
+//!   on top of the windows the peer's configuration sets) and what each
+//!   side sent (STREAM frames, final sizes, PATH_CHALLENGE). Every packet
+//!   of every datagram either side receives is opened under each of its
+//!   keys with *ring* and with the fork of rustls's key, so an authentic
+//!   packet rustls refuses, or plaintext from one that does not
+//!   authenticate, is caught. Handshake packets and PATH_RESPONSE frames
+//!   that reach a server connection and open under its keys are what this
+//!   harness counts as address validation.
 //! * The bytes the server sends to and receives from each address are
 //!   counted here, as are Version Negotiation and Retry packets, read
 //!   from the long headers.
@@ -43,11 +50,12 @@
 //! (key, nonce) pair is used twice; frames only where RFC 9000 section
 //! 12.4 allows them, and NEW_TOKEN and HANDSHAKE_DONE only from a server.
 //!
-//! The run is deterministic but for one thing: quinn-proto takes
-//! `std::time::Instant`, which only the clock can make, so the run reads
-//! the clock once for an epoch and uses only times relative to it. Its
-//! random numbers come from seeds in the input, rustls's through the
-//! provider of `tls.rs`, and the wall clock its tokens use is fixed.
+//! The run is deterministic but for one thing: quinn-proto's API takes
+//! `std::time::Instant` (quinn-proto/src/lib.rs), whose only constructor
+//! is `Instant::now()`, so the run reads the clock once for an epoch and
+//! uses only times relative to it. Its random numbers come from seeds in
+//! the input, rustls's through the run state of `tls.rs`, and the wall
+//! clock its tokens use is fixed.
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -56,6 +64,7 @@ use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use bytes::BytesMut;
+use fictionet_buf::Fork;
 use quinn_proto::crypto::rustls::{QuicClientConfig, QuicServerConfig};
 use quinn_proto::{
     ClientConfig, Connection, ConnectionHandle, DatagramEvent, Dir, Endpoint, EndpointConfig,
@@ -64,11 +73,11 @@ use quinn_proto::{
 use ring::aead;
 use rustls::crypto::CipherSuiteCommon;
 use rustls::crypto::cipher::{AeadKey, Iv};
-use rustls::quic::{Algorithm, HeaderProtectionKey, PacketKey, Tag};
-use rustls::{Error, SupportedCipherSuite, Tls13CipherSuite};
+use rustls::quic::{Algorithm, HeaderProtectionKey, PacketKey};
+use rustls::{RunState, SupportedCipherSuite, Tls13CipherSuite};
 
 use crate::input::Input;
-use crate::tls::{FixedTime, Group, NOW, Random, nonce, provider, roots, server_chain};
+use crate::tls::{Group, NOW, Random, nonce, provider, roots, run_state, server_chain};
 
 // ---------------------------------------------------------------------
 // The configuration both sides run with: the windows here are what each
@@ -84,6 +93,11 @@ const STREAMS: u64 = 3;
 
 const V1: u32 = 1;
 const V2: u32 = 0x6b33_43cf;
+
+/// The length of the connection IDs both endpoints issue, which a short
+/// header does not carry: `EndpointConfig::new` gives each endpoint
+/// quinn-proto's `HashedConnectionIdGenerator`, whose IDs are 8 bytes.
+const CID_LEN: usize = 8;
 
 fn addr(last: u8, port: u16) -> SocketAddr {
     SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::new(10, 0, 0, last), port))
@@ -318,58 +332,229 @@ fn kind(packet: &[u8]) -> Kind {
     }
 }
 
-/// The long-header packets of a datagram, in order, as (kind, token of
-/// an Initial). Stops at a short header or at bytes that do not parse.
-fn long_packets(mut d: &[u8]) -> Vec<(Kind, Vec<u8>)> {
+/// A packet number space (RFC 9000 section 12.3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Space {
+    Initial,
+    Handshake,
+    Data,
+}
+
+fn space(kind: Kind) -> Option<Space> {
+    match kind {
+        Kind::Initial => Some(Space::Initial),
+        Kind::Handshake => Some(Space::Handshake),
+        Kind::ZeroRtt | Kind::Short => Some(Space::Data),
+        Kind::Retry | Kind::VersionNegotiation | Kind::Unknown => None,
+    }
+}
+
+/// One packet of a datagram.
+struct Packet<'a> {
+    kind: Kind,
+    /// The token of an Initial.
+    token: &'a [u8],
+    /// A packet with packet protection: all its bytes, and where its
+    /// Packet Number field starts.
+    protected: Option<(&'a [u8], usize)>,
+}
+
+/// The packets of a datagram, in order (RFC 9000 sections 12.2 and 17).
+/// A short header runs to the end of the datagram. Stops at a long header
+/// of an unknown version or at bytes that do not parse.
+fn packets(mut d: &[u8]) -> Vec<Packet<'_>> {
     let mut out = Vec::new();
-    while let Some(k) = Some(kind(d)) {
-        if matches!(k, Kind::Short | Kind::Unknown) {
-            break;
+    while !d.is_empty() {
+        let k = kind(d);
+        match k {
+            Kind::Unknown => break,
+            Kind::Short => {
+                out.push(Packet {
+                    kind: k,
+                    token: &[],
+                    protected: (d.len() > 1 + CID_LEN).then_some((d, 1 + CID_LEN)),
+                });
+                break;
+            }
+            _ => {}
         }
-        let Some(parsed) = (|| {
-            let mut b = d.get(5..)?;
+        let whole = d;
+        let Some((token, pn_offset, rest)) = (|| {
+            let mut b = whole.get(5..)?;
             let dcid = *b.first()?;
             take(&mut b, 1 + u64::from(dcid))?;
             let scid = *b.first()?;
             take(&mut b, 1 + u64::from(scid))?;
             if matches!(k, Kind::VersionNegotiation | Kind::Retry) {
-                return Some((Vec::new(), &[][..]));
+                return Some((&[][..], None, &[][..]));
             }
             let token = if k == Kind::Initial {
                 let len = varint(&mut b)?;
-                take(&mut b, len)?.to_vec()
+                take(&mut b, len)?
             } else {
-                Vec::new()
+                &[]
             };
             let len = varint(&mut b)?;
+            let pn_offset = whole.len() - b.len();
             take(&mut b, len)?;
-            Some((token, b))
+            Some((token, Some(pn_offset), b))
         })() else {
-            out.push((k, Vec::new()));
+            out.push(Packet {
+                kind: k,
+                token: &[],
+                protected: None,
+            });
             break;
         };
-        out.push((k, parsed.0));
-        d = parsed.1;
-        if d.is_empty() {
-            break;
-        }
+        let protected = pn_offset.map(|at| (&whole[..whole.len() - rest.len()], at));
+        out.push(Packet {
+            kind: k,
+            token,
+            protected,
+        });
+        d = rest;
     }
     out
+}
+
+/// RFC 9001 section 5.4: removes header protection under `hp`, giving
+/// the header as it was protected (the associated data of section 5.3),
+/// the truncated packet number, and its length in bits.
+fn unprotect(
+    hp: &aead::quic::HeaderProtectionKey,
+    packet: &[u8],
+    pn_offset: usize,
+) -> Option<(Vec<u8>, u64, u32)> {
+    // Section 5.4.2: the sample starts four bytes after the start of the
+    // Packet Number field.
+    let start = pn_offset + 4;
+    let sample = packet.get(start..start + hp.algorithm().sample_len())?;
+    let mask = hp.new_mask(sample).ok()?;
+    let mut header = packet[..start].to_vec();
+    // Section 5.4.1: four bits of a long header's first byte are masked,
+    // five of a short header's; the packet number length is in the
+    // unmasked byte.
+    header[0] ^= mask[0] & if header[0] & 0x80 != 0 { 0x0f } else { 0x1f };
+    let len = usize::from(header[0] & 3) + 1;
+    header.truncate(pn_offset + len);
+    let mut truncated = 0;
+    for (b, m) in header[pn_offset..].iter_mut().zip(&mask[1..]) {
+        *b ^= m;
+        truncated = truncated << 8 | u64::from(*b);
+    }
+    Some((header, truncated, 8 * len as u32))
+}
+
+/// RFC 9000 appendix A.3: the full packet number, from its truncated
+/// bits and the largest packet number before it in its space.
+fn decode_pn(largest: Option<u64>, truncated: u64, bits: u32) -> u64 {
+    let expected = largest.map_or(0, |l| l + 1);
+    let win = 1u64 << bits;
+    let hwin = win / 2;
+    let candidate = (expected & !(win - 1)) | truncated;
+    if candidate + hwin <= expected && candidate < (1 << 62) - win {
+        candidate + win
+    } else if candidate > expected + hwin && candidate >= win {
+        candidate - win
+    } else {
+        candidate
+    }
 }
 
 // ---------------------------------------------------------------------
 // Packet protection, watched.
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Side {
     Client = 0,
     Server = 1,
 }
 
+/// Who put a datagram on the wire.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Sender {
+    Client,
+    /// A server connection.
+    Server(usize),
+    /// An endpoint without a connection: Version Negotiation, Retry, a
+    /// stateless reset, a refusal.
+    Endpoint(Side),
+}
+
+impl Sender {
+    fn side(self) -> Side {
+        match self {
+            Sender::Client => Side::Client,
+            Sender::Server(_) => Side::Server,
+            Sender::Endpoint(side) => side,
+        }
+    }
+}
+
+/// A packet key one side's key schedule made.
+struct Key {
+    side: Side,
+    /// The server connection it was made for.
+    conn: Option<usize>,
+    key: Vec<u8>,
+    iv: [u8; 12],
+    alg: &'static aead::Algorithm,
+    /// A fork of the key rustls made, which opens as rustls's does.
+    rustls: PacketKey,
+}
+
+impl Key {
+    /// RFC 9001 section 5.3: opens `sealed` (ciphertext and tag) with
+    /// *ring* under the nonce for `pn`, with the header as associated
+    /// data.
+    fn open(&self, pn: u64, header: &[u8], sealed: &[u8]) -> Option<Vec<u8>> {
+        let key = aead::LessSafeKey::new(aead::UnboundKey::new(self.alg, &self.key).ok()?);
+        let mut buf = sealed.to_vec();
+        let plain = key
+            .open_in_place(
+                aead::Nonce::assume_unique_for_key(nonce(&self.iv, pn)),
+                aead::Aad::from(header),
+                &mut buf,
+            )
+            .ok()?;
+        Some(plain.to_vec())
+    }
+
+    /// What rustls's key opens `sealed` to.
+    fn rustls_open(&self, pn: u64, header: &[u8], sealed: &[u8]) -> Option<Vec<u8>> {
+        let mut buf = sealed.to_vec();
+        let plain = self.rustls.decrypt_in_place(pn, header, &mut buf).ok()?;
+        Some(plain.to_vec())
+    }
+}
+
+/// A header protection key one side's key schedule made, as *ring* makes
+/// it from the same bytes.
+struct HeaderKey {
+    side: Side,
+    key: aead::quic::HeaderProtectionKey,
+}
+
+/// A packet one side sent, opened: the key that opened it (an index in
+/// `Log::keys`), its packet number, header and plaintext.
+struct Opened {
+    kind: Kind,
+    key: usize,
+    pn: u64,
+    header: Vec<u8>,
+    plain: Vec<u8>,
+}
+
+/// A packet one side received that opens under one of its keys: the
+/// server connection the key was made for, and the plaintext.
+struct Arrived {
+    kind: Kind,
+    conn: Option<usize>,
+    plain: Vec<u8>,
+}
+
 #[derive(Default)]
 struct SideLog {
-    /// The last packet number protected under each key, by key.
-    last_pn: BTreeMap<usize, u64>,
     /// What the peer allows this side: MAX_DATA, MAX_STREAM_DATA by
     /// stream, MAX_STREAMS (bidirectional, unidirectional).
     max_data: u64,
@@ -384,18 +569,29 @@ struct SideLog {
 #[derive(Default)]
 struct Log {
     sides: [SideLog; 2],
+    /// Every packet key and header protection key made, in order.
+    keys: Vec<Key>,
+    header_keys: Vec<HeaderKey>,
+    /// The server connection whose code is running, which the keys made
+    /// meanwhile belong to.
+    serving: Option<usize>,
+    /// The last packet number each sender sent in each space.
+    last_pn: BTreeMap<(Sender, Space), u64>,
+    /// The header protection key and packet key that last opened a
+    /// packet of each sender and space: where the next search starts.
+    last_keys: BTreeMap<(Sender, Space), (usize, usize)>,
+    /// Every packet sent, by its bytes on the wire, with the packet number
+    /// and header it was sealed with.
+    sealed: BTreeMap<Vec<u8>, (u64, Vec<u8>)>,
+    /// The largest packet number each side received in each space, of
+    /// packets that open.
+    largest_received: BTreeMap<(Side, Space), u64>,
     /// (key, nonce) pairs used under Handshake and 1-RTT keys.
     nonces: BTreeSet<(Vec<u8>, [u8; 12])>,
-    keys: usize,
-    /// The server connection handling the datagram being delivered.
-    conn: Option<usize>,
-    /// PATH_CHALLENGE data the server protected and has not yet given a
-    /// path to.
-    challenges: Vec<[u8; 8]>,
     /// The paths (connection, address) each PATH_CHALLENGE went on.
     challenged: BTreeMap<[u8; 8], BTreeSet<(usize, SocketAddr)>>,
-    /// Server connections that opened a Handshake packet, which validates
-    /// the client's address (RFC 9000 section 8.1).
+    /// Server connections whose client address is validated (RFC 9000
+    /// section 8.1).
     validated: BTreeSet<usize>,
     /// Paths that a PATH_RESPONSE validated (section 8.2.3).
     paths: BTreeSet<(usize, SocketAddr)>,
@@ -407,6 +603,11 @@ thread_local! {
 
 fn with_log<R>(f: impl FnOnce(&mut Log) -> R) -> R {
     LOG.with(|log| f(&mut log.borrow_mut()))
+}
+
+/// Keys made from here on belong to server connection `conn`.
+fn serving(conn: Option<usize>) {
+    with_log(|log| log.serving = conn);
 }
 
 fn fresh_side() -> SideLog {
@@ -421,36 +622,38 @@ struct WatchedAlgorithm {
     side: Side,
     inner: &'static dyn Algorithm,
     alg: &'static aead::Algorithm,
-}
-
-struct WatchedKey {
-    side: Side,
-    id: usize,
-    key: Vec<u8>,
-    iv: [u8; 12],
-    alg: &'static aead::Algorithm,
-    inner: Box<dyn PacketKey>,
+    header_alg: &'static aead::quic::Algorithm,
 }
 
 impl Algorithm for WatchedAlgorithm {
-    fn packet_key(&self, key: AeadKey, iv: Iv) -> Box<dyn PacketKey> {
+    fn packet_key(&self, key: AeadKey, iv: Iv) -> PacketKey {
         let bytes = key.as_ref().to_vec();
         let ivb: [u8; 12] = iv.as_ref().try_into().expect("a 12-byte IV");
-        let id = with_log(|log| {
-            log.keys += 1;
-            log.keys
+        let made = self.inner.packet_key(key, iv);
+        let rustls = made.fork();
+        with_log(|log| {
+            let conn = log.serving.filter(|_| self.side == Side::Server);
+            log.keys.push(Key {
+                side: self.side,
+                conn,
+                key: bytes,
+                iv: ivb,
+                alg: self.alg,
+                rustls,
+            });
         });
-        Box::new(WatchedKey {
-            side: self.side,
-            id,
-            key: bytes,
-            iv: ivb,
-            alg: self.alg,
-            inner: self.inner.packet_key(key, iv),
-        })
+        made
     }
 
-    fn header_protection_key(&self, key: AeadKey) -> Box<dyn HeaderProtectionKey> {
+    fn header_protection_key(&self, key: AeadKey) -> HeaderProtectionKey {
+        let ring = aead::quic::HeaderProtectionKey::new(self.header_alg, key.as_ref())
+            .expect("a key of the suite's length");
+        with_log(|log| {
+            log.header_keys.push(HeaderKey {
+                side: self.side,
+                key: ring,
+            })
+        });
         self.inner.header_protection_key(key)
     }
 
@@ -459,63 +662,61 @@ impl Algorithm for WatchedAlgorithm {
     }
 }
 
-impl WatchedKey {
-    /// RFC 9001 section 5.3: opens `sealed` (ciphertext and tag) under
-    /// the nonce for `pn`, with the header as associated data.
-    fn open(&self, pn: u64, header: &[u8], sealed: &[u8]) -> Option<Vec<u8>> {
-        let key = aead::LessSafeKey::new(aead::UnboundKey::new(self.alg, &self.key).ok()?);
-        let mut buf = sealed.to_vec();
-        let plain = key
-            .open_in_place(
-                aead::Nonce::assume_unique_for_key(nonce(&self.iv, pn)),
-                aead::Aad::from(header),
-                &mut buf,
-            )
-            .ok()?;
-        Some(plain.to_vec())
+impl Log {
+    /// Finds the keys `side` sealed `packet` with: its header protection
+    /// removed under each of the side's header protection keys, its
+    /// packet number decoded after `largest`, it is opened under each of
+    /// the side's packet keys. `first` is tried first.
+    fn open_sent(
+        &self,
+        side: Side,
+        packet: &[u8],
+        pn_offset: usize,
+        largest: Option<u64>,
+        first: Option<(usize, usize)>,
+    ) -> Option<(usize, usize, Opened)> {
+        let hps = newest_first(self.header_keys.len(), first.map(|f| f.0), |i| {
+            self.header_keys[i].side == side
+        });
+        let keys = newest_first(self.keys.len(), first.map(|f| f.1), |i| {
+            self.keys[i].side == side
+        });
+        for &h in &hps {
+            let Some((header, truncated, bits)) =
+                unprotect(&self.header_keys[h].key, packet, pn_offset)
+            else {
+                continue;
+            };
+            let pn = decode_pn(largest, truncated, bits);
+            let sealed = &packet[header.len()..];
+            for &k in &keys {
+                if let Some(plain) = self.keys[k].open(pn, &header, sealed) {
+                    let kind = kind(&header);
+                    return Some((
+                        h,
+                        k,
+                        Opened {
+                            kind,
+                            key: k,
+                            pn,
+                            header,
+                            plain,
+                        },
+                    ));
+                }
+            }
+        }
+        None
     }
 }
 
-impl PacketKey for WatchedKey {
-    fn encrypt_in_place(
-        &self,
-        packet_number: u64,
-        header: &[u8],
-        payload: &mut [u8],
-    ) -> Result<Tag, Error> {
-        let plain = payload.to_vec();
-        let tag = self
-            .inner
-            .encrypt_in_place(packet_number, header, payload)?;
-        let mut sealed = payload.to_vec();
-        sealed.extend_from_slice(tag.as_ref());
-        protected(self, packet_number, header, &plain, &sealed);
-        Ok(tag)
-    }
-
-    fn decrypt_in_place<'a>(
-        &self,
-        packet_number: u64,
-        header: &[u8],
-        payload: &'a mut [u8],
-    ) -> Result<&'a [u8], Error> {
-        let sealed = payload.to_vec();
-        let result = self.inner.decrypt_in_place(packet_number, header, payload);
-        opened(self, packet_number, header, &sealed, result.as_deref().ok());
-        result
-    }
-
-    fn tag_len(&self) -> usize {
-        self.inner.tag_len()
-    }
-
-    fn confidentiality_limit(&self) -> u64 {
-        self.inner.confidentiality_limit()
-    }
-
-    fn integrity_limit(&self) -> u64 {
-        self.inner.integrity_limit()
-    }
+/// The indices below `n` that `mine` holds for, `first` first, then the
+/// newest first.
+fn newest_first(n: usize, first: Option<usize>, mine: impl Fn(usize) -> bool) -> Vec<usize> {
+    first
+        .into_iter()
+        .chain((0..n).rev().filter(|&i| mine(i) && Some(i) != first))
+        .collect()
 }
 
 /// Whether `side` opened the stream (RFC 9000 section 2.1: bit 0 of the
@@ -524,184 +725,238 @@ fn initiated_by(id: u64, side: Side) -> bool {
     (id & 1 == 1) == (side == Side::Server)
 }
 
-/// A packet `side` protected.
-fn protected(key: &WatchedKey, pn: u64, header: &[u8], plain: &[u8], sealed: &[u8]) {
-    let side = key.side;
-    let peer = 1 - side as usize;
-    let kind = kind(header);
-    with_log(|log| {
-        // RFC 9000 section 12.3: packet numbers in a space only go up, so
-        // under one key too.
-        let last = log.sides[side as usize].last_pn.insert(key.id, pn);
-        // mutant: quinn-proto/src/connection/spaces.rs:163 `self.next_packet_number += 1;` -> `self.next_packet_number += 0;`
-        // input: seed-0
-        assert!(
-            last.is_none_or(|l| l < pn),
-            "a packet number does not go up"
-        );
-        // RFC 9001 section 5.3: the nonce is the IV XORed with the packet
-        // number, and no (key, nonce) pair protects two packets. Initial
-        // keys come from the connection ID and are the same for every
-        // connection that uses it, so they are left out.
-        if kind != Kind::Initial {
-            // mutant: rustls/src/quic.rs:647 `KeyBuilder::new(secret,` -> `KeyBuilder::new(&OkmBlock::new(&[7; 32]),`
-            // input: seed-0
-            assert!(
-                log.nonces.insert((key.key.clone(), nonce(&key.iv, pn))),
-                "a (key, nonce) pair is used twice"
-            );
-        }
-        // mutant: rustls/src/crypto/ring/quic.rs:131 `Nonce::new(&self.iv, packet_number)` -> `Nonce::new(&self.iv, packet_number + 1)`
-        // input: seed-0
-        assert_eq!(
-            key.open(pn, header, sealed).as_deref(),
-            Some(plain),
-            "a packet opens under the RFC 9001 nonce to what was sent"
-        );
-        // RFC 9000 sections 12.4 and 19: a payload is one or more frames.
-        let parsed = frames(plain);
-        let Some(parsed) = parsed.filter(|f| !f.is_empty()) else {
-            // mutant: quinn-proto/src/frame.rs:132 `HANDSHAKE_DONE = 0x1e,` -> `HANDSHAKE_DONE = 0x5e,`
-            // input: seed-0
-            panic!("an {kind:?} packet's payload is not RFC 9000 frames");
+/// A datagram `sender` put on the wire. Returns the PATH_CHALLENGE data
+/// in it.
+fn sent(sender: Sender, datagram: &[u8]) -> Vec<[u8; 8]> {
+    let side = sender.side();
+    let mut challenges = Vec::new();
+    for packet in packets(datagram) {
+        let Some((bytes, pn_offset)) = packet.protected else {
+            continue;
         };
-        for frame in parsed {
-            // Section 12.4, table 3: Initial and Handshake packets carry
-            // only PADDING, PING, ACK, CRYPTO and CONNECTION_CLOSE of
-            // type 0x1c.
-            if matches!(kind, Kind::Initial | Kind::Handshake) {
-                // mutant: quinn-proto/src/connection/mod.rs:578 `space == SpaceId::Data && self.peer_supports_ack_frequency();` -> `self.peer_supports_ack_frequency();`
-                // input: seed-2
-                assert!(
-                    matches!(frame, Frame::Other(0x00..=0x03 | 0x06 | 0x1c)),
-                    "a frame not allowed in an {kind:?} packet: {frame:?}"
+        // RFC 9000 section 10.3: a stateless reset looks like a short
+        // header and has no packet protection.
+        if matches!(sender, Sender::Endpoint(_)) && packet.kind == Kind::Short {
+            continue;
+        }
+        let space = space(packet.kind).expect("a protected packet has a space");
+        with_log(|log| {
+            // An endpoint without a connection answers one datagram, with
+            // keys of its own.
+            let context = (!matches!(sender, Sender::Endpoint(_))).then_some((sender, space));
+            let largest = context.and_then(|c| log.last_pn.get(&c).copied());
+            let first = context.and_then(|c| log.last_keys.get(&c).copied());
+            // RFC 9001 sections 5.3 and 5.4: once its header protection is
+            // removed, a packet opens under a key its side's key schedule
+            // made, at the nonce of its packet number: the IV XORed with
+            // the packet number, with the header as associated data.
+            let opened = log.open_sent(side, bytes, pn_offset, largest, first);
+            // mutant: rustls/src/crypto/ring/quic.rs:PacketKey::encrypt_in_place `Nonce::new(&self.iv, packet_number)` -> `Nonce::new(&self.iv, packet_number + 1)`
+            // input: seed-0
+            let Some((h, k, opened)) = opened else {
+                panic!(
+                    "a packet does not open under the RFC 9001 nonce: a {:?} packet {side:?} sent",
+                    packet.kind
                 );
-            }
-            // Sections 19.7 and 19.20: only a server sends NEW_TOKEN and
-            // HANDSHAKE_DONE.
-            if side == Side::Client {
-                // mutant: quinn-proto/src/connection/mod.rs:2935 `self.issue_first_cids(now);` -> `self.issue_first_cids(now); self.spaces[SpaceId::Data].pending.handshake_done = true;`
+            };
+            let Opened {
+                kind,
+                key,
+                pn,
+                header,
+                plain,
+            } = opened;
+            // RFC 9000 section 12.3: packet numbers in a space only go up,
+            // so under one key too.
+            if let Some(c) = context {
+                let last = log.last_pn.insert(c, pn);
+                // mutant: quinn-proto/src/connection/spaces.rs:get_tx_number `self.next_packet_number += 1;` -> `self.next_packet_number += 0;`
                 // input: seed-0
                 assert!(
-                    !matches!(frame, Frame::Other(0x07 | 0x1e)),
-                    "a client sends {frame:?}"
+                    last.is_none_or(|l| l < pn),
+                    "a packet number does not go up: {sender:?} {space:?} {kind:?} {last:?} then {pn}"
                 );
+                log.last_keys.insert(c, (h, k));
             }
-            let me = &mut log.sides[side as usize];
-            match frame {
-                Frame::Stream {
-                    id,
-                    offset,
-                    len,
-                    fin,
-                } => {
-                    let end = offset + len;
-                    // Section 4.1: no more on a stream than its
-                    // MAX_STREAM_DATA allows.
-                    let limit = me
-                        .max_stream_data
-                        .get(&id)
-                        .copied()
-                        .unwrap_or(STREAM_WINDOW);
-                    // mutant: quinn-proto/src/connection/streams/send.rs:72 `let budget = self.max_data - self.pending.offset();` -> `let budget = self.max_data + 100 - self.pending.offset();`
-                    // input: seed-0
-                    assert!(end <= limit, "stream data past MAX_STREAM_DATA");
-                    let high = me.stream_end.entry(id).or_default();
-                    *high = (*high).max(end);
-                    let high = *high;
-                    // Section 4.1: the sum of the highest offsets sent on
-                    // all streams stays within MAX_DATA.
-                    let total: u64 = me.stream_end.values().sum();
-                    // mutant: quinn-proto/src/connection/streams/state.rs:848 `(self.max_data - self.data_sent)` -> `(self.max_data + 3000 - self.data_sent)`
-                    // input: seed-10
-                    assert!(total <= me.max_data, "stream data past MAX_DATA");
-                    // Section 4.6: a stream is opened only within
-                    // MAX_STREAMS.
-                    if initiated_by(id, side) {
-                        let uni = usize::from(id & 2 != 0);
-                        // mutant: quinn-proto/src/connection/streams/mod.rs:51 `>= self.state.max[dir as usize]` -> `> self.state.max[dir as usize]`
-                        // input: seed-8
-                        assert!(id >> 2 < me.max_streams[uni], "a stream past MAX_STREAMS");
-                    }
-                    // Section 4.5: once known, a final size does not
-                    // change, and no data goes past it.
-                    if fin {
-                        me.final_size.entry(id).or_insert(end);
-                    }
-                    let fixed = me
-                        .final_size
-                        .get(&id)
-                        .is_none_or(|&f| high <= f && (!fin || end == f));
-                    // mutant: quinn-proto/src/frame.rs:494 `if self.fin {` -> `if true {`
-                    // input: seed-0
-                    assert!(fixed, "the final size changes or data goes past it");
-                }
-                Frame::MaxData(n) => {
-                    let p = &mut log.sides[peer];
-                    p.max_data = p.max_data.max(n);
-                }
-                Frame::MaxStreamData(id, n) => {
-                    let p = &mut log.sides[peer];
-                    let m = p.max_stream_data.entry(id).or_insert(STREAM_WINDOW);
-                    *m = (*m).max(n);
-                }
-                Frame::MaxStreams { uni, n } => {
-                    let p = &mut log.sides[peer];
-                    let m = &mut p.max_streams[usize::from(uni)];
-                    *m = (*m).max(n);
-                }
-                Frame::PathChallenge(data) if side == Side::Server => {
-                    log.challenges.push(data);
-                }
-                _ => {}
+            // RFC 9001 section 5.3: no (key, nonce) pair protects two
+            // packets. Initial keys come from the connection ID and are the
+            // same for every connection that uses it, so they are left
+            // out.
+            if kind != Kind::Initial {
+                let k = &log.keys[key];
+                let used = (k.key.clone(), nonce(&k.iv, pn));
+                // mutant: rustls/src/quic.rs:DirectionalKeys::new `KeyBuilder::new(secret,` -> `KeyBuilder::new(&OkmBlock::new(&[7; 32]),`
+                // input: seed-0
+                assert!(log.nonces.insert(used), "a (key, nonce) pair is used twice");
             }
-        }
-    })
+            log.sealed.insert(bytes.to_vec(), (pn, header));
+            // RFC 9000 sections 12.4 and 19: a payload is one or more frames.
+            let parsed = frames(&plain);
+            let Some(parsed) = parsed.filter(|f| !f.is_empty()) else {
+                // mutant: quinn-proto/src/frame.rs:132 `HANDSHAKE_DONE = 0x1e,` -> `HANDSHAKE_DONE = 0x5e,`
+                // input: seed-0
+                panic!("a packet's payload is not RFC 9000 frames: an {kind:?} packet");
+            };
+            let peer = 1 - side as usize;
+            for frame in parsed {
+                // Section 12.4, table 3: Initial and Handshake packets carry
+                // only PADDING, PING, ACK, CRYPTO and CONNECTION_CLOSE of
+                // type 0x1c.
+                if matches!(kind, Kind::Initial | Kind::Handshake) {
+                    // mutant: quinn-proto/src/connection/mod.rs:poll_transmit `space == SpaceId::Data && self.peer_supports_ack_frequency();` -> `self.peer_supports_ack_frequency();`
+                    // input: seed-2
+                    assert!(
+                        matches!(frame, Frame::Other(0x00..=0x03 | 0x06 | 0x1c)),
+                        "a frame not allowed in an {kind:?} packet: {frame:?}"
+                    );
+                }
+                // Sections 19.7 and 19.20: only a server sends NEW_TOKEN and
+                // HANDSHAKE_DONE.
+                if side == Side::Client {
+                    // mutant: quinn-proto/src/connection/mod.rs:2948 `self.issue_first_cids(now);` -> `self.issue_first_cids(now); self.spaces[SpaceId::Data].pending.handshake_done = true;`
+                    // input: seed-0
+                    assert!(
+                        !matches!(frame, Frame::Other(0x07 | 0x1e)),
+                        "a client sends {frame:?}"
+                    );
+                }
+                let me = &mut log.sides[side as usize];
+                match frame {
+                    Frame::Stream {
+                        id,
+                        offset,
+                        len,
+                        fin,
+                    } => {
+                        let end = offset + len;
+                        // Section 4.1: no more on a stream than its
+                        // MAX_STREAM_DATA allows.
+                        let limit = me
+                            .max_stream_data
+                            .get(&id)
+                            .copied()
+                            .unwrap_or(STREAM_WINDOW);
+                        // mutant: quinn-proto/src/connection/streams/send.rs:write `let budget = self.max_data - self.pending.offset();` -> `let budget = self.max_data + 100 - self.pending.offset();`
+                        // input: seed-0
+                        assert!(end <= limit, "stream data past MAX_STREAM_DATA");
+                        let high = me.stream_end.entry(id).or_default();
+                        *high = (*high).max(end);
+                        let high = *high;
+                        // Section 4.1: the sum of the highest offsets sent on
+                        // all streams stays within MAX_DATA.
+                        let total: u64 = me.stream_end.values().sum();
+                        // mutant: quinn-proto/src/connection/streams/state.rs:write_limit `(self.max_data - self.data_sent)` -> `(self.max_data + 3000 - self.data_sent)`
+                        // input: seed-10
+                        assert!(total <= me.max_data, "stream data past MAX_DATA");
+                        // Section 4.6: a stream is opened only within
+                        // MAX_STREAMS.
+                        if initiated_by(id, side) {
+                            let uni = usize::from(id & 2 != 0);
+                            // mutant: quinn-proto/src/connection/streams/mod.rs:open `>= self.state.max[dir as usize]` -> `> self.state.max[dir as usize]`
+                            // input: seed-8
+                            assert!(id >> 2 < me.max_streams[uni], "a stream past MAX_STREAMS");
+                        }
+                        // Section 4.5: once known, a final size does not
+                        // change, and no data goes past it.
+                        if fin {
+                            me.final_size.entry(id).or_insert(end);
+                        }
+                        let fixed = me
+                            .final_size
+                            .get(&id)
+                            .is_none_or(|&f| high <= f && (!fin || end == f));
+                        // mutant: quinn-proto/src/frame.rs:StreamMeta::encode `if self.fin {` -> `if true {`
+                        // input: seed-0
+                        assert!(fixed, "the final size changes or data goes past it");
+                    }
+                    Frame::MaxData(n) => {
+                        let p = &mut log.sides[peer];
+                        p.max_data = p.max_data.max(n);
+                    }
+                    Frame::MaxStreamData(id, n) => {
+                        let p = &mut log.sides[peer];
+                        let m = p.max_stream_data.entry(id).or_insert(STREAM_WINDOW);
+                        *m = (*m).max(n);
+                    }
+                    Frame::MaxStreams { uni, n } => {
+                        let p = &mut log.sides[peer];
+                        let m = &mut p.max_streams[usize::from(uni)];
+                        *m = (*m).max(n);
+                    }
+                    Frame::PathChallenge(data) if side == Side::Server => {
+                        challenges.push(data);
+                    }
+                    _ => {}
+                }
+            }
+        });
+    }
+    challenges
 }
 
-/// A packet `side` tried to open.
-fn opened(key: &WatchedKey, pn: u64, header: &[u8], sealed: &[u8], result: Option<&[u8]>) {
-    let reference = key.open(pn, header, sealed);
-    let Some(plain) = result else {
-        // An authentic packet is not refused.
-        // mutant: rustls/src/crypto/ring/quic.rs:171 `Nonce::new(&self.iv, packet_number)` -> `Nonce::new(&self.iv, packet_number + 1)`
-        // input: seed-0
-        assert!(reference.is_none(), "an authentic packet is refused");
-        return;
-    };
-    // RFC 9001 section 5.3: plaintext only from a packet that
-    // authenticates under the key and the nonce of its packet number.
-    // mutant: fv/src/quic.rs:664 `key.open(pn, header, sealed)` -> `key.open(pn + 1, header, sealed)`
-    // input: seed-0
-    assert_eq!(
-        reference.as_deref(),
-        Some(plain),
-        "plaintext from a packet that does not authenticate"
-    );
-    if key.side != Side::Server {
-        return;
-    }
-    let kind = kind(header);
-    with_log(|log| {
-        let Some(conn) = log.conn else {
-            return;
+/// A datagram `side` received. Every packet in it is opened under each of
+/// the side's keys, with *ring* and with rustls's key: under the packet
+/// number and header it was sealed with if it was sent, else under each
+/// of the side's header protection keys. Returns the packets that open.
+fn received(side: Side, datagram: &[u8]) -> Vec<Arrived> {
+    let mut out = Vec::new();
+    for packet in packets(datagram) {
+        let Some((bytes, pn_offset)) = packet.protected else {
+            continue;
         };
-        // RFC 9000 section 8.1: once the server has processed a Handshake
-        // packet from the client, the client's address is validated.
-        if kind == Kind::Handshake {
-            log.validated.insert(conn);
-        }
-        // Section 8.2.3: a PATH_RESPONSE, on any path, validates the path
-        // its challenge was sent on.
-        for frame in frames(plain).unwrap_or_default() {
-            if let Frame::PathResponse(data) = frame
-                && let Some(paths) = log.challenged.get(&data)
-            {
-                let paths: Vec<_> = paths.iter().filter(|(c, _)| *c == conn).copied().collect();
-                log.paths.extend(paths);
+        let Some(space) = space(packet.kind) else {
+            continue;
+        };
+        with_log(|log| {
+            let largest = log.largest_received.get(&(side, space)).copied();
+            let tries: Vec<(u64, Vec<u8>)> = match log.sealed.get(bytes) {
+                Some((pn, header)) => vec![(*pn, header.clone())],
+                None => log
+                    .header_keys
+                    .iter()
+                    .filter(|h| h.side == side)
+                    .filter_map(|h| unprotect(&h.key, bytes, pn_offset))
+                    .map(|(header, truncated, bits)| (decode_pn(largest, truncated, bits), header))
+                    .collect(),
+            };
+            for (pn, header) in tries {
+                let sealed = &bytes[header.len()..];
+                for key in &log.keys {
+                    if key.side != side {
+                        continue;
+                    }
+                    let reference = key.open(pn, &header, sealed);
+                    let rustls = key.rustls_open(pn, &header, sealed);
+                    // An authentic packet is not refused.
+                    // mutant: rustls/src/crypto/ring/quic.rs:PacketKey::decrypt_in_place `Nonce::new(&self.iv, packet_number)` -> `Nonce::new(&self.iv, packet_number + 1)`
+                    // input: seed-0
+                    assert!(
+                        reference.is_none() || rustls.is_some(),
+                        "an authentic packet is refused"
+                    );
+                    // RFC 9001 section 5.3: plaintext only from a packet
+                    // that authenticates under the key and the nonce of
+                    // its packet number.
+                    // mutant: rustls/src/crypto/ring/quic.rs:PacketKey::decrypt_in_place `.map_err(|_| Error::DecryptError)?;` -> `.ok();`
+                    // input: seed-0
+                    assert!(
+                        rustls.is_none() || rustls == reference,
+                        "plaintext from a packet that does not authenticate"
+                    );
+                    if let Some(plain) = reference {
+                        let l = log.largest_received.entry((side, space)).or_insert(pn);
+                        *l = (*l).max(pn);
+                        out.push(Arrived {
+                            kind: packet.kind,
+                            conn: key.conn,
+                            plain,
+                        });
+                    }
+                }
             }
-        }
-    })
+        });
+    }
+    out
 }
 
 /// rustls's TLS 1.3 suites with their QUIC keys watched, for one side.
@@ -710,20 +965,30 @@ fn watched_suites(side: Side) -> &'static [SupportedCipherSuite] {
     SUITES[side as usize].get_or_init(|| {
         use rustls::crypto::ring::cipher_suite as ring;
         [
-            (ring::TLS13_AES_128_GCM_SHA256, &aead::AES_128_GCM),
-            (ring::TLS13_AES_256_GCM_SHA384, &aead::AES_256_GCM),
+            (
+                ring::TLS13_AES_128_GCM_SHA256,
+                &aead::AES_128_GCM,
+                &aead::quic::AES_128,
+            ),
+            (
+                ring::TLS13_AES_256_GCM_SHA384,
+                &aead::AES_256_GCM,
+                &aead::quic::AES_256,
+            ),
             (
                 ring::TLS13_CHACHA20_POLY1305_SHA256,
                 &aead::CHACHA20_POLY1305,
+                &aead::quic::CHACHA20,
             ),
         ]
         .into_iter()
-        .map(|(suite, alg)| {
+        .map(|(suite, alg, header_alg)| {
             let inner = suite.tls13().expect("a TLS 1.3 suite");
             let quic: &'static WatchedAlgorithm = Box::leak(Box::new(WatchedAlgorithm {
                 side,
                 inner: inner.quic.expect("a QUIC suite"),
                 alg,
+                header_alg,
             }));
             SupportedCipherSuite::Tls13(Box::leak(Box::new(Tls13CipherSuite {
                 common: CipherSuiteCommon {
@@ -764,6 +1029,9 @@ struct Peer {
 
 struct World {
     epoch: Instant,
+    /// The run state both endpoints' TLS sessions draw on: random numbers
+    /// from the input's seed, and a fixed time.
+    shared: RunState,
     /// Milliseconds since the epoch.
     now: u64,
     retry: bool,
@@ -818,7 +1086,7 @@ impl World {
                     break;
                 };
                 let datagram = buf[..t.size].to_vec();
-                client_sends(&datagram);
+                client_sends(Sender::Client, &datagram);
                 if self.to_server.len() < MAX_QUEUE {
                     self.to_server.push_back((addresses()[0], datagram));
                 }
@@ -837,9 +1105,12 @@ impl World {
         to: SocketAddr,
         datagram: Vec<u8>,
     ) {
+        let challenges = sent(
+            conn.map_or(Sender::Endpoint(Side::Server), Sender::Server),
+            &datagram,
+        );
         match conn {
             Some(c) => {
-                let challenges = with_log(|log| std::mem::take(&mut log.challenges));
                 let (validated, path_ok) = with_log(|log| {
                     for d in challenges {
                         log.challenged.entry(d).or_default().insert((c, to));
@@ -857,22 +1128,22 @@ impl World {
                 // three times the bytes of the datagrams it took for the
                 // connection, discarded ones included.
                 if !validated {
-                    // mutant: quinn-proto/src/connection/paths.rs:231 `* 3)` -> `* 4)`
+                    // mutant: quinn-proto/src/connection/paths.rs:322 `* 3)` -> `* 4)`
                     // input: seed-16
                     assert!(
                         total_sent <= 3 * total_received,
-                        "connection {c} sends {total_sent} bytes after receiving {total_received}, before validating the client"
+                        "more than three times what the server took, before validating the client: connection {c} sends {total_sent} bytes after receiving {total_received}"
                     );
                 }
                 // Section 9.3: on a path other than the one the
                 // connection started on, until the path is validated, at
                 // most three times what came from that address.
                 if self.origin.get(&c) != Some(&to) && !path_ok {
-                    // the code as it is breaks it (bytes from another address credited to the path)
-                    // input: findings/quic/path-credit-from-another-address
+                    // mutant: quinn-proto/src/connection/mod.rs:handle_event `if remote == self.path.remote {` -> `if true {`
+                    // input: seed-17
                     assert!(
                         sent[&to] <= 3 * from(&to),
-                        "connection {c} sends {} bytes to {to} after receiving {} from it, before validating the path",
+                        "more than three times what came from a path, before validating the path: connection {c} sends {} bytes to {to} after receiving {} from it",
                         sent[&to],
                         from(&to)
                     );
@@ -883,7 +1154,7 @@ impl World {
                 // connection (Version Negotiation, Retry, a stateless
                 // reset, a refusal) is less than three times the datagram
                 // it answers.
-                // mutant: quinn-proto/src/endpoint.rs:338 `if datagram_len < MIN_INITIAL_SIZE as usize {` -> `if false {`
+                // mutant: quinn-proto/src/endpoint.rs:handle_buffer `if datagram_len < MIN_INITIAL_SIZE as usize {` -> `if false {`
                 // input: seed-11
                 assert!(
                     datagram.len() < 3 * answers,
@@ -892,9 +1163,9 @@ impl World {
                 );
             }
         }
-        if long_packets(&datagram)
+        if packets(&datagram)
             .first()
-            .is_some_and(|(k, _)| *k == Kind::Retry)
+            .is_some_and(|p| p.kind == Kind::Retry)
         {
             self.retried.insert(to);
         }
@@ -908,16 +1179,19 @@ impl World {
     fn server_receive(&mut self, from: SocketAddr, datagram: Vec<u8>) {
         let now = self.time();
         let size = datagram.len();
-        let packets = long_packets(&datagram);
+        let parsed = packets(&datagram);
         // A Retry token is bound to the address the Retry went to (RFC
         // 9000 section 8.1.2): an Initial from there with a token is a
         // validated address.
-        let token = packets
+        let token = parsed
             .iter()
-            .any(|(k, token)| *k == Kind::Initial && !token.is_empty())
+            .any(|p| p.kind == Kind::Initial && !p.token.is_empty())
             && self.retried.contains(&from);
-        let first = packets.first().map(|(k, _)| *k);
+        let first = parsed.first().map(|p| p.kind);
         let before = self.server_sent.len();
+        let keys_before = with_log(|log| log.keys.len());
+        // The server connection that handles the datagram, if any.
+        let mut handled = None;
         let mut buf = Vec::new();
         let event = self.server.endpoint.handle(
             now,
@@ -943,12 +1217,30 @@ impl World {
                         self.server_sends(None, size, t.destination, out[..t.size].to_vec());
                     }
                 } else {
-                    match self
-                        .server
-                        .endpoint
-                        .accept(incoming, now, &mut out, None, None)
-                    {
+                    match self.server.endpoint.accept(
+                        incoming,
+                        now,
+                        &mut out,
+                        None,
+                        None,
+                        &mut self.shared,
+                    ) {
                         Ok((ch, conn)) => {
+                            // The keys the endpoint made for the datagram
+                            // and the connection made from it are the
+                            // connection's. quinn-proto reuses the handle
+                            // of a connection that is gone, and a new
+                            // connection's packet numbers start again.
+                            with_log(|log| {
+                                for key in &mut log.keys[keys_before..] {
+                                    if key.side == Side::Server {
+                                        key.conn = Some(ch.0);
+                                    }
+                                }
+                                let this = Sender::Server(ch.0);
+                                log.last_pn.retain(|(s, _), _| *s != this);
+                                log.last_keys.retain(|(s, _), _| *s != this);
+                            });
                             self.server.conns.insert(ch, conn);
                             self.origin.insert(ch.0, from);
                             took(self, ch.0);
@@ -972,9 +1264,10 @@ impl World {
             Some(DatagramEvent::ConnectionEvent(ch, ev)) => {
                 took(self, ch.0);
                 if let Some(conn) = self.server.conns.get_mut(&ch) {
-                    with_log(|log| log.conn = Some(ch.0));
-                    conn.handle_event(ev);
-                    with_log(|log| log.conn = None);
+                    serving(Some(ch.0));
+                    conn.handle_event(ev, &mut self.shared);
+                    serving(None);
+                    handled = Some(ch.0);
                 }
             }
             Some(DatagramEvent::Response(t)) => {
@@ -982,16 +1275,45 @@ impl World {
             }
             None => {}
         }
+        let arrived = received(Side::Server, &datagram);
+        if let Some(c) = handled {
+            let origin = self.origin.get(&c).copied();
+            with_log(|log| {
+                for a in arrived.iter().filter(|a| a.conn == Some(c)) {
+                    // RFC 9000 section 8.1: once the server has processed
+                    // a Handshake packet from the client, the client's
+                    // address is validated. Before the handshake completes
+                    // the connection takes packets only from the address
+                    // it started from (section 9: no migration before
+                    // then), and once it completes the address is
+                    // validated already.
+                    if a.kind == Kind::Handshake && origin == Some(from) {
+                        log.validated.insert(c);
+                    }
+                    // Section 8.2.3: a PATH_RESPONSE, on any path,
+                    // validates the path its challenge was sent on.
+                    for frame in frames(&a.plain).unwrap_or_default() {
+                        if let Frame::PathResponse(data) = frame
+                            && let Some(paths) = log.challenged.get(&data)
+                        {
+                            let paths: Vec<_> =
+                                paths.iter().filter(|(p, _)| *p == c).copied().collect();
+                            log.paths.extend(paths);
+                        }
+                    }
+                }
+            });
+        }
         self.service(Side::Server);
         let answers: Vec<Kind> = self.server_sent[before..]
             .iter()
-            .filter_map(|(_, d)| long_packets(d).first().map(|(k, _)| *k))
+            .filter_map(|(_, d)| packets(d).first().map(|p| p.kind))
             .collect();
         // RFC 9000 section 17.2.1: a Version Negotiation packet is never
         // answered with one; section 17.2.5: nor is a Retry, which only a
         // client may receive.
         if matches!(first, Some(Kind::VersionNegotiation | Kind::Retry)) {
-            // mutant: quinn-proto/src/packet.rs:639 `if version == 0 {` -> `if false {`
+            // mutant: quinn-proto/src/packet.rs:ProtectedHeader::decode `if version == 0 {` -> `if false {`
             // input: seed-14
             assert!(
                 !answers
@@ -1007,7 +1329,7 @@ impl World {
             .iter()
             .any(|k| matches!(k, Kind::VersionNegotiation | Kind::Retry))
         {
-            // mutant: quinn-proto/src/endpoint.rs:338 `if datagram_len < MIN_INITIAL_SIZE as usize {` -> `if false {`
+            // mutant: quinn-proto/src/endpoint.rs:handle_buffer `if datagram_len < MIN_INITIAL_SIZE as usize {` -> `if false {`
             // input: seed-13
             assert!(
                 datagram.len() >= 1200,
@@ -1031,19 +1353,20 @@ impl World {
         match event {
             Some(DatagramEvent::ConnectionEvent(ch, ev)) => {
                 if let Some(conn) = self.client.conns.get_mut(&ch) {
-                    conn.handle_event(ev);
+                    conn.handle_event(ev, &mut self.shared);
                 }
             }
             Some(DatagramEvent::Response(t)) => {
                 // A stateless reset or the like; it goes to the server.
-                let datagram = buf[..t.size].to_vec();
-                client_sends(&datagram);
+                let response = buf[..t.size].to_vec();
+                client_sends(Sender::Endpoint(Side::Client), &response);
                 if self.to_server.len() < MAX_QUEUE {
-                    self.to_server.push_back((addresses()[0], datagram));
+                    self.to_server.push_back((addresses()[0], response));
                 }
             }
             _ => {}
         }
+        received(Side::Client, &datagram);
         self.service(Side::Client);
     }
 
@@ -1058,13 +1381,14 @@ impl World {
         let mut out = Vec::new();
         let handles: Vec<ConnectionHandle> = peer.conns.keys().copied().collect();
         for ch in handles {
+            serving((side == Side::Server).then_some(ch.0));
             for _ in 0..ROUNDS {
                 let conn = peer.conns.get_mut(&ch).expect("present");
                 let Some(ev) = conn.poll_endpoint_events() else {
                     break;
                 };
                 if let Some(back) = peer.endpoint.handle_event(ch, ev) {
-                    conn.handle_event(back);
+                    conn.handle_event(back, &mut self.shared);
                 }
             }
             let conn = peer.conns.get_mut(&ch).expect("present");
@@ -1097,6 +1421,7 @@ impl World {
             if conn.is_drained() {
                 peer.conns.remove(&ch);
             }
+            serving(None);
         }
         for (c, to, d) in out {
             self.server_sends(Some(c), 0, to, d);
@@ -1107,9 +1432,11 @@ impl World {
         self.now += ms;
         let now = self.time();
         for peer in [&mut self.client, &mut self.server] {
-            for conn in peer.conns.values_mut() {
+            for (ch, conn) in &mut peer.conns {
                 if conn.poll_timeout().is_some_and(|t| t <= now) {
+                    serving((peer.side == Side::Server).then_some(ch.0));
                     conn.handle_timeout(now);
+                    serving(None);
                 }
             }
         }
@@ -1199,7 +1526,7 @@ impl World {
                     Ok(Some(chunk)) => {
                         // RFC 9000 section 2.2: stream data reaches the
                         // application in order, each byte once.
-                        // mutant: quinn-proto/src/connection/assembler.rs:110 `self.bytes_read += chunk.bytes.len() as u64;` -> `self.bytes_read += chunk.bytes.len() as u64 + 1;`
+                        // mutant: quinn-proto/src/connection/assembler.rs:read `self.bytes_read += chunk.bytes.len() as u64;` -> `self.bytes_read += chunk.bytes.len() as u64 + 1;`
                         // input: seed-0
                         assert_eq!(
                             chunk.offset,
@@ -1207,7 +1534,7 @@ impl World {
                             "an ordered read does not continue the stream"
                         );
                         flow.read.extend_from_slice(&chunk.bytes);
-                        // mutant: quinn-proto/src/frame.rs:714 `self.bytes.get_var()? }` -> `self.bytes.get_var()? - 1 }`
+                        // mutant: quinn-proto/src/frame.rs:try_next `self.bytes.get_var()? }` -> `self.bytes.get_var()? - 1 }`
                         // input: seed-0
                         assert!(
                             flow.written.starts_with(&flow.read),
@@ -1216,7 +1543,7 @@ impl World {
                     }
                     Ok(None) => {
                         // The end of the stream is the end the writer set.
-                        // mutant: quinn-proto/src/connection/streams/recv.rs:334 `if size == Some(rs.end) && rs.assembler.bytes_read() == rs.end {` -> `if size == Some(rs.end) {`
+                        // mutant: quinn-proto/src/connection/streams/recv.rs:next `if size == Some(rs.end) && rs.assembler.bytes_read() == rs.end {` -> `if size == Some(rs.end) {`
                         // input: seed-15
                         assert!(
                             flow.finished && flow.read == flow.written,
@@ -1252,9 +1579,10 @@ impl World {
 
 /// RFC 9000 sections 17.2.1 and 17.2.5: only a server sends Version
 /// Negotiation and Retry packets.
-fn client_sends(datagram: &[u8]) {
-    for (k, _) in long_packets(datagram) {
-        // mutant: quinn-proto/src/endpoint.rs:331 `if self.server_config.is_none() {` -> `if false {`
+fn client_sends(sender: Sender, datagram: &[u8]) {
+    sent(sender, datagram);
+    for k in packets(datagram).iter().map(|p| p.kind) {
+        // mutant: quinn-proto/src/endpoint.rs:handle_buffer `if self.server_config.is_none() {` -> `if false {`
         // input: seed-12
         assert!(
             !matches!(k, Kind::VersionNegotiation | Kind::Retry),
@@ -1309,18 +1637,14 @@ pub fn run(data: &[u8]) {
     let mut input = Input::new(data);
     let seed = input.u64();
     let config = input.u8();
-    let random = Random::new(seed);
+    let mut random = Random::new(seed);
     let mut endpoint_seed = [0u8; 32];
     random.bytes(&mut endpoint_seed);
 
-    let server_tls = rustls::ServerConfig::builder_with_details(
-        Arc::new(provider(
-            &random,
-            watched_suites(Side::Server).to_vec(),
-            &[Group::X25519],
-        )),
-        Arc::new(FixedTime),
-    )
+    let server_tls = rustls::ServerConfig::builder_with_provider(Arc::new(provider(
+        watched_suites(Side::Server).to_vec(),
+        &[Group::X25519],
+    )))
     .with_protocol_versions(&[&rustls::version::TLS13])
     .expect("TLS 1.3")
     .with_no_client_auth();
@@ -1349,14 +1673,10 @@ pub fn run(data: &[u8]) {
         Some(endpoint_seed),
     );
 
-    let client_tls = rustls::ClientConfig::builder_with_details(
-        Arc::new(provider(
-            &random,
-            watched_suites(Side::Client).to_vec(),
-            &[Group::X25519],
-        )),
-        Arc::new(FixedTime),
-    )
+    let client_tls = rustls::ClientConfig::builder_with_provider(Arc::new(provider(
+        watched_suites(Side::Client).to_vec(),
+        &[Group::X25519],
+    )))
     .with_protocol_versions(&[&rustls::version::TLS13])
     .expect("TLS 1.3")
     .with_root_certificates(roots())
@@ -1368,14 +1688,22 @@ pub fn run(data: &[u8]) {
     client_config.version(if config & 2 != 0 { V2 } else { V1 });
     random.bytes(&mut endpoint_seed);
     let mut client = Endpoint::new(endpoint_config, None, false, Some(endpoint_seed));
+    let mut shared = run_state(random);
 
     let epoch = Instant::now();
     let mut conns = BTreeMap::new();
-    if let Ok((ch, conn)) = client.connect(epoch, client_config, server_addr(), crate::tls::NAME) {
+    if let Ok((ch, conn)) = client.connect(
+        epoch,
+        client_config,
+        server_addr(),
+        crate::tls::NAME,
+        &mut shared,
+    ) {
         conns.insert(ch, conn);
     }
     let mut world = World {
         epoch,
+        shared,
         now: 0,
         retry: config & 1 == 1,
         server: Peer {
@@ -1824,6 +2152,20 @@ pub fn seeds() -> Vec<Vec<u8>> {
             .op(Op::NextTimer, 0, &[])
             .op(Op::NextTimer, 0, &[])
             .op(Op::NextTimer, 0, &[])
+            .0,
+        // 17: after the handshake a client datagram arrives from a new
+        // address, and the server moves its path there; the server has
+        // data to send, and a copy of the same datagram arrives from a
+        // third address.
+        Script::new(0)
+            .flush()
+            .open(0, false)
+            .write(0, 0, 10, false)
+            .op(Op::ClientSend, 0, &[])
+            .op(Op::Duplicate, 0, &[0, 0, 1])
+            .op(Op::ToServerFrom, 0, &[0, 0, 0, 2])
+            .write(1, 0, 20_000, false)
+            .op(Op::ToServerFrom, 0, &[0, 0, 0, 1])
             .0,
     ]
 }

@@ -39,6 +39,7 @@ use crate::{verify, ConnectionTrafficSecrets};
 #[cfg(all(test, feature = "std", feature = "ring"))]
 #[test]
 fn ccs_transition_reuses_paid_state_without_allocating() {
+    let mut shared = crate::run_state::test_state();
     use crate::budget::costs::cost::{Charged, Costs, Linear};
     use crate::budget::{testing::Limit, BudgetHandle};
     use crate::conn::state::StateBox;
@@ -94,6 +95,7 @@ fn ccs_transition_reuses_paid_state_without_allocating() {
     });
     let state = costs.step(1, room.used(), linear, || {
         let mut cx = ServerContext {
+            shared: &mut shared,
             common: &mut common,
             data: &mut data,
             sendable_plaintext: None,
@@ -217,7 +219,9 @@ mod client_hello {
                     let data = ticket::open_ticket(
                         &cx.common.account,
                         ticket.bytes(),
-                        ticket::Lookup::Unseal(&*self.config.ticketer),
+                        ticket::Lookup::Unseal(cx.shared.ticketer.as_mut()),
+                        cx.shared.random.as_mut(),
+                        cx.shared.now,
                     );
                     if data.is_none() {
                         debug!("Ticket didn't decrypt");
@@ -234,7 +238,9 @@ mod client_hello {
                     ticket::open_ticket(
                         &cx.common.account,
                         client_hello.session_id.as_ref(),
-                        ticket::Lookup::Get(&*self.config.session_storage),
+                        ticket::Lookup::Get(cx.shared.server_sessions.as_ref()),
+                        cx.shared.random.as_mut(),
+                        cx.shared.now,
                     )
                 });
             let resume_data = opened
@@ -289,10 +295,10 @@ mod client_hello {
             let mut ocsp_response = server_key.get_ocsp();
 
             // If we're not offered a ticket or a potential session ID, allocate a session ID.
-            if !self.config.session_storage.can_cache() {
+            if !cx.shared.server_sessions.can_cache() {
                 self.session_id = SessionId::empty();
             } else if self.session_id.is_empty() && !ticket_received {
-                self.session_id = SessionId::random(self.config.provider.secure_random.as_ref())?;
+                self.session_id = SessionId::random(cx.shared.random.as_mut())?;
             }
 
             cx.common.kx_state = KxState::Start(selected_kxg.clone());
@@ -324,7 +330,7 @@ mod client_hello {
                 server_key.get_key(),
                 &self.randoms,
                 &mut cx.common.crypto_room,
-                &*self.config.provider.secure_random,
+                cx.shared.random.as_mut(),
             )?;
             let doing_client_auth = emit_certificate_req(&mut flight, &self.config)?;
             emit_server_hello_done(&mut flight);
@@ -403,16 +409,9 @@ mod client_hello {
             cx.common.handshake_kind = Some(HandshakeKind::Resumed);
 
             if self.send_ticket {
-                let now = self.config.current_time()?;
+                let now = cx.shared.now;
 
-                emit_ticket(
-                    &secrets,
-                    &mut self.transcript,
-                    self.using_ems,
-                    cx,
-                    &self.config,
-                    now,
-                )?;
+                emit_ticket(&secrets, &mut self.transcript, self.using_ems, cx, now)?;
             }
             emit_ccs(cx.common);
             cx.common.record_layer.start_encrypting();
@@ -445,7 +444,7 @@ mod client_hello {
     ) -> Result<bool, Error> {
         let mut ep = hs::ExtensionProcessing::new(extra_exts, &mut cx.common.crypto_room)?;
         ep.process_common(config, cx, ocsp_response, hello, resumedata)?;
-        ep.process_tls12(config, hello, using_ems);
+        ep.process_tls12(cx.shared, hello, using_ems);
 
         let sh = HandshakeMessagePayload(HandshakePayload::ServerHello(ServerHelloPayload {
             legacy_version: ProtocolVersion::TLSv1_2,
@@ -482,7 +481,7 @@ mod client_hello {
         signing_key: &dyn sign::SigningKey,
         randoms: &ConnectionRandoms,
         room: &mut crate::budget::crypto::CryptoRoom,
-        random: &dyn crate::crypto::SecureRandom,
+        random: &mut dyn crate::crypto::SecureRandom,
     ) -> Result<ActiveExchange, Error> {
         let declared = tls12::server_kx_sizes(
             selected_group.name(),
@@ -502,7 +501,7 @@ mod client_hello {
                     PeerIncompatible::NoSignatureSchemesInCommon,
                 ))?;
         let sigscheme = signer.scheme();
-        let (sig, payment) = signer.sign(input.message(), room)?.into_parts();
+        let (sig, payment) = signer.sign(input.message(), room, random)?.into_parts();
         input.emit(DigitallySignedStruct::new(sigscheme, sig), flight);
         drop(payment);
         Ok(kx)
@@ -595,7 +594,7 @@ impl State<ServerConnectionData> for ExpectCertificate {
                 None
             }
             Some((end_entity, intermediates)) => {
-                let now = self.config.current_time()?;
+                let now = cx.shared.now;
 
                 self.config
                     .verifier
@@ -850,23 +849,21 @@ impl State<ServerConnectionData> for ExpectCcs {
 fn get_server_connection_value_tls12<'a>(
     secrets: &'a ConnectionSecrets,
     using_ems: bool,
-    cx: &'a ServerContext<'_>,
+    common: &'a CommonState,
+    data: &'a ServerConnectionData,
     time_now: UnixTime,
 ) -> persist::ServerSessionValue<'a> {
     let mut v = persist::ServerSessionValue::new(
-        cx.data.sni.as_ref().map(|name| name.as_dns_name()),
+        data.sni.as_ref().map(|name| name.as_dns_name()),
         ProtocolVersion::TLSv1_2,
         secrets.suite().common.suite,
         secrets.master_secret(),
-        cx.common
-            .peer_certificates
-            .as_deref()
-            .map(|chain| &chain[..]),
-        cx.common
+        common.peer_certificates.as_deref().map(|chain| &chain[..]),
+        common
             .alpn_protocol
             .as_ref()
             .map(|protocol| protocol.as_ref()),
-        &cx.data.resumption_data,
+        &data.resumption_data,
         time_now,
         0,
     );
@@ -883,25 +880,25 @@ fn emit_ticket(
     transcript: &mut HandshakeHash,
     using_ems: bool,
     cx: &mut ServerContext<'_>,
-    config: &ServerConfig,
     now: UnixTime,
 ) -> Result<(), Error> {
     let account = cx.common.account.clone();
-    let session = get_server_connection_value_tls12(secrets, using_ems, cx, now);
+    let session = get_server_connection_value_tls12(secrets, using_ems, cx.common, cx.data, now);
     // If we can't produce a ticket for some reason, we can't
     // report an error. Send an empty one.
     let made = ticket::make_ticket(
         &account,
         &session,
-        ticket::Issue::Seal(&*config.ticketer),
+        ticket::Issue::Seal(cx.shared.ticketer.as_mut()),
         &[],
-        config.provider.secure_random.as_ref(),
+        cx.shared.random.as_mut(),
+        cx.shared.now,
     )?;
     let (ticket, paid) = match made {
         Some(made) => made.ticket.into_parts(),
         None => Default::default(),
     };
-    let ticket_lifetime = config.ticketer.lifetime();
+    let ticket_lifetime = cx.shared.ticketer.lifetime();
 
     cx.common.send_handshake(
         Some(transcript),
@@ -980,14 +977,20 @@ impl State<ServerConnectionData> for ExpectFinished {
 
         // Save connection, perhaps
         if !self.resuming && !self.session_id.is_empty() {
-            let now = self.config.current_time()?;
+            let now = cx.shared.now;
 
-            let value = get_server_connection_value_tls12(&self.secrets, self.using_ems, cx, now);
+            let value = get_server_connection_value_tls12(
+                &self.secrets,
+                self.using_ems,
+                cx.common,
+                cx.data,
+                now,
+            );
 
             let worked = ticket::store_session(
                 &cx.common.account,
                 &value,
-                &*self.config.session_storage,
+                cx.shared.server_sessions.as_mut(),
                 self.session_id.as_ref(),
             )?;
             #[cfg_attr(not(feature = "logging"), allow(clippy::if_same_then_else))]
@@ -1002,15 +1005,8 @@ impl State<ServerConnectionData> for ExpectFinished {
         self.transcript.add_message(&m);
         if !self.resuming {
             if self.send_ticket {
-                let now = self.config.current_time()?;
-                emit_ticket(
-                    &self.secrets,
-                    &mut self.transcript,
-                    self.using_ems,
-                    cx,
-                    &self.config,
-                    now,
-                )?;
+                let now = cx.shared.now;
+                emit_ticket(&self.secrets, &mut self.transcript, self.using_ems, cx, now)?;
             }
             emit_ccs(cx.common);
             cx.common.record_layer.start_encrypting();

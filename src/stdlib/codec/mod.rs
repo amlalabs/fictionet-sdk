@@ -274,6 +274,8 @@ pub use combinators::{
     Map,
 };
 pub use crc32::crc32;
+#[cfg(feature = "explore")]
+pub use demux::DemuxControl;
 pub use demux::{Demux, DemuxKey, EntryKey};
 pub use frames::{Frames, Prefixed, signed_frame_prefix};
 #[cfg(test)]

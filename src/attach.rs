@@ -4,11 +4,10 @@ use std::future::poll_fn;
 use std::sync::Arc;
 use std::task::{Context, Poll, Waker};
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
 use crate::Budget;
 use crate::cable::pair_with_guard;
-use crate::cx::CancelWait;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
 use crate::listen::SocketLink;
 use crate::{Cancelled, Cx, End, Interface, Packet, RecvError};
 
@@ -45,7 +44,7 @@ enum Link {
     /// An interface from [`Attacher::attach`].
     Cable(End),
     /// A connection from attach, accepted by [`listen`](crate::listen).
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
     Socket(SocketLink),
 }
 
@@ -70,9 +69,10 @@ impl Attachment {
     /// and so every piece of them a stack keeps. When it has no room, the
     /// connection reads nothing until memory frees. An interface from
     /// [`Attacher::attach`] carries packets as their sender made them, and
-    /// whoever keeps one pays for it. The browser build has no connections
-    /// from attach, so it has nothing to pay and no such method.
-    #[cfg(not(target_arch = "wasm32"))]
+    /// whoever keeps one pays for it. A build without `listen`, such as the
+    /// browser's, has no connections from attach, so it has nothing to pay
+    /// and no such method.
+    #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
     pub(crate) fn pay_from(&mut self, budget: &Budget) {
         match &mut self.link {
             Link::Cable(_) => {}
@@ -84,12 +84,12 @@ impl Attachment {
     fn detached(&self) -> bool {
         match &self.link {
             Link::Cable(end) => end.peer_gone(),
-            #[cfg(not(target_arch = "wasm32"))]
+            #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
             Link::Socket(link) => link.peer_gone(),
         }
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
     pub(crate) fn from_socket(name: String, mtu: u16, link: SocketLink) -> Attachment {
         let name: Arc<str> = name.into();
         Attachment {
@@ -113,7 +113,7 @@ impl Interface for Attachment {
     fn poll_recv(&mut self, fcx: &Cx, cx: &mut Context<'_>) -> Poll<Result<Packet, RecvError>> {
         match &mut self.link {
             Link::Cable(end) => end.poll_recv(fcx, cx),
-            #[cfg(not(target_arch = "wasm32"))]
+            #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
             Link::Socket(link) => link.poll_recv(fcx, cx),
         }
     }
@@ -121,7 +121,7 @@ impl Interface for Attachment {
     fn send(&mut self, packet: Packet) {
         match &mut self.link {
             Link::Cable(end) => end.send(packet),
-            #[cfg(not(target_arch = "wasm32"))]
+            #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
             Link::Socket(link) => link.send(packet),
         }
     }
@@ -348,8 +348,7 @@ impl Attachments {
     /// Returns early with [`Cancelled`] if `fcx`'s [region](Cx#regions) is
     /// cancelled.
     pub async fn get(&mut self, fcx: &Cx, name: &str) -> Result<Attachment, Cancelled> {
-        let mut wait = CancelWait::default();
-        poll_fn(|cx| self.poll_take(fcx, cx, &mut wait, |a| a.name() == name)).await
+        poll_fn(|cx| self.poll_take(fcx, cx, |a| a.name() == name)).await
     }
 
     /// Waits for the next sandbox that has not been handed out yet, in the
@@ -358,8 +357,7 @@ impl Attachments {
     /// Returns early with [`Cancelled`] if `fcx`'s [region](Cx#regions) is
     /// cancelled.
     pub async fn next(&mut self, fcx: &Cx) -> Result<Attachment, Cancelled> {
-        let mut wait = CancelWait::default();
-        poll_fn(|cx| self.poll_take(fcx, cx, &mut wait, |_| true)).await
+        poll_fn(|cx| self.poll_take(fcx, cx, |_| true)).await
     }
 
     /// Takes the first pending attachment that `wanted` picks.
@@ -367,7 +365,6 @@ impl Attachments {
         &mut self,
         fcx: &Cx,
         cx: &mut Context<'_>,
-        wait: &mut CancelWait,
         wanted: impl Fn(&Attachment) -> bool,
     ) -> Poll<Result<Attachment, Cancelled>> {
         if fcx.is_cancelled() {
@@ -396,9 +393,6 @@ impl Attachments {
         // Dropped outside the lock: closing them frees their names, which
         // takes the lock.
         drop(gone);
-        if fcx.register_cancel(cx.waker(), wait) {
-            return Poll::Ready(Err(Cancelled));
-        }
         Poll::Pending
     }
 }

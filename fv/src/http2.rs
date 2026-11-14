@@ -62,7 +62,7 @@ use fictionet::stdlib::web::httpd::{
 use crate::hpack::rfc as hpack;
 use crate::input::Input;
 use crate::seed::Seed;
-use crate::spec::{self, Spec};
+use crate::spec::{self, Spec, Why};
 
 /// The connection preface (3.4).
 const PREFACE: &[u8; 24] = b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n";
@@ -328,7 +328,9 @@ enum St {
     HalfClosedLocal,
     /// Closed: by the server's RST_STREAM, so that it must ignore what
     /// comes after (5.1, "closed"); or otherwise.
-    Closed { server_reset: bool },
+    Closed {
+        server_reset: bool,
+    },
 }
 
 /// A request as the client sent it.
@@ -404,7 +406,7 @@ struct ServerSettings {
 }
 
 /// The client's view of the connection.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Model {
     /// The preface bytes the client sent so far, until all 24.
     preface: usize,
@@ -460,16 +462,17 @@ pub struct Model {
     allow_conn: Codes,
     /// Codes the server may give each stream this step.
     allow_stream: BTreeMap<u32, Codes>,
-    /// Streams opened this step: the server may refuse them unprocessed.
-    opened_now: Vec<u32>,
+    /// The server's connection error, if it came, was one the client's
+    /// bytes called for: what the server owes it ends there.
+    excused: bool,
+    /// How many RST_STREAMs the client sent.
+    client_resets: usize,
     /// The clock moved this step.
     waited: bool,
     /// Milliseconds since the start.
     now: u64,
-    /// When the server's first SETTINGS went out.
-    settings_at: Option<u64>,
     /// The first property that failed.
-    broken: Option<String>,
+    broken: Option<Why>,
 }
 
 impl Model {
@@ -502,15 +505,15 @@ impl Model {
             needs: Vec::new(),
             allow_conn: Codes::default(),
             allow_stream: BTreeMap::new(),
-            opened_now: Vec::new(),
+            excused: false,
+            client_resets: 0,
             waited: false,
             now: 0,
-            settings_at: None,
             broken: None,
         }
     }
 
-    fn fail(&mut self, why: String) {
+    fn fail(&mut self, why: Why) {
         if self.broken.is_none() {
             self.broken = Some(why);
         }
@@ -526,7 +529,8 @@ impl Model {
     fn server_max_frame(&self) -> usize {
         // A server can announce only more than the default (6.5.2), and a
         // larger size holds as soon as it is announced.
-        self.server.map_or(DEFAULT_FRAME, |s| s.max_frame.max(DEFAULT_FRAME))
+        self.server
+            .map_or(DEFAULT_FRAME, |s| s.max_frame.max(DEFAULT_FRAME))
     }
 
     /// A connection error the RFC requires: the model stops reading.
@@ -580,7 +584,10 @@ impl Model {
     }
 
     fn active_streams(&self) -> usize {
-        self.streams.values().filter(|s| Model::active(s.st)).count()
+        self.streams
+            .values()
+            .filter(|s| Model::active(s.st))
+            .count()
     }
 
     // -----------------------------------------------------------------
@@ -743,9 +750,7 @@ impl Model {
         {
             f.push(code::FRAME_SIZE);
         }
-        if t == ty::PUSH_PROMISE
-            && Model::unpad(flags, payload).is_none_or(|rest| rest.len() < 4)
-        {
+        if t == ty::PUSH_PROMISE && Model::unpad(flags, payload).is_none_or(|rest| rest.len() < 4) {
             f.push(code::FRAME_SIZE);
         }
         match t {
@@ -776,7 +781,9 @@ impl Model {
                 if stream != 0 {
                     f.push(code::PROTOCOL);
                 }
-                if (flags & flag::ACK != 0 && !payload.is_empty()) || payload.len() % 6 != 0 {
+                if (flags & flag::ACK != 0 && !payload.is_empty())
+                    || !payload.len().is_multiple_of(6)
+                {
                     f.push(code::FRAME_SIZE);
                 }
             }
@@ -801,7 +808,8 @@ impl Model {
                 if payload.len() != 4 {
                     f.push(code::FRAME_SIZE);
                 } else if stream == 0
-                    && u32::from_be_bytes([payload[0], payload[1], payload[2], payload[3]]) & 0x7fff_ffff
+                    && u32::from_be_bytes([payload[0], payload[1], payload[2], payload[3]])
+                        & 0x7fff_ffff
                         == 0
                 {
                     f.push(code::PROTOCOL);
@@ -884,15 +892,18 @@ impl Model {
         let end = flags & flag::END_STREAM != 0;
         // 8.1.1: a body longer than its content-length, or shorter at its
         // end, is malformed.
-        let over = s
-            .request
-            .content_length
-            .is_some_and(|cl| s.request.body.len() as u64 > cl || (end && s.request.body.len() as u64 != cl));
+        let over = s.request.content_length.is_some_and(|cl| {
+            s.request.body.len() as u64 > cl || (end && s.request.body.len() as u64 != cl)
+        });
         if end {
             self.client_end(stream);
         }
         if over && !self.streams[&stream].request.malformed {
-            self.streams.get_mut(&stream).expect("a stream").request.malformed = true;
+            self.streams
+                .get_mut(&stream)
+                .expect("a stream")
+                .request
+                .malformed = true;
             self.stream_error(stream, &[code::PROTOCOL]);
         }
     }
@@ -923,9 +934,10 @@ impl Model {
             if fragment.len() < 5 {
                 return self.conn_error(&[code::FRAME_SIZE, code::PROTOCOL]);
             }
-            self_dependent = u32::from_be_bytes([fragment[0], fragment[1], fragment[2], fragment[3]])
-                & 0x7fff_ffff
-                == stream;
+            self_dependent =
+                u32::from_be_bytes([fragment[0], fragment[1], fragment[2], fragment[3]])
+                    & 0x7fff_ffff
+                    == stream;
             fragment = &fragment[5..];
         }
         let end_stream = flags & flag::END_STREAM != 0;
@@ -933,7 +945,7 @@ impl Model {
             None => {
                 // 5.1.1: a server-initiated (even) stream cannot be opened by
                 // the client.
-                if stream % 2 == 0 {
+                if stream.is_multiple_of(2) {
                     self.block = Some(OpenBlock {
                         stream,
                         end_stream,
@@ -972,19 +984,24 @@ impl Model {
                     },
                 },
             );
-            self.opened_now.push(stream);
-            // 8.7: a stream the server has not processed may be refused.
-            self.may_stream_error(stream, Codes::of(&[code::REFUSED_STREAM]));
-            // 6.8: past the server's GOAWAY, it may ignore the stream.
+            // 6.8: past the server's GOAWAY, it may refuse or ignore the
+            // stream (8.7: REFUSED_STREAM for one it did not process).
+            if self.server_goaway.is_some_and(|last| stream > last) {
+                self.may_stream_error(stream, Codes::of(&[code::REFUSED_STREAM]));
+            }
             // 5.1.2: past the concurrency limit, once announced and
-            // acknowledged, PROTOCOL_ERROR or REFUSED_STREAM is required.
+            // acknowledged, PROTOCOL_ERROR or REFUSED_STREAM is required;
+            // before the client acknowledged it, either is allowed.
             let limit = self.server.and_then(|s| s.max_concurrent);
             let over = limit.is_some_and(|l| self.active_streams() > l as usize);
             if over {
                 if self.server_acked() {
                     self.stream_error(stream, &[code::PROTOCOL, code::REFUSED_STREAM]);
                 } else {
-                    self.may_stream_error(stream, Codes::of(&[code::PROTOCOL]));
+                    self.may_stream_error(
+                        stream,
+                        Codes::of(&[code::PROTOCOL, code::REFUSED_STREAM]),
+                    );
                 }
             }
         }
@@ -1052,7 +1069,11 @@ impl Model {
                     let cl = self.streams[&stream].request.content_length;
                     self.client_end(stream);
                     if cl.is_some_and(|cl| cl != 0) && !self.streams[&stream].request.malformed {
-                        self.streams.get_mut(&stream).expect("a stream").request.malformed = true;
+                        self.streams
+                            .get_mut(&stream)
+                            .expect("a stream")
+                            .request
+                            .malformed = true;
                         self.stream_error(stream, &[code::PROTOCOL]);
                     }
                 }
@@ -1069,7 +1090,11 @@ impl Model {
                 if (!ok || cl.is_some_and(|cl| cl != body))
                     && !self.streams[&stream].request.malformed
                 {
-                    self.streams.get_mut(&stream).expect("a stream").request.malformed = true;
+                    self.streams
+                        .get_mut(&stream)
+                        .expect("a stream")
+                        .request
+                        .malformed = true;
                     self.stream_error(stream, &[code::PROTOCOL]);
                 }
             }
@@ -1088,6 +1113,7 @@ impl Model {
     }
 
     fn client_reset(&mut self, stream: u32, payload: &[u8]) {
+        self.client_resets += 1;
         // 6.4: stream 0 and an idle stream are PROTOCOL_ERROR, a length
         // other than 4 a FRAME_SIZE_ERROR.
         if stream == 0 {
@@ -1132,7 +1158,7 @@ impl Model {
             self.server_settings_acked += 1;
             return;
         }
-        if payload.len() % 6 != 0 {
+        if !payload.len().is_multiple_of(6) {
             return self.conn_error(&[code::FRAME_SIZE]);
         }
         let mut table = None;
@@ -1222,135 +1248,221 @@ impl Model {
     // -----------------------------------------------------------------
     // The server's bytes, read as the client reads them.
 
-    /// The server wrote `bytes`.
+    /// The server wrote `bytes`: each frame held to the rules for its
+    /// sender, and a broken rule reported by its kind.
     fn server_bytes(&mut self, mut bytes: &[u8], seen: &mut Seen) {
-        while !bytes.is_empty() {
-            if self.server_failed {
-                return self.fail("a frame after the GOAWAY that failed the connection".into());
-            }
-            if bytes.len() < 9 {
-                return self.fail("the server's output ends inside a frame header".into());
-            }
-            let len = (usize::from(bytes[0]) << 16) | (usize::from(bytes[1]) << 8) | usize::from(bytes[2]);
-            // mutant: src/stdlib/protocols/http2.rs:52 `pub const MAX_FRAME_SIZE: usize = 0xff_ffff;` -> `pub const MAX_FRAME_SIZE: usize = 0xff_ffff;`
-            // input: seed-0
-            if len > self.client_max_frame {
-                return self.fail(format!(
-                    "4.2: a frame of {len} bytes past the client's SETTINGS_MAX_FRAME_SIZE {}",
-                    self.client_max_frame
-                ));
-            }
-            if bytes.len() < 9 + len {
-                return self.fail("the server's output ends inside a frame".into());
-            }
+        while !bytes.is_empty() && self.broken.is_none() {
+            let (len, rest) = match self.server_framing(bytes) {
+                Ok(at) => at,
+                Err(why) => {
+                    // mutant: src/stdlib/protocols/http2.rs:FrameHeader::to_array `let [_, length @ ..] = (self.length as u32).to_be_bytes();` -> `let [_, length @ ..] = (self.length as u32 + 1).to_be_bytes();`
+                    // input: seed-1
+                    return self.fail(why!("4, 6: the server's frame breaks its layout: {why}"));
+                }
+            };
             let t = bytes[3];
             let flags = bytes[4];
             let stream = u32::from_be_bytes([bytes[5], bytes[6], bytes[7], bytes[8]]) & 0x7fff_ffff;
             let payload = bytes[9..9 + len].to_vec();
-            bytes = &bytes[9 + len..];
-            self.server_frame(t, flags, stream, &payload, seen);
-            if self.broken.is_some() {
-                return;
+            bytes = rest;
+            match self.server_frame(t, flags, stream, &payload, seen) {
+                Ok(()) => {}
+                Err((Rule::Layout, why)) => {
+                    // mutant: src/stdlib/web/httpd/http2.rs:Http2::goaway `self.control(env, 7, 0, &goaway_payload(last, code));` -> `self.stream_control(env, 7, 0, 1, &goaway_payload(last, code));`
+                    // input: seed-4
+                    self.fail(why!(
+                        "6: the server's frame breaks its type's layout: {why}"
+                    ));
+                }
+                Err((Rule::State, why)) => {
+                    // mutant: src/stdlib/web/httpd/http2.rs:Http2::written `self.end_stream(id, Ending::Done);` -> `{}`
+                    // input: seed-1
+                    self.fail(why!(
+                        "5.1: the server's frame is not one its stream's state allows: {why}"
+                    ));
+                }
+                Err((Rule::Flow, why)) => {
+                    // mutant: src/stdlib/web/httpd/http2.rs:sendable `.min(stream.max(0) as usize)` -> `.min(usize::MAX)`
+                    // input: seed-3
+                    // mutant: src/stdlib/web/httpd/http2.rs:credit_back `let back = room - i64::from(window);` -> `let back = room + 1 - i64::from(window);`
+                    // input: seed-2
+                    self.fail(why!(
+                        "5.2, 6.9: the server's frame breaks flow control: {why}"
+                    ));
+                }
+                Err((Rule::Settings, why)) => {
+                    // mutant: src/stdlib/web/httpd/http2.rs:Http2::end `self.control(env, 4, 1, &[]);` -> `{ self.control(env, 4, 1, &[]); self.control(env, 4, 1, &[]); }`
+                    // input: seed-1
+                    self.fail(why!("6.5: the server's SETTINGS break RFC 9113: {why}"));
+                }
+                Err((Rule::Goaway, why)) => {
+                    // mutant: src/stdlib/web/httpd/http2.rs:Http2::goaway `let last = kept;` -> `let last = kept + 2;`
+                    // input: seed-5
+                    self.fail(why!("6.8: the server's GOAWAY breaks RFC 9113: {why}"));
+                }
+                Err((Rule::Hpack, why)) => {
+                    // mutant: src/stdlib/protocols/hpack.rs:Encoder::write_block `put_integer(out, 5, 0x20, min as u64)?;` -> `put_integer(out, 5, 0x20, min as u64 + 5000)?;`
+                    // input: seed-1
+                    self.fail(why!(
+                        "RFC 7541: the server's field block does not decode: {why}"
+                    ));
+                }
+                Err((Rule::Head, why)) => {
+                    // mutant: src/stdlib/web/httpd/handlers.rs:text `fields.push_in_place(b"content-type", b"text/plain; charset=utf-8");` -> `fields.push_in_place(b"Content-Type", b"text/plain; charset=utf-8");`
+                    // input: seed-1
+                    self.fail(why!(
+                        "8.1 to 8.3: the server's response head breaks HTTP/2's rules: {why}"
+                    ));
+                }
             }
         }
     }
 
-    fn server_frame(&mut self, t: u8, flags: u8, stream: u32, payload: &[u8], seen: &mut Seen) {
+    /// The length of the frame at the start of `bytes` and what follows it,
+    /// or why the server's output is not whole frames within the client's
+    /// SETTINGS_MAX_FRAME_SIZE (4.1, 4.2), or goes on after the connection
+    /// error the server reported (5.4.1).
+    fn server_framing<'a>(&self, bytes: &'a [u8]) -> Result<(usize, &'a [u8]), Why> {
+        ensure!(
+            !self.server_failed,
+            "a frame after the GOAWAY that failed the connection"
+        );
+        ensure!(bytes.len() >= 9, "the output ends inside a frame header");
+        let len =
+            (usize::from(bytes[0]) << 16) | (usize::from(bytes[1]) << 8) | usize::from(bytes[2]);
+        ensure!(
+            len <= self.client_max_frame,
+            "a frame past the client's SETTINGS_MAX_FRAME_SIZE: {len} bytes, {}",
+            self.client_max_frame
+        );
+        ensure!(bytes.len() >= 9 + len, "the output ends inside a frame");
+        Ok((len, &bytes[9 + len..]))
+    }
+
+    fn server_frame(
+        &mut self,
+        t: u8,
+        flags: u8,
+        stream: u32,
+        payload: &[u8],
+        seen: &mut Seen,
+    ) -> Result<(), (Rule, Why)> {
+        let layout = |ok: bool, why: Why| if ok { Ok(()) } else { Err((Rule::Layout, why)) };
         // 3.4: the server's preface is a SETTINGS frame, its first.
-        if !self.server_spoke && (t != ty::SETTINGS || flags & flag::ACK != 0) {
-            return self.fail(format!("3.4: the server's first frame is type {t}, not SETTINGS"));
-        }
+        layout(
+            self.server_spoke || (t == ty::SETTINGS && flags & flag::ACK == 0),
+            why!("3.4: the server's first frame is not SETTINGS, type {t}"),
+        )?;
         self.server_spoke = true;
         // 6.2, 6.10: a field block's frames come with nothing between.
-        if let Some((open, _, _)) = &self.server_block
-            && (t != ty::CONTINUATION || stream != *open)
-        {
-            return self.fail(format!(
-                "6.10: a frame of type {t} inside the server's field block on stream {open}"
-            ));
-        }
+        let interleaved = match &self.server_block {
+            Some((open, _, _)) => t != ty::CONTINUATION || stream != *open,
+            None => t == ty::CONTINUATION,
+        };
+        layout(
+            !interleaved,
+            why!("6.10: a frame out of place around a field block, type {t}"),
+        )?;
         let on_connection = matches!(t, ty::SETTINGS | ty::PING | ty::GOAWAY);
         let on_stream = matches!(
             t,
             ty::DATA | ty::HEADERS | ty::PRIORITY | ty::RST_STREAM | ty::CONTINUATION
         );
-        if (on_connection && stream != 0) || (on_stream && stream == 0) {
-            return self.fail(format!("6: a frame of type {t} on stream {stream}"));
-        }
+        layout(
+            !(on_connection && stream != 0) && !(on_stream && stream == 0),
+            why!("6: a frame on a stream its type may not use, type {t} on {stream}"),
+        )?;
         match t {
             ty::SETTINGS => self.server_settings(flags, payload, seen),
             ty::PING => {
-                if payload.len() != 8 {
-                    return self.fail("6.7: a PING that is not 8 bytes".into());
-                }
+                layout(payload.len() == 8, why!("6.7: a PING that is not 8 bytes"))?;
                 if flags & flag::ACK != 0 {
                     let mut data = [0; 8];
                     data.copy_from_slice(payload);
                     seen.ping_acks.push(data);
                 }
+                Ok(())
             }
             ty::GOAWAY => self.server_goaway_frame(payload, seen),
             ty::WINDOW_UPDATE => self.server_window_update(stream, payload),
             ty::RST_STREAM => {
-                if payload.len() != 4 {
-                    return self.fail("6.4: a RST_STREAM that is not 4 bytes".into());
-                }
+                layout(
+                    payload.len() == 4,
+                    why!("6.4: a RST_STREAM that is not 4 bytes"),
+                )?;
                 let c = u32::from_be_bytes([payload[0], payload[1], payload[2], payload[3]]);
-                // 5.1: no RST_STREAM on an idle stream.
+                // 6.4: no RST_STREAM on an idle stream.
                 if self.state(stream).is_none() {
-                    return self.fail(format!("5.1: RST_STREAM on idle stream {stream}"));
+                    return Err((
+                        Rule::State,
+                        why!("6.4: RST_STREAM on an idle stream, {stream}"),
+                    ));
                 }
                 seen.resets.push((stream, c));
                 if let Some(s) = self.streams.get_mut(&stream) {
                     s.st = St::Closed { server_reset: true };
                 }
+                Ok(())
             }
-            ty::PUSH_PROMISE => {
-                // 8.4: never once the client disabled push; and this server
-                // promises nothing.
-                return self.fail("8.4: the server sent PUSH_PROMISE".into());
-            }
-            ty::PRIORITY => {
-                if payload.len() != 5 {
-                    return self.fail("6.3: a PRIORITY that is not 5 bytes".into());
-                }
-            }
+            // 8.4: this server promises nothing, and a client may disable
+            // push.
+            ty::PUSH_PROMISE => Err((Rule::State, why!("8.4: the server sent a PUSH_PROMISE"))),
+            ty::PRIORITY => layout(
+                payload.len() == 5,
+                why!("6.3: a PRIORITY that is not 5 bytes"),
+            ),
             ty::DATA => self.server_data(flags, stream, payload),
             ty::HEADERS => self.server_headers(flags, stream, payload),
             ty::CONTINUATION => {
-                let Some((_, bytes, _)) = &mut self.server_block else {
-                    return self.fail("6.10: a CONTINUATION with no field block".into());
-                };
+                let (_, bytes, _) = self.server_block.as_mut().expect("checked above");
                 bytes.extend_from_slice(payload);
                 if flags & flag::END_HEADERS != 0 {
-                    self.server_block_done();
+                    self.server_block_done()?;
                 }
+                Ok(())
             }
-            _ => self.fail(format!("5.5: the server sent a frame of unknown type {t}")),
+            _ => Err((
+                Rule::Layout,
+                why!("5.5: the server sent a frame of an unknown type, {t}"),
+            )),
         }
     }
 
-    fn server_settings(&mut self, flags: u8, payload: &[u8], seen: &mut Seen) {
-        if flags & flag::ACK != 0 {
-            if !payload.is_empty() {
-                return self.fail("6.5: a SETTINGS ACK with a payload".into());
+    fn server_settings(
+        &mut self,
+        flags: u8,
+        payload: &[u8],
+        seen: &mut Seen,
+    ) -> Result<(), (Rule, Why)> {
+        let rule = |ok: bool, why: Why| {
+            if ok {
+                Ok(())
+            } else {
+                Err((Rule::Settings, why))
             }
+        };
+        if flags & flag::ACK != 0 {
+            rule(
+                payload.is_empty(),
+                why!("6.5: a SETTINGS ACK with a payload"),
+            )?;
             // `Settings.tla`, `AckOnlyApplied`, and 6.5.3: an ACK only for a
             // SETTINGS the client sent and the server applied.
             let Some(table) = self.table_on_ack.pop_front() else {
-                return self.fail("6.5.3: a SETTINGS ACK for no SETTINGS".into());
+                return rule(false, why!("6.5.3: a SETTINGS ACK for no SETTINGS"));
             };
             seen.settings_acks += 1;
             // RFC 7541 4.2: the encoder's table follows the decoder's limit
-            // once the encoder has it; from the ACK on.
+            // once the encoder has it: from the ACK on.
             if let Some(t) = table {
                 self.client_table.ack(t);
             }
-            return;
+            return Ok(());
         }
-        if payload.len() % 6 != 0 {
-            return self.fail("6.5: a SETTINGS whose length is not a multiple of 6".into());
-        }
+        rule(
+            payload.len().is_multiple_of(6),
+            why!("6.5: a SETTINGS whose length is not a multiple of 6"),
+        )?;
         let mut s = self.server.unwrap_or(ServerSettings {
             max_concurrent: None,
             max_frame: DEFAULT_FRAME,
@@ -1363,42 +1475,58 @@ impl Model {
             match id {
                 0x1 => s.header_table = value as usize,
                 // 6.5.2: a server sends ENABLE_PUSH 0 or not at all.
-                0x2 if value != 0 => return self.fail("6.5.2: a server's ENABLE_PUSH of 1".into()),
+                0x2 => rule(
+                    value == 0,
+                    why!("6.5.2: a server's ENABLE_PUSH that is not 0"),
+                )?,
                 0x3 => s.max_concurrent = Some(value),
-                0x4 if i64::from(value) > MAX_WINDOW => {
-                    return self.fail("6.5.2: INITIAL_WINDOW_SIZE past 2^31 - 1".into());
+                0x4 => {
+                    rule(
+                        i64::from(value) <= MAX_WINDOW,
+                        why!("6.5.2: an INITIAL_WINDOW_SIZE past 2^31 - 1"),
+                    )?;
+                    s.initial_window = i64::from(value);
                 }
-                0x4 => s.initial_window = i64::from(value),
-                0x5 if !(16_384..=16_777_215).contains(&value) => {
-                    return self.fail("6.5.2: MAX_FRAME_SIZE out of range".into());
+                0x5 => {
+                    rule(
+                        (16_384..=16_777_215).contains(&value),
+                        why!("6.5.2: a MAX_FRAME_SIZE out of its range"),
+                    )?;
+                    s.max_frame = value as usize;
                 }
-                0x5 => s.max_frame = value as usize,
                 _ => {}
             }
         }
-        if self.server.is_some() {
-            // This server announces its settings once; one that changes them
-            // later is not in this model.
-            return self.fail("the server sent a second SETTINGS".into());
-        }
+        // This server announces its settings once; one that changes them
+        // later is not in this model.
+        rule(
+            self.server.is_none(),
+            why!("the server sent a second SETTINGS frame"),
+        )?;
         self.server = Some(s);
         self.server_table = hpack::Decoder::new(s.header_table);
         self.server_settings_sent += 1;
-        self.settings_at = Some(self.now);
+        Ok(())
     }
 
-    fn server_goaway_frame(&mut self, payload: &[u8], seen: &mut Seen) {
+    fn server_goaway_frame(&mut self, payload: &[u8], seen: &mut Seen) -> Result<(), (Rule, Why)> {
         if payload.len() < 8 {
-            return self.fail("6.8: a GOAWAY shorter than 8 bytes".into());
+            return Err((Rule::Layout, why!("6.8: a GOAWAY shorter than 8 bytes")));
         }
-        let last = u32::from_be_bytes([payload[0], payload[1], payload[2], payload[3]]) & 0x7fff_ffff;
+        let last =
+            u32::from_be_bytes([payload[0], payload[1], payload[2], payload[3]]) & 0x7fff_ffff;
         let c = u32::from_be_bytes([payload[4], payload[5], payload[6], payload[7]]);
-        // mutant: src/stdlib/web/httpd/http2.rs:1 `x` -> `x`
-        // input: seed-0
+        // `Lifecycle.tla`, `GoawayNeverGrows`, and 6.8: the last stream of
+        // each GOAWAY is at most the one before, and at most the last
+        // stream the client opened, unless it is 2^31 - 1, which promises
+        // nothing.
         if self.server_goaway.is_some_and(|before| last > before) {
-            return self.fail(format!(
-                "6.8: GOAWAY's last stream grew from {:?} to {last}",
-                self.server_goaway
+            return Err((Rule::Goaway, why!("a GOAWAY's last stream grew, to {last}")));
+        }
+        if last != MAX_WINDOW as u32 && last > self.last_client {
+            return Err((
+                Rule::Goaway,
+                why!("a GOAWAY's last stream is past the last the client opened, {last}"),
             ));
         }
         self.server_goaway = Some(last);
@@ -1406,80 +1534,93 @@ impl Model {
         if c != code::NO_ERROR {
             self.server_failed = true;
         }
+        Ok(())
     }
 
-    fn server_window_update(&mut self, stream: u32, payload: &[u8]) {
+    fn server_window_update(&mut self, stream: u32, payload: &[u8]) -> Result<(), (Rule, Why)> {
         if payload.len() != 4 {
-            return self.fail("6.9: a WINDOW_UPDATE that is not 4 bytes".into());
+            return Err((
+                Rule::Layout,
+                why!("6.9: a WINDOW_UPDATE that is not 4 bytes"),
+            ));
         }
         let increment = i64::from(
             u32::from_be_bytes([payload[0], payload[1], payload[2], payload[3]]) & 0x7fff_ffff,
         );
-        if increment == 0 {
-            return self.fail("6.9: a WINDOW_UPDATE of 0".into());
-        }
+        let flow = |ok: bool, why: Why| if ok { Ok(()) } else { Err((Rule::Flow, why)) };
+        flow(increment > 0, why!("6.9: a WINDOW_UPDATE of 0"))?;
         if stream == 0 {
             self.recv_conn += increment;
             // `Flow.tla`, `ReleasedOnlyFreed`: credit back only for bytes the
             // server no longer holds, so never past the window it began with.
-            let start = DEFAULT_WINDOW;
-            if self.recv_conn > start {
-                return self.fail(format!(
-                    "flow: the connection's receive window went to {} past its {start}",
+            return flow(
+                self.recv_conn <= DEFAULT_WINDOW,
+                why!(
+                    "credit back past what the connection held, to {}",
                     self.recv_conn
+                ),
+            );
+        }
+        // 5.1: WINDOW_UPDATE on a stream that is open or half-closed.
+        match self.state(stream) {
+            Some(St::Open | St::HalfClosedLocal | St::HalfClosedRemote) => {}
+            other => {
+                return Err((
+                    Rule::State,
+                    why!("5.1: a WINDOW_UPDATE on a stream that is idle or closed, {other:?}"),
                 ));
             }
-            return;
-        }
-        let Some(st) = self.state(stream) else {
-            return self.fail(format!("5.1: WINDOW_UPDATE on idle stream {stream}"));
-        };
-        // 5.1: on a closed stream only PRIORITY.
-        if let St::Closed { .. } = st {
-            return self.fail(format!("5.1: WINDOW_UPDATE on closed stream {stream}"));
         }
         let start = self.server.map_or(DEFAULT_WINDOW, |s| s.initial_window);
         let s = self.streams.get_mut(&stream).expect("a stream");
         s.recv += increment;
-        if s.recv > start {
-            let got = s.recv;
-            return self.fail(format!(
-                "flow: stream {stream}'s receive window went to {got} past its {start}"
-            ));
-        }
+        let got = s.recv;
+        flow(
+            got <= start,
+            why!("credit back past what the stream held, to {got}"),
+        )
     }
 
-    fn server_data(&mut self, flags: u8, stream: u32, payload: &[u8]) {
+    fn server_data(&mut self, flags: u8, stream: u32, payload: &[u8]) -> Result<(), (Rule, Why)> {
         let Some(data) = Model::unpad(flags, payload) else {
-            return self.fail("6.1: the server's DATA has padding past its payload".into());
+            return Err((
+                Rule::Layout,
+                why!("6.1: the server's DATA has padding past its payload"),
+            ));
         };
         let data = data.to_vec();
-        // 5.1: DATA only on an open or half-closed (remote) stream.
-        match self.state(stream) {
-            Some(St::Open | St::HalfClosedRemote) => {}
+        // 5.1, 6.1: DATA only on an open or half-closed (remote) stream, and
+        // after the response's head (8.1).
+        let s = match self.state(stream) {
+            Some(St::Open | St::HalfClosedRemote) => self.streams.get(&stream).expect("a stream"),
             other => {
-                return self.fail(format!("5.1: DATA on stream {stream} in state {other:?}"));
+                return Err((
+                    Rule::State,
+                    why!("5.1: DATA on a stream not open to it, {other:?}"),
+                ));
             }
+        };
+        if s.request.status.is_none() {
+            return Err((Rule::State, why!("8.1: DATA before the response's head")));
         }
-        // 6.9.1: within both windows the client gave; an empty DATA that
-        // ends the stream needs none.
+        // 6.9.1: within both windows the client gave; an empty DATA needs
+        // none.
         let n = payload.len() as i64;
-        let s = self.streams.get_mut(&stream).expect("a stream");
         if n > 0 && (n > self.send_conn || n > s.send) {
             let (conn, own) = (self.send_conn, s.send);
-            return self.fail(format!(
-                "6.9.1: DATA of {n} on stream {stream} past the windows (connection {conn}, stream {own})"
+            return Err((
+                Rule::Flow,
+                why!("6.9.1: DATA past the windows: {n} bytes, connection {conn}, stream {own}"),
             ));
         }
         self.send_conn -= n;
+        let s = self.streams.get_mut(&stream).expect("a stream");
         s.send -= n;
-        if s.request.status.is_none() {
-            return self.fail(format!("8.1: DATA on stream {stream} before the response's head"));
-        }
         s.request.response_body.extend_from_slice(&data);
         if flags & flag::END_STREAM != 0 {
             self.server_end(stream);
         }
+        Ok(())
     }
 
     /// The server ended its side of `stream` (5.1).
@@ -1495,76 +1636,122 @@ impl Model {
         };
     }
 
-    fn server_headers(&mut self, flags: u8, stream: u32, payload: &[u8]) {
+    fn server_headers(
+        &mut self,
+        flags: u8,
+        stream: u32,
+        payload: &[u8],
+    ) -> Result<(), (Rule, Why)> {
         let Some(mut fragment) = Model::unpad(flags, payload) else {
-            return self.fail("6.2: the server's HEADERS has padding past its payload".into());
+            return Err((
+                Rule::Layout,
+                why!("6.2: the server's HEADERS has padding past its payload"),
+            ));
         };
         if flags & flag::PRIORITY != 0 {
             if fragment.len() < 5 {
-                return self.fail("6.2: a HEADERS too short for its priority".into());
+                return Err((
+                    Rule::Layout,
+                    why!("6.2: a HEADERS too short for its priority"),
+                ));
             }
             fragment = &fragment[5..];
         }
         // 5.1: the server opens no stream (even ones need PUSH_PROMISE), and
-        // sends HEADERS only on an open or half-closed (remote) stream.
+        // sends HEADERS only on an open or half-closed (remote) stream; 6.8:
+        // none above its last GOAWAY.
         match self.state(stream) {
             Some(St::Open | St::HalfClosedRemote) => {}
             other => {
-                return self.fail(format!("5.1: HEADERS on stream {stream} in state {other:?}"));
+                return Err((
+                    Rule::State,
+                    why!("5.1: HEADERS on a stream not open to it, {other:?}"),
+                ));
             }
         }
-        // 6.8: no response on a stream above the server's last GOAWAY.
         if self.server_goaway.is_some_and(|last| stream > last) {
-            return self.fail(format!("6.8: a response on stream {stream} past the GOAWAY"));
+            return Err((
+                Rule::State,
+                why!("6.8: a response on a stream past the GOAWAY, {stream}"),
+            ));
         }
         self.server_block = Some((stream, fragment.to_vec(), flags & flag::END_STREAM != 0));
         if flags & flag::END_HEADERS != 0 {
-            self.server_block_done();
+            self.server_block_done()?;
         }
+        Ok(())
     }
 
-    fn server_block_done(&mut self) {
+    fn server_block_done(&mut self) -> Result<(), (Rule, Why)> {
         let (stream, bytes, end) = self.server_block.take().expect("a block");
         // RFC 7541: the server's block decodes with the client's table.
         let Some(fields) = self.client_table.block(&bytes) else {
-            return self.fail(format!(
-                "RFC 7541: the server's field block on stream {stream} does not decode"
+            return Err((
+                Rule::Hpack,
+                why!("the block on stream {stream} does not decode"),
             ));
         };
-        // 8.3.2, 8.2.1, 8.2.2: `:status` once, first; names in lower case;
-        // no connection-specific fields.
+        let head = |ok: bool, why: Why| if ok { Ok(()) } else { Err((Rule::Head, why)) };
         let s = self.streams.get_mut(&stream).expect("a stream");
         if s.request.status.is_some() {
-            // Trailers: no pseudo-header fields, and the end.
-            if !end || fields.iter().any(|(n, _, _)| n.starts_with(b":")) {
-                return self.fail(format!("8.1: bad trailers on stream {stream}"));
-            }
+            // 8.1: trailers have no pseudo-header fields, and end the stream.
+            head(
+                end && fields.iter().all(|(n, _, _)| !n.starts_with(b":")),
+                why!("8.1: trailers that do not end the stream or carry pseudo-header fields"),
+            )?;
         } else {
-            let pseudo: Vec<&(Vec<u8>, Vec<u8>, bool)> =
-                fields.iter().filter(|(n, _, _)| n.starts_with(b":")).collect();
-            if pseudo.len() != 1 || fields[0].0 != b":status" {
-                return self.fail(format!(
-                    "8.3.2: response head on stream {stream} without exactly one leading :status"
-                ));
-            }
-            if fields.iter().any(|(n, _, _)| bad_name(n) || connection_specific(n)) {
-                return self.fail(format!("8.2: a forbidden field name on stream {stream}"));
-            }
+            // 8.3.2: one `:status`, first; 8.2.1: names in lower case; 8.2.2:
+            // no connection-specific fields.
+            let pseudo = fields
+                .iter()
+                .filter(|(n, _, _)| n.starts_with(b":"))
+                .count();
+            head(
+                pseudo == 1 && fields[0].0 == b":status",
+                why!("8.3.2: a response head without exactly one leading :status"),
+            )?;
+            head(
+                !fields
+                    .iter()
+                    .any(|(n, _, _)| bad_name(n) || connection_specific(n)),
+                why!("8.2: a field name HTTP/2 forbids in a response head"),
+            )?;
             s.request.status = Some(fields[0].1.clone());
         }
         if end {
             self.server_end(stream);
         }
+        Ok(())
     }
+}
+
+/// The kinds of rule a server's frame may break, each checked in one place.
+#[derive(Clone, Copy, Debug)]
+enum Rule {
+    /// Section 4 and the layout section 6 gives each type.
+    Layout,
+    /// Stream states (5.1) and GOAWAY's bound on responses (6.8).
+    State,
+    /// Flow control (5.2, 6.9).
+    Flow,
+    /// SETTINGS and their acknowledgment (6.5).
+    Settings,
+    /// GOAWAY's last stream (6.8).
+    Goaway,
+    /// Field block decoding (RFC 7541).
+    Hpack,
+    /// HTTP's rules for a response head (8.1 to 8.3).
+    Head,
 }
 
 /// 8.2.1: a field name with a character the RFC forbids (upper case,
 /// controls, space, DEL and above, a colon past the first byte).
 fn bad_name(name: &[u8]) -> bool {
     name.is_empty()
-        || name.iter().enumerate().any(|(i, &b)| {
-            b <= 0x20 || b.is_ascii_uppercase() || b >= 0x7f || (b == b':' && i > 0)
-        })
+        || name
+            .iter()
+            .enumerate()
+            .any(|(i, &b)| b <= 0x20 || b.is_ascii_uppercase() || b >= 0x7f || (b == b':' && i > 0))
 }
 
 /// 8.2.2: fields that HTTP/2 does not carry.
@@ -1605,9 +1792,10 @@ fn request_form(fields: &[(Vec<u8>, Vec<u8>)]) -> Form {
     let control = |b: u8| (b < 0x20 && b != b'\t') || b == 0x7f;
     // RFC 9110 5.1: a field name is a token.
     let token = |b: &u8| b.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(b);
-    if fields.iter().any(|(n, v)| {
-        v.iter().any(|&b| control(b)) || !n.starts_with(b":") && !n.iter().all(token)
-    }) {
+    if fields
+        .iter()
+        .any(|(n, v)| v.iter().any(|&b| control(b)) || !n.starts_with(b":") && !n.iter().all(token))
+    {
         return Form::Doubtful;
     }
     Form::Good
@@ -1664,7 +1852,11 @@ fn well_formed_request(fields: &[(Vec<u8>, Vec<u8>)]) -> bool {
     let Some(method) = method else {
         return false;
     };
-    if method.is_empty() || !method.iter().all(|&b| b.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(&b)) {
+    if method.is_empty()
+        || !method
+            .iter()
+            .all(|&b| b.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(&b))
+    {
         return false;
     }
     if method == b"CONNECT" {
@@ -1689,8 +1881,6 @@ struct Seen {
 pub struct State {
     server: Harness<Http2Server>,
     model: Model,
-    /// The client's bytes so far, for the explorer's key.
-    sent: Vec<u8>,
     /// The server began its graceful shutdown.
     shut: bool,
     ended: bool,
@@ -1702,7 +1892,6 @@ pub struct Http2;
 impl Http2 {
     /// Sends `bytes` and reads what the server wrote.
     fn send(&self, state: &mut State, bytes: &[u8]) {
-        state.sent.extend_from_slice(bytes);
         state.model.client_bytes(bytes);
         if state.ended {
             return;
@@ -1725,29 +1914,46 @@ impl Http2 {
         }
         let ended = state.server.ended();
         let failed = m.server_failed || ended;
-        // Each error the server gave is one the client's bytes justify, or
-        // one the RFC leaves to the server.
+        // Each GOAWAY's code is one the client's bytes call for, or one the
+        // RFC leaves to the server: NO_ERROR once it shuts down or the
+        // client goes away (6.8), ENHANCE_YOUR_CALM for a client that resets
+        // stream after stream (10.5), SETTINGS_TIMEOUT for SETTINGS left
+        // unacknowledged (6.5.3).
         for &c in &seen.goaways {
-            let free = Codes::of(&[code::NO_ERROR, code::ENHANCE_YOUR_CALM]);
+            let goodbye = c == code::NO_ERROR && (state.shut || m.client_goaway || m.client_ended);
+            let calm = c == code::ENHANCE_YOUR_CALM && m.client_resets > PENDING_RESETS;
             let timeout = c == code::SETTINGS_TIMEOUT
                 && m.waited
                 && m.server_settings_acked < m.server_settings_sent;
-            // mutant: src/stdlib/web/httpd/http2.rs:1 `x` -> `x`
-            // input: seed-0
-            if !(free.has(c) || m.allow_conn.has(c) || timeout) {
-                return m.fail(format!("5.4.1: GOAWAY with code {c}, which nothing the client did calls for"));
+            let called = c != code::NO_ERROR && m.allow_conn.has(c);
+            // mutant: src/stdlib/web/httpd/http2.rs:Http2::fail `self.finish(env, error.code);` -> `self.finish(env, ErrorCode::InternalError);`
+            // input: seed-4
+            if !(goodbye || calm || timeout || called) {
+                return m.fail(why!(
+                    "5.4.1: a GOAWAY that nothing the client did calls for, code {c}"
+                ));
+            }
+            if called || calm || timeout {
+                m.excused = true;
             }
         }
+        // Each RST_STREAM's code answers a fault of the client's on that
+        // stream, or is one the RFC leaves to the server: REFUSED_STREAM
+        // past the concurrency limit or the GOAWAY (5.1.2, 8.7), NO_ERROR
+        // once the response is whole (8.1), CANCEL for a response that waited
+        // out its write timeout with no window to send in, ENHANCE_YOUR_CALM.
         for &(stream, c) in &seen.resets {
-            let free = Codes::of(&[code::ENHANCE_YOUR_CALM]);
-            let refused = c == code::REFUSED_STREAM && m.opened_now.contains(&stream);
-            let finished = c == code::NO_ERROR
-                && m.streams.get(&stream).is_some_and(|s| s.request.response_ended);
-            let cancel = c == code::CANCEL && m.waited;
+            let s = m.streams.get(&stream);
+            let finished = c == code::NO_ERROR && s.is_some_and(|s| s.request.response_ended);
+            let stalled = s.is_some_and(|s| s.send <= 0) || m.send_conn <= 0;
+            let cancel = c == code::CANCEL && m.waited && stalled;
+            let calm = c == code::ENHANCE_YOUR_CALM && m.client_resets > PENDING_RESETS;
             let allowed = m.allow_stream.get(&stream).is_some_and(|a| a.has(c));
-            if !(free.has(c) || refused || finished || cancel || allowed) {
-                return m.fail(format!(
-                    "5.4.2: RST_STREAM {c} on stream {stream}, which nothing the client did calls for"
+            // mutant: src/stdlib/web/httpd/http2.rs:Http2::written `self.write_reset(env, id, ErrorCode::NoError);` -> `self.write_reset(env, id, ErrorCode::ProtocolError);`
+            // input: seed-6
+            if !(finished || cancel || calm || allowed) {
+                return m.fail(why!(
+                    "5.4.2: a RST_STREAM that nothing the client did calls for, code {c} on stream {stream}"
                 ));
             }
         }
@@ -1760,23 +1966,34 @@ impl Http2 {
                     let goaway = seen.goaways.iter().any(|&c| codes.has(c));
                     // 3.4: after a bad preface the GOAWAY may be left out.
                     let quiet = m.preface < PREFACE.len() && ended;
+                    // mutant: src/stdlib/web/httpd/http2.rs:Http2::fail `self.finish(env, error.code);` -> `{}`
+                    // input: seed-4
                     if !(ended && goaway || quiet) {
-                        return m.fail(format!(
-                            "5.4.1: the connection error ({codes:?}) the client's bytes call for did not come"
+                        return m.fail(why!(
+                            "5.4.1: the connection error the client's bytes call for did not come: {codes:?}"
                         ));
                     }
+                    m.excused = true;
                 }
                 Need::Stream(stream, codes) => {
-                    let reset = seen.resets.iter().any(|&(s, c)| s == stream && codes.has(c));
+                    let reset = seen
+                        .resets
+                        .iter()
+                        .any(|&(s, c)| s == stream && codes.has(c));
+                    // mutant: src/stdlib/web/httpd/http2.rs:valid_value `!value.first().is_some_and(whitespace)` -> `!value.first().is_some_and(whitespace) || true`
+                    // and: src/stdlib/web/httpd/http2.rs:valid_value `&& !value.last().is_some_and(whitespace)` -> `&& (true || !value.last().is_some_and(whitespace))`
+                    // input: value-whitespace
                     if !(reset || failed) {
-                        return m.fail(format!(
-                            "5.4.2: the stream error ({codes:?}) on stream {stream} did not come"
+                        return m.fail(why!(
+                            "5.4.2: the stream error the client's bytes call for did not come: {codes:?} on stream {stream}"
                         ));
                     }
                 }
                 Need::SettingsAck => {
+                    // mutant: src/stdlib/web/httpd/http2.rs:Http2::end `if ack {` -> `if false {`
+                    // input: seed-1
                     if acks == 0 && !failed {
-                        return m.fail("6.5.3: a SETTINGS got no ACK".into());
+                        return m.fail(why!("6.5.3: a SETTINGS frame got no ACK from the server"));
                     }
                     acks = acks.saturating_sub(1);
                 }
@@ -1785,33 +2002,62 @@ impl Http2 {
                         pings.remove(at);
                     }
                     None if failed => {}
-                    None => return m.fail("6.7: a PING got no ACK with its bytes".into()),
+                    // mutant: src/stdlib/web/httpd/http2.rs:Http2::on_control `self.control(env, 6, 1, &ping.opaque);` -> `();`
+                    // input: seed-1
+                    None => {
+                        return m.fail(why!("6.7: a PING got no ACK with its eight bytes"));
+                    }
                 },
             }
         }
-        if !pings.is_empty() && pings.iter().any(|p| *p != [0; 8]) {
-            // The shutdown PING the server sends is its own; its ACK would
-            // come from the client.
-            return m.fail("6.7: a PING ACK for no PING the client sent".into());
+        // The shutdown PING the server sends is its own; its ACK would come
+        // from the client. Any other PING ACK answers none.
+        // mutant: src/stdlib/web/httpd/http2.rs:Http2::on_control `self.control(env, 6, 1, &ping.opaque);` -> `self.control(env, 6, 1, &[9; 8]);`
+        // input: seed-1
+        if pings.iter().any(|p| *p != [0; 8]) {
+            return m.fail(why!("6.7: a PING ACK for no PING the client sent"));
+        }
+        // The connection ends only for a fault of the client's, a shutdown,
+        // or the client's own end: a server that closes connections the
+        // client did nothing wrong on serves no requests.
+        // mutant: src/stdlib/web/httpd/http2.rs:Http2::advance `if self.phase == Phase::Open && drained && self.peer_ended && self.input.is_none() {` -> `if self.phase == Phase::Open && drained && self.input.is_none() {`
+        // input: seed-1
+        if failed && !(m.excused || state.shut || m.client_ended || m.client_goaway) {
+            return m.fail(why!(
+                "liveness: the server closed a connection the client did nothing wrong on"
+            ));
         }
         if ended && !m.dead {
             m.dead = true;
         }
         m.allow_conn = Codes::default();
         m.allow_stream.clear();
-        m.opened_now.clear();
         m.waited = false;
         // Responses: each one whole is the RFC's answer to its request.
-        let mut finished = Vec::new();
-        for (&id, s) in &m.streams {
-            if s.request.response_ended {
-                finished.push(id);
+        let finished: Vec<u32> = m
+            .streams
+            .iter()
+            .filter(|(_, s)| s.request.response_ended)
+            .map(|(&id, _)| id)
+            .collect();
+        for id in finished {
+            if let Err(why) = check_response(&m.streams[&id], limits().body_timeout, m.now) {
+                return m.fail(why);
             }
         }
-        for id in finished {
-            let why = check_response(&m.streams[&id], id, limits().body_timeout, m.now);
-            if let Some(why) = why {
-                return m.fail(why);
+        // `Lifecycle.tla`, `InFlightFinish`: a connection that ends after a
+        // shutdown ends with every request in flight answered.
+        if ended && state.shut && !m.excused && !m.client_ended {
+            let pending = m
+                .streams
+                .iter()
+                .any(|(&id, s)| owed(m, id, s) && !s.request.response_ended);
+            // mutant: src/stdlib/web/httpd/http2.rs:Http2::advance `if self.phase == Phase::Open && self.draining && drained {` -> `if self.phase == Phase::Open && self.draining {`
+            // input: seed-5
+            if pending {
+                return m.fail(why!(
+                    "`InFlightFinish`: the connection closed after a shutdown with a request unanswered"
+                ));
             }
         }
         // `Lifecycle.tla`, `SlotsMatchStreams`: the layer's streams are the
@@ -1819,36 +2065,65 @@ impl Http2 {
         if !m.dead {
             let layer = state.server.layer().lower().streams();
             let rfc = m.active_streams();
+            // mutant: src/stdlib/web/httpd/http2.rs:Http2::streams `self.streams.len()` -> `self.streams.len() + 1`
+            // input: seed-1
             if layer != rfc {
-                return m.fail(format!(
-                    "5.1: the layer holds {layer} streams; the RFC's open and half-closed are {rfc}"
+                m.fail(why!(
+                    "5.1: the layer's count of streams is not the RFC's open and half-closed ones: {layer} against {rfc}"
                 ));
             }
         }
     }
 }
 
+/// How many RST_STREAMs a client sends before the server may answer with
+/// ENHANCE_YOUR_CALM: the layer's documented limit of 20 resets of streams
+/// it has not taken in, which no client reaches with fewer.
+const PENDING_RESETS: usize = 20;
+
+/// Whether the server owes stream `id` its response: a whole, well-formed
+/// request that neither side reset, at or below the server's GOAWAY.
+fn owed(m: &Model, id: u32, s: &Stream) -> bool {
+    let r = &s.request;
+    r.ended
+        && !r.malformed
+        && !r.reset
+        && !matches!(s.st, St::Closed { server_reset: true })
+        && m.server_goaway.is_none_or(|last| id <= last)
+}
+
 /// A finished response against its request: the echo of what the client
 /// sent for a whole, well-formed request; 408 for a request that took too
 /// long; a client error for a malformed one.
-fn check_response(s: &Stream, id: u32, body_timeout: Duration, now: u64) -> Option<String> {
+fn check_response(s: &Stream, body_timeout: Duration, now: u64) -> Result<(), Why> {
     let r = &s.request;
     let status = r.status.as_deref().unwrap_or_default();
     if status == b"408" {
         let late = now.saturating_sub(r.opened) >= body_timeout.as_millis() as u64;
-        return (!late || r.ended && !r.malformed).then(|| format!("a 408 on stream {id} in time"));
+        // mutant: src/stdlib/web/httpd/http2/respond.rs:Respond::new `let body_due = (!opening.ended).then(|| opening.at + responder.limits.body_timeout);` -> `let body_due = (!opening.ended).then(|| opening.at);`
+        // input: seed-6
+        ensure!(
+            late && !r.ended,
+            "a 408 for a request that was whole or still had time"
+        );
+        return Ok(());
     }
-    if r.malformed || r.doubtful && status != b"200" {
-        return (!status.starts_with(b"4")).then(|| format!("{status:?} on malformed stream {id}"));
-    }
-    if status != b"200" {
-        return Some(format!("status {:?} on stream {id}", String::from_utf8_lossy(status)));
-    }
-    if !r.ended {
-        return Some(format!("a 200 on stream {id} before its request ended"));
-    }
-    let method = r.head.iter().find(|(n, _)| n == b":method").map(|(_, v)| v.clone()).unwrap_or_default();
-    let path = r.head.iter().find(|(n, _)| n == b":path").map(|(_, v)| v.clone()).unwrap_or_default();
+    // A malformed request may get a client error before its reset (8.1.1);
+    // a well-formed one, once whole, gets the handler's 200.
+    let fits = if r.malformed || r.doubtful && status != b"200" {
+        status.starts_with(b"4")
+    } else {
+        status == b"200" && r.ended
+    };
+    // mutant: src/stdlib/web/httpd/handlers.rs:text `response.status = status;` -> `response.status = StatusCode::ACCEPTED;`
+    // input: seed-1
+    ensure!(
+        fits,
+        "a response whose status its request does not call for: {:?}",
+        String::from_utf8_lossy(status)
+    );
+    let method = pseudo(&r.head, b":method");
+    let path = pseudo(&r.head, b":path");
     let fields: Vec<(&[u8], &[u8])> = r
         .head
         .iter()
@@ -1856,19 +2131,29 @@ fn check_response(s: &Stream, id: u32, body_timeout: Duration, now: u64) -> Opti
         .map(|(n, v)| (n.as_slice(), v.as_slice()))
         .collect();
     let expected = echo(&method, &path, &fields, &r.body);
-    (r.response_body != expected).then(|| {
-        format!(
-            "RFC 7541 and 6.1: stream {id} reached the handler as {:?}, sent as {:?}",
-            String::from_utf8_lossy(&r.response_body),
-            String::from_utf8_lossy(&expected)
-        )
-    })
+    // mutant: src/stdlib/protocols/hpack.rs:Table::read_block `(Text::Raw(entry.name.into()), Text::Raw(entry.value.into()));` -> `(Text::Raw(entry.name.into()), Text::Raw(entry.name.into()));`
+    // input: seed-1
+    ensure!(
+        r.response_body == expected,
+        "RFC 7541 and 6.1: the request reached the handler other than as it was sent: {:?} against {:?}",
+        String::from_utf8_lossy(&r.response_body),
+        String::from_utf8_lossy(&expected)
+    );
+    Ok(())
+}
+
+/// A pseudo-header field's value, empty if the head has none.
+fn pseudo(head: &[(Vec<u8>, Vec<u8>)], name: &[u8]) -> Vec<u8> {
+    head.iter()
+        .find(|(n, _)| n == name)
+        .map(|(_, v)| v.clone())
+        .unwrap_or_default()
 }
 
 impl Spec for Http2 {
     type State = State;
     type Choice = Choice;
-    type Key = (Vec<u8>, u64, bool, bool);
+    type Key = (Model, bool, bool);
 
     fn start(&self) -> State {
         let server = Harness::new(
@@ -1881,7 +2166,6 @@ impl Spec for Http2 {
         State {
             server,
             model: Model::new(),
-            sent: Vec::new(),
             shut: false,
             ended: false,
         }
@@ -1894,7 +2178,11 @@ impl Spec for Http2 {
             out.push(Choice::Raw(b"GET / HTTP/1.1\r\n\r\n".to_vec()));
             return;
         }
-        let next = if m.last_client == 0 { 1 } else { m.last_client + 2 };
+        let next = if m.last_client == 0 {
+            1
+        } else {
+            m.last_client + 2
+        };
         let last = m.last_client.max(1);
         out.extend([
             settings(&[]),
@@ -1934,6 +2222,20 @@ impl Spec for Http2 {
                 payload: vec![0],
             },
             Choice::Wait(3_000),
+            // A full frame of body, and one byte short of one: four take
+            // the stream's and the connection's whole windows.
+            Choice::Frame {
+                ty: ty::DATA,
+                flags: 0,
+                stream: last,
+                payload: vec![b'd'; DEFAULT_FRAME],
+            },
+            Choice::Frame {
+                ty: ty::DATA,
+                flags: 0,
+                stream: last,
+                payload: vec![b'd'; DEFAULT_FRAME - 1],
+            },
         ]);
         if !state.shut {
             out.push(Choice::Shutdown);
@@ -1961,7 +2263,11 @@ impl Spec for Http2 {
         if m.preface == PREFACE.len() && !m.first_settings && !m.dead && op % 4 != 3 {
             return Some(settings(&[]));
         }
-        let next = if m.last_client == 0 { 1 } else { m.last_client + 2 };
+        let next = if m.last_client == 0 {
+            1
+        } else {
+            m.last_client + 2
+        };
         let stream = |input: &mut Input<'_>| -> u32 {
             match input.u8() % 8 {
                 0 => 0,
@@ -2088,8 +2394,14 @@ impl Spec for Http2 {
             11 => {
                 // PRIORITY, PUSH_PROMISE, GOAWAY, CONTINUATION or an
                 // unknown type, with any short payload.
-                let t = [ty::PRIORITY, ty::PUSH_PROMISE, ty::GOAWAY, ty::CONTINUATION, 0xa, 0xfe]
-                    [input.below(6)];
+                let t = [
+                    ty::PRIORITY,
+                    ty::PUSH_PROMISE,
+                    ty::GOAWAY,
+                    ty::CONTINUATION,
+                    0xa,
+                    0xfe,
+                ][input.below(6)];
                 let s = stream(input);
                 let flags = input.u8();
                 let payload = input.bytes(12).to_vec();
@@ -2189,8 +2501,16 @@ impl Spec for Http2 {
             Choice::Shutdown => {
                 if !state.ended {
                     state.shut = true;
-                    state.server.driver().layer_mut().lower_mut().graceful_shutdown();
-                    state.server.settle().expect("the server's driver never fails");
+                    state
+                        .server
+                        .driver()
+                        .layer_mut()
+                        .lower_mut()
+                        .graceful_shutdown();
+                    state
+                        .server
+                        .settle()
+                        .expect("the server's driver never fails");
                 }
                 self.read(state);
             }
@@ -2214,62 +2534,85 @@ impl Spec for Http2 {
         }
     }
 
-    fn check(&self, state: &State) -> Result<(), String> {
-        match &state.model.broken {
-            Some(why) => Err(why.clone()),
-            None => Ok(()),
-        }
+    fn check(&self, state: &State) -> Result<(), Why> {
+        // A `&'static str` in the proved build, a `String` with reasons.
+        #[allow(clippy::clone_on_copy)]
+        state.model.broken.clone().map_or(Ok(()), Err)
     }
 
-    fn finish(&self, state: &mut State) -> Result<(), String> {
+    fn finish(&self, state: &mut State) -> Result<(), Why> {
         self.check(state)?;
         let m = &state.model;
-        if m.dead || state.ended || m.preface < PREFACE.len() || !m.first_settings || m.block.is_some() || !m.pending.is_empty() {
+        // A connection the client broke, left, or never finished opening,
+        // or a frame it left half sent, owes it nothing more.
+        if m.excused
+            || m.client_ended
+            || m.client_goaway
+            || state.ended
+            || m.preface < PREFACE.len()
+            || !m.first_settings
+            || m.block.is_some()
+            || !m.pending.is_empty()
+        {
             return Ok(());
         }
-        // Every window opened, every ACK sent: then each complete request
-        // gets its whole response (`ResponsesEnd`), and each receive window
-        // is open (`BodyReachesChild`, `RequestsEnd`).
+        // Every window opened, every ACK sent: then each whole, well-formed
+        // request gets its whole response (`Flow.tla`, `ResponsesEnd`),
+        // and each receive window is open (`BodyReachesChild`,
+        // `RequestsEnd`).
         let mut bytes = Vec::new();
         if m.server_settings_acked < m.server_settings_sent {
             bytes.extend(frame(ty::SETTINGS, flag::ACK, 0, &[]));
         }
         let room = |w: i64| u32::try_from((MAX_WINDOW / 2 - w).max(0)).unwrap_or(0);
         if room(m.send_conn) > 0 {
-            bytes.extend(frame(ty::WINDOW_UPDATE, 0, 0, &room(m.send_conn).to_be_bytes()));
+            bytes.extend(frame(
+                ty::WINDOW_UPDATE,
+                0,
+                0,
+                &room(m.send_conn).to_be_bytes(),
+            ));
         }
         for (&id, s) in &m.streams {
             if matches!(s.st, St::Open | St::HalfClosedRemote) && room(s.send) > 0 {
                 bytes.extend(frame(ty::WINDOW_UPDATE, 0, id, &room(s.send).to_be_bytes()));
             }
         }
-        self.send(state, &bytes);
+        if !bytes.is_empty() {
+            self.send(state, &bytes);
+        }
         self.check(state)?;
         let m = &state.model;
-        if m.dead {
-            return Ok(());
-        }
         for (&id, s) in &m.streams {
-            let r = &s.request;
-            let owed = r.ended && !r.malformed && !r.reset && !matches!(s.st, St::Closed { server_reset: true })
-                && m.server_goaway.is_none_or(|last| id <= last);
-            if owed && !r.response_ended {
-                return Err(format!(
-                    "`ResponsesEnd`: stream {id}'s request is whole and its response did not end"
-                ));
-            }
-            if matches!(s.st, St::Open) && s.recv <= 0 {
-                return Err(format!("`RequestsEnd`: stream {id}'s receive window stays shut"));
-            }
+            let open = owed(m, id, s);
+            // mutant: src/stdlib/web/httpd/http2/respond.rs:Respond::dispatch `Reply::Now(response) => self.made(env, response, false),` -> `Reply::Now(_) => {}`
+            // input: seed-1
+            ensure!(
+                !open || s.request.response_ended,
+                "`ResponsesEnd`: a whole, well-formed request got no whole response, stream {id}"
+            );
         }
-        if m.recv_conn <= 0 {
-            return Err("`RequestsEnd`: the connection's receive window stays shut".into());
-        }
+        // Each window the client sends in is open again: on the connection,
+        // and on each stream still open to it.
+        let shut = m.recv_conn <= 0
+            || m.streams
+                .values()
+                .any(|s| matches!(s.st, St::Open | St::HalfClosedLocal) && s.recv <= 0);
+        // mutant: src/stdlib/web/httpd/http2.rs:credit_back `(back > 0 && back >= i64::from(window / 2)).then_some(back as u32)` -> `None`
+        // input: seed-2
+        ensure!(
+            m.dead || !shut,
+            "`RequestsEnd`: a receive window stays shut at the end"
+        );
         Ok(())
     }
 
-    fn key(&self, state: &State) -> (Vec<u8>, u64, bool, bool) {
-        (state.sent.clone(), state.model.now, state.ended, state.shut)
+    fn clock(&self, state: &State) -> u64 {
+        state.model.now
+    }
+
+    fn key(&self, state: &State) -> (Model, bool, bool) {
+        (state.model.clone(), state.ended, state.shut)
     }
 }
 
@@ -2302,7 +2645,12 @@ fn get(stream: u32, end_stream: bool) -> Choice {
     Choice::Headers {
         stream,
         end_stream,
-        reps: vec![Rep::Indexed(2), Rep::Indexed(6), Rep::Indexed(4), Rep::lit(b"x-a", b"1")],
+        reps: vec![
+            Rep::Indexed(2),
+            Rep::Indexed(6),
+            Rep::Indexed(4),
+            Rep::lit(b"x-a", b"1"),
+        ],
         split: Vec::new(),
         padding: None,
         priority: None,
@@ -2317,12 +2665,23 @@ fn request(input: &mut Input<'_>) -> Vec<Rep> {
         reps.push(Rep::Update(u64::from(input.u16()) % 8192));
     }
     // :method, :scheme, :path, sometimes :authority.
-    let method = [b"GET".as_slice(), b"POST", b"PUT", b"get", b"CONNECT", b"G T"][if input.u8() < 32 {
+    let method = [
+        b"GET".as_slice(),
+        b"POST",
+        b"PUT",
+        b"get",
+        b"CONNECT",
+        b"G T",
+    ][if input.u8() < 32 {
         input.below(6)
     } else {
         input.below(3)
     }];
-    let pseudo: [(&[u8], &[u8]); 3] = [(b":method", method), (b":scheme", b"https"), (b":path", b"/a?b")];
+    let pseudo: [(&[u8], &[u8]); 3] = [
+        (b":method", method),
+        (b":scheme", b"https"),
+        (b":path", b"/a?b"),
+    ];
     let skip = if input.u8() < 16 { input.below(3) } else { 3 };
     for (i, (n, v)) in pseudo.iter().enumerate() {
         if i == skip {
@@ -2360,7 +2719,11 @@ fn request(input: &mut Input<'_>) -> Vec<Rep> {
 fn literal(input: &mut Input<'_>, name: &[u8], value: &[u8]) -> Rep {
     let form = input.u8();
     let name_index = (form & 1 == 1)
-        .then(|| crate::hpack::rfc::STATIC.iter().position(|(n, _)| *n == name))
+        .then(|| {
+            crate::hpack::rfc::STATIC
+                .iter()
+                .position(|(n, _)| *n == name)
+        })
         .flatten()
         .map(|i| i as u64 + 1);
     Rep::Literal {
@@ -2380,9 +2743,23 @@ pub fn seeds() -> Vec<Vec<u8>> {
     // 1: preface, SETTINGS, ACK, a GET that ends, a PING, an open GET, its
     // body, window updates.
     seeds.push(menu(&[0, 0, 1, 4, 3, 5, 6, 8, 9]));
+    // 2: an open request whose body takes both whole receive windows.
+    seeds.push(menu(&[0, 0, 1, 5, 12, 12, 12, 13]));
+    // 3: a client window of one byte, then a GET: the response trickles.
+    seeds.push(menu(&[0, 0, 1, 2, 4]));
+    // 4: DATA on stream 0, a connection error.
+    seeds.push(menu(&[0, 0, 1, 10]));
+    // 5: a response stalled on a one-byte window, then the server shuts
+    // down.
+    seeds.push(menu(&[0, 0, 1, 2, 4, 14]));
+    // 6: an open request, and a little time.
+    let mut s = Seed::new();
+    s.raw(&menu(&[0, 0, 1, 5])).u8(13).u16(1);
+    seeds.push(s.take());
+    // 7: a request with fields of its own, inner whitespace in one.
     let mut s = Seed::new();
     open(&mut s);
-    request_seed(&mut s, true, &[(b"x-a", b"a b")]);
+    request_seed(&mut s, true, &[(b"x-a", b"a b"), (b"accept", b"*/*")]);
     seeds.push(s.take());
     seeds
 }
@@ -2410,11 +2787,6 @@ fn request_seed(s: &mut Seed, end_stream: bool, extras: &[(&[u8], &[u8])]) {
     }
     // One frame, no padding, no priority.
     s.u16(0).u8(255).u8(255);
-}
-
-/// The server's last output and the model, for reading a failure.
-pub fn debug(state: &State) -> String {
-    format!("{:#?}", state.model.streams)
 }
 
 pub fn run(data: &[u8]) {

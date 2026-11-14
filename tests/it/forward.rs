@@ -1,4 +1,5 @@
 use fictionet::stdlib::web::{self, Body};
+use fictionet_extras::world_thread::WorldThread;
 use http_body_util::BodyExt;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
@@ -18,7 +19,7 @@ async fn fixed_upstream_preserves_request_and_removes_connection_headers() {
         conn.write_all(b"HTTP/1.1 201 Created\r\nContent-Length: 5\r\nConnection: close, x-private\r\nConnection: x-other\r\nX-Private: secret\r\nX-Other: secret\r\nUpgrade: websocket\r\nX-Public: kept\r\n\r\nworld").await.unwrap();
         String::from_utf8(received).unwrap()
     });
-    fictionet::run(fictionet::Seed::from_u64(1), move |fcx| async move {
+    WorldThread::spawn(fictionet::Seed::from_u64(1), move |fcx| async move {
         let forward = web::forward(
             &fcx,
             format!("http://{address}/ignored").parse()?,
@@ -69,6 +70,7 @@ async fn fixed_upstream_preserves_request_and_removes_connection_headers() {
         assert!(!request.contains("proxy-authorization"));
         Ok(())
     })
+    .unwrap()
     .await
     .unwrap();
 }
@@ -125,7 +127,7 @@ fn dechunk(mut body: &[u8]) -> Vec<u8> {
 /// A chunked answer from the upstream reaches the agent chunked: the head,
 /// then the chunks, then one last chunk, and the connection serves the
 /// next request.
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test]
 async fn a_chunked_upstream_answer_reaches_the_agent_chunked() {
     use fictionet::prelude::*;
     use fictionet::stdlib::protocols::dns::rr::{RData, RecordType};
@@ -138,7 +140,7 @@ async fn a_chunked_upstream_answer_reaches_the_agent_chunked() {
         .parse()
         .unwrap();
     let server = tokio::spawn(chunked_upstream(listener));
-    let world = fictionet::run(fictionet::Seed::random(), |fcx| async move {
+    let world = WorldThread::spawn(fictionet::Seed::random(), |fcx| async move {
         let (attacher, attachments) = fictionet::attachments();
         let forward = web::forward(
             &fcx,
@@ -206,7 +208,8 @@ async fn a_chunked_upstream_answer_reaches_the_agent_chunked() {
         }
         fcx.cancel();
         Ok(())
-    });
+    })
+    .unwrap();
     let result = tokio::time::timeout(Duration::from_secs(30), world)
         .await
         .expect("timed out");
@@ -216,7 +219,7 @@ async fn a_chunked_upstream_answer_reaches_the_agent_chunked() {
 
 #[tokio::test]
 async fn invalid_upstreams_are_refused_at_construction() {
-    fictionet::run(fictionet::Seed::from_u64(1), |fcx| async move {
+    WorldThread::spawn(fictionet::Seed::from_u64(1), |fcx| async move {
         for upstream in ["/path", "example.com:80", "ftp://example.com/"] {
             let error = web::forward(
                 &fcx,
@@ -250,6 +253,7 @@ async fn invalid_upstreams_are_refused_at_construction() {
         fcx.cancel();
         Ok(())
     })
+    .unwrap()
     .await
     .unwrap();
 }

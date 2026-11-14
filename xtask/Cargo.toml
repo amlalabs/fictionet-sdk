@@ -27,7 +27,7 @@ http = { version = "1", optional = true }
 web-world = { path = "../demos/search/world", optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
-syn = { version = "2", features = ["full"] }
+syn = { version = "2", features = ["full", "visit"] }
 url = { version = "2", features = ["serde"], optional = true }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "process", "io-util", "time", "signal", "net", "fs", "sync"], optional = true }
 

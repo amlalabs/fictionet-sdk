@@ -8,7 +8,6 @@ use fictionet::stdlib::layer::{
     StreamEvent, Successor, Switch, Top,
 };
 use fictionet::stdlib::protocols::http2::PREFACE;
-use fictionet::time::Instant;
 
 use super::Servers;
 use super::http2::Http2Server;
@@ -108,36 +107,56 @@ pub struct Detect<S = Servers> {
     /// The first bytes, in room for the preface paid for before it was
     /// allocated.
     first: Option<ChargedBytes>,
+    /// How long the client has to choose, until the first call arms it.
     timeout: Option<Duration>,
-    deadline: Option<Instant>,
     #[audit(skip)]
     servers: Option<S>,
     chosen: Option<bool>,
     peer_ended: bool,
     out: Option<StreamCommand>,
     closed: bool,
+    /// The rule an exploration broke, if any.
+    #[cfg(feature = "explore")]
+    #[audit(skip)]
+    control: DetectControl,
+}
+
+/// One rule of [`Detect`] broken, or none. Only builds with the `explore`
+/// feature have it; every other build runs the rules as they are.
+#[cfg(feature = "explore")]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum DetectControl {
+    /// Every rule as it is.
+    #[default]
+    Correct,
+    /// The byte that decides is read into the first bytes but left in the
+    /// rest of the delivery too, so it is read twice.
+    LeaveDecidingByte,
+    /// The handover drops the first bytes it read.
+    DropFirstBytes,
 }
 
 /// The complete detector state for finite exploration. The factory is
-/// included, and the deadline is measured relative to the caller's clock.
+/// included. The first-bytes deadline, once armed, is in the stack's
+/// timers, which the explorer keys itself.
 #[cfg(feature = "explore")]
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct DetectKey<S> {
-    first: Option<(Vec<u8>, usize, usize)>,
+    first: Option<crate::stdlib::layer::ChargedBytesKey>,
     timeout: Option<Duration>,
-    deadline: Option<i128>,
     servers: Option<S>,
     chosen: Option<bool>,
     peer_ended: bool,
     end_pending: bool,
     closed: bool,
+    control: DetectControl,
 }
 
 #[cfg(feature = "explore")]
 impl<S: Clone> Detect<S> {
     /// Captures every field, including storage and its charge. Detect only
     /// queues an end; a new kind of output must extend this key first.
-    pub fn exploration_key(&self, now: Instant) -> DetectKey<S> {
+    pub fn exploration_key(&self, storage: &mut fictionet_buf::Exploration) -> DetectKey<S> {
         let end_pending = match &self.out {
             None => false,
             Some(StreamCommand::End) => true,
@@ -147,17 +166,21 @@ impl<S: Clone> Detect<S> {
             first: self
                 .first
                 .as_ref()
-                .map(|first| (first.to_vec(), first.capacity(), first.charged())),
+                .map(|first| first.exploration_key(storage)),
             timeout: self.timeout,
-            deadline: self.deadline.map(|at| {
-                at.since_start().as_nanos() as i128 - now.since_start().as_nanos() as i128
-            }),
             servers: self.servers.clone(),
             chosen: self.chosen,
             peer_ended: self.peer_ended,
             end_pending,
             closed: self.closed,
+            control: self.control,
         }
+    }
+
+    /// Breaks one rule of the detector, for an exploration that must then
+    /// find the property it keeps broken.
+    pub fn exploration_control(&mut self, control: DetectControl) {
+        self.control = control;
     }
 }
 
@@ -181,23 +204,91 @@ impl<S: MakeVersion> Detect<S> {
         Self {
             first: None,
             timeout: Some(timeout),
-            deadline: None,
             servers: Some(servers),
             chosen: None,
             peer_ended: false,
             out: None,
             closed: false,
+            #[cfg(feature = "explore")]
+            control: DetectControl::Correct,
         }
     }
 
+    /// Arms the first-bytes deadline in the first call. A deadline that has
+    /// come already, as with no time at all, closes at once.
     fn start(&mut self, env: &mut Env<'_, Infallible>) {
         if let Some(timeout) = self.timeout.take() {
-            self.deadline = Some(env.now() + timeout);
+            let at = env.now() + timeout;
+            if at > env.now() {
+                let _ = env.arm((), at);
+            } else {
+                self.expire();
+            }
         }
     }
 
     fn undecided(&self) -> bool {
         self.chosen.is_none() && !self.closed
+    }
+
+    /// The client did not choose by the first-bytes deadline: the
+    /// connection closes with nothing written.
+    fn expire(&mut self) {
+        self.closed = true;
+        self.out = Some(StreamCommand::End);
+    }
+
+    /// Reads `event` while the version is not yet known.
+    fn read(&mut self, env: &mut Env<'_, Infallible>, event: StreamEvent) -> Admit<StreamEvent> {
+        if self.closed {
+            return Admit::Closed(event);
+        }
+        if self.chosen.is_some() {
+            return Admit::Blocked(event);
+        }
+        match event {
+            StreamEvent::Data(mut chunk) => {
+                if self.first.is_none() {
+                    self.first = ChargedBytes::with_capacity(env.budget(), PREFACE.len());
+                }
+                // Scanning stops at the preface's length, the room paid for.
+                let scanned = self
+                    .first
+                    .as_mut()
+                    .map(|first| first.fill(|first| Ok::<_, Infallible>(scan(first, &chunk))));
+                let Some(Ok((taken, chosen))) = scanned else {
+                    self.closed = true;
+                    self.out = Some(StreamCommand::End);
+                    return Admit::Closed(StreamEvent::Data(chunk));
+                };
+                self.chosen = chosen;
+                #[cfg(feature = "explore")]
+                let taken = if self.control == DetectControl::LeaveDecidingByte && chosen.is_some()
+                {
+                    taken - 1
+                } else {
+                    taken
+                };
+                chunk.advance(taken);
+                if chunk.is_empty() {
+                    Admit::Taken
+                } else {
+                    Admit::Partial(StreamEvent::Data(chunk))
+                }
+            }
+            // An end inside the preface goes to HTTP/1, which answers a
+            // cut-off head.
+            StreamEvent::Ended => {
+                self.peer_ended = true;
+                self.chosen = Some(false);
+                Admit::Taken
+            }
+            StreamEvent::Written(_) => Admit::Taken,
+            StreamEvent::Reset => {
+                self.closed = true;
+                Admit::Taken
+            }
+        }
     }
 }
 
@@ -216,48 +307,13 @@ impl<S: MakeVersion> Layer for Detect<S> {
         event: StreamEvent,
     ) -> Result<Admit<StreamEvent>, Infallible> {
         self.start(env);
-        if self.closed {
-            return Ok(Admit::Closed(event));
+        let admit = self.read(env, event);
+        // Once the client chose, or the connection closed, the deadline
+        // has nothing left to end.
+        if !self.undecided() {
+            env.disarm(&());
         }
-        if self.chosen.is_some() {
-            return Ok(Admit::Blocked(event));
-        }
-        match event {
-            StreamEvent::Data(mut chunk) => {
-                if self.first.is_none() {
-                    self.first = ChargedBytes::with_capacity(env.budget(), PREFACE.len());
-                }
-                // Scanning stops at the preface's length, the room paid for.
-                let scanned = self
-                    .first
-                    .as_mut()
-                    .map(|first| first.fill(|first| Ok::<_, Infallible>(scan(first, &chunk))));
-                let Some(Ok((taken, chosen))) = scanned else {
-                    self.closed = true;
-                    self.out = Some(StreamCommand::End);
-                    return Ok(Admit::Closed(StreamEvent::Data(chunk)));
-                };
-                self.chosen = chosen;
-                chunk.advance(taken);
-                Ok(if chunk.is_empty() {
-                    Admit::Taken
-                } else {
-                    Admit::Partial(StreamEvent::Data(chunk))
-                })
-            }
-            // An end inside the preface goes to HTTP/1, which answers a
-            // cut-off head.
-            StreamEvent::Ended => {
-                self.peer_ended = true;
-                self.chosen = Some(false);
-                Ok(Admit::Taken)
-            }
-            StreamEvent::Written(_) => Ok(Admit::Taken),
-            StreamEvent::Reset => {
-                self.closed = true;
-                Ok(Admit::Taken)
-            }
-        }
+        Ok(admit)
     }
 
     fn on_command(
@@ -268,15 +324,11 @@ impl<S: MakeVersion> Layer for Detect<S> {
         match command {}
     }
 
-    fn on_timer(&mut self, env: &mut Env<'_, Infallible>, _: ()) -> Result<bool, Infallible> {
-        if !self.undecided() || self.deadline.is_none_or(|at| at > env.now()) {
-            return Ok(false);
-        }
-        // Past the first-bytes deadline: close with nothing written.
-        self.deadline = None;
-        self.closed = true;
-        self.out = Some(StreamCommand::End);
-        Ok(true)
+    /// The first-bytes deadline. It is disarmed once the client chose or
+    /// the connection closed, so when it fires the client has not chosen.
+    fn on_timer(&mut self, _: &mut Env<'_, Infallible>, _: ()) -> Result<(), Infallible> {
+        self.expire();
+        Ok(())
     }
 
     fn advance(&mut self, env: &mut Env<'_, Infallible>) -> Result<bool, Infallible> {
@@ -295,12 +347,6 @@ impl<S: MakeVersion> Layer for Detect<S> {
 
     fn is_terminal(&self) -> bool {
         self.closed && self.out.is_none()
-    }
-
-    fn deadline(&self) -> Option<(Instant, ())> {
-        self.deadline
-            .filter(|_| self.undecided())
-            .map(|at| (at, ()))
     }
 }
 
@@ -336,7 +382,10 @@ impl<S: MakeVersion> Handoff for Detect<S> {
         }
         let servers = self.servers.take()?;
         let mut below = Vec::new();
-        if let Some(first) = self.first.take_if(|first| !first.is_empty()) {
+        let first = self.first.take_if(|first| !first.is_empty());
+        #[cfg(feature = "explore")]
+        let first = first.filter(|_| self.control != DetectControl::DropFirstBytes);
+        if let Some(first) = first {
             below.push(StreamEvent::Data(Chunk::from(first)));
         }
         if self.peer_ended {
