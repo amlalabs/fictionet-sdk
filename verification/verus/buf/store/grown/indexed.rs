@@ -11,14 +11,17 @@ use vstd::prelude::*;
 use vstd::std_specs::btree::{before_lower_bound, before_upper_bound};
 use vstd::std_specs::cmp::{OrdSpec, PartialEqSpec, PartialOrdSpec};
 
+use super::super::super::indexed::Keys;
 use super::super::super::indexed::Places;
 use super::super::super::indexed::verus_proofs::{
-    below, crossed, increasing, keyed_within, least, listing_starts, nothing_within, order_laws,
-    ordered, sorted, sorted_unique, within,
+    below, crossed, first_of, increasing, keyed_within, least, least_is_least, listing_starts,
+    nothing_within, order_laws, ordered, owned, sorted, sorted_lists, sorted_unique, within,
 };
 use super::super::verus_proofs::bounds_cross;
 pub(super) use super::super::verus_proofs::range_left;
-use super::{Edge, Index, Pairs};
+use super::{Edge, Found, Index, IndexedArena, Matching, Pairs};
+use crate::arena::{id_of, id_of_names, ids_concrete, ids_ordered};
+use crate::{Arena, Id};
 
 verus! {
     impl<I: PartialEq> vstd::std_specs::cmp::PartialEqSpecImpl for Edge<I> {
@@ -135,20 +138,20 @@ verus! {
     }
 
     /// One of the first `upto` places of `keys` holds `key`.
-    pub(super) open spec fn named<K, P: Places<K>>(keys: P, key: K, upto: int) -> bool {
+    pub open spec fn named<K, P: Places<K>>(keys: P, key: K, upto: int) -> bool {
         exists|at: int| 0 <= at < upto && at < keys.spec_count() && keys.spec_place(at) == Some(key)
     }
 
     /// The pairs of `id` with each key the first `upto` places of `keys`
     /// hold.
-    pub(super) open spec fn keyed<K, I, P: Places<K>>(keys: P, id: I, upto: int) -> Set<(K, I)> {
+    pub open spec fn keyed<K, I, P: Places<K>>(keys: P, id: I, upto: int) -> Set<(K, I)> {
         vstd::set_lib::set_int_range(0, upto)
             .filter(|at: int| at < keys.spec_count() && keys.spec_place(at) is Some)
             .map(|at: int| (place_key(keys, at), id))
     }
 
     /// The key in place `at` of `keys`, when there is one.
-    pub(super) open spec fn place_key<K, P: Places<K>>(keys: P, at: int) -> K {
+    pub open spec fn place_key<K, P: Places<K>>(keys: P, at: int) -> K {
         match keys.spec_place(at) {
             Some(key) => key,
             None => arbitrary(),
@@ -573,5 +576,477 @@ verus! {
     {
         assert(keyed_within(held, Bound::<K>::Unbounded, Bound::<K>::Unbounded) =~= held);
         listing_starts(held);
+    }
+
+    /// The pairs of `id` with each key `value` names.
+    pub open spec fn keys_at<T: Keys>(value: Option<T>, id: Id<T>) -> Set<(T::Key, Id<T>)> {
+        match value {
+            Some(value) => keyed(value.spec_keys(), id, value.spec_keys().spec_count() as int),
+            None => Set::empty(),
+        }
+    }
+
+    /// The pairs of key and id the live values of an arena name.
+    pub open spec fn pairs_of<T: Keys, const N: usize>(arena: Arena<T, N>) -> Set<(T::Key, Id<T>)> {
+        arena.values().dom().map(|slot: (usize, u32)| keys_at(Some(arena.values()[slot]), id_of::<T>(slot))).flatten()
+    }
+
+    /// A pair is named by the live values exactly when its id resolves to
+    /// a value that names its key.
+    pub(super) proof fn pairs_of_contains<T: Keys, const N: usize>(arena: Arena<T, N>, pair: (T::Key, Id<T>))
+        requires arena.valid(),
+        ensures pairs_of(arena).contains(pair) <==> keys_at(arena.resolve(pair.1), pair.1).contains(pair),
+    {
+        broadcast use held_and_keyed, id_of_names;
+        let slots = arena.values().dom();
+        let sets = |slot: (usize, u32)| keys_at(Some(arena.values()[slot]), id_of::<T>(slot));
+        let id = pair.1;
+        let slot = (id.slot_index(), id.slot_generation());
+        arena.values_facts(id);
+        arena.values_slots();
+        slots.map(sets).lemma_flatten_contains(pair);
+        slots.lemma_map_contains(sets, keys_at(Some(arena.values()[slot]), id));
+        if pairs_of(arena).contains(pair) {
+            let part = choose|part: Set<(T::Key, Id<T>)>| slots.map(sets).contains(part) && part.contains(pair);
+            let from = choose|from: (usize, u32)| slots.contains(from) && part == sets(from);
+            assert(arena.values().contains_key(from));
+            arena.values_id(from);
+            assert(from.0 <= u32::MAX);
+            assert(pair.1 == id_of::<T>(from));
+            assert(from == slot);
+        }
+        if keys_at(arena.resolve(id), id).contains(pair) {
+            assert(slots.contains(slot));
+            assert(slots.map(sets).contains(sets(slot)));
+        }
+    }
+
+    impl<T: Keys, const N: usize> IndexedArena<T, N> {
+        /// The values, held as an arena.
+        pub open(super) spec fn arena(&self) -> Arena<T, N> {
+            self.values
+        }
+
+        /// The index holds exactly the pairs of key and id the live values
+        /// name, and no bound.
+        pub open(super) spec fn indexed(&self) -> bool {
+            &&& self.index.only_at()
+            &&& self.index.held() == pairs_of(self.values)
+        }
+    }
+
+    /// Ids, and the pairs built from keys and ids, obey their order laws
+    /// when the keys do.
+    pub(super) proof fn ids_and_keys_ordered<T: Keys>()
+        requires ordered::<T::Key>(),
+        ensures ordered_pairs::<T::Key, Id<T>>(),
+    {
+        ids_concrete::<T>();
+        ids_ordered::<T>();
+        pairs_ordered::<T::Key, Id<T>>();
+    }
+
+    /// An empty arena names no pair.
+    pub(super) proof fn nothing_named<T: Keys, const N: usize>(arena: Arena<T, N>)
+        requires arena.valid(), arena.stored_live() == 0,
+        ensures pairs_of(arena) == Set::<(T::Key, Id<T>)>::empty(),
+    {
+        assert forall|pair: (T::Key, Id<T>)| !pairs_of(arena).contains(pair) by {
+            pairs_of_contains(arena, pair);
+            arena.values_facts(pair.1);
+            if arena.resolve(pair.1).is_some() {
+                assert(arena.values().contains_key((pair.1.slot_index(), pair.1.slot_generation())));
+                assert(arena.values().dom().contains((pair.1.slot_index(), pair.1.slot_generation())));
+            }
+        }
+        assert(pairs_of(arena) =~= Set::empty());
+    }
+
+    /// One slot changed from `was` to `now` at `id`, and every other id
+    /// resolves as before: the pairs move by that id's keys.
+    pub(super) proof fn pairs_moved<T: Keys, const N: usize>(
+        before: Arena<T, N>, after: Arena<T, N>, id: Id<T>, was: Option<T>, now: Option<T>,
+    )
+        requires before.valid(), after.valid(), before.resolve(id) == was, after.resolve(id) == now,
+            forall|other: Id<T>| other != id ==> after.resolve(other) == before.resolve(other),
+        ensures pairs_of(after) == pairs_of(before) - keys_at(was, id) + keys_at(now, id),
+            keys_at(was, id).subset_of(pairs_of(before)),
+    {
+        broadcast use held_and_keyed;
+        let moved = pairs_of(before) - keys_at(was, id) + keys_at(now, id);
+        assert forall|pair: (T::Key, Id<T>)| pairs_of(after).contains(pair) <==> moved.contains(pair) by {
+            pairs_of_contains(before, pair);
+            pairs_of_contains(after, pair);
+        }
+        assert(pairs_of(after) =~= moved);
+        assert forall|pair: (T::Key, Id<T>)| keys_at(was, id).contains(pair) implies pairs_of(before).contains(pair) by {
+            pairs_of_contains(before, pair);
+        }
+    }
+
+    /// Two different ids differ in slot or in generation.
+    pub(super) proof fn distinct_ids<T>(first: Id<T>, second: Id<T>)
+        requires first != second,
+        ensures first.slot_index() != second.slot_index() || first.slot_generation() != second.slot_generation(),
+    {
+        broadcast use id_of_names;
+        if first.slot_index() == second.slot_index() && first.slot_generation() == second.slot_generation() {
+            assert(id_of::<T>((first.slot_index(), first.slot_generation())) == first);
+            assert(id_of::<T>((second.slot_index(), second.slot_generation())) == second);
+        }
+    }
+
+    /// When `id` names nothing, taking it out leaves the same pairs.
+    pub(super) proof fn nothing_to_remove<T: Keys, const N: usize>(before: Arena<T, N>, id: Id<T>)
+        requires before.valid(),
+        ensures before.resolve(id).is_none() ==> forall|after: Arena<T, N>|
+            after.values() == before.values().remove((id.slot_index(), id.slot_generation()))
+                ==> #[trigger] pairs_of(after) == pairs_of(before),
+    {
+        before.values_facts(id);
+        if before.resolve(id).is_none() {
+            assert(before.values().remove((id.slot_index(), id.slot_generation())) =~= before.values());
+        }
+    }
+
+    /// What `Arena::insert` leaves: the new id's keys join the pairs.
+    pub(super) proof fn inserted<T: Keys, const N: usize>(before: Arena<T, N>, after: Arena<T, N>, id: Id<T>, value: T)
+        requires before.valid(), after.valid(), after.resolve(id) == Some(value),
+            forall|other: Id<T>| before.resolve(other).is_some() ==>
+                other.slot_index() != id.slot_index() && after.resolve(other) == before.resolve(other),
+            forall|other: Id<T>| other.slot_index() != id.slot_index() ==>
+                after.resolve(other) == before.resolve(other),
+        ensures pairs_of(after) == pairs_of(before) + keys_at(Some(value), id),
+    {
+        ids_concrete::<T>();
+        reveal(vstd::laws_eq::obeys_concrete_eq);
+        assert forall|other: Id<T>| other != id implies after.resolve(other) == before.resolve(other) by {
+            after.resolve_slot(other);
+            after.resolve_slot(id);
+            distinct_ids(other, id);
+        }
+        assert(before.resolve(id).is_none());
+        pairs_moved(before, after, id, None, Some(value));
+        assert(pairs_of(before) - keys_at(None, id) =~= pairs_of(before));
+    }
+
+    /// What `Arena::remove` leaves when it took `value`: the id's keys
+    /// leave the pairs.
+    pub(super) proof fn removed<T: Keys, const N: usize>(before: Arena<T, N>, after: Arena<T, N>, id: Id<T>, value: T)
+        requires before.valid(), after.valid(), before.resolve(id) == Some(value),
+            after.slot_view() =~= before.slot_view().update(id.slot_index() as int,
+                (if id.slot_generation() < u32::MAX { (id.slot_generation() + 1) as u32 }
+                    else { id.slot_generation() }, None)),
+        ensures pairs_of(after) == pairs_of(before) - keys_at(Some(value), id),
+    {
+        ids_concrete::<T>();
+        reveal(vstd::laws_eq::obeys_concrete_eq);
+        before.resolve_slot(id);
+        after.resolve_slot(id);
+        assert forall|other: Id<T>| other != id implies after.resolve(other) == before.resolve(other) by {
+            distinct_ids(other, id);
+            after.resolve_slot(other);
+            before.resolve_slot(other);
+        }
+        pairs_moved(before, after, id, Some(value), None);
+        assert(pairs_of(before) - keys_at(Some(value), id) + keys_at(None, id)
+            =~= pairs_of(before) - keys_at(Some(value), id));
+    }
+
+    /// What a replacement at `id` leaves: the old value's keys leave the
+    /// pairs and the new one's join, and nothing moves when the keys are
+    /// the same.
+    pub(super) proof fn replaced<T: Keys, const N: usize>(
+        before: Arena<T, N>, after: Arena<T, N>, id: Id<T>, old: T, value: T,
+    )
+        requires before.valid(), after.valid(), before.resolve(id) == Some(old),
+            vstd::laws_eq::obeys_concrete_eq::<T::Keys>(),
+            after.slot_view() =~= before.slot_view().update(id.slot_index() as int, (id.slot_generation(), Some(value))),
+        ensures pairs_of(after) == pairs_of(before) - keys_at(Some(old), id) + keys_at(Some(value), id),
+            keys_at(Some(old), id).subset_of(pairs_of(before)),
+            old.spec_keys() == value.spec_keys() ==> pairs_of(after) == pairs_of(before),
+            <T::Keys as PartialEqSpec>::obeys_eq_spec(),
+            forall|x: T::Keys, y: T::Keys| #[trigger] x.eq_spec(&y) <==> x == y,
+    {
+        ids_concrete::<T>();
+        reveal(vstd::laws_eq::obeys_concrete_eq);
+        before.resolve_slot(id);
+        after.resolve_slot(id);
+        assert forall|other: Id<T>| other != id implies after.resolve(other) == before.resolve(other) by {
+            distinct_ids(other, id);
+            after.resolve_slot(other);
+            before.resolve_slot(other);
+        }
+        pairs_moved(before, after, id, Some(old), Some(value));
+        if old.spec_keys() == value.spec_keys() {
+            assert(pairs_of(after) =~= pairs_of(before));
+        }
+    }
+
+    /// The pairs of key and id a walk gives, without the values.
+    pub open spec fn found_pairs<'a, T: Keys>(items: Seq<(T::Key, Id<T>, &'a T)>) -> Seq<(T::Key, Id<T>)> {
+        items.map_values(|item: (T::Key, Id<T>, &'a T)| (item.0, item.1))
+    }
+
+    /// Each value a walk gives is the one its id names.
+    pub open spec fn resolved_found<'a, T: Keys, const N: usize>(
+        arena: Arena<T, N>, items: Seq<(T::Key, Id<T>, &'a T)>,
+    ) -> bool {
+        forall|k: int| 0 <= k < items.len() ==> arena.resolve((#[trigger] items[k]).1) == Some(*items[k].2)
+    }
+
+    /// The ids a walk of matching values gives.
+    pub open spec fn found_ids<'a, T>(items: Seq<(Id<T>, &'a T)>) -> Seq<Id<T>> {
+        items.map_values(|item: (Id<T>, &'a T)| item.0)
+    }
+
+    /// The ids of the values that name `key`, in order.
+    pub open spec fn named_ids<T: Keys, const N: usize>(arena: Arena<T, N>, key: T::Key) -> Seq<Id<T>> {
+        sorted(keyed_within(pairs_of(arena), Bound::Included(key), Bound::Included(key)))
+            .map_values(|pair: (T::Key, Id<T>)| pair.1)
+    }
+
+    /// Each value a walk of matching values gives is the one its id names.
+    pub open spec fn resolved<'a, T, const N: usize>(arena: Arena<T, N>, items: Seq<(Id<T>, &'a T)>) -> bool {
+        forall|k: int| 0 <= k < items.len() ==> arena.resolve((#[trigger] items[k]).0) == Some(*items[k].1)
+    }
+
+    /// `first` gave the least pair the values name, with its value, or
+    /// nothing when they name none.
+    pub open spec fn first_found<'a, T: Keys, const N: usize>(
+        arena: Arena<T, N>, result: Option<(T::Key, Id<T>, &'a T)>,
+    ) -> bool {
+        match (first_of(pairs_of(arena)), result) {
+            (None, None) => true,
+            (Some(pair), Some(found)) => found.0 == pair.0 && found.1 == pair.1 && arena.resolve(pair.1) == Some(*found.2),
+            _ => false,
+        }
+    }
+
+    /// The pairs among `pairs` whose ids name a value of `values`, each with
+    /// that value, in order.
+    pub open spec fn here<'a, T: Keys, const N: usize>(
+        values: &'a Arena<T, N>, pairs: Seq<(T::Key, Id<T>)>,
+    ) -> Seq<(T::Key, Id<T>, &'a T)>
+        decreases pairs.len(),
+    {
+        if pairs.len() == 0 {
+            Seq::empty()
+        } else {
+            let rest = here(values, pairs.drop_first());
+            match (*values).resolve(pairs[0].1) {
+                Some(_) => seq![(pairs[0].0, pairs[0].1, &(*values).resolve(pairs[0].1)->Some_0)] + rest,
+                None => rest,
+            }
+        }
+    }
+
+    /// What `here` gives for a sequence, from its first pair and the rest.
+    pub(super) proof fn here_front<'a, T: Keys, const N: usize>(values: &'a Arena<T, N>, pairs: Seq<(T::Key, Id<T>)>)
+        ensures pairs.len() == 0 ==> here(values, pairs) == Seq::<(T::Key, Id<T>, &'a T)>::empty(),
+            pairs.len() > 0 ==> here(values, pairs) == match (*values).resolve(pairs[0].1) {
+                Some(_) => seq![(pairs[0].0, pairs[0].1, &(*values).resolve(pairs[0].1)->Some_0)]
+                    + here(values, pairs.drop_first()),
+                None => here(values, pairs.drop_first()),
+            },
+    {
+    }
+
+    /// When every id among `pairs` names a value, `here` keeps every pair,
+    /// and each value it gives is the one its id names.
+    pub(super) proof fn here_all<'a, T: Keys, const N: usize>(values: &'a Arena<T, N>, pairs: Seq<(T::Key, Id<T>)>)
+        ensures resolved_found(*values, here(values, pairs)),
+            (forall|k: int| 0 <= k < pairs.len() ==> (*values).resolve((#[trigger] pairs[k]).1) is Some)
+                ==> found_pairs(here(values, pairs)) == pairs,
+        decreases pairs.len(),
+    {
+        if pairs.len() > 0 {
+            let rest = pairs.drop_first();
+            here_all(values, rest);
+            here_front(values, pairs);
+            let found = here(values, pairs);
+            let after = here(values, rest);
+            if (*values).resolve(pairs[0].1) is Some {
+                assert forall|k: int| 0 <= k < found.len() implies
+                    (*values).resolve((#[trigger] found[k]).1) == Some(*found[k].2) by {
+                    if k > 0 {
+                        assert(found[k] == after[k - 1]);
+                    }
+                }
+            } else {
+                assert(found == after);
+            }
+            if forall|k: int| 0 <= k < pairs.len() ==> (*values).resolve((#[trigger] pairs[k]).1) is Some {
+                assert forall|k: int| 0 <= k < rest.len() implies (*values).resolve((#[trigger] rest[k]).1) is Some by {
+                    assert(rest[k] == pairs[k + 1]);
+                }
+                assert((*values).resolve(pairs[0].1) is Some);
+                assert(found_pairs(after) == rest);
+                assert forall|k: int| 0 <= k < pairs.len() implies #[trigger] found_pairs(found)[k] == pairs[k] by {
+                    if k > 0 {
+                        assert(found[k] == after[k - 1]);
+                        assert(rest[k - 1] == pairs[k]);
+                    }
+                }
+                assert(found_pairs(found) =~= pairs);
+            }
+        } else {
+            assert(found_pairs(here(values, pairs)) =~= pairs);
+        }
+    }
+
+    impl<'a, T: Keys, const N: usize> Found<'a, T, N> {
+        /// What the walk has still to give: each pair left whose id names a
+        /// value here, with that value.
+        pub(super) open spec fn left(&self) -> Seq<(T::Key, Id<T>, &'a T)> {
+            here(self.values, ats(self.pairs.left()))
+        }
+    }
+
+    impl<'a, T: Keys, const N: usize> vstd::std_specs::iter::IteratorSpecImpl for Found<'a, T, N> {
+        open(super) spec fn obeys_prophetic_iter_laws(&self) -> bool {
+            true
+        }
+
+        open(super) spec fn remaining(&self) -> Seq<(T::Key, Id<T>, &'a T)> {
+            self.left()
+        }
+
+        open(super) spec fn produces(&self) -> Seq<bool> {
+            Seq::new(self.left().len(), |i: int| true)
+        }
+
+        open(super) spec fn decrease(&self) -> Option<nat> {
+            Some(self.pairs.left().len())
+        }
+
+        open(super) spec fn peek(&self, index: int) -> Option<(T::Key, Id<T>, &'a T)> {
+            if 0 <= index < self.left().len() { Some(self.left()[index]) } else { None }
+        }
+    }
+
+    impl<'a, T: Keys, const N: usize> Matching<'a, T, N> {
+        /// What the walk has still to give: each matching id, with its value.
+        pub(super) open spec fn left_matching(&self) -> Seq<(Id<T>, &'a T)> {
+            self.found.left().map_values(|item: (T::Key, Id<T>, &'a T)| (item.1, item.2))
+        }
+    }
+
+    impl<'a, T: Keys, const N: usize> vstd::std_specs::iter::IteratorSpecImpl for Matching<'a, T, N> {
+        open(super) spec fn obeys_prophetic_iter_laws(&self) -> bool {
+            true
+        }
+
+        open(super) spec fn remaining(&self) -> Seq<(Id<T>, &'a T)> {
+            self.left_matching()
+        }
+
+        open(super) spec fn produces(&self) -> Seq<bool> {
+            Seq::new(self.found.left().len(), |i: int| true)
+        }
+
+        open(super) spec fn decrease(&self) -> Option<nat> {
+            Some(self.found.pairs.left().len())
+        }
+
+        open(super) spec fn peek(&self, index: int) -> Option<(Id<T>, &'a T)> {
+            if 0 <= index < self.found.left().len() { Some(self.left_matching()[index]) } else { None }
+        }
+    }
+
+    /// One step of the walk of pairs: the walk of values moves one on when
+    /// the pair's id names a value here, and stays where it was when not.
+    pub(super) proof fn found_step<'a, T: Keys, const N: usize>(before: Found<'a, T, N>, after: Found<'a, T, N>)
+        requires after.values == before.values,
+            ats(before.pairs.left()).len() > 0,
+            ats(after.pairs.left()) == ats(before.pairs.left()).drop_first(),
+        ensures ({
+            let pair = ats(before.pairs.left())[0];
+            match (*before.values).resolve(pair.1) {
+                Some(_) => before.left().len() > 0
+                    && before.left()[0] == (pair.0, pair.1, &(*before.values).resolve(pair.1)->Some_0)
+                    && after.left() == before.left().drop_first(),
+                None => after.left() == before.left(),
+            }
+        }),
+    {
+        let pairs = ats(before.pairs.left());
+        here_front(before.values, pairs);
+        if (*before.values).resolve(pairs[0].1) is Some {
+            assert(after.left() =~= before.left().drop_first());
+        }
+    }
+
+    /// One step of the walk of values moves the walk of matching values
+    /// one on.
+    pub(super) proof fn matching_step<'a, T: Keys, const N: usize>(before: Matching<'a, T, N>, after: Matching<'a, T, N>)
+        requires before.found.left().len() > 0 ==>
+            after.found.left() == before.found.left().drop_first(),
+        ensures before.found.left().len() > 0 ==> after.left_matching() == before.left_matching().drop_first(),
+    {
+        if before.found.left().len() > 0 {
+            assert(after.left_matching() =~= before.left_matching().drop_first());
+        }
+    }
+
+    /// Every pair listed within bounds names a value here.
+    pub(super) proof fn listed_here<T: Keys, const N: usize>(arena: Arena<T, N>, low: Bound<T::Key>, high: Bound<T::Key>)
+        requires arena.valid(), ordered_pairs::<T::Key, Id<T>>(),
+        ensures forall|k: int| 0 <= k < sorted(keyed_within(pairs_of(arena), low, high)).len() ==>
+            arena.resolve((#[trigger] sorted(keyed_within(pairs_of(arena), low, high))[k]).1) is Some,
+    {
+        broadcast use held_and_keyed;
+        let listed = sorted(keyed_within(pairs_of(arena), low, high));
+        sorted_lists(keyed_within(pairs_of(arena), low, high));
+        assert forall|k: int| 0 <= k < listed.len() implies arena.resolve((#[trigger] listed[k]).1) is Some by {
+            assert(listed.to_set().contains(listed[k]));
+            pairs_of_contains(arena, listed[k]);
+        }
+    }
+
+    /// A walk of pairs whose ids all name a value here gives exactly those
+    /// pairs, each with its value.
+    pub(super) proof fn found_listed<'a, T: Keys, const N: usize>(found: Found<'a, T, N>)
+        requires forall|k: int| 0 <= k < ats(found.pairs.left()).len() ==>
+            (*found.values).resolve((#[trigger] ats(found.pairs.left())[k]).1) is Some,
+        ensures found_pairs(found.left()) == ats(found.pairs.left()),
+            resolved_found(*found.values, found.left()),
+    {
+        here_all(found.values, ats(found.pairs.left()));
+    }
+
+    /// `key..=key` is the bounds of one key.
+    pub(super) proof fn one_key<K: Ord>(key: K, one: core::ops::RangeInclusive<K>)
+        requires ordered::<K>(), one@ == (vstd::std_specs::range::RangeInclusiveView { start: key, end: key, exhausted: false }),
+        ensures owned(vstd::std_specs::range::RangeBoundsSpec::spec_start_bound(&one)) == Bound::Included(key),
+            owned(vstd::std_specs::range::RangeBoundsSpec::spec_end_bound(&one)) == Bound::Included(key),
+    {
+        order_laws::<K>();
+        reveal(vstd::laws_cmp::obeys_cmp_partial_ord);
+        reveal(vstd::laws_cmp::obeys_cmp_ord);
+        assert(key.partial_cmp_spec(&key) == Some(key.cmp_spec(&key)));
+        assert(!vstd::std_specs::range::spec_range_inclusive_is_empty(&one));
+    }
+
+    /// The walk `matching` returns gives the ids of the values that name
+    /// the key, in order, each with its value.
+    pub(super) proof fn matching_named<'a, T: Keys, const N: usize>(arena: Arena<T, N>, key: T::Key, matching: Matching<'a, T, N>)
+        requires resolved_found(arena, matching.found.left()),
+            found_pairs(matching.found.left())
+                == sorted(keyed_within(pairs_of(arena), Bound::Included(key), Bound::Included(key))),
+        ensures found_ids(matching.left_matching()) == named_ids(arena, key),
+            resolved(arena, matching.left_matching()),
+    {
+        assert(found_ids(matching.left_matching()) =~= named_ids(arena, key));
+    }
+
+    /// The least pair the values name names a value here.
+    pub(super) proof fn least_named<T: Keys, const N: usize>(arena: Arena<T, N>, key: T::Key, id: Id<T>)
+        requires arena.valid(), ordered_pairs::<T::Key, Id<T>>(), first_of(pairs_of(arena)) == Some((key, id)),
+        ensures arena.resolve(id) is Some,
+    {
+        broadcast use held_and_keyed;
+        least_is_least(pairs_of(arena));
+        pairs_of_contains(arena, (key, id));
     }
 }

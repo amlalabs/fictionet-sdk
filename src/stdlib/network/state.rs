@@ -1,7 +1,7 @@
 //! [`Network`]: how a stdlib step finds the stdlib's part of a world's
 //! state, and the port tables kept there.
 
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::task::Poll;
 
 use fictionet::world::{Closed, Env, LinkEnd, ProcId, Step};
@@ -66,10 +66,14 @@ impl NetState {
         Ok(())
     }
 
-    /// Gives `flow` back: what a connection proc does when it ends or is
-    /// cancelled.
-    pub fn give_back(&mut self, flow: &Flow) {
-        self.connections.remove(flow);
+    /// Gives `flow` back, if it is held for `end`: what a connection proc
+    /// does when it ends or is cancelled. A proc whose [`take`](Self::take)
+    /// was refused gives back nothing, so the connection that holds the
+    /// flow keeps it.
+    pub fn give_back(&mut self, flow: &Flow, end: LinkEnd) {
+        if self.connections.get(flow) == Some(&end) {
+            self.connections.remove(flow);
+        }
     }
 
     /// Has `machine`'s IPv4 packets share one identification counter,
@@ -128,12 +132,15 @@ pub struct Port {
     pub number: u16,
 }
 
-/// One connection: a local port, and the remote address at its other
-/// end.
+/// One connection: a local port and address, and the remote address at
+/// its other end. A machine with two addresses can reach one remote from
+/// one client port on each, and those are two connections.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Fork)]
 pub struct Flow {
     /// The local port.
     pub port: Port,
+    /// The local address.
+    pub local: IpAddr,
     /// The remote address and port.
     pub remote: SocketAddr,
 }
@@ -366,8 +373,12 @@ mod tests {
         }
 
         fn cancel(self, env: &mut Env<'_, Hosts, P>) {
-            if let Host::Connection { flow, end: Some(_) } = self {
-                env.state().network.give_back(&flow);
+            if let Host::Connection {
+                flow,
+                end: Some(end),
+            } = self
+            {
+                env.state().network.give_back(&flow, end);
             }
         }
     }
@@ -378,6 +389,7 @@ mod tests {
     impl Procs for Hosting {
         type Own = Host;
         type Stack = Infallible;
+        type Segments = crate::stdlib::network::tcp::NoSegments;
     }
 
     impl From<Host> for Proc<Hosting> {
@@ -481,10 +493,12 @@ mod tests {
         let (first, second) = (
             Flow {
                 port,
+                local: IpAddr::V4(Ipv4Addr::new(192, 0, 2, 1)),
                 remote: client(1, 40000),
             },
             Flow {
                 port,
+                local: IpAddr::V4(Ipv4Addr::new(192, 0, 2, 1)),
                 remote: client(2, 40000),
             },
         );

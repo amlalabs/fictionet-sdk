@@ -845,7 +845,7 @@ where
     if let Some(why) = broke {
         return Err(why);
     }
-    // mutant: src/stdlib/protocols/http1.rs:1878 `return Ok(None);` -> `return Err(error);`
+    // mutant: src/stdlib/protocols/http1.rs:chunk_framing `let Some(second) = input.get(1) else {` -> `let Some(second) = input.get(1) else { return Err(error);`
     // input: seed-3
     ensure_eq!(
         normal(split),

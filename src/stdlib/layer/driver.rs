@@ -1225,7 +1225,7 @@ mod tests {
     #[test]
     fn erased_composition_cannot_hide_unbounded_depth() {
         use crate::stdlib::services::stack::Boxed;
-        let mut stack = Boxed::new(Productive {
+        let mut stack: Boxed<_, _> = Boxed::new(Productive {
             timers: 0,
             advances: 0,
             armed: false,
@@ -1234,7 +1234,10 @@ mod tests {
             stack = Boxed::new(stack);
         }
         assert!(
-            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| Boxed::new(stack))).is_err()
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> Boxed<_, _> {
+                Boxed::new(stack)
+            }))
+            .is_err()
         );
     }
 

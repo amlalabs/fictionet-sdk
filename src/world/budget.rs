@@ -1112,23 +1112,29 @@ impl Budgets {
         if self.waits.is_empty() {
             return Seq::new();
         }
-        let mut waiting: Seq<u64, WAITS> = Seq::new();
-        // Only a node with a wait under it is looked up in the index.
+        // A wait is under every node with a limit at or above its own node,
+        // so the waits under the topmost node with a limit at or above
+        // `node` are all the waits under any of them: one range of the
+        // index, oldest first, with nothing to merge or sort.
+        let mut top = None;
         let mut at = Some(node);
         for _ in 0..self.nodes.len() {
             let Some(here) = at else { break };
             let Some(of) = self.nodes.get(here.0) else {
                 break;
             };
-            if of.waits > 0 {
-                for (&(_, armed), ()) in self.under.range((here, 0)..=(here, u64::MAX)) {
-                    let place = waiting.partition_point(|&before| before < armed);
-                    if waiting.get(place) != Some(&armed) {
-                        waiting.insert(place, armed);
-                    }
-                }
+            if of.limit < usize::MAX {
+                top = Some((here, of.waits));
             }
             at = of.parent;
+        }
+        let mut waiting: Seq<u64, WAITS> = Seq::new();
+        if let Some((top, waits)) = top
+            && waits > 0
+        {
+            for (&(_, armed), ()) in self.under.range((top, 0)..=(top, u64::MAX)) {
+                waiting.push(armed);
+            }
         }
         waiting
     }

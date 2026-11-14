@@ -1,6 +1,6 @@
 use fictionet::time::Instant;
 use fictionet::world::NotAfterNow;
-use fictionet_buf::{FIXED_PLACES, IndexedTable, Keys, Seq};
+use fictionet_buf::{FIXED_PLACES, Fork, IndexedTable, Keys, Seq};
 
 /// A stack's armed timers: the table a [`Driver`](super::Driver) keeps,
 /// with one entry per timer, each due at one time.
@@ -67,6 +67,26 @@ pub struct Refused {
 /// never payload: there is no charge in them.
 impl<T: Ord + Copy, const N: usize> fictionet_buf::Audit for Timetable<T, N> {
     fn audit(&self, _: &mut fictionet_buf::Held) {}
+}
+
+/// A fork has the same timers, due at the same times and in the same
+/// order, and the same refusal waiting to be taken.
+impl<T: Ord + Copy + Fork, const N: usize> Fork for Timetable<T, N> {
+    fn fork(&self) -> Timetable<T, N> {
+        Timetable {
+            entries: Entries {
+                by_time: self.entries.by_time.fork(),
+                armed: self.entries.armed,
+            },
+            refused: self.refused,
+        }
+    }
+}
+
+impl<T: Fork> Fork for Named<T> {
+    fn fork(&self) -> Named<T> {
+        Named(self.0.fork())
+    }
 }
 
 impl<T: Ord + Copy, const N: usize> Default for Timetable<T, N> {

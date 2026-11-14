@@ -141,11 +141,11 @@ selection's packages first:
 
 | Selection | Runner wall time | Result | Trusted items | Left out |
 | --- | ---: | --- | ---: | ---: |
-| `store` (normal containers, with `Keys` and `Places`) | 5.399 s | 34 verified, no errors. | 9 | 2 |
-| `fixed` (array containers) | 7.335 s | 45 verified, no errors; partial method coverage. | 9 | 8 |
-| `arena` (`Arena`, the scan form of `IndexedArena`, and the tree form's index of pairs) | 4.460 s | 119 verified, no errors. | 12 | 4 |
-| `budget` | 30.149 s | Does not compile under Verus: open, see above. Its dependency pass verifies `fictionet-buf` (151 verified, no errors). | 15 | 4 |
-| `world` | 24.345 s | Does not compile under Verus: open, see above. Its dependency pass is the budget selection's. | 15 | 4 |
+| `store` (normal containers, with `Keys` and `Places`) | 1.771 s | 34 verified, no errors. | 9 | 2 |
+| `fixed` (array containers) | 2.321 s | 45 verified, no errors; partial method coverage. | 9 | 8 |
+| `arena` (`Arena`, and both forms of `IndexedArena`) | 3.539 s | 154 verified, no errors. | 12 | 5 |
+| `budget` | 17.642 s | Does not compile under Verus: open, see above. Its dependency pass verifies `fictionet-buf` (186 verified, no errors). | 15 | 5 |
+| `world` | 16.344 s | Does not compile under Verus: open, see above. Its dependency pass is the budget selection's. | 15 | 5 |
 
 The trusted items are those in "Trust boundary" below that the selection
 compiles; the budget and world selections add the two `Duration`
@@ -297,8 +297,22 @@ proved (`buf/store/grown/indexed.rs`): adding, taking out and rekeying an
 id change the pairs held by exactly that id's keys, `range` gives the
 pairs held within its bounds, by key and then id, and `first` gives the
 least pair held. These rest on the `BTreeSet::range` contract under
-"Trust boundary". That the set holds exactly the pairs the values name,
-and so that the tree form returns what the scan form does, is open.
+"Trust boundary".
+
+The tree form's `IndexedArena` keeps an invariant (`indexed()`): its set
+holds exactly the pairs of key and id that its live values name
+(`pairs_of`), and no bound. `new`, `insert`, `replace` and `remove` keep
+it, with the same `Arena` contracts as the scan form. On it, `range` is
+proved to give the pairs the values name within its bounds, by key and
+then id, each with its value; `first` the least of them; and `matching`
+the ids of the values that name its key, in id order, each with its
+value. The walk behind `range` gives each pair of the set whose id names
+a value here; the invariant makes that every pair, so it passes none
+over. Still open: `renumber`, `Fork` and `IndexedTable`, which have no
+contracts in the tree form yet; contracts for the scan form's `first`
+and `range`; and the lemma that the two forms' `matching` contracts
+name the same ids. Until those are done, that the tree form returns what
+the scan form does is not proved.
 
 ## Instant
 
@@ -432,6 +446,18 @@ cannot see that through the opaque type. Two ids with the same index and
 generation are then the same id, which the tree form needs to put ids in
 a set.
 
+One check rests on the order in which Verus states facts to the solver,
+in Verus 0.2026.11.02.8bf68ee. `Id`'s `Ord::cmp` is checked against the
+order's specification (`cmp_spec`, in `buf/arena.rs`), and Verus
+gives the solver that specification only when it happens to emit it
+before the check: nothing in its dependency graph orders the two, and
+naming the specification from `cmp` is refused as a cycle. Verus picks
+the order from that graph. `Id`'s `partial_cmp` writes its comparison
+out rather than calling `cmp`, because the call led Verus to check
+`cmp` first; Verus proves both give `id_order`. A different order can
+only make the check fail, never pass it wrongly. A minimal reproduction
+is kept for the Verus developers.
+
 Functions marked `verifier::external` have no verified or assumed contract;
 verified callers cannot call them, so no result rests on them. This is
 different from the trusted items above. These remain, each open:
@@ -448,6 +474,9 @@ different from the trusted items above. These remain, each open:
 - The scan form's `IndexedArena::first` and `range`: their iterator,
   `Range`, has no specification yet. Giving them one is the next step of
   the proof that the tree form returns what the scan form does.
+- The tree form's `IndexedArena::renumber`: it rebuilds the set of pairs
+  by a walk of the renumbered arena, whose ids no longer meet the arena's
+  invariant, so its contract needs a weaker invariant first.
 
 `IndexedTable`, in both forms, is not under Verus at all yet: it has no
 contracts, and verified code does not call it.
