@@ -122,41 +122,6 @@ doc = false
 bench = false
 
 [[bin]]
-name = "tls"
-path = "fuzz_targets/tls.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "stack"
-path = "fuzz_targets/stack.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "tcp"
-path = "fuzz_targets/tcp.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "web"
-path = "fuzz_targets/web.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "web_http"
-path = "fuzz_targets/web_http.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
 name = "modbus"
 path = "fuzz_targets/modbus.rs"
 test = false
