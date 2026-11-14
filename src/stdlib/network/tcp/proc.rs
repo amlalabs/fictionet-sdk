@@ -155,6 +155,9 @@ pub enum ConnectionMutation {
     /// bytes of the segments it takes and of the writes it queues, and it
     /// drives its stack whatever its charges cover.
     ChargesAfter,
+    /// Leaves a segment it takes paid by the network that wrote it, so
+    /// what its socket keeps of it counts on no budget of its own.
+    NoRepay,
 }
 
 /// The most rounds of the stack one step makes before it lets the rest of
@@ -500,6 +503,19 @@ where
         }
     }
 
+    /// Whether it makes its own budget pay for each segment it takes, as it
+    /// always does outside an exploration.
+    fn repays(&self) -> bool {
+        #[cfg(feature = "explore")]
+        {
+            self.mutation != Some(ConnectionMutation::NoRepay)
+        }
+        #[cfg(not(feature = "explore"))]
+        {
+            true
+        }
+    }
+
     /// Settles what is charged to its node to what it holds at the end of
     /// a step: gives back what it holds no longer, and charges for what it
     /// came to hold without a charge first, such as a reply, if there is
@@ -543,7 +559,7 @@ where
         // keeps of it counts on the connection's own budget, not on the
         // network's that wrote it. A block the segment alone holds moves
         // its payment in place.
-        if !packet.repay(&self.budget) {
+        if self.repays() && !packet.repay(&self.budget) {
             return;
         }
         let Ok(ip_repr) = IpRepr::parse(&packet) else {
