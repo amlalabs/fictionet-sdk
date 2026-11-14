@@ -12,7 +12,7 @@ use crate::attach::Arrival;
 use crate::attach::NameGuard;
 use crate::relay::unix::cvt;
 use crate::relay::{self, Message, PacketQueue, unix};
-use crate::world::{AttachId, BudgetId, Lane};
+use crate::world::{AttachId, BudgetId, Lane, TURN};
 use crate::{Attacher, Budget, Chunk, Cx, End, Packet, Pool, RecvError};
 use fictionet_buf::Waiter;
 
@@ -724,8 +724,7 @@ pub(crate) fn attach(fcx: &Cx, name: &str, mtu: u16, budget: &Budget, mut link: 
                 link,
                 ingress: Lane::default(),
                 egress: Lane::default(),
-                ended: false,
-                parked: false,
+                stop: Stop::Parked,
             });
             crate::cable::attached(&fcx.run, inside)
         }
@@ -757,42 +756,56 @@ pub(crate) struct Socket {
     pub(crate) ingress: Lane,
     /// Frames from the world, for the connection.
     pub(crate) egress: Lane,
-    /// The connection has ended: nothing more is read.
-    ended: bool,
-    /// The last read found nothing it could read now, and left the waker
-    /// to be woken when it can.
-    parked: bool,
+    /// Where the last read stopped.
+    stop: Stop,
+}
+
+/// One packet taken from a connection.
+#[derive(Debug)]
+enum Read {
+    /// A packet, in storage the sandbox's budget pays for.
+    Packet(Packet),
+    /// A packet too long for a block that the budget had no room to copy
+    /// out whole: dropped as it was read, and counted.
+    Dropped,
+}
+
+/// Where a read of a connection into its lane stopped
+/// ([`SocketLink::read_into`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Stop {
+    /// The lane was full.
+    Lane,
+    /// It took the most packets a turn takes from a connection, kept and
+    /// dropped ones together.
+    Turn,
+    /// It found nothing it could read now, and left the waker to be woken
+    /// when it can: none has been read yet, too.
+    Parked,
+    /// Attach has gone.
+    Ended,
 }
 
 impl Socket {
-    /// Reads the connection into the ingress lane while it has room.
-    /// `waker` is woken when there is more to read: when the connection
-    /// becomes readable, or when memory frees for a block. A read that
-    /// stops at a full lane leaves no waker: [`unread`](Self::unread) says
-    /// so.
+    /// Reads the connection into the ingress lane, as
+    /// [`SocketLink::read_into`] does. Once the sandbox has gone, it reads
+    /// nothing more.
     pub(crate) fn read(&mut self, waker: &Waker) {
-        self.parked = false;
-        while !self.ended && self.ingress.has_room() {
-            match self.link.recv(waker) {
-                Poll::Ready(Ok(frame)) => {
-                    let pushed = self.ingress.push(frame);
-                    assert!(pushed.is_ok(), "the lane had room");
-                }
-                Poll::Ready(Err(_)) => self.ended = true,
-                Poll::Pending => {
-                    self.parked = true;
-                    return;
-                }
-            }
+        if self.stop != Stop::Ended {
+            self.stop = self.link.read_into(&self.ingress, waker);
         }
     }
 
-    /// Whether the connection may hold packets that the lane has room for
-    /// now: the last read stopped at a full lane, and the world has taken
-    /// from it since. Nothing wakes the run for those, so it reads again
-    /// in the next turn.
+    /// Whether the connection may hold packets that nothing will wake the
+    /// run for: the last read stopped at a full lane that has room now,
+    /// or at the most packets a turn takes. The run reads again in the
+    /// next turn.
     pub(crate) fn unread(&self) -> bool {
-        !self.ended && !self.parked && self.ingress.has_room()
+        match self.stop {
+            Stop::Lane => self.ingress.has_room(),
+            Stop::Turn => true,
+            Stop::Parked | Stop::Ended => false,
+        }
     }
 
     /// Writes the frames in the egress lane to the connection. A write
@@ -806,7 +819,7 @@ impl Socket {
     /// Whether the sandbox has gone and every frame it sent has been
     /// offered to the world.
     pub(crate) fn done(&self) -> bool {
-        self.ended && self.ingress.is_empty()
+        self.stop == Stop::Ended && self.ingress.is_empty()
     }
 
     /// How many packets too long for a block the sandbox's budget had no
@@ -842,11 +855,37 @@ impl SocketLink {
         self.slot.release_name();
     }
 
+    /// Reads the connection into `lane`, at most [`TURN`] packets, and
+    /// says where it stopped. Every packet taken from the connection
+    /// counts toward the bound, one dropped as it was read too, so a
+    /// sandbox that sends nothing the world can keep still hands the
+    /// thread back. `waker` is woken when there is more to read once it
+    /// stopped with nothing it could read now ([`Stop::Parked`]): when the
+    /// connection becomes readable, or when memory frees for a block.
+    fn read_into(&mut self, lane: &Lane, waker: &Waker) -> Stop {
+        for _ in 0..TURN {
+            if !lane.has_room() {
+                return Stop::Lane;
+            }
+            match self.recv(waker) {
+                Poll::Ready(Ok(Read::Packet(frame))) => {
+                    let pushed = lane.push(frame);
+                    assert!(pushed.is_ok(), "the lane had room");
+                }
+                Poll::Ready(Ok(Read::Dropped)) => {}
+                Poll::Ready(Err(_)) => return Stop::Ended,
+                Poll::Pending => return Stop::Parked,
+            }
+        }
+        Stop::Turn
+    }
+
     /// The next packet from the connection, read into a block paid from
-    /// the sandbox's budget. Pending when none can be read now: `waker`
-    /// is woken when the connection becomes readable, or when a block
-    /// returns or memory frees for one. `Closed` once attach has gone.
-    fn recv(&mut self, waker: &Waker) -> Poll<Result<Packet, RecvError>> {
+    /// the sandbox's budget, or [`Read::Dropped`] for one dropped as it
+    /// was read. Pending when none can be read now: `waker` is woken when
+    /// the connection becomes readable, or when a block returns or memory
+    /// frees for one. `Closed` once attach has gone.
+    fn recv(&mut self, waker: &Waker) -> Poll<Result<Read, RecvError>> {
         if self.closed {
             return Poll::Ready(Err(RecvError::Closed));
         }
@@ -890,7 +929,7 @@ impl SocketLink {
                         // counted: it is dropped before the world sees it.
                         let Some(mut whole) = Chunk::block(&self.memory, 0, n - 1) else {
                             self.unpaid += 1;
-                            continue;
+                            return Poll::Ready(Ok(Read::Dropped));
                         };
                         whole
                             .extend_within(&block[1..])
@@ -900,7 +939,7 @@ impl SocketLink {
                             .expect("the block holds the packet");
                         whole
                     };
-                    return Poll::Ready(Ok(Packet::from_chunk(packet)));
+                    return Poll::Ready(Ok(Read::Packet(Packet::from_chunk(packet))));
                 }
                 Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
                     if registered {
@@ -1096,7 +1135,7 @@ mod tests {
     /// The next packet `link` reads, which the client sent already.
     fn recv(link: &mut SocketLink) -> Packet {
         match link.recv(Waker::noop()) {
-            Poll::Ready(Ok(packet)) => packet,
+            Poll::Ready(Ok(Read::Packet(packet))) => packet,
             other => panic!("no packet was read: {other:?}"),
         }
     }
@@ -1481,5 +1520,44 @@ mod tests {
             drop(client);
         }
         world.join().unwrap().unwrap();
+    }
+
+    /// A connection full of packets too long for a block, none of which
+    /// the budget can copy out, hands the thread back after a turn's
+    /// packets: each is dropped and counted as it is read, a read stops at
+    /// the bound with more left in the connection, and the reads after it
+    /// go on until every packet sent is counted.
+    #[test]
+    fn a_read_takes_at_most_a_turn_of_packets_dropped_ones_included() {
+        let (attacher, _attachments) = attachments();
+        let listening = listen(socket("unpaid-turn"), attacher).unwrap();
+        let (mut link, client) = socket_link(&listening);
+        unix::raise_buffers(client.0.as_raw_fd());
+        unix::raise_buffers(link.slot.fd.as_raw_fd());
+        // One block and a byte: the block is paid for, and nothing more.
+        link.pay_from(&Budget::new(PACKET_SLOT + 1));
+        let long = vec![0x45; PACKET_SLOT];
+        let mut sent = 0u64;
+        while unix::send_parts(client.0.as_raw_fd(), &[&[relay::PACKET], &long], true).is_ok() {
+            sent += 1;
+        }
+        assert!(
+            sent > TURN as u64,
+            "the connection holds no more than a turn's packets: {sent}"
+        );
+        let lane = Lane::default();
+        assert_eq!(link.read_into(&lane, Waker::noop()), Stop::Turn);
+        assert!(lane.is_empty(), "no packet could be paid for");
+        let first = link.unpaid;
+        assert!(
+            first > 0 && first <= TURN as u64,
+            "one read dropped {first} packets"
+        );
+        let mut reads = 1;
+        while link.read_into(&lane, Waker::noop()) == Stop::Turn {
+            reads += 1;
+        }
+        assert!(reads > 1, "the rest waited for the next read");
+        assert_eq!(link.unpaid, sent, "every packet sent was counted");
     }
 }
