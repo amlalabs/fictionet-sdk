@@ -120,7 +120,7 @@ pub trait DatagramSocket: Send + 'static {
 /// Anything that carries a byte stream both ways: TCP, TLS on top of TCP, a
 /// logging middleware, a test pipe.
 ///
-/// This is to byte streams what [`Interface`](fictionet::Interface) is to
+/// This is to byte streams what an [`End`](fictionet::End) is to
 /// packets. Middleware takes a connection and returns a connection, so code
 /// that serves HTTP does not care whether TLS is underneath.
 ///
@@ -373,7 +373,7 @@ pub enum ConnError {
     /// The other side stopped answering.
     TimedOut,
     /// What carried the connection stopped: its endpoint's task ended,
-    /// because its region was cancelled or its interface closed. A write
+    /// because its region was cancelled or its link closed. A write
     /// after this side shut down fails with it too.
     Closed,
     /// A layer got bytes it could not understand, such as a bad TLS record.

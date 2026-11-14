@@ -45,14 +45,6 @@ pub struct AsyncState {
     /// A region was cancelled: every task is polled once more in the next
     /// turn, so that every wait sees it.
     pub(crate) wake_all: bool,
-    /// The wakers left at link ends by receives that found nothing, woken
-    /// by the next send to the end or its close.
-    pub(crate) at_ends: BTreeMap<LinkEnd, Left>,
-    /// The link ends the task being stepped has taken to use, which it
-    /// lets go when its poll ends. A pair's end belongs to no proc between
-    /// steps, since it moves with its interface from task to task, but
-    /// within a step it is taken once, however many packets go through it.
-    held: Vec<LinkEnd>,
     /// The stdlib's network state, which its steps reach through
     /// [`Network`].
     network: NetState,
@@ -62,16 +54,6 @@ impl Network for AsyncState {
     fn network(&mut self) -> &mut NetState {
         &mut self.network
     }
-}
-
-/// A waker left at a link end. It stays there once woken, disarmed, so
-/// the next receive at the end under the same waker, as a task makes over
-/// and over, arms it again without cloning it. It goes when the link
-/// closes.
-pub(crate) struct Left {
-    waker: Waker,
-    /// It waits for the next send: woken by it, then disarmed.
-    armed: bool,
 }
 
 /// The run's tasks, as its state keeps them.
@@ -89,6 +71,9 @@ pub(super) struct Tasks {
     pub(super) stepped: u64,
     /// The last name given to a timer.
     pub(super) next_timer: u64,
+    /// The waker of each placed task, by its proc: a send to a pair's end
+    /// wakes the task that waits to receive at the other end.
+    pub(super) wakers: BTreeMap<ProcId, Waker>,
 }
 
 /// What the state keeps of one task.
@@ -109,6 +94,11 @@ pub(super) struct Entry {
     /// asks the world to step it at the earliest, each time it is stepped,
     /// and wakes the waker of each that has come.
     pub(super) timers: BTreeMap<u64, (Instant, Waker)>,
+    /// The pair ends it has taken. A pair's end moves with its handle
+    /// from task to task, so a task holds one only while it uses it: for
+    /// the rest of the step it took it in, or until a packet comes while
+    /// it waits there to receive.
+    held: Vec<LinkEnd>,
 }
 
 /// A task spawned and not yet placed.
@@ -136,6 +126,7 @@ impl AsyncState {
                 region,
                 strays: Vec::new(),
                 timers: BTreeMap::new(),
+                held: Vec::new(),
             },
         );
         self.joins.insert(seq, Join::default());
@@ -208,25 +199,29 @@ impl AsyncState {
         self.tasks.next_timer
     }
 
-    /// Leaves `waker` at `end`, to be woken by the next packet sent to it
-    /// or the link's close.
-    pub(crate) fn wait_at(&mut self, end: LinkEnd, waker: &Waker) {
-        let left = self.at_ends.entry(end).or_insert_with(|| Left {
-            waker: waker.clone(),
-            armed: true,
-        });
-        if !left.waker.will_wake(waker) {
-            left.waker = waker.clone();
+    /// Makes `end` the stepped task's to use until its poll ends, if it is
+    /// not already, taking it over from the task that held it last. False
+    /// when no task is stepped, as when a task's future is dropped: the
+    /// end is then the proc's until the caller lets it go.
+    pub(crate) fn hold(env: &mut Env<'_, AsyncState, RunProc>, end: LinkEnd) -> bool {
+        if env.holds(end) {
+            return env.state().tasks.current.is_some();
         }
-        left.armed = true;
+        env.take_over(end);
+        match env.state().stepped() {
+            Some(entry) => {
+                entry.held.push(end);
+                true
+            }
+            None => false,
+        }
     }
 
-    /// Makes `end` the stepped task's to use until its poll ends, if it is
-    /// not already.
-    pub(crate) fn hold(env: &mut Env<'_, AsyncState, RunProc>, end: LinkEnd) {
-        if !env.state().held.contains(&end) {
-            env.take(end);
-            env.state().held.push(end);
+    /// Lets go of `end` if this proc still holds it: another task may have
+    /// taken it over since.
+    fn let_go_if_held(env: &mut Env<'_, AsyncState, RunProc>, end: LinkEnd) {
+        if env.holds(end) {
+            env.let_go(end);
         }
     }
 
@@ -235,38 +230,64 @@ impl AsyncState {
     /// same step if the task itself sent or took at the other end. The
     /// task's waker waits instead.
     pub(crate) fn let_go(env: &mut Env<'_, AsyncState, RunProc>, end: LinkEnd) {
-        let held = &mut env.state().held;
-        if let Some(at) = held.iter().position(|&left| left == end) {
-            held.swap_remove(at);
-            env.let_go(end);
-        }
-    }
-
-    /// Lets go of every end the stepped task holds: its poll has ended.
-    fn let_go_all(env: &mut Env<'_, AsyncState, RunProc>) {
-        while let Some(end) = env.state().held.pop() {
-            env.let_go(end);
-        }
-    }
-
-    /// Wakes the waker left at `end`: a packet was sent to it.
-    pub(crate) fn woke_at(&mut self, end: LinkEnd) {
-        if let Some(left) = self.at_ends.get_mut(&end)
-            && std::mem::take(&mut left.armed)
+        if let Some(entry) = env.state().stepped()
+            && let Some(at) = entry.held.iter().position(|&left| left == end)
         {
-            left.waker.wake_by_ref();
+            entry.held.swap_remove(at);
+        }
+        env.let_go(end);
+    }
+
+    /// Lets go of the ends the stepped task holds and does not wait at to
+    /// receive: its poll has ended. With `all`, of every end it holds.
+    fn let_go_after(env: &mut Env<'_, AsyncState, RunProc>, all: bool) {
+        let Some(entry) = env.state().stepped() else {
+            return;
+        };
+        let mut held = std::mem::take(&mut entry.held);
+        held.retain(|&end| {
+            if !env.holds(end) {
+                return false;
+            }
+            let waits = !all && env.recv_waiter(end).is_some();
+            if !waits {
+                env.let_go(end);
+            }
+            waits
+        });
+        if let Some(entry) = env.state().stepped() {
+            entry.held = held;
         }
     }
 
-    /// Wakes the wakers left at both ends of `end`'s link, which go: it
-    /// closed.
-    pub(crate) fn closed_at(&mut self, end: LinkEnd) {
-        for end in [end, end.other()] {
-            if let Some(left) = self.at_ends.remove(&end)
-                && left.armed
-            {
-                left.waker.wake();
-            }
+    /// The task being stepped, if one is: a pair's end dropped with its
+    /// task's future is closed with none.
+    fn stepped(&mut self) -> Option<&mut Entry> {
+        let seq = self.tasks.current?;
+        self.tasks.live.get_mut(&seq)
+    }
+
+    /// Takes task `seq` out of the live tasks, with its waker, once it has
+    /// ended or is dropped, and lets go of the pair ends it holds, before
+    /// its future, and the handles in it, go.
+    fn remove(env: &mut Env<'_, AsyncState, RunProc>, seq: u64) -> Option<Entry> {
+        let mut entry = env.state().tasks.live.remove(&seq)?;
+        if let Some(proc) = entry.proc {
+            env.state().tasks.wakers.remove(&proc);
+        }
+        for end in entry.held.drain(..) {
+            AsyncState::let_go_if_held(env, end);
+        }
+        Some(entry)
+    }
+
+    /// Wakes the task of `proc`, if it is a task: what a send to a pair's
+    /// end does for the task that waits to receive at the other end, at
+    /// once, so that the task is polled in the next turn in the order it
+    /// was woken.
+    pub(crate) fn wake_task(&self, proc: ProcId) {
+        if let Some(waker) = self.tasks.wakers.get(&proc) {
+            waker.wake_by_ref();
         }
     }
 
@@ -282,16 +303,9 @@ impl AsyncState {
         }
     }
 
-    /// Has every task polled once more, and wakes every waker left at a
-    /// link end now, so that every wait sees a cancel: a part of a task
-    /// that is polled only when its own waker is woken too.
+    /// Has every task polled once more, so that every wait sees a cancel.
     pub(crate) fn wake_everyone(&mut self) {
         self.wake_all = true;
-        for left in self.at_ends.values_mut() {
-            if std::mem::take(&mut left.armed) {
-                left.waker.wake_by_ref();
-            }
-        }
     }
 }
 
@@ -335,15 +349,15 @@ impl Async {
         }
     }
 
+    /// Its waker, which readies it in the run's next turn.
+    pub(super) fn waker(&self) -> &Waker {
+        &self.waker
+    }
+
     /// Ends the task with `result`. The order matters, because each step
     /// can wake code that cancels, and a cancel discards later errors.
     fn end(&mut self, env: &mut Env<'_, AsyncState, RunProc>, result: crate::Result) {
-        let entry = env
-            .state()
-            .tasks
-            .live
-            .remove(&self.seq)
-            .expect("a task that has not ended is live");
+        let entry = AsyncState::remove(env, self.seq).expect("a task that has not ended is live");
         let region = entry.region;
         // 1. The region takes the error before anything else runs. A
         //    cancel is not a failure: it is noted, not kept.
@@ -362,7 +376,6 @@ impl Async {
         //    region sees it as ended. It may reach the world as it goes.
         let future = self.future.take();
         self.run.lend.lend(env, &self.waker, || drop(future));
-        AsyncState::let_go_all(env);
         // 3. The joiner's result, before the failure cancels the region
         //    the joiner may be waiting in.
         if let Some(join) = env.state().joins.get_mut(&self.seq) {
@@ -389,16 +402,42 @@ impl Step<AsyncState, RunProc> for Async {
         // came, is taken, and which this waits for again; or, the first
         // time, a fresh one.
         let last = env.state().tasks.live.get(&seq).and_then(|entry| entry.ask);
-        let ask = match last {
-            Some(ask) if env.ask_again(ask).is_some() => ask,
-            _ => {
+        let (ask, woken) = match last.and_then(|ask| Some((ask, env.ask_again(ask)?))) {
+            Some(again) => again,
+            None => {
                 let ask = env.ask();
                 let answered = env.answered(ask);
                 debug_assert!(!answered, "a new ask has no answer");
-                ask
+                (ask, true)
             }
         };
         let now = env.now();
+        let entry = env
+            .state()
+            .tasks
+            .live
+            .get_mut(&seq)
+            .expect("a task that has not ended is live");
+        entry.ask = Some(ask);
+        let next = entry.timers.values().map(|&(at, _)| at).min();
+        if !woken && next.is_none_or(|at| at > now) {
+            // The core readied it, at a link or for room, and neither its
+            // waker nor a timer did. A task is polled in the turn after it
+            // is woken, in the order it was woken, so it wakes its own
+            // waker now and is polled then. A send to a pair's end woke it
+            // already, at the send, and this wake finds it queued. The core
+            // forgot its waits when it readied it, so it lets go its ends.
+            let held = std::mem::take(&mut entry.held);
+            self.waker.wake_by_ref();
+            for end in held {
+                AsyncState::let_go_if_held(env, end);
+            }
+            if let Some(at) = next {
+                env.wake_at(at)
+                    .expect("a timer not yet due is later than the clock");
+            }
+            return Poll::Pending;
+        }
         let state = env.state();
         state.tasks.current = Some(seq);
         state.tasks.stepped += 1;
@@ -407,7 +446,6 @@ impl Step<AsyncState, RunProc> for Async {
             .live
             .get_mut(&seq)
             .expect("a task that has not ended is live");
-        entry.ask = Some(ask);
         // The wakers its steps waited under last time, other than its own,
         // are woken, so that what polls those steps polls them again, and
         // so are the wakers of the timers whose deadlines have come, which
@@ -436,7 +474,7 @@ impl Step<AsyncState, RunProc> for Async {
         let polled = self.run.lend.lend(env, waker, || {
             future.as_mut().poll(&mut Context::from_waker(waker))
         });
-        AsyncState::let_go_all(env);
+        AsyncState::let_go_after(env, polled.is_ready());
         env.state().tasks.current = None;
         match polled {
             Poll::Pending => {
@@ -464,10 +502,9 @@ impl Step<AsyncState, RunProc> for Async {
 
     /// Drops the task with its run.
     fn cancel(mut self, env: &mut Env<'_, AsyncState, RunProc>) {
-        env.state().tasks.live.remove(&self.seq);
+        AsyncState::remove(env, self.seq);
         let future = self.future.take();
         self.run.lend.lend(env, &self.waker, || drop(future));
-        AsyncState::let_go_all(env);
     }
 }
 

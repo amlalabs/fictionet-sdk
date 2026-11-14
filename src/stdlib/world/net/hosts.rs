@@ -18,7 +18,7 @@ use fictionet::stdlib::services::dns::zone::{
 use fictionet::stdlib::services::stack::{self, Boxed, Job, StreamEnd, StreamLimits};
 use fictionet::stdlib::services::tls::{self, CertifiedKey, HandshakeError};
 use fictionet::sync::Mutex;
-use fictionet::{Cx, End, Interface};
+use fictionet::{Cx, End};
 use std::any::Any;
 use std::collections::{BTreeMap, HashMap, HashSet, hash_map::Entry};
 use std::future::Future;
@@ -1407,7 +1407,7 @@ pub(super) struct Installation<'a> {
     pub(super) fcx: &'a Cx,
     pub(super) subnet: Subnet,
     pub(super) subnet6: Option<Subnet6>,
-    pub(super) router: &'a Router<Box<dyn Interface>>,
+    pub(super) router: &'a Router,
     pub(super) lans: &'a BTreeMap<String, LanSeg>,
     pub(super) admission: Admission,
     pub(super) limits: Limits,
@@ -1489,10 +1489,10 @@ impl Installation<'_> {
 
     /// The network's end of a new machine's link, through the host's delay
     /// if it has one.
-    fn wire(&self, side: End, host: &Host) -> Box<dyn Interface> {
+    fn wire(&self, side: End, host: &Host) -> End {
         match host.delay {
-            Some(by) => Box::new(fictionet::stdlib::network::delay(self.fcx, by, side)),
-            None => Box::new(side),
+            Some(by) => fictionet::stdlib::network::delay(self.fcx, by, side),
+            None => side,
         }
     }
 
@@ -1565,7 +1565,7 @@ impl Installation<'_> {
         &self,
         addr: IpAddr,
         host: &Host,
-        attach: impl FnOnce(Box<dyn Interface>) -> Result<(), String>,
+        attach: impl FnOnce(End) -> Result<(), String>,
     ) -> Result<tcp::Endpoint, String> {
         let mut machine = Machine::stage(self, addr, None, host);
         let ports = machine.machine.prepare(host)?;

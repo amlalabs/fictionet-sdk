@@ -245,6 +245,12 @@ impl<'w, S, P> Env<'w, S, P> {
         }
     }
 
+    /// The proc that waits to receive at `end`, if one does: for an async
+    /// run, which wakes that proc's task when it sends to the end.
+    pub(crate) fn recv_waiter(&self, end: LinkEnd) -> Option<ProcId> {
+        self.core.recv_waiter(end)
+    }
+
     /// Sends `packet` from `end` to the other end of its link.
     ///
     /// When the other end's queue has no room for it now, the packet is
@@ -377,6 +383,23 @@ impl<'w, S, P> Env<'w, S, P> {
     /// If `end` belongs to another proc.
     pub fn take(&mut self, end: LinkEnd) {
         self.core.adopt(end, self.me);
+    }
+
+    /// Makes `end` this proc's from whichever proc it belongs to, ending
+    /// that proc's waits there: for an async run, whose pair ends move
+    /// with their handles from task to task.
+    pub(crate) fn take_over(&mut self, end: LinkEnd) {
+        self.core.let_go(end);
+        self.core.adopt(end, self.me);
+    }
+
+    /// Whether `end` belongs to this proc: for an async run, whose tasks
+    /// take a pair's end over from one another.
+    pub(crate) fn holds(&self, end: LinkEnd) -> bool {
+        self.core
+            .links
+            .get(end.link)
+            .is_some_and(|link| link.owner(end.side) == Some(self.me))
     }
 
     /// Hands `end`, which belongs to this proc, to no proc: this proc no

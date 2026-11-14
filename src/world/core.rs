@@ -1097,6 +1097,13 @@ impl Core {
         self.hand_over(end, None);
     }
 
+    /// The proc that waits to receive at `end`, if one does: its owner,
+    /// once a receive there found nothing.
+    pub(super) fn recv_waiter(&self, end: LinkEnd) -> Option<ProcId> {
+        let waits = self.links.rest(end.link)?.end(end.side).recv_wait;
+        waits.then(|| self.links.get(end.link)?.owner(end.side))?
+    }
+
     /// Whether proc `id` is under proc `above`: a child of it, or of a proc
     /// under it.
     pub(super) fn is_under(&self, id: ProcId, above: ProcId) -> bool {

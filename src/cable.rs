@@ -2,14 +2,14 @@ use fictionet::sync::Mutex;
 use std::collections::VecDeque;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::task::{Context, Poll};
+use std::task::Poll;
 
 use crate::packet_queue::cost;
 use crate::run::{AsyncState, OUTSIDE, Release, RunProc, RunShared};
-use crate::world::{Env, LinkEnd};
-use crate::{Cx, Interface, Packet, RecvError};
+use crate::world::{Env, LinkEnd, Step};
+use crate::{Cancelled, Cx, Packet};
 
-/// Makes two connected [`Interface`]s and returns them.
+/// Makes two connected [`End`]s and returns them.
 ///
 /// A packet sent into one end comes out of the other, in order. Think of
 /// the pair as a network cable with a plug at each end, as the diagram
@@ -110,11 +110,36 @@ enum State {
     },
 }
 
-/// One of the two connected [`Interface`]s made by [`pair`].
+/// One end of a two-way packet link, made by [`pair`]: something that
+/// sends and receives packets.
 ///
-/// Dropping it closes the link. Packets still queued for this end are
-/// lost. The other end receives what was already sent to it, and then
-/// [`RecvError::Closed`].
+/// Whatever is sent into one end comes out of the other. An end is the one
+/// shape every part of a world shares. A sandbox reaches the world as an
+/// [`Attachment`](crate::Attachment), which carries an end. Every stdlib
+/// function that moves packets takes ends and returns new ones, so the
+/// pieces of a network plug into each other. A piece that changes packets
+/// on their way, such as a [`tap`](crate::stdlib::network::tap), is a task
+/// between two links: it receives on one end and sends on another.
+///
+/// Receive with [`Cx::recv`] and `.await` it. Send with
+/// [`send`](End::send), which never waits.
+///
+/// Dropping one end closes the link. Packets still queued for it are
+/// lost. The other end then receives every packet that was already sent to
+/// it, and after that [`Cx::recv`] returns [`RecvError::Closed`]. That
+/// holds for one link. A chain of them, such as a sandbox behind a
+/// [`stdlib::network::delay`](crate::stdlib::network::delay), may lose
+/// packets on the way: each stdlib task stops when its region is
+/// cancelled, and on `Closed` by its own rule. A `delay` stops as soon as
+/// either side closes, and drops what it still holds. [Three kinds of
+/// functions](crate::stdlib#three-kinds-of-functions) lists the rule of
+/// each.
+///
+/// An end holds no borrowed references, because most ends end up inside
+/// background tasks. Such a task can outlive the function that started
+/// it, but not its owning [region](Cx#regions) (see [What ends
+/// what](crate::guide::running#what-ends-what)). An end is `Send`, so a
+/// run's future that holds it is.
 pub struct End {
     pair: Arc<Pair>,
     /// Which end this is: 0 or 1.
@@ -193,36 +218,38 @@ impl End {
     pub(crate) fn peer_gone(&self) -> bool {
         self.pair.dropped[1 - self.side].load(Ordering::Acquire)
     }
-}
 
-impl Interface for End {
-    fn poll_recv(&mut self, fcx: &Cx, cx: &mut Context<'_>) -> Poll<Result<Packet, RecvError>> {
-        if fcx.is_cancelled() {
-            return Poll::Ready(Err(RecvError::Cancelled));
-        }
-        let run = &fcx.run;
-        let polled = run.lend.borrow(|env| {
-            let end = self.bind(run, env);
-            // The end belongs to the task only for the rest of its step: it
-            // moves with the interface from task to task, and closes when
-            // that is dropped.
-            AsyncState::hold(env, end);
-            match env.recv(end) {
-                Ok(Some(packet)) => Poll::Ready(Ok(packet)),
-                // The waker waits at the end until the next send to it or
-                // its close, as a waker does, however long that is.
-                Ok(None) => {
-                    AsyncState::let_go(env, end);
-                    env.state().wait_at(end, cx.waker());
-                    Poll::Pending
-                }
-                Err(_) => Poll::Ready(Err(RecvError::Closed)),
-            }
-        });
-        polled.unwrap_or_else(|| panic!("{OUTSIDE}"))
+    /// Takes the next packet sent to this end, as a step of the task being
+    /// polled in `run`'s world: `Ok(None)` when there is none yet, which
+    /// leaves the task waiting at the end until a packet comes or the link
+    /// closes, and [`RecvError::Closed`] once the link is closed and every
+    /// packet sent here has been taken.
+    pub(crate) fn take(
+        &mut self,
+        run: &Arc<RunShared>,
+        env: &mut Env<'_, AsyncState, RunProc>,
+    ) -> Result<Option<Packet>, RecvError> {
+        let end = self.bind(run, env);
+        // The end is the task's while it uses it: for the rest of its step,
+        // or, when it finds nothing, until a packet comes or the link
+        // closes, which readies the task. Another task that uses the end
+        // takes it over.
+        AsyncState::hold(env, end);
+        env.recv(end).map_err(|_| RecvError::Closed)
     }
 
-    fn send(&mut self, packet: Packet) {
+    /// Sends a packet to the other end.
+    ///
+    /// This never waits, so it takes no context and cannot be cancelled.
+    /// If the other end is gone, the packet is lost, as on an unplugged
+    /// network link.
+    ///
+    /// An end from [`pair`] has no size limit, so its `send` never drops a
+    /// packet while the other end exists. To model a link whose queue
+    /// fills up and drops packets, add one on purpose with
+    /// [`stdlib::network::bottleneck`](crate::stdlib::network::bottleneck),
+    /// or make the pair with [`pair_with_limit`].
+    pub fn send(&mut self, packet: Packet) {
         if self.pair.dropped[1 - self.side].load(Ordering::Acquire) {
             return;
         }
@@ -253,13 +280,20 @@ impl Interface for End {
         let (run, end) = self.bound.as_ref().expect("bound above");
         let end = *end;
         let sent = run.lend.borrow(|env| {
-            AsyncState::hold(env, end);
+            let held = AsyncState::hold(env, end);
             // A packet the other end's queue has no room for is dropped,
-            // as on a congested link: an interface's send never waits.
-            if env.send(end, packet).is_err() {
+            // as on a congested link: an end's send never waits. An end
+            // used where no task is stepped, as when a task's future is
+            // dropped, is let go at once.
+            if env.send(end, packet).is_err() || !held {
                 AsyncState::let_go(env, end);
             }
-            env.state().woke_at(end.other());
+            // The task waiting at the other end is woken now, at the send,
+            // so that it is polled in the next turn in the order it was
+            // woken.
+            if let Some(waiter) = env.recv_waiter(end.other()) {
+                env.state().wake_task(waiter);
+            }
         });
         if sent.is_none() {
             panic!("{OUTSIDE}");
@@ -284,10 +318,14 @@ impl Drop for End {
             return;
         };
         let closed = run.lend.borrow(|env| {
+            // The tasks waiting at either end are woken now, at the close.
+            let waiters = [end, end.other()].map(|end| env.recv_waiter(end));
             AsyncState::hold(env, end);
             env.close(end);
             AsyncState::let_go(env, end);
-            env.state().closed_at(end);
+            for waiter in waiters.into_iter().flatten() {
+                env.state().wake_task(waiter);
+            }
         });
         if closed.is_none() {
             run.release(Release::End(end));
@@ -301,10 +339,69 @@ impl std::fmt::Debug for End {
     }
 }
 
+/// The step behind [`Cx::recv`]: the next packet sent to an end.
+pub struct Recv<'a> {
+    fcx: &'a Cx,
+    end: &'a mut End,
+}
+
+impl<'a> Recv<'a> {
+    pub(crate) fn new(fcx: &'a Cx, end: &'a mut End) -> Recv<'a> {
+        Recv { fcx, end }
+    }
+}
+
+impl Step<AsyncState, RunProc> for Recv<'_> {
+    type Output = Result<Packet, RecvError>;
+
+    fn step(&mut self, env: &mut Env<'_, AsyncState, RunProc>) -> Poll<Self::Output> {
+        if self.fcx.is_cancelled() {
+            return Poll::Ready(Err(RecvError::Cancelled));
+        }
+        match self.end.take(&self.fcx.run, env) {
+            Ok(Some(packet)) => Poll::Ready(Ok(packet)),
+            Ok(None) => Poll::Pending,
+            Err(closed) => Poll::Ready(Err(closed)),
+        }
+    }
+}
+
+/// Why [`Cx::recv`] returned no packet.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RecvError {
+    /// The other end is gone, and every packet it sent has been received.
+    Closed,
+    /// The [region](Cx#regions) of the `Cx` passed to `recv` was cancelled.
+    Cancelled,
+}
+
+impl std::fmt::Display for RecvError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            RecvError::Closed => f.write_str("the other end of the link is gone"),
+            RecvError::Cancelled => f.write_str("the receive stopped"),
+        }
+    }
+}
+
+impl std::error::Error for RecvError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            RecvError::Closed => None,
+            RecvError::Cancelled => Some(&Cancelled),
+        }
+    }
+}
+
+impl From<Cancelled> for RecvError {
+    fn from(_: Cancelled) -> Self {
+        RecvError::Cancelled
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::InterfaceExt;
 
     /// Packets sent before any run made the link go into it first, and the
     /// limit counts them.
@@ -321,16 +418,16 @@ mod tests {
             b.send(packet(tag));
         }
         crate::block_on(crate::lab(crate::Seed::from_u64(0), |fcx| async move {
-            assert_eq!(a.recv(&fcx).await?, [0]);
-            assert_eq!(a.recv(&fcx).await?, [1]);
+            assert_eq!(fcx.recv(&mut a).await?, [0]);
+            assert_eq!(fcx.recv(&mut a).await?, [1]);
             b.send(packet(3));
             assert_eq!(
-                a.recv(&fcx).await?,
+                fcx.recv(&mut a).await?,
                 [3],
                 "the third packet was past the limit"
             );
             drop(b);
-            assert_eq!(a.recv(&fcx).await, Err(RecvError::Closed));
+            assert_eq!(fcx.recv(&mut a).await, Err(RecvError::Closed));
             Ok(())
         }))
         .unwrap();
@@ -344,8 +441,8 @@ mod tests {
         drop(b);
         assert!(a.peer_gone());
         crate::block_on(crate::lab(crate::Seed::from_u64(0), |fcx| async move {
-            assert_eq!(a.recv(&fcx).await?, [7]);
-            assert_eq!(a.recv(&fcx).await, Err(RecvError::Closed));
+            assert_eq!(fcx.recv(&mut a).await?, [7]);
+            assert_eq!(fcx.recv(&mut a).await, Err(RecvError::Closed));
             Ok(())
         }))
         .unwrap();
@@ -358,8 +455,8 @@ mod tests {
         crate::block_on(crate::lab(crate::Seed::from_u64(0), |fcx| async move {
             let (mut a, mut b) = pair();
             let reader = fcx.spawn(move |fcx| async move {
-                assert_eq!(a.recv(&fcx).await?, [1]);
-                assert_eq!(a.recv(&fcx).await, Err(RecvError::Closed));
+                assert_eq!(fcx.recv(&mut a).await?, [1]);
+                assert_eq!(fcx.recv(&mut a).await, Err(RecvError::Closed));
                 Ok(())
             });
             fcx.idle().await?;
