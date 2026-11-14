@@ -24,6 +24,8 @@ smoltcp = { path = "../smoltcp", default-features = false }
 # `cargo fuzz run --features libfuzzer <target>`.
 libfuzzer-sys = { version = "0.4", default-features = false }
 http = "1"
+# RFC 9113 in Rust, the rules the http2 target judges the server by.
+fictionet-http2-rules = { path = "../rfc/http2" }
 
 # The tls and quic harnesses open records with ring, the same ring rustls
 # and quinn-proto use, and seed key exchanges through it; quinn-proto
