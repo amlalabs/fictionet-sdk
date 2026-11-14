@@ -4,6 +4,7 @@
 //! The [module table](super#network-modules) lists the modules.
 
 mod applications;
+pub(crate) mod blocks;
 pub(crate) mod charges;
 mod connection;
 pub(crate) mod endpoint;
