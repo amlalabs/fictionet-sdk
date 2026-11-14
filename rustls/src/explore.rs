@@ -39,6 +39,18 @@ pub struct Snapshot {
     pub(crate) input: Vec<u8>,
     /// What an unbuffered connection keeps between calls.
     pub(crate) unbuffered: Option<Unbuffered>,
+    /// The client's hello an accepted connection holds until it is
+    /// answered.
+    pub(crate) hello: Option<HeldHello>,
+}
+
+/// A client's hello held by an accepted connection: the message as it was
+/// read, which the answer goes on from, and whether its state is paid.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct HeldHello {
+    pub(crate) version: u16,
+    pub(crate) message: Vec<u8>,
+    pub(crate) state_paid: bool,
 }
 
 /// Which state the handshake is in.
