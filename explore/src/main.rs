@@ -1512,16 +1512,9 @@ impl Exploration {
                 };
                 // The protocol as it ships, on a count whose weak
                 // compare-exchange never fails spuriously and on one where
-                // it fails once. FourRunners has over four million states,
-                // and a spurious failure would take it past the 6 GB the
-                // explorer runs in, so it runs once (an open case).
+                // it fails once.
                 let cases = WakeCase::ALL.into_iter().flat_map(|case| {
-                    let spurious: &[bool] = if case == WakeCase::FourRunners {
-                        &[false]
-                    } else {
-                        &[false, true]
-                    };
-                    spurious.iter().map(move |&spurious| {
+                    [false, true].map(|spurious| {
                         check_within(
                             &format!("the budget's wake, {case:?}, a spurious failure {spurious}"),
                             &wake(case, WakeMutation::None, spurious),
