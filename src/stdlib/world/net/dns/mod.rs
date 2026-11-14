@@ -84,7 +84,7 @@ mod program;
 mod session;
 mod upstream;
 
-pub use program::{Authoritative, Recursive, ResolverHandle};
+pub use program::{Answering, Authoritative, Recursive, ResolverHandle};
 pub use session::{Namespace, PerSession};
 pub use upstream::{Only, Upstream};
 

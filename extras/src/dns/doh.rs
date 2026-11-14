@@ -150,11 +150,13 @@ fn json_reply(
         Ok(query) => query,
         Err(error) => return Reply::Now(json_error(error)),
     };
-    let resolver = fronts.resolver().clone();
+    let answering = fronts.resolver().query(client, query);
     let responses = ex.responses().clone();
     Reply::Later(Box::new(move |fcx| {
         Box::pin(async move {
-            let Some(reply) = resolver.query(&fcx, client, query).await else {
+            // A request whose region is cancelled gets no answer.
+            let reply = fcx.race(None, fcx.run(answering)).await.ok().flatten();
+            let Some(reply) = reply else {
                 return Ok(httpd::text(
                     &responses,
                     StatusCode::BAD_REQUEST,
