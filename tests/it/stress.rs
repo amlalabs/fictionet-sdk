@@ -79,7 +79,7 @@ fn many_attachments_lose_nothing_and_idle_costs_nothing() {
                     Ok(())
                 });
                 for _ in 0..CLIENTS {
-                    let mut a = End::from(attachments.next(&fcx).await?);
+                    let mut a = End::from(attachments.next(&fcx, &fcx.unlimited_budget()).await?);
                     fcx.spawn(move |fcx| async move {
                         loop {
                             match fcx.recv(&mut a).await {

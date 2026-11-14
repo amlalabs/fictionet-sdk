@@ -121,7 +121,8 @@
 //! use fictionet::stdlib::network::{self, ip, tcp};
 //!
 //! async fn world(fcx: Cx, mut attachments: Attachments) -> Result {
-//!     let agent = attachments.get(&fcx, "agent").await?;
+//!     let budget = fcx.budget(256 << 20); // what the sandbox may hold in the world
+//!     let agent = attachments.get(&fcx, "agent", &budget).await?;
 //!     let link = network::delay(&fcx, ms(50), agent);
 //!     let (tcp, _udp, _icmp, _other) = ip::split_protocols(&fcx, link);
 //!     let machine = tcp::endpoint(&fcx, tcp, "10.0.0.1".parse()?);

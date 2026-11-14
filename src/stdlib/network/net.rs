@@ -26,7 +26,9 @@
 //! [`Fabric::plug`] wires a link end to it in a [`Role`], such as a route of
 //! a router, which gives the end a plug of that element. [`Fabric::join`]
 //! wires two elements to each other. An end wired before the net runs
-//! must belong to no proc: the net takes each in its first step.
+//! must belong to no proc: the net takes each in its first step. What an
+//! element sends or asks for as it takes a plug before the net runs is
+//! carried out in that first step too, as it is while the net runs.
 //!
 //! # Changes while it runs
 //!
@@ -143,7 +145,7 @@ pub enum Role {
 }
 
 /// What an element sends in one call, and what it asks of the net.
-#[derive(Default)]
+#[derive(Default, Fork)]
 pub struct Out {
     /// Each packet sent, and the plug it goes out of.
     sent: Vec<(Plug, Packet)>,
@@ -612,9 +614,10 @@ struct Graph<E, M> {
     /// The ends wired before the net ran, which it takes in its first
     /// step.
     unowned: Vec<LinkEnd>,
-    /// The ends unplugged before the net ran, which it closes in its
-    /// first step.
-    unplugged: Vec<LinkEnd>,
+    /// What each element did as it took a plug before the net ran, which
+    /// its first step carries out, in order, as it does what an element
+    /// does while it runs.
+    pending: Vec<(ElementId, Out)>,
 }
 
 /// A packet on its way to a node.
@@ -676,7 +679,7 @@ impl<E: Element, M> Fabric<E, M> {
         };
         self.0.wire_of.insert(machine, Hop::Element(element, plug));
         self.0.unopened.push(machine);
-        self.0.unplug_before_run(element, out);
+        self.0.pending.push((element, out));
         true
     }
 
@@ -757,7 +760,7 @@ impl<E: Element, M> Graph<E, M> {
             ask: None,
             work: Fifo::default(),
             unowned: Vec::new(),
-            unplugged: Vec::new(),
+            pending: Vec::new(),
         }
     }
 
@@ -795,7 +798,7 @@ impl<E: Element, M> Graph<E, M> {
         };
         self.ends.insert(end, (element, plug));
         self.unowned.push(end);
-        self.unplug_before_run(element, out);
+        self.pending.push((element, out));
         true
     }
 
@@ -815,13 +818,13 @@ impl<E: Element, M> Graph<E, M> {
         if !self.element_mut(b).plug(b_plug, b_role, &mut b_out) {
             // What `a` gave up to take the plug is gone from it either way.
             self.element_mut(a).closed(Instant::ZERO, a_plug);
-            self.unplug_before_run(a, a_out);
+            self.pending.push((a, a_out));
             return false;
         }
         self.graph.insert((a, a_plug), Hop::Element(b, b_plug));
         self.graph.insert((b, b_plug), Hop::Element(a, a_plug));
-        self.unplug_before_run(a, a_out);
-        self.unplug_before_run(b, b_out);
+        self.pending.push((a, a_out));
+        self.pending.push((b, b_out));
         true
     }
 
@@ -854,20 +857,6 @@ impl<E: Element, M> Graph<E, M> {
         Some(plug)
     }
 
-    /// Unplugs, before the net runs, the plugs `element` gave up: their
-    /// ends belong to no proc, so the net closes them in its first step.
-    /// An element told of a closed plug before the net runs is told at
-    /// [`Instant::ZERO`]: the net has no time of its own yet.
-    fn unplug_before_run(&mut self, element: ElementId, out: Out) {
-        for plug in out.unplugged {
-            if let Some(hop) = self.graph.remove(&(element, plug))
-                && let Some(end) = self.forget(hop, Instant::ZERO)
-            {
-                self.unplugged.push(end);
-            }
-        }
-    }
-
     /// Forgets the far side of a plug that was unwired: an end, or the
     /// element plug wired to it, which is told its plug closed. What it
     /// gives up in turn is unwired too.
@@ -875,7 +864,6 @@ impl<E: Element, M> Graph<E, M> {
         match hop {
             Hop::End(end) => {
                 self.ends.remove(&end);
-                self.unowned.retain(|&left| left != end);
                 Some(end)
             }
             Hop::Element(element, plug) => {
@@ -1085,9 +1073,10 @@ impl<E: Element, M> Graph<E, M> {
         }
     }
 
-    /// Takes the ends wired before the net ran, opens the machines
-    /// attached before it ran, makes its own door inbox and ask, and says
-    /// where the door is in the world's state.
+    /// Takes the ends wired before the net ran, carries out what the
+    /// elements did as they took their plugs, opens the machines attached
+    /// before it ran that are still attached, makes its own door inbox and
+    /// ask, and says where the door is in the world's state.
     fn open<S: Network, P>(&mut self, env: &mut Env<'_, S, P>)
     where
         M: Machine<S, P>,
@@ -1095,8 +1084,10 @@ impl<E: Element, M> Graph<E, M> {
         for end in std::mem::take(&mut self.unowned) {
             env.take(end);
         }
-        for end in std::mem::take(&mut self.unplugged) {
-            close_unowned(env, end);
+        // A packet sent to a machine waits on the work list until the
+        // step follows it, after the machine is open.
+        for (element, mut out) in std::mem::take(&mut self.pending) {
+            self.take_out(env, element, &mut out, 0);
         }
         for machine in std::mem::take(&mut self.unopened) {
             self.open_machine(env, machine);

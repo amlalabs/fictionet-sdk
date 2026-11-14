@@ -91,7 +91,9 @@ fn attach_echo_and_detach() {
     let (echoed_tx, echoed_rx) = mpsc::channel();
     std::thread::spawn(move || {
         let out = block_on(run(fictionet::Seed::random(), move |fcx| async move {
-            let mut abc = attachments.get(&fcx, "abc").await?;
+            let mut abc = attachments
+                .get(&fcx, "abc", &fcx.unlimited_budget())
+                .await?;
             assert_eq!(abc.name(), "abc");
             assert_eq!(abc.mtu(), 9000);
             let mut count = 0;
@@ -294,7 +296,9 @@ fn the_world_closing_detaches_attach() {
     let client = Client::attach(&path, "abc");
 
     let out = block_on(run(fictionet::Seed::random(), move |fcx| async move {
-        let mut abc = attachments.get(&fcx, "abc").await?;
+        let mut abc = attachments
+            .get(&fcx, "abc", &fcx.unlimited_budget())
+            .await?;
         abc.end().send(Packet::new(vec![42]));
         drop(abc);
         Ok(())
@@ -315,7 +319,9 @@ fn an_unknown_kind_closes_the_connection() {
     client.send(&Message::Packet(&[1]));
     unix::send(client.fd.as_raw_fd(), &[9, 9], false).unwrap();
     let out = block_on(run(fictionet::Seed::random(), move |fcx| async move {
-        let mut abc = attachments.get(&fcx, "abc").await?;
+        let mut abc = attachments
+            .get(&fcx, "abc", &fcx.unlimited_budget())
+            .await?;
         assert_eq!(fcx.recv(abc.end()).await, Ok(Packet::new(vec![1])));
         assert_eq!(fcx.recv(abc.end()).await, Err(RecvError::Closed));
         Ok(())
@@ -354,7 +360,9 @@ fn dropping_listening_closes_the_socket_but_keeps_attachments() {
     let (tx, rx) = mpsc::channel::<()>();
     let world = std::thread::spawn(move || {
         block_on(run(fictionet::Seed::random(), move |fcx| async move {
-            let mut abc = attachments.get(&fcx, "abc").await?;
+            let mut abc = attachments
+                .get(&fcx, "abc", &fcx.unlimited_budget())
+                .await?;
             tx.send(()).unwrap();
             let p = fcx.recv(abc.end()).await?;
             abc.end().send(p);
@@ -413,7 +421,10 @@ fn many_idle_attachments_wake() {
     let world = std::thread::spawn(move || {
         block_on(run(fictionet::Seed::random(), move |fcx| async move {
             for _ in 0..20 {
-                let mut a = attachments.next(&fcx).await.unwrap();
+                let mut a = attachments
+                    .next(&fcx, &fcx.unlimited_budget())
+                    .await
+                    .unwrap();
                 fcx.spawn(move |fcx| async move {
                     let p = fcx.recv(a.end()).await?;
                     a.end().send(p);
@@ -443,7 +454,9 @@ fn the_largest_packet_crosses_both_ways() {
     let _listening = listen(WorldSocket::UnixSocket(path.clone().into()), attacher).unwrap();
     let world = std::thread::spawn(move || {
         block_on(run(fictionet::Seed::random(), move |fcx| async move {
-            let mut a = attachments.get(&fcx, "big").await?;
+            let mut a = attachments
+                .get(&fcx, "big", &fcx.unlimited_budget())
+                .await?;
             assert_eq!(a.mtu(), 65_535);
             let p = fcx.recv(a.end()).await?;
             assert_eq!(p.len(), 65_535);
@@ -476,7 +489,7 @@ fn an_oversized_message_closes_the_connection() {
     let _listening = listen(WorldSocket::UnixSocket(path.clone().into()), attacher).unwrap();
     let world = std::thread::spawn(move || {
         block_on(run(fictionet::Seed::random(), move |fcx| async move {
-            let mut a = attachments.get(&fcx, "o").await?;
+            let mut a = attachments.get(&fcx, "o", &fcx.unlimited_budget()).await?;
             let first = fcx.recv(a.end()).await?;
             assert_eq!(first, Packet::new(vec![1]));
             match fcx.recv(a.end()).await {
@@ -524,7 +537,9 @@ fn reattaching_before_the_world_asks_gives_the_new_connection() {
     let client = client.unwrap();
     client.send(&Message::Packet(&[5]));
     let out = block_on(run(fictionet::Seed::random(), move |fcx| async move {
-        let mut a = attachments.get(&fcx, "abc").await?;
+        let mut a = attachments
+            .get(&fcx, "abc", &fcx.unlimited_budget())
+            .await?;
         assert_eq!(fcx.recv(a.end()).await?, Packet::new(vec![5]));
         Ok(())
     }));
@@ -540,7 +555,9 @@ fn a_taken_attachment_drains_packets_after_detach_and_reconnect() {
     let (go, mut wait) = fictionet::pair();
     let world = std::thread::spawn(move || {
         block_on(run(fictionet::Seed::from_u64(0), move |fcx| async move {
-            let mut first = attachments.get(&fcx, "agent").await?;
+            let mut first = attachments
+                .get(&fcx, "agent", &fcx.unlimited_budget())
+                .await?;
             ready_tx.send(()).unwrap();
             assert_eq!(fcx.recv(&mut wait).await, Err(RecvError::Closed));
             for i in 0..100u8 {
@@ -548,7 +565,9 @@ fn a_taken_attachment_drains_packets_after_detach_and_reconnect() {
             }
             assert_eq!(fcx.recv(first.end()).await, Err(RecvError::Closed));
             drop(first);
-            let mut next = attachments.get(&fcx, "agent").await?;
+            let mut next = attachments
+                .get(&fcx, "agent", &fcx.unlimited_budget())
+                .await?;
             assert_eq!(fcx.recv(next.end()).await?, Packet::new(vec![255]));
             Ok(())
         }))
@@ -591,7 +610,9 @@ fn a_world_that_only_sends_gets_its_queue_written_out() {
     let (stop, mut stopped) = fictionet::pair();
     let world = std::thread::spawn(move || {
         block_on(run(fictionet::Seed::random(), move |fcx| async move {
-            let mut abc = attachments.get(&fcx, "abc").await?;
+            let mut abc = attachments
+                .get(&fcx, "abc", &fcx.unlimited_budget())
+                .await?;
             for i in 0..10_000u32 {
                 let mut p = vec![0u8; 1400];
                 p[..4].copy_from_slice(&i.to_be_bytes());
@@ -636,7 +657,7 @@ fn real_listeners_can_feed_a_lab() {
     block_on(fictionet::lab(
         fictionet::Seed::from_u64(0),
         move |fcx| async move {
-            let mut agent = attachments.next(&fcx).await?;
+            let mut agent = attachments.next(&fcx, &fcx.unlimited_budget()).await?;
             assert_eq!(agent.name(), "agent");
             assert_eq!(fcx.recv(agent.end()).await?, Packet::new(vec![7]));
             Ok(())
@@ -669,4 +690,139 @@ fn observation_hellos_are_unknown_attach_types() {
         assert!(client.recv().is_none());
     }
     drop(Client::attach(&path, "agent"));
+}
+
+/// Sends `packet` from `client` without waiting, numbered `seq` in its
+/// first four bytes. False when the socket has no room for it.
+fn send_numbered(client: &Client, seq: u32, len: usize) -> bool {
+    let mut packet = vec![0x45; len];
+    packet[..4].copy_from_slice(&seq.to_be_bytes());
+    match unix::send_parts(client.fd.as_raw_fd(), &[&[relay::PACKET], &packet], true) {
+        Ok(()) => true,
+        Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => false,
+        Err(e) => panic!("the socket failed: {e}"),
+    }
+}
+
+/// A sandbox whose world reads nothing is held back at its socket once
+/// what waits for the world fills the sandbox's budget: the world stops
+/// reading the connection, and the sandbox's sends are refused there.
+/// When the world reads again, every packet the socket took arrives, in
+/// order, with none lost.
+#[test]
+fn a_sandbox_the_world_does_not_read_is_held_at_its_socket_and_loses_nothing() {
+    let path = socket_path("held");
+    let (attacher, mut attachments) = attachments();
+    let _listening = listen(WorldSocket::UnixSocket(path.clone().into()), attacher).unwrap();
+    let (taken_tx, taken_rx) = mpsc::channel();
+    let (sent_tx, sent_rx) = mpsc::channel::<u32>();
+    let (go, mut wait) = fictionet::pair();
+    let world = std::thread::spawn(move || {
+        block_on(run(fictionet::Seed::from_u64(0), move |fcx| async move {
+            let budget = fictionet::Budget::new(64 << 10);
+            let mut agent = attachments.get(&fcx, "agent", &budget).await?;
+            taken_tx.send(()).unwrap();
+            assert_eq!(fcx.recv(&mut wait).await, Err(RecvError::Closed));
+            let sent = sent_rx.recv().unwrap();
+            for seq in 0..sent {
+                let packet = fcx.recv(agent.end()).await?;
+                assert_eq!(
+                    u32::from_be_bytes(packet[..4].try_into().unwrap()),
+                    seq,
+                    "a packet the socket took was lost or reordered"
+                );
+            }
+            Ok(())
+        }))
+    });
+    let client = Client::attach(&path, "agent");
+    taken_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+    // The sandbox sends until its socket refuses, again and again, while
+    // the world takes turns and reads nothing.
+    let mut sent = 0u32;
+    let mut refused_at_once = 0;
+    for _ in 0..50 {
+        let before = sent;
+        while send_numbered(&client, sent, 100) {
+            sent += 1;
+        }
+        if sent == before {
+            refused_at_once += 1;
+        }
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    assert!(sent > 0, "the socket took nothing");
+    assert!(
+        refused_at_once > 0,
+        "the world kept reading a sandbox whose budget was full: the socket took {sent} packets"
+    );
+    sent_tx.send(sent).unwrap();
+    drop(go);
+    world.join().unwrap().unwrap();
+}
+
+/// A sandbox that always has a packet waiting does not hold the world's
+/// clock: a turn takes a bounded number of its packets, so timers still
+/// fire while the world keeps reading it.
+#[test]
+fn an_always_readable_socket_lets_the_clock_move() {
+    let path = socket_path("flooding");
+    let (attacher, mut attachments) = attachments();
+    let _listening = listen(WorldSocket::UnixSocket(path.clone().into()), attacher).unwrap();
+    let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let (done_tx, done_rx) = mpsc::channel();
+    let world = std::thread::spawn(move || {
+        let out = block_on(run(fictionet::Seed::from_u64(0), move |fcx| async move {
+            let budget = fictionet::Budget::new(256 << 20);
+            let mut agent = attachments.get(&fcx, "agent", &budget).await?;
+            let read = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+            let reader = fcx.spawn({
+                let read = read.clone();
+                move |fcx| async move {
+                    loop {
+                        fcx.recv(agent.end()).await?;
+                        read.fetch_add(1, Ordering::Relaxed);
+                    }
+                }
+            });
+            let start = fcx.now();
+            fcx.sleep(Duration::from_millis(5)).await?;
+            let early = read.load(Ordering::Relaxed);
+            for _ in 0..19 {
+                fcx.sleep(Duration::from_millis(5)).await?;
+            }
+            assert!(fcx.now().since_start() >= start.since_start() + Duration::from_millis(100));
+            assert!(
+                read.load(Ordering::Relaxed) > early,
+                "the world stopped reading the sandbox while its timers fired"
+            );
+            drop(reader);
+            fcx.cancel();
+            Ok(())
+        }));
+        done_tx.send(out.map_err(|e| e.to_string())).unwrap();
+    });
+    let client = Client::attach(&path, "agent");
+    let flood = std::thread::spawn({
+        let stop = stop.clone();
+        move || {
+            let packet = vec![0x45; 1000];
+            while !stop.load(Ordering::Relaxed) {
+                match unix::send_parts(client.fd.as_raw_fd(), &[&[relay::PACKET], &packet], true) {
+                    Ok(()) => {}
+                    Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                        std::thread::yield_now()
+                    }
+                    // The world has ended and closed the connection.
+                    Err(_) => return,
+                }
+            }
+        }
+    });
+    let done = done_rx.recv_timeout(Duration::from_secs(20));
+    stop.store(true, Ordering::Relaxed);
+    flood.join().unwrap();
+    done.expect("the world's timers stopped while a socket stayed readable")
+        .unwrap();
+    world.join().unwrap();
 }
