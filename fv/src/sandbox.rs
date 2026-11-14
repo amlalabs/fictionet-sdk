@@ -58,7 +58,9 @@ use std::future::{Future, poll_fn};
 use std::io::{Read, Write};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::pin::pin;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
+#[cfg(not(feature = "proved"))]
+use std::sync::OnceLock;
 use std::task::Poll;
 use std::time::Duration;
 
@@ -94,10 +96,14 @@ const B_ID: u16 = 0xb000;
 /// The other sandbox's TCP connection to the site comes from this port.
 const B_TCP: u16 = 40_000;
 const OPS: usize = 64;
-/// The most turns the lab may take at one instant of its clock. The
-/// seeds take at most 329 (seed-1: 45 of the agent's steps with no wait
-/// between them, each about 7 turns), and 1,024 random inputs at most
-/// 200. 64 steps with no wait take about 470. This is twenty times that.
+/// A limit for test runs, not part of any proved statement: the most
+/// turns a native, libFuzzer or breakage run lets the lab take at one
+/// instant of its clock before it calls the world stalled. Measured, not
+/// derived: the seeds take at most 329 (seed-1: 45 of the agent's steps
+/// with no wait between them, each about 7 turns), and 1,024 random
+/// inputs at most 200. 64 steps with no wait take about 470; this is
+/// twenty times that. See [`settles`].
+#[cfg(not(feature = "proved"))]
 const MAX_TURNS: u64 = 10_000;
 const MAX_WAIT_MS: u64 = 30_000;
 /// The most times a loop over what a client has to send or read goes
@@ -1401,15 +1407,68 @@ pub fn run(data: &[u8]) {
     // fit the larger sizes.
     let budget = (32 << 10) << (input.u8() % 6);
     let ops = parse(&mut input);
-    // The lab's clock, read between its turns.
-    let clock: Arc<Mutex<Option<Cx>>> = Arc::default();
+    let result = settles(Seed::from_u64(seed), move |fcx| async move {
+        world(fcx, budget, ops).await;
+        Err::<(), fictionet::Error>(fictionet::Error::msg("done"))
+    });
+    // The world does not fail on its own: the run ends only when the
+    // harness ends it.
+    // mutant: src/run/mod.rs:poll `self.shared.lab_now.set(at.since_start());` -> `return Poll::Ready(Err(std::io::Error::other("mutant").into()));`
+    // input: seed-1
+    assert_eq!(
+        result.map_err(|e| e.to_string()),
+        Err("done".to_string()),
+        "the world failed on its own"
+    );
+}
+
+/// Runs the lab to its end. In the proved form (feature `proved`) that is
+/// all: the world settling at each instant (SECURITY.md: the agent must
+/// not stall the world) is already part of the statement that the target
+/// halts on every input, since a world that spins at one instant never
+/// halts.
+#[cfg(feature = "proved")]
+fn settles<F, Fut>(seed: Seed, world: F) -> fictionet::Result
+where
+    F: FnOnce(Cx) -> Fut + Send,
+    Fut: Future<Output = fictionet::Result> + Send + 'static,
+{
+    fictionet::block_on(fictionet::lab(seed, world))
+}
+
+/// Runs the lab to its end, and in native, libFuzzer and breakage runs
+/// fails by name where the proved form would not halt: when one instant
+/// of the lab's clock takes more than [`MAX_TURNS`] turns. This check is
+/// not in the proved form (feature `proved`), and neither is the clock
+/// read it needs.
+///
+/// Why an instant ends, in a correct world. The frames that reach the
+/// world at one instant are bounded: at most [`OPS`] (64) of the agent's
+/// steps, each sending one frame, or, for a TLS step, what the client
+/// gives in at most [`ROUNDS`] (64) writes, cut into TCP segments of at
+/// most 1,400 bytes; the other sandbox sends one query or one segment at
+/// a time. The turns each frame causes are finite but not bounded in the
+/// code: a layer driver that used its steps re-wakes itself
+/// (`Driver::run`, `exhausted`, src/stdlib/layer/driver.rs), children
+/// woken for memory are visited again (`Kid::wait_for_memory`,
+/// src/stdlib/layer/children.rs), stdlib tasks yield after 64 packets in
+/// a row and run again, and timers due at the instant fire. `plain_halts`
+/// on the proved form requires showing that each of those repeats only
+/// finitely often. The check here does not show it: [`MAX_TURNS`] is a
+/// test-run limit, measured, not proved.
+#[cfg(not(feature = "proved"))]
+fn settles<F, Fut>(seed: Seed, world: F) -> fictionet::Result
+where
+    F: FnOnce(Cx) -> Fut + Send,
+    Fut: Future<Output = fictionet::Result> + Send + 'static,
+{
+    // The lab's clock, read between its turns: the world's context, set
+    // once when the world starts.
+    let clock: Arc<OnceLock<Cx>> = Arc::default();
     let held = clock.clone();
-    let lab = fictionet::lab(Seed::from_u64(seed), move |fcx| {
-        *held.lock().expect("not poisoned") = Some(fcx.clone());
-        async move {
-            world(fcx, budget, ops).await;
-            Err::<(), fictionet::Error>(fictionet::Error::msg("done"))
-        }
+    let lab = fictionet::lab(seed, move |fcx| {
+        let _ = held.set(fcx.clone());
+        world(fcx)
     });
     let mut lab = pin!(lab);
     // Each poll of the lab is one turn of the world. Count the turns at
@@ -1417,7 +1476,7 @@ pub fn run(data: &[u8]) {
     let (mut at, mut turns) = (None, 0u64);
     let settled = fictionet::block_on(poll_fn(|cx| {
         let polled = lab.as_mut().poll(cx);
-        let now = clock.lock().expect("not poisoned").as_ref().map(Cx::now);
+        let now = clock.get().map(Cx::now);
         if now == at {
             turns += 1;
         } else {
@@ -1428,7 +1487,6 @@ pub fn run(data: &[u8]) {
         }
         polled.map(Some)
     }));
-    drop(clock.lock().expect("not poisoned").take());
     // The world does not stall (SECURITY.md): at each instant it goes
     // idle, or its clock moves, within MAX_TURNS turns. seed-4 is one
     // ClientHello at a 64 KiB budget, whose answer the budget cannot pay;
@@ -1441,13 +1499,5 @@ pub fn run(data: &[u8]) {
     let Some(result) = settled else {
         panic!("the world settles at each instant: no stall (SECURITY.md)");
     };
-    // The world does not fail on its own: the run ends only when the
-    // harness ends it.
-    // mutant: src/run/mod.rs:poll `self.shared.lab_now.set(at.since_start());` -> `return Poll::Ready(Err(std::io::Error::other("mutant").into()));`
-    // input: seed-1
-    assert_eq!(
-        result.map_err(|e| e.to_string()),
-        Err("done".to_string()),
-        "the world failed on its own"
-    );
+    result
 }
