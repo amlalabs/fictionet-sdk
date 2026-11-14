@@ -382,7 +382,7 @@ pub mod world;
 /// use fictionet::prelude::*;
 /// ```
 pub mod prelude {
-    pub use crate::stdlib::network::ConnectionExt;
+    pub use crate::stdlib::network::{ConnectionExt, DatagramSocketExt};
     #[cfg(feature = "tokio")]
     pub use crate::tokio::ConnectionTokioExt;
 }
@@ -390,7 +390,9 @@ pub mod prelude {
 pub use attach::{AttachError, Attacher, Attachment, Attachments, attachments};
 pub use block_on::block_on;
 pub use cable::{End, PACKET_COST, Recv, RecvError, pair, pair_with_limit};
-pub use cx::{Cancelled, Cx, JoinError, RaceError, Run, RunStep, Task, Timer};
+pub use cx::{
+    Cancelled, Cx, FromCancelled, JoinError, RaceError, Run, RunStep, Task, Timer, UntilCancelled,
+};
 pub use error::{Error, ErrorChain};
 pub use fictionet_buf::{Budget, Budgets, Charge, Chunk, Pool};
 #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]

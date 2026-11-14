@@ -6,7 +6,9 @@ use std::sync::Arc;
 use std::task::{Context, Poll, Waker};
 
 use super::Job;
-use fictionet::Cx;
+use fictionet::run::RunProc;
+use fictionet::world::Env as WorldEnv;
+use fictionet::{AsyncState, Cx};
 use fictionet::stdlib::layer::{
     Admit, Budget, ByteStream, ChargedBytes, Chunk, CommandOf, Env, EventOf, Layer, StreamCommand,
     StreamEvent, Successor, Top,
@@ -35,9 +37,10 @@ type Start =
 /// tunnel or below it. A flush finishes once the stream below reports
 /// every byte written, and a shutdown once it has, and the end went down
 /// after them. Dropping the connection ends the stream's direction, and
-/// the stream's end or reset reaches the code's reads. A read, a write
-/// that waits for room, a flush and a shutdown each stop with
-/// [`ConnError::Cancelled`] when the region they wait in is cancelled.
+/// the stream's end or reset reaches the code's reads. Run with
+/// [`Cx::until_cancelled`], a read, a write that waits for room, a flush
+/// and a shutdown each stop with [`ConnError::Cancelled`] when the region
+/// they wait in is cancelled.
 /// What the code writes is charged to the stack's budget.
 #[derive(Audit)]
 pub struct Tunnel {
@@ -281,22 +284,11 @@ struct TunnelConn {
     shared: Arc<Mutex<Shared>>,
 }
 
-/// Waits for the waker to be woken, or for the region of `fcx` to be
-/// cancelled: then it stops with [`ConnError::Cancelled`]. The waker is
-/// left with whatever it waits on before this is called; a cancel polls
-/// every task of the run once more.
-fn wait(fcx: &Cx) -> Poll<Result<(), ConnError>> {
-    if fcx.is_cancelled() {
-        return Poll::Ready(Err(ConnError::Cancelled));
-    }
-    Poll::Pending
-}
 
 impl Connection for TunnelConn {
     fn poll_read(
         &mut self,
-        fcx: &Cx,
-        cx: &mut Context<'_>,
+        env: &mut WorldEnv<'_, AsyncState, RunProc>,
         buf: &mut [u8],
     ) -> Poll<Result<usize, ConnError>> {
         let mut shared = self.shared.lock();
@@ -318,15 +310,14 @@ impl Connection for TunnelConn {
         if shared.ended {
             return Poll::Ready(Ok(0));
         }
-        shared.reader = Some(cx.waker().clone());
+        shared.reader = Some(env.task_waker());
         drop(shared);
-        wait(fcx).map_ok(|()| 0)
+        Poll::Pending
     }
 
     fn poll_write(
         &mut self,
-        fcx: &Cx,
-        cx: &mut Context<'_>,
+        env: &mut WorldEnv<'_, AsyncState, RunProc>,
         data: &[u8],
     ) -> Poll<Result<usize, ConnError>> {
         let mut shared = self.shared.lock();
@@ -342,9 +333,9 @@ impl Connection for TunnelConn {
         let held = usize::try_from(shared.unwritten).unwrap_or(usize::MAX);
         let room = ROOM.saturating_sub(held);
         if room == 0 {
-            shared.writer = Some(cx.waker().clone());
+            shared.writer = Some(env.task_waker());
             drop(shared);
-            return wait(fcx).map_ok(|()| 0);
+            return Poll::Pending;
         }
         let n = room.min(data.len());
         let chunk = match &shared.budget {
@@ -362,7 +353,7 @@ impl Connection for TunnelConn {
 
     /// Ready once the stream below has reported every byte written:
     /// leaving the queue is not enough, as the bytes may still wait below.
-    fn poll_flush(&mut self, fcx: &Cx, cx: &mut Context<'_>) -> Poll<Result<(), ConnError>> {
+    fn poll_flush(&mut self, env: &mut WorldEnv<'_, AsyncState, RunProc>) -> Poll<Result<(), ConnError>> {
         let mut shared = self.shared.lock();
         if shared.unwritten == 0 {
             return Poll::Ready(Ok(()));
@@ -370,14 +361,14 @@ impl Connection for TunnelConn {
         if shared.reset {
             return Poll::Ready(Err(ConnError::Reset));
         }
-        shared.flusher = Some(cx.waker().clone());
+        shared.flusher = Some(env.task_waker());
         drop(shared);
-        wait(fcx)
+        Poll::Pending
     }
 
     /// Ends the code's writes, and is ready once everything queued before
     /// went down and was reported written, and the end went down after it.
-    fn poll_shutdown(&mut self, fcx: &Cx, cx: &mut Context<'_>) -> Poll<Result<(), ConnError>> {
+    fn poll_shutdown(&mut self, env: &mut WorldEnv<'_, AsyncState, RunProc>) -> Poll<Result<(), ConnError>> {
         let mut shared = self.shared.lock();
         if !shared.finished {
             shared.finished = true;
@@ -389,17 +380,17 @@ impl Connection for TunnelConn {
         if shared.reset {
             return Poll::Ready(Err(ConnError::Reset));
         }
-        shared.flusher = Some(cx.waker().clone());
+        shared.flusher = Some(env.task_waker());
         drop(shared);
-        wait(fcx)
+        Poll::Pending
     }
 
-    fn poll_gone(&self, cx: &mut Context<'_>) -> Poll<()> {
+    fn poll_gone(&self, env: &mut WorldEnv<'_, AsyncState, RunProc>) -> Poll<()> {
         let mut shared = self.shared.lock();
         if shared.reset {
             return Poll::Ready(());
         }
-        shared.gone = Some(cx.waker().clone());
+        shared.gone = Some(env.task_waker());
         Poll::Pending
     }
 }

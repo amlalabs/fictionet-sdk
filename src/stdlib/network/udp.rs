@@ -68,7 +68,9 @@ use fictionet::stdlib::network::icmp;
 
 use fictionet::stdlib::network::packet::CheckedIpPacket;
 use fictionet::stdlib::network::transport::{Request, Udp, UdpControl, UdpNotice};
-use fictionet::{Cx, End, Packet, RecvError};
+use fictionet::run::RunProc;
+use fictionet::world::Env;
+use fictionet::{AsyncState, Cx, End, Packet, RecvError};
 
 /// Choices for a machine's UDP that a world passes in with
 /// [`Endpoint::settings`]. The default is what the standards say.
@@ -662,12 +664,48 @@ pub struct Socket {
     port: u16,
 }
 
+/// A socket of a run: its endpoint is driven by a task of its own, and a
+/// reader waits on its task's waker.
 impl fictionet::stdlib::network::DatagramSocket for Socket {
-    async fn recv(&mut self, fcx: &Cx) -> Result<(Vec<u8>, SocketAddr), RecvError> {
-        Socket::recv(self, fcx).await
+    /// The next datagram: its bytes and who sent it.
+    /// [`RecvError::Closed`] once the endpoint has stopped and every
+    /// datagram already queued for this socket has been received.
+    fn poll_recv(
+        &mut self,
+        env: &mut Env<'_, AsyncState, RunProc>,
+    ) -> Poll<Result<(Vec<u8>, SocketAddr), RecvError>> {
+        let port = self.port;
+        let got = self.shared.with(|inner| {
+            if let Some(got) = inner.take(port) {
+                return Some(got);
+            }
+            // Ask the UDP layer for one datagram, which it hands up at
+            // once if it holds one.
+            let mailbox = inner.mailbox(port);
+            if !mailbox.asked {
+                mailbox.asked = true;
+                let grant = mailbox.child.grant(1);
+                inner.command(grant);
+                if let Some(got) = inner.take(port) {
+                    return Some(got);
+                }
+            }
+            let waker = env.task_waker();
+            let mailbox = inner.mailbox(port);
+            let old = match &mailbox.waker {
+                Some(w) if w.will_wake(&waker) => None,
+                _ => mailbox.waker.replace(waker),
+            };
+            drop(old);
+            None
+        });
+        match got {
+            Some(got) => Poll::Ready(got),
+            None => Poll::Pending,
+        }
     }
 
-    fn send_to(&mut self, data: &[u8], to: SocketAddr) {
+    fn send_to(&mut self, _env: &mut Env<'_, AsyncState, RunProc>, data: &[u8], to: SocketAddr) {
         Socket::send_to(self, data, to);
     }
 }
@@ -701,50 +739,6 @@ impl Socket {
     /// The address and port this socket receives on.
     pub fn local_addr(&self) -> SocketAddr {
         SocketAddr::new(self.shared.addr, self.port)
-    }
-
-    /// Waits for the next datagram. Returns its bytes and who sent it.
-    ///
-    /// Returns early with [`RecvError::Cancelled`] if `fcx`'s
-    /// [region](fictionet::Cx#regions) is cancelled, and fails with
-    /// [`RecvError::Closed`] once the endpoint has stopped and every
-    /// datagram already queued for this socket has been received.
-    pub async fn recv(&mut self, fcx: &Cx) -> Result<(Vec<u8>, SocketAddr), RecvError> {
-        let port = self.port;
-        let shared = &self.shared;
-        poll_fn(|cx| {
-            if fcx.is_cancelled() {
-                return Poll::Ready(Err(RecvError::Cancelled));
-            }
-            let got = shared.with(|inner| {
-                if let Some(got) = inner.take(port) {
-                    return Some(got);
-                }
-                // Ask the UDP layer for one datagram, which it hands up at
-                // once if it holds one.
-                let mailbox = inner.mailbox(port);
-                if !mailbox.asked {
-                    mailbox.asked = true;
-                    let grant = mailbox.child.grant(1);
-                    inner.command(grant);
-                    if let Some(got) = inner.take(port) {
-                        return Some(got);
-                    }
-                }
-                let mailbox = inner.mailbox(port);
-                let old = match &mailbox.waker {
-                    Some(w) if w.will_wake(cx.waker()) => None,
-                    _ => mailbox.waker.replace(cx.waker().clone()),
-                };
-                drop(old);
-                None
-            });
-            if let Some(got) = got {
-                return Poll::Ready(got);
-            }
-            Poll::Pending
-        })
-        .await
     }
 
     /// Sends `data` to `to`.
