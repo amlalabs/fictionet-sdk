@@ -1112,16 +1112,19 @@ owed wake stopped cannot happen.
 
 | Case or control | States | Result |
 | --- | ---: | --- |
-| a taker and a releaser | 2,129 | holds |
-| two runners, one charging twice | 2,505 | holds |
-| a runner past the limit beside two others | 3,474 | holds |
-| three runners, needing 3, 1 and 2 | 109,998 | holds |
-| four runners, needing 3, 1, 2 and 4 | 2,447,101 | holds |
-| the first four, a weak compare-exchange failing spuriously once | 7,448; 8,924; 9,370; 580,120 | hold |
-| four runners, a weak compare-exchange failing spuriously once | | open: not run, past the 6 GB the explorer runs in |
-| without the last try, a taker and a releaser | 1,358 | a wake is lost |
-| ignoring a wake since the mark, three runners | 109,901 | a wake is lost |
-| an asker that wakes itself at once instead of waiting, two runners | 3,264 | a runner woken in a loop while nothing frees |
+| a taker and a releaser | 883 | holds |
+| two runners, one charging twice | 1,009 | holds |
+| a runner past the limit beside two others | 335 | holds |
+| three runners, needing 3, 1 and 2 | 35,369 | holds |
+| four runners, needing 3, 1, 2 and 4 | 116,783 | holds |
+| three runners, needing 3, 1 and 2, each charging twice | 14,555,530 | holds |
+| four runners, each charging twice, as the model ran them | | open: passes the 6 GB the explorer runs in |
+| the first five, a weak compare-exchange failing spuriously once | 3,054; 3,493; 862; 189,039; 618,561 | hold |
+| three runners twice each, a weak compare-exchange failing spuriously once | | open: passes 6 GB |
+| three runners, the places a run stops, every operation a step and with the reduction | 17 and 17 | the same |
+| without the last try, a taker and a releaser | 485 | a wake is lost |
+| ignoring a wake since the mark, three runners | 35,140 | a wake is lost |
+| an asker that wakes itself at once instead of waiting, two runners | 1,376 | a runner woken in a loop while nothing frees |
 
 ### Children and memory: `ChildMemory.tla`
 

@@ -388,10 +388,12 @@ impl<T, const N: usize> Arena<T, N> {
                 (id.slot_index(), id.slot_generation()), *final(result.unwrap())),
             result.is_none() ==> final(self).values() == old(self).values(),
             result.is_none() ==> old(self).same_contents(*final(self)),
+            result.is_none() ==> final(self).resolve(id) == old(self).resolve(id),
             old(self).valid() ==> final(self).valid(),
             final(self).stored_live() == old(self).stored_live(),
             forall|other: Id<T>| old(self).retired(other) ==> final(self).retired(other),
-            forall|other: Id<T>| other.slot_index() != id.slot_index() ==>
+            forall|other: Id<T>| other.slot_index() != id.slot_index()
+                    || other.slot_generation() != id.slot_generation() ==>
                 final(self).resolve(other) == old(self).resolve(other)
     ))]
     pub fn get_mut(&mut self, id: Id<T>) -> Option<&mut T> {

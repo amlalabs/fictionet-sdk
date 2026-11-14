@@ -1,15 +1,26 @@
 //! Verus specifications and lemmas for the core in `src/world/core.rs`:
 //! the order of proc ids and of the keys procs are found by, which the
-//! procs' arena needs to obey the order laws.
+//! procs' arena needs to obey the order laws, the order of the keys the
+//! posts table is kept by, and what every call on the core keeps.
 
 use std::cmp::Ordering;
-
-use fictionet_buf::indexed_specs::{first_of, ordered, pairs_of};
-use vstd::prelude::*;
-use vstd::std_specs::cmp::{OrdSpec, PartialEqSpec};
+#[cfg(verus_world)]
+use std::ops::{Bound, RangeInclusive};
 
 #[cfg(verus_world)]
-use super::Core;
+use fictionet_buf::Id;
+#[cfg(verus_world)]
+use fictionet_buf::indexed_specs::bounds_cross;
+use fictionet_buf::indexed_specs::{first_of, ordered, pairs_of};
+use vstd::prelude::*;
+#[cfg(verus_world)]
+use vstd::std_specs::cmp::PartialOrdIs;
+use vstd::std_specs::cmp::{OrdSpec, PartialEqSpec};
+#[cfg(verus_world)]
+use vstd::std_specs::range::{RangeBoundsSpec, RangeInclusiveView};
+
+#[cfg(verus_world)]
+use super::{Asked, Core, Fifo, Link, PROCS, PairedArena, PostKey, ProcRest};
 use super::{ProcId, ProcKey, ProcKeyed};
 use crate::time::Instant;
 
@@ -112,11 +123,243 @@ verus! {
         }
     }
 
+    /// The order of two post keys: by inbox, and then by arming.
+    #[cfg(verus_world)]
+    pub open(super) spec fn post_order(first: PostKey, second: PostKey) -> Ordering {
+        match OrdSpec::cmp_spec(&first.link, &second.link) {
+            Ordering::Equal => OrdSpec::cmp_spec(&first.armed, &second.armed),
+            order => order,
+        }
+    }
+
+    #[cfg(verus_world)]
+    impl vstd::std_specs::cmp::PartialEqSpecImpl for PostKey {
+        open spec fn obeys_eq_spec() -> bool { true }
+        open(super) spec fn eq_spec(&self, other: &Self) -> bool {
+            PartialEqSpec::eq_spec(&self.link, &other.link) && self.armed == other.armed
+        }
+    }
+
+    #[cfg(verus_world)]
+    impl vstd::std_specs::cmp::PartialOrdSpecImpl for PostKey {
+        open spec fn obeys_partial_cmp_spec() -> bool { true }
+        open(super) spec fn partial_cmp_spec(&self, other: &Self) -> Option<Ordering> {
+            Some(post_order(*self, *other))
+        }
+    }
+
+    #[cfg(verus_world)]
+    impl vstd::std_specs::cmp::OrdSpecImpl for PostKey {
+        open spec fn obeys_cmp_spec() -> bool { true }
+        open(super) spec fn cmp_spec(&self, other: &Self) -> Ordering {
+            post_order(*self, *other)
+        }
+    }
+
+    #[cfg(verus_world)]
+    impl PostKey {
+        /// Post keys obey the order laws, as the link ids and armings in
+        /// them do.
+        pub(in crate::world) proof fn ordered()
+            ensures ordered::<PostKey>(),
+        {
+            fictionet_buf::indexed_specs::ids_in_order::<Link>();
+            broadcast use vstd::laws_cmp::group_laws_cmp;
+            reveal(vstd::laws_eq::obeys_concrete_eq);
+            reveal(vstd::laws_eq::obeys_eq_spec_properties);
+            reveal(vstd::laws_cmp::obeys_partial_cmp_spec_properties);
+            reveal(vstd::laws_cmp::obeys_cmp_partial_ord);
+            reveal(vstd::laws_cmp::obeys_cmp_ord);
+            assert(vstd::laws_cmp::obeys_cmp::<u64>());
+        }
+    }
+
+    /// The ready queue names each proc at most once, and a live proc is in
+    /// it exactly when its rest says it is queued. A proc that retired
+    /// while queued may still be named; `next_ready` passes over it.
+    #[cfg(verus_world)]
+    pub open(super) spec fn queued_kept(
+        procs: PairedArena<ProcKeyed, ProcRest, PROCS>,
+        ready: Seq<ProcId>,
+    ) -> bool {
+        &&& ready.no_duplicates()
+        &&& forall|id: ProcId| #[trigger] procs.rest_at(id.0) is Some
+            ==> (procs.rest_at(id.0)->0.queued <==> ready.contains(id))
+    }
+
+    /// A change at one proc keeps the ready queue's invariant: the rests
+    /// of the other procs and whether the queue names them stay as they
+    /// were, the proc stays live or gone, and if live, it is queued
+    /// exactly when the queue names it.
+    #[cfg(verus_world)]
+    pub(super) proof fn requeued(
+        before: PairedArena<ProcKeyed, ProcRest, PROCS>,
+        after: PairedArena<ProcKeyed, ProcRest, PROCS>,
+        ready_before: Seq<ProcId>,
+        ready_after: Seq<ProcId>,
+        id: ProcId,
+    )
+        requires queued_kept(before, ready_before),
+            forall|other: Id<ProcKeyed>| other != id.0 ==> after.rest_at(other) == before.rest_at(other),
+            (after.rest_at(id.0) is Some) == (before.rest_at(id.0) is Some),
+            ready_after.no_duplicates(),
+            forall|other: ProcId| other != id ==> (ready_after.contains(other) <==> ready_before.contains(other)),
+            after.rest_at(id.0) is Some ==> (after.rest_at(id.0)->0.queued <==> ready_after.contains(id)),
+        ensures queued_kept(after, ready_after),
+    {
+        assert forall|other: ProcId| #[trigger] after.rest_at(other.0) is Some
+            implies (after.rest_at(other.0)->0.queued <==> ready_after.contains(other)) by {
+            if other != id {
+                assert(other.0 != id.0);
+                assert(before.rest_at(other.0) is Some);
+            }
+        }
+    }
+
+    /// A change at one proc's rest that keeps whether it is queued keeps
+    /// the ready queue's invariant.
+    #[cfg(verus_world)]
+    pub(super) proof fn rest_changed(
+        before: PairedArena<ProcKeyed, ProcRest, PROCS>,
+        after: PairedArena<ProcKeyed, ProcRest, PROCS>,
+        ready: Seq<ProcId>,
+        id: ProcId,
+    )
+        requires queued_kept(before, ready),
+            forall|other: Id<ProcKeyed>| other != id.0 ==> after.rest_at(other) == before.rest_at(other),
+            (after.rest_at(id.0) is Some) == (before.rest_at(id.0) is Some),
+            after.rest_at(id.0) is Some ==> after.rest_at(id.0)->0.queued == before.rest_at(id.0)->0.queued,
+        ensures queued_kept(after, ready),
+    {
+        if before.rest_at(id.0) is Some {
+            assert(before.rest_at(id.0)->0.queued <==> ready.contains(id));
+        }
+        requeued(before, after, ready, ready, id);
+    }
+
+    /// A proc put at the back of a queue that does not name it is named
+    /// once, beside the procs named before.
+    #[cfg(verus_world)]
+    pub(super) proof fn queue_pushed(ready: Seq<ProcId>, id: ProcId)
+        ensures ready.no_duplicates() && !ready.contains(id) ==> {
+            &&& ready.push(id).no_duplicates()
+            &&& forall|other: ProcId| #[trigger] ready.push(id).contains(other)
+                <==> ready.contains(other) || other == id
+        },
+    {
+        if ready.no_duplicates() && !ready.contains(id) {
+            let pushed = ready.push(id);
+            assert forall|i: int, j: int| 0 <= i < pushed.len() && 0 <= j < pushed.len() && i != j
+                implies pushed[i] != pushed[j] by {
+                if i < ready.len() && j == ready.len() {
+                    assert(ready.contains(pushed[i]));
+                }
+                if j < ready.len() && i == ready.len() {
+                    assert(ready.contains(pushed[j]));
+                }
+            }
+            assert forall|other: ProcId| #[trigger] pushed.contains(other)
+                <==> ready.contains(other) || other == id by {
+                if ready.contains(other) {
+                    let k = choose|k: int| 0 <= k < ready.len() && ready[k] == other;
+                    assert(pushed[k] == other);
+                }
+                if other == id {
+                    assert(pushed[ready.len() as int] == id);
+                }
+                if pushed.contains(other) {
+                    let k = choose|k: int| 0 <= k < pushed.len() && pushed[k] == other;
+                    if k < ready.len() {
+                        assert(ready[k] == other);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Taking the front of a queue that names each proc once leaves every
+    /// proc but the front named as it was, and the front named no more.
+    #[cfg(verus_world)]
+    pub(super) proof fn queue_popped(ready: Seq<ProcId>)
+        ensures ready.len() > 0 && ready.no_duplicates() ==> {
+            &&& ready.drop_first().no_duplicates()
+            &&& forall|other: ProcId| #[trigger] ready.drop_first().contains(other)
+                <==> ready.contains(other) && other != ready[0]
+        },
+    {
+        if ready.len() > 0 && ready.no_duplicates() {
+            let rest = ready.drop_first();
+            assert forall|other: ProcId| #[trigger] rest.contains(other)
+                <==> ready.contains(other) && other != ready[0] by {
+                if rest.contains(other) {
+                    let k = choose|k: int| 0 <= k < rest.len() && rest[k] == other;
+                    assert(ready[k + 1] == other);
+                }
+                if ready.contains(other) && other != ready[0] {
+                    let k = choose|k: int| 0 <= k < ready.len() && ready[k] == other;
+                    assert(k != 0);
+                    assert(rest[k - 1] == other);
+                }
+            }
+        }
+    }
+
+    #[cfg(verus_world)]
+    impl Asked {
+        /// Two asks' keys compare equal exactly when they are the same.
+        pub(in crate::world) proof fn keys_compare()
+            ensures vstd::laws_eq::obeys_concrete_eq::<[Option<ProcId>; 1]>(),
+        {
+            ProcKey::ordered();
+            reveal(vstd::laws_eq::obeys_concrete_eq);
+            broadcast use vstd::laws_eq::group_laws_eq;
+            assert(vstd::laws_eq::obeys_concrete_eq::<Option<ProcId>>());
+            assert forall|x: [Option<ProcId>; 1], y: [Option<ProcId>; 1]|
+                vstd::std_specs::cmp::PartialEqSpec::eq_spec(&x, &y) <==> x == y by {
+                assert(x =~= y <==> x[0] == y[0]);
+            }
+        }
+    }
+
+    /// `range` holds every post key under the inbox `link`, from the
+    /// first arming to the last, and its bounds do not cross.
+    #[cfg(verus_world)]
+    pub open(super) spec fn all_of(link: Id<Link>, range: RangeInclusive<PostKey>) -> bool {
+        &&& range.spec_start_bound() == Bound::Included(&PostKey { link, armed: 0 })
+        &&& range.spec_end_bound() == Bound::Included(&PostKey { link, armed: u64::MAX })
+        &&& !bounds_cross(range.spec_start_bound(), range.spec_end_bound())
+    }
+
+    /// The range from an inbox's first arming to its last is in order, so
+    /// its bounds are those two keys, included.
+    #[cfg(verus_world)]
+    pub(super) proof fn all_of_bounds(link: Id<Link>, range: RangeInclusive<PostKey>)
+        requires range@ == (RangeInclusiveView {
+            start: PostKey { link, armed: 0 }, end: PostKey { link, armed: u64::MAX }, exhausted: false }),
+        ensures all_of(link, range),
+    {
+        PostKey::ordered();
+        broadcast use vstd::std_specs::range::axiom_range_inclusive_out_of_order;
+        reveal(vstd::laws_cmp::obeys_cmp_partial_ord);
+        reveal(vstd::laws_cmp::obeys_cmp_ord);
+        let (low, high) = (PostKey { link, armed: 0 }, PostKey { link, armed: u64::MAX });
+        assert(OrdSpec::cmp_spec(&link, &link) == Ordering::Equal);
+        assert(post_order(low, high) == Ordering::Less);
+        assert(low.is_le(&high));
+    }
+
     #[cfg(verus_world)]
     impl Core {
-        /// What every call on the core keeps.
+        /// What every call on the core keeps: the procs' and links' paired
+        /// arenas, the asks' arena and the posts table each keep their
+        /// own invariant.
         pub open(in crate::world) spec fn kept(&self) -> bool {
-            self.procs.paired()
+            &&& self.procs.paired()
+            &&& self.links.paired()
+            &&& self.asks.arena().valid()
+            &&& self.asks.indexed()
+            &&& self.posts.indexed()
+            &&& queued_kept(self.procs, self.ready@)
         }
 
         /// Whether `id` names a proc that has not retired.

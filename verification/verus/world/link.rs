@@ -1,0 +1,101 @@
+//! Verus specifications for links in `src/world/link.rs`: where each side
+//! of a link sits, and the order of the keys links are found by, which the
+//! links' arena needs to obey the order laws.
+
+use std::cmp::Ordering;
+
+use vstd::prelude::*;
+use vstd::std_specs::cmp::{OrdSpec, PartialEqSpec};
+
+use super::super::budget::Node;
+use super::super::core::{ProcKey, ProcKeyed};
+use super::{BudgetId, End, Ends, LinkKey, ProcId, Side};
+
+verus! {
+    /// Where the end at `side` sits in a link's two places: the inside
+    /// end first.
+    pub open(in crate::world) spec fn place(side: Side) -> int {
+        match side {
+            Side::Inside => 0,
+            Side::Outside => 1,
+        }
+    }
+
+    impl Ends {
+        /// The end at `side`.
+        pub open(super) spec fn end_at(&self, side: Side) -> End {
+            self.ends[place(side)]
+        }
+    }
+
+    /// The order of two keys: every owner before every payer, owners by
+    /// proc id, payers by budget id.
+    pub open(in crate::world) spec fn link_key_order(first: LinkKey, second: LinkKey) -> Ordering {
+        match (first, second) {
+            (LinkKey::Owner(owner), LinkKey::Owner(other_owner)) =>
+                OrdSpec::cmp_spec(&owner.0, &other_owner.0),
+            (LinkKey::Owner(_), LinkKey::Payer(_)) => Ordering::Less,
+            (LinkKey::Payer(_), LinkKey::Owner(_)) => Ordering::Greater,
+            (LinkKey::Payer(payer), LinkKey::Payer(other_payer)) =>
+                OrdSpec::cmp_spec(&payer.0, &other_payer.0),
+        }
+    }
+
+    impl vstd::std_specs::cmp::PartialEqSpecImpl for LinkKey {
+        open spec fn obeys_eq_spec() -> bool { true }
+        open(in crate::world) spec fn eq_spec(&self, other: &Self) -> bool {
+            match (*self, *other) {
+                (LinkKey::Owner(owner), LinkKey::Owner(other_owner)) =>
+                    PartialEqSpec::eq_spec(&owner, &other_owner),
+                (LinkKey::Payer(payer), LinkKey::Payer(other_payer)) =>
+                    PartialEqSpec::eq_spec(&payer, &other_payer),
+                _ => false,
+            }
+        }
+    }
+
+    impl vstd::std_specs::cmp::PartialOrdSpecImpl for LinkKey {
+        open spec fn obeys_partial_cmp_spec() -> bool { true }
+        open(in crate::world) spec fn partial_cmp_spec(&self, other: &Self) -> Option<Ordering> {
+            Some(link_key_order(*self, *other))
+        }
+    }
+
+    impl vstd::std_specs::cmp::OrdSpecImpl for LinkKey {
+        open spec fn obeys_cmp_spec() -> bool { true }
+        open(in crate::world) spec fn cmp_spec(&self, other: &Self) -> Ordering {
+            link_key_order(*self, *other)
+        }
+    }
+
+    impl LinkKey {
+        /// The keys links are found by obey the order laws, as the proc
+        /// ids and budget ids in them do.
+        pub(in crate::world) proof fn ordered()
+            ensures fictionet_buf::indexed_specs::ordered::<LinkKey>(),
+        {
+            ProcKey::ordered();
+            fictionet_buf::indexed_specs::ids_in_order::<ProcKeyed>();
+            fictionet_buf::indexed_specs::ids_in_order::<Node>();
+            BudgetId::ordered();
+            broadcast use vstd::laws_cmp::group_laws_cmp;
+            reveal(vstd::laws_eq::obeys_concrete_eq);
+            reveal(vstd::laws_eq::obeys_eq_spec_properties);
+            reveal(vstd::laws_cmp::obeys_partial_cmp_spec_properties);
+            reveal(vstd::laws_cmp::obeys_cmp_partial_ord);
+            reveal(vstd::laws_cmp::obeys_cmp_ord);
+            assert(fictionet_buf::indexed_specs::ordered::<ProcId>());
+            assert forall|x: LinkKey, y: LinkKey| PartialEqSpec::eq_spec(&x, &y) <==> x == y by {
+                match (x, y) {
+                    (LinkKey::Owner(a), LinkKey::Owner(b)) =>
+                        assert(PartialEqSpec::eq_spec(&a, &b) <==> a == b),
+                    (LinkKey::Payer(a), LinkKey::Payer(b)) =>
+                        assert(PartialEqSpec::eq_spec(&a, &b) <==> a == b),
+                    _ => {},
+                }
+            }
+            assert(vstd::laws_eq::obeys_concrete_eq::<LinkKey>());
+            assert(vstd::laws_cmp::obeys_cmp::<LinkKey>());
+        }
+    }
+}

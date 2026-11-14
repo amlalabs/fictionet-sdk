@@ -173,20 +173,73 @@ pub(super) struct Poster {
 /// Where a wait to post sits in the posts table: under the inbox it
 /// posts to, and then the arming that orders it among that inbox's
 /// waits, oldest first.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Fork)]
+#[derive(Clone, Copy, Eq, Fork)]
 #[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
 pub(super) struct PostKey {
     pub(super) link: Id<Link>,
     pub(super) armed: u64,
 }
 
+// Post keys compare, order and hash as the derive did: by inbox and then
+// arming. They are written out so that Verus checks them against their
+// specification (`verification/verus/world/core.rs`).
+#[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
+impl PartialEq for PostKey {
+    fn eq(&self, other: &Self) -> bool {
+        self.link == other.link && self.armed == other.armed
+    }
+}
+
+#[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
 impl PostKey {
+    /// The order of two keys, which `cmp` and `partial_cmp` both give.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(result =>
+        ensures result == verus_proofs::post_order(*self, *other)
+    ))]
+    fn order(&self, other: &Self) -> std::cmp::Ordering {
+        match self.link.cmp(&other.link) {
+            std::cmp::Ordering::Equal => self.armed.cmp(&other.armed),
+            order => order,
+        }
+    }
+
     /// Every key under the inbox `link`.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(result =>
+        ensures verus_proofs::all_of(link, result)
+    ))]
     fn all_of(link: Id<Link>) -> std::ops::RangeInclusive<PostKey> {
-        PostKey { link, armed: 0 }..=PostKey {
+        let all = PostKey { link, armed: 0 }..=PostKey {
             link,
             armed: u64::MAX,
-        }
+        };
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! { verus_proofs::all_of_bounds(link, all); }
+        all
+    }
+}
+
+#[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
+impl Ord for PostKey {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        self.order(other)
+    }
+}
+
+#[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
+#[allow(
+    clippy::non_canonical_partial_ord_impl,
+    reason = "Verus checks `cmp` against its specification only if it reads the specification first, and a call of `cmp` here led it to read `cmp` first"
+)]
+impl PartialOrd for PostKey {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.order(other))
+    }
+}
+
+impl std::hash::Hash for PostKey {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.link.hash(state);
+        self.armed.hash(state);
     }
 }
 
@@ -450,6 +503,8 @@ pub(super) struct Core {
 #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(
     ensures old(procs).paired() ==> final(procs).paired(),
         final(procs).keyed_arena() == old(procs).keyed_arena(),
+        verus_proofs::queued_kept(*old(procs), old(ready)@)
+            ==> verus_proofs::queued_kept(*final(procs), final(ready)@),
 ))]
 #[allow(
     clippy::collapsible_if,
@@ -460,10 +515,20 @@ fn ready_in(
     ready: &mut Fifo<ProcId, PROCS>,
     id: ProcId,
 ) {
+    #[cfg(all(verus_keep_ghost, verus_world))]
+    let before = verus_exec_expr!(Ghost((*procs, *ready)));
     if let Some(rest) = procs.rest_mut(id.0) {
         if !rest.queued {
+            #[cfg(all(verus_keep_ghost, verus_world))]
+            proof! { verus_proofs::queue_pushed(before@.1@, id); }
             rest.queued = true;
             ready.push_back(id);
+        }
+    }
+    #[cfg(all(verus_keep_ghost, verus_world))]
+    proof! {
+        if verus_proofs::queued_kept(before@.0, before@.1@) {
+            verus_proofs::requeued(before@.0, *procs, before@.1@, ready@, id);
         }
     }
 }
@@ -567,7 +632,9 @@ impl Core {
     }
 
     #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(
-        ensures old(self).procs.paired() ==> final(self).procs.paired(),
+        ensures old(self).kept() ==> final(self).kept(),
+            final(self).procs.keyed_arena() == old(self).procs.keyed_arena(),
+            *final(self) == (Core { procs: final(self).procs, ready: final(self).ready, ..*old(self) }),
             final(self).now == old(self).now,
     ))]
     pub(super) fn ready(&mut self, id: ProcId) {
@@ -576,17 +643,35 @@ impl Core {
 
     /// Takes the next proc to step off the ready queue, skipping procs
     /// that retired after they were queued.
-    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(
+        requires old(self).kept(),
+        ensures final(self).kept(),
+            *final(self) == (Core { procs: final(self).procs, ready: final(self).ready, ..*old(self) }),
+            final(self).procs.keyed_arena() == old(self).procs.keyed_arena(),
+    ))]
     pub(super) fn next_ready(&mut self) -> Option<ProcId> {
         let unqueue = !without!(self, KeepsQueued);
+        #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(
+            invariant unqueue, self.kept(),
+                *self == (Core { procs: self.procs, ready: self.ready, ..*old(self) }),
+                self.procs.keyed_arena() == old(self).procs.keyed_arena(),
+        ))]
         for _ in 0..self.ready.len() {
+            #[cfg(all(verus_keep_ghost, verus_world))]
+            proof! { verus_proofs::queue_popped(self.ready@); }
+            #[cfg(all(verus_keep_ghost, verus_world))]
+            let before = verus_exec_expr!(Ghost((self.procs, self.ready@)));
             let id = self.ready.pop_front()?;
             if let Some(rest) = self.procs.rest_mut(id.0) {
                 if unqueue {
                     rest.queued = false;
                 }
+                #[cfg(all(verus_keep_ghost, verus_world))]
+                proof! { assert(!self.ready@.contains(id)); verus_proofs::requeued(before@.0, self.procs, before@.1, self.ready@, id); }
                 return Some(id);
             }
+            #[cfg(all(verus_keep_ghost, verus_world))]
+            proof! { verus_proofs::requeued(before@.0, self.procs, before@.1, self.ready@, id); }
         }
         None
     }
@@ -594,14 +679,14 @@ impl Core {
     /// Readies every proc whose wake time is at or before `now`, in time
     /// and then arming order, taking each wake out.
     #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(
-        requires old(self).procs.paired(),
-        ensures final(self).procs.paired(),
+        requires old(self).kept(),
+        ensures final(self).kept(),
     ))]
     pub(super) fn fire(&mut self, now: Instant) {
         #[cfg(all(verus_keep_ghost, verus_world))]
         proof! { ProcKey::ordered(); ProcKeyed::keys_compare(); }
         #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(
-            invariant self.procs.paired(), fictionet_buf::indexed_specs::ordered::<ProcKey>(),
+            invariant self.kept(), fictionet_buf::indexed_specs::ordered::<ProcKey>(),
                 vstd::laws_eq::obeys_concrete_eq::<[Option<ProcKey>; 2]>(),
         ))]
         for _ in 0..self.procs.len() {
@@ -925,6 +1010,12 @@ impl Core {
     }
 
     /// Forgets what the owner of `end` waits for there.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(
+        requires old(self).kept(),
+        ensures final(self).kept(),
+            *final(self) == (Core { links: final(self).links, ..*old(self) }),
+            final(self).links.keyed_arena() == old(self).links.keyed_arena(),
+    ))]
     fn unwait_at(&mut self, end: LinkEnd) {
         if let Some(ends) = self.links.rest_mut(end.link) {
             let at = ends.end_mut(end.side);
@@ -987,26 +1078,48 @@ impl Core {
     }
 
     /// Notes that `id`, which found `end` empty, waits for a packet there.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(
+        requires old(self).kept(),
+        ensures final(self).kept(),
+            *final(self) == (Core { links: final(self).links, procs: final(self).procs, ..*old(self) }),
+            final(self).links.keyed_arena() == old(self).links.keyed_arena(),
+            final(self).procs.keyed_arena() == old(self).procs.keyed_arena(),
+    ))]
     pub(super) fn wait_recv(&mut self, id: ProcId, end: LinkEnd) {
         if let Some(ends) = self.links.rest_mut(end.link) {
             ends.end_mut(end.side).recv_wait = true;
         }
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        let before = verus_exec_expr!(Ghost(self.procs));
         if let Some(rest) = self.procs.rest_mut(id.0) {
             rest.on_links = true;
         }
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! { verus_proofs::rest_changed(before@, self.procs, self.ready@, id); }
     }
 
     /// Notes that `id`, refused a packet that needs `need` bytes because
     /// the queue at the other end of `end` is full to the link's limit,
     /// waits for that queue to have room. A take from it readies `id`.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(
+        requires old(self).kept(),
+        ensures final(self).kept(),
+            *final(self) == (Core { links: final(self).links, procs: final(self).procs, ..*old(self) }),
+            final(self).links.keyed_arena() == old(self).links.keyed_arena(),
+            final(self).procs.keyed_arena() == old(self).procs.keyed_arena(),
+    ))]
     pub(super) fn wait_send(&mut self, id: ProcId, end: LinkEnd, need: usize) {
         self.unwait_at(end);
         if let Some(ends) = self.links.rest_mut(end.link) {
             ends.end_mut(end.side).send_wait = Some(need);
         }
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        let before = verus_exec_expr!(Ghost(self.procs));
         if let Some(rest) = self.procs.rest_mut(id.0) {
             rest.on_links = true;
         }
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! { verus_proofs::rest_changed(before@, self.procs, self.ready@, id); }
     }
 
     /// Notes that `id`, refused a packet that needs `need` bytes because
@@ -1052,7 +1165,14 @@ impl Core {
     }
 
     /// Notes that `id` waits for the answer to `ask`.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(
+        requires old(self).kept(),
+        ensures final(self).kept(), *final(self) == (Core { asks: final(self).asks, procs: final(self).procs, ..*old(self) }),
+            final(self).procs.keyed_arena() == old(self).procs.keyed_arena(),
+    ))]
     pub(super) fn wait_answer(&mut self, id: ProcId, ask: AskId) {
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! { ProcKey::ordered(); Asked::keys_compare(); }
         if let Some(&asked) = self.asks.get(ask.0) {
             self.asks.replace(
                 ask.0,
@@ -1062,9 +1182,13 @@ impl Core {
                 },
             );
         }
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        let before = verus_exec_expr!(Ghost(self.procs));
         if let Some(rest) = self.procs.rest_mut(id.0) {
             rest.on_asks = true;
         }
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! { verus_proofs::rest_changed(before@, self.procs, self.ready@, id); }
     }
 
     /// Takes out `id`'s bookkeeping once its part is done or cancelled and
@@ -1404,9 +1528,14 @@ impl Core {
 
     /// The proc that waits to receive at `end`, if one does: its owner,
     /// once a receive there found nothing.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
     pub(super) fn recv_waiter(&self, end: LinkEnd) -> Option<ProcId> {
         let waits = self.links.rest(end.link)?.end(end.side).recv_wait;
-        waits.then(|| self.links.get(end.link)?.owner(end.side))?
+        if waits {
+            self.links.get(end.link)?.owner(end.side)
+        } else {
+            None
+        }
     }
 
     /// Whether proc `id` is under proc `above`: a child of it, or of a proc
@@ -1960,15 +2089,31 @@ impl Core {
     }
 
     /// Takes ask `id` out, answered or not, if `by` made it.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(
+        requires old(self).kept(),
+        ensures final(self).kept(), *final(self) == (Core { asks: final(self).asks, ..*old(self) }),
+    ))]
     pub(super) fn forget(&mut self, by: ProcId, id: AskId) {
-        if self.asks.get(id.0).is_some_and(|ask| ask.by == by) {
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! { ProcKey::ordered(); Asked::keys_compare(); }
+        let made = match self.asks.get(id.0) {
+            Some(ask) => ask.by == by,
+            None => false,
+        };
+        if made {
             self.asks.remove(id.0);
         }
     }
 
     /// Whether ask `id` was answered, taking it out if it was. `None` if
     /// the core keeps no such ask.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(
+        requires old(self).kept(),
+        ensures final(self).kept(), *final(self) == (Core { asks: final(self).asks, ..*old(self) }),
+    ))]
     pub(super) fn answered(&mut self, id: AskId) -> Option<bool> {
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! { ProcKey::ordered(); Asked::keys_compare(); }
         let answered = self.asks.get(id.0)?.answered;
         if answered {
             self.asks.remove(id.0);
@@ -1979,7 +2124,14 @@ impl Core {
     /// Makes ask `id` of `by`'s wait for its next answer, under the same
     /// id: an answer that came is taken, and `by` waits for the next one.
     /// Whether the answer had come; `None` if the core keeps no such ask.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(
+        requires old(self).kept(),
+        ensures final(self).kept(), *final(self) == (Core { asks: final(self).asks, procs: final(self).procs, ..*old(self) }),
+            final(self).procs.keyed_arena() == old(self).procs.keyed_arena(),
+    ))]
     pub(super) fn ask_again(&mut self, by: ProcId, id: AskId) -> Option<bool> {
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! { ProcKey::ordered(); Asked::keys_compare(); }
         let asked = *self.asks.get(id.0)?;
         // The ask is written only when a field of it changes; the proc's
         // flag is in its rest, changed in place.
@@ -1993,9 +2145,13 @@ impl Core {
                 },
             );
         }
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        let before = verus_exec_expr!(Ghost(self.procs));
         if let Some(rest) = self.procs.rest_mut(by.0) {
             rest.on_asks = true;
         }
+        #[cfg(all(verus_keep_ghost, verus_world))]
+        proof! { verus_proofs::rest_changed(before@, self.procs, self.ready@, by); }
         Some(asked.answered)
     }
 
