@@ -1823,6 +1823,7 @@ dependencies = [
  "fictionet-fv",
  "fictionet-quinn-proto",
  "fictionet-rustls",
+ "http",
  "ring",
  "smoltcp",
 ]
@@ -7001,6 +7002,7 @@ dependencies = [
  "honeypot-world",
  "http",
  "mime_guess",
+ "proc-macro2",
  "reqwest",
  "serde",
  "serde_json",

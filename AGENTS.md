@@ -14,3 +14,6 @@
   such a change merges, also run `cargo xtask fv breakages --place`,
   which checks without building that every breakage record still finds
   its code.
+- After a change to src/world/ merges, run `cargo xtask explore
+  world-core`. Every case must give its expected verdict: the worlds
+  that hold, hold, and every control finds what it names.

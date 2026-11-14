@@ -123,6 +123,8 @@ fn main() {
             bounds,
             &only,
         ),
+        run("qpack", fictionet_fv::qpack::Qpack, bounds, &only),
+        run("http3", fictionet_fv::http3::Http3Spec, bounds, &only),
     ];
     if results.iter().any(|held| !held) {
         std::process::exit(1);

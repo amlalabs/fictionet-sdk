@@ -244,20 +244,28 @@ impl<T: Keys, const N: usize> IndexedArena<T, N> {
     }
 
     /// Whether no value is here.
-    #[cfg_attr(all(verus_keep_ghost, verus_arena), verifier::external)]
+    #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(result =>
+        ensures result == (self.arena().stored_live() == 0)
+    ))]
     pub fn is_empty(&self) -> bool {
         self.values.is_empty()
     }
 
     /// The generation of the value in slot `index`, as
     /// [`Arena::live_generation`] gives it.
-    #[cfg_attr(all(verus_keep_ghost, verus_arena), verifier::external)]
+    #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(result =>
+        ensures result == self.arena().generation_at(index)
+    ))]
     pub fn live_generation(&self, index: usize) -> Option<u32> {
         self.values.live_generation(index)
     }
 
     /// Sets every generation to zero, as [`Arena::renumber`] does.
-    #[cfg_attr(all(verus_keep_ghost, verus_arena), verifier::external)]
+    #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(
+        ensures final(self).arena().stored_live() == old(self).arena().stored_live(),
+            final(self).arena().slot_view() =~= old(self).arena().slot_view().map_values(
+                |slot: (u32, Option<T>)| (0u32, slot.1))
+    ))]
     pub fn renumber(&mut self) {
         self.values.renumber();
     }

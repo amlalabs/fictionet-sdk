@@ -13,6 +13,29 @@ pub struct WorkOwner {
 }
 
 impl WorkOwner {
+    /// Captures an owner with no outstanding opaque work. A pending lease
+    /// needs a key shared with the runner and cannot be omitted.
+    #[cfg(feature = "explore")]
+    pub fn exploration_key(&self) -> bool {
+        assert_eq!(
+            Arc::strong_count(&self.live),
+            1,
+            "outstanding work needs a shared exploration key"
+        );
+        self.live.load(Ordering::Acquire)
+    }
+
+    /// Captures an owner whose work may be out: whether its lifetime is
+    /// live, and how many pieces of its work are still out. The caller
+    /// keys the work itself where it holds it.
+    #[cfg(feature = "explore")]
+    pub fn exploration_lifetime(&self) -> (bool, usize) {
+        (
+            self.live.load(Ordering::Acquire),
+            Arc::strong_count(&self.live) - 1,
+        )
+    }
+
     /// A new live owner.
     pub fn new() -> Self {
         Self {
