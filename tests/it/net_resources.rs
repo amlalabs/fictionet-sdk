@@ -302,87 +302,91 @@ fn packets_completed_from_small_pieces_stay_within_most_held() {
 /// UDP sockets under floods of datagrams, through the IP layer as a host
 /// runs them: what a socket keeps is paid for by the layer's budget.
 mod udp {
+    use std::cell::Cell;
+    use std::convert::Infallible;
     use std::net::SocketAddr;
-    use std::sync::Arc;
+    use std::rc::Rc;
+    use std::task::Poll;
 
-    use fictionet::stdlib::layer::{
-        Admit, Budget, Chain, Child, Datagrams, Driver, MessageCommand, Messages, MuxCommand,
-        MuxEvent, PacketEvent, ScopeSource,
-    };
-    use fictionet::stdlib::network::ip::{self, protocol};
-    use fictionet::stdlib::network::packet::IpLayer;
-    use fictionet::stdlib::network::transport::{Request, UdpControl, UdpNotice};
-    use fictionet::stdlib::network::udp::UdpLayer;
-    use fictionet::time::Instant;
-    use fictionet::{Chunk, Packet, Seed, SeededEntropy};
-
+    use fictionet::stdlib::layer::{Admit, Budget, DatagramEvent, DatagramCommand, Datagrams, Env as LayerEnv, Layer, Top};
+    use fictionet::stdlib::network::{Network, NetState, Port, Protocol, udp, ip::{self, protocol}};
+    use fictionet::world::{Env, LinkEnd, ProcId, Step as WorldStep, World};
+    use fictionet::{Chunk, Packet, Seed, Stream};
     use crate::common::cost::{Charged, Costs, Linear};
 
-    type Stack = Chain<IpLayer, UdpLayer>;
-    type Command = MuxCommand<Datagrams<SocketAddr>, Messages<UdpNotice, UdpControl>>;
-
-    /// What the stack holds outside the budget while a step runs: the
-    /// packet the step takes in (built inside it, at most 1,500 bytes and
-    /// two chunk headers), and the layers' queues of control events and
-    /// packets, at most 64 entries each (`HELD` in udp/sockets.rs), which
-    /// a flood with no reader leaves empty.
+    // The proc and the reusable queue descriptors beside paid packets.
     const STACK: usize = 4096;
+    const STEP: Linear = Linear { num: 2, den: 1, fixed: 2 * Chunk::HEADER + STACK };
 
-    /// A step's linear bound, besides what it charged to the budget: the
-    /// packet built (its bytes and two chunk headers) and the datagram's
-    /// bytes copied out of it, two bytes for each byte of input. Growing
-    /// the queue is charged before it is allocated, and counted with the
-    /// step's charge. The layers' own queues ([`STACK`]) may grow in any
-    /// step, outside the budget, up to their bound.
-    const STEP: Linear = Linear {
-        num: 2,
-        den: 1,
-        fixed: 2 * Chunk::HEADER + STACK,
-    };
-
+    struct Reader(Rc<Cell<u64>>);
+    impl Layer for Reader {
+        type Lower = Datagrams<SocketAddr>;
+        type Upper = Top;
+        type Report = Infallible;
+        type Timer = ();
+        type Work = ();
+        type Done = ();
+        type Error = Infallible;
+        fn on_event(&mut self, _: &mut LayerEnv<'_, Infallible>, event: DatagramEvent<SocketAddr>) -> Result<Admit<DatagramEvent<SocketAddr>>, Infallible> {
+            if matches!(event, DatagramEvent::Datagram(_)) {
+                if self.0.get() == 0 { return Ok(Admit::Blocked(event)); }
+                self.0.set(self.0.get() - 1);
+            }
+            Ok(Admit::Taken)
+        }
+        fn on_command(&mut self, _: &mut LayerEnv<'_, Infallible>, never: Infallible) -> Result<Admit<Infallible>, Infallible> { match never {} }
+        fn take_command(&mut self, _: &mut LayerEnv<'_, Infallible>) -> Option<DatagramCommand<SocketAddr>> { None }
+        fn take_event(&mut self, _env: &mut fictionet::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<Infallible> { None }
+    }
+    #[derive(Default)]
+    struct State(NetState);
+    impl Network for State {
+        type Connection = ();
+        fn network(&mut self) -> &mut NetState { &mut self.0 }
+    }
+    enum Proc { Owner, Socket(udp::SocketProc<Reader>) }
+    impl From<udp::SocketProc<Reader>> for Proc { fn from(socket: udp::SocketProc<Reader>) -> Self { Self::Socket(socket) } }
+    impl WorldStep<State, Proc> for Proc {
+        type Output = ();
+        fn step(&mut self, env: &mut Env<'_, State, Proc>) -> Poll<()> {
+            match self { Self::Owner => Poll::Pending, Self::Socket(socket) => socket.step(env) }
+        }
+        fn cancel(self, env: &mut Env<'_, State, Proc>) {
+            if let Self::Socket(socket) = self { socket.cancel(env); }
+        }
+    }
     struct Host {
-        d: Driver<Stack>,
-        budget: Budget,
-        child: Child,
+        world: World<State, Proc>,
+        owner: ProcId,
+        socket: ProcId,
+        inbox: LinkEnd,
+        credit: Rc<Cell<u64>>,
         local: SocketAddr,
     }
-
-    /// A host at 10.0.0.1 with a socket on port 53 and `limit` bytes of
-    /// budget.
-    fn host(limit: usize) -> Host {
-        let budget = Budget::new(limit);
-        let entropy = Arc::new(SeededEntropy::new(Seed::from_u64(7)));
-        let udp = UdpLayer::new(
-            &ScopeSource::default(),
-            "10.0.0.1".parse().unwrap(),
-            &*entropy,
-        );
-        let mut d = Driver::new(
-            Chain::new(IpLayer::host(), udp),
-            entropy,
-            budget.clone(),
-            Instant::ZERO,
-        );
-        let bind: Command = MuxCommand::control(MessageCommand::Send(UdpControl::Bind {
-            request: Request(0),
-            port: 53,
-        }));
-        assert!(matches!(d.command(bind), Ok(Admit::Taken)));
-        d.run().unwrap();
-        let mut opened = None;
-        d.send_above(|event| {
-            if let MuxEvent::Opened(child, bound, _) = event {
-                opened = Some((child, bound.local));
-            }
-            Admit::Taken
-        });
-        let (child, local) = opened.expect("port 53 opened");
-        Host {
-            d,
-            budget,
-            child,
-            local,
+    impl Host {
+        fn used(&self) -> usize {
+            self.world.view().nodes().filter(|node| node.parent.is_none()).map(|node| node.used).sum()
         }
+    }
+    fn host(limit: usize) -> Host {
+        let mut world = World::new(State::default());
+        let owner = world.spawn(None, Proc::Owner);
+        let credit = Rc::new(Cell::new(0));
+        let local: SocketAddr = "10.0.0.1:53".parse().unwrap();
+        let (socket, inbox) = world.enter(owner, |env| {
+            let machine = env.state().network().add_machine();
+            let port = Port { machine, protocol: Protocol::Udp, number: local.port() };
+            let node = env.child_budget(limit);
+            let (_, output) = env.inbox(None);
+            let socket = udp::open(env, node, limit, udp::Parts {
+                port, addr: local.ip(), to_net: output, stack: Reader(credit.clone()),
+                entropy: Stream::new(Seed::from_u64(7)), ip_id: 0,
+                budget: Budget::new(limit), wake: (),
+            }).unwrap();
+            (socket, env.state().network().receiver(&port).unwrap())
+        }).unwrap();
+        assert!(matches!(world.step(world.now()).unwrap(), fictionet::world::Turn::Settled));
+        Host { world, owner, socket, inbox, credit, local }
     }
 
     /// A UDP packet from `from` to `to`, its checksum filled in.
@@ -406,10 +410,10 @@ mod udp {
     /// is places the queue grew by; growing to at least twice its places,
     /// it moved no more than that.
     fn step(costs: &mut Costs, h: &mut Host, input: usize, kept: usize, f: impl FnOnce(&mut Host)) {
-        let before = h.budget.used();
+        let before = h.used();
         costs.step(input, before + STACK, STEP, || {
             f(h);
-            let charged = h.budget.used().saturating_sub(before);
+            let charged = h.used().saturating_sub(before);
             Charged::new((), charged).moved(charged.saturating_sub(kept))
         });
     }
@@ -420,26 +424,17 @@ mod udp {
         let kept = payload.len() + Chunk::HEADER;
         step(costs, h, input, kept, |h| {
             let packet = Packet::new(datagram(peer, h.local, payload));
-            assert!(matches!(
-                h.d.deliver(PacketEvent::Packet(packet)),
-                Ok(Admit::Taken)
-            ));
-            h.d.run().unwrap();
-            // A runner reads what the stack reports as it goes.
-            h.d.observations().drain().for_each(drop);
+            h.world.enter(h.owner, |env| { let _ = env.send(h.inbox, packet); }).unwrap();
+            assert!(matches!(h.world.step(h.world.now()).unwrap(), fictionet::world::Turn::Settled));
         });
     }
 
     /// The port above takes `n` datagrams, as one costed step.
     fn take(costs: &mut Costs, h: &mut Host, n: u64) {
         step(costs, h, 0, 0, |h| {
-            let grant: Command = h.child.grant(n);
-            assert!(matches!(h.d.command(grant), Ok(Admit::Taken)));
-            h.d.run().unwrap();
-            h.d.send_above(|event| {
-                drop(event);
-                Admit::Taken
-            });
+            h.credit.set(n);
+            h.world.ring(h.socket);
+            assert!(matches!(h.world.step(h.world.now()).unwrap(), fictionet::world::Turn::Settled));
         });
     }
 
@@ -475,7 +470,7 @@ mod udp {
         for i in 0..5000usize {
             arrive(&mut costs, &mut h, peer, &vec![2; i % 300]);
         }
-        assert!(h.budget.used() <= 256 << 10);
+        assert!(h.used() <= 256 << 10);
         costs.print();
     }
 }

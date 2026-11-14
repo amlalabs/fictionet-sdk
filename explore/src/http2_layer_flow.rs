@@ -29,6 +29,7 @@ use crate::http2_flow_rules::{
     Code, DEFAULT, FRAME_MIN, Flow, Frame, MAX, Malformed, Rule, Step, StreamView, Verdict, View,
 };
 use crate::{Model, StateKey};
+use fictionet::Seed;
 use fictionet::stdlib::layer::{
     Admit, Budget, Child, ChildId, Chunk, Env, Layer, MuxEvent, ScopeSource, StreamCommand,
     StreamEvent, Timetable,
@@ -39,7 +40,6 @@ use fictionet::stdlib::web::httpd::{
     Http2Timer, Limits, ResponseHead,
 };
 use fictionet::time::Instant;
-use fictionet::{Seed, SeededEntropy};
 use fictionet_buf::{BudgetKey, Exploration, StorageKey};
 
 /// The most bytes a child's response body may be: one piece, as much as
@@ -400,11 +400,11 @@ impl Connection {
         reports: &mut Vec<Http2Report>,
         call: impl FnOnce(&mut Http2, &mut Env<'_, Http2Report, Http2Timer>) -> T,
     ) -> T {
-        let entropy = SeededEntropy::new(Seed::from_u64(0));
+        let mut entropy = fictionet::Stream::new(Seed::from_u64(0));
         let mut sink = |report: Http2Report| reports.push(report);
         let mut env = Env::new(
             state.now,
-            &entropy,
+            &mut entropy,
             &state.budget,
             &mut sink,
             &mut state.timers,

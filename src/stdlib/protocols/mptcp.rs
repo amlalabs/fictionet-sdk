@@ -997,6 +997,19 @@ pub struct DataLevel {
     ack_width: AckWidth,
 }
 
+impl fictionet_buf::Audit for DataLevel {
+    fn audit(&self, held: &mut fictionet_buf::Held) {
+        if let DataState::Receiving { receive, .. } = &self.state {
+            for mapping in &receive.mappings {
+                mapping.data.audit(held);
+            }
+            for (_, bytes) in &receive.stream.ready {
+                bytes.audit(held);
+            }
+        }
+    }
+}
+
 /// Only the receiving state owns queues and a sender. Failure retains its
 /// error and frozen acknowledgment, with no ability to map or deliver data.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1201,7 +1214,28 @@ impl DataStream {
         if length == 0 {
             return Ok(Chunk::default());
         }
-        let mut out = Chunk::block(budget, 0, length).ok_or(DataError::Mapping)?;
+        let (first, skip) = self.covering(self.next).expect("counted contiguous bytes");
+        let count = (self.ready[first].1.len() - skip).min(length);
+        let out = if count == length {
+            None
+        } else {
+            Chunk::block(budget, 0, length)
+        };
+        let Some(mut out) = out else {
+            // Deliver the paid backing directly. When adjacent mappings
+            // need a copy that does not fit, the next read drains the rest.
+            let (start, bytes) = &mut self.ready[first];
+            let out = bytes.slice(skip..skip + count);
+            self.next = self.next.advance(count as u64);
+            if skip + count < bytes.len() {
+                *start = start.advance((skip + count) as u64);
+                *bytes = bytes.slice(skip + count..bytes.len());
+            } else {
+                self.ready.remove(first);
+            }
+            self.discard_delivered();
+            return Ok(out);
+        };
         while out.len() < length {
             let (index, skip) = self.covering(self.next).expect("counted contiguous bytes");
             let (start, bytes) = &mut self.ready[index];
@@ -1216,12 +1250,16 @@ impl DataStream {
                 self.ready.remove(index);
             }
         }
+        self.discard_delivered();
+        Ok(out)
+    }
+
+    fn discard_delivered(&mut self) {
         self.ready.retain(|(start, bytes)| {
             self.next
                 .offset_from(*start)
                 .is_none_or(|skip| skip < bytes.len() as i64)
         });
-        Ok(out)
     }
 
     fn ack(&self) -> DataSequence {
@@ -1376,7 +1414,7 @@ impl Receiver {
     fn arrived(
         &mut self,
         seq: TcpSeqNumber,
-        data: &[u8],
+        data: &Chunk,
         room: usize,
         budget: &Budget,
     ) -> Result<Chunk, Transition> {
@@ -1409,7 +1447,13 @@ impl Receiver {
             }
             let count = (usize::from(m.range.bytes) - inside).min(data.len() - offset);
             let bytes = &data[offset..offset + count];
-            if m.data.extend_within(bytes).is_err() {
+            if inside == 0
+                && count == usize::from(m.range.bytes)
+                && data.is_paid_by(budget)
+                && held + data.capacity() <= Self::HELD
+            {
+                m.data = data.slice(offset..offset + count);
+            } else if m.data.extend_within(bytes).is_err() {
                 // Reserve the entire mapping backing before appending. A
                 // shared partial mapping needs its own charged copy.
                 let capacity = usize::from(m.range.bytes);
@@ -2674,6 +2718,50 @@ mod tests {
         assert!(out.len() <= 4096);
         out.extend_from_slice(&level.drain(4096, &Budget::unlimited()));
         assert_eq!(out, [&[9][..], &payload].concat());
+    }
+
+    #[test]
+    fn paid_mapping_delivery_needs_no_second_allocation() {
+        let budget = Budget::new(16);
+        let dsn = idsn(KEY_A).advance(1);
+        let mut level = DataLevel::new(KEY_B, KEY_A, ISS, IRS, false, None);
+        level.received(IRS + 1, 16, [mapping(Sequence::Long(dsn), 1, 16)]);
+        let mut data = Chunk::copy_of(&budget, &[7; 16]).unwrap();
+        level.arrived(IRS + 1, &mut data, 4, &budget);
+        assert_eq!(&data[..], &[7; 4]);
+        assert_eq!(budget.used(), 16);
+        assert_eq!(level.error(), None);
+        drop(data);
+        let rest = level.drain(16, &budget);
+        assert_eq!(&rest[..], &[7; 12]);
+        assert_eq!(budget.used(), 16);
+        drop(rest);
+        assert_eq!(budget.used(), 0);
+    }
+
+    #[test]
+    fn adjacent_paid_mappings_drain_without_copy_room() {
+        let budget = Budget::new(10);
+        let dsn = idsn(KEY_A).advance(1);
+        let mut level = DataLevel::new(KEY_B, KEY_A, ISS, IRS, false, None);
+        level.received(IRS + 1, 5, [mapping(Sequence::Long(dsn.advance(5)), 1, 5)]);
+        let mut data = Chunk::copy_of(&budget, b"world").unwrap();
+        level.arrived(IRS + 1, &mut data, 10, &budget);
+        assert!(data.is_empty());
+        level.received(IRS + 6, 5, [mapping(Sequence::Long(dsn), 6, 5)]);
+        data = Chunk::copy_of(&budget, b"hello").unwrap();
+        level.arrived(IRS + 6, &mut data, 10, &budget);
+        assert_eq!(&data[..], b"hello");
+        assert_eq!(budget.used(), 10);
+        let rest = level.drain(10, &budget);
+        assert_eq!(&rest[..], b"world");
+        assert_eq!(level.error(), None);
+        assert_eq!(
+            level.sent(ISS + 1, b"", false, true).unwrap().data_ack,
+            Some(Sequence::Long(dsn.advance(10)))
+        );
+        drop((data, rest));
+        assert_eq!(budget.used(), 0);
     }
 
     #[test]

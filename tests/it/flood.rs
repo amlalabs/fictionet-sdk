@@ -149,9 +149,9 @@ async fn lookup(machine: &Machine, fcx: &Cx, name: &str) -> Ipv4Addr {
 /// One HTTP/1.0 request for `host` at `to`. How long it took.
 async fn get(machine: &Machine, fcx: &Cx, to: Ipv4Addr, host: &str) -> Duration {
     let started = fcx.now();
-    let mut conn = machine
+    let mut conn = fcx.run(machine
         .tcp
-        .connect(fcx, SocketAddr::new(to.into(), 80))
+        .connect(fcx, SocketAddr::new(to.into(), 80)))
         .await
         .expect("the other sandbox connects");
     fcx.until_cancelled(
@@ -492,6 +492,8 @@ fn sandboxes_sending_as_fast_as_they_can_do_not_grow_the_world() {
             let start = rss();
             let sent_before = *world_sent.borrow();
             let progress_before = progress.each_ref().map(|n| n.load(Ordering::Relaxed));
+            let delivered_before = delivered.each_ref().map(|n| n.load(Ordering::Relaxed));
+            let answers_before = answers.each_ref().map(|n| n.load(Ordering::Relaxed));
             let deadline = fcx.now() + Duration::from_secs(30);
             fcx.race(Some(deadline), world_attached.wait_for(|n| *n == 4))
                 .await??;
@@ -504,6 +506,8 @@ fn sandboxes_sending_as_fast_as_they_can_do_not_grow_the_world() {
             let middle = rss();
             let sent_middle = *world_sent.borrow();
             let progress_middle = progress.each_ref().map(|n| n.load(Ordering::Relaxed));
+            let delivered_middle = delivered.each_ref().map(|n| n.load(Ordering::Relaxed));
+            let answers_middle = answers.each_ref().map(|n| n.load(Ordering::Relaxed));
             fcx.race(
                 Some(fcx.now() + Duration::from_secs(30)),
                 world_sent.wait_for(|n| *n - sent_middle > 100_000),
@@ -511,6 +515,8 @@ fn sandboxes_sending_as_fast_as_they_can_do_not_grow_the_world() {
             .await??;
             let end = rss();
             let progress_end = progress.each_ref().map(|n| n.load(Ordering::Relaxed));
+            let delivered_end = delivered.each_ref().map(|n| n.load(Ordering::Relaxed));
+            let answers_end = answers.each_ref().map(|n| n.load(Ordering::Relaxed));
             let took = timeout(
                 &fcx,
                 Duration::from_secs(10),
@@ -534,6 +540,16 @@ fn sandboxes_sending_as_fast_as_they_can_do_not_grow_the_world() {
             for i in 0..4 {
                 let first = progress_middle[i] - progress_before[i];
                 let second = progress_end[i] - progress_middle[i];
+                assert!(
+                    delivered_middle[i] > delivered_before[i]
+                        && delivered_end[i] > delivered_middle[i],
+                    "sandbox {i} did not reach the gateway in both windows"
+                );
+                assert!(
+                    answers_middle[i] > answers_before[i]
+                        && answers_end[i] > answers_middle[i],
+                    "sandbox {i} did not receive answers in both windows"
+                );
                 assert!(
                     first > 10_000,
                     "sender {i} sent only {first} packets in the first window"

@@ -7,6 +7,7 @@ leaves out is in [VERIFICATION.md](VERIFICATION.md).
 
 | Part | What it is | Where |
 |---|---|---|
+| Rust exploration | The production sandbox filters in the native fabric, driven through core attachments: admitted packets equal delivered packets, paid queued packets, and counted full-queue drops; detach preserves sender attribution, releases leases, and selects only its own peers for reset. Losing an input or erasing its sender must fail. | `cargo xtask explore world-edge`; `explore/src/attachments.rs` |
 | TLA+ | Three specs checked with TLC: `Attachments`, `Ports` and `Table`. Each has a base config that must pass and ablations, marked `\* expect violation: <Property>`, that must fail on exactly that property | [`tla/`](tla) |
 | Kani | Harnesses over the production `Prefix` arithmetic in `route.rs`, included into its test module under `cfg(kani)` | [`kani/`](kani) |
 
@@ -43,6 +44,19 @@ attachment lifetime, independently of application children. It does not model
 packet dispatch or the construction of protocol stacks. Transactional listener
 staging is covered separately by the host preparation exploration in
 [`tcp-port-zero`](../tcp-port-zero/README.md).
+
+The native attachment exploration uses two subnet sandboxes, two numbered
+unfragmented packets from each, and an outside attachment with room for one
+packet. It explores every enabled order of input, output consumption, fabric
+steps and sandbox detach. Detach follows the last ingress packet being read;
+the outside attachment remains open. The key keeps the entire path so no
+private filter or router state is omitted. Queue charges come from the core's
+link view, and full-output drops come from `NetState::full`, independently of
+the owner's admitted and received counts. The baseline passed in 42,419 states
+and 42,418 transitions at depth 16; both controls found their intended violations.
+This does not establish arbitrary fragmentation, address reuse, routed-source
+ownership or TCP teardown liveness; the older attachment model remains until
+those obligations also have production-code coverage.
 
 The attachment model was rerun on November 8, 2026 with two TLC workers
 and a 2 GiB Java heap: 11,046,773 generated states, 1,329,160 distinct

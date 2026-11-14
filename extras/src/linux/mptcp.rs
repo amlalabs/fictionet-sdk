@@ -68,7 +68,7 @@ use std::collections::HashMap;
 use std::future::{Future, poll_fn};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::net::SocketAddr;
-use std::pin::{Pin, pin};
+use std::pin::pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::task::{Context, Poll, Waker};
@@ -644,6 +644,13 @@ struct Dss {
     tokens: Arc<Tokens>,
 }
 
+impl fictionet_buf::Audit for Dss {
+    fn audit(&self, held: &mut fictionet_buf::Held) {
+        self.level.audit(held);
+        // Tokens hold keys, task wake handles and reset flags, with no retained packet storage.
+    }
+}
+
 impl Dss {
     fn verdict(&self, acknowledge: bool) -> SegmentVerdict {
         if self
@@ -889,7 +896,7 @@ impl Application for Listener {
         &self,
         fcx: Cx,
         arrival: Arrival,
-    ) -> Pin<Box<dyn Future<Output = ()> + Send>> {
+    ) -> fictionet::RunPickStep<()> {
         match complete(
             arrival
                 .info
@@ -904,8 +911,9 @@ impl Application for Listener {
                 let socket = arrival.socket.clone();
                 let tokens = self.tokens.clone();
                 let token = token(n.keys.local);
-                let mut service = self.inner.serve_connection(fcx, arrival);
-                Box::pin(async move {
+                let service = self.inner.serve_connection(fcx.clone(), arrival);
+                let mut service = Box::pin(fcx.run(service));
+                fictionet::RunPickStep::new(fictionet::Spawned::new(move |_| async move {
                     poll_fn(|cx| {
                         let mut open = tokens.0.lock();
                         let Some(entry) = open.entries.get_mut(&token) else {
@@ -919,18 +927,20 @@ impl Application for Listener {
                         service.as_mut().poll(cx)
                     })
                     .await;
-                })
+                })).map(|_| ())
             }
             Completion::Join(Some(join)) => match self.tokens.join(join.token) {
                 Some(joined) => {
                     // Linux's first keepalive on a subflow comes no sooner
                     // than its connection's, which ends long before.
                     arrival.socket.set_keep_alive(None);
-                    Box::pin(hold(fcx, arrival.conn, arrival.socket, joined))
+                    fictionet::RunPickStep::new(fictionet::Spawned::new(move |fcx| {
+                        hold(fcx, arrival.conn, arrival.socket, joined)
+                    })).map(|_| ())
                 }
                 None => {
                     arrival.socket.reset();
-                    Box::pin(async {})
+                    fictionet::RunPickStep::new(())
                 }
             },
             Completion::Plain | Completion::Join(None) | Completion::Drop => {

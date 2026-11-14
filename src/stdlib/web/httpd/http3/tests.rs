@@ -1,25 +1,33 @@
 use super::*;
+use fictionet::Seed;
 use fictionet::stdlib::layer::{Driver, Observations, ScopeSource, Timetable};
 use fictionet::time::Instant;
-use fictionet::{Seed, SeededEntropy};
-use std::sync::Arc;
 
 struct Test {
     driver: Driver<Http3>,
+    world: crate::stdlib::layer::LayerWorld,
     lower: Slots<()>,
 }
 
 impl Test {
+    fn with_driver<R>(
+        &mut self,
+        call: impl FnOnce(&mut Driver<Http3>, crate::world::Room<'_>) -> R,
+    ) -> R {
+        self.world
+            .enter(self.driver.now(), |room| call(&mut self.driver, room))
+    }
     fn new() -> Self {
         Self::with_profile(Standard)
     }
     fn with_profile(profile: impl Profile + 'static) -> Self {
         let child_scopes = ScopeSource::default();
         Self {
+            world: crate::stdlib::layer::LayerWorld::new(32 << 20),
             driver: Driver::new(
                 Http3::new(&child_scopes, Limits::default())
                     .profile(Checked::new(profile).unwrap()),
-                Arc::new(SeededEntropy::new(Seed::from_u64(8))),
+                fictionet::Stream::new(Seed::from_u64(8)),
                 Budget::new(32 << 20),
                 Instant::ZERO,
             ),
@@ -34,9 +42,10 @@ impl Test {
             local: stream % 4 == 3,
         };
         assert!(matches!(
-            self.driver
-                .deliver(MuxEvent::Opened(child, stream, WINDOW))
-                .unwrap(),
+            self.with_driver(
+                |driver, room| driver.deliver(room, MuxEvent::Opened(child, stream, WINDOW))
+            )
+            .unwrap(),
             Admit::Taken
         ));
         id
@@ -44,28 +53,30 @@ impl Test {
     fn deliver(&mut self, id: ChildId, bytes: &[u8], fin: bool) {
         let bytes = Chunk::copy_of(self.driver.budget(), bytes).unwrap();
         assert!(matches!(
-            self.driver
-                .deliver(MuxEvent::Child(id, StreamEvent::Data(bytes)))
-                .unwrap(),
+            self.with_driver(
+                |driver, room| driver.deliver(room, MuxEvent::Child(id, StreamEvent::Data(bytes)))
+            )
+            .unwrap(),
             Admit::Taken
         ));
         if fin {
             assert!(matches!(
-                self.driver
-                    .deliver(MuxEvent::Child(id, StreamEvent::Ended))
-                    .unwrap(),
+                self.with_driver(
+                    |driver, room| driver.deliver(room, MuxEvent::Child(id, StreamEvent::Ended))
+                )
+                .unwrap(),
                 Admit::Taken
             ));
         }
-        self.driver.run().unwrap();
+        self.with_driver(|driver, room| driver.run(room)).unwrap();
     }
     fn event(&mut self) -> Option<Up> {
-        self.driver.layer_mut().take_event()
+        self.with_driver(|driver, room| driver.with_layer(room, |layer, env| layer.take_event(env)))
     }
     fn closed(&mut self) -> Option<u64> {
         for _ in 0..128 {
-            self.driver.run().unwrap();
-            if let Some(command) = self.driver.take_command() {
+            self.with_driver(|driver, room| driver.run(room)).unwrap();
+            if let Some(command) = self.with_driver(|driver, room| driver.take_command(room)) {
                 if let MuxOp::Control(ControlCommand::Close(code)) = command.op() {
                     return Some(code.into_inner());
                 }
@@ -94,7 +105,7 @@ impl Test {
             opening.head.version(),
             crate::stdlib::protocols::http1::Version::Http3
         );
-        self.driver.run().unwrap();
+        self.with_driver(|driver, room| driver.run(room)).unwrap();
         assert!(matches!(self.event(), Some(MuxEvent::Credit(_, WINDOW))));
         (lower, child)
     }
@@ -157,7 +168,8 @@ fn critical_fin_and_reset_are_connection_errors() {
                 StreamEvent::Ended
             };
             assert!(matches!(
-                t.driver.deliver(MuxEvent::Child(lower, event)).unwrap(),
+                t.with_driver(|driver, room| driver.deliver(room, MuxEvent::Child(lower, event)))
+                    .unwrap(),
                 Admit::Taken
             ));
             assert_eq!(t.closed(), Some(code::CLOSED_CRITICAL_STREAM));
@@ -247,7 +259,10 @@ fn coalesced_critical_stream_items_keep_their_remainder() {
         );
         let mut delivered = false;
         for _ in 0..bytes.len() + 1 {
-            match t.driver.deliver(event).unwrap() {
+            match t
+                .with_driver(|driver, room| driver.deliver(room, event))
+                .unwrap()
+            {
                 Admit::Taken => {
                     delivered = true;
                     break;
@@ -255,10 +270,10 @@ fn coalesced_critical_stream_items_keep_their_remainder() {
                 Admit::Partial(rest) | Admit::Blocked(rest) => event = rest,
                 Admit::Closed(_) => panic!("valid critical stream delivery was refused"),
             }
-            t.driver.run().unwrap();
+            t.with_driver(|driver, room| driver.run(room)).unwrap();
         }
         assert!(delivered, "all coalesced bytes must be admitted");
-        t.driver.run().unwrap();
+        t.with_driver(|driver, room| driver.run(room)).unwrap();
         assert_eq!(t.closed(), None);
         let id = t.driver.layer().channel(lower).unwrap();
         assert_eq!(
@@ -306,7 +321,8 @@ fn trailers_wait_for_fin_and_content_length_validation() {
         let mut t = Test::new();
         let (lower, child) = t.request(0, Some(length));
         assert!(matches!(
-            t.driver.command(child.grant(4)).unwrap(),
+            t.with_driver(|driver, room| driver.command(room, child.grant(4)))
+                .unwrap(),
             Admit::Taken
         ));
         t.deliver(
@@ -350,15 +366,14 @@ fn stopped_response_retires_only_its_exchange() {
     let (lower, first) = t.request(0, None);
     let (_, second) = t.request(4, None);
     assert!(matches!(
-        t.driver
-            .deliver(MuxEvent::Child(
-                lower,
-                StreamEvent::SendStopped(0x10cu32.into())
-            ))
-            .unwrap(),
+        t.with_driver(|driver, room| driver.deliver(
+            room,
+            MuxEvent::Child(lower, StreamEvent::SendStopped(0x10cu32.into()))
+        ))
+        .unwrap(),
         Admit::Taken
     ));
-    t.driver.run().unwrap();
+    t.with_driver(|driver, room| driver.run(room)).unwrap();
     assert!(
         matches!(t.event(), Some(MuxEvent::Child(id, ExchangeEvent::Closed { .. })) if id == first.id())
     );
@@ -372,23 +387,29 @@ fn refused_input_does_not_restart_an_idle_scan() {
     let (lower, child) = t.request(0, None);
     let id = *t.driver.layer().exchanges.get(child.id()).unwrap();
     let pending = Chunk::copy_of(t.driver.budget(), b"body").unwrap();
-    let channel = t.driver.layer_mut().channels.get_mut(id).unwrap();
-    channel.pending = Some(ExchangeEvent::Data(pending));
-    let limit = channel.input.limit();
-    assert_eq!(channel.input.push(&vec![0; limit]), limit);
-    t.driver.run().unwrap();
+    t.with_driver(|driver, room| {
+        driver.with_layer(room, |layer, _| {
+            let channel = layer.channels.get_mut(id).unwrap();
+            channel.pending = Some(ExchangeEvent::Data(pending));
+            let limit = channel.input.limit();
+            assert_eq!(channel.input.push(&vec![0; limit]), limit);
+        })
+    });
+    t.with_driver(|driver, room| driver.run(room)).unwrap();
     let mut event = MuxEvent::Child(
         lower,
         StreamEvent::Data(Chunk::copy_of(t.driver.budget(), b"pending").unwrap()),
     );
     for _ in 0..3 {
-        let Admit::Blocked(rest) = t.driver.deliver(event).unwrap() else {
+        let Admit::Blocked(rest) = t
+            .with_driver(|driver, room| driver.deliver(room, event))
+            .unwrap()
+        else {
             panic!("input without room must remain owned by the caller");
         };
         event = rest;
         assert!(
-            !t.driver
-                .with_layer(|layer, env| layer.advance(env))
+            !t.with_driver(|driver, room| driver.with_layer(room, |layer, env| layer.advance(env)))
                 .unwrap()
         );
     }
@@ -397,13 +418,17 @@ fn refused_input_does_not_restart_an_idle_scan() {
 #[test]
 fn zero_header_timeout_cancels_the_request_immediately() {
     let mut t = Test::new();
-    t.driver.layer_mut().limits.header_timeout = std::time::Duration::ZERO;
+    t.with_driver(|driver, room| {
+        driver.with_layer(room, |layer, _| {
+            layer.limits.header_timeout = std::time::Duration::ZERO;
+        })
+    });
     let lower = t.open(0);
     let layer = t.driver.layer();
     let channel = layer.channels.get(layer.channel(lower).unwrap()).unwrap();
     assert_eq!(channel.reset, Some(code::REQUEST_CANCELLED));
     assert_eq!(t.driver.deadline(), None);
-    t.driver.run().unwrap();
+    t.with_driver(|driver, room| driver.run(room)).unwrap();
     assert_eq!(t.closed(), None);
 }
 
@@ -412,24 +437,30 @@ fn zero_write_timeout_cancels_only_the_response() {
     let mut t = Test::new();
     let (lower, child) = t.request(0, None);
     let (_, sibling) = t.request(4, None);
-    t.driver.layer_mut().limits.write_timeout = std::time::Duration::ZERO;
+    t.with_driver(|driver, room| {
+        driver.with_layer(room, |layer, _| {
+            layer.limits.write_timeout = std::time::Duration::ZERO;
+        })
+    });
     assert!(matches!(
-        t.driver
-            .command(child.send(ExchangeCommand::Head(Box::new(
+        t.with_driver(|driver, room| driver.command(
+            room,
+            child.send(ExchangeCommand::Head(Box::new(
                 super::super::ResponseHead {
                     status: http::StatusCode::OK,
                     headers: http::HeaderMap::new(),
                     end: true,
                 }
-            ))))
-            .unwrap(),
+            )))
+        ))
+        .unwrap(),
         Admit::Taken
     ));
     let layer = t.driver.layer();
     let channel = layer.channels.get(layer.channel(lower).unwrap()).unwrap();
     assert_eq!(channel.reset, Some(code::REQUEST_CANCELLED));
     assert!(channel.sending.is_none());
-    t.driver.run().unwrap();
+    t.with_driver(|driver, room| driver.run(room)).unwrap();
     assert!(
         matches!(t.event(), Some(MuxEvent::Child(id, ExchangeEvent::Closed { .. })) if id == child.id())
     );
@@ -440,19 +471,25 @@ fn zero_write_timeout_cancels_only_the_response() {
 #[test]
 fn zero_critical_write_timeout_closes_before_writing() {
     let mut t = Test::with_profile(ControlOnly);
-    t.driver.layer_mut().limits.write_timeout = std::time::Duration::ZERO;
+    t.with_driver(|driver, room| {
+        driver.with_layer(room, |layer, _| {
+            layer.limits.write_timeout = std::time::Duration::ZERO;
+        })
+    });
     t.take(MuxEvent::Control(ControlEvent::Connected));
     assert!(matches!(
-        t.driver.take_command().unwrap().op(),
+        t.with_driver(|driver, room| driver.take_command(room))
+            .unwrap()
+            .op(),
         MuxOp::Control(_)
     ));
     let lower = t.open(3);
     t.take(MuxEvent::Credit(lower, WINDOW));
     assert!(matches!(
-        t.driver.take_command().unwrap().op(),
+        t.with_driver(|driver, room| driver.take_command(room)).unwrap().op(),
         MuxOp::Control(ControlCommand::Close(error)) if error.into_inner() == code::EXCESSIVE_LOAD
     ));
-    t.driver.run().unwrap();
+    t.with_driver(|driver, room| driver.run(room)).unwrap();
     assert_eq!(t.driver.deadline(), None);
 }
 
@@ -461,7 +498,11 @@ fn lost_stream_disarms_while_an_unrelated_event_is_held() {
     let mut t = Test::new();
     let stalled = t.open(0);
     let (_, child) = t.request(4, None);
-    t.driver.layer_mut().up = Some(MuxEvent::Credit(child.id(), 1));
+    t.with_driver(|driver, room| {
+        driver.with_layer(room, |layer, _| {
+            layer.up = Some(MuxEvent::Credit(child.id(), 1));
+        })
+    });
     assert!(t.driver.deadline().is_some());
     t.take(MuxEvent::Closed(stalled));
     assert_eq!(t.driver.deadline(), None);
@@ -474,9 +515,10 @@ fn completed_timer_purposes_do_not_cancel_an_exchange() {
     let (_, child) = t.request(0, None);
     let id = *t.driver.layer().exchanges.get(child.id()).unwrap();
     for timer in [Timer::Head(id), Timer::Write(id)] {
-        t.driver
-            .with_layer(|layer, env| layer.on_timer(env, timer))
-            .unwrap();
+        t.with_driver(|driver, room| {
+            driver.with_layer(room, |layer, env| layer.on_timer(env, timer))
+        })
+        .unwrap();
     }
     assert!(t.driver.layer().channels.get(id).unwrap().reset.is_none());
     assert!(t.driver.layer().exchanges.contains(child.id()));
@@ -488,20 +530,22 @@ fn lost_stream_timers_do_not_cancel_a_reused_slot() {
     let lower = t.open(0);
     let old = t.driver.layer().channel(lower).unwrap();
     t.take(MuxEvent::Closed(lower));
-    t.driver
-        .with_layer(|layer, env| layer.on_timer(env, Timer::Head(old)))
-        .unwrap();
+    t.with_driver(|driver, room| {
+        driver.with_layer(room, |layer, env| layer.on_timer(env, Timer::Head(old)))
+    })
+    .unwrap();
     assert!(t.driver.layer().channels.get(old).unwrap().reset.is_none());
-    t.driver.run().unwrap();
+    t.with_driver(|driver, room| driver.run(room)).unwrap();
     assert!(t.driver.layer().channels.get(old).is_none());
 
     let lower = t.open(4);
     let current = t.driver.layer().channel(lower).unwrap();
     let deadline = t.driver.deadline();
     for timer in [Timer::Head(old), Timer::Write(old)] {
-        t.driver
-            .with_layer(|layer, env| layer.on_timer(env, timer))
-            .unwrap();
+        t.with_driver(|driver, room| {
+            driver.with_layer(room, |layer, env| layer.on_timer(env, timer))
+        })
+        .unwrap();
     }
     assert!(
         t.driver
@@ -514,7 +558,7 @@ fn lost_stream_timers_do_not_cancel_a_reused_slot() {
     );
     assert_eq!(t.driver.deadline(), deadline);
     t.driver.set_now(deadline.unwrap());
-    t.driver.run().unwrap();
+    t.with_driver(|driver, room| driver.run(room)).unwrap();
     assert_eq!(
         t.driver.layer().channels.get(current).unwrap().reset,
         Some(code::REQUEST_CANCELLED)
@@ -528,20 +572,24 @@ fn write_progress_refreshes_and_completion_disarms_the_timeout() {
     let id = *t.driver.layer().exchanges.get(child.id()).unwrap();
     let timeout = t.driver.layer().limits.write_timeout;
     assert!(matches!(
-        t.driver
-            .command(child.send(ExchangeCommand::Head(Box::new(
+        t.with_driver(|driver, room| driver.command(
+            room,
+            child.send(ExchangeCommand::Head(Box::new(
                 super::super::ResponseHead {
                     status: http::StatusCode::OK,
                     headers: http::HeaderMap::new(),
                     end: true,
                 }
-            ))))
-            .unwrap(),
+            )))
+        ))
+        .unwrap(),
         Admit::Taken
     ));
     t.take(MuxEvent::Credit(lower, WINDOW));
     let length = loop {
-        let command = t.driver.take_command().unwrap();
+        let command = t
+            .with_driver(|driver, room| driver.take_command(room))
+            .unwrap();
         if let MuxOp::Child(stream, StreamCommand::Write(bytes)) = command.op() {
             assert_eq!(*stream, lower);
             break bytes.len() as u64;
@@ -554,15 +602,16 @@ fn write_progress_refreshes_and_completion_disarms_the_timeout() {
     let refreshed = t.driver.deadline().unwrap();
     assert!(refreshed > first);
     t.driver.set_now(first);
-    t.driver.run().unwrap();
+    t.with_driver(|driver, room| driver.run(room)).unwrap();
     assert!(t.driver.layer().channels.get(id).unwrap().reset.is_none());
     t.take(MuxEvent::Child(lower, StreamEvent::Written(length - 1)));
     assert_eq!(t.driver.deadline(), None);
-    t.driver
-        .with_layer(|layer, env| layer.on_timer(env, Timer::Write(id)))
-        .unwrap();
+    t.with_driver(|driver, room| {
+        driver.with_layer(room, |layer, env| layer.on_timer(env, Timer::Write(id)))
+    })
+    .unwrap();
     t.driver.set_now(refreshed);
-    t.driver.run().unwrap();
+    t.with_driver(|driver, room| driver.run(room)).unwrap();
     assert!(t.driver.layer().channels.get(id).unwrap().reset.is_none());
 }
 
@@ -573,7 +622,7 @@ fn head_timeout_uses_injected_time_and_preserves_siblings() {
     let (_, sibling) = t.request(4, None);
     t.driver
         .set_now(Instant::ZERO + std::time::Duration::from_secs(30));
-    t.driver.run().unwrap();
+    t.with_driver(|driver, room| driver.run(room)).unwrap();
     assert!(
         t.driver
             .layer()
@@ -608,21 +657,29 @@ fn write_completion_can_pass_a_blocked_receive_event() {
     let (lower, child) = t.request(0, None);
     let id = *t.driver.layer().exchanges.get(child.id()).unwrap();
     let bytes = Chunk::copy_of(t.driver.budget(), b"frame").unwrap();
-    let channel = t.driver.layer_mut().channels.get_mut(id).unwrap();
-    channel.sending = Some(Sending {
-        bytes: Chunk::default(),
-        flight: bytes.len() as u64,
-        body: 3,
+    t.with_driver(|driver, room| {
+        driver.with_layer(room, |layer, _| {
+            layer.channels.get_mut(id).unwrap().sending = Some(Sending {
+                bytes: Chunk::default(),
+                flight: bytes.len() as u64,
+                body: 3,
+            });
+        })
     });
-    t.driver.layer_mut().up = Some(MuxEvent::Child(child.id(), ExchangeEvent::Data(bytes)));
+    t.with_driver(|driver, room| {
+        driver.with_layer(room, |layer, _| {
+            layer.up = Some(MuxEvent::Child(child.id(), ExchangeEvent::Data(bytes)));
+        })
+    });
     assert!(matches!(
-        t.driver
-            .deliver(MuxEvent::Child(lower, StreamEvent::Written(5)))
-            .unwrap(),
+        t.with_driver(
+            |driver, room| driver.deliver(room, MuxEvent::Child(lower, StreamEvent::Written(5)))
+        )
+        .unwrap(),
         Admit::Taken
     ));
     assert!(
-        matches!(t.driver.layer_mut().take_urgent(), Some(MuxEvent::Child(id, ExchangeEvent::Written(3))) if id == child.id())
+        matches!(t.with_driver(|driver, room| driver.with_layer(room, |layer, env| layer.take_urgent(env))), Some(MuxEvent::Child(id, ExchangeEvent::Written(3))) if id == child.id())
     );
     assert!(matches!(
         t.event(),
@@ -632,26 +689,30 @@ fn write_completion_can_pass_a_blocked_receive_event() {
 
 #[test]
 fn rejected_initial_storage_leaves_the_lower_event_owned() {
-    let entropy = SeededEntropy::new(Seed::from_u64(9));
+    let mut entropy = fictionet::Stream::new(Seed::from_u64(9));
     let budget = Budget::new(0);
     let mut observations = Observations::new(0);
     let mut timers = Timetable::<Timer>::new();
-    let mut env = Env::new(
-        Instant::ZERO,
-        &entropy,
-        &budget,
-        &mut observations,
-        &mut timers,
-    );
-    let mut h3 = Http3::new(&ScopeSource::default(), Limits::default());
-    assert!(matches!(
-        h3.on_event(&mut env, MuxEvent::Control(ControlEvent::Connected))
-            .unwrap(),
-        Admit::Blocked(MuxEvent::Control(ControlEvent::Connected))
-    ));
-    assert!(!h3.connected);
-    assert!(!h3.initialized);
-    assert_eq!(budget.used(), 0);
+    let mut world = crate::stdlib::layer::LayerWorld::new(budget.limit());
+    world.enter(Instant::ZERO, |room| {
+        let mut env = Env::new(
+            Instant::ZERO,
+            &mut entropy,
+            &budget,
+            &mut observations,
+            &mut timers,
+            room,
+        );
+        let mut h3 = Http3::new(&ScopeSource::default(), Limits::default());
+        assert!(matches!(
+            h3.on_event(&mut env, MuxEvent::Control(ControlEvent::Connected))
+                .unwrap(),
+            Admit::Blocked(MuxEvent::Control(ControlEvent::Connected))
+        ));
+        assert!(!h3.connected);
+        assert!(!h3.initialized);
+        assert_eq!(budget.used(), 0);
+    });
 }
 
 #[test]
@@ -668,20 +729,22 @@ fn response_waiting_for_transport_credit_times_out_alone() {
     let (_, child) = t.request(0, None);
     let (_, sibling) = t.request(4, None);
     assert!(matches!(
-        t.driver
-            .command(child.send(ExchangeCommand::Head(Box::new(
+        t.with_driver(|driver, room| driver.command(
+            room,
+            child.send(ExchangeCommand::Head(Box::new(
                 super::super::ResponseHead {
                     status: http::StatusCode::OK,
                     headers: http::HeaderMap::new(),
                     end: true,
                 }
-            ))))
-            .unwrap(),
+            )))
+        ))
+        .unwrap(),
         Admit::Taken
     ));
     t.driver
         .set_now(Instant::ZERO + std::time::Duration::from_secs(30));
-    t.driver.run().unwrap();
+    t.with_driver(|driver, room| driver.run(room)).unwrap();
     assert!(
         matches!(t.event(), Some(MuxEvent::Child(id, ExchangeEvent::Closed { .. })) if id == child.id())
     );
@@ -693,7 +756,11 @@ fn response_waiting_for_transport_credit_times_out_alone() {
 fn goaway_cutoff_keeps_admitted_and_lower_numbered_requests() {
     let mut t = Test::new();
     let (_, first) = t.request(8, None);
-    t.driver.layer_mut().graceful_shutdown();
+    t.with_driver(|driver, room| {
+        driver.with_layer(room, |layer, _| {
+            layer.graceful_shutdown();
+        })
+    });
     assert_eq!(t.driver.layer().shutdown, Some(12));
     let (_, older) = t.request(4, None);
     let rejected = t.open(12);
@@ -736,69 +803,108 @@ fn qpack_sensitive_marks_survive_request_and_response_conversion() {
     .unwrap();
     assert!(fields.iter_marked().next().unwrap().2);
 
-    let entropy = SeededEntropy::new(Seed::from_u64(17));
+    let mut entropy = fictionet::Stream::new(Seed::from_u64(17));
     let mut reports = Observations::new(0);
     let mut timers = Timetable::<Timer>::new();
-    let env = Env::new(Instant::ZERO, &entropy, &budget, &mut reports, &mut timers);
-    let mut h3 = Http3::new(&ScopeSource::default(), Limits::default());
-    let mut headers = http::HeaderMap::new();
-    let mut value = http::HeaderValue::from_static("private");
-    value.set_sensitive(true);
-    headers.insert("authorization", value);
-    let encoded = h3
-        .encode_headers(&env, 0, Some(http::StatusCode::OK), &headers)
-        .unwrap();
-    let wire::Frame::Headers(bytes) = wire::Frame::parse(&encoded).unwrap() else {
-        panic!("HEADERS frame");
-    };
-    let qpack::SectionResult::Fields { fields, .. } =
-        qpack::decode_section(&qpack::Table::new(0), 0, &bytes).unwrap()
-    else {
-        panic!("static field section");
-    };
-    assert!(
-        fields
-            .iter()
-            .any(|f| f.name == b"authorization" && f.value == b"private" && f.never_index)
-    );
+    let mut world = crate::stdlib::layer::LayerWorld::new(budget.limit());
+    world.enter(Instant::ZERO, |room| {
+        let mut env = Env::new(
+            Instant::ZERO,
+            &mut entropy,
+            &budget,
+            &mut reports,
+            &mut timers,
+            room,
+        );
+        let mut h3 = Http3::new(&ScopeSource::default(), Limits::default());
+        let mut headers = http::HeaderMap::new();
+        let mut value = http::HeaderValue::from_static("private");
+        value.set_sensitive(true);
+        headers.insert("authorization", value);
+        let encoded = h3
+            .encode_headers(&mut env, 0, Some(http::StatusCode::OK), &headers)
+            .unwrap();
+        let wire::Frame::Headers(bytes) = wire::Frame::parse(&encoded).unwrap() else {
+            panic!("HEADERS frame");
+        };
+        let qpack::SectionResult::Fields { fields, .. } =
+            qpack::decode_section(&qpack::Table::new(0), 0, &bytes).unwrap()
+        else {
+            panic!("static field section");
+        };
+        assert!(
+            fields
+                .iter()
+                .any(|f| f.name == b"authorization" && f.value == b"private" && f.never_index)
+        );
+    });
 }
 
 #[test]
 fn draining_does_not_discard_data_after_engine_admission() {
     let mut t = Test::new();
-    t.driver.layer_mut().opening = true;
+    t.with_driver(|driver, room| {
+        driver.with_layer(room, |layer, _| {
+            layer.opening = true;
+        })
+    });
     let lower = t.open(3);
     let id = t.driver.layer().channel(lower).unwrap();
-    t.driver
-        .layer_mut()
-        .channels
-        .get_mut(id)
-        .unwrap()
-        .response_started = true;
-    t.driver.layer_mut().goaway_sent = true;
-    t.driver.layer_mut().graceful_shutdown();
-    t.driver.run().unwrap();
+    t.with_driver(|driver, room| {
+        driver.with_layer(room, |layer, _| {
+            layer.channels.get_mut(id).unwrap().response_started = true;
+        })
+    });
+    t.with_driver(|driver, room| {
+        driver.with_layer(room, |layer, _| {
+            layer.goaway_sent = true;
+        })
+    });
+    t.with_driver(|driver, room| {
+        driver.with_layer(room, |layer, _| {
+            layer.graceful_shutdown();
+        })
+    });
+    t.with_driver(|driver, room| driver.run(room)).unwrap();
     assert!(t.driver.layer().exchanges.is_empty());
     assert!(!t.driver.layer().closing);
-    assert!(t.driver.take_command().is_none());
+    assert!(
+        t.with_driver(|driver, room| driver.take_command(room))
+            .is_none()
+    );
 }
 
 #[test]
 fn a_small_response_head_reserves_only_its_encoded_output() {
     let budget = Budget::new(SCRATCH + 256);
-    let entropy = SeededEntropy::new(Seed::from_u64(18));
+    let mut entropy = fictionet::Stream::new(Seed::from_u64(18));
     let mut reports = Observations::new(0);
     let mut timers = Timetable::<Timer>::new();
-    let env = Env::new(Instant::ZERO, &entropy, &budget, &mut reports, &mut timers);
-    let mut h3 = Http3::new(&ScopeSource::default(), Limits::default());
-    let encoded = h3
-        .encode_headers(&env, 0, Some(http::StatusCode::OK), &http::HeaderMap::new())
-        .unwrap();
-    assert!(matches!(
-        wire::Frame::parse(&encoded),
-        Ok(wire::Frame::Headers(_))
-    ));
-    assert!(budget.used() <= 256);
+    let mut world = crate::stdlib::layer::LayerWorld::new(budget.limit());
+    world.enter(Instant::ZERO, |room| {
+        let mut env = Env::new(
+            Instant::ZERO,
+            &mut entropy,
+            &budget,
+            &mut reports,
+            &mut timers,
+            room,
+        );
+        let mut h3 = Http3::new(&ScopeSource::default(), Limits::default());
+        let encoded = h3
+            .encode_headers(
+                &mut env,
+                0,
+                Some(http::StatusCode::OK),
+                &http::HeaderMap::new(),
+            )
+            .unwrap();
+        assert!(matches!(
+            wire::Frame::parse(&encoded),
+            Ok(wire::Frame::Headers(_))
+        ));
+        assert!(budget.used() <= 256);
+    });
 }
 
 /// Sends reserved SETTINGS, a reserved stream and reserved frames, and
@@ -854,7 +960,11 @@ struct Written {
 
 impl Test {
     fn take(&mut self, event: Input) {
-        assert!(matches!(self.driver.deliver(event).unwrap(), Admit::Taken));
+        assert!(matches!(
+            self.with_driver(|driver, room| driver.deliver(room, event))
+                .unwrap(),
+            Admit::Taken
+        ));
     }
 
     /// Plays a peer that allows `allowed` server unidirectional streams,
@@ -863,8 +973,8 @@ impl Test {
         self.take(MuxEvent::Control(ControlEvent::Connected));
         let mut streams: Vec<(ChildId, Written)> = Vec::new();
         for _ in 0..256 {
-            self.driver.run().unwrap();
-            let Some(command) = self.driver.take_command() else {
+            self.with_driver(|driver, room| driver.run(room)).unwrap();
+            let Some(command) = self.with_driver(|driver, room| driver.take_command(room)) else {
                 break;
             };
             match command.into_op() {
@@ -914,21 +1024,23 @@ impl Test {
         let mut headers = http::HeaderMap::new();
         headers.insert(http::header::CONTENT_TYPE, "text/plain".parse().unwrap());
         assert!(matches!(
-            self.driver
-                .command(child.send(ExchangeCommand::Head(Box::new(
+            self.with_driver(|driver, room| driver.command(
+                room,
+                child.send(ExchangeCommand::Head(Box::new(
                     super::super::ResponseHead {
                         status: http::StatusCode::OK,
                         headers,
                         end: true,
                     }
-                ))))
-                .unwrap(),
+                )))
+            ))
+            .unwrap(),
             Admit::Taken
         ));
         let mut written = Vec::new();
         for _ in 0..64 {
-            self.driver.run().unwrap();
-            let Some(command) = self.driver.take_command() else {
+            self.with_driver(|driver, room| driver.run(room)).unwrap();
+            let Some(command) = self.with_driver(|driver, room| driver.take_command(room)) else {
                 break;
             };
             if let MuxOp::Child(id, StreamCommand::Write(bytes)) = command.into_op()
@@ -941,7 +1053,7 @@ impl Test {
         }
         // The exchange's own completion events are not under test here.
         while self.event().is_some() {
-            self.driver.run().unwrap();
+            self.with_driver(|driver, room| driver.run(room)).unwrap();
         }
         written
     }

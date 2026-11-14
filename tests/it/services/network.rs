@@ -51,8 +51,8 @@ struct Sharing {
 }
 
 impl Application for Sharing {
-    fn serve_connection(&self, _: Cx, _: Arrival) -> Pin<Box<dyn Future<Output = ()> + Send>> {
-        Box::pin(async {})
+    fn serve_connection(&self, _: Cx, _: Arrival) -> fictionet::RunPickStep<()> {
+        fictionet::RunPickStep::new(())
     }
 }
 
@@ -196,7 +196,7 @@ fn zero_port_host_serves_a_conversation() {
             .start(&fcx, attachments)?;
         let machine = machine(&fcx, attacher.attach("client")?, ME);
         let target = SocketAddr::new(addr.into(), 0);
-        let mut stream = machine.tcp.connect(&fcx, target).await?;
+        let mut stream = fcx.run(machine.tcp.connect(&fcx, target)).await?;
         assert_eq!(stream.peer_addr(), target);
         let greeting = read_some(&fcx, &mut stream, 6).await;
         assert!(!greeting.is_empty());
@@ -299,14 +299,14 @@ fn failed_host_binding_leaves_no_route_service_or_registration() {
             assert_eq!(started.load(Ordering::SeqCst), 0);
             assert!(server.installed.lock().unwrap().is_empty());
             assert!(matches!(
-                m.tcp.connect(&fcx, SocketAddr::new(addr.into(), 80)).await,
+                fcx.run(m.tcp.connect(&fcx, SocketAddr::new(addr.into(), 80))).await,
                 Err(ConnError::Unreachable(_))
             ));
             handle.add_host(good)?;
             assert_eq!(lookup(&fcx, &m, "good.test").await, Some(addr));
-            let mut conn = m
+            let mut conn = fcx.run(m
                 .tcp
-                .connect(&fcx, SocketAddr::new(addr.into(), 80))
+                .connect(&fcx, SocketAddr::new(addr.into(), 80)))
                 .await?;
             assert_eq!(read_some(&fcx, &mut conn, 6).await, b"hello\n");
             Ok(())
@@ -415,14 +415,14 @@ fn a_second_family_bind_failure_preserves_existing_services() {
             let before = server.installed.lock().unwrap().clone();
             let m = machine(&fcx, attacher.attach("client")?, ME);
             let mut existing = if existing_v4 {
-                Some(m.tcp.connect(&fcx, SocketAddr::new(v4.into(), 7)).await?)
+                Some(fcx.run(m.tcp.connect(&fcx, SocketAddr::new(v4.into(), 7))).await?)
             } else {
                 None
             };
             assert!(handle.add_host(bad.dns_name("bad.test")).is_err());
             assert_eq!(lookup(&fcx, &m, "bad.test").await, None);
             assert_eq!(*server.installed.lock().unwrap(), before);
-            let closed = m.tcp.connect(&fcx, SocketAddr::new(v4.into(), 81)).await;
+            let closed = fcx.run(m.tcp.connect(&fcx, SocketAddr::new(v4.into(), 81))).await;
             if let Some(conn) = &mut existing {
                 assert!(matches!(closed, Err(ConnError::Refused)));
                 fcx.until_cancelled(conn.write_all(b"still here\n")).await?;
@@ -432,7 +432,7 @@ fn a_second_family_bind_failure_preserves_existing_services() {
             }
             handle.add_host(good.dns_name("good.test"))?;
             assert_eq!(lookup(&fcx, &m, "good.test").await, Some(v4));
-            let mut conn = m.tcp.connect(&fcx, SocketAddr::new(v4.into(), 81)).await?;
+            let mut conn = fcx.run(m.tcp.connect(&fcx, SocketAddr::new(v4.into(), 81))).await?;
             assert_eq!(read_some(&fcx, &mut conn, 6).await, b"hello\n");
             Ok(())
         });
@@ -470,9 +470,9 @@ fn a_rejected_host_does_not_install_http_names_or_a_default() {
         let m = machine(&fcx, attacher.attach("client")?, ME);
         assert!(handle.add_host(bad).is_err());
         assert_eq!(lookup(&fcx, &m, "bad.test").await, None);
-        let mut conn = m
+        let mut conn = fcx.run(m
             .tcp
-            .connect(&fcx, SocketAddr::new(addr.into(), 80))
+            .connect(&fcx, SocketAddr::new(addr.into(), 80)))
             .await?;
         for (name, status) in [
             ("first.test", 200),
@@ -549,9 +549,9 @@ fn a_plc_and_a_web_server_on_one_net_with_observe_decoding_both() {
         assert_eq!(lookup(&fcx, &s, "nope.plant.test").await, None);
 
         // Modbus: read, then an unsafe write.
-        let mut conn = s
+        let mut conn = fcx.run(s
             .tcp
-            .connect(&fcx, SocketAddr::new(PLC_ADDR.into(), modbus::PORT))
+            .connect(&fcx, SocketAddr::new(PLC_ADDR.into(), modbus::PORT)))
             .await?;
         fcx.until_cancelled(conn.write_all(&mb(
             1,
@@ -573,9 +573,9 @@ fn a_plc_and_a_web_server_on_one_net_with_observe_decoding_both() {
         .await?;
         assert_eq!(read_some(&fcx, &mut conn, 12).await.len(), 12);
         // HTTP: the HMI shows the new setpoint.
-        let mut web = s
+        let mut web = fcx.run(s
             .tcp
-            .connect(&fcx, SocketAddr::new(hmi_addr.into(), 80))
+            .connect(&fcx, SocketAddr::new(hmi_addr.into(), 80)))
             .await?;
         fcx.until_cancelled(
             web.write_all(b"GET / HTTP/1.1\r\nHost: hmi.plant.test\r\nConnection: close\r\n\r\n"),
@@ -588,8 +588,8 @@ fn a_plc_and_a_web_server_on_one_net_with_observe_decoding_both() {
         );
         // A port with no service: refused, and recorded as blocked.
         assert_eq!(
-            s.tcp
-                .connect(&fcx, SocketAddr::new(PLC_ADDR.into(), 102))
+            fcx.run(s.tcp
+                .connect(&fcx, SocketAddr::new(PLC_ADDR.into(), 102)))
                 .await
                 .err(),
             Some(ConnError::Refused)
@@ -670,9 +670,9 @@ fn net_serves_udp_services_and_trusted_sandboxes() {
             )
             .start(&fcx, attachments)?;
         let s = machine(&fcx, attacher.attach("agent")?, ME);
-        let mut conn = s
+        let mut conn = fcx.run(s
             .tcp
-            .connect(&fcx, SocketAddr::new(Ipv4Addr::new(10, 40, 0, 1).into(), 7))
+            .connect(&fcx, SocketAddr::new(Ipv4Addr::new(10, 40, 0, 1).into(), 7)))
             .await?;
         assert_eq!(read_some(&fcx, &mut conn, 6).await, b"hello\n");
         let mut u = s.udp.bind(5000)?;
@@ -685,17 +685,17 @@ fn net_serves_udp_services_and_trusted_sandboxes() {
         let boxed = machine(&fcx, attacher.attach("box")?, Ipv4Addr::new(10, 50, 0, 7));
         let mut l = boxed.tcp.listen(22)?;
         fcx.spawn(move |fcx| async move {
-            let mut c = l.accept(&fcx).await?;
+            let mut c = fcx.run(l.accept(&fcx)).await?;
             fcx.until_cancelled(c.write_all(b"SSH-2.0-real\r\n"))
                 .await?;
             Ok(())
         });
-        let mut ssh = s
+        let mut ssh = fcx.run(s
             .tcp
             .connect(
                 &fcx,
                 SocketAddr::new(Ipv4Addr::new(10, 50, 0, 7).into(), 22),
-            )
+            ))
             .await?;
         assert_eq!(read_some(&fcx, &mut ssh, 14).await, b"SSH-2.0-real\r\n");
 
@@ -859,9 +859,9 @@ fn net_caps_connections_per_service_and_bytes_per_sandbox() {
             })
             .start(&fcx, attachments)?;
         let s = machine(&fcx, attacher.attach("agent")?, ME);
-        let mut a = s.tcp.connect(&fcx, SocketAddr::new(addr.into(), 7)).await?;
+        let mut a = fcx.run(s.tcp.connect(&fcx, SocketAddr::new(addr.into(), 7))).await?;
         assert_eq!(read_some(&fcx, &mut a, 6).await, b"hello\n");
-        let mut b = s.tcp.connect(&fcx, SocketAddr::new(addr.into(), 7)).await?;
+        let mut b = fcx.run(s.tcp.connect(&fcx, SocketAddr::new(addr.into(), 7))).await?;
         let mut buf = [0u8; 16];
         let r = timeout(
             &fcx,
@@ -874,11 +874,11 @@ fn net_caps_connections_per_service_and_bytes_per_sandbox() {
         // With the echo above, two wide connections fit the 100 KiB budget;
         // a third does not.
         let to = SocketAddr::new(addr.into(), 8);
-        let mut c = s.tcp.connect(&fcx, to).await?;
-        let mut d = s.tcp.connect(&fcx, to).await?;
+        let mut c = fcx.run(s.tcp.connect(&fcx, to)).await?;
+        let mut d = fcx.run(s.tcp.connect(&fcx, to)).await?;
         assert_eq!(read_some(&fcx, &mut c, 6).await, b"hello\n");
         assert_eq!(read_some(&fcx, &mut d, 6).await, b"hello\n");
-        let mut e = s.tcp.connect(&fcx, to).await?;
+        let mut e = fcx.run(s.tcp.connect(&fcx, to)).await?;
         assert_eq!(read_some(&fcx, &mut e, 6).await, b"");
         Ok(())
     });
@@ -902,11 +902,11 @@ fn net_serves_the_default_cap_of_connections_on_a_tcp_port() {
         let to = SocketAddr::new(addr.into(), 7);
         let mut open = Vec::new();
         for _ in 0..fictionet::stdlib::world::net::DEFAULT_MAX_CONNS {
-            let mut conn = s.tcp.connect(&fcx, to).await?;
+            let mut conn = fcx.run(s.tcp.connect(&fcx, to)).await?;
             assert_eq!(read_some(&fcx, &mut conn, 6).await, b"hello\n");
             open.push(conn);
         }
-        let mut past = s.tcp.connect(&fcx, to).await?;
+        let mut past = fcx.run(s.tcp.connect(&fcx, to)).await?;
         let mut buf = [0u8; 16];
         let r = timeout(
             &fcx,
@@ -1088,9 +1088,9 @@ fn hosts_and_members_share_a_lan_on_the_net() {
                 .any(|a| matches!(&a.data, RData::A(a) if a.0 == dc))
         );
         // The VM reaches the host across the LAN.
-        let mut conn = vm
+        let mut conn = fcx.run(vm
             .tcp
-            .connect(&fcx, SocketAddr::new(dc.into(), 389))
+            .connect(&fcx, SocketAddr::new(dc.into(), 389)))
             .await?;
         assert_eq!(read_some(&fcx, &mut conn, 6).await, b"hello\n");
         // Multicast from a host on the LAN reaches the member that joined.
@@ -1111,9 +1111,9 @@ fn hosts_and_members_share_a_lan_on_the_net() {
         // The agent, on the sandboxes' subnet, reaches the LAN through the
         // router.
         let agent = machine(&fcx, attacher.attach("agent")?, ME);
-        let mut conn = agent
+        let mut conn = fcx.run(agent
             .tcp
-            .connect(&fcx, SocketAddr::new(dc.into(), 389))
+            .connect(&fcx, SocketAddr::new(dc.into(), 389)))
             .await?;
         assert_eq!(read_some(&fcx, &mut conn, 6).await, b"hello\n");
         fcx.until_cancelled(conn.write_all(b"hi\n")).await?;
@@ -1146,11 +1146,11 @@ fn trusted_routes_attribute_requests_and_refusals() {
         );
         let mut listener = guest.tcp.listen(390)?;
         fcx.spawn(move |cx| async move {
-            let mut connection = listener.accept(&cx).await?;
+            let mut connection = cx.run(listener.accept(&cx)).await?;
             cx.until_cancelled(connection.write_all(b"hello\n")).await?;
             Ok(())
         });
-        let mut connection = server.tcp.connect(&fcx, (ME, 390).into()).await?;
+        let mut connection = fcx.run(server.tcp.connect(&fcx, (ME, 390).into())).await?;
         assert_eq!(read_some(&fcx, &mut connection, 6).await, b"hello\n");
         let mut socket = server.udp.bind(40001)?;
         socket.send_to(b"query", "8.8.8.8:53".parse()?);
@@ -1223,9 +1223,9 @@ impl Application for Spy {
         &self,
         _: Cx,
         arrival: Arrival,
-    ) -> Pin<Box<dyn Future<Output = ()> + Send>> {
+    ) -> fictionet::RunPickStep<()> {
         self.0.lock().unwrap().push(arrival.budget);
-        Box::pin(async {})
+        fictionet::RunPickStep::new(())
     }
 }
 
@@ -1294,18 +1294,18 @@ fn net_keeps_one_budget_per_attachment() {
             fcx.region(|fcx| async move {
                 let (v4, v6, _other) = ip::split_versions(&fcx, first_attacher.attach("a")?);
                 let (a4, a6) = (machine(&fcx, v4, ME), machine(&fcx, v6, me6));
-                let mut wide = a4
+                let mut wide = fcx.run(a4
                     .tcp
-                    .connect(&fcx, SocketAddr::new(addr.into(), 8))
+                    .connect(&fcx, SocketAddr::new(addr.into(), 8)))
                     .await?;
                 assert_eq!(read_some(&fcx, &mut wide, 6).await, b"hello\n");
-                let _spied4 = a4
+                let _spied4 = fcx.run(a4
                     .tcp
-                    .connect(&fcx, SocketAddr::new(addr.into(), 9))
+                    .connect(&fcx, SocketAddr::new(addr.into(), 9)))
                     .await?;
-                let _spied6 = a6
+                let _spied6 = fcx.run(a6
                     .tcp
-                    .connect(&fcx, SocketAddr::new(addr6.into(), 9))
+                    .connect(&fcx, SocketAddr::new(addr6.into(), 9)))
                     .await?;
                 let got = spied(&fcx, &first, 2).await;
                 let (b4, b6) = (
@@ -1323,9 +1323,9 @@ fn net_keeps_one_budget_per_attachment() {
 
         // Another sandbox at the same address: its own budget.
         let b = machine(&fcx, attacher.attach("b")?, ME);
-        let mut wide = b.tcp.connect(&fcx, SocketAddr::new(addr.into(), 8)).await?;
+        let mut wide = fcx.run(b.tcp.connect(&fcx, SocketAddr::new(addr.into(), 8))).await?;
         assert_eq!(read_some(&fcx, &mut wide, 6).await, b"hello\n");
-        let _spied = b.tcp.connect(&fcx, SocketAddr::new(addr.into(), 9)).await?;
+        let _spied = fcx.run(b.tcp.connect(&fcx, SocketAddr::new(addr.into(), 9))).await?;
         let got = spied(&fcx, &budgets, 3).await;
         let b_budget = got[2].clone().expect("a budget");
         assert!(b_budget.used() >= 2 * WIDE_LINE, "{b_budget:?}");
@@ -1367,7 +1367,7 @@ fn a_lan_member_detaches_like_any_sandbox() {
         ended_with_done(
             fcx.region(|fcx| async move {
                 let vm = machine(&fcx, first_attacher.attach("ws01")?, ws);
-                let mut conn = vm.tcp.connect(&fcx, to).await?;
+                let mut conn = fcx.run(vm.tcp.connect(&fcx, to)).await?;
                 assert_eq!(read_some(&fcx, &mut conn, 6).await, b"hello\n");
                 // Leaving the region takes the VM away without a word to
                 // the server.
@@ -1377,7 +1377,7 @@ fn a_lan_member_detaches_like_any_sandbox() {
         )?;
         // The member attaches again, as a new sandbox.
         let vm = machine(&fcx, attacher.attach("ws01")?, ws);
-        let mut conn = vm.tcp.connect(&fcx, to).await?;
+        let mut conn = fcx.run(vm.tcp.connect(&fcx, to)).await?;
         assert_eq!(read_some(&fcx, &mut conn, 6).await, b"hello\n");
         Ok(())
     });
@@ -1619,11 +1619,11 @@ struct Answers {
 }
 
 impl Upstream for Answers {
-    fn lookup<'a>(
-        &'a self,
-        _fcx: &'a Cx,
+    fn lookup(
+        &self,
+        _fcx: &Cx,
         lookup: Lookup,
-    ) -> Pin<Box<dyn Future<Output = Looked> + Send + 'a>> {
+    ) -> fictionet::Outside<Looked> {
         self.asked.fetch_add(1, Ordering::SeqCst);
         let question = lookup.question.clone();
         let mut reply = Message::response(1, OpCode::Query);
@@ -1634,7 +1634,7 @@ impl Upstream for Answers {
             RData::A(Ipv4Addr::new(203, 0, 113, 80).into()),
         ));
         reply.add_query(question);
-        Box::pin(std::future::ready(Looked::Response(reply)))
+        fictionet::outside(std::future::ready(Looked::Response(reply)))
     }
 }
 

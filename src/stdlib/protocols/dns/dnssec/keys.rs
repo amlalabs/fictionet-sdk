@@ -18,7 +18,6 @@ use super::policy::AlgorithmPolicy;
 use super::rdata::{DNSKEY, DNSSECRData, DS};
 use super::{Algorithm, DigestType};
 use crate::stdlib::protocols::dns::rr::{Name, RData, Record, RecordSet, RecordType};
-use fictionet::Entropy;
 use fictionet::stdlib::services::keys::{Key, KeyKind};
 use hickory_proto::dnssec::{PublicKey, PublicKeyBuf};
 use p256::ecdsa::signature::Signer;
@@ -118,7 +117,7 @@ impl ZoneKey {
     /// makes the same key every time. RSA keys are 2048 bits. RSA
     /// generation is slow; a world that needs the same RSA key on every run
     /// stores it once with [`ZoneKey::to_pkcs8`].
-    pub fn generate(entropy: &dyn Entropy, algorithm: Algorithm, flags: KeyFlags) -> ZoneKey {
+    pub fn generate(entropy: &mut fictionet::Stream, algorithm: Algorithm, flags: KeyFlags) -> ZoneKey {
         let kind = match algorithm {
             Algorithm::RsaSha256 | Algorithm::RsaSha512 => KeyKind::Rsa2048,
             Algorithm::EcdsaP256Sha256 => KeyKind::P256,
@@ -405,14 +404,14 @@ fn lowercase_wire(name: &Name) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use fictionet::{Seed, SeededEntropy};
+    use fictionet::{Seed, Stream};
 
     fn name(text: &str) -> Name {
         Name::from_ascii(text).unwrap()
     }
 
     fn generate(seed: u64, algorithm: Algorithm, flags: KeyFlags) -> ZoneKey {
-        ZoneKey::generate(&SeededEntropy::new(Seed::from_u64(seed)), algorithm, flags)
+        ZoneKey::generate(&mut Stream::new(Seed::from_u64(seed)), algorithm, flags)
     }
 
     #[test]

@@ -157,48 +157,76 @@ fn listener_config(
     }
 }
 
-fn listener_stack(
+fn listener(
     local: SocketAddr,
     connections: usize,
-    seen: Arc<std::sync::Mutex<Vec<stdlib::network::ConnInfo>>>,
-) -> httpd::Http3Listener {
-    listener_stack_with_controller(
-        local,
-        connections,
-        seen,
-        quinn_proto::congestion::ControllerConfig::Cubic(
-            quinn_proto::congestion::CubicConfig::default(),
+    controller: quinn_proto::congestion::ControllerConfig,
+) -> (Listener, ScopeSource) {
+    let scopes = ScopeSource::default();
+    let config = listener_config(connections, 8 << 20, AddressValidation::Accept, controller);
+    (
+        Listener::new(
+            &scopes,
+            &fictionet::stdlib::layer::Budgets::default(),
+            config,
+            Some(local),
         ),
+        scopes,
     )
 }
 
-fn listener_stack_with_controller(
-    local: SocketAddr,
-    connections: usize,
+struct RecordingServer {
     seen: Arc<std::sync::Mutex<Vec<stdlib::network::ConnInfo>>>,
     controller: quinn_proto::congestion::ControllerConfig,
-) -> httpd::Http3Listener {
-    let child_scopes = ScopeSource::default();
-    let config = listener_config(connections, 8 << 20, AddressValidation::Accept, controller);
-    let listener = Listener::new(
-        &child_scopes,
-        &fictionet::stdlib::layer::Budgets::default(),
-        config,
-        Some(local),
-    );
-    httpd::Responder::new(Recording { local, seen }).http3_listener(&child_scopes, listener)
+}
+impl stdlib::world::net::DatagramServer for RecordingServer {
+    fn serve(
+        &self,
+        fcx: &fictionet::Cx,
+        info: &stdlib::network::ConnInfo,
+        socket: stdlib::network::udp::Socket,
+    ) -> fictionet::RunPickStep<fictionet::Result> {
+        let local = info.local.unwrap();
+        let (listener, scopes) = listener(local, 3, self.controller.clone());
+        fictionet::RunPickStep::new(
+            httpd::Responder::new(Recording {
+                local,
+                seen: self.seen.clone(),
+            })
+            .http3_listener::<_, fictionet::run::RunWake>(
+                &scopes,
+                listener,
+                socket,
+                fcx.stream(fictionet::Label::Named("quic listener")),
+                Budget::new(64 << 20),
+            ),
+        )
+    }
 }
 
 #[test]
 fn listener_routes_simultaneous_http3_connections_by_id_and_reuses_slots() {
-    let entropy: Arc<dyn Entropy> = Arc::new(SeededEntropy::new(Seed::from_u64(72)));
+    let entropy = fictionet::Stream::new(Seed::from_u64(72));
     let local = "127.0.0.1:4433".parse().unwrap();
     // All clients deliberately share the same socket address. Routing by
     // peer address would cross their cryptographic and HTTP request state.
     let remote = "127.0.0.1:4444".parse().unwrap();
     let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
-    let stack = listener_stack(local, 3, seen.clone());
-    let mut sdk = Driver::new(stack, entropy, Budget::new(64 << 20), Instant::ZERO);
+    let (listener, scopes) = listener(
+        local,
+        3,
+        quinn_proto::congestion::ControllerConfig::Cubic(Default::default()),
+    );
+    let responder = httpd::Responder::new(Recording {
+        local,
+        seen: seen.clone(),
+    });
+    let mut sdk = crate::listener_world::Server::new(
+        listener,
+        entropy,
+        Budget::new(64 << 20),
+        move |accepted| responder.clone().conn(accepted.info).http3(&scopes),
+    );
     let mut buffer = [0; 65535];
     for round in 0..3 {
         let mut peers: Vec<_> = (0..3)
@@ -206,8 +234,8 @@ fn listener_routes_simultaneous_http3_connections_by_id_and_reuses_slots() {
             .collect();
         let mut finished = false;
         for _ in 0..10000 {
-            sdk.run().unwrap();
-            if let Some(DatagramCommand::Send(datagram)) = sdk.take_command() {
+            sdk.step(sdk.now());
+            if let Some(datagram) = sdk.pop() {
                 assert_eq!(*datagram.meta(), remote);
                 let mut bytes = datagram.into_parts().0.into_vec();
                 let header = quiche::Header::from_slice(&mut bytes, 16).unwrap();
@@ -216,20 +244,11 @@ fn listener_routes_simultaneous_http3_connections_by_id_and_reuses_slots() {
                     .find(|peer| peer.quic.source_ids().any(|id| *id == header.dcid))
                     .expect("destination connection ID");
                 peer.receive(&mut bytes);
-                assert!(matches!(
-                    sdk.deliver(DatagramEvent::Sent(1)).unwrap(),
-                    Admit::Taken
-                ));
             }
             for peer in &mut peers {
                 peer.progress();
                 while let Ok((n, _)) = peer.quic.send(&mut buffer) {
-                    let chunk = Chunk::copy_of(sdk.budget(), &buffer[..n]).unwrap();
-                    assert!(matches!(
-                        sdk.deliver(DatagramEvent::Datagram(Datagram::new(chunk, remote)))
-                            .unwrap(),
-                        Admit::Taken
-                    ));
+                    sdk.input(buffer[..n].to_vec(), remote);
                 }
             }
             if peers.iter().all(|p| p.finished) {
@@ -243,26 +262,16 @@ fn listener_routes_simultaneous_http3_connections_by_id_and_reuses_slots() {
         for peer in &mut peers {
             peer.quic.close(true, 0x100, b"").unwrap();
             while let Ok((n, _)) = peer.quic.send(&mut buffer) {
-                let chunk = Chunk::copy_of(sdk.budget(), &buffer[..n]).unwrap();
-                assert!(matches!(
-                    sdk.deliver(DatagramEvent::Datagram(Datagram::new(chunk, remote)))
-                        .unwrap(),
-                    Admit::Taken
-                ));
+                sdk.input(buffer[..n].to_vec(), remote);
             }
         }
         // Exercise the actual draining deadline, not wall-clock waiting.
-        sdk.set_now(Instant::from_since_start(Duration::from_secs(
+        sdk.step(Instant::from_since_start(Duration::from_secs(
             (round as u64 + 1) * 10,
         )));
         for _ in 0..100 {
-            sdk.run().unwrap();
-            if let Some(DatagramCommand::Send(_)) = sdk.take_command() {
-                assert!(matches!(
-                    sdk.deliver(DatagramEvent::Sent(1)).unwrap(),
-                    Admit::Taken
-                ));
-            }
+            sdk.step(sdk.now());
+            sdk.pop();
         }
     }
 }
@@ -280,11 +289,14 @@ fn world_udp_host_serves_several_http3_connections_on_one_socket() {
         Net::new(Pools::NONE)
             .ipv4_only()
             .host("http3", move |host| {
-                host.at(local.ip()).udp_stack(
+                host.at(local.ip()).udp_server(
                     443,
-                    Budget::new(64 << 20),
-                    fictionet::stdlib::layer::Discard,
-                    move |info| listener_stack(info.local.unwrap(), 3, observed.clone()),
+                    RecordingServer {
+                        seen: observed.clone(),
+                        controller: quinn_proto::congestion::ControllerConfig::Cubic(
+                            Default::default(),
+                        ),
+                    },
                 )
             })
             .start(&fcx, attachments)?;
@@ -338,19 +350,13 @@ fn world_http3_transfers_recover_from_bidirectional_handshake_and_packet_loss() 
                 Net::new(Pools::NONE)
                     .ipv4_only()
                     .host("http3", move |host| {
-                        host.at(local.ip()).udp_stack(
+                        host.at(local.ip()).udp_server(
                             443,
-                            Budget::new(64 << 20),
-                            fictionet::stdlib::layer::Discard,
-                            move |info| {
-                                listener_stack_with_controller(
-                                    info.local.unwrap(),
-                                    3,
-                                    observed.clone(),
-                                    quinn_proto::congestion::ControllerConfig::Bbr(
-                                        quinn_proto::congestion::BbrConfig::default(),
-                                    ),
-                                )
+                            RecordingServer {
+                                seen: observed.clone(),
+                                controller: quinn_proto::congestion::ControllerConfig::Bbr(
+                                    Default::default(),
+                                ),
                             },
                         )
                     })
@@ -449,56 +455,45 @@ fn world_http3_transfers_recover_from_bidirectional_handshake_and_packet_loss() 
 #[test]
 fn refused_listener_admission_allocates_nothing() {
     use crate::cost::{Charged, Costs, Linear};
-    fictionet::block_on(fictionet::lab(Seed::from_u64(94), |cx| async move {
-        let entropy: Arc<dyn Entropy> = Arc::new(SeededEntropy::new(Seed::from_u64(94)));
-        let (_, server, endpoint) = configs_with_protocol(false, b"h3");
-        let budget = Budget::new(0);
-        let mut reports = Observations::new(0);
-        let mut timers = Timetable::<<Listener as Layer>::Timer>::new();
-        let mut env = Env::new(
-            Instant::ZERO,
-            entropy.as_ref(),
-            &budget,
-            &mut reports,
-            &mut timers,
-        );
-        let config = ListenerConfig {
-            run_state: Arc::new(run_state_at),
-            endpoint,
-            server: Arc::new(server),
-            connections: 3,
-            streams: 16,
-            connection_budget: 1 << 20,
-            validation: AddressValidation::Accept,
-            cancel: |_| 0u32.into(),
-        };
-        // Configuration and caller-owned input precede admission. A refused
-        // listener must not create its endpoint, queues or packet copies.
-        let input = DatagramEvent::Datagram(Datagram::new(
-            Chunk::unpaid(vec![0; 1200]),
-            "127.0.0.1:4444".parse().unwrap(),
-        ));
-        let mut costs = Costs::new("QUIC listener refusal");
-        let (listener, refused) = costs.step(
-            1200,
-            0,
-            Linear {
-                num: 0,
-                den: 1,
-                fixed: 0,
-            },
-            || {
-                let mut listener = Listener::new(cx.child_scopes(), cx.budgets(), config, None);
-                let result = listener.on_event(&mut env, input).unwrap();
-                assert!(matches!(result, Admit::Blocked(_)));
-                Charged::new((listener, result), budget.used())
-            },
-        );
-        drop((listener, refused));
-        assert_eq!(budget.used(), 0);
-        Ok(())
-    }))
-    .unwrap();
+    let entropy = fictionet::Stream::new(Seed::from_u64(94));
+    let (_, server, endpoint) = configs_with_protocol(false, b"h3");
+    let budget = Budget::new(0);
+    let config = ListenerConfig {
+        run_state: Arc::new(run_state_at),
+        endpoint,
+        server: Arc::new(server),
+        connections: 3,
+        streams: 16,
+        connection_budget: 1 << 20,
+        validation: AddressValidation::Accept,
+        cancel: |_| 0u32.into(),
+    };
+    let listener = Listener::new(
+        &ScopeSource::default(),
+        &fictionet::stdlib::layer::Budgets::default(),
+        config,
+        None,
+    );
+    let mut server =
+        crate::listener_world::Server::new(listener, entropy, budget.clone(), |_| Unread);
+    server.input(vec![0; 1200], "127.0.0.1:4444".parse().unwrap());
+    let mut costs = Costs::new("QUIC listener refusal");
+    costs.step(
+        1200,
+        0,
+        Linear {
+            num: 0,
+            den: 1,
+            fixed: 0,
+        },
+        || {
+            server.step(Instant::ZERO);
+            Charged::new((), budget.used())
+        },
+    );
+    assert!(server.has_input());
+    drop(server);
+    assert_eq!(budget.used(), 0);
 }
 
 #[derive(fictionet_buf::Audit)]
@@ -534,9 +529,9 @@ impl Layer for Unread {
 
 #[test]
 fn an_unread_connection_does_not_block_another_http3_handler() {
-    use fictionet::RunBoxed;
+    use fictionet::stdlib::layer::Side;
     let child_scopes = ScopeSource::default();
-    let entropy: Arc<dyn Entropy> = Arc::new(SeededEntropy::new(Seed::from_u64(95)));
+    let entropy = fictionet::Stream::new(Seed::from_u64(95));
     let local = "127.0.0.1:4433".parse().unwrap();
     let blocked = "127.0.0.1:4444".parse().unwrap();
     let active = "127.0.0.1:4445".parse().unwrap();
@@ -556,49 +551,40 @@ fn an_unread_connection_does_not_block_another_http3_handler() {
         },
         Some(local),
     );
-    let stack = Chain::new(
+    let mut sdk = crate::listener_world::Server::new(
         listener,
-        Children::new(2, 0, move |_, accepted: Accepted, _| {
-            Some(if accepted.info.peer == Some(blocked) {
-                RunBoxed::new(Unread)
+        entropy,
+        Budget::new(64 << 20),
+        move |accepted| {
+            if accepted.info.peer == Some(blocked) {
+                Side::Lower(Unread)
             } else {
-                RunBoxed::new(
+                Side::Upper(
                     httpd::Responder::new(Echo { streamed: false })
                         .conn(accepted.info)
                         .http3(&child_scopes),
                 )
-            })
-        })
-        .budgets(|_, accepted: &Accepted, _| accepted.budget.clone()),
+            }
+        },
     );
-    let mut sdk = Driver::new(stack, entropy, Budget::new(64 << 20), Instant::ZERO);
     let mut peers = [
         Client::new(61, blocked, local),
         Client::new(62, active, local),
     ];
     let mut buffer = [0; 65535];
     for _ in 0..10000 {
-        sdk.run().unwrap();
-        if let Some(DatagramCommand::Send(datagram)) = sdk.take_command() {
+        sdk.step(sdk.now());
+        if let Some(datagram) = sdk.pop() {
             let peer = peers
                 .iter_mut()
                 .find(|peer| peer.local == *datagram.meta())
                 .unwrap();
             peer.receive(&mut datagram.into_parts().0.into_vec());
-            assert!(matches!(
-                sdk.deliver(DatagramEvent::Sent(1)).unwrap(),
-                Admit::Taken
-            ));
         }
         for peer in &mut peers {
             peer.progress();
             while let Ok((n, _)) = peer.quic.send(&mut buffer) {
-                let chunk = Chunk::copy_of(sdk.budget(), &buffer[..n]).unwrap();
-                assert!(matches!(
-                    sdk.deliver(DatagramEvent::Datagram(Datagram::new(chunk, peer.local)))
-                        .unwrap(),
-                    Admit::Taken
-                ));
+                sdk.input(buffer[..n].to_vec(), peer.local);
             }
         }
         if peers[1].finished {
@@ -611,15 +597,15 @@ fn an_unread_connection_does_not_block_another_http3_handler() {
     panic!("unread sibling blocked HTTP/3");
 }
 
-type Listening = Driver<httpd::Http3Listener>;
+type Listening = crate::listener_world::Server<httpd::Http3Server>;
 
 /// Hands every datagram the listener has to the open client it is for,
 /// by address and connection ID, completing each send. Records the type
 /// of each.
 fn flush(sdk: &mut Listening, peers: &mut [Client], sent: &mut Vec<quiche::Type>) {
     loop {
-        sdk.run().unwrap();
-        let Some(DatagramCommand::Send(datagram)) = sdk.take_command() else {
+        sdk.step(sdk.now());
+        let Some(datagram) = sdk.pop() else {
             return;
         };
         let to = *datagram.meta();
@@ -631,10 +617,6 @@ fn flush(sdk: &mut Listening, peers: &mut [Client], sent: &mut Vec<quiche::Type>
         }) {
             peer.receive(&mut bytes);
         }
-        assert!(matches!(
-            sdk.deliver(DatagramEvent::Sent(1)).unwrap(),
-            Admit::Taken
-        ));
     }
 }
 
@@ -656,18 +638,7 @@ fn round(sdk: &mut Listening, peers: &mut [Client]) -> Vec<quiche::Type> {
         }
     }
     for (from, bytes) in outgoing {
-        let chunk = Chunk::copy_of(sdk.budget(), &bytes).unwrap();
-        let mut event = DatagramEvent::Datagram(Datagram::new(chunk, from));
-        loop {
-            match sdk.deliver(event).unwrap() {
-                Admit::Taken => break,
-                Admit::Blocked(held) => {
-                    event = held;
-                    flush(sdk, peers, &mut sent);
-                }
-                _ => panic!("the listener closed"),
-            }
-        }
+        sdk.input(bytes, from);
     }
     sent
 }
@@ -713,7 +684,7 @@ const CONNECTION: usize = 16 << 20;
 #[test]
 fn an_exhausted_listener_budget_refuses_new_connections_and_keeps_the_others() {
     let child_scopes = ScopeSource::default();
-    let entropy: Arc<dyn Entropy> = Arc::new(SeededEntropy::new(Seed::from_u64(96)));
+    let entropy = fictionet::Stream::new(Seed::from_u64(96));
     let local: SocketAddr = "127.0.0.1:4433".parse().unwrap();
     let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
     // The cap would admit eight; the budget pays for two connections'
@@ -732,13 +703,15 @@ fn an_exhausted_listener_budget_refuses_new_connections_and_keeps_the_others() {
         config,
         Some(local),
     );
-    let stack = httpd::Responder::new(Recording {
+    let responder = httpd::Responder::new(Recording {
         local,
         seen: seen.clone(),
-    })
-    .http3_listener(&child_scopes, listener);
+    });
     let budget = Budget::new(2 * CONNECTION + CONNECTION / 4);
-    let mut sdk = Driver::new(stack, entropy, budget.clone(), Instant::ZERO);
+    let mut sdk =
+        crate::listener_world::Server::new(listener, entropy, budget.clone(), move |accepted| {
+            responder.clone().conn(accepted.info).http3(&child_scopes)
+        });
     let mut peers = vec![client_at(81, 5001, local), client_at(82, 5002, local)];
 
     // Both are mid-upload when the third arrives.
@@ -761,7 +734,7 @@ fn an_exhausted_listener_budget_refuses_new_connections_and_keeps_the_others() {
     // Closing one gives its share back once it drains.
     peers[0].quic.close(true, 0x100, b"").unwrap();
     round(&mut sdk, &mut peers);
-    sdk.set_now(Instant::from_since_start(Duration::from_secs(10)));
+    sdk.step(Instant::from_since_start(Duration::from_secs(10)));
     for _ in 0..100 {
         round(&mut sdk, &mut peers);
     }
@@ -774,7 +747,7 @@ fn an_exhausted_listener_budget_refuses_new_connections_and_keeps_the_others() {
 #[test]
 fn a_retry_listener_keeps_no_state_until_a_client_proves_its_address() {
     let child_scopes = ScopeSource::default();
-    let entropy: Arc<dyn Entropy> = Arc::new(SeededEntropy::new(Seed::from_u64(97)));
+    let entropy = fictionet::Stream::new(Seed::from_u64(97));
     let local: SocketAddr = "127.0.0.1:4433".parse().unwrap();
     let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
     let config = listener_config(
@@ -791,13 +764,14 @@ fn a_retry_listener_keeps_no_state_until_a_client_proves_its_address() {
         config,
         Some(local),
     );
-    let stack = httpd::Responder::new(Recording {
+    let responder = httpd::Responder::new(Recording {
         local,
         seen: seen.clone(),
-    })
-    .http3_listener(&child_scopes, listener);
+    });
     let budget = Budget::new(64 << 20);
-    let mut sdk = Driver::new(stack, entropy, budget, Instant::ZERO);
+    let mut sdk = crate::listener_world::Server::new(listener, entropy, budget, move |accepted| {
+        responder.clone().conn(accepted.info).http3(&child_scopes)
+    });
     let mut peers = vec![client_at(91, 5001, local)];
 
     // The listener's first answer is a Retry; the client comes back with

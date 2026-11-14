@@ -9,9 +9,9 @@ use fictionet::stdlib::layer::{
     Env as LayerEnv, Layer, LayerWork, Timetable, Top, Works,
 };
 use fictionet::stdlib::network::blocks::PacketBlocks;
-use fictionet::stdlib::network::charges::{Charges, Draws};
+use fictionet::stdlib::network::charges::Charges;
 use fictionet::stdlib::network::ip::{self, Fields, Header, protocol};
-use fictionet::stdlib::network::{InUse, Network, Port};
+use fictionet::stdlib::network::{ConnectionWake, InUse, Network, Port};
 use fictionet::world::{Basis, BudgetId, Closed, Env, LinkEnd, ProcId, Rebase, Step};
 use fictionet::{Packet, Stream};
 use fictionet_buf::Fork;
@@ -53,10 +53,12 @@ pub mod exploration;
 /// The work `C` hands out ([`Layer::Work`]) is a step of the proc's
 /// world, kept in a [`Works`] table and stepped with the proc's own `Env`.
 /// Work still running when the socket goes is cancelled.
-pub struct SocketProc<C: Layer>(Box<Socket<C>>);
+pub struct SocketProc<C: Layer, W = ()>(Box<Socket<C, W>>);
 
 /// What a socket proc holds.
-struct Socket<C: Layer> {
+struct Socket<C: Layer, W> {
+    wake: W,
+    parent: Option<ProcId>,
     /// Its port, on its machine, and the machine's address.
     port: Port,
     addr: IpAddr,
@@ -73,7 +75,7 @@ struct Socket<C: Layer> {
     up: Option<DatagramEvent<SocketAddr>>,
     /// The work the stack handed over that has not finished.
     works: Works<C::Work>,
-    out: std::collections::VecDeque<Packet>,
+    out: std::collections::VecDeque<Pending>,
     /// Sends the stack asked to hear of, done and not yet said.
     sent: u64,
     /// The IPv4 identification of its next packet, when its machine
@@ -83,10 +85,10 @@ struct Socket<C: Layer> {
     ended: bool,
     /// The stack gave up on the socket.
     broken: bool,
+    network_ended: bool,
     /// The stack's random stream, its own.
     entropy: Stream,
-    /// What its stack and its packets draw on: its own, with no limit,
-    /// since its node's charges stand for what it holds.
+    /// The supplied budget for allocations retained by the stack and packets.
     budget: Budget,
     charges: Charges,
     /// The rule of the proc an exploration takes out, to show its check
@@ -95,29 +97,31 @@ struct Socket<C: Layer> {
     mutation: Option<SocketMutation>,
 }
 
-/// The most calls to the stack's timers and `advance`, and rounds of its
-/// events and commands, in one step before it lets the rest of the world
-/// run.
-const STEPS: usize = 1024;
+#[derive(Fork, PartialEq, Eq, Hash)]
+struct Pending {
+    packet: Option<Packet>,
+    completion: bool,
+}
 
 /// What a socket proc is made of.
-#[cfg_attr(
-    not(any(test, feature = "explore")),
-    expect(
-        dead_code,
-        reason = "until the network proc binds sockets, only tests open socket procs"
-    )
-)]
-pub(crate) struct Parts<C> {
+pub struct Parts<C, W = ()> {
+    /// How layers wake this socket proc.
+    pub wake: W,
+    /// The budget shared by the application and its transport bridge.
+    pub budget: Budget,
     /// Its port, on its machine, and the machine's address.
-    pub(crate) port: Port,
-    pub(crate) addr: IpAddr,
-    pub(crate) to_net: LinkEnd,
-    pub(crate) stack: C,
-    pub(crate) entropy: Stream,
+    pub port: Port,
+    /// The local address used to encode outbound datagrams.
+    pub addr: IpAddr,
+    /// The machine's outbound packet queue.
+    pub to_net: LinkEnd,
+    /// The application above the datagram transport.
+    pub stack: C,
+    /// This socket's deterministic random stream.
+    pub entropy: Stream,
     /// The first IPv4 identification it uses, when its machine shares no
     /// counter.
-    pub(crate) ip_id: u16,
+    pub ip_id: u16,
 }
 
 /// Opens the socket proc of `parts`, in the step of `env`'s proc: makes its
@@ -128,22 +132,15 @@ pub(crate) struct Parts<C> {
 /// node.
 ///
 /// Refused, with nothing made, when the port is held.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "until the network proc binds sockets, only tests open socket procs"
-    )
-)]
-pub(crate) fn open<S, P, C>(
+pub fn open<S, P, C, W>(
     env: &mut Env<'_, S, P>,
     node: BudgetId,
     room: usize,
-    parts: Parts<C>,
+    parts: Parts<C, W>,
 ) -> Result<ProcId, InUse>
 where
     S: Network,
-    P: From<SocketProc<C>>,
+    P: From<SocketProc<C, W>>,
     C: Layer,
 {
     let port = parts.port;
@@ -154,23 +151,16 @@ where
 
 /// Opens a socket proc on `port` as [`open`] does, made by `make` from the
 /// read end of its inbox and the post end its port is bound to.
-#[cfg_attr(
-    not(any(test, feature = "explore")),
-    expect(
-        dead_code,
-        reason = "until the network proc binds sockets, only tests open socket procs"
-    )
-)]
-fn open_with<S, P, C>(
+fn open_with<S, P, C, W>(
     env: &mut Env<'_, S, P>,
     node: BudgetId,
     room: usize,
     port: Port,
-    make: impl FnOnce(LinkEnd, LinkEnd) -> SocketProc<C>,
+    make: impl FnOnce(LinkEnd, LinkEnd) -> SocketProc<C, W>,
 ) -> Result<ProcId, InUse>
 where
     S: Network,
-    P: From<SocketProc<C>>,
+    P: From<SocketProc<C, W>>,
     C: Layer,
 {
     let (read, post) = env.inbox_in(node, Some(room));
@@ -178,23 +168,21 @@ where
         env.close(read);
         return Err(held);
     }
-    let id = env.spawn_in(node, make(read, post));
+    let mut socket = make(read, post);
+    socket.0.parent = Some(env.id());
+    let id = env.spawn_in(node, socket);
+    env.state().network().own_socket(port, id);
     env.give(read, id);
     Ok(id)
 }
 
-impl<C: Layer> SocketProc<C> {
+impl<C: Layer, W> SocketProc<C, W> {
     /// The socket proc of `parts`, reading its inbox at `from_net`, whose
     /// post end `post` its port is bound to.
-    #[cfg_attr(
-        not(any(test, feature = "explore")),
-        expect(
-            dead_code,
-            reason = "until the network proc binds sockets, only tests open socket procs"
-        )
-    )]
-    fn new(parts: Parts<C>, from_net: LinkEnd, post: LinkEnd) -> SocketProc<C> {
+    fn new(parts: Parts<C, W>, from_net: LinkEnd, post: LinkEnd) -> SocketProc<C, W> {
         let Parts {
+            wake,
+            budget,
             port,
             addr,
             to_net,
@@ -203,6 +191,8 @@ impl<C: Layer> SocketProc<C> {
             ip_id,
         } = parts;
         SocketProc(Box::new(Socket {
+            wake,
+            parent: None,
             port,
             addr,
             from_net,
@@ -217,8 +207,9 @@ impl<C: Layer> SocketProc<C> {
             ip_id,
             ended: false,
             broken: false,
+            network_ended: false,
             entropy,
-            budget: Budget::unlimited(),
+            budget,
             charges: Charges::default(),
             #[cfg(feature = "explore")]
             mutation: None,
@@ -236,9 +227,10 @@ impl<C: Layer> SocketProc<C> {
     }
 }
 
-impl<S, P, C> Step<S, P> for SocketProc<C>
+impl<S, P, C, W> Step<S, P> for SocketProc<C, W>
 where
     S: Network,
+    W: ConnectionWake<S, P>,
     C: Layer<Lower = Datagrams<SocketAddr>, Upper = Top>,
     C::Work: LayerWork<S, P, Output = C::Done>,
 {
@@ -246,6 +238,7 @@ where
 
     fn step(&mut self, env: &mut Env<'_, S, P>) -> Poll<()> {
         let s = &mut *self.0;
+        s.wake.arm(env);
         // What the last step came to hold and could not charge for is
         // charged first. Until it is, the proc runs no stack and takes no
         // datagram, so it holds past its charges at most what one step made
@@ -256,14 +249,36 @@ where
         }
         s.post(env);
         if (s.ended || s.broken || s.stack.is_terminal()) && s.out.is_empty() {
+            s.call(env, |stack, env| stack.cancel(env));
             s.works.cancel(env);
+            s.wake.forget(env);
             s.charges.release(env, 0);
             env.state().network().unbind(&s.port, s.post);
+            if let Some(parent) = s.parent {
+                env.ring(parent);
+            }
             return Poll::Ready(());
         }
         let holds = s.holds();
         s.charges.release(env, holds);
         let covers = s.charges.cover(env, holds);
+        #[cfg(feature = "explore")]
+        if s.mutation == Some(SocketMutation::WakePast) {
+            if let Some(at) = s.timers.next() {
+                if let Err(error) = env.wake_at(at) {
+                    std::panic::panic_any(error);
+                }
+            }
+            return Poll::Pending;
+        }
+        #[cfg(feature = "explore")]
+        if s.mutation == Some(SocketMutation::RetryBroken)
+            && s.timers.next().is_some_and(|at| at <= env.now())
+            && covers
+        {
+            env.again();
+            return Poll::Pending;
+        }
         match s.timers.next() {
             Some(at) if at > env.now() => {
                 env.wake_at(at).expect("the timer is later than now");
@@ -281,9 +296,14 @@ where
     /// not posted go nowhere.
     fn cancel(self, env: &mut Env<'_, S, P>) {
         let mut s = self.0;
+        s.call(env, |stack, env| stack.cancel(env));
+        s.wake.forget(env);
         s.works.cancel(env);
         s.charges.release(env, 0);
         env.state().network().unbind(&s.port, s.post);
+        if let Some(parent) = s.parent {
+            env.ring(parent);
+        }
     }
 }
 
@@ -296,14 +316,38 @@ pub enum SocketMutation {
     /// datagrams it takes and the packets it writes, and
     /// it drives its stack whatever its charges cover.
     ChargesAfter,
+    /// Arms an expired timer even while the stack waits for room.
+    WakePast,
+    /// Retries a covered broken stack just because its timer is due.
+    RetryBroken,
 }
 
-impl<C: Layer> Socket<C> {
+impl<C: Layer, W> Socket<C, W> {
     /// The bytes it holds: what it draws on its own budget, the datagrams
     /// waiting for its stack and what its stack keeps, and the packets it
     /// has not posted, by their capacity.
     fn holds(&self) -> usize {
-        self.budget.used() + self.out.iter().map(|p| p.chunk().capacity()).sum::<usize>()
+        self.budget.used()
+            + self.out.capacity() * size_of::<Pending>()
+            + self
+                .out
+                .iter()
+                .filter_map(|p| p.packet.as_ref())
+                .map(|p| p.chunk().capacity())
+                .sum::<usize>()
+    }
+
+    fn reserve_output<S, P>(&mut self, env: &mut Env<'_, S, P>) -> bool {
+        if self.out.len() < self.out.capacity() {
+            return true;
+        }
+        let capacity = self.out.capacity().saturating_mul(2).max(4);
+        let more = (capacity - self.out.capacity()) * size_of::<Pending>();
+        if self.charges_first() && !self.charges.cover(env, self.holds() + more) {
+            return false;
+        }
+        self.out.reserve_exact(capacity - self.out.len());
+        true
     }
 
     /// Whether it charges for what it holds before it comes to hold it,
@@ -323,19 +367,31 @@ impl<C: Layer> Socket<C> {
 /// The stack gave up on the socket.
 struct Broken;
 
-impl<C: Layer> Socket<C> {
+impl<C: Layer, W> Socket<C, W> {
     /// Calls the stack with an environment for the step of `world`, which
     /// reaches the proc's node.
     fn call<S, P, R>(
         &mut self,
         world: &mut Env<'_, S, P>,
         body: impl FnOnce(&mut C, &mut LayerEnv<'_, C::Report, C::Timer>) -> R,
-    ) -> R {
-        let draws = Draws::new(&mut self.entropy);
+    ) -> R
+    where
+        W: ConnectionWake<S, P>,
+    {
         let mut discard = Discard;
         let now = world.now();
-        let mut env = LayerEnv::new(now, &draws, &self.budget, &mut discard, &mut self.timers)
-            .reaching(world.room());
+        let env = LayerEnv::new(
+            now,
+            &mut self.entropy,
+            &self.budget,
+            &mut discard,
+            &mut self.timers,
+            world.room(),
+        );
+        let mut env = match self.wake.stack() {
+            Some(stack) => env.waking(stack),
+            None => env,
+        };
         body(&mut self.stack, &mut env)
     }
 
@@ -343,56 +399,93 @@ impl<C: Layer> Socket<C> {
     /// has room. One it has no room for waits, with those after it, and
     /// the proc with them.
     fn post<S, P>(&mut self, env: &mut Env<'_, S, P>) {
-        while let Some(packet) = self.out.pop_front() {
-            if let Err(packet) = env.send(self.to_net, packet) {
-                self.out.push_front(packet);
-                return;
+        while self.post_one(env) {}
+    }
+
+    /// Retires local drops in order and posts at most one wire packet.
+    fn post_one<S, P>(&mut self, env: &mut Env<'_, S, P>) -> bool {
+        while let Some(mut pending) = self.out.pop_front() {
+            let on_wire = pending.packet.is_some();
+            if let Some(packet) = pending.packet.take() {
+                if let Err(packet) = env.send(self.to_net, packet) {
+                    pending.packet = Some(packet);
+                    self.out.push_front(pending);
+                    return false;
+                }
+            }
+            self.sent += u64::from(pending.completion);
+            if pending.completion {
+                env.again();
+            }
+            if on_wire {
+                return true;
             }
         }
+        false
     }
 }
 
-impl<C> Socket<C>
+impl<C, W> Socket<C, W>
 where
     C: Layer<Lower = Datagrams<SocketAddr>, Upper = Top>,
 {
     /// The next datagram the network sent this socket whose checksum
     /// holds, charged to its node: one the node has no room for is
     /// dropped. `None` when no packet waits.
-    fn receive<S, P>(&mut self, env: &mut Env<'_, S, P>) -> Option<DatagramEvent<SocketAddr>> {
+    fn receive<S: Network, P>(
+        &mut self,
+        env: &mut Env<'_, S, P>,
+    ) -> Option<DatagramEvent<SocketAddr>> {
+        if self.network_ended {
+            return None;
+        }
         loop {
-            let packet = match env.recv(self.from_net) {
-                Ok(Some(packet)) => packet,
-                Ok(None) | Err(Closed) => return None,
+            let (packet, paid) = match env.recv_paid(self.from_net) {
+                Ok(Some(received)) => received,
+                Ok(None) if !env.state().network().socket_ingress_ended(&self.port) => return None,
+                Ok(None) | Err(Closed) => {
+                    // This inbox and its reader share a node, so a paid
+                    // receive cannot refuse a queued packet for room.
+                    env.close(self.from_net);
+                    self.network_ended = true;
+                    for pending in &mut self.out {
+                        pending.packet = None;
+                    }
+                    return Some(DatagramEvent::Ended);
+                }
             };
-            let Some(ip) = Header::parse_whole(&packet) else {
-                continue;
-            };
-            if ip.protocol != protocol::UDP {
-                continue;
+            let event = (|| {
+                let ip = Header::parse_whole(&packet)?;
+                if ip.protocol != protocol::UDP {
+                    return None;
+                }
+                let udp = wire::Datagram::parse(&packet[ip.payload.clone()])?;
+                if udp.destination_port() != self.port.number || !udp.checksum_ok(ip.src, ip.dst) {
+                    return None;
+                }
+                let payload = udp.payload();
+                let holds = self.holds() + payload.len();
+                if self.charges_first() && !self.charges.cover(env, holds) {
+                    return None;
+                }
+                let bytes = Chunk::copy_of(&self.budget, payload)?;
+                let peer = SocketAddr::new(ip.src, udp.source_port());
+                Some(DatagramEvent::Datagram(Datagram::new(bytes, peer)))
+            })();
+            drop(packet);
+            env.release(paid);
+            if event.is_some() {
+                return event;
             }
-            let Some(udp) = wire::Datagram::parse(&packet[ip.payload.clone()]) else {
-                continue;
-            };
-            if udp.destination_port() != self.port.number || !udp.checksum_ok(ip.src, ip.dst) {
-                continue;
-            }
-            let payload = udp.payload();
-            let holds = self.holds() + payload.len();
-            if self.charges_first() && !self.charges.cover(env, holds) {
-                continue;
-            }
-            let Some(bytes) = Chunk::copy_of(&self.budget, payload) else {
-                continue;
-            };
-            let peer = SocketAddr::new(ip.src, udp.source_port());
-            return Some(DatagramEvent::Datagram(Datagram::new(bytes, peer)));
         }
     }
 
     /// The next event for the stack: one it refused, the sends done, or the
     /// next datagram.
-    fn next_event<S, P>(&mut self, env: &mut Env<'_, S, P>) -> Option<DatagramEvent<SocketAddr>> {
+    fn next_event<S: Network, P>(
+        &mut self,
+        env: &mut Env<'_, S, P>,
+    ) -> Option<DatagramEvent<SocketAddr>> {
         if let Some(event) = self.up.take() {
             return Some(event);
         }
@@ -409,7 +502,9 @@ where
         let completion = datagram.wants_completion();
         let (payload, to) = datagram.into_parts();
         let from = SocketAddr::new(self.addr, self.port.number);
+        let mut packet = None;
         if let Ok(len) = wire::encoded_len(self.addr, to.ip(), payload.len())
+            && !self.network_ended
             && (!self.charges_first()
                 || (self.charges).cover(
                     env,
@@ -433,15 +528,15 @@ where
             let header = ip::header_len(self.addr);
             let (src, dst) = (self.addr, to.ip());
             let network = env.state().network();
-            let packet = network.blocks().write(header + len, |bytes| {
+            let encoded = network.blocks().write(header + len, |bytes| {
                 let (head, udp) = bytes.split_at_mut(header);
                 ip::write_header(src, dst, protocol::UDP, fields, len, head);
                 wire::encode(from, to, &payload, udp).expect("a checked UDP length fits");
             });
-            self.out.push_back(Packet::from_chunk(packet));
+            packet = Some(Packet::from_chunk(encoded));
         }
-        if completion {
-            self.sent += 1;
+        if packet.is_some() || completion {
+            self.out.push_back(Pending { packet, completion });
         }
     }
 
@@ -450,9 +545,10 @@ where
     fn drive<S: Network, P>(&mut self, env: &mut Env<'_, S, P>) -> Result<(), Broken>
     where
         C::Work: LayerWork<S, P, Output = C::Done>,
+        W: ConnectionWake<S, P>,
     {
         let now = env.now();
-        for _ in 0..STEPS {
+        for _ in 0..fictionet::world::TURN {
             let mut moved = false;
             while let Some(event) = self.next_event(env) {
                 match self.call(env, |stack, env| stack.on_event(env, event)) {
@@ -478,7 +574,10 @@ where
                 return Err(Broken);
             }
             moved |= self.work(env)?;
-            while let Some(command) = self.call(env, |stack, env| stack.take_command(env)) {
+            while self.reserve_output(env) {
+                let Some(command) = self.call(env, |stack, env| stack.take_command(env)) else {
+                    break;
+                };
                 moved = true;
                 match command {
                     DatagramCommand::Send(datagram) => self.send(env, datagram),
@@ -500,13 +599,13 @@ where
     fn work<S, P>(&mut self, env: &mut Env<'_, S, P>) -> Result<bool, Broken>
     where
         C::Work: LayerWork<S, P, Output = C::Done>,
+        W: ConnectionWake<S, P>,
     {
         if self.stack.is_terminal() {
             return Ok(false);
         }
         let mut works = std::mem::take(&mut self.works);
-        let stack = &mut self.stack;
-        let took = works.take(env, || stack.take_work());
+        let took = works.take(env, |env| self.call(env, |stack, env| stack.take_work(env)));
         let stepped = works.step(env, |env, done| {
             self.call(env, |stack, env| stack.on_done(env, done))
         });
@@ -537,16 +636,18 @@ fn fork_event(event: &DatagramEvent<SocketAddr>, budget: &Budget) -> DatagramEve
 /// is paid for there as the original's is. The datagrams and packets that
 /// wait are copies, and its random stream draws what the original's would
 /// next. Its charges are the forked world's.
-impl<C> Fork for SocketProc<C>
+impl<C, W: Fork> Fork for SocketProc<C, W>
 where
     C: Layer + Fork,
     C::Timer: Fork,
     C::Work: Fork,
 {
-    fn fork(&self) -> SocketProc<C> {
+    fn fork(&self) -> SocketProc<C, W> {
         let s = &*self.0;
         let budget = Budget::unlimited();
         SocketProc(Box::new(Socket {
+            wake: s.wake.fork(),
+            parent: s.parent,
             port: s.port,
             addr: s.addr,
             from_net: s.from_net,
@@ -556,11 +657,16 @@ where
             timers: s.timers.fork(),
             up: s.up.as_ref().map(|event| fork_event(event, &budget)),
             works: s.works.fork_into(&budget),
-            out: s.out.iter().map(Fork::fork).collect(),
+            out: {
+                let mut out = std::collections::VecDeque::with_capacity(s.out.capacity());
+                out.extend(s.out.iter().map(Fork::fork));
+                out
+            },
             sent: s.sent,
             ip_id: s.ip_id,
             ended: s.ended,
             broken: s.broken,
+            network_ended: s.network_ended,
             entropy: s.entropy.fork(),
             budget,
             charges: s.charges.fork(),
@@ -593,13 +699,15 @@ fn event_key(event: &Option<DatagramEvent<SocketAddr>>) -> EventKey<'_> {
 /// ends, the same stack, timers and work, the same datagram held and
 /// packets unposted, the same counts and random stream, the same bytes
 /// drawn on their own budget, and the same charges.
-impl<C: Layer + PartialEq> PartialEq for SocketProc<C>
+impl<C: Layer + PartialEq, W: PartialEq> PartialEq for SocketProc<C, W>
 where
     C::Work: PartialEq,
 {
-    fn eq(&self, other: &SocketProc<C>) -> bool {
+    fn eq(&self, other: &SocketProc<C, W>) -> bool {
         let (a, b) = (&*self.0, &*other.0);
-        a.port == b.port
+        a.wake == b.wake
+            && a.parent == b.parent
+            && a.port == b.port
             && a.addr == b.addr
             && a.from_net == b.from_net
             && a.post == b.post
@@ -608,11 +716,13 @@ where
             && a.timers == b.timers
             && a.works == b.works
             && event_key(&a.up) == event_key(&b.up)
+            && a.out.capacity() == b.out.capacity()
             && a.out == b.out
             && a.sent == b.sent
             && a.ip_id == b.ip_id
             && a.ended == b.ended
             && a.broken == b.broken
+            && a.network_ended == b.network_ended
             && a.entropy == b.entropy
             && a.budget.used() == b.budget.used()
             && a.charges == b.charges
@@ -620,15 +730,17 @@ where
     }
 }
 
-impl<C: Layer + Eq> Eq for SocketProc<C> where C::Work: Eq {}
+impl<C: Layer + Eq, W: Eq> Eq for SocketProc<C, W> where C::Work: Eq {}
 
-impl<C: Layer + Hash> Hash for SocketProc<C>
+impl<C: Layer + Hash, W: Hash> Hash for SocketProc<C, W>
 where
     C::Timer: Hash,
     C::Work: Hash,
 {
     fn hash<H: Hasher>(&self, state: &mut H) {
         let s = &*self.0;
+        s.wake.hash(state);
+        s.parent.hash(state);
         s.port.hash(state);
         s.addr.hash(state);
         s.from_net.hash(state);
@@ -638,11 +750,13 @@ where
         s.timers.hash(state);
         s.works.hash(state);
         event_key(&s.up).hash(state);
+        s.out.capacity().hash(state);
         s.out.hash(state);
         s.sent.hash(state);
         s.ip_id.hash(state);
         s.ended.hash(state);
         s.broken.hash(state);
+        s.network_ended.hash(state);
         s.entropy.hash(state);
         s.budget.used().hash(state);
         s.charges.hash(state);
@@ -658,6 +772,7 @@ where
 {
     fn rebase(&mut self, basis: &mut Basis) {
         let s = &mut *self.0;
+        s.parent.rebase(basis);
         s.from_net.rebase(basis);
         s.post.rebase(basis);
         s.to_net.rebase(basis);
@@ -679,7 +794,6 @@ mod tests {
     use fictionet::stdlib::layer::{Audit, ByteStream};
     use fictionet::stdlib::network::tcp::NoSegments;
     use fictionet::stdlib::network::{MachineId, NetState, Protocol};
-    use fictionet::stdlib::services::stack::Boxed;
     use fictionet::stdlib::{NoStack, Proc, Procs};
     use fictionet::time::{Duration, Instant};
     use fictionet::world::World;
@@ -836,7 +950,10 @@ mod tests {
             }))
         }
 
-        fn take_event(&mut self) -> Option<Infallible> {
+        fn take_event(
+            &mut self,
+            _env: &mut fictionet::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+        ) -> Option<Infallible> {
             None
         }
 
@@ -856,14 +973,17 @@ mod tests {
 
     /// The parts of the proc of a socket on `number` at `addr` on
     /// `machine`, posting its packets to `to_net`.
-    fn parts<C>(
+    fn parts<C, W>(
         machine: MachineId,
         addr: IpAddr,
         number: u16,
         to_net: LinkEnd,
         stack: C,
-    ) -> Parts<C> {
+        wake: W,
+    ) -> Parts<C, W> {
         Parts {
+            wake,
+            budget: Budget::unlimited(),
             port: port(machine, number),
             addr,
             to_net,
@@ -926,6 +1046,7 @@ mod tests {
     }
 
     impl Network for Lan {
+        type Connection = ();
         fn network(&mut self) -> &mut NetState {
             &mut self.network
         }
@@ -983,7 +1104,7 @@ mod tests {
                 }
                 Host::Open { sockets, twice } => {
                     let to_net = env.state().to_net.expect("the cable made its inbox");
-                    for socket in sockets.iter() {
+                    for socket in std::mem::take(sockets) {
                         let machine = env.state().machine(socket.addr);
                         let make = || {
                             parts(
@@ -992,6 +1113,7 @@ mod tests {
                                 socket.number,
                                 to_net,
                                 Peer::new(socket.role),
+                                (),
                             )
                         };
                         let node = env.child_budget(socket.limit);
@@ -1016,6 +1138,8 @@ mod tests {
     impl Procs for OnCable {
         type Own = Host;
         type Stack = NoStack<ByteStream>;
+        type Transport = fictionet::stdlib::network::tcp::TcpLayer<Self::Segments>;
+        type Factory = fictionet::stdlib::network::tcp::Native;
         type Segments = NoSegments;
         type Wake = ();
         type Socket = Peer;
@@ -1186,11 +1310,11 @@ mod tests {
     }
 
     /// Opens a socket proc of its parts in a node of its own.
-    struct Start<C>(Option<Parts<C>>);
+    struct Start<C, W>(Option<Parts<C, W>>);
 
-    impl<S: Network, P, C: Layer> Step<S, P> for Start<C>
+    impl<S: Network, P, C: Layer, W> Step<S, P> for Start<C, W>
     where
-        P: From<SocketProc<C>>,
+        P: From<SocketProc<C, W>>,
     {
         type Output = Result<ProcId, InUse>;
 
@@ -1277,15 +1401,22 @@ mod tests {
         fictionet::block_on(fictionet::lab(Seed::from_u64(3), |fcx| async move {
             let [client_machine, server_machine] = fcx.run(Machines).await;
             let (read, to_net) = fcx.run(Inbox).await;
-            let stack = |role| -> Boxed<Datagrams<SocketAddr>, Top, Infallible> {
-                Boxed::new(Peer::new(role))
+            let stack = |role| -> fictionet::RunBoxed<Datagrams<SocketAddr>> {
+                fictionet::RunBoxed::new(Peer::new(role))
             };
             let sockets = [
                 (server_machine, SERVER, SERVER_PORT, Role::Echo),
                 (client_machine, CLIENT, CLIENT_PORT, Role::Talk),
             ];
             for (machine, addr, number, role) in sockets {
-                let parts = parts(machine, addr, number, to_net, stack(role));
+                let parts = parts(
+                    machine,
+                    addr,
+                    number,
+                    to_net,
+                    stack(role),
+                    fictionet::run::RunWake::default(),
+                );
                 fcx.run(Start(Some(parts))).await.expect("the port is free");
             }
             let machines = [(CLIENT, client_machine), (SERVER, server_machine)];
@@ -1303,5 +1434,67 @@ mod tests {
             Ok(())
         }))
         .unwrap();
+    }
+
+    #[test]
+    fn a_full_network_keeps_the_next_packet_unchanged_and_completes_after_handoff() {
+        let mut world: World<Lan, Proc<OnCable>> = World::new(Lan::new());
+        let owner = world.spawn(None, Proc::<OnCable>::Own(Host::Cable(None)));
+        let receiver = world.spawn(None, Proc::<OnCable>::Own(Host::Cable(None)));
+        let room = fictionet::PACKET_COST + PacketBlocks::capacity(20 + 8 + 8);
+        let (read, to_net) = world.enter(receiver, |env| env.inbox(Some(room))).unwrap();
+        let (from_net, post) = world.enter(owner, |env| env.inbox(None)).unwrap();
+        let machine = world.state_mut().machine(CLIENT);
+        let mut peer = Peer::new(Role::Echo);
+        let to = SocketAddr::new(SERVER, SERVER_PORT);
+        peer.out = vec![
+            (b"first".to_vec(), to, true),
+            (b"second".to_vec(), to, true),
+        ];
+        let mut socket = SocketProc::new(
+            parts(machine, CLIENT, CLIENT_PORT, to_net, peer, ()),
+            from_net,
+            post,
+        );
+        assert!(
+            world
+                .enter(owner, |env| socket.step(env))
+                .unwrap()
+                .is_pending()
+        );
+        assert_eq!(socket.0.sent, 1);
+        assert_eq!(socket.0.out.len(), 1);
+        let retained = socket
+            .0
+            .out
+            .front()
+            .unwrap()
+            .packet
+            .as_ref()
+            .unwrap()
+            .to_vec();
+        let first = world
+            .enter(receiver, |env| env.recv(read).unwrap().unwrap())
+            .unwrap();
+        let header = Header::parse_whole(&first).unwrap();
+        assert_eq!(
+            wire::Datagram::parse(&first[header.payload])
+                .unwrap()
+                .payload(),
+            b"first"
+        );
+        assert!(
+            world
+                .enter(owner, |env| socket.step(env))
+                .unwrap()
+                .is_pending()
+        );
+        let second = world
+            .enter(receiver, |env| env.recv(read).unwrap().unwrap())
+            .unwrap();
+        assert_eq!(&second[..], retained);
+        assert!(socket.0.out.is_empty());
+        assert_eq!(socket.0.sent, 1);
+        assert!(world.next_misstep().is_none());
     }
 }

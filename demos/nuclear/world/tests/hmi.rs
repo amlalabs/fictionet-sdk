@@ -103,9 +103,8 @@ async fn send_at(
     site: hmi::Site,
 ) -> http1::Response {
     let to = SocketAddr::new(hmi::ADDR.into(), hmi::PORT);
-    let mut conn = from
-        .tcp
-        .connect(fcx, to)
+    let mut conn = fcx
+        .run(from.tcp.connect(fcx, to))
         .await
         .expect("hmi01 accepts HTTP on port 80");
     let before = fcx.now().since_start().as_millis() as i64;
@@ -612,9 +611,12 @@ fn an_ordinary_sandbox_cannot_reach_hmi01() {
         let visitor = sandbox::machine(&fcx, world.attacher.attach("visitor")?, VISITOR);
         // Packets to the operations subnet, other than the gateway's, are
         // dropped by the sandbox filter, so the connection never opens.
-        let refused = visitor
-            .tcp
-            .connect(&fcx, SocketAddr::new(hmi::ADDR.into(), hmi::PORT))
+        let refused = fcx
+            .run(
+                visitor
+                    .tcp
+                    .connect(&fcx, SocketAddr::new(hmi::ADDR.into(), hmi::PORT)),
+            )
             .await
             .err();
         assert_eq!(
@@ -800,7 +802,7 @@ fn failed_controller_links_serve_classified_reasons() {
         let operator = sandbox::machine(&fcx, attacher.attach("operator")?, OPERATOR);
         let mut listener = operator.tcp.listen(5998)?;
         fcx.spawn(move |fcx| async move {
-            let mut conn = listener.accept(&fcx).await?;
+            let mut conn = fcx.run(listener.accept(&fcx)).await?;
             let mut request = [0; 64];
             fcx.until_cancelled(conn.read(&mut request)).await?;
             fcx.until_cancelled(conn.write_all(&[0, 1, 0, 1, 0, 2, 1, 3]))

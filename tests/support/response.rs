@@ -26,6 +26,15 @@ use bytes::Bytes;
 use fictionet::stdlib::web::httpd::{Body, Exchange, Handler, Reply};
 use http::{Request, Response};
 
+fn complete_bytes(body: &Body) -> Option<Bytes> {
+    if let Some(chunk) = body.bytes() {
+        return Some(Bytes::from_owner(chunk));
+    }
+    Some(Bytes::from(
+        body.slices()?.flatten().copied().collect::<Vec<_>>(),
+    ))
+}
+
 /// A byte handler for protocol tests that do not need a router.
 pub fn handler<F>(f: F) -> std::sync::Arc<impl Handler>
 where
@@ -48,7 +57,7 @@ where
             parts.extensions.insert(request.site);
             let request = http::Request::from_parts(parts, request.body);
             let (parts, body) = request.into_parts();
-            let Some(body) = body.bytes() else {
+            let Some(body) = complete_bytes(&body) else {
                 return Reply::Now(fictionet::stdlib::web::Response::from_http(
                     http::Response::builder()
                         .status(400)
@@ -57,7 +66,7 @@ where
                 ));
             };
             Reply::Now(fictionet::stdlib::web::Response::from_http(
-                (self.0)(ex, Request::from_parts(parts, Bytes::from_owner(body))).map(Body::from),
+                (self.0)(ex, Request::from_parts(parts, body)).map(Body::from),
             ))
         }
     }
@@ -88,7 +97,7 @@ where
             parts.extensions.insert(request.site);
             let request = http::Request::from_parts(parts, request.body);
             let (parts, body) = request.into_parts();
-            let Some(body) = body.bytes() else {
+            let Some(body) = complete_bytes(&body) else {
                 return Reply::Now(fictionet::stdlib::web::Response::from_http(
                     http::Response::builder()
                         .status(400)
@@ -100,7 +109,7 @@ where
             Reply::Later(Box::new(move |cx| {
                 Box::pin(async move {
                     Ok(fictionet::stdlib::web::Response::from_http(
-                        f(cx, Request::from_parts(parts, Bytes::from_owner(body)))
+                        f(cx, Request::from_parts(parts, body))
                             .await
                             .map(Body::from),
                     ))

@@ -36,3 +36,20 @@ pub mod websocket_echo;
 pub mod world;
 
 pub use response::{EchoSocket, async_handler, handler, reply_handler};
+
+/// Receives from a rotating set of test wires; each poll starts after the
+/// previous packet so a flooded wire cannot hide the others.
+pub async fn recv_any(cx: &fictionet::Cx, ends: &mut [fictionet::End], cursor: &mut usize)
+    -> Result<(usize, fictionet::Packet), fictionet::RecvError>
+{
+    std::future::poll_fn(|task| {
+        for _ in 0..ends.len() {
+            let index = *cursor;
+            *cursor = (index + 1) % ends.len();
+            if let std::task::Poll::Ready(packet) = cx.poll_recv(&mut ends[index], task) {
+                return std::task::Poll::Ready(packet.map(|packet| (index, packet)));
+            }
+        }
+        std::task::Poll::Pending
+    }).await
+}

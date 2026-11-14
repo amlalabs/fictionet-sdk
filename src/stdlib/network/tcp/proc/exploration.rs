@@ -41,11 +41,11 @@ use fictionet::time::{Duration, Instant};
 use fictionet::world::{
     Basis, BudgetId, Charge, Env, LinkEnd, Misstep, ProcId, Rebase, Step, Turn, World,
 };
-use fictionet::{Packet, Seed, SeededEntropy, Stream};
+use fictionet::{Packet, Seed, Stream};
 use fictionet_buf::Fork;
 use smoltcp::socket::tcp::{self as stcp, State as TcpState};
 
-use super::super::engine::{Sequences, unsmol};
+use super::super::socket::{Sequences, unsmol};
 use super::super::{NoSegments, Settings, SocketSettings, Wire};
 use super::{ConnectionMutation, ConnectionProc, Parts, open_with, own_blocks};
 
@@ -57,9 +57,9 @@ const ECHO: (IpAddr, u16) = (IpAddr::V4(Ipv4Addr::new(10, 0, 0, 2)), 7);
 const SAID: [&[u8]; 2] = [&[1; 300], &[2; 300]];
 /// Each socket's receive and send buffer.
 const BUFFER: usize = 1024;
-/// The room in the node the two sides share: a little more than both hold
-/// at once.
-const SHARED: usize = 16 * 1024;
+/// Both sockets' structural reservations, plus the same room for their
+/// dynamically retained data, packets and application buffers.
+const SHARED: usize = 2 * stcp::PLACES + 16 * 1024;
 /// The room of each side's inbox.
 const ROOM: usize = 4 * 1024;
 /// The room of the network's inbox: one segment with a message, in its
@@ -221,7 +221,7 @@ impl Layer for Peer {
         None
     }
 
-    fn take_event(&mut self) -> Option<Infallible> {
+    fn take_event(&mut self, _: &mut LayerEnv<'_, Self::Report, Self::Timer>) -> Option<Infallible> {
         None
     }
 
@@ -267,6 +267,7 @@ pub struct Net {
 }
 
 impl Network for Net {
+    type Connection = ();
     fn network(&mut self) -> &mut NetState {
         &mut self.network
     }
@@ -350,7 +351,7 @@ fn socket(
     budget: &fictionet::stdlib::layer::Budget,
     pool: &fictionet::stdlib::layer::Pool,
 ) -> stcp::Socket {
-    let mut socket = stcp::Socket::<NoSegments>::new(BUFFER, BUFFER, budget.clone(), pool);
+    let mut socket = stcp::Socket::<NoSegments>::new(BUFFER, BUFFER, budget.clone(), pool).unwrap();
     socket.set_nagle_enabled(false);
     socket.set_settings(SocketSettings {
         time_wait: smoltcp::time::Duration::from_millis(TIME_WAIT.as_millis() as u64),
@@ -383,7 +384,7 @@ fn open_sides(env: &mut Env<'_, Net, Part>) {
     let mutation = env.state().mutation;
     let [(_, talker_machine), (_, echo_machine)] = env.state().machines;
     let now = env.now();
-    let sequences = Sequences::new(&SeededEntropy::new(Seed::from_u64(7)));
+    let sequences = Sequences::new(&mut Stream::new(Seed::from_u64(7)));
     let talker = SocketAddr::new(TALKER.0, TALKER.1);
     let echo = SocketAddr::new(ECHO.0, ECHO.1);
     let (talker_blocks, echo_blocks) = (own_blocks(), own_blocks());
@@ -433,8 +434,7 @@ fn open_sides(env: &mut Env<'_, Net, Part>) {
         let parts = Parts {
             socket,
             sequences: sequences.clone(),
-            local,
-            remote,
+
             flow: at,
             to_net,
             ecn: false,
@@ -452,6 +452,7 @@ fn open_sides(env: &mut Env<'_, Net, Part>) {
         let id = open_with(env, node, ROOM, at, |from_net, post, now| {
             let mut side = ConnectionProc::new(parts, (), from_net, post, now);
             side.0.mutation = mutation;
+            side.0.transport.repay = mutation != Some(ConnectionMutation::NoRepay);
             side
         })
         .expect("the lab's flows are free");
@@ -607,7 +608,7 @@ fn next_wake(world: &World<Net, Part>) -> Option<Instant> {
         .filter_map(|proc| proc.wake);
     let timers = (sides.iter())
         .filter_map(|&(_, id, _)| match world.part(id) {
-            Some(Part::Side(side)) => side.0.socket.timer_at(),
+            Some(Part::Side(side)) => side.0.transport.socket.timer_at(),
             _ => None,
         })
         .map(unsmol);
@@ -794,7 +795,7 @@ impl Lab {
                         _ => None,
                     };
                     let heard = c.stack.heard.0.iter();
-                    let mut held = c.socket.stored().chain(up).chain(heard);
+                    let mut held = c.transport.socket.stored().chain(up).chain(heard);
                     if let Some(chunk) = held.find(|chunk| !chunk.is_paid_by(&c.budget)) {
                         return Err(Violation::Unpaid {
                             port,

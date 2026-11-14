@@ -1,7 +1,6 @@
 use fictionet::sync::Mutex;
 
-use rand_chacha::ChaCha20Rng;
-use rand_chacha::rand_core::{Rng, SeedableRng};
+pub use fictionet_buf::{Label, Stream};
 
 /// The 32 bytes that initialize a run's ChaCha20 random stream.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -22,6 +21,12 @@ impl Seed {
         hash.update(b"fictionet.seed.v1\0");
         hash.update(&n.to_le_bytes());
         Self(hash.finish().as_ref().try_into().unwrap())
+    }
+}
+
+impl From<Seed> for [u8; 32] {
+    fn from(seed: Seed) -> Self {
+        seed.0
     }
 }
 
@@ -80,9 +85,19 @@ impl<T: Entropy + ?Sized> Entropy for std::sync::Arc<T> {
 pub struct SeededEntropy(Mutex<Stream>);
 
 impl SeededEntropy {
+    pub(crate) fn with_stream<T>(&self, body: impl FnOnce(&mut Stream) -> T) -> T {
+        body(&mut self.0.lock())
+    }
+
     /// Starts the ChaCha20 stream at counter and stream number zero.
     pub fn new(seed: Seed) -> Self {
         Self(Mutex::new(Stream::new(seed)))
+    }
+
+    /// An independent stream identified by protocol facts, without
+    /// consuming bytes from this source.
+    pub fn child(&self, label: Label<'_>) -> Stream {
+        self.0.lock().child(label)
     }
 }
 
@@ -92,86 +107,6 @@ impl fictionet_buf::Fork for SeededEntropy {
         let stream = self.0.lock();
         Self(Mutex::new(fictionet_buf::Fork::fork(&*stream)))
     }
-}
-
-/// A ChaCha20 random stream, read in order. A proc of a
-/// [`World`](crate::world::World) that draws holds its own.
-///
-/// It is plain state, owned by whoever reads it, so a fork of it draws
-/// the same bytes next as the original.
-pub struct Stream {
-    rng: ChaCha20Rng,
-    bytes: [u8; 64],
-    at: usize,
-}
-
-impl Stream {
-    /// Starts the ChaCha20 stream at counter and stream number zero.
-    pub fn new(seed: Seed) -> Stream {
-        Stream {
-            rng: ChaCha20Rng::from_seed(seed.0),
-            bytes: [0; 64],
-            at: 64,
-        }
-    }
-
-    /// Fills every byte of `out` from the stream, advancing it by exactly
-    /// the length of `out`.
-    pub fn fill(&mut self, mut out: &mut [u8]) {
-        while !out.is_empty() {
-            if self.at == 64 {
-                self.rng.fill_bytes(&mut self.bytes);
-                self.at = 0;
-            }
-            let n = out.len().min(64 - self.at);
-            out[..n].copy_from_slice(&self.bytes[self.at..self.at + n]);
-            self.at += n;
-            out = &mut out[n..];
-        }
-    }
-}
-
-impl std::fmt::Debug for Stream {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Stream").finish_non_exhaustive()
-    }
-}
-
-/// A fork continues from the same place: the generator's state is plain
-/// data, copied whole.
-impl fictionet_buf::Fork for Stream {
-    fn fork(&self) -> Stream {
-        Stream {
-            rng: self.rng.clone(),
-            bytes: self.bytes,
-            at: self.at,
-        }
-    }
-}
-
-/// Two streams are equal when they draw the same bytes from here on: the
-/// same generator at the same place, and the same bytes left of its last
-/// block.
-impl PartialEq for Stream {
-    fn eq(&self, other: &Stream) -> bool {
-        self.rng == other.rng && self.bytes[self.at..] == other.bytes[other.at..]
-    }
-}
-
-impl Eq for Stream {}
-
-impl std::hash::Hash for Stream {
-    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
-        self.rng.get_seed().hash(state);
-        self.rng.get_stream().hash(state);
-        self.rng.get_word_pos().hash(state);
-        self.bytes[self.at..].hash(state);
-    }
-}
-
-/// A stream holds no charge.
-impl fictionet_buf::Audit for Stream {
-    fn audit(&self, _: &mut fictionet_buf::Held) {}
 }
 
 impl Entropy for SeededEntropy {

@@ -5,7 +5,9 @@
 //! clock.
 
 use fictionet::stdlib::network::udp::SocketMutation;
-use fictionet::stdlib::network::udp::exploration::{Lab, LabState, Move, Net, Part, Violation};
+use fictionet::stdlib::network::udp::exploration::{
+    Case, Lab, LabState, Move, Net, Part, Violation,
+};
 use fictionet::time::Instant;
 
 use crate::world::Snapshot;
@@ -16,17 +18,19 @@ use crate::{Model, StateKey};
 pub struct SocketCharges {
     /// The rule taken out, for a control.
     pub mutation: Option<SocketMutation>,
+    /// The production traffic or scheduling boundary.
+    pub case: Case,
 }
 
 /// One state: the lab's world.
 pub struct State(LabState);
 
 impl StateKey for State {
-    type Key = Snapshot<Net, Part>;
+    type Key = (Snapshot<Net, Part>, Option<Violation>);
     type Clock = Instant;
 
-    fn key(&self) -> Snapshot<Net, Part> {
-        Snapshot::of(&self.0.world)
+    fn key(&self) -> Self::Key {
+        (Snapshot::of(&self.0.world), self.0.scheduling_fault())
     }
 
     fn clock(&self) -> Instant {
@@ -38,6 +42,7 @@ impl SocketCharges {
     fn lab(&self) -> Lab {
         Lab {
             mutation: self.mutation,
+            case: self.case,
         }
     }
 }
@@ -82,8 +87,35 @@ mod tests {
     /// proc's world.
     #[test]
     fn a_copy_steps_as_the_state_it_was_taken_from() {
-        let compared = crate::copies_step_alike(&SocketCharges { mutation: None }, 2_000)
-            .expect("a copy steps apart");
+        let compared = crate::copies_step_alike(
+            &SocketCharges {
+                mutation: None,
+                case: Case::Traffic,
+            },
+            2_000,
+        )
+        .expect("a copy steps apart");
         assert!(compared > 0, "some state was copied");
+    }
+
+    #[test]
+    fn real_socket_timer_controls_find_the_missing_scheduling_rules() {
+        use crate::{Bounds, Verdict, explore};
+        for (case, mutation, expected) in [
+            (Case::WaitingTimer, SocketMutation::WakePast, Violation::PastWake),
+            (Case::BrokenTimer, SocketMutation::RetryBroken, Violation::BusyWhenBroken),
+        ] {
+            let bounds = Bounds { states: 10_000, depth: 32 };
+            let baseline = SocketCharges { mutation: None, case };
+            let report = explore(&baseline, bounds);
+            assert!(matches!(report.verdict, Verdict::Holds), "{case:?}: {report}");
+            let model = SocketCharges { mutation: Some(mutation), case };
+            let report = explore(&model, bounds);
+            let Verdict::Violated { path, violation } = &report.verdict else {
+                panic!("{case:?}: {report}");
+            };
+            assert_eq!(*violation, expected);
+            assert_eq!(model.check(&crate::replay(&model, path)), Err(expected));
+        }
     }
 }

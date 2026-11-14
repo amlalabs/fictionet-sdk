@@ -421,7 +421,7 @@ fn key_shares_follow_the_stream_they_are_handed() {
     }
 }
 
-/// Connections whose run states come from the SDK's own [`tls::run_state`],
+/// Connections whose run states come from the SDK's own [`fictionet::run::tls_state`],
 /// whose stream is `fictionet::Stream` as the provider hands it to rustls,
 /// draw from those streams alone: two runs from one lab seed send the same
 /// bytes, and the second connection of a run, whose run states are drawn
@@ -438,9 +438,9 @@ fn a_connection_on_the_sdks_run_state_draws_from_its_own_stream() {
                 Pair::new(
                     &key,
                     server(&key),
-                    tls::run_state(&fcx, start),
+                    fictionet::run::tls_state(&fcx, start),
                     client(&key, NamedGroup::X25519, &rustls::version::TLS13),
-                    tls::run_state(&fcx, start),
+                    fictionet::run::tls_state(&fcx, start),
                 )
                 .finish()
             };

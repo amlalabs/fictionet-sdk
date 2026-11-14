@@ -19,12 +19,12 @@ pub async fn request(
     session: Option<&str>,
     credential: Option<&str>,
 ) -> (String, String) {
-    let mut conn = client
+    let mut conn = fcx.run(client
         .tcp
         .connect(
             fcx,
             SocketAddr::new(Ipv4Addr::new(203, 0, 113, 10).into(), port),
-        )
+        ))
         .await
         .unwrap();
     let bytes = body

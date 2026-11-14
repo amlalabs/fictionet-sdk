@@ -935,7 +935,7 @@ impl httpd::Handler for Holding {
         *self.0.lock().unwrap() = Some(end.clone());
         httpd::Reply::Later(Box::new(move |fcx| {
             Box::pin(async move {
-                let held = fcx.race(Some(fcx.now() + Duration::from_secs(60)), end.ended());
+                let held = fcx.race(Some(fcx.now() + Duration::from_secs(60)), fcx.run(end.ended()));
                 let body = match held.await {
                     Ok(()) => "ended",
                     Err(_) => "held",
@@ -1524,17 +1524,17 @@ mod live {
         let mut listener = server.listen(80).unwrap();
         fcx.spawn(move |fcx| async move {
             loop {
-                let conn = listener.accept(&fcx).await?;
+                let conn = fcx.run(listener.accept(&fcx)).await?;
                 let info = ConnInfo::new(1, conn.local_addr(), conn.peer_addr());
                 let handler = handler.clone();
                 fcx.spawn(move |fcx| async move {
-                    Ok(httpd::serve_connection(
+                    Ok(fcx.run(fictionet::run::serve_http(
                         &fcx,
                         conn,
                         info,
                         handler,
                         &httpd::HttpOptions::default(),
-                    )
+                    ))
                     .await?)
                 });
             }
@@ -1567,8 +1567,8 @@ mod live {
         world(Duration::from_secs(30), |fcx| async move {
             let (server, client) = two_machines(&fcx);
             serve_on(&fcx, &server, Arc::new(tunnels()));
-            let mut conn = client
-                .connect(&fcx, SocketAddr::new(SERVER.into(), 80))
+            let mut conn = fcx.run(client
+                .connect(&fcx, SocketAddr::new(SERVER.into(), 80)))
                 .await?;
             fcx.until_cancelled(
                 conn.write_all(b"CONNECT a.test:443 HTTP/1.1\r\nHost: a.test:443\r\n\r\nping"),
@@ -1594,8 +1594,8 @@ mod live {
         world(Duration::from_secs(60), |fcx| async move {
             let (server, client) = two_machines(&fcx);
             serve_on(&fcx, &server, Arc::new(tunnels()));
-            let mut conn = client
-                .connect(&fcx, SocketAddr::new(SERVER.into(), 80))
+            let mut conn = fcx.run(client
+                .connect(&fcx, SocketAddr::new(SERVER.into(), 80)))
                 .await?;
             let payload: Vec<u8> = (0..(512u32 << 10)).map(|n| (n % 251) as u8).collect();
             let mut sent = b"CONNECT a.test:443 HTTP/1.1\r\nHost: a.test:443\r\n\r\n".to_vec();
@@ -1665,7 +1665,7 @@ mod live {
             let mut listener = server.listen(80)?;
             let (finish, finished) = tokio::sync::oneshot::channel();
             fcx.spawn(move |fcx| async move {
-                let conn = listener.accept(&fcx).await?;
+                let conn = fcx.run(listener.accept(&fcx)).await?;
                 let limits = StreamLimits {
                     idle: None,
                     write_timeout: Some(Duration::from_millis(300)),
@@ -1673,12 +1673,12 @@ mod live {
                 let info = ConnInfo::new(1, conn.local_addr(), conn.peer_addr());
                 let http1 = Http1::new(page(16 << 20));
                 let budget = Budget::unlimited();
-                let outcome = stack::stream(&fcx, conn, &info, http1, budget, limits, |_| {}).await;
+                let outcome = fcx.run(fictionet::run::stream(&fcx, conn, &info, http1, budget, limits, |_| {})).await;
                 let _ = finish.send(outcome);
                 Ok(())
             });
-            let mut conn = client
-                .connect(&fcx, SocketAddr::new(SERVER.into(), 80))
+            let mut conn = fcx.run(client
+                .connect(&fcx, SocketAddr::new(SERVER.into(), 80)))
                 .await?;
             fcx.until_cancelled(conn.write_all(b"GET / HTTP/1.1\r\nHost: a.test\r\n\r\n"))
                 .await?;

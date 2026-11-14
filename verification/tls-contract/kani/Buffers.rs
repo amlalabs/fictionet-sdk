@@ -70,6 +70,7 @@ fn replay_prefix(chunk: &mut Chunk, n: usize) -> Chunk {
 #[kani::proof]
 #[kani::unwind(6)]
 #[kani::stub(Chunk::advance, keep_cursor)]
+#[kani::should_panic]
 fn without_consuming_tls_input() {
     partial_admissions();
 }
@@ -77,6 +78,7 @@ fn without_consuming_tls_input() {
 #[kani::proof]
 #[kani::unwind(6)]
 #[kani::stub(Chunk::split_to, replay_prefix)]
+#[kani::should_panic]
 fn without_excluding_the_plaintext_prefix() {
     switch_suffix();
 }

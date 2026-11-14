@@ -1,7 +1,5 @@
 use std::collections::HashMap;
-use std::future::Future;
 use std::net::SocketAddr;
-use std::pin::Pin;
 use std::sync::{Arc, RwLock};
 use std::time::SystemTime;
 
@@ -19,7 +17,7 @@ use fictionet::{RunBoxed, RunStep};
 use super::http3_sites::{Http3Sites, PickNow};
 use super::{
     AltSvc, CheckedHttp3Profile, Exchange, Handler, Http3Profile, Http3ProfileError, HttpOptions,
-    Limits, Reply, http_for, serve_connection, text,
+    Limits, Reply, http_for, text,
 };
 
 /// How [`VirtualHosts`] selected a request's handler.
@@ -219,7 +217,7 @@ impl Handler for VirtualHosts {
 /// The answer to a request that names no host: `400`, with `answer`
 /// [`Answer::NoHost`] in its `answer` field. [`VirtualHosts`] gives it, and [`Http1`](super::Http1)
 /// gives it to an HTTP/1.1 request without `Host` before any handler.
-pub(super) fn no_host(storage: &super::Responses) -> crate::stdlib::web::Response {
+pub(super) fn no_host<U>(storage: &super::Responses) -> crate::stdlib::web::Response<U> {
     let mut response = text(
         storage,
         StatusCode::BAD_REQUEST,
@@ -279,7 +277,7 @@ pub struct Server {
     tls: Option<Certificates>,
     http3: bool,
     http3_profile: CheckedHttp3Profile,
-    tls_layer: tls::Factory,
+    tls_layer: fictionet::run::TlsFactory,
     application: ApplicationFor,
     protocols: Vec<Vec<u8>>,
 }
@@ -353,7 +351,7 @@ impl Server {
             tls: None,
             http3: true,
             http3_profile: CheckedHttp3Profile::default(),
-            tls_layer: tls::Factory::default(),
+            tls_layer: fictionet::run::TlsFactory::default(),
             application: Arc::new(|cx, opening, handler, opts| {
                 RunBoxed::new(http_for(
                     cx.child_scopes(),
@@ -428,7 +426,7 @@ impl Server {
     /// The default is `Chain<TlsLayer, Later<RunBoxed>>` through `Secure`.
     /// The application box contains [`Http`](super::Http), from [`http_for`];
     /// HTTP/2 is `Chain<Http2, Children<Respond, Top, Opening>>`.
-    pub fn tls_layer(mut self, factory: tls::Factory) -> Self {
+    pub fn tls_layer(mut self, factory: fictionet::run::TlsFactory) -> Self {
         self.tls_layer = factory;
         self
     }
@@ -494,7 +492,7 @@ impl Server {
         certificate_for: impl Fn(&Cx) -> tls::Pick<Arc<CertifiedKey>, W> + Send + Sync + 'static,
     ) -> Server
     where
-        W: RunStep<Output = Arc<CertifiedKey>> + Send + 'static,
+        W: RunStep<Output = Arc<CertifiedKey>> + fictionet_buf::Audit + Send + 'static,
     {
         self.vhost.https = true;
         self.tls = Some(Certificates::Later(Arc::new(move |fcx| {
@@ -525,7 +523,7 @@ impl Server {
         let host = match &certificates {
             Certificates::Now(pick) if server.vhost.http3 => host.udp_server(
                 443,
-                Http3Sites::new(
+                Http3Sites::port(
                     server.vhost.clone(),
                     server.default_host,
                     pick.clone(),
@@ -575,16 +573,11 @@ impl Server {
 }
 
 impl Application for Server {
-    fn serve_connection(
-        &self,
-        fcx: Cx,
-        arrival: Arrival,
-    ) -> Pin<Box<dyn Future<Output = ()> + Send>> {
+    fn serve_connection(&self, fcx: Cx, arrival: Arrival) -> fictionet::RunPickStep<()> {
         let (handler, opts) = self.context(&arrival.info, arrival.budget, arrival.limits.handshake);
         let (conn, info) = (arrival.conn, arrival.info);
-        Box::pin(async move {
-            let _ = serve_connection(&fcx, conn, info, handler, &opts).await;
-        })
+        tls::BoxedStep::new(fictionet::run::serve_http(&fcx, conn, info, handler, &opts))
+            .map(|_| ())
     }
 
     fn stack(&self, fcx: &Cx, opening: &Opening) -> PortStack {

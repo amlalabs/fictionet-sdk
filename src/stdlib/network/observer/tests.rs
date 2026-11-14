@@ -1,13 +1,12 @@
 use super::*;
 
 use std::collections::BTreeSet;
-use std::sync::Arc;
 
+use fictionet::Seed;
 use fictionet::stdlib::layer::{Budget, Child, Closing, Driver, ScopeSource};
 use fictionet::stdlib::network::ip;
 use fictionet::stdlib::network::packet::{Capture, Ingress, Scopes};
 use fictionet::time::Instant;
-use fictionet::{Seed, SeededEntropy};
 
 const CLIENT: &str = "192.0.2.1:40000";
 const SERVER: &str = "192.0.2.2:80";
@@ -80,6 +79,7 @@ impl Seen {
 
 /// An observer driven packet by packet, granting credit as children open.
 struct Watch {
+    world: fictionet::stdlib::layer::LayerWorld,
     tcp: Driver<Observer>,
     number: u64,
     grant: bool,
@@ -92,9 +92,10 @@ struct Watch {
 impl Watch {
     fn new(limits: Limits) -> Watch {
         Watch {
+            world: fictionet::stdlib::layer::LayerWorld::new(64 << 20),
             tcp: Driver::new(
                 Observer::new(&ScopeSource::default(), limits),
-                Arc::new(SeededEntropy::new(Seed::from_u64(3))),
+                fictionet::Stream::new(Seed::from_u64(3)),
                 Budget::unlimited(),
                 Instant::ZERO,
             ),
@@ -161,7 +162,9 @@ impl Watch {
         packet.truncate(packet.len() - std::mem::take(&mut self.cut));
         let packet = ObservedIpPacket::observed(Chunk::unpaid(packet), ingress);
         assert!(matches!(
-            self.tcp.deliver(PacketEvent::Packet(packet)),
+            self.world.enter(self.tcp.now(), |room| self
+                .tcp
+                .deliver(room, PacketEvent::Packet(packet))),
             Ok(Admit::Taken)
         ));
         self.drain()
@@ -170,7 +173,9 @@ impl Watch {
     /// Ends the capture.
     fn finish(&mut self) -> Seen {
         assert!(matches!(
-            self.tcp.deliver(PacketEvent::Ended),
+            self.world.enter(self.tcp.now(), |room| self
+                .tcp
+                .deliver(room, PacketEvent::Ended)),
             Ok(Admit::Taken)
         ));
         self.drain()
@@ -183,9 +188,11 @@ impl Watch {
         };
         loop {
             let mut batch = Vec::new();
-            self.tcp.send_above(|event| {
-                batch.push(event);
-                Admit::Taken
+            self.world.enter(self.tcp.now(), |room| {
+                self.tcp.send_above(room, |event| {
+                    batch.push(event);
+                    Admit::Taken
+                })
             });
             if batch.is_empty() {
                 break;
@@ -194,7 +201,13 @@ impl Watch {
                 match event {
                     MuxEvent::Opened(child, info, _) => {
                         if self.grant {
-                            assert!(self.tcp.command(child.grant(u64::MAX)).is_ok());
+                            assert!(
+                                self.world
+                                    .enter(self.tcp.now(), |room| self
+                                        .tcp
+                                        .command(room, child.grant(u64::MAX)))
+                                    .is_ok()
+                            );
                         }
                         seen.opened.push((child.id(), info));
                         self.handles.push(child);
@@ -893,7 +906,9 @@ fn the_capture_end_finishes_open_directions() {
     );
     // Nothing comes after the capture's end.
     assert!(matches!(
-        tcp.tcp.deliver(PacketEvent::Ended),
+        tcp.world.enter(tcp.tcp.now(), |room| tcp
+            .tcp
+            .deliver(room, PacketEvent::Ended)),
         Ok(Admit::Closed(PacketEvent::Ended))
     ));
 }
@@ -979,7 +994,11 @@ fn data_waits_for_credit_within_a_bound() {
     // A sibling with credit still gets its bytes.
     let sibling = tcp.send(Scope::ROOT, "192.0.2.3:1", SERVER, 1, 0, 0x18, b"x");
     let handle = tcp.handles.pop().unwrap();
-    assert!(tcp.tcp.command(handle.grant(1)).is_ok());
+    assert!(
+        tcp.world
+            .enter(tcp.tcp.now(), |room| tcp.tcp.command(room, handle.grant(1)))
+            .is_ok()
+    );
     let got = tcp.drain();
     assert_eq!(got.events, [(sibling.opened[0].0, data(0, b"x", Some(0)))]);
     // The stalled child is evicted once it holds too much.
@@ -1013,11 +1032,20 @@ fn closing_an_old_child_cannot_detach_its_replacement() {
     let replacement = tcp.up(200, 0x02, b"new");
     let id = replacement.opened[0].0;
     assert_ne!(first.opened[0].0, id);
-    assert!(tcp.tcp.command(old.close(Closing::Done)).unwrap().moved());
+    assert!(
+        tcp.world
+            .enter(tcp.tcp.now(), |room| tcp
+                .tcp
+                .command(room, old.close(Closing::Done)))
+            .unwrap()
+            .moved()
+    );
     tcp.grant = true;
     assert!(
-        tcp.tcp
-            .command(tcp.handles[0].grant(u64::MAX))
+        tcp.world
+            .enter(tcp.tcp.now(), |room| tcp
+                .tcp
+                .command(room, tcp.handles[0].grant(u64::MAX)))
             .unwrap()
             .moved()
     );
@@ -1035,7 +1063,13 @@ fn a_child_closed_from_above_gets_nothing_more() {
     let mut tcp = watch();
     tcp.up(100, 2, b"");
     let child = tcp.handles.pop().unwrap();
-    assert!(tcp.tcp.command(child.close(Closing::Done)).is_ok());
+    assert!(
+        tcp.world
+            .enter(tcp.tcp.now(), |room| tcp
+                .tcp
+                .command(room, child.close(Closing::Done)))
+            .is_ok()
+    );
     let after = tcp.up(101, 0x18, b"ignored");
     assert!(after.events.is_empty() && after.opened.is_empty());
     assert_eq!(after.late(), 7);

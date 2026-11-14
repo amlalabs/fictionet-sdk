@@ -42,11 +42,11 @@ impl Application for ZeroPort {
         &self,
         fcx: fictionet::Cx,
         arrival: Arrival,
-    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>> {
+    ) -> fictionet::RunPickStep<()> {
         use fictionet::tokio::ConnectionTokioExt;
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-        Box::pin(async move {
+        fictionet::RunPickStep::new(fictionet::Spawned::new(move |fcx| async move {
             let mut conn = arrival.conn.into_tokio(&fcx);
             let mut head = Vec::new();
             while !head.ends_with(b"\r\n\r\n") {
@@ -61,7 +61,7 @@ impl Application for ZeroPort {
                 )
                 .await;
             let _ = conn.shutdown().await;
-        })
+        })).map(|_| ())
     }
 }
 
@@ -288,13 +288,13 @@ impl Application for ResetSite {
         &self,
         fcx: fictionet::Cx,
         arrival: Arrival,
-    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>> {
+    ) -> fictionet::RunPickStep<()> {
         use fictionet::tokio::ConnectionTokioExt;
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
         let download = self.download;
         let reset = self.reset.lock().unwrap().take().unwrap();
-        Box::pin(async move {
+        fictionet::RunPickStep::new(fictionet::Spawned::new(move |fcx| async move {
             let mut conn = arrival.conn.into_tokio(&fcx);
             let mut head = Vec::new();
             while !head.ends_with(b"\r\n\r\n") {
@@ -317,7 +317,7 @@ impl Application for ResetSite {
             }
             reset.await.unwrap();
             arrival.socket.reset();
-        })
+        })).map(|_| ())
     }
 }
 
@@ -1593,9 +1593,7 @@ mod upstream {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
         run(move |fcx| async move {
-            let site = VHost::new(web::proxy(
-                &fcx,
-                std::sync::Arc::new(
+            let site = VHost::new(web::proxy(std::sync::Arc::new(
                     fictionet_host::Client::new(&fictionet::Budget::unlimited()).unwrap(),
                 ),
             )?);
@@ -1630,9 +1628,7 @@ mod upstream {
     async fn proxy_forwards_exact_hosts_even_when_the_site_is_default() {
         let (address, server) = origin().await;
         run(move |fcx| async move {
-            let site = VHost::new(web::proxy(
-                &fcx,
-                std::sync::Arc::new(
+            let site = VHost::new(web::proxy(std::sync::Arc::new(
                     fictionet_host::Client::new(&fictionet::Budget::unlimited()).unwrap(),
                 ),
             )?);
@@ -1655,9 +1651,7 @@ mod upstream {
     async fn forward_accepts_fallback_hosts_at_its_fixed_origin() {
         let (address, server) = origin().await;
         run(move |fcx| async move {
-            let site = VHost::new(web::forward(
-                &fcx,
-                format!("http://{address}").parse()?,
+            let site = VHost::new(web::forward(format!("http://{address}").parse()?,
                 std::sync::Arc::new(
                     fictionet_host::Client::new(&fictionet::Budget::unlimited()).unwrap(),
                 ),

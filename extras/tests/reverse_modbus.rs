@@ -34,7 +34,7 @@ async fn connect(
         )
         .start(fcx, attachments)?;
     let endpoint = tcp::endpoint(fcx, attacher.attach("field")?, peer);
-    Ok(endpoint.connect(fcx, SocketAddr::new(server, port)).await?)
+    Ok(fcx.run(endpoint.connect(fcx, SocketAddr::new(server, port))).await?)
 }
 
 async fn request(fcx: &Cx, conn: &mut tcp::TcpConnection) -> fictionet::Result<Frame> {

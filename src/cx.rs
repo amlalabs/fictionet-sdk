@@ -190,7 +190,7 @@ impl Cx {
         let id = self.region.id;
         if self
             .run
-            .state(|state| state.regions.poll_done(id, cx.waker()))
+            .state(|state| state.poll_region_done(id, cx.waker()))
         {
             Poll::Ready(())
         } else {
@@ -456,6 +456,39 @@ impl Cx {
         crate::Entropy::fill_random(&self.run.environment.entropy, out);
     }
 
+    /// An independent stream named by protocol facts. Its bytes depend
+    /// on the run's seed and `label`, regardless of other random draws.
+    pub fn stream(&self, label: crate::Label<'_>) -> crate::Stream {
+        self.run.environment.entropy.child(label)
+    }
+
+    pub(crate) fn with_entropy<T>(&self, body: impl FnOnce(&mut crate::Stream) -> T) -> T {
+        self.run.environment.entropy.with_stream(body)
+    }
+
+    /// A fresh connection stream named by its addresses and opening order.
+    /// Derivation retains no history of closed connections.
+    pub fn connection_stream(&self, info: &crate::stdlib::network::ConnInfo) -> crate::Stream {
+        let nth = self.run.environment.next_connection();
+        match (info.local, info.peer) {
+            (Some(local), Some(remote)) => self.stream(crate::Label::Tcp { local, remote, nth }),
+            _ => {
+                let mut stream = self.stream(crate::Label::Named("unnamed connection"));
+                if let Some(local) = info.local {
+                    stream = stream
+                        .child(crate::Label::Named("local"))
+                        .child(crate::Label::Udp(local));
+                }
+                if let Some(remote) = info.peer {
+                    stream = stream
+                        .child(crate::Label::Named("remote"))
+                        .child(crate::Label::Udp(remote));
+                }
+                stream.child(crate::Label::Child(u64::from(nth)))
+            }
+        }
+    }
+
     /// A random 64-bit number: the next eight bytes of the run's stream
     /// ([`fill_random`](Self::fill_random)), read as little-endian.
     pub fn random_u64(&self) -> u64 {
@@ -552,6 +585,60 @@ impl Cx {
             run: self.run.clone(),
             seq,
         }
+    }
+
+    /// Starts a step in this context's region, as [`spawn`](Self::spawn)
+    /// starts a future. Cancelling the region cancels the step and lets
+    /// it release what it holds. An error fails the region.
+    #[track_caller]
+    pub fn spawn_step<T>(&self, make: impl FnOnce(Cx) -> T) -> Task
+    where
+        T: RunStep<Output = crate::Result> + Unpin + Send + 'static,
+    {
+        self.spawn(|fcx| {
+            let step = make(fcx.clone());
+            async move { fcx.until_cancelled(step).await }
+        })
+    }
+
+    /// Admits a task while its caller already holds the world's environment.
+    pub(crate) fn spawn_in<Fut>(
+        &self,
+        env: &mut crate::world::Env<'_, AsyncState, RunProc>,
+        future: Fut,
+    ) -> Task
+    where
+        Fut: Future<Output = crate::Result> + Send + 'static,
+    {
+        Task {
+            run: self.run.clone(),
+            seq: env.state().admit(self.region.id, Box::pin(future)),
+        }
+    }
+
+    /// Starts a step in this context's region while the caller already
+    /// holds the run's environment. The step belongs to the region, not
+    /// to the calling proc: cancelling that region cancels the step.
+    /// Unlike [`spawn_step`](Self::spawn_step), this borrows the supplied
+    /// environment instead of borrowing the run again.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `env` belongs to a different run from this context.
+    pub fn spawn_step_in<T>(
+        &self,
+        env: &mut crate::world::Env<'_, AsyncState, RunProc>,
+        step: T,
+    ) -> Task
+    where
+        T: RunStep<Output = crate::Result> + Unpin + Send + 'static,
+    {
+        assert!(
+            env.state().run.as_ptr() == Arc::as_ptr(&self.run),
+            "context and environment belong to the same run"
+        );
+        let fcx = self.clone();
+        self.spawn_in(env, async move { fcx.until_cancelled(step).await })
     }
 
     /// Waits until no task of this run is ready, before a lab's clock
@@ -683,7 +770,7 @@ impl Cx {
     fn child_region(&self) -> Arc<RegionKey> {
         self.run.state(|state| {
             let id = state.regions.add(Some(self.region.id));
-            RegionKey::new(id, &state.regions, &self.run)
+            RegionKey::new(id, &mut state.regions, &self.run)
         })
     }
 
@@ -1100,8 +1187,7 @@ impl Drop for Task {
 /// - Waits that cannot fail any other way return this value:
 ///   [`Cx::sleep`], [`Cx::sleep_until`], [`Cx::yield_now`],
 ///   [`Attachments::get`](crate::Attachments::get),
-///   [`Attachments::next`](crate::Attachments::next) and
-///   [`Ports::next`](crate::stdlib::network::ports::Ports::next).
+///   [`Attachments::next`](crate::Attachments::next).
 /// - Waits with an error type of their own return its `Cancelled` variant,
 ///   which `?` makes from this value and whose
 ///   [`source`](std::error::Error::source) is this value:

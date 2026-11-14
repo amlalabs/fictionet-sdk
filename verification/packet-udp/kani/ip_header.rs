@@ -160,6 +160,7 @@ fn reference_without_carry(data: &[u8]) -> u16 {
 /// fail on "the sum without its carry".
 #[kani::proof]
 #[kani::unwind(10)]
+#[kani::should_panic]
 fn checksum_without_the_end_around_carry() {
     let bytes: [u8; 9] = kani::any();
     let n: usize = kani::any();
@@ -174,6 +175,7 @@ fn checksum_without_the_end_around_carry() {
 /// on "the payload ends at the total length".
 #[kani::proof]
 #[kani::unwind(4)]
+#[kani::should_panic]
 fn ipv4_truncated_reads_to_the_total_length() {
     let bytes: [u8; 24] = kani::any();
     let n: usize = kani::any();
@@ -193,6 +195,7 @@ fn ipv4_truncated_reads_to_the_total_length() {
 /// verifying checksum".
 #[kani::proof]
 #[kani::unwind(8)]
+#[kani::should_panic]
 fn ipv4_parse_without_the_header_checksum() {
     let mut bytes: [u8; 24] = kani::any();
     bytes[0] = 0x40 | (bytes[0] & 0x0f);
@@ -209,6 +212,7 @@ fn ipv4_parse_without_the_header_checksum() {
 /// is the original's".
 #[kani::proof]
 #[kani::unwind(7)]
+#[kani::should_panic]
 fn ipv6_stripping_keeping_the_payload_length() {
     use protocol::{AUTH, DEST_OPTIONS, FRAGMENT, HOP_BY_HOP, ROUTING};
     let extension =

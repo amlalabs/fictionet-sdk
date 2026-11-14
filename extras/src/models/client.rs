@@ -356,7 +356,7 @@ impl Transport for Https {
                     .parse()
                     .map_err(|_| "Invalid provider host")?,
             );
-            let forward = web::forward(cx, self.origin.clone(), self.client.clone())
+            let forward = web::forward(self.origin.clone(), self.client.clone())
                 .map_err(|e| e.to_string())?;
             let observer = self.observer.lock().unwrap().clone();
             let response = transport::forward(cx, &forward, observer.as_ref(), request)

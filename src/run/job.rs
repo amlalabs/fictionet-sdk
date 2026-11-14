@@ -15,8 +15,8 @@ use std::task::{Context, Poll, Wake, Waker};
 
 use super::region::RegionKey;
 use super::task::BoxFuture;
-use super::{AsyncState, Inbox, OUTSIDE, RunProc};
-use crate::stdlib::layer::{ByteStream, LayerWork, Top, Works};
+use super::{AsyncState, Inbox, KeptWorks, OUTSIDE, RunProc};
+use crate::stdlib::layer::{ByteStream, LayerWork, Top};
 use crate::stdlib::services::stack::{Boxed, ErasedWork};
 use crate::sync::Mutex;
 use crate::world::{AskId, Env, Step};
@@ -24,10 +24,10 @@ use crate::{Cancelled, Cx};
 
 /// A world state whose steps can start async code as tasks: the run's
 /// [`AsyncState`]. A step that runs async code bounds the state by this.
-pub trait Spawn {
+pub trait Spawn: Waking {
     /// Starts `start` as a task, with a region made for its job inside
     /// `parent`. When `parent` is `None`, it goes inside the region of the
-    /// runner whose work is stepped now ([`TaskWorks`]), or else of the task
+    /// runner whose work is stepped now, or else of the task
     /// stepped now. The task's waker answers `ask`. Returns the job's region,
     /// or `None` when the job never runs: the run has gone, no region was
     /// given outside a task, or the region takes no more tasks. The task's
@@ -46,13 +46,69 @@ pub trait Spawn {
 
 /// The task a [`Spawned`] starts, given the job's context and the waker
 /// that answers the step's ask.
-pub struct JobStart(Box<dyn FnOnce(Cx, Waker) -> BoxFuture + Send>);
+pub struct JobStart(Box<dyn FnOnce(Cx, super::region::RegionId, Waker) -> BoxFuture + Send>);
 
 /// A region that the job of a [`Spawned`] runs in, or that jobs are
 /// started in ([`Spawned::within`]). The region is kept while this is
 /// held.
 #[derive(Clone)]
 pub struct JobRegion(Arc<RegionKey>);
+
+impl JobRegion {
+    pub(super) fn current(state: &mut AsyncState) -> Option<Self> {
+        if let Some(parent) = &state.job_parent {
+            return Some(parent.clone());
+        }
+        let run = state.run.upgrade()?;
+        let region = state
+            .tasks
+            .current
+            .and_then(|seq| state.tasks.live.get(&seq))?
+            .region;
+        Some(Self(RegionKey::new(region, &mut state.regions, &run)))
+    }
+}
+
+/// Supplies the runtime context for work stepped by a native protocol proc.
+/// It borrows the region's identity; the work controls its own lifetime.
+#[derive(fictionet_buf::Audit)]
+pub(crate) struct RegionWork<W> {
+    work: W,
+    #[audit(skip)]
+    region: JobRegion,
+}
+
+impl<W> RegionWork<W> {
+    pub(crate) fn new(region: JobRegion, work: W) -> Self {
+        Self { work, region }
+    }
+}
+
+pub(crate) fn in_job_region<R>(
+    env: &mut Env<'_, AsyncState, RunProc>,
+    region: Option<&JobRegion>,
+    body: impl FnOnce(&mut Env<'_, AsyncState, RunProc>) -> R,
+) -> R {
+    let previous = std::mem::replace(&mut env.state().job_parent, region.cloned());
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| body(env)));
+    env.state().job_parent = previous;
+    match result {
+        Ok(value) => value,
+        Err(panic) => std::panic::resume_unwind(panic),
+    }
+}
+
+impl<W: Step<AsyncState, RunProc>> Step<AsyncState, RunProc> for RegionWork<W> {
+    type Output = W::Output;
+    fn step(&mut self, env: &mut Env<'_, AsyncState, RunProc>) -> Poll<Self::Output> {
+        in_job_region(env, Some(&self.region), |env| self.work.step(env))
+    }
+    fn cancel(self, env: &mut Env<'_, AsyncState, RunProc>) {
+        in_job_region(env, Some(&self.region), |env| self.work.cancel(env));
+    }
+}
+
+impl<W: LayerWork<AsyncState, RunProc>> LayerWork<AsyncState, RunProc> for RegionWork<W> {}
 
 impl Cx {
     /// This context's [region](Cx#regions), for jobs to start in
@@ -84,14 +140,14 @@ impl Spawn for AsyncState {
             },
         };
         let id = self.regions.add(Some(parent));
-        let key = RegionKey::new(id, &self.regions, &run);
+        let key = RegionKey::new(id, &mut self.regions, &run);
         let job = Cx::for_job(run.clone(), key.clone());
         let waker = Waker::from(Arc::new(Answer {
             ask,
             sent: AtomicBool::new(false),
             queue: run.queue.clone(),
         }));
-        if self.admit(parent, (start.0)(job, waker)).is_none() {
+        if self.admit(id, (start.0)(job, parent, waker)).is_none() {
             // The job's region goes with the job that never ran in it.
             self.cancel_region(id, false);
             return None;
@@ -134,19 +190,50 @@ pub trait Waking {
 /// ([`Waking::keep_ask`]): dropped, it has the world forget the ask at the
 /// run's next turn. [`let_go`](Self::let_go) lets go of it without that,
 /// for an ask its holder forgot itself.
-pub struct KeptAsk(Option<(AskId, Arc<Inbox>)>);
+pub struct KeptAsk {
+    ask: AskId,
+    release: Option<AskRelease>,
+}
+
+enum AskRelease {
+    Run(super::Release, Arc<Inbox>),
+    World(Box<dyn FnOnce(AskId) + Send>),
+}
 
 impl KeptAsk {
+    /// Keeps an ask until this hold is dropped. The world supplies a release
+    /// callback that queues forgetting the ask at its next owner step.
+    pub fn new(ask: AskId, release: impl FnOnce(AskId) + Send + 'static) -> Self {
+        Self {
+            ask,
+            release: Some(AskRelease::World(Box::new(release))),
+        }
+    }
+
+    /// The ask this hold owns.
+    pub fn id(&self) -> AskId {
+        self.ask
+    }
+
+    pub(super) fn outside(mut self) -> Self {
+        if let Some(AskRelease::Run(release, _)) = &mut self.release {
+            *release = super::Release::Outside(self.ask);
+        }
+        self
+    }
+
     /// Lets go of the hold: the ask was forgotten through an `Env`.
     pub fn let_go(mut self) {
-        self.0 = None;
+        self.release = None;
     }
 }
 
 impl Drop for KeptAsk {
     fn drop(&mut self) {
-        if let Some((ask, queue)) = self.0.take() {
-            queue.push(|q| q.released.push(super::Release::Ask(ask)));
+        match self.release.take() {
+            Some(AskRelease::Run(release, queue)) => queue.push(|q| q.released.push(release)),
+            Some(AskRelease::World(release)) => release(self.ask),
+            None => {}
         }
     }
 }
@@ -184,7 +271,13 @@ impl Waking for AsyncState {
     }
 
     fn keep_ask(&mut self, ask: AskId) -> KeptAsk {
-        KeptAsk(self.run.upgrade().map(|run| (ask, run.queue.clone())))
+        KeptAsk {
+            ask,
+            release: self
+                .run
+                .upgrade()
+                .map(|run| AskRelease::Run(super::Release::Ask(ask), run.queue.clone())),
+        }
     }
 }
 
@@ -255,7 +348,7 @@ pub struct Spawned<T> {
     start: Option<JobStart>,
     parent: Option<JobRegion>,
     output: Arc<Mutex<Option<T>>>,
-    ask: Option<AskId>,
+    ask: Option<KeptAsk>,
     job: Option<JobRegion>,
 }
 
@@ -268,7 +361,7 @@ impl<T: Send + 'static> Spawned<T> {
     {
         let output = Arc::new(Mutex::new(None));
         let hand = output.clone();
-        let start = move |job: Cx, waker: Waker| -> BoxFuture {
+        let start = move |job: Cx, parent, waker: Waker| -> BoxFuture {
             let answer = AnswerOnDrop(waker);
             Box::pin(async move {
                 if let Ok(out) = job.race(None, code(job.clone())).await {
@@ -280,10 +373,14 @@ impl<T: Send + 'static> Spawned<T> {
                 // its tasks have ended: its region's error is the task's.
                 poll_fn(|cx| job.poll_job_context_released(cx)).await;
                 poll_fn(|cx| job.poll_region_done(cx)).await;
-                match job.take_region_error() {
-                    Some(error) => Err(error),
-                    None => Ok(()),
+                if let Some(error) = job.take_region_error() {
+                    job.run.state(|state| {
+                        if state.regions.fail(parent, error) {
+                            state.wake_everyone();
+                        }
+                    });
                 }
+                Ok(())
             }) as Pin<Box<_>>
         };
         Spawned {
@@ -313,22 +410,25 @@ impl<S: Spawn, P, T> Step<S, P> for Spawned<T> {
                 env.forget(ask);
                 return Poll::Ready(Err(Cancelled));
             }
-            self.ask = Some(ask);
+            self.ask = Some(env.state().keep_ask(ask));
         }
         let ask = self
             .ask
+            .as_ref()
+            .map(KeptAsk::id)
             .expect("a job's step is not stepped after its output");
         if !env.answered(ask) {
             return Poll::Pending;
         }
-        self.ask = None;
+        self.ask.take().unwrap().let_go();
         let output = self.output.lock().take();
         Poll::Ready(output.ok_or(Cancelled))
     }
 
-    fn cancel(self, env: &mut Env<'_, S, P>) {
-        if let Some(ask) = self.ask {
-            env.forget(ask);
+    fn cancel(mut self, env: &mut Env<'_, S, P>) {
+        if let Some(ask) = self.ask.take() {
+            env.forget(ask.id());
+            ask.let_go();
         }
         if let Some(job) = &self.job {
             env.state().cancel_job(job);
@@ -336,11 +436,29 @@ impl<S: Spawn, P, T> Step<S, P> for Spawned<T> {
     }
 }
 
+impl<T> Drop for Spawned<T> {
+    fn drop(&mut self) {
+        if self.ask.is_some() {
+            if let Some(job) = &self.job {
+                job.0.cancel();
+            }
+        }
+    }
+}
+
 /// What the output holds, while it waits for the step, is the step's.
 impl<T: fictionet_buf::Audit> fictionet_buf::Audit for Spawned<T> {
     fn audit(&self, held: &mut fictionet_buf::Held) {
-        if let Some(output) = &*self.output.lock() {
-            output.audit(held);
+        if self.start.is_some() {
+            held.unseen::<JobStart>();
+        }
+        if self.job.is_some() {
+            held.unseen::<BoxFuture>();
+        }
+        if held.first(Arc::as_ptr(&self.output)) {
+            if let Some(output) = &*self.output.lock() {
+                output.audit(held);
+            }
         }
     }
 }
@@ -366,7 +484,16 @@ pub struct InRegion<T, O> {
     /// The step's output, kept while its region's tasks end.
     output: Option<Result<O, Cancelled>>,
     /// What the region's end wakes.
-    ask: Option<AskId>,
+    ask: Option<KeptAsk>,
+}
+
+impl<T: fictionet_buf::Audit, O: fictionet_buf::Audit> fictionet_buf::Audit for InRegion<T, O> {
+    fn audit(&self, held: &mut fictionet_buf::Held) {
+        self.step.audit(held);
+        if let Some(Ok(output)) = &self.output {
+            output.audit(held);
+        }
+    }
 }
 
 /// Nothing in it is pinned: its step is moved and stepped by `&mut`, and
@@ -393,7 +520,7 @@ impl<T, O> InRegion<T, O> {
         if self.region.is_none() {
             let run = state.run.upgrade()?;
             let id = state.regions.add(Some(self.parent.0.id));
-            self.region = Some(JobRegion(RegionKey::new(id, &state.regions, &run)));
+            self.region = Some(JobRegion(RegionKey::new(id, &mut state.regions, &run)));
         }
         self.region.clone()
     }
@@ -429,17 +556,21 @@ where
             env.state().cancel_region(id, true);
         }
         // The output waits for the region's tasks to end.
-        let ask = match self.ask {
-            Some(ask) => ask,
-            None => *self.ask.insert(env.ask()),
+        let ask = match &self.ask {
+            Some(ask) => ask.id(),
+            None => {
+                let ask = env.ask();
+                self.ask = Some(env.state().keep_ask(ask));
+                ask
+            }
         };
         let _ = env.ask_again(ask);
         let waker = env.state().answering(ask);
-        if !env.state().regions.poll_done(id, &waker) {
+        if !env.state().regions.poll_done(id, 0, &waker) {
             return Poll::Pending;
         }
         env.forget(ask);
-        self.ask = None;
+        self.ask.take().unwrap().let_go();
         Poll::Ready(self.output.take().unwrap_or(Err(Cancelled)))
     }
 
@@ -448,10 +579,19 @@ where
             step.cancel(env);
         }
         if let Some(ask) = self.ask.take() {
-            env.forget(ask);
+            env.forget(ask.id());
+            ask.let_go();
         }
         if let Some(region) = &self.region {
             env.state().cancel_region(region.0.id, false);
+        }
+    }
+}
+
+impl<T, O> Drop for InRegion<T, O> {
+    fn drop(&mut self) {
+        if let Some(region) = &self.region {
+            region.0.cancel();
         }
     }
 }
@@ -462,9 +602,9 @@ where
 /// Every piece of layer work of the run's world is one. A runner writes
 /// the bound without naming the world's state or proc type, as it writes
 /// [`RunStep`](crate::RunStep) for a step.
-pub trait RunWork: LayerWork<AsyncState, RunProc> + Send {}
+pub trait RunWork: LayerWork<AsyncState, RunProc, Output: Send + 'static> + Send + 'static {}
 
-impl<T: LayerWork<AsyncState, RunProc> + Send> RunWork for T {}
+impl<T: LayerWork<AsyncState, RunProc, Output: Send + 'static> + Send + 'static> RunWork for T {}
 
 /// A boxed stack's work in the run's world, for a stack the world's author
 /// picks at run time, such as a host's port: see
@@ -480,15 +620,10 @@ pub type RunPickStep<T> = crate::stdlib::services::tls::BoxedStep<AsyncState, Ru
 /// in the run's tasks: a [`Boxed`] stack with [`RunBoxedWork`].
 pub type RunBoxed<Lo = ByteStream, Up = Top> = Boxed<Lo, Up, RunBoxedWork>;
 
-/// The work a stack handed a runner that is an async task of the run, in
-/// a [`Works`] table stepped with the `Env` of the task being polled.
-///
-/// The table's places are charged to that task's node. Dropped, it
-/// cancels its work through the `Env` lent then, as a [`Run`](crate::Run)
-/// dropped before it is done does; dropped where no `Env` is lent, its
-/// work holds what it holds until the world goes.
+/// A runtime handle to a stack's work, owned by a separate proc.
+/// Moving the handle preserves that owner; dropping it cancels the work.
 pub struct TaskWorks<W: RunWork> {
-    works: Works<W>,
+    works: KeptWorks<W>,
     fcx: Cx,
 }
 
@@ -496,7 +631,7 @@ impl<W: RunWork> TaskWorks<W> {
     /// No work yet, for a runner in the run of `fcx`.
     pub fn new(fcx: &Cx) -> TaskWorks<W> {
         TaskWorks {
-            works: Works::new(),
+            works: KeptWorks::default(),
             fcx: fcx.clone(),
         }
     }
@@ -504,6 +639,36 @@ impl<W: RunWork> TaskWorks<W> {
     /// The context of the run the work runs in.
     pub fn cx(&self) -> &Cx {
         &self.fcx
+    }
+
+    /// Runs one transition under the owner of this handle's resources.
+    /// Panics outside a task or after the resource owner has retired.
+    pub fn enter<R>(&mut self, call: impl FnOnce(&mut Env<'_, AsyncState, RunProc>) -> R) -> R {
+        let region = self.fcx.job_region();
+        self.fcx
+            .run
+            .lend
+            .borrow(|env| {
+                in_job_region(env, Some(&region), |env| self.works.enter(env, call))
+                    .expect("the resource owner is live")
+            })
+            .unwrap_or_else(|| panic!("{OUTSIDE}"))
+    }
+
+    /// Runs a complete layer and work turn under their shared owner.
+    pub fn turn<R>(
+        &mut self,
+        call: impl FnOnce(&mut Env<'_, AsyncState, RunProc>, &mut Works<W>) -> R,
+    ) -> R {
+        let region = self.fcx.job_region();
+        self.fcx
+            .run
+            .lend
+            .borrow(|env| {
+                in_job_region(env, Some(&region), |env| self.works.turn(env, call))
+                    .expect("the resource owner is live")
+            })
+            .unwrap_or_else(|| panic!("{OUTSIDE}"))
     }
 
     /// How many pieces of work are running.
@@ -522,13 +687,17 @@ impl<W: RunWork> TaskWorks<W> {
     /// # Panics
     ///
     /// Outside the run's tasks.
-    pub fn take(&mut self, next: impl FnMut() -> Option<W>) -> bool {
+    pub fn take(
+        &mut self,
+        next: impl FnMut(&mut Env<'_, AsyncState, RunProc>) -> Option<W>,
+    ) -> bool {
         let works = &mut self.works;
+        let region = self.fcx.job_region();
         let took = self
             .fcx
             .run
             .lend
-            .borrow(|env| works.take(env, next))
+            .borrow(|env| in_job_region(env, Some(&region), |env| works.take(env, next)))
             .unwrap_or_else(|| panic!("{OUTSIDE}"));
         self.fcx.run.cancel_queued();
         took
@@ -546,7 +715,7 @@ impl<W: RunWork> TaskWorks<W> {
     pub fn step<E>(
         &mut self,
         cx: &Context<'_>,
-        mut done: impl FnMut(W::Output) -> Result<(), E>,
+        mut done: impl FnMut(&mut Env<'_, AsyncState, RunProc>, W::Output) -> Result<(), E>,
     ) -> Result<bool, E> {
         let works = &mut self.works;
         let region = self.fcx.job_region();
@@ -554,9 +723,9 @@ impl<W: RunWork> TaskWorks<W> {
             // The jobs the work starts are the runner's, wherever the task
             // that polls it is: they end with the runner's region, and fail
             // it, not the task's.
-            let around = env.state().job_parent.replace(region);
-            let stepped = works.step(env, |_, output| done(output));
-            env.state().job_parent = around;
+            let stepped = in_job_region(env, Some(&region), |env| {
+                works.step(env, |env, output| done(env, output))
+            });
             match stepped {
                 Ok(false) => Poll::Pending,
                 finished => Poll::Ready(finished),
@@ -566,13 +735,6 @@ impl<W: RunWork> TaskWorks<W> {
             Poll::Ready(finished) => finished,
             Poll::Pending => Ok(false),
         }
-    }
-}
-
-impl<W: RunWork> Drop for TaskWorks<W> {
-    fn drop(&mut self) {
-        let works = &mut self.works;
-        let _ = self.fcx.run.lend.borrow(|env| works.cancel(env));
     }
 }
 

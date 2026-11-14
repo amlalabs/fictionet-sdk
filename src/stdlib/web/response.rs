@@ -26,7 +26,7 @@ impl Facts {
 
 /// A handler's response, with explicit protocol and observation metadata.
 #[derive(Audit)]
-pub struct Response {
+pub struct Response<U = UpgradeHandler> {
     /// HTTP status.
     #[audit(skip)]
     pub status: StatusCode,
@@ -35,8 +35,7 @@ pub struct Response {
     /// The response body.
     pub body: Body,
     /// Work to run after handing the HTTP connection over.
-    #[audit(skip)]
-    pub upgrade: Option<UpgradeHandler>,
+    pub upgrade: Option<U>,
     /// A virtual host's built-in answer, when routing generated the response.
     #[audit(skip)]
     pub answer: Option<Answer>,
@@ -51,11 +50,11 @@ pub struct Response {
 pub struct ResponseKey {
     status: u16,
     fields: crate::stdlib::protocols::fields::FieldsKey,
-    body: fictionet_buf::ChunkKey,
+    body: super::httpd::BodyKey,
     answer: Option<Answer>,
 }
 
-impl Response {
+impl<U> Response<U> {
     #[cfg(feature = "explore")]
     pub(crate) fn exploration_key(&self, storage: &mut fictionet_buf::Exploration) -> ResponseKey {
         assert!(
@@ -86,6 +85,17 @@ impl Response {
         }
     }
 
+    pub(crate) fn observed(&self, budget: &Budget) -> Option<ObservedResponse> {
+        Some(ObservedResponse {
+            status: self.status,
+            fields: self.fields.copy_in(budget)?,
+            answer: self.answer,
+            facts: self.facts.clone(),
+        })
+    }
+}
+
+impl Response {
     /// Explicitly allocates field records from an external HTTP response.
     /// Only the named metadata types cross this boundary.
     pub fn from_http(response: http::Response<Body>) -> Self {
@@ -98,15 +108,6 @@ impl Response {
             answer: parts.extensions.remove::<Answer>(),
             facts: parts.extensions.remove::<Facts>(),
         }
-    }
-
-    pub(crate) fn observed(&self, budget: &Budget) -> Option<ObservedResponse> {
-        Some(ObservedResponse {
-            status: self.status,
-            fields: self.fields.copy_in(budget)?,
-            answer: self.answer,
-            facts: self.facts.clone(),
-        })
     }
 }
 

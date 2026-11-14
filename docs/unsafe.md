@@ -153,23 +153,9 @@ argument sizes are the critical obligations.
 
 ## TCP backing store
 
-| Original site | Verdict and invariant |
-| --- | --- |
-| `Pages` in `src/stdlib/network/tcp/engine.rs` | Send and Sync share mapping ownership only. Private, nonoverlapping buffer halves expose bytes through borrows of each half. Reclamation requires exclusive access to the socket and no outstanding slices. |
-| `src/stdlib/network/tcp/engine.rs:554` | Keep, harden constructor: fresh private writable anonymous mapping; check MAP_FAILED. Added checked multiplication, nonzero/isize bounds, and rejection/unmapping of a successful null address before creating slices. Public buffer options already clamp sizes, so no public oversized-allocation exploit was found. |
-| `src/stdlib/network/tcp/engine.rs:571` | Keep: MADV_NOHUGEPAGE covers the live owned allocation and prevents neighboring queues sharing reclamation costs. |
-| `MappedHalf` in `src/stdlib/network/tcp/engine.rs` | Each half owns a reference to its mapping. Shared and mutable slices borrow that half for the current access. No static slice is manufactured. Removing or moving a socket carries the mapping owners with its buffers, independently of engine field order or reclamation handles. |
-| `src/stdlib/network/tcp/engine.rs:606`, `src/stdlib/network/tcp/engine.rs:610`, `src/stdlib/network/tcp/engine.rs:832` | Keep with the limitation below: release_quiet requires empty receive/send queues and no out-of-order assembler data. Every current call passes these checks before MADV_DONTNEED. |
-| `src/stdlib/network/tcp/engine.rs:619` | Keep test-only: mincore output has initialized space for one byte per page; accounting assumes 4096-byte pages on the tested Linux host. |
-| `Pages::drop` in `src/stdlib/network/tcp/engine.rs` | The last owning reference unmaps precisely the original mapping. Socket buffers retain their own references until dropped. |
-| The wasm `Pages` implementation | Pages is uninhabited; mapped socket creation returns none and reclamation cannot execute. Heap buffers remain the fallback. |
-
-The socket buffers structurally own the mapping. MADV_DONTNEED runs only with
-exclusive socket access, empty receive and send queues, and no out-of-order
-assembler data. Buffer slices exist only during buffer operations, so none
-survive into reclamation. Tests cover ownership through socket removal and
-moves, buffer reuse after reclamation, and final owner release. No Miri
-validation is claimed.
+The native TCP layer uses owned chunks. The old mapped pages, manual
+Send and Sync implementations, mapping reclamation, and their unsafe
+operations have been deleted.
 
 ## Host crate
 
@@ -246,7 +232,6 @@ They identify new unsafe blocks separately from the removed or moved sites above
 | `cli/src/linux.rs:147`, `cli/src/linux.rs:153` | Wrap: read/write derive pointers and lengths from exclusive/shared byte slices and preserve syscall results. |
 | `cli/src/linux.rs:164` | Wrap: write_packet constructs two live iovecs and performs one writev. |
 | `host/src/filesystem.rs:11`, `host/src/filesystem.rs:15` | Wrap: checked statvfs success precedes initialization assertion on aligned output storage. |
-| `src/stdlib/network/tcp/engine.rs:577` | Keep defensive cleanup: successful null mappings are unmapped rather than leaking or constructing invalid Rust slices. |
 | `demos/honeypot/src/deploy.rs:184` | Wrap: effective_uid owns the scalar-only geteuid call formerly repeated in permission checks. |
 | `src/world/poll.rs:44`, `src/world/poll.rs:47` | New, the real loop's wait: epoll_create1 and eventfd results pass cvt before OwnedFd takes each fresh descriptor once. Not built for the browser. |
 | `src/world/poll.rs:59` | New: epoll_ctl gets a complete initialized event whose lifetime covers the call; its token is an integer, not a pointer. |

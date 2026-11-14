@@ -13,9 +13,7 @@ use fictionet::world::{self, Step};
 use fictionet::{AsyncState, Cx, RunPickStep, RunProc, Seed};
 use fictionet_buf::Audit;
 use std::convert::Infallible;
-use std::future::Future;
 use std::net::Ipv4Addr;
-use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 use std::task::Poll;
 
@@ -220,8 +218,8 @@ struct Site {
     seen: Arc<Mutex<Seen>>,
 }
 impl Application for Site {
-    fn serve_connection(&self, _: Cx, _: Arrival) -> Pin<Box<dyn Future<Output = ()> + Send>> {
-        Box::pin(async {})
+    fn serve_connection(&self, _: Cx, _: Arrival) -> fictionet::RunPickStep<()> {
+        fictionet::RunPickStep::new(())
     }
     fn stack(&self, _: &Cx, opening: &Opening) -> PortStack {
         let mut seen = self.seen.lock().unwrap();
@@ -313,7 +311,7 @@ fn episode(case: Case, adapter: Adapter) -> Seen {
                 if case.protocols {
                     port.alpn = vec![vec![listener as u8, site as u8]];
                 }
-                port.tls_factory = tls::Factory::new(move |opening| {
+                port.tls_factory = fictionet::run::TlsFactory::new(move |opening| {
                     factory_seen
                         .lock()
                         .unwrap()
@@ -364,11 +362,11 @@ fn episode(case: Case, adapter: Adapter) -> Seen {
             fictionet::stdlib::network::ip::split_protocols(&cx, attacher.attach("client")?);
         let client =
             fictionet::stdlib::network::tcp::endpoint(&cx, tcp, Ipv4Addr::new(10, 0, 0, 2).into());
-        let mut conn = client
+        let mut conn = cx.run(client
             .connect(
                 &cx,
                 (Ipv4Addr::new(192, 0, 2, 10), 8443 + case.listener as u16).into(),
-            )
+            ))
             .await?;
         let _ = cx.until_cancelled(conn.read(&mut [0; 1])).await;
         let mut seen = seen.lock().unwrap();

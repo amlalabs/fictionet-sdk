@@ -35,7 +35,7 @@ fn a_program_connects_to_another_host_through_the_router() {
                     let tx = tx.clone();
                     async move {
                         let to = SocketAddr::new(ECHO_AT.into(), 7);
-                        let mut conn = machine.tcp.connect(&fcx, to).await?;
+                        let mut conn = fcx.run(machine.tcp.connect(&fcx, to)).await?;
                         let mut got = read_some(&fcx, &mut conn, b"hello\n".len()).await;
                         fcx.until_cancelled(conn.write_all(b"ping\n")).await?;
                         got.extend(read_some(&fcx, &mut conn, b"ping\n".len()).await);
@@ -188,9 +188,9 @@ fn a_host_added_while_running_is_reached_by_a_sandbox() {
             })
             .collect();
         assert_eq!(found, [LATE_AT]);
-        let mut conn = guest
+        let mut conn = fcx.run(guest
             .tcp
-            .connect(&fcx, SocketAddr::new(LATE_AT.into(), 7))
+            .connect(&fcx, SocketAddr::new(LATE_AT.into(), 7)))
             .await?;
         assert_eq!(read_some(&fcx, &mut conn, 6).await, b"hello\n");
         Ok(())

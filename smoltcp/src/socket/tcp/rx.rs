@@ -135,6 +135,10 @@ impl RxStore {
         &self.budget
     }
 
+    pub(crate) fn rebind_budget(&mut self, budget: &Budget) {
+        self.budget = budget.clone();
+    }
+
     /// Bytes ready and not yet read.
     pub(crate) fn len(&self) -> usize {
         self.unread
@@ -164,7 +168,6 @@ impl RxStore {
 
     /// Each chunk retained, ready and then waiting, for an exploration to
     /// read what pays for it.
-    #[cfg(feature = "explore")]
     pub(crate) fn chunks(&self) -> impl Iterator<Item = &Chunk> {
         let waiting = self.waiting.iter().map(|(_, chunk)| chunk);
         self.ready.iter().chain(waiting)
@@ -431,3 +434,5 @@ pub(crate) fn join_pair<'a>(
     }
     Ok(())
 }
+
+impl fictionet_buf::Audit for RxStore {fn audit(&self,held:&mut fictionet_buf::Held){self.ready.audit(held);self.waiting.audit(held);self.pool.audit(held);}}

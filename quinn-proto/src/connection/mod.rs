@@ -11,7 +11,7 @@ use crate::PacketBuffer;
 use bytes::Bytes;
 use frame::StreamMetaVec;
 
-use rand::{rngs::StdRng, RngExt, SeedableRng};
+use rand::RngExt;
 use thiserror::Error;
 use tracing::{debug, error, trace, trace_span, warn};
 
@@ -154,7 +154,7 @@ pub struct Connection {
     /// packet numbers it skips, the nonces of the tokens it sends, and the
     /// seed of each BBR controller it makes. A fork of the connection needs
     /// a fork of it that draws what the original would.
-    rng: StdRng,
+    rng: fictionet_buf::Stream,
     crypto: crypto::rustls::TlsSession,
     /// The CID we initially chose, for use during the handshake
     handshake_cid: ConnectionId,
@@ -309,7 +309,7 @@ pub(crate) struct Opening<'a> {
     pub(crate) cid_gen: &'a dyn ConnectionIdGenerator,
     pub(crate) now: Instant,
     pub(crate) allow_mtud: bool,
-    pub(crate) rng_seed: [u8; 32],
+    pub(crate) rng: fictionet_buf::Stream,
     pub(crate) side_args: SideArgs,
     /// Pays for what the connection buffers and copies
     pub(crate) budget: &'a fictionet_buf::Budget,
@@ -339,7 +339,7 @@ impl Connection {
             cid_gen,
             now,
             allow_mtud,
-            rng_seed,
+            mut rng,
             side_args,
             budget,
         } = opening;
@@ -357,7 +357,6 @@ impl Connection {
             client_hello: None,
             server_packet_accepted: false,
         });
-        let mut rng = StdRng::from_seed(rng_seed);
         let mut this = Self {
             endpoint_config,
             budget: budget.clone(),

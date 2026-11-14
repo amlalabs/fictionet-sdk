@@ -18,11 +18,23 @@ use crate::world::{AskId, Edge, Env, LinkEnd, Turn, World};
 use crate::{Cx, Result, Seed};
 
 pub mod fabric;
+pub(crate) mod http;
+pub use http::{Later, UpgradeHandler, serve_http};
+mod stack;
+mod tls;
+pub use stack::{RunTunnel, StreamRun, datagrams, stream, tunnel, tunnel_step};
+#[cfg(feature = "explore")]
+pub use stack::{datagrams_explored, datagrams_recreated, stream_explored};
+pub use tls::{TlsFactory, TlsOpening, tls_state};
 mod lend;
+mod quic;
 mod region;
 mod task;
 
 mod job;
+pub(crate) use job::{RegionWork, in_job_region};
+mod keeping;
+pub use keeping::{Keeping, KeptWorks, WorkProc};
 mod outside;
 pub use self::job::{
     InRegion, JobRegion, JobStart, KeptAsk, RunBoxed, RunBoxedWork, RunPickStep, RunWork, Spawn,
@@ -32,8 +44,7 @@ pub use self::outside::{Outside, outside};
 
 pub(crate) use self::lend::Lend;
 pub(crate) use self::region::{RegionId, RegionKey};
-pub(crate) use self::task::TaskWaker;
-pub use self::task::{Async, AsyncProcs, AsyncState, RunWake};
+pub use self::task::{Async, AsyncProcs, AsyncState, RunOwn, RunWake};
 
 /// The proc type of the run's world: the stdlib's proc enum, with the
 /// run's tasks as its own procs and boxed stacks above its connections.
@@ -224,7 +235,7 @@ where
 {
     let mut state = RunState::new(seed, mode);
     let root = state.world.state_mut().regions.add(None);
-    let key = RegionKey::new(root, &state.world.state().regions, &state.shared);
+    let key = RegionKey::new(root, &mut state.world.state_mut().regions, &state.shared);
     state.root = Some(key.clone());
     let shared = state.shared.clone();
     let cx = Cx {
@@ -360,6 +371,20 @@ pub(crate) enum Release {
     Join(u64),
     /// An ask kept outside the steps of the proc that made it ([`KeptAsk`]).
     Ask(AskId),
+    /// Outside work whose waiting step was dropped.
+    Outside(AskId),
+    /// A resource owner whose handle was released outside a step.
+    Proc(crate::world::ProcId),
+    /// A reset whose native transport must run even after its last frontend drops.
+    ConnectionReset(
+        crate::world::ProcId,
+        Option<crate::stdlib::services::stack::TunnelConn>,
+    ),
+    /// A machine command submitted while its fabric was out of reach.
+    Fabric(
+        crate::stdlib::network::net::FabricId,
+        crate::stdlib::network::net::Change,
+    ),
     /// An interface's end of a link.
     End(LinkEnd),
 }
@@ -564,15 +589,31 @@ impl RunState {
         self.begin();
         #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
         self.read_sockets(cx.waker());
-        let before = self.world.state().tasks.stepped;
         let now = self.shared.now().max(self.world.now());
-        settled(
-            crate::world::turn(&mut self.world, &mut self.edge, now)
-                .expect("a run's clock never moves back"),
+        self.edge.offer(&mut self.world);
+        self.world
+            .advance(now)
+            .expect("a run's clock never moves back");
+        let mut stepped = 0;
+        loop {
+            if let Some((id, misstep)) = self.world.next_misstep() {
+                settled(Turn::Ended(id, misstep));
+            }
+            let Some(turn) = self.world.step_one() else {
+                break;
+            };
+            stepped += 1;
+            if let Some(misstep) = turn.misstep {
+                settled(Turn::Ended(turn.id, misstep));
+            }
+        }
+        assert!(
+            self.world.deadline().is_none_or(|at| at > now),
+            "a settled turn waits for a future time"
         );
+        self.edge.pull(&mut self.world);
         #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
         self.write_sockets();
-        let stepped = self.world.state().tasks.stepped - before;
         if self.shared.mode == RunMode::Lab {
             self.shared.lab_now.set(now.since_start());
         }
@@ -663,6 +704,19 @@ impl RunState {
                 Release::Join(seq) => drop(state.joins.remove(&seq)),
                 Release::End(end) => self.world.close(end),
                 Release::Ask(ask) => self.world.forget(ask),
+                Release::Proc(proc) => self.world.ring(proc),
+                Release::ConnectionReset(proc, stream) => {
+                    crate::stdlib::network::Network::network(state).abort(proc);
+                    drop(stream);
+                    self.world.ring(proc);
+                }
+                Release::Fabric(fabric, change) => {
+                    crate::stdlib::network::net::change(&mut self.world, fabric, change);
+                }
+                Release::Outside(ask) => {
+                    state.outside.cancelled.push(ask);
+                    self.world.forget(ask);
+                }
             }
         }
         for (region, stop) in self.taken.cancels.drain(..) {
@@ -814,6 +868,14 @@ impl RunState {
         false
     }
 
+    fn retire_fabrics(&mut self) {
+        use crate::stdlib::network::Network;
+        let fabrics: Vec<_> = self.world.state_mut().network().fabric_procs().collect();
+        for id in fabrics {
+            self.world.cancel(id);
+        }
+    }
+
     /// The end of a run whose tasks have all ended: the root region's first
     /// error, if any.
     fn end(&mut self, root: RegionId) -> Result {
@@ -821,6 +883,7 @@ impl RunState {
             Some(e) => Err(e),
             None => Ok(()),
         };
+        self.retire_fabrics();
         if let Err(still) = self.shared.environment.budgets.check_at_zero() {
             let ended = match &result {
                 Ok(()) => "The world ended without an error".to_string(),
@@ -851,6 +914,7 @@ impl Drop for RunState {
         for id in procs {
             self.world.cancel(id);
         }
+        self.retire_fabrics();
         // Whatever polled the run is not woken again.
         let outer = self.shared.queue.lock().outer.take();
         drop(outer);

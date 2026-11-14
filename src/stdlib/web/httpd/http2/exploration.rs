@@ -542,7 +542,7 @@ impl Http2 {
 mod tests {
     use super::*;
     use crate::stdlib::layer::Discard;
-    use crate::{Seed, SeededEntropy};
+    use crate::{Seed};
     use std::time::Duration;
 
     fn opened(now: Instant) -> (Http2Key, fictionet_buf::StorageKey) {
@@ -550,10 +550,10 @@ mod tests {
         let mut connection =
             Http2::upgraded(&scopes, Limits::default(), &[], Request::default(), None).unwrap();
         let budget = Budget::unlimited();
-        let entropy = SeededEntropy::new(Seed::from_u64(0));
+        let mut entropy = fictionet::Stream::new(Seed::from_u64(0));
         let mut discard = Discard;
         let mut timers = crate::stdlib::layer::Timetable::new();
-        let mut env = Env::new(now, &entropy, &budget, &mut discard, &mut timers);
+        let mut env = Env::new(now, &mut entropy, &budget, &mut discard, &mut timers);
         let preface = connection.on_event(
             &mut env,
             StreamEvent::Data(Chunk::unpaid(wire::PREFACE.to_vec())),

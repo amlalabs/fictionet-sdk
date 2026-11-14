@@ -17,3 +17,7 @@ mod sdk;
 
 #[cfg(all(test, ngtcp2))]
 mod cases;
+
+#[cfg(all(test, ngtcp2))]
+#[path = "../support/quic_listener.rs"]
+mod listener_world;

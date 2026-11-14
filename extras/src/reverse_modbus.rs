@@ -25,8 +25,6 @@ use fictionet::stdlib::network::ConnInfo;
 use fictionet::stdlib::network::{ConnError, ConnectionExt};
 use fictionet::stdlib::protocols::modbus::{self, Frame, Request, Response};
 use fictionet::stdlib::world::net::{Application, Arrival, Port};
-use std::future::Future;
-use std::pin::Pin;
 use std::sync::Arc;
 
 /// The register bank and range requested when a connection arrives.
@@ -189,11 +187,11 @@ impl Reader {
 impl Application for Reader {
     fn serve_connection(
         &self,
-        fcx: Cx,
+        _fcx: Cx,
         mut arrival: Arrival,
-    ) -> Pin<Box<dyn Future<Output = ()> + Send>> {
+    ) -> fictionet::RunPickStep<()> {
         let reader = self.clone();
-        Box::pin(async move {
+        fictionet::RunPickStep::new(fictionet::Spawned::new(move |fcx| async move {
             let result = reader.sample(&fcx, &mut arrival.conn).await;
             (reader.observe)(Observation {
                 connection: arrival.info,
@@ -201,7 +199,7 @@ impl Application for Reader {
                 read: reader.read,
                 result,
             });
-        })
+        })).map(|_| ())
     }
 }
 

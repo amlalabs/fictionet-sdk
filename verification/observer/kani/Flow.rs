@@ -212,6 +212,7 @@ fn observed_bytes_come_once_in_order() {
 #[kani::proof]
 #[kani::unwind(4)]
 #[kani::solver(cadical)]
+#[kani::should_panic]
 fn observed_bytes_without_trim() {
     run(Without::Trim);
 }
@@ -221,6 +222,7 @@ fn observed_bytes_without_trim() {
 #[kani::proof]
 #[kani::unwind(4)]
 #[kani::solver(cadical)]
+#[kani::should_panic]
 fn observed_bytes_without_fin_in_order() {
     run(Without::FinInOrder);
 }
@@ -231,6 +233,7 @@ fn observed_bytes_without_fin_in_order() {
 #[kani::proof]
 #[kani::unwind(4)]
 #[kani::solver(cadical)]
+#[kani::should_panic]
 fn observed_bytes_without_wrap() {
     run(Without::Wrap);
 }
@@ -240,6 +243,7 @@ fn observed_bytes_without_wrap() {
 #[kani::proof]
 #[kani::unwind(4)]
 #[kani::solver(cadical)]
+#[kani::should_panic]
 fn observed_bytes_without_holes_truncate() {
     run(Without::HolesTruncate);
 }

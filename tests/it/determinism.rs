@@ -228,9 +228,9 @@ async fn episode(
                 .any(|r| matches!(&r.data, RData::A(a) if a.0 == expected))
         );
     }
-    let mut echo = machine
+    let mut echo = cx.run(machine
         .tcp
-        .connect(&cx, SocketAddr::new(ECHO.into(), 7))
+        .connect(&cx, SocketAddr::new(ECHO.into(), 7)))
         .await?;
     for i in 0..64 {
         let line = format!("line {i} {}\n", cx.random_u64());
@@ -239,9 +239,9 @@ async fn episode(
     }
     cx.until_cancelled(echo.shutdown()).await?;
     for h2 in [false, true] {
-        let tcp = machine
+        let tcp = cx.run(machine
             .tcp
-            .connect(&cx, SocketAddr::new(HTTPS.into(), 443))
+            .connect(&cx, SocketAddr::new(HTTPS.into(), 443)))
             .await?;
         let mut secure = TlsClient::new(
             &cx,

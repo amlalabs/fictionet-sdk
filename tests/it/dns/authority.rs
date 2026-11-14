@@ -33,7 +33,7 @@ use fictionet::stdlib::services::dns::{
     Session, Token, Unmatched, WallClock,
 };
 use fictionet::time::Instant;
-use fictionet::{Seed, SeededEntropy};
+use fictionet::{Seed, Stream};
 use fictionet_extras::dns::place::Place;
 use fictionet_extras::dns::public::PUBLIC_RESOLVERS;
 use fictionet_extras::dns::roots::gtld_front;
@@ -126,13 +126,13 @@ fn edns(payload: u16, dnssec_ok: bool) -> Edns {
     edns
 }
 
-fn entropy() -> SeededEntropy {
-    SeededEntropy::new(Seed::from_u64(1))
+fn entropy() -> Stream {
+    Stream::new(Seed::from_u64(1))
 }
 
 /// Hands `input` to `engine` at `now` and drains what it queued.
 fn run(engine: &mut impl Engine, input: Input, now: Instant) -> Vec<Action> {
-    engine.handle(input, now, &entropy());
+    engine.handle(input, now, &mut entropy());
     std::iter::from_fn(|| engine.poll()).collect()
 }
 
@@ -491,7 +491,7 @@ fn meta_qtypes_get_formerr() {
 
 #[test]
 fn ds_at_a_hosted_child_is_answered_from_the_parent() {
-    let key = ZoneKey::generate(&entropy(), Algorithm::Ed25519, KeyFlags::KSK);
+    let key = ZoneKey::generate(&mut entropy(), Algorithm::Ed25519, KeyFlags::KSK);
     let ds = RData::DNSSEC(DNSSECRData::DS(ds(
         &name("example.test."),
         &key.dnskey(),
@@ -656,7 +656,9 @@ fn an_unknown_fact_gives_servfail_never_a_negative() {
         3600,
         1024,
         |_: &LowerName| Fact::Unknown,
-    );
+        fictionet::Budget::unlimited(),
+    )
+    .unwrap();
     let mut engine = AuthorityEngine::new(
         Zones::new(vec![Arc::new(unknown)]),
         ServerConfig::generic(),
@@ -687,21 +689,25 @@ fn request(qname: &str, qtype: RecordType) -> Request {
 /// `lazy.test.`, which holds `a.lazy.test. CNAME b.lazy.test.` and knows
 /// no other name.
 fn lazy() -> Arc<dyn ZoneData> {
-    Arc::new(Lazy::new(
-        name("lazy.test."),
-        soa("lazy.test."),
-        rrset("lazy.test.", 3600, vec![ns("lazy.test.")]),
-        3600,
-        1024,
-        |asked: &LowerName| {
-            if *asked == LowerName::new(&name("a.lazy.test.")) {
-                let target = RData::CNAME(CNAME(name("b.lazy.test.")));
-                Fact::Present(vec![rrset("a.lazy.test.", 300, vec![target])])
-            } else {
-                Fact::Unknown
-            }
-        },
-    ))
+    Arc::new(
+        Lazy::new(
+            name("lazy.test."),
+            soa("lazy.test."),
+            rrset("lazy.test.", 3600, vec![ns("lazy.test.")]),
+            3600,
+            1024,
+            |asked: &LowerName| {
+                if *asked == LowerName::new(&name("a.lazy.test.")) {
+                    let target = RData::CNAME(CNAME(name("b.lazy.test.")));
+                    Fact::Present(vec![rrset("a.lazy.test.", 300, vec![target])])
+                } else {
+                    Fact::Unknown
+                }
+            },
+            fictionet::Budget::unlimited(),
+        )
+        .unwrap(),
+    )
 }
 
 /// One call of the unknown step: the apex of the zone whose view did not
@@ -833,7 +839,9 @@ fn ds_at_an_apex_takes_the_step_of_an_unknown_parent_first() {
         3600,
         1024,
         |_: &LowerName| Fact::Unknown,
-    );
+        fictionet::Budget::unlimited(),
+    )
+    .unwrap();
     let hosted = [
         Arc::new(parent) as Arc<dyn ZoneData>,
         Arc::new(example()) as Arc<dyn ZoneData>,
@@ -2149,7 +2157,7 @@ fn com_denial() -> Vec<Record> {
     );
     let owner = "ck0pojmg874ljref7efn8430qvit8bsm.com.";
     let set = rrset(owner, 86400, vec![RData::DNSSEC(DNSSECRData::NSEC3(nsec3))]);
-    let key = ZoneKey::generate(&entropy(), Algorithm::Ed25519, KeyFlags::ZSK);
+    let key = ZoneKey::generate(&mut entropy(), Algorithm::Ed25519, KeyFlags::ZSK);
     let window = Window {
         inception: SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000),
         expiration: SystemTime::UNIX_EPOCH + Duration::from_secs(1_800_000_000),
@@ -2252,7 +2260,7 @@ fn com_nxdomain() -> (Vec<Record>, Name) {
             .as_ref()
             .to_vec()
     };
-    let key = ZoneKey::generate(&entropy(), Algorithm::Ed25519, KeyFlags::ZSK);
+    let key = ZoneKey::generate(&mut entropy(), Algorithm::Ed25519, KeyFlags::ZSK);
     let window = Window {
         inception: SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000),
         expiration: SystemTime::UNIX_EPOCH + Duration::from_secs(1_800_000_000),
@@ -2624,7 +2632,7 @@ fn events_come_before_the_actions_they_explain() {
             a("192.0.2.10"),
         ));
     });
-    engine.handle(looked(token, real), Instant::ZERO, &entropy());
+    engine.handle(looked(token, real), Instant::ZERO, &mut entropy());
     // The callback ran while the engine handled the lookup's end, before
     // the answer could leave.
     assert_eq!(

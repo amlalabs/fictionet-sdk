@@ -1253,7 +1253,7 @@ impl Sandboxes {
             }
         }
         // The world does not stall: it answers the other sandbox's query.
-        // mutant: src/stdlib/world/net/dns/program.rs:serve_datagrams `let client = self.client(peer, local, Transport::Udp, None);` -> `if bytes.is_empty() { std::future::pending::<()>().await; } let client = self.client(peer, local, Transport::Udp, None);`
+        // mutant: src/stdlib/world/net/dns/program.rs:datagrams `let client = self.driver.client(peer, self.local, Transport::Udp, None);` -> `if bytes.is_empty() { self.socket = None; return; } let client = self.driver.client(peer, self.local, Transport::Udp, None);`
         // input: seed-1
         let answer = self.other.asked[q].answer;
         assert!(

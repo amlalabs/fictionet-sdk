@@ -896,8 +896,8 @@ async fn exchange(
     request: &http1::Request,
 ) -> Result<http1::Response, Error> {
     let to = SocketAddr::new(IpAddr::V4(hmi::ADDR), hmi::PORT);
-    let mut conn = operator
-        .connect(fcx, to)
+    let mut conn = fcx
+        .run(operator.connect(fcx, to))
         .await
         .map_err(|e| Error::msg(format!("the operator cannot reach hmi01: {e:?}")))?;
     let mut decoder = http1::Responses::new();

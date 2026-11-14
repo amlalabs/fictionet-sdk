@@ -12,7 +12,7 @@ use fictionet::stdlib::network::ip::{self, protocol};
 use fictionet::stdlib::network::observer::{Limits, Observer};
 use fictionet::stdlib::network::packet::{Capture as Captured, Ingress, ObservedIpPacket};
 use fictionet::time::Instant;
-use fictionet::{Seed, SeededEntropy};
+use fictionet::Seed;
 
 /// A capture fed to a passive TCP observer one segment at a time, with
 /// credit granted for every connection it opens.
@@ -27,7 +27,7 @@ impl Capture {
         Capture {
             tcp: Driver::new(
                 Observer::new(&ScopeSource::default(), limits),
-                Arc::new(SeededEntropy::new(Seed::from_u64(1))),
+                fictionet::Stream::new(Seed::from_u64(1)),
                 Budget::unlimited(),
                 Instant::ZERO,
             ),

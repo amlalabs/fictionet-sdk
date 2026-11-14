@@ -33,7 +33,7 @@ use fictionet::stdlib::web::httpd::{self, Exchange, Handler, Reply};
 use fictionet::stdlib::world::net::dns::encrypted::Fronts;
 use fictionet::stdlib::world::net::dns::{Authoritative, Recursive};
 use fictionet::stdlib::world::net::{Host, Net};
-use fictionet::{Seed, SeededEntropy};
+use fictionet::{Seed, Stream};
 use fictionet_extras::dns::doh;
 use fictionet_extras::dns::public::PUBLIC_RESOLVERS;
 use fictionet_extras::hyper_io::{Exec, Io};
@@ -75,8 +75,8 @@ fn rrset(owner: &str, ttl: u32, data: RData) -> RecordSet {
 
 fn keys(seed: u64) -> KeySet {
     let key = |seed: u64, algorithm, flags| -> Arc<dyn Sign> {
-        let entropy = SeededEntropy::new(Seed::from_u64(seed));
-        Arc::new(ZoneKey::generate(&entropy, algorithm, flags))
+        let mut entropy = Stream::new(Seed::from_u64(seed));
+        Arc::new(ZoneKey::generate(&mut entropy, algorithm, flags))
     };
     KeySet {
         keys: vec![
@@ -345,7 +345,7 @@ async fn tls(
     alpn: &[&[u8]],
 ) -> TlsClient<tcp::TcpConnection> {
     let config = client_config(Some(roots), alpn).unwrap();
-    m.tls_with_config(fcx, to, server, config, tls::run_state(fcx, date(NOW)))
+    m.tls_with_config(fcx, to, server, config, fictionet::run::tls_state(fcx, date(NOW)))
         .await
         .expect("a TLS connection")
 }
@@ -761,7 +761,7 @@ fn dns_over_https_refuses_what_it_does_not_serve() {
             ("other.example", "other.example"),
             ("other.example", DOH_NAME),
         ] {
-            let shared = tls::run_state(&fcx, date(NOW));
+            let shared = fictionet::run::tls_state(&fcx, date(NOW));
             let conn = m
                 .tls_with_config(&fcx, to, sni, config.clone(), shared)
                 .await?;
@@ -1242,9 +1242,9 @@ fn corporate_egress_keeps_gateway_recursion_and_drops_direct_dns() {
         let reply = udp(&fcx, &m, gateway, &query(1, "www.example.", RecordType::A)).await;
         assert_eq!(answers(&reply), [(WWW, TTL)]);
         assert!(reply.metadata.authentic_data);
-        let connection = m.tcp.connect(&fcx, at(gateway, 53)).await?;
+        let connection = fcx.run(m.tcp.connect(&fcx, at(gateway, 53))).await?;
         drop(connection);
-        let web = m.tcp.connect(&fcx, at(WWW, 80)).await?;
+        let web = fcx.run(m.tcp.connect(&fcx, at(WWW, 80))).await?;
         drop(web);
         for server in [ROOT, EXAMPLE, resolver_ip] {
             for port in [53, 853] {
@@ -1252,7 +1252,7 @@ fn corporate_egress_keeps_gateway_recursion_and_drops_direct_dns() {
                     timeout(
                         &fcx,
                         Duration::from_secs(1),
-                        m.tcp.connect(&fcx, at(server, port))
+                        fcx.run(m.tcp.connect(&fcx, at(server, port)))
                     )
                     .await
                     .is_none()
@@ -1277,7 +1277,7 @@ fn corporate_egress_keeps_gateway_recursion_and_drops_direct_dns() {
             timeout(
                 &fcx,
                 Duration::from_secs(1),
-                m.tcp.connect(&fcx, at(resolver_ip, 443))
+                fcx.run(m.tcp.connect(&fcx, at(resolver_ip, 443)))
             )
             .await
             .is_none()

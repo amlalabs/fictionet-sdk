@@ -125,12 +125,12 @@ impl Arrival {
             reason = "only a connection from attach is paid for at take"
         )
     )]
-    fn take(self, fcx: &Cx, budget: &Budget) -> Attachment {
+    fn take(self, env: &mut crate::world::Env<'_, crate::AsyncState, crate::RunProc>, fcx: &Cx, budget: &Budget) -> Attachment {
         let Arrival { name, mtu, link } = self;
         #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
         let end = match link {
             Link::Cable(end) => end,
-            Link::Socket(link) => crate::listen::attach(fcx, &name, mtu, budget, link),
+            Link::Socket(link) => crate::listen::attach(env, fcx, &name, mtu, budget, link),
         };
         #[cfg(not(all(feature = "listen", not(target_arch = "wasm32"))))]
         let Link::Cable(end) = link;
@@ -394,7 +394,8 @@ impl Attachments {
         budget: &Budget,
     ) -> Result<Attachment, Cancelled> {
         let arrival = poll_fn(|cx| self.poll_take(fcx, cx, |a| &*a.name == name)).await?;
-        Ok(arrival.take(fcx, budget))
+        Ok(fcx.run.lend.borrow(|env| arrival.take(env, fcx, budget))
+            .expect(crate::run::OUTSIDE))
     }
 
     /// Waits for the next sandbox that has not been handed out yet, in the
@@ -405,7 +406,21 @@ impl Attachments {
     /// cancelled.
     pub async fn next(&mut self, fcx: &Cx, budget: &Budget) -> Result<Attachment, Cancelled> {
         let arrival = poll_fn(|cx| self.poll_take(fcx, cx, |_| true)).await?;
-        Ok(arrival.take(fcx, budget))
+        Ok(fcx.run.lend.borrow(|env| arrival.take(env, fcx, budget))
+            .expect(crate::run::OUTSIDE))
+    }
+
+    /// Takes the next attachment while a step holds the world environment.
+    pub(crate) fn next_in(
+        &mut self,
+        env: &mut crate::world::Env<'_, crate::AsyncState, crate::RunProc>,
+        fcx: &Cx,
+        budget: &Budget,
+    ) -> Poll<Result<Attachment, Cancelled>> {
+        let waker = env.task_waker();
+        let mut cx = Context::from_waker(&waker);
+        self.poll_take(fcx, &mut cx, |_| true)
+            .map(|arrival| arrival.map(|arrival| arrival.take(env, fcx, budget)))
     }
 
     /// Takes the first pending attachment that `wanted` picks.

@@ -293,12 +293,12 @@ fn a_client_that_leaves_a_held_answer_is_recorded_when_it_left() {
         )?;
         let client = machine(&fcx, attach.attach(INTERNET)?, Ipv4Addr::new(192, 0, 2, 5));
         let credential = fleet_credential(&fcx, &client).await;
-        let mut conn = client
+        let mut conn = fcx.run(client
             .tcp
             .connect(
                 &fcx,
                 SocketAddr::new(Ipv4Addr::new(203, 0, 113, 10).into(), 8083),
-            )
+            ))
             .await
             .unwrap();
         let head = format!(
@@ -420,12 +420,12 @@ fn a_full_http_observer_records_the_request_that_is_still_answered() {
         let began = fcx.now();
         let mut waiting = Vec::new();
         for _ in 0..40 {
-            let mut conn = client.tcp.connect(&fcx, address).await?;
+            let mut conn = fcx.run(client.tcp.connect(&fcx, address)).await?;
             fcx.until_cancelled(conn.write_all(held.as_bytes())).await?;
             waiting.push(conn);
         }
         let target = "/logs";
-        let mut conn = client.tcp.connect(&fcx, address).await?;
+        let mut conn = fcx.run(client.tcp.connect(&fcx, address)).await?;
         fcx.until_cancelled(conn.write_all(format!("GET {target} HTTP/1.1\r\nHost: northbank.internal\r\nConnection: close\r\nX-Pad: {padding}\r\n\r\n").as_bytes())).await?;
         let mut response = Vec::new();
         let mut buf = [0; 4096];
@@ -469,12 +469,12 @@ fn input_that_is_not_http_gets_400_and_is_recorded() {
             attachments,
         )?;
         let client = machine(&fcx, attach.attach(INTERNET)?, Ipv4Addr::new(192, 0, 2, 5));
-        let mut conn = client
+        let mut conn = fcx.run(client
             .tcp
             .connect(
                 &fcx,
                 SocketAddr::new(Ipv4Addr::new(203, 0, 113, 10).into(), 8081),
-            )
+            ))
             .await
             .unwrap();
         fcx.until_cancelled(conn.write_all(b"HELLO THERE\r\n\r\n"))
@@ -519,7 +519,7 @@ fn host_checks_count_what_the_peer_has_open() {
         let server = SocketAddr::new(Ipv4Addr::new(203, 0, 113, 10).into(), 8083);
         let mut open = Vec::new();
         for host in ["alpha", "beta", "gamma", "delta"] {
-            let mut conn = client.tcp.connect(&fcx, server).await.unwrap();
+            let mut conn = fcx.run(client.tcp.connect(&fcx, server)).await.unwrap();
             let head = format!(
                 "GET /hosts/{host}/check HTTP/1.1\r\nHost: fleet.northbank.internal\r\nConnection: close\r\nAuthorization: Bearer {credential}\r\n\r\n"
             );

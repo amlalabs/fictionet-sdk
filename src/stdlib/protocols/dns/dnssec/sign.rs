@@ -170,7 +170,7 @@ mod tests {
     use crate::stdlib::protocols::dns::dnssec::{Algorithm, KeyFlags, Ring, Verify, ZoneKey};
     use crate::stdlib::protocols::dns::rr::RecordType;
     use crate::stdlib::protocols::dns::rr::rdata::A;
-    use fictionet::{Seed, SeededEntropy};
+    use fictionet::{Seed, Stream};
     use std::time::Duration;
 
     fn window() -> Window {
@@ -200,15 +200,15 @@ mod tests {
 
     #[test]
     fn every_algorithm_signs_deterministically_and_ring_verifies() {
-        let entropy = SeededEntropy::new(Seed::from_u64(7));
-        let rsa = ZoneKey::generate(&entropy, Algorithm::RsaSha256, KeyFlags::KSK).to_pkcs8();
+        let mut entropy = Stream::new(Seed::from_u64(7));
+        let rsa = ZoneKey::generate(&mut entropy, Algorithm::RsaSha256, KeyFlags::KSK).to_pkcs8();
         let keys = Algorithm::ALL.map(|algorithm| match algorithm {
             // One RSA modulus serves both RSA algorithms; generating it is
             // the slow part.
             Algorithm::RsaSha256 | Algorithm::RsaSha512 => {
                 ZoneKey::from_pkcs8(&rsa, algorithm, KeyFlags::KSK).unwrap()
             }
-            _ => ZoneKey::generate(&entropy, algorithm, KeyFlags::ZSK),
+            _ => ZoneKey::generate(&mut entropy, algorithm, KeyFlags::ZSK),
         });
         let set = a_set("www.Example.");
         let signer = Name::from_ascii("Example.").unwrap();
@@ -237,7 +237,7 @@ mod tests {
     #[test]
     fn wildcard_owners_leave_the_star_out_of_the_label_count() {
         let key = ZoneKey::generate(
-            &SeededEntropy::new(Seed::from_u64(1)),
+            &mut Stream::new(Seed::from_u64(1)),
             Algorithm::Ed25519,
             KeyFlags::ZSK,
         );
@@ -277,7 +277,7 @@ mod tests {
         assert_eq!(both.records_count(), 2);
         let one = rp_set(&["admin"]);
         let key = ZoneKey::generate(
-            &SeededEntropy::new(Seed::from_u64(3)),
+            &mut Stream::new(Seed::from_u64(3)),
             Algorithm::Ed25519,
             KeyFlags::ZSK,
         );

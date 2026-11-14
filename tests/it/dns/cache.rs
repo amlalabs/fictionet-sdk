@@ -13,7 +13,7 @@ use fictionet::stdlib::services::dns::resolver::{
     Cache, Checked, Entry, FailureKind, Key, Limits, Negative, Offer, Rank,
 };
 use fictionet::time::Instant;
-use fictionet::{Seed, SeededEntropy};
+use fictionet::{Seed, Stream};
 
 use super::resolver::{a, at, date, name, rrset};
 
@@ -459,8 +459,8 @@ fn glue_does_not_end_an_nxdomain() {
 /// `set` with an RRSIG whose own TTL is `ttl` and whose Original TTL is
 /// `original`.
 fn signed(mut set: RecordSet, ttl: u32, original: u32) -> RecordSet {
-    let entropy = SeededEntropy::new(Seed::from_u64(1));
-    let key = ZoneKey::generate(&entropy, Algorithm::Ed25519, KeyFlags::ZSK);
+    let mut entropy = Stream::new(Seed::from_u64(1));
+    let key = ZoneKey::generate(&mut entropy, Algorithm::Ed25519, KeyFlags::ZSK);
     let mut as_signed = set.clone();
     as_signed.set_ttl(original);
     let window = Window {

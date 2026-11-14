@@ -1,196 +1,114 @@
-//! [`ConnectionProc`]: one TCP connection as a proc of its own.
+//! One connection proc carries a replaceable TCP layer and its application.
 
-use std::net::SocketAddr;
-use std::task::Poll;
-
+#[cfg(any(test, feature = "explore"))]
+use super::EGRESS_PACKETS;
+#[cfg(any(test, feature = "explore"))]
+use super::accept::Handshaking;
+#[cfg(any(test, feature = "explore"))]
+use super::socket::{PACKET_SLOT, Sequences};
+use super::{Handshake, SegmentsIn, Settings, TcpLayer};
 use fictionet::stdlib::layer::{
-    Admit, Budget, ByteStream, Discard, Env as LayerEnv, Layer, LayerWork, Pool, StreamCommand,
-    StreamEvent, Timetable, Top, Works,
+    Admit, Budget, ByteStream, Discard, Env as LayerEnv, Layer, LayerWork, PacketCommand,
+    PacketEvent, StreamCommand, StreamEvent, Timetable, Top, Works,
 };
-use fictionet::stdlib::network::charges::{Charges, Draws};
-use fictionet::stdlib::network::ip::Header;
-use fictionet::stdlib::network::{ConnectionWake, Flow, InUse, Network};
-use fictionet::time::{Duration, Instant};
+use fictionet::stdlib::network::charges::Charges;
+use fictionet::stdlib::network::packet::CheckedIpPacket;
+use fictionet::stdlib::network::{ConnError, ConnectionWake, Flow, InUse, Network};
+#[cfg(test)]
+use fictionet::time::Duration;
+use fictionet::time::Instant;
 use fictionet::world::{BudgetId, Closed, Env, LinkEnd, ProcId, Step};
 use fictionet::{Packet, Stream};
 use fictionet_buf::Fork;
-use smoltcp::socket::PollAt;
 use smoltcp::socket::tcp::{self as stcp, State as TcpState};
-use smoltcp::wire::{IpRepr, TcpPacket, TcpRepr, TcpSum};
-
-use super::accept::{AckSaid, Handshaking};
-use super::engine::{DATA_MAX, Output, PACKET_SLOT, Sequences, echo_congestion, smol, unsmol};
-use super::{ClosedPort, EGRESS_PACKETS, Handshake, SegmentsIn, Settings, segment_options};
+use std::net::SocketAddr;
+use std::task::Poll;
 
 #[cfg(feature = "explore")]
 pub mod exploration;
 
-/// One TCP connection as a proc of its own: its socket, and the stack `C`
-/// above it, called in one chain, with its own budget node and timers. It
-/// is the connection arm of the stdlib's [`Proc`](crate::stdlib::Proc).
-/// `O` is the type of the options its listener puts on its segments.
-///
-/// The proc is made once the connection's handshake is done, by
-/// [`open`], in the step of whoever holds the socket then: the inbox the
-/// network sends its segments to is made in its node, and its [`Flow`] is
-/// in the network's connection table, before that step ends. It posts the
-/// segments it sends to the network's inbox. It asks the world for one
-/// wake, at the earliest of its socket's next time and its stack's timers.
-/// It ends, giving its flow back, once its socket is closed and its stack
-/// is done: a connection in TIME-WAIT is the proc living on. Cancelled, it
-/// resets the connection and gives its flow back.
-///
-/// # Memory
-///
-/// What it holds is charged to its own node: the bytes its socket keeps,
-/// the segments it has not posted, and what waits between the socket and
-/// the stack. It charges for a segment's bytes before its socket takes
-/// them, and for a write's before the socket queues it. A write its stack
-/// hands over is paid by its own budget from then on, whoever paid for it
-/// before. A charge its node refuses drops the segment, which the peer
-/// sends again, or keeps the write, and the proc waits for room alone: the
-/// other connections go on.
-/// It gives back what it no longer holds at the end of each step. Its
-/// socket's stores draw their blocks from a budget and a pool of its own
-/// with no limit, which its node's charges stand for, and a fork makes its
-/// own of both. The segments it writes are in blocks of the network's,
-/// paid by the network: once posted they are the network's, so what it
-/// counts never moves outside its own step, and it counts those it has not
-/// posted by their capacity. What a step comes to hold without asking
-/// first, such as the replies its socket writes and what its stack makes,
-/// is charged at its end; when the node has no room for it, the next step
-/// takes no bytes and runs no stack until it does, so the proc holds past
-/// its charges at most what one step made.
-///
-/// The work `C` hands out ([`Layer::Work`]) is a step of the proc's
-/// world. The proc keeps it in a [`Works`] table, steps it with its own
-/// `Env`, so what the work charges and waits for is the connection's, and
-/// gives each result back to the stack. Work still running when the stack
-/// ends, breaks or the proc is cancelled is cancelled.
-///
-/// What it holds is about a kilobyte, so it keeps it behind one `Box`, and
-/// the proc slot stays the size of a pointer for this arm.
-pub struct ConnectionProc<C: Layer, O, W = ()>(Box<Connection<C, O, W>>);
+/// A transport and its application, stepped under one connection owner.
+pub struct ConnectionProc<
+    C: Layer,
+    O: super::ConnectionOptions,
+    W = (),
+    T = TcpLayer<O>,
+    F = super::Native,
+>(Box<Connection<C, O, W, T, F>>)
+where
+    T: Layer;
 
-/// What a connection proc holds.
-struct Connection<C: Layer, O, W> {
-    socket: stcp::Socket<O>,
-    /// The socket's clock and MTU, and the initial sequence numbers it no
-    /// longer draws once its handshake is done.
-    cx: smoltcp::iface::Context,
-    /// The machine's key for initial sequence numbers, to make the context
-    /// of a fork.
-    sequences: Sequences,
-    local: SocketAddr,
-    remote: SocketAddr,
-    /// Its place in the network's connection table.
+/// A connection lifecycle transition reported by its carrier.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Fork)]
+pub enum ConnectionChange {
+    /// The handshake finished.
+    Connected,
+    /// The transport failed.
+    Failed(ConnError),
+    /// The application has gone; recovery may still be running.
+    Gone,
+    /// The transport has released its flow and recovery state.
+    Retired,
+}
+
+struct Connection<C: Layer, O, W, T: Layer, F> {
+    transport: opening::Transport<T, F>,
+    transport_timers: Timetable<T::Timer>,
+    transport_works: Works<T::Work>,
+    incoming: Option<PacketEvent<CheckedIpPacket>>,
+    outgoing: Option<Packet>,
     flow: Flow,
-    /// The read end of its inbox, which the network sends its segments to.
+    parent: Option<ProcId>,
+    wire_closed: bool,
     from_net: LinkEnd,
-    /// The post end of its inbox, which its flow holds in the table.
     post: LinkEnd,
-    /// The post end of the network's inbox, where its segments go.
     to_net: LinkEnd,
-    /// ECN was offered in the SYN.
-    ecn: bool,
-    /// Echo congestion until the peer acknowledges it with CWR.
-    congestion_echo: bool,
-    /// What a segment this connection does not take gets.
-    closed_port: ClosedPort,
-    ignore_malformed_options: bool,
-    /// How long a connection whose stack is done waits in FIN-WAIT-2 for
-    /// the peer's FIN.
-    orphan_timeout: Duration,
-    /// When it stops waiting.
-    gives_up: Option<Instant>,
-    /// The segments the socket wrote, and the blocks it writes them in.
-    output: Output,
-    /// The stack above, its timers, the event it refused and the command
-    /// the socket has no room for yet.
     stack: C,
     timers: Timetable<C::Timer>,
-    up: Option<StreamEvent>,
-    down: Option<StreamCommand>,
-    /// The work the stack handed over that has not finished.
     works: Works<C::Work>,
-    /// Bytes the socket took from the stack, not yet said.
-    written: u64,
-    /// The end of the peer's bytes went up.
-    ended_up: bool,
-    /// The reset went up.
-    reset_up: bool,
-    /// The stack ended its side: the FIN goes once what it wrote is
-    /// acknowledged.
-    shut: bool,
-    /// The socket was told to close or reset, as its stack ended.
-    closed: bool,
-    /// The stack gave up on the connection.
-    broken: bool,
-    /// It waited in FIN-WAIT-2 for as long as it waits, and is forgotten.
-    given_up: bool,
-    /// The stack's random stream, its own.
+    up: Option<StreamEvent>,
+    urgent: Option<StreamEvent>,
+    down: Option<StreamCommand>,
     entropy: Stream,
-    /// What its stack charges the bytes it makes to, and what its socket's
-    /// stores take blocks from: its own, with no limit, since its node's
-    /// charges stand for what they hold.
     budget: Budget,
-    /// What it holds, charged to its node: each charge with its bytes. A
-    /// charge is given back whole, so the node may stand for up to one
-    /// charge more than it holds, until the next step that gives back.
     charges: Charges,
-    /// What a layer of its stack wakes, to have the proc step it again.
     wake: W,
-    /// Its handshake and its listener's answer, when the listener has one.
-    handshaking: Option<Box<Handshaking>>,
-    /// The rule of the proc an exploration takes out, to show its check
-    /// finds it.
+    opening: bool,
+    established: bool,
+    gone: bool,
+    closed: bool,
+    broken: bool,
+    marker: std::marker::PhantomData<O>,
     #[cfg(feature = "explore")]
     mutation: Option<ConnectionMutation>,
 }
 
-/// A rule of the connection proc an exploration takes out, to show that
-/// its check finds the proc without it.
+/// Deliberate accounting faults exercised by the TCP exploration.
 #[cfg(feature = "explore")]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Fork)]
 pub enum ConnectionMutation {
-    /// Charges what it comes to hold after it holds it, not before: the
-    /// bytes of the segments it takes and of the writes it queues, and it
-    /// drives its stack whatever its charges cover.
+    /// Delay charging retained bytes until after input is consumed.
     ChargesAfter,
-    /// Leaves a segment it takes paid by the network that wrote it, so
-    /// what its socket keeps of it counts on no budget of its own.
+    /// Retain input storage on its sender's budget.
     NoRepay,
 }
 
-/// The most rounds of the stack one step makes before it lets the rest of
-/// the world run: each round moves bytes up, runs the stack, and moves its
-/// commands down.
-const ROUNDS: usize = 64;
-
-/// The most calls to the stack's timers and `advance` in one round.
-const STEPS: usize = 1024;
-
-/// The stack gave up on the connection.
+use crate::world::TURN;
 struct Broken;
 
-/// A budget with no limit and a pool of packet blocks drawn from it, for
-/// one connection: its node's charges stand for what they hold.
-pub(super) fn own_blocks() -> (Budget, Pool) {
+#[cfg(any(test, feature = "explore"))]
+pub(super) fn own_blocks() -> (Budget, fictionet::stdlib::layer::Pool) {
     let budget = Budget::unlimited();
-    let pool = Pool::new(&budget, PACKET_SLOT, EGRESS_PACKETS);
+    let pool = fictionet::stdlib::layer::Pool::new(&budget, PACKET_SLOT, EGRESS_PACKETS);
     (budget, pool)
 }
-
-/// What a connection proc is made of, once its handshake is done or in a
-/// test that makes its socket.
+#[cfg(any(test, feature = "explore"))]
 pub(super) struct Parts<C, O> {
     /// The connection's socket, established or further on, whose stores
     /// take their blocks from `budget` and a pool drawn from it.
     pub(super) socket: stcp::Socket<O>,
     /// The machine's key for initial sequence numbers.
     pub(super) sequences: Sequences,
-    pub(super) local: SocketAddr,
-    pub(super) remote: SocketAddr,
     pub(super) flow: Flow,
     pub(super) to_net: LinkEnd,
     /// ECN was offered in the SYN.
@@ -205,16 +123,7 @@ pub(super) struct Parts<C, O> {
     pub(super) handshaking: Option<Box<Handshaking>>,
 }
 
-/// Opens the connection proc of `parts`, in the step of `env`'s proc, which
-/// holds the connection until then: makes its inbox in `node`, of at most
-/// `room` bytes, takes its flow in the network's connection table with the
-/// inbox's post end, and spawns the proc into `node` with the inbox's read
-/// end. So a segment for the connection that comes after this step finds
-/// it, and what waits for it counts against its node.
-///
-/// The proc is woken by `wake` ([`ConnectionWake`]).
-///
-/// Refused, with nothing made, when another connection holds the flow.
+#[cfg(test)]
 pub(super) fn open<S, P, C, O, W>(
     env: &mut Env<'_, S, P>,
     node: BudgetId,
@@ -226,26 +135,117 @@ where
     S: Network,
     P: From<ConnectionProc<C, O, W>>,
     C: Layer,
+    O: super::ConnectionOptions,
 {
-    let flow = parts.flow;
-    open_with(env, node, room, flow, |from_net, post, now| {
-        ConnectionProc::new(parts, wake, from_net, post, now)
+    open_mapped::<S, P, C, O, W, TcpLayer<O>, super::Native>(
+        env,
+        node,
+        room,
+        parts,
+        wake,
+        |_, tcp| tcp,
+    )
+}
+
+#[cfg(test)]
+pub(super) fn open_mapped<S, P, C, O, W, T, F>(
+    env: &mut Env<'_, S, P>,
+    node: BudgetId,
+    room: usize,
+    parts: Parts<C, O>,
+    wake: W,
+    make: impl FnOnce(&mut S, TcpLayer<O>) -> T,
+) -> Result<ProcId, InUse>
+where
+    S: Network,
+    P: From<ConnectionProc<C, O, W, T, F>>,
+    C: Layer,
+    O: super::ConnectionOptions,
+    T: Layer,
+{
+    let now = env.now();
+    let parent = Some(env.id());
+    let Parts {
+        socket,
+        sequences,
+        flow,
+        to_net,
+        ecn,
+        settings,
+        wire,
+        stack,
+        entropy,
+        budget,
+        handshaking,
+        ..
+    } = parts;
+    let tcp = TcpLayer::from_socket(
+        socket,
+        sequences,
+        flow,
+        settings,
+        wire,
+        budget.clone(),
+        handshaking,
+        now,
+        ecn,
+    );
+    let transport = make(env.state(), tcp);
+    if env.state().network().connection(&flow).is_some() {
+        return Err(InUse::Flow(flow));
+    }
+    open_with(env, node, room, flow, |from_net, post, _| {
+        ConnectionProc(Box::new(Connection {
+            transport: opening::Transport::Live(transport),
+            transport_timers: Timetable::new(),
+            transport_works: Works::new(),
+            incoming: None,
+            outgoing: None,
+            flow,
+            parent,
+            wire_closed: false,
+            from_net,
+            post,
+            to_net,
+            stack,
+            timers: Timetable::new(),
+            works: Works::new(),
+            up: None,
+            urgent: None,
+            down: None,
+            entropy,
+            budget,
+            charges: Charges::default(),
+            wake,
+            opening: true,
+            established: false,
+            gone: false,
+            closed: false,
+            broken: false,
+            marker: std::marker::PhantomData,
+            #[cfg(feature = "explore")]
+            mutation: None,
+        }))
     })
 }
 
-/// Opens a connection proc on `flow` as [`open`] does, made by `make` from
-/// the read end of its inbox, the post end its flow holds, and the time.
-fn open_with<S, P, C, O, W>(
+mod opening;
+pub(super) use opening::accept_in;
+pub(crate) use opening::connect_in;
+
+fn open_with<S, P, C, O, W, T, F>(
     env: &mut Env<'_, S, P>,
     node: BudgetId,
     room: usize,
     flow: Flow,
-    make: impl FnOnce(LinkEnd, LinkEnd, Instant) -> ConnectionProc<C, O, W>,
+    make: impl FnOnce(LinkEnd, LinkEnd, Instant) -> ConnectionProc<C, O, W, T, F>,
 ) -> Result<ProcId, InUse>
 where
+    O: super::ConnectionOptions,
     S: Network,
-    P: From<ConnectionProc<C, O, W>>,
+    P: From<ConnectionProc<C, O, W, T, F>>,
     C: Layer,
+    T: Layer,
 {
     let (read, post) = env.inbox_in(node, Some(room));
     if let Err(taken) = env.state().network().take(flow, post) {
@@ -253,20 +253,20 @@ where
         return Err(taken);
     }
     let now = env.now();
-    let id = env.spawn_in(node, make(read, post, now));
+    let mut proc = make(read, post, now);
+    proc.0.parent = Some(env.id());
+    let id = env.spawn_in(node, proc);
+    env.state().network().own_connection(flow, id);
     env.give(read, id);
     Ok(id)
 }
 
-impl<C: Layer, O, W> ConnectionProc<C, O, W> {
-    /// The connection proc of `parts`, woken by `wake`, reading its inbox
-    /// at `from_net`, whose post end `post` holds its flow, made at `now`.
+impl<C: Layer, O: super::ConnectionOptions, W> ConnectionProc<C, O, W> {
+    #[cfg(any(test, feature = "explore"))]
     fn new(parts: Parts<C, O>, wake: W, from_net: LinkEnd, post: LinkEnd, now: Instant) -> Self {
         let Parts {
             socket,
             sequences,
-            local,
-            remote,
             flow,
             to_net,
             ecn,
@@ -276,175 +276,74 @@ impl<C: Layer, O, W> ConnectionProc<C, O, W> {
             entropy,
             budget,
             handshaking,
+            ..
         } = parts;
-        ConnectionProc(Box::new(Connection {
-            socket,
-            cx: sequences.context(local.ip(), now),
-            sequences,
-            local,
-            remote,
+        Self(Box::new(Connection {
+            transport: opening::Transport::Live(TcpLayer::from_socket(
+                socket,
+                sequences,
+                flow,
+                settings,
+                wire,
+                budget.clone(),
+                handshaking,
+                now,
+                ecn,
+            )),
+            transport_timers: Timetable::new(),
+            transport_works: Works::new(),
+            incoming: None,
+            outgoing: None,
             flow,
+            parent: None,
+            wire_closed: false,
             from_net,
             post,
             to_net,
-            ecn,
-            congestion_echo: false,
-            closed_port: settings.closed_port,
-            ignore_malformed_options: settings.ignore_malformed_options,
-            orphan_timeout: settings.orphan_timeout,
-            gives_up: None,
-            output: Output::for_connection(wire),
             stack,
             timers: Timetable::new(),
-            up: None,
-            down: None,
             works: Works::new(),
-            written: 0,
-            ended_up: false,
-            reset_up: false,
-            shut: false,
-            closed: false,
-            broken: false,
-            given_up: false,
+            up: None,
+            urgent: None,
+            down: None,
             entropy,
             budget,
             charges: Charges::default(),
             wake,
-            handshaking,
+            opening: true,
+            established: false,
+            gone: false,
+            closed: false,
+            broken: false,
+            marker: std::marker::PhantomData,
             #[cfg(feature = "explore")]
             mutation: None,
         }))
     }
-
-    /// The stack above the connection.
+    /// The TCP state.
+    pub fn state(&self) -> TcpState {
+        self.0.transport.state()
+    }
+    /// The listener's handshake.
+    pub fn handshake(&self) -> Option<&Handshake> {
+        self.0.transport.handshake()
+    }
+}
+impl<C: Layer, O: super::ConnectionOptions, W, T: Layer, F> ConnectionProc<C, O, W, T, F> {
+    /// The application above the transport.
     pub fn stack(&self) -> &C {
         &self.0.stack
     }
-
-    /// The connection's handshake, as its listener's answer saw it, when
-    /// the listener has one.
-    pub fn handshake(&self) -> Option<&Handshake> {
-        self.0.handshaking.as_deref().map(Handshaking::handshake)
-    }
-
-    /// The connection's local and remote ends.
+    /// Local and remote addresses.
     pub fn ends(&self) -> (SocketAddr, SocketAddr) {
-        (self.0.local, self.0.remote)
+        (
+            SocketAddr::new(self.0.flow.local, self.0.flow.port.number),
+            self.0.flow.remote,
+        )
     }
 }
 
-impl<C: Layer, O: stcp::SegmentOptions, W> ConnectionProc<C, O, W> {
-    /// Where the connection is among TCP's states.
-    pub fn state(&self) -> TcpState {
-        self.0.socket.state()
-    }
-}
-
-impl<S, P, C, O, W> Step<S, P> for ConnectionProc<C, O, W>
-where
-    S: Network,
-    C: Layer<Lower = ByteStream, Upper = Top>,
-    C::Work: LayerWork<S, P, Output = C::Done>,
-    O: SegmentsIn<S>,
-    W: ConnectionWake<S, P>,
-{
-    type Output = ();
-
-    fn step(&mut self, env: &mut Env<'_, S, P>) -> Poll<()> {
-        let c = &mut *self.0;
-        let now = env.now();
-        c.cx.set_now(smol(now));
-        // The stack runs in every step, so this step serves every wake
-        // before it, and the next wake readies the proc again.
-        if let Some(stack) = c.wake.stack() {
-            stack.clear();
-        }
-        c.wake.arm(env);
-        // What the last step came to hold and could not charge for is
-        // charged first. Until it is, the proc runs no stack and takes no
-        // bytes, so it holds past its charges at most what one step made
-        // without asking first, and it waits for room alone.
-        let covered = !c.charges_first() || c.charges.cover(env, c.holds());
-        loop {
-            match env.recv(c.from_net) {
-                Ok(Some(packet)) => c.ingress(packet, env),
-                Ok(None) => break,
-                Err(Closed) => break,
-            }
-        }
-        // A stack that used its rounds and moved nothing the core can see
-        // goes on with more rounds in this step: going again is for work
-        // the core sees, and the stack has not stopped.
-        let busy = loop {
-            if c.broken || !covered {
-                break false;
-            }
-            match c.drive(env) {
-                Ok(true) if !env.worked() => continue,
-                Ok(busy) => break busy,
-                Err(Broken) => {
-                    c.broken = true;
-                    c.socket.abort();
-                    break false;
-                }
-            }
-        };
-        // A stack that broke or ended has no use for the results of its
-        // work: the work is cancelled and gives back what it holds.
-        if c.broken || c.stack.is_terminal() {
-            c.works.cancel(env);
-        }
-        c.settle(now);
-        c.egress(env);
-        // A socket that gave up in egress, by its own timer, is closed
-        // after the stack was fed: the stack hears of it in this step, as
-        // nothing would step the proc again.
-        if c.socket.state() == TcpState::Closed && !c.reset_up && !c.broken {
-            if c.feed(env).is_err() {
-                c.broken = true;
-            }
-            c.works.cancel(env);
-        }
-        c.post(env);
-        if c.over() {
-            c.wake.forget(env);
-            c.charges.release(env, 0);
-            env.state().network().give_back(&c.flow, c.post);
-            return Poll::Ready(());
-        }
-        c.charge(env);
-        if let Some(at) = c.next(now) {
-            env.wake_at(at).expect("the next time is later than now");
-        }
-        // A stack that still moved when its rounds ran out goes on in this
-        // turn, as long as the core sees the work it did.
-        if busy {
-            env.again();
-        }
-        Poll::Pending
-    }
-
-    /// Resets the connection, gives back what it holds and gives its flow
-    /// back. Its RST goes to the network if the inbox has room for it, and
-    /// is dropped if not, as a host going away sends what it can.
-    fn cancel(self, env: &mut Env<'_, S, P>) {
-        let mut c = self.0;
-        c.works.cancel(env);
-        c.wake.forget(env);
-        c.cx.set_now(smol(env.now()));
-        c.socket.abort();
-        c.egress(env);
-        c.post(env);
-        c.charges.release(env, 0);
-        env.state().network().give_back(&c.flow, c.post);
-    }
-}
-
-impl<C: Layer, O, W> Connection<C, O, W> {
-    /// Calls the stack with an environment for the step of `world`, which
-    /// reaches the proc's node: what a layer charges there is the
-    /// connection's, and waits as the proc does. A layer's waker wakes the
-    /// proc's wake, if it has one.
+impl<C: Layer, O, W, T: Layer, F> Connection<C, O, W, T, F> {
     fn call<S, P, R>(
         &mut self,
         world: &mut Env<'_, S, P>,
@@ -453,603 +352,523 @@ impl<C: Layer, O, W> Connection<C, O, W> {
     where
         W: ConnectionWake<S, P>,
     {
-        let draws = Draws::new(&mut self.entropy);
         let mut discard = Discard;
-        let now = world.now();
-        let env = LayerEnv::new(now, &draws, &self.budget, &mut discard, &mut self.timers)
-            .reaching(world.room());
+        let env = LayerEnv::new(
+            world.now(),
+            &mut self.entropy,
+            &self.budget,
+            &mut discard,
+            &mut self.timers,
+            world.room(),
+        );
         let mut env = match self.wake.stack() {
-            Some(stack) => env.waking(stack),
+            Some(wake) => env.waking(wake),
             None => env,
         };
-        body(&mut self.stack, &mut env)
-    }
-
-    /// Posts the segments written so far to the network's inbox, in order,
-    /// while it has room. One it has no room for waits, with those after
-    /// it, and the proc with them.
-    fn post<S, P>(&mut self, env: &mut Env<'_, S, P>) {
-        while let Some(packet) = self.output.take_ready() {
-            if let Err(packet) = env.send(self.to_net, packet) {
-                self.output.put_back(packet);
-                return;
-            }
+        let result = body(&mut self.stack, &mut env);
+        let moved = env.take_moved();
+        drop(env);
+        if moved {
+            world.again();
         }
+        result
+    }
+    fn transport_call<S, P, R>(
+        &mut self,
+        world: &mut Env<'_, S, P>,
+        body: impl FnOnce(&mut T, &mut LayerEnv<'_, T::Report, T::Timer>) -> R,
+    ) -> R
+    where
+        W: ConnectionWake<S, P>,
+    {
+        let mut discard = Discard;
+        let env = LayerEnv::new(
+            world.now(),
+            &mut self.entropy,
+            &self.budget,
+            &mut discard,
+            &mut self.transport_timers,
+            world.room(),
+        );
+        let mut env = match self.wake.stack() {
+            Some(wake) => env.waking(wake),
+            None => env,
+        };
+        let result = body(&mut self.transport, &mut env);
+        let moved = env.take_moved();
+        drop(env);
+        if moved {
+            world.again();
+        }
+        result
+    }
+    fn holds(&self) -> usize {
+        self.budget.used()
+            + self.outgoing.as_ref().map_or(0, |p| p.chunk().capacity())
+            + self.incoming.as_ref().map_or(0, |event| match event {
+                PacketEvent::Packet(packet) => packet.retained_bytes(),
+                PacketEvent::Ended => 0,
+            })
+    }
+    fn charges_first(&self) -> bool {
+        #[cfg(feature = "explore")]
+        if self.mutation == Some(ConnectionMutation::ChargesAfter) {
+            return false;
+        }
+        true
     }
 }
 
-impl<C, O, W> Connection<C, O, W>
+impl<C, O, W, T, F> Connection<C, O, W, T, F>
 where
     C: Layer<Lower = ByteStream, Upper = Top>,
-    O: stcp::SegmentOptions,
+    T: super::Transport,
 {
-    /// The bytes it holds: everything drawn on its own budget, which is
-    /// what its socket keeps, what waits between the socket and the stack,
-    /// and what the stack keeps of its own, each once, and the segments it
-    /// has not posted, by their capacity. A layer that charges its node
-    /// through its room draws nothing here, so nothing is counted twice.
-    fn holds(&self) -> usize {
-        self.budget.used() + self.output.unposted()
-    }
-
-    /// Whether it charges for what it holds before it comes to hold it,
-    /// as it always does outside an exploration.
-    fn charges_first(&self) -> bool {
-        #[cfg(feature = "explore")]
-        {
-            self.mutation != Some(ConnectionMutation::ChargesAfter)
-        }
-        #[cfg(not(feature = "explore"))]
-        {
-            true
-        }
-    }
-
-    /// Whether it makes its own budget pay for each segment it takes, as it
-    /// always does outside an exploration.
-    fn repays(&self) -> bool {
-        #[cfg(feature = "explore")]
-        {
-            self.mutation != Some(ConnectionMutation::NoRepay)
-        }
-        #[cfg(not(feature = "explore"))]
-        {
-            true
-        }
-    }
-
-    /// Settles what is charged to its node to what it holds at the end of
-    /// a step: gives back what it holds no longer, and charges for what it
-    /// came to hold without a charge first, such as a reply, if there is
-    /// room.
-    fn charge<S, P>(&mut self, env: &mut Env<'_, S, P>) {
-        let holds = self.holds();
-        self.charges.release(env, holds);
-        let _ = self.charges.cover(env, holds);
-    }
-
-    /// Takes one segment the network sent this connection. One that
-    /// carries bytes is charged for first: refused, it is dropped, and the
-    /// peer sends it again.
-    fn ingress<S: Network, P>(&mut self, packet: Packet, env: &mut Env<'_, S, P>)
-    where
-        O: SegmentsIn<S>,
-        W: ConnectionWake<S, P>,
-    {
-        // With the output allowance used up the segment is dropped, as no
-        // reply to it could leave: the peer sends it again.
-        if self.output.full() {
-            return;
-        }
-        let sum = match packet.checksums().transport {
-            true => TcpSum::Verified,
-            false => TcpSum::Check,
-        };
-        let size = packet.chunk().capacity();
-        let mut packet = packet.into_chunk();
-        let Some(ip) = Header::parse_whole(&packet) else {
-            return;
-        };
-        let offset = (packet.get(ip.payload.start + 12)).map(|&byte| usize::from(byte >> 4) * 4);
-        if offset.is_some_and(|offset| ip.payload.len() > offset)
-            && self.charges_first()
-            && !self.charges.cover(env, self.holds() + size)
-        {
-            return;
-        }
-        // The segment is the connection's from here, and what its socket
-        // keeps of it counts on the connection's own budget, not on the
-        // network's that wrote it. A block the segment alone holds moves
-        // its payment in place.
-        if self.repays() && !packet.repay(&self.budget) {
-            return;
-        }
-        let Ok(ip_repr) = IpRepr::parse(&packet) else {
-            return;
-        };
-        let t = &packet[ip.payload.clone()];
-        let Ok(mut repr) = TcpRepr::parse_with(
-            &TcpPacket::new_unchecked(t),
-            &ip.src.into(),
-            &ip.dst.into(),
-            self.ignore_malformed_options,
-            sum,
-        ) else {
-            return;
-        };
-        let wire = self.output.wire();
-        repr.ignore_extensions(wire.window_scale, wire.sack);
-        let flags = t[13];
-        if self.ecn {
-            let ip_ecn = if ip.src.is_ipv4() {
-                packet[1] & 3
-            } else {
-                packet[1] >> 4 & 3
-            };
-            if flags & 0x80 != 0 {
-                self.congestion_echo = false;
-            }
-            if ip_ecn == 3 {
-                self.congestion_echo = true;
-            }
-        }
-        let machine = self.flow.port.machine;
-        let blocks = env.state().network().blocks().clone();
-        let mut ids = || env.state().network().next_ipv4_id(machine);
-        if !self.socket.accepts(&mut self.cx, &ip_repr, &repr) {
-            if self.closed_port == ClosedPort::Reset && flags & 4 == 0 {
-                let (ip, tcp) = stcp::Socket::rst_reply(&ip_repr, &repr);
-                let _ = self
-                    .output
-                    .emit_with(ip, tcp, None, &mut ids, Some(&blocks));
-            }
-            return;
-        }
-        let before = self.socket.state();
-        let tcp = TcpPacket::new_unchecked(t);
-        let start = ip.payload.start + usize::from(tcp.header_len());
-        let payload = packet.slice(start..start + repr.payload.len());
-        // The socket's reply waits for the listener's answer, when the
-        // segment completes a handshake it has a say in: a connection it
-        // refuses or drops sends nothing of its own.
-        let mut reply = self
-            .socket
-            .process(&mut self.cx, &ip_repr, &repr, tcp.options(), &payload);
-        // A RST in SYN-RECEIVED sends a socket that listened back to
-        // LISTEN. This socket is one accepted connection's, so the
-        // connection is over.
-        if self.socket.state() == TcpState::Listen {
-            self.socket.abort();
-        }
-        let after = self.socket.state();
-        let completed = before == TcpState::SynReceived
-            && !matches!(after, TcpState::SynReceived | TcpState::Closed);
-        // The listener's answer says whether it takes the connection whose
-        // handshake this ACK completed. One it refuses or drops is
-        // forgotten without a word of its own, and its stack never runs
-        // again: the program never hears of it.
-        let said = match self.handshaking.as_mut() {
-            Some(handshaking) if completed => handshaking.completed::<S, O>(
-                env.state(),
-                &self.flow.port,
-                self.remote,
-                segment_options(t),
-                repr.payload.len(),
-            ),
-            _ => AckSaid::Take(None),
-        };
-        let options = match said {
-            AckSaid::Take(options) => options,
-            refused => return self.refuse_handshake(env, &ip_repr, &repr, refused),
-        };
-        // The handshake of a connection a machine accepted is done: the
-        // program that listens hears of it now. Its ring waits in the
-        // program's inbox, and so counts on the program's node, for as long
-        // as the connection waits to be taken. A program with no room for
-        // one more has the connection refused with a RST.
-        if completed && let Some((accepted, ring)) = env.state().network().established(&self.flow) {
-            if env.send(ring, Packet::new(Vec::new())).is_err() {
-                return self.refuse_handshake(env, &ip_repr, &repr, AckSaid::Reset(Vec::new()));
-            }
-            env.state().network().queue_accepted(accepted);
-            // What the program takes the connection through, if anything,
-            // goes to it in the step of the ring that tells it.
-            self.wake.established(env, &accepted);
-        }
-        if let Some((ip, tcp)) = reply {
-            let mut ids = || env.state().network().next_ipv4_id(machine);
-            let _ = self
-                .output
-                .emit_with(ip, tcp, None, &mut ids, Some(&blocks));
-        }
-        // The reply was written before the answer's options, so it goes
-        // before them.
-        if let Some(options) = options {
-            let irs = self
-                .handshaking
-                .as_ref()
-                .expect("only an answer gives options")
-                .handshake()
-                .irs;
-            self.socket.set_segment_options(options);
-            self.socket
-                .process_handshake_data(irs.wrapping_add(1), tcp.options());
-        }
-        if flags & 1 != 0
-            && before != after
-            && matches!(
-                after,
-                TcpState::CloseWait | TcpState::Closing | TcpState::TimeWait
-            )
-        {
-            // An accepted FIN is acknowledged at once.
-            self.socket.set_ack_delay(None);
-        }
-    }
-
-    /// Gives up the connection whose handshake the segment `repr` completed,
-    /// as `refused` says: with a RST in answer to it, or without a word. Its
-    /// stack never runs again, and the program never hears of it.
-    fn refuse_handshake<S: Network, P>(
-        &mut self,
-        env: &mut Env<'_, S, P>,
-        ip_repr: &IpRepr,
-        repr: &TcpRepr,
-        refused: AckSaid<O>,
-    ) {
-        if let AckSaid::Reset(options) = refused {
-            let machine = self.flow.port.machine;
-            let blocks = env.state().network().blocks().clone();
-            let mut ids = || env.state().network().next_ipv4_id(machine);
-            let (ip, tcp) = stcp::Socket::rst_reply_with(ip_repr, repr, &options);
-            let _ = self
-                .output
-                .emit_with(ip, tcp, None, &mut ids, Some(&blocks));
-        }
-        self.socket.forget();
-        self.closed = true;
-        self.broken = true;
-    }
-
-    /// The next event for the stack: one it refused, what the socket took
-    /// of its writes, the peer's bytes, their end, or the reset.
-    fn next_event(&mut self) -> Option<StreamEvent> {
-        if let Some(event) = self.up.take() {
-            return Some(event);
-        }
-        if self.written > 0 {
-            return Some(StreamEvent::Written(std::mem::take(&mut self.written)));
-        }
-        if self.reset_up {
-            return None;
-        }
-        match self.socket.pop(DATA_MAX) {
-            Ok(Some(chunk)) => Some(StreamEvent::Data(chunk)),
-            Ok(None) => None,
-            Err(stcp::RecvError::Finished) if !self.ended_up => {
-                self.ended_up = true;
-                Some(StreamEvent::Ended)
-            }
-            Err(_) if self.socket.state() == TcpState::Closed => {
-                self.reset_up = true;
-                Some(StreamEvent::Reset)
-            }
-            Err(_) => None,
-        }
-    }
-
-    /// Offers the stack what came up. Returns whether anything moved.
-    fn feed<S, P>(&mut self, env: &mut Env<'_, S, P>) -> Result<bool, Broken>
+    fn post<S: Network, P>(&mut self, env: &mut Env<'_, S, P>) -> Result<bool, Broken>
     where
         W: ConnectionWake<S, P>,
     {
         let mut moved = false;
-        while let Some(event) = self.next_event() {
-            match self.call(env, |stack, env| stack.on_event(env, event)) {
-                Ok(Admit::Taken | Admit::Closed(_)) => moved = true,
-                Ok(Admit::Partial(rest)) => {
-                    self.up = Some(rest);
-                    moved = true;
-                }
-                Ok(Admit::Blocked(event)) => {
-                    self.up = Some(event);
-                    break;
-                }
-                Err(_) => return Err(Broken),
-            }
-        }
-        Ok(moved)
-    }
-
-    /// Fires the stack's timers that are due and advances it until nothing
-    /// moves. Returns whether anything moved.
-    fn run<S, P>(&mut self, env: &mut Env<'_, S, P>) -> Result<bool, Broken>
-    where
-        W: ConnectionWake<S, P>,
-    {
-        let now = env.now();
-        let mut moved = false;
-        for _ in 0..STEPS {
-            let due = self.timers.take_due(now);
-            let step = self.call(env, |stack, env| {
-                if let Some(timer) = due {
-                    stack.on_timer(env, timer)?;
-                }
-                Ok::<_, C::Error>(stack.advance(env)? || due.is_some())
-            });
-            match step {
-                Ok(true) => moved = true,
-                Ok(false) => break,
-                Err(_) => return Err(Broken),
-            }
-        }
-        // A timer armed for a time not later than now ends the stack.
-        if self.timers.take_refused().is_some() {
-            return Err(Broken);
-        }
-        if self.stack.is_terminal() {
-            self.timers.clear();
-        }
-        Ok(moved)
-    }
-
-    /// Hands the stack's commands to the socket: as much of each write as
-    /// the send buffer has room for, charged to the node first, then its
-    /// end or its reset. Returns whether anything moved.
-    fn drain<S, P>(&mut self, env: &mut Env<'_, S, P>) -> bool
-    where
-        W: ConnectionWake<S, P>,
-    {
-        let mut moved = false;
-        loop {
-            let command = match self.down.take() {
-                Some(command) => command,
-                None => match self.call(env, |stack, env| stack.take_command(env)) {
-                    Some(command) => command,
-                    None => return moved,
+        for _ in 0..TURN {
+            let mut packet = match self.outgoing.take() {
+                Some(packet) => packet,
+                None => match self.transport_call(env, |tcp, env| tcp.take_command(env)) {
+                    Some(PacketCommand::Send(packet)) => packet,
+                    Some(PacketCommand::End) | None => return Ok(moved),
                 },
             };
-            match command {
-                StreamCommand::Write(mut chunk) => {
-                    // The write is the connection's from here, wherever it
-                    // waits, so its own budget pays for it, and what it
-                    // holds counts it. Bytes it pays for already stay as
-                    // they are.
-                    if !chunk.repay(&self.budget) {
-                        unreachable!("a connection's own budget has no limit");
-                    }
-                    // As much as the send buffer has room for, as a piece
-                    // of the chunk; the rest waits for the peer's ACKs.
-                    let room = self.socket.send_capacity() - self.socket.send_queue();
-                    let n = chunk.len().min(room);
-                    if n == 0 && !chunk.is_empty() {
-                        self.down = Some(StreamCommand::Write(chunk));
-                        return moved;
-                    }
-                    // The write waits here, counted, until its node has
-                    // room for it.
-                    if self.charges_first() && !self.charges.cover(env, self.holds()) {
-                        self.down = Some(StreamCommand::Write(chunk));
-                        return moved;
-                    }
-                    let whole = n == chunk.len();
-                    let head = if whole {
-                        std::mem::take(&mut chunk)
-                    } else {
-                        chunk.slice(0..n)
-                    };
-                    let handshaking = matches!(
-                        self.socket.state(),
-                        TcpState::SynSent | TcpState::SynReceived
-                    );
-                    match self.socket.push(head) {
-                        Ok(()) => {
-                            if !whole {
-                                chunk.advance(n);
-                            }
-                            self.written += n as u64;
-                            moved |= n > 0;
-                        }
-                        // The connection may not send any more: the bytes
-                        // go nowhere, and the stack hears of it as the
-                        // socket closes.
-                        Err((stcp::SendError::InvalidState, _)) if !handshaking => {
-                            moved = true;
-                            continue;
-                        }
-                        // A block to gather it was refused, or the
-                        // handshake is not done yet, as for a connection
-                        // accepted in SYN-RECEIVED: it waits.
-                        Err((_, head)) => {
-                            if whole {
-                                chunk = head;
-                            }
-                            self.down = Some(StreamCommand::Write(chunk));
-                            return moved;
-                        }
-                    }
-                    if !chunk.is_empty() {
-                        self.down = Some(StreamCommand::Write(chunk));
-                        return moved;
-                    }
-                }
-                StreamCommand::End => {
-                    self.shut = true;
-                    moved = true;
-                }
-                StreamCommand::Reset => {
-                    self.socket.abort();
-                    self.closed = true;
-                    moved = true;
-                }
-                StreamCommand::ResetSend(never) | StreamCommand::StopReceive(never) => {
-                    match never {}
-                }
+            if self.wire_closed {
+                drop(packet);
+                moved = true;
+                continue;
             }
+            env.state().network().blocks().repay(&mut packet);
+            if let Err(packet) = env.send(self.to_net, packet) {
+                self.outgoing = Some(packet);
+                return Ok(moved);
+            }
+            moved = true;
         }
+        Ok(moved)
     }
-
-    /// Moves bytes between the socket and the stack, and steps the stack's
-    /// work, until nothing moves, or its rounds run out: then it returns
-    /// true, as it has more to do.
     fn drive<S, P>(&mut self, env: &mut Env<'_, S, P>) -> Result<bool, Broken>
     where
+        S: Network,
         C::Work: LayerWork<S, P, Output = C::Done>,
+        T::Work: LayerWork<S, P, Output = T::Done>,
         W: ConnectionWake<S, P>,
     {
-        for _ in 0..ROUNDS {
-            let mut moved = self.feed(env)?;
-            moved |= self.run(env)?;
-            moved |= self.work(env)?;
-            moved |= self.drain(env);
+        for _ in 0..TURN {
+            let mut moved = false;
+            if let Some(event) = self.incoming.take() {
+                match self
+                    .transport_call(env, |tcp, env| tcp.on_event(env, event))
+                    .map_err(|_| Broken)?
+                {
+                    Admit::Taken | Admit::Closed(_) => moved = true,
+                    Admit::Partial(rest) => {
+                        self.incoming = Some(rest);
+                        moved = true
+                    }
+                    Admit::Blocked(rest) => self.incoming = Some(rest),
+                }
+            }
+            let due = self.transport_timers.take_due(env.now());
+            moved |= self
+                .transport_call(env, |tcp, env| {
+                    if let Some(timer) = due {
+                        tcp.on_timer(env, timer)?
+                    }
+                    tcp.advance(env)
+                })
+                .map_err(|_| Broken)?
+                || due.is_some();
+            moved |= self.post(env)?;
+            let mut works = std::mem::take(&mut self.transport_works);
+            moved |= works.take(env, |env| {
+                self.transport_call(env, |tcp, env| tcp.take_work(env))
+            });
+            moved |= works
+                .step(env, |env, done| {
+                    self.transport_call(env, |tcp, env| tcp.on_done(env, done))
+                })
+                .map_err(|_| Broken)?;
+            self.transport_works = works;
+            let state = self.transport.state();
+            let hidden = self.flow.remote.port() == 0
+                && self.transport.handshake().is_some()
+                && env
+                    .state()
+                    .tcp_settings(self.flow.port.machine)
+                    .source_port_zero
+                    == super::SourcePortZero::CloseAfterHandshake;
+            let id = env.id();
+            if self.opening
+                && !matches!(
+                    state,
+                    TcpState::Listen | TcpState::SynSent | TcpState::SynReceived
+                )
+            {
+                self.opening = false;
+                self.established = state != TcpState::Closed;
+                let change = if state == TcpState::Closed {
+                    ConnectionChange::Failed(self.transport.failure().unwrap_or(ConnError::Closed))
+                } else {
+                    ConnectionChange::Connected
+                };
+                if !hidden || state == TcpState::Closed {
+                    env.state().connection_changed(
+                        self.flow,
+                        id,
+                        change,
+                        self.transport.handshake(),
+                    );
+                }
+                moved = true;
+            }
+            if !self.gone && matches!(state, TcpState::Closed | TcpState::TimeWait) {
+                self.gone = true;
+                if state == TcpState::Closed
+                    && let Some(error) = self.transport.failure()
+                {
+                    env.state().connection_changed(
+                        self.flow,
+                        id,
+                        ConnectionChange::Failed(error),
+                        self.transport.handshake(),
+                    );
+                }
+                env.state().connection_changed(
+                    self.flow,
+                    id,
+                    ConnectionChange::Gone,
+                    self.transport.handshake(),
+                );
+                moved = true;
+            }
+            if self.broken
+                && let Some(event) = self.transport_call(env, |tcp, env| tcp.take_event(env))
+            {
+                drop(event);
+                moved = true;
+            }
+            if hidden && let Some(event) = self.transport_call(env, |tcp, env| tcp.take_event(env))
+            {
+                if matches!(event, StreamEvent::Data(_)) {
+                    self.broken = true;
+                }
+                moved = true;
+            }
+            if !self.broken && !hidden {
+                let mut up = self.up.take();
+                let mut urgent = self.urgent.take();
+                let sent = crate::stdlib::layer::send_events(
+                    &mut up,
+                    &mut urgent,
+                    &mut (&mut *self, &mut *env),
+                    |(c, env)| {
+                        if c.broken {
+                            None
+                        } else {
+                            c.transport_call(env, |tcp, env| tcp.take_event(env))
+                        }
+                    },
+                    |(c, env)| {
+                        if c.broken {
+                            None
+                        } else {
+                            c.transport_call(env, |tcp, env| tcp.take_urgent(env))
+                        }
+                    },
+                    |(c, env), event| {
+                        let admitted = c
+                            .call(env, |stack, env| stack.on_event(env, event))
+                            .map_err(|_| Broken)?;
+                        if matches!(admitted, Admit::Closed(StreamEvent::Data(_))) {
+                            c.broken = true;
+                            // A peer sending into a closed application also
+                            // aborts a transport whose send side already ended.
+                            c.closed = false;
+                        }
+                        Ok(admitted)
+                    },
+                );
+                self.up = up;
+                self.urgent = urgent;
+                moved |= sent?;
+                let due = self.timers.take_due(env.now());
+                moved |= self
+                    .call(env, |stack, env| {
+                        if let Some(timer) = due {
+                            stack.on_timer(env, timer)?
+                        }
+                        stack.advance(env)
+                    })
+                    .map_err(|_| Broken)?
+                    || due.is_some();
+                let mut works = std::mem::take(&mut self.works);
+                moved |= works.take(env, |env| self.call(env, |stack, env| stack.take_work(env)));
+                moved |= works
+                    .step(env, |env, done| {
+                        self.call(env, |stack, env| stack.on_done(env, done))
+                    })
+                    .map_err(|_| Broken)?;
+                self.works = works;
+                if let Some(mut command) = self
+                    .down
+                    .take()
+                    .or_else(|| self.call(env, |stack, env| stack.take_command(env)))
+                {
+                    if let StreamCommand::Write(chunk) = &mut command {
+                        assert!(chunk.repay(&self.budget));
+                    }
+                    if self.charges_first() && !self.charges.cover(env, self.holds()) {
+                        self.down = Some(command);
+                        return Ok(false);
+                    }
+                    match self
+                        .transport_call(env, |tcp, env| tcp.on_command(env, command))
+                        .map_err(|_| Broken)?
+                    {
+                        Admit::Taken | Admit::Closed(_) => moved = true,
+                        Admit::Partial(rest) => {
+                            self.down = Some(rest);
+                            moved = true
+                        }
+                        Admit::Blocked(rest) => self.down = Some(rest),
+                    }
+                }
+            }
+            if !self.closed && (self.broken || self.stack.is_terminal() || hidden && !self.opening)
+            {
+                let command = if self.broken || matches!(self.up, Some(StreamEvent::Data(_))) {
+                    StreamCommand::Reset
+                } else {
+                    StreamCommand::End
+                };
+                let taken = self
+                    .transport_call(env, |tcp, env| tcp.on_command(env, command))
+                    .map_err(|_| Broken)?;
+                if matches!(taken, Admit::Taken | Admit::Closed(_)) {
+                    self.closed = true;
+                    moved = true;
+                    self.works.cancel(env);
+                    self.timers.clear();
+                }
+            }
+            moved |= self.post(env)?;
+            if self.transport_timers.take_refused().is_some()
+                || self.timers.take_refused().is_some()
+            {
+                return Err(Broken);
+            }
             if !moved {
                 return Ok(false);
             }
         }
         Ok(true)
     }
+}
 
-    /// Takes the stack's new work and steps all of its work once, giving
-    /// each result back to the stack. Returns whether anything moved.
-    fn work<S, P>(&mut self, env: &mut Env<'_, S, P>) -> Result<bool, Broken>
-    where
-        C::Work: LayerWork<S, P, Output = C::Done>,
-        W: ConnectionWake<S, P>,
-    {
-        if self.stack.is_terminal() {
-            return Ok(false);
+impl<S, P, C, O, W, T, F> Step<S, P> for ConnectionProc<C, O, W, T, F>
+where
+    S: Network,
+    O: SegmentsIn<S>,
+    F: super::Build<O, Transport = T>,
+    C: Layer<Lower = ByteStream, Upper = Top>,
+    C::Work: LayerWork<S, P, Output = C::Done>,
+    T: super::Transport,
+    T::Work: LayerWork<S, P, Output = T::Done>,
+    W: ConnectionWake<S, P>,
+{
+    type Output = ();
+    fn step(&mut self, env: &mut Env<'_, S, P>) -> Poll<()> {
+        let c = &mut *self.0;
+        let id = env.id();
+        if let Some(wake) = c.wake.stack() {
+            wake.clear()
         }
-        let mut works = std::mem::take(&mut self.works);
-        let stack = &mut self.stack;
-        let took = works.take(env, || stack.take_work());
-        let stepped = works.step(env, |env, done| {
-            self.call(env, |stack, env| stack.on_done(env, done))
-        });
-        self.works = works;
-        match stepped {
-            Ok(finished) => Ok(took || finished),
-            Err(_) => Err(Broken),
-        }
-    }
-
-    /// Closes the socket as the stack asks. Its FIN goes once every byte
-    /// it wrote is acknowledged. A stack that is done with the connection
-    /// closes it, with a FIN after what it wrote, or a RST when bytes it
-    /// never read are left, as `close(2)` does. One left in FIN-WAIT-2 is
-    /// forgotten after the orphan timeout without a word, since the peer
-    /// may never send its FIN.
-    fn settle(&mut self, now: Instant) {
-        if self.shut && !self.closed && self.socket.send_queue() == 0 {
-            self.closed = true;
-            self.socket.close();
-        }
-        if !(self.broken || self.stack.is_terminal()) {
-            return;
-        }
-        if !self.closed {
-            self.closed = true;
-            if self.up.is_some() || self.socket.recv_queue() > 0 {
-                self.socket.abort();
-            } else {
-                self.socket.close();
+        c.wake.arm(env);
+        match c.prepare(env) {
+            Poll::Pending => return Poll::Pending,
+            Poll::Ready(Ok(())) => {}
+            Poll::Ready(Err(error)) => {
+                let _ = c.call(env, |stack, env| stack.on_event(env, StreamEvent::Reset));
+                c.wake.forget(env);
+                c.charges.release(env, 0);
+                env.state()
+                    .connection_changed(c.flow, id, ConnectionChange::Failed(error), None);
+                if let Some(owner) = env.state().network().give_back(&c.flow, c.post) {
+                    env.ring(owner);
+                }
+                env.state()
+                    .connection_changed(c.flow, id, ConnectionChange::Retired, None);
+                if let Some(parent) = c.parent {
+                    env.ring(parent);
+                }
+                return Poll::Ready(());
             }
         }
-        if self.socket.state() != TcpState::FinWait2 {
-            self.gives_up = None;
-            return;
+        if let Some(interval) = env.state().network().take_keep_alive(id) {
+            c.transport.keep_alive(interval)
         }
-        let at = *self.gives_up.get_or_insert(now + self.orphan_timeout);
-        self.given_up |= at <= now;
-    }
-
-    /// Has the socket send what is due of `mode`'s traffic, one segment at
-    /// most: whether the output took it, and whether a segment was written.
-    fn dispatch<S: Network, P>(
-        &mut self,
-        mode: stcp::DispatchMode,
-        env: &mut Env<'_, S, P>,
-    ) -> (Result<(), ()>, bool) {
-        let machine = self.flow.port.machine;
-        let blocks = env.state().network().blocks().clone();
-        let mut ids = || env.state().network().next_ipv4_id(machine);
-        let mut emitted = false;
-        let output = &mut self.output;
-        let sent = self
-            .socket
-            .dispatch(&mut self.cx, mode, |_, (ip, tcp, piece)| {
-                output.emit_with(ip, tcp, piece, &mut ids, Some(&blocks))?;
-                emitted = true;
-                Ok(())
-            });
-        (sent, emitted)
-    }
-
-    /// Writes every segment the socket has to send, while the output has
-    /// room, with IPv4 identifications from the machine's counter when it
-    /// shares one, marking congestion for the peer while it is echoed.
-    fn egress<S: Network, P>(&mut self, env: &mut Env<'_, S, P>)
-    where
-        O: SegmentsIn<S>,
-    {
-        loop {
-            let (sent, mut emitted) = self.dispatch(stcp::DispatchMode::All, env);
-            // Data may wait for memory while an ACK or a probe still leaves.
-            if sent.is_err() && self.output.waiting_data() && !self.output.full() {
-                emitted |= self.dispatch(stcp::DispatchMode::Control, env).1;
+        match env.state().network().take_abort(id) {
+            Some(crate::stdlib::network::state::Terminate::Retire) => {
+                c.works.cancel(env);
+                c.transport_works.cancel(env);
+                c.wake.forget(env);
+                c.charges.release(env, 0);
+                if let Some(owner) = env.state().network().give_back(&c.flow, c.post) {
+                    env.ring(owner);
+                }
+                env.state()
+                    .connection_changed(c.flow, id, ConnectionChange::Retired, None);
+                if let Some(parent) = c.parent {
+                    env.ring(parent);
+                }
+                return Poll::Ready(());
             }
-            if !emitted {
-                break;
+            Some(crate::stdlib::network::state::Terminate::Reset) => {
+                c.broken = true;
+                let _ = c.transport_call(env, |tcp, env| tcp.on_command(env, StreamCommand::Reset));
+                c.closed = true;
+            }
+            None => {}
+        }
+        if c.broken {
+            let _ = c.call(env, |stack, env| stack.on_event(env, StreamEvent::Reset));
+            c.up = None;
+            c.urgent = None;
+            c.down = None;
+        }
+        if !c.broken && !env.state().network().handshake_paid(&c.flow) {
+            return Poll::Pending;
+        }
+        let covered = !c.charges_first() || c.charges.cover(env, c.holds());
+        let mut busy = false;
+        if covered {
+            for _ in 0..crate::world::TURN {
+                let mut received = false;
+                if c.incoming.is_none() && !c.wire_closed {
+                    match env.recv_paid(c.from_net) {
+                        Ok(Some((packet, charge))) => {
+                            c.charges.absorb(env, charge);
+                            received = true;
+                            if let Ok(packet) = CheckedIpPacket::from_packet(packet) {
+                                c.incoming = Some(PacketEvent::Packet(packet))
+                            }
+                        }
+                        Ok(None) => {
+                            if env.state().network().connection_ingress_ended(&c.flow) {
+                                env.close(c.from_net);
+                                c.wire_closed = true;
+                                c.incoming = Some(PacketEvent::Ended);
+                            }
+                        }
+                        Err(Closed) => {
+                            c.wire_closed = true;
+                            c.incoming = Some(PacketEvent::Ended);
+                        }
+                    }
+                }
+                match c.drive(env) {
+                    Ok(more) => busy |= more,
+                    Err(_) => {
+                        c.broken = true;
+                        let _ = c.transport_call(env, |tcp, env| {
+                            tcp.on_command(env, StreamCommand::Reset)
+                        });
+                        break;
+                    }
+                }
+                if c.transport.is_terminal() || c.incoming.is_some() || !received {
+                    break;
+                }
             }
         }
-        let (echo, local, remote) = (self.ecn && self.congestion_echo, self.local, self.remote);
-        let (handshaking, port) = (&mut self.handshaking, self.flow.port);
-        self.output.ready_sent(|packet| {
-            // Every segment but a RST echoes the congestion.
-            if echo
-                && let Some(ip) = Header::parse_whole(packet)
-                && packet[ip.payload.start + 13] & 0x04 == 0
-            {
-                echo_congestion(packet, ip.payload, local.ip(), remote.ip());
+        if c.closed
+            && c.outgoing.is_none()
+            && c.transport.state() == TcpState::TimeWait
+            && let Some(oldest) = env.state().network().time_wait(c.flow)
+        {
+            env.ring(oldest);
+        }
+        let held = c.holds();
+        c.charges.release(env, held);
+        let _ = c.charges.cover(env, held);
+        let unclaimed_reset =
+            c.transport.failure().is_some() && env.state().network().awaiting_accept(&c.flow, id);
+        if c.transport.is_terminal()
+            && c.outgoing.is_none()
+            && (!c.established || c.closed || unclaimed_reset)
+        {
+            c.works.cancel(env);
+            c.transport_works.cancel(env);
+            c.wake.forget(env);
+            c.charges.release(env, 0);
+            let returned = !c.wire_closed && env.waiting(c.from_net) != 0 && c.parent.is_some();
+            if let Some(owner) = env.state().network().give_back(&c.flow, c.post) {
+                env.ring(owner)
             }
-            // The listener's answer sees each SYN-ACK sent again.
-            if let Some(handshaking) = handshaking {
-                handshaking.sent::<S, O>(packet, env.state(), &port);
+            if returned {
+                env.state()
+                    .network()
+                    .take(c.flow, c.post)
+                    .expect("retiring flow was released");
+                env.state().network().return_connection(&c.flow, c.post);
+                env.give(c.from_net, c.parent.expect("returned to parent"));
             }
-        });
-    }
-
-    /// When the connection next needs time: the earliest of its socket's
-    /// next time, its stack's timers and the end of its wait in
-    /// FIN-WAIT-2. A socket that has something to send now waits for the
-    /// room it lacked instead, which readies the proc when it comes.
-    fn next(&mut self, now: Instant) -> Option<Instant> {
-        let mode = if self.output.waiting_data() {
-            stcp::DispatchMode::Control
-        } else {
-            stcp::DispatchMode::All
-        };
-        let socket = match self.socket.poll_at(&mut self.cx, mode) {
-            PollAt::Ingress | PollAt::Now => None,
-            PollAt::Time(at) => Some(unsmol(at)),
-        };
-        [socket, self.timers.next(), self.gives_up]
+            env.state()
+                .connection_changed(c.flow, id, ConnectionChange::Retired, None);
+            if let Some(parent) = c.parent {
+                env.ring(parent);
+            }
+            return Poll::Ready(());
+        }
+        if let Some(at) = [c.timers.next(), c.transport_timers.next()]
             .into_iter()
             .flatten()
-            .filter(|&at| at > now)
+            .filter(|at| *at > env.now())
             .min()
+        {
+            let _ = env.wake_at(at);
+        }
+        if busy {
+            env.again()
+        }
+        Poll::Pending
     }
-
-    /// Whether the connection is over: its socket closed or forgotten in
-    /// FIN-WAIT-2, its stack done, and every segment it sent posted.
-    fn over(&self) -> bool {
-        let socket = self.given_up || self.socket.state() == TcpState::Closed;
-        let stack = self.broken || self.reset_up || self.stack.is_terminal();
-        socket && stack && !self.output.holds()
+    fn cancel(self, env: &mut Env<'_, S, P>) {
+        let mut c = self.0;
+        let id = env.id();
+        env.state().connection_changed(
+            c.flow,
+            id,
+            ConnectionChange::Failed(ConnError::Cancelled),
+            None,
+        );
+        let _ = c.call(env, |stack, env| stack.on_event(env, StreamEvent::Reset));
+        c.up = None;
+        c.down = None;
+        c.works.cancel(env);
+        c.transport_works.cancel(env);
+        c.wake.forget(env);
+        if matches!(c.transport, opening::Transport::Live(_)) {
+            let _ = c.transport_call(env, |tcp, env| tcp.on_command(env, StreamCommand::Reset));
+            let _ = c.post(env);
+        }
+        c.charges.release(env, 0);
+        if let Some(owner) = env.state().network().give_back(&c.flow, c.post) {
+            env.ring(owner)
+        }
+        env.state()
+            .connection_changed(c.flow, id, ConnectionChange::Retired, None);
+        if let Some(parent) = c.parent {
+            env.ring(parent);
+        }
     }
 }
 
-/// An event for a fork of a connection: its bytes copied and charged to
-/// `budget`, the fork's, sharing nothing with the original's.
 fn fork_event(event: &StreamEvent, budget: &Budget) -> StreamEvent {
     match event {
         StreamEvent::Data(chunk) => StreamEvent::Data(copy(chunk, budget)),
@@ -1079,66 +898,67 @@ fn copy(
         .expect("a fork's own budget has no limit")
 }
 
-/// A fork of the connection goes its own way from here: its socket, its
-/// stack and what waits between them are copies, in a budget and a pool
-/// of its own, and its random stream draws what the original's would
-/// next. Its charges are the fork's, made with the forked world's counts,
-/// so nothing it does changes the room the original has.
-impl<C, O, W> Fork for ConnectionProc<C, O, W>
+impl<C, O, W, T, F> Fork for ConnectionProc<C, O, W, T, F>
 where
+    O: super::ConnectionOptions,
     C: Layer + Fork,
     C::Timer: Fork,
     C::Work: Fork,
-    O: Fork,
+    T: Layer + Fork,
+    T::Timer: Fork,
+    T::Work: Fork,
     W: Fork,
+    F: Fork,
 {
-    fn fork(&self) -> ConnectionProc<C, O, W> {
+    fn fork(&self) -> Self {
         let c = &*self.0;
-        let (budget, pool) = own_blocks();
-        // The context reads the original's clock exactly, before the start
-        // of the world's time too, as a copy read relative to now does.
-        let mut cx = c.sequences.context(c.local.ip(), unsmol(c.cx.now()));
-        cx.set_now(c.cx.now());
-        ConnectionProc(Box::new(Connection {
-            socket: c.socket.fork_in(budget.clone(), &pool),
-            cx,
-            sequences: c.sequences.clone(),
-            local: c.local,
-            remote: c.remote,
+        let budget = Budget::unlimited();
+        Self(Box::new(Connection {
+            transport: c.transport.fork_into(&budget),
+            transport_timers: c.transport_timers.fork(),
+            transport_works: c.transport_works.fork_into(&budget),
+            incoming: c.incoming.as_ref().map(|event| match event {
+                PacketEvent::Ended => PacketEvent::Ended,
+                PacketEvent::Packet(packet) => {
+                    let mut bytes = Vec::with_capacity(packet.retained_bytes());
+                    bytes.extend_from_slice(packet.bytes());
+                    PacketEvent::Packet(
+                        CheckedIpPacket::from_packet(Packet::verified(
+                            fictionet::Chunk::unpaid(bytes),
+                            packet.checksums(),
+                        ))
+                        .expect("a checked packet stays checked"),
+                    )
+                }
+            }),
+            outgoing: c.outgoing.fork(),
             flow: c.flow,
+            parent: c.parent,
+            wire_closed: c.wire_closed,
             from_net: c.from_net,
             post: c.post,
             to_net: c.to_net,
-            ecn: c.ecn,
-            congestion_echo: c.congestion_echo,
-            closed_port: c.closed_port,
-            ignore_malformed_options: c.ignore_malformed_options,
-            orphan_timeout: c.orphan_timeout,
-            gives_up: c.gives_up,
-            output: c.output.fork_for_connection(),
             stack: c.stack.fork_into(&budget),
             timers: c.timers.fork(),
-            up: (c.up.as_ref()).map(|event| fork_event(event, &budget)),
-            down: (c.down.as_ref()).map(|command| fork_command(command, &budget)),
             works: c.works.fork_into(&budget),
-            written: c.written,
-            ended_up: c.ended_up,
-            reset_up: c.reset_up,
-            shut: c.shut,
-            closed: c.closed,
-            broken: c.broken,
-            given_up: c.given_up,
+            up: c.up.as_ref().map(|e| fork_event(e, &budget)),
+            urgent: c.urgent.as_ref().map(|e| fork_event(e, &budget)),
+            down: c.down.as_ref().map(|c| fork_command(c, &budget)),
             entropy: c.entropy.fork(),
             budget,
             charges: c.charges.fork(),
             wake: c.wake.fork(),
-            handshaking: c.handshaking.fork(),
+            opening: c.opening,
+            established: c.established,
+            gone: c.gone,
+            closed: c.closed,
+            broken: c.broken,
+            marker: std::marker::PhantomData,
             #[cfg(feature = "explore")]
             mutation: c.mutation,
         }))
     }
 }
-
 /// What decides how an event held for the stack goes on: its kind, its
 /// bytes and its count.
 #[cfg(feature = "explore")]
@@ -1164,148 +984,148 @@ fn command_key(command: &Option<StreamCommand>) -> Option<(u8, &[u8])> {
     })
 }
 
-/// The world's now in a rebased proc's socket count, where the rebase puts
-/// it at zero.
 #[cfg(feature = "explore")]
-fn key_now() -> smoltcp::time::Instant {
-    smoltcp::time::Instant::from_micros(0)
-}
-
-/// Two connection procs are equal when they go on the same: the same
-/// socket, read relative to the world's now, so they compare as read from
-/// a rebased world (see the [`Rebase`](fictionet::world::Rebase) below);
-/// the same ends, flow and settings; the same segments unposted; the same
-/// stack, timers, work and what waits between the stack and the socket;
-/// the same flags, random stream, bytes drawn on their own budget, and
-/// charges. The machine's key for initial sequence numbers is not read:
-/// it is the same for every connection of a machine, and a connection
-/// whose handshake is done draws no more from it.
-///
-/// A socket with a timestamp clock has no state relative to a time, so
-/// this panics on one: see [`stcp::Socket::explore_state`].
-#[cfg(feature = "explore")]
-impl<C, O, W> PartialEq for ConnectionProc<C, O, W>
+impl<C, O, W, T, F> PartialEq for ConnectionProc<C, O, W, T, F>
 where
+    O: super::ConnectionOptions,
     C: Layer + PartialEq,
     C::Work: PartialEq,
-    O: stcp::SegmentOptions,
+    T: Layer + PartialEq,
+    T::Work: PartialEq,
+    F: PartialEq,
 {
-    fn eq(&self, other: &ConnectionProc<C, O, W>) -> bool {
+    fn eq(&self, other: &Self) -> bool {
         let (a, b) = (&*self.0, &*other.0);
-        a.socket.explore_state(key_now()) == b.socket.explore_state(key_now())
-            && a.local == b.local
-            && a.remote == b.remote
+        a.transport == b.transport
+            && a.transport_timers == b.transport_timers
+            && a.transport_works == b.transport_works
+            && packet_key(&a.incoming) == packet_key(&b.incoming)
+            && a.outgoing == b.outgoing
             && a.flow == b.flow
+            && a.parent == b.parent
+            && a.wire_closed == b.wire_closed
             && a.from_net == b.from_net
             && a.post == b.post
             && a.to_net == b.to_net
-            && a.ecn == b.ecn
-            && a.congestion_echo == b.congestion_echo
-            && a.closed_port == b.closed_port
-            && a.ignore_malformed_options == b.ignore_malformed_options
-            && a.orphan_timeout == b.orphan_timeout
-            && a.gives_up == b.gives_up
-            && a.output == b.output
             && a.stack == b.stack
             && a.timers == b.timers
-            && event_key(&a.up) == event_key(&b.up)
-            && command_key(&a.down) == command_key(&b.down)
             && a.works == b.works
-            && a.written == b.written
-            && a.ended_up == b.ended_up
-            && a.reset_up == b.reset_up
-            && a.shut == b.shut
-            && a.closed == b.closed
-            && a.broken == b.broken
-            && a.given_up == b.given_up
+            && event_key(&a.up) == event_key(&b.up)
+            && event_key(&a.urgent) == event_key(&b.urgent)
+            && command_key(&a.down) == command_key(&b.down)
             && a.entropy == b.entropy
             && a.budget.used() == b.budget.used()
             && a.charges == b.charges
-            && a.mutation == b.mutation
+            && (
+                a.opening,
+                a.established,
+                a.gone,
+                a.closed,
+                a.broken,
+                a.mutation,
+            ) == (
+                b.opening,
+                b.established,
+                b.gone,
+                b.closed,
+                b.broken,
+                b.mutation,
+            )
     }
 }
-
 #[cfg(feature = "explore")]
-impl<C, O, W> Eq for ConnectionProc<C, O, W>
+impl<C, O, W, T, F> Eq for ConnectionProc<C, O, W, T, F>
 where
+    O: super::ConnectionOptions,
     C: Layer + Eq,
     C::Work: Eq,
-    O: stcp::SegmentOptions,
+    T: Layer + Eq,
+    T::Work: Eq,
+    F: Eq,
 {
 }
-
 #[cfg(feature = "explore")]
-impl<C, O, W> std::hash::Hash for ConnectionProc<C, O, W>
+impl<C, O, W, T, F> std::hash::Hash for ConnectionProc<C, O, W, T, F>
 where
+    O: super::ConnectionOptions,
     C: Layer + std::hash::Hash,
     C::Timer: std::hash::Hash,
     C::Work: std::hash::Hash,
-    O: stcp::SegmentOptions,
+    T: Layer + std::hash::Hash,
+    T::Timer: std::hash::Hash,
+    T::Work: std::hash::Hash,
+    F: std::hash::Hash,
 {
-    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+    fn hash<H: std::hash::Hasher>(&self, h: &mut H) {
+        use std::hash::Hash;
         let c = &*self.0;
-        c.socket.explore_state(key_now()).hash(state);
-        c.flow.hash(state);
-        c.from_net.hash(state);
-        c.post.hash(state);
-        c.to_net.hash(state);
-        c.gives_up.hash(state);
-        c.output.hash(state);
-        c.stack.hash(state);
-        c.timers.hash(state);
-        event_key(&c.up).hash(state);
-        command_key(&c.down).hash(state);
-        c.works.hash(state);
-        c.written.hash(state);
+        c.transport.hash(h);
+        c.transport_timers.hash(h);
+        c.transport_works.hash(h);
+        packet_key(&c.incoming).hash(h);
+        c.outgoing.hash(h);
+        c.flow.hash(h);
+        c.from_net.hash(h);
+        c.post.hash(h);
+        c.to_net.hash(h);
+        c.parent.hash(h);
+        c.wire_closed.hash(h);
+        c.stack.hash(h);
+        c.timers.hash(h);
+        c.works.hash(h);
+        event_key(&c.up).hash(h);
+        event_key(&c.urgent).hash(h);
+        command_key(&c.down).hash(h);
+        c.entropy.hash(h);
+        c.budget.used().hash(h);
+        c.charges.hash(h);
         (
-            c.ended_up, c.reset_up, c.shut, c.closed, c.broken, c.given_up,
+            c.opening,
+            c.established,
+            c.gone,
+            c.closed,
+            c.broken,
+            c.mutation,
         )
-            .hash(state);
-        c.entropy.hash(state);
-        c.budget.used().hash(state);
-        c.charges.hash(state);
-        c.mutation.hash(state);
+            .hash(h);
     }
 }
-
-/// Its ends, its times, its charges' node and its stack's and work's own
-/// go to the basis. The socket counts time in microseconds from the
-/// world's start, which has no room for the basis's far origin, so its
-/// instants and its context's clock move in its own count instead: the
-/// world's now reads as zero there, as it reads as the origin in the
-/// world's.
 #[cfg(feature = "explore")]
-impl<C, O, W> fictionet::world::Rebase for ConnectionProc<C, O, W>
+fn packet_key(event: &Option<PacketEvent<CheckedIpPacket>>) -> Option<(bool, &[u8], bool, bool)> {
+    event.as_ref().map(|e| match e {
+        PacketEvent::Ended => (true, &[][..], false, false),
+        PacketEvent::Packet(p) => (
+            false,
+            p.bytes(),
+            p.checksums().ip_header,
+            p.checksums().transport,
+        ),
+    })
+}
+#[cfg(feature = "explore")]
+impl<C, O, W, T, F> fictionet::world::Rebase for ConnectionProc<C, O, W, T, F>
 where
+    O: super::ConnectionOptions,
     C: Layer + fictionet::world::Rebase,
     C::Work: fictionet::world::Rebase,
-    O: stcp::SegmentOptions,
+    T: Layer + fictionet::world::Rebase,
+    T::Work: fictionet::world::Rebase,
 {
     fn rebase(&mut self, basis: &mut fictionet::world::Basis) {
         let c = &mut *self.0;
-        // How long before the world's now the proc last stepped.
-        let stepped = unsmol(c.cx.now());
-        let mut rebased = stepped;
-        basis.time(&mut rebased);
-        let origin = fictionet::world::Basis::origin().since_start().as_micros();
-        let before = (origin as i128 - rebased.since_start().as_micros() as i128) as i64;
-        let now = c.cx.now().total_micros() + before;
-        let shift = |at: smoltcp::time::Instant| {
-            smoltcp::time::Instant::from_micros(at.total_micros() - now)
-        };
-        c.socket.shift_times(shift);
-        c.cx.set_now(shift(c.cx.now()));
+        c.parent.rebase(basis);
+        c.transport.rebase(basis);
+        c.transport_timers.rebase(basis);
+        c.transport_works.rebase(basis);
         c.from_net.rebase(basis);
         c.post.rebase(basis);
         c.to_net.rebase(basis);
-        c.gives_up.rebase(basis);
         c.stack.rebase(basis);
         c.timers.rebase(basis);
         c.works.rebase(basis);
         c.charges.rebase(basis);
     }
 }
-
 #[cfg(test)]
 mod tests {
     use crate::world::Turn;
@@ -1313,14 +1133,15 @@ mod tests {
     use std::convert::Infallible;
     use std::net::{IpAddr, Ipv4Addr};
 
+    use fictionet::Seed;
     use fictionet::stdlib::layer::{Audit, Chunk};
+    use fictionet::stdlib::network::ip::Header;
     use fictionet::stdlib::network::tcp::{Answered, NoSegments, Wire};
     use fictionet::stdlib::network::{MachineId, NetState, Port, Protocol};
     use fictionet::stdlib::{Proc, Procs};
     use fictionet::world::World;
-    use fictionet::{Seed, SeededEntropy};
 
-    use super::super::engine::new_socket;
+    use super::super::socket::new_socket;
     use super::*;
 
     /// The clients' address, and the servers'.
@@ -1506,7 +1327,7 @@ mod tests {
             Ok(())
         }
 
-        fn take_event(&mut self) -> Option<Infallible> {
+        fn take_event(&mut self, _: &mut LayerEnv<'_, Infallible>) -> Option<Infallible> {
             None
         }
 
@@ -1522,7 +1343,7 @@ mod tests {
 
     /// Hands the segment `from` has to send, if any, to `to`, during a
     /// handshake, where no segment has a reply sent at once.
-    fn hand_over<O: stcp::SegmentOptions>(
+    fn hand_over<O: super::ConnectionOptions>(
         from: &mut stcp::Socket<O>,
         from_cx: &mut smoltcp::iface::Context,
         to: &mut stcp::Socket<O>,
@@ -1547,7 +1368,7 @@ mod tests {
 
     /// The client's and the server's side of a connection from `client`
     /// to `server` whose handshake is done, at `now`.
-    fn established<O: stcp::SegmentOptions>(
+    fn established<O: super::ConnectionOptions>(
         sequences: &Sequences,
         client: SocketAddr,
         server: SocketAddr,
@@ -1555,7 +1376,9 @@ mod tests {
     ) -> (Side<O>, Side<O>) {
         let side = || {
             let (budget, pool) = own_blocks();
-            let socket = new_socket(BUFFER, &budget, &pool).with_options::<O>(None);
+            let socket = new_socket(BUFFER, &budget, &pool)
+                .unwrap()
+                .with_options::<O>(None);
             Side { socket, budget }
         };
         let (mut c, mut s) = (side(), side());
@@ -1599,8 +1422,7 @@ mod tests {
         Parts {
             socket: side.socket,
             sequences: sequences.clone(),
-            local,
-            remote,
+
             flow: flow(machine, local, remote),
             to_net,
             ecn: false,
@@ -1707,6 +1529,7 @@ mod tests {
     }
 
     impl Network for Lan {
+        type Connection = ();
         fn network(&mut self) -> &mut NetState {
             &mut self.network
         }
@@ -1758,6 +1581,16 @@ mod tests {
             each: usize,
             twice: bool,
         },
+        /// Builds and drives the established fixture in its own proc's
+        /// environment, so its initial socket storage has an owner.
+        Connection {
+            pair: Pair,
+            server: bool,
+            node: BudgetId,
+            inner: Option<ConnectionProc<Peer, NoSegments>>,
+        },
+        /// Dials through production construction under a bounded node.
+        Dial { limit: Option<usize> },
         /// Makes a node of `limit` bytes, and an opener of `pairs` in it.
         Under {
             limit: usize,
@@ -1771,6 +1604,60 @@ mod tests {
 
         fn step(&mut self, env: &mut Env<'_, Lan, Proc<OnCable>>) -> Poll<()> {
             match self {
+                Host::Connection {
+                    pair,
+                    server,
+                    node,
+                    inner,
+                } => {
+                    if inner.is_none() {
+                        let client = SocketAddr::new(CLIENT, pair.client_port);
+                        let remote = SocketAddr::new(SERVER, pair.server_port);
+                        let (local, remote, role) = if *server {
+                            (remote, client, pair.server)
+                        } else {
+                            (client, remote, pair.client)
+                        };
+                        let machine = env.state().machine(local.ip());
+                        let flow = flow(machine, local, remote);
+                        let (read, post) = env.inbox(Some(BUFFER));
+                        if let Err(taken) = env.state().network.take(flow, post) {
+                            env.close(read);
+                            env.state().refused.push(taken);
+                            return Poll::Ready(());
+                        }
+                        let mut charges = Charges::default();
+                        assert!(charges.cover(env, stcp::PLACES));
+                        let sequences = Sequences::new(&mut Stream::new(Seed::from_u64(7)));
+                        let (client_side, server_side) = established(
+                            &sequences,
+                            SocketAddr::new(CLIENT, pair.client_port),
+                            SocketAddr::new(SERVER, pair.server_port),
+                            env.now(),
+                        );
+                        let side = if *server { server_side } else { client_side };
+                        let to_net = env.state().to_net.expect("the cable made its inbox");
+                        let parts = parts(
+                            side,
+                            (local, remote),
+                            machine,
+                            to_net,
+                            &sequences,
+                            Peer::new(role),
+                        );
+                        let mut connection = ConnectionProc::new(parts, (), read, post, env.now());
+                        connection.0.charges = charges;
+                        let proc = env.id();
+                        env.state().network.own_connection(flow, proc);
+                        env.state().opened.push(Opened {
+                            flow,
+                            proc,
+                            node: *node,
+                        });
+                        *inner = Some(connection);
+                    }
+                    inner.as_mut().expect("constructed in this proc").step(env)
+                }
                 Host::Cable(read) => {
                     let read = *read.get_or_insert_with(|| {
                         let (read, post) = env.inbox(None);
@@ -1813,60 +1700,51 @@ mod tests {
                     }
                     Poll::Pending
                 }
+                Host::Dial { limit } => {
+                    if let Some(limit) = limit.take() {
+                        let machine = env.state().machine(CLIENT);
+                        let to_net = env.state().to_net.expect("the cable made its inbox");
+                        let flow = flow(
+                            machine,
+                            SocketAddr::new(CLIENT, 40000),
+                            SocketAddr::new(SERVER, 80),
+                        );
+                        let node = env.child_budget(limit);
+                        let proc = connect_in(
+                            env,
+                            node,
+                            BUFFER,
+                            flow,
+                            to_net,
+                            Peer::new(Role::Hoard),
+                            (),
+                            Settings {
+                                handshake_timeout: Duration::from_secs(1),
+                                ..Settings::default()
+                            },
+                            Wire::default(),
+                            Stream::new(Seed::from_u64(4)),
+                            [0; 32],
+                            super::super::Native,
+                        )
+                        .expect("the dialing tuple is free");
+                        env.state().opened.push(Opened { flow, proc, node });
+                    }
+                    Poll::Pending
+                }
                 Host::Open { pairs, each, twice } => {
-                    let sequences = Sequences::new(&SeededEntropy::new(Seed::from_u64(7)));
-                    let to_net = env.state().to_net.expect("the cable made its inbox");
-                    let (client_machine, server_machine) =
-                        (env.state().machine(CLIENT), env.state().machine(SERVER));
-                    for pair in pairs.iter() {
-                        let client = SocketAddr::new(CLIENT, pair.client_port);
-                        let server = SocketAddr::new(SERVER, pair.server_port);
-                        let (c, s) = established(&sequences, client, server, env.now());
-                        let c = parts(
-                            c,
-                            (client, server),
-                            client_machine,
-                            to_net,
-                            &sequences,
-                            Peer::new(pair.client),
-                        );
-                        let node = env.child_budget(UNLIMITED);
-                        let proc = open(env, node, BUFFER, c, ()).expect("the client's flow is free");
-                        env.state().opened.push(Opened {
-                            flow: flow(client_machine, client, server),
-                            proc,
-                            node,
-                        });
-                        let ends = (server, client);
-                        let s = parts(
-                            s,
-                            ends,
-                            server_machine,
-                            to_net,
-                            &sequences,
-                            Peer::new(pair.server),
-                        );
-                        let node = env.child_budget(*each);
-                        let id = open(env, node, BUFFER, s, ()).expect("the server's flow is free");
-                        env.state().opened.push(Opened {
-                            flow: flow(server_machine, server, client),
-                            proc: id,
-                            node,
-                        });
-                        if *twice {
-                            let (_, again) = established(&sequences, client, server, env.now());
-                            let again = parts(
-                                again,
-                                ends,
-                                server_machine,
-                                to_net,
-                                &sequences,
-                                Peer::new(pair.server),
+                    for pair in std::mem::take(pairs) {
+                        for server in [false, true].into_iter().chain(twice.then_some(true)) {
+                            let node = env.child_budget(if server { *each } else { UNLIMITED });
+                            env.spawn_in(
+                                node,
+                                Proc::Own(Host::Connection {
+                                    pair,
+                                    server,
+                                    node,
+                                    inner: None,
+                                }),
                             );
-                            let node = env.child_budget(*each);
-                            let refused =
-                                open(env, node, BUFFER, again, ()).expect_err("the flow is taken");
-                            env.state().refused.push(refused);
                         }
                     }
                     Poll::Pending
@@ -1883,6 +1761,16 @@ mod tests {
                 }
             }
         }
+
+        fn cancel(self, env: &mut Env<'_, Lan, Proc<OnCable>>) {
+            if let Host::Connection {
+                inner: Some(connection),
+                ..
+            } = self
+            {
+                connection.cancel(env);
+            }
+        }
     }
 
     /// The procs of a world of connections on a cable.
@@ -1891,6 +1779,8 @@ mod tests {
     impl Procs for OnCable {
         type Own = Host;
         type Stack = Peer;
+        type Transport = fictionet::stdlib::network::tcp::TcpLayer<Self::Segments>;
+        type Factory = fictionet::stdlib::network::tcp::Native;
         type Segments = NoSegments;
         type Wake = ();
         type Socket = fictionet::stdlib::NoStack<fictionet::stdlib::layer::Datagrams<SocketAddr>>;
@@ -1912,6 +1802,39 @@ mod tests {
     fn run_until(world: &mut World<Lan, Proc<OnCable>>, until: Instant) {
         while let Some(at) = world.deadline().filter(|&at| at <= until) {
             assert_eq!(world.step(at), Ok(Turn::Settled));
+        }
+    }
+
+    #[test]
+    fn construction_waits_without_allocating_a_socket_and_forks_its_deadline() {
+        let mut world = lan(Host::Dial {
+            limit: Some(stcp::PLACES - 1),
+        });
+        assert_eq!(world.step(world.now()), Ok(Turn::Settled));
+        let opened = world.state().opened[0];
+        let Some(Proc::Connection(connection)) = world.part(opened.proc) else {
+            panic!("the opening remains live");
+        };
+        assert!(matches!(
+            connection.0.transport,
+            opening::Transport::Opening(_)
+        ));
+        assert_eq!(
+            connection.0.budget.used(),
+            0,
+            "no socket storage exists before admission"
+        );
+        assert_eq!(connection.0.charges.bytes(), 0);
+        let mut fork = world.fork();
+        for world in [&mut world, &mut fork] {
+            let until = world.now() + Duration::from_secs(1);
+            run_until(world, until);
+            assert!(
+                world.part(opened.proc).is_none(),
+                "the original handshake deadline retires an unadmitted opening"
+            );
+            assert_eq!(world.state().network.connection(&opened.flow), None);
+            assert_eq!(node_used(world, opened.node), 0);
         }
     }
 
@@ -1954,11 +1877,9 @@ mod tests {
         });
         assert_eq!(world.step(world.now()), Ok(Turn::Settled));
         let fork = world.fork();
-        let keeper = |world: &World<Lan, Proc<OnCable>>| match world
-            .part(world.state().side(SERVER, PORT)?.proc)
-        {
-            Some(Proc::Connection(c)) => Some((c.0.stack.kept.len(), c.0.budget.used())),
-            _ => None,
+        let keeper = |world: &World<Lan, Proc<OnCable>>| {
+            let c = native(world.part(world.state().side(SERVER, PORT)?.proc)?)?;
+            Some((c.0.stack.kept.len(), c.0.budget.used()))
         };
         let (kept, used) = keeper(&world).expect("the keeper lives");
         assert!(kept > 0, "the keeper kept what it read");
@@ -2041,17 +1962,29 @@ mod tests {
 
     /// The proc of the server on `port`.
     fn server(world: &World<Lan, Proc<OnCable>>, port: u16) -> &ConnectionProc<Peer, NoSegments> {
-        let Some(Proc::Connection(server)) = world.part(served(world, port).proc) else {
-            panic!("the server on port {port} is a live connection proc");
-        };
-        server
+        world
+            .part(served(world, port).proc)
+            .and_then(native)
+            .expect("the server is a live connection proc")
+    }
+
+    fn native(part: &Proc<OnCable>) -> Option<&ConnectionProc<Peer, NoSegments>> {
+        match part {
+            Proc::Connection(connection)
+            | Proc::Own(Host::Connection {
+                inner: Some(connection),
+                ..
+            }) => Some(connection),
+            _ => None,
+        }
     }
 
     #[test]
     fn a_connection_that_fills_its_node_waits_alone() {
         const HOARD_PORT: u16 = 9;
         const KEEP_PORT: u16 = 11;
-        const EACH: usize = 16 * 1024;
+        const DYNAMIC: usize = 16 * 1024;
+        const EACH: usize = stcp::PLACES + DYNAMIC;
         let flood = |client_port, server_port, server| Pair {
             client_port,
             server_port,
@@ -2076,7 +2009,7 @@ mod tests {
             assert!(live(&world, port));
             let held = used(&world, port);
             assert!(
-                held > 0 && held <= EACH,
+                held > stcp::PLACES && held <= EACH,
                 "port {port} holds {held} of {EACH}"
             );
             let server = server(&world, port);
@@ -2100,7 +2033,8 @@ mod tests {
     #[test]
     fn a_stack_that_grows_past_its_node_holds_past_its_charges_at_most_one_step() {
         const GROW_PORT: u16 = 13;
-        const EACH: usize = 16 * 1024;
+        const DYNAMIC: usize = 16 * 1024;
+        const EACH: usize = stcp::PLACES + DYNAMIC;
         /// What the grower makes in one step: one kilobyte, on one timer.
         const ONE_STEP: usize = 1024;
         let grow = Pair {
@@ -2120,7 +2054,7 @@ mod tests {
             world.advance(at).unwrap();
             while world.step_one().is_some() {
                 if let Some(opened) = world.state().side(SERVER, GROW_PORT)
-                    && let Some(Proc::Connection(grower)) = world.part(opened.proc)
+                    && let Some(grower) = world.part(opened.proc).and_then(native)
                 {
                     let past = grower.0.holds().saturating_sub(grower.0.charges.bytes());
                     assert!(past <= ONE_STEP, "it holds {past} bytes past its charges");
@@ -2133,7 +2067,7 @@ mod tests {
         assert!(grower.0.charges.bytes() <= EACH);
         let grown = grower.stack().kept.len() * 1024;
         assert!(
-            grown > 0 && grown <= EACH + ONE_STEP,
+            grown > 0 && grown <= DYNAMIC + ONE_STEP,
             "it made {grown} bytes"
         );
     }
@@ -2168,7 +2102,7 @@ mod tests {
         // What the proc counts as held is its own budget's: the waiting
         // bytes are on it beside the queued ones, and its node's charges
         // cover all of it.
-        let queued = flooder.0.socket.send_queue();
+        let queued = flooder.0.transport.socket.send_queue();
         let counted = flooder.0.budget.used();
         assert!(
             counted >= queued + waiting,
@@ -2272,9 +2206,9 @@ mod tests {
     fn holdings(world: &World<Lan, Proc<OnCable>>) -> Vec<(ProcId, usize)> {
         let ids: Vec<ProcId> = world.view().procs().map(|p| p.id).collect();
         ids.into_iter()
-            .filter_map(|id| match world.part(id) {
-                Some(Proc::Connection(c)) => Some((id, c.0.holds())),
-                _ => None,
+            .filter_map(|id| {
+                let c = native(world.part(id)?)?;
+                Some((id, c.0.holds()))
             })
             .collect()
     }
@@ -2351,16 +2285,34 @@ mod tests {
     /// `W`.
     struct Start<C, O, W>(Option<Parts<C, O>>, std::marker::PhantomData<W>);
 
-    impl<S: Network, P, C: Layer, O, W: Default> Step<S, P> for Start<C, O, W>
+    impl<S: Network, P, C: Layer, W: Default> Step<S, P> for Start<C, Answered, W>
     where
-        P: From<ConnectionProc<C, O, W>>,
+        P: From<ConnectionProc<C, Answered, W, super::super::Stack, super::super::Factory>>,
     {
         type Output = Result<ProcId, InUse>;
 
         fn step(&mut self, env: &mut Env<'_, S, P>) -> Poll<Result<ProcId, InUse>> {
             let parts = self.0.take().expect("a start is stepped once");
             let node = env.child_budget(UNLIMITED);
-            Poll::Ready(open(env, node, BUFFER, parts, W::default()))
+            let flow = parts.flow;
+            Poll::Ready(open_mapped::<
+                S,
+                P,
+                C,
+                Answered,
+                W,
+                super::super::Stack,
+                super::super::Factory,
+            >(
+                env,
+                node,
+                BUFFER,
+                parts,
+                W::default(),
+                |_, tcp| {
+                    super::super::Factory::default().build(super::super::Opening { tcp, flow })
+                },
+            ))
         }
     }
 
@@ -2417,7 +2369,7 @@ mod tests {
     #[test]
     fn two_connection_procs_in_a_run_hold_a_conversation_and_give_their_flows_back() {
         fictionet::block_on(fictionet::lab(Seed::from_u64(3), |fcx| async move {
-            let sequences = Sequences::new(&SeededEntropy::new(Seed::from_u64(7)));
+            let sequences = Sequences::new(&mut Stream::new(Seed::from_u64(7)));
             let client = SocketAddr::new(CLIENT, Pair::ECHO.client_port);
             let server = SocketAddr::new(SERVER, ECHO_PORT);
             let (c, s) = established::<Answered>(&sequences, client, server, fcx.now());
@@ -2508,7 +2460,7 @@ mod tests {
             (!bytes.is_empty()).then(|| StreamCommand::Write(Chunk::unpaid(bytes)))
         }
 
-        fn take_event(&mut self) -> Option<Infallible> {
+        fn take_event(&mut self, _: &mut LayerEnv<'_, Infallible>) -> Option<Infallible> {
             None
         }
 
@@ -2524,7 +2476,7 @@ mod tests {
     #[test]
     fn a_layers_waker_steps_its_connection_proc_in_a_run() {
         fictionet::block_on(fictionet::lab(Seed::from_u64(4), |fcx| async move {
-            let sequences = Sequences::new(&SeededEntropy::new(Seed::from_u64(8)));
+            let sequences = Sequences::new(&mut Stream::new(Seed::from_u64(8)));
             let client = SocketAddr::new(CLIENT, Pair::ECHO.client_port);
             let server = SocketAddr::new(SERVER, ECHO_PORT);
             let (c, s) = established::<Answered>(&sequences, client, server, fcx.now());

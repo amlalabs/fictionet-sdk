@@ -4,6 +4,8 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+use super::super::{heap, resolver::heap::rrset};
+use fictionet::stdlib::layer::{BoundedMap, Budget, Charge};
 use fictionet::stdlib::protocols::dns::op::Query;
 use fictionet::stdlib::protocols::dns::rr::rdata::SOA;
 use fictionet::stdlib::protocols::dns::rr::{
@@ -43,8 +45,10 @@ use super::zone::{Node, additional_targets, union};
 /// ancestor it does not know stays unknown, and so do the names below
 /// it.
 pub struct Lazy<P: Provider> {
-    apex: LowerName,
-    soa: RecordSet,
+    apex: Arc<Apex>,
+    unknown: Arc<Snapshot>,
+    empty: Arc<PaidNode>,
+    budget: Budget,
     provider: P,
     max_names: usize,
     held: Mutex<Held>,
@@ -52,8 +56,64 @@ pub struct Lazy<P: Provider> {
 
 /// The names a [`Lazy`] zone holds.
 struct Held {
-    nodes: BTreeMap<LowerName, Node>,
+    nodes: BTreeMap<LowerName, Arc<PaidNode>>,
     revision: Revision,
+}
+
+struct Apex {
+    name: LowerName,
+    soa: RecordSet,
+    _charge: Charge,
+}
+
+/// Shared by the zone and every snapshot that reads this node.
+struct PaidNode {
+    node: Node,
+    _charge: Charge,
+}
+
+fn name_heap(name: &LowerName) -> usize {
+    heap::name(name)
+}
+
+fn node_heap(node: &Node) -> Option<usize> {
+    let sets = |sets: &BTreeMap<RecordType, RecordSet>| {
+        Some(
+            BoundedMap::<RecordType, RecordSet>::storage(sets.len())?
+                + sets.values().map(rrset).sum::<Option<usize>>()?,
+        )
+    };
+    match node {
+        Node::Data(data) => sets(data),
+        Node::Dname(dname, data) => Some(rrset(dname)? + sets(data)?),
+        Node::Cut { ns, ds, glue } => Some(
+            rrset(ns)?
+                + match ds {
+                    Some(ds) => rrset(ds)?,
+                    None => 0,
+                }
+                + glue.len() * size_of::<RecordSet>()
+                + glue.iter().map(rrset).sum::<Option<usize>>()?,
+        ),
+        Node::Empty => Some(0),
+    }
+}
+
+impl PaidNode {
+    fn new(node: Node, name: &LowerName, budget: &Budget) -> Option<Arc<Self>> {
+        // Clone only after admission: cloned record vectors have no spare
+        // capacity, which is the representation counted by the DNS cache.
+        let bytes = size_of::<Self>()
+            + 2 * size_of::<usize>()
+            + BoundedMap::<LowerName, Arc<Self>>::storage(1)?
+            + name_heap(name)
+            + node_heap(&node)?;
+        let charge = budget.charge(bytes)?;
+        Some(Arc::new(Self {
+            node: node.clone(),
+            _charge: charge,
+        }))
+    }
 }
 
 impl<P: Provider> Lazy<P> {
@@ -62,7 +122,9 @@ impl<P: Provider> Lazy<P> {
     /// At most `max_names` other names are retained; the apex is always
     /// kept. Overflow answers live only in the requesting view. Nothing
     /// is evicted while building a view, so all its facts share one
-    /// revision, including aliases and additional records.
+    /// revision, including aliases and additional records. All retained nodes
+    /// and snapshots share `budget`. A node that cannot be paid is unknown;
+    /// `None` means the apex and empty view did not fit.
     pub fn new(
         apex: Name,
         soa: SOA,
@@ -70,27 +132,51 @@ impl<P: Provider> Lazy<P> {
         ttl: u32,
         max_names: usize,
         provider: P,
-    ) -> Lazy<P> {
+        budget: Budget,
+    ) -> Option<Lazy<P>> {
         let mut soa_set = RecordSet::with_ttl(apex.clone(), RecordType::SOA, ttl);
         soa_set.set_records(vec![Record::from_rdata(apex.clone(), ttl, RData::SOA(soa))]);
         let apex = LowerName::new(&apex);
         let sets = BTreeMap::from([(RecordType::SOA, soa_set.clone()), (RecordType::NS, ns)]);
-        Lazy {
+        let node = PaidNode::new(Node::Data(sets), &apex, &budget)?;
+        let empty = PaidNode::new(Node::Empty, &apex, &budget)?;
+        let charge = budget.charge(
+            size_of::<Apex>() + 2 * size_of::<usize>() + name_heap(&apex) + rrset(&soa_set)?,
+        )?;
+        let apex = Arc::new(Apex {
+            name: apex,
+            soa: soa_set,
+            _charge: charge,
+        });
+        let unknown = Arc::new(Snapshot {
+            apex: apex.clone(),
+            revision: Revision(0),
+            facts: BTreeMap::new(),
+            _charge: budget.charge(size_of::<Snapshot>() + 2 * size_of::<usize>())?,
+        });
+        Some(Lazy {
             held: Mutex::new(Held {
-                nodes: BTreeMap::from([(apex.clone(), Node::Data(sets))]),
+                nodes: BTreeMap::from([(apex.name.clone(), node)]),
                 revision: Revision(0),
             }),
             apex,
-            soa: soa_set,
+            unknown,
+            empty,
+            budget,
             provider,
             max_names,
-        }
+        })
     }
 
     /// Asks the provider about `name` and keeps what is present. A zone
     /// cut whose glue for an NS target at or below it is unknown is not
     /// kept: it stays unknown until the provider knows the glue.
-    fn ask(&self, held: &mut Held, said: &mut BTreeMap<LowerName, Fact<Node>>, name: LowerName) {
+    fn ask(
+        &self,
+        held: &mut Held,
+        said: &mut BTreeMap<LowerName, Fact<Arc<PaidNode>>>,
+        name: LowerName,
+    ) {
         let node = match self.provider.lookup(&name) {
             Fact::Present(sets) => self.node_of(&name, sets),
             Fact::Absent => Fact::Absent,
@@ -98,6 +184,10 @@ impl<P: Provider> Lazy<P> {
         };
         match node {
             Fact::Present(node) => {
+                let Some(node) = PaidNode::new(node, &name, &self.budget) else {
+                    said.insert(name, Fact::Unknown);
+                    return;
+                };
                 if held.nodes.len() - 1 < self.max_names {
                     held.nodes.insert(name, node);
                 } else {
@@ -155,7 +245,7 @@ impl<P: Provider> Lazy<P> {
 
 impl<P: Provider> ZoneData for Lazy<P> {
     fn apex(&self) -> &LowerName {
-        &self.apex
+        &self.apex.name
     }
 
     fn view(&self, question: &Query) -> Arc<dyn View + Send + Sync> {
@@ -170,7 +260,7 @@ impl<P: Provider> ZoneData for Lazy<P> {
         // its ancestors absent; they become empty non-terminals.
         let mut path = Vec::new();
         let mut name = qname.clone();
-        while self.apex.zone_of(&name) && name != self.apex {
+        while self.apex.name.zone_of(&name) && name != self.apex.name {
             path.push(name.clone());
             name = name.base_name();
         }
@@ -192,7 +282,15 @@ impl<P: Provider> ZoneData for Lazy<P> {
             let _ = resolve(&probe, &qname, qtype, false, AnyResponse::All);
             let wanted = probe.wanted.take();
             if wanted.is_empty() {
-                return Arc::new(probe.snapshot());
+                let snapshot = probe.snapshot().map_or_else(
+                    || self.unknown.clone() as Arc<dyn View + Send + Sync>,
+                    |snapshot| Arc::new(snapshot),
+                );
+                drop(probe);
+                drop(held);
+                // Unused facts may release memory and wake another reader.
+                drop(said);
+                return snapshot;
             }
             for name in wanted {
                 self.ask(&mut held, &mut said, name);
@@ -207,7 +305,7 @@ impl<P: Provider> ZoneData for Lazy<P> {
 struct Probe<'a, P: Provider> {
     lazy: &'a Lazy<P>,
     held: &'a Held,
-    said: &'a BTreeMap<LowerName, Fact<Node>>,
+    said: &'a BTreeMap<LowerName, Fact<Arc<PaidNode>>>,
     read: RefCell<BTreeSet<LowerName>>,
     wanted: RefCell<BTreeSet<LowerName>>,
 }
@@ -217,29 +315,50 @@ static EMPTY: Node = Node::Empty;
 
 impl<P: Provider> Probe<'_, P> {
     /// The view of exactly the facts this run read.
-    fn snapshot(&self) -> Snapshot {
-        let facts = self
-            .read
-            .borrow()
+    fn snapshot(&self) -> Option<Snapshot> {
+        let read = self.read.borrow();
+        let bytes = size_of::<Snapshot>()
+            + 2 * size_of::<usize>()
+            + BoundedMap::<LowerName, Fact<Arc<PaidNode>>>::storage(read.len())?
+            + read.iter().map(name_heap).sum::<usize>();
+        let charge = self.lazy.budget.charge(bytes)?;
+        let facts = read
             .iter()
-            .map(|name| (name.clone(), self.fact(name).map(Node::clone)))
+            .map(|name| {
+                let fact = match self.fact(name) {
+                    Fact::Present(_) => Fact::Present(
+                        self.held
+                            .nodes
+                            .get(name)
+                            .or_else(|| match self.said.get(name) {
+                                Some(Fact::Present(node)) => Some(node),
+                                _ => None,
+                            })
+                            .unwrap_or(&self.lazy.empty)
+                            .clone(),
+                    ),
+                    Fact::Absent => Fact::Absent,
+                    Fact::Unknown => Fact::Unknown,
+                };
+                (name.clone(), fact)
+            })
             .collect();
-        Snapshot {
+        Some(Snapshot {
             apex: self.lazy.apex.clone(),
-            soa: self.lazy.soa.clone(),
             revision: self.held.revision,
             facts,
-        }
+            _charge: charge,
+        })
     }
 
     fn fact(&self, name: &LowerName) -> Fact<&Node> {
         if let Some(node) = self.held.nodes.get(name) {
-            return Fact::Present(node);
+            return Fact::Present(&node.node);
         }
         // What the provider said comes first: a name it does not know
         // stays unknown whatever is below it.
         match self.said.get(name) {
-            Some(Fact::Present(node)) => Fact::Present(node),
+            Some(Fact::Present(node)) => Fact::Present(&node.node),
             Some(Fact::Absent) => {
                 // Names below `name` follow it directly in canonical order.
                 let below = self
@@ -270,7 +389,7 @@ impl<P: Provider> Probe<'_, P> {
 
 impl<P: Provider> View for Probe<'_, P> {
     fn apex(&self) -> &LowerName {
-        &self.lazy.apex
+        &self.lazy.apex.name
     }
 
     fn revision(&self) -> Revision {
@@ -278,11 +397,11 @@ impl<P: Provider> View for Probe<'_, P> {
     }
 
     fn soa(&self) -> &RecordSet {
-        &self.lazy.soa
+        &self.lazy.apex.soa
     }
 
     fn node(&self, name: &LowerName) -> Fact<&Node> {
-        if !self.lazy.apex.zone_of(name) {
+        if !self.lazy.apex.name.zone_of(name) {
             return Fact::Absent;
         }
         self.read.borrow_mut().insert(name.clone());
@@ -297,15 +416,15 @@ impl<P: Provider> View for Probe<'_, P> {
 /// The facts one question read from a [`Lazy`] zone, at one revision.
 /// Every other name is unknown.
 struct Snapshot {
-    apex: LowerName,
-    soa: RecordSet,
+    apex: Arc<Apex>,
     revision: Revision,
-    facts: BTreeMap<LowerName, Fact<Node>>,
+    facts: BTreeMap<LowerName, Fact<Arc<PaidNode>>>,
+    _charge: Charge,
 }
 
 impl View for Snapshot {
     fn apex(&self) -> &LowerName {
-        &self.apex
+        &self.apex.name
     }
 
     fn revision(&self) -> Revision {
@@ -313,15 +432,15 @@ impl View for Snapshot {
     }
 
     fn soa(&self) -> &RecordSet {
-        &self.soa
+        &self.apex.soa
     }
 
     fn node(&self, name: &LowerName) -> Fact<&Node> {
-        if !self.apex.zone_of(name) {
+        if !self.apex.name.zone_of(name) {
             return Fact::Absent;
         }
         match self.facts.get(name) {
-            Some(Fact::Present(node)) => Fact::Present(node),
+            Some(Fact::Present(node)) => Fact::Present(&node.node),
             Some(Fact::Absent) => Fact::Absent,
             Some(Fact::Unknown) | None => Fact::Unknown,
         }
@@ -337,6 +456,93 @@ impl View for Snapshot {
 mod tests {
     use super::super::signed::tests::{a, ask, builder, name, rrset};
     use super::*;
+
+    fn paid_zone(budget: Budget, max_names: usize) -> Option<Lazy<impl Provider>> {
+        Lazy::new(
+            name("example."),
+            SOA::new(
+                name("ns.example."),
+                name("hostmaster.example."),
+                1,
+                3600,
+                600,
+                86400,
+                300,
+            ),
+            rrset(
+                "example.",
+                vec![super::super::signed::tests::ns("ns.example.")],
+            ),
+            300,
+            max_names,
+            |owner: &LowerName| Fact::Present(vec![rrset(&owner.to_string(), vec![a(42)])]),
+            budget,
+        )
+    }
+
+    #[test]
+    fn nodes_and_views_keep_their_payment_until_the_last_reader_leaves() {
+        let budget = Budget::new(1 << 20);
+        let zone = paid_zone(budget.clone(), 1).unwrap();
+        let question = Query::query(name("host.example."), RecordType::A);
+        let first = zone.view(&question);
+        let second = zone.view(&question);
+        let owner = LowerName::new(question.name());
+        assert_eq!(
+            Arc::strong_count(zone.held.lock().nodes.get(&owner).unwrap()),
+            3,
+            "both snapshots share the paid provider node"
+        );
+        assert!(matches!(first.node(&owner), Fact::Present(Node::Data(_))));
+        drop(zone);
+        assert!(budget.used() > 0, "snapshots still own the provider data");
+        drop(first);
+        assert!(budget.used() > 0);
+        drop(second);
+        assert_eq!(budget.used(), 0);
+    }
+
+    #[test]
+    fn a_refused_provider_node_is_unknown_without_retaining_unpaid_data() {
+        let measured = Budget::unlimited();
+        let zone = paid_zone(measured.clone(), 1).unwrap();
+        let base = measured.used();
+        drop(zone);
+        assert_eq!(measured.used(), 0);
+        assert!(paid_zone(Budget::new(base - 1), 1).is_none());
+        let budget = Budget::new(base);
+        let zone = paid_zone(budget.clone(), 1).unwrap();
+        let question = Query::query(name("host.example."), RecordType::A);
+        let view = zone.view(&question);
+        assert!(matches!(
+            view.node(&LowerName::new(question.name())),
+            Fact::Unknown
+        ));
+        assert_eq!(zone.held.lock().nodes.len(), 1);
+        assert_eq!(budget.used(), base);
+        drop(view);
+        drop(zone);
+        assert_eq!(budget.used(), 0);
+    }
+
+    #[test]
+    fn a_view_pays_for_names_past_the_population_limit() {
+        let budget = Budget::new(1 << 20);
+        let zone = paid_zone(budget.clone(), 0).unwrap();
+        let base = budget.used();
+        let question = Query::query(name("host.example."), RecordType::A);
+        let view = zone.view(&question);
+        assert!(matches!(
+            view.node(&LowerName::new(question.name())),
+            Fact::Present(_)
+        ));
+        assert_eq!(zone.held.lock().nodes.len(), 1);
+        assert!(budget.used() > base);
+        drop(view);
+        assert_eq!(budget.used(), base);
+        drop(zone);
+        assert_eq!(budget.used(), 0);
+    }
 
     #[test]
     fn present_names_have_a_population_limit() {
@@ -363,7 +569,9 @@ mod tests {
                         Fact::Present(vec![rrset(&owner.to_string(), vec![a(42)])])
                     }
                 },
-            );
+                fictionet::Budget::unlimited(),
+            )
+            .unwrap();
             let question = Query::query(name("leaf.branch.example."), RecordType::A);
             let snapshot = zone.view(&question);
             let revision = snapshot.revision();

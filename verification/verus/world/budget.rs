@@ -1547,7 +1547,7 @@ verus! {
                 Some(WaitKey::By(self.by)),
                 Some(WaitKey::Through(self.through)),
                 match self.want {
-                    Want::Charge => None,
+                    Want::Charge | Want::Admit => None,
                     Want::Send(end) => Some(WaitKey::On(end.link)),
                     Want::Post(link) => Some(WaitKey::On(link)),
                 },

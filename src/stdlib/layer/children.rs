@@ -47,7 +47,7 @@ type ChildBudget<O> = dyn FnMut(ChildId, &O, &Budget) -> Budget + Send;
 /// #     fn on_event(&mut self, _: &mut Env<'_, ()>, e: EventOf<L>) -> Result<Admit<EventOf<L>>, ()> { Ok(Admit::Blocked(e)) }
 /// #     fn on_command(&mut self, _: &mut Env<'_, ()>, c: CommandOf<U>) -> Result<Admit<CommandOf<U>>, ()> { Ok(Admit::Blocked(c)) }
 /// #     fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<CommandOf<L>> { None }
-/// #     fn take_event(&mut self) -> Option<EventOf<U>> { None }
+/// #     fn take_event(&mut self, _env: &mut fictionet::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<EventOf<U>> { None }
 /// # }
 /// # struct Call; struct Reply;
 /// type Calls = Messages<Call, Reply>;
@@ -68,7 +68,7 @@ type ChildBudget<O> = dyn FnMut(ChildId, &O, &Budget) -> Budget + Send;
 /// #     fn on_event(&mut self, _: &mut Env<'_, ()>, e: EventOf<L>) -> Result<Admit<EventOf<L>>, ()> { Ok(Admit::Blocked(e)) }
 /// #     fn on_command(&mut self, _: &mut Env<'_, ()>, c: CommandOf<U>) -> Result<Admit<CommandOf<U>>, ()> { Ok(Admit::Blocked(c)) }
 /// #     fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<CommandOf<L>> { None }
-/// #     fn take_event(&mut self) -> Option<EventOf<U>> { None }
+/// #     fn take_event(&mut self, _env: &mut fictionet::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<EventOf<U>> { None }
 /// # }
 /// # struct Call; struct Reply;
 /// type Calls = Messages<Call, Reply>;
@@ -173,6 +173,16 @@ pub enum ChildrenControl {
     HandsClosedOn,
     /// A child closed by its mux is dropped without its work cancelled.
     KeepsWorkOfClosed,
+    /// Reports an admission refusal with a different cause from its close.
+    ChangesRefusalCause,
+    /// Closes a live child when its memory cannot be admitted yet.
+    ClosesOnMemory,
+    /// Shares the selected budget's refusal record instead of a child view.
+    SharesRefusalView,
+    /// Forgets to register a visit's refused allocation for a release wake.
+    ForgetsVisitWait,
+    /// Forgets to register a refused incoming event for a release wake.
+    ForgetsEventWait,
 }
 
 /// Synchronous router state. Child places are identified by their child ids,
@@ -1169,6 +1179,16 @@ where
 
     /// Takes child `id` out and retires it, handing back its handle.
     fn close(&mut self, env: &mut RouterEnv<'_, B>, id: ChildId) -> Option<Child> {
+        let key = self.key(id)?;
+        let kid = &mut self.places.kids[key];
+        env.scoped_child(
+            &kid.budget,
+            &kid.waiter,
+            &mut kid.layer,
+            move |e| ChildReport::Event(id, e),
+            Named::new(id, &mut kid.timers),
+            |layer, env| layer.cancel(env),
+        );
         let kid = self.remove(env, id)?;
         Some(self.retire(kid, true))
     }
@@ -1232,12 +1252,6 @@ where
         self.places.order.iter().map(|(id, _)| *id)
     }
 
-    /// Whether nothing is open or queued either way: until an event comes,
-    /// no step can move anything, and there is no timer or work.
-    pub(crate) fn is_idle(&self) -> bool {
-        self.places.kids.is_empty() && self.places.down.is_empty() && self.places.up.is_empty()
-    }
-
     /// Closes a failed child and reports `why`: its error, or the part of
     /// it that asked for a timer at a time not later than now.
     fn fail(
@@ -1295,7 +1309,20 @@ where
             self.fail(env, id, ChildReport::Timer { id, layer, refused });
             return (true, false);
         }
-        self.places.kids[key].wake_when_freed(since, env.wakes());
+        #[cfg(feature = "explore")]
+        if self.control == ChildrenControl::ClosesOnMemory
+            && self.places.kids[key].budget.refused_since(since)
+        {
+            self.refuse(env, id, Closing::Failed);
+            return (true, false);
+        }
+        #[cfg(feature = "explore")]
+        let register = self.control != ChildrenControl::ForgetsVisitWait;
+        #[cfg(not(feature = "explore"))]
+        let register = true;
+        if register {
+            self.places.kids[key].wake_when_freed(since, env.wakes());
+        }
         self.called(key, moved || waiting);
         (moved, moved || waiting)
     }
@@ -1513,6 +1540,12 @@ where
                     }) => (selected.view_in(budget), Some(wake), owner, window),
                     None => (selected.view(), None, WorkOwner::new(), None),
                 };
+                #[cfg(feature = "explore")]
+                let budget = if self.control == ChildrenControl::SharesRefusalView {
+                    selected.clone()
+                } else {
+                    budget
+                };
                 let reserved = if self.places.kids.len() >= self.limit {
                     Err(Closing::Prohibited)
                 } else if !self.places.make_room(self.limit) {
@@ -1540,6 +1573,12 @@ where
                             });
                         }
                         self.places.down.push_back(child.close(why));
+                        #[cfg(feature = "explore")]
+                        let why = if self.control == ChildrenControl::ChangesRefusalCause {
+                            Closing::Prohibited
+                        } else {
+                            why
+                        };
                         env.report(ChildReport::Refused(id, why));
                         return Ok(Admit::Taken);
                     }
@@ -1619,7 +1658,13 @@ where
                                 &mut kid.layer,
                                 |event| ChildReport::Event(id, event),
                                 Named::new(id, &mut kid.timers),
-                                |layer, env| layer.on_event(env, event),
+                                |layer, env| {
+                                    let heard = layer.on_event(env, event);
+                                    if cancel {
+                                        layer.cancel(env);
+                                    }
+                                    heard
+                                },
                             )
                         });
                         for name in kid.timers.drain(..) {
@@ -1664,7 +1709,13 @@ where
                         let since = kid.budget.refusals();
                         if !kid.inbox.reserve(1) || !event.reserve_receive(&kid.budget, &kid.window)
                         {
-                            kid.wake_when_freed(since, env.wakes());
+                            #[cfg(feature = "explore")]
+                            let register = self.control != ChildrenControl::ForgetsEventWait;
+                            #[cfg(not(feature = "explore"))]
+                            let register = true;
+                            if register {
+                                kid.wake_when_freed(since, env.wakes());
+                            }
                             return Ok(Admit::Blocked(MuxEvent::Child(id, event)));
                         }
                         kid.granted -= cost;
@@ -1813,19 +1864,43 @@ where
         Ok(moved)
     }
 
+    fn cancel(&mut self, env: &mut RouterEnv<'_, B>) {
+        while let Some((id, _)) = self.places.order.first().copied() {
+            self.close(env, id);
+        }
+        self.places.down.clear();
+        self.places.up.clear();
+        self.places.release();
+    }
+
     fn take_command(&mut self, _: &mut RouterEnv<'_, B>) -> Option<MuxCommand<B::Lower, K>> {
         self.places.down.pop_front()
     }
 
-    fn take_event(&mut self) -> Option<EventOf<K>> {
+    fn take_event(
+        &mut self,
+        _env: &mut fictionet::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+    ) -> Option<EventOf<K>> {
         self.places.up.pop_front()
     }
 
-    fn take_work(&mut self) -> Option<Self::Work> {
+    fn take_work(
+        &mut self,
+        env: &mut fictionet::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+    ) -> Option<Self::Work> {
         while let Some(key) = self.work.pop(&mut self.places.kids) {
             let kid = &mut self.places.kids[key];
-            let layer = &mut kid.layer;
-            let Some(work) = kid.wake.call(|| layer.take_work()) else {
+            let id = kid.id;
+            let Some(work) = kid.wake.call(|| {
+                env.scoped_child(
+                    &kid.budget,
+                    &kid.waiter,
+                    &mut kid.layer,
+                    move |e| ChildReport::Event(id, e),
+                    Named::new(id, &mut kid.timers),
+                    |layer, env| layer.take_work(env),
+                )
+            }) else {
                 continue;
             };
             let work = ChildWork {
@@ -1866,7 +1941,6 @@ where
 mod tests {
     use super::*;
     use crate::Seed;
-    use crate::entropy::SeededEntropy;
     use crate::stdlib::layer::{
         ByteStream, Chunk, Direction, Driver, ObservedEvent, ObservedStream, Slots, StreamCommand,
         StreamEvent,
@@ -1936,10 +2010,16 @@ mod tests {
                     .then(|| StreamCommand::Write(Chunk::unpaid(vec![1])))
             })
         }
-        fn take_event(&mut self) -> Option<Infallible> {
+        fn take_event(
+            &mut self,
+            _env: &mut fictionet::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+        ) -> Option<Infallible> {
             None
         }
-        fn take_work(&mut self) -> Option<()> {
+        fn take_work(
+            &mut self,
+            _env: &mut fictionet::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+        ) -> Option<()> {
             self.work.then_some(())
         }
         /// With `timer`, arms a timer a millisecond on whenever it has none.
@@ -1965,7 +2045,7 @@ mod tests {
             Children::new(3, 8, move |id, opening, budget| {
                 Some(make(id, opening, budget))
             }),
-            Arc::new(SeededEntropy::new(Seed::from_u64(91))),
+            fictionet::Stream::new(Seed::from_u64(91)),
             Budget::new(100_000),
             Instant::ZERO,
         )
@@ -2003,7 +2083,10 @@ mod tests {
         fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<Infallible> {
             None
         }
-        fn take_event(&mut self) -> Option<Infallible> {
+        fn take_event(
+            &mut self,
+            _env: &mut fictionet::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+        ) -> Option<Infallible> {
             None
         }
     }
@@ -2019,28 +2102,38 @@ mod tests {
 
     #[test]
     fn credit_returned_at_delivery_wakes_nothing_when_admitted() {
+        let mut world = crate::stdlib::layer::LayerWorld::new(1 << 24);
         let mut driver = Driver::new(
             Children::<Observe, Top, ()>::new(1, 8, |_, (), _| Some(Observe::default())),
-            Arc::new(SeededEntropy::new(Seed::from_u64(91))),
+            fictionet::Stream::new(Seed::from_u64(91)),
             Budget::new(100_000),
             Instant::ZERO,
         );
         let child = Slots::new(&ScopeSource::default(), 1).insert(()).unwrap();
         let id = child.id();
-        let _ = driver.deliver(MuxEvent::Opened(child, (), 0)).unwrap();
-        driver.run().unwrap();
-        while driver.take_command().is_some() {}
+        let _ = world
+            .enter(driver.now(), |room| {
+                driver.deliver(room, MuxEvent::Opened(child, (), 0))
+            })
+            .unwrap();
+        world.enter(driver.now(), |room| driver.run(room)).unwrap();
+        while world
+            .enter(driver.now(), |room| driver.take_command(room))
+            .is_some()
+        {}
         // Observed data does not hold its credit: the mux returns it when
         // the child takes the event, so admitting it wakes nothing.
-        let _ = driver
-            .deliver(MuxEvent::Child(id, observed_byte()))
+        let _ = world
+            .enter(driver.now(), |room| {
+                driver.deliver(room, MuxEvent::Child(id, observed_byte()))
+            })
             .unwrap();
         assert!(!driver.layer().places.woken.woken());
         assert!(driver.layer().places.woken.is_empty());
-        driver.run().unwrap();
+        world.enter(driver.now(), |room| driver.run(room)).unwrap();
         assert_eq!(driver.layer().child(id).unwrap().0, 1);
         assert!(matches!(
-            driver.take_command().unwrap().into_op(),
+            world.enter(driver.now(), |room| driver.take_command(room)).unwrap().into_op(),
             super::super::MuxOp::Credit(found, 1) if found == id
         ));
     }
@@ -2051,13 +2144,14 @@ mod tests {
     /// the event, offered again, is taken once.
     #[test]
     fn an_uncharged_payload_that_does_not_fit_waits_with_its_child_open() {
+        let mut world = crate::stdlib::layer::LayerWorld::new(1 << 24);
         let budget = Budget::new(4096);
         let child_budget = budget.clone();
         let children = Children::<Observe, Top, ()>::new(2, 8, |_, (), _| Some(Observe::default()))
             .budgets(move |_, _, _| child_budget.clone());
         let mut driver = Driver::new(
             children,
-            Arc::new(SeededEntropy::new(Seed::from_u64(91))),
+            fictionet::Stream::new(Seed::from_u64(91)),
             Budget::new(100_000),
             Instant::ZERO,
         );
@@ -2068,18 +2162,31 @@ mod tests {
         for _ in 0..2 {
             let child = slots.insert(()).unwrap();
             ids.push(child.id());
-            let _ = driver.deliver(MuxEvent::Opened(child, (), 0)).unwrap();
+            let _ = world
+                .enter(driver.now(), |room| {
+                    driver.deliver(room, MuxEvent::Opened(child, (), 0))
+                })
+                .unwrap();
         }
-        driver.run().unwrap();
+        world.enter(driver.now(), |room| driver.run(room)).unwrap();
         let payload = observed_byte;
         for id in &ids {
-            let _ = driver.deliver(MuxEvent::Child(*id, payload())).unwrap();
-            driver.run().unwrap();
+            let _ = world
+                .enter(driver.now(), |room| {
+                    driver.deliver(room, MuxEvent::Child(*id, payload()))
+                })
+                .unwrap();
+            world.enter(driver.now(), |room| driver.run(room)).unwrap();
         }
-        while driver.take_command().is_some() {}
+        while world
+            .enter(driver.now(), |room| driver.take_command(room))
+            .is_some()
+        {}
         let taken = driver.layer().child(ids[0]).unwrap().0;
         let rest = budget.charge(budget.limit() - budget.used()).unwrap();
-        let Ok(Admit::Blocked(back)) = driver.deliver(MuxEvent::Child(ids[0], payload())) else {
+        let Ok(Admit::Blocked(back)) = world.enter(driver.now(), |room| {
+            driver.deliver(room, MuxEvent::Child(ids[0], payload()))
+        }) else {
             panic!("a payload its budget refuses goes back to the mux")
         };
         assert!(
@@ -2087,13 +2194,13 @@ mod tests {
                 if *id == ids[0] && bytes.len() == 1),
             "unchanged"
         );
-        driver.run().unwrap();
+        world.enter(driver.now(), |room| driver.run(room)).unwrap();
         assert!(
             driver.layer().child(ids[0]).is_some(),
             "the child stays open"
         );
         assert!(
-            std::iter::from_fn(|| driver.take_command())
+            std::iter::from_fn(|| world.enter(driver.now(), |room| driver.take_command(room)))
                 .all(|command| !matches!(command.into_op(), super::super::MuxOp::Close(..))),
             "nothing is closed"
         );
@@ -2110,11 +2217,18 @@ mod tests {
             task.0.load(Ordering::Acquire) > 0,
             "the release wakes the task"
         );
-        assert!(matches!(driver.deliver(back), Ok(Admit::Taken)));
-        driver.run().unwrap();
+        assert!(matches!(
+            world.enter(driver.now(), |room| driver.deliver(room, back)),
+            Ok(Admit::Taken)
+        ));
+        world.enter(driver.now(), |room| driver.run(room)).unwrap();
         assert_eq!(driver.layer().child(ids[0]).unwrap().0, taken + 1);
-        let _ = driver.deliver(MuxEvent::Child(ids[1], payload())).unwrap();
-        driver.run().unwrap();
+        let _ = world
+            .enter(driver.now(), |room| {
+                driver.deliver(room, MuxEvent::Child(ids[1], payload()))
+            })
+            .unwrap();
+        world.enter(driver.now(), |room| driver.run(room)).unwrap();
         assert_eq!(driver.layer().child(ids[1]).unwrap().0, 2);
     }
 
@@ -2123,13 +2237,17 @@ mod tests {
 
     /// The closes a stack of children sent down, and the refusals it
     /// reported.
-    fn closes_and_refusals(driver: &mut Driver<Children<Observe, Top, ()>>) -> (Causes, Causes) {
-        let closed = std::iter::from_fn(|| driver.take_command())
-            .filter_map(|command| match command.into_op() {
-                super::super::MuxOp::Close(id, why) => Some((id, why)),
-                _ => None,
-            })
-            .collect();
+    fn closes_and_refusals(
+        world: &mut crate::stdlib::layer::LayerWorld,
+        driver: &mut Driver<Children<Observe, Top, ()>>,
+    ) -> (Causes, Causes) {
+        let closed =
+            std::iter::from_fn(|| world.enter(driver.now(), |room| driver.take_command(room)))
+                .filter_map(|command| match command.into_op() {
+                    super::super::MuxOp::Close(id, why) => Some((id, why)),
+                    _ => None,
+                })
+                .collect();
         let refused = driver
             .observations()
             .drain()
@@ -2147,6 +2265,7 @@ mod tests {
     /// goes on.
     #[test]
     fn an_event_past_its_childs_limit_waits_with_the_mux() {
+        let mut world = crate::stdlib::layer::LayerWorld::new(1 << 24);
         let budget = Budget::new(4096);
         let child_budget = budget.clone();
         // Credit for the event, so only memory stands in its way.
@@ -2156,7 +2275,7 @@ mod tests {
                 .budgets(move |_, _, _| child_budget.clone());
         let mut driver = Driver::new(
             children,
-            Arc::new(SeededEntropy::new(Seed::from_u64(94))),
+            fictionet::Stream::new(Seed::from_u64(94)),
             Budget::new(100_000),
             Instant::ZERO,
         );
@@ -2165,12 +2284,16 @@ mod tests {
             .map(|_| {
                 let child = slots.insert(()).unwrap();
                 let id = child.id();
-                let _ = driver.deliver(MuxEvent::Opened(child, (), 0)).unwrap();
+                let _ = world
+                    .enter(driver.now(), |room| {
+                        driver.deliver(room, MuxEvent::Opened(child, (), 0))
+                    })
+                    .unwrap();
                 id
             })
             .collect();
-        driver.run().unwrap();
-        let _ = closes_and_refusals(&mut driver);
+        world.enter(driver.now(), |room| driver.run(room)).unwrap();
+        let _ = closes_and_refusals(&mut world, &mut driver);
         let past = ObservedEvent::Data {
             direction: Direction::Forward,
             bytes: Chunk::unpaid(vec![1; 2 * budget.limit()]),
@@ -2179,23 +2302,25 @@ mod tests {
         };
         assert!(
             matches!(
-                driver.deliver(MuxEvent::Child(ids[0], past)),
+                world.enter(driver.now(), |room| driver.deliver(room, MuxEvent::Child(ids[0], past))),
                 Ok(Admit::Blocked(MuxEvent::Child(id, _))) if id == ids[0]
             ),
             "the event waits with the mux"
         );
-        driver.run().unwrap();
+        world.enter(driver.now(), |room| driver.run(room)).unwrap();
         assert_eq!(
             driver.layer().child(ids[0]).map(|child| child.0),
             Some(0),
             "the child stays open and has taken nothing"
         );
-        let (closed, refused) = closes_and_refusals(&mut driver);
+        let (closed, refused) = closes_and_refusals(&mut world, &mut driver);
         assert!(closed.is_empty() && refused.is_empty());
-        let _ = driver
-            .deliver(MuxEvent::Child(ids[1], observed_byte()))
+        let _ = world
+            .enter(driver.now(), |room| {
+                driver.deliver(room, MuxEvent::Child(ids[1], observed_byte()))
+            })
             .unwrap();
-        driver.run().unwrap();
+        world.enter(driver.now(), |room| driver.run(room)).unwrap();
         assert_eq!(driver.layer().child(ids[1]).unwrap().0, 1);
     }
 
@@ -2205,6 +2330,7 @@ mod tests {
     /// reported, and a sibling opens.
     #[test]
     fn a_command_past_its_childs_limit_waits_in_the_outbox() {
+        let mut world = crate::stdlib::layer::LayerWorld::new(1 << 24);
         let budget = Budget::new(4096);
         let child_budget = budget.clone();
         let limit = budget.limit();
@@ -2216,18 +2342,26 @@ mod tests {
                 })
             })
             .budgets(move |_, _, _| child_budget.clone()),
-            Arc::new(SeededEntropy::new(Seed::from_u64(95))),
+            fictionet::Stream::new(Seed::from_u64(95)),
             Budget::new(100_000),
             Instant::ZERO,
         );
         let mut slots = Slots::new(&ScopeSource::default(), 2);
         let first = slots.insert(()).unwrap();
         let id = first.id();
-        let _ = driver.deliver(MuxEvent::Opened(first, (), 64)).unwrap();
-        let _ = driver.deliver(MuxEvent::Credit(id, 64)).unwrap();
-        driver.run().unwrap();
+        let _ = world
+            .enter(driver.now(), |room| {
+                driver.deliver(room, MuxEvent::Opened(first, (), 64))
+            })
+            .unwrap();
+        let _ = world
+            .enter(driver.now(), |room| {
+                driver.deliver(room, MuxEvent::Credit(id, 64))
+            })
+            .unwrap();
+        world.enter(driver.now(), |room| driver.run(room)).unwrap();
         assert!(driver.layer().child(id).is_some(), "the child stays open");
-        while let Some(command) = driver.take_command() {
+        while let Some(command) = world.enter(driver.now(), |room| driver.take_command(room)) {
             match command.into_op() {
                 super::super::MuxOp::Child(_, StreamCommand::Write(_)) => {
                     panic!("nothing unpaid goes down")
@@ -2248,7 +2382,8 @@ mod tests {
         let second = slots.insert(()).unwrap();
         let sibling = second.id();
         assert!(matches!(
-            driver.deliver(MuxEvent::Opened(second, (), 64)),
+            world.enter(driver.now(), |room| driver
+                .deliver(room, MuxEvent::Opened(second, (), 64))),
             Ok(Admit::Taken)
         ));
         assert!(driver.layer().child(sibling).is_some(), "a sibling opens");
@@ -2256,6 +2391,7 @@ mod tests {
 
     #[test]
     fn terminal_children_drain_every_command_before_closing() {
+        let mut world = crate::stdlib::layer::LayerWorld::new(1 << 24);
         let mut driver = driver(|_, _, _| Reader {
             terminal: true,
             writes: [
@@ -2271,31 +2407,40 @@ mod tests {
         let child = slots.insert(()).unwrap();
         let id = child.id();
         assert!(
-            driver
-                .deliver(MuxEvent::Opened(child, "stream", 9))
+            world
+                .enter(driver.now(), |room| driver
+                    .deliver(room, MuxEvent::Opened(child, "stream", 9)))
                 .unwrap()
                 .moved()
         );
-        assert!(driver.deliver(MuxEvent::Credit(id, 9)).unwrap().moved());
-        driver.run().unwrap();
+        assert!(
+            world
+                .enter(driver.now(), |room| driver
+                    .deliver(room, MuxEvent::Credit(id, 9)))
+                .unwrap()
+                .moved()
+        );
+        world.enter(driver.now(), |room| driver.run(room)).unwrap();
         let mut bytes = Vec::new();
         let mut ended = false;
         let mut closed = false;
-        driver.send_below(|command| {
-            match command.into_op() {
-                super::super::MuxOp::Child(_, StreamCommand::Write(chunk)) => {
-                    assert!(!ended && !closed);
-                    bytes.extend_from_slice(&chunk);
+        world.enter(driver.now(), |room| {
+            driver.send_below(room, |command| {
+                match command.into_op() {
+                    super::super::MuxOp::Child(_, StreamCommand::Write(chunk)) => {
+                        assert!(!ended && !closed);
+                        bytes.extend_from_slice(&chunk);
+                    }
+                    super::super::MuxOp::Child(_, StreamCommand::End) => ended = true,
+                    super::super::MuxOp::Close(_, why) => {
+                        assert_eq!(why, Closing::Done, "a finished child is done");
+                        assert!(ended);
+                        closed = true;
+                    }
+                    _ => {}
                 }
-                super::super::MuxOp::Child(_, StreamCommand::End) => ended = true,
-                super::super::MuxOp::Close(_, why) => {
-                    assert_eq!(why, Closing::Done, "a finished child is done");
-                    assert!(ended);
-                    closed = true;
-                }
-                _ => {}
-            }
-            Admit::Taken
+                Admit::Taken
+            })
         });
         assert_eq!(bytes, b"firstlast");
         assert!(closed);
@@ -2303,6 +2448,7 @@ mod tests {
 
     #[test]
     fn child_budgets_are_selected_before_allocation_and_do_not_refuse_siblings() {
+        let mut world = crate::stdlib::layer::LayerWorld::new(1 << 24);
         let denied = Budget::new(0);
         let allowed = Budget::new(4096);
         let (empty, room) = (denied.clone(), allowed.clone());
@@ -2326,7 +2472,7 @@ mod tests {
         });
         let mut driver = Driver::new(
             children,
-            Arc::new(SeededEntropy::new(Seed::from_u64(91))),
+            fictionet::Stream::new(Seed::from_u64(91)),
             Budget::new(100_000),
             Instant::ZERO,
         );
@@ -2335,25 +2481,28 @@ mod tests {
         let accepted = slots.insert(()).unwrap();
         let (refused_id, accepted_id) = (refused.id(), accepted.id());
         assert!(
-            driver
-                .deliver(MuxEvent::Opened(refused, false, 8))
+            world
+                .enter(driver.now(), |room| driver
+                    .deliver(room, MuxEvent::Opened(refused, false, 8)))
                 .unwrap()
                 .moved()
         );
         assert!(
-            driver
-                .deliver(MuxEvent::Opened(accepted, true, 8))
+            world
+                .enter(driver.now(), |room| driver
+                    .deliver(room, MuxEvent::Opened(accepted, true, 8)))
                 .unwrap()
                 .moved()
         );
-        driver.run().unwrap();
+        world.enter(driver.now(), |room| driver.run(room)).unwrap();
         assert!(driver.layer().child(refused_id).is_none());
         assert!(driver.layer().child(accepted_id).is_some());
         assert_eq!(denied.used(), 0);
         assert!(allowed.used() > 0);
         assert!(
-            driver
-                .deliver(MuxEvent::Closed(accepted_id))
+            world
+                .enter(driver.now(), |room| driver
+                    .deliver(room, MuxEvent::Closed(accepted_id)))
                 .unwrap()
                 .moved()
         );
@@ -2362,6 +2511,7 @@ mod tests {
 
     #[test]
     fn stream_output_drains_through_a_smaller_credit_window() {
+        let mut world = crate::stdlib::layer::LayerWorld::new(1 << 24);
         let mut driver = driver(|_, name, _| {
             assert_eq!(name, "stream");
             Reader {
@@ -2375,16 +2525,23 @@ mod tests {
         let child = slots.insert(()).unwrap();
         let id = child.id();
         assert!(
-            driver
-                .deliver(MuxEvent::Opened(child, "stream", 1))
+            world
+                .enter(driver.now(), |room| driver
+                    .deliver(room, MuxEvent::Opened(child, "stream", 1)))
                 .unwrap()
                 .moved()
         );
         let mut delivered = Vec::new();
         for _ in 0..8 {
-            assert!(driver.deliver(MuxEvent::Credit(id, 1)).unwrap().moved());
-            driver.run().unwrap();
-            while let Some(command) = driver.take_command() {
+            assert!(
+                world
+                    .enter(driver.now(), |room| driver
+                        .deliver(room, MuxEvent::Credit(id, 1)))
+                    .unwrap()
+                    .moved()
+            );
+            world.enter(driver.now(), |room| driver.run(room)).unwrap();
+            while let Some(command) = world.enter(driver.now(), |room| driver.take_command(room)) {
                 if let super::super::MuxOp::Child(actual, StreamCommand::Write(bytes)) =
                     command.into_op()
                 {
@@ -2399,6 +2556,7 @@ mod tests {
 
     #[test]
     fn completion_passes_refused_data_but_eof_does_not() {
+        let mut world = crate::stdlib::layer::LayerWorld::new(1 << 24);
         let mut driver = driver(|_, _, _| Reader {
             waiting: true,
             ..Reader::default()
@@ -2406,25 +2564,36 @@ mod tests {
         let mut slots = Slots::new(&ScopeSource::default(), 1);
         let child = slots.insert(()).unwrap();
         let id = child.id();
-        let _ = driver
-            .deliver(MuxEvent::Opened(child, "stream", 8))
+        let _ = world
+            .enter(driver.now(), |room| {
+                driver.deliver(room, MuxEvent::Opened(child, "stream", 8))
+            })
             .unwrap();
-        driver.run().unwrap();
-        let _ = driver
-            .deliver(MuxEvent::Child(
-                id,
-                StreamEvent::Data(Chunk::unpaid(Bytes::from_static(b"abc"))),
-            ))
+        world.enter(driver.now(), |room| driver.run(room)).unwrap();
+        let _ = world
+            .enter(driver.now(), |room| {
+                driver.deliver(
+                    room,
+                    MuxEvent::Child(
+                        id,
+                        StreamEvent::Data(Chunk::unpaid(Bytes::from_static(b"abc"))),
+                    ),
+                )
+            })
             .unwrap();
-        let _ = driver
-            .deliver(MuxEvent::Child(id, StreamEvent::Ended))
+        let _ = world
+            .enter(driver.now(), |room| {
+                driver.deliver(room, MuxEvent::Child(id, StreamEvent::Ended))
+            })
             .unwrap();
-        driver.run().unwrap();
+        world.enter(driver.now(), |room| driver.run(room)).unwrap();
         assert!(!driver.layer().child(id).unwrap().ended);
-        let _ = driver
-            .deliver(MuxEvent::Child(id, StreamEvent::Written(3)))
+        let _ = world
+            .enter(driver.now(), |room| {
+                driver.deliver(room, MuxEvent::Child(id, StreamEvent::Written(3)))
+            })
             .unwrap();
-        driver.run().unwrap();
+        world.enter(driver.now(), |room| driver.run(room)).unwrap();
         let kid = driver.layer().child(id).unwrap();
         assert_eq!(kid.completions, 3);
         assert_eq!(kid.held.as_deref(), Some(&b"abc"[..]));
@@ -2433,28 +2602,47 @@ mod tests {
 
     #[test]
     fn retained_input_holds_receive_credit_until_its_backing_is_released() {
+        let mut world = crate::stdlib::layer::LayerWorld::new(1 << 24);
         let mut driver = driver(|_, _, _| Reader::default());
         let runner = Arc::new(Task::default());
         driver.set_waker(&Waker::from(runner.clone()));
         let mut slots = Slots::new(&ScopeSource::default(), 1);
         let child = slots.insert(()).unwrap();
         let id = child.id();
-        let _ = driver
-            .deliver(MuxEvent::Opened(child, "stream", 8))
+        let _ = world
+            .enter(driver.now(), |room| {
+                driver.deliver(room, MuxEvent::Opened(child, "stream", 8))
+            })
             .unwrap();
-        driver.run().unwrap();
-        while driver.take_command().is_some() {}
-        let _ = driver
-            .deliver(MuxEvent::Child(
-                id,
-                StreamEvent::Data(Chunk::unpaid(Bytes::from_static(b"abc"))),
-            ))
+        world.enter(driver.now(), |room| driver.run(room)).unwrap();
+        while world
+            .enter(driver.now(), |room| driver.take_command(room))
+            .is_some()
+        {}
+        let _ = world
+            .enter(driver.now(), |room| {
+                driver.deliver(
+                    room,
+                    MuxEvent::Child(
+                        id,
+                        StreamEvent::Data(Chunk::unpaid(Bytes::from_static(b"abc"))),
+                    ),
+                )
+            })
             .unwrap();
-        driver.run().unwrap();
-        assert!(driver.take_command().is_none());
+        world.enter(driver.now(), |room| driver.run(room)).unwrap();
+        assert!(
+            world
+                .enter(driver.now(), |room| driver.take_command(room))
+                .is_none()
+        );
         let chunk = driver.layer_mut().places.kids[0].layer.held.take().unwrap();
-        driver.run().unwrap();
-        assert!(driver.take_command().is_none());
+        world.enter(driver.now(), |room| driver.run(room)).unwrap();
+        assert!(
+            world
+                .enter(driver.now(), |room| driver.take_command(room))
+                .is_none()
+        );
         let before = runner.0.load(Ordering::Acquire);
         std::thread::spawn(move || drop(chunk)).join().unwrap();
         assert!(
@@ -2462,15 +2650,19 @@ mod tests {
             "returned credit must wake the runner"
         );
         assert!(driver.woken());
-        driver.run().unwrap();
+        world.enter(driver.now(), |room| driver.run(room)).unwrap();
         assert!(matches!(
-            driver.take_command().unwrap().into_op(),
+            world
+                .enter(driver.now(), |room| driver.take_command(room))
+                .unwrap()
+                .into_op(),
             super::super::MuxOp::Credit(_, 3)
         ));
     }
 
     #[test]
     fn credit_released_during_a_call_is_collected_without_waking() {
+        let mut world = crate::stdlib::layer::LayerWorld::new(1 << 24);
         let mut driver = Driver::new(
             Children::<Probe, Top, ()>::new(1, 8, |_, (), _| {
                 Some(Probe {
@@ -2478,7 +2670,7 @@ mod tests {
                     taken: 0,
                 })
             }),
-            Arc::new(SeededEntropy::new(Seed::from_u64(91))),
+            fictionet::Stream::new(Seed::from_u64(91)),
             Budget::new(100_000),
             Instant::ZERO,
         );
@@ -2486,45 +2678,62 @@ mod tests {
         driver.set_waker(&Waker::from(runner.clone()));
         let child = Slots::new(&ScopeSource::default(), 1).insert(()).unwrap();
         let id = child.id();
-        let _ = driver.deliver(MuxEvent::Opened(child, (), 8)).unwrap();
-        driver.run().unwrap();
-        while driver.take_command().is_some() {}
-        let before = runner.0.load(Ordering::Acquire);
-        let _ = driver
-            .deliver(MuxEvent::Child(
-                id,
-                StreamEvent::Data(Chunk::unpaid(vec![1])),
-            ))
+        let _ = world
+            .enter(driver.now(), |room| {
+                driver.deliver(room, MuxEvent::Opened(child, (), 8))
+            })
             .unwrap();
-        driver.run().unwrap();
+        world.enter(driver.now(), |room| driver.run(room)).unwrap();
+        while world
+            .enter(driver.now(), |room| driver.take_command(room))
+            .is_some()
+        {}
+        let before = runner.0.load(Ordering::Acquire);
+        let _ = world
+            .enter(driver.now(), |room| {
+                driver.deliver(
+                    room,
+                    MuxEvent::Child(id, StreamEvent::Data(Chunk::unpaid(vec![1]))),
+                )
+            })
+            .unwrap();
+        world.enter(driver.now(), |room| driver.run(room)).unwrap();
         assert_eq!(runner.0.load(Ordering::Acquire), before);
         assert!(!driver.woken());
         assert!(driver.layer().child(id).unwrap().taken > 0);
         assert!(matches!(
-            driver.take_command().unwrap().into_op(),
+            world.enter(driver.now(), |room| driver.take_command(room)).unwrap().into_op(),
             super::super::MuxOp::Credit(found, 1) if found == id
         ));
     }
 
     #[test]
     fn editing_retained_input_returns_credit_only_after_the_last_piece() {
+        let mut world = crate::stdlib::layer::LayerWorld::new(1 << 24);
         for shared in [false, true] {
             let mut driver = driver(|_, _, _| Reader::default());
             let mut slots = Slots::new(&ScopeSource::default(), 1);
             let child = slots.insert(()).unwrap();
             let id = child.id();
-            let _ = driver
-                .deliver(MuxEvent::Opened(child, "stream", 8))
+            let _ = world
+                .enter(driver.now(), |room| {
+                    driver.deliver(room, MuxEvent::Opened(child, "stream", 8))
+                })
                 .unwrap();
-            driver.run().unwrap();
-            while driver.take_command().is_some() {}
-            let _ = driver
-                .deliver(MuxEvent::Child(
-                    id,
-                    StreamEvent::Data(Chunk::unpaid(vec![1, 2, 3])),
-                ))
+            world.enter(driver.now(), |room| driver.run(room)).unwrap();
+            while world
+                .enter(driver.now(), |room| driver.take_command(room))
+                .is_some()
+            {}
+            let _ = world
+                .enter(driver.now(), |room| {
+                    driver.deliver(
+                        room,
+                        MuxEvent::Child(id, StreamEvent::Data(Chunk::unpaid(vec![1, 2, 3]))),
+                    )
+                })
                 .unwrap();
-            driver.run().unwrap();
+            world.enter(driver.now(), |room| driver.run(room)).unwrap();
             let chunk = driver.layer_mut().places.kids[0].layer.held.take().unwrap();
             let mut original = Some(chunk);
             let mut edit = if shared {
@@ -2537,14 +2746,24 @@ mod tests {
             if shared {
                 drop(original.take());
             }
-            driver.run().unwrap();
-            assert!(driver.take_command().is_none());
+            world.enter(driver.now(), |room| driver.run(room)).unwrap();
+            assert!(
+                world
+                    .enter(driver.now(), |room| driver.take_command(room))
+                    .is_none()
+            );
             drop(edit);
-            driver.run().unwrap();
-            assert!(matches!(driver.take_command().unwrap().into_op(),
-                super::super::MuxOp::Credit(found, 3) if found == id));
-            driver.run().unwrap();
-            assert!(driver.take_command().is_none());
+            world.enter(driver.now(), |room| driver.run(room)).unwrap();
+            assert!(
+                matches!(world.enter(driver.now(), |room| driver.take_command(room)).unwrap().into_op(),
+                super::super::MuxOp::Credit(found, 3) if found == id)
+            );
+            world.enter(driver.now(), |room| driver.run(room)).unwrap();
+            assert!(
+                world
+                    .enter(driver.now(), |room| driver.take_command(room))
+                    .is_none()
+            );
             assert_eq!(budget.used(), 0);
         }
     }
@@ -2552,24 +2771,36 @@ mod tests {
     /// Opens a child on `driver` that holds one piece of data, taken out of
     /// its layer and returned, with the commands its opening made taken.
     fn holding(
+        world: &mut crate::stdlib::layer::LayerWorld,
         driver: &mut Driver<Children<Reader, Top, &'static str>>,
         slots: &mut Slots<()>,
     ) -> (ChildId, Chunk) {
         let child = slots.insert(()).unwrap();
         let id = child.id();
-        let _ = driver
-            .deliver(MuxEvent::Opened(child, "stream", 8))
+        let _ = world
+            .enter(driver.now(), |room| {
+                driver.deliver(room, MuxEvent::Opened(child, "stream", 8))
+            })
             .unwrap();
-        driver.run().unwrap();
-        while driver.take_command().is_some() {}
-        let _ = driver
-            .deliver(MuxEvent::Child(
-                id,
-                StreamEvent::Data(Chunk::unpaid(vec![1])),
-            ))
+        world.enter(driver.now(), |room| driver.run(room)).unwrap();
+        while world
+            .enter(driver.now(), |room| driver.take_command(room))
+            .is_some()
+        {}
+        let _ = world
+            .enter(driver.now(), |room| {
+                driver.deliver(
+                    room,
+                    MuxEvent::Child(id, StreamEvent::Data(Chunk::unpaid(vec![1]))),
+                )
+            })
             .unwrap();
-        driver.run().unwrap();
-        assert!(driver.take_command().is_none());
+        world.enter(driver.now(), |room| driver.run(room)).unwrap();
+        assert!(
+            world
+                .enter(driver.now(), |room| driver.take_command(room))
+                .is_none()
+        );
         let layer = driver.layer_mut();
         let key = layer.key(id).unwrap();
         (id, layer.places.kids[key].layer.held.take().unwrap())
@@ -2615,7 +2846,10 @@ mod tests {
                 StreamCommand::Write(Chunk::unpaid(vec![1]))
             })
         }
-        fn take_event(&mut self) -> Option<Infallible> {
+        fn take_event(
+            &mut self,
+            _env: &mut fictionet::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+        ) -> Option<Infallible> {
             None
         }
     }
@@ -2632,6 +2866,7 @@ mod tests {
 
     #[test]
     fn a_child_woken_from_outside_its_calls_wakes_the_runner_and_is_visited() {
+        let mut world = crate::stdlib::layer::LayerWorld::new(1 << 24);
         let go = Arc::new(AtomicBool::new(false));
         let kept = Arc::new(Mutex::new(None));
         let (child_go, child_kept) = (go.clone(), kept.clone());
@@ -2643,7 +2878,7 @@ mod tests {
                     wrote: false,
                 })
             }),
-            Arc::new(SeededEntropy::new(Seed::from_u64(91))),
+            fictionet::Stream::new(Seed::from_u64(91)),
             Budget::new(100_000),
             Instant::ZERO,
         );
@@ -2651,12 +2886,29 @@ mod tests {
         driver.set_waker(&Waker::from(task.clone()));
         let child = Slots::new(&ScopeSource::default(), 1).insert(()).unwrap();
         let id = child.id();
-        let _ = driver.deliver(MuxEvent::Opened(child, (), 8)).unwrap();
-        assert!(driver.deliver(MuxEvent::Credit(id, 8)).unwrap().moved());
-        driver.run().unwrap();
-        while driver.take_command().is_some() {}
-        driver.run().unwrap();
-        assert!(driver.take_command().is_none());
+        let _ = world
+            .enter(driver.now(), |room| {
+                driver.deliver(room, MuxEvent::Opened(child, (), 8))
+            })
+            .unwrap();
+        assert!(
+            world
+                .enter(driver.now(), |room| driver
+                    .deliver(room, MuxEvent::Credit(id, 8)))
+                .unwrap()
+                .moved()
+        );
+        world.enter(driver.now(), |room| driver.run(room)).unwrap();
+        while world
+            .enter(driver.now(), |room| driver.take_command(room))
+            .is_some()
+        {}
+        world.enter(driver.now(), |room| driver.run(room)).unwrap();
+        assert!(
+            world
+                .enter(driver.now(), |room| driver.take_command(room))
+                .is_none()
+        );
         assert!(!driver.woken());
         // Another thread changes the child's state and wakes it.
         go.store(true, Ordering::Release);
@@ -2664,10 +2916,10 @@ mod tests {
         std::thread::spawn(move || waker.wake()).join().unwrap();
         assert_eq!(task.0.load(Ordering::Acquire), 1);
         assert!(driver.woken());
-        driver.run().unwrap();
+        world.enter(driver.now(), |room| driver.run(room)).unwrap();
         assert!(!driver.woken());
         assert!(matches!(
-            driver.take_command().unwrap().into_op(),
+            world.enter(driver.now(), |room| driver.take_command(room)).unwrap().into_op(),
             super::super::MuxOp::Child(found, StreamCommand::Write(_)) if found == id
         ));
     }
@@ -2716,7 +2968,10 @@ mod tests {
         fn take_command(&mut self, _: &mut Env<'_, ()>) -> Option<StreamCommand> {
             None
         }
-        fn take_event(&mut self) -> Option<Infallible> {
+        fn take_event(
+            &mut self,
+            _env: &mut fictionet::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+        ) -> Option<Infallible> {
             None
         }
     }
@@ -2728,6 +2983,7 @@ mod tests {
     /// no other event.
     #[test]
     fn a_child_refused_by_its_own_budget_is_visited_when_that_budget_frees() {
+        let mut world = crate::stdlib::layer::LayerWorld::new(1 << 24);
         let sandbox = Budget::new(4096);
         let child_budget = sandbox.clone();
         let want = 1024;
@@ -2741,7 +2997,7 @@ mod tests {
                 })
             })
             .budgets(move |_, _, _| child_budget.clone()),
-            Arc::new(SeededEntropy::new(Seed::from_u64(91))),
+            fictionet::Stream::new(Seed::from_u64(91)),
             Budget::unlimited(),
             Instant::ZERO,
         );
@@ -2750,7 +3006,11 @@ mod tests {
         let woken = || task.0.load(Ordering::Acquire);
         let child = Slots::new(&ScopeSource::default(), 1).insert(()).unwrap();
         let id = child.id();
-        let _ = driver.deliver(MuxEvent::Opened(child, (), 8)).unwrap();
+        let _ = world
+            .enter(driver.now(), |room| {
+                driver.deliver(room, MuxEvent::Opened(child, (), 8))
+            })
+            .unwrap();
         // The sandbox has less room than the child wants.
         let hog = sandbox
             .charge(sandbox.limit() - sandbox.used() - want + 1)
@@ -2759,8 +3019,11 @@ mod tests {
         let quiet = driver.refusals();
         for _ in 0..4 {
             let since = driver.refusals();
-            driver.run().unwrap();
-            while driver.take_command().is_some() {}
+            world.enter(driver.now(), |room| driver.run(room)).unwrap();
+            while world
+                .enter(driver.now(), |room| driver.take_command(room))
+                .is_some()
+            {}
             driver.wake_when_freed(since);
         }
         let tries = driver.layer().child(id).unwrap().tries;
@@ -2768,7 +3031,7 @@ mod tests {
         // The runner's own view saw no refusal: the child's wait is the
         // router's to wake.
         assert!(!driver.budget().refused_since(quiet));
-        driver.run().unwrap();
+        world.enter(driver.now(), |room| driver.run(room)).unwrap();
         assert_eq!(
             driver.layer().child(id).unwrap().tries,
             tries,
@@ -2780,7 +3043,7 @@ mod tests {
         drop(hog);
         assert_eq!(woken(), 1, "the release wakes the runner once");
         assert!(driver.woken());
-        driver.run().unwrap();
+        world.enter(driver.now(), |room| driver.run(room)).unwrap();
         let child = driver.layer().child(id).unwrap();
         assert!(child.tries > tries, "the child is visited again");
         assert!(child.held.is_some(), "and gets its memory");
@@ -2797,6 +3060,7 @@ mod tests {
     /// other event, and the command goes down once, unchanged.
     #[test]
     fn a_command_its_budget_refuses_waits_in_the_outbox_and_goes_once_memory_frees() {
+        let mut world = crate::stdlib::layer::LayerWorld::new(1 << 24);
         let sandbox = Budget::new(4096);
         let child_budget = sandbox.clone();
         let payload = b"waits for memory";
@@ -2808,7 +3072,7 @@ mod tests {
                 })
             })
             .budgets(move |_, _, _| child_budget.clone()),
-            Arc::new(SeededEntropy::new(Seed::from_u64(91))),
+            fictionet::Stream::new(Seed::from_u64(91)),
             Budget::unlimited(),
             Instant::ZERO,
         );
@@ -2817,14 +3081,30 @@ mod tests {
         let woken = || task.0.load(Ordering::Acquire);
         let child = Slots::new(&ScopeSource::default(), 1).insert(()).unwrap();
         let id = child.id();
-        let _ = driver.deliver(MuxEvent::Opened(child, (), 64)).unwrap();
-        assert!(driver.deliver(MuxEvent::Credit(id, 64)).unwrap().moved());
+        let _ = world
+            .enter(driver.now(), |room| {
+                driver.deliver(room, MuxEvent::Opened(child, (), 64))
+            })
+            .unwrap();
+        assert!(
+            world
+                .enter(driver.now(), |room| driver
+                    .deliver(room, MuxEvent::Credit(id, 64)))
+                .unwrap()
+                .moved()
+        );
         let hog = sandbox.charge(sandbox.limit() - sandbox.used()).unwrap();
         /// Runs the stack and takes what it sends down: the bytes written.
-        fn down(driver: &mut Driver<Children<Reader, Top, ()>>, written: &mut Vec<u8>) {
+        fn down(
+            world: &mut crate::stdlib::layer::LayerWorld,
+            driver: &mut Driver<Children<Reader, Top, ()>>,
+            written: &mut Vec<u8>,
+        ) {
             for _ in 0..4 {
-                driver.run().unwrap();
-                while let Some(command) = driver.take_command() {
+                world.enter(driver.now(), |room| driver.run(room)).unwrap();
+                while let Some(command) =
+                    world.enter(driver.now(), |room| driver.take_command(room))
+                {
                     match command.into_op() {
                         super::super::MuxOp::Child(_, StreamCommand::Write(chunk)) => {
                             written.extend_from_slice(&chunk)
@@ -2836,7 +3116,7 @@ mod tests {
             }
         }
         let mut written = Vec::new();
-        down(&mut driver, &mut written);
+        down(&mut world, &mut driver, &mut written);
         let layer = driver.layer();
         let key = layer.key(id).expect("the child stays open");
         assert!(layer.places.kids[key].outbox.is_some(), "the command waits");
@@ -2852,7 +3132,7 @@ mod tests {
         drop(hog);
         assert!(woken() > 0, "the release wakes the task");
         assert!(driver.woken());
-        down(&mut driver, &mut written);
+        down(&mut world, &mut driver, &mut written);
         assert_eq!(written, payload, "the command goes down once, unchanged");
         let layer = driver.layer();
         assert!(layer.places.kids[layer.key(id).unwrap()].outbox.is_none());
@@ -2860,17 +3140,20 @@ mod tests {
 
     #[test]
     fn children_woken_together_are_visited_in_id_order() {
+        let mut world = crate::stdlib::layer::LayerWorld::new(1 << 24);
         let mut driver = driver(|_, _, _| Reader::default());
         let mut slots = Slots::new(&ScopeSource::default(), 3);
-        let held: Vec<_> = (0..3).map(|_| holding(&mut driver, &mut slots)).collect();
+        let held: Vec<_> = (0..3)
+            .map(|_| holding(&mut world, &mut driver, &mut slots))
+            .collect();
         let ids: Vec<_> = held.iter().map(|(id, _)| *id).collect();
         // Released last child first, so their wakes come in reverse order.
         for (_, chunk) in held.into_iter().rev() {
             drop(chunk);
         }
-        driver.run().unwrap();
+        world.enter(driver.now(), |room| driver.run(room)).unwrap();
         let mut credited = Vec::new();
-        while let Some(command) = driver.take_command() {
+        while let Some(command) = world.enter(driver.now(), |room| driver.take_command(room)) {
             if let super::super::MuxOp::Credit(id, 1) = command.into_op() {
                 credited.push(id);
             }
@@ -2880,33 +3163,49 @@ mod tests {
 
     #[test]
     fn a_closed_child_leaves_the_wake_queue_and_its_wakes_reach_no_later_child() {
+        let mut world = crate::stdlib::layer::LayerWorld::new(1 << 24);
         let mut driver = driver(|_, _, _| Reader::default());
         let mut slots = Slots::new(&ScopeSource::default(), 3);
         // Woken, then closed before it was collected.
-        let (queued, chunk) = holding(&mut driver, &mut slots);
+        let (queued, chunk) = holding(&mut world, &mut driver, &mut slots);
         drop(chunk);
         assert!(!driver.layer().places.woken.is_empty());
-        let _ = driver.deliver(MuxEvent::Closed(queued)).unwrap();
+        let _ = world
+            .enter(driver.now(), |room| {
+                driver.deliver(room, MuxEvent::Closed(queued))
+            })
+            .unwrap();
         assert!(driver.layer().places.woken.is_empty());
         // Closed, then woken: a later child has its place by then.
-        let (closed, chunk) = holding(&mut driver, &mut slots);
+        let (closed, chunk) = holding(&mut world, &mut driver, &mut slots);
         let place = driver.layer().key(closed);
-        let _ = driver.deliver(MuxEvent::Closed(closed)).unwrap();
-        let (later, later_chunk) = holding(&mut driver, &mut slots);
+        let _ = world
+            .enter(driver.now(), |room| {
+                driver.deliver(room, MuxEvent::Closed(closed))
+            })
+            .unwrap();
+        let (later, later_chunk) = holding(&mut world, &mut driver, &mut slots);
         assert_eq!(driver.layer().key(later), place);
         drop(chunk);
         assert!(driver.layer().places.woken.is_empty());
-        driver.run().unwrap();
-        assert!(driver.take_command().is_none());
+        world.enter(driver.now(), |room| driver.run(room)).unwrap();
+        assert!(
+            world
+                .enter(driver.now(), |room| driver.take_command(room))
+                .is_none()
+        );
         // The later child's own wake still reaches it.
         drop(later_chunk);
-        driver.run().unwrap();
-        assert!(matches!(driver.take_command().unwrap().into_op(),
-            super::super::MuxOp::Credit(found, 1) if found == later));
+        world.enter(driver.now(), |room| driver.run(room)).unwrap();
+        assert!(
+            matches!(world.enter(driver.now(), |room| driver.take_command(room)).unwrap().into_op(),
+            super::super::MuxOp::Credit(found, 1) if found == later)
+        );
     }
 
     #[test]
     fn a_factory_refusal_returns_the_child_and_its_storage() {
+        let mut world = crate::stdlib::layer::LayerWorld::new(1 << 24);
         let budget = Budget::new(4096);
         let held = budget.clone();
         let children =
@@ -2914,21 +3213,31 @@ mod tests {
                 .budgets(move |_, _, _| held.clone());
         let mut driver = Driver::new(
             children,
-            Arc::new(SeededEntropy::new(Seed::from_u64(91))),
+            fictionet::Stream::new(Seed::from_u64(91)),
             Budget::new(100_000),
             Instant::ZERO,
         );
         let mut slots = Slots::new(&ScopeSource::default(), 2);
         let refused = slots.insert(()).unwrap();
         let id = refused.id();
-        let _ = driver.deliver(MuxEvent::Opened(refused, false, 8)).unwrap();
+        let _ = world
+            .enter(driver.now(), |room| {
+                driver.deliver(room, MuxEvent::Opened(refused, false, 8))
+            })
+            .unwrap();
         assert!(driver.layer().child(id).is_none());
         assert_eq!(budget.used(), 0);
-        assert!(matches!(driver.take_command().unwrap().into_op(),
-            super::super::MuxOp::Close(found, Closing::Prohibited) if found == id));
+        assert!(
+            matches!(world.enter(driver.now(), |room| driver.take_command(room)).unwrap().into_op(),
+            super::super::MuxOp::Close(found, Closing::Prohibited) if found == id)
+        );
         let accepted = slots.insert(()).unwrap();
         let id = accepted.id();
-        let _ = driver.deliver(MuxEvent::Opened(accepted, true, 8)).unwrap();
+        let _ = world
+            .enter(driver.now(), |room| {
+                driver.deliver(room, MuxEvent::Opened(accepted, true, 8))
+            })
+            .unwrap();
         assert!(driver.layer().child(id).is_some());
     }
 
@@ -2941,6 +3250,7 @@ mod tests {
         allowed: bool,
         squeeze: impl FnOnce(&Budget, &Budget) -> Option<Charge>,
     ) -> (Closing, Closing) {
+        let mut world = crate::stdlib::layer::LayerWorld::new(1 << 24);
         let kids = Budget::new(100_000);
         let held = kids.clone();
         let children = Children::<Reader, Top, bool>::new(limit, 8, |_, allowed, _| {
@@ -2950,35 +3260,44 @@ mod tests {
         let stack = Budget::new(100_000);
         let mut driver = Driver::new(
             children,
-            Arc::new(SeededEntropy::new(Seed::from_u64(97))),
+            fictionet::Stream::new(Seed::from_u64(97)),
             stack.clone(),
             Instant::ZERO,
         );
         let mut slots = Slots::new(&ScopeSource::default(), FLOOR + 1);
         for _ in 0..FLOOR {
             let child = slots.insert(()).unwrap();
-            let _ = driver.deliver(MuxEvent::Opened(child, true, 8)).unwrap();
+            let _ = world
+                .enter(driver.now(), |room| {
+                    driver.deliver(room, MuxEvent::Opened(child, true, 8))
+                })
+                .unwrap();
         }
-        driver.run().unwrap();
-        while driver.take_command().is_some() {}
+        world.enter(driver.now(), |room| driver.run(room)).unwrap();
+        while world
+            .enter(driver.now(), |room| driver.take_command(room))
+            .is_some()
+        {}
         assert_eq!(driver.layer().ids().count(), FLOOR);
         let _held = squeeze(&stack, &kids);
         let child = slots.insert(()).unwrap();
         let id = child.id();
         assert!(matches!(
-            driver.deliver(MuxEvent::Opened(child, allowed, 8)),
+            world.enter(driver.now(), |room| driver
+                .deliver(room, MuxEvent::Opened(child, allowed, 8))),
             Ok(Admit::Taken)
         ));
         assert!(
             driver.layer().child(id).is_none(),
             "the opening was refused"
         );
-        let closed = std::iter::from_fn(|| driver.take_command())
-            .find_map(|command| match command.into_op() {
-                super::super::MuxOp::Close(found, why) if found == id => Some(why),
-                _ => None,
-            })
-            .expect("the refused child is closed");
+        let closed =
+            std::iter::from_fn(|| world.enter(driver.now(), |room| driver.take_command(room)))
+                .find_map(|command| match command.into_op() {
+                    super::super::MuxOp::Close(found, why) if found == id => Some(why),
+                    _ => None,
+                })
+                .expect("the refused child is closed");
         let reported = driver
             .observations()
             .drain()
@@ -3030,6 +3349,7 @@ mod tests {
 
     #[test]
     fn empty_data_is_bounded_and_child_work_rotates_and_cancels() {
+        let mut world = crate::stdlib::layer::LayerWorld::new(1 << 24);
         let mut driver = driver(|_, _, _| Reader {
             waiting: true,
             work: true,
@@ -3040,14 +3360,22 @@ mod tests {
         let a = first.id();
         let second = slots.insert(()).unwrap();
         let b = second.id();
-        let _ = driver.deliver(MuxEvent::Opened(first, "a", 8)).unwrap();
-        let _ = driver.deliver(MuxEvent::Opened(second, "b", 8)).unwrap();
+        let _ = world
+            .enter(driver.now(), |room| {
+                driver.deliver(room, MuxEvent::Opened(first, "a", 8))
+            })
+            .unwrap();
+        let _ = world
+            .enter(driver.now(), |room| {
+                driver.deliver(room, MuxEvent::Opened(second, "b", 8))
+            })
+            .unwrap();
         for _ in 0..QUEUE {
             assert!(
-                driver
-                    .deliver(MuxEvent::Child(
-                        a,
-                        StreamEvent::Data(Chunk::unpaid(Bytes::new()))
+                world
+                    .enter(driver.now(), |room| driver.deliver(
+                        room,
+                        MuxEvent::Child(a, StreamEvent::Data(Chunk::unpaid(Bytes::new())))
                     ))
                     .unwrap()
                     .moved()
@@ -3055,20 +3383,39 @@ mod tests {
         }
         // Empty data costs no credit, but holds one of the bounded places.
         assert_eq!(driver.layer().places.kids[0].inbox.len(), QUEUE);
-        let work = driver.layer_mut().take_work().unwrap();
+        let work = world
+            .enter(driver.now(), |room| {
+                driver.with_layer(room, |layer, env| layer.take_work(env))
+            })
+            .unwrap();
         let first = work.id();
-        let second = driver.layer_mut().take_work().unwrap().id();
+        let second = world
+            .enter(driver.now(), |room| {
+                driver.with_layer(room, |layer, env| layer.take_work(env))
+            })
+            .unwrap()
+            .id();
         assert_ne!(first, second);
         assert_eq!([first, second], [a, b]);
         assert!(!work.cancelled());
-        let _ = driver
-            .deliver(MuxEvent::Child(a, StreamEvent::Reset))
+        let _ = world
+            .enter(driver.now(), |room| {
+                driver.deliver(room, MuxEvent::Child(a, StreamEvent::Reset))
+            })
             .unwrap();
         assert!(work.cancelled());
-        assert_eq!(driver.layer_mut().take_work().unwrap().id(), b);
+        assert_eq!(
+            world
+                .enter(driver.now(), |room| driver
+                    .with_layer(room, |layer, env| layer.take_work(env)))
+                .unwrap()
+                .id(),
+            b
+        );
     }
     #[test]
     fn refusing_a_full_inbox_keeps_siblings_and_cancels_its_work() {
+        let mut world = crate::stdlib::layer::LayerWorld::new(1 << 24);
         let mut driver = driver(|_, _, _| Reader {
             waiting: true,
             work: true,
@@ -3080,26 +3427,32 @@ mod tests {
         let second = slots.insert(()).unwrap();
         let b = second.id();
         assert!(
-            driver
-                .deliver(MuxEvent::Opened(first, "a", 8))
+            world
+                .enter(driver.now(), |room| driver
+                    .deliver(room, MuxEvent::Opened(first, "a", 8)))
                 .unwrap()
                 .moved()
         );
         assert!(
-            driver
-                .deliver(MuxEvent::Opened(second, "b", 8))
+            world
+                .enter(driver.now(), |room| driver
+                    .deliver(room, MuxEvent::Opened(second, "b", 8)))
                 .unwrap()
                 .moved()
         );
-        let work = driver.layer_mut().take_work().unwrap();
+        let work = world
+            .enter(driver.now(), |room| {
+                driver.with_layer(room, |layer, env| layer.take_work(env))
+            })
+            .unwrap();
         let owner = work.id();
         assert_eq!(owner, a);
         for _ in 0..=QUEUE {
             assert!(
-                driver
-                    .deliver(MuxEvent::Child(
-                        a,
-                        StreamEvent::Data(Chunk::unpaid(Vec::new()))
+                world
+                    .enter(driver.now(), |room| driver.deliver(
+                        room,
+                        MuxEvent::Child(a, StreamEvent::Data(Chunk::unpaid(Vec::new())))
                     ))
                     .unwrap()
                     .moved()
@@ -3107,14 +3460,22 @@ mod tests {
         }
         assert!(work.cancelled());
         assert_eq!(driver.layer_mut().places.kids.len(), 1);
-        assert_eq!(driver.layer_mut().take_work().unwrap().id(), b);
+        assert_eq!(
+            world
+                .enter(driver.now(), |room| driver
+                    .with_layer(room, |layer, env| layer.take_work(env)))
+                .unwrap()
+                .id(),
+            b
+        );
         assert!(
-            driver
-                .deliver(MuxEvent::Child(b, StreamEvent::Written(9)))
+            world
+                .enter(driver.now(), |room| driver
+                    .deliver(room, MuxEvent::Child(b, StreamEvent::Written(9))))
                 .unwrap()
                 .moved()
         );
-        driver.run().unwrap();
+        world.enter(driver.now(), |room| driver.run(room)).unwrap();
         assert_eq!(driver.layer().child(b).unwrap().completions, 9);
     }
 
@@ -3153,19 +3514,23 @@ mod tests {
         fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<StreamCommand> {
             None
         }
-        fn take_event(&mut self) -> Option<Infallible> {
+        fn take_event(
+            &mut self,
+            _env: &mut fictionet::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+        ) -> Option<Infallible> {
             None
         }
     }
 
     #[test]
     fn a_child_that_refuses_everything_holds_up_neither_siblings_nor_control() {
+        let mut world = crate::stdlib::layer::LayerWorld::new(1 << 24);
         use crate::stdlib::layer::{MessageEvent, Messages, MuxOp};
         let children: Children<Probe, Messages<u8>, bool> =
             Children::new(3, 8, |_, refuse, _| Some(Probe { refuse, taken: 0 }));
         let mut driver = Driver::new(
             children,
-            Arc::new(SeededEntropy::new(Seed::from_u64(97))),
+            fictionet::Stream::new(Seed::from_u64(97)),
             Budget::new(1 << 20),
             Instant::ZERO,
         );
@@ -3175,8 +3540,9 @@ mod tests {
             let child = slots.insert(()).unwrap();
             ids.push(child.id());
             assert!(
-                driver
-                    .deliver(MuxEvent::Opened(child, refuse, 8))
+                world
+                    .enter(driver.now(), |room| driver
+                        .deliver(room, MuxEvent::Opened(child, refuse, 8)))
                     .unwrap()
                     .moved()
             );
@@ -3195,19 +3561,22 @@ mod tests {
                 MuxEvent::Child(ready, StreamEvent::Written(1)),
                 MuxEvent::Control(MessageEvent::Message(round as u8)),
             ] {
-                assert!(matches!(driver.deliver(event), Ok(Admit::Taken)));
+                assert!(matches!(
+                    world.enter(driver.now(), |room| driver.deliver(room, event)),
+                    Ok(Admit::Taken)
+                ));
             }
             assert!(matches!(
-                driver.layer_mut().take_event(),
+                world.enter(driver.now(), |room| driver.with_layer(room, |layer, env| layer.take_event(env))),
                 Some(MessageEvent::Message(n)) if n == round as u8
             ));
         }
-        driver.run().unwrap();
+        world.enter(driver.now(), |room| driver.run(room)).unwrap();
         assert!(driver.layer().child(stuck).is_none());
         assert!(driver.layer().child(stuck_urgent).is_none());
         assert_eq!(driver.layer().child(ready).unwrap().taken, 2 * rounds);
         let mut closed = Vec::new();
-        while let Some(command) = driver.take_command() {
+        while let Some(command) = world.enter(driver.now(), |room| driver.take_command(room)) {
             if let MuxOp::Close(id, why) = command.into_op() {
                 assert_eq!(why, Closing::Failed, "an overloaded child failed");
                 closed.push(id);
@@ -3232,6 +3601,7 @@ mod tests {
 
     #[test]
     fn continuously_ready_children_rotate_across_bounded_sweeps() {
+        let mut world = crate::stdlib::layer::LayerWorld::new(1 << 24);
         let children: Children<Reader, Top> = Children::new(70, 8, |_, (), _| {
             Some(Reader {
                 productive: true,
@@ -3240,7 +3610,7 @@ mod tests {
         });
         let mut driver = Driver::new(
             children,
-            Arc::new(SeededEntropy::new(Seed::from_u64(94))),
+            fictionet::Stream::new(Seed::from_u64(94)),
             Budget::new(16 << 20),
             Instant::ZERO,
         );
@@ -3248,13 +3618,21 @@ mod tests {
         for _ in 0..70 {
             let child = slots.insert(()).unwrap();
             let id = child.id();
-            let _ = driver.deliver(MuxEvent::Opened(child, (), 1)).unwrap();
-            let _ = driver.deliver(MuxEvent::Credit(id, 1000)).unwrap();
+            let _ = world
+                .enter(driver.now(), |room| {
+                    driver.deliver(room, MuxEvent::Opened(child, (), 1))
+                })
+                .unwrap();
+            let _ = world
+                .enter(driver.now(), |room| {
+                    driver.deliver(room, MuxEvent::Credit(id, 1000))
+                })
+                .unwrap();
         }
         let mut sent = std::collections::BTreeSet::new();
         for _ in 0..70 {
-            driver.run().unwrap();
-            while let Some(command) = driver.take_command() {
+            world.enter(driver.now(), |room| driver.run(room)).unwrap();
+            while let Some(command) = world.enter(driver.now(), |room| driver.take_command(room)) {
                 if let super::super::MuxOp::Child(id, StreamCommand::Write(_)) = command.into_op() {
                     sent.insert(id);
                 }
@@ -3341,7 +3719,10 @@ mod tests {
         fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<StreamCommand> {
             self.out.take()
         }
-        fn take_event(&mut self) -> Option<Infallible> {
+        fn take_event(
+            &mut self,
+            _env: &mut fictionet::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+        ) -> Option<Infallible> {
             None
         }
         fn advance(&mut self, env: &mut Env<'_, ()>) -> Result<bool, Infallible> {
@@ -3381,6 +3762,7 @@ mod tests {
     /// A router over alarms, one opened for each of `plans`, named by its
     /// place there, with the driver run once.
     fn alarms(
+        world: &mut crate::stdlib::layer::LayerWorld,
         plans: Vec<(Vec<u64>, Fire)>,
         fired: &Arc<std::sync::Mutex<Vec<(usize, Instant)>>>,
     ) -> (Driver<Children<Alarm, Top, usize>>, Vec<ChildId>) {
@@ -3398,7 +3780,7 @@ mod tests {
             });
         let mut driver = Driver::new(
             children,
-            Arc::new(SeededEntropy::new(Seed::from_u64(95))),
+            fictionet::Stream::new(Seed::from_u64(95)),
             Budget::new(1 << 20),
             Instant::ZERO,
         );
@@ -3407,9 +3789,13 @@ mod tests {
         for name in 0..count {
             let child = slots.insert(()).unwrap();
             ids.push(child.id());
-            let _ = driver.deliver(MuxEvent::Opened(child, name, 8)).unwrap();
+            let _ = world
+                .enter(driver.now(), |room| {
+                    driver.deliver(room, MuxEvent::Opened(child, name, 8))
+                })
+                .unwrap();
         }
-        driver.run().unwrap();
+        world.enter(driver.now(), |room| driver.run(room)).unwrap();
         (driver, ids)
     }
 
@@ -3418,6 +3804,7 @@ mod tests {
     /// closes takes its timers with it.
     #[test]
     fn child_timers_fire_in_time_order_as_children_rearm_and_close() {
+        let mut world = crate::stdlib::layer::LayerWorld::new(1 << 24);
         let fired = Arc::new(std::sync::Mutex::new(Vec::new()));
         // Interleaved times, some shared between children.
         let plans: Vec<Vec<u64>> = vec![
@@ -3429,6 +3816,7 @@ mod tests {
             vec![30],
         ];
         let (mut driver, ids) = alarms(
+            &mut world,
             plans
                 .iter()
                 .map(|plan| (plan.clone(), Fire::Acts))
@@ -3438,12 +3826,16 @@ mod tests {
         // Children 2 and 5 close at 25 ms, with timers still armed.
         for now in 0..=100 {
             driver.set_now(ms(now));
-            driver.run().unwrap();
+            world.enter(driver.now(), |room| driver.run(room)).unwrap();
             if now == 25 {
                 for gone in [ids[2], ids[5]] {
-                    let _ = driver.deliver(MuxEvent::Closed(gone)).unwrap();
+                    let _ = world
+                        .enter(driver.now(), |room| {
+                            driver.deliver(room, MuxEvent::Closed(gone))
+                        })
+                        .unwrap();
                 }
-                driver.run().unwrap();
+                world.enter(driver.now(), |room| driver.run(room)).unwrap();
             }
         }
         assert_eq!(driver.deadline(), None);
@@ -3469,18 +3861,21 @@ mod tests {
     /// at their times, the one due with it and the one due later.
     #[test]
     fn a_child_stuck_on_its_timer_fails_alone() {
+        let mut world = crate::stdlib::layer::LayerWorld::new(1 << 24);
         let fired = Arc::new(std::sync::Mutex::new(Vec::new()));
         let plans = vec![
             (vec![1], Fire::Stalls),
             (vec![1], Fire::Acts),
             (vec![5], Fire::Acts),
         ];
-        let (mut driver, ids) = alarms(plans, &fired);
+        let (mut driver, ids) = alarms(&mut world, plans, &fired);
         let mut closes = Vec::new();
         for now in 0..=100 {
             driver.set_now(ms(now));
-            driver.run().expect("a stuck child ends only itself");
-            while let Some(command) = driver.take_command() {
+            world
+                .enter(driver.now(), |room| driver.run(room))
+                .expect("a stuck child ends only itself");
+            while let Some(command) = world.enter(driver.now(), |room| driver.take_command(room)) {
                 if let super::super::MuxOp::Close(id, why) = command.into_op() {
                     closes.push((id, why));
                 }
@@ -3501,15 +3896,16 @@ mod tests {
     /// timer is gone once it fired, and the others fire at their times.
     #[test]
     fn a_child_that_ignores_its_timer_holds_up_no_sibling() {
+        let mut world = crate::stdlib::layer::LayerWorld::new(1 << 24);
         let fired = Arc::new(std::sync::Mutex::new(Vec::new()));
         let plans = vec![
             (vec![1], Fire::Ignores),
             (vec![2], Fire::Acts),
             (vec![9], Fire::Acts),
         ];
-        let (mut driver, _) = alarms(plans, &fired);
+        let (mut driver, _) = alarms(&mut world, plans, &fired);
         driver.set_now(ms(5));
-        driver.run().unwrap();
+        world.enter(driver.now(), |room| driver.run(room)).unwrap();
         assert_eq!(*fired.lock().unwrap(), [(1, ms(2))]);
         assert_eq!(driver.deadline(), Some(ms(9)));
         assert!(driver.observations().drain().next().is_none());
@@ -3549,7 +3945,10 @@ mod tests {
         fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<StreamCommand> {
             None
         }
-        fn take_event(&mut self) -> Option<StreamEvent> {
+        fn take_event(
+            &mut self,
+            _env: &mut fictionet::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+        ) -> Option<StreamEvent> {
             None
         }
         fn advance(&mut self, env: &mut Env<'_, ()>) -> Result<bool, Infallible> {
@@ -3627,11 +4026,17 @@ mod tests {
                 kids.take_command(env)
             })
         }
-        fn take_event(&mut self) -> Option<Infallible> {
+        fn take_event(
+            &mut self,
+            _env: &mut fictionet::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+        ) -> Option<Infallible> {
             None
         }
-        fn take_work(&mut self) -> Option<Self::Work> {
-            self.kids.take_work()
+        fn take_work(
+            &mut self,
+            env: &mut fictionet::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+        ) -> Option<Self::Work> {
+            self.kids.take_work(env)
         }
         fn on_done(&mut self, env: &mut BothEnv<'_>, done: Self::Done) -> Result<(), Overrun> {
             use crate::stdlib::layer::{Side, Upper};
@@ -3689,6 +4094,7 @@ mod tests {
     /// acts at each of the plan's times, notes when it does in `fired`, and
     /// is busy on every visit when `busy`.
     fn both(
+        world: &mut crate::stdlib::layer::LayerWorld,
         stalls: bool,
         beat_ms: u64,
         plans: Vec<Plan>,
@@ -3720,7 +4126,7 @@ mod tests {
         );
         let mut driver = Driver::new(
             Both { part, kids },
-            Arc::new(SeededEntropy::new(Seed::from_u64(93))),
+            fictionet::Stream::new(Seed::from_u64(93)),
             Budget::new(1 << 20),
             Instant::ZERO,
         );
@@ -3730,9 +4136,17 @@ mod tests {
             let child = slots.insert(()).unwrap();
             let id = child.id();
             ids.push(id);
-            let _ = driver.deliver(MuxEvent::Opened(child, name, 8)).unwrap();
+            let _ = world
+                .enter(driver.now(), |room| {
+                    driver.deliver(room, MuxEvent::Opened(child, name, 8))
+                })
+                .unwrap();
             // Room for the bytes a busy child writes.
-            let _ = driver.deliver(MuxEvent::Credit(id, 1 << 16)).unwrap();
+            let _ = world
+                .enter(driver.now(), |room| {
+                    driver.deliver(room, MuxEvent::Credit(id, 1 << 16))
+                })
+                .unwrap();
         }
         (driver, ids)
     }
@@ -3740,13 +4154,14 @@ mod tests {
     /// Runs `driver` at each millisecond to 10 ms, or until it ends the
     /// stack, noting the children it closes in `closes`.
     fn run_to_10ms(
+        world: &mut crate::stdlib::layer::LayerWorld,
         driver: &mut Driver<Both>,
         closes: &mut Vec<(ChildId, Closing)>,
     ) -> Result<(), crate::stdlib::layer::DriverError<Overrun>> {
         for now in 0..=10 {
             driver.set_now(ms(now));
-            let ran = driver.run();
-            while let Some(command) = driver.take_command() {
+            let ran = world.enter(driver.now(), |room| driver.run(room));
+            while let Some(command) = world.enter(driver.now(), |room| driver.take_command(room)) {
                 if let super::super::MuxOp::Close(id, why) = command.into_op() {
                     closes.push((id, why));
                 }
@@ -3762,12 +4177,13 @@ mod tests {
     /// ends the stack, naming the chain's part.
     #[test]
     fn a_fault_in_another_part_is_not_blamed_on_a_child() {
+        let mut world = crate::stdlib::layer::LayerWorld::new(1 << 24);
         use crate::stdlib::layer::{DriverError, Side};
         let fired = Arc::new(std::sync::Mutex::new(Vec::new()));
         let plans = vec![(None, vec![5]), (None, vec![]), (None, vec![])];
-        let (mut driver, _) = both(true, 3, plans, true, &fired);
+        let (mut driver, _) = both(&mut world, true, 3, plans, true, &fired);
         let mut closes = Vec::new();
-        match run_to_10ms(&mut driver, &mut closes) {
+        match run_to_10ms(&mut world, &mut driver, &mut closes) {
             Err(DriverError::Timer { layer, refused }) => {
                 assert!(layer.ends_with("::Beat"), "{layer}");
                 assert_eq!(refused.at, ms(3));
@@ -3794,12 +4210,13 @@ mod tests {
     /// their times.
     #[test]
     fn a_stuck_child_under_a_scoped_router_fails_alone() {
+        let mut world = crate::stdlib::layer::LayerWorld::new(1 << 24);
         use crate::stdlib::layer::Side;
         let fired = Arc::new(std::sync::Mutex::new(Vec::new()));
         let plans = vec![(Some((3, true)), vec![]), (None, vec![3]), (None, vec![5])];
-        let (mut driver, ids) = both(false, 2, plans, false, &fired);
+        let (mut driver, ids) = both(&mut world, false, 2, plans, false, &fired);
         let mut closes = Vec::new();
-        let ended = run_to_10ms(&mut driver, &mut closes);
+        let ended = run_to_10ms(&mut world, &mut driver, &mut closes);
         assert!(ended.is_ok(), "a stuck child ends only itself: {ended:?}");
         assert_eq!(closes, [(ids[0], Closing::Failed)]);
         let reports: Vec<_> = driver.observations().drain().collect();
@@ -3820,6 +4237,7 @@ mod tests {
     /// armed, each once at each time, and arm again for the next.
     #[test]
     fn equally_due_child_timers_fire_once_each_in_arming_order() {
+        let mut world = crate::stdlib::layer::LayerWorld::new(1 << 24);
         let mut driver = driver(|_, _, _| Reader {
             timer: true,
             ..Reader::default()
@@ -3829,12 +4247,16 @@ mod tests {
         for _ in 0..3 {
             let child = slots.insert(()).unwrap();
             ids.push(child.id());
-            let _ = driver.deliver(MuxEvent::Opened(child, "timer", 8)).unwrap();
+            let _ = world
+                .enter(driver.now(), |room| {
+                    driver.deliver(room, MuxEvent::Opened(child, "timer", 8))
+                })
+                .unwrap();
         }
-        driver.run().unwrap();
+        world.enter(driver.now(), |room| driver.run(room)).unwrap();
         for now in 1..=3 {
             driver.set_now(ms(now));
-            driver.run().unwrap();
+            world.enter(driver.now(), |room| driver.run(room)).unwrap();
             assert!(!driver.exhausted());
         }
         for id in ids {
@@ -3899,7 +4321,10 @@ mod tests {
         fn take_command(&mut self, _: &mut Env<'_, ()>) -> Option<Greedy> {
             self.0.take()
         }
-        fn take_event(&mut self) -> Option<Infallible> {
+        fn take_event(
+            &mut self,
+            _env: &mut fictionet::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+        ) -> Option<Infallible> {
             None
         }
     }
@@ -3909,21 +4334,29 @@ mod tests {
     /// rather than let the child's credit wrap.
     #[test]
     fn a_carrier_that_admits_more_than_its_credit_is_stopped() {
+        let mut world = crate::stdlib::layer::LayerWorld::new(1 << 24);
         let mut driver = Driver::new(
             Children::<Sends, Top>::new(1, 8, |_, (), _| Some(Sends(Some(Greedy(5))))),
-            Arc::new(SeededEntropy::new(Seed::from_u64(3))),
+            fictionet::Stream::new(Seed::from_u64(3)),
             Budget::new(1 << 20),
             Instant::ZERO,
         );
         let mut slots = Slots::new(&ScopeSource::default(), 1);
         let child = slots.insert(()).unwrap();
-        let _ = driver.deliver(MuxEvent::Opened(child, (), 8)).unwrap();
-        let ran = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| driver.run()));
+        let _ = world
+            .enter(driver.now(), |room| {
+                driver.deliver(room, MuxEvent::Opened(child, (), 8))
+            })
+            .unwrap();
+        let ran = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            world.enter(driver.now(), |room| driver.run(room))
+        }));
         assert!(ran.is_err(), "the broken contract went unnoticed");
     }
 
     #[test]
     fn a_child_the_budget_cannot_hold_is_refused_and_its_siblings_go_on() {
+        let mut world = crate::stdlib::layer::LayerWorld::new(1 << 24);
         let made = Arc::new(AtomicU64::new(0));
         let count = made.clone();
         let children: Children<Reader, Top, ()> = Children::new(8, 8, move |_, (), _| {
@@ -3933,48 +4366,68 @@ mod tests {
         let budget = Budget::new(100_000);
         let mut driver = Driver::new(
             children,
-            Arc::new(SeededEntropy::new(Seed::from_u64(96))),
+            fictionet::Stream::new(Seed::from_u64(96)),
             budget.clone(),
             Instant::ZERO,
         );
-        driver.run().unwrap();
+        world.enter(driver.now(), |room| driver.run(room)).unwrap();
         let idle = budget.used();
         let mut slots = Slots::new(&ScopeSource::default(), 8);
         let first = slots.insert(()).unwrap();
         let a = first.id();
-        let _ = driver.deliver(MuxEvent::Opened(first, (), 8)).unwrap();
-        driver.run().unwrap();
-        while driver.take_command().is_some() {}
+        let _ = world
+            .enter(driver.now(), |room| {
+                driver.deliver(room, MuxEvent::Opened(first, (), 8))
+            })
+            .unwrap();
+        world.enter(driver.now(), |room| driver.run(room)).unwrap();
+        while world
+            .enter(driver.now(), |room| driver.take_command(room))
+            .is_some()
+        {}
         // Nothing is left for a second child's places.
         let other = budget.charge(budget.limit() - budget.used()).unwrap();
         let second = slots.insert(()).unwrap();
         let b = second.id();
         assert!(matches!(
-            driver.deliver(MuxEvent::Opened(second, (), 8)),
+            world.enter(driver.now(), |room| driver
+                .deliver(room, MuxEvent::Opened(second, (), 8))),
             Ok(Admit::Taken)
         ));
         assert!(driver.layer().child(b).is_none());
         assert!(
-            matches!(driver.take_command().unwrap().into_op(), crate::stdlib::layer::MuxOp::Close(id, Closing::ResourceShortage) if id == b)
+            matches!(world.enter(driver.now(), |room| driver.take_command(room)).unwrap().into_op(), crate::stdlib::layer::MuxOp::Close(id, Closing::ResourceShortage) if id == b)
         );
         assert_eq!(made.load(Ordering::Relaxed), 1);
         drop(other);
         // The first child still takes its events.
-        let _ = driver
-            .deliver(MuxEvent::Child(
-                a,
-                StreamEvent::Data(Chunk::unpaid(Bytes::from_static(b"ab"))),
-            ))
+        let _ = world
+            .enter(driver.now(), |room| {
+                driver.deliver(
+                    room,
+                    MuxEvent::Child(
+                        a,
+                        StreamEvent::Data(Chunk::unpaid(Bytes::from_static(b"ab"))),
+                    ),
+                )
+            })
             .unwrap();
-        driver.run().unwrap();
+        world.enter(driver.now(), |room| driver.run(room)).unwrap();
         assert_eq!(
             driver.layer().child(a).unwrap().held.as_deref(),
             Some(&b"ab"[..])
         );
         // With no children, the router holds what it held idle.
-        let _ = driver.deliver(MuxEvent::Closed(a)).unwrap();
-        driver.run().unwrap();
-        while driver.take_command().is_some() {}
+        let _ = world
+            .enter(driver.now(), |room| {
+                driver.deliver(room, MuxEvent::Closed(a))
+            })
+            .unwrap();
+        world.enter(driver.now(), |room| driver.run(room)).unwrap();
+        while world
+            .enter(driver.now(), |room| driver.take_command(room))
+            .is_some()
+        {}
         assert_eq!(budget.used(), idle);
     }
 
@@ -3985,16 +4438,17 @@ mod tests {
     /// they shrink back together.
     #[test]
     fn full_places_grow_every_table_by_the_places_that_fit() {
+        let mut world = crate::stdlib::layer::LayerWorld::new(1 << 24);
         let children: Children<Reader, Top, ()> =
             Children::new(8, 8, |_, (), _| Some(Reader::default()));
         let budget = Budget::new(100_000);
         let mut driver = Driver::new(
             children,
-            Arc::new(SeededEntropy::new(Seed::from_u64(96))),
+            fictionet::Stream::new(Seed::from_u64(96)),
             budget.clone(),
             Instant::ZERO,
         );
-        driver.run().unwrap();
+        world.enter(driver.now(), |room| driver.run(room)).unwrap();
         let idle = budget.used();
         let place = Places::<Reader, Top>::place_bytes();
         let held = |driver: &Driver<Children<Reader, Top, ()>>| {
@@ -4016,7 +4470,11 @@ mod tests {
         for _ in 0..FLOOR {
             let child = slots.insert(()).unwrap();
             open.push(child.id());
-            let _ = driver.deliver(MuxEvent::Opened(child, (), 8)).unwrap();
+            let _ = world
+                .enter(driver.now(), |room| {
+                    driver.deliver(room, MuxEvent::Opened(child, (), 8))
+                })
+                .unwrap();
         }
         assert_eq!(held(&driver), FLOOR);
         // Room for one more place, the tables again while they move to
@@ -4029,7 +4487,11 @@ mod tests {
             .unwrap();
         let child = slots.insert(()).unwrap();
         let id = child.id();
-        let _ = driver.deliver(MuxEvent::Opened(child, (), 8)).unwrap();
+        let _ = world
+            .enter(driver.now(), |room| {
+                driver.deliver(room, MuxEvent::Opened(child, (), 8))
+            })
+            .unwrap();
         assert!(
             driver.layer().child(id).is_some(),
             "the child that fits opens"
@@ -4038,11 +4500,18 @@ mod tests {
         drop(other);
         open.push(id);
         for id in open {
-            let _ = driver.deliver(MuxEvent::Closed(id)).unwrap();
+            let _ = world
+                .enter(driver.now(), |room| {
+                    driver.deliver(room, MuxEvent::Closed(id))
+                })
+                .unwrap();
         }
-        driver.run().unwrap();
-        while driver.take_command().is_some() {}
-        driver.run().unwrap();
+        world.enter(driver.now(), |room| driver.run(room)).unwrap();
+        while world
+            .enter(driver.now(), |room| driver.take_command(room))
+            .is_some()
+        {}
+        world.enter(driver.now(), |room| driver.run(room)).unwrap();
         assert_eq!(held(&driver), FLOOR);
         assert_eq!(budget.used(), idle);
     }
@@ -4053,21 +4522,26 @@ mod tests {
     /// what the mux kept of it no longer reaches it.
     #[test]
     fn the_first_credit_lends_the_window_and_bytes_made_in_it_move_no_charge() {
+        let mut world = crate::stdlib::layer::LayerWorld::new(1 << 24);
         let budget = Budget::new(100_000);
         let child_budget = budget.clone();
         let mut driver = Driver::new(
             Children::<Reader, Top, ()>::new(1, 8, |_, (), _| Some(Reader::default()))
                 .budgets(move |_, _, _| child_budget.clone()),
-            Arc::new(SeededEntropy::new(Seed::from_u64(96))),
+            fictionet::Stream::new(Seed::from_u64(96)),
             Budget::unlimited(),
             Instant::ZERO,
         );
         let child = Slots::new(&ScopeSource::default(), 1).insert(()).unwrap();
         let id = child.id();
-        let _ = driver.deliver(MuxEvent::Opened(child, (), 8)).unwrap();
-        driver.run().unwrap();
+        let _ = world
+            .enter(driver.now(), |room| {
+                driver.deliver(room, MuxEvent::Opened(child, (), 8))
+            })
+            .unwrap();
+        world.enter(driver.now(), |room| driver.run(room)).unwrap();
         let mut lent = None;
-        while let Some(command) = driver.take_command() {
+        while let Some(command) = world.enter(driver.now(), |room| driver.take_command(room)) {
             match command.into_op() {
                 super::super::MuxOp::Window(found, units, window) if found == id => {
                     lent = Some((units, window));
@@ -4089,10 +4563,12 @@ mod tests {
         let used = budget.used();
         let bytes = Chunk::in_window(vec![1; 8], window.clone());
         drop(window);
-        let _ = driver
-            .deliver(MuxEvent::Child(id, StreamEvent::Data(bytes)))
+        let _ = world
+            .enter(driver.now(), |room| {
+                driver.deliver(room, MuxEvent::Child(id, StreamEvent::Data(bytes)))
+            })
             .unwrap();
-        driver.run().unwrap();
+        world.enter(driver.now(), |room| driver.run(room)).unwrap();
         let layer = driver.layer();
         let inbox = layer.places.kids[layer.key(id).unwrap()].inbox.charged();
         assert_eq!(
@@ -4102,7 +4578,11 @@ mod tests {
         );
         assert_eq!(layer.child(id).unwrap().held.as_deref(), Some(&[1; 8][..]));
 
-        let _ = driver.deliver(MuxEvent::Closed(id)).unwrap();
+        let _ = world
+            .enter(driver.now(), |room| {
+                driver.deliver(room, MuxEvent::Closed(id))
+            })
+            .unwrap();
         assert!(
             kept.upgrade().is_none(),
             "the window went back with the child"
@@ -4141,7 +4621,10 @@ mod tests {
         fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<StreamCommand> {
             None
         }
-        fn take_event(&mut self) -> Option<Infallible> {
+        fn take_event(
+            &mut self,
+            _env: &mut fictionet::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+        ) -> Option<Infallible> {
             None
         }
     }
@@ -4154,18 +4637,21 @@ mod tests {
     /// share nothing either: each gets exactly its own window's credit.
     #[test]
     fn a_closed_childs_parts_still_held_never_reach_the_next_child() {
+        let mut world = crate::stdlib::layer::LayerWorld::new(1 << 24);
         let kept = Arc::new(std::sync::Mutex::new(Vec::new()));
         let stash = kept.clone();
         let mut driver = Driver::new(
             Children::<Keeper, Top, ()>::new(1, 8, move |_, (), _| Some(Keeper(stash.clone()))),
-            Arc::new(SeededEntropy::new(Seed::from_u64(98))),
+            fictionet::Stream::new(Seed::from_u64(98)),
             Budget::new(100_000),
             Instant::ZERO,
         );
         let mut slots = Slots::new(&ScopeSource::default(), 1);
         // Every credit the router gives child `id`.
-        let credit = |driver: &mut Driver<Children<Keeper, Top, ()>>, id: ChildId| {
-            std::iter::from_fn(|| driver.take_command())
+        let credit = |world: &mut crate::stdlib::layer::LayerWorld,
+                      driver: &mut Driver<Children<Keeper, Top, ()>>,
+                      id: ChildId| {
+            std::iter::from_fn(|| world.enter(driver.now(), |room| driver.take_command(room)))
                 .map(|command| match command.into_op() {
                     super::super::MuxOp::Window(found, units, _)
                     | super::super::MuxOp::Credit(found, units) => {
@@ -4176,39 +4662,56 @@ mod tests {
                 })
                 .sum::<u64>()
         };
-        let open = |driver: &mut Driver<Children<Keeper, Top, ()>>, slots: &mut Slots<()>| {
+        let open = |world: &mut crate::stdlib::layer::LayerWorld,
+                    driver: &mut Driver<Children<Keeper, Top, ()>>,
+                    slots: &mut Slots<()>| {
             let child = slots.insert(()).unwrap();
             let id = child.id();
-            let _ = driver.deliver(MuxEvent::Opened(child, (), 8)).unwrap();
-            driver.run().unwrap();
-            (id, credit(driver, id))
+            let _ = world
+                .enter(driver.now(), |room| {
+                    driver.deliver(room, MuxEvent::Opened(child, (), 8))
+                })
+                .unwrap();
+            world.enter(driver.now(), |room| driver.run(room)).unwrap();
+            (id, credit(world, driver, id))
         };
-        let close =
-            |driver: &mut Driver<Children<Keeper, Top, ()>>, slots: &mut Slots<()>, id: ChildId| {
-                let _ = driver.deliver(MuxEvent::Closed(id)).unwrap();
-                slots.remove(id);
-                driver.run().unwrap();
-                while driver.take_command().is_some() {}
-            };
-        let (first, granted) = open(&mut driver, &mut slots);
+        let close = |world: &mut crate::stdlib::layer::LayerWorld,
+                     driver: &mut Driver<Children<Keeper, Top, ()>>,
+                     slots: &mut Slots<()>,
+                     id: ChildId| {
+            let _ = world
+                .enter(driver.now(), |room| {
+                    driver.deliver(room, MuxEvent::Closed(id))
+                })
+                .unwrap();
+            slots.remove(id);
+            world.enter(driver.now(), |room| driver.run(room)).unwrap();
+            while world
+                .enter(driver.now(), |room| driver.take_command(room))
+                .is_some()
+            {}
+        };
+        let (first, granted) = open(&mut world, &mut driver, &mut slots);
         assert_eq!(granted, 8);
-        let _ = driver
-            .deliver(MuxEvent::Child(
-                first,
-                StreamEvent::Data(Chunk::unpaid(vec![1; 4])),
-            ))
+        let _ = world
+            .enter(driver.now(), |room| {
+                driver.deliver(
+                    room,
+                    MuxEvent::Child(first, StreamEvent::Data(Chunk::unpaid(vec![1; 4]))),
+                )
+            })
             .unwrap();
-        driver.run().unwrap();
+        world.enter(driver.now(), |room| driver.run(room)).unwrap();
         assert_eq!(kept.lock().unwrap().len(), 1, "the child took the bytes");
-        close(&mut driver, &mut slots, first);
-        let (second, granted) = open(&mut driver, &mut slots);
+        close(&mut world, &mut driver, &mut slots, first);
+        let (second, granted) = open(&mut world, &mut driver, &mut slots);
         assert_eq!(granted, 8, "the next child's own window");
         // The first child's bytes go now: their credit is the first
         // child's, which is closed.
         kept.lock().unwrap().clear();
-        driver.run().unwrap();
+        world.enter(driver.now(), |room| driver.run(room)).unwrap();
         assert_eq!(
-            credit(&mut driver, second),
+            credit(&mut world, &mut driver, second),
             0,
             "no credit the child did not free"
         );
@@ -4216,17 +4719,18 @@ mod tests {
         // window's credit and no more.
         let mut open_now = second;
         for _ in 0..4 {
-            close(&mut driver, &mut slots, open_now);
-            let (next, granted) = open(&mut driver, &mut slots);
+            close(&mut world, &mut driver, &mut slots, open_now);
+            let (next, granted) = open(&mut world, &mut driver, &mut slots);
             assert_eq!(granted, 8);
-            driver.run().unwrap();
-            assert_eq!(credit(&mut driver, next), 0);
+            world.enter(driver.now(), |room| driver.run(room)).unwrap();
+            assert_eq!(credit(&mut world, &mut driver, next), 0);
             open_now = next;
         }
     }
 
     #[test]
     fn a_refused_reservation_never_constructs_a_child() {
+        let mut world = crate::stdlib::layer::LayerWorld::new(1 << 24);
         let called = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let flag = called.clone();
         let children: Children<Reader, Top, ()> = Children::new(1, 8, move |_, (), _| {
@@ -4236,7 +4740,7 @@ mod tests {
         let budget = Budget::new(100_000);
         let mut driver = Driver::new(
             children,
-            Arc::new(SeededEntropy::new(Seed::from_u64(92))),
+            fictionet::Stream::new(Seed::from_u64(92)),
             budget.clone(),
             Instant::ZERO,
         );
@@ -4246,21 +4750,32 @@ mod tests {
         let id = child.id();
         // With no room for the router's queues, the opening waits for
         // memory: it goes back to the mux, and the connection goes on.
-        let Ok(Admit::Blocked(opening)) = driver.deliver(MuxEvent::Opened(child, (), 8)) else {
+        let Ok(Admit::Blocked(opening)) = world.enter(driver.now(), |room| {
+            driver.deliver(room, MuxEvent::Opened(child, (), 8))
+        }) else {
             panic!("an opening the router cannot pay for goes back to the mux")
         };
         assert!(matches!(&opening, MuxEvent::Opened(child, ..) if child.id() == id));
         assert!(!called.load(Ordering::Relaxed));
-        assert!(driver.take_command().is_none(), "nothing is closed");
+        assert!(
+            world
+                .enter(driver.now(), |room| driver.take_command(room))
+                .is_none(),
+            "nothing is closed"
+        );
         drop(hog);
         assert_eq!(budget.used(), 0);
-        assert!(matches!(driver.deliver(opening), Ok(Admit::Taken)));
+        assert!(matches!(
+            world.enter(driver.now(), |room| driver.deliver(room, opening)),
+            Ok(Admit::Taken)
+        ));
         assert!(called.load(Ordering::Relaxed));
         assert!(driver.layer().child(id).is_some());
     }
 
     #[test]
     fn an_atomic_command_larger_than_the_declared_limit_closes_the_child() {
+        let mut world = crate::stdlib::layer::LayerWorld::new(1 << 24);
         use crate::stdlib::layer::{MessageCommand, MessageEvent, Messages, MuxOp};
         struct Atomic(bool);
         impl Layer for Atomic {
@@ -4291,25 +4806,32 @@ mod tests {
             ) -> Option<MessageCommand<u8>> {
                 std::mem::take(&mut self.0).then_some(MessageCommand::Send(7))
             }
-            fn take_event(&mut self) -> Option<Infallible> {
+            fn take_event(
+                &mut self,
+                _env: &mut fictionet::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+            ) -> Option<Infallible> {
                 None
             }
         }
         let children: Children<Atomic, Top> = Children::new(1, 1, |_, (), _| Some(Atomic(true)));
         let mut driver = Driver::new(
             children,
-            Arc::new(SeededEntropy::new(Seed::from_u64(93))),
+            fictionet::Stream::new(Seed::from_u64(93)),
             Budget::new(100_000),
             Instant::ZERO,
         );
         let mut slots = Slots::new(&ScopeSource::default(), 1);
         let child = slots.insert(()).unwrap();
         let id = child.id();
-        let _ = driver.deliver(MuxEvent::Opened(child, (), 0)).unwrap();
-        driver.run().unwrap();
+        let _ = world
+            .enter(driver.now(), |room| {
+                driver.deliver(room, MuxEvent::Opened(child, (), 0))
+            })
+            .unwrap();
+        world.enter(driver.now(), |room| driver.run(room)).unwrap();
         assert!(driver.layer().child(id).is_none());
         assert!(
-            matches!(driver.take_command().unwrap().into_op(), MuxOp::Close(actual, Closing::Failed) if actual == id)
+            matches!(world.enter(driver.now(), |room| driver.take_command(room)).unwrap().into_op(), MuxOp::Close(actual, Closing::Failed) if actual == id)
         );
     }
 }
@@ -4354,6 +4876,25 @@ mod http_children {
 
     #[test]
     fn async_http_children_cancel_without_blocking_siblings_or_control() {
+        fn transition<L: Layer, R>(
+            worker: &mut impl Worker<L>,
+            driver: &mut Driver<L>,
+            call: impl FnOnce(&mut Driver<L>, fictionet::world::Room<'_>) -> R,
+        ) -> R
+        where
+            L::Error: std::fmt::Debug,
+        {
+            let mut call = Some(call);
+            let mut result = None;
+            worker
+                .drive(driver, &mut |driver, room| {
+                    result = Some(call.take().expect("one layer transition")(driver, room));
+                    Ok(false)
+                })
+                .expect("the fixture's work completes without error");
+            result.expect("the worker called the layer")
+        }
+
         block_on(lab(Seed::from_u64(38), |fcx| async move {
             let dropped = Arc::new(AtomicBool::new(false));
             let flag = dropped.clone();
@@ -4366,7 +4907,7 @@ mod http_children {
                 });
             let mut driver = Driver::new(
                 children,
-                Arc::new(fcx.clone()),
+                fcx.stream(fictionet::Label::Named("stack test")),
                 Budget::new(8 << 20),
                 fcx.now(),
             );
@@ -4376,21 +4917,36 @@ mod http_children {
             for name in ["stalled", "reset", "ready"] {
                 let child = slots.insert(()).unwrap();
                 ids.push(child.id());
-                let _ = driver.deliver(MuxEvent::Opened(child, name, 4096)).unwrap();
+                let _ = transition(&mut worker, &mut driver, |driver, room| {
+                    driver.deliver(room, MuxEvent::Opened(child, name, 4096))
+                })
+                .unwrap();
             }
-            driver.run().unwrap();
-            while driver.take_command().is_some() {}
+            transition(&mut worker, &mut driver, |driver, room| driver.run(room)).unwrap();
+            while transition(&mut worker, &mut driver, |driver, room| {
+                driver.take_command(room)
+            })
+            .is_some()
+            {}
             for id in &ids {
-                let _ = driver
-                    .deliver(MuxEvent::Child(
-                        *id,
-                        StreamEvent::Data(Chunk::unpaid(
-                            b"GET / HTTP/1.1\r\nHost: local\r\nConnection: close\r\n\r\n".to_vec(),
-                        )),
-                    ))
-                    .unwrap();
+                let _ = transition(&mut worker, &mut driver, |driver, room| {
+                    driver.deliver(
+                        room,
+                        MuxEvent::Child(
+                            *id,
+                            StreamEvent::Data(Chunk::unpaid(
+                                b"GET / HTTP/1.1\r\nHost: local\r\nConnection: close\r\n\r\n"
+                                    .to_vec(),
+                            )),
+                        ),
+                    )
+                })
+                .unwrap();
             }
-            let _ = driver.deliver(MuxEvent::Credit(ids[2], 4096)).unwrap();
+            let _ = transition(&mut worker, &mut driver, |driver, room| {
+                driver.deliver(room, MuxEvent::Credit(ids[2], 4096))
+            })
+            .unwrap();
             // The stack runs until the ready child's answer is all written.
             // When nothing moves, the handlers' code runs.
             let mut response = Vec::new();
@@ -4400,19 +4956,23 @@ mod http_children {
                 {
                     break parsed;
                 }
-                let mut moved = driver.run().unwrap();
-                moved |= worker.work(&mut driver).unwrap();
-                while let Some(command) = driver.take_command() {
+                let mut moved =
+                    transition(&mut worker, &mut driver, |driver, room| driver.run(room)).unwrap();
+                moved |= worker.drive(&mut driver, &mut |_, _| Ok(false)).unwrap();
+                while let Some(command) = transition(&mut worker, &mut driver, |driver, room| {
+                    driver.take_command(room)
+                }) {
                     moved = true;
                     if let MuxOp::Child(id, StreamCommand::Write(bytes)) = command.into_op() {
                         assert_eq!(id, ids[2]);
                         response.extend_from_slice(&bytes);
-                        let _ = driver
-                            .deliver(MuxEvent::Child(
-                                id,
-                                StreamEvent::Written(bytes.len() as u64),
-                            ))
-                            .unwrap();
+                        let _ = transition(&mut worker, &mut driver, |driver, room| {
+                            driver.deliver(
+                                room,
+                                MuxEvent::Child(id, StreamEvent::Written(bytes.len() as u64)),
+                            )
+                        })
+                        .unwrap();
                     }
                 }
                 if !moved {
@@ -4421,19 +4981,26 @@ mod http_children {
             };
             assert_eq!(parsed.body, b"ready");
             assert!(!dropped.load(Ordering::Relaxed));
-            let _ = driver.deliver(MuxEvent::Closed(ids[1])).unwrap();
-            let _ = driver
-                .deliver(MuxEvent::Control(MessageEvent::Message(23)))
-                .unwrap();
+            let _ = transition(&mut worker, &mut driver, |driver, room| {
+                driver.deliver(room, MuxEvent::Closed(ids[1]))
+            })
+            .unwrap();
+            let _ = transition(&mut worker, &mut driver, |driver, room| {
+                driver.deliver(room, MuxEvent::Control(MessageEvent::Message(23)))
+            })
+            .unwrap();
             // The reset child's work is cancelled, which drops its code.
             while !dropped.load(Ordering::Relaxed) {
-                let moved = driver.run().unwrap() | worker.work(&mut driver).unwrap();
+                let moved = transition(&mut worker, &mut driver, |driver, room| driver.run(room))
+                    .unwrap()
+                    | worker.drive(&mut driver, &mut |_, _| Ok(false)).unwrap();
                 if !moved {
                     fcx.idle().await?;
                 }
             }
             assert!(matches!(
-                driver.layer_mut().take_event(),
+                transition(&mut worker, &mut driver, |driver, room| driver
+                    .with_layer(room, |layer, env| layer.take_event(env))),
                 Some(MessageEvent::Message(23))
             ));
             assert!(driver.layer().child(ids[0]).is_some());

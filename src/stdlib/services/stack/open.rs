@@ -1,13 +1,12 @@
 use std::collections::VecDeque;
-use std::sync::Arc;
 use std::task::Poll;
 
+use fictionet::Keeping;
 use fictionet::stdlib::layer::{
     Admit, Budget, ByteStream, ChargedBytes, Chunk, Layer, LayerWork, StreamCommand, StreamEvent,
 };
 use fictionet::stdlib::network::{ConnError, Connection};
 use fictionet::world::Env;
-use fictionet::{Entropy, Waking};
 
 use super::live::{Halt, Live};
 use super::{StackError, StreamEnd, StreamLimits};
@@ -24,7 +23,7 @@ const WRITE: usize = 16 * 1024;
 /// carries the decrypted bytes.
 ///
 /// Reading, writing or flushing moves the stack and the connection
-/// underneath on, with the same runner as [`stream`](super::stream). A
+/// underneath on, with the same runner as [`stream`](crate::run::stream). A
 /// write returns as soon as the stack takes its bytes. A flush returns once
 /// the stack reports every byte it took written ([`StreamEvent::Written`]
 /// from above), so a flush that returns has crossed every layer and the
@@ -35,11 +34,12 @@ const WRITE: usize = 16 * 1024;
 ///
 /// The runner moves on in the step of whoever reads, writes or flushes,
 /// with that step's `Env`, and a wake from outside the core wakes that
-/// proc. The stack's work runs there too. [`cancel`](Self::cancel) gives
+/// proc. The stack's work runs under a separate owner's environment, so
+/// a connection can move between tasks. [`cancel`](Self::cancel) gives
 /// back what the work holds, and [`rest`](Self::rest) lets go of the wake
-/// it waits on while its user does not move it. Dropped, it has the world
-/// forget that wake; work it still has holds what it holds until the proc
-/// that stepped it retires.
+/// it waits on while its user does not move it. The world owns its work;
+/// dropping the connection cancels it immediately when the run lends an
+/// environment, or wakes its owner to cancel it on its next step.
 pub struct Opened<L: Layer<Lower = ByteStream, Upper = ByteStream>, C> {
     live: Live<L, C>,
     above: Above,
@@ -152,7 +152,7 @@ where
     /// Runs `stack` over `conn`, drawing from `entropy` and charging
     /// `budget`, with no idle or write limit: the connection's user decides
     /// how long to wait.
-    pub fn new(entropy: Arc<dyn Entropy>, conn: C, stack: L, budget: Budget) -> Opened<L, C> {
+    pub fn new(entropy: fictionet::Stream, conn: C, stack: L, budget: Budget) -> Opened<L, C> {
         let limits = StreamLimits {
             idle: None,
             write_timeout: None,
@@ -176,8 +176,11 @@ where
     /// Lets go of the wake it waits on, in the step of `env`: for a stack
     /// its user stops moving for now. The next call that moves it waits
     /// anew.
-    pub fn rest<S, P>(&mut self, env: &mut Env<'_, S, P>) {
-        self.live.rebind(env);
+    pub fn rest<S, P>(&mut self, env: &mut Env<'_, S, P>)
+    where
+        L::Work: LayerWork<S, P>,
+    {
+        self.live.rest(env);
     }
 
     /// Runs writes from now on without the rule `mutation` takes out, or
@@ -217,8 +220,16 @@ where
 
     /// The stack, to change. What it then has to move moves in the next
     /// call that runs it.
-    pub fn stack_mut(&mut self) -> &mut L {
-        self.live.driver().layer_mut()
+    pub fn with_stack<S: Keeping<P>, P, R>(
+        &mut self,
+        env: &mut Env<'_, S, P>,
+        call: impl FnOnce(&mut L, &mut crate::stdlib::layer::Env<'_, L::Report, L::Timer>) -> R,
+    ) -> Option<R>
+    where
+        L::Work: LayerWork<S, P> + Send + 'static,
+    {
+        self.live
+            .with_driver(env, |driver, env| driver.with_layer(env.room(), call))
     }
 
     /// The connection underneath.
@@ -231,12 +242,13 @@ where
     /// through `env` what moves it again; `Ready` when reading or writing
     /// the connection failed, which stepping again retries, or with how the
     /// run ended: the stack's own error the first time it gives up.
-    pub(crate) fn poll_run<S: Waking, P>(
+    pub(crate) fn poll_run<S: Keeping<P>, P>(
         &mut self,
         env: &mut Env<'_, S, P>,
     ) -> Poll<Result<Halt, StackError<L::Error>>>
     where
-        L::Work: LayerWork<S, P, Output = L::Done>,
+        L::Work: LayerWork<S, P, Output = L::Done> + Send + 'static,
+        L::Done: Send + 'static,
         C: Connection<S, P>,
     {
         // The connection may have moved to another proc since: a wake from
@@ -249,9 +261,10 @@ where
 
     /// Runs the stack in the step of `env`, with a failure as the
     /// connection's error.
-    fn pump<S: Waking, P>(&mut self, env: &mut Env<'_, S, P>) -> Result<(), ConnError>
+    fn pump<S: Keeping<P>, P>(&mut self, env: &mut Env<'_, S, P>) -> Result<(), ConnError>
     where
-        L::Work: LayerWork<S, P, Output = L::Done>,
+        L::Work: LayerWork<S, P, Output = L::Done> + Send + 'static,
+        L::Done: Send + 'static,
         C: Connection<S, P>,
     {
         let polled = self.poll_run(env);
@@ -292,10 +305,11 @@ where
 /// An opened stack is a connection in the world its connection underneath
 /// and its stack's work are of, when that world's steps can be woken from
 /// outside the core.
-impl<L, C, S: Waking, P> Connection<S, P> for Opened<L, C>
+impl<L, C, S: Keeping<P>, P> Connection<S, P> for Opened<L, C>
 where
     L: Layer<Lower = ByteStream, Upper = ByteStream> + Send + 'static,
-    L::Work: LayerWork<S, P, Output = L::Done> + Send,
+    L::Work: LayerWork<S, P, Output = L::Done> + Send + 'static,
+    L::Done: Send + 'static,
     L::Error: Into<ConnError>,
     L::Report: Send,
     C: Connection<S, P>,
@@ -305,19 +319,25 @@ where
         env: &mut Env<'_, S, P>,
         buf: &mut [u8],
     ) -> Poll<Result<usize, ConnError>> {
-        if buf.is_empty() {
-            return Poll::Ready(Ok(0));
-        }
-        // What came before goes first; a failure comes before what this
-        // call brings.
-        if let Some(read) = self.deliver(buf) {
-            return Poll::Ready(read);
-        }
-        self.pump(env)?;
-        match self.deliver(buf) {
-            Some(read) => Poll::Ready(read),
-            None => Poll::Pending,
-        }
+        let Some((owner, region)) = self.live.owner(env) else {
+            return Poll::Ready(Err(ConnError::Cancelled));
+        };
+        S::enter_works(env, owner, region.as_ref(), |env| {
+            if buf.is_empty() {
+                return Poll::Ready(Ok(0));
+            }
+            // What came before goes first; a failure comes before what this
+            // call brings.
+            if let Some(read) = self.deliver(buf) {
+                return Poll::Ready(read);
+            }
+            self.pump(env)?;
+            match self.deliver(buf) {
+                Some(read) => Poll::Ready(read),
+                None => Poll::Pending,
+            }
+        })
+        .unwrap_or(Poll::Ready(Err(ConnError::Cancelled)))
     }
 
     fn poll_write(
@@ -325,66 +345,91 @@ where
         env: &mut Env<'_, S, P>,
         data: &[u8],
     ) -> Poll<Result<usize, ConnError>> {
-        if without!(self.above, LookFirst) && self.above.unwritten > 0 {
-            return Poll::Pending;
-        }
-        self.pump(env)?;
-        if self.closing {
-            return Poll::Ready(Err(ConnError::Closed));
-        }
-        if data.is_empty() {
-            return Poll::Ready(Ok(0));
-        }
-        // One write at a time: the stack holds at most one write's bytes.
-        if self.above.unwritten > 0 {
-            return Poll::Pending;
-        }
-        let n = data.len().min(WRITE);
-        let bytes = ChargedBytes::copy_of(self.live.driver().budget(), &data[..n])
-            .ok_or(ConnError::Broken)?;
-        let command = StreamCommand::Write(Chunk::from(bytes));
-        let taken = match self.live.driver().command(command).map_err(Into::into)? {
-            Admit::Taken => n,
-            Admit::Partial(StreamCommand::Write(_)) if without!(self.above, ConfirmWhole) => n,
-            Admit::Partial(StreamCommand::Write(rest)) => n - rest.len(),
-            Admit::Closed(_) => return Poll::Ready(Err(ConnError::Closed)),
-            Admit::Blocked(_) => return Poll::Pending,
-            Admit::Partial(_) => return Poll::Ready(Err(ConnError::Broken)),
+        let Some((owner, region)) = self.live.owner(env) else {
+            return Poll::Ready(Err(ConnError::Cancelled));
         };
-        if !without!(self.above, ForgetWrite) {
-            self.above.unwritten += taken as u64;
-        }
-        Poll::Ready(Ok(taken))
+        S::enter_works(env, owner, region.as_ref(), |env| {
+            if without!(self.above, LookFirst) && self.above.unwritten > 0 {
+                return Poll::Pending;
+            }
+            self.pump(env)?;
+            if self.closing {
+                return Poll::Ready(Err(ConnError::Closed));
+            }
+            if data.is_empty() {
+                return Poll::Ready(Ok(0));
+            }
+            // One write at a time: the stack holds at most one write's bytes.
+            if self.above.unwritten > 0 {
+                return Poll::Pending;
+            }
+            let n = data.len().min(WRITE);
+            let bytes = ChargedBytes::copy_of(self.live.driver().budget(), &data[..n])
+                .ok_or(ConnError::Broken)?;
+            let command = StreamCommand::Write(Chunk::from(bytes));
+            let taken = match self
+                .live
+                .with_driver(env, |driver, env| driver.command(env.room(), command))
+                .ok_or(ConnError::Cancelled)?
+                .map_err(Into::into)?
+            {
+                Admit::Taken => n,
+                Admit::Partial(StreamCommand::Write(_)) if without!(self.above, ConfirmWhole) => n,
+                Admit::Partial(StreamCommand::Write(rest)) => n - rest.len(),
+                Admit::Closed(_) => return Poll::Ready(Err(ConnError::Closed)),
+                Admit::Blocked(_) => return Poll::Pending,
+                Admit::Partial(_) => return Poll::Ready(Err(ConnError::Broken)),
+            };
+            if !without!(self.above, ForgetWrite) {
+                self.above.unwritten += taken as u64;
+            }
+            Poll::Ready(Ok(taken))
+        })
+        .unwrap_or(Poll::Ready(Err(ConnError::Cancelled)))
     }
 
     fn poll_flush(&mut self, env: &mut Env<'_, S, P>) -> Poll<Result<(), ConnError>> {
-        self.pump(env)?;
-        if self.above.unwritten == 0 {
-            Poll::Ready(Ok(()))
-        } else {
-            Poll::Pending
-        }
+        let Some((owner, region)) = self.live.owner(env) else {
+            return Poll::Ready(Err(ConnError::Cancelled));
+        };
+        S::enter_works(env, owner, region.as_ref(), |env| {
+            self.pump(env)?;
+            if self.above.unwritten == 0 {
+                Poll::Ready(Ok(()))
+            } else {
+                Poll::Pending
+            }
+        })
+        .unwrap_or(Poll::Ready(Err(ConnError::Cancelled)))
     }
 
     fn poll_shutdown(&mut self, env: &mut Env<'_, S, P>) -> Poll<Result<(), ConnError>> {
-        self.pump(env)?;
-        if !self.closing {
-            match self
-                .live
-                .driver()
-                .command(StreamCommand::End)
-                .map_err(Into::into)?
-            {
-                Admit::Taken | Admit::Closed(_) => self.closing = true,
-                _ => return Poll::Pending,
-            }
+        let Some((owner, region)) = self.live.owner(env) else {
+            return Poll::Ready(Err(ConnError::Cancelled));
+        };
+        S::enter_works(env, owner, region.as_ref(), |env| {
             self.pump(env)?;
-        }
-        if self.live.shut() {
-            Poll::Ready(Ok(()))
-        } else {
-            Poll::Pending
-        }
+            if !self.closing {
+                match self
+                    .live
+                    .with_driver(env, |driver, env| {
+                        driver.command(env.room(), StreamCommand::End)
+                    })
+                    .ok_or(ConnError::Cancelled)?
+                    .map_err(Into::into)?
+                {
+                    Admit::Taken | Admit::Closed(_) => self.closing = true,
+                    _ => return Poll::Pending,
+                }
+                self.pump(env)?;
+            }
+            if self.live.shut() {
+                Poll::Ready(Ok(()))
+            } else {
+                Poll::Pending
+            }
+        })
+        .unwrap_or(Poll::Ready(Err(ConnError::Cancelled)))
     }
 
     /// Asks the connection underneath.

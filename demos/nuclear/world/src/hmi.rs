@@ -1288,7 +1288,10 @@ struct Session {
 impl Session {
     async fn open(fcx: &Cx, tcp: &tcp::Endpoint, to: SocketAddr) -> Result<Session, Failure> {
         let conn = fcx
-            .race(Some(fcx.now() + RESPONSE_TIMEOUT), tcp.connect(fcx, to))
+            .race(
+                Some(fcx.now() + RESPONSE_TIMEOUT),
+                fcx.run(tcp.connect(fcx, to)),
+            )
             .await
             .map_err(deadline_failure)?
             .map_err(Failure::Net)?;
@@ -1517,7 +1520,7 @@ async fn serve(
 ) -> fictionet::Result {
     let mut id = 0u64;
     loop {
-        let Ok(conn) = listener.accept(&fcx).await else {
+        let Ok(conn) = fcx.run(listener.accept(&fcx)).await else {
             return Ok(());
         };
         id += 1;
@@ -1528,7 +1531,9 @@ async fn serve(
                 date: Some(std::time::UNIX_EPOCH + Duration::from_secs(site.epoch)),
                 ..HttpOptions::default()
             };
-            let _ = httpd::serve_connection(&fcx, conn, info, handler, &options).await;
+            let _ = fcx
+                .run(httpd::serve_connection(&fcx, conn, info, handler, &options))
+                .await;
             Ok(())
         });
     }

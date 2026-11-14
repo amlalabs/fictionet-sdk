@@ -25,7 +25,8 @@ use super::super::Arena as WorldArena;
 use super::super::budget::verus_proofs::held_under;
 #[cfg(verus_world)]
 use super::super::budget::verus_proofs::ledger::{
-    held_joined, listed, listed_nothing_added, nothing_listed, recounted_live,
+    held_joined, listed, listed_covers, listed_live, listed_nothing_added, nothing_listed,
+    recounted_live,
 };
 #[cfg(verus_world)]
 use super::super::link::End;
@@ -452,11 +453,12 @@ verus! {
     }
 
     /// An end's count is what its queued packets counted, and on a link
-    /// with a limit it is within the limit.
+    /// with a limit it is within the limit. A closed end holds no packet.
     #[cfg(verus_world)]
     pub open(in crate::world) spec fn end_kept(link: Link, end: End) -> bool {
         &&& end.held as nat == queued_bytes(end.inbox@)
         &&& link.limit is Some ==> end.held <= link.limit->0
+        &&& !end.open ==> end.inbox@.len() == 0
     }
 
     /// Both ends of a link keep their counts.
@@ -474,10 +476,39 @@ verus! {
             ==> link_kept(links.keyed_arena().resolve(id)->0, links.rest_at(id)->0)
     }
 
-    /// Two ends hold the same queue and count.
+    /// Two ids that name values in one arena's slot are one id.
+    #[cfg(verus_world)]
+    pub(super) proof fn same_slot<T, const N: usize>(arena: Arena<T, N>, first: Id<T>, second: Id<T>)
+        requires arena.resolve(first) is Some, arena.resolve(second) is Some,
+            first.slot_index() == second.slot_index(),
+        ensures first == second,
+    {
+        broadcast use fictionet_buf::indexed_specs::id_of_names;
+        arena.resolve_slot(first);
+        arena.resolve_slot(second);
+        assert(id_of::<T>((first.slot_index(), first.slot_generation())) == first);
+        assert(id_of::<T>((second.slot_index(), second.slot_generation())) == second);
+    }
+
+    /// Every link's ends but `id`'s are as they were, and `id`'s, if it
+    /// is there, hold the queues and counts they held.
+    #[cfg(verus_world)]
+    pub open(in crate::world) spec fn queues_same(
+        before: PairedArena<Link, Ends, LINKS>,
+        after: PairedArena<Link, Ends, LINKS>,
+        id: Id<Link>,
+    ) -> bool {
+        &&& forall|other: Id<Link>| other != id ==> #[trigger] after.rest_at(other) == before.rest_at(other)
+        &&& (after.rest_at(id) is Some) == (before.rest_at(id) is Some)
+        &&& after.rest_at(id) is Some ==> forall|side: Side|
+            same_queue(#[trigger] before.rest_at(id)->0.end_at(side), after.rest_at(id)->0.end_at(side))
+    }
+
+    /// Two ends hold the same queue and count, and both are open or both
+    /// closed.
     #[cfg(verus_world)]
     pub open(in crate::world) spec fn same_queue(before: End, after: End) -> bool {
-        after.inbox@ == before.inbox@ && after.held == before.held
+        after.inbox@ == before.inbox@ && after.held == before.held && after.open == before.open
     }
 
     /// What the ends at `side` hold against their links' paying nodes, by
@@ -687,6 +718,129 @@ verus! {
         before.budgets.tracks_alike(before.holdings(), after.holdings(), before.root);
     }
 
+    /// A link whose ends hold nothing, taken out, keeps the ledger: each
+    /// side's map of holdings loses a holding of nothing.
+    #[cfg(verus_world)]
+    pub(super) proof fn empty_link_gone_tracks(before: Core, after: Core, key: (usize, u32), payer: (usize, u32))
+        requires before.budgets.tracks(before.holdings(), before.root),
+            after.budgets == before.budgets, after.root == before.root,
+            !end_holdings(after.links, Side::Inside).dom().contains(key),
+            !end_holdings(after.links, Side::Outside).dom().contains(key),
+            end_holdings(before.links, Side::Inside)
+                == end_holdings(after.links, Side::Inside).insert(key, (payer, 0nat)),
+            end_holdings(before.links, Side::Outside)
+                == end_holdings(after.links, Side::Outside).insert(key, (payer, 0nat)),
+        ensures after.budgets.tracks(after.holdings(), after.root),
+    {
+        let nodes = before.budgets.node_map();
+        let charges = listed(before.budgets.charge_holdings());
+        let (inside, outside) = (end_holdings(after.links, Side::Inside), end_holdings(after.links, Side::Outside));
+        let (more_inside, more_outside) = (inside.insert(key, (payer, 0nat)), outside.insert(key, (payer, 0nat)));
+        let (first, second) = (listed(inside), listed(outside));
+        let (more_first, more_second) = (listed(more_inside), listed(more_outside));
+        assert(after.holdings() == charges + first + second);
+        assert(before.holdings() == charges + more_first + more_second);
+        listed_nothing_added(nodes, inside, key, payer);
+        listed_nothing_added(nodes, outside, key, payer);
+        assert forall|id: (usize, u32)| held_under(nodes, after.holdings(), id)
+            == #[trigger] held_under(nodes, before.holdings(), id) by {
+            held_joined(nodes, charges + first, second, id);
+            held_joined(nodes, charges, first, id);
+            held_joined(nodes, charges + more_first, more_second, id);
+            held_joined(nodes, charges, more_first, id);
+        }
+        let all = before.holdings();
+        before.budgets.tracks_live(all, before.root);
+        assert forall|other: (usize, u32)| #[trigger] inside.dom().contains(other)
+            implies nodes.contains_key(inside[other].0) by {
+            listed_covers(more_inside, other);
+            let i = choose|i: int| 0 <= i < more_first.len() && more_first[i] == more_inside[other];
+            assert(all[charges.len() + i] == more_first[i]);
+        }
+        listed_live(inside, nodes);
+        assert forall|other: (usize, u32)| #[trigger] outside.dom().contains(other)
+            implies nodes.contains_key(outside[other].0) by {
+            listed_covers(more_outside, other);
+            let i = choose|i: int| 0 <= i < more_second.len() && more_second[i] == more_outside[other];
+            assert(all[charges.len() + more_first.len() + i] == more_second[i]);
+        }
+        listed_live(outside, nodes);
+        let fewer = after.holdings();
+        assert forall|i: int| 0 <= i < fewer.len() implies nodes.contains_key(#[trigger] fewer[i].0) by {
+            if i < charges.len() {
+                assert(fewer[i] == all[i]);
+            } else if i < charges.len() + first.len() {
+                assert(fewer[i] == first[i - charges.len()]);
+            } else {
+                assert(fewer[i] == second[i - charges.len() - first.len()]);
+            }
+        }
+        before.budgets.tracks_alike(before.holdings(), after.holdings(), before.root);
+    }
+
+    /// A link both of whose ends are closed, taken out, with every other
+    /// link and the rest of the core as they were, keeps what every call
+    /// on the core keeps: its ends held nothing.
+    #[cfg(verus_world)]
+    pub(super) proof fn unlinked_kept(before: Core, after: Core, id: Id<Link>)
+        requires before.kept(), after == (Core { links: after.links, ..before }),
+            after.links.paired(),
+            before.links.keyed_arena().resolve(id) is Some,
+            before.links.rest_at(id) is Some,
+            forall|side: Side| !(#[trigger] before.links.rest_at(id)->0.end_at(side)).open,
+            after.links.keyed_arena().values() == before.links.keyed_arena().values().remove(
+                (id.slot_index(), id.slot_generation())),
+            forall|other: Id<Link>| other.slot_index() != id.slot_index() ==>
+                after.links.keyed_arena().resolve(other) == before.links.keyed_arena().resolve(other)
+                && after.links.rest_at(other) == before.links.rest_at(other),
+        ensures after.kept(),
+    {
+        broadcast use fictionet_buf::indexed_specs::id_of_names;
+        let key = (id.slot_index(), id.slot_generation());
+        let gone = before.links.keyed_arena().resolve(id)->0;
+        before.links.paired_valid();
+        after.links.paired_valid();
+        arena_fits(before.links.keyed_arena());
+        arena_fits(after.links.keyed_arena());
+        before.links.keyed_arena().values_slots();
+        before.links.keyed_arena().values_resolve(id);
+        // No link is left in the slot.
+        assert forall|other: Id<Link>| after.links.keyed_arena().resolve(other) is Some
+            implies other.slot_index() != id.slot_index() by {
+            after.links.keyed_arena().values_resolve(other);
+        }
+        assert forall|other: Id<Link>| #[trigger] after.links.rest_at(other) is Some
+            && after.links.keyed_arena().resolve(other) is Some
+            implies link_kept(after.links.keyed_arena().resolve(other)->0, after.links.rest_at(other)->0) by {
+            assert(before.links.rest_at(other) is Some);
+        }
+        assert forall|other: Id<Link>, side: Side| after.links.keyed_arena().resolve(other) is Some
+            && (#[trigger] after.links.keyed_arena().resolve(other)->0.owner_at(side)) is Some
+            implies after.procs.rest_at(after.links.keyed_arena().resolve(other)->0.owner_at(side).unwrap().0) is Some by {
+            after.links.keyed_arena().values_resolve(other);
+            assert(other.slot_index() != id.slot_index());
+            assert(after.links.keyed_arena().resolve(other) == before.links.keyed_arena().resolve(other));
+            assert(before.links.keyed_arena().resolve(other)->0.owner_at(side) is Some);
+        }
+        // Each side's holdings lose the link's, of nothing.
+        assert forall|other: (usize, u32)| #[trigger] after.links.keyed_arena().values().contains_key(other)
+            implies after.links.rest_at(id_of::<Link>(other)) == before.links.rest_at(id_of::<Link>(other)) by {
+            before.links.keyed_arena().values_id(other);
+            fictionet_buf::indexed_specs::id_of_names::<Link>(other, id);
+            assert(id_of::<Link>(other).slot_index() != id.slot_index());
+        }
+        assert(id_of::<Link>(key) == id);
+        assert(link_kept(gone, before.links.rest_at(id)->0));
+        assert(queued_bytes(Seq::<Queued>::empty()) == 0);
+        assert(before.links.rest_at(id)->0.end_at(Side::Inside).inbox@ =~= Seq::<Queued>::empty());
+        assert(before.links.rest_at(id)->0.end_at(Side::Outside).inbox@ =~= Seq::<Queued>::empty());
+        assert(end_holdings(before.links, Side::Inside) =~= end_holdings(after.links, Side::Inside)
+            .insert(key, (gone.payer.identity(), 0nat)));
+        assert(end_holdings(before.links, Side::Outside) =~= end_holdings(after.links, Side::Outside)
+            .insert(key, (gone.payer.identity(), 0nat)));
+        empty_link_gone_tracks(before, after, key, gone.payer.identity());
+    }
+
     /// Whether `name` is one an attachment may have: 1 to 255 bytes, as
     /// `str::len` counts them.
     #[cfg(verus_world)]
@@ -774,33 +928,45 @@ verus! {
         }
     }
 
-    /// A new attachment, with a name no other has, and its new link, which
-    /// holds nothing and is paid for by a live node, keep what every call
-    /// on the core keeps.
+    /// The two ends of `link`, its inside end first.
     #[cfg(verus_world)]
-    pub(super) proof fn attach_kept(
-        before: Core, after: Core, name: &str, mtu: u16, payer: BudgetId, id: AttachId,
-    )
+    pub open(in crate::world) spec fn ends_of(link: Id<Link>) -> (LinkEnd, LinkEnd) {
+        (LinkEnd { link, side: Side::Inside }, LinkEnd { link, side: Side::Outside })
+    }
+
+    /// What a new link leaves of the core: the link `made` at an id that
+    /// named nothing, with both ends holding nothing, and every other link
+    /// and the rest of the core as they were.
+    #[cfg(verus_world)]
+    pub open(in crate::world) spec fn linked(before: Core, after: Core, link: Id<Link>, made: Link) -> bool {
+        &&& after == (Core { links: after.links, ..before })
+        &&& before.links.keyed_arena().resolve(link) is None
+        &&& after.links.keyed_arena().resolve(link) == Some(made)
+        &&& after.links.rest_at(link) is Some
+        &&& after.links.rest_at(link)->0.hold_nothing()
+        &&& forall|other: Id<Link>| other.slot_index() != link.slot_index() ==>
+            after.links.keyed_arena().resolve(other) == before.links.keyed_arena().resolve(other)
+            && after.links.rest_at(other) == before.links.rest_at(other)
+    }
+
+    /// A new link that holds nothing, belongs to no proc and is paid for
+    /// by a live node keeps what every call on the core keeps.
+    #[cfg(verus_world)]
+    pub(super) proof fn linked_kept(before: Core, after: Core, link: Id<Link>, made: Link)
         requires before.kept(),
-            before.budgets.node_map().contains_key(payer.identity()),
-            attach_done(before, after, name, mtu, payer, Ok(id)),
-            after.links.paired(), after.attachments.valid(),
-            ({
-                let link = after.attachments.resolve(id.0)->0.link;
-                &&& forall|other: Id<Link>| before.links.keyed_arena().resolve(other) is Some ==>
-                    other.slot_index() != link.slot_index()
-                &&& after.links.keyed_arena().values() == before.links.keyed_arena().values().insert(
-                    (link.slot_index(), link.slot_generation()), attachment_link(id, payer))
-            }),
+            before.budgets.node_map().contains_key(made.payer.identity()),
+            made.owner_at(Side::Inside) is None, made.owner_at(Side::Outside) is None,
+            linked(before, after, link, made),
+            after.links.paired(),
+            forall|other: Id<Link>| before.links.keyed_arena().resolve(other) is Some ==>
+                other.slot_index() != link.slot_index(),
+            after.links.keyed_arena().values() == before.links.keyed_arena().values().insert(
+                (link.slot_index(), link.slot_generation()), made),
         ensures after.kept(),
     {
         broadcast use fictionet_buf::indexed_specs::id_of_names;
-        let link = after.attachments.resolve(id.0)->0.link;
         let key = (link.slot_index(), link.slot_generation());
-        arena_fits(before.attachments);
-        before.attachments.values_resolve(id.0);
-        names_kept(before.attachments, after.attachments,
-            (id.0.slot_index(), id.0.slot_generation()), after.attachments.resolve(id.0)->0);
+        let payer = made.payer;
         // Every link keeps its counts: the new one holds nothing.
         assert forall|other: Id<Link>| #[trigger] after.links.rest_at(other) is Some
             && after.links.keyed_arena().resolve(other) is Some
@@ -827,7 +993,7 @@ verus! {
                 assert(other.slot_generation() == link.slot_generation());
                 assert(id_of::<Link>((other.slot_index(), other.slot_generation())) == other);
                 assert(id_of::<Link>((link.slot_index(), link.slot_generation())) == link);
-                assert(after.links.keyed_arena().resolve(other) == Some(attachment_link(id, payer)));
+                assert(after.links.keyed_arena().resolve(other) == Some(made));
             } else {
                 assert(after.links.rest_at(other) == before.links.rest_at(other));
                 assert(after.links.keyed_arena().resolve(other) == before.links.keyed_arena().resolve(other));
@@ -861,6 +1027,104 @@ verus! {
         assert(end_holdings(after.links, Side::Outside) =~= end_holdings(before.links, Side::Outside)
             .insert(key, (payer.identity(), 0nat)));
         empty_link_tracks(before, after, key, payer.identity());
+    }
+
+    /// A link put back with the limit and the paying node it had, each of
+    /// whose ends belongs to the proc it belonged to, to another live
+    /// proc, or to none, with every queue and the rest of the core as they
+    /// were, keeps what every call on the core keeps.
+    #[cfg(verus_world)]
+    pub(super) proof fn relinked_kept(before: Core, after: Core, id: Id<Link>)
+        requires before.kept(), after == (Core { links: after.links, ..before }),
+            after.links.paired(),
+            before.links.keyed_arena().resolve(id) is Some,
+            ({
+                let (was, now) = (before.links.keyed_arena().resolve(id)->0,
+                    after.links.keyed_arena().resolve(id));
+                &&& now is Some
+                &&& now->0.limit == was.limit
+                &&& now->0.payer == was.payer
+                &&& forall|side: Side| (#[trigger] now->0.owner_at(side)) == was.owner_at(side)
+                    || now->0.owner_at(side) is None
+                    || before.procs.rest_at(now->0.owner_at(side).unwrap().0) is Some
+                &&& after.links.keyed_arena().values() == before.links.keyed_arena().values().insert(
+                    (id.slot_index(), id.slot_generation()), now->0)
+            }),
+            forall|other: Id<Link>| other.slot_index() != id.slot_index() ==>
+                after.links.keyed_arena().resolve(other) == before.links.keyed_arena().resolve(other),
+            forall|other: Id<Link>| after.links.rest_at(other) == before.links.rest_at(other),
+        ensures after.kept(),
+    {
+        broadcast use fictionet_buf::indexed_specs::id_of_names;
+        let end = LinkEnd { link: id, side: Side::Inside };
+        let key = (end.link.slot_index(), end.link.slot_generation());
+        let was = before.links.keyed_arena().resolve(end.link)->0;
+        let now = after.links.keyed_arena().resolve(end.link)->0;
+        before.links.both_parts(end.link);
+        assert(before.links.rest_at(end.link) is Some);
+        // Every link keeps its counts: the limit and the queues are as
+        // they were.
+        assert forall|other: Id<Link>| #[trigger] after.links.rest_at(other) is Some
+            && after.links.keyed_arena().resolve(other) is Some
+            implies link_kept(after.links.keyed_arena().resolve(other)->0, after.links.rest_at(other)->0) by {
+            assert(before.links.rest_at(other) is Some);
+            if other.slot_index() == end.link.slot_index() {
+                same_slot(after.links.keyed_arena(), other, end.link);
+                assert(link_kept(was, before.links.rest_at(end.link)->0));
+            }
+        }
+        // The end's new owner is live, and the other owners are as they
+        // were.
+        assert forall|other: Id<Link>, side: Side| after.links.keyed_arena().resolve(other) is Some
+            && (#[trigger] after.links.keyed_arena().resolve(other)->0.owner_at(side)) is Some
+            implies after.procs.rest_at(after.links.keyed_arena().resolve(other)->0.owner_at(side).unwrap().0) is Some by {
+            if other.slot_index() == end.link.slot_index() {
+                same_slot(after.links.keyed_arena(), other, end.link);
+                if now.owner_at(side) == was.owner_at(side) {
+                    assert(before.links.keyed_arena().resolve(end.link)->0.owner_at(side) is Some);
+                }
+            } else {
+                assert(before.links.keyed_arena().resolve(other)->0.owner_at(side) is Some);
+            }
+        }
+        // Each end counts what it counted against the node that paid.
+        before.links.paired_valid();
+        arena_fits(before.links.keyed_arena());
+        before.links.keyed_arena().values_resolve(end.link);
+        assert(id_of::<Link>(key) == end.link);
+        assert(end_holdings(after.links, Side::Inside) =~= end_holdings(before.links, Side::Inside));
+        assert(end_holdings(after.links, Side::Outside) =~= end_holdings(before.links, Side::Outside));
+        assert(after.holdings() == before.holdings());
+    }
+
+    /// A new attachment, with a name no other has, and its new link, which
+    /// holds nothing and is paid for by a live node, keep what every call
+    /// on the core keeps.
+    #[cfg(verus_world)]
+    pub(super) proof fn attach_kept(
+        before: Core, after: Core, name: &str, mtu: u16, payer: BudgetId, id: AttachId,
+    )
+        requires before.kept(),
+            before.budgets.node_map().contains_key(payer.identity()),
+            attach_done(before, after, name, mtu, payer, Ok(id)),
+            after.links.paired(), after.attachments.valid(),
+            ({
+                let link = after.attachments.resolve(id.0)->0.link;
+                &&& forall|other: Id<Link>| before.links.keyed_arena().resolve(other) is Some ==>
+                    other.slot_index() != link.slot_index()
+                &&& after.links.keyed_arena().values() == before.links.keyed_arena().values().insert(
+                    (link.slot_index(), link.slot_generation()), attachment_link(id, payer))
+            }),
+        ensures after.kept(),
+    {
+        let link = after.attachments.resolve(id.0)->0.link;
+        arena_fits(before.attachments);
+        before.attachments.values_resolve(id.0);
+        names_kept(before.attachments, after.attachments,
+            (id.0.slot_index(), id.0.slot_generation()), after.attachments.resolve(id.0)->0);
+        let between = Core { attachments: before.attachments, ..after };
+        linked_kept(before, between, link, attachment_link(id, payer));
+        assert(after.holdings() == between.holdings());
     }
 
     /// A new core keeps what every call on the core keeps: its procs, ready
@@ -1109,6 +1373,29 @@ verus! {
             assert forall|id: Id<ProcKeyed>| #[trigger] after.procs.rest_at(id) is Some implies
                 after.procs.rest_at(id)->0.budget == self.procs.rest_at(id)->0.budget by {
                 assert(between.procs.rest_at(id) is Some);
+            }
+        }
+
+        /// What handing `end` over to `to` leaves of the core: its link,
+        /// if it is there, as it was but for that end's owner, which is
+        /// `to`; every queue and count as it was; and the rest as a call
+        /// for room leaves it, since the last owner's wait for room to
+        /// send from the end is over.
+        pub open(in crate::world) spec fn handed(&self, after: Core, end: LinkEnd, to: Option<ProcId>) -> bool {
+            let (was, now) = (self.links.keyed_arena().resolve(end.link), after.links.keyed_arena().resolve(end.link));
+            &&& after == (Core {
+                arming: after.arming, procs: after.procs, ready: after.ready, budgets: after.budgets,
+                links: after.links, ..*self })
+            &&& readied(self.procs, after.procs)
+            &&& self.budgets.rewatched(after.budgets)
+            &&& forall|other: Id<Link>| other.slot_index() != end.link.slot_index() ==>
+                #[trigger] after.links.keyed_arena().resolve(other) == self.links.keyed_arena().resolve(other)
+            &&& queues_same(self.links, after.links, end.link)
+            &&& match was {
+                Some(link) => now == Some(Link { owners: now->0.owners, ..link })
+                    && now->0.owner_at(end.side) == to
+                    && forall|side: Side| side != end.side ==> #[trigger] now->0.owner_at(side) == link.owner_at(side),
+                None => now is None,
             }
         }
 

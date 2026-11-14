@@ -4,13 +4,12 @@
 use std::time::Duration;
 
 use super::*;
-use crate::stdlib::layer::{CommandOf, Driver, EventOf, Lower, Side, Timetable};
+use crate::stdlib::layer::{CommandOf, Driver, EventOf, LayerWorld, Lower, Side, Timetable};
 use crate::stdlib::services::quic::tests::Pair;
 
 #[test]
 fn a_stuck_engine_timeout_refuses_an_already_armed_timer() {
-    let entropy: Arc<dyn crate::Entropy> =
-        Arc::new(crate::SeededEntropy::new(crate::Seed::from_u64(7)));
+    let mut entropy = fictionet::Stream::new(crate::Seed::from_u64(7));
     let (mut config, _, endpoint) = crate::stdlib::services::quic::tests::configs(false);
     let mut transport = quinn_proto::TransportConfig::default();
     transport.max_idle_timeout(None);
@@ -18,32 +17,38 @@ fn a_stuck_engine_timeout_refuses_an_already_armed_timer() {
     let budget = Budget::new(8 << 20);
     let mut observer = crate::stdlib::layer::Discard;
     let mut timers = Timetable::new();
-    let mut env = Env::new(
-        Instant::ZERO,
-        entropy.as_ref(),
-        &budget,
-        &mut observer,
-        &mut timers,
-    );
-    let shared = crate::stdlib::services::quic::tests::run_state(&env);
-    let layer = QuicLayer::new(
-        &ScopeSource::default(),
-        &mut env,
-        endpoint,
-        None,
-        1,
-        |_| 0u32.into(),
-        shared,
-    )
-    .unwrap();
+    let mut driver_world = LayerWorld::new(budget.limit());
+    let layer = driver_world.enter(Instant::ZERO, |room| {
+        let mut env = Env::new(
+            Instant::ZERO,
+            &mut entropy,
+            &budget,
+            &mut observer,
+            &mut timers,
+            room,
+        );
+        let shared = crate::stdlib::services::quic::tests::run_state(&mut env);
+        QuicLayer::new(
+            &ScopeSource::default(),
+            &mut env,
+            endpoint,
+            None,
+            1,
+            |_| 0u32.into(),
+            shared,
+        )
+        .unwrap()
+    });
     let mut driver = Driver::new(layer, entropy, budget, Instant::ZERO);
-    driver
-        .with_layer(|layer, env| {
-            layer.connect(env, config, "127.0.0.1:4433".parse().unwrap(), "localhost")
+    driver_world
+        .enter(driver.now(), |room| {
+            driver.with_layer(room, |layer, env| {
+                layer.connect(env, config, "127.0.0.1:4433".parse().unwrap(), "localhost")
+            })
         })
         .unwrap();
     assert!(matches!(
-        driver.take_command(),
+        driver_world.enter(driver.now(), |room| driver.take_command(room)),
         Some(DatagramCommand::Send(_))
     ));
     // The carrier holds its send completion. With no idle timeout, PTO
@@ -55,14 +60,16 @@ fn a_stuck_engine_timeout_refuses_an_already_armed_timer() {
         };
         assert!(at > driver.now());
         driver.set_now(at);
-        driver.with_layer(|layer, env| {
-            let now = layer.now(env);
-            assert!(layer.schedule(env, now));
+        driver_world.enter(driver.now(), |room| {
+            driver.with_layer(room, |layer, env| {
+                let now = layer.now(env);
+                assert!(layer.schedule(env, now));
+            })
         });
     }
     assert_eq!(driver.deadline(), None);
     assert!(matches!(
-        driver.run(),
+        driver_world.enter(driver.now(), |room| driver.run(room)),
         Err(crate::stdlib::layer::DriverError::Timer { .. })
     ));
 }
@@ -75,32 +82,60 @@ fn a_layer_that_ended_its_carrier_reports_no_deadline() {
         .command(MuxCommand::control(ControlCommand::Close(
             VarInt::from_u32(0),
         )));
-    pair.client.driver.run().unwrap();
+    pair.client
+        .with_driver(|driver, room| driver.run(room))
+        .unwrap();
     // A packet the server sent in a new key phase, before it heard the
     // close, reaches the closed client a millisecond later.
     let later = pair.client.driver.now() + Duration::from_millis(1);
     pair.client.driver.set_now(later);
     pair.server.driver.set_now(later);
-    let (_, connection) = pair.server.driver.layer_mut().connection.as_mut().unwrap();
-    connection.force_key_update();
-    connection.ping();
-    pair.server.driver.run().unwrap();
+    pair.server.with_driver(|driver, room| {
+        driver.with_layer(room, |layer, _| {
+            let (_, connection) = layer.connection.as_mut().unwrap();
+            connection.force_key_update();
+            connection.ping();
+        })
+    });
+    pair.server
+        .with_driver(|driver, room| driver.run(room))
+        .unwrap();
     assert!(Pair::transfer(&mut pair.server, &mut pair.client, false));
     for _ in 0..20 {
-        pair.client.driver.run().unwrap();
-        while pair.client.driver.layer_mut().take_event().is_some() {}
-        while let Some(command) = pair.client.driver.take_command() {
+        pair.client
+            .with_driver(|driver, room| driver.run(room))
+            .unwrap();
+        while pair
+            .client
+            .with_driver(|driver, room| driver.with_layer(room, |layer, env| layer.take_event(env)))
+            .is_some()
+        {}
+        while let Some(command) = pair
+            .client
+            .with_driver(|driver, room| driver.take_command(room))
+        {
             match command {
                 DatagramCommand::Send(_) => assert!(matches!(
-                    pair.client.driver.deliver(DatagramEvent::Sent(1)).unwrap(),
+                    pair.client
+                        .with_driver(|driver, room| driver.deliver(room, DatagramEvent::Sent(1)))
+                        .unwrap(),
                     Admit::Taken
                 )),
                 // The layer that ends its carrier keeps no timer, though
                 // the engine still has the key update's.
                 DatagramCommand::End => {
-                    let (_, connection) =
-                        pair.client.driver.layer_mut().connection.as_mut().unwrap();
-                    assert!(connection.poll_timeout().is_some());
+                    assert!(pair.client.with_driver(|driver, room| driver.with_layer(
+                        room,
+                        |layer, _| {
+                            layer
+                                .connection
+                                .as_mut()
+                                .unwrap()
+                                .1
+                                .poll_timeout()
+                                .is_some()
+                        }
+                    )));
                     assert_eq!(pair.client.driver.deadline(), None);
                 }
             }
@@ -115,7 +150,10 @@ fn a_layer_that_ended_its_carrier_reports_no_deadline() {
     // Every deadline a layer reports is one its driver can work off.
     while let Some(deadline) = pair.client.driver.deadline() {
         pair.client.driver.set_now(deadline);
-        let moved = pair.client.driver.run().unwrap();
+        let moved = pair
+            .client
+            .with_driver(|driver, room| driver.run(room))
+            .unwrap();
         let next = pair.client.driver.deadline();
         assert!(moved || next.is_none_or(|next| next > deadline));
     }
@@ -125,7 +163,9 @@ fn a_layer_that_ended_its_carrier_reports_no_deadline() {
 /// `source`. A `lost` one never arrives. Returns whether one was sent.
 pub(super) fn hop<A, B>(
     from: &mut Driver<A>,
+    from_world: &mut LayerWorld,
     to: &mut Driver<B>,
+    to_world: &mut LayerWorld,
     source: SocketAddr,
     lost: bool,
 ) -> bool
@@ -135,18 +175,28 @@ where
     A::Error: core::fmt::Debug,
     B::Error: core::fmt::Debug,
 {
-    let Some(DatagramCommand::Send(datagram)) = from.take_command() else {
+    let Some(DatagramCommand::Send(datagram)) =
+        from_world.enter(from.now(), |room| from.take_command(room))
+    else {
         return false;
     };
     if datagram.wants_completion() {
         assert!(matches!(
-            from.deliver(DatagramEvent::Sent(1)).unwrap(),
+            from_world
+                .enter(from.now(), |room| from
+                    .deliver(room, DatagramEvent::Sent(1)))
+                .unwrap(),
             Admit::Taken
         ));
     }
     if !lost {
         let event = DatagramEvent::Datagram(Datagram::new(datagram.into_parts().0, source));
-        assert!(matches!(to.deliver(event).unwrap(), Admit::Taken));
+        assert!(matches!(
+            to_world
+                .enter(to.now(), |room| to.deliver(room, event))
+                .unwrap(),
+            Admit::Taken
+        ));
     }
     true
 }
@@ -195,7 +245,10 @@ impl Layer for Closer {
         )))
     }
 
-    fn take_event(&mut self) -> Option<core::convert::Infallible> {
+    fn take_event(
+        &mut self,
+        _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+    ) -> Option<core::convert::Infallible> {
         None
     }
 
@@ -209,65 +262,101 @@ impl Layer for Closer {
 /// does.
 #[test]
 fn a_chain_over_a_draining_connection_ends_with_the_drain() {
-    let entropy: Arc<dyn crate::Entropy> =
-        Arc::new(crate::SeededEntropy::new(crate::Seed::from_u64(7)));
+    let mut entropy = fictionet::Stream::new(crate::Seed::from_u64(7));
     let (client_config, server_config, endpoint) =
         crate::stdlib::services::quic::tests::configs(false);
     let scopes = ScopeSource::default();
     let client_at: SocketAddr = "127.0.0.1:4444".parse().unwrap();
     let server_at: SocketAddr = "127.0.0.1:4433".parse().unwrap();
-    let layer = |server: Option<Arc<quinn_proto::ServerConfig>>| {
+    let layer = |entropy: &mut fictionet::Stream,
+                 server: Option<Arc<quinn_proto::ServerConfig>>| {
         let budget = Budget::new(8 << 20);
         let mut observe = crate::stdlib::layer::Observations::new(0);
         let mut timers = Timetable::<()>::new();
-        let mut env = Env::new(
-            Instant::ZERO,
-            entropy.as_ref(),
-            &budget,
-            &mut observe,
-            &mut timers,
-        );
-        let shared = crate::stdlib::services::quic::tests::run_state(&env);
-        let layer = QuicLayer::new(
-            &scopes,
-            &mut env,
-            endpoint.clone(),
-            server,
-            16,
-            |_| 0u32.into(),
-            shared,
-        )
-        .unwrap();
-        (layer, budget)
+        let mut world = LayerWorld::new(budget.limit());
+        let layer = world.enter(Instant::ZERO, |room| {
+            let mut env = Env::new(
+                Instant::ZERO,
+                entropy,
+                &budget,
+                &mut observe,
+                &mut timers,
+                room,
+            );
+            let shared = crate::stdlib::services::quic::tests::run_state(&mut env);
+            QuicLayer::new(
+                &scopes,
+                &mut env,
+                endpoint.clone(),
+                server,
+                16,
+                |_| 0u32.into(),
+                shared,
+            )
+            .unwrap()
+        });
+        (layer, budget, world)
     };
-    let (quic, budget) = layer(None);
+    let (quic, budget, mut client_world) = layer(&mut entropy, None);
     let mut client = Driver::new(
         crate::stdlib::layer::Chain::new(quic, Closer::default()),
-        entropy.clone(),
+        fictionet_buf::Fork::fork(&entropy),
         budget,
         Instant::ZERO,
     );
-    client
-        .with_layer(|chain, env| {
-            env.scoped(chain.lower_mut(), Side::Lower, Lower, |quic, env| {
-                quic.connect(env, client_config.clone(), server_at, "localhost")
+    client_world
+        .enter(client.now(), |room| {
+            client.with_layer(room, |chain, env| {
+                env.scoped(chain.lower_mut(), Side::Lower, Lower, |quic, env| {
+                    quic.connect(env, client_config.clone(), server_at, "localhost")
+                })
             })
         })
         .unwrap();
-    let (quic, budget) = layer(Some(Arc::new(server_config)));
-    let mut server = Driver::new(quic, entropy.clone(), budget, Instant::ZERO);
+    let mut server_entropy = entropy.child(fictionet::Label::Udp(server_at));
+    let (quic, budget, mut server_world) =
+        layer(&mut server_entropy, Some(Arc::new(server_config)));
+    let mut server = Driver::new(
+        quic,
+        fictionet_buf::Fork::fork(&entropy),
+        budget,
+        Instant::ZERO,
+    );
 
     let mut drained_alive = false;
     for _ in 0..1000 {
-        let mut moved = client.run().expect("the chain keeps the deadline rule");
-        moved |= server.run().unwrap();
-        while server.layer_mut().take_event().is_some() {
+        let mut moved = client_world
+            .enter(client.now(), |room| client.run(room))
+            .expect("the chain keeps the deadline rule");
+        moved |= server_world
+            .enter(server.now(), |room| server.run(room))
+            .unwrap();
+        while server_world
+            .enter(server.now(), |room| {
+                server.with_layer(room, |layer, env| layer.take_event(env))
+            })
+            .is_some()
+        {
             moved = true;
         }
-        while hop(&mut client, &mut server, client_at, false) {
+        while hop(
+            &mut client,
+            &mut client_world,
+            &mut server,
+            &mut server_world,
+            client_at,
+            false,
+        ) {
             moved = true;
         }
-        while hop(&mut server, &mut client, server_at, false) {
+        while hop(
+            &mut server,
+            &mut server_world,
+            &mut client,
+            &mut client_world,
+            server_at,
+            false,
+        ) {
             moved = true;
         }
         let chain = client.layer();
@@ -333,13 +422,14 @@ impl Way {
     fn take<L: Layer<Lower = Datagrams<SocketAddr>>>(
         &mut self,
         from: &mut Driver<L>,
+        from_world: &mut LayerWorld,
         ended: &mut bool,
     ) -> bool
     where
         L::Error: core::fmt::Debug,
     {
         let mut moved = false;
-        while let Some(command) = from.take_command() {
+        while let Some(command) = from_world.enter(from.now(), |room| from.take_command(room)) {
             moved = true;
             match command {
                 DatagramCommand::Send(datagram) => {
@@ -348,7 +438,10 @@ impl Way {
                         .push_back((from.now() + ONE_WAY, datagram.into_parts().0));
                     if tracked {
                         assert!(matches!(
-                            from.deliver(DatagramEvent::Sent(1)).unwrap(),
+                            from_world
+                                .enter(from.now(), |room| from
+                                    .deliver(room, DatagramEvent::Sent(1)))
+                                .unwrap(),
                             Admit::Taken
                         ));
                     }
@@ -364,6 +457,7 @@ impl Way {
     fn deliver<L: Layer<Lower = Datagrams<SocketAddr>>>(
         &mut self,
         to: &mut Driver<L>,
+        to_world: &mut LayerWorld,
         source: SocketAddr,
     ) -> bool
     where
@@ -373,7 +467,10 @@ impl Way {
         while self.0.front().is_some_and(|(at, _)| *at <= to.now()) {
             let (at, payload) = self.0.pop_front().unwrap();
             let event = DatagramEvent::Datagram(Datagram::new(payload, source));
-            match to.deliver(event).unwrap() {
+            match to_world
+                .enter(to.now(), |room| to.deliver(room, event))
+                .unwrap()
+            {
                 Admit::Taken => moved = true,
                 Admit::Blocked(DatagramEvent::Datagram(datagram)) => {
                     // It waits for the layer to send what it holds.
@@ -426,16 +523,28 @@ impl Browser {
         }
     }
 
-    fn command(driver: &mut Driver<QuicLayer>, command: Command) {
-        assert!(matches!(driver.command(command).unwrap(), Admit::Taken));
+    fn command(driver: &mut Driver<QuicLayer>, driver_world: &mut LayerWorld, command: Command) {
+        assert!(matches!(
+            driver_world
+                .enter(driver.now(), |room| driver.command(room, command))
+                .unwrap(),
+            Admit::Taken
+        ));
     }
 
     /// Handles what the connection reports. Returns whether anything moved.
-    fn events(&mut self, seed: u64, driver: &mut Driver<QuicLayer>) -> bool {
+    fn events(
+        &mut self,
+        seed: u64,
+        driver: &mut Driver<QuicLayer>,
+        driver_world: &mut LayerWorld,
+    ) -> bool {
         use crate::stdlib::codec::Wire;
         use crate::stdlib::protocols::{http3, qpack};
         let mut moved = false;
-        while let Some(event) = driver.layer_mut().take_event() {
+        while let Some(event) = driver_world.enter(driver.now(), |room| {
+            driver.with_layer(room, |layer, env| layer.take_event(env))
+        }) {
             moved = true;
             match event {
                 MuxEvent::Control(ControlEvent::Connected) => {
@@ -471,7 +580,7 @@ impl Browser {
                         bytes = http3::Frame::headers(&section).unwrap().to_bytes().unwrap();
                         self.requests.insert(id, (index, Vec::new()));
                     }
-                    Self::command(driver, child.grant(1 << 16));
+                    Self::command(driver, driver_world, child.grant(1 << 16));
                     if !bytes.is_empty() {
                         let bytes = Chunk::copy_of(driver.budget(), &bytes).unwrap();
                         self.unsent.insert(id, (bytes, 0));
@@ -486,9 +595,13 @@ impl Browser {
                     if ready {
                         let (bytes, _) = self.unsent.remove(&id).unwrap();
                         let child = &self.children[&id];
-                        Self::command(driver, child.send(StreamCommand::Write(bytes)));
+                        Self::command(
+                            driver,
+                            driver_world,
+                            child.send(StreamCommand::Write(bytes)),
+                        );
                         if self.requests.contains_key(&id) {
-                            Self::command(driver, child.send(StreamCommand::End));
+                            Self::command(driver, driver_world, child.send(StreamCommand::End));
                         }
                     }
                 }
@@ -496,7 +609,11 @@ impl Browser {
                     if let Some((_, response)) = self.requests.get_mut(&id) {
                         response.extend_from_slice(&bytes);
                     }
-                    Self::command(driver, self.children[&id].grant(bytes.len() as u64));
+                    Self::command(
+                        driver,
+                        driver_world,
+                        self.children[&id].grant(bytes.len() as u64),
+                    );
                 }
                 MuxEvent::Child(id, StreamEvent::Ended) => {
                     if let Some((index, response)) = self.requests.remove(&id) {
@@ -507,7 +624,10 @@ impl Browser {
             }
         }
         if let Some(command) = self.openings.pop_front() {
-            match driver.command(command).unwrap() {
+            match driver_world
+                .enter(driver.now(), |room| driver.command(room, command))
+                .unwrap()
+            {
                 Admit::Taken => moved = true,
                 Admit::Blocked(command) => self.openings.push_front(command),
                 _ => panic!("seed {seed}: the connection refused to open a stream"),
@@ -560,8 +680,7 @@ impl Browser {
 /// the client ended its carrier with an engine timeout still armed.
 fn page(seed: u64) -> bool {
     const ROUNDS: usize = 100_000;
-    let entropy: Arc<dyn crate::Entropy> =
-        Arc::new(crate::SeededEntropy::new(crate::Seed::from_u64(seed)));
+    let entropy = fictionet::Stream::new(crate::Seed::from_u64(seed));
     let (mut client_config, mut server_config, endpoint) =
         crate::stdlib::services::quic::tests::configs_with_protocol(false, b"h3");
     // The engine's own windows, as a browser and a web server have them.
@@ -575,40 +694,52 @@ fn page(seed: u64) -> bool {
     let scopes = ScopeSource::default();
     let client_at: SocketAddr = "127.0.0.1:4444".parse().unwrap();
     let server_at: SocketAddr = "127.0.0.1:4433".parse().unwrap();
-    let layer = |server: Option<Arc<quinn_proto::ServerConfig>>| {
+    let layer = |entropy: &mut fictionet::Stream,
+                 server: Option<Arc<quinn_proto::ServerConfig>>| {
         let budget = Budget::new(32 << 20);
         let mut observe = crate::stdlib::layer::Observations::new(0);
         let mut timers = Timetable::<()>::new();
-        let mut env = Env::new(
-            Instant::ZERO,
-            entropy.as_ref(),
-            &budget,
-            &mut observe,
-            &mut timers,
-        );
-        let shared = crate::stdlib::services::quic::tests::run_state(&env);
-        let layer = QuicLayer::new(
-            &scopes,
-            &mut env,
-            endpoint.clone(),
-            server,
-            64,
-            |_| 0x100u32.into(),
-            shared,
-        )
-        .unwrap();
-        (layer, budget)
+        let mut world = LayerWorld::new(budget.limit());
+        let layer = world.enter(Instant::ZERO, |room| {
+            let mut env = Env::new(
+                Instant::ZERO,
+                entropy,
+                &budget,
+                &mut observe,
+                &mut timers,
+                room,
+            );
+            let shared = crate::stdlib::services::quic::tests::run_state(&mut env);
+            QuicLayer::new(
+                &scopes,
+                &mut env,
+                endpoint.clone(),
+                server,
+                64,
+                |_| 0x100u32.into(),
+                shared,
+            )
+            .unwrap()
+        });
+        (layer, budget, world)
     };
-    let (quic, budget) = layer(None);
-    let mut client = Driver::new(quic, entropy.clone(), budget, Instant::ZERO);
-    client
-        .with_layer(|quic, env| quic.connect(env, client_config, server_at, "localhost"))
+    let mut client_entropy = entropy.child(fictionet::Label::Udp(client_at));
+    let (quic, budget, mut client_world) = layer(&mut client_entropy, None);
+    let mut client = Driver::new(quic, client_entropy, budget, Instant::ZERO);
+    client_world
+        .enter(client.now(), |room| {
+            client.with_layer(room, |quic, env| {
+                quic.connect(env, client_config, server_at, "localhost")
+            })
+        })
         .unwrap();
-    let (quic, budget) = layer(Some(Arc::new(server_config)));
+    let mut server_entropy = entropy.child(fictionet::Label::Udp(server_at));
+    let (quic, budget, mut server_world) =
+        layer(&mut server_entropy, Some(Arc::new(server_config)));
     let http3 = crate::stdlib::web::httpd::Responder::new(Resources).http3(&scopes);
     let mut server = Driver::new(
         crate::stdlib::layer::Chain::new(quic, http3),
-        entropy,
+        server_entropy,
         budget,
         Instant::ZERO,
     );
@@ -619,27 +750,42 @@ fn page(seed: u64) -> bool {
     let mut ended_with_timeout = false;
     for _ in 0..ROUNDS {
         let was_ended = client_ended;
-        let mut moved = up.deliver(&mut server, client_at)
-            | down.deliver(&mut client, server_at)
-            | client.run().unwrap()
-            | server.run().unwrap()
-            | browser.events(seed, &mut client)
-            | up.take(&mut client, &mut client_ended)
-            | down.take(&mut server, &mut server_ended);
+        let mut moved = up.deliver(&mut server, &mut server_world, client_at)
+            | down.deliver(&mut client, &mut client_world, server_at)
+            | client_world
+                .enter(client.now(), |room| client.run(room))
+                .unwrap()
+            | server_world
+                .enter(server.now(), |room| server.run(room))
+                .unwrap()
+            | browser.events(seed, &mut client, &mut client_world)
+            | up.take(&mut client, &mut client_world, &mut client_ended)
+            | down.take(&mut server, &mut server_world, &mut server_ended);
         if browser.done() && !closing {
             closing = true;
             moved = true;
+            server_world.enter(server.now(), |room| {
+                server.with_layer(room, |layer, _| {
+                    let (_, connection) = layer.lower_mut().connection.as_mut().unwrap();
+                    connection.force_key_update();
+                    connection.ping();
+                })
+            });
             Browser::command(
                 &mut client,
+                &mut client_world,
                 MuxCommand::control(ControlCommand::Close(0x100u32.into())),
             );
         }
         if client_ended && !was_ended {
-            ended_with_timeout = client
-                .layer_mut()
-                .connection
-                .as_mut()
-                .is_some_and(|(_, c)| c.poll_timeout().is_some());
+            ended_with_timeout = client_world.enter(client.now(), |room| {
+                client.with_layer(room, |layer, _| {
+                    layer
+                        .connection
+                        .as_mut()
+                        .is_some_and(|(_, c)| c.poll_timeout().is_some())
+                })
+            });
             assert_eq!(client.deadline(), None, "seed {seed}: the carrier ended");
         }
         if client_ended && server_ended {
@@ -664,8 +810,8 @@ fn page(seed: u64) -> bool {
 
 /// A page and its resources over QUIC and HTTP/3, with a 20 ms round trip
 /// and no loss, ends with both carriers ended for every seed from 0 to 99.
-/// Some seeds update keys near the close, which left a timer the closed
-/// layer would not serve. The test checks that at least one seed still
+/// The peer updates keys as the client closes: its packet in flight leaves
+/// a timer the closed layer would not serve. The test checks that at least one seed still
 /// ends its carrier with the engine's timeout armed, so it keeps covering
 /// that case.
 #[test]

@@ -83,11 +83,11 @@ impl Layer for Jobs {
         None
     }
 
-    fn take_event(&mut self) -> Option<Infallible> {
+    fn take_event(&mut self, _env: &mut fictionet::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<Infallible> {
         None
     }
 
-    fn take_work(&mut self) -> Option<Numbered> {
+    fn take_work(&mut self, _env: &mut fictionet::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<Numbered> {
         if self.made >= self.counts.wanted.load(Ordering::Relaxed) {
             return None;
         }
@@ -169,7 +169,7 @@ mod children {
         ScopeSource, Slots, StreamCommand, StreamEvent, Top,
     };
     use fictionet::time::Instant;
-    use fictionet::{Seed, SeededEntropy};
+    use fictionet::{Seed, Stream};
 
     use crate::common::alloc::allocations;
 
@@ -208,11 +208,11 @@ mod children {
             None
         }
 
-        fn take_event(&mut self) -> Option<Infallible> {
+        fn take_event(&mut self, _env: &mut fictionet::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<Infallible> {
             None
         }
 
-        fn take_work(&mut self) -> Option<()> {
+        fn take_work(&mut self, _env: &mut fictionet::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<()> {
             std::mem::take(&mut self.work).then_some(())
         }
     }
@@ -227,7 +227,7 @@ mod children {
         }
         Driver::new(
             children,
-            Arc::new(SeededEntropy::new(Seed::from_u64(43))),
+            Stream::new(Seed::from_u64(43)),
             Budget::new(1 << 20),
             Instant::ZERO,
         )

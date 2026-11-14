@@ -7,15 +7,14 @@
 //! messages, implements sessions or services, or encrypts traffic.
 
 use std::collections::VecDeque;
-use std::task::Poll;
 
 use fictionet::PACKET_COST;
-use fictionet::stdlib::network::ports;
 use fictionet::time::{Duration, Instant};
 use fictionet::{Cx, End, Packet};
 
 use super::net::{Element, Ending, Out, Plug, Role, TURN};
 use fictionet::world::{Charge, Room};
+use fictionet_buf::Fork;
 
 /// A link with fixed latency, or a slow link with a queue, between two
 /// ends of a fabric: an element whose end in [`Role::Attachment`] is the
@@ -69,6 +68,7 @@ use fictionet::world::{Charge, Room};
 /// link
 /// # }
 /// ```
+#[derive(Fork)]
 pub struct Shaper {
     /// When each packet leaves.
     admit: Admit,
@@ -80,6 +80,7 @@ pub struct Shaper {
 }
 
 /// When a [`Shaper`] lets each packet leave.
+#[derive(Fork)]
 enum Admit {
     /// `.0` after it came.
     Delay(Duration),
@@ -213,7 +214,7 @@ impl Element for Shaper {
     }
 
     /// Drops what still waits, which is lost, and gives back its charges.
-    fn retire(&mut self, room: &mut Room<'_>) {
+    fn retire(&mut self, _now: fictionet::time::Instant, room: &mut Room<'_>) {
         for queue in &mut self.queues {
             queue.clear(room);
         }
@@ -267,27 +268,73 @@ where
 {
     let inner = inner.into();
     let (outer, mine) = link_pair();
-    fcx.spawn(move |fcx| async move {
-        // Port 0 is `inner`, port 1 our end of the new pair.
-        let mut ports = ports::Ports::new(vec![inner, mine]);
-        loop {
-            match ports.next(&fcx, None, |_| Poll::Pending).await? {
-                ports::Event::Packet(i, packet) => {
-                    let direction = if i == 0 {
-                        Direction::FromInner
-                    } else {
-                        Direction::ToInner
-                    };
-                    if keep(&fcx, direction, &packet) {
-                        ports.send(1 - i, packet);
-                    }
-                }
-                ports::Event::Timer => {}
-                ports::Event::Closed(_) | ports::Event::Extra => return Ok(()),
+    let cx = fcx.clone();
+    let keep: Box<dyn FnMut(Direction, &Packet) -> bool + Send> =
+        Box::new(move |direction, packet| keep(&cx, direction, packet));
+    fictionet::fabric::add(
+        fcx,
+        fictionet::stdlib::world::net::WorldElem::Filter(Filter::new(keep)),
+        vec![(inner, Role::Attachment), (mine, Role::Gateway)],
+    );
+    outer
+}
+
+/// A fabric element that inspects packets without retaining them.
+/// The callback decides whether each packet passes to the opposite plug.
+#[derive(Fork)]
+pub struct Filter<F> {
+    keep: F,
+    plugs: [Option<Plug>; 2],
+}
+
+impl<F> Filter<F> {
+    /// Creates an unwired filter. Attachment is the inner side and gateway
+    /// is the outer side.
+    pub fn new(keep: F) -> Self {
+        Self {
+            keep,
+            plugs: [None; 2],
+        }
+    }
+}
+
+impl<F: FnMut(Direction, &Packet) -> bool> Element for Filter<F> {
+    fn forward(&mut self, _: Instant, from: Plug, packet: Packet, _: &mut Room<'_>, out: &mut Out) {
+        let Some(side) = self.plugs.iter().position(|&plug| plug == Some(from)) else {
+            return;
+        };
+        let direction = if side == 0 {
+            Direction::FromInner
+        } else {
+            Direction::ToInner
+        };
+        if (self.keep)(direction, &packet)
+            && let Some(to) = self.plugs[1 - side]
+        {
+            out.send(to, packet);
+        }
+    }
+
+    fn plug(&mut self, plug: Plug, role: Role, _: &mut Out) -> bool {
+        let side = match role {
+            Role::Attachment => 0,
+            Role::Gateway => 1,
+            _ => return false,
+        };
+        if self.plugs[side].is_some() {
+            return false;
+        }
+        self.plugs[side] = Some(plug);
+        true
+    }
+
+    fn closed(&mut self, _: Instant, plug: Plug, _: &Ending) {
+        for side in &mut self.plugs {
+            if *side == Some(plug) {
+                *side = None;
             }
         }
-    });
-    outer
+    }
 }
 
 /// How long `len` bytes take at `bits_per_second`, rounded up to the next
@@ -312,30 +359,24 @@ fn later(at: Instant, d: Duration) -> Instant {
 }
 
 /// One packet waiting in a [`Queue`].
+#[derive(Fork)]
 struct Waiting {
     /// When it leaves.
     leaves: Instant,
     packet: Packet,
-    /// What it is charged to the fabric's node, and what it counts
-    /// against [`LINK_STORE`].
+    /// What it is charged to the fabric's node.
     charge: Charge,
-    cost: usize,
 }
 
 /// The packets waiting in one direction of a [`Shaper`], each with the
 /// time it leaves. Always in leaving order. Each packet is charged to the
 /// fabric's budget node as a limited cable counts it, and so are the
-/// queue's places, as it grows. A direction holds at most
-/// [`LINK_STORE`] of both.
-#[derive(Default)]
+/// queue's places, as it grows. The node's limit bounds both.
+#[derive(Default, Fork)]
 struct Queue {
     packets: VecDeque<Waiting>,
-    /// What the queue's places are charged, one charge each time it grew,
-    /// and the bytes they count.
-    places: Vec<Charge>,
-    place_bytes: usize,
-    /// The bytes it holds, packets and places.
-    held: usize,
+    /// The queue's reserved places, paid before it grows.
+    places: Option<Charge>,
 }
 
 impl Queue {
@@ -356,8 +397,7 @@ impl Queue {
 
     /// Queues `packet` to leave at `leaves`, charging `room` for it and,
     /// when the queue is full, for the places it grows by. False, with
-    /// nothing charged, past the store or when `room` has no room: the
-    /// packet is dropped.
+    /// nothing charged, when `room` has no room: the packet is dropped.
     fn push(&mut self, room: &mut Room<'_>, leaves: Instant, packet: Packet) -> bool {
         let Some(cost) = packet.chunk().capacity().checked_add(PACKET_COST) else {
             return false;
@@ -371,13 +411,6 @@ impl Queue {
         let Some(grow_bytes) = grow.checked_mul(size_of::<Waiting>()) else {
             return false;
         };
-        let fits = cost
-            .checked_add(grow_bytes)
-            .and_then(|need| self.held.checked_add(need))
-            .is_some_and(|held| held <= LINK_STORE);
-        if !fits {
-            return false;
-        }
         let Some(charge) = room.try_charge(cost) else {
             return false;
         };
@@ -387,16 +420,17 @@ impl Queue {
                 return false;
             };
             self.packets.reserve_exact(grow);
-            self.places.push(places);
-            self.place_bytes += grow_bytes;
-            self.held += grow_bytes;
+            match &mut self.places {
+                Some(held) => room
+                    .absorb(held, places)
+                    .expect("the queue owns both charges"),
+                None => self.places = Some(places),
+            }
         }
-        self.held += cost;
         self.packets.push_back(Waiting {
             leaves,
             packet,
             charge,
-            cost,
         });
         true
     }
@@ -406,7 +440,6 @@ impl Queue {
     fn pop(&mut self, room: &mut Room<'_>) -> Option<Packet> {
         let waiting = self.packets.pop_front()?;
         room.release(waiting.charge);
-        self.held -= waiting.cost;
         if self.packets.is_empty() {
             self.give_back_places(room);
         }
@@ -417,7 +450,6 @@ impl Queue {
     fn clear(&mut self, room: &mut Room<'_>) {
         for waiting in self.packets.drain(..) {
             room.release(waiting.charge);
-            self.held -= waiting.cost;
         }
         self.give_back_places(room);
     }
@@ -425,20 +457,11 @@ impl Queue {
     /// Gives the places of an empty queue back to `room`.
     fn give_back_places(&mut self, room: &mut Room<'_>) {
         self.packets.shrink_to(0);
-        for places in self.places.drain(..) {
+        if let Some(places) = self.places.take() {
             room.release(places);
         }
-        self.held -= self.place_bytes;
-        self.place_bytes = 0;
     }
 }
-
-/// The most a [`Shaper`] holds in each direction: packets
-/// waiting to leave, each counted as its buffer's capacity plus
-/// [`PACKET_COST`](fictionet::PACKET_COST), and the queue's places. A
-/// packet that would take a direction past this is dropped, as a full
-/// queue on a real link drops it.
-const LINK_STORE: usize = 32 << 20;
 
 /// The most each direction of an end that carries a link holds while it
 /// waits to be read, such as the one [`filter`] returns, each
@@ -459,6 +482,7 @@ mod tests {
     use super::*;
     use fictionet::{block_on, pair, run};
     use std::future::poll_fn;
+    use std::task::Poll;
 
     /// How many 1,500-byte packets fit in 32 MiB, at [`PACKET_COST`] more
     /// each.
@@ -509,7 +533,25 @@ mod tests {
             fictionet::Seed::from_u64(0),
             |fcx| async move {
                 let (mut sandbox, inner) = pair();
-                let mut far = shaped(&fcx, Shaper::delay(Duration::from_secs(1)), inner);
+                let mut fabric = fictionet::fabric::RunFabric::new();
+                let shaper = fabric.add(Shaper::delay(Duration::from_secs(1)));
+                let id = fcx
+                    .run
+                    .lend
+                    .borrow(|env| {
+                        use fictionet::world::Step;
+                        let node = env.child_budget(32 << 20);
+                        let Poll::Ready(id) =
+                            super::super::net::Start::new(fabric).within(node).step(env)
+                        else {
+                            unreachable!("a fabric starts in one step")
+                        };
+                        id
+                    })
+                    .unwrap();
+                let (mut far, mine) = fictionet::pair_with_limit(LINK_OUTPUT);
+                fictionet::fabric::wire(&fcx, id, shaper, inner, Role::Attachment);
+                fictionet::fabric::wire(&fcx, id, shaper, mine, Role::Gateway);
                 flood(&fcx, &mut sandbox, FIT + 500).await?;
                 assert_eq!(
                     drain(&fcx, &mut far).await,

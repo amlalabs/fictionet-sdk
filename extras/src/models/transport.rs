@@ -685,7 +685,7 @@ mod tests {
                 let observer: Arc<UpstreamObserver> =
                     Arc::new(move |_, event| seen.lock().unwrap().push(event.clone()));
                 let failed =
-                    web::forward(&cx, "https://api.anthropic.com".parse()?, Arc::new(Failed))?;
+                    web::forward("https://api.anthropic.com".parse()?, Arc::new(Failed))?;
                 let request = || {
                     Request::post("/v1/messages?token=private")
                         .body(Body::empty())
@@ -697,7 +697,7 @@ mod tests {
                         .is_err()
                 );
                 let pending =
-                    web::forward(&cx, "https://api.anthropic.com".parse()?, Arc::new(Pending))?;
+                    web::forward("https://api.anthropic.com".parse()?, Arc::new(Pending))?;
                 let mut work = Box::pin(forward(&cx, &pending, Some(&observer), request()));
                 std::future::poll_fn(|task| {
                     assert!(work.as_mut().poll(task).is_pending());

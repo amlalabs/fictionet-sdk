@@ -404,7 +404,7 @@ async fn host_connections_and_guest_frames_cross_the_world_boundary() {
             let endpoint = tcp::endpoint(&fcx, jump, address.into());
             let mut listener = endpoint.listen(22)?;
             fcx.spawn(move |fcx| async move {
-                let mut connection = listener.accept(&fcx).await?.into_tokio(&fcx);
+                let mut connection = fcx.run(listener.accept(&fcx)).await?.into_tokio(&fcx);
                 let value = connection.read_u32().await?;
                 connection.write_u32(value + 1).await?;
                 connection.shutdown().await?;

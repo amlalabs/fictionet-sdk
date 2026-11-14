@@ -132,7 +132,7 @@ pub async fn run(
     let mut server = Server::start(dirs, t, sandbox, serial)?;
     let addr: SocketAddr = format!("{}:{}", target::SANDBOX_ADDR, target::PORT).parse()?;
     let connection = loop {
-        match endpoint.connect(fcx, addr).await {
+        match fcx.run(endpoint.connect(fcx, addr)).await {
             Ok(c) => break c,
             Err(ConnError::Refused) if start.elapsed() < Duration::from_secs(60) => {
                 if !server.alive() {

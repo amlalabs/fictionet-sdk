@@ -1,7 +1,6 @@
 //! HTTP/3 on UDP port 443 for the sites a [`Server`](super::Server) serves
 //! over TLS, sharing the socket among the hosts at one address.
 
-use std::any::Any;
 use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::{Arc, RwLock};
@@ -15,17 +14,17 @@ use web_time::SystemTime as EngineTime;
 
 use rustls::server::{ClientHello, ResolvesServerCert};
 
-use fictionet::RunBoxed;
-use fictionet::stdlib::layer::{Budget, Closing, Datagrams};
+use fictionet::Cx;
+use fictionet::stdlib::layer::{Budget, Closing};
 use fictionet::stdlib::network::ConnInfo;
 use fictionet::stdlib::protocols::http3::error_code as code;
 use fictionet::stdlib::services::quic::{
     AddressValidation, EndpointConfig, Listener, ListenerConfig, ServerConfig, VarInt,
 };
 use fictionet::stdlib::services::tls::{self, CertifiedKey};
-use fictionet::stdlib::world::net::{DatagramServer, PreparedShare};
+use fictionet::stdlib::world::net::{DatagramPort, DatagramServer, PreparedShare};
 use fictionet::time::Instant;
-use fictionet::{Cx, Entropy};
+use fictionet::{RunPickStep, RunWake};
 
 use super::sites::HTTP3_CONNECTIONS;
 use super::{CheckedHttp3Profile, Handler, Limits, Observe, Responder, VHost, VirtualHosts};
@@ -52,14 +51,19 @@ struct Sites {
     certificates: HashMap<String, PickNow>,
 }
 
+/// A site's HTTP/3 handler and certificate policy, carried through server wrappers.
+#[derive(Clone)]
+pub struct Http3Site {
+    vhost: VHost,
+    default_host: bool,
+    pick: PickNow,
+}
+
 /// HTTP/3 for the sites at one address, as [`Server::served_by`](super::Server::served_by)
 /// installs it: the first host's serves the UDP socket, and later hosts at
 /// the address add their sites to it.
 #[derive(Clone)]
 pub(super) struct Http3Sites {
-    vhost: VHost,
-    default_host: bool,
-    pick: PickNow,
     limits: Limits,
     observe: Option<Observe>,
     date: Option<SystemTime>,
@@ -68,7 +72,7 @@ pub(super) struct Http3Sites {
 }
 
 impl Http3Sites {
-    pub(super) fn new(
+    pub(super) fn port(
         vhost: VHost,
         default_host: bool,
         pick: PickNow,
@@ -76,16 +80,38 @@ impl Http3Sites {
         observe: Option<Observe>,
         date: Option<SystemTime>,
         profile: CheckedHttp3Profile,
-    ) -> Http3Sites {
-        Http3Sites {
-            vhost,
-            default_host,
-            pick,
+    ) -> DatagramPort {
+        let server = Self {
             limits,
             observe,
             date,
             profile,
             sites: Arc::default(),
+        };
+        let sites = server.sites.clone();
+        DatagramPort {
+            server: Arc::new(server),
+            site: Some(Http3Site {
+                vhost,
+                default_host,
+                pick,
+            }),
+            sharing: Some(Arc::new(move |local, names, other| {
+                let site = other.site.clone()?;
+                let names = names.to_vec();
+                let sites = sites.clone();
+                Some(PreparedShare::new(move || {
+                    let mut sites = sites.write().unwrap_or_else(|e| e.into_inner());
+                    let at = sites.entry(local).or_default();
+                    for name in names {
+                        at.vhosts.insert(&name, site.vhost.clone());
+                        at.certificates.insert(name, site.pick.clone());
+                    }
+                    if site.default_host {
+                        at.vhosts.set_default(site.vhost);
+                    }
+                }))
+            })),
         }
     }
 
@@ -108,7 +134,7 @@ impl Http3Sites {
         // The connections on this socket share its session store.
         let sessions =
             tls::session_store(budget).expect("a new socket's budget holds its session store");
-        let run_state = move |entropy: &dyn Entropy, now: Instant| {
+        let run_state = move |entropy: &mut fictionet::Stream, now: Instant| {
             let mut shared = tls::run_state_from(entropy, now, start);
             shared.server_sessions = Box::new(sessions.clone());
             shared
@@ -173,7 +199,12 @@ fn connection_budget(limits: &Limits) -> usize {
 }
 
 impl DatagramServer for Http3Sites {
-    fn stack(&self, fcx: &Cx, info: &ConnInfo) -> (RunBoxed<Datagrams<SocketAddr>>, Budget) {
+    fn serve(
+        &self,
+        fcx: &Cx,
+        info: &ConnInfo,
+        socket: fictionet::stdlib::network::udp::Socket,
+    ) -> RunPickStep<fictionet::Result> {
         let local = info.local.expect("a bound socket has an address");
         let budget = fcx.budget(
             HTTP3_CONNECTIONS
@@ -200,33 +231,14 @@ impl DatagramServer for Http3Sites {
             .maybe_observe(self.observe.clone())
             .maybe_date(self.date)
             .shared_http3_profile(self.profile.clone())
-            .http3_listener(fcx.child_scopes(), listener);
-        (RunBoxed::new(stack), budget)
-    }
-
-    fn prepare_share(
-        &self,
-        local: SocketAddr,
-        names: &[String],
-        other: &Arc<dyn DatagramServer>,
-    ) -> Option<PreparedShare> {
-        let other: &dyn Any = &**other;
-        let site = other.downcast_ref::<Http3Sites>()?;
-        let (vhost, default_host, pick) =
-            (site.vhost.clone(), site.default_host, site.pick.clone());
-        let names = names.to_vec();
-        let sites = self.sites.clone();
-        Some(PreparedShare::new(move || {
-            let mut sites = sites.write().unwrap_or_else(|e| e.into_inner());
-            let at = sites.entry(local).or_default();
-            for name in names {
-                at.vhosts.insert(&name, vhost.clone());
-                at.certificates.insert(name, pick.clone());
-            }
-            if default_host {
-                at.vhosts.set_default(vhost);
-            }
-        }))
+            .http3_listener::<_, RunWake>(
+                fcx.child_scopes(),
+                listener,
+                socket,
+                fcx.stream(fictionet::Label::Named("quic listener")),
+                budget,
+            );
+        RunPickStep::new(stack)
     }
 }
 
@@ -292,5 +304,47 @@ impl quinn_proto::TimeSource for WorldTime {
     fn now(&self) -> EngineTime {
         let date = self.start + self.fcx.now().since_start();
         EngineTime::UNIX_EPOCH + date.duration_since(UNIX_EPOCH).unwrap_or_default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Wrapped(Arc<dyn DatagramServer>);
+
+    impl DatagramServer for Wrapped {
+        fn serve(
+            &self,
+            cx: &Cx,
+            info: &ConnInfo,
+            socket: fictionet::stdlib::network::udp::Socket,
+        ) -> RunPickStep<fictionet::Result> {
+            self.0.serve(cx, info, socket)
+        }
+    }
+
+    #[test]
+    fn wrapping_a_server_preserves_endpoint_sharing() {
+        let port = || {
+            Http3Sites::port(
+                VHost::new(VirtualHosts::new()),
+                false,
+                Arc::new(|_| panic!("registration does not select a certificate")),
+                Limits::default(),
+                None,
+                None,
+                CheckedHttp3Profile::default(),
+            )
+        };
+        let first = port();
+        let mut other = port();
+        other.server = Arc::new(Wrapped(other.server));
+        let local = "192.0.2.1:443".parse().unwrap();
+        let names = vec!["wrapped.test".to_owned()];
+        first
+            .prepare_share(local, &names, &other)
+            .expect("registration survives replacing the server")
+            .commit();
     }
 }

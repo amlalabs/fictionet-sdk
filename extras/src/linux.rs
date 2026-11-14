@@ -69,40 +69,96 @@ struct Ipv4Answers<F> {
     timestamp: Arc<F>,
 }
 
-impl<F: Fn() -> u32 + Send + Sync> tcp::Answer for Ipv4Answers<F> {
-    type Segments = Box<dyn fictionet::stdlib::network::tcp::Segments>;
+impl<F: Fn() -> u32 + Send + Sync + 'static> tcp::Answer for Ipv4Answers<F> {
+    type Segments = Box<dyn tcp::Segments>;
+    type Work = tcp::RunAnswerWork;
 
-    fn syn(&mut self, syn: &tcp::Syn<'_>) -> tcp::SynAnswer {
-        self.inner.as_mut().map_or_else(
-            || tcp::SynAnswer::Accept(Vec::new()),
-            |inner| inner.syn(syn),
-        )
-    }
-
-    fn ipv4_options(&mut self, syn: &tcp::Syn<'_>) -> Option<Ipv4Reply> {
-        syn_ipv4_options(syn, (self.timestamp)())
+    fn answer(
+        &mut self,
+        request: tcp::Request,
+    ) -> fictionet::stdlib::services::tls::Pick<tcp::Reply<Self::Segments>, Self::Work> {
+        use fictionet::stdlib::services::tls::Pick;
+        let offer = match &request.question {
+            tcp::Question::Syn(offer) => Some(offer.clone()),
+            tcp::Question::Ack { .. } => None,
+        };
+        let reply = match &mut self.inner {
+            Some(inner) => inner.answer(request),
+            None => Pick::Now(match request.question {
+                tcp::Question::Syn(_) => tcp::Reply::syn(tcp::SynAnswer::Accept(Vec::new())),
+                tcp::Question::Ack { .. } => tcp::Reply::accept(None),
+            }),
+        };
+        match reply {
+            Pick::Now(mut reply) => {
+                if let (
+                    Some(offer),
+                    tcp::Reply::Syn {
+                        answer: tcp::SynAnswer::Accept(_),
+                        ipv4,
+                    },
+                ) = (offer, &mut reply)
+                    && offer.to.is_ipv4()
+                {
+                    *ipv4 = syn_ipv4_options(&offer.syn(), (self.timestamp)());
+                }
+                Pick::Now(reply)
+            }
+            Pick::Step(work) => Pick::Step(fictionet::RunPickStep::new(Ipv4Work {
+                work,
+                offer,
+                timestamp: self.timestamp.clone(),
+            })),
+        }
     }
 
     fn retransmit_ipv4_options(&mut self, handshake: &tcp::Handshake) -> Option<Vec<Ipv4Option>> {
         handshake_ipv4_options(handshake, (self.timestamp)())
     }
+}
 
-    fn cookie(
+struct Ipv4Work<F> {
+    work: tcp::RunAnswerWork,
+    offer: Option<tcp::Offer>,
+    timestamp: Arc<F>,
+}
+
+impl<F> fictionet::stdlib::layer::Audit for Ipv4Work<F> {
+    fn audit(&self, held: &mut fictionet::stdlib::layer::Held) {
+        self.work.audit(held);
+    }
+}
+
+impl<F: Fn() -> u32 + Send + Sync> fictionet::world::Step<fictionet::AsyncState, fictionet::RunProc>
+    for Ipv4Work<F>
+{
+    type Output = tcp::Reply<Box<dyn tcp::Segments>>;
+
+    fn step(
         &mut self,
-        from: std::net::SocketAddr,
-        handshake: &tcp::Handshake,
-    ) -> Option<tcp::Kept> {
-        self.inner.as_mut()?.cookie(from, handshake)
+        env: &mut fictionet::world::Env<'_, fictionet::AsyncState, fictionet::RunProc>,
+    ) -> std::task::Poll<Self::Output> {
+        self.work.step(env).map(|mut reply| {
+            if let (
+                Some(offer),
+                tcp::Reply::Syn {
+                    answer: tcp::SynAnswer::Accept(_),
+                    ipv4,
+                },
+            ) = (self.offer.take(), &mut reply)
+                && offer.to.is_ipv4()
+            {
+                *ipv4 = syn_ipv4_options(&offer.syn(), (self.timestamp)());
+            }
+            reply
+        })
     }
 
-    fn ack(&mut self, handshake: &tcp::Handshake) -> tcp::AckAnswer {
-        self.inner
-            .as_mut()
-            .map_or(tcp::AckAnswer::Accept, |inner| inner.ack(handshake))
-    }
-
-    fn segments(&mut self, handshake: &tcp::Handshake) -> Option<Box<dyn tcp::Segments>> {
-        self.inner.as_mut()?.segments(handshake)
+    fn cancel(
+        self,
+        env: &mut fictionet::world::Env<'_, fictionet::AsyncState, fictionet::RunProc>,
+    ) {
+        self.work.cancel(env);
     }
 }
 
@@ -389,7 +445,7 @@ pub fn settings() -> tcp::Settings {
         ecn_syn: |ecn, reserved| ecn == 0 || reserved != 0,
         ipv4_id: Some(|cx| {
             let mut bytes = [0; 2];
-            cx.fill_random(&mut bytes);
+            cx.fill(&mut bytes);
             u16::from_le_bytes(bytes)
         }),
         timestamp_offset: Some(offset),

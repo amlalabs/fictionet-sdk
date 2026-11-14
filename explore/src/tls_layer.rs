@@ -46,7 +46,7 @@ use fictionet::stdlib::services::tls::{
     self, Handshake, Negotiation, TlsHeld, TlsMutation, TlsSnapshot,
 };
 use fictionet::time::Instant;
-use fictionet::{Seed, SeededEntropy};
+use fictionet::{Seed, Stream};
 
 use crate::{FromStates, Model, StateKey};
 
@@ -488,7 +488,7 @@ pub struct State {
     pick: Option<tls::Choosing>,
     /// The stream the driver draws from, kept so a fork draws on from
     /// where this state is.
-    entropy: Arc<SeededEntropy>,
+    entropy: Stream,
     world: World,
 }
 
@@ -743,9 +743,9 @@ impl State {
         }
         let budget = Budget::unlimited();
         let layer = self.driver.layer().fork_established(&budget)?;
-        let entropy = Arc::new(fictionet_buf::Fork::fork(&*self.entropy));
+        let entropy = fictionet_buf::Fork::fork(&self.entropy);
         Some(State {
-            driver: Driver::new(layer, entropy.clone(), budget, self.driver.now()),
+            driver: Driver::new(layer, fictionet_buf::Fork::fork(&entropy), budget, self.driver.now()),
             entropy,
             client: fictionet_buf::Fork::fork(&self.client),
             client_state: fictionet_buf::Fork::fork(&self.client_state),
@@ -1094,12 +1094,12 @@ impl Model for TlsLayerModel {
         // Each side's run state draws its randomness from its own seed, so
         // every start is the same start.
         let mut client_state = tls::run_state_from(
-            &SeededEntropy::new(Seed::from_u64(46)),
+            &mut Stream::new(Seed::from_u64(46)),
             Instant::ZERO,
             date(),
         );
         let mut server_state = tls::run_state_from(
-            &SeededEntropy::new(Seed::from_u64(47)),
+            &mut Stream::new(Seed::from_u64(47)),
             Instant::ZERO,
             date(),
         );
@@ -1125,8 +1125,8 @@ impl Model for TlsLayerModel {
         let layer = tls::TlsLayer::new(self.config.clone(), server_state)
             .handshake_by(Instant::ZERO + DEADLINE)
             .mutate(self.mutation);
-        let entropy = Arc::new(SeededEntropy::new(Seed::from_u64(48)));
-        let driver = Driver::new(layer, entropy.clone(), Budget::unlimited(), Instant::ZERO);
+        let entropy = Stream::new(Seed::from_u64(48));
+        let driver = Driver::new(layer, fictionet_buf::Fork::fork(&entropy), Budget::unlimited(), Instant::ZERO);
         State {
             driver,
             client,

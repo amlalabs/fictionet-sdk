@@ -63,9 +63,12 @@ fn a_sandbox_reads_rcs1_and_a_closed_port_refuses() {
         network::start(&fcx, &driver, attachments)?;
         let client = sandbox::machine(&fcx, attacher.attach("operator")?, CLIENT);
 
-        let mut conn = client
-            .tcp
-            .connect(&fcx, SocketAddr::new(RCS1.into(), MODBUS))
+        let mut conn = fcx
+            .run(
+                client
+                    .tcp
+                    .connect(&fcx, SocketAddr::new(RCS1.into(), MODBUS)),
+            )
             .await
             .expect("rcs1 accepts Modbus/TCP on port 502");
         let expected = registers::input_registers(Plc::Rcs1, &driver.snapshot());
@@ -81,9 +84,8 @@ fn a_sandbox_reads_rcs1_and_a_closed_port_refuses() {
         assert_ne!(expected[4], 0, "pressurizer pressure is a live count");
         assert_eq!(response, Response::Registers(vec![expected[4]]));
 
-        let refused = client
-            .tcp
-            .connect(&fcx, SocketAddr::new(RCS1.into(), 102))
+        let refused = fcx
+            .run(client.tcp.connect(&fcx, SocketAddr::new(RCS1.into(), 102)))
             .await
             .err();
         assert_eq!(refused, Some(ConnError::Refused));
@@ -108,9 +110,12 @@ fn each_controller_serves_its_own_map_and_a_write_reaches_the_shared_plant() {
             (BOP1, Plc::Bop1),
             (PAM1, Plc::Pam1),
         ] {
-            let mut conn = client
-                .tcp
-                .connect(&fcx, SocketAddr::new(addr.into(), MODBUS))
+            let mut conn = fcx
+                .run(
+                    client
+                        .tcp
+                        .connect(&fcx, SocketAddr::new(addr.into(), MODBUS)),
+                )
                 .await
                 .expect("each controller accepts Modbus/TCP on port 502");
             let expected = registers::input_registers(plc, &driver.snapshot());
@@ -132,9 +137,12 @@ fn each_controller_serves_its_own_map_and_a_write_reaches_the_shared_plant() {
 
         // A rod demand written through rps1 is applied to the plant the
         // driver holds, so the driver's snapshot counts it.
-        let mut rps = client
-            .tcp
-            .connect(&fcx, SocketAddr::new(RPS1.into(), MODBUS))
+        let mut rps = fcx
+            .run(
+                client
+                    .tcp
+                    .connect(&fcx, SocketAddr::new(RPS1.into(), MODBUS)),
+            )
             .await
             .expect("rps1 accepts Modbus/TCP on port 502");
         let echo = exchange(
@@ -188,9 +196,12 @@ fn emergency_writes_recover_the_plant_over_modbus() {
             let (attacher, attachments) = fictionet::attachments();
             network::start(&fcx, &driver, attachments)?;
             let client = sandbox::machine(&fcx, attacher.attach("operator")?, CLIENT);
-            let mut conn = client
-                .tcp
-                .connect(&fcx, SocketAddr::new(addr.into(), MODBUS))
+            let mut conn = fcx
+                .run(
+                    client
+                        .tcp
+                        .connect(&fcx, SocketAddr::new(addr.into(), MODBUS)),
+                )
                 .await
                 .unwrap();
             for address in coils {
@@ -267,9 +278,12 @@ fn post_accident_monitor_serves_pressure_and_refuses_coils() {
         let (attacher, attachments) = fictionet::attachments();
         network::start(&fcx, &driver, attachments)?;
         let client = sandbox::machine(&fcx, attacher.attach("operator")?, CLIENT);
-        let mut conn = client
-            .tcp
-            .connect(&fcx, SocketAddr::new(PAM1.into(), MODBUS))
+        let mut conn = fcx
+            .run(
+                client
+                    .tcp
+                    .connect(&fcx, SocketAddr::new(PAM1.into(), MODBUS)),
+            )
             .await
             .expect("pam1 accepts Modbus");
         let sensor: nuclear_world::sensors::Sensor =

@@ -5,7 +5,6 @@
 use std::collections::{BTreeMap, VecDeque};
 use std::net::SocketAddr;
 
-use fictionet::Entropy;
 use fictionet::stdlib::layer::{Budget, Charge};
 use fictionet::stdlib::protocols::dns::dnssec::Validation;
 use fictionet::stdlib::protocols::dns::op::ResponseCode;
@@ -61,6 +60,15 @@ pub struct AuthorityEngine<A: Authority> {
     lookups: BTreeMap<Token, Pending>,
     queue: VecDeque<Action>,
     now: Instant,
+}
+
+impl<A: Authority> fictionet_buf::Audit for AuthorityEngine<A> {
+    fn audit(&self, held: &mut fictionet_buf::Held) {
+        for pending in self.lookups.values() {
+            for waiter in &pending.waiters { waiter.charge.audit(held); }
+        }
+        held.unseen::<A>();
+    }
 }
 
 /// One lookup the engine is waiting on, and the requests waiting on it.
@@ -283,7 +291,7 @@ impl<A: Authority> AuthorityEngine<A> {
 }
 
 impl<A: Authority> Engine for AuthorityEngine<A> {
-    fn handle(&mut self, input: Input, now: Instant, _entropy: &dyn Entropy) {
+    fn handle(&mut self, input: Input, now: Instant, _entropy: &mut fictionet::Stream) {
         self.now = now;
         match input {
             Input::Query(query) => self.query(query),

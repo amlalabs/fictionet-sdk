@@ -14,7 +14,7 @@ use fictionet::stdlib::world::net::{Application, Arrival};
 use fictionet::tokio::ConnectionTokioExt;
 use fictionet_extras::world_thread::WorldThread;
 
-#[derive(Default)]
+#[derive(Default, fictionet_buf::Audit)]
 struct Exchanges {
     session_id: Vec<u8>,
     initial: usize,
@@ -24,6 +24,7 @@ struct Exchanges {
 
 // A transport policy extension: refuse peers preferring the disallowed group.
 // It uses only the public packet boundary; authentication and channels are stdlib.
+#[derive(fictionet_buf::Audit)]
 struct RestrictedTransport {
     inner: StandardTransport,
     exchanges: Arc<Mutex<Exchanges>>,
@@ -184,7 +185,7 @@ async fn custom_transport_keeps_standard_public_key_authentication_channels_and_
                 let budget = Budget::new(32 << 20);
                 let server_budget = budget.clone();
                 let task = fcx.spawn(move |fcx| async move {
-                    let connection = listener.accept(&fcx).await?;
+                    let connection = fcx.run(listener.accept(&fcx)).await?;
                     let arrival = Arrival {
                         info: ConnInfo::new(1, connection.local_addr(), connection.peer_addr()),
                         socket: Arc::new(connection.gone_watch()),
@@ -213,7 +214,9 @@ async fn custom_transport_keeps_standard_public_key_authentication_channels_and_
                     server.serve_connection(fcx, arrival).await;
                     Ok(())
                 });
-                let connection = client.connect(&fcx, "10.0.0.1:22".parse().unwrap()).await?;
+                let connection = fcx
+                    .run(client.connect(&fcx, "10.0.0.1:22".parse().unwrap()))
+                    .await?;
                 let mut config = russh::client::Config::default();
                 config.preferred.kex = std::borrow::Cow::Owned(vec![if refused {
                     russh::kex::ECDH_SHA2_NISTP384

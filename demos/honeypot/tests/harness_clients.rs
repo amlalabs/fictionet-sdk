@@ -93,7 +93,7 @@ fn assert_named(reading: &HarnessReading, harness: Harness) {
 
 async fn connect(fcx: &Cx, client: &Machine) -> BoxedConnection {
     let honeypot = SocketAddr::new(Ipv4Addr::new(203, 0, 113, 10).into(), 8081);
-    Box::new(client.tcp.connect(fcx, honeypot).await.unwrap())
+    Box::new(fcx.run(client.tcp.connect(fcx, honeypot)).await.unwrap())
 }
 
 /// Writes `request` with `extra` headers, as one HTTP/1.1 request.

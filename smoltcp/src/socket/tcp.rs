@@ -498,6 +498,7 @@ struct Tuple {
 /// attempts will be reset.
 #[derive(Debug)]
 pub struct Socket<O = NoSegments> {
+    places: fictionet_buf::Charge,
     #[cfg(feature = "explore")]
     nonzero_listener_reset: bool,
     state: State,
@@ -707,13 +708,6 @@ impl<O: SegmentOptions> Socket<O> {
         }
     }
 
-    /// Each chunk its stores retain: the bytes received, ready and out of
-    /// order, then the bytes sent and not yet acknowledged. An exploration
-    /// reads what pays for each.
-    pub fn stored(&self) -> impl Iterator<Item = &Chunk> {
-        self.rx.chunks().chain(self.tx.chunks())
-    }
-
     /// Reads the retained passive listener independently of the active tuple.
     pub fn listener_endpoint(&self) -> Option<IpListenEndpoint> {
         self.listen_endpoint
@@ -861,7 +855,7 @@ impl<O: SegmentOptions> Socket<O> {
 const DEFAULT_MSS: usize = 536;
 
 /// Payload on a keep-alive probe, both forms permitted by RFC 1122 section 4.2.3.6.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum KeepAlivePayload {
     /// Send only the acknowledgment with the preceding sequence number.
     Empty,
@@ -871,7 +865,7 @@ pub enum KeepAlivePayload {
 
 /// The maximum segment size a socket advertises in its SYN or SYN-ACK
 /// (RFC 9293 section 3.7.1).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum SynMss {
     /// The interface MTU less the IP and TCP headers (RFC 6691). The default.
     #[default]
@@ -888,7 +882,7 @@ pub enum SynMss {
 }
 
 /// Transport choices supplied by the world.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Settings {
     /// Order and padding of emitted options.
     pub layout: crate::wire::OptionLayout,
@@ -1053,7 +1047,7 @@ impl Verdict {
 /// The segment options of a socket that never carries any: the socket's
 /// default [`SegmentOptions`] type. It has no values, so such a socket's
 /// options are always unset.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum NoSegments {}
 
 impl SegmentOptions for NoSegments {
@@ -1153,7 +1147,9 @@ impl<O: Fork> Socket<O> {
     /// other. The copy has no wakers: whatever waited on the socket waits
     /// on the original.
     pub fn fork_in(&self, budget: Budget, pool: &Pool) -> Socket<O> {
+        let places = budget.charge(PLACES).expect("the fork has room for the socket stores");
         Socket {
+            places,
             #[cfg(feature = "explore")]
             nonzero_listener_reset: self.nonzero_listener_reset,
             state: self.state,
@@ -1223,6 +1219,7 @@ impl<O> Socket<O> {
     /// type.
     pub fn with_options<P>(self, options: Option<P>) -> Socket<P> {
         let Socket {
+            places,
             #[cfg(feature = "explore")]
             nonzero_listener_reset,
             state,
@@ -1283,6 +1280,7 @@ impl<O> Socket<O> {
             "a socket changes its type of options only while it has none"
         );
         Socket {
+            places,
             #[cfg(feature = "explore")]
             nonzero_listener_reset,
             state,
@@ -1405,14 +1403,25 @@ impl Socket {
 }
 
 impl<O: SegmentOptions> Socket<O> {
+    /// Each chunk its stores retain: the bytes received, ready and out of
+    /// order, then the bytes sent and not yet acknowledged. An exploration
+    /// reads what pays for each.
+    pub fn stored(&self) -> impl Iterator<Item = &Chunk> {
+        self.rx.chunks().chain(self.tx.chunks())
+    }
+
+
     /// A socket whose receive window is `rx_capacity` bytes and whose send
     /// buffer holds `tx_capacity`. It retains the chunks segments and
     /// writes come in, at most [`SEGMENTS`] each way, and charges the
     /// blocks it takes to gather short pieces to `budget`. `pool` is the
     /// endpoint's shared pool of 2048-byte packet slots; idle sockets keep
     /// no blocks, and released gathering blocks recycle into that pool.
-    pub fn new(rx_capacity: usize, tx_capacity: usize, budget: Budget, pool: &Pool) -> Socket<O> {
+    /// Returns `None` before allocating when the store places and backing
+    /// headers do not fit the budget.
+    pub fn new(rx_capacity: usize, tx_capacity: usize, budget: Budget, pool: &Pool) -> Option<Socket<O>> {
         assert_eq!(pool.slot(), rx::SLOT, "TCP stores use packet-sized slots");
+        let places = budget.charge(PLACES)?;
         let rx = RxStore::new(rx_capacity, budget.clone(), pool);
         let tx = TxStore::new(tx_capacity, budget, pool);
 
@@ -1421,7 +1430,8 @@ impl<O: SegmentOptions> Socket<O> {
         }
         let rx_cap_log2 = mem::size_of::<usize>() * 8 - rx_capacity.leading_zeros() as usize;
 
-        Socket {
+        Some(Socket {
+            places,
             #[cfg(feature = "explore")]
             nonzero_listener_reset: false,
             state: State::Closed,
@@ -1478,7 +1488,7 @@ impl<O: SegmentOptions> Socket<O> {
             rx_waker: WakerRegistration::new(),
 
             tx_waker: WakerRegistration::new(),
-        }
+        })
     }
 
     /// Enable or disable TCP Timestamp. The generator receives the stack clock.
@@ -1965,6 +1975,15 @@ impl<O: SegmentOptions> Socket<O> {
         self.hop_limit = hop_limit
     }
 
+    /// Records future allocation refusals through another view of the same budget.
+    /// Returns false without changing the socket when the views count different storage.
+    pub fn rebind_budget(&mut self, budget: &Budget) -> bool {
+        if !self.rx.budget().same(budget) { return false; }
+        self.rx.rebind_budget(budget);
+        self.tx.rebind_budget(budget);
+        true
+    }
+
     /// Return the local endpoint, or None if not connected.
     #[inline]
     pub fn local_endpoint(&self) -> Option<IpEndpoint> {
@@ -2085,7 +2104,7 @@ impl<O: SegmentOptions> Socket<O> {
     /// #
     /// # let budget = Budget::unlimited();
     /// # let pool = Pool::new(&budget, 2048, 64);
-    /// # let mut socket: Socket = Socket::new(1200, 1200, budget, &pool);
+    /// # let mut socket: Socket = Socket::new(1200, 1200, budget, &pool).unwrap();
     /// #
     /// # let mut context: Context = todo!();
     /// #
@@ -4037,12 +4056,32 @@ pub(crate) mod test {
         }};
     }
 
+    #[test]
+    fn socket_places_are_reserved_before_allocation() {
+        for enough in [false, true] {
+            let budget = Budget::new(PLACES - usize::from(!enough));
+            let pool = Pool::new(&budget, 2048, 64);
+            let (socket, allocations) = crate::alloc::allocations(|| {
+                Socket::<NoSegments>::new(4096, 4096, budget.clone(), &pool)
+            });
+            assert_eq!(socket.is_some(), enough);
+            if !enough {
+                assert_eq!(allocations, 0);
+                assert_eq!(budget.used(), 0);
+            } else {
+                assert_eq!(budget.used(), PLACES);
+                drop(socket);
+                assert_eq!(budget.used(), 0);
+            }
+        }
+    }
+
     fn socket() -> TestSocket {
         socket_with_buffer_sizes(64, 64)
     }
 
     fn socket_with_buffer_sizes(tx_len: usize, rx_len: usize) -> TestSocket {
-        let mut socket = Socket::new(rx_len, tx_len, Budget::unlimited(), &pool());
+        let mut socket = Socket::new(rx_len, tx_len, Budget::unlimited(), &pool()).unwrap();
         socket.set_ack_delay(None);
         TestSocket {
             socket,
@@ -6543,11 +6582,11 @@ pub(crate) mod test {
         );
         let used = s.rx.budget().used();
         let (mut s, mut fork) = forked(s);
-        // The fork holds copies of the ten bytes, charged to its own budget
-        // as they are made, and no chunk of the original's, whose budget is
-        // as it was.
+        // The fork pays for its socket places and copies of the ten bytes,
+        // charged as they are made. It shares no chunk with the original,
+        // whose budget is as it was.
         assert_eq!(s.rx.budget().used(), used);
-        assert_eq!(fork.rx.budget().used(), 10);
+        assert_eq!(fork.rx.budget().used(), PLACES + 10);
         for (mine, its) in s.rx.unread().zip(fork.rx.unread()) {
             assert!(!mine.shares(its));
         }
@@ -14308,3 +14347,6 @@ pub(crate) mod test {
         assert_eq!(s.recv_slice(&mut bytes), Err(RecvError::Finished));
     }
 }
+
+impl<O:fictionet_buf::Audit> fictionet_buf::Audit for Socket<O>{fn audit(&self,held:&mut fictionet_buf::Held){self.places.audit(held);self.rx.audit(held);self.tx.audit(held);if let Some(options)=&self.segment_options{options.0.audit(held);}}}
+impl fictionet_buf::Audit for NoSegments{fn audit(&self,_:&mut fictionet_buf::Held){match *self{}}}

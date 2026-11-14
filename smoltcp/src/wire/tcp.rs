@@ -801,7 +801,7 @@ impl Control {
 }
 
 /// Ordering of the standard TCP options.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum OptionOrder {
     /// MSS, Window Scale, SACK, Timestamps.
     #[default]
@@ -811,7 +811,7 @@ pub enum OptionOrder {
 }
 
 /// Placement and padding of TCP options.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct OptionLayout {
     /// Ordering of the standard options.
     pub order: OptionOrder,

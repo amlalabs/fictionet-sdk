@@ -709,13 +709,9 @@ pub(crate) struct SocketLink {
 /// # Panics
 ///
 /// Outside the tasks of `fcx`'s run.
-pub(crate) fn attach(fcx: &Cx, name: &str, mtu: u16, budget: &Budget, mut link: SocketLink) -> End {
+pub(crate) fn attach(env: &mut crate::world::Env<'_, crate::AsyncState, crate::RunProc>, fcx: &Cx, name: &str, mtu: u16, budget: &Budget, mut link: SocketLink) -> End {
     link.pay_from(budget);
-    let attached = fcx
-        .run
-        .lend
-        .borrow(|env| env.attach_outside(name, mtu, budget.limit()))
-        .unwrap_or_else(|| panic!("{}", crate::run::OUTSIDE));
+    let attached = env.attach_outside(name, mtu, budget.limit());
     match attached {
         Ok((id, node, inside)) => {
             fcx.run.attached(Socket {

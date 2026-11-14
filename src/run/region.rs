@@ -34,11 +34,12 @@ pub(crate) struct Region {
     live: usize,
     /// Its owner saw it end: no more tasks may enter.
     completed: bool,
-    /// The task that waits for `live` to reach zero.
-    done: Option<Waker>,
-    /// No context names it any more: it goes once its tasks have ended
-    /// and the regions in it have gone.
-    released: bool,
+    /// A join's remaining task count and waker. A task joining its own
+    /// region waits for its peers, so it remains counted until it returns.
+    done: Option<(usize, Waker)>,
+    /// Independently retained keys. The region goes once these, its tasks,
+    /// and its child regions have all gone.
+    keys: usize,
 }
 
 /// What every [`Cx`](crate::Cx) of one region shares: the region's name,
@@ -53,12 +54,21 @@ pub(crate) struct RegionKey {
 
 impl RegionKey {
     /// The key of region `id` of `regions`, in run `run`.
-    pub(crate) fn new(id: RegionId, regions: &Regions, run: &Arc<RunShared>) -> Arc<RegionKey> {
+    pub(crate) fn new(id: RegionId, regions: &mut Regions, run: &Arc<RunShared>) -> Arc<RegionKey> {
+        let region = regions.get_mut(id);
+        region.keys += 1;
         Arc::new(RegionKey {
             id,
-            cancelled: regions.get(id).cancelled.clone(),
+            cancelled: region.cancelled.clone(),
             run: Arc::downgrade(run),
         })
+    }
+
+    /// Cancels the region even when its owner is dropped outside a step.
+    pub(crate) fn cancel(&self) {
+        if let Some(run) = self.run.upgrade() {
+            run.cancel_later(self.id, false);
+        }
     }
 
     /// Whether the region was cancelled.
@@ -105,7 +115,7 @@ impl Regions {
             live: 0,
             completed: false,
             done: None,
-            released: false,
+            keys: 0,
         });
         if let Some(parent) = parent.and_then(|parent| self.regions.get_mut(parent)) {
             parent.children.push(id);
@@ -219,8 +229,11 @@ impl Regions {
         while let Some(here) = at {
             let region = self.get_mut(here);
             region.live -= 1;
-            if region.live == 0
-                && let Some(done) = region.done.take()
+            if region
+                .done
+                .as_ref()
+                .is_some_and(|(remaining, _)| region.live <= *remaining)
+                && let Some((_, done)) = region.done.take()
             {
                 done.wake();
             }
@@ -233,23 +246,30 @@ impl Regions {
     /// Whether every task of `id` and below has ended, which completes it:
     /// no task enters it after. Until then, `waker` is woken when they
     /// have.
-    pub(crate) fn poll_done(&mut self, id: RegionId, waker: &Waker) -> bool {
+    pub(crate) fn poll_done(&mut self, id: RegionId, remaining: usize, waker: &Waker) -> bool {
         let region = self.get_mut(id);
-        if region.live == 0 {
+        if region.live <= remaining {
             region.completed = true;
             region.done = None;
             return true;
         }
-        if region.done.as_ref().is_none_or(|old| !old.will_wake(waker)) {
-            region.done = Some(waker.clone());
+        if region
+            .done
+            .as_ref()
+            .is_none_or(|(count, old)| *count != remaining || !old.will_wake(waker))
+        {
+            region.done = Some((remaining, waker.clone()));
         }
         false
     }
 
-    /// Notes that no context names `id` any more.
+    /// Releases one independently retained key for `id`.
     pub(crate) fn release(&mut self, id: RegionId) {
         if let Some(region) = self.regions.get_mut(id) {
-            region.released = true;
+            region.keys = region
+                .keys
+                .checked_sub(1)
+                .expect("a released region key was retained");
             self.collect(id);
         }
     }
@@ -261,7 +281,7 @@ impl Regions {
         let Some(region) = self.regions.get(id) else {
             return;
         };
-        if !region.released || region.live > 0 || !region.children.is_empty() {
+        if region.keys != 0 || region.live > 0 || !region.children.is_empty() {
             return;
         }
         let parent = region.parent;

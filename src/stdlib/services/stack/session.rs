@@ -88,11 +88,11 @@ where
     }
 
     /// Calls the application, as a part of the session.
-    fn part<T, E>(
+    fn part<T>(
         &mut self,
         env: &mut SessionEnv<'_, L>,
-        call: impl FnOnce(&mut L, &mut Env<'_, L::Report, L::Timer>) -> Result<T, E>,
-    ) -> Result<T, E> {
+        call: impl FnOnce(&mut L, &mut Env<'_, L::Report, L::Timer>) -> T,
+    ) -> T {
         env.scoped(&mut self.layer, |report| report, Application, call)
     }
 
@@ -398,14 +398,25 @@ where
         }
         Some(command)
     }
-    fn take_event(&mut self) -> Option<Infallible> {
+    fn take_event(
+        &mut self,
+        _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+    ) -> Option<Infallible> {
         None
     }
     /// Work under way stops the idle clock. The session's idle timer stays
-    /// armed until its next call, with no environment here, and does
-    /// nothing when it fires while the work runs.
-    fn take_work(&mut self) -> Option<Self::Work> {
-        let work = self.layer.take_work()?;
+    /// armed until its next call and does nothing when it fires while work runs.
+    fn cancel(&mut self, env: &mut Env<'_, Self::Report, Self::Timer>) {
+        self.part(env, |layer, env| layer.cancel(env));
+        self.event = None;
+        self.command = None;
+    }
+
+    fn take_work(
+        &mut self,
+        _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+    ) -> Option<Self::Work> {
+        let work = self.part(_env, |layer, env| layer.take_work(env))?;
         self.jobs.fetch_add(1, Ordering::Relaxed);
         self.lifetime.settle(self.now, self.outstanding());
         Some(SessionWork {
@@ -470,7 +481,10 @@ pub(super) mod tests {
         fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<StreamCommand> {
             self.write.take()
         }
-        fn take_event(&mut self) -> Option<Infallible> {
+        fn take_event(
+            &mut self,
+            _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+        ) -> Option<Infallible> {
             None
         }
         fn is_terminal(&self) -> bool {
@@ -547,7 +561,10 @@ pub(super) mod tests {
         fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<StreamCommand> {
             None
         }
-        fn take_event(&mut self) -> Option<Infallible> {
+        fn take_event(
+            &mut self,
+            _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+        ) -> Option<Infallible> {
             None
         }
     }
@@ -636,7 +653,10 @@ pub(super) mod tests {
         fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<StreamCommand> {
             None
         }
-        fn take_event(&mut self) -> Option<Infallible> {
+        fn take_event(
+            &mut self,
+            _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+        ) -> Option<Infallible> {
             None
         }
     }
@@ -730,7 +750,10 @@ pub(super) mod tests {
         fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<StreamCommand> {
             None
         }
-        fn take_event(&mut self) -> Option<Infallible> {
+        fn take_event(
+            &mut self,
+            _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+        ) -> Option<Infallible> {
             None
         }
     }
@@ -818,7 +841,10 @@ pub(super) mod tests {
                 StreamCommand::End
             })
         }
-        fn take_event(&mut self) -> Option<Infallible> {
+        fn take_event(
+            &mut self,
+            _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+        ) -> Option<Infallible> {
             None
         }
     }
@@ -959,7 +985,10 @@ pub(super) mod tests {
         fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<StreamCommand> {
             self.write.take()
         }
-        fn take_event(&mut self) -> Option<Infallible> {
+        fn take_event(
+            &mut self,
+            _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+        ) -> Option<Infallible> {
             None
         }
     }
@@ -972,7 +1001,7 @@ pub(super) mod tests {
         let session = Session::new(probe, StreamLimits::default(), Instant::ZERO);
         let mut driver = Driver::new(
             session,
-            Arc::new(fictionet::SeededEntropy::new(Seed::from_u64(1))),
+            fictionet::Stream::new(Seed::from_u64(1)),
             Budget::unlimited(),
             Instant::ZERO,
         );
@@ -1067,7 +1096,10 @@ pub(super) mod tests {
         fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<StreamCommand> {
             None
         }
-        fn take_event(&mut self) -> Option<Infallible> {
+        fn take_event(
+            &mut self,
+            _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+        ) -> Option<Infallible> {
             None
         }
     }
@@ -1090,7 +1122,7 @@ pub(super) mod tests {
                 idle_after(Duration::from_millis(idle_ms)),
                 Instant::ZERO,
             ),
-            Arc::new(fictionet::SeededEntropy::new(Seed::from_u64(7))),
+            fictionet::Stream::new(Seed::from_u64(7)),
             Budget::unlimited(),
             Instant::ZERO,
         )

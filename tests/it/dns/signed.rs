@@ -23,7 +23,7 @@ use fictionet::stdlib::protocols::dns::{Parsed, Request, read_message};
 use fictionet::stdlib::services::dns::zone::{
     Answered, AnyResponse, ChainProblem, Denial, Signed, Zone, ZoneData, answer, check_chain, dname,
 };
-use fictionet::{Seed, SeededEntropy};
+use fictionet::{Seed, Stream};
 
 fn name(text: &str) -> Name {
     Name::from_ascii(text).unwrap()
@@ -59,7 +59,7 @@ fn window() -> Window {
 fn keys() -> KeySet {
     let key = |seed: u64, algorithm, flags| -> Arc<dyn Sign> {
         Arc::new(ZoneKey::generate(
-            &SeededEntropy::new(Seed::from_u64(seed)),
+            &mut Stream::new(Seed::from_u64(seed)),
             algorithm,
             flags,
         ))
@@ -577,7 +577,7 @@ fn check_chain_reports_a_wrong_sha256_ds_beside_a_right_sha1_one() {
         .unwrap();
     let ksk = child_keys.keys[0].dnskey();
     let other = ZoneKey::generate(
-        &SeededEntropy::new(Seed::from_u64(9)),
+        &mut Stream::new(Seed::from_u64(9)),
         Algorithm::Ed25519,
         KeyFlags::KSK,
     )
@@ -592,7 +592,7 @@ fn check_chain_reports_a_wrong_sha256_ds_beside_a_right_sha1_one() {
     ds_set.set_records(ds_records.to_vec());
     let parent_keys = KeySet {
         keys: vec![Arc::new(ZoneKey::generate(
-            &SeededEntropy::new(Seed::from_u64(10)),
+            &mut Stream::new(Seed::from_u64(10)),
             Algorithm::Ed25519,
             KeyFlags::KSK,
         ))],
@@ -644,7 +644,7 @@ fn check_chain_reports_a_wrong_sha256_ds_beside_a_right_sha1_one() {
 fn check_chain_finds_a_zone_of_two_algorithms_whole_with_either() {
     let key = |seed: u64, algorithm, flags| -> Arc<dyn Sign> {
         Arc::new(ZoneKey::generate(
-            &SeededEntropy::new(Seed::from_u64(seed)),
+            &mut Stream::new(Seed::from_u64(seed)),
             algorithm,
             flags,
         ))

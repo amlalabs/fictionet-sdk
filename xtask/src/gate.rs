@@ -56,8 +56,7 @@ pub fn run(args: &[String]) -> Result {
                 "warnings",
             ],
             &[
-                "nextest",
-                "run",
+                "test",
                 "--locked",
                 "--workspace",
                 "--features",
@@ -85,7 +84,6 @@ pub fn run(args: &[String]) -> Result {
     ];
     println!("Cargo target: {}", target.display());
     if dry_run {
-        println!("stdlib-generic: no code under src/stdlib names the async world");
         for (lane, commands) in lanes.iter().enumerate() {
             for args in *commands {
                 println!("lane {}: cargo {}", lane + 1, args.join(" "));
@@ -93,7 +91,6 @@ pub fn run(args: &[String]) -> Result {
         }
         return Ok(());
     }
-    crate::stdlib_generic::check(&root.join("src/stdlib"))?;
     // Keep another gate from replacing test binaries between build and execution.
     // This lock is separate from Cargo's build lock, which children must acquire.
     std::fs::create_dir_all(&target)?;

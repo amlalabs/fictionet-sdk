@@ -2,7 +2,7 @@
 
 Models and proofs of the IP layer (`src/stdlib/network/packet.rs`), the
 fragment reassembly under it (`Reassembly` in `src/stdlib/network/ip.rs`)
-and the UDP layer (`src/stdlib/network/udp/sockets.rs` and `wire.rs`).
+and UDP (`src/stdlib/network/udp/proc.rs`, `queue.rs` and `wire.rs`).
 TLA+ covers the state machines and checks two of them against specs
 written from the RFCs; Kani covers header, length and checksum arithmetic
 by calling the production code; the Lean proofs and their test vectors
@@ -34,7 +34,7 @@ lengths (see its "Checksum, header and UDP" section).
 |---|---|---|---|
 | One IP layer fed two networks put their fragments together: the reassembly key has addresses, identification and protocol but no network, so a tunnel's first fragment and the world's last made one packet. | `Reassembly_unbound` | First each `IpLayer` dropped packets labelled with another network. Now each endpoint owns its `IpLayer` and its input, and input carrying several networks goes through `NetworkInput`, which passes on only one network's packets, before reassembly. | `packet::tests::inner_and_outer_fragments_with_one_key_stay_apart` |
 | A fragment that arrived once its packet's time was up still completed it. The driver hands a packet in before it fires the layer's timer, and `Reassembly` only expired packets when the timer ran. | `Reassembly_lateexpiry` | `Reassembly::reassemble` expires due packets before it takes each fragment. This also covers the sandbox filter in `world/net/attachments.rs`, which shares `Reassembly`. | `ip::tests::a_late_fragment_completes_nothing_before_expire_runs`, `packet::tests::fragments_after_the_deadline_complete_nothing_before_the_timer_runs` |
-| The UDP layer took any packet sorted to UDP: an observed copy (no IPv4 header checksum check, no host policy) or a packet of another network reached a bound socket. | `UdpSockets_unchecked` and `UdpSockets_noscope` as they were then; both checks are now types, so `noscope` is retired and `unchecked` now leaves out `take_in`'s own checks | First a check in `UdpLayer`. Now the types: the UDP layer's lower port carries only `CheckedIpPacket`, whose header `CheckedIpPacket::checked` or the IP layer read and checked, and a captured copy is an `ObservedIpPacket`. Packets of another network are parted before IP intake (`NetworkInput`). | `udp::sockets::tests::malformed_and_foreign_host_packets_reach_no_socket`, `packet::tests::a_checked_packet_is_what_the_ip_layer_hands_up` |
+| The UDP layer took any packet sorted to UDP: an observed copy (no IPv4 header checksum check, no host policy) or a packet of another network reached a bound socket. | `UdpSockets_unchecked` and `UdpSockets_noscope` as they were then; both checks are now types, so `noscope` is retired and `unchecked` now leaves out `take_in`'s own checks | First a check in `UdpLayer`. Now the types: the UDP layer's lower port carries only `CheckedIpPacket`, whose header `CheckedIpPacket::checked` or the IP layer read and checked, and a captured copy is an `ObservedIpPacket`. Packets of another network are parted before IP intake (`NetworkInput`). | `udp::facade::tests::malformed_and_foreign_host_packets_reach_no_socket`, `packet::tests::a_checked_packet_is_what_the_ip_layer_hands_up` |
 
 The 2026-11-10 pass found no new bug. It found one departure, kept: a
 datagram for a protocol the host has no transport for goes to the host's
@@ -175,24 +175,19 @@ takes in is wrong because of it.
 
 ### UDP sockets (`tla/UdpSockets.tla`)
 
-The receive side of `UdpLayer`: binds, arrivals (empty or not, valid for
-this host or not, with or without room in the budget), credit, the
-input's end, and closes by handle and by the child's own end, with ports
-bound again. Child ids are never reused (`Slots` generations, checked in
-`verification/layer`). The code visits sockets in the order of its
-`ready` list and gives a socket's send credit back before its next
-datagram; the model lets any socket with an event go next, which includes
-that order.
+The receive-side model covers binds, valid and invalid arrivals, bounded
+queues, reader demand, input end and port reuse. Its credit represents
+reader demand; the native socket API consumes one queued datagram per
+receive. Each production socket is a `SocketProc`, with port ownership in
+`NetState`, validated packet intake through `RunHost`, and the facade's
+bounded, charged `Queue`. The model is an abstract specification of those
+behaviors, not a proof that every proc schedule implements it. Native
+proc scheduling and charges are exercised by the socket exploration.
 
-The lower port carries only `CheckedIpPacket`, made by the IP layer of the
-endpoint that owns this input, so the earlier `CheckScope` and
-`CheckChecked` flags, the `NoCrossScope` and `OnlyChecked` properties,
-and the `UdpSockets_noscope` control are retired: the code has no branch
-for either, the type and the input path are the check, and
-`NetworkInput` sits ahead of reassembly (Reassembly above). What
-`take_in` still checks itself (sort, protocol, the host's address or a
-joined group, the UDP length and checksum) is the arrival's `valid`, and
-`UdpSockets_unchecked` now leaves those checks out.
+`NetworkInput` separates networks before IP intake. The host's IP path
+checks headers, destination and multicast membership; `SocketProc::receive`
+checks the UDP length, port and checksum. Those checks are the model's
+arrival validity condition. `UdpSockets_unchecked` omits that condition.
 
 | Property | Meaning |
 |---|---|
@@ -408,8 +403,8 @@ configs give the same results and state counts on it.
 
 Three files of counted harnesses (`resources/kani/counting.rs`), each
 compiled into its production module: `kani/resources.rs` into `ip.rs`
-(`Reassembly::push`), `kani/udp_resources.rs` into `udp/sockets.rs`
-(`Socket::keep`), and `../tcp-store/kani/resources.rs` into smoltcp's
+(`Reassembly::push`), `kani/udp_resources.rs` into `udp/queue.rs`
+(`Queue::keep`), and `../tcp-store/kani/resources.rs` into smoltcp's
 `tcp.rs` (`RxStore::insert`, `TxStore::push`), with `counting.rs` now
 compiled into smoltcp too. Kani 0.68 with `-Z stubbing -Z c-ffi -Z
 mem-predicates -Z restrict-vtable`, the last because each harness reaches

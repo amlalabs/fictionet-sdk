@@ -59,9 +59,7 @@
 
 use std::collections::VecDeque;
 use std::convert::Infallible;
-use std::future::Future;
 use std::net::{IpAddr, SocketAddr};
-use std::pin::Pin;
 use std::str::FromStr;
 use std::sync::Arc;
 use std::task::{Poll, ready};
@@ -86,7 +84,7 @@ use fictionet::stdlib::protocols::dns::{
 };
 use fictionet::stdlib::protocols::urlencoded_form::{self, Form};
 use fictionet::stdlib::services::dns::Client;
-use fictionet::stdlib::services::stack::{self, StreamEnd, StreamLimits};
+use fictionet::stdlib::services::stack::{StreamEnd, StreamLimits};
 use fictionet::stdlib::services::tls::{self, CertifiedKey};
 use fictionet::stdlib::web::httpd::{self, Body, Exchange, Handler, Reply};
 use fictionet::world::{Env as WorldEnv, Step};
@@ -161,7 +159,7 @@ where
 pub struct Fronts<Q = ResolverHandle> {
     resolver: Arc<Q>,
     tls: TlsFor,
-    tls_layer: tls::Factory,
+    tls_layer: fictionet::run::TlsFactory,
     names: Vec<LowerName>,
     at: Option<IpAddr>,
     date: Option<SystemTime>,
@@ -197,7 +195,7 @@ impl<Q: QueryService> Fronts<Q> {
         Fronts {
             resolver: Arc::new(resolver),
             tls: Arc::new(tls),
-            tls_layer: tls::Factory::default(),
+            tls_layer: fictionet::run::TlsFactory::default(),
             names: Vec::new(),
             at: None,
             date: None,
@@ -210,7 +208,7 @@ impl<Q: QueryService> Fronts<Q> {
     /// Replaces TLS for both encrypted fronts. The first server installed
     /// on an address and port supplies the TLS factory for every name on
     /// that listener; certificate selection remains per name.
-    pub fn tls_layer(mut self, factory: tls::Factory) -> Self {
+    pub fn tls_layer(mut self, factory: fictionet::run::TlsFactory) -> Self {
         self.tls_layer = factory;
         self
     }
@@ -448,7 +446,7 @@ type DotStack<Q> = Chain<Framed<Queries, StreamMessage>, Queried<Q>>;
 /// DNS over TLS on one port.
 struct Dot<Q> {
     front: Arc<Front<Q>>,
-    tls_layer: tls::Factory,
+    tls_layer: fictionet::run::TlsFactory,
 }
 
 impl<Q: QueryService> Dot<Q> {
@@ -467,11 +465,7 @@ where
     Q::Answer: RunStep<Output = Option<Vec<u8>>>,
 {
     /// The same stack over a connection with no TLS in front.
-    fn serve_connection(
-        &self,
-        fcx: Cx,
-        arrival: Arrival,
-    ) -> Pin<Box<dyn Future<Output = ()> + Send>> {
+    fn serve_connection(&self, fcx: Cx, arrival: Arrival) -> fictionet::RunPickStep<()> {
         let stack = self.queries(&arrival.info, &arrival.limits);
         let budget = arrival.budget.unwrap_or_else(|| fcx.unlimited_budget());
         // The stack keeps its own idle time.
@@ -480,9 +474,17 @@ where
             write_timeout: Some(arrival.limits.write_timeout),
         };
         let (conn, info, socket) = (arrival.conn, arrival.info, arrival.socket);
-        Box::pin(async move {
-            let ended = stack::stream(&fcx, conn, &info, stack, budget, limits, |_| {});
-            if let Ok(StreamEnd::Reset) = ended.await {
+        tls::BoxedStep::new(fictionet::run::stream(
+            &fcx,
+            conn,
+            &info,
+            stack,
+            budget,
+            limits,
+            |_| {},
+        ))
+        .map(move |ended| {
+            if let Ok(StreamEnd::Reset) = ended {
                 socket.reset();
             }
         })
@@ -605,6 +607,15 @@ impl<Q: QueryService> Layer for Queried<Q> {
     type Done = Answered;
     type Error = Infallible;
 
+    fn cancel(&mut self, env: &mut Env<'_, Infallible, Quiet>) {
+        self.stop(env);
+        self.owner.cancel();
+        self.work.clear();
+        self.asking.clear();
+        self.answers.clear();
+        self.end_sent = true;
+    }
+
     fn is_terminal(&self) -> bool {
         self.end_sent
     }
@@ -721,11 +732,17 @@ impl<Q: QueryService> Layer for Queried<Q> {
         None
     }
 
-    fn take_event(&mut self) -> Option<Infallible> {
+    fn take_event(
+        &mut self,
+        _env: &mut fictionet::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+    ) -> Option<Infallible> {
         None
     }
 
-    fn take_work(&mut self) -> Option<OwnedWork<Ask<Q>>> {
+    fn take_work(
+        &mut self,
+        _env: &mut fictionet::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+    ) -> Option<OwnedWork<Ask<Q>>> {
         self.work.pop_front()
     }
 }
@@ -747,11 +764,13 @@ struct Ask<Q: QueryService> {
 }
 
 /// What became of one query.
+#[derive(fictionet_buf::Audit)]
 struct Answered {
     generation: u64,
     outcome: Outcome,
 }
 
+#[derive(fictionet_buf::Audit)]
 enum Outcome {
     /// The resolver answered with this message.
     Answer(Owned<StreamMessage>),
@@ -990,19 +1009,27 @@ fn posted(request: &fictionet::stdlib::web::Request) -> Asked {
             "Unsupported media type.\n",
         ));
     }
-    let Some(body) = request.body.bytes() else {
+    let Some(body) = request.body.slices() else {
         return Asked::Refused(Refusal::Text(
             StatusCode::BAD_REQUEST,
             "The body did not arrive whole.\n",
         ));
     };
-    if body.len() > MAX_MESSAGE {
+    let length = request
+        .body
+        .remaining()
+        .expect("a complete body has a length");
+    if length > MAX_MESSAGE as u64 {
         return Asked::Refused(Refusal::Text(
             StatusCode::PAYLOAD_TOO_LARGE,
             "A DNS message is at most 65535 octets.\n",
         ));
     }
-    Asked::Query(body.to_vec())
+    let mut message = Vec::with_capacity(length as usize);
+    for piece in body {
+        message.extend_from_slice(piece);
+    }
+    Asked::Query(message)
 }
 
 /// The `dns` parameter of a GET: base64url (RFC 4648 §5), which RFC 8484
@@ -1071,6 +1098,41 @@ mod tests {
     use fictionet::{Entropy, Seed, SeededEntropy};
 
     const IDLE: Duration = Duration::from_secs(10);
+
+    #[test]
+    fn a_complete_segmented_post_keeps_every_dns_octet() {
+        use fictionet::stdlib::layer::ChargedSegments;
+        use fictionet::stdlib::protocols::http1::Version;
+        use fictionet::stdlib::web::{Body, Head, Request, Site};
+
+        let message = message(17, 4096);
+        let budget = Budget::unlimited();
+        let mut segments = ChargedSegments::new(&budget, MAX_MESSAGE).first(64);
+        for piece in message.chunks(31) {
+            assert!(segments.append(piece));
+        }
+        assert!(segments.pieces().slices().count() > 1);
+        let request = Request {
+            head: Head::new(
+                "POST",
+                "/dns-query",
+                Version::Http11,
+                [("content-type", DNS_MESSAGE)],
+            ),
+            body: Body::from_segments(segments),
+            site: Site::connection(&ConnInfo::new(
+                1,
+                "192.0.2.1:443".parse().unwrap(),
+                "198.51.100.7:40000".parse().unwrap(),
+            )),
+        };
+        let Asked::Query(received) = posted(&request) else {
+            panic!("a complete DNS body was refused");
+        };
+        assert_eq!(received, message);
+        drop(request);
+        assert_eq!(budget.used(), 0);
+    }
 
     /// The resolver's part, which the tests play: a query is answered with
     /// what the test hands its work.
@@ -1147,7 +1209,7 @@ mod tests {
     /// The queries the stack has handed the resolver since last asked.
     fn asks<Q: QueryService>(h: &mut Harness<DotStack<Q>>) -> Asks<Q> {
         let mut asks = Vec::new();
-        while let Some(work) = h.work() {
+        while let Some(work) = h.work().unwrap() {
             // The framing asks for no work.
             let Side::Upper(ask) = work;
             asks.push(ask);

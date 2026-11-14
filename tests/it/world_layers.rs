@@ -4,21 +4,20 @@
 
 use crate::common::echo_stack::Echo;
 use fictionet::stdlib::layer::{
-    Admit, ChildId, CommandOf, Env, EventOf, Layer, MessageCommand, MuxOp, Packets,
+    Admit, ByteStream, CommandOf, Env, EventOf, Layer, Packets, StreamCommand,
 };
 use fictionet::stdlib::network::packet::CheckedIpPacket;
-use fictionet::stdlib::network::tcp::{self, EndpointState, TcpLayer, Verdict};
-use fictionet::stdlib::network::transport::Tcp;
+use fictionet::stdlib::network::tcp::{self, TcpLayer};
 use fictionet::stdlib::network::{ConnError, ConnectionExt};
 use fictionet::stdlib::world::net::{Limits, Net};
 use fictionet_test_support::world::world;
-use std::collections::BTreeSet;
 use std::convert::Infallible;
-use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::net::{Ipv4Addr, SocketAddr};
 use std::time::Duration;
 
-/// The standard TCP, except that it refuses each `Hold` and `Abort` once
-/// before taking it, as a TCP that bounds what it keeps may.
+/// TCP that refuses each reset once before taking it. Retirement holds
+/// belong to the connection owner and cannot be blocked by its transport.
+#[derive(fictionet_buf::Audit)]
 struct Hesitant {
     inner: TcpLayer,
     refused: bool,
@@ -26,14 +25,14 @@ struct Hesitant {
 
 impl Layer for Hesitant {
     type Lower = Packets<CheckedIpPacket, fictionet::Packet>;
-    type Upper = Tcp;
+    type Upper = ByteStream;
     type Report = ();
     type Timer = ();
-    type Work = ();
-    type Done = ();
+    type Work = <TcpLayer as Layer>::Work;
+    type Done = <TcpLayer as Layer>::Done;
     type Error = Infallible;
     fn report_bytes(report: &()) -> Option<usize> {
-        TcpLayer::report_bytes(report)
+        <TcpLayer as Layer>::report_bytes(report)
     }
     fn is_terminal(&self) -> bool {
         self.inner.is_terminal()
@@ -50,11 +49,7 @@ impl Layer for Hesitant {
         env: &mut Env<'_, ()>,
         command: CommandOf<Self::Upper>,
     ) -> Result<Admit<CommandOf<Self::Upper>>, Infallible> {
-        use fictionet::stdlib::network::transport::TcpControl;
-        if let MuxOp::Control(MessageCommand::Send(
-            TcpControl::Hold { .. } | TcpControl::Abort(_),
-        )) = command.op()
-        {
+        if matches!(command, StreamCommand::Reset) {
             if !self.refused {
                 self.refused = true;
                 return Ok(Admit::Blocked(command));
@@ -66,7 +61,7 @@ impl Layer for Hesitant {
     fn on_timer(&mut self, env: &mut Env<'_, ()>, timer: ()) -> Result<(), Infallible> {
         self.inner.on_timer(env, timer)
     }
-    fn on_done(&mut self, env: &mut Env<'_, ()>, done: ()) -> Result<(), Infallible> {
+    fn on_done(&mut self, env: &mut Env<'_, ()>, done: Self::Done) -> Result<(), Infallible> {
         self.inner.on_done(env, done)
     }
     fn advance(&mut self, env: &mut Env<'_, ()>) -> Result<bool, Infallible> {
@@ -75,45 +70,22 @@ impl Layer for Hesitant {
     fn take_command(&mut self, env: &mut Env<'_, Self::Report>) -> Option<CommandOf<Self::Lower>> {
         self.inner.take_command(env)
     }
-    fn take_event(&mut self) -> Option<EventOf<Self::Upper>> {
-        self.inner.take_event()
+    fn take_event(&mut self, _env: &mut fictionet::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<EventOf<Self::Upper>> {
+        self.inner.take_event(_env)
     }
-    fn take_urgent(&mut self) -> Option<EventOf<Self::Upper>> {
-        self.inner.take_urgent()
+    fn take_urgent(&mut self, _env: &mut fictionet::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<EventOf<Self::Upper>> {
+        self.inner.take_urgent(_env)
     }
-    fn take_work(&mut self) -> Option<()> {
-        self.inner.take_work()
+    fn take_work(&mut self, _env: &mut fictionet::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<Self::Work> {
+        self.inner.take_work(_env)
     }
 }
 
-impl EndpointState for Hesitant {
-    fn read_verdict(&mut self, child: ChildId) -> Verdict {
-        EndpointState::read_verdict(&mut self.inner, child)
-    }
-    fn write_verdict(&self, child: ChildId) -> Verdict {
-        EndpointState::write_verdict(&self.inner, child)
-    }
-    fn connect_verdict(&self, child: ChildId) -> Verdict {
-        EndpointState::connect_verdict(&self.inner, child)
-    }
-    fn end_verdict(&self, child: ChildId) -> Option<ConnError> {
-        EndpointState::end_verdict(&self.inner, child)
-    }
-    fn gone(&self, child: ChildId) -> bool {
-        EndpointState::gone(&self.inner, child)
-    }
-    fn peers(&self) -> BTreeSet<IpAddr> {
-        EndpointState::peers(&self.inner)
-    }
-    fn child_ids(&self) -> Vec<ChildId> {
-        EndpointState::child_ids(&self.inner)
-    }
-    fn busy(&self) -> bool {
-        EndpointState::busy(&self.inner)
-    }
-    fn limit_isolated_peers(&mut self, isolated: Box<dyn Fn(IpAddr) -> bool + Send>) {
-        EndpointState::limit_isolated_peers(&mut self.inner, isolated);
-    }
+impl tcp::Transport for Hesitant {
+    fn keep_alive(&mut self, interval: Option<Duration>) { self.inner.keep_alive(interval); }
+    fn state(&self) -> smoltcp::socket::tcp::State { self.inner.state() }
+    fn handshake(&self) -> Option<&tcp::Handshake> { self.inner.handshake() }
+    fn failure(&self) -> Option<ConnError> { tcp::Transport::failure(&self.inner) }
 }
 
 async fn greeting(fcx: &fictionet::Cx, conn: &mut tcp::TcpConnection) -> fictionet::Result {
@@ -128,21 +100,15 @@ async fn greeting(fcx: &fictionet::Cx, conn: &mut tcp::TcpConnection) -> fiction
     Ok(())
 }
 
-/// A TCP that refuses `Hold` and `Abort` for now still gets both: the
-/// admitted connection counts against its peer while it is open, so the
+/// A TCP that refuses resets for now still gets them. The admitted
+/// connection counts against its peer while it is open, so the
 /// peer's next one is reset, not served.
 #[test]
 fn a_tcp_that_refuses_commands_for_now_keeps_the_peer_count_and_resets() {
     world(Duration::from_secs(10), |fcx| async move {
         let server = Ipv4Addr::new(104, 18, 0, 2);
         let factory = tcp::Factory::new(|opening: tcp::Opening| Hesitant {
-            inner: TcpLayer::new(
-                opening.cx.child_scopes(),
-                opening.addr,
-                opening.options,
-                &opening.cx,
-                opening.cx.now(),
-            ),
+            inner: opening.tcp,
             refused: false,
         });
         let (attacher, attachments) = fictionet::attachments();
@@ -166,9 +132,9 @@ fn a_tcp_that_refuses_commands_for_now_keeps_the_peer_count_and_resets() {
             Ipv4Addr::new(10, 0, 0, 2),
         );
         let to = SocketAddr::from((server, 7));
-        let mut first = client.tcp.connect(&fcx, to).await?;
+        let mut first = fcx.run(client.tcp.connect(&fcx, to)).await?;
         greeting(&fcx, &mut first).await?;
-        let mut second = client.tcp.connect(&fcx, to).await?;
+        let mut second = fcx.run(client.tcp.connect(&fcx, to)).await?;
         let refused = fcx
             .race(
                 Some(fcx.now() + Duration::from_secs(1)),

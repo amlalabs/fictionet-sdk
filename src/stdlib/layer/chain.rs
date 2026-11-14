@@ -247,14 +247,14 @@ impl<A: Layer, B: Layer<Lower = A::Upper>> Layer for Chain<A, B> {
         let mut shifted = false;
         // An urgent event goes first, then whatever `A` has.
         if self.urgent.is_none() {
-            self.urgent = self.lower.take_urgent();
+            self.urgent = env.scoped(&mut self.lower, Side::Lower, Lower, |layer, env| layer.take_urgent(env));
         }
         if let Some(event) = self.urgent.take() {
             let admit = Self::above(&mut self.upper, env, |b, env| b.on_event(env, event))?;
             shifted |= offer(&mut self.urgent, admit);
         }
         if self.up.is_none() {
-            self.up = self.lower.take_event();
+            self.up = env.scoped(&mut self.lower, Side::Lower, Lower, |layer, env| layer.take_event(env));
             shifted |= self.up.is_some();
         }
         if let Some(event) = self.up.take() {
@@ -285,30 +285,37 @@ impl<A: Layer, B: Layer<Lower = A::Upper>> Layer for Chain<A, B> {
         })
     }
 
-    fn take_event(&mut self) -> Option<EventOf<B::Upper>> {
-        self.upper.take_event()
+    fn take_event(&mut self, _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<EventOf<B::Upper>> {
+        _env.scoped(&mut self.upper, Side::Upper, Upper, |layer, env| layer.take_event(env))
     }
 
-    fn take_urgent(&mut self) -> Option<EventOf<B::Upper>> {
-        self.upper.take_urgent()
+    fn take_urgent(&mut self, _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<EventOf<B::Upper>> {
+        _env.scoped(&mut self.upper, Side::Upper, Upper, |layer, env| layer.take_urgent(env))
     }
 
-    fn take_work(&mut self) -> Option<Self::Work> {
-        let work = if self.lower_worked_last {
-            self.upper
-                .take_work()
-                .map(Side::Upper)
-                .or_else(|| self.lower.take_work().map(Side::Lower))
+    fn take_work(&mut self, _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<Self::Work> {
+        let first = if self.lower_worked_last {
+            _env.scoped(&mut self.upper, Side::Upper, Upper, |layer, env| layer.take_work(env)).map(Side::Upper)
         } else {
-            self.lower
-                .take_work()
-                .map(Side::Lower)
-                .or_else(|| self.upper.take_work().map(Side::Upper))
+            _env.scoped(&mut self.lower, Side::Lower, Lower, |layer, env| layer.take_work(env)).map(Side::Lower)
         };
+        let work = first.or_else(|| if self.lower_worked_last {
+            _env.scoped(&mut self.lower, Side::Lower, Lower, |layer, env| layer.take_work(env)).map(Side::Lower)
+        } else {
+            _env.scoped(&mut self.upper, Side::Upper, Upper, |layer, env| layer.take_work(env)).map(Side::Upper)
+        });
         if let Some(ref work) = work {
             self.lower_worked_last = matches!(work, Side::Lower(_));
         }
         work
+    }
+
+    fn cancel(&mut self, env: &mut ChainEnv<'_, A, B>) {
+        env.scoped(&mut self.lower, Side::Lower, Lower, |layer, env| layer.cancel(env));
+        env.scoped(&mut self.upper, Side::Upper, Upper, |layer, env| layer.cancel(env));
+        self.up = None;
+        self.down = None;
+        self.urgent = None;
     }
 
     fn report_bytes(report: &Self::Report) -> Option<usize> {
@@ -335,10 +342,9 @@ mod tests {
     use crate::stdlib::layer::{
         Budget, ByteStream, Driver, DriverError, StreamCommand, StreamEvent,
     };
-    use crate::{Seed, SeededEntropy};
+    use crate::{Seed};
     use fictionet::time::Instant;
     use std::convert::Infallible;
-    use std::sync::Arc;
 
     fn ms(n: u64) -> Instant {
         Instant::ZERO + std::time::Duration::from_millis(n)
@@ -406,7 +412,7 @@ mod tests {
         fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<StreamCommand> {
             None
         }
-        fn take_event(&mut self) -> Option<StreamEvent> {
+        fn take_event(&mut self, _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<StreamEvent> {
             None
         }
         fn is_terminal(&self) -> bool {
@@ -430,7 +436,7 @@ mod tests {
     fn driver<L: Layer>(chain: L) -> Driver<L> {
         Driver::new(
             chain,
-            Arc::new(SeededEntropy::new(Seed::from_u64(96))),
+            fictionet::Stream::new(Seed::from_u64(96)),
             Budget::new(1000),
             Instant::ZERO,
         )

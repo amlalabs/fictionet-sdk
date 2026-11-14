@@ -21,7 +21,7 @@ use fictionet::stdlib::layer::{
 use fictionet::stdlib::network::{ConnInfo, tcp};
 use fictionet::stdlib::services::stack::{self, StreamLimits};
 use fictionet::time::Instant;
-use fictionet::{Cx, Entropy, RunWork};
+use fictionet::{Cx, RunWork};
 
 /// How many lines one `advance` hands the application.
 const LINES_PER_ADVANCE: usize = 64;
@@ -29,7 +29,7 @@ const LINES_PER_ADVANCE: usize = 64;
 /// What the application can do from any of its calls.
 pub(crate) struct Out<'a, T, W, N> {
     now: Instant,
-    entropy: &'a dyn Entropy,
+    entropy: &'a mut fictionet::Stream,
     budget: &'a Budget,
     writes: &'a mut VecDeque<Chunk>,
     over_budget: &'a mut bool,
@@ -92,7 +92,7 @@ impl<T, W, N> Out<'_, T, W, N> {
     }
 
     /// A number from the stack's entropy.
-    pub(crate) fn random_u64(&self) -> u64 {
+    pub(crate) fn random_u64(&mut self) -> u64 {
         self.entropy.random_u64()
     }
 }
@@ -284,10 +284,11 @@ impl<A: LineApp> Lined<A> {
         f: impl FnOnce(&mut A, &mut LineOut<'_, A>) -> Result<(), A::Error>,
     ) -> Result<(), LinedError<A::Error>> {
         let mut over_budget = false;
+        let budget = env.budget().clone();
         let mut out = Out {
             now: env.now(),
             entropy: env.entropy(),
-            budget: env.budget(),
+            budget: &budget,
             writes: &mut self.writes,
             over_budget: &mut over_budget,
             timers: &mut self.armings,
@@ -442,11 +443,11 @@ impl<A: LineApp> Layer for Lined<A> {
         None
     }
 
-    fn take_event(&mut self) -> Option<Infallible> {
+    fn take_event(&mut self, _env: &mut fictionet::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<Infallible> {
         None
     }
 
-    fn take_work(&mut self) -> Option<A::Work> {
+    fn take_work(&mut self, _env: &mut fictionet::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<A::Work> {
         self.work.pop_front()
     }
 }
@@ -477,7 +478,7 @@ impl<A: LineApp> Handoff for Lined<A> {
 }
 
 /// Serves every connection `listener` accepts with the stack `make`
-/// gives, each run by [`stack::stream`] in a task of its own with
+/// gives, each run by [`fictionet::run::stream`] in a task of its own with
 /// `limits`, numbered from 1, as a host's port does.
 pub(crate) fn listen<L, M>(fcx: &Cx, mut listener: tcp::Listener, limits: StreamLimits, make: M)
 where
@@ -490,13 +491,13 @@ where
 {
     fcx.spawn(move |fcx| async move {
         let mut id = 0;
-        while let Ok(conn) = listener.accept(&fcx).await {
+        while let Ok(conn) = fcx.run(listener.accept(&fcx)).await {
             id += 1;
             let info = ConnInfo::new(id, conn.local_addr(), conn.peer_addr());
             let layer = make();
             fcx.spawn(move |fcx| async move {
                 let budget = Budget::unlimited();
-                let _ = stack::stream(&fcx, conn, &info, layer, budget, limits, |_| {}).await;
+                let _ = fcx.run(fictionet::run::stream(&fcx, conn, &info, layer, budget, limits, |_| {})).await;
                 Ok(())
             });
         }
@@ -682,7 +683,7 @@ impl<A: DatagramApp> Layer for Datagrammed<A> {
         )))
     }
 
-    fn take_event(&mut self) -> Option<Infallible> {
+    fn take_event(&mut self, _env: &mut fictionet::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<Infallible> {
         None
     }
 }

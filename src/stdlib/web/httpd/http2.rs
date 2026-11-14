@@ -6,6 +6,7 @@
 //! [`Handler`](super::Handler) on one exchange; and [`Grpc`], gRPC calls on
 //! one exchange.
 
+use fictionet::world::TURN;
 use std::convert::Infallible;
 use std::time::SystemTime;
 
@@ -100,9 +101,6 @@ const SEND_CREDIT: u64 = wire::DEFAULT_FRAME_SIZE as u64;
 const UP_LIMIT: usize = 64;
 /// How many output bytes wait for the transport before input pauses.
 const OUT_LIMIT: usize = 64 << 10;
-/// How many steps of frames one advance reads: a frame is at least a
-/// beginning and an end, with its content or entries between.
-const STEPS: usize = 64;
 /// The bytes of the last GOAWAY, kept back from the start.
 const LAST_WORDS: usize = wire::HEADER_LEN + 8;
 /// The places each growing queue keeps while it is empty, held from the
@@ -2422,7 +2420,7 @@ impl Http2 {
         #[cfg(feature = "explore")]
         let reads = reads
             || (self.phase == Phase::Closing && self.control == Http2Control::ReadsWhileClosing);
-        for _ in 0..STEPS {
+        for _ in 0..TURN {
             if !reads || self.up.len() >= UP_LIMIT || self.unwritten_bytes >= OUT_LIMIT {
                 return (moved, false);
             }
@@ -3169,7 +3167,10 @@ impl Layer for Http2 {
         None
     }
 
-    fn take_event(&mut self) -> Option<MuxEvent<HttpExchange, Top, Opening>> {
+    fn take_event(
+        &mut self,
+        _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+    ) -> Option<MuxEvent<HttpExchange, Top, Opening>> {
         let event = self.up.pop_front()?;
         // Drained, it still keeps a place for each open stream's end.
         trim(&mut self.up, KEEP.max(self.streams.len()));
@@ -3620,27 +3621,37 @@ mod tests {
     fn reading_a_delivery_that_finishes_no_frame_is_a_change() {
         let mut connection = Http2::new(&ScopeSource::default(), Limits::default());
         let budget = Budget::unlimited();
-        let entropy = fictionet::SeededEntropy::new(fictionet::Seed::from_u64(0));
+        let mut entropy = fictionet::Stream::new(fictionet::Seed::from_u64(0));
         let mut discard = fictionet::stdlib::layer::Discard;
         let mut timers = fictionet::stdlib::layer::Timetable::new();
-        let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut discard, &mut timers);
-        let first = Chunk::unpaid(wire::PREFACE[..4].to_vec());
-        let rest = Chunk::unpaid(wire::PREFACE[4..].to_vec());
-        assert!(matches!(
-            connection.on_event(&mut env, StreamEvent::Data(first)),
-            Ok(Admit::Taken)
-        ));
-        // The first delivery waits to be read, so the next is refused.
-        let Ok(Admit::Blocked(rest)) = connection.on_event(&mut env, StreamEvent::Data(rest))
-        else {
-            panic!("a second delivery waits for the first to be read");
-        };
-        while connection.take_command(&mut env).is_some() {}
-        assert_eq!(connection.advance(&mut env), Ok(true));
-        assert!(matches!(
-            connection.on_event(&mut env, rest),
-            Ok(Admit::Taken)
-        ));
+        let mut world = crate::stdlib::layer::LayerWorld::new(budget.limit());
+        world.enter(Instant::ZERO, |mut room| {
+            let mut env = Env::new(
+                Instant::ZERO,
+                &mut entropy,
+                &budget,
+                &mut discard,
+                &mut timers,
+                room.reborrow(),
+            );
+            let first = Chunk::unpaid(wire::PREFACE[..4].to_vec());
+            let rest = Chunk::unpaid(wire::PREFACE[4..].to_vec());
+            assert!(matches!(
+                connection.on_event(&mut env, StreamEvent::Data(first)),
+                Ok(Admit::Taken)
+            ));
+            // The first delivery waits to be read, so the next is refused.
+            let Ok(Admit::Blocked(rest)) = connection.on_event(&mut env, StreamEvent::Data(rest))
+            else {
+                panic!("a second delivery waits for the first to be read");
+            };
+            while connection.take_command(&mut env).is_some() {}
+            assert_eq!(connection.advance(&mut env), Ok(true));
+            assert!(matches!(
+                connection.on_event(&mut env, rest),
+                Ok(Admit::Taken)
+            ));
+        });
     }
 
     #[test]
@@ -3678,13 +3689,13 @@ mod tests {
                     }
                 }
                 let handler = Reject;
-                let mut served = pin!(super::super::serve_connection(
+                let mut served = pin!(fcx.run(fictionet::run::serve_http(
                     &fcx,
                     conn,
                     ConnInfo::default(),
                     Arc::new(handler),
                     &opts
-                ));
+                )));
                 let mut blocks = wire::HeaderBlocks::with_limits(Default::default());
                 let mut consumed = 0;
                 let status = poll_fn(|cx| {
@@ -3729,7 +3740,7 @@ mod tests {
             http.phase = phase;
             let mut driver = Driver::new(
                 http,
-                Arc::new(fictionet::SeededEntropy::new(fictionet::Seed::from_u64(91))),
+                fictionet::Stream::new(fictionet::Seed::from_u64(91)),
                 Budget::unlimited(),
                 Instant::ZERO,
             );
@@ -3979,7 +3990,10 @@ mod tests {
             None
         }
 
-        fn take_event(&mut self) -> Option<Infallible> {
+        fn take_event(
+            &mut self,
+            _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+        ) -> Option<Infallible> {
             None
         }
     }
@@ -4020,7 +4034,10 @@ mod tests {
             None
         }
 
-        fn take_event(&mut self) -> Option<Infallible> {
+        fn take_event(
+            &mut self,
+            _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+        ) -> Option<Infallible> {
             None
         }
     }
@@ -4074,8 +4091,7 @@ mod tests {
         ]);
         for delivery in deliveries.iter() {
             let taken = harness
-                .driver()
-                .deliver(StreamEvent::Data(delivery.clone()))
+                .driver(|driver, room| driver.deliver(room, StreamEvent::Data(delivery.clone()))).unwrap()
                 .unwrap();
             assert!(matches!(taken, Admit::Taken));
             harness.settle().unwrap();
@@ -4508,7 +4524,10 @@ mod tests {
             None
         }
 
-        fn take_event(&mut self) -> Option<Infallible> {
+        fn take_event(
+            &mut self,
+            _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+        ) -> Option<Infallible> {
             None
         }
     }
@@ -4750,7 +4769,10 @@ mod tests {
             self.out.pop_front()
         }
 
-        fn take_event(&mut self) -> Option<Infallible> {
+        fn take_event(
+            &mut self,
+            _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+        ) -> Option<Infallible> {
             None
         }
     }
@@ -5685,7 +5707,7 @@ mod tests {
         let mut encoder = hpack::Encoder::new(4096);
         harness.push(&get(&mut encoder, 1, "/")).unwrap();
         let mut writes = Vec::new();
-        while let Some(command) = harness.driver().take_command() {
+        while let Some(command) = harness.driver(|driver, room| driver.take_command(room)).unwrap() {
             if let StreamCommand::Write(chunk) = command {
                 writes.push(chunk);
             }
@@ -5959,7 +5981,7 @@ mod tests {
             let mut encoder = hpack::Encoder::new(4096);
             harness.push(&get(&mut encoder, 1, "/")).unwrap();
         }
-        let now = dated.driver().now();
+        let now = dated.view().now();
         let date = date_header(Some(start), now).unwrap();
         assert_eq!(
             dates_on(1, &dated.take_output()),
@@ -6264,7 +6286,9 @@ mod tests {
         }
         harness.withhold();
         harness.push(&ping).unwrap();
-        harness.driver().layer_mut().lower_mut().graceful_shutdown();
+        harness.driver(|driver, room| {
+            driver.with_layer(room, |layer, _| layer.lower_mut().graceful_shutdown())
+        }).unwrap();
         harness.settle().unwrap();
         harness.allow_all().unwrap();
         let output = frames(&harness.take_output());

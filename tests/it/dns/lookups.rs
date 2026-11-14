@@ -2,9 +2,8 @@
 //! a lookup the world's policy refuses leaves the server silent, and a
 //! namespace advance drops what the lookups filed.
 
-use std::future::{Future, ready};
+use std::future::ready;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
-use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
@@ -40,11 +39,11 @@ struct Counting {
 }
 
 impl Upstream for Counting {
-    fn lookup<'a>(
-        &'a self,
-        _fcx: &'a Cx,
+    fn lookup(
+        &self,
+        _fcx: &Cx,
         lookup: Lookup,
-    ) -> Pin<Box<dyn Future<Output = Looked> + Send + 'a>> {
+    ) -> fictionet::Outside<Looked> {
         let mut asked = self.asked.lock().unwrap();
         asked.push(lookup.clone());
         let mut response = Message::response(1, OpCode::Query);
@@ -56,7 +55,7 @@ impl Upstream for Counting {
             300,
             RData::A(A::new(203, 0, 113, last)),
         ));
-        Box::pin(ready(Looked::Response(response)))
+        fictionet::outside(ready(Looked::Response(response)))
     }
 }
 

@@ -264,7 +264,7 @@ impl Stack {
     ) -> Result<(TcpConnection, Ipv4Addr), Fail> {
         let addr = self.resolve(host).await?;
         let to = SocketAddr::new(IpAddr::V4(addr), port);
-        let opened = self.tcp.connect(&self.fcx, to);
+        let opened = self.fcx.run(self.tcp.connect(&self.fcx, to));
         match tokio::time::timeout(CONNECT_TIMEOUT, opened).await {
             Err(_) => Err(Fail::TimedOut),
             Ok(Ok(conn)) => Ok((conn, addr)),
@@ -305,14 +305,14 @@ mod tests {
             let held = Arc::new(Mutex::new(Vec::new()));
             let keep = held.clone();
             fcx.spawn(move |fcx| async move {
-                while let Ok(conn) = listener.accept(&fcx).await {
+                while let Ok(conn) = fcx.run(listener.accept(&fcx)).await {
                     keep.lock().unwrap().push(conn);
                 }
                 Ok(())
             });
-            let direct = stack
+            let direct = fcx.run(stack
                 .tcp
-                .connect(&fcx, SocketAddr::new(server.into(), 0))
+                .connect(&fcx, SocketAddr::new(server.into(), 0)))
                 .await;
             assert!(
                 direct.is_ok(),

@@ -45,7 +45,7 @@ use fictionet::stdlib::network::observer::{self, Observer, ObserverReport};
 use fictionet::stdlib::network::packet::{Capture, Ingress, ObservedIpPacket, Scope};
 use fictionet::sync::Mutex;
 use fictionet::time::Instant;
-use fictionet::{Seed, SeededEntropy};
+use fictionet::{Seed, Stream};
 
 /// One line of an `SSLKEYLOGFILE`: a TLS secret and the client random it
 /// belongs to. Debug output excludes the secret.
@@ -703,6 +703,7 @@ impl Decoded {
 /// one seen longest ago is forgotten.
 pub struct Dissector {
     child_scopes: ScopeSource,
+    world: fictionet::stdlib::layer::LayerWorld,
     observer: Driver<Observer>,
     connections: BTreeMap<ChildId, Watched>,
     udp: BTreeMap<(Scope, SocketAddr, SocketAddr), Datagrams>,
@@ -749,7 +750,7 @@ struct Datagrams {
 fn tcp_observer(child_scopes: &ScopeSource, limits: observer::Limits) -> Driver<Observer> {
     Driver::new(
         Observer::new(child_scopes, limits),
-        Arc::new(SeededEntropy::new(Seed::from_u64(0))),
+        Stream::new(Seed::from_u64(0)),
         Budget::unlimited(),
         Instant::ZERO,
     )
@@ -759,6 +760,7 @@ impl Default for Dissector {
     fn default() -> Dissector {
         let child_scopes = ScopeSource::default();
         Dissector {
+            world: fictionet::stdlib::layer::LayerWorld::new(64 << 20),
             observer: tcp_observer(&child_scopes, observer::Limits::default()),
             child_scopes,
             connections: BTreeMap::new(),
@@ -817,6 +819,8 @@ impl Dissector {
     /// they are; session-owned decryption keys are dropped, and pending
     /// lines from those sessions become unclaimed.
     pub fn lost(&mut self) {
+        self.world
+            .enter(self.observer.now(), |room| self.observer.cancel(room));
         self.observer = tcp_observer(&self.child_scopes, self.observer.layer().limits());
         self.connections.clear();
         self.udp.clear();
@@ -1145,7 +1149,9 @@ impl Dissector {
         &mut self,
         event: PacketEvent<ObservedIpPacket>,
     ) -> (Vec<ObserverReport>, Vec<Observation>) {
-        match self.observer.deliver(event) {
+        match self.world.enter(self.observer.now(), |room| {
+            self.observer.deliver(room, event)
+        }) {
             Ok(_) => {}
             Err(never) => match never {},
         }
@@ -1153,9 +1159,11 @@ impl Dissector {
         let mut seen = Vec::new();
         loop {
             let mut batch = Vec::new();
-            self.observer.send_above(|event| {
-                batch.push(event);
-                Admit::Taken
+            self.world.enter(self.observer.now(), |room| {
+                self.observer.send_above(room, |event| {
+                    batch.push(event);
+                    Admit::Taken
+                })
             });
             if batch.is_empty() {
                 break;
@@ -1163,7 +1171,9 @@ impl Dissector {
             for event in batch {
                 match event {
                     MuxEvent::Opened(child, connection, _) => {
-                        match self.observer.command(child.grant(u64::MAX)) {
+                        match self.world.enter(self.observer.now(), |room| {
+                            self.observer.command(room, child.grant(u64::MAX))
+                        }) {
                             Ok(_) => {}
                             Err(never) => match never {},
                         }

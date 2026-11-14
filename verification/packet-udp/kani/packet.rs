@@ -95,6 +95,7 @@ fn checked_ipv6_packets_are_host_packets() {
 /// back".
 #[kani::proof]
 #[kani::unwind(7)]
+#[kani::should_panic]
 fn checked_ipv4_packets_without_the_header_checksum() {
     let mut bytes: [u8; 48] = kani::any();
     bytes[0] = 0x45;
@@ -111,6 +112,7 @@ fn checked_ipv4_packets_without_the_header_checksum() {
 /// "every whole IPv6 packet is checked".
 #[kani::proof]
 #[kani::unwind(7)]
+#[kani::should_panic]
 fn checked_ipv6_packets_with_extension_headers_left() {
     let mut bytes: [u8; 48] = kani::any();
     bytes[0] = 0x60;

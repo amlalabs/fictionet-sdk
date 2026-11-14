@@ -314,11 +314,11 @@ impl Layer for Mail {
         None
     }
 
-    fn take_event(&mut self) -> Option<Infallible> {
+    fn take_event(&mut self, _env: &mut fictionet::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<Infallible> {
         None
     }
 
-    fn take_work(&mut self) -> Option<NextFill> {
+    fn take_work(&mut self, _env: &mut fictionet::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<NextFill> {
         if self.waiting || self.next.is_some() {
             return None;
         }

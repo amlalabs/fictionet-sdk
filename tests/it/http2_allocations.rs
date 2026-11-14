@@ -15,7 +15,7 @@ use fictionet::stdlib::web::httpd::{
     ExchangeCommand, ExchangeEvent, Http2, HttpExchange, Limits, ResponseHead,
 };
 use fictionet::time::Instant;
-use fictionet::{Seed, SeededEntropy};
+use fictionet::{Seed, Stream};
 
 use crate::common::alloc::measuring;
 
@@ -170,7 +170,7 @@ fn an_http2_request_allocates_nothing_on_the_connection() {
     let budget = Budget::new(1 << 24);
     let mut driver = Driver::new(
         Http2::new(&ScopeSource::default(), Limits::default()),
-        Arc::new(SeededEntropy::new(Seed::from_u64(4))),
+        Stream::new(Seed::from_u64(4)),
         budget.clone(),
         Instant::ZERO,
     );

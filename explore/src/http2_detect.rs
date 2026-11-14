@@ -8,6 +8,7 @@
 
 use std::time::Duration;
 
+use fictionet::Seed;
 use fictionet::stdlib::layer::{
     Admit, Budget, Chunk, Discard, Env, Handoff, Layer, ScopeSource, Side, StreamEvent, Timetable,
 };
@@ -16,7 +17,6 @@ use fictionet::stdlib::web::httpd::{
     Body, Detect, DetectControl, DetectKey, Exchange, Handler, Http1, MakeVersion, Reply, Responder,
 };
 use fictionet::time::Instant;
-use fictionet::{Seed, SeededEntropy};
 
 use crate::{Model, StateKey};
 
@@ -34,6 +34,8 @@ impl Handler for Empty {
 }
 
 impl MakeVersion for Servers {
+    type Http1 = fictionet::stdlib::layer::Switch<Http1, fictionet::stdlib::web::httpd::Upgraded>;
+    type Http2 = fictionet::stdlib::web::httpd::Http2Server;
     fn http1(
         self,
     ) -> fictionet::stdlib::layer::Switch<Http1, fictionet::stdlib::web::httpd::Upgraded> {
@@ -181,11 +183,11 @@ impl Model for Detection {
     }
 
     fn apply(&self, state: &mut State, choice: Choice) {
-        let entropy = SeededEntropy::new(Seed::from_u64(0));
+        let mut entropy = fictionet::Stream::new(Seed::from_u64(0));
         let mut discard = Discard;
         let mut env = Env::new(
             Instant::ZERO,
-            &entropy,
+            &mut entropy,
             &state.budget,
             &mut discard,
             &mut state.timers,

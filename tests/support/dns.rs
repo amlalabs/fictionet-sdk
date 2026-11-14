@@ -47,7 +47,7 @@ use fictionet::stdlib::services::dns::resolver::{Config, NameServer, ROOT_SERVER
 use fictionet::stdlib::services::dns::zone::{AnyResponse, Denial, Zone, ZoneData};
 use fictionet::stdlib::world::net::Host;
 use fictionet::stdlib::world::net::dns::Authoritative;
-use fictionet::{Seed, SeededEntropy};
+use fictionet::{Seed, Stream};
 use fictionet_extras::dns::chaos;
 use fictionet_extras::dns::place::Place;
 use fictionet_extras::dns::public::PUBLIC_RESOLVERS;
@@ -536,7 +536,7 @@ fn keys() -> &'static Keys {
     static KEYS: OnceLock<Keys> = OnceLock::new();
     KEYS.get_or_init(|| {
         let key = |seed: u64, algorithm, flags| {
-            ZoneKey::generate(&SeededEntropy::new(Seed::from_u64(seed)), algorithm, flags)
+            ZoneKey::generate(&mut Stream::new(Seed::from_u64(seed)), algorithm, flags)
         };
         let set = |keys: Vec<ZoneKey>| KeySet {
             keys: keys

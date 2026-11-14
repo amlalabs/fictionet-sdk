@@ -1,3 +1,6 @@
+#[cfg(feature = "explore")]
+pub mod exploration;
+
 use super::addresses::{Bind, Bindings};
 use super::hosts::Machines;
 use super::{PROTO_UDP, host_prefix};
@@ -190,6 +193,7 @@ impl Context {
     /// it ([`Kind::Routed`]).
     pub(super) fn attach_routed(
         self: &Arc<Self>,
+        env: &mut fictionet::world::Env<'_, fictionet::AsyncState, fictionet::RunProc>,
         fcx: &Cx,
         sandbox: Attachment,
         prefixes: Vec<Prefix>,
@@ -224,7 +228,7 @@ impl Context {
         );
         let router = self.wires.router;
         self.wires
-            .sandbox(fcx, sandbox.into(), router, Role::Route(prefixes), filter);
+            .sandbox(env, fcx, sandbox.into(), router, Role::Route(prefixes), filter);
     }
 
     /// A member sandbox attached, taken with `budget`: its filter, an
@@ -232,6 +236,7 @@ impl Context {
     /// everything ([`Kind::Member`]).
     pub(super) fn attach_member(
         self: &Arc<Self>,
+        env: &mut fictionet::world::Env<'_, fictionet::AsyncState, fictionet::RunProc>,
         fcx: &Cx,
         name: &str,
         segment: ElementId,
@@ -263,15 +268,15 @@ impl Context {
             Kind::Member { addr },
         );
         self.wires
-            .sandbox(fcx, sandbox.into(), segment, Role::Member(addr), filter);
+            .sandbox(env, fcx, sandbox.into(), segment, Role::Member(addr), filter);
     }
 
     /// A sandbox on the sandboxes' subnet, taken with `budget`: its
     /// filter, an element the fabric opens, joins the router in a route
     /// with no prefix yet, and asks for each address the sandbox binds
     /// ([`Kind::Subnet`]).
-    pub(super) fn attach_subnet(self: &Arc<Self>, fcx: &Cx, sandbox: Attachment, budget: Budget) {
-        let owner = attached(self, fcx, &sandbox, budget, None);
+    pub(super) fn attach_subnet(self: &Arc<Self>, env: &mut fictionet::world::Env<'_, fictionet::AsyncState, fictionet::RunProc>, fcx: &Cx, sandbox: Attachment, budget: Budget) {
+        let owner = attached(self, fcx, &sandbox, budget.clone(), None);
         let name: Arc<str> = Arc::from(sandbox.name());
         let filter = SandboxFilter::new(
             self,
@@ -281,12 +286,12 @@ impl Context {
             Kind::Subnet {
                 bound: None,
                 bound6: None,
-                reassembly: Reassembly::default(),
+                reassembly: Reassembly::new(budget),
             },
         );
         let router = self.wires.router;
         self.wires
-            .sandbox(fcx, sandbox.into(), router, Role::Route(Vec::new()), filter);
+            .sandbox(env, fcx, sandbox.into(), router, Role::Route(Vec::new()), filter);
     }
 }
 
@@ -400,8 +405,8 @@ fn attached(
 ///
 /// When the sandbox's end closes, it detaches: its connections are reset,
 /// its addresses freed, and `net.detached` recorded, and the fabric drops
-/// it with its route. Dropped before that, as when the fabric ends, it
-/// detaches as it goes.
+/// it with its route. Fabric retirement detaches it explicitly, including
+/// an attachment whose opening was refused.
 pub struct SandboxFilter {
     context: Arc<Context>,
     /// The attachment's id.
@@ -415,9 +420,6 @@ pub struct SandboxFilter {
     kind: Kind,
     /// It has detached.
     gone: bool,
-    /// The last time it was called at: when it detaches if it is dropped,
-    /// which gives it no time.
-    seen: Instant,
 }
 
 /// What a sandbox's filter does with what the sandbox sends.
@@ -449,7 +451,7 @@ impl SandboxFilter {
         context: &Arc<Context>,
         owner: u64,
         name: Arc<str>,
-        now: Instant,
+        _now: Instant,
         kind: Kind,
     ) -> SandboxFilter {
         SandboxFilter {
@@ -460,7 +462,6 @@ impl SandboxFilter {
             sandbox: None,
             kind,
             gone: false,
-            seen: now,
         }
     }
 
@@ -755,7 +756,6 @@ impl Element for SandboxFilter {
         _: &mut Room<'_>,
         out: &mut Out,
     ) {
-        self.seen = now;
         if Some(from) == self.sandbox {
             self.sent(now, packet, out);
         } else {
@@ -764,7 +764,6 @@ impl Element for SandboxFilter {
     }
 
     fn on_wake(&mut self, now: Instant, _: &mut Room<'_>, out: &mut Out) {
-        self.seen = now;
         if let Kind::Subnet { reassembly, .. } = &mut self.kind {
             reassembly.expire(now);
         }
@@ -781,7 +780,6 @@ impl Element for SandboxFilter {
     }
 
     fn closed(&mut self, now: Instant, plug: Plug, ending: &Ending) {
-        self.seen = now;
         if Some(plug) == self.sandbox {
             self.sandbox = None;
             self.detach(now, ending.dropped);
@@ -790,14 +788,10 @@ impl Element for SandboxFilter {
             self.way_out = None;
         }
     }
-}
-
-impl Drop for SandboxFilter {
-    /// A filter dropped before its sandbox's end closed, as when the
-    /// fabric ends, detaches as it goes, at the last time it saw.
-    fn drop(&mut self) {
-        self.detach(self.seen, Dropped::default());
+    fn retire(&mut self, now: Instant, _: &mut Room<'_>) {
+        self.detach(now, Dropped::default());
     }
+
 }
 
 impl Destinations {

@@ -308,9 +308,7 @@ impl OAuth {
             cx: cx.clone(),
             login,
             store,
-            forward: web::forward(
-                cx,
-                origin,
+            forward: web::forward(origin,
                 std::sync::Arc::new(fictionet_host::Client::new(
                     &cx.budget(fictionet_host::Client::TLS_BUDGET),
                 )?),

@@ -222,7 +222,7 @@ fn bridge(
             let (mut host, _) = accepted?;
             let tcp = tcp.clone();
             fcx.spawn(move |fcx| async move {
-                match tcp.connect(&fcx, SocketAddr::new(SITE.into(), port)).await {
+                match fcx.run(tcp.connect(&fcx, SocketAddr::new(SITE.into(), port))).await {
                     Ok(conn) => {
                         let mut world = conn.into_tokio(&fcx);
                         let _ = tokio::io::copy_bidirectional(&mut host, &mut world).await;

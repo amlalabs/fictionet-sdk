@@ -4,6 +4,7 @@
 
 use crate::common::echo_stack::{Echo, Then};
 use crate::common::line_stack::{DatagramApp, Datagrammed, LineApp, LineOut, Lined, Sends};
+use fictionet::run::RunTunnel as Tunnel;
 
 use std::convert::Infallible;
 use std::future::{Future, pending, poll_fn};
@@ -17,11 +18,12 @@ use fictionet::prelude::*;
 use fictionet::stdlib::codec::LineError;
 use fictionet::stdlib::layer::{Budget, Harness, LayerWork, Switch};
 use fictionet::stdlib::network::{ConnError, ConnInfo, Connection, tcp};
-use fictionet::stdlib::services::stack::{self, StackError, StreamEnd, StreamLimits, Tunnel};
+use fictionet::stdlib::services::stack::{self, StackError, StreamEnd, StreamLimits};
 use fictionet::world::{Env, Step};
 use fictionet::{Cancelled, Cx, Seed, Spawn, Spawned, TaskWorks};
 
 /// A stack's work that runs async code as a task of the run.
+#[derive(fictionet_buf::Audit)]
 struct Code(Spawned<()>);
 
 impl<S: Spawn, P> Step<S, P> for Code {
@@ -136,7 +138,7 @@ fn dropping_a_stream_run_drops_the_stack_and_its_work() {
         let stack = Lined::new(Retaining(lifetime.clone()));
         let info = ConnInfo::default();
         let (budget, limits) = (Budget::unlimited(), StreamLimits::default());
-        let mut run = Box::pin(stack::stream(
+        let mut run = Box::pin(fcx.run(fictionet::run::stream(
             &fcx,
             Idle,
             &info,
@@ -144,7 +146,7 @@ fn dropping_a_stream_run_drops_the_stack_and_its_work() {
             budget,
             limits,
             |_| {},
-        ));
+        )));
         poll_fn(|cx| {
             assert!(run.as_mut().poll(cx).is_pending());
             Poll::Ready(())
@@ -190,7 +192,7 @@ fn dropping_a_datagram_run_drops_the_stack() {
         let lifetime = Arc::new(Lifetime::default());
         let local: SocketAddr = "127.0.0.1:7".parse()?;
         let stack = Datagrammed::new(Silent(lifetime.clone()), Some(local));
-        let mut run = Box::pin(stack::datagrams(
+        let mut run = Box::pin(fcx.run(fictionet::run::datagrams(
             &fcx,
             Idle,
             local,
@@ -201,7 +203,7 @@ fn dropping_a_datagram_run_drops_the_stack() {
                 idle: std::time::Duration::from_secs(3600),
             },
             |_| {},
-        ));
+        )));
         poll_fn(|cx| {
             assert!(run.as_mut().poll(cx).is_pending());
             Poll::Ready(())
@@ -260,7 +262,7 @@ fn work_that_cancels_its_own_region_keeps_the_world_running() {
                 StreamLimits::default(),
                 || Lined::new(Goodbye),
             );
-            let mut conn = client.connect(&fcx, "10.0.0.1:7".parse()?).await?;
+            let mut conn = fcx.run(client.connect(&fcx, "10.0.0.1:7".parse()?)).await?;
             fcx.until_cancelled(conn.write_all(b"bye\n")).await?;
             assert_eq!(fcx.until_cancelled(conn.read(&mut [0; 1])).await?, 0);
             fcx.cancel();
@@ -313,17 +315,27 @@ fn finishing_a_run_cancels_and_joins_its_spawned_work() {
         let server = tcp::endpoint(&fcx, b, "10.0.0.1".parse()?);
         let mut listener = server.listen(7)?;
         fcx.spawn(move |fcx| async move {
-            let mut conn = client.connect(&fcx, "10.0.0.1:7".parse()?).await?;
+            let mut conn = fcx.run(client.connect(&fcx, "10.0.0.1:7".parse()?)).await?;
             fcx.until_cancelled(conn.write_all(b"bye\n")).await?;
             fcx.cancelled().await;
             Ok(())
         });
-        let conn = listener.accept(&fcx).await?;
+        let conn = fcx.run(listener.accept(&fcx)).await?;
         let info = ConnInfo::new(1, conn.local_addr(), conn.peer_addr());
         let stopped = Arc::new(AtomicBool::new(false));
         let stack = Lined::new(Spawning(stopped.clone()));
         let (budget, limits) = (Budget::unlimited(), StreamLimits::default());
-        let ended = stack::stream(&fcx, conn, &info, stack, budget, limits, |_| {}).await;
+        let ended = fcx
+            .run(fictionet::run::stream(
+                &fcx,
+                conn,
+                &info,
+                stack,
+                budget,
+                limits,
+                |_| {},
+            ))
+            .await;
         assert!(matches!(ended, Ok(StreamEnd::Finished)), "{ended:?}");
         assert!(stopped.load(Ordering::SeqCst));
         assert!(!fcx.is_cancelled());
@@ -440,7 +452,7 @@ fn terminal_run(
         // and is cancelled with it.
         let slot_ref = &mut result;
         fcx.region(|region| async move {
-            let mut run = std::pin::pin!(stack::stream(
+            let mut run = std::pin::pin!(region.run(fictionet::run::stream(
                 &region,
                 conn,
                 &info,
@@ -448,7 +460,7 @@ fn terminal_run(
                 budget,
                 limits,
                 |_| {}
-            ));
+            )));
             *slot_ref = Some(
                 poll_fn(|cx| {
                     let result = run.as_mut().poll(cx);
@@ -615,7 +627,7 @@ fn a_cancelled_region_hands_no_connection_off() {
         let flag = took_over.clone();
         let then: Then = Arc::new(move || {
             let flag = flag.clone();
-            Tunnel::new(move |_, _| async move { flag.store(true, Ordering::SeqCst) })
+            fictionet::run::tunnel(move |_, _| async move { flag.store(true, Ordering::SeqCst) })
         });
         let served = Arc::new(std::sync::Mutex::new(None));
         let slot = served.clone();
@@ -629,8 +641,17 @@ fn a_cancelled_region_hands_no_connection_off() {
                     bytes: Some(input),
                     region: region.clone(),
                 };
-                let result =
-                    stack::stream(&region, feed, &info, stack, budget, limits, |_| {}).await;
+                let result = region
+                    .run(fictionet::run::stream(
+                        &region,
+                        feed,
+                        &info,
+                        stack,
+                        budget,
+                        limits,
+                        |_| {},
+                    ))
+                    .await;
                 *slot.lock().unwrap() = Some(matches!(result, Err(StackError::Cancelled)));
                 Ok(())
             })

@@ -57,7 +57,7 @@ fn answers(net: &mut impl Exchanges, signed_anchor: bool) -> Vec<Vec<u8>> {
     let (_, anchors) = internet(true);
     let anchors = if signed_anchor { anchors } else { None };
     let mut resolver = resolver(config(anchors));
-    let mut answers = drive(&mut resolver, net, questions(), at(0), &entropy());
+    let mut answers = drive(&mut resolver, net, questions(), at(0), &mut entropy());
     answers.sort_by_key(|answer| answer.client.peer.port());
     answers.into_iter().map(|answer| answer.bytes).collect()
 }
@@ -83,12 +83,12 @@ fn a_recording_restores_the_id_and_case_and_is_silent_on_what_it_lacks() {
     let (mut net, _) = internet(false);
     // One live exchange to record.
     let (asked, token) = transmit(ROOT, "com.", RecordType::NS, 1);
-    let live = net.exchange(&asked, at(0), &entropy());
+    let live = net.exchange(&asked, at(0), &mut entropy());
     assert!(matches!(live.as_slice(), [Input::Reply { .. }]));
     let mut recording = net.recording();
 
     let (again, _) = transmit(ROOT, "CoM.", RecordType::NS, 0xbeef);
-    let inputs = recording.exchange(&again, at(1), &entropy());
+    let inputs = recording.exchange(&again, at(1), &mut entropy());
     let [
         Input::Reply {
             token: got,
@@ -108,16 +108,16 @@ fn a_recording_restores_the_id_and_case_and_is_silent_on_what_it_lacks() {
 
     // Another question, or the same one to another server, gets nothing.
     let (other, _) = transmit(ROOT, "org.", RecordType::NS, 2);
-    assert!(recording.exchange(&other, at(1), &entropy()).is_empty());
+    assert!(recording.exchange(&other, at(1), &mut entropy()).is_empty());
     let (elsewhere, _) = transmit(COM, "com.", RecordType::NS, 3);
-    assert!(recording.exchange(&elsewhere, at(1), &entropy()).is_empty());
+    assert!(recording.exchange(&elsewhere, at(1), &mut entropy()).is_empty());
 }
 
 #[test]
 fn an_address_without_a_server_is_unreachable_and_a_lost_transmit_gets_nothing() {
     let (mut net, _) = internet(false);
     let (nowhere, token) = transmit("203.0.113.1", "com.", RecordType::NS, 1);
-    let inputs = net.exchange(&nowhere, at(0), &entropy());
+    let inputs = net.exchange(&nowhere, at(0), &mut entropy());
     assert!(matches!(
         inputs.as_slice(),
         [Input::Failed {
@@ -127,7 +127,7 @@ fn an_address_without_a_server_is_unreachable_and_a_lost_transmit_gets_nothing()
     ));
     net.lose(|transmit| transmit.to.ip() == ip(EXAMPLE));
     let (lost, _) = transmit(EXAMPLE, "www.example.com.", RecordType::A, 2);
-    assert!(net.exchange(&lost, at(0), &entropy()).is_empty());
+    assert!(net.exchange(&lost, at(0), &mut entropy()).is_empty());
     let recording = net.recording();
     let outcomes: Vec<&Outcome> = recording
         .exchanges()
@@ -188,7 +188,7 @@ fn a_server_in_memory_files_what_its_upstream_gives_and_is_silent_without_it() {
     });
     for id in [10, 11] {
         let (asked, _) = transmit(EXAMPLE, "www.example.com.", RecordType::A, id);
-        let inputs = net.exchange(&asked, at(0), &entropy());
+        let inputs = net.exchange(&asked, at(0), &mut entropy());
         let [Input::Reply { bytes, .. }] = inputs.as_slice() else {
             panic!("the server answers, got {inputs:?}");
         };
@@ -209,7 +209,7 @@ fn a_server_in_memory_files_what_its_upstream_gives_and_is_silent_without_it() {
 
     // A question the upstream gives nothing for: the server stays silent.
     let (unknown, _) = transmit(EXAMPLE, "mail.example.com.", RecordType::A, 12);
-    assert!(net.exchange(&unknown, at(0), &entropy()).is_empty());
+    assert!(net.exchange(&unknown, at(0), &mut entropy()).is_empty());
     assert_eq!(looked_up.lock().unwrap().len(), 2);
     let outcomes: Vec<Outcome> = net
         .recording()

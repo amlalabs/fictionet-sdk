@@ -415,8 +415,10 @@ impl Session {
     ) {
         if let Some(stop) = self.model.admit(self.head.uri.path(), false) {
             let (parts, body) = stop.into_parts();
-            let bytes = body.bytes().unwrap_or_default();
-            let mut event = wrapped(parts.status.as_u16(), &parts.headers, &bytes);
+            let mut event = match body.coalesce(&self.model.request_budget) {
+                Some(bytes) => wrapped(parts.status.as_u16(), &parts.headers, &bytes),
+                None => wrapped(503, &parts.headers, b""),
+            };
             if let Some(lane) = &lane {
                 event["stream_id"] = json!(lane);
             }

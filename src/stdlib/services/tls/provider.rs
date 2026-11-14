@@ -15,7 +15,6 @@ use rustls::{ConfigBuilder, SignatureAlgorithm, SignatureScheme, WantsVersions};
 use fictionet::stdlib::layer::Budget;
 use fictionet::sync::Mutex;
 use fictionet::time::Instant;
-use fictionet::{Cx, Entropy, Seed, Stream};
 
 use super::TlsBudget;
 
@@ -43,45 +42,15 @@ pub fn config_builder() -> ConfigBuilder<ServerConfig, WantsVersions> {
 /// stores do. The oldest goes first.
 pub const SESSIONS: usize = 256;
 
-/// One connection's run state: the time, randomness and session storage
-/// rustls reads and changes as the connection goes on.
-///
-/// - **Time** is `start` plus the time since the run started, from `fcx`.
-///   `start` is the world's date and time when the run started, which the
-///   world takes from its arguments (see [No dates](fictionet::time#no-dates)).
-///   So a world set in 2019 checks certificates against 2019. A layer that
-///   holds the run state moves this time on with the world's clock.
-/// - **Random values**, such as the server random, session IDs, ephemeral
-///   keys and RSA-PSS salts, come from a stream of the connection's own,
-///   seeded with 32 bytes from [`Cx::fill_random`](fictionet::Cx::fill_random).
-///   ECDSA uses deterministic RFC 6979 nonces, and Ed25519 signatures are
-///   deterministic.
-///
-/// It keeps no sessions and issues no tickets. A server's connections share
-/// sessions through a [`session_store`] put in `server_sessions`, and a
-/// client keeps its own in a [`client_session_store`] put in
-/// `client_sessions`.
-///
-/// With fixed certificates and world date, a closed lab repeats its TLS
-/// records for the same seed and ordered inputs. A real run uses the same
-/// random streams, but real peers determine handshake timing and the order
-/// in which their inputs arrive.
-pub fn run_state(fcx: &Cx, start: SystemTime) -> rustls::RunState {
-    run_state_from(fcx, fcx.now(), start)
-}
-
-/// [`run_state`] from the run's `entropy` and its clock's reading `now`,
-/// for code that holds those rather than the run's context, such as a
-/// layer with its [`Env`](fictionet::stdlib::layer::Env).
-pub fn run_state_from(entropy: &dyn Entropy, now: Instant, start: SystemTime) -> rustls::RunState {
-    let mut seed = [0; 32];
-    entropy.fill_random(&mut seed);
+/// A connection's TLS state from its owned entropy, world instant and date.
+/// Session storage can be supplied by the caller after construction.
+pub fn run_state_from(entropy: &mut fictionet::Stream, now: Instant, start: SystemTime) -> rustls::RunState {
     let date = start
         .checked_add(now.since_start())
         .and_then(|now| now.duration_since(UNIX_EPOCH).ok())
         .unwrap_or_default();
     rustls::RunState::new(
-        Box::new(Stream::new(Seed(seed))),
+        Box::new(entropy.child(fictionet::Label::Named("tls"))),
         UnixTime::since_unix_epoch(date),
     )
 }
@@ -120,7 +89,7 @@ impl RunClock {
 /// store of its own. The SDK's world holds the store here, behind a lock,
 /// until the store becomes world state.
 #[derive(Clone, Debug)]
-pub struct SessionStore(pub(super) Arc<Mutex<ServerSessionSlots>>);
+pub struct SessionStore(pub(crate) Arc<Mutex<ServerSessionSlots>>);
 
 impl StoresServerSessions for SessionStore {
     fn fork(&self) -> Box<dyn StoresServerSessions> {
@@ -173,17 +142,6 @@ pub fn client_session_store(owner: &Budget) -> Result<ClientSessionMemoryCache, 
 /// storage are supplied separately through [`rustls::RunState`].
 pub fn client_config_builder() -> ConfigBuilder<rustls::ClientConfig, WantsVersions> {
     rustls::ClientConfig::builder_with_provider(Arc::new(crypto_provider()))
-}
-
-impl SecureRandom for Stream {
-    fn fill(&mut self, buf: &mut [u8]) -> Result<(), GetRandomFailed> {
-        Stream::fill(self, buf);
-        Ok(())
-    }
-
-    fn fork(&self) -> Box<dyn SecureRandom> {
-        Box::new(fictionet_buf::Fork::fork(self))
-    }
 }
 
 /// Builds the TLS crypto provider.
@@ -582,6 +540,7 @@ impl Signer for RunSigner {
 
 #[cfg(test)]
 mod tests {
+    use fictionet::Stream;
     use super::*;
 
     #[derive(Debug)]
@@ -950,6 +909,7 @@ mod tests {
 
 #[cfg(test)]
 mod key_exchange_costs {
+    use fictionet::Stream;
     use super::*;
     use crate::cost::{Charged, Costs, Linear};
     use rustls::budget::{BudgetHandle, BufferBudget};

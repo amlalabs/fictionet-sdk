@@ -38,6 +38,49 @@ fn a_lab_whose_budgets_end_at_zero_ends_as_usual() {
     assert!(out.is_ok(), "{out:?}");
 }
 
+#[test]
+fn a_spawned_step_releases_its_charge_when_its_region_is_cancelled() {
+    use crate::world::{Charge, Env, Step};
+
+    struct Holding {
+        charge: Option<Charge>,
+        cancelled: Arc<AtomicBool>,
+    }
+
+    impl Step<crate::AsyncState, crate::RunProc> for Holding {
+        type Output = crate::Result;
+
+        fn step(&mut self, env: &mut Env<'_, crate::AsyncState, crate::RunProc>) -> Poll<Self::Output> {
+            assert!(self.charge.is_none());
+            self.charge = Some(env.charge(64).expect("the task has room"));
+            Poll::Pending
+        }
+
+        fn cancel(mut self, env: &mut Env<'_, crate::AsyncState, crate::RunProc>) {
+            env.release(self.charge.take().expect("the step ran before cancellation"));
+            assert!(!self.cancelled.swap(true, Ordering::SeqCst));
+        }
+    }
+
+    let cancelled = Arc::new(AtomicBool::new(false));
+    let observed = cancelled.clone();
+    block_on(lab(Seed::from_u64(0), move |fcx| async move {
+        fcx.region(move |inner| async move {
+            inner.spawn_step(|_| Holding {
+                charge: None,
+                cancelled,
+            });
+            inner.idle().await?;
+            inner.cancel();
+            Ok(())
+        })
+        .await?;
+        Ok(())
+    }))
+    .unwrap();
+    assert!(observed.load(Ordering::SeqCst));
+}
+
 /// A charge lost in a lab's world, here forgotten by a task, is still
 /// counted when the lab ends with nothing left to hold it: the lab panics
 /// and names where the budget was made and what it counts.
@@ -818,4 +861,21 @@ fn a_turn_ended_for_a_misstep_panics_in_a_run() {
         "a misstep in a run panics"
     );
     assert!(panic_of(|| super::settled(crate::world::Turn::Settled)).is_none());
+}
+
+#[test]
+fn dropping_an_independent_region_hold_keeps_the_live_context() {
+    struct Retain;
+    impl crate::world::Step<crate::AsyncState, crate::RunProc> for Retain {
+        type Output = crate::JobRegion;
+        fn step(&mut self, env: &mut crate::world::Env<'_, crate::AsyncState, crate::RunProc>) -> Poll<Self::Output> {
+            Poll::Ready(crate::JobRegion::current(env.state()).expect("a task has a region"))
+        }
+    }
+    block_on(lab(Seed::from_u64(0), |cx| async move {
+        drop(cx.run(Retain).await);
+        let work = cx.spawn(|_| async { Ok(()) });
+        work.join(&cx).await?;
+        Ok(())
+    })).unwrap();
 }

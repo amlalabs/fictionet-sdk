@@ -31,7 +31,7 @@ impl Jump {
                 fcx.spawn(move |fcx| async move {
                     let Connect { address, mut reply } = request;
                     let connected = tokio::select! {
-                        connected = endpoint.connect(&fcx, address) => connected,
+                        connected = fcx.run(endpoint.connect(&fcx, address)) => connected,
                         _ = reply.closed() => return Ok(()),
                     };
                     match connected {

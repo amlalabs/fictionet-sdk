@@ -20,7 +20,7 @@ use fictionet::stdlib::network::packet::{Ingress, ObservedIpPacket, Scope, Scope
 use fictionet::stdlib::network::transport::ObservedConnection;
 use fictionet::stdlib::protocols::dns;
 use fictionet::time::Instant;
-use fictionet::{Budget, Seed, SeededEntropy};
+use fictionet::{Budget, Seed};
 use serde::{Deserialize, Serialize};
 use std::convert::Infallible;
 use std::sync::Arc;
@@ -88,6 +88,7 @@ pub struct Seen {
 /// Reads every whole packet a relay passes on, and the streams of the
 /// incoming ones.
 pub(crate) struct Observer {
+    world: fictionet::stdlib::layer::LayerWorld,
     streams: Driver<Streams>,
     scopes: Scopes,
     /// Each attachment's scope, so the same endpoints on two attachments
@@ -122,9 +123,10 @@ impl Observer {
         )
         .close_finished();
         Observer {
+            world: fictionet::stdlib::layer::LayerWorld::new(16 << 20),
             streams: Driver::new(
                 Chain::new(tcp, children),
-                Arc::new(SeededEntropy::new(Seed::from_u64(0))),
+                fictionet::Stream::new(Seed::from_u64(0)),
                 Budget::new(16 << 20),
                 Instant::ZERO,
             ),
@@ -202,8 +204,19 @@ impl Observer {
             },
         );
         self.streams.set_now(now);
-        if self.streams.deliver(PacketEvent::Packet(packet)).is_ok() {
-            while self.streams.run().is_ok() && self.streams.exhausted() {}
+        if self
+            .world
+            .enter(self.streams.now(), |room| {
+                self.streams.deliver(room, PacketEvent::Packet(packet))
+            })
+            .is_ok()
+        {
+            while self
+                .world
+                .enter(self.streams.now(), |room| self.streams.run(room))
+                .is_ok()
+                && self.streams.exhausted()
+            {}
         }
         self.streams
             .observations()
@@ -458,7 +471,10 @@ impl Layer for ClientHello {
         None
     }
 
-    fn take_event(&mut self) -> Option<EventOf<Top>> {
+    fn take_event(
+        &mut self,
+        _env: &mut fictionet::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+    ) -> Option<EventOf<Top>> {
         None
     }
 
@@ -562,7 +578,10 @@ impl Layer for DnsOverTcp {
         None
     }
 
-    fn take_event(&mut self) -> Option<EventOf<Top>> {
+    fn take_event(
+        &mut self,
+        _env: &mut fictionet::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+    ) -> Option<EventOf<Top>> {
         None
     }
 

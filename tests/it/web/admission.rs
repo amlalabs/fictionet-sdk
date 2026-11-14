@@ -215,7 +215,7 @@ async fn get_and_hold(
     m: &Machine,
     to: Ipv4Addr,
 ) -> Result<(String, tcp::TcpConnection), ConnError> {
-    let mut conn = m.tcp.connect(fcx, SocketAddr::new(to.into(), 80)).await?;
+    let mut conn = fcx.run(m.tcp.connect(fcx, SocketAddr::new(to.into(), 80))).await?;
     fcx.until_cancelled(conn.write_all(b"GET / HTTP/1.0\r\nHost: plain.test\r\n\r\n"))
         .await?;
     let mut got = Vec::new();
@@ -674,15 +674,15 @@ fn malformed_dns_does_not_break_the_server() {
             Ipv4Addr::new(10, 0, 0, 3),
         );
         let dns_tcp = SocketAddr::new(GATEWAY.into(), 53);
-        let mut c1 = b.tcp.connect(&fcx, dns_tcp).await.unwrap();
+        let mut c1 = fcx.run(b.tcp.connect(&fcx, dns_tcp)).await.unwrap();
         fcx.until_cancelled(c1.write_all(&[0xff, 0xff, 1, 2, 3]))
             .await
             .unwrap();
-        let mut c2 = b.tcp.connect(&fcx, dns_tcp).await.unwrap();
+        let mut c2 = fcx.run(b.tcp.connect(&fcx, dns_tcp)).await.unwrap();
         fcx.until_cancelled(c2.write_all(&[0, 3, 1, 2, 3, 0, 0]))
             .await
             .unwrap();
-        let mut c3 = b.tcp.connect(&fcx, dns_tcp).await.unwrap();
+        let mut c3 = fcx.run(b.tcp.connect(&fcx, dns_tcp)).await.unwrap();
         let mut framed = (good.len() as u16).to_be_bytes().to_vec();
         framed.extend_from_slice(&good);
         fcx.until_cancelled(c3.write_all(&framed)).await.unwrap();
@@ -794,7 +794,7 @@ fn a_huge_or_garbage_tls_hello_closes_only_that_connection() {
         let to = SocketAddr::new(addr.into(), 443);
         // A handshake record header that promises 16 KiB, repeated: a hello
         // far larger than any real one.
-        let mut huge = m.tcp.connect(&fcx, to).await.unwrap();
+        let mut huge = fcx.run(m.tcp.connect(&fcx, to)).await.unwrap();
         let mut record = vec![22, 3, 1, 0x40, 0];
         record.extend(std::iter::repeat_n(0u8, 0x4000));
         let mut closed = false;
@@ -816,7 +816,7 @@ fn a_huge_or_garbage_tls_hello_closes_only_that_connection() {
             "the huge hello was not refused: {end:?}"
         );
         // Plain garbage.
-        let mut junk = m.tcp.connect(&fcx, to).await.unwrap();
+        let mut junk = fcx.run(m.tcp.connect(&fcx, to)).await.unwrap();
         fcx.until_cancelled(junk.write_all(b"GET / HTTP/1.1\r\nHost: secure.test\r\n\r\n"))
             .await
             .unwrap();

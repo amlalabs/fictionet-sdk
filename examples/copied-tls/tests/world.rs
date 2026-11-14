@@ -34,9 +34,9 @@ fn date() -> SystemTime {
     SystemTime::UNIX_EPOCH + Duration::from_secs(1_750_000_000)
 }
 
-fn copied() -> tls::Factory {
-    tls::Factory::new(|opening| {
-        let shared = tls::run_state(&opening.cx, SystemTime::UNIX_EPOCH);
+fn copied() -> fictionet::run::TlsFactory {
+    fictionet::run::TlsFactory::new(|opening| {
+        let shared = fictionet::run::tls_state(&opening.context, SystemTime::UNIX_EPOCH);
         fictionet_copied_tls::TlsLayer::selecting(
             move |hello| {
                 let budget = opening.budget.clone();
@@ -112,14 +112,14 @@ async fn connect(
     protocol: &[u8],
 ) -> (TlsClient<Recorded<tcp::TcpConnection>>, Transcript) {
     let config = client_config(Some(roots), &[protocol]).unwrap();
-    let mut shared = tls::run_state(cx, date());
+    let mut shared = fictionet::run::tls_state(cx, date());
     let session =
         rustls::ClientConnection::new(config, name.to_owned().try_into().unwrap(), &mut shared)
             .unwrap();
     let bytes = Arc::new(Mutex::new(Vec::new()));
-    let conn = machine
+    let conn = cx.run(machine
         .tcp
-        .connect(cx, SocketAddr::from((at, port)))
+        .connect(cx, SocketAddr::from((at, port))))
         .await
         .unwrap();
     let mut client = TlsClient::with(
@@ -341,7 +341,7 @@ fn owned_tls_serves_both_http_versions_and_encrypted_dns() {
 /// A deliberately small HTTP/1 application: one whole request, answered
 /// with JSON, then close. It owns HTTP serving while reusing wire framing.
 fn alternate_http1() -> RunBoxed {
-    RunBoxed::new(Tunnel::new(|cx, mut conn| async move {
+    RunBoxed::new(fictionet::run::tunnel(|cx, mut conn| async move {
         let mut requests = Stream::new(http1::Requests::new());
         let mut buf = [0; 4096];
         loop {
@@ -405,7 +405,7 @@ fn owned_http1_keeps_standard_tls_and_http2() {
                             cx.now(),
                         ))
                     } else if opening.info.alpn.as_deref() == Some(b"echo.example") {
-                        RunBoxed::new(Tunnel::new(|cx, mut conn| async move {
+                        RunBoxed::new(fictionet::run::tunnel(|cx, mut conn| async move {
                             let mut buf = [0; 128];
                             while let Ok(n) = cx.until_cancelled(conn.read(&mut buf)).await {
                                 if n == 0

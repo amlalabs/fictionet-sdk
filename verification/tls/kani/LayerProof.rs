@@ -11,18 +11,13 @@
 //! ciphertext end at once).
 
 use super::*;
-use fictionet::Entropy;
 use fictionet::stdlib::layer::{Budget, Observations, Timetable};
 use fictionet::time::Instant;
 use std::mem::ManuallyDrop;
 
 /// The layer never draws entropy itself; any draw is a failure.
-struct NoEntropy;
-
-impl Entropy for NoEntropy {
-    fn fill_random(&self, _out: &mut [u8]) {
-        panic!("the TLS layer drew entropy");
-    }
+fn no_entropy(_: &mut fictionet::Stream, _: &mut [u8]) {
+    panic!("the TLS layer drew entropy");
 }
 
 /// The run state's random stream. No harness builds a connection, so
@@ -51,7 +46,7 @@ fn fresh() -> ManuallyDrop<TlsLayer> {
         rustls::pki_types::UnixTime::since_unix_epoch(std::time::Duration::ZERO),
     );
     ManuallyDrop::new(TlsLayer::with(
-        Select::With(Arc::new(|_, _| unreachable!("no harness picks a config"))),
+        Select::With(Arc::new(|_| unreachable!("no harness picks a config"))),
         shared,
     ))
 }
@@ -106,14 +101,16 @@ fn accounting() -> ManuallyDrop<TlsLayer> {
 /// or made up (credit plus waiting plaintext is unchanged), and
 /// `take_event` hands the whole credit up once.
 #[kani::proof]
+#[kani::stub(crate::Stream::fill, no_entropy)]
 fn a_completion_credits_the_pending_write_once_at_its_fence() {
     let budget = Budget::unlimited();
     let mut observed = Observations::new(0);
     // The layer has one timer, its handshake's deadline, and none here.
     let mut timers: Timetable<()> = Timetable::new();
+    let mut entropy = fictionet::Stream::new([0; 32]);
     let mut env = Env::new(
         Instant::ZERO,
-        &NoEntropy,
+        &mut entropy,
         &budget,
         &mut observed,
         &mut timers,
@@ -173,15 +170,17 @@ fn a_completion_credits_the_pending_write_once_at_its_fence() {
 /// is credited exactly when the completions reach its end; and `emitted ==
 /// completed + out`. Kani does not run `pump` here: sealing is rustls's.
 #[kani::proof]
+#[kani::stub(crate::Stream::fill, no_entropy)]
 #[kani::unwind(8)]
 fn a_write_is_acknowledged_once_after_its_ciphertext_completes() {
     let budget = Budget::unlimited();
     let mut observed = Observations::new(0);
     // The layer has one timer, its handshake's deadline, and none here.
     let mut timers: Timetable<()> = Timetable::new();
+    let mut entropy = fictionet::Stream::new([0; 32]);
     let mut env = Env::new(
         Instant::ZERO,
-        &NoEntropy,
+        &mut entropy,
         &budget,
         &mut observed,
         &mut timers,
@@ -238,14 +237,16 @@ fn a_write_is_acknowledged_once_after_its_ciphertext_completes() {
 /// and counted nowhere, nothing more is credited, and the only command
 /// that follows is one Reset.
 #[kani::proof]
+#[kani::stub(crate::Stream::fill, no_entropy)]
 fn a_reset_drops_what_is_owed_and_sends_only_a_reset() {
     let budget = Budget::unlimited();
     let mut observed = Observations::new(0);
     // The layer has one timer, its handshake's deadline, and none here.
     let mut timers: Timetable<()> = Timetable::new();
+    let mut entropy = fictionet::Stream::new([0; 32]);
     let mut env = Env::new(
         Instant::ZERO,
-        &NoEntropy,
+        &mut entropy,
         &budget,
         &mut observed,
         &mut timers,

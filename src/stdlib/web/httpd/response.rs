@@ -10,7 +10,7 @@ use fictionet::time::Instant;
 use super::{AltSvc, BadGateway, text};
 
 /// The response for a handler error: `502` for [`BadGateway`], else `500`.
-pub(super) fn error_response(storage: &super::Responses, e: &Error) -> Response {
+pub(super) fn error_response<U>(storage: &super::Responses, e: &Error) -> Response<U> {
     if e.is::<BadGateway>() {
         text(storage, StatusCode::BAD_GATEWAY, &format!("{e}\n"))
     } else {
@@ -60,8 +60,8 @@ pub(super) struct ResponsePolicy {
 impl ResponsePolicy {
     /// `date` makes the `Date` header, and `alt_svc` is advertised, if the
     /// handler set neither field.
-    pub(super) fn new(
-        parts: &Response,
+    pub(super) fn new<U>(
+        parts: &Response<U>,
         len: Option<u64>,
         asked: Asked,
         date: impl FnOnce() -> Option<HeaderValue>,
@@ -244,7 +244,7 @@ mod tests {
 
     #[test]
     fn a_handler_date_is_kept_without_making_one() {
-        let mut response = Response::new(crate::stdlib::web::Body::empty());
+        let mut response: Response = Response::new(crate::stdlib::web::Body::empty());
         response.fields =
             crate::stdlib::web::Fields::unpaid([("date", b"Sun, 06 Nov 1994 08:49:37 GMT")]);
         let parts = response;

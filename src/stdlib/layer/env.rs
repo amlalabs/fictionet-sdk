@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::task::Waker;
 
-use fictionet::Entropy;
+use fictionet::Stream;
 use fictionet::stdlib::layer::{Budget, Layer, MAX_DEPTH, Waiter, WakeTarget};
 use fictionet::time::Instant;
 use fictionet::world::{NotAfterNow, Room};
@@ -51,8 +51,8 @@ const OUTSIDE: &str = "a layer called outside a driver";
 
 /// What a layer may use during one call: the time, the entropy source, the
 /// connection's budget, somewhere to report, its timers, and a way to be
-/// called again. And, when its stack runs in a proc of a world, that
-/// proc's budget node in the world's core ([`world`](Self::world)).
+/// called again, with its owner's budget node in the world's core
+/// ([`world`](Self::world)).
 ///
 /// Each value comes from the driver. A layer never reads a clock or the
 /// operating system's randomness itself, so the same inputs in the same
@@ -71,7 +71,7 @@ const OUTSIDE: &str = "a layer called outside a driver";
 /// of [`MAX_DEPTH`] where it sits ([`fits_below`](Self::fits_below)).
 pub struct Env<'a, E, T: Ord + Copy = ()> {
     now: Instant,
-    entropy: &'a dyn Entropy,
+    entropy: &'a mut Stream,
     budget: &'a Budget,
     observer: &'a mut dyn Observe<E>,
     /// The observer's interest, asked once: parts of the layer report
@@ -91,8 +91,8 @@ pub struct Env<'a, E, T: Ord + Copy = ()> {
     /// The type name of the layer this environment is for, which a timer
     /// it arms for a time not later than now is noted with.
     layer: &'static str,
-    /// The budget node of the proc the stack runs in, when it runs in one.
-    world: Option<Room<'a>>,
+    /// The budget node of the proc running the stack.
+    world: Room<'a>,
     /// Whether the layer, or a part of it, took input, made output or had a
     /// timer fire in
     /// this call ([`took_input`](Self::took_input),
@@ -141,10 +141,11 @@ impl<'a, E, T: Ord + Copy> Env<'a, E, T> {
     /// wakes nothing, and its timers go into `timers`.
     pub fn new(
         now: Instant,
-        entropy: &'a dyn Entropy,
+        entropy: &'a mut Stream,
         budget: &'a Budget,
         observer: &'a mut dyn Observe<E>,
         timers: &'a mut Timetable<T>,
+        world: Room<'a>,
     ) -> Env<'a, E, T> {
         let (alarms, refused) = timers.split();
         Env {
@@ -158,17 +159,8 @@ impl<'a, E, T: Ord + Copy> Env<'a, E, T> {
             alarms,
             refused,
             layer: OUTSIDE,
-            world: None,
+            world,
             moved: false,
-        }
-    }
-
-    /// This environment, for a stack that runs in a proc of a world whose
-    /// budget node is `room`.
-    pub fn reaching(self, room: Room<'a>) -> Env<'a, E, T> {
-        Env {
-            world: Some(room),
-            ..self
         }
     }
 
@@ -186,12 +178,13 @@ impl<'a, E, T: Ord + Copy> Env<'a, E, T> {
     /// and whose timers go into the driver's `timers`.
     pub(super) fn in_stack(
         now: Instant,
-        entropy: &'a dyn Entropy,
+        entropy: &'a mut Stream,
         budget: &'a Budget,
         observer: &'a mut dyn Observe<E>,
         stack: &'a Arc<StackWake>,
         timers: &'a mut Timetable<T>,
         layer: &'static str,
+        world: Room<'a>,
     ) -> Env<'a, E, T> {
         let (alarms, refused) = timers.split();
         Env {
@@ -205,7 +198,7 @@ impl<'a, E, T: Ord + Copy> Env<'a, E, T> {
             alarms,
             refused,
             layer,
-            world: None,
+            world,
             moved: false,
         }
     }
@@ -329,7 +322,7 @@ impl<'a, E, T: Ord + Copy> Env<'a, E, T> {
 
     /// The run's entropy. Every draw comes from the same stream, in the
     /// order the calls make them.
-    pub fn entropy(&self) -> &dyn Entropy {
+    pub fn entropy(&mut self) -> &mut Stream {
         self.entropy
     }
 
@@ -344,13 +337,10 @@ impl<'a, E, T: Ord + Copy> Env<'a, E, T> {
         self.budget
     }
 
-    /// The budget node in the world's core of the proc this stack runs
-    /// in, or `None` for a stack that runs in no proc, such as one called
-    /// with [`new`](Self::new) and not [`reaching`](Self::reaching) one.
-    /// A charge there that does not fit makes the proc wait for room, and
-    /// the stack is called again once it fits.
-    pub fn world(&mut self) -> Option<Room<'_>> {
-        self.world.as_mut().map(Room::reborrow)
+    /// The core budget node that pays for retained state in this call.
+    /// A charge that does not fit makes the owner wait for room.
+    pub fn world(&mut self) -> Room<'_> {
+        self.world.reborrow()
     }
 
     /// Whether anything keeps this call's reports. A report that costs
@@ -396,7 +386,7 @@ impl<'a, E, T: Ord + Copy> Env<'a, E, T> {
     /// Whether this call, or a call into a part of it, took input, made
     /// output or had a timer fire so far, and forgets it: what the driver
     /// reads after each [`advance`](Layer::advance).
-    pub(super) fn take_moved(&mut self) -> bool {
+    pub(crate) fn take_moved(&mut self) -> bool {
         core::mem::take(&mut self.moved)
     }
 
@@ -437,7 +427,7 @@ impl<'a, E, T: Ord + Copy> Env<'a, E, T> {
             alarms: Sink::Part(self.alarms.alarms()),
             refused: &mut *self.refused,
             layer: self.layer,
-            world: self.world.as_mut().map(Room::reborrow),
+            world: self.world.reborrow(),
             moved: false,
         };
         let result = body(&mut env);
@@ -528,7 +518,7 @@ impl<'a, E, T: Ord + Copy> Env<'a, E, T> {
             alarms,
             refused: &mut *self.refused,
             layer: core::any::type_name::<L>(),
-            world: self.world.as_mut().map(Room::reborrow),
+            world: self.world.reborrow(),
             moved: false,
         };
         let result = body(part, &mut env);
@@ -567,7 +557,7 @@ impl<'a, E, T: Ord + Copy> Env<'a, E, T> {
             alarms: Sink::Part(&mut nested),
             refused: &mut *self.refused,
             layer: core::any::type_name::<L>(),
-            world: self.world.as_mut().map(Room::reborrow),
+            world: self.world.reborrow(),
             moved: false,
         };
         let result = body(part, &mut env);

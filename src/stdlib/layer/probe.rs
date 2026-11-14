@@ -145,11 +145,11 @@ impl<Lo: Port, Up: Port> Layer for Probe<Lo, Up> {
         None
     }
 
-    fn take_event(&mut self) -> Option<EventOf<Up>> {
+    fn take_event(&mut self, _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<EventOf<Up>> {
         None
     }
 
-    fn take_work(&mut self) -> Option<()> {
+    fn take_work(&mut self, _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<()> {
         std::mem::take(&mut self.work).then_some(())
     }
 }

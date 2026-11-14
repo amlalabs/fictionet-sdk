@@ -58,16 +58,13 @@
 //! | [`attribution`] | Live attribution |
 //! | [`dashboard`] | The web page on the management interface |
 
-use std::future::Future;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
-use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::atomic::AtomicUsize;
 use std::task::Poll;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use fictionet::stdlib::network::ip::{self, Intake, Reassembly};
-use fictionet::stdlib::network::ports::{Event, Ports};
 use fictionet::stdlib::services::stack::Counted;
 use fictionet::stdlib::world::net::{
     Application, Arrival, Host, Net, NetHandle, Opening, Pools, Port as TcpPort, PortStack, Program,
@@ -315,11 +312,11 @@ impl Application for Bounded {
         &self,
         fcx: Cx,
         arrival: Arrival,
-    ) -> Pin<Box<dyn Future<Output = ()> + Send>> {
+    ) -> fictionet::RunPickStep<()> {
         let Some(guard) = Counted::enter(&self.connections, CONNECTION_LIMIT) else {
             self.observer.lock().connection_limit(fcx.now());
             arrival.socket.reset();
-            return Box::pin(async {});
+            return fictionet::RunPickStep::new(());
         };
         arrival.socket.hold_until_gone(Box::new(guard));
         self.inner.serve_connection(fcx, arrival)
@@ -427,7 +424,7 @@ pub fn start(
                 Route::All
             };
             let observer = observer.clone();
-            fcx.spawn(move |fcx| relay(fcx, sandbox, end, route, observer));
+            fcx.spawn_step(move |fcx| Relay::new(fcx, sandbox, end, route, observer));
         }
     });
     Ok(honeypot)
@@ -474,58 +471,75 @@ const NETWORK: usize = 1;
 /// Fragments for addresses the world never sees are not put together, and
 /// cannot crowd out those it does: they are in the packet log only. A
 /// whole packet for such an address is logged, and dropped here.
-async fn relay(
-    fcx: Cx,
-    sandbox: Attachment,
-    end: End,
+struct Relay {
+    cx: Cx,
+    name: Arc<str>,
+    setup: Option<[End; 2]>,
+    ends: Option<[fictionet::world::LinkEnd; 2]>,
     route: Route,
     observer: Arc<Mutex<Observer>>,
-) -> fictionet::Result {
-    let name: Arc<str> = sandbox.name().into();
-    let mut ports = Ports::new(vec![sandbox.into(), end]);
-    let mut reassembly = Reassembly::default();
-    loop {
-        let deadline = reassembly.next_expiry();
-        match ports.next(&fcx, deadline, |_| Poll::Pending).await? {
-            Event::Packet(SANDBOX, packet) => {
-                let mut observer = observer.lock();
-                observer.crossed(&name, Direction::In, &packet, fcx.now());
-                let goes_on = route.goes_on(&packet);
+    reassembly: Reassembly,
+    cursor: usize,
+}
+
+impl Relay {
+    fn new(cx: Cx, sandbox: Attachment, end: End, route: Route, observer: Arc<Mutex<Observer>>) -> Self {
+        Self { cx, name: sandbox.name().into(), setup: Some([sandbox.into(), end]), ends: None,
+            route, observer, reassembly: Reassembly::default(), cursor: 0 }
+    }
+}
+
+impl fictionet::world::Step<fictionet::AsyncState, fictionet::RunProc> for Relay {
+    type Output = fictionet::Result;
+    fn step(&mut self, env: &mut fictionet::world::Env<'_, fictionet::AsyncState, fictionet::RunProc>) -> Poll<Self::Output> {
+        if let Some(ends) = self.setup.take() {
+            self.ends = Some(ends.map(|end| {
+                let Poll::Ready(end) = end.into_link(&self.cx).step(env) else { unreachable!("a wire transfers immediately"); };
+                env.take(end);
+                end
+            }));
+        }
+        let ends = self.ends.unwrap();
+        self.reassembly.expire(env.now());
+        for _ in 0..fictionet::world::TURN {
+            let mut arrived = None;
+            for _ in 0..2 {
+                let from = self.cursor;
+                self.cursor = 1 - from;
+                match env.recv(ends[from]) {
+                    Ok(Some(packet)) => { arrived = Some((from, packet)); break; }
+                    Ok(None) => {}
+                    Err(_) => return Poll::Ready(Ok(())),
+                }
+            }
+            let Some((from, packet)) = arrived else {
+                if let Some(at) = self.reassembly.next_expiry() { let _ = env.wake_at(at); }
+                return Poll::Pending;
+            };
+            let now = env.now();
+            let mut observer = self.observer.lock();
+            if from == SANDBOX {
+                observer.crossed(&self.name, Direction::In, &packet, now);
+                let goes_on = self.route.goes_on(&packet);
                 let fragment = ip::Header::parse_truncated(&packet)
                     .is_some_and(|h| h.fragment.is_some_and(|f| !f.is_atomic()));
-                if fragment && !goes_on {
-                    continue;
-                }
-                // A packet refused for its IPv6 extension headers goes on
-                // as it is, so the world refuses it and answers as a host
-                // does.
-                let packet = match reassembly.push(packet.into_chunk(), fcx.now()) {
-                    Intake::Whole(packet) | Intake::Refused { packet, .. } => {
-                        fictionet::Packet::from_chunk(packet)
-                    }
+                if fragment && !goes_on { continue; }
+                let packet = match self.reassembly.push(packet.into_chunk(), now) {
+                    Intake::Whole(packet) | Intake::Refused { packet, .. } => fictionet::Packet::from_chunk(packet),
                     Intake::Waiting | Intake::Discarded => continue,
                 };
-                let reassembled = fragment
-                    && ip::Header::parse_truncated(&packet)
-                        .is_some_and(|header| header.fragment.is_none());
-                if reassembled {
-                    observer.reassembled(&name, Direction::In, &packet, fcx.now());
-                } else {
-                    observer.whole(&name, Direction::In, &packet, fcx.now());
-                }
-                if goes_on {
-                    ports.send(NETWORK, packet);
-                }
+                let reassembled = fragment && ip::Header::parse_truncated(&packet)
+                    .is_some_and(|header| header.fragment.is_none());
+                if reassembled { observer.reassembled(&self.name, Direction::In, &packet, now); }
+                else { observer.whole(&self.name, Direction::In, &packet, now); }
+                if goes_on { let _ = env.send(ends[NETWORK], packet); }
+            } else {
+                observer.crossed(&self.name, Direction::Out, &packet, now);
+                observer.whole(&self.name, Direction::Out, &packet, now);
+                let _ = env.send(ends[SANDBOX], packet);
             }
-            Event::Packet(_, packet) => {
-                let mut observer = observer.lock();
-                observer.crossed(&name, Direction::Out, &packet, fcx.now());
-                observer.whole(&name, Direction::Out, &packet, fcx.now());
-                ports.send(SANDBOX, packet);
-            }
-            Event::Timer => reassembly.expire(fcx.now()),
-            Event::Extra => {}
-            Event::Closed(_) => return Ok(()),
         }
+        env.again();
+        Poll::Pending
     }
 }

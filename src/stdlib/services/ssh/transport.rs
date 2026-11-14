@@ -135,7 +135,7 @@ pub enum State<'a> {
 /// for, and `poll` gives no event and keeps any decoded packet for the next
 /// poll, which the runner makes once memory frees. Shared configuration
 /// belongs to the factory.
-pub trait PacketTransport: Send + 'static {
+pub trait PacketTransport: Audit + Send + 'static {
     /// Start once with fresh connection entropy.
     fn start(&mut self, seed: [u8; 32], out: &mut Vec<u8>) -> Result<(), TransportError>;
     /// Accept only the returned prefix; the caller retains the suffix.

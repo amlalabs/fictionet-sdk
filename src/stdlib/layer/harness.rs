@@ -1,6 +1,5 @@
 use std::collections::VecDeque;
 use std::sync::{Arc, Weak};
-use std::task::{Context, Waker};
 use std::time::Duration;
 
 use fictionet::stdlib::layer::{
@@ -8,7 +7,70 @@ use fictionet::stdlib::layer::{
     StreamCommand, StreamEvent,
 };
 use fictionet::time::Instant;
-use fictionet::{Entropy, RunWork, Seed, SeededEntropy, TaskWorks};
+use fictionet::{RunWork, Seed, TaskWorks};
+
+/// A standalone world for driving a layer under a real resource owner.
+/// Tests and explorations enter it for each transition; charges, refusals
+/// and cancellation use the same core as a runtime connection.
+#[cfg_attr(feature = "explore", derive(PartialEq, Eq, Hash))]
+pub struct LayerWorld {
+    world: crate::world::World<(), LayerOwner>,
+    owner: crate::world::ProcId,
+}
+
+#[derive(fictionet_buf::Fork, PartialEq, Eq, Hash)]
+struct LayerOwner;
+impl crate::world::Step<(), LayerOwner> for LayerOwner {
+    type Output = ();
+    fn step(&mut self, _: &mut crate::world::Env<'_, (), LayerOwner>) -> std::task::Poll<()> {
+        std::task::Poll::Pending
+    }
+}
+impl fictionet_buf::Fork for LayerWorld {
+    fn fork(&self) -> Self {
+        Self {
+            world: self.world.fork(),
+            owner: self.owner,
+        }
+    }
+}
+impl Clone for LayerWorld {
+    fn clone(&self) -> Self {
+        fictionet_buf::Fork::fork(self)
+    }
+}
+impl std::fmt::Debug for LayerWorld {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LayerWorld")
+            .field("owner", &self.owner)
+            .finish_non_exhaustive()
+    }
+}
+impl LayerWorld {
+    /// Gives this layer's owner at most `limit` retained bytes.
+    pub fn new(limit: usize) -> Self {
+        let mut world = crate::world::World::new(());
+        let node = world.budget(limit);
+        let owner = world.spawn_in(node, LayerOwner);
+        Self { world, owner }
+    }
+    /// Runs `call` with its owner's room at `now`.
+    pub fn enter<R>(&mut self, now: Instant, call: impl FnOnce(crate::world::Room<'_>) -> R) -> R {
+        self.world
+            .advance(now)
+            .expect("a layer's clock moves forward");
+        let result = self
+            .world
+            .enter(self.owner, |env| call(env.room()))
+            .expect("the layer owner is live");
+        assert_eq!(
+            self.world.next_misstep(),
+            None,
+            "a layer obeys its owner's resource rules"
+        );
+        result
+    }
+}
 
 /// How many rounds a harness call makes before it calls the stack stuck:
 /// a stack that keeps moving with no new input never settles.
@@ -27,16 +89,20 @@ const ROUNDS: usize = 1 << 20;
 /// A worker holds the work it is doing, and what that work holds of the
 /// stack's budget is part of the harness's audit.
 pub trait Worker<L: Layer>: Send + Audit {
-    /// Takes the stack's new work from `driver`, moves all of it on once,
-    /// and gives the stack what finished. Returns whether anything moved.
-    fn work(&mut self, driver: &mut Driver<L>) -> Result<bool, L::Error>;
+    /// Runs the transition and all work under one resource owner, preserving
+    /// the waits declared by both until the next turn.
+    fn drive(
+        &mut self,
+        driver: &mut Driver<L>,
+        call: &mut dyn FnMut(&mut Driver<L>, crate::world::Room<'_>) -> Result<bool, L::Error>,
+    ) -> Result<bool, L::Error>;
 
     /// How much work is running.
     fn running(&self) -> usize;
 
     /// The entropy of the world the work runs in, which the stack then
     /// draws from instead of the harness's seed. `None` keeps the seed.
-    fn entropy(&self) -> Option<Arc<dyn Entropy>> {
+    fn entropy(&self) -> Option<fictionet::Stream> {
         None
     }
 
@@ -59,21 +125,25 @@ where
     L: Layer,
     L::Work: RunWork<Output = L::Done> + Audit,
 {
-    fn work(&mut self, driver: &mut Driver<L>) -> Result<bool, L::Error> {
-        let took = self.take(|| driver.take_work());
-        // The harness has no waker of its own: the task that calls it is
-        // readied by the work it waits for.
-        let cx = Context::from_waker(Waker::noop());
-        let finished = self.step(&cx, |done| driver.complete(done))?;
-        Ok(took || finished)
+    fn drive(
+        &mut self,
+        driver: &mut Driver<L>,
+        call: &mut dyn FnMut(&mut Driver<L>, crate::world::Room<'_>) -> Result<bool, L::Error>,
+    ) -> Result<bool, L::Error> {
+        self.turn(|env, works| {
+            let mut moved = call(driver, env.room())?;
+            moved |= works.take(env, |env| driver.take_work(env.room()));
+            moved |= works.step(env, |env, done| driver.complete(env.room(), done))?;
+            Ok(moved)
+        })
     }
 
     fn running(&self) -> usize {
         self.len()
     }
 
-    fn entropy(&self) -> Option<Arc<dyn Entropy>> {
-        Some(Arc::new(self.cx().clone()))
+    fn entropy(&self) -> Option<fictionet::Stream> {
+        Some(self.cx().stream(fictionet::Label::Named("harness")))
     }
 
     fn now(&self) -> Option<Instant> {
@@ -132,6 +202,8 @@ pub struct Harness<L: Layer<Lower = ByteStream>> {
     /// Whether the stack refused input as closed.
     input_closed: bool,
     worker: Option<Box<dyn Worker<L>>>,
+    world: Option<LayerWorld>,
+    started: bool,
     /// What the test keeps that holds charges of the stack's budget.
     also: Vec<Box<dyn Audit + Send>>,
     /// What the last audit found, kept so later audits allocate nothing.
@@ -147,7 +219,8 @@ impl<L: Layer<Lower = ByteStream>> Harness<L> {
 
     /// The same, charging `budget`.
     pub fn with_budget(seed: Seed, layer: L, budget: Budget) -> Harness<L> {
-        let entropy = Arc::new(SeededEntropy::new(seed));
+        let entropy = fictionet::Stream::new(seed);
+        let world = LayerWorld::new(budget.limit());
         Harness {
             driver: Driver::new(layer, entropy, budget, Instant::ZERO),
             input: VecDeque::new(),
@@ -158,6 +231,8 @@ impl<L: Layer<Lower = ByteStream>> Harness<L> {
             reset: false,
             input_closed: false,
             worker: None,
+            world: Some(world),
+            started: false,
             also: Vec::new(),
             found: Held::new(),
         }
@@ -167,6 +242,8 @@ impl<L: Layer<Lower = ByteStream>> Harness<L> {
     /// runs the stack. A worker in a world gives the stack that world's
     /// entropy and clock: give it before anything runs.
     pub fn with_worker(mut self, worker: impl Worker<L> + 'static) -> Harness<L> {
+        assert!(!self.started, "choose the owner before running the layer");
+        self.world = None;
         if let Some(entropy) = worker.entropy() {
             let now = worker.now().unwrap_or(self.driver.now());
             self.driver.rebind(entropy, now);
@@ -204,8 +281,8 @@ impl<L: Layer<Lower = ByteStream>> Harness<L> {
     }
 
     /// The next piece of work the stack asks for.
-    pub fn work(&mut self) -> Option<L::Work> {
-        self.driver.take_work()
+    pub fn work(&mut self) -> Result<Option<L::Work>, L::Error> {
+        self.driver(|driver, room| driver.take_work(room))
     }
 
     /// Every byte the transport took.
@@ -257,9 +334,48 @@ impl<L: Layer<Lower = ByteStream>> Harness<L> {
         self.driver.layer()
     }
 
-    /// The driver, for what the harness does not wrap.
-    pub fn driver(&mut self) -> &mut Driver<L> {
-        &mut self.driver
+    /// Reads the driver without entering a transition.
+    pub fn view(&self) -> &Driver<L> {
+        &self.driver
+    }
+
+    /// Runs a driver transition under the harness's resource owner.
+    pub fn driver<R>(
+        &mut self,
+        call: impl FnOnce(&mut Driver<L>, crate::world::Room<'_>) -> R,
+    ) -> Result<R, L::Error> {
+        self.started = true;
+        if let Some(now) = self.worker.as_ref().and_then(|worker| worker.now()) {
+            self.driver.set_now(now);
+        }
+        let mut call = Some(call);
+        let mut result = None;
+        in_owner(
+            &mut self.worker,
+            &mut self.world,
+            &mut self.driver,
+            |driver, room| {
+                result = Some(call.take().expect("one driver transition")(driver, room));
+                Ok(false)
+            },
+        )?;
+        Ok(result.expect("the driver transition ran"))
+    }
+}
+
+fn in_owner<L: Layer>(
+    worker: &mut Option<Box<dyn Worker<L>>>,
+    world: &mut Option<LayerWorld>,
+    driver: &mut Driver<L>,
+    mut call: impl FnMut(&mut Driver<L>, crate::world::Room<'_>) -> Result<bool, L::Error>,
+) -> Result<bool, L::Error> {
+    if let Some(worker) = worker {
+        worker.drive(driver, &mut call)
+    } else {
+        world
+            .as_mut()
+            .expect("a standalone harness has a world")
+            .enter(driver.now(), |room| call(driver, room))
     }
 }
 
@@ -337,7 +453,10 @@ where
     /// Gives the stack the result of work it asked for.
     #[track_caller]
     pub fn complete(&mut self, done: L::Done) -> Result<(), L::Error> {
-        let result = self.driver.complete(done).and_then(|()| self.run());
+        let result = self
+            .driver(|driver, room| driver.complete(room, done))
+            .and_then(|result| result)
+            .and_then(|()| self.run());
         self.audit();
         result
     }
@@ -387,85 +506,90 @@ where
         if let Some(now) = self.worker.as_ref().and_then(|worker| worker.now()) {
             self.driver.set_now(now);
         }
+        self.started = true;
         for _ in 0..ROUNDS {
-            let mut moved = false;
-            if self.unreported > 0 {
-                match self.driver.deliver(StreamEvent::Written(self.unreported))? {
-                    Admit::Blocked(_) => {}
-                    _ => {
-                        self.unreported = 0;
-                        moved = true;
-                    }
-                }
-            }
-            if let Some(worker) = &mut self.worker {
-                moved |= worker.work(&mut self.driver)?;
-            }
-            while let Some(event) = self.input.pop_front() {
-                match self.driver.deliver(event)? {
-                    Admit::Taken => moved = true,
-                    Admit::Closed(_) => {
-                        self.input_closed = true;
-                        moved = true;
-                    }
-                    Admit::Partial(rest) => {
-                        self.input.push_front(rest);
-                        moved = true;
-                        break;
-                    }
-                    Admit::Blocked(event) => {
-                        self.input.push_front(event);
-                        break;
-                    }
-                }
-            }
-            moved |= match self.driver.run() {
-                Ok(moved) => moved,
-                Err(DriverError::Layer(e)) => return Err(e),
-                Err(DriverError::Timer { layer, refused }) => {
-                    panic!("{layer} armed {refused}")
-                }
-                Err(DriverError::Unmoved { layer }) => {
-                    panic!("{layer} reported a change with nothing moved")
-                }
-            };
             let Harness {
                 driver,
+                input,
                 unreported,
                 output,
                 room,
                 ended,
                 reset,
+                input_closed,
+                worker,
+                world,
                 ..
             } = self;
-            moved |= driver.send_below(|command| match command {
-                _ if *ended || *reset => Admit::Closed(command),
-                StreamCommand::Write(mut chunk) => {
-                    let n = chunk.len().min(room.unwrap_or(usize::MAX));
-                    if n == 0 && !chunk.is_empty() {
-                        return Admit::Blocked(StreamCommand::Write(chunk));
+            let moved = in_owner(worker, world, driver, |driver, mut owner| {
+                let mut moved = false;
+                if *unreported > 0 {
+                    match driver.deliver(owner.reborrow(), StreamEvent::Written(*unreported))? {
+                        Admit::Blocked(_) => {}
+                        _ => {
+                            *unreported = 0;
+                            moved = true;
+                        }
                     }
-                    output.extend_from_slice(&chunk[..n]);
-                    chunk.advance(n);
-                    *unreported += n as u64;
-                    if let Some(room) = room {
-                        *room -= n;
+                }
+                while let Some(event) = input.pop_front() {
+                    match driver.deliver(owner.reborrow(), event)? {
+                        Admit::Taken => moved = true,
+                        Admit::Closed(_) => {
+                            *input_closed = true;
+                            moved = true;
+                        }
+                        Admit::Partial(rest) => {
+                            input.push_front(rest);
+                            moved = true;
+                            break;
+                        }
+                        Admit::Blocked(event) => {
+                            input.push_front(event);
+                            break;
+                        }
                     }
-                    if chunk.is_empty() {
+                }
+                moved |= match driver.run(owner.reborrow()) {
+                    Ok(moved) => moved,
+                    Err(DriverError::Layer(e)) => return Err(e),
+                    Err(DriverError::Timer { layer, refused }) => {
+                        panic!("{layer} armed {refused}")
+                    }
+                    Err(DriverError::Unmoved { layer }) => {
+                        panic!("{layer} reported a change with nothing moved")
+                    }
+                };
+                moved |= driver.send_below(owner.reborrow(), |command| match command {
+                    _ if *ended || *reset => Admit::Closed(command),
+                    StreamCommand::Write(mut chunk) => {
+                        let n = chunk.len().min(room.unwrap_or(usize::MAX));
+                        if n == 0 && !chunk.is_empty() {
+                            return Admit::Blocked(StreamCommand::Write(chunk));
+                        }
+                        output.extend_from_slice(&chunk[..n]);
+                        chunk.advance(n);
+                        *unreported += n as u64;
+                        if let Some(room) = room {
+                            *room -= n;
+                        }
+                        if chunk.is_empty() {
+                            Admit::Taken
+                        } else {
+                            Admit::Partial(StreamCommand::Write(chunk))
+                        }
+                    }
+                    StreamCommand::End => {
+                        *ended = true;
                         Admit::Taken
-                    } else {
-                        Admit::Partial(StreamCommand::Write(chunk))
                     }
-                }
-                StreamCommand::End => {
-                    *ended = true;
-                    Admit::Taken
-                }
-                StreamCommand::Reset => {
-                    *reset = true;
-                    Admit::Taken
-                }
-            });
+                    StreamCommand::Reset => {
+                        *reset = true;
+                        Admit::Taken
+                    }
+                });
+                Ok::<_, L::Error>(moved)
+            })?;
             if !moved {
                 return Ok(());
             }

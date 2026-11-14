@@ -1144,56 +1144,31 @@ those bounds is open until they are run again.
 | ignoring a wake since the mark, three runners | 35,140 | a wake is lost |
 | an asker that wakes itself at once instead of waiting, two runners | 1,376 | a runner woken in a loop while nothing frees |
 
-### Children and memory: `ChildMemory.tla`
+### Children and memory in the production router
 
-[`tla/ChildMemory.tla`](tla/ChildMemory.tla) is three children of
-`Children` on views of one budget of 3, needing 1, 2 and 4, each paying a
-window of 1 at `Opened`, a child limit of 2, and other connections that
-take 2 and give it back. It checks:
+The abstract child-memory model and its six configurations have been replaced
+by `explore/src/child_memory.rs`, run by `cargo xtask explore children`. The
+replacement drives the actual `Children` and `Driver` through public admission,
+event and completion operations. Its keys keep entire paths, including which
+child asked, when the independent holder released its memory, and which child
+finished or failed. Both children keep their inbox storage until that release.
 
-- `CauseMatches`: every `Close` carries the cause Children decided, and a
-  `Refused` report carries the cause of its `Close`.
-- `MemoryClosesNothing`: a child is closed once, and as failed only for a
-  layer error or a need past the whole limit.
-- `StarvedClosesAlone`: a child's need past the limit closes that child;
-  the run goes on and the stack's view records nothing.
-- `WaitTold`, `TellEnds`: while a child waits, the router tells its runner
-  so, and the tell ends at the child's next visit.
-- `ChildWakes`: a waiting child is visited again, whatever its siblings
-  and other connections charge and give back.
+| Former obligation | Current production check |
+| --- | --- |
+| CauseMatches | All four initial refusal reasons produce matching Close and Refused causes; successful and failed live children close once with Done or Failed. |
+| MemoryClosesNothing | An admitted child remains open through every memory refusal, even beyond the whole limit. |
+| StarvedClosesAlone | Starved no longer exists. A request beyond the limit waits without ending its child or connection; an ordinary sibling completes. Child refusal records remain isolated from the selected shared view. |
+| WaitTold and TellEnds | The removed counters are replaced by release-wake registration. Both event admission and child visits must wake their real runner when room becomes available; retries consume the original request exactly once. |
+| ChildWakes | A release before or after either request permits every fitting request to complete. The separate budget-wake exploration checks concurrent atomic release schedules. |
 
-The first base run failed `ChildWakes` for a reason in the model: closing
-a starved child kept its window charged, so a sibling waited for room that
-never came. In the code a closed child's window charge goes with its
-`Kid`; the model now gives it back (`Release`), and the base passes.
-
-| Config | Generated | Distinct | Depth | Result |
-| --- | ---: | ---: | ---: | --- |
-| `ChildMemory_base.cfg` | 13,379 | 5,473 | 16 | all pass |
-| `ChildMemory_without_waitonrefusal.cfg` | 83 | 57 | 4 | `MemoryClosesNothing` violated: child 2 (need 2, room 1) is closed as failed |
-| `ChildMemory_without_ownview.cfg` | 70 | 49 | 4 | `StarvedClosesAlone` violated: child 3's need of 4 ends the run |
-| `ChildMemory_without_samecause.cfg` | 147 | 90 | 5 | `CauseMatches` violated: `Close(2, ResourceShortage)` reported `Refused(2, Prohibited)` |
-| `ChildMemory_without_wakeonrelease.cfg` | 5,911 | 2,709 | | `ChildWakes` violated: child 1 waits while the others take and give back 2 for ever |
-| `ChildMemory_without_tellevent.cfg` | 77 | 53 | 4 | `WaitTold` violated: child 2 waits after an event's charge and the count says none |
-
-The muxes map each cause to their wire as the design says, read in the
-code, not modeled: SSH refuses an unconfirmed channel with reason 1 for
-`Prohibited` (and `Done`), 4 for `ResourceShortage` and 2 for `Failed`,
-and closes a confirmed one (`ssh.rs`, `refuse` and the `MuxOp::Close`
-arm); HTTP/2 resets with `REFUSED_STREAM` for `Prohibited` and
-`ResourceShortage`, `INTERNAL_ERROR` for `Failed`, and for `Done` by the
-response's state (`http2.rs`); TCP resets a connection the receiver never
-took and closes one it took (`tcp/engine.rs`); UDP and the observer have
-no wire reason and ignore it.
-
-`Children.tla`'s `BudgetRefuses` still closes a child, at `Opened` and at
-`MuxSend`. After the leftovers that is the behavior for a place or window
-refused at `Opened` (`ResourceShortage`) and for a charge past the child's
-whole limit (`Failed`); a refusal within the limit now waits, which
-`ChildMemory.tla` covers. The `Children` and `Route` configurations
-were not rerun in this pass: the shared machine's queue was given to
-the new models. The trace check, `cargo xtask layer-verify trace`, ran
-on the fixed code: 32 logs replayed, all passed.
+On November 14, 2026, admission held in 5 states and each of the visit, event,
+and impossible-request cases held in 120 states. The five controls violated
+exactly the cause, no-close, isolated-view, visit-wake and event-wake properties.
+The same paths replayed to the same violations. These are finite two-child
+bounds, not a proof for arbitrary numbers of children or arbitrary repeating
+external holders. The broader children exploration retains credit, cancellation,
+progress and termination checks, and every existing case and control passed in
+the same run.
 
 ### Kani
 
@@ -1309,6 +1284,6 @@ idle limit ends it.
   within the limit is woken once. Not run.
 - `a_release_after_a_refusal_wakes_once` is unchanged: a need past the
   limit is noted and never met, so its runner is never woken.
-- `tla/ChildMemory.tla` and its configurations still model the old
-  rules (`StarvedClosesAlone`, `WaitTold`). No Rust test or xtask reads
-  them.
+- The old child-memory TLA+ model and its configurations were removed after
+  the production memory cases and controls passed. The replacement above
+  checks the current wait-without-closing behavior directly.

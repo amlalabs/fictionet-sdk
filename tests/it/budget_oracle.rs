@@ -30,18 +30,17 @@ use std::time::Duration;
 use bytes::Bytes;
 use fictionet::stdlib::codec::Wire;
 use fictionet::stdlib::layer::{
-    Admit, Budget, Chunk, Driver, Harness, Layer, MessageCommand, MuxCommand, MuxEvent,
-    PacketCommand, PacketEvent, ScopeSource, StreamCommand, StreamEvent,
+    Admit, Budget, Chunk, Driver, Harness, Layer, PacketCommand, PacketEvent, ScopeSource,
+    StreamCommand, StreamEvent,
 };
 use fictionet::stdlib::network::ip::{Fields, packet_with, transport_checksum};
 use fictionet::stdlib::network::packet::{CheckedIpPacket, Origin};
-use fictionet::stdlib::network::transport::TcpControl;
 use fictionet::stdlib::network::{ConnInfo, tcp};
 use fictionet::stdlib::protocols::{fields, hpack, http2};
 use fictionet::stdlib::services::ca::Ca;
 use fictionet::stdlib::web::httpd::{Http1, Responder};
 use fictionet::time::Instant;
-use fictionet::{Seed, SeededEntropy, block_on, lab};
+use fictionet::{Seed, block_on, lab};
 
 use crate::common::alloc::{Owner, measuring_as, unmeasured};
 
@@ -447,7 +446,7 @@ fn tls_bulk_holds_no_heap_its_budget_does_not_cover() {
         let hello = client_output(&mut client);
         oracle.step(|| {
             h.push(&hello).unwrap();
-            let selection = h.work().unwrap();
+            let selection = h.work().unwrap().unwrap();
             drop(selection);
             h.complete(crate::tls::picked(&config)).unwrap();
         });
@@ -481,14 +480,20 @@ fn tls_bulk_holds_no_heap_its_budget_does_not_cover() {
             let out = oracle.step(|| {
                 h.push(&wire).unwrap();
                 let mut events = Vec::new();
-                h.driver().send_above(|event| {
-                    events.push(event);
-                    Admit::Taken
-                });
+                h.driver(|driver, room| {
+                    driver.send_above(room, |event| {
+                        events.push(event);
+                        Admit::Taken
+                    })
+                })
+                .unwrap();
                 for event in events {
                     if let StreamEvent::Data(chunk) = event {
                         assert!(matches!(
-                            h.driver().command(StreamCommand::Write(chunk)),
+                            h.driver(
+                                |driver, room| driver.command(room, StreamCommand::Write(chunk))
+                            )
+                            .unwrap(),
                             Ok(Admit::Taken)
                         ));
                     }
@@ -558,99 +563,108 @@ fn tcp_holds_no_heap_its_budget_does_not_cover() {
     const SEGMENT: usize = 1000;
     let payload = vec![b't'; SEGMENT];
     let budget = Budget::new(4 << 20);
+    let mut worlds: Vec<_> = (0..CONNS)
+        .map(|_| fictionet::stdlib::layer::LayerWorld::new(budget.limit()))
+        .collect();
     let mut oracle = Oracle::new("TCP", &budget);
-    let mut stack = oracle.step(|| {
-        let entropy = Arc::new(SeededEntropy::new(Seed::from_u64(1)));
-        let tcp = tcp::TcpLayer::new(
-            &ScopeSource::default(),
-            SERVER.parse().unwrap(),
-            tcp::Options::default(),
-            &*entropy,
-            Instant::ZERO,
-        );
-        let mut stack = Driver::new(tcp, entropy, budget.clone(), Instant::ZERO);
-        for control in [
-            TcpControl::Listen {
-                port: 80,
-                backlog: None,
-                answer: None,
-            },
-            TcpControl::Accept {
-                port: 80,
-                count: usize::from(CONNS),
-            },
-        ] {
-            assert!(matches!(
-                stack.command(MuxCommand::control(MessageCommand::Send(control))),
-                Ok(Admit::Taken)
-            ));
-        }
-        stack.run().unwrap();
-        stack
+    let machine = fictionet::stdlib::network::NetState::<()>::default().add_machine();
+    let mut stacks = oracle.step(|| {
+        (1000..1000 + CONNS)
+            .map(|port| {
+                let mut entropy = fictionet::Stream::new(Seed::from_u64(port as u64));
+                let flow = fictionet::stdlib::network::Flow {
+                    port: fictionet::stdlib::network::Port {
+                        machine,
+                        protocol: fictionet::stdlib::network::Protocol::Tcp,
+                        number: 80,
+                    },
+                    local: SERVER.parse().unwrap(),
+                    remote: std::net::SocketAddr::new(PEER.parse().unwrap(), port),
+                };
+                let tcp: tcp::TcpLayer = tcp::TcpLayer::listen(
+                    flow,
+                    tcp::Options::default(),
+                    &mut entropy,
+                    Instant::ZERO,
+                    budget.clone(),
+                )
+                .unwrap();
+                Driver::new(tcp, entropy, budget.clone(), Instant::ZERO)
+            })
+            .collect::<Vec<_>>()
     });
     oracle.settled();
     oracle.check(0);
     let mut peers = Vec::new();
-    let mut children = Vec::new();
-    for port in 1000..1000 + CONNS {
+    let mut established = 0;
+    for (index, port) in (1000..1000 + CONNS).enumerate() {
+        let stack = &mut stacks[index];
+        let world = &mut worlds[index];
         let ack = oracle.step(|| {
             assert!(matches!(
-                stack.deliver(tcp_segment(port, 100, 0, SYN, &[])),
+                world.enter(stack.now(), |room| stack
+                    .deliver(room, tcp_segment(port, 100, 0, SYN, &[]))),
                 Ok(Admit::Taken)
             ));
-            stack.run().unwrap();
+            world.enter(stack.now(), |room| stack.run(room)).unwrap();
             let mut ack = None;
-            stack.send_below(|command| {
-                if let PacketCommand::Send(bytes) = command {
-                    let ihl = usize::from(bytes[0] & 15) * 4;
-                    let seq = u32::from_be_bytes(bytes[ihl + 4..ihl + 8].try_into().unwrap());
-                    ack = Some(seq.wrapping_add(1));
-                }
-                Admit::Taken
+            world.enter(stack.now(), |room| {
+                stack.send_below(room, |command| {
+                    if let PacketCommand::Send(bytes) = command {
+                        let ihl = usize::from(bytes[0] & 15) * 4;
+                        let seq = u32::from_be_bytes(bytes[ihl + 4..ihl + 8].try_into().unwrap());
+                        ack = Some(seq.wrapping_add(1));
+                    }
+                    Admit::Taken
+                })
             });
             // A connection the budget has no room for is not answered.
             let ack = ack?;
             assert!(matches!(
-                stack.deliver(tcp_segment(port, 101, ack, ACK, &[])),
+                world.enter(stack.now(), |room| stack
+                    .deliver(room, tcp_segment(port, 101, ack, ACK, &[]))),
                 Ok(Admit::Taken)
             ));
-            stack.run().unwrap();
-            stack.send_above(|event| {
-                if let MuxEvent::Opened(child, _, _) = event {
-                    children.push(child);
-                }
-                Admit::Taken
-            });
+            world.enter(stack.now(), |room| stack.run(room)).unwrap();
+            assert_eq!(
+                stack.layer().state(),
+                smoltcp::socket::tcp::State::Established
+            );
+            established += 1;
+            world.enter(stack.now(), |room| stack.send_above(room, |_| Admit::Taken));
             Some(ack)
         });
         oracle.check(0);
         if let Some(ack) = ack {
-            peers.push((port, ack));
+            peers.push((index, port, ack));
         }
     }
-    assert_eq!(children.len(), peers.len());
+    assert_eq!(established, peers.len());
     assert!(!peers.is_empty(), "the budget takes a connection");
     let mut received = 0;
     for round in 0..ROUNDS {
         // The first half of the rounds nothing is read, so the data waits
         // in the stack; after that every child is given credit to read.
         let reading = round >= ROUNDS / 2;
-        for (i, &(port, ack)) in peers.iter().enumerate() {
+        for &(index, port, ack) in &peers {
+            let stack = &mut stacks[index];
+            let world = &mut worlds[index];
             let seq = 101 + round * SEGMENT as u32;
             received += oracle.step(|| {
-                let _ = stack.deliver(tcp_segment(port, seq, ack, ACK, &payload));
-                if reading {
-                    let _ = stack.command(children[i].grant(1 << 20));
-                }
-                stack.run().unwrap();
-                stack.send_below(|_| Admit::Taken);
+                let _ = world.enter(stack.now(), |room| {
+                    stack.deliver(room, tcp_segment(port, seq, ack, ACK, &payload))
+                });
+                world.enter(stack.now(), |room| stack.run(room)).unwrap();
+                world.enter(stack.now(), |room| stack.send_below(room, |_| Admit::Taken));
                 let mut received = 0;
                 if reading {
-                    stack.send_above(|event| {
-                        if let MuxEvent::Child(_, StreamEvent::Data(chunk)) = event {
-                            received += chunk.len();
-                        }
-                        Admit::Taken
+                    world.enter(stack.now(), |room| {
+                        stack.send_above(room, |event| {
+                            if let StreamEvent::Data(chunk) = event {
+                                received += chunk.len();
+                            }
+                            Admit::Taken
+                        })
                     });
                 }
                 received
@@ -660,8 +674,10 @@ fn tcp_holds_no_heap_its_budget_does_not_cover() {
     }
     assert!(received > 0, "the children read data");
     oracle.step(|| {
-        drop(children);
-        drop(stack);
+        for (world, stack) in worlds.iter_mut().zip(&mut stacks) {
+            world.enter(stack.now(), |room| stack.cancel(room));
+        }
+        drop(stacks);
     });
     oracle.finish();
 }

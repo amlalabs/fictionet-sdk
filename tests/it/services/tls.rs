@@ -28,7 +28,7 @@ fn tls_pair(fcx: &Cx, names: &[&str]) -> (SelectedConfig, Arc<rustls::RootCertSt
 /// A connection's run state: the run's randomness and the world's date
 /// now.
 fn run_state(fcx: &Cx) -> rustls::RunState {
-    tls::run_state(fcx, std::time::SystemTime::now())
+    fictionet::run::tls_state(fcx, std::time::SystemTime::now())
 }
 
 /// The run state of a connection serving `config`, with its session store.
@@ -50,7 +50,7 @@ fn a_cancel_during_the_tls_handshake_is_a_cancel() {
         let mut listener = server.listen(443)?;
         let (tx, rx) = tokio::sync::oneshot::channel();
         fcx.spawn(move |fcx| async move {
-            let conn = listener.accept(&fcx).await?;
+            let conn = fcx.run(listener.accept(&fcx)).await?;
             let _ = fcx
                 .region(|region_fcx| async move {
                     let stopper = region_fcx.clone();
@@ -63,7 +63,7 @@ fn a_cancel_during_the_tls_handshake_is_a_cancel() {
                         TlsLayer::new(config.config.clone(), serving_state(&region_fcx, &config)),
                         Mail::secure(ConnInfo::default()),
                     );
-                    let served = stack::stream(
+                    let served = region_fcx.run(fictionet::run::stream(
                         &region_fcx,
                         conn,
                         &ConnInfo::default(),
@@ -71,7 +71,7 @@ fn a_cancel_during_the_tls_handshake_is_a_cancel() {
                         Budget::unlimited(),
                         StreamLimits::default(),
                         |_| {},
-                    )
+                    ))
                     .await;
                     let _ = tx.send(format!("{:?}", served.map(|_| ())));
                     Ok(())
@@ -80,8 +80,8 @@ fn a_cancel_during_the_tls_handshake_is_a_cancel() {
             Ok(())
         });
         // The client connects and never says hello.
-        let _conn = client
-            .connect(&fcx, SocketAddr::new(SERVER.into(), 443))
+        let _conn = fcx.run(client
+            .connect(&fcx, SocketAddr::new(SERVER.into(), 443)))
             .await?;
         let result = fcx
             .race(Some(fcx.now() + Duration::from_secs(10)), rx)
@@ -457,9 +457,9 @@ fn net_performs_starttls_for_a_session_that_asks() {
                 })
                 .start(&fcx, attachments)?;
             let s = machine(&fcx, attacher.attach("agent")?, ME);
-            let mut tcp = s
+            let mut tcp = fcx.run(s
                 .tcp
-                .connect(&fcx, SocketAddr::new(addr.into(), 25))
+                .connect(&fcx, SocketAddr::new(addr.into(), 25)))
                 .await?;
             assert_eq!(read_some(&fcx, &mut tcp, 16).await, b"220 mail ready\r\n");
             fcx.until_cancelled(tcp.write_all(b"STARTTLS\r\n")).await?;
@@ -515,9 +515,9 @@ fn net_limits_a_starttls_handshake() {
             })
             .start(&fcx, attachments)?;
         let s = machine(&fcx, attacher.attach("agent")?, ME);
-        let mut conn = s
+        let mut conn = fcx.run(s
             .tcp
-            .connect(&fcx, SocketAddr::new(addr.into(), 25))
+            .connect(&fcx, SocketAddr::new(addr.into(), 25)))
             .await?;
         assert_eq!(read_some(&fcx, &mut conn, 16).await, b"220 mail ready\r\n");
         fcx.until_cancelled(conn.write_all(b"STARTTLS\r\n")).await?;

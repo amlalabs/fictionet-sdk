@@ -17,9 +17,9 @@ pub(super) async fn plain_client(
     addr: impl Into<IpAddr>,
     h2: bool,
 ) -> Client {
-    let conn = m
+    let conn = fcx.run(m
         .tcp
-        .connect(fcx, SocketAddr::new(addr.into(), 80))
+        .connect(fcx, SocketAddr::new(addr.into(), 80)))
         .await
         .unwrap();
     Client::new(fcx, conn, h2).await
@@ -451,9 +451,9 @@ pub(super) async fn tls_connect(
     sni: &str,
     alpn: &[&[u8]],
 ) -> Result<TlsClient<tcp::TcpConnection>, TlsError> {
-    let tcp = m
+    let tcp = fcx.run(m
         .tcp
-        .connect(fcx, SocketAddr::new(addr.into(), 443))
+        .connect(fcx, SocketAddr::new(addr.into(), 443)))
         .await
         .map_err(TlsError::Conn)?;
     let mut client = TlsClient::new(
@@ -572,9 +572,9 @@ pub(super) async fn raw_http(
     addr: Ipv4Addr,
     request: &[u8],
 ) -> Result<Vec<u8>, ConnError> {
-    let mut conn = m
+    let mut conn = fcx.run(m
         .tcp
-        .connect(fcx, SocketAddr::new(addr.into(), 80))
+        .connect(fcx, SocketAddr::new(addr.into(), 80)))
         .await
         .unwrap();
     fcx.until_cancelled(conn.write_all(request)).await.unwrap();

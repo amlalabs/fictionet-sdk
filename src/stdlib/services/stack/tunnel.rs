@@ -1,26 +1,22 @@
 use std::collections::VecDeque;
 use std::convert::Infallible;
-use std::future::Future;
-use std::pin::Pin;
 use std::sync::Arc;
 use std::task::{Poll, Waker};
 
-use fictionet::run::TaskWaker;
 use fictionet::stdlib::layer::{
     Admit, Budget, ByteStream, ChargedBytes, Chunk, CommandOf, Env, EventOf, Layer, LayerWork,
     StreamCommand, StreamEvent, Successor, Top,
 };
-use fictionet::stdlib::network::{ConnError, Connection};
+use fictionet::stdlib::network::TaskWaker;
+use fictionet::stdlib::network::{ConnError, Connection, Read};
 use fictionet::sync::Mutex;
 use fictionet::world::{Env as WorldEnv, Step};
-use fictionet::{BoxedConnection, Cx, Spawn, Spawned};
 use fictionet_buf::Audit;
 
 /// The most bytes each way a tunnel holds before it stops taking more.
 const ROOM: usize = 64 * 1024;
 
-type Start =
-    Box<dyn FnOnce(Cx, BoxedConnection) -> Pin<Box<dyn Future<Output = ()> + Send>> + Send>;
+type Start<W> = Box<dyn FnOnce(TunnelConn) -> W + Send>;
 
 /// Hands a byte stream to async code that wants a [`Connection`]: what
 /// runs after a CONNECT or a WebSocket upgrade, written against a
@@ -37,15 +33,22 @@ type Start =
 /// every byte written, and a shutdown once it has, and the end went down
 /// after them. Dropping the connection ends the stream's direction, and
 /// the stream's end or reset reaches the code's reads. Run with
-/// [`Cx::until_cancelled`], a read, a write that waits for room, a flush
+/// [`Cx::until_cancelled`](crate::Cx::until_cancelled), a read, a write that waits for room, a flush
 /// and a shutdown each stop with [`ConnError::Cancelled`] when the region
 /// they wait in is cancelled.
 /// What the code writes is charged to the stack's budget.
-#[derive(Audit)]
-pub struct Tunnel {
+pub struct Tunnel<W = Infallible> {
     shared: Arc<Mutex<Shared>>,
-    #[audit(skip)]
-    takeover: Option<Start>,
+    takeover: Option<Start<W>>,
+}
+
+impl<W> Audit for Tunnel<W> {
+    fn audit(&self, held: &mut fictionet_buf::Held) {
+        self.shared.audit(held);
+        if self.takeover.is_some() {
+            held.unseen::<Start<W>>();
+        }
+    }
 }
 
 #[derive(Audit)]
@@ -81,52 +84,41 @@ struct Shared {
 }
 
 impl Shared {
-    fn wake_code(&mut self) {
-        for waker in [
+    fn take_code(&mut self) -> [Option<Waker>; 4] {
+        [
             self.reader.take(),
             self.writer.take(),
             self.flusher.take(),
             self.gone.take(),
         ]
-        .into_iter()
-        .flatten()
-        {
-            waker.wake();
-        }
     }
+}
 
-    fn wake_runner(&mut self) {
-        if let Some(waker) = &self.runner {
-            waker.wake_by_ref();
-        }
+fn wake(wakers: impl IntoIterator<Item = Option<Waker>>) {
+    for waker in wakers.into_iter().flatten() {
+        waker.wake();
     }
 }
 
 impl Tunnel {
-    /// A tunnel that runs `takeover` with the context of the world and the
-    /// stream as a connection.
-    pub fn new<F, Fut>(takeover: F) -> Tunnel
-    where
-        F: FnOnce(Cx, BoxedConnection) -> Fut + Send + 'static,
-        Fut: Future<Output = ()> + Send + 'static,
-    {
-        Tunnel::with(Some(Box::new(move |fcx, conn| {
-            Box::pin(takeover(fcx, conn))
-        })))
-    }
-
-    /// A tunnel whose connection is handed back now, for code that already
-    /// runs, such as a task that accepted the stream, rather than started
-    /// as the tunnel's work. The tunnel has no work.
-    pub fn bridge() -> (Tunnel, BoxedConnection) {
+    /// Hands the typed connection back immediately. This bridge asks for
+    /// no work; its caller drives the connection in its own world.
+    pub fn bridge() -> (Tunnel, TunnelConn) {
         let tunnel = Tunnel::with(None);
-        let conn = Box::new(TunnelConn {
+        let conn = TunnelConn {
             shared: tunnel.shared.clone(),
-        });
+        };
         (tunnel, conn)
     }
+}
 
-    fn with(takeover: Option<Start>) -> Tunnel {
+impl<W> Tunnel<W> {
+    /// Hands the connection to a step of the caller's choosing.
+    pub fn with_step(make: impl FnOnce(TunnelConn) -> W + Send + 'static) -> Self {
+        Self::with(Some(Box::new(make)))
+    }
+
+    fn with(takeover: Option<Start<W>>) -> Self {
         Tunnel {
             shared: Arc::new(Mutex::new(Shared {
                 inbound: VecDeque::new(),
@@ -150,28 +142,30 @@ impl Tunnel {
     }
 }
 
-impl Drop for Tunnel {
+impl<W> Drop for Tunnel<W> {
     fn drop(&mut self) {
         let mut shared = self.shared.lock();
         shared.reset = true;
-        shared.wake_code();
+        let wakers = shared.take_code();
+        drop(shared);
+        wake(wakers);
     }
 }
 
 /// A protocol that negotiates a tunnel names it as what comes next; the
 /// tunnel reads every byte the client sent behind its request.
-impl Successor<Tunnel> for Tunnel {
-    fn succeed(next: Tunnel) -> Tunnel {
+impl<W> Successor<Tunnel<W>> for Tunnel<W> {
+    fn succeed(next: Tunnel<W>) -> Tunnel<W> {
         next
     }
 }
 
-impl Layer for Tunnel {
+impl<W> Layer for Tunnel<W> {
     type Lower = ByteStream;
     type Upper = Top;
     type Report = Infallible;
     type Timer = ();
-    type Work = Takeover;
+    type Work = Takeover<W>;
     type Done = ();
     type Error = Infallible;
 
@@ -200,9 +194,16 @@ impl Layer for Tunnel {
             }
             StreamEvent::Written(n) => shared.unwritten = shared.unwritten.saturating_sub(n),
             StreamEvent::Ended => shared.ended = true,
-            StreamEvent::Reset => shared.reset = true,
+            StreamEvent::Reset => {
+                shared.reset = true;
+                shared.inbound.clear();
+                shared.inbound_len = 0;
+                shared.outbound.clear();
+            }
         }
-        shared.wake_code();
+        let wakers = shared.take_code();
+        drop(shared);
+        wake(wakers);
         Ok(Admit::Taken)
     }
 
@@ -230,6 +231,15 @@ impl Layer for Tunnel {
 
     fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<StreamCommand> {
         let mut shared = self.shared.lock();
+        if shared.released && shared.inbound_len != 0 {
+            shared.inbound.clear();
+            shared.inbound_len = 0;
+            shared.outbound.clear();
+            shared.unwritten = 0;
+            shared.reset = true;
+            shared.end_sent = true;
+            return Some(StreamCommand::Reset);
+        }
         // Bytes leaving the queue still count against the code's room
         // until the stream below reports them written.
         if let Some(chunk) = shared.outbound.pop_front() {
@@ -238,59 +248,60 @@ impl Layer for Tunnel {
         if shared.finished && !shared.end_sent && !shared.reset {
             shared.end_sent = true;
             // A shutdown waits for the end to go down.
-            if let Some(waker) = shared.flusher.take() {
-                waker.wake();
-            }
+            let waker = shared.flusher.take();
+            drop(shared);
+            wake([waker]);
             return Some(StreamCommand::End);
         }
         None
     }
 
-    fn take_event(&mut self) -> Option<EventOf<Top>> {
+    fn take_event(&mut self, _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<EventOf<Top>> {
         None
     }
 
-    fn take_work(&mut self) -> Option<Takeover> {
+    fn take_work(&mut self, _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<Takeover<W>> {
         // The code starts once the tunnel knows what to charge its writes to.
         self.shared.lock().budget.as_ref()?;
         let takeover = self.takeover.take()?;
-        let conn = Box::new(TunnelConn {
+        let conn = TunnelConn {
             shared: self.shared.clone(),
-        });
+        };
+        let running = takeover(conn);
         Some(Takeover {
-            running: Spawned::new(move |fcx| takeover(fcx, conn)),
+            running,
             shared: self.shared.clone(),
         })
     }
 }
 
-/// The work of a [`Tunnel`]: the code that took the stream over, run as a
-/// task of the run ([`Spawned`]). Cancelling it drops the code, and with it
+/// The work of a [`Tunnel`]: the step that took the stream over.
+/// Cancelling it drops the step, and with it
 /// the connection, which releases the stream.
 #[derive(Audit)]
-pub struct Takeover {
-    #[audit(skip)]
-    running: Spawned<()>,
+pub struct Takeover<W> {
+    running: W,
     shared: Arc<Mutex<Shared>>,
 }
 
-impl<S: Spawn, P> Step<S, P> for Takeover {
+impl<S, P, W: Step<S, P, Output = ()>> Step<S, P> for Takeover<W> {
     type Output = ();
 
     fn step(&mut self, env: &mut WorldEnv<'_, S, P>) -> Poll<()> {
         // Code cancelled before it finished is done with the stream too.
-        self.running.step(env).map(|_| ())
+        self.running.step(env)
     }
 
     fn cancel(self, env: &mut WorldEnv<'_, S, P>) {
-        self.running.cancel(env);
+        self.running.cancel(env)
     }
 }
 
-impl<S: Spawn, P> LayerWork<S, P> for Takeover {}
+impl<S, P, W: Step<S, P, Output = ()> + Audit> LayerWork<S, P> for Takeover<W> {}
 
 /// The stream as the code sees it.
-struct TunnelConn {
+#[derive(Audit)]
+pub struct TunnelConn {
     shared: Arc<Mutex<Shared>>,
 }
 
@@ -310,7 +321,9 @@ impl<S: TaskWaker<P>, P> Connection<S, P> for TunnelConn {
             }
             shared.inbound_len -= n;
             // There is room for more from below.
-            shared.wake_runner();
+            let waker = shared.runner.clone();
+            drop(shared);
+            wake([waker]);
             return Poll::Ready(Ok(n));
         }
         if shared.reset {
@@ -321,6 +334,36 @@ impl<S: TaskWaker<P>, P> Connection<S, P> for TunnelConn {
         }
         shared.reader = Some(env.state().task_waker());
         drop(shared);
+        Poll::Pending
+    }
+
+    fn poll_read_owned(
+        &mut self,
+        env: &mut WorldEnv<'_, S, P>,
+        buf: &mut [u8],
+    ) -> Poll<Result<Read, ConnError>> {
+        if buf.is_empty() {
+            return Poll::Ready(Ok(Read::Copied(0)));
+        }
+        let mut shared = self.shared.lock();
+        if let Some(chunk) = shared.inbound.front_mut() {
+            let chunk = chunk.split_to(chunk.len().min(buf.len()));
+            if shared.inbound.front().is_some_and(|chunk| chunk.is_empty()) {
+                shared.inbound.pop_front();
+            }
+            shared.inbound_len -= chunk.len();
+            let waker = shared.runner.clone();
+            drop(shared);
+            wake([waker]);
+            return Poll::Ready(Ok(Read::Owned(chunk)));
+        }
+        if shared.reset {
+            return Poll::Ready(Err(ConnError::Reset));
+        }
+        if shared.ended {
+            return Poll::Ready(Ok(Read::Copied(0)));
+        }
+        shared.reader = Some(env.state().task_waker());
         Poll::Pending
     }
 
@@ -356,7 +399,44 @@ impl<S: TaskWaker<P>, P> Connection<S, P> for TunnelConn {
         };
         shared.unwritten += n as u64;
         shared.outbound.push_back(chunk);
-        shared.wake_runner();
+        let waker = shared.runner.clone();
+        drop(shared);
+        wake([waker]);
+        Poll::Ready(Ok(n))
+    }
+
+    fn poll_write_chunk(
+        &mut self,
+        env: &mut WorldEnv<'_, S, P>,
+        data: &Chunk,
+    ) -> Poll<Result<usize, ConnError>> {
+        let mut shared = self.shared.lock();
+        if shared.reset {
+            return Poll::Ready(Err(ConnError::Reset));
+        }
+        if shared.finished {
+            return Poll::Ready(Err(ConnError::Closed));
+        }
+        if data.is_empty() {
+            return Poll::Ready(Ok(0));
+        }
+        let held = usize::try_from(shared.unwritten).unwrap_or(usize::MAX);
+        let n = ROOM.saturating_sub(held).min(data.len());
+        if n == 0 {
+            shared.writer = Some(env.state().task_waker());
+            return Poll::Pending;
+        }
+        let mut chunk = data.slice(0..n);
+        if let Some(budget) = &shared.budget
+            && !chunk.repay(budget)
+        {
+            return Poll::Ready(Err(ConnError::Closed));
+        }
+        shared.unwritten += n as u64;
+        shared.outbound.push_back(chunk);
+        let waker = shared.runner.clone();
+        drop(shared);
+        wake([waker]);
         Poll::Ready(Ok(n))
     }
 
@@ -379,19 +459,19 @@ impl<S: TaskWaker<P>, P> Connection<S, P> for TunnelConn {
     /// went down and was reported written, and the end went down after it.
     fn poll_shutdown(&mut self, env: &mut WorldEnv<'_, S, P>) -> Poll<Result<(), ConnError>> {
         let mut shared = self.shared.lock();
-        if !shared.finished {
-            shared.finished = true;
-            shared.wake_runner();
-        }
-        if shared.end_sent && shared.unwritten == 0 {
-            return Poll::Ready(Ok(()));
-        }
-        if shared.reset {
-            return Poll::Ready(Err(ConnError::Reset));
-        }
-        shared.flusher = Some(env.state().task_waker());
+        let waker = (!shared.finished).then(|| shared.runner.clone()).flatten();
+        shared.finished = true;
+        let result = if shared.end_sent && shared.unwritten == 0 {
+            Poll::Ready(Ok(()))
+        } else if shared.reset {
+            Poll::Ready(Err(ConnError::Reset))
+        } else {
+            shared.flusher = Some(env.state().task_waker());
+            Poll::Pending
+        };
         drop(shared);
-        Poll::Pending
+        wake([waker]);
+        result
     }
 
     fn poll_gone(&self, env: &mut WorldEnv<'_, S, P>) -> Poll<()> {
@@ -409,7 +489,9 @@ impl Drop for TunnelConn {
         let mut shared = self.shared.lock();
         shared.finished = true;
         shared.released = true;
-        shared.wake_runner();
+        let waker = shared.runner.clone();
+        drop(shared);
+        wake([waker]);
     }
 }
 
@@ -418,14 +500,86 @@ mod tests {
     use super::*;
     use crate::stdlib::layer::Harness;
     use crate::stdlib::network::ConnectionExt;
+    use fictionet::run::RunTunnel;
+    use fictionet::{BoxedConnection, Cx};
     use fictionet::{Seed, TaskWorks, block_on, lab};
     use std::task::Context;
 
     type Outcome = Arc<Mutex<Option<Result<(), ConnError>>>>;
 
-    /// Runs `tunnel` in the world of `fcx`, its writes held back, until
-    /// its code waits.
-    async fn held(fcx: &Cx, tunnel: Tunnel) -> Harness<Tunnel> {
+    #[test]
+    fn reset_releases_buffered_input_while_a_peer_end_keeps_it_readable() {
+        for reset in [false, true] {
+            let budget = Budget::new(4096);
+            let (tunnel, conn) = Tunnel::bridge();
+            let mut driver = crate::stdlib::layer::Driver::new(
+                tunnel,
+                fictionet::Stream::new(Seed::from_u64(18)),
+                budget.clone(),
+                fictionet::time::Instant::ZERO,
+            );
+            let bytes = Chunk::copy_of(&budget, b"waiting for the reader").unwrap();
+            assert!(matches!(
+                driver.deliver(StreamEvent::Data(bytes)).unwrap(),
+                Admit::Taken
+            ));
+            assert!(budget.used() > 0);
+            let event = if reset {
+                StreamEvent::Reset
+            } else {
+                StreamEvent::Ended
+            };
+            assert!(matches!(driver.deliver(event).unwrap(), Admit::Taken));
+            assert_eq!(budget.used() == 0, reset);
+            assert_eq!(conn.shared.lock().inbound.is_empty(), reset);
+        }
+    }
+
+    #[test]
+    fn tunnel_callbacks_run_after_its_state_is_unlocked() {
+        struct Check(
+            std::sync::Weak<Mutex<Shared>>,
+            Arc<std::sync::atomic::AtomicUsize>,
+        );
+        impl std::task::Wake for Check {
+            fn wake(self: Arc<Self>) {
+                let shared = self.0.upgrade().unwrap();
+                assert!(
+                    shared.try_lock().is_some(),
+                    "callback ran under the tunnel lock"
+                );
+                self.1.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            }
+        }
+        let tunnel = Tunnel::bridge().0;
+        let shared = tunnel.shared.clone();
+        let count = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let waker = Waker::from(Arc::new(Check(Arc::downgrade(&shared), count.clone())));
+        let mut driver = crate::stdlib::layer::Driver::new(
+            tunnel,
+            fictionet::Stream::new(Seed::from_u64(18)),
+            Budget::new(1 << 20),
+            fictionet::time::Instant::ZERO,
+        );
+        for ending in [false, true] {
+            {
+                let mut state = shared.lock();
+                state.reader = Some(waker.clone());
+                state.writer = Some(waker.clone());
+                state.flusher = Some(waker.clone());
+                state.gone = Some(waker.clone());
+            }
+            let event = if ending {
+                StreamEvent::Ended
+            } else {
+                StreamEvent::Data(Chunk::unpaid(b"data"))
+            };
+            assert!(matches!(driver.deliver(event).unwrap(), Admit::Taken));
+        }
+        assert_eq!(count.load(std::sync::atomic::Ordering::Relaxed), 8);
+    }
+
+    async fn held(fcx: &Cx, tunnel: RunTunnel) -> Harness<RunTunnel> {
         let mut harness = Harness::new(Seed::from_u64(1), tunnel).with_worker(TaskWorks::new(fcx));
         harness.withhold();
         harness.settle().unwrap();
@@ -434,14 +588,14 @@ mod tests {
     }
 
     /// Lets the run move the tunnel's code, then runs the stack.
-    async fn moved(fcx: &Cx, harness: &mut Harness<Tunnel>) {
+    async fn moved(fcx: &Cx, harness: &mut Harness<RunTunnel>) {
         fcx.idle().await.expect("the lab runs");
         harness.settle().unwrap();
     }
 
     /// Writes `data` and notes how its flush ended.
-    fn writes(data: &'static [u8], outcome: Outcome) -> Tunnel {
-        Tunnel::new(move |fcx, mut conn| async move {
+    fn writes(data: &'static [u8], outcome: Outcome) -> RunTunnel {
+        fictionet::run::tunnel(move |fcx, mut conn| async move {
             let flushed = fcx.until_cancelled(conn.write_all(data)).await;
             *outcome.lock() = Some(flushed);
         })
@@ -475,7 +629,7 @@ mod tests {
         block_on(lab(Seed::from_u64(1), |fcx| async move {
             let outcome = Outcome::default();
             let mut tunnel = held(&fcx, writes(b"hello", outcome.clone())).await;
-            let _ = tunnel.driver().deliver(StreamEvent::Reset).unwrap();
+            let _ = tunnel.driver(|driver, room| driver.deliver(room, StreamEvent::Reset)).unwrap().unwrap();
             tunnel.settle().unwrap();
             moved(&fcx, &mut tunnel).await;
             assert_eq!(*outcome.lock(), Some(Err(ConnError::Reset)));
@@ -511,12 +665,12 @@ mod tests {
 
     /// The tunnel's connection, taken from the code it was handed to, with
     /// the tunnel running and its writes held back.
-    async fn kept(fcx: &Cx) -> (Harness<Tunnel>, BoxedConnection) {
+    async fn kept(fcx: &Cx) -> (Harness<RunTunnel>, BoxedConnection) {
         let slot = Arc::new(Mutex::new(None));
         let kept = slot.clone();
         let tunnel = held(
             fcx,
-            Tunnel::new(move |_, conn| {
+            fictionet::run::tunnel(move |_, conn| {
                 *kept.lock() = Some(conn);
                 async {}
             }),
@@ -529,7 +683,7 @@ mod tests {
     /// Writes from `conn` until the tunnel takes no more, letting the
     /// stack below take what it will after each write. Returns the bytes
     /// written.
-    fn fill(fcx: &Cx, tunnel: &mut Harness<Tunnel>, conn: &mut BoxedConnection) -> usize {
+    fn fill(fcx: &Cx, tunnel: &mut Harness<RunTunnel>, conn: &mut BoxedConnection) -> usize {
         let piece = [7u8; 16 * 1024];
         let mut cx = Context::from_waker(Waker::noop());
         let mut total = 0;
@@ -605,7 +759,7 @@ mod tests {
         block_on(lab(Seed::from_u64(1), |fcx| async move {
             let (mut tunnel, mut conn) = kept(&fcx).await;
             let wrote = fill(&fcx, &mut tunnel, &mut conn);
-            assert!(tunnel.driver().holds_output(), "a write waits below");
+            assert!(tunnel.view().holds_output(), "a write waits below");
             assert!(wrote <= ROOM, "{wrote} bytes held, past the {ROOM} of room");
             tunnel.allow_all().unwrap();
             assert_eq!(tunnel.output().len(), wrote);

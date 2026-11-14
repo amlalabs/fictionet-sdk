@@ -3,7 +3,7 @@
 //! node pays for while they wait, and what the machine answers once as
 //! many wait as the backlog allows.
 
-use fictionet::PACKET_COST;
+use crate::stdlib::network::state::Queued;
 
 use super::*;
 
@@ -146,33 +146,33 @@ fn a_syn_past_a_full_backlog_gets_a_reset_from_a_listener_that_says_so() {
 }
 
 #[test]
-fn an_ack_that_would_finish_a_handshake_past_a_full_backlog_is_dropped_and_the_handshake_waits() {
+fn half_open_connections_reserve_the_backlog_before_any_ack_arrives() {
     let mut world = listening(Listening {
         backlog: 2,
         takes: false,
         ..Listening::default()
     });
     let ports = [50_200, 50_201, 50_202];
-    // Each SYN finds room, so each gets its SYN-ACK.
+    let before = world.live();
     send(&mut world, ports.iter().map(|&port| syn(port)).collect());
-    let iss: Vec<u32> = ports
-        .iter()
-        .map(|&port| syn_ack(&world, port).expect("a SYN-ACK"))
-        .collect();
-    send(
-        &mut world,
-        ports
-            .iter()
-            .zip(&iss)
-            .map(|(&port, &iss)| ack(port, iss))
-            .collect(),
-    );
-    assert_eq!(world.state().network.accepted(&web(&world)), 2);
-    let last = scanned(&world, ports[2]);
+    let port = web(&world);
+    assert_eq!(world.state().network.pending(&port), 2);
+    assert_eq!(world.state().network.accepted(&port), 0);
+    assert_eq!(world.live(), before + 2);
+    assert_eq!(syn_ack(&world, ports[2]), None);
     assert!(
-        world.state().network.handshaking(&last),
-        "the third handshake waits for room"
+        !world
+            .state()
+            .network
+            .handshaking(&scanned(&world, ports[2]))
     );
+    let acknowledgments = ports[..2]
+        .iter()
+        .map(|&port| ack(port, syn_ack(&world, port).expect("reserved SYN answered")))
+        .collect();
+    send(&mut world, acknowledgments);
+    assert_eq!(world.state().network.pending(&port), 2);
+    assert_eq!(world.state().network.accepted(&port), 2);
     assert!(!reset(&world, ports[2]));
 }
 
@@ -183,14 +183,19 @@ fn the_listeners_node_pays_for_each_connection_it_has_not_taken() {
     let rings = Listening {
         backlog: 16,
         takes: false,
-        rings: Some(3 * PACKET_COST),
+        rings: Some(3 * std::mem::size_of::<(ProcId, Queued<()>)>()),
         ..Listening::default()
     };
     let mut world = listening(rings);
     let before = world.live();
     let ports = 50_300..50_305;
     for port in ports.clone() {
-        assert!(finish(&mut world, port), "the SYN from {port} is answered");
+        let completed = finish(&mut world, port);
+        assert_eq!(
+            completed,
+            port < 50_303,
+            "only paid accept places answer SYNs"
+        );
     }
     assert_eq!(world.state().network.accepted(&web(&world)), 3);
     for port in ports.skip(3) {
@@ -214,4 +219,316 @@ fn the_listeners_node_pays_for_each_connection_it_has_not_taken() {
     }
     assert_eq!(world.state().accepted.len(), ports.len());
     assert!(ports.clone().all(|port| !reset(&world, port)));
+}
+
+#[derive(Debug)]
+struct Cookies;
+impl crate::stdlib::network::tcp::SynCookies for Cookies {
+    fn issue(
+        &self,
+        input: &crate::stdlib::network::tcp::CookieInput<'_>,
+    ) -> crate::stdlib::network::tcp::CookieReply {
+        let key = ring::hmac::Key::new(ring::hmac::HMAC_SHA256, input.key);
+        let mut bytes = Vec::new();
+        crate::stdlib::network::tcp::socket::put_ends(&mut bytes, [input.local, input.remote]);
+        bytes.extend_from_slice(&input.sequence.to_be_bytes());
+        bytes.extend_from_slice(&(input.now.as_secs() / 37).to_be_bytes());
+        let tag = ring::hmac::sign(&key, &bytes);
+        crate::stdlib::network::tcp::CookieReply {
+            sequence: u32::from_be_bytes(tag.as_ref()[..4].try_into().unwrap()),
+            options: Vec::new(),
+            ecn: false,
+        }
+    }
+    fn validate(
+        &self,
+        input: &crate::stdlib::network::tcp::CookieInput<'_>,
+        cookie: u32,
+    ) -> Option<crate::stdlib::network::tcp::CookieState> {
+        (self.issue(input).sequence == cookie).then_some(crate::stdlib::network::tcp::CookieState {
+            mss: 536,
+            scale: None,
+            sack: false,
+            ecn: false,
+            timestamp: None,
+        })
+    }
+}
+
+#[test]
+fn cookies_admit_a_real_peer_without_discarding_kept_handshakes() {
+    let mut world = listening(Listening {
+        backlog: 2,
+        takes: false,
+        cookies: Some(&Cookies),
+        ..Listening::default()
+    });
+    send(&mut world, vec![syn(51000), syn(51001), syn(51002)]);
+    let port = web(&world);
+    assert_eq!(world.state().network.pending(&port), 2);
+    let first = syn_ack(&world, 51000).unwrap();
+    let second = syn_ack(&world, 51001).unwrap();
+    let cookie = syn_ack(&world, 51002).unwrap();
+    send(&mut world, vec![ack(51002, cookie)]);
+    assert_eq!(world.state().network.accepted(&port), 1);
+    send(&mut world, vec![ack(51000, first)]);
+    assert_eq!(world.state().network.accepted(&port), 2);
+    assert_eq!(world.state().network.pending(&port), 3);
+    send(&mut world, vec![ack(51001, second)]);
+    assert_eq!(
+        world.state().network.accepted(&port),
+        2,
+        "a kept ACK cannot overflow the accept backlog"
+    );
+    assert!(
+        !reset(&world, 51001),
+        "the existing handshake remains available"
+    );
+    world.state_mut().listening.takes = true;
+    world.ring(world.state().program_proc.unwrap());
+    assert_eq!(world.step(world.now()), Ok(Turn::Settled));
+    assert_eq!(world.state().accepted.len(), 3);
+    assert_eq!(
+        world
+            .state()
+            .accepted
+            .iter()
+            .map(|accepted| accepted.flow.remote.port())
+            .collect::<Vec<_>>(),
+        [51002, 51000, 51001]
+    );
+    assert_eq!(world.state().network.pending(&port), 0);
+}
+
+fn send_now(world: &mut World<Web, Proc<Kinds>>, packets: Vec<Packet>) {
+    world.spawn(None, Proc::Own(Own::Send(packets)));
+    assert_eq!(world.step(world.now()), Ok(Turn::Settled));
+}
+
+#[test]
+fn unanswered_syns_from_many_addresses_leave_nothing_behind() {
+    let mut world = listening(Listening {
+        backlog: 1000,
+        takes: false,
+        ..Listening::default()
+    });
+    let before = world.live();
+    let port = web(&world);
+    let packets = (0..1000u32)
+        .map(|n| {
+            segment(
+                SocketAddr::new(Ipv4Addr::from(0x0b000000 + n).into(), 4000),
+                SocketAddr::new(SERVER, WEB),
+                7,
+                2,
+            )
+        })
+        .collect();
+    send_now(&mut world, packets);
+    assert_eq!(world.live(), before + 1000);
+    assert_eq!(world.state().network.pending(&port), 1000);
+    assert_eq!(world.state().network.accepted(&port), 0);
+    let until = world.now() + Settings::default().handshake_timeout + Duration::from_secs(1);
+    run_until(&mut world, until);
+    assert_eq!(world.live(), before);
+    assert_eq!(world.state().network.pending(&port), 0);
+    assert_eq!(world.state().network.accepted(&port), 0);
+    for n in 0..1000u32 {
+        let flow = Flow {
+            port,
+            local: SERVER,
+            remote: SocketAddr::new(Ipv4Addr::from(0x0b000000 + n).into(), 4000),
+        };
+        assert!(world.state().network.connection(&flow).is_none());
+        assert_eq!(
+            world.state().network.pending_peer(&port, flow.remote.ip()),
+            0
+        );
+    }
+}
+
+#[test]
+fn a_burst_of_reset_handshakes_leaves_no_pool_of_sockets() {
+    let mut world = listening(Listening {
+        backlog: 1000,
+        takes: false,
+        ..Listening::default()
+    });
+    let before = world.live();
+    let port = web(&world);
+    for _ in 0..2 {
+        send_now(
+            &mut world,
+            (0..1000u32)
+                .map(|n| {
+                    segment(
+                        SocketAddr::new(Ipv4Addr::from(0x0b000000 + n).into(), 4000),
+                        SocketAddr::new(SERVER, WEB),
+                        7,
+                        2,
+                    )
+                })
+                .collect(),
+        );
+        assert_eq!(world.live(), before + 1000);
+        assert_eq!(world.state().network.pending(&port), 1000);
+        send_now(
+            &mut world,
+            (0..1000u32)
+                .map(|n| {
+                    segment(
+                        SocketAddr::new(Ipv4Addr::from(0x0b000000 + n).into(), 4000),
+                        SocketAddr::new(SERVER, WEB),
+                        8,
+                        4,
+                    )
+                })
+                .collect(),
+        );
+        assert_eq!(world.live(), before);
+        assert_eq!(world.state().network.pending(&port), 0);
+    }
+}
+
+#[test]
+fn retransmitted_syn_reuses_the_existing_connection() {
+    let mut world = listening(Listening {
+        takes: false,
+        ..Listening::default()
+    });
+    let before = world.live();
+    send_now(&mut world, vec![syn(52000)]);
+    let flow = scanned(&world, 52000);
+    let route = world.state().network.connection(&flow).unwrap();
+    let sequence = syn_ack(&world, 52000).unwrap();
+    for _ in 0..4 {
+        send_now(&mut world, vec![syn(52000)]);
+        assert_eq!(world.live(), before + 1);
+        assert_eq!(world.state().network.connection(&flow), Some(route));
+        assert_eq!(world.state().network.pending(&web(&world)), 1);
+        assert!(
+            to_scanner(&world, 52000)
+                .iter()
+                .filter(|(flags, _)| flags & 0x17 == 0x12)
+                .all(|(_, seq)| *seq == sequence)
+        );
+    }
+}
+
+#[test]
+fn syns_from_no_hosts_address_get_nothing_even_when_cookies_are_used() {
+    let mut world = listening(Listening {
+        backlog: 1,
+        takes: false,
+        cookies: Some(&Cookies),
+        ..Listening::default()
+    });
+    send_now(&mut world, vec![syn(52010)]);
+    let before = world.live();
+    for source in ["0.0.0.0", "224.0.0.1", "239.1.2.3", "255.255.255.255"] {
+        let source: IpAddr = source.parse().unwrap();
+        send_now(
+            &mut world,
+            vec![segment(
+                SocketAddr::new(source, 52011),
+                SocketAddr::new(SERVER, WEB),
+                7,
+                2,
+            )],
+        );
+        assert!(world.state().returned.iter().all(|packet|Header::parse_whole(packet).is_none_or(|header|header.dst!=source)));
+    }
+    assert_eq!(world.live(), before);
+    assert_eq!(world.state().network.pending(&web(&world)), 1);
+    send_now(&mut world, vec![syn(52012)]);
+    assert!(syn_ack(&world, 52012).is_some());
+    assert_eq!(world.live(), before, "a cookie holds no connection state");
+}
+
+#[test]
+fn a_handshake_restarted_in_one_batch_uses_fresh_connection_state() {
+    let mut world = listening(Listening {
+        takes: false,
+        ..Listening::default()
+    });
+    let peer = SocketAddr::new(SCANNER, 52020);
+    let local = SocketAddr::new(SERVER, WEB);
+    send_now(
+        &mut world,
+        vec![
+            segment(peer, local, 100, 2),
+            segment(peer, local, 101, 4),
+            segment(peer, local, 300, 2),
+        ],
+    );
+    let flow = scanned(&world, peer.port());
+    let post = world
+        .state()
+        .network
+        .connection(&flow)
+        .expect("the replacement owns the flow");
+    let sequence = to_scanner(&world, peer.port())
+        .into_iter()
+        .rev()
+        .find(|(flags, _)| flags & 0x17 == 0x12)
+        .expect("the replacement answered its SYN")
+        .1;
+    send_now(
+        &mut world,
+        vec![acking(peer, local, 301, sequence.wrapping_add(1), 16)],
+    );
+    assert_eq!(world.state().network.connection(&flow), Some(post));
+    assert_eq!(world.state().network.accepted(&web(&world)), 1);
+    assert_eq!(
+        world.state().network.pending_peer(&web(&world), peer.ip()),
+        0
+    );
+    assert!(
+        !reset(&world, peer.port()),
+        "the new handshake was not reported reset"
+    );
+}
+
+#[test]
+fn resetting_one_handshake_in_a_batch_does_not_reset_another_peer() {
+    let mut world = listening(Listening {
+        takes: false,
+        ..Listening::default()
+    });
+    let first = SocketAddr::new(SCANNER, 52030);
+    let second = SocketAddr::new("198.51.100.10".parse().unwrap(), 52031);
+    let local = SocketAddr::new(SERVER, WEB);
+    send_now(
+        &mut world,
+        vec![
+            segment(first, local, 100, 2),
+            segment(first, local, 101, 4),
+            segment(second, local, 500, 2),
+        ],
+    );
+    assert_eq!(
+        world.state().network.pending_peer(&web(&world), first.ip()),
+        0
+    );
+    assert_eq!(
+        world
+            .state()
+            .network
+            .pending_peer(&web(&world), second.ip()),
+        1
+    );
+    let sequence = syn_ack(&world, second.port()).unwrap();
+    send_now(
+        &mut world,
+        vec![acking(second, local, 501, sequence.wrapping_add(1), 16)],
+    );
+    assert_eq!(world.state().network.accepted(&web(&world)), 1);
+    assert_eq!(
+        world
+            .state()
+            .network
+            .pending_peer(&web(&world), second.ip()),
+        0
+    );
+    assert!(!reset(&world, second.port()));
 }

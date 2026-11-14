@@ -184,7 +184,7 @@ pub(super) struct Queued {
 #[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_verify)]
 impl End {
     #[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_spec(result =>
-        ensures result.inbox@ == vstd::seq::Seq::<Queued>::empty(), result.held == 0
+        ensures result.inbox@ == vstd::seq::Seq::<Queued>::empty(), result.held == 0, result.open
     ))]
     fn new() -> End {
         End {
@@ -200,8 +200,16 @@ impl End {
 
 impl End {
     /// Whether the owner waits for anything here.
+    #[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_verify)]
     pub(super) fn waited(&self) -> bool {
-        self.recv_wait || self.send_wait.is_some() || self.take_wait
+        self.recv_wait || self.sends()
+    }
+
+    /// Whether its owner waits to send from it, or for a take at the
+    /// other end.
+    #[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_verify)]
+    pub(super) fn sends(&self) -> bool {
+        self.send_wait.is_some() || self.take_wait
     }
 
     /// Forgets everything the owner waits for here. The packets queued,
@@ -343,9 +351,17 @@ impl Link {
     }
 
     /// This link with the end at `side` belonging to `owner`.
-    pub(super) fn owned_by(mut self, side: Side, owner: Option<ProcId>) -> Link {
-        self.owners[side.index()] = owner;
-        self
+    #[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_spec(result =>
+        ensures result == (Link { owners: result.owners, ..self }),
+            result.owner_at(side) == owner,
+            forall|other: Side| other != side ==> result.owner_at(other) == self.owner_at(other),
+    ))]
+    pub(super) fn owned_by(self, side: Side, owner: Option<ProcId>) -> Link {
+        let owners = match side {
+            Side::Inside => [owner, self.owners[1]],
+            Side::Outside => [self.owners[0], owner],
+        };
+        Link { owners, ..self }
     }
 }
 

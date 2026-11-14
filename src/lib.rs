@@ -228,7 +228,7 @@
 //!         self.out.take()
 //!     }
 //!
-//!     fn take_event(&mut self) -> Option<Infallible> {
+//!     fn take_event(&mut self, _env: &mut fictionet::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<Infallible> {
 //!         None
 //!     }
 //! }
@@ -370,8 +370,8 @@ mod packet_queue;
 #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
 #[doc(hidden)]
 pub mod relay;
-pub use entropy::{Entropy, Seed, SeededEntropy, Stream};
-mod run;
+pub use entropy::{Entropy, Label, Seed, SeededEntropy, Stream};
+pub mod run;
 pub mod stdlib;
 pub mod sync;
 #[allow(unsafe_code, reason = "operating system entropy")]
@@ -413,7 +413,7 @@ pub use run::{
     RunProc, RunWake,
 };
 pub use run::{
-    InRegion, JobRegion, JobStart, KeptAsk, Outside, RunBoxed, RunBoxedWork, RunPickStep, RunWork,
+    InRegion, JobRegion, JobStart, Keeping, KeptAsk, KeptWorks, WorkProc, Outside, RunBoxed, RunBoxedWork, RunPickStep, RunWork,
     Spawn, Spawned, TaskWorks, Waking,
 };
 pub use sys::random_bytes;

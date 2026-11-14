@@ -15,8 +15,9 @@ use fictionet_buf::{FIXED_PLACES, Fork, IndexedTable, Keys, Seq};
 /// moves, and whatever waits for the table's [`next`](Self::next) time
 /// always waits for a later one.
 ///
-/// Its proof size `N`, the most timers it holds under Kani, is chosen
-/// where it is declared, as for the containers it is made of.
+/// The earliest timer stays inline, so a single timer allocates nothing.
+/// Additional timers use an indexed table; its proof size `N` bounds
+/// that table under Kani, as for the containers it is made of.
 pub struct Timetable<T: Ord + Copy, const N: usize = FIXED_PLACES> {
     entries: Entries<T, N>,
     /// The first timer this table's stack asked for at a time not later
@@ -24,10 +25,10 @@ pub struct Timetable<T: Ord + Copy, const N: usize = FIXED_PLACES> {
     refused: Option<Refused>,
 }
 
-/// The armed timers themselves: each by when it is due and the arming
-/// that orders it among the timers due at that time, and found by its
-/// name through the table's index, so each fact is kept once.
+/// The earliest timer and the remaining indexed timers. The arming
+/// orders equal deadlines, and each timer is stored exactly once.
 pub(super) struct Entries<T: Ord + Copy, const N: usize> {
+    first: Option<((Instant, u64), Named<T>)>,
     by_time: IndexedTable<(Instant, u64), Named<T>, N>,
     /// How many times a timer has been armed: the next arming's number.
     armed: u64,
@@ -48,7 +49,52 @@ impl<T: Ord + Copy> Keys for Named<T> {
 impl<T: Ord + Copy, const N: usize> Entries<T, N> {
     /// When `timer` is due, and its arming, if it is armed.
     fn find(&self, timer: T) -> Option<(Instant, u64)> {
-        self.by_time.matching(timer).next().map(|(when, _)| when)
+        self.first
+            .as_ref()
+            .filter(|(_, named)| named.0 == timer)
+            .map(|(when, _)| *when)
+            .or_else(|| self.by_time.matching(timer).next().map(|(when, _)| when))
+    }
+
+    fn first(&self) -> Option<(&(Instant, u64), &Named<T>)> {
+        self.first.as_ref().map(|(when, named)| (when, named))
+    }
+
+    fn iter(&self) -> impl Iterator<Item = (&(Instant, u64), &Named<T>)> {
+        self.first().into_iter().chain(self.by_time.iter())
+    }
+
+    fn len(&self) -> usize {
+        usize::from(self.first.is_some()) + self.by_time.len()
+    }
+
+    fn insert(&mut self, when: (Instant, u64), named: Named<T>) {
+        match &mut self.first {
+            None => self.first = Some((when, named)),
+            Some(first) if when < first.0 => {
+                let (when, named) = std::mem::replace(first, (when, named));
+                self.by_time.insert(when, named);
+            }
+            Some(_) => {
+                self.by_time.insert(when, named);
+            }
+        }
+    }
+
+    fn remove(&mut self, when: &(Instant, u64)) -> Option<Named<T>> {
+        if self.first.as_ref().is_some_and(|(first, _)| first == when) {
+            let (_, named) = self.first.take().unwrap();
+            self.first = self.by_time.pop_first();
+            Some(named)
+        } else {
+            self.by_time.remove(when)
+        }
+    }
+
+    fn pop_first(&mut self) -> Option<((Instant, u64), Named<T>)> {
+        let first = self.first.take()?;
+        self.first = self.by_time.pop_first();
+        Some(first)
     }
 }
 
@@ -75,6 +121,7 @@ impl<T: Ord + Copy + Fork, const N: usize> Fork for Timetable<T, N> {
     fn fork(&self) -> Timetable<T, N> {
         Timetable {
             entries: Entries {
+                first: self.entries.first.fork(),
                 by_time: self.entries.by_time.fork(),
                 armed: self.entries.armed,
             },
@@ -87,7 +134,8 @@ impl<T: Ord + Copy + Fork, const N: usize> Fork for Timetable<T, N> {
 /// in the same order, and wait on the same refusal: they fire the same.
 impl<T: Ord + Copy, const N: usize> PartialEq for Timetable<T, N> {
     fn eq(&self, other: &Timetable<T, N>) -> bool {
-        self.entries.by_time == other.entries.by_time
+        self.entries.first == other.entries.first
+            && self.entries.by_time == other.entries.by_time
             && self.entries.armed == other.entries.armed
             && self.refused == other.refused
     }
@@ -97,6 +145,7 @@ impl<T: Ord + Copy, const N: usize> Eq for Timetable<T, N> {}
 
 impl<T: Ord + Copy + std::hash::Hash, const N: usize> std::hash::Hash for Timetable<T, N> {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.entries.first.hash(state);
         self.entries.by_time.hash(state);
         self.entries.armed.hash(state);
         (self.refused)
@@ -109,13 +158,13 @@ impl<T: Ord + Copy + std::hash::Hash, const N: usize> std::hash::Hash for Timeta
 /// world's clock.
 impl<T: Ord + Copy, const N: usize> fictionet::world::Rebase for Timetable<T, N> {
     fn rebase(&mut self, basis: &mut fictionet::world::Basis) {
-        let mut armed = Vec::with_capacity(self.entries.by_time.len());
-        while let Some(entry) = self.entries.by_time.pop_first() {
+        let mut armed = Vec::with_capacity(self.entries.len());
+        while let Some(entry) = self.entries.pop_first() {
             armed.push(entry);
         }
         for ((mut at, arming), named) in armed {
             basis.time(&mut at);
-            self.entries.by_time.insert((at, arming), named);
+            self.entries.insert((at, arming), named);
         }
     }
 }
@@ -149,6 +198,7 @@ impl<T: Ord + Copy, const N: usize> Timetable<T, N> {
     pub fn new() -> Timetable<T, N> {
         Timetable {
             entries: Entries {
+                first: None,
                 by_time: IndexedTable::new(),
                 armed: 0,
             },
@@ -182,7 +232,7 @@ impl<T: Ord + Copy, const N: usize> Timetable<T, N> {
 
     /// When the timer due first goes off.
     pub fn next(&self) -> Option<Instant> {
-        self.entries.by_time.first().map(|(&(at, _), _)| at)
+        self.entries.first().map(|(&(at, _), _)| at)
     }
 
     /// When `timer` goes off, if it is armed.
@@ -192,17 +242,17 @@ impl<T: Ord + Copy, const N: usize> Timetable<T, N> {
 
     /// Disarms every timer.
     pub fn clear(&mut self) {
-        while self.entries.by_time.pop_first().is_some() {}
+        while self.entries.pop_first().is_some() {}
     }
 
     /// How many timers are armed.
     pub fn len(&self) -> usize {
-        self.entries.by_time.len()
+        self.entries.len()
     }
 
     /// Whether none are armed.
     pub fn is_empty(&self) -> bool {
-        self.entries.by_time.is_empty()
+        self.entries.first.is_none()
     }
 
     /// The armed timers in the order they fire, each with its time as
@@ -221,7 +271,6 @@ impl<T: Ord + Copy, const N: usize> Timetable<T, N> {
         };
         let armed = self
             .entries
-            .by_time
             .iter()
             .map(|(&(at, _), timer)| (relative(at), timer.0))
             .collect();
@@ -252,11 +301,11 @@ impl<T: Ord + Copy> Timetable<T> {
 
 impl<T: Ord + Copy, const N: usize> Entries<T, N> {
     fn take_due(&mut self, now: Instant) -> Option<T> {
-        let (&(at, _), _) = self.by_time.first()?;
+        let (&(at, _), _) = self.first()?;
         if at > now {
             return None;
         }
-        let (_, Named(timer)) = self.by_time.pop_first()?;
+        let (_, Named(timer)) = self.pop_first()?;
         Some(timer)
     }
 }
@@ -330,18 +379,18 @@ impl<T: Ord + Copy, const N: usize> Alarms<T> for Entries<T, N> {
             return Err(NotAfterNow { at, now });
         }
         if let Some(when) = armed {
-            self.by_time.remove(&when);
+            self.remove(&when);
         }
         let arming = self.armed;
         self.armed += 1;
-        self.by_time.insert((at, arming), Named(timer));
+        self.insert((at, arming), Named(timer));
         Ok(())
     }
 
     fn disarm(&mut self, timer: &T) -> bool {
         match self.find(*timer) {
             Some(when) => {
-                self.by_time.remove(&when);
+                self.remove(&when);
                 true
             }
             None => false,
@@ -350,13 +399,13 @@ impl<T: Ord + Copy, const N: usize> Alarms<T> for Entries<T, N> {
 
     fn disarm_where(&mut self, which: &mut dyn FnMut(&T) -> bool) {
         let mut gone: Seq<(Instant, u64), N> = Seq::new();
-        for (when, Named(timer)) in self.by_time.iter() {
+        for (when, Named(timer)) in self.iter() {
             if which(timer) {
                 gone.push(*when);
             }
         }
         while let Some(when) = gone.pop() {
-            self.by_time.remove(&when);
+            self.remove(&when);
         }
     }
 }

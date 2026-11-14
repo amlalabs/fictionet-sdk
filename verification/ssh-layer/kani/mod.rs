@@ -94,6 +94,7 @@ fn ssh_output_buffer() {
 // `next_bytes`'s result here, and `without_exit` asserts that an open
 // buffer refuses an empty write, which it does not.
 #[kani::proof]
+#[kani::should_panic]
 fn ssh_receive_without_bound() {
     let available: u32 = kani::any();
     let n: u32 = kani::any();
@@ -103,6 +104,7 @@ fn ssh_receive_without_bound() {
 }
 
 #[kani::proof]
+#[kani::should_panic]
 fn ssh_send_without_bound() {
     let available: u32 = kani::any();
     let n: u32 = kani::any();
@@ -111,6 +113,7 @@ fn ssh_send_without_bound() {
 }
 
 #[kani::proof]
+#[kani::should_panic]
 fn ssh_output_without_count() {
     let mut out = std::mem::ManuallyDrop::new(Output::default());
     out.bytes = kani::any();
@@ -124,6 +127,7 @@ fn ssh_output_without_count() {
 }
 
 #[kani::proof]
+#[kani::should_panic]
 fn ssh_output_without_limit() {
     let current: usize = kani::any();
     kani::assume(current <= OUTPUT_LIMIT);
@@ -134,6 +138,7 @@ fn ssh_output_without_limit() {
 }
 
 #[kani::proof]
+#[kani::should_panic]
 fn ssh_output_without_exit() {
     let mut out = std::mem::ManuallyDrop::new(Output::default());
     out.exited = true;

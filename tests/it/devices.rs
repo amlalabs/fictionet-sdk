@@ -1047,7 +1047,7 @@ fn a_modbus_client_reads_and_writes_controller_memory_over_the_network() {
         let (tx, mut rx) = mpsc::unbounded_channel();
         let client = client_host(tx, |fcx: Cx, machine: Endpoints| async move {
             let to = SocketAddr::new(PLC_AT.into(), 502);
-            let mut conn = machine.tcp.connect(&fcx, to).await.unwrap();
+            let mut conn = fcx.run(machine.tcp.connect(&fcx, to)).await.unwrap();
             let mut client = views::Client::new(1);
             // The startup routine sets the setpoints; write after it.
             fcx.sleep(ms(200)).await.unwrap();
@@ -1117,7 +1117,7 @@ fn list_identity_and_the_identity_object_answer_from_the_device() {
         let (tx, mut rx) = mpsc::unbounded_channel();
         let client = client_host(tx, |fcx: Cx, machine: Endpoints| async move {
             let to = SocketAddr::new(PLC_AT.into(), enip::PORT);
-            let mut conn = machine.tcp.connect(&fcx, to).await.unwrap();
+            let mut conn = fcx.run(machine.tcp.connect(&fcx, to)).await.unwrap();
             let list = enip_call(
                 &fcx,
                 &mut conn,

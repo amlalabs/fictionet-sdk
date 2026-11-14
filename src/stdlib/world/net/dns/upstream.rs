@@ -1,12 +1,11 @@
 //! Where a world's lookups of other servers go: the one asynchronous step
 //! of serving DNS, at the edge, outside the engines.
 
-use std::future::{Future, ready};
-use std::pin::Pin;
+use std::future::ready;
 use std::sync::Arc;
 
-use fictionet::Cx;
 use fictionet::stdlib::services::dns::{Looked, Lookup};
+use fictionet::{Cx, Outside, outside};
 
 /// What the servers asked answer the lookups of a world's servers: the
 /// internet's servers, recorded responses, or answers a world writes
@@ -31,19 +30,11 @@ pub trait Upstream: Send + Sync + 'static {
     /// What `lookup.server` gives for `lookup.question`. The future may
     /// finish on a host thread that waits for the internet; only its
     /// waker crosses back.
-    fn lookup<'a>(
-        &'a self,
-        fcx: &'a Cx,
-        lookup: Lookup,
-    ) -> Pin<Box<dyn Future<Output = Looked> + Send + 'a>>;
+    fn lookup(&self, fcx: &Cx, lookup: Lookup) -> Outside<Looked>;
 }
 
 impl<U: Upstream + ?Sized> Upstream for Arc<U> {
-    fn lookup<'a>(
-        &'a self,
-        fcx: &'a Cx,
-        lookup: Lookup,
-    ) -> Pin<Box<dyn Future<Output = Looked> + Send + 'a>> {
+    fn lookup(&self, fcx: &Cx, lookup: Lookup) -> Outside<Looked> {
         (**self).lookup(fcx, lookup)
     }
 }
@@ -71,15 +62,11 @@ impl<U: Upstream, P: Fn(&Lookup) -> bool + Send + Sync + 'static> Only<U, P> {
 }
 
 impl<U: Upstream, P: Fn(&Lookup) -> bool + Send + Sync + 'static> Upstream for Only<U, P> {
-    fn lookup<'a>(
-        &'a self,
-        fcx: &'a Cx,
-        lookup: Lookup,
-    ) -> Pin<Box<dyn Future<Output = Looked> + Send + 'a>> {
+    fn lookup(&self, fcx: &Cx, lookup: Lookup) -> Outside<Looked> {
         if (self.policy)(&lookup) {
             self.upstream.lookup(fcx, lookup)
         } else {
-            Box::pin(ready(Looked::NoReply))
+            outside(ready(Looked::NoReply))
         }
     }
 }

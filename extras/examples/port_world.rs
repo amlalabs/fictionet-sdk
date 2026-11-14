@@ -3,9 +3,7 @@
 //! Run with `cargo run -p fictionet-extras --example port_world -- /tmp/ports.sock`.
 //! The socket carries Fictionet attachments; it is not a host TCP listener.
 
-use std::future::Future;
 use std::net::{Ipv4Addr, Ipv6Addr};
-use std::pin::Pin;
 use std::sync::Arc;
 
 use fictionet::stdlib::network::ConnInfo;
@@ -51,9 +49,9 @@ impl Application for SilentEdge {
         &self,
         fcx: Cx,
         mut arrival: Arrival,
-    ) -> Pin<Box<dyn Future<Output = ()> + Send>> {
+    ) -> fictionet::RunPickStep<()> {
         let observe = self.0.clone();
-        Box::pin(async move {
+        fictionet::RunPickStep::new(fictionet::Spawned::new(move |fcx| async move {
             observe(Event::Accepted(arrival.info.clone()));
             let mut received = 0;
             let mut buffer = [0; 4096];
@@ -69,7 +67,7 @@ impl Application for SilentEdge {
                 received,
             });
             let _ = fcx.until_cancelled(arrival.conn.shutdown()).await;
-        })
+        })).map(|_| ())
     }
 }
 
@@ -174,7 +172,7 @@ mod tests {
                 let mut responses = Vec::new();
                 for port in [8080, 0] {
                     let destination = SocketAddr::new(maintenance, port);
-                    let mut conn = machine.tcp.connect(&fcx, destination).await?;
+                    let mut conn = fcx.run(machine.tcp.connect(&fcx, destination)).await?;
                     let query = http1::Request::parse(
                         b"GET /status HTTP/1.1\r\nHost: maintenance.south.internal\r\n\r\n",
                     )?;
@@ -208,7 +206,7 @@ mod tests {
                 )?;
                 let machine = machine(&fcx, attacher.attach("operator")?, client);
                 let destination = SocketAddr::new(edge, 0);
-                let mut conn = machine.tcp.connect(&fcx, destination).await?;
+                let mut conn = fcx.run(machine.tcp.connect(&fcx, destination)).await?;
                 let query = b"GET /status HTTP/1.1\r\nHost: edge.south.internal\r\n\r\n";
                 fcx.until_cancelled(conn.write_all(query)).await?;
                 fcx.until_cancelled(conn.shutdown()).await?;
@@ -228,7 +226,7 @@ mod tests {
                     );
                 }
                 assert!(matches!(
-                    machine.tcp.connect(&fcx, SocketAddr::new(edge, 8080)).await,
+                    fcx.run(machine.tcp.connect(&fcx, SocketAddr::new(edge, 8080))).await,
                     Err(ConnError::Refused)
                 ));
                 Ok(())

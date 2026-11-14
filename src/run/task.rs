@@ -8,23 +8,22 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Weak};
 use std::task::{Context, Poll, Wake, Waker};
 
-use super::fabric::{Handover, RunListener};
+use super::fabric::RunListener;
 use super::region::{Join, RegionId, Regions};
 use super::{Inbox, RunProc, RunShared};
 use crate::JoinError;
 use crate::cx::is_cancel;
 use crate::stdlib::layer::{ByteStream, Datagrams, Top};
-use crate::stdlib::network::net::{EndHost, Programs};
+use crate::stdlib::network::TaskWaker;
+use crate::stdlib::network::net::Programs;
 use crate::stdlib::network::{
-    Accepted, ConnectionWake, Listened, Listeners, MachineId, NetState, Network, Port,
+    ConnectionWake, Listened, Listeners, MachineId, NetState, Network, Port,
 };
 use crate::stdlib::proc::Procs;
-use crate::stdlib::services::stack::Boxed;
 use crate::time::Instant;
 use crate::world::{AskId, Env, LinkEnd, ProcId, Step};
-use crate::{Seed, Stream};
+use crate::Stream;
 use fictionet_buf::{StackWake, Table, TaskHold};
-use std::convert::Infallible;
 use std::net::SocketAddr;
 
 /// The future of a task.
@@ -56,7 +55,9 @@ pub struct AsyncState {
     pub(crate) wake_all: bool,
     /// The stdlib's network state, which its steps reach through
     /// [`Network`].
-    network: NetState,
+    network: NetState<Option<super::fabric::AcceptedConnection>>,
+    pub(crate) transport_connections:
+        BTreeMap<ProcId, crate::stdlib::network::tcp::ConnectionRecord>,
     /// The run's shared part, which a step that is not a task reaches to
     /// start a job's task ([`Spawn`](super::Spawn)). Set when the run
     /// starts.
@@ -69,7 +70,8 @@ pub struct AsyncState {
     listeners: Table<Port, Listened<RunListener>>,
     /// The seed of each machine of the run's ([`fabric::machine`](super::fabric::machine)),
     /// which its random stream starts from when a fabric opens it.
-    pub(super) machines: BTreeMap<MachineId, Seed>,
+    pub(super) machines: BTreeMap<MachineId, super::fabric::MachineState>,
+    pub(super) machine_commands: BTreeMap<MachineId, super::fabric::WeakMachine>,
     /// What the run's fabrics open as their own elements, each under the
     /// key a task rang it in with ([`fabric::open`](super::fabric::open)),
     /// until the fabric takes it.
@@ -84,8 +86,82 @@ pub struct AsyncState {
 }
 
 impl Network for AsyncState {
-    fn network(&mut self) -> &mut NetState {
+    type Connection = Option<super::fabric::AcceptedConnection>;
+    fn tcp_settings(&mut self, machine: MachineId) -> crate::stdlib::network::tcp::Settings {
+        self.machine_commands
+            .get(&machine)
+            .and_then(super::fabric::WeakMachine::upgrade)
+            .map_or_else(Default::default, |handle| handle.transport_settings())
+    }
+
+    fn isolated_peer(&mut self, machine: MachineId, peer: std::net::IpAddr) -> bool {
+        self.machine_commands
+            .get(&machine)
+            .and_then(super::fabric::WeakMachine::upgrade)
+            .is_some_and(|handle| handle.peer_is_isolated(peer))
+    }
+
+    fn port_refused(&mut self, port: Port, peer: SocketAddr, local: SocketAddr) {
+        if let Some(handle) = self
+            .machine_commands
+            .get(&port.machine)
+            .and_then(super::fabric::WeakMachine::upgrade)
+        {
+            handle.refused(port.protocol, peer, local);
+        }
+    }
+
+    fn port_released(&mut self, port: Port) {
+        self.listeners.remove(&port);
+        if let Some(handle) = self
+            .machine_commands
+            .get(&port.machine)
+            .and_then(super::fabric::WeakMachine::upgrade)
+        {
+            handle.release(port.protocol, port.number);
+        }
+    }
+
+    fn network(&mut self) -> &mut NetState<Self::Connection> {
         &mut self.network
+    }
+
+    fn connection_changed(
+        &mut self,
+        flow: crate::stdlib::network::Flow,
+        proc: ProcId,
+        change: crate::stdlib::network::tcp::ConnectionChange,
+        handshake: Option<&crate::stdlib::network::tcp::Handshake>,
+    ) {
+        use crate::stdlib::network::tcp::ConnectionChange;
+        if !self.transport_connections.contains_key(&proc)
+            && let Some(Some(connection)) = self.network.pending_connection(&flow)
+            && let Some(record) = connection.record()
+        {
+            record.registered(proc, flow.port.machine);
+            self.transport_connections.insert(proc, record);
+        }
+        if let Some(record) = self.transport_connections.get(&proc) {
+            record.changed(change, handshake);
+        }
+        if matches!(change, ConnectionChange::Connected)
+            && self
+                .network
+                .pending_connection(&flow)
+                .is_some_and(|connection| {
+                    matches!(
+                        connection,
+                        Some(super::fabric::AcceptedConnection(
+                            super::fabric::AcceptedKind::Application(_)
+                        ))
+                    )
+                })
+        {
+            self.network.take_connection(&flow);
+        }
+        if matches!(change, ConnectionChange::Retired) {
+            self.transport_connections.remove(&proc);
+        }
     }
 }
 
@@ -103,7 +179,24 @@ impl Programs<RunProc> for AsyncState {
         env.state()
             .machines
             .get(&machine)
-            .map(|&seed| Stream::new(seed))
+            .map(|machine| Stream::new(machine.seed))
+    }
+
+    fn run(
+        env: &mut Env<'_, AsyncState, RunProc>,
+        machine: MachineId,
+        node: crate::world::BudgetId,
+        post: LinkEnd,
+        entropy: &mut Stream,
+    ) {
+        if let Some(handle) = env
+            .state()
+            .machine_commands
+            .get(&machine)
+            .and_then(super::fabric::WeakMachine::upgrade)
+        {
+            handle.run(env, machine, node, post, entropy);
+        }
     }
 }
 
@@ -127,8 +220,6 @@ pub struct RunWake {
     stack: Arc<StackWake>,
     /// The ask, once the first step made it.
     ask: Option<AskId>,
-    /// What it hands the listener at the end of the handshake.
-    handover: Option<Handover>,
 }
 
 impl Default for RunWake {
@@ -139,18 +230,6 @@ impl Default for RunWake {
             hold,
             stack,
             ask: None,
-            handover: None,
-        }
-    }
-}
-
-impl RunWake {
-    /// A wake that hands `handover` to its listener once the handshake is
-    /// done.
-    pub(super) fn handing(handover: Handover) -> RunWake {
-        RunWake {
-            handover: Some(handover),
-            ..RunWake::default()
         }
     }
 }
@@ -183,12 +262,6 @@ impl<P> ConnectionWake<AsyncState, P> for RunWake {
             env.forget(ask);
         }
     }
-
-    fn established(&mut self, env: &mut Env<'_, AsyncState, P>, accepted: &Accepted) {
-        if let Some(handover) = self.handover.take() {
-            handover.hand(env.state(), accepted);
-        }
-    }
 }
 
 /// The run's tasks, as its state keeps them.
@@ -202,8 +275,6 @@ pub(super) struct Tasks {
     pub(super) next: u64,
     /// The task being polled now.
     pub(super) current: Option<u64>,
-    /// How many times a task has been stepped.
-    pub(super) stepped: u64,
     /// The last name given to a timer.
     pub(super) next_timer: u64,
     /// The run's turns so far, raised at the start of each.
@@ -218,7 +289,7 @@ pub(super) struct Tasks {
 /// turns: past this many polls, the task waits for the next turn. It is
 /// the same 64 as the stdlib's tasks, which yield after 64 packets in a
 /// row.
-pub(super) const POLLS_PER_TURN: u32 = 64;
+pub(super) const POLLS_PER_TURN: u32 = crate::world::TURN as u32;
 
 /// What the state keeps of one task.
 pub(super) struct Entry {
@@ -258,6 +329,15 @@ pub(super) struct NewTask {
 }
 
 impl AsyncState {
+    pub(crate) fn poll_region_done(&mut self, id: RegionId, waker: &Waker) -> bool {
+        let inside = self
+            .tasks
+            .current
+            .and_then(|seq| self.tasks.live.get(&seq))
+            .is_some_and(|entry| entry.region == id);
+        self.regions.poll_done(id, usize::from(inside), waker)
+    }
+
     /// Admits a task to `region` and gives it its place in spawn order,
     /// with a join kept for it. `None` if the region has completed: the
     /// future is dropped.
@@ -489,28 +569,6 @@ impl AsyncState {
     }
 }
 
-/// The state of a world whose procs are tasks woken by wakers, as a run's
-/// is, for the stdlib's handle connections: a TCP connection or UDP socket
-/// whose endpoint is driven by a task of its own, and the tunnel. Such a
-/// connection keeps the waker of the task being stepped while it waits,
-/// and wakes it when it can move on, which readies the task. The core does
-/// not see that wait, so a proc that waits this way cannot be forked or
-/// explored.
-///
-/// It goes with the handles: TCP and UDP's when their connections become
-/// procs of their own (M5.T), and the tunnel's when the stack runner
-/// hands over a connection that is a step. `cargo xtask stdlib-generic`
-/// allows the bound only in those files until then.
-pub(crate) trait TaskWaker<P>: Sized {
-    /// The waker of the task being stepped.
-    ///
-    /// # Panics
-    ///
-    /// Where no task is being stepped, such as in a proc of the world
-    /// that is not a task.
-    fn task_waker(&mut self) -> Waker;
-}
-
 impl TaskWaker<RunProc> for AsyncState {
     fn task_waker(&mut self) -> Waker {
         let tasks = &self.tasks;
@@ -670,7 +728,6 @@ impl Step<AsyncState, RunProc> for Async {
         }
         let state = env.state();
         state.tasks.current = Some(seq);
-        state.tasks.stepped += 1;
         let entry = state
             .tasks
             .live
@@ -745,7 +802,7 @@ impl Step<AsyncState, RunProc> for Async {
 pub struct AsyncProcs;
 
 impl Procs for AsyncProcs {
-    type Own = Async;
+    type Own = RunOwn;
     /// A run's connections run any stack, whose work runs in the run's
     /// tasks.
     type Stack = super::RunBoxed<ByteStream, Top>;
@@ -753,16 +810,50 @@ impl Procs for AsyncProcs {
     type Wake = RunWake;
     /// A run's sockets run any stack that asks the world for no work, as
     /// its connections do.
-    type Socket = Boxed<Datagrams<SocketAddr>, Top, Infallible>;
+    type Socket = super::RunBoxed<Datagrams<SocketAddr>>;
+    type Transport = crate::stdlib::network::tcp::Stack;
+    type Factory = crate::stdlib::network::tcp::Factory;
     type Element = crate::stdlib::world::net::WorldElem;
     /// A run's machines are the stdlib's, whose programs are the run's
     /// tasks.
-    type Machine = EndHost<RunListener>;
+    type Machine = super::fabric::RunHost;
+}
+
+/// A run task or work whose lifetime follows a connection handle.
+pub enum RunOwn {
+    /// A future polled at the runtime boundary.
+    Task(Async),
+    /// Work owned independently of the task holding its connection.
+    Work(super::RunPickStep<()>),
+}
+
+impl Step<AsyncState, RunProc> for RunOwn {
+    type Output = ();
+
+    fn step(&mut self, env: &mut Env<'_, AsyncState, RunProc>) -> Poll<()> {
+        match self {
+            Self::Task(task) => task.step(env),
+            Self::Work(work) => work.step(env),
+        }
+    }
+
+    fn cancel(self, env: &mut Env<'_, AsyncState, RunProc>) {
+        match self {
+            Self::Task(task) => task.cancel(env),
+            Self::Work(work) => work.cancel(env),
+        }
+    }
+}
+
+impl From<RunOwn> for RunProc {
+    fn from(own: RunOwn) -> RunProc {
+        RunProc::Own(own)
+    }
 }
 
 impl From<Async> for RunProc {
     fn from(task: Async) -> RunProc {
-        RunProc::Own(task)
+        RunProc::Own(RunOwn::Task(task))
     }
 }
 

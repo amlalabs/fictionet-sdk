@@ -26,7 +26,6 @@ use std::borrow::Borrow;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::net::{IpAddr, SocketAddr};
 
-use fictionet::Entropy;
 use fictionet::stdlib::network::Transport;
 use fictionet::stdlib::protocols::dns::dnssec::rdata::DNSSECRData;
 use fictionet::stdlib::protocols::dns::dnssec::{
@@ -1138,7 +1137,7 @@ impl<V: Verify> Resolver<V> {
         relay_cd: bool,
         tree: TreeId,
         depth: u8,
-        entropy: &dyn Entropy,
+        entropy: &mut fictionet::Stream,
     ) -> Dep {
         let local = question_of(&key).and_then(|asked| self.local_outcomes(&asked));
         if let Some((outcome, rest)) = local.and_then(split) {
@@ -1204,7 +1203,7 @@ impl<V: Verify> Resolver<V> {
     /// Decides lookup `id`'s next step from what the cache holds now: an
     /// answer, a query to a server of the deepest zone cut it knows, the
     /// lookups that step needs first, or failure.
-    fn plan(&mut self, id: LookupId, entropy: &dyn Entropy) {
+    fn plan(&mut self, id: LookupId, entropy: &mut fictionet::Stream) {
         let Some(lookup) = self.graph.lookups.get(&id) else {
             return;
         };
@@ -1424,7 +1423,7 @@ impl<V: Verify> Resolver<V> {
         key: &Key,
         found: Found,
         bounded: bool,
-        entropy: &dyn Entropy,
+        entropy: &mut fictionet::Stream,
     ) {
         let Some(lookup) = self.graph.lookups.get_mut(&id) else {
             return;
@@ -1456,7 +1455,7 @@ impl<V: Verify> Resolver<V> {
     /// that the cache did not keep, such as with TTL 0, become the
     /// lookup's delegation, which serves it alone (RFC 1035 §7.4). A
     /// failure, or no NS RRset, ends the lookup.
-    fn primed(&mut self, id: LookupId, outcome: Outcome, entropy: &dyn Entropy) {
+    fn primed(&mut self, id: LookupId, outcome: Outcome, entropy: &mut fictionet::Stream) {
         let sets = match outcome {
             Outcome::Failure(why) => return self.finish(id, Found::fresh(Outcome::Failure(why))),
             Outcome::Data { sets, .. } => sets,
@@ -1638,7 +1637,7 @@ impl<V: Verify> Resolver<V> {
         zone: LowerName,
         servers: Vec<SocketAddr>,
         forwarded: bool,
-        entropy: &dyn Entropy,
+        entropy: &mut fictionet::Stream,
     ) {
         let servers = self.servers.band(&servers, self.now);
         let index = entropy.random_below(servers.len() as u64) as usize;
@@ -1691,7 +1690,7 @@ impl<V: Verify> Resolver<V> {
     }
 
     /// Sends one query for lookup `id` and waits for it.
-    fn send(&mut self, id: LookupId, asking: Asking, entropy: &dyn Entropy) {
+    fn send(&mut self, id: LookupId, asking: Asking, entropy: &mut fictionet::Stream) {
         let Asking {
             zone,
             to,
@@ -1721,7 +1720,7 @@ impl<V: Verify> Resolver<V> {
             name = randomise_case(&name, entropy);
         }
         let mut bytes = [0u8; 2];
-        entropy.fill_random(&mut bytes);
+        entropy.fill(&mut bytes);
         let message_id = u16::from_be_bytes(bytes);
         let question = Query::query(name, question.query_type());
         let mut message = Message::new(message_id, MessageType::Query, OpCode::Query);
@@ -1821,7 +1820,7 @@ impl<V: Verify> Resolver<V> {
         from: SocketAddr,
         transport: Transport,
         bytes: &[u8],
-        entropy: &dyn Entropy,
+        entropy: &mut fictionet::Stream,
     ) {
         let message = match self.matching(token, from, transport, bytes) {
             Ok(message) => message,
@@ -1852,7 +1851,12 @@ impl<V: Verify> Resolver<V> {
     }
 
     /// Takes an exchange that ended without a reply.
-    pub(super) fn failed(&mut self, token: Token, failure: ExchangeFailure, entropy: &dyn Entropy) {
+    pub(super) fn failed(
+        &mut self,
+        token: Token,
+        failure: ExchangeFailure,
+        entropy: &mut fictionet::Stream,
+    ) {
         if let Err(why) = self.outstanding(token) {
             return self.ignore(token, None, why);
         }
@@ -1876,7 +1880,7 @@ impl<V: Verify> Resolver<V> {
     }
 
     /// Times out every exchange whose deadline has passed.
-    pub(super) fn expire(&mut self, entropy: &dyn Entropy) {
+    pub(super) fn expire(&mut self, entropy: &mut fictionet::Stream) {
         let expired: Vec<Token> = self
             .graph
             .exchanges
@@ -1898,7 +1902,7 @@ impl<V: Verify> Resolver<V> {
     /// the same server, which already sent a truncated reply, and over UDP
     /// of whichever server the lookup picks next. A server address that
     /// timed out [`TRIES`] times over a transport is given up on.
-    fn timed_out(&mut self, exchange: Exchange, entropy: &dyn Entropy) {
+    fn timed_out(&mut self, exchange: Exchange, entropy: &mut fictionet::Stream) {
         self.servers.lost(exchange.to.ip(), self.now);
         let Some(lookup) = self.graph.lookups.get_mut(&exchange.lookup) else {
             return;
@@ -1946,7 +1950,7 @@ impl<V: Verify> Resolver<V> {
     /// UDP too when it failed over TCP after a truncated reply, then lets
     /// the lookup try another. `errors` says the server replied with
     /// something unusable.
-    fn give_up(&mut self, exchange: Exchange, errors: bool, entropy: &dyn Entropy) {
+    fn give_up(&mut self, exchange: Exchange, errors: bool, entropy: &mut fictionet::Stream) {
         let Some(lookup) = self.graph.lookups.get_mut(&exchange.lookup) else {
             return;
         };
@@ -1960,7 +1964,7 @@ impl<V: Verify> Resolver<V> {
     }
 
     /// Acts on a matching reply to `exchange`.
-    fn answered(&mut self, exchange: Exchange, message: Message, entropy: &dyn Entropy) {
+    fn answered(&mut self, exchange: Exchange, message: Message, entropy: &mut fictionet::Stream) {
         let id = exchange.lookup;
         let Some(lookup) = self.graph.lookups.get(&id) else {
             return;
@@ -2199,7 +2203,7 @@ impl<V: Verify> Resolver<V> {
 
     /// Notes that `name`, a minimised question's name, is no zone cut, and
     /// goes on one step deeper.
-    fn through(&mut self, id: LookupId, name: &Name, entropy: &dyn Entropy) {
+    fn through(&mut self, id: LookupId, name: &Name, entropy: &mut fictionet::Stream) {
         if let Some(lookup) = self.graph.lookups.get_mut(&id) {
             lookup.minimise.through = Some(LowerName::new(name));
             lookup.minimise.steps += 1;
@@ -2515,7 +2519,7 @@ impl<V: Verify> Resolver<V> {
         at: Instant,
         tree: TreeId,
         depth: u8,
-        entropy: &dyn Entropy,
+        entropy: &mut fictionet::Stream,
     ) -> CheckStart {
         if self.config.anchors.is_none() {
             return CheckStart::Done(Validation::NotPerformed.into());
@@ -2639,7 +2643,7 @@ impl<V: Verify> Resolver<V> {
 
     /// Adds the zone at `zone` to check `id`'s chain: its DNSKEY RRset,
     /// and its DS RRset unless it is the anchor's zone.
-    fn link(&mut self, id: CheckId, zone: Name, entropy: &dyn Entropy) {
+    fn link(&mut self, id: CheckId, zone: Name, entropy: &mut fictionet::Stream) {
         let Some(check) = self.graph.checks.get_mut(&id) else {
             return;
         };
@@ -2661,7 +2665,7 @@ impl<V: Verify> Resolver<V> {
 
     /// Starts the lookup of `part` at `name` for check `id`, or takes what
     /// the cache has for it at once.
-    fn fetch(&mut self, id: CheckId, name: LowerName, part: Part, entropy: &dyn Entropy) {
+    fn fetch(&mut self, id: CheckId, name: LowerName, part: Part, entropy: &mut fictionet::Stream) {
         let Some(check) = self.graph.checks.get(&id) else {
             return;
         };
@@ -2697,7 +2701,7 @@ impl<V: Verify> Resolver<V> {
     /// way is asked of the parent's side, as Unbound does, and a name the
     /// parent proves to be a delegation without DS joins the chain, so the
     /// RRset is Insecure there (RFC 4035 §4.3, §5.2).
-    fn probe(&mut self, id: CheckId, entropy: &dyn Entropy) {
+    fn probe(&mut self, id: CheckId, entropy: &mut fictionet::Stream) {
         let Some(check) = self.graph.checks.get_mut(&id) else {
             return;
         };
@@ -2734,7 +2738,7 @@ impl<V: Verify> Resolver<V> {
         id: CheckId,
         name: &LowerName,
         outcome: &Outcome,
-        entropy: &dyn Entropy,
+        entropy: &mut fictionet::Stream,
     ) {
         let max = self.config.policy.max_nsec3_iterations;
         match outcome {
@@ -2775,7 +2779,7 @@ impl<V: Verify> Resolver<V> {
         zone: &LowerName,
         part: Part,
         outcome: &Outcome,
-        entropy: &dyn Entropy,
+        entropy: &mut fictionet::Stream,
     ) {
         if part == Part::Cut {
             return self.cut_found(id, zone, outcome, entropy);
@@ -2838,7 +2842,7 @@ impl<V: Verify> Resolver<V> {
         lookup: LookupId,
         found: Found,
         bounded: bool,
-        entropy: &dyn Entropy,
+        entropy: &mut fictionet::Stream,
     ) {
         let Some(check) = self.graph.checks.get_mut(&id) else {
             return;
@@ -2865,7 +2869,7 @@ impl<V: Verify> Resolver<V> {
     /// An unsigned RRset that is Bogus with the chain so far may sit below
     /// a cut the resolution never saw, so the check first probes for one,
     /// once. `None` while the probe waits.
-    fn conclude(&mut self, id: CheckId, entropy: &dyn Entropy) -> Option<Verdict> {
+    fn conclude(&mut self, id: CheckId, entropy: &mut fictionet::Stream) -> Option<Verdict> {
         let check = self.graph.checks.get(&id)?;
         let links = check
             .links
@@ -3329,14 +3333,14 @@ pub(super) fn with_ttl(set: &RecordSet, ttl: u32) -> RecordSet {
 
 /// `name` with each ASCII letter's case drawn from `entropy`
 /// (draft-vixie-dnsext-dns0x20).
-fn randomise_case(name: &Name, entropy: &dyn Entropy) -> Name {
+fn randomise_case(name: &Name, entropy: &mut fictionet::Stream) -> Name {
     let letters = name
         .iter()
         .flat_map(|label| label.iter())
         .filter(|byte| byte.is_ascii_alphabetic())
         .count();
     let mut bits = vec![0u8; letters.div_ceil(8)];
-    entropy.fill_random(&mut bits);
+    entropy.fill(&mut bits);
     let mut next = 0usize;
     let labels: Vec<Label> = name
         .iter()

@@ -6,7 +6,6 @@
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
 
-use fictionet::Entropy;
 use fictionet::stdlib::layer::Budget;
 use fictionet::stdlib::network::Transport;
 use fictionet::stdlib::protocols::dns::op::{Message, MessageType, Query};
@@ -333,7 +332,7 @@ pub struct Session {
 /// [`advance`]: Engine::advance
 pub trait Engine {
     /// Takes one input at `now`.
-    fn handle(&mut self, input: Input, now: Instant, entropy: &dyn Entropy);
+    fn handle(&mut self, input: Input, now: Instant, entropy: &mut fictionet::Stream);
     /// The next action or event, in the order the engine queued them.
     fn poll(&mut self) -> Option<Action>;
     /// When the engine next needs [`Input::Tick`], if ever.

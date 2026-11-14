@@ -245,13 +245,13 @@ pub(crate) fn start() -> SystemTime {
 /// hello, with the run's randomness and no limit on its memory: the step
 /// [`tls::server`] makes, for a task of `fcx`'s run.
 pub(crate) fn tls_server<C>(fcx: &Cx, start: SystemTime, conn: C) -> tls::Server<C> {
-    tls::server(Arc::new(fcx.clone()), start, conn, fcx.unlimited_budget())
+    tls::server(fcx.stream(fictionet::Label::Named("tls")), start, conn, fcx.unlimited_budget())
 }
 
 /// A connection's run state in these tests: the run's randomness and the
 /// world's date from [`start`].
 pub(crate) fn run_state(fcx: &Cx) -> rustls::RunState {
-    tls::run_state(fcx, start())
+    fictionet::run::tls_state(fcx, start())
 }
 
 /// A run state whose randomness comes from `seed`, at the world's date
@@ -531,7 +531,7 @@ fn handshakes_that_end_any_way_leave_their_task_as_they_found_it() {
                     let _ = client.read(&fcx, &mut [0; 1]).await;
                     Ok(())
                 });
-                let entropy = Arc::new(fcx.clone());
+                let entropy = fcx.stream(fictionet::Label::Named("tls"));
                 let serving = tls::server(entropy, start(), server_side, budget.clone());
                 let hello = fcx
                     .until_cancelled(serving)
@@ -576,7 +576,7 @@ fn handshakes_that_end_any_way_leave_their_task_as_they_found_it() {
                     assert!(refused.is_err(), "the name was refused");
                     Ok(())
                 });
-                let entropy = Arc::new(fcx.clone());
+                let entropy = fcx.stream(fictionet::Label::Named("tls"));
                 let serving = tls::server(entropy, start(), server_side, budget.clone());
                 let hello = fcx
                     .until_cancelled(serving)
@@ -600,7 +600,7 @@ fn handshakes_that_end_any_way_leave_their_task_as_they_found_it() {
                         .await?;
                     Ok(())
                 });
-                let entropy = Arc::new(fcx.clone());
+                let entropy = fcx.stream(fictionet::Label::Named("tls"));
                 let serving = tls::server(entropy, start(), server_side, budget.clone());
                 assert!(fcx.until_cancelled(serving).await.is_err());
                 client.join(&fcx).await?;
@@ -1383,9 +1383,9 @@ fn observed_world_handshake_failure(rejected_name: bool) {
             .hosts([host])
             .start(&fcx, attachments)?;
         let machine = machine(&fcx, attacher.attach("client")?, Ipv4Addr::new(10, 0, 0, 2));
-        let conn = machine
+        let conn = fcx.run(machine
             .tcp
-            .connect(&fcx, SocketAddr::new(address.into(), 443))
+            .connect(&fcx, SocketAddr::new(address.into(), 443)))
             .await?;
         if rejected_name {
             let mut client = TlsClient::new(

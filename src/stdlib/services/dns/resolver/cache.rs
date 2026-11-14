@@ -566,6 +566,16 @@ pub struct Cache {
     drops: BoundedMap<Place, ()>,
 }
 
+impl fictionet_buf::Audit for Cache {
+    fn audit(&self, held: &mut fictionet_buf::Held) {
+        held.taken(&self.budget, self.entries.charged() + self.zones.charged()
+            + self.nsecs.charged() + self.drops.charged());
+        for (_, stored) in self.entries.iter() { stored._charge.audit(held); }
+        for (_, zone) in self.zones.iter() { zone._charge.audit(held); }
+        for (_, nsec) in self.nsecs.iter() { nsec._charge.audit(held); }
+    }
+}
+
 impl Cache {
     /// The bytes a cache of at most `max_entries` things charges when it
     /// is made: the room to hold that many entries, NSEC zones, NSEC
@@ -1504,6 +1514,10 @@ mod tests {
         let budget = cache.budget();
         assert!(budget.used() <= budget.limit());
         assert_eq!(budget.used(), charged_for(cache));
+        let mut held = fictionet_buf::Held::new();
+        fictionet_buf::Audit::audit(cache, &mut held);
+        assert_eq!(held.of(budget), charged_for(cache));
+        assert!(held.accounts_for(budget).is_ok());
         let storage = Cache::storage(cache.limits.max_entries).unwrap();
         let floor: usize = cache
             .entries

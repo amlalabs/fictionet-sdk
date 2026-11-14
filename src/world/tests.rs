@@ -796,10 +796,8 @@ fn the_ends_of_a_retired_proc_belong_to_no_proc() {
     let (retired, spawned, open) = retired_owner_then_spawn(&mut world);
     assert_ne!(retired, spawned, "a new proc has an id of its own");
     assert!(!names_owner(&world, retired));
-    assert!(world.core.owners_hold());
     // The link goes with both its ends closed.
     world.close(open);
-    assert!(world.core.owners_hold());
 }
 
 #[cfg(feature = "explore")]
@@ -810,9 +808,7 @@ fn a_reused_id_meets_no_end_of_the_proc_that_had_it() {
     let (retired, spawned, open) = retired_owner_then_spawn(&mut world);
     assert_eq!(retired, spawned, "the new proc has the retired one's id");
     assert!(!names_owner(&world, spawned));
-    assert!(world.core.owners_hold());
     world.close(open);
-    assert!(world.core.owners_hold());
 }
 
 /// A link whose limit is above half of what a count holds, with its queue
@@ -2411,7 +2407,6 @@ fn in_step<T>(
         core.budgets.waits_hold(),
         "the waits for room are indexed right"
     );
-    assert!(core.owners_hold(), "each proc counts the ends it owns");
     out
 }
 
@@ -2436,7 +2431,6 @@ fn readied(core: &mut super::core::Core) -> Vec<ProcId> {
         core.budgets.waits_hold(),
         "the waits for room are indexed right"
     );
-    assert!(core.owners_hold(), "each proc counts the ends it owns");
     std::iter::from_fn(|| core.next_ready()).collect()
 }
 

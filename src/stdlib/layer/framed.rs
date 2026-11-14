@@ -328,7 +328,10 @@ where
         None
     }
 
-    fn take_event(&mut self) -> Option<MessageEvent<Decoded<D>>> {
+    fn take_event(
+        &mut self,
+        _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+    ) -> Option<MessageEvent<Decoded<D>>> {
         if self.ended_sent {
             return None;
         }
@@ -462,7 +465,10 @@ pub(crate) mod tests {
             None
         }
 
-        fn take_event(&mut self) -> Option<Infallible> {
+        fn take_event(
+            &mut self,
+            _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>,
+        ) -> Option<Infallible> {
             None
         }
     }
@@ -529,17 +535,18 @@ pub(crate) mod tests {
         let budget = Budget::new(64);
         let mut d = super::super::Driver::new(
             Framed::<_, Oversized>::new(Widens { widened: false }),
-            std::sync::Arc::new(fictionet::SeededEntropy::new(Seed::from_u64(8))),
+            fictionet::Stream::new(Seed::from_u64(8)),
             budget.clone(),
             fictionet::time::Instant::ZERO,
         );
+        let mut world = crate::stdlib::layer::LayerWorld::new(d.budget().limit());
         let value = Owned::new(Oversized, budget.charge(0).unwrap());
         assert!(matches!(
-            d.command(MessageCommand::Send(value)),
+            world.enter(d.now(), |room| d.command(room, MessageCommand::Send(value))),
             Err(FramedError::Write(_))
         ));
         assert_eq!(budget.used(), 0);
-        assert!(d.take_command().is_none());
+        assert!(world.enter(d.now(), |room| d.take_command(room)).is_none());
         let mut sibling = Harness::new(Seed::from_u64(9), stack());
         let sent = frames(2);
         sibling.push(&wire(&sent)).unwrap();
@@ -561,8 +568,9 @@ pub(crate) mod tests {
             let held = h.hold(budget.charge(budget.limit() - budget.used()).unwrap());
             let mut command = MessageCommand::Send(value);
             for _ in 0..3 {
-                let Admit::Blocked(MessageCommand::Send(value)) =
-                    h.driver().command(command).unwrap()
+                let Admit::Blocked(MessageCommand::Send(value)) = h
+                    .driver(|driver, room| driver.command(room, command)).unwrap()
+                    .unwrap()
                 else {
                     panic!("a write without room must wait");
                 };
@@ -576,7 +584,11 @@ pub(crate) mod tests {
                 assert!(h.output().is_empty());
             }
             drop(held);
-            assert!(matches!(h.driver().command(command).unwrap(), Admit::Taken));
+            assert!(matches!(
+                h.driver(|driver, room| driver.command(room, command)).unwrap()
+                    .unwrap(),
+                Admit::Taken
+            ));
             h.settle().unwrap();
             h.settle().unwrap();
             assert_eq!(read(h.output()), vec![frame]);
@@ -603,13 +615,15 @@ pub(crate) mod tests {
         let reply = Owned::new(late.clone(), budget.charge(late.pdu.capacity()).unwrap());
         let held = h.hold(budget.charge(budget.limit() - budget.used()).unwrap());
         // The stack charges through its driver's view of the budget.
-        let mark = h.driver().refusals();
-        h.driver().layer_mut().upper_mut().reply = Some(reply);
+        let mark = h.view().refusals();
+        h.driver(|driver, room| {
+            driver.with_layer(room, |layer, _| layer.upper_mut().reply = Some(reply))
+        }).unwrap();
         for _ in 0..3 {
             h.settle().unwrap();
             assert_eq!(read(h.output()), before, "nothing is written without room");
         }
-        let view = h.driver().budget();
+        let view = h.view().budget();
         assert!(view.refused_since(mark), "the runner is told to wait");
         drop(held);
         h.settle().unwrap();
@@ -651,15 +665,16 @@ pub(crate) mod tests {
         let budget = Budget::new(63);
         let mut d = super::super::Driver::new(
             Framed::<_, Large>::new(Widens { widened: false }),
-            std::sync::Arc::new(fictionet::SeededEntropy::new(Seed::from_u64(8))),
+            fictionet::Stream::new(Seed::from_u64(8)),
             budget.clone(),
             fictionet::time::Instant::ZERO,
         );
+        let mut world = crate::stdlib::layer::LayerWorld::new(d.budget().limit());
         let value = Owned::new(Large, budget.charge(0).unwrap());
         // The stack charges through its driver's view of the budget.
         let mark = d.refusals();
         assert!(matches!(
-            d.command(MessageCommand::Send(value)),
+            world.enter(d.now(), |room| d.command(room, MessageCommand::Send(value))),
             Ok(Admit::Blocked(MessageCommand::Send(_)))
         ));
         assert!(!WROTE.load(Ordering::Relaxed));
@@ -674,16 +689,26 @@ pub(crate) mod tests {
         let budget = Budget::new(4096);
         let mut d = super::super::Driver::new(
             Framed::<_, Frame>::new(Frames::<Frame>::new()),
-            std::sync::Arc::new(fictionet::SeededEntropy::new(Seed::from_u64(9))),
+            fictionet::Stream::new(Seed::from_u64(9)),
             budget.clone(),
             fictionet::time::Instant::ZERO,
         );
+        let mut world = crate::stdlib::layer::LayerWorld::new(d.budget().limit());
         assert!(matches!(
-            d.deliver(StreamEvent::Data(Chunk::unpaid(wire(&frames(1)))))
+            world
+                .enter(d.now(), |room| d.deliver(
+                    room,
+                    StreamEvent::Data(Chunk::unpaid(wire(&frames(1))))
+                ))
                 .unwrap(),
             Admit::Taken
         ));
-        let MessageEvent::Message(Ok(value)) = d.layer_mut().take_event().unwrap() else {
+        let MessageEvent::Message(Ok(value)) = world
+            .enter(d.now(), |room| {
+                d.with_layer(room, |layer, env| layer.take_event(env))
+            })
+            .unwrap()
+        else {
             panic!("a frame")
         };
         assert!(value.charged() >= value.pdu.capacity());
@@ -834,24 +859,26 @@ pub(crate) mod tests {
     /// on the next push, so the charge before that push must too.
     #[test]
     fn the_budget_covers_a_capacity_the_decoder_raised() {
-        use fictionet::SeededEntropy;
         use fictionet::stdlib::layer::Driver;
         use fictionet::time::Instant;
-        use std::sync::Arc;
         let budget = Budget::new(1 << 16);
         let framed: Framed<Widens, Frame> = Framed::new(Widens { widened: false });
-        let entropy = Arc::new(SeededEntropy::new(Seed::from_u64(7)));
+        let entropy = fictionet::Stream::new(Seed::from_u64(7));
         let mut d = Driver::new(framed, entropy, budget.clone(), Instant::ZERO);
+        let mut world = crate::stdlib::layer::LayerWorld::new(d.budget().limit());
         assert!(matches!(
-            d.deliver(StreamEvent::Data(Chunk::unpaid(vec![1]))),
+            world.enter(d.now(), |room| d
+                .deliver(room, StreamEvent::Data(Chunk::unpaid(vec![1])))),
             Ok(Admit::Taken)
         ));
         assert!(matches!(
-            d.layer_mut().take_event(),
+            world.enter(d.now(), |room| d.with_layer(room, |layer, env| layer.take_event(env))),
             Some(MessageEvent::Message(Ok(value))) if *value == 1
         ));
-        let _ = d
-            .deliver(StreamEvent::Data(Chunk::unpaid(vec![2; 16])))
+        let _ = world
+            .enter(d.now(), |room| {
+                d.deliver(room, StreamEvent::Data(Chunk::unpaid(vec![2; 16])))
+            })
             .unwrap();
         let holds = d.layer().stream.allocated() + d.layer().stream.held();
         assert!(

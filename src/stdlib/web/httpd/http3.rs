@@ -334,7 +334,7 @@ fn check(profile: &dyn Profile) -> Result<(qpack::Settings, Option<u64>), Profil
 
 /// A reserved identifier, 0x1f * N + 0x21 below 2^62 (RFC 9114 sections
 /// 6.2.3, 7.2.4.1 and 7.2.8).
-fn reserved_id(entropy: &dyn fictionet::Entropy) -> u64 {
+fn reserved_id(entropy: &mut fictionet::Stream) -> u64 {
     const N: u64 = (wire::MAX_VARINT - 0x21) / 0x1f + 1;
     0x1f * (entropy.random_u64() % N) + 0x21
 }
@@ -1192,7 +1192,7 @@ impl Http3 {
 
     fn encode_headers(
         &mut self,
-        env: &Http3Env<'_>,
+        env: &mut Http3Env<'_>,
         stream: u64,
         status: Option<http::StatusCode>,
         headers: &http::HeaderMap,
@@ -1287,8 +1287,9 @@ impl Http3 {
             .try_fold(payload.len() + wire::MAX_FRAME_HEADER, |n, frame| {
                 n.checked_add(frame.len() + wire::MAX_FRAME_HEADER)
             })?;
+        let budget = env.budget().clone();
         let entropy = env.entropy();
-        let bytes = styled(env.budget(), bound, |out| {
+        let bytes = styled(&budget, bound, |out| {
             use fictionet::stdlib::protocols::quic;
             for frame in reserved {
                 quic::VarInt(reserved_id(entropy))
@@ -1857,6 +1858,7 @@ impl Layer for Http3 {
             && !channel.response_started
         {
             use fictionet::stdlib::protocols::quic;
+            let budget = env.budget().clone();
             let entropy = env.entropy();
             let bytes = match local {
                 Local::Control => {
@@ -1895,7 +1897,7 @@ impl Layer for Http3 {
                 }
                 Local::Encoder => Chunk::copy_of(env.budget(), &[2])?,
                 Local::Decoder => Chunk::copy_of(env.budget(), &[3])?,
-                Local::Reserved(payload) => styled(env.budget(), 8 + payload.len(), |out| {
+                Local::Reserved(payload) => styled(&budget, 8 + payload.len(), |out| {
                     quic::VarInt(reserved_id(entropy)).write(out)?;
                     out.extend_from_slice(payload);
                     Ok::<(), quic::Error>(())
@@ -1985,11 +1987,11 @@ impl Layer for Http3 {
         None
     }
 
-    fn take_event(&mut self) -> Option<Up> {
-        self.up.take().or_else(|| self.take_urgent())
+    fn take_event(&mut self, _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<Up> {
+        self.up.take().or_else(|| self.take_urgent(_env))
     }
 
-    fn take_urgent(&mut self) -> Option<Up> {
+    fn take_urgent(&mut self, _env: &mut crate::stdlib::layer::Env<'_, Self::Report, Self::Timer>) -> Option<Up> {
         let id = self.channels.ids().find(|&id| {
             let c = self.channels.get(id).unwrap();
             c.exchange.is_some() && c.report_written

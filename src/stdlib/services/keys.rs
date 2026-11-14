@@ -1,15 +1,14 @@
 //! Private keys made from the run's seeded randomness.
 //!
-//! [`Key::generate`] draws every byte a key needs from an [`Entropy`], so a
-//! seeded run makes the same key every time. Pass a [`Cx`](fictionet::Cx)
-//! to use the run's stream. The certificate authorities in
+//! [`Key::generate`] draws every byte a key needs from an owned random
+//! stream, so a seeded run makes the same key every time. The certificate authorities in
 //! [`ca`](super::ca) sign with these keys.
 //!
 //! Keys go out and come back as PKCS#8 DER. RSA generation is slow, so a
 //! world that needs the same RSA key on every run can store it once with
 //! [`Key::to_pkcs8`] and read it back with [`Key::from_pkcs8`].
 
-use fictionet::{Entropy, Error};
+use fictionet::Error;
 use p256::pkcs8::{DecodePrivateKey, EncodePrivateKey};
 use ring::signature::KeyPair;
 
@@ -41,18 +40,18 @@ pub enum Key {
 
 impl Key {
     /// Generates a key of `kind` from `entropy`.
-    pub fn generate(entropy: &dyn Entropy, kind: KeyKind) -> Key {
+    pub fn generate(entropy: &mut fictionet::Stream, kind: KeyKind) -> Key {
         match kind {
             KeyKind::P256 => loop {
                 let mut bytes = [0; 32];
-                entropy.fill_random(&mut bytes);
+                entropy.fill(&mut bytes);
                 if let Ok(key) = p256::ecdsa::SigningKey::from_bytes((&bytes).into()) {
                     break Key::P256(key);
                 }
             },
             KeyKind::P384 => loop {
                 let mut bytes = [0; 48];
-                entropy.fill_random(&mut bytes);
+                entropy.fill(&mut bytes);
                 if let Ok(key) = p384::ecdsa::SigningKey::from_bytes((&bytes).into()) {
                     break Key::P384(key);
                 }
@@ -63,7 +62,7 @@ impl Key {
             )),
             KeyKind::Ed25519 => {
                 let mut seed = [0; 32];
-                entropy.fill_random(&mut seed);
+                entropy.fill(&mut seed);
                 Key::Ed25519(Ed25519::from_seed(seed))
             }
         }
@@ -163,10 +162,8 @@ impl Ed25519 {
     }
 }
 
-/// A random source for RSA key generation that reads from an [`Entropy`],
-/// so a seeded run makes the same key every time, as the elliptic curve
-/// paths do with `fill_random`.
-struct SeededRng<'a>(&'a dyn Entropy);
+/// The RSA library uses an older version of the random source trait.
+struct SeededRng<'a>(&'a mut fictionet::Stream);
 
 impl rsa::rand_core::RngCore for SeededRng<'_> {
     fn next_u32(&mut self) -> u32 {
@@ -180,7 +177,7 @@ impl rsa::rand_core::RngCore for SeededRng<'_> {
         u64::from_le_bytes(b)
     }
     fn fill_bytes(&mut self, dest: &mut [u8]) {
-        self.0.fill_random(dest);
+        self.0.fill(dest);
     }
     fn try_fill_bytes(&mut self, dest: &mut [u8]) -> Result<(), rsa::rand_core::Error> {
         self.fill_bytes(dest);
@@ -193,10 +190,10 @@ impl rsa::rand_core::CryptoRng for SeededRng<'_> {}
 #[cfg(test)]
 mod tests {
     use super::*;
-    use fictionet::{Seed, SeededEntropy};
+    use fictionet::{Seed, Stream};
 
     fn generate(seed: u64, kind: KeyKind) -> Key {
-        Key::generate(&SeededEntropy::new(Seed::from_u64(seed)), kind)
+        Key::generate(&mut Stream::new(Seed::from_u64(seed)), kind)
     }
 
     #[test]
@@ -224,12 +221,12 @@ mod tests {
 
     #[test]
     fn ed25519_uses_the_next_32_bytes_as_its_seed() {
-        let entropy = SeededEntropy::new(Seed::from_u64(9));
-        let Key::Ed25519(key) = Key::generate(&entropy, KeyKind::Ed25519) else {
+        let mut entropy = Stream::new(Seed::from_u64(9));
+        let Key::Ed25519(key) = Key::generate(&mut entropy, KeyKind::Ed25519) else {
             panic!("an Ed25519 key");
         };
         let mut seed = [0; 32];
-        SeededEntropy::new(Seed::from_u64(9)).fill_random(&mut seed);
+        Stream::new(Seed::from_u64(9)).fill(&mut seed);
         assert_eq!(key.seed(), &seed);
         assert_eq!(key.public_key().len(), 32);
 

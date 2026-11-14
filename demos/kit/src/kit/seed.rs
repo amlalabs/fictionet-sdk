@@ -323,12 +323,12 @@ mod tests {
         Algorithm, Anchors, KeyFlags, KeySet, ZoneKey,
     };
     use fictionet::stdlib::protocols::dns::rr::Name;
-    use fictionet::{Seed, SeededEntropy};
+    use fictionet::{Seed, Stream};
     use std::sync::Arc;
 
     fn anchor() -> TrustAnchor {
-        let entropy = SeededEntropy::new(Seed::from_u64(1));
-        let key = ZoneKey::generate(&entropy, Algorithm::Ed25519, KeyFlags::KSK);
+        let mut entropy = Stream::new(Seed::from_u64(1));
+        let key = ZoneKey::generate(&mut entropy, Algorithm::Ed25519, KeyFlags::KSK);
         KeySet {
             keys: vec![Arc::new(key)],
         }

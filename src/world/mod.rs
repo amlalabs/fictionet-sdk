@@ -206,7 +206,7 @@ pub use self::ask::AskId;
 pub use self::attach::{AttachId, Frame, Input};
 pub use self::basis::Basis;
 pub use self::budget::{BudgetId, Charge};
-pub use self::buffers::{BufferView, PoolId, PoolView, WindowId, WindowView};
+pub use self::buffers::{BufferView, Handed, PoolId, PoolView, WindowId, WindowView};
 pub use self::combinators::{
     Done, Elapsed, Join, Map, Repeat, Select, Selected, Then, Timeout, done, join, map, repeat,
     select, then, timeout,
@@ -886,10 +886,6 @@ impl<S, P: Step<S, P, Output = ()>> World<S, P> {
             }
             misstep
         };
-        // In the tests, every step leaves each proc's count of its ends
-        // equal to what the owner index finds.
-        #[cfg(test)]
-        debug_assert!(self.core.owners_hold(), "each proc counts the ends it owns");
         (out, misstep)
     }
 

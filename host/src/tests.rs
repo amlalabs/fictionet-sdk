@@ -72,9 +72,7 @@ fn forward(
     authority: impl std::fmt::Display,
 ) -> fictionet::stdlib::web::Forward {
     let scheme = if tls { "https" } else { "http" };
-    fictionet::stdlib::web::forward(
-        fcx,
-        format!("{scheme}://{authority}").parse().unwrap(),
+    fictionet::stdlib::web::forward(format!("{scheme}://{authority}").parse().unwrap(),
         client,
     )
     .unwrap()
@@ -940,13 +938,13 @@ async fn serve_one(fcx: &Cx, forward: fictionet::stdlib::web::Forward) -> String
     };
     fcx.race(
         Some(fcx.now() + Duration::from_secs(5)),
-        httpd::serve_connection(
+        fcx.run(fictionet::run::serve_http(
             fcx,
             conn,
             fictionet::stdlib::network::ConnInfo::default(),
             Arc::new(forward),
             &httpd::HttpOptions::default(),
-        ),
+        )),
     )
     .await
     .unwrap()
@@ -1167,13 +1165,13 @@ fn a_client_reset_stops_the_pending_upstream_response() {
             output: output.clone(),
             reset: Mutex::new(Some(receive)),
         };
-        httpd::serve_connection(
+        fcx.run(fictionet::run::serve_http(
             &fcx,
             conn,
             fictionet::stdlib::network::ConnInfo::default(),
             Arc::new(forward),
             &httpd::HttpOptions::default(),
-        )
+        ))
         .await?;
         assert!(output.lock().is_empty());
         finish.send(()).unwrap();

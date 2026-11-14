@@ -9,13 +9,31 @@
 use std::marker::PhantomData;
 use std::net::SocketAddr;
 use std::sync::Arc;
-use std::task::Poll;
+use std::task::{Poll, Waker};
 
 use fictionet::Cancelled;
 use fictionet::stdlib::layer::Chunk;
 use fictionet::stdlib::network::tcp::Handshake;
 use fictionet::stdlib::world::net::Sandbox;
 use fictionet::world::{Env, Step};
+
+/// The state of a world whose procs are tasks woken by wakers, as a run's
+/// is, for the stdlib's handle connections: a TCP connection or UDP socket
+/// whose endpoint is driven by a task of its own, and the tunnel. Such a
+/// connection keeps the waker of the task being stepped while it waits,
+/// and wakes it when it can move on, which readies the task. The core does
+/// not see that wait, so a proc that waits this way cannot be forked or
+/// explored.
+///
+pub trait TaskWaker<P>: Sized {
+    /// The waker of the task being stepped.
+    ///
+    /// # Panics
+    ///
+    /// Where no task is being stepped, such as in a proc of the world
+    /// that is not a task.
+    fn task_waker(&mut self) -> Waker;
+}
 
 /// How a connection's bytes travel.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -105,7 +123,7 @@ impl ConnInfo {
     }
 }
 
-/// A datagram socket, as the [datagram runner](fictionet::stdlib::services::stack::datagrams)
+/// A datagram socket, as the [datagram runner](fictionet::run::datagrams)
 /// uses it, in the world whose state is `S` and whose procs are `P`. In
 /// the world of a [`run`](fictionet::run) it is a
 /// [`RunDatagramSocket`](fictionet::RunDatagramSocket).
@@ -288,7 +306,7 @@ pub enum Read {
     Owned(Chunk),
 }
 
-impl<S: 'static, P: 'static> Connection<S, P> for Box<dyn Connection<S, P>> {
+impl<S, P, C: Connection<S, P> + ?Sized> Connection<S, P> for Box<C> {
     fn poll_read(
         &mut self,
         env: &mut Env<'_, S, P>,
@@ -477,7 +495,7 @@ impl<S, P, C: Connection<S, P> + ?Sized> Step<S, P> for ShuttingDown<'_, C, S, P
 }
 
 /// Why a connection operation failed.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, fictionet_buf::Fork)]
 pub enum ConnError {
     /// The other side refused the connection. Only from connecting.
     Refused,
