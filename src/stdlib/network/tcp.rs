@@ -85,6 +85,7 @@ use fictionet::stdlib::network::{ConnError, Connection, Read};
 use fictionet::time::{Duration, Instant};
 use fictionet::world::Env;
 use fictionet::{Cx, End, Entropy, Error, Packet};
+use fictionet_buf::Fork;
 
 mod accept;
 mod applications;
@@ -92,7 +93,7 @@ mod engine;
 mod factory;
 mod proc;
 
-pub(crate) use accept::{Accept, Keys, ROOM, accept, refuse};
+pub(crate) use accept::{Accept, Attempt, Keys, ROOM, accept, refuse};
 pub(crate) use applications::Application;
 pub use engine::{Bindings, TcpLayer, Verdict};
 pub use factory::{EndpointState, Factory, Opening, Stack};
@@ -458,7 +459,13 @@ pub enum AckAnswer {
 /// Each runs inside the endpoint with its lock held, so none may use the
 /// endpoint or its connections. Any function from a [`Syn`] to a
 /// [`SynAnswer`] is an `Answer` that takes every connection at its ACK.
-pub trait Answer: Send {
+///
+/// On a machine ([`EndHost`](fictionet::stdlib::network::net::EndHost)),
+/// the machine asks [`syn`](Answer::syn) and
+/// [`ipv4_options`](Answer::ipv4_options) as it accepts, and each
+/// connection's proc asks the rest of its handshake, so one answer is
+/// shared by the listener and the connections it accepted.
+pub trait Answer: Send + Sync {
     /// How to answer `syn`. A socket keeps the attempt while the backlog
     /// has room, and a copy of the SYN does not ask again. Past the
     /// backlog a configured codec can issue a SYN cookie without keeping state (see
@@ -618,11 +625,66 @@ impl SegmentVerdict {
 /// bytes of option space leave beside timestamps.
 pub const SEGMENT_OPTIONS_ROOM: usize = stcp::SEGMENT_OPTIONS_ROOM;
 
-/// A [`Segments`] as smoltcp asks for it.
-struct SegmentsOnWire(Box<dyn Segments>);
+/// The options on the segments of a connection whose listener answers its
+/// handshakes: the [`Segments`] that [`Answer::segments`] gave it, as
+/// smoltcp asks for them.
+pub struct Answered(Box<dyn Segments>);
+
+/// What a connection's segments carry, and what its listener's say in its
+/// handshake is: the options type of a [`ConnectionProc`].
+/// [`NoSegments`] is a listener's with no say, and [`Answered`] one's
+/// with an [`Answer`].
+pub trait Answering: stcp::SegmentOptions + Sized {
+    /// The listener's say, which a connection keeps until its handshake
+    /// is done.
+    type Answer;
+
+    /// The answer `answer` is.
+    fn answer(answer: &Self::Answer) -> &dyn Answer;
+
+    /// The options for the segments of a connection `answer` took, from
+    /// the ACK that completed `handshake` on: [`Answer::segments`].
+    fn segments(answer: &Self::Answer, handshake: &Handshake) -> Option<Self>;
+}
+
+/// No answer: what a listener whose connections carry no options of its
+/// own answers with. It has no values.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum NoAnswer {}
+
+impl Fork for NoAnswer {
+    fn fork(&self) -> NoAnswer {
+        match *self {}
+    }
+}
+
+impl Answering for NoSegments {
+    type Answer = NoAnswer;
+
+    fn answer(answer: &NoAnswer) -> &dyn Answer {
+        match *answer {}
+    }
+
+    fn segments(answer: &NoAnswer, _: &Handshake) -> Option<NoSegments> {
+        match *answer {}
+    }
+}
+
+/// One answer, shared by the listener and every connection it accepted.
+impl Answering for Answered {
+    type Answer = Arc<dyn Answer>;
+
+    fn answer(answer: &Arc<dyn Answer>) -> &dyn Answer {
+        &**answer
+    }
+
+    fn segments(answer: &Arc<dyn Answer>, handshake: &Handshake) -> Option<Answered> {
+        answer.segments(handshake).map(Answered)
+    }
+}
 
 /// The options print as their room: what they are is the listener's.
-impl std::fmt::Debug for SegmentsOnWire {
+impl std::fmt::Debug for Answered {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Segments")
             .field("room", &self.0.room())
@@ -632,9 +694,9 @@ impl std::fmt::Debug for SegmentsOnWire {
 
 /// A socket of the engine: its connections' segment options are a
 /// listener's [`Segments`], whatever they are.
-type EngineSocket = stcp::Socket<SegmentsOnWire>;
+type EngineSocket = stcp::Socket<Answered>;
 
-impl stcp::SegmentOptions for SegmentsOnWire {
+impl stcp::SegmentOptions for Answered {
     fn room(&self) -> usize {
         self.0.room()
     }
@@ -690,7 +752,7 @@ impl stcp::SegmentOptions for SegmentsOnWire {
     }
 }
 
-impl<F: Fn(&Syn<'_>) -> SynAnswer + Send> Answer for F {
+impl<F: Fn(&Syn<'_>) -> SynAnswer + Send + Sync> Answer for F {
     fn syn(&self, syn: &Syn<'_>) -> SynAnswer {
         self(syn)
     }
