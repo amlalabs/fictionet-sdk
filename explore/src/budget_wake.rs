@@ -607,12 +607,25 @@ impl Wake for WaiterOf {
 /// The waiter list, locked.
 struct Locked;
 
+/// Waiters taken off the list: waking them wakes each, in order.
+#[derive(Default)]
+struct Taken(Vec<WaiterOf>);
+
+impl Wake for Taken {
+    fn wake(&self) {
+        for waiter in &self.0 {
+            waiter.wake();
+        }
+    }
+}
+
 impl Waiters for Locked {
     type Waiter = WaiterOf;
+    type Taken = Taken;
 
-    fn take(&mut self) -> Vec<WaiterOf> {
+    fn take(&mut self) -> Taken {
         match op(Op::TakeWaiters) {
-            Got::Taken(runners) => runners.into_iter().map(WaiterOf).collect(),
+            Got::Taken(runners) => Taken(runners.into_iter().map(WaiterOf).collect()),
             got => unreachable!("taking the waiters returned {got:?}"),
         }
     }

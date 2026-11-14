@@ -661,6 +661,8 @@ impl<L: Layer> Within<'_, '_, L> {
 
 #[cfg(test)]
 mod tests {
+    use crate::world::Turn;
+
     use super::*;
     use crate::stdlib::layer::{Port, Top};
     use crate::{Seed, SeededEntropy};
@@ -1405,15 +1407,15 @@ mod tests {
     fn a_stack_in_a_proc_charges_its_node_and_parks_until_room_frees() {
         let mut world: crate::world::World<Charged, Part> = crate::world::World::new(Vec::new());
         world.spawn(None, Part::Parent);
-        world.step(ms(0)).unwrap();
+        assert_eq!(world.step(ms(0)), Ok(Turn::Settled));
         assert_eq!(world.state(), &[(0, ms(0))], "the second does not fit");
-        world.step(ms(5)).unwrap();
+        assert_eq!(world.step(ms(5)), Ok(Turn::Settled));
         assert_eq!(
             world.state(),
             &[(0, ms(0)), (1, ms(5))],
             "the first's release readies the second"
         );
-        world.step(ms(10)).unwrap();
+        assert_eq!(world.step(ms(10)), Ok(Turn::Settled));
         assert_eq!(world.live(), 1, "both stacks gave back and ended");
     }
 
