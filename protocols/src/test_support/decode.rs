@@ -11,19 +11,6 @@ use crate::codec::{Decode, Fail, Stream};
 /// progress are handled by [`Stream`]. The stream remains available to check
 /// its consumed offset or hand off bytes following an early end.
 ///
-/// ```
-/// use fictionet_protocols::{codec::{Frames, Stream}, tpkt::Packet,
-///     test_support::{chunks, decode_chunks}};
-/// let bytes = [3, 0, 0, 7, 1, 2, 3];
-/// let mut stream = Stream::new(Frames::<Packet>::new());
-/// let (items, failure) = decode_chunks(&mut stream, chunks(&bytes, &[1, 3]), |s| {
-///     assert_eq!(s.held(), 0);
-///     assert!(s.allocated() <= 2 * 65535);
-/// });
-/// assert_eq!(items, [Packet::new(vec![1, 2, 3])]);
-/// assert_eq!(failure, None);
-/// assert_eq!(stream.offset(), bytes.len() as u64);
-/// ```
 pub fn decode_chunks<'a, D: Decode>(
     stream: &mut Stream<D>,
     input: impl IntoIterator<Item = &'a [u8]>,

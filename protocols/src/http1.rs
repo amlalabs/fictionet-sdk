@@ -22,12 +22,8 @@ use crate::codec::ascii::{self, trim_ows as trim};
 use crate::codec::{
     Buffer, Decode, Ending, Fail, LineError, Lines, PumpError, Step, Stream, Wire, finish, try_pump,
 };
-use crate::json;
 use std::collections::VecDeque;
 use std::fmt;
-
-mod head;
-pub use head::Head;
 
 /// The largest owned body accepted by [`Request`] and [`Response`]: 8 MiB.
 /// The event decoders [`RequestEvents`] and [`ResponseEvents`] have no total body limit.
@@ -1260,25 +1256,6 @@ impl Response {
             ],
         }
     }
-    /// Creates an application/problem+json response with `type` set to
-    /// `about:blank`, the status, and the supplied detail. Uses [`json::Value`]
-    /// to escape strings and set Content-Length from the encoded bytes.
-    /// Refuses statuses outside 400..=599 and problems beyond [`json::MAX_SIZE`].
-    pub fn problem(status: u16, detail: &str) -> Result<Self, Error> {
-        if !(400..=599).contains(&status) {
-            return Err(Error::StartLine);
-        }
-        if detail.len() > json::MAX_SIZE {
-            return Err(Error::BodyTooLong);
-        }
-        let value = json::Value::Object(vec![
-            ("type".into(), json::Value::from("about:blank")),
-            ("status".into(), json::Value::from(u32::from(status))),
-            ("detail".into(), json::Value::from(detail)),
-        ]);
-        let body = value.to_bytes().map_err(|_| Error::BodyTooLong)?;
-        Ok(Self::with_content(status, "application/problem+json", body))
-    }
     fn with_content(status: u16, content_type: &str, body: Vec<u8>) -> Self {
         Self {
             head: ResponseHead {
@@ -2134,36 +2111,6 @@ pub fn request_head_in<S: Storage>(
     request_syntax_in(bytes, false, room)
 }
 
-fn request_syntax_in<S: Storage>(
-    b: &[u8],
-    lenient: bool,
-    room: impl FnOnce(usize) -> Result<S, Error>,
-) -> Result<Head<S>, Error> {
-    let mut size = 0usize;
-    let line = split_head(b, lenient, |name, value| {
-        size = size
-            .checked_add(
-                crate::fields::record_size(name.of(b).len(), value.of(b).len())
-                    .ok_or(Error::HeadTooLong)?,
-            )
-            .ok_or(Error::HeadTooLong)?;
-        Ok(())
-    })?;
-    let (method, target, version) = request_line(line, lenient)?;
-    let method = std::str::from_utf8(method.of(line)).map_err(|_| Error::StartLine)?;
-    let target = std::str::from_utf8(target.of(line)).map_err(|_| Error::StartLine)?;
-    size = Head::start_size(method.len(), target.len())
-        .and_then(|start| size.checked_add(start))
-        .ok_or(Error::HeadTooLong)?;
-    let mut head = Head::in_room(room(size)?, method, target, version)?;
-    split_head(b, lenient, |name, value| {
-        head.push(
-            std::str::from_utf8(name.of(b)).map_err(|_| Error::Header)?,
-            value.of(b),
-        )
-    })?;
-    Ok(head)
-}
 fn request_head(b: &[u8]) -> Result<(Head, Fields, Framing), Error> {
     let head = request_syntax(b, false)?;
     let (info, framing) = request_info(&head)?;
@@ -4107,28 +4054,6 @@ mod tests {
         assert!(Response::json(b"not JSON").is_ok());
         assert_eq!(
             Response::json(&vec![b'x'; MAX_BODY + 1]),
-            Err(Error::BodyTooLong)
-        );
-        let detail = "quote \" slash \\ newline\n tab\t café";
-        let response = Response::problem(404, detail).unwrap();
-        assert_eq!(
-            named(pairs(&response.head.headers), "content-type").next(),
-            Some(b"application/problem+json".as_slice())
-        );
-        let value = json::Value::parse(&response.body).unwrap();
-        assert_eq!(
-            value.get("type").and_then(json::Value::as_str),
-            Some("about:blank")
-        );
-        assert_eq!(value.get("status").and_then(json::Value::as_u64), Some(404));
-        assert_eq!(
-            value.get("detail").and_then(json::Value::as_str),
-            Some(detail)
-        );
-        let _ = assert_write(&response);
-        assert_eq!(Response::problem(204, "bad"), Err(Error::StartLine));
-        assert_eq!(
-            Response::problem(400, &"\n".repeat(json::MAX_SIZE)),
             Err(Error::BodyTooLong)
         );
         let head = Response::event_stream("session-1");

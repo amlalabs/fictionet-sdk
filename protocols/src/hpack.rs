@@ -9,23 +9,11 @@
 //! A server using this module must advertise SETTINGS_HEADER_TABLE_SIZE
 //! at most [`MAX_TABLE`].
 //!
-//! ```
-//! use fictionet_protocols::{fields::Fields, hpack::{Table, Encoder, Field, MAX_DECODED}};
-//! let mut encoder = Encoder::new(4096);
-//! let fields = [Field::new(":method", "GET"), Field::new("x-color", "blue")];
-//! let mut bytes = Vec::new();
-//! encoder.encode_block(&fields, &mut bytes)?;
-//! let mut block = Fields::new();
-//! Table::new(4096).decode_block(&bytes, &mut block, MAX_DECODED)?;
-//! assert_eq!(block.get(b"x-color"), Some(&b"blue"[..]));
-//! # Ok::<(), fictionet_protocols::hpack::Error>(())
-//! ```
 
 use crate::codec::{Pieces, Trailing, Truncated};
 
 use crate::{
     codec::{Storage, Wire},
-    fields::{self, Fields},
     huffman, prefix_int,
 };
 use std::collections::VecDeque;
@@ -700,15 +688,6 @@ pub struct BlockBound {
     /// The most name and value octets it keeps.
     pub octets: usize,
 }
-impl BlockBound {
-    /// The most the block holds in a [`Fields`] block: its octets, and a
-    /// record of their lengths for each header.
-    pub fn bytes(&self) -> usize {
-        self.headers
-            .saturating_mul(fields::RECORD)
-            .saturating_add(self.octets)
-    }
-}
 
 /// The octets of the largest entry in the static table.
 fn largest_static() -> usize {
@@ -809,102 +788,6 @@ impl Table {
         }
     }
 
-    /// Reads one complete block into `out`, where it lies: one slice, or
-    /// the pieces it was kept in when it came split ([`Pieces`]), never
-    /// joined. It keeps at most `limit.min(MAX_DECODED)` name and value
-    /// octets and [`MAX_HEADERS`] headers, in the room `out` has or grows
-    /// to. Each kept field is decoded straight into `out`'s block, its literals from the
-    /// wire and its references from the table, and nothing else is
-    /// allocated for it. A field left out, past the limits or for want of
-    /// room, is counted in `out` and still checked, and still updates the
-    /// table, so the table stays in step. Only an insertion into the table
-    /// allocates: its value, and its name unless it shares an entry's.
-    /// Errors clear retained entries, and leave `out` with the fields read
-    /// before them; an endpoint must close the connection after a
-    /// compression error.
-    pub fn decode_block<'a, S: Storage>(
-        &mut self,
-        block: impl Into<Pieces<'a>>,
-        out: &mut Fields<S>,
-        limit: usize,
-    ) -> Result<(), Error> {
-        let result = self.read_block(block.into(), out, limit.min(MAX_DECODED));
-        if result.is_err() {
-            self.table.clear();
-        }
-        result
-    }
-
-    fn read_block<S: Storage>(
-        &mut self,
-        block: Pieces<'_>,
-        out: &mut Fields<S>,
-        limit: usize,
-    ) -> Result<(), Error> {
-        let mut updates = 0;
-        let mut previous = 0;
-        for representation in Representations::new(block, MAX_STRING)? {
-            match representation? {
-                Representation::SizeUpdate(size) => {
-                    // Endpoint validation deliberately also bounds the number and
-                    // order of initial updates, beyond the shared wire grammar.
-                    if updates == 2 || (updates == 1 && size < previous) {
-                        return Err(Error::SizeUpdateOrder);
-                    }
-                    if size > self.settings {
-                        return Err(Error::TableSize);
-                    }
-                    if self.required_min.is_some_and(|min| size > min) {
-                        return Err(Error::MissingSizeUpdate);
-                    }
-                    self.required_min = None;
-                    self.max = size;
-                    self.table.evict(size);
-                    updates += 1;
-                    previous = size;
-                }
-                field => {
-                    if self.required_min.is_some() {
-                        return Err(Error::MissingSizeUpdate);
-                    }
-                    match field {
-                        Representation::Indexed(index) => {
-                            let entry = self.table.get(index)?.ok_or(Error::Index)?;
-                            let (name, value) =
-                                (Text::Raw(entry.name.into()), Text::Raw(entry.value.into()));
-                            keep(out, limit, name, value, false)?;
-                        }
-                        Representation::Literal {
-                            name,
-                            value,
-                            indexing,
-                        } => {
-                            let never = indexing == Indexing::Never;
-                            let text = match name {
-                                Name::Literal(text) => text,
-                                Name::Index(index) => Text::Raw(
-                                    self.table.get(index)?.ok_or(Error::Index)?.name.into(),
-                                ),
-                            };
-                            let size = text.decoded_len(MAX_STRING)?
-                                + value.decoded_len(MAX_STRING)?
-                                + ENTRY_OVERHEAD;
-                            keep(out, limit, text, value, never)?;
-                            if indexing == Indexing::Incremental {
-                                self.index(name, value, size)?;
-                            }
-                        }
-                        Representation::SizeUpdate(_) => unreachable!(),
-                    }
-                }
-            }
-        }
-        if self.required_min.is_some() {
-            return Err(Error::MissingSizeUpdate);
-        }
-        Ok(())
-    }
-
     /// Adds a field with incremental indexing whose entry takes `size`
     /// (its name and value octets and [`ENTRY_OVERHEAD`]) to the table.
     fn index(&mut self, name: Name<'_>, value: Text<'_>, size: usize) -> Result<(), Error> {
@@ -934,31 +817,6 @@ impl Table {
         self.table.insert(name, value.to_vec(MAX_STRING)?);
         Ok(())
     }
-}
-
-/// Keeps a field in `out` if the limits and its room allow, decoding its
-/// name and value straight into the block. A field left out is still
-/// decoded far enough to check it.
-fn keep<S: Storage>(
-    out: &mut Fields<S>,
-    limit: usize,
-    name: Text<'_>,
-    value: Text<'_>,
-    never_index: bool,
-) -> Result<(), Error> {
-    let n = name.decoded_len(MAX_STRING)?;
-    let v = value.decoded_len(MAX_STRING)?;
-    if out.len() >= MAX_HEADERS || n.saturating_add(v) > limit.saturating_sub(out.octets()) {
-        // At most one omitted header per byte of bounded block input.
-        out.leave_out(true);
-        return Ok(());
-    }
-    out.write::<Error>(n + v, never_index, |room| {
-        name.decode_into(&mut room[..n])?;
-        value.decode_into(&mut room[n..n + v])?;
-        Ok((n, v))
-    })?;
-    Ok(())
 }
 
 /// What a shared name of `len` octets allocates: its two counts, then its
@@ -1427,36 +1285,11 @@ mod tests {
     }
 
     impl Table {
-        /// A block decoded into fields of its own, in a vector that
-        /// grows.
-        fn decode(&mut self, b: &[u8], limit: usize) -> Result<Fields, Error> {
-            let mut fields = Fields::new();
-            self.decode_block(b, &mut fields, limit)?;
-            Ok(fields)
-        }
-
         fn decode_all(&mut self, b: &[u8]) -> Vec<Field> {
             let block = self.decode(b, MAX_DECODED).unwrap();
             assert_eq!(block.left_out(), 0);
             owned(&block)
         }
-    }
-
-    /// The fields of a block as owned fields, marks included.
-    fn owned(block: &Fields) -> Vec<Field> {
-        block
-            .iter_marked()
-            .map(|(name, value, never_index)| Field {
-                name: name.to_vec(),
-                value: value.to_vec(),
-                never_index,
-            })
-            .collect()
-    }
-
-    /// The bytes a block's fields take written.
-    fn written(block: &Fields) -> usize {
-        block.octets() + block.len() * fields::RECORD
     }
 
     #[test]
@@ -1602,59 +1435,6 @@ mod tests {
             }
         }
         assert!(widest > 1000, "some blocks were large");
-    }
-
-    /// A block read across the pieces it was kept in, cut anywhere, some
-    /// pieces empty, decodes as the same block in one slice does: the same
-    /// fields, the same table after it, and the same error for a block
-    /// cut short or corrupted. Integers and strings cross the cuts.
-    #[test]
-    fn a_block_in_pieces_decodes_as_the_block_whole() {
-        let mut rng = crate::codec::Lcg::new(11);
-        let below = |rng: &mut crate::codec::Lcg, n: usize| rng.below(n as u64) as usize;
-        let mut encoder = Encoder::new(4096);
-        let (mut whole, mut cut) = (Table::new(4096), Table::new(4096));
-        let mut failed = 0;
-        for round in 0..400 {
-            encoder.set_huffman(below(&mut rng, 2) == 0);
-            let fields: Vec<Field> = (0..below(&mut rng, 10))
-                .map(|i| {
-                    let mut value = vec![0; below(&mut rng, 400)];
-                    rng.fill(&mut value);
-                    Field::new(format!("x-{}", below(&mut rng, 4) + i), value)
-                })
-                .collect();
-            let mut block = Vec::new();
-            encoder.encode_block(&fields, &mut block).unwrap();
-            if round % 5 == 4 && !block.is_empty() {
-                // Cut short or corrupted: both decoders read it alike,
-                // and start again if it fails.
-                let at = below(&mut rng, block.len());
-                match below(&mut rng, 2) {
-                    0 => block.truncate(at),
-                    _ => block[at] ^= 1 << below(&mut rng, 8),
-                }
-            }
-            let mut pieces = Vec::new();
-            let mut rest = &block[..];
-            while !rest.is_empty() || below(&mut rng, 4) == 0 {
-                let n = below(&mut rng, rest.len().min(64) + 1);
-                pieces.push(rest[..n].to_vec());
-                rest = &rest[n..];
-            }
-            let (mut from_whole, mut from_pieces) = (Fields::new(), Fields::new());
-            let a = whole.decode_block(&block, &mut from_whole, MAX_DECODED);
-            let b = cut.decode_block(Pieces::new(&pieces), &mut from_pieces, MAX_DECODED);
-            assert_eq!(a, b, "round {round}: {pieces:?}");
-            assert_eq!(from_whole, from_pieces, "round {round}");
-            assert_eq!(whole.table_size(), cut.table_size(), "round {round}");
-            assert_eq!(whole.table_len(), cut.table_len(), "round {round}");
-            if a.is_err() {
-                failed += 1;
-                (encoder, whole, cut) = (Encoder::new(4096), Table::new(4096), Table::new(4096));
-            }
-        }
-        assert!(failed > 0, "some blocks failed to decode");
     }
 
     #[test]
@@ -1948,90 +1728,5 @@ mod tests {
             assert_eq!(&room[..written], &appended[..]);
             assert_eq!(appending.table_size(), filling.table_size());
         }
-    }
-
-    /// Two decoders read the same random blocks, one with all the memory
-    /// it wants and one writing into fixed room of a random size: wherever a
-    /// field was refused room, the other keeps it; every field kept is the
-    /// one the other kept at that place; each refusal is counted; and the
-    /// two tables never differ, so every later block decodes alike.
-    #[test]
-    fn a_refused_field_leaves_the_table_in_step() {
-        let mut rng = Lcg::new(23);
-        let mut encoder = Encoder::new(4096);
-        encoder.set_huffman(true);
-        let (mut full, mut tight) = (Table::new(4096), Table::new(4096));
-        for round in 0..300 {
-            let fields: Vec<Field> = (0..rng.below(10))
-                .map(|i| {
-                    let value = vec![b'a' + (round % 26) as u8; rng.below(200) as usize];
-                    Field::new(format!("x-{}", (i + round) % 7), value)
-                })
-                .collect();
-            let mut bytes = Vec::new();
-            encoder.encode_block(&fields, &mut bytes).unwrap();
-            let all = full.decode(&bytes, MAX_DECODED).unwrap();
-            let mut room = vec![0; rng.below(1200) as usize];
-            let mut some = Fields::in_room(Fixed::new(&mut room));
-            tight.decode_block(&bytes, &mut some, MAX_DECODED).unwrap();
-            assert_eq!(owned(&all), fields);
-            assert_eq!(some.len() + some.refused(), fields.len());
-            assert_eq!(some.over(), 0);
-            // Each kept field is one the other kept, in the same order.
-            let mut expected = all.iter();
-            for field in some.iter() {
-                assert!(expected.by_ref().any(|other| other == field));
-            }
-            assert_eq!(some.written(), some.octets() + some.len() * fields::RECORD);
-            assert_eq!(full.table.entries, tight.table.entries);
-            assert_eq!(full.table_size(), tight.table_size());
-        }
-    }
-
-    /// A decoded block keeps at most what [`Table::most_block`] said before
-    /// it was read: over blocks from an encoder that indexes fields and
-    /// refers back to them, under several limits, and over blocks of
-    /// one-byte references to the largest entry, which keep the most per
-    /// encoded byte.
-    #[test]
-    fn decoded_blocks_keep_at_most_their_bound() {
-        fn check(table: &mut Table, bytes: &[u8], limit: usize) -> Fields {
-            let bound = table.most_block(bytes.len(), limit);
-            let block = table.decode(bytes, limit).unwrap();
-            assert!(block.len() <= bound.headers);
-            assert!(
-                written(&block) <= bound.bytes(),
-                "{} encoded bytes keep {}, more than the bound {}",
-                bytes.len(),
-                written(&block),
-                bound.bytes()
-            );
-            block
-        }
-        let mut rng = crate::codec::Lcg::new(11);
-        let mut encoder = Encoder::new(4096);
-        let mut table = Table::new(4096);
-        let values: Vec<Vec<u8>> = (0..8)
-            .map(|i| vec![b'a' + i as u8; rng.below(600) as usize])
-            .collect();
-        for round in 0..400 {
-            let fields: Vec<Field> = (0..rng.below(16))
-                .map(|_| {
-                    let name = format!("x-{}", rng.below(6));
-                    Field::new(name, &values[rng.below(8) as usize])
-                })
-                .collect();
-            let mut bytes = Vec::new();
-            encoder.encode_block(&fields, &mut bytes).unwrap();
-            check(&mut table, &bytes, [64, 1024, MAX_DECODED][round % 3]);
-        }
-        // The newest dynamic entry is index 62: each byte 0xbe names it whole.
-        let mut bytes = Vec::new();
-        encoder
-            .encode_block(&[Field::new("x-big", vec![b'v'; 3000])], &mut bytes)
-            .unwrap();
-        check(&mut table, &bytes, MAX_DECODED);
-        let references = check(&mut table, &[0xbe; 20], MAX_DECODED);
-        assert_eq!(references.left_out(), 0, "every reference was kept");
     }
 }
