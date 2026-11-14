@@ -24,6 +24,7 @@ follows so that such a proof means what it says are at the top of
 | `mptcp` | RFC 8684 options, 64-bit data sequence numbers, token, IDSN, join HMAC, DSS checksum and mapping | Lean `verification/mptcp` |
 | `http1_framing` | RFC 9112 framing for every permitted recipient choice: no request smuggling | Lean `request_agrees`, `head_agrees` |
 | `hpack` | RFC 7541 integers, strings, Huffman and tables; encoder and decoder tables in step | Lean `hpack-grpc`, `HpackSync.tla` |
+| `http2` | RFC 9113 as the server speaks it to a client sending any bytes: frame sizes and placement, stream states, both flow-control windows, SETTINGS acknowledged once each in order, PING echoed, GOAWAY's last stream never grows | RFC 9113, `Flow.tla`, `Settings.tla`, `Lifecycle.tla` |
 | `qpack` | RFC 9204 encoder and decoder, references and eviction | `QpackSync.tla` |
 | `http3` | RFC 9114 frames, streams and errors; RFC 9218 priority updates | RFC 9114, RFC 9218 |
 | `dns` | Names on the wire, the authoritative answer, serial numbers (RFC 1034, 1035, 1982), RFC 2181 bailiwick | The deleted Lean files in `verification/dns/lean` |
