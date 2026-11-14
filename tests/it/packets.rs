@@ -11,11 +11,15 @@ use std::task::Poll;
 use std::time::Duration;
 
 use etherparse::PacketBuilder;
-use fictionet::stdlib::network::net::{ElementId, Fabric, FabricId, Lan, Role, Router, run};
+use fictionet::stdlib::network::Network;
+use fictionet::stdlib::network::net::{
+    ElementId, Fabric, FabricEvent, FabricId, Lan, Role, Router, run,
+};
 use fictionet::stdlib::network::route::Prefix;
 use fictionet::stdlib::network::{bottleneck, delay, icmp, ip, udp};
 use fictionet::time::ms;
-use fictionet::{Cx, End, Packet, RecvError, pair};
+use fictionet::world::{Env, Step};
+use fictionet::{AsyncState, Cx, End, Packet, RecvError, RunProc, pair};
 
 /// Runs a world to the end, within a minute of world time: its longest
 /// waits are a few seconds.
@@ -1270,52 +1274,110 @@ fn logged(fcx: &Cx, mut from: End, log: Arc<Mutex<Vec<char>>>, mark: char) -> En
     out
 }
 
+/// What the run's fabrics reported in its state, taken in one step.
+struct FabricReports;
+
+impl Step<AsyncState, RunProc> for FabricReports {
+    type Output = Vec<(FabricId, FabricEvent)>;
+
+    fn step(&mut self, env: &mut Env<'_, AsyncState, RunProc>) -> Poll<Self::Output> {
+        let network = env.state().network();
+        Poll::Ready(std::iter::from_fn(|| network.fabric_event()).collect())
+    }
+}
+
+/// Waits until the run has nothing to do now, which it reaches only when
+/// its fabrics stop stepping, then requires that no fabric reported a
+/// packet that went around a loop or a step it took with no work.
+async fn settles(fcx: &Cx) -> fictionet::Result {
+    fcx.sleep(ms(1)).await?;
+    let reports = fcx.run(FabricReports).await;
+    assert!(reports.is_empty(), "the fabric reported {reports:?}");
+    Ok(())
+}
+
 /// A broadcast to seven members is seven copies, one on each member's
-/// link: every member gets every broadcast, in the order sent, and the
-/// fabric lets the rest of the run go on while it floods them. The turn
-/// counts the packets the fabric takes from an end, not the copies it
-/// sends, so how many copies go out in a row is not fixed here.
+/// link. A task sends 200 broadcasts at once, and a task at each member
+/// takes them: every member gets every broadcast, in the order sent, every
+/// task ends, and the run settles once the copies are out.
 #[test]
-fn lan_fan_out_reaches_every_member_in_order_and_yields() {
-    let log = Arc::new(Mutex::new(Vec::new()));
-    let l = log.clone();
-    world(move |fcx| async move {
-        let done = Arc::new(AtomicBool::new(false));
+fn lan_fan_out_reaches_every_member_in_order() {
+    world(|fcx| async move {
         let lan = Joined::start(&fcx, "10.0.0.0/24".parse()?);
-        let (sender_lan, mut sender) = pair();
-        lan.add(&fcx, "10.0.0.1", sender_lan);
         let mut members = Vec::new();
         for i in 0..7u8 {
-            let (lan_side, far) = pair();
+            let (lan_side, mut far) = pair();
             let addr = IpAddr::V4(Ipv4Addr::new(10, 0, 0, 10 + i));
-            run::wire(&fcx, lan.fabric, lan.lan, lan_side, Role::Member(addr));
-            members.push(logged(&fcx, far, l.clone(), 's'));
+            lan.add(&fcx, &addr.to_string(), lan_side);
+            members.push(fcx.spawn(move |fcx| async move {
+                for i in 0..200u32 {
+                    let copy = recv_soon(&fcx, &mut far).await;
+                    assert_eq!(copy[28..32], i.to_be_bytes(), "copies come in order");
+                }
+                Ok(())
+            }));
         }
-        for i in 0..200u32 {
-            sender.send(Packet::new(v4_udp(
-                [10, 0, 0, 1],
-                [10, 0, 0, 255],
-                &i.to_be_bytes(),
-            )));
-        }
-        ticker(&fcx, l.clone(), done.clone());
-        for far in &mut members {
+        let (sender_lan, mut sender) = pair();
+        lan.add(&fcx, "10.0.0.1", sender_lan);
+        let sending = fcx.spawn(move |_| async move {
             for i in 0..200u32 {
-                let copy = recv_soon(&fcx, far).await;
-                assert_eq!(copy[28..32], i.to_be_bytes(), "copies come in order");
+                sender.send(Packet::new(v4_udp(
+                    [10, 0, 0, 1],
+                    [10, 0, 0, 255],
+                    &i.to_be_bytes(),
+                )));
             }
+            Ok(())
+        });
+        sending.join(&fcx).await?;
+        for member in members {
+            member.join(&fcx).await?;
         }
-        done.store(true, Ordering::SeqCst);
-        drop((sender, members));
-        Ok(())
+        settles(&fcx).await
     });
-    let log = log.lock().unwrap();
-    assert_eq!(log.iter().filter(|c| **c == 's').count(), 1400);
-    let longest = longest_run(&log);
-    assert!(
-        longest < 1400,
-        "the fabric sent every copy without letting the run go on"
-    );
+}
+
+/// Three tasks each send 1000 packets through a router as fast as they
+/// can, none of them waiting: every packet reaches the far side of the
+/// router, each task's in the order it sent them, every task ends, and the
+/// run settles once they are through.
+#[test]
+fn a_router_carries_every_packet_of_each_task_in_order() {
+    world(|fcx| async move {
+        let (out_router, mut out) = pair();
+        let routed = Routed::start(
+            &fcx,
+            Router::new(),
+            vec![("1.1.1.1/32".parse()?, out_router)],
+        );
+        let mut senders = Vec::new();
+        for task in 0..3u8 {
+            let (router_side, mut sandbox) = pair();
+            routed.add(&fcx, format!("10.0.{task}.0/24").parse()?, router_side);
+            senders.push(fcx.spawn(move |_| async move {
+                for i in 0..1000u32 {
+                    sandbox.send(Packet::new(v4_udp([10, 0, task, 2], B4, &i.to_be_bytes())));
+                }
+                Ok(())
+            }));
+        }
+        let mut next = [0u32; 3];
+        for _ in 0..3000 {
+            let packet = recv_soon(&fcx, &mut out).await;
+            // The third byte of the IPv4 source names the task.
+            let task = usize::from(packet[14]);
+            assert_eq!(
+                packet[28..32],
+                next[task].to_be_bytes(),
+                "task {task}'s packets come in order"
+            );
+            next[task] += 1;
+        }
+        for sender in senders {
+            sender.join(&fcx).await?;
+        }
+        settles(&fcx).await
+    });
 }
 
 // -------------------------------------------------------------- yielding
@@ -1336,15 +1398,17 @@ fn longest_run(log: &[char]) -> usize {
     log.split(|c| *c == 't').map(|s| s.len()).max().unwrap_or(0)
 }
 
-/// The IP splits and the router yield after 64 packets in a row. Each
-/// task's output is logged as it comes out, a turn's worth at a time, by
-/// [`logged`]. These tasks send each packet on as they take it, so this
-/// checks how many they take in a turn. The delay and the bottleneck send
-/// packets on only as time passes, which a ticker that keeps the run busy
-/// would stop; their unit tests in the stdlib check them.
+/// The IP splits yield after 64 packets in a row. Each task's output is
+/// logged as it comes out, a turn's worth at a time, by [`logged`]. These
+/// tasks send each packet on as they take it, so this checks how many they
+/// take in a turn. The delay and the bottleneck send packets on only as
+/// time passes, which a ticker that keeps the run busy would stop; their
+/// unit tests in the stdlib check them. A router is an element of a
+/// fabric, not a task: [`a_router_carries_every_packet_of_each_task_in_order`]
+/// checks it.
 #[test]
 fn each_task_yields_after_64_packets_in_a_row() {
-    for which in ["split_versions", "split_protocols", "router"] {
+    for which in ["split_versions", "split_protocols"] {
         let log = Arc::new(Mutex::new(Vec::new()));
         let l = log.clone();
         world(move |fcx| async move {
@@ -1357,19 +1421,7 @@ fn each_task_yields_after_64_packets_in_a_row() {
             let inner = world_side;
             let out: End = match which {
                 "split_versions" => ip::split_versions(&fcx, inner).0,
-                "split_protocols" => ip::split_protocols(&fcx, inner).1,
-                _ => {
-                    let (out_router, out) = pair();
-                    Routed::start(
-                        &fcx,
-                        Router::new(),
-                        vec![
-                            ("0.0.0.0/0".parse()?, inner),
-                            ("1.1.1.1/32".parse()?, out_router),
-                        ],
-                    );
-                    out
-                }
+                _ => ip::split_protocols(&fcx, inner).1,
             };
             let mut out = logged(&fcx, out, l.clone(), 'p');
             for _ in 0..1000 {
