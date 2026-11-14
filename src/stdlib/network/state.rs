@@ -45,6 +45,9 @@ pub struct NetState {
     /// How many wakes the fabrics dropped because the step they asked for
     /// did no work.
     idle: u64,
+    /// How many packets the fabrics dropped at a link with no room for
+    /// them.
+    full: u64,
     /// How many machine attaches the fabrics refused, by why.
     refused_attaches: Table<AttachRefused, u64>,
 }
@@ -179,6 +182,11 @@ impl NetState {
         self.idle += 1;
     }
 
+    /// Counts a packet a fabric dropped at a link with no room for it.
+    pub(super) fn count_full(&mut self) {
+        self.full += 1;
+    }
+
     /// How many packets the fabrics dropped for going around a loop: a
     /// packet on its way to a node that had passed more nodes than its
     /// fabric has wires.
@@ -191,6 +199,12 @@ impl NetState {
     /// waking it again would have held the clock still.
     pub fn idle(&self) -> u64 {
         self.idle
+    }
+
+    /// How many packets the fabrics dropped at a link with no room for
+    /// them, as a full queue drops a packet.
+    pub fn full(&self) -> u64 {
+        self.full
     }
 
     /// Counts a machine attach a fabric refused for `why`.

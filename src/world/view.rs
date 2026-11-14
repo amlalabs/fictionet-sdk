@@ -157,6 +157,11 @@ impl<S: Fork + Rebase, P: Fork + Rebase> World<S, P> {
                 .expect("within the length")
                 .rebase(&mut basis);
         }
+        for _ in 0..world.missteps.len() {
+            let mut misstep = world.missteps.pop_front().expect("within the length");
+            misstep.rebase(&mut basis);
+            world.missteps.push_back(misstep);
+        }
         extra.rebase(&mut basis);
         world.core.renumber();
         (world, extra)

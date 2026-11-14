@@ -9,9 +9,12 @@ use std::time::Duration;
 
 use fictionet_buf::Fork;
 
+use self::missteps::changes_nothing;
 use super::*;
 use crate::time::{Instant, ms};
 use crate::{PACKET_COST, Packet};
+
+mod missteps;
 
 /// `n` milliseconds after the start.
 pub(super) fn at(n: u64) -> Instant {
@@ -531,21 +534,6 @@ fn a_proc_ends_a_proc_under_it_children_first() {
     assert_eq!(world.state().tags(), [1, 3, 2, 4]);
 }
 
-#[test]
-#[should_panic(expected = "a proc ends only a proc under it")]
-fn a_proc_ends_only_a_proc_under_it() {
-    let mut world = logged();
-    let other = world.spawn(None, sleep(ms(5)));
-    world.spawn(
-        None,
-        script(move |env| {
-            env.cancel(other);
-            Poll::Ready(())
-        }),
-    );
-    let _ = world.step(at(0));
-}
-
 /// An end let go of can be taken by another proc and stays open when
 /// the proc that let it go retires.
 #[test]
@@ -596,24 +584,6 @@ fn a_taken_end_moves_and_one_let_go_outlives_its_proc() {
     // The world's owner closes it.
     world.close(end);
     assert!(!world.core.is_open(end));
-}
-
-/// A proc cannot take an end another proc owns: its owner lets it go or
-/// gives it first.
-#[test]
-#[should_panic(expected = "a proc takes only an end that belongs to no proc or to it")]
-fn a_proc_cannot_take_another_procs_end() {
-    let mut world = logged();
-    let (end, _peer) = world.link(None);
-    spawn_with(&mut world, &[end], sleep(ms(5)));
-    world.spawn(
-        None,
-        script(move |env| {
-            env.take(end);
-            Poll::Ready(())
-        }),
-    );
-    let _ = world.step(at(0));
 }
 
 /// An end that belongs to no proc is the taker's, and taking it again
@@ -722,23 +692,6 @@ fn an_end_closes_when_the_proc_it_belongs_to_retires() {
 }
 
 #[test]
-#[should_panic(expected = "an end that belongs to it")]
-fn a_proc_uses_only_its_own_ends() {
-    let mut world = logged();
-    let (end, _peer) = world.link(None);
-    spawn_with(&mut world, &[end], sleep(ms(5)));
-    // A proc that sends through an end another proc owns.
-    world.spawn(
-        None,
-        script(move |env| {
-            env.send(end, Packet::new([2])).unwrap();
-            Poll::Ready(())
-        }),
-    );
-    let _ = world.step(at(0));
-}
-
-#[test]
 fn ends_a_proc_makes_are_its_own_until_it_hands_them_on() {
     let mut world = logged();
     let (kept, _other) = world.link(None);
@@ -818,22 +771,6 @@ fn a_reused_id_meets_no_end_of_the_proc_that_had_it() {
     assert!(world.core.owners_hold());
     world.close(open);
     assert!(world.core.owners_hold());
-}
-
-#[test]
-#[should_panic(expected = "an end that belongs to it")]
-fn a_proc_hands_on_only_its_own_ends() {
-    let mut world = logged();
-    let (end, _peer) = world.link(None);
-    world.spawn(
-        None,
-        script(move |env| {
-            let other = env.spawn(sleep(ms(5)));
-            env.give(end, other);
-            Poll::Ready(())
-        }),
-    );
-    let _ = world.step(at(0));
 }
 
 #[test]
@@ -2320,21 +2257,6 @@ fn what_a_link_in_a_childs_node_holds_counts_against_that_node() {
     assert_eq!(world.state().tags(), [2]);
 }
 
-#[test]
-#[should_panic(expected = "paid for by its own node or one under it")]
-fn a_link_is_paid_for_only_under_the_proc_that_makes_it() {
-    let mut world = logged();
-    let other = world.budget(100);
-    world.spawn(
-        None,
-        script(move |env| {
-            env.link_in(other, None);
-            Poll::Ready(())
-        }),
-    );
-    let _ = world.step(at(0));
-}
-
 /// The ends of an inbox: its read end and its post end.
 #[derive(Default)]
 struct Mail {
@@ -2468,17 +2390,22 @@ fn an_inbox_closes_with_its_reader_and_readies_its_posters() {
 }
 
 #[test]
-#[should_panic(expected = "an end that belongs to it")]
 fn only_the_reader_reads_an_inbox() {
     let mut world = mail(1, &[], &[]);
     assert_eq!(world.step(at(0)), Ok(Turn::Settled));
-    world.spawn(
+    let reader = world.spawn(
         None,
         script::<Mail>(|env| {
             let (_, post) = env.state().inbox.unwrap();
-            let _ = env.recv(post);
+            let read = changes_nothing(env, |env| env.recv(post));
+            assert_eq!(read, Err(Closed), "a misstep reads as closed");
             Poll::Ready(())
         }),
     );
-    let _ = world.step(at(1));
+    let post = world.state().inbox.unwrap().1;
+    assert_eq!(
+        world.step(at(1)),
+        Ok(Turn::Ended(reader, Misstep::ForeignEnd(post)))
+    );
+    assert!(world.part(reader).is_none());
 }
