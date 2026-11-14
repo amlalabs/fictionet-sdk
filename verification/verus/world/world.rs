@@ -15,7 +15,7 @@ verus! {
     pub(super) open spec fn step_guarantee<S, P>(world: &World<S, P>, now: Instant) -> bool {
         world.core.ready.is_empty() && match world.deadline() {
             None => true,
-            Some(at) => at > now,
+            Some(at) => at.at() > now.at(),
         }
     }
 
@@ -27,13 +27,13 @@ verus! {
         after: Option<Instant>,
         result: Result<(), NotAfterNow>,
     ) -> bool {
-        result.is_ok() == (at > now)
-            && after == if at <= now {
+        result.is_ok() == (at.at() > now.at())
+            && after == if at.at() <= now.at() {
                 before
             } else {
                 match before {
                     None => Some(at),
-                    Some(earlier) => Some(if earlier < at { earlier } else { at }),
+                    Some(earlier) => Some(if earlier.at() < at.at() { earlier } else { at }),
                 }
             }
             && match result {

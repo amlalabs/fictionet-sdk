@@ -64,6 +64,8 @@ pub use fork::share as __fork_share;
 pub use pool::Pool;
 #[cfg(all(feature = "explore", not(kani)))]
 pub use retry::{Count, Retry};
+#[cfg(all(verus_keep_ghost, verus_arena))]
+pub use store::indexed_specs;
 pub use store::{
     FIXED_PLACES, Fifo, IndexedArena, IndexedTable, Keys, PairedArena, Places, Seq, Table,
 };
