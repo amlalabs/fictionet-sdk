@@ -70,6 +70,9 @@ pub struct EndView {
     pub open: bool,
     /// How many packets sent to it wait to be read.
     pub queued: usize,
+    /// The bytes they count against the node that pays for the link: each
+    /// packet's capacity and [`PACKET_COST`](crate::PACKET_COST).
+    pub held: usize,
     /// Whether its owner found it empty and waits for a packet.
     pub recv_wait: bool,
     /// The bytes its owner waits to send from it, if a send was refused
@@ -214,6 +217,7 @@ impl<'w> View<'w> {
                     owner: of.owner(side),
                     open: at.open,
                     queued: at.inbox.len(),
+                    held: at.held,
                     recv_wait: at.recv_wait,
                     send_wait: at.send_wait,
                 }

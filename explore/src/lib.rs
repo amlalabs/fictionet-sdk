@@ -219,6 +219,7 @@ pub mod tls_contract_secure;
 pub mod tls_layer;
 pub mod tls_starttls;
 pub mod tls_write;
+pub mod udp_socket;
 pub mod websocket_assembly;
 pub mod websocket_echo;
 pub mod websocket_messages;
