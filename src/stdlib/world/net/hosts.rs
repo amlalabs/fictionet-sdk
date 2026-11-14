@@ -728,7 +728,7 @@ impl Host {
 
     /// Serves TCP `port` with TLS for the names `sni` gives, with the
     /// certificate `certificate_for` returns for each handshake, then `accept`.
-    /// The default composition is `Chain<TlsLayer, Later<Boxed>>` through
+    /// The default composition is `Chain<TlsLayer, Later<RunBoxed>>` through
     /// `Secure`; `accept.stack` constructs the application in the box.
     /// The first TLS server at an address and port supplies the listener's
     /// [`Port::tls_factory`], including for names installed later.
@@ -749,7 +749,7 @@ impl Host {
 
     /// [`tls_accept`](Self::tls_accept) with a certificate that may take time
     /// to pick: each handshake waits for its own, up to its deadline.
-    /// Uses the same `Chain<TlsLayer, Later<Boxed>>` default composition
+    /// Uses the same `Chain<TlsLayer, Later<RunBoxed>>` default composition
     /// and listener-level factory rule as [`tls_accept`](Self::tls_accept).
     pub fn tls_accept_when<F>(
         mut self,
@@ -2894,13 +2894,8 @@ mod tests {
                 driver.set_now(driver.deadline().expect("the probe's timer"));
                 driver.run().unwrap();
                 assert!(driver.take_command().is_none());
+                // The probe's work is done at once.
                 driver.take_work().expect("the probe's work");
-                let std::task::Poll::Ready(()) = ().poll(
-                    Some(&cx),
-                    &mut std::task::Context::from_waker(std::task::Waker::noop()),
-                ) else {
-                    panic!("the probe's work is done at once");
-                };
                 driver.complete(()).unwrap();
                 notes.assert_lent(
                     &[
@@ -2962,13 +2957,8 @@ mod tests {
                     .run()
                     .map_err(|e| fictionet::Error::msg(e.to_string()))?;
                 assert!(driver.take_command().is_none());
-                let mut work = driver.take_work().expect("the probe's work");
-                let std::task::Poll::Ready(done) = work.poll(
-                    Some(&fcx),
-                    &mut std::task::Context::from_waker(std::task::Waker::noop()),
-                ) else {
-                    panic!("the probe's work is done at once");
-                };
+                let work = driver.take_work().expect("the probe's work");
+                let done = fcx.run(work).await;
                 driver.complete(done).map_err(fictionet::Error::boxed)?;
                 // The probe sits below the observer and the box it is in.
                 let room = MAX_DEPTH - (driver.layer().depth() - 1);

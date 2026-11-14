@@ -12,7 +12,7 @@ use std::pin::Pin;
 use fictionet::stdlib::layer::{Budget, Chain, Harness, Switch};
 use fictionet::stdlib::network::ConnInfo;
 use fictionet::stdlib::network::{ip, tcp};
-use fictionet::stdlib::services::stack::{self, Polling, StreamEnd, StreamLimits};
+use fictionet::stdlib::services::stack::{self, StreamEnd, StreamLimits};
 use fictionet::stdlib::web::httpd::{self, Http1};
 use fictionet::{Entropy, SeededEntropy};
 use fictionet_test_support::world::lab_world;
@@ -133,8 +133,7 @@ fn https_in_one_chain_means_the_same_however_its_input_is_cut() {
         let mut answers = Vec::new();
         for seed in 0..8 {
             let cuts = SeededEntropy::new(Seed::from_u64(seed));
-            let mut server = Harness::new(Seed::from_u64(32), https(config.clone(), handler()))
-                .with_worker(Polling::new());
+            let mut server = Harness::new(Seed::from_u64(32), https(config.clone(), handler()));
             let mut client = client(client_config.clone());
             handshake(&mut server, &mut client, &cuts);
             client
@@ -168,8 +167,7 @@ fn https_that_closes_is_terminal_once_its_close_notify_is_down() {
         let ca = Ca::new(&fcx, "Test CA")?;
         let config = server_config(&fcx, &ca, "example.test", &[b"http/1.1"]);
         let cuts = SeededEntropy::new(Seed::from_u64(43));
-        let mut server =
-            Harness::new(Seed::from_u64(44), https(config, handler())).with_worker(Polling::new());
+        let mut server = Harness::new(Seed::from_u64(44), https(config, handler()));
         let mut client = client(client_config(&ca, &[b"http/1.1"]));
         handshake(&mut server, &mut client, &cuts);
         assert!(!server.layer().is_terminal());
@@ -211,7 +209,7 @@ fn a_reset_after_tls_establishes_terminates_the_application_session() {
                 fcx.now(),
             ))
         });
-        let mut server = Harness::new(Seed::from_u64(41), secure).with_worker(Polling::new());
+        let mut server = Harness::new(Seed::from_u64(41), secure);
         let mut client = client(client_config(&ca, &[b"http/1.1"]));
         for _ in 0..32 {
             server.push(&ciphertext(&mut client))?;
@@ -251,7 +249,7 @@ fn https_in_one_chain_loses_nothing_when_its_writes_are_held_back() {
         let client_config = client_config(&ca, &[b"http/1.1"]);
         let cuts = SeededEntropy::new(Seed::from_u64(34));
         let mut server = Harness::new(Seed::from_u64(35), https(config, handler()))
-            .with_worker(Polling::new());
+;
         let mut client = client(client_config);
         handshake(&mut server, &mut client, &cuts);
         // Two pipelined requests while the transport takes nothing.
@@ -294,7 +292,7 @@ fn a_connect_inside_tls_hands_its_bytes_on_under_backpressure() {
         let client_config = client_config(&ca, &[b"http/1.1"]);
         let cuts = SeededEntropy::new(Seed::from_u64(37));
         let mut server = Harness::new(Seed::from_u64(38), https(config, handler()))
-            .with_worker(Polling::in_world(fcx.clone()));
+            .with_worker(fictionet::TaskWorks::new(&fcx));
         let mut client = client(client_config);
         handshake(&mut server, &mut client, &cuts);
         server.withhold();
@@ -611,10 +609,10 @@ fn a_tls_connection_that_only_writes_finishes_while_its_client_sends() {
 
 #[test]
 fn ip_tcp_tls_and_http_run_in_the_pure_packet_harness() {
+    use fictionet::RunBoxed;
     use fictionet::stdlib::layer::{
         Admit, ByteStream, Chunk, Env, Layer, StreamCommand, StreamEvent, Top,
     };
-    use fictionet::stdlib::services::stack::Boxed;
     use std::convert::Infallible;
     use std::sync::Mutex;
 
@@ -668,13 +666,14 @@ fn ip_tcp_tls_and_http_run_in_the_pure_packet_harness() {
         let received = Arc::new(Mutex::new(Vec::new()));
         let response = received.clone();
         crate::packet_composition::exchange(
-            move || Boxed::new(https(config.clone(), handler())),
+            &fcx,
+            move || RunBoxed::new(https(config.clone(), handler())),
             move || {
                 let mut tls = client(client_config.clone());
                 tls.writer()
                     .write_all(b"GET / HTTP/1.1\r\nHost: example.test\r\n\r\n")
                     .unwrap();
-                Boxed::new(Client {
+                RunBoxed::new(Client {
                     tls,
                     response: response.clone(),
                 })

@@ -11,7 +11,6 @@ use fictionet::stdlib::network::DatagramSocketExt;
 use fictionet::stdlib::services::ca::Ca;
 use fictionet::stdlib::web::{self, httpd};
 use fictionet::stdlib::world::net::{Host, Net, Pools};
-use fictionet::prelude::DatagramSocketExt;
 use fictionet_test_support::{Done, certs::issue, ended_with_done, sandbox::machine, within};
 use quiche::h3::NameValue;
 

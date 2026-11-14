@@ -107,7 +107,7 @@ type Application = Box<dyn FnOnce(Handshake<'_>) -> Option<RunBoxed> + Send>;
 type Make = dyn Fn(Opening, Application) -> RunBoxed + Send + Sync;
 
 /// A listener's TLS implementation. The default composition is
-/// `Chain<TlsLayer, Later<Boxed>>`, through [`Secure`]. Applications are
+/// `Chain<TlsLayer, Later<RunBoxed>>`, through [`Secure`]. Applications are
 /// constructed only after successful negotiation, before plaintext delivery.
 #[derive(Clone)]
 pub struct Factory {

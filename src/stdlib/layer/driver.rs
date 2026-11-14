@@ -693,7 +693,7 @@ mod tests {
         type Upper = Top;
         type Report = ();
         type Timer = ();
-        type Work = ();
+        type Work = Infallible;
         type Done = ();
         type Error = Infallible;
         fn on_event(&mut self, _: &mut Env<'_, ()>, _: ()) -> Result<Admit<()>, Infallible> {

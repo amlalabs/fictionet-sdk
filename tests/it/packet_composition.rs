@@ -5,9 +5,9 @@ use fictionet::stdlib::layer::*;
 use fictionet::stdlib::network::packet::{self, IpLayer};
 use fictionet::stdlib::network::tcp::{Options, TcpLayer};
 use fictionet::stdlib::network::transport::{Request, TcpControl, TcpNotice, TcpOpening};
-use fictionet::stdlib::services::stack::{Boxed, Polling};
 use fictionet::time::Instant;
 use fictionet::{Packet, Seed, SeededEntropy};
+use fictionet::{RunBoxed, TaskWorks};
 use std::collections::VecDeque;
 use std::convert::Infallible;
 use std::net::{IpAddr, SocketAddr};
@@ -52,7 +52,11 @@ impl Layer for Control {
     }
 }
 
-fn endpoint(addr: IpAddr, server: bool, make: impl Fn() -> Boxed + Send + 'static) -> Boxed<Raw> {
+fn endpoint(
+    addr: IpAddr,
+    server: bool,
+    make: impl Fn() -> RunBoxed + Send + 'static,
+) -> RunBoxed<Raw> {
     endpoint_to(addr, "10.0.0.1".parse().unwrap(), server, make)
 }
 
@@ -62,8 +66,8 @@ fn endpoint_to(
     addr: IpAddr,
     server_addr: IpAddr,
     server: bool,
-    make: impl Fn() -> Boxed + Send + 'static,
-) -> Boxed<Raw> {
+    make: impl Fn() -> RunBoxed + Send + 'static,
+) -> RunBoxed<Raw> {
     let entropy = SeededEntropy::new(Seed::from_u64(9));
     let tcp = TcpLayer::new(
         &ScopeSource::default(),
@@ -92,7 +96,7 @@ fn endpoint_to(
     };
     let children =
         Children::<_, ControlPort, TcpOpening>::new(4, 16 * 1024, move |_, _, _| Some(make()));
-    Boxed::new(Chain::new(
+    RunBoxed::new(Chain::new(
         Chain::new(Chain::new(IpLayer::host(), tcp), children),
         Control(commands.into()),
     ))
@@ -238,8 +242,8 @@ impl Layer for Fragmented {
     }
 }
 
-fn echo() -> Boxed {
-    Boxed::new(Echo::stack())
+fn echo() -> RunBoxed {
+    RunBoxed::new(Echo::stack())
 }
 
 #[test]
@@ -249,14 +253,14 @@ fn unchanged_application_runs_directly_and_in_a_packet_stream_with_overlapping_f
         let output = Arc::new(Mutex::new(Vec::new()));
         let client_output = output.clone();
         let client = move || {
-            Boxed::new(Client {
+            RunBoxed::new(Client {
                 request: Some(Chunk::unpaid(b"one\n".repeat(1000))),
                 output: client_output.clone(),
             })
         };
-        let server_app: Box<dyn Fn() -> Boxed + Send> = if tunnel {
+        let server_app: Box<dyn Fn() -> RunBoxed + Send> = if tunnel {
             Box::new(move || {
-                Boxed::new(Chain::new(
+                RunBoxed::new(Chain::new(
                     Fragmented {
                         frames: packet::Framed::new(),
                         packets: VecDeque::new(),
@@ -268,10 +272,10 @@ fn unchanged_application_runs_directly_and_in_a_packet_stream_with_overlapping_f
         } else {
             Box::new(echo)
         };
-        let client_app: Box<dyn Fn() -> Boxed + Send> = if tunnel {
+        let client_app: Box<dyn Fn() -> RunBoxed + Send> = if tunnel {
             Box::new(move || {
                 let captured = client.clone();
-                Boxed::new(Chain::new(
+                RunBoxed::new(Chain::new(
                     Fragmented {
                         frames: packet::Framed::new(),
                         packets: VecDeque::new(),
@@ -284,9 +288,14 @@ fn unchanged_application_runs_directly_and_in_a_packet_stream_with_overlapping_f
             Box::new(client)
         };
         let expected = [b"hello\n".as_slice(), &b"one\n".repeat(1000)].concat();
-        exchange(server_app, client_app, || {
-            *output.lock().unwrap() == expected
-        });
+        let (exchanged, wanted) = (output.clone(), expected.clone());
+        fictionet::block_on(fictionet::lab(Seed::from_u64(0), move |fcx| async move {
+            exchange(&fcx, server_app, client_app, || {
+                *exchanged.lock().unwrap() == wanted
+            });
+            Ok(())
+        }))
+        .unwrap();
         let got = output.lock().unwrap().clone();
         assert_eq!(got, expected, "tunnel={tunnel}");
         results.push(got);
@@ -310,10 +319,10 @@ fn nested_packet_tunnels_own_independent_input_paths() {
     let output = Arc::new(Mutex::new(Vec::new()));
     let client_output = output.clone();
     let server = || {
-        Boxed::new(Chain::new(
+        RunBoxed::new(Chain::new(
             packet::Framed::new(),
             endpoint("10.0.0.1".parse().unwrap(), true, || {
-                Boxed::new(Chain::new(
+                RunBoxed::new(Chain::new(
                     packet::Framed::new(),
                     endpoint("10.0.0.1".parse().unwrap(), true, echo),
                 ))
@@ -322,14 +331,14 @@ fn nested_packet_tunnels_own_independent_input_paths() {
     };
     let client = move || {
         let client_output = client_output.clone();
-        Boxed::new(Chain::new(
+        RunBoxed::new(Chain::new(
             packet::Framed::new(),
             endpoint("10.0.0.2".parse().unwrap(), false, move || {
                 let client_output = client_output.clone();
-                Boxed::new(Chain::new(
+                RunBoxed::new(Chain::new(
                     packet::Framed::new(),
                     endpoint("10.0.0.2".parse().unwrap(), false, move || {
-                        Boxed::new(Client {
+                        RunBoxed::new(Client {
                             request: Some(Chunk::unpaid(b"nested\n".repeat(100))),
                             output: client_output.clone(),
                         })
@@ -339,13 +348,20 @@ fn nested_packet_tunnels_own_independent_input_paths() {
         ))
     };
     let expected = [b"hello\n".as_slice(), &b"nested\n".repeat(100)].concat();
-    exchange(server, client, || *output.lock().unwrap() == expected);
-    assert_eq!(*output.lock().unwrap(), expected);
+    fictionet::block_on(fictionet::lab(Seed::from_u64(0), move |fcx| async move {
+        exchange(&fcx, server, client, || *output.lock().unwrap() == expected);
+        assert_eq!(*output.lock().unwrap(), expected);
+        Ok(())
+    }))
+    .unwrap();
 }
 
+/// Runs a server and a client endpoint against each other, their work
+/// stepped in the task of `fcx`, until `done`.
 pub(super) fn exchange(
-    server_app: impl Fn() -> Boxed + Send + 'static,
-    client_app: impl Fn() -> Boxed + Send + 'static,
+    fcx: &fictionet::Cx,
+    server_app: impl Fn() -> RunBoxed + Send + 'static,
+    client_app: impl Fn() -> RunBoxed + Send + 'static,
     done: impl Fn() -> bool,
 ) {
     let mut server = Driver::new(
@@ -360,7 +376,7 @@ pub(super) fn exchange(
         Budget::unlimited(),
         Instant::ZERO,
     );
-    let (mut server_jobs, mut client_jobs) = (Polling::new(), Polling::new());
+    let (mut server_jobs, mut client_jobs) = (TaskWorks::new(fcx), TaskWorks::new(fcx));
     let mut serial = 0;
     for tick in 0..10000 {
         for direction in [false, true] {
@@ -462,7 +478,7 @@ fn live_echo(tunnel: bool, inner_server: IpAddr) {
                     fictionet::stdlib::layer::Discard,
                     move |_| {
                         if tunnel {
-                            Boxed::new(Chain::new(
+                            RunBoxed::new(Chain::new(
                                 Fragmented {
                                     frames: packet::Framed::new(),
                                     packets: VecDeque::new(),
@@ -491,7 +507,7 @@ fn live_echo(tunnel: bool, inner_server: IpAddr) {
         let sent = Arc::new(Mutex::new(Some(sent)));
         let client = move || {
             let sent = sent.clone();
-            Boxed::new(stack::Tunnel::new(move |fcx, mut conn| async move {
+            RunBoxed::new(stack::Tunnel::new(move |fcx, mut conn| async move {
                 fcx.until_cancelled(conn.write_all(&b"one\n".repeat(1000)))
                     .await
                     .unwrap();
@@ -506,7 +522,7 @@ fn live_echo(tunnel: bool, inner_server: IpAddr) {
             }))
         };
         let layer = if tunnel {
-            Boxed::new(Chain::new(
+            RunBoxed::new(Chain::new(
                 Fragmented {
                     frames: packet::Framed::new(),
                     packets: VecDeque::new(),

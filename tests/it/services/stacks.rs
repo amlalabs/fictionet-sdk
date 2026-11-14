@@ -1,10 +1,10 @@
 use super::*;
 use fictionet::stdlib::layer::LayerWork;
-use fictionet::world::Step;
-use fictionet::{Seed, Spawn, Spawned, TaskWorks};
 use fictionet::stdlib::layer::{Harness, Switch};
 use fictionet::stdlib::services::stack::{StackError, Tunnel};
 use fictionet::time::Instant;
+use fictionet::world::Step;
+use fictionet::{Seed, Spawn, Spawned, TaskWorks};
 
 // ---------------------------------------------------------------------------
 // The harness
@@ -389,8 +389,8 @@ fn the_harness_runs_work_and_switches_protocols() {
                 drop(rest);
             })
         });
-        let mut h = Harness::new(Seed::from_u64(0), switching(then))
-            .with_worker(TaskWorks::new(&fcx));
+        let mut h =
+            Harness::new(Seed::from_u64(0), switching(then)).with_worker(TaskWorks::new(&fcx));
         h.push(b"one\nlater\ntwo\n").unwrap();
         // The work's answer comes from a task of the run.
         fcx.idle().await?;
@@ -1313,8 +1313,8 @@ fn a_harness_stack_and_http_share_the_world_s_entropy() {
     world::seeded_world(seed, Duration::from_secs(10), move |fcx| async move {
         let oracle = SeededEntropy::new(seed);
         assert_eq!(fcx.random_u64(), oracle.random_u64());
-        let mut dice = Harness::new(Seed::from_u64(999), Lined::new(Dice))
-            .with_worker(TaskWorks::new(&fcx));
+        let mut dice =
+            Harness::new(Seed::from_u64(999), Lined::new(Dice)).with_worker(TaskWorks::new(&fcx));
         dice.settle().unwrap();
         assert_eq!(
             dice.take_output(),

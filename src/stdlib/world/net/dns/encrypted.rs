@@ -305,7 +305,7 @@ impl<Q: QueryService> Fronts<Q> {
     /// `host` serving DNS over TLS on TCP port 853, for any name a client
     /// sends, offering `dot`, the ALPN identifier IANA registers for it.
     ///
-    /// The default is `Chain<TlsLayer, Later<Boxed>>` through `Secure`.
+    /// The default is `Chain<TlsLayer, Later<RunBoxed>>` through `Secure`.
     /// The application box contains `Chain<Framed<Queries, StreamMessage>,
     /// Queried>`; `Queried` invokes this query service.
     pub fn dot(&self, host: Host) -> Host {
@@ -323,7 +323,7 @@ impl<Q: QueryService> Fronts<Q> {
     /// [`names`](Self::names) and the address. Those names are its own on
     /// the port, so no other host at the address can serve them there.
     ///
-    /// The default is `Chain<TlsLayer, Later<Boxed>>` through `Secure`,
+    /// The default is `Chain<TlsLayer, Later<RunBoxed>>` through `Secure`,
     /// with the application box containing `Http = Switch<Detect, Versions>`.
     /// `Http` chooses HTTP/1's `Switch` or HTTP/2's
     /// `Chain<Http2, Children<Respond, Top, Opening>>`; their handlers invoke this service.
@@ -1129,7 +1129,7 @@ mod tests {
     }
 
     /// The answer `answer` to the `i`th of `asks`.
-    fn answered(asks: &Asks, i: usize, answer: Vec<u8>) -> Side<Infallible, Answered> {
+    fn answered(asks: &Asks, i: usize, answer: Vec<u8>) -> Side<(), Answered> {
         let ask = &asks.lock()[i];
         let charge = Budget::unlimited().charge(answer.len()).unwrap();
         Side::Upper(Answered {
@@ -1139,7 +1139,7 @@ mod tests {
     }
 
     /// No answer to the `i`th of `asks`.
-    fn unanswered(asks: &Asks, i: usize) -> Side<Infallible, Answered> {
+    fn unanswered(asks: &Asks, i: usize) -> Side<(), Answered> {
         let ask = &asks.lock()[i];
         Side::Upper(Answered {
             generation: ask.work.generation,

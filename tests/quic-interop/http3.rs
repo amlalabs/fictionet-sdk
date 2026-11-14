@@ -134,26 +134,28 @@ async fn exchange_in<P: httpd::Http3Profile + Copy + 'static>(
     let entropy: Arc<dyn Entropy> = Arc::new(SeededEntropy::new(Seed::from_u64(71)));
     let (_, server, endpoint) = configs_with_protocol(false, b"h3");
     let budget = Budget::new(32 << 20);
-    let mut observations = Observations::new(0);
-    let mut timers = Timetable::<()>::new();
-    let mut env = Env::new(
-        Instant::ZERO,
-        entropy.as_ref(),
-        &budget,
-        &mut observations,
-        &mut timers,
-    );
-    let shared = run_state(&env);
-    let transport = QuicLayer::new(
-        &child_scopes,
-        &mut env,
-        endpoint,
-        Some(Arc::new(server)),
-        16,
-        |_| 0x10cu32.into(),
-        shared,
-    )
-    .unwrap();
+    let transport = {
+        let mut observations = Observations::new(0);
+        let mut timers = Timetable::<()>::new();
+        let mut env = Env::new(
+            Instant::ZERO,
+            entropy.as_ref(),
+            &budget,
+            &mut observations,
+            &mut timers,
+        );
+        let shared = run_state(&env);
+        QuicLayer::new(
+            &child_scopes,
+            &mut env,
+            endpoint,
+            Some(Arc::new(server)),
+            16,
+            |_| 0x10cu32.into(),
+            shared,
+        )
+        .unwrap()
+    };
     let observations = Arc::new(std::sync::Mutex::new(Vec::new()));
     let seen = observations.clone();
     let responder = httpd::Responder::new(Echo { streamed })
@@ -197,7 +199,9 @@ async fn exchange_in<P: httpd::Http3Profile + Copy + 'static>(
         sdk.run().unwrap();
         worker.work(&mut sdk).unwrap();
         // The frames of the streamed bodies are made in the run's tasks.
-        fcx.idle().await.unwrap();
+        if !worker.is_empty() {
+            fcx.idle().await.unwrap();
+        }
         sdk.run().unwrap();
         if let Some(command) = sdk.take_command() {
             let DatagramCommand::Send(datagram) = command else {

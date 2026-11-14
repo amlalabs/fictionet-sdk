@@ -7,7 +7,6 @@ use bytes::Bytes;
 use fictionet::stdlib::codec::Wire;
 use fictionet::stdlib::layer::{Budget, Harness, ScopeSource};
 use fictionet::stdlib::protocols::http2::{self, Frame};
-use fictionet::stdlib::services::stack::Polling;
 use fictionet::stdlib::web::httpd::{self, Http2Server, Responder};
 use fictionet::stdlib::{
     network::{ConnectionExt, filter},
@@ -21,12 +20,27 @@ use fictionet_test_support::sandbox::TlsClient;
 const SITE: Ipv4Addr = Ipv4Addr::new(104, 18, 0, 1);
 const DATE: u64 = 1_893_456_000;
 
-/// An HTTP/2 server in a harness, its work done as it runs.
+/// An HTTP/2 server in a harness.
 type H2 = Harness<Http2Server>;
 
+/// A server with no world: for handlers that answer at once.
 fn server(responder: Responder) -> H2 {
     Harness::new(Seed::from_u64(1), responder.http2(&ScopeSource::default()))
-        .with_worker(Polling::new())
+}
+
+/// A server whose work runs as tasks of the run of `fcx`.
+fn server_in(fcx: &Cx, responder: Responder) -> H2 {
+    server(responder).with_worker(fictionet::TaskWorks::new(fcx))
+}
+
+/// Lets the run move until the server's work is done; what the server
+/// wrote back meanwhile.
+async fn finish(fcx: &Cx, harness: &mut H2) -> Vec<u8> {
+    while harness.jobs() > 0 {
+        fcx.idle().await.unwrap();
+        harness.settle().unwrap();
+    }
+    harness.take_output()
 }
 
 fn budgeted(responder: Responder, budget: Budget) -> H2 {
@@ -35,7 +49,6 @@ fn budgeted(responder: Responder, budget: Budget) -> H2 {
         responder.http2(&ScopeSource::default()),
         budget,
     )
-    .with_worker(Polling::new())
 }
 
 fn with(handler: Arc<dyn httpd::Handler>, limits: httpd::Limits) -> Responder {
@@ -344,129 +357,136 @@ fn connect_success_has_no_length_and_ends_the_stream() {
 /// verification/http/lean/Http/Framing.lean.
 #[test]
 fn http2_framing_follows_the_rfcs_for_every_case() {
-    let mut lengths = std::collections::HashMap::new();
-    for status in [103u16, 200, 204, 304, 404] {
-        for supplied in [None, Some("7"), Some("x")] {
-            for known in [true, false] {
-                for method in ["GET", "HEAD", "CONNECT"] {
-                    let mut harness = server(Responder::new(crate::httpd::framing_case(
-                        status, supplied, known,
-                    )));
-                    let mut input = preface();
-                    let mut fragment = Vec::new();
-                    let request: &[(&str, &str)] = if method == "CONNECT" {
-                        &[(":method", "CONNECT"), (":authority", "a.test:443")]
-                    } else {
-                        &[
-                            (":method", method),
-                            (":scheme", "https"),
-                            (":authority", "a.test"),
-                            (":path", "/"),
-                        ]
-                    };
-                    for (name, value) in request {
-                        hpack::Field::new(name, value).write(&mut fragment).unwrap();
-                    }
-                    http2::Headers {
-                        stream: 1,
-                        flags: 5,
-                        fragment,
-                        priority: None,
-                        padding: None,
-                    }
-                    .write(&mut input)
-                    .unwrap();
-                    let output = frames(&push(&mut harness, &input));
-                    let case = format!(
-                        "{method} answered {status} with content-length {supplied:?} and a \
+    fictionet::block_on(fictionet::lab(Seed::from_u64(0), |fcx| async move {
+        let mut lengths = std::collections::HashMap::new();
+        for status in [103u16, 200, 204, 304, 404] {
+            for supplied in [None, Some("7"), Some("x")] {
+                for known in [true, false] {
+                    for method in ["GET", "HEAD", "CONNECT"] {
+                        let mut harness = server_in(
+                            &fcx,
+                            Responder::new(crate::httpd::framing_case(status, supplied, known)),
+                        );
+                        let mut input = preface();
+                        let mut fragment = Vec::new();
+                        let request: &[(&str, &str)] = if method == "CONNECT" {
+                            &[(":method", "CONNECT"), (":authority", "a.test:443")]
+                        } else {
+                            &[
+                                (":method", method),
+                                (":scheme", "https"),
+                                (":authority", "a.test"),
+                                (":path", "/"),
+                            ]
+                        };
+                        for (name, value) in request {
+                            hpack::Field::new(name, value).write(&mut fragment).unwrap();
+                        }
+                        http2::Headers {
+                            stream: 1,
+                            flags: 5,
+                            fragment,
+                            priority: None,
+                            padding: None,
+                        }
+                        .write(&mut input)
+                        .unwrap();
+                        let mut output = push(&mut harness, &input);
+                        output.extend(finish(&fcx, &mut harness).await);
+                        let output = frames(&output);
+                        let case = format!(
+                            "{method} answered {status} with content-length {supplied:?} and a \
                          body of {} length: {output:?}",
-                        if known { "known" } else { "unknown" }
-                    );
-                    let mut blocks = http2::HeaderBlocks::with_limits(Default::default());
-                    let mut head: Option<(Pairs, bool)> = None;
-                    let mut data = Vec::new();
-                    let mut ended_by_data = false;
-                    for frame in &output {
-                        if let Frame::Data(frame) = frame {
-                            if frame.stream != 1 {
+                            if known { "known" } else { "unknown" }
+                        );
+                        let mut blocks = http2::HeaderBlocks::with_limits(Default::default());
+                        let mut head: Option<(Pairs, bool)> = None;
+                        let mut data = Vec::new();
+                        let mut ended_by_data = false;
+                        for frame in &output {
+                            if let Frame::Data(frame) = frame {
+                                if frame.stream != 1 {
+                                    continue;
+                                }
+                                // RFC 9113 section 8.1: DATA comes after HEADERS and
+                                // nothing follows END_STREAM.
+                                let (_, ended) = head.as_ref().expect(&case);
+                                assert!(!ended && !ended_by_data, "{case}");
+                                data.extend_from_slice(&frame.data);
+                                ended_by_data = frame.flags & 1 != 0;
                                 continue;
                             }
-                            // RFC 9113 section 8.1: DATA comes after HEADERS and
-                            // nothing follows END_STREAM.
-                            let (_, ended) = head.as_ref().expect(&case);
-                            assert!(!ended && !ended_by_data, "{case}");
-                            data.extend_from_slice(&frame.data);
-                            ended_by_data = frame.flags & 1 != 0;
-                            continue;
+                            if let Some((read, block)) = read_block(&mut blocks, frame) {
+                                assert_eq!(read.stream, 1, "{case}");
+                                assert!(head.is_none(), "{case}");
+                                head = Some((block, read.end));
+                            }
                         }
-                        if let Some((read, block)) = read_block(&mut blocks, frame) {
-                            assert_eq!(read.stream, 1, "{case}");
-                            assert!(head.is_none(), "{case}");
-                            head = Some((block, read.end));
+                        let (fields, end_on_headers) = head.expect(&case);
+                        let field = |name: &[u8]| {
+                            fields
+                                .iter()
+                                .find(|(field, _)| field == name)
+                                .map(|(_, value)| String::from_utf8(value.clone()).unwrap())
+                        };
+                        assert_eq!(field(b":status"), Some(status.to_string()), "{case}");
+                        let length = field(b"content-length");
+                        let informational = status < 200;
+                        let tunnel = method == "CONNECT" && (200..300).contains(&status);
+                        let bodiless =
+                            crate::httpd::bodiless_status(status) || tunnel || method == "HEAD";
+                        // RFC 9113 section 8.1: every response ends its stream.
+                        assert!(end_on_headers || ended_by_data, "{case}");
+                        // RFC 9110 section 8.6: no content-length on 1xx or 204.
+                        assert!(
+                            !(informational || status == 204) || length.is_none(),
+                            "{case}"
+                        );
+                        // RFC 9110 section 9.3.6: a 2xx to CONNECT has no length.
+                        assert!(!tunnel || length.is_none(), "{case}");
+                        // A response without a body ends the stream on its HEADERS
+                        // and sends no DATA; one with a body sends the body.
+                        assert_eq!(end_on_headers, bodiless, "{case}");
+                        let expected: &[u8] = if bodiless { b"" } else { b"body" };
+                        assert_eq!(data, expected, "{case}");
+                        // RFC 9113 section 8.1.1: a content-length matches its DATA.
+                        if let Some(n) = &length
+                            && !bodiless
+                        {
+                            assert_eq!(n.parse::<usize>().unwrap(), data.len(), "{case}");
                         }
+                        // RFC 9110 section 15.4.5: a 304 keeps the length the handler
+                        // supplied for the representation.
+                        if status == 304 && supplied == Some("7") {
+                            assert_eq!(length.as_deref(), Some("7"), "{case}");
+                        }
+                        // A handler that drops the HEAD body names the GET length
+                        // itself, and the server passes it on.
+                        if method == "HEAD"
+                            && supplied == Some("7")
+                            && !crate::httpd::bodiless_status(status)
+                        {
+                            assert_eq!(length.as_deref(), Some("7"), "{case}");
+                        }
+                        lengths.insert((status, supplied, known, method), length);
                     }
-                    let (fields, end_on_headers) = head.expect(&case);
-                    let field = |name: &[u8]| {
-                        fields
-                            .iter()
-                            .find(|(field, _)| field == name)
-                            .map(|(_, value)| String::from_utf8(value.clone()).unwrap())
-                    };
-                    assert_eq!(field(b":status"), Some(status.to_string()), "{case}");
-                    let length = field(b"content-length");
-                    let informational = status < 200;
-                    let tunnel = method == "CONNECT" && (200..300).contains(&status);
-                    let bodiless =
-                        crate::httpd::bodiless_status(status) || tunnel || method == "HEAD";
-                    // RFC 9113 section 8.1: every response ends its stream.
-                    assert!(end_on_headers || ended_by_data, "{case}");
-                    // RFC 9110 section 8.6: no content-length on 1xx or 204.
-                    assert!(
-                        !(informational || status == 204) || length.is_none(),
-                        "{case}"
-                    );
-                    // RFC 9110 section 9.3.6: a 2xx to CONNECT has no length.
-                    assert!(!tunnel || length.is_none(), "{case}");
-                    // A response without a body ends the stream on its HEADERS
-                    // and sends no DATA; one with a body sends the body.
-                    assert_eq!(end_on_headers, bodiless, "{case}");
-                    let expected: &[u8] = if bodiless { b"" } else { b"body" };
-                    assert_eq!(data, expected, "{case}");
-                    // RFC 9113 section 8.1.1: a content-length matches its DATA.
-                    if let Some(n) = &length
-                        && !bodiless
-                    {
-                        assert_eq!(n.parse::<usize>().unwrap(), data.len(), "{case}");
-                    }
-                    // RFC 9110 section 15.4.5: a 304 keeps the length the handler
-                    // supplied for the representation.
-                    if status == 304 && supplied == Some("7") {
-                        assert_eq!(length.as_deref(), Some("7"), "{case}");
-                    }
-                    // A handler that drops the HEAD body names the GET length
-                    // itself, and the server passes it on.
-                    if method == "HEAD"
-                        && supplied == Some("7")
-                        && !crate::httpd::bodiless_status(status)
-                    {
-                        assert_eq!(length.as_deref(), Some("7"), "{case}");
-                    }
-                    lengths.insert((status, supplied, known, method), length);
                 }
             }
         }
-    }
-    // RFC 9110 section 9.3.2: HEAD's content-length is GET's when the
-    // handler leaves the length to the server.
-    for (&(status, supplied, known, method), length) in &lengths {
-        if method == "HEAD" && supplied != Some("7") {
-            let get = &lengths[&(status, supplied, known, "GET")];
-            assert_eq!(
-                length, get,
-                "HEAD and GET answered {status} with content-length {supplied:?}"
-            );
+        // RFC 9110 section 9.3.2: HEAD's content-length is GET's when the
+        // handler leaves the length to the server.
+        for (&(status, supplied, known, method), length) in &lengths {
+            if method == "HEAD" && supplied != Some("7") {
+                let get = &lengths[&(status, supplied, known, "GET")];
+                assert_eq!(
+                    length, get,
+                    "HEAD and GET answered {status} with content-length {supplied:?}"
+                );
+            }
         }
-    }
+        Ok(())
+    }))
+    .unwrap();
 }
 
 #[test]
@@ -1257,7 +1277,7 @@ fn graceful_goaway_drains_streams_after_the_ping_round_trip() {
     ))
     .http2(&ScopeSource::default());
     service.lower_mut().graceful_shutdown();
-    let mut harness = Harness::new(Seed::from_u64(1), service).with_worker(Polling::new());
+    let mut harness = Harness::new(Seed::from_u64(1), service);
     let mut input = preface();
     input.extend(headers(1, "/", false));
     let initial = frames(&push(&mut harness, &input));
@@ -1948,19 +1968,25 @@ fn failing_response_body_is_an_internal_stream_error() {
             ))
         }
     }
-    let mut harness = server(Responder::new(Handler));
-    push(&mut harness, &preface());
-    // The failures are the server's, so they never use up the client's
-    // allowance of error resets.
-    for n in 0..1100 {
-        let output = frames(&push(&mut harness, &headers(2 * n + 1, "/", true)));
-        assert!(
-            output
-                .iter()
-                .any(|f| matches!(f, Frame::Reset(r) if r.stream == 2 * n + 1 && r.code == 2))
-        );
-        assert!(!harness.ended());
-    }
+    fictionet::block_on(fictionet::lab(Seed::from_u64(1), |fcx| async move {
+        let mut harness = server_in(&fcx, Responder::new(Handler));
+        push(&mut harness, &preface());
+        // The failures are the server's, so they never use up the client's
+        // allowance of error resets.
+        for n in 0..1100 {
+            let mut output = push(&mut harness, &headers(2 * n + 1, "/", true));
+            output.extend(finish(&fcx, &mut harness).await);
+            let output = frames(&output);
+            assert!(
+                output
+                    .iter()
+                    .any(|f| matches!(f, Frame::Reset(r) if r.stream == 2 * n + 1 && r.code == 2))
+            );
+            assert!(!harness.ended());
+        }
+        Ok(())
+    }))
+    .unwrap();
 }
 
 #[test]
@@ -2054,33 +2080,40 @@ fn streamed_chunk_over_budget_resets_only_its_stream() {
             ))
         }
     }
-    let mut harness = budgeted(
-        Responder::new(Streamed),
-        fictionet::stdlib::layer::Budget::new(128 << 10),
-    );
-    let mut input = preface();
-    input.extend(headers(1, "/small", true));
-    input.extend(headers(3, "/large", true));
-    let output = frames(&push(&mut harness, &input));
-    assert_eq!(
-        statuses(&output),
-        [(1, b"200".to_vec()), (3, b"200".to_vec())]
-    );
-    assert!(
-        output
-            .iter()
-            .any(|f| matches!(f, Frame::Data(d) if d.stream == 1 && d.data == b"ok"))
-    );
-    assert!(
-        output
-            .iter()
-            .any(|f| matches!(f, Frame::Reset(r) if r.stream == 3 && r.code == 2))
-    );
-    assert!(!harness.ended());
-    assert_eq!(
-        statuses(&frames(&push(&mut harness, &headers(5, "/small", true)))),
-        [(5, b"200".to_vec())]
-    );
+    fictionet::block_on(fictionet::lab(Seed::from_u64(1), |fcx| async move {
+        let mut harness = budgeted(
+            Responder::new(Streamed),
+            fictionet::stdlib::layer::Budget::new(128 << 10),
+        )
+        .with_worker(fictionet::TaskWorks::new(&fcx));
+        let mut input = preface();
+        input.extend(headers(1, "/small", true));
+        input.extend(headers(3, "/large", true));
+        let mut output = push(&mut harness, &input);
+        output.extend(finish(&fcx, &mut harness).await);
+        let output = frames(&output);
+        assert_eq!(
+            statuses(&output),
+            [(1, b"200".to_vec()), (3, b"200".to_vec())]
+        );
+        assert!(
+            output
+                .iter()
+                .any(|f| matches!(f, Frame::Data(d) if d.stream == 1 && d.data == b"ok"))
+        );
+        assert!(
+            output
+                .iter()
+                .any(|f| matches!(f, Frame::Reset(r) if r.stream == 3 && r.code == 2))
+        );
+        assert!(!harness.ended());
+        assert_eq!(
+            statuses(&frames(&push(&mut harness, &headers(5, "/small", true)))),
+            [(5, b"200".to_vec())]
+        );
+        Ok(())
+    }))
+    .unwrap();
 }
 
 #[test]
@@ -2289,11 +2322,13 @@ fn deferred_response_budget_refusal_preserves_other_streams() {
             Responder::new(router).http2(cx.child_scopes()),
             fictionet::stdlib::layer::Budget::new(128 << 10),
         )
-        .with_worker(Polling::in_world(cx.clone()));
+        .with_worker(fictionet::TaskWorks::new(&cx));
         let mut input = preface();
         input.extend(headers(1, "/small", true));
         input.extend(headers(3, "/large", true));
-        let output = frames(&push(&mut harness, &input));
+        let mut output = push(&mut harness, &input);
+        output.extend(finish(&cx, &mut harness).await);
+        let output = frames(&output);
         assert_eq!(
             statuses(&output),
             [(1, b"200".to_vec()), (3, b"503".to_vec())]

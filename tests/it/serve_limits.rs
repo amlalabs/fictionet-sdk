@@ -19,12 +19,11 @@ use std::task::{Context, Poll};
 use std::time::Duration;
 
 use crate::common::line_stack::{LineApp, LineOut, Lined, LinedError};
-use crate::httpd::{closing, poll, send, serve};
+use crate::httpd::{closing, finish, poll, send, serve, serve_in};
 use bytes::Bytes;
 use fictionet::stdlib::codec::LineError;
 use fictionet::stdlib::layer::{self, Budget};
 use fictionet::stdlib::network::ConnInfo;
-use fictionet::stdlib::services::stack::Polling;
 use fictionet::stdlib::services::stack::{self, StreamEnd, StreamLimits};
 use fictionet::stdlib::web::httpd::{
     self, Body, Closing, Exchange, Handler, Http1, HttpOptions, Limits, Reply,
@@ -202,8 +201,7 @@ fn a_response_body_waiting_to_be_written_counts_against_the_budget() {
         fictionet::Seed::from_u64(0),
         Http1::new(page(1 << 20)),
         Budget::new(512 << 10),
-    )
-    .with_worker(Polling::new());
+    );
     assert_eq!(send(&mut h, b"GET / HTTP/1.1\r\nHost: a.test\r\n\r\n"), b"");
     assert_eq!(closing(&mut h), Some(Closing::Budget));
 }
@@ -430,16 +428,24 @@ fn response_policy_agrees_across_http_versions() {
 /// fired.
 #[test]
 fn an_http10_body_of_unknown_length_closes_the_connection() {
-    let mut h = serve(Http1::new(Streams));
-    let reply = send(&mut h, b"GET / HTTP/1.0\r\nConnection: keep-alive\r\n\r\n");
-    let text = String::from_utf8(reply).unwrap();
-    assert!(text.starts_with("HTTP/1.0 200 OK\r\n"), "{text}");
-    assert!(
-        !text.contains("Content-Length") && !text.contains("keep-alive"),
-        "{text}"
-    );
-    assert!(text.ends_with("\r\n\r\nstreamed\n"), "{text}");
-    assert_eq!(closing(&mut h), Some(Closing::Done));
+    fictionet::block_on(fictionet::lab(
+        fictionet::Seed::from_u64(0),
+        |fcx| async move {
+            let mut h = serve_in(&fcx, Http1::new(Streams));
+            let mut reply = send(&mut h, b"GET / HTTP/1.0\r\nConnection: keep-alive\r\n\r\n");
+            reply.extend(finish(&fcx, &mut h).await);
+            let text = String::from_utf8(reply)?;
+            assert!(text.starts_with("HTTP/1.0 200 OK\r\n"), "{text}");
+            assert!(
+                !text.contains("Content-Length") && !text.contains("keep-alive"),
+                "{text}"
+            );
+            assert!(text.ends_with("\r\n\r\nstreamed\n"), "{text}");
+            assert_eq!(closing(&mut h), Some(Closing::Done));
+            Ok(())
+        },
+    ))
+    .unwrap();
 
     // With a known length, the connection stays open.
     let mut h = serve(Http1::new(page(3)));
@@ -680,7 +686,7 @@ fn pending_http1_requests_keep_their_body_charge() {
             Http1::new(Pending(kept.clone())),
             budget.clone(),
         )
-        .with_worker(Polling::in_world(fcx.clone()));
+        .with_worker(fictionet::TaskWorks::new(&fcx));
         h.audit_also(kept.clone());
         h.settle().unwrap();
         let base = budget.used();
@@ -690,7 +696,7 @@ fn pending_http1_requests_keep_their_body_charge() {
         assert_eq!(h.jobs(), 1);
         assert!(budget.used() >= base + 8192);
         fcx.sleep(Duration::from_secs(1)).await?;
-        assert!(!poll(&mut h).is_empty());
+        assert!(!poll(&fcx, &mut h).await.is_empty());
         assert_eq!(h.jobs(), 0);
         kept.lock().unwrap().take();
         assert_eq!(budget.used(), base);
@@ -733,7 +739,7 @@ fn truncated_http1_requests_keep_their_body_charge() {
             Http1::new(Partial(kept.clone())),
             budget.clone(),
         )
-        .with_worker(Polling::in_world(fcx.clone()));
+        .with_worker(fictionet::TaskWorks::new(&fcx));
         h.audit_also(kept.clone());
         h.settle().unwrap();
         let base = budget.used();
@@ -784,7 +790,7 @@ fn http1_charges_heads_while_reading_and_metadata_while_waiting() {
             Http1::new(Waiting(retained.clone(), kept.clone())),
             budget.clone(),
         )
-        .with_worker(Polling::in_world(fcx.clone()));
+        .with_worker(fictionet::TaskWorks::new(&fcx));
         h.audit_also(kept.clone());
         h.settle().unwrap();
         let base = budget.used();
@@ -803,7 +809,7 @@ fn http1_charges_heads_while_reading_and_metadata_while_waiting() {
             "only the handler retains the request headers"
         );
         fcx.sleep(Duration::from_secs(1)).await?;
-        assert!(!poll(&mut h).is_empty());
+        assert!(!poll(&fcx, &mut h).await.is_empty());
         kept.lock().unwrap().take();
         // The bounded large-head pool keeps the block for the next request.
         // The separate body backing is released when the handler finishes.
@@ -817,7 +823,7 @@ fn http1_charges_heads_while_reading_and_metadata_while_waiting() {
             Http1::new(Waiting(retained, Kept::default())),
             budget.clone(),
         )
-        .with_worker(Polling::in_world(fcx.clone()));
+        .with_worker(fictionet::TaskWorks::new(&fcx));
         h.settle().unwrap();
         assert_eq!(budget.used(), base);
 
@@ -1058,7 +1064,7 @@ fn streaming_responses_release_request_metadata() {
             Http1::new(StreamingMetadata),
             budget.clone(),
         )
-        .with_worker(Polling::new());
+        .with_worker(fictionet::TaskWorks::new(&fcx));
         h.settle().unwrap();
         let head = format!(
             "GET / HTTP/1.1\r\nHost: a.test\r\nX-Large: {}\r\n\r\n",

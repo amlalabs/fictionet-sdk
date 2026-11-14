@@ -399,6 +399,7 @@ mod tests {
     use crate::stdlib::layer::Harness;
     use crate::stdlib::network::ConnectionExt;
     use fictionet::{Seed, TaskWorks, block_on, lab};
+    use std::task::Context;
 
     type Outcome = Arc<Mutex<Option<Result<(), ConnError>>>>;
 
