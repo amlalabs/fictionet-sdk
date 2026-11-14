@@ -272,7 +272,9 @@ impl Cx {
     }
 
     /// Cancels this context's region, now from inside the run, or at its
-    /// next turn from anywhere else. `stop` makes it a clean stop, as
+    /// next turn from anywhere else. From inside a call that has the
+    /// task's `Env` out, such as a connection's read, it takes effect once
+    /// that call returns. `stop` makes it a clean stop, as
     /// [`cancel`](Cx::cancel) is.
     fn cancel_region(&self, stop: bool) {
         let id = self.region.id;
@@ -401,10 +403,13 @@ impl Cx {
         &self,
         with: impl for<'a, 'w> FnOnce(&'a mut crate::world::Env<'w, AsyncState, RunProc>) -> R,
     ) -> R {
-        self.run
+        let done = self
+            .run
             .lend
             .borrow(with)
-            .unwrap_or_else(|| panic!("{OUTSIDE}"))
+            .unwrap_or_else(|| panic!("{OUTSIDE}"));
+        self.run.cancel_queued();
+        done
     }
 
     /// Waits for the next packet sent to `end` from the other end of its
