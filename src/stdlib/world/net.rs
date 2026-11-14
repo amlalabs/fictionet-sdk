@@ -1215,14 +1215,18 @@ impl graph::Element for WorldElem {
     }
 }
 
-/// A sandbox's filter the run's world keeps under its key, as the task
-/// that took the sandbox left it there ([`fictionet::fabric::open`]).
-impl graph::Open<crate::AsyncState, crate::RunProc> for WorldElem {
-    fn open(
-        env: &mut fictionet::world::Env<'_, crate::AsyncState, crate::RunProc>,
-        key: ElementKey,
-    ) -> Option<WorldElem> {
-        env.state().opening.remove(&key)
+/// A world's state that keeps the elements its fabrics open, each under
+/// the key it was rung in with, until the fabric takes it.
+pub trait Openings {
+    /// The elements waiting to be opened, by key.
+    fn openings(&mut self) -> &mut BTreeMap<ElementKey, WorldElem>;
+}
+
+/// A sandbox's filter the world keeps under its key, as the task that
+/// took the sandbox left it there ([`fictionet::fabric::open`]).
+impl<S: Openings, P> graph::Open<S, P> for WorldElem {
+    fn open(env: &mut fictionet::world::Env<'_, S, P>, key: ElementKey) -> Option<WorldElem> {
+        env.state().openings().remove(&key)
     }
 }
 

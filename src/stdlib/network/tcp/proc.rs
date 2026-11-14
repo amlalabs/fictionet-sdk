@@ -1002,11 +1002,11 @@ where
             orphan_timeout: c.orphan_timeout,
             gives_up: c.gives_up,
             output: c.output.fork_for_connection(),
-            stack: c.stack.fork(),
+            stack: c.stack.fork_into(&budget),
             timers: c.timers.fork(),
             up: (c.up.as_ref()).map(|event| fork_event(event, &budget)),
             down: (c.down.as_ref()).map(|command| fork_command(command, &budget)),
-            works: c.works.fork(),
+            works: c.works.fork_into(&budget),
             written: c.written,
             ended_up: c.ended_up,
             reset_up: c.reset_up,
@@ -1241,7 +1241,7 @@ mod tests {
 
     /// The stack above a test connection. It is done once it has ended
     /// its side and heard the peer's end, or a reset.
-    #[derive(Audit)]
+    #[derive(Audit, Fork)]
     struct Peer {
         role: Role,
         /// Every byte heard, in order.
@@ -1259,29 +1259,6 @@ mod tests {
         kept: Vec<Chunk>,
         /// A grower armed its timer.
         armed: bool,
-    }
-
-    /// A fork's keeper holds copies of what it kept, which nothing pays
-    /// for: the tests fork no keeper.
-    impl Fork for Peer {
-        fn fork(&self) -> Peer {
-            Peer {
-                role: self.role,
-                heard: self.heard.clone(),
-                out: self.out.clone(),
-                next: self.next,
-                waiting: self.waiting,
-                ended_out: self.ended_out,
-                ended_in: self.ended_in,
-                reset: self.reset,
-                kept: self
-                    .kept
-                    .iter()
-                    .map(|c| Chunk::unpaid(c.to_vec()))
-                    .collect(),
-                armed: self.armed,
-            }
-        }
     }
 
     impl Peer {
@@ -1768,6 +1745,35 @@ mod tests {
             .expect("a live proc")
             .budget;
         view.nodes().find(|n| n.id == node).expect("its node").used
+    }
+
+    /// A fork of a connection whose stack keeps what it read pays for what
+    /// its stack keeps with its own budget, as the original does.
+    #[test]
+    fn a_fork_pays_for_what_its_stack_keeps() {
+        const PORT: u16 = 16;
+        let mut world = lan(Host::Open {
+            pairs: vec![Pair {
+                client_port: 40_005,
+                server_port: PORT,
+                client: Role::Flood(8 * 1024),
+                server: Role::Keep,
+            }],
+            each: UNLIMITED,
+            twice: false,
+        });
+        assert_eq!(world.step(world.now()), Ok(Turn::Settled));
+        let fork = world.fork();
+        let keeper = |world: &World<Lan, Proc<OnCable>>| {
+            let (_, id) = *world.state().servers.iter().find(|(p, _)| *p == PORT)?;
+            match world.part(id) {
+                Some(Proc::Connection(c)) => Some((c.0.stack.kept.len(), c.0.budget.used())),
+                _ => None,
+            }
+        };
+        let (kept, used) = keeper(&world).expect("the keeper lives");
+        assert!(kept > 0, "the keeper kept what it read");
+        assert_eq!(keeper(&fork), Some((kept, used)));
     }
 
     #[test]

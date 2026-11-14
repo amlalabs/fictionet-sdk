@@ -3,6 +3,7 @@ use std::sync::{Arc, Weak};
 
 use crate::audit::{Audit, Held};
 use crate::budget::{Budget, Charge};
+use crate::fork::Fork;
 use crate::pool::PoolShared;
 
 /// Owned bytes on their way through a world, with what they cost.
@@ -619,6 +620,43 @@ impl Audit for Chunk {
             Some(Reservation::Shared(window)) => window.audit(held),
             None => {}
         }
+    }
+}
+
+/// A fork of a chunk is a copy of its backing, with the same bytes, the
+/// same headroom and the same room after them, so the fork writes in
+/// place where the original would. A chunk that something paid for is
+/// paid for in the fork by its holder's budget there, given to
+/// [`fork_into`](Fork::fork_into); one that nothing paid for yet stays
+/// unpaid. Pieces that share a backing fork into a backing each.
+impl Fork for Chunk {
+    /// A chunk cannot name the budget that pays for its fork, so a plain
+    /// fork panics.
+    fn fork(&self) -> Chunk {
+        panic!(
+            "a Chunk forks only through fork_into with its holder's budget; \
+             this holder's Fork impl must write fork_into"
+        )
+    }
+
+    fn fork_into(&self, budget: &Budget) -> Chunk {
+        let Some(backing) = &self.backing else {
+            return Chunk::default();
+        };
+        let size = backing.bytes.len();
+        let mut forked = if backing.reservation.is_some() {
+            Chunk::block(budget, self.start, size)
+                .expect("a fork's budget has room for what its holder held")
+        } else {
+            let mut chunk = Self::backed(vec![0; size], None, None);
+            chunk.start = self.start;
+            chunk.end = self.start;
+            chunk
+        };
+        forked
+            .extend_within(self)
+            .expect("the copy has the original's room");
+        forked
     }
 }
 
