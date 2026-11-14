@@ -23,7 +23,9 @@ mod region;
 mod task;
 
 mod job;
-pub use self::job::{JobRegion, JobStart, Spawn, Spawned};
+pub use self::job::{
+    JobRegion, JobStart, RunBoxed, RunBoxedWork, RunWork, Spawn, Spawned, TaskWorks,
+};
 
 pub(crate) use self::lend::Lend;
 pub(crate) use self::region::{RegionId, RegionKey};
@@ -202,7 +204,6 @@ where
 {
     let mut state = RunState::new(seed, mode);
     let root = state.world.state_mut().regions.add(None);
-    state.world.state_mut().root = Some(root);
     let key = RegionKey::new(root, &state.world.state().regions, &state.shared);
     state.root = Some(key.clone());
     let shared = state.shared.clone();

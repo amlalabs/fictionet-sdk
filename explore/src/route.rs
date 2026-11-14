@@ -410,7 +410,7 @@ impl Layer for Part {
     type Report = ();
     type Timer = ();
     type Work = Infallible;
-    type Done = Infallible;
+    type Done = ();
     type Error = Infallible;
 
     fn on_event(&mut self, _: &mut Env<'_, ()>, event: Up) -> Result<Admit<Up>, Infallible> {
@@ -1518,7 +1518,7 @@ impl Layer for Lower {
     type Report = ();
     type Timer = ();
     type Work = Infallible;
-    type Done = Infallible;
+    type Done = ();
     type Error = Infallible;
 
     fn on_event(
@@ -1563,7 +1563,7 @@ impl Layer for Upper {
     type Report = ();
     type Timer = ();
     type Work = Infallible;
-    type Done = Infallible;
+    type Done = ();
     type Error = Infallible;
 
     /// Takes data only once it has seen the completion, which it passes

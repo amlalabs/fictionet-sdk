@@ -15,13 +15,13 @@ use web_time::SystemTime as EngineTime;
 
 use rustls::server::{ClientHello, ResolvesServerCert};
 
+use fictionet::RunBoxed;
 use fictionet::stdlib::layer::{Budget, Closing, Datagrams};
 use fictionet::stdlib::network::ConnInfo;
 use fictionet::stdlib::protocols::http3::error_code as code;
 use fictionet::stdlib::services::quic::{
     AddressValidation, EndpointConfig, Listener, ListenerConfig, ServerConfig, VarInt,
 };
-use fictionet::stdlib::services::stack::Boxed;
 use fictionet::stdlib::services::tls::{self, CertifiedKey};
 use fictionet::stdlib::world::net::{DatagramServer, PreparedShare};
 use fictionet::time::Instant;
@@ -173,7 +173,7 @@ fn connection_budget(limits: &Limits) -> usize {
 }
 
 impl DatagramServer for Http3Sites {
-    fn stack(&self, fcx: &Cx, info: &ConnInfo) -> (Boxed<Datagrams<SocketAddr>>, Budget) {
+    fn stack(&self, fcx: &Cx, info: &ConnInfo) -> (RunBoxed<Datagrams<SocketAddr>>, Budget) {
         let local = info.local.expect("a bound socket has an address");
         let budget = fcx.budget(
             HTTP3_CONNECTIONS
@@ -201,7 +201,7 @@ impl DatagramServer for Http3Sites {
             .maybe_date(self.date)
             .shared_http3_profile(self.profile.clone())
             .http3_listener(fcx.child_scopes(), listener);
-        (Boxed::new(stack), budget)
+        (RunBoxed::new(stack), budget)
     }
 
     fn prepare_share(

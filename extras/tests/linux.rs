@@ -635,7 +635,7 @@ fn wrapped_site(
     status: http::StatusCode,
     calls: Arc<AtomicUsize>,
 ) -> fictionet::stdlib::web::httpd::Server {
-    use fictionet::stdlib::{services::stack::Boxed, web::httpd};
+    use fictionet::{RunBoxed, stdlib::web::httpd};
     httpd::Server::new(fictionet_test_support::handler(move |_, _| {
         http::Response::builder()
             .status(status)
@@ -646,7 +646,7 @@ fn wrapped_site(
         vec![b"http/1.1".to_vec()],
         move |cx, opening, handler, options| {
             calls.fetch_add(1, Ordering::SeqCst);
-            Boxed::new(httpd::http_for(
+            RunBoxed::new(httpd::http_for(
                 cx.child_scopes(),
                 handler,
                 options,
@@ -848,9 +848,10 @@ fn mptcp_wrapper_keeps_custom_tls_and_application() {
 
 #[test]
 fn ipv4_wrapper_keeps_each_tls_application_and_shared_request_policy() {
+    use fictionet::RunBoxed;
     use fictionet::stdlib::{
         layer::Budget,
-        services::{stack::Boxed, tls},
+        services::tls,
         web::httpd,
         world::net::{Opening, PortStack, Sni},
     };
@@ -907,7 +908,7 @@ fn ipv4_wrapper_keeps_each_tls_application_and_shared_request_policy() {
                 move |cx, opening, handler, options| {
                     assert_eq!(opening.info.alpn.as_deref(), Some(protocol));
                     calls.fetch_add(1, Ordering::SeqCst);
-                    Boxed::new(httpd::http_for(
+                    RunBoxed::new(httpd::http_for(
                         cx.child_scopes(),
                         handler,
                         options,

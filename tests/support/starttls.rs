@@ -1,20 +1,19 @@
 use fictionet::stdlib::{
     layer::{
-        Admit, ByteStream, Chunk, Env, Handoff, Handover, Layer, StreamCommand, StreamEvent,
-        Switch, Top,
+        Admit, ByteStream, Chunk, Env, Handoff, Handover, Layer, LayerWork, StreamCommand,
+        StreamEvent, Switch, Top,
     },
     network::ConnInfo,
-    services::{
-        stack::Job,
-        tls::{Secure, TlsLayer},
-    },
+    services::tls::{Secure, TlsLayer},
 };
-use fictionet::{Cx, time::Instant};
+use fictionet::world::{Env as WorldEnv, Step};
+use fictionet::{Spawn, Spawned, time::Instant};
 use std::{
     collections::VecDeque,
     convert::Infallible,
-    sync::{Arc, Mutex},
-    task::{Context, Poll, Waker},
+    future::poll_fn,
+    sync::{Arc, Mutex, Weak},
+    task::{Poll, Waker},
     time::Duration,
 };
 
@@ -62,6 +61,9 @@ pub(super) struct Mail {
     inbox: Option<Inbox>,
     /// Whether work waits on the inbox.
     pub(super) waiting: bool,
+    /// Held while the session lives: its work ends with it.
+    #[audit(skip)]
+    alive: Arc<()>,
     /// What a careless session does with plaintext pipelined after
     /// STARTTLS, instead of dropping it.
     pub(super) careless: Option<Careless>,
@@ -101,22 +103,52 @@ pub(super) fn fill(book: &Book, fill: &str) {
     }
 }
 
-/// Waits for the next fill in one inbox.
+/// Waits for the next fill in one inbox, as a task of the run, for the
+/// session that asked while it lives. `None` if it was cancelled before
+/// one came.
 #[derive(fictionet_buf::Audit)]
-pub(super) struct NextFill(Inbox);
+pub(super) struct NextFill {
+    next: Spawned<String>,
+    #[audit(skip)]
+    session: Weak<()>,
+}
 
-impl Job for NextFill {
-    type Done = String;
+impl NextFill {
+    fn new(inbox: Inbox, session: &Arc<()>) -> NextFill {
+        let session = Arc::downgrade(session);
+        let next = Spawned::new(move |_| {
+            poll_fn(move |cx| {
+                let mut fills = inbox.lock().unwrap();
+                match fills.queue.pop_front() {
+                    Some(fill) => Poll::Ready(fill),
+                    None => {
+                        fills.waker = Some(cx.waker().clone());
+                        Poll::Pending
+                    }
+                }
+            })
+        });
+        NextFill { next, session }
+    }
+}
 
-    fn poll(&mut self, _: Option<&Cx>, cx: &mut Context<'_>) -> Poll<String> {
-        let mut fills = self.0.lock().unwrap();
-        match fills.queue.pop_front() {
-            Some(fill) => Poll::Ready(fill),
-            None => {
-                fills.waker = Some(cx.waker().clone());
-                Poll::Pending
-            }
-        }
+impl<S: Spawn, P> Step<S, P> for NextFill {
+    type Output = Option<String>;
+
+    fn step(&mut self, env: &mut WorldEnv<'_, S, P>) -> Poll<Option<String>> {
+        self.next.step(env).map(Result::ok)
+    }
+
+    fn cancel(self, env: &mut WorldEnv<'_, S, P>) {
+        self.next.cancel(env);
+    }
+}
+
+/// A session that handed over to TLS is gone, and its wait with it: the
+/// session over TLS waits on the inbox in its place.
+impl<S: Spawn, P> LayerWork<S, P> for NextFill {
+    fn ended(&self) -> bool {
+        self.session.strong_count() == 0
     }
 }
 
@@ -152,6 +184,7 @@ impl Mail {
             book: Book::default(),
             inbox: None,
             waiting: false,
+            alive: Arc::new(()),
             careless: None,
         }
     }
@@ -205,7 +238,7 @@ impl Layer for Mail {
     type Report = Infallible;
     type Timer = ();
     type Work = NextFill;
-    type Done = String;
+    type Done = Option<String>;
     type Error = Infallible;
 
     fn is_terminal(&self) -> bool {
@@ -291,13 +324,22 @@ impl Layer for Mail {
         }
         let inbox = self.inbox.clone()?;
         self.waiting = true;
-        Some(NextFill(inbox))
+        Some(NextFill::new(inbox, &self.alive))
     }
 
-    fn on_done(&mut self, _env: &mut Env<'_, Infallible>, fill: String) -> Result<(), Infallible> {
+    fn on_done(
+        &mut self,
+        _env: &mut Env<'_, Infallible>,
+        fill: Option<String>,
+    ) -> Result<(), Infallible> {
         self.waiting = false;
-        self.out
-            .push_back(format!("250 fill {fill}\r\n").into_bytes());
+        match fill {
+            Some(fill) => self
+                .out
+                .push_back(format!("250 fill {fill}\r\n").into_bytes()),
+            // Work that never brought a fill ends the session.
+            None => self.input_over = true,
+        }
         Ok(())
     }
 }

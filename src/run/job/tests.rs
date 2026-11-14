@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use super::Spawned;
 use crate::time::{Instant, ms};
-use crate::{Cx, Seed, block_on, lab};
+use crate::{Cancelled, Cx, Seed, block_on, lab};
 
 /// The code runs as a task, with a context whose waits work, and the step
 /// gives its output once it is in.
@@ -19,7 +19,7 @@ fn a_step_gets_the_output_of_code_that_waits_on_the_clock() {
                 7_u32
             }))
             .await;
-        assert_eq!(output, 7);
+        assert_eq!(output, Ok(7));
         assert_eq!(fcx.now(), Instant::from_since_start(ms(5)));
         Ok(())
     }))
@@ -41,7 +41,7 @@ fn a_failure_in_the_jobs_region_fails_the_region_around_it() {
                     3_u32
                 }))
                 .await;
-            assert_eq!(output, 3);
+            assert_eq!(output, Ok(3));
             region.sleep(ms(10)).await?;
             Ok(())
         })
@@ -88,7 +88,10 @@ fn a_context_in_the_output_starts_work_later() {
     let ran = Arc::new(AtomicUsize::new(0));
     let count = ran.clone();
     block_on(lab(Seed::from_u64(4), |fcx| async move {
-        let job = fcx.run(Spawned::new(|job: Cx| async move { job })).await;
+        let job = fcx
+            .run(Spawned::new(|job: Cx| async move { job }))
+            .await
+            .expect("the job gives its context");
         fcx.sleep(ms(3)).await?;
         job.spawn(move |_| async move {
             count.fetch_add(1, Ordering::Relaxed);
@@ -101,4 +104,48 @@ fn a_context_in_the_output_starts_work_later() {
     }))
     .unwrap();
     assert_eq!(ran.load(Ordering::Relaxed), 1);
+}
+
+/// A job given a region that takes no more tasks never starts: its code
+/// never runs, and the step gives a cancel rather than wait for an answer
+/// that never comes.
+#[test]
+fn a_job_in_a_region_that_takes_no_more_tasks_never_starts() {
+    let ran = Arc::new(AtomicUsize::new(0));
+    let count = ran.clone();
+    block_on(lab(Seed::from_u64(5), |fcx| async move {
+        // A region whose tasks have all ended, kept by its handle.
+        let kept = Arc::new(std::sync::Mutex::new(None));
+        let keep = kept.clone();
+        fcx.region(|region| async move {
+            *keep.lock().unwrap() = Some(region.job_region());
+            Ok(())
+        })
+        .await?;
+        let ended = kept.lock().unwrap().take().expect("the region was kept");
+        let code = Spawned::new(move |_: Cx| async move {
+            count.fetch_add(1, Ordering::Relaxed);
+        });
+        assert_eq!(fcx.run(code.within(ended)).await, Err(Cancelled));
+        Ok(())
+    }))
+    .unwrap();
+    assert_eq!(ran.load(Ordering::Relaxed), 0);
+}
+
+/// A job whose region is cancelled before the code has its output gives
+/// the step a cancel, and fails nothing around it.
+#[test]
+fn a_job_cancelled_before_its_output_gives_a_cancel() {
+    block_on(lab(Seed::from_u64(6), |fcx| async move {
+        let output = fcx
+            .run(Spawned::new(|job: Cx| async move {
+                job.cancel();
+                std::future::pending::<u32>().await
+            }))
+            .await;
+        assert_eq!(output, Err(Cancelled));
+        Ok(())
+    }))
+    .unwrap();
 }

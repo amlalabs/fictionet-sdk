@@ -9,7 +9,7 @@ where to send them.
 | Module | What it gives |
 |---|---|
 | `layer` | The `Layer` trait: one protocol between the carrier below it and what it offers above, stacked with `Chain`, `Switch` and `Children`, and a `Harness` for tests |
-| `services::stack` | The runners that run a stack over a connection (`stream`) or a UDP socket (`datagrams`), and `Polling` to do a stack's work in a harness |
+| `services::stack` | The runners that run a stack over a connection (`stream`) or a UDP socket (`datagrams`), and `Boxed` for a stack picked at run time |
 | `net` | `Net`: the sandboxes' subnet, a resolver at the gateway, routing, one machine per address, and each `Host`'s stacks on its ports |
 | `httpd` | HTTP as a stack: `Handler`, the `tower` adapter for axum, `VirtualHosts`, `Http1`, `Http2` |
 | `web` | `Sites`, a preset on `Net` for a world of websites |
@@ -244,9 +244,10 @@ channel, a layer of its own. A layer can also:
   cancelled on its own. A due timer is handled before more input is
   offered, so a client that never stops sending cannot starve it.
 - **Hand over async work.** `take_work` gives the runner work that is a
-  `services::stack::Job`, such as an HTTP handler's answer, the next frame
-  of a streamed body, or a wait for something another connection sends,
-  and `on_done` hears what it brought back. Work runs beside the reads, so
+  step of the world (`world::Step` and `layer::LayerWork`), such as an
+  HTTP handler's answer, the next frame of a streamed body, or a wait for
+  something another connection sends, and `on_done` hears what it brought
+  back. Work that runs async code is a `Spawned` task of the run. Work runs beside the reads, so
   concurrent responses interleave as HTTP/2 streams need. When another
   trader's order fills, that connection sends the fill to this one's work
   over a channel, and the layer writes the execution report. SMB2 oplock
@@ -516,11 +517,13 @@ The harness plays the peer and the transport, and takes the stack's output
 only as fast as the test allows (`withhold`, `allow`, `allow_all`), so
 backpressure can be tested. `advance` moves its clock and fires timers in
 order. The stack's work waits for the test (`work`, `complete`) unless the
-harness has a worker: `with_worker(services::stack::Polling::new())` polls
-it as the live runners do. Its standalone entropy stream starts from the
-supplied `Seed`. `Polling::in_world(fcx)` binds both its clock and
-randomness to that run; use the run's sleeps then, because manual
-`advance` is only available to standalone harnesses.
+harness has a worker: `with_worker(TaskWorks::new(&fcx))`, made in a task
+of a run such as a lab's, steps it as the live runners do, and binds the
+harness's clock and randomness to that run. Work that runs async code
+runs in the run's tasks, so the test lets the run move between harness
+calls (`fcx.idle().await`), and uses the run's sleeps, because manual
+`advance` is only available to standalone harnesses. Without a worker,
+entropy comes from the supplied `Seed`.
 
 For decoder tests with caller decisions, `stdlib::test_support::Scripted`
 holds a decoder and caller state. Its hooks run before each decode call and
