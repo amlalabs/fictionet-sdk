@@ -251,13 +251,6 @@ pub(super) enum Want {
     /// A packet posted to this inbox, counted against the inbox's paying
     /// node.
     Post(Id<Link>),
-    /// Charges and buffers admitted to a node, some of them moved from
-    /// other nodes ([`Budgets::shift`]). A node above both the old node
-    /// and the new counts a moved charge already, so each node on the way
-    /// up needs room for its own share of the bytes. The wait names the
-    /// first node that refused its share, and needs that room there and
-    /// in no other node.
-    Admit,
 }
 
 #[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_verify)]
@@ -265,7 +258,7 @@ impl Want {
     /// The link the packet goes on, for a send or a post.
     pub(super) fn link(self) -> Option<Id<Link>> {
         match self {
-            Want::Charge | Want::Admit => None,
+            Want::Charge => None,
             Want::Send(end) => Some(end.link),
             Want::Post(link) => Some(link),
         }
@@ -275,7 +268,7 @@ impl Want {
     /// so that Verus reads it.
     fn same(self, other: Want) -> bool {
         match (self, other) {
-            (Want::Charge, Want::Charge) | (Want::Admit, Want::Admit) => true,
+            (Want::Charge, Want::Charge) => true,
             (Want::Send(end), Want::Send(other)) => {
                 end.link == other.link
                     && matches!(
@@ -394,7 +387,7 @@ impl Keys for Wait {
             Some(WaitKey::By(self.by)),
             Some(WaitKey::Through(self.through)),
             match self.want {
-                Want::Charge | Want::Admit => None,
+                Want::Charge => None,
                 Want::Send(end) => Some(WaitKey::On(end.link)),
                 Want::Post(link) => Some(WaitKey::On(link)),
             },
@@ -562,7 +555,7 @@ impl Budgets {
             basis.proc(&mut wait.by);
             basis.budget(&mut wait.through);
             match &mut wait.want {
-                Want::Charge | Want::Admit => {}
+                Want::Charge => {}
                 Want::Send(end) => basis.end(end),
                 Want::Post(link) => basis.link(link),
             }
@@ -963,55 +956,6 @@ impl Budgets {
                 bytes,
             },
         );
-        true
-    }
-
-    /// Moves `charge`, which the tree holds, to `to`, a node that is
-    /// there: its bytes come off its node and every node above it, and go
-    /// on `to` and every node above that, in this one call. A node above
-    /// both counts what it counted. So the move takes room only in the
-    /// nodes at or above `to` that are not at or above the charge's own
-    /// node, and goes through when each of those has room. False, with
-    /// every count as it was and the charge on its node, if one has none.
-    #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_spec(result =>
-        requires old(self).valid_tree(), old(self).charges_kept(), old(self).holds(*old(charge)),
-            old(self).lookup(old(charge).node_of()).is_some(), old(self).lookup(to).is_some(),
-            old(self).refundable(old(charge).node_of(), old(charge).bytes_of()),
-        ensures final(self).valid_tree(), final(self).charges_kept(),
-            result ==> old(self).shifted(*final(self), *old(charge), *final(charge), to),
-            !result ==> *final(charge) == *old(charge) && old(self).recounted(*final(self)),
-    ))]
-    pub(super) fn shift(&mut self, charge: &mut Charge, to: BudgetId) -> bool {
-        let (from, bytes) = (charge.node, charge.bytes);
-        // Without its rule, the bytes stay counted where they were.
-        let twice = without!(self, MoveCountsTwice);
-        if !twice {
-            self.uncount(from, bytes);
-        }
-        #[cfg(all(verus_keep_ghost, verus_budget))]
-        let lifted = verus_exec_expr!(Ghost(*self));
-        if self.room(to) < bytes {
-            if !twice {
-                #[cfg(all(verus_keep_ghost, verus_budget))]
-                proof! { old(self).refunded_room(lifted@, from, bytes); }
-                self.count(from, bytes);
-            }
-            #[cfg(all(verus_keep_ghost, verus_budget))]
-            proof! { old(self).put_back(lifted@, *self, from, bytes); }
-            return false;
-        }
-        self.count(to, bytes);
-        #[cfg(all(verus_keep_ghost, verus_budget))]
-        let landed = verus_exec_expr!(Ghost(*self));
-        #[cfg(all(verus_keep_ghost, verus_budget))]
-        proof! { BudgetId::ordered(); Node::keys_compare(); }
-        charge.node = to;
-        self.charges.replace(charge.held, Held { node: to, bytes });
-        #[cfg(all(verus_keep_ghost, verus_budget))]
-        proof! {
-            Budgets::nodes_alike(landed@, *self);
-            old(self).shift_done(lifted@, landed@, *self, *old(charge), *charge, to);
-        }
         true
     }
 
@@ -1464,7 +1408,14 @@ impl Budgets {
             };
             #[cfg(all(verus_keep_ghost, verus_budget))]
             proof! { self.node_fits(here); }
-            if !self.admits_at(me, here, node, bytes, promised) {
+            let mut room = node.limit - node.used;
+            for place in 0..promised.len() {
+                let &(of, taken) = promised.get(place).expect("within the length");
+                if of == here {
+                    room = room.saturating_sub(taken);
+                }
+            }
+            if room < bytes || self.reserved_from(node.watch, me, bytes, room) {
                 return false;
             }
             at = node.parent;
@@ -1476,103 +1427,6 @@ impl Budgets {
             }
         }
         true
-    }
-
-    /// Whether `node`, which is the node `here`, admits `bytes` more of
-    /// `me`'s beside what is promised there: it has room for them, and
-    /// holds no reservation for a wait of another proc whose room they
-    /// would eat into. The nodes above it are not asked.
-    #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_spec(
-        requires verus_proofs::within_limit(node),
-    ))]
-    fn admits_at(
-        &self,
-        me: Option<ProcId>,
-        here: BudgetId,
-        node: Node,
-        bytes: usize,
-        promised: &Promised,
-    ) -> bool {
-        let mut room = node.limit - node.used;
-        for place in 0..promised.len() {
-            let &(of, taken) = promised.get(place).expect("within the length");
-            if of == here {
-                room = room.saturating_sub(taken);
-            }
-        }
-        room >= bytes && !self.reserved_from(node.watch, me, bytes, room)
-    }
-
-    /// Whether `node` alone admits `bytes` more of `me`'s beside what is
-    /// promised there, as each node at or above a charge's node is asked
-    /// ([`admits_beside`](Self::admits_beside)): what a wait to
-    /// [admit](Want::Admit) waits for. A node that has retired admits
-    /// anything.
-    #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_spec(
-        requires self.counts_fit(),
-    ))]
-    pub(super) fn admits_in(
-        &self,
-        me: Option<ProcId>,
-        node: BudgetId,
-        bytes: usize,
-        promised: &Promised,
-    ) -> bool {
-        let Some((here, found)) = self.found(Some(node)) else {
-            return true;
-        };
-        #[cfg(all(verus_keep_ghost, verus_budget))]
-        proof! { self.node_fits(here); }
-        self.admits_at(me, here, found, bytes, promised)
-    }
-
-    /// Whether a group goes through when `me`, or no proc, admits it to
-    /// `to`: whether every node at or above `to` admits its share of the
-    /// group, the bytes it would newly count. `fresh` bytes are charged
-    /// anew, and count in every node. Each charge in `moved`, by its node
-    /// and its bytes, moves to `to` ([`shift`](Self::shift)): it counts
-    /// already in each node at or above its own, and newly in the others.
-    ///
-    /// `Ok` if the group goes through, with the first node at or above
-    /// `to` that counts all of it already, if there is one: it and the
-    /// nodes above it were not asked, and take no bytes. `Err` with the
-    /// first node that does not admit its share, and that share.
-    #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_spec(
-        requires self.counts_fit(),
-    ))]
-    pub(super) fn admits_group(
-        &self,
-        me: Option<ProcId>,
-        to: BudgetId,
-        fresh: usize,
-        moved: &Promised,
-    ) -> Result<Option<BudgetId>, (BudgetId, usize)> {
-        let mut at = Some(to);
-        #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_spec(
-            invariant self.counts_fit(),
-        ))]
-        for _ in 0..self.nodes.len() {
-            let Some((here, node)) = self.found(at) else {
-                break;
-            };
-            #[cfg(all(verus_keep_ghost, verus_budget))]
-            proof! { self.node_fits(here); }
-            let mut share = fresh;
-            for place in 0..moved.len() {
-                let &(from, bytes) = moved.get(place).expect("within the length");
-                if !(from == here || self.is_under(from, here)) {
-                    share = share.saturating_add(bytes);
-                }
-            }
-            if share == 0 {
-                return Ok(Some(here));
-            }
-            if !self.admits_at(me, here, node, share, &Seq::new()) {
-                return Err((here, share));
-            }
-            at = node.parent;
-        }
-        Ok(None)
     }
 
     /// Whether a node whose watch is `watch`, with `room` left, holds a
@@ -1598,28 +1452,13 @@ impl Budgets {
         }
     }
 
-    /// Whether `wait` needs its bytes of room in `node`, a node with a
-    /// limit at or above its own: any wait but one to
-    /// [admit](Want::Admit), which needs room in the node it names and in
-    /// no node above it.
-    #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_verify)]
-    fn needs(wait: &Wait, node: BudgetId) -> bool {
-        match wait.want {
-            Want::Admit => wait.through == node,
-            Want::Charge | Want::Send(_) | Want::Post(_) => true,
-        }
-    }
-
     /// Adds `wait`'s bytes to what is promised at each node with a limit
-    /// at or above its node that it needs room in.
+    /// at or above its node.
     #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_verify)]
     pub(super) fn promise(&self, wait: &Wait, promised: &mut Promised) {
         let limited = self.limited(wait.through);
         for at in 0..limited.len() {
             let node = *limited.get(at).expect("within the length");
-            if !Self::needs(wait, node) {
-                continue;
-            }
             let mut found = false;
             let places = promised.len();
             #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_spec(
@@ -2057,10 +1896,7 @@ impl Budgets {
             let Some(wait) = self.waits.get(&under.1) else {
                 continue;
             };
-            if !Self::is_by(wait, me)
-                && Self::needs(wait, node)
-                && !self.has_room(node, wait.need)
-            {
+            if !Self::is_by(wait, me) && !self.has_room(node, wait.need) {
                 return Some(under.1);
             }
         }
@@ -2134,15 +1970,12 @@ impl Budgets {
     /// Notes that bytes `me` counted against `through` went through: each
     /// node with a limit at or above it whose oldest wait it has no room
     /// for is older than every wait of `me`'s has seen that wait passed
-    /// over once more. For a group with charges moved from other nodes,
-    /// `short_of` is the first node that counted all of it already
-    /// ([`admits_group`](Self::admits_group)): the bytes took no room
-    /// there or above, and passed no wait.
+    /// over once more.
     #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_spec(
         requires old(self).kept(),
         ensures final(self).kept(), old(self).rewatched(*final(self)),
     ))]
-    pub(super) fn passed(&mut self, me: ProcId, through: BudgetId, short_of: Option<BudgetId>) {
+    pub(super) fn passed(&mut self, me: ProcId, through: BudgetId) {
         // With no wait for room there is nothing to pass, and no node to
         // walk to.
         if self.none_wait() {
@@ -2157,10 +1990,6 @@ impl Budgets {
         ))]
         for at in 0..limited.len() {
             let here = *limited.get(at).expect("within the length");
-            match short_of {
-                Some(top) if top == here || self.is_under(top, here) => break,
-                Some(_) | None => {}
-            }
             if let Some(armed) = self.oldest_short(here, Some(me)) {
                 let oldest = match mine {
                     Some(oldest) => oldest,
