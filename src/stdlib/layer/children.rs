@@ -872,7 +872,7 @@ impl ChildReach {
     }
 
     /// Queues the child, unless it waits in the queue already or closed.
-    fn notify(&self) {
+    pub(super) fn notify(&self) {
         self.visit.notify();
     }
 
@@ -996,7 +996,8 @@ impl ChildWaker {
 #[derive(Audit)]
 pub struct ChildWork<W> {
     id: ChildId,
-    pub(crate) work: OwnedWork<W>,
+    /// The work, until it is cancelled.
+    pub(crate) work: Option<OwnedWork<W>>,
     pub(crate) wake: Arc<ChildReach>,
     pub(crate) finished: bool,
 }
@@ -1009,7 +1010,7 @@ impl<W> ChildWork<W> {
 
     /// Whether the child has closed.
     pub fn cancelled(&self) -> bool {
-        self.work.cancelled()
+        self.work.as_ref().is_none_or(OwnedWork::cancelled)
     }
 }
 
@@ -1889,7 +1890,7 @@ where
             };
             let work = ChildWork {
                 id: kid.id,
-                work: kid.owner.own(work),
+                work: Some(kid.owner.own(work)),
                 wake: kid.wake.clone(),
                 finished: false,
             };

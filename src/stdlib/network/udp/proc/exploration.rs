@@ -29,7 +29,9 @@ use fictionet::stdlib::layer::{
 use fictionet::stdlib::network::ip::Header;
 use fictionet::stdlib::network::{MachineId, NetState, Network, Port, Protocol};
 use fictionet::time::Duration;
-use fictionet::world::{Basis, BudgetId, Charge, Env, LinkEnd, ProcId, Rebase, Step, World};
+use fictionet::world::{
+    Basis, BudgetId, Charge, Env, LinkEnd, Misstep, ProcId, Rebase, Step, Turn, World,
+};
 use fictionet_buf::Fork;
 
 use super::super::wire;
@@ -416,6 +418,25 @@ pub struct Lab {
 pub struct LabState {
     /// The world.
     pub world: World<Net, Part>,
+    /// The proc the world ended for a misstep, if one did, and its misstep.
+    misstep: Option<(ProcId, Misstep)>,
+}
+
+impl LabState {
+    /// Notes how a step of the world ended.
+    fn note(&mut self, turn: Turn) {
+        if let Turn::Ended(id, misstep) = turn {
+            self.misstep.get_or_insert((id, misstep));
+        }
+    }
+
+    /// A copy of the state that goes on as it would: a fork of its world.
+    pub fn fork(&self) -> LabState {
+        LabState {
+            world: self.world.fork(),
+            misstep: self.misstep,
+        }
+    }
 }
 
 /// One move of the explorer.
@@ -433,8 +454,10 @@ pub enum Move {
 }
 
 /// What the lab found wrong.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Violation {
+    /// A proc misstepped, and the world ended it.
+    Misstep(Misstep),
     /// A socket's node counts other than its proc's charges and its inbox.
     Tracks {
         /// The socket's port number.
@@ -489,10 +512,15 @@ impl Lab {
             sockets: Vec::new(),
         });
         world.spawn(None, Part::Wire(None));
-        world
+        let turn = world
             .step(world.now())
             .expect("the clock stands at its start");
-        LabState { world }
+        let mut state = LabState {
+            world,
+            misstep: None,
+        };
+        state.note(turn);
+        state
     }
 
     /// What the explorer may do in `state`.
@@ -527,13 +555,17 @@ impl Lab {
             Move::Ease => net.squeezed = false,
         }
         let tick = state.world.now() + TICK;
-        state.world.step(tick).expect("time moves on");
+        let turn = state.world.step(tick).expect("time moves on");
+        state.note(turn);
     }
 
     /// Whether `state` keeps the rules: each socket's node counts what its
     /// proc's charges and its inbox hold, and its proc holds no more than
     /// its charges stand for; a socket that ended left nothing behind.
     pub fn check(&self, state: &LabState) -> Result<(), Violation> {
+        if let Some((_, misstep)) = state.misstep {
+            return Err(Violation::Misstep(misstep));
+        }
         let world = &state.world;
         let view = world.view();
         let counted = |node: BudgetId| view.nodes().find(|n| n.id == node).map_or(0, |n| n.used);
