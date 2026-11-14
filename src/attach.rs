@@ -127,11 +127,13 @@ impl Arrival {
     )]
     fn take(self, fcx: &Cx, budget: &Budget) -> Attachment {
         let Arrival { name, mtu, link } = self;
+        #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
         let end = match link {
             Link::Cable(end) => end,
-            #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
             Link::Socket(link) => crate::listen::attach(fcx, &name, mtu, budget, link),
         };
+        #[cfg(not(all(feature = "listen", not(target_arch = "wasm32"))))]
+        let Link::Cable(end) = link;
         Attachment { name, mtu, end }
     }
 }
