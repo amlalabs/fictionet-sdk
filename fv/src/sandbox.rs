@@ -1673,7 +1673,11 @@ where
 ///   src/stdlib/network/ports.rs:17, :179-181) and run again: the packets
 ///   queued on their ports go down, but only while no more arrive, and at
 ///   one instant more come from the other procs, so this measure rests on
-///   the others.
+///   the others. Inside a net the packets are bounded: each counts the
+///   nodes it has passed, and one that has passed more nodes than the net
+///   has wires is dropped and reported as looping (dda41f9df,
+///   src/stdlib/network/net.rs:787-802), so one frame in makes at most
+///   that many hops, and the fabric asks for another step only after work.
 /// - Children woken for memory (`Kid::wait_for_memory`,
 ///   src/stdlib/layer/children.rs) are visited again. Since the
 ///   budget-wake merge (c67ba4411) an asker with a noted need waits on the
