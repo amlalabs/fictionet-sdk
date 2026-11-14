@@ -50,10 +50,10 @@ pub mod exploration;
 /// It gives back what it no longer holds at the end of each step. Its
 /// socket's stores draw their blocks from a budget and a pool of its own
 /// with no limit, which its node's charges stand for, and a fork makes its
-/// own of both. The segments it writes are paid by nothing: once posted
-/// they are the network's, so what it counts never moves outside its own
-/// step, and it counts those it has not posted by their capacity. What a
-/// step comes to hold without asking
+/// own of both. The segments it writes are in blocks of the network's,
+/// paid by the network: once posted they are the network's, so what it
+/// counts never moves outside its own step, and it counts those it has not
+/// posted by their capacity. What a step comes to hold without asking
 /// first, such as the replies its socket writes and what its stack makes,
 /// is charged at its end; when the node has no room for it, the next step
 /// takes no bytes and runs no stack until it does, so the proc holds past
@@ -365,6 +365,15 @@ where
         }
         c.settle(now);
         c.egress(env);
+        // A socket that gave up in egress, by its own timer, is closed
+        // after the stack was fed: the stack hears of it in this step, as
+        // nothing would step the proc again.
+        if c.socket.state() == TcpState::Closed && !c.reset_up && !c.broken {
+            if c.feed(env).is_err() {
+                c.broken = true;
+            }
+            c.works.cancel(env);
+        }
         c.post(env);
         if c.over() {
             c.charges.release(env, 0);
@@ -479,10 +488,24 @@ where
             false => TcpSum::Check,
         };
         let size = packet.chunk().capacity();
-        let packet = packet.into_chunk();
+        let mut packet = packet.into_chunk();
         let Some(ip) = Header::parse_whole(&packet) else {
             return;
         };
+        let offset = (packet.get(ip.payload.start + 12)).map(|&byte| usize::from(byte >> 4) * 4);
+        if offset.is_some_and(|offset| ip.payload.len() > offset)
+            && self.charges_first()
+            && !self.charges.cover(env, self.holds() + size)
+        {
+            return;
+        }
+        // The segment is the connection's from here, and what its socket
+        // keeps of it counts on the connection's own budget, not on the
+        // network's that wrote it. A block the segment alone holds moves
+        // its payment in place.
+        if !packet.repay(&self.budget) {
+            return;
+        }
         let Ok(ip_repr) = IpRepr::parse(&packet) else {
             return;
         };
@@ -496,12 +519,6 @@ where
         ) else {
             return;
         };
-        if !repr.payload.is_empty()
-            && self.charges_first()
-            && !self.charges.cover(env, self.holds() + size)
-        {
-            return;
-        }
         let wire = self.output.wire();
         repr.ignore_extensions(wire.window_scale, wire.sack);
         let flags = t[13];
@@ -519,11 +536,14 @@ where
             }
         }
         let machine = self.flow.port.machine;
+        let blocks = env.state().network().blocks().clone();
         let mut ids = || env.state().network().next_ipv4_id(machine);
         if !self.socket.accepts(&mut self.cx, &ip_repr, &repr) {
             if self.closed_port == ClosedPort::Reset && flags & 4 == 0 {
                 let (ip, tcp) = stcp::Socket::rst_reply(&ip_repr, &repr);
-                let _ = self.output.emit_with(ip, tcp, None, &mut ids);
+                let _ = self
+                    .output
+                    .emit_with(ip, tcp, None, &mut ids, Some(&blocks));
             }
             return;
         }
@@ -535,7 +555,9 @@ where
             .socket
             .process(&mut self.cx, &ip_repr, &repr, tcp.options(), &payload);
         if let Some((ip, tcp)) = reply {
-            let _ = self.output.emit_with(ip, tcp, None, &mut ids);
+            let _ = self
+                .output
+                .emit_with(ip, tcp, None, &mut ids, Some(&blocks));
         }
         // A RST in SYN-RECEIVED sends a socket that listened back to
         // LISTEN. This socket is one accepted connection's, so the
@@ -544,6 +566,16 @@ where
             self.socket.abort();
         }
         let after = self.socket.state();
+        // The handshake of a connection a machine accepted is done: the
+        // program that listens hears of it now.
+        if before == TcpState::SynReceived
+            && !matches!(after, TcpState::SynReceived | TcpState::Closed)
+            && let Some(ring) = env.state().network().established(&self.flow)
+        {
+            // The ring is only a wake: one the inbox has no room for is
+            // dropped, and the connection waits in the queue all the same.
+            let _ = env.send(ring, Packet::new(Vec::new()));
+        }
         if flags & 1 != 0
             && before != after
             && matches!(
@@ -798,13 +830,14 @@ where
         env: &mut Env<'_, S, P>,
     ) -> (Result<(), ()>, bool) {
         let machine = self.flow.port.machine;
+        let blocks = env.state().network().blocks().clone();
         let mut ids = || env.state().network().next_ipv4_id(machine);
         let mut emitted = false;
         let output = &mut self.output;
         let sent = self
             .socket
             .dispatch(&mut self.cx, mode, |_, (ip, tcp, piece)| {
-                output.emit_with(ip, tcp, piece, &mut ids)?;
+                output.emit_with(ip, tcp, piece, &mut ids, Some(&blocks))?;
                 emitted = true;
                 Ok(())
             });
@@ -980,8 +1013,16 @@ fn command_key(command: &Option<StreamCommand>) -> Option<(u8, &[u8])> {
     })
 }
 
+/// The world's now in a rebased proc's socket count, where the rebase puts
+/// it at zero.
+#[cfg(feature = "explore")]
+fn key_now() -> smoltcp::time::Instant {
+    smoltcp::time::Instant::from_micros(0)
+}
+
 /// Two connection procs are equal when they go on the same: the same
-/// socket, read relative to the time of their last step, and that time;
+/// socket, read relative to the world's now, so they compare as read from
+/// a rebased world (see the [`Rebase`](fictionet::world::Rebase) below);
 /// the same ends, flow and settings; the same segments unposted; the same
 /// stack, timers, work and what waits between the stack and the socket;
 /// the same flags, random stream, bytes drawn on their own budget, and
@@ -1000,8 +1041,7 @@ where
 {
     fn eq(&self, other: &ConnectionProc<C, O>) -> bool {
         let (a, b) = (&*self.0, &*other.0);
-        a.cx.now() == b.cx.now()
-            && a.socket.explore_state(a.cx.now()) == b.socket.explore_state(b.cx.now())
+        a.socket.explore_state(key_now()) == b.socket.explore_state(key_now())
             && a.local == b.local
             && a.remote == b.remote
             && a.flow == b.flow
@@ -1053,8 +1093,7 @@ where
 {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
         let c = &*self.0;
-        c.cx.now().total_micros().hash(state);
-        c.socket.explore_state(c.cx.now()).hash(state);
+        c.socket.explore_state(key_now()).hash(state);
         c.flow.hash(state);
         c.from_net.hash(state);
         c.post.hash(state);

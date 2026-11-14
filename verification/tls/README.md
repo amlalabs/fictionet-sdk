@@ -212,12 +212,12 @@ The baselines, one line for each deleted base config:
 | `Layer_live_base.cfg` | TLS 1.2, `Setup::LIVE`, key audited | rerun pending | | | | |
 | `Layer_base.cfg` | TLS 1.3, `Setup::BASE`, to the established layer | rerun pending | | | | |
 | | TLS 1.3, `Setup::BASE`, from its 160 established layers | rerun pending | | | | |
-| `Layer_base.cfg` | TLS 1.2, `Setup::BASE`, to the established layer | rerun pending | | | | |
-| | TLS 1.2, `Setup::BASE`, from its 80 established layers | rerun pending | | | | |
+| `Layer_base.cfg` | TLS 1.2, `Setup::BASE`, to the established layer, key audited, at 5fb4aaf9a | holds | 149,592 | 611,659 | 26 | 482 s |
+| | TLS 1.2, `Setup::BASE`, from its 80 established layers, key audited, at 5fb4aaf9a | holds | 412,574 | 1,657,625 | 24 | 593 s |
 | `Layer_repeat_base.cfg` | TLS 1.3, `Setup::REPEAT`, to the established layer | rerun pending | | | | |
 | | TLS 1.3, `Setup::REPEAT`, from its 160 established layers | rerun pending | | | | |
-| `Layer_repeat_base.cfg` | TLS 1.2, `Setup::REPEAT`, to the established layer | rerun pending | | | | |
-| | TLS 1.2, `Setup::REPEAT`, from its 80 established layers | rerun pending | | | | |
+| `Layer_repeat_base.cfg` | TLS 1.2, `Setup::REPEAT`, to the established layer, key audited, at 5fb4aaf9a | holds | 280,398 | 1,181,561 | 27 | 905 s |
+| | TLS 1.2, `Setup::REPEAT`, from its 80 established layers, key audited, at 5fb4aaf9a | holds | 814,794 | 3,381,144 | 25 | 1,344 s |
 | (none: `RustlsHoldsEarlyData` was a flag) | TLS 1.3, `Setup::EARLY`, whole: the layer refuses the early data and never establishes | rerun pending | | | | |
 | `Write_base.cfg` | `Setup` of five calls, a stack that takes two bytes a write | holds | 935 | 11,820 | 9 | 680 ms |
 
@@ -235,7 +235,7 @@ baseline above ran under the key that missed it, or before the
 is pending a rerun on the current code, and each row names the commit it
 ran on; the TLS 1.2 audit had held
 under that key, and its rows are rerun with the rest. The controls
-stand: each reports a path the explorer replays to a broken rule.
+ran on older code too, and are rerun with `tls-layer`.
 The audit is the slow part of the live runs: on TLS 1.2 the audited
 run took 1,019 s and the split walk of the same graph, unaudited,
 283 s. It replays each state that merged into one already seen, steps

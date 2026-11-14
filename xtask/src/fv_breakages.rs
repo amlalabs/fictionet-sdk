@@ -448,8 +448,15 @@ pub fn run(live: &Path, only: &[String]) -> Result {
                 if err.contains(r.expect.as_str()) {
                     held += 1;
                 } else {
+                    // Say what it stopped on: the panic's message, the
+                    // line after "panicked at".
+                    let got = err
+                        .lines()
+                        .skip_while(|l| !l.contains("panicked"))
+                        .nth(1)
+                        .unwrap_or("no panic message");
                     missed.push(format!(
-                        "{}: {} stopped, but not on its check (`{}`)",
+                        "{}: {} stopped, but not on its check (`{}`): {got}",
                         r.at, r.input, r.expect
                     ));
                 }
