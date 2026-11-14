@@ -209,6 +209,29 @@ verus! {
             ==> (procs.rest_at(id.0)->0.queued <==> ready.contains(id))
     }
 
+    /// Every proc that has not retired charges a node that is there: its
+    /// own, which goes when it retires and not before.
+    #[cfg(verus_world)]
+    pub open(super) spec fn budgeted(
+        procs: PairedArena<ProcKeyed, ProcRest, PROCS>,
+        budgets: super::super::budget::Budgets,
+    ) -> bool {
+        forall|id: Id<ProcKeyed>| #[trigger] procs.rest_at(id) is Some ==>
+            budgets.node_map().contains_key(procs.rest_at(id)->0.budget.identity())
+    }
+
+    /// Every link end that belongs to a proc belongs to one that has not
+    /// retired.
+    #[cfg(verus_world)]
+    pub open(in crate::world) spec fn owned(
+        links: PairedArena<Link, Ends, LINKS>,
+        procs: PairedArena<ProcKeyed, ProcRest, PROCS>,
+    ) -> bool {
+        forall|id: Id<Link>, side: Side| links.keyed_arena().resolve(id) is Some
+            && (#[trigger] links.keyed_arena().resolve(id)->0.owner_at(side)) is Some
+            ==> procs.rest_at(links.keyed_arena().resolve(id)->0.owner_at(side).unwrap().0) is Some
+    }
+
     /// What readying procs leaves of them: the same procs, each as it was
     /// but for whether it is queued.
     #[cfg(verus_world)]
@@ -754,6 +777,24 @@ verus! {
                 assert(before.links.rest_at(other) is Some);
             }
         }
+        // The new link's ends belong to no proc, and the others' owners
+        // are as they were.
+        assert forall|other: Id<Link>, side: Side| after.links.keyed_arena().resolve(other) is Some
+            && (#[trigger] after.links.keyed_arena().resolve(other)->0.owner_at(side)) is Some
+            implies after.procs.rest_at(after.links.keyed_arena().resolve(other)->0.owner_at(side).unwrap().0) is Some by {
+            if other.slot_index() == link.slot_index() {
+                after.links.keyed_arena().resolve_slot(other);
+                after.links.keyed_arena().resolve_slot(link);
+                assert(other.slot_generation() == link.slot_generation());
+                assert(id_of::<Link>((other.slot_index(), other.slot_generation())) == other);
+                assert(id_of::<Link>((link.slot_index(), link.slot_generation())) == link);
+                assert(after.links.keyed_arena().resolve(other) == Some(attachment_link(id, payer)));
+            } else {
+                assert(after.links.rest_at(other) == before.links.rest_at(other));
+                assert(after.links.keyed_arena().resolve(other) == before.links.keyed_arena().resolve(other));
+                assert(before.links.keyed_arena().resolve(other)->0.owner_at(side) is Some);
+            }
+        }
         // Each side's holdings gain the new link's, of nothing.
         before.links.paired_valid();
         after.links.paired_valid();
@@ -807,6 +848,12 @@ verus! {
         assert forall|id: Id<Link>| #[trigger] made.links.rest_at(id) is None by {
             made.links.rest_arena().resolve_slot(id_of::<Ends>((id.slot_index(), id.slot_generation())));
         }
+        assert forall|id: Id<ProcKeyed>| #[trigger] made.procs.rest_at(id) is None by {
+            made.procs.rest_arena().resolve_slot(id_of::<ProcRest>((id.slot_index(), id.slot_generation())));
+        }
+        assert forall|id: Id<Link>| #[trigger] made.links.keyed_arena().resolve(id) is None by {
+            made.links.keyed_arena().resolve_slot(id);
+        }
         made.links.paired_valid();
         made.links.keyed_arena().values_slots();
         let empty = Map::<(usize, u32), ((usize, u32), nat)>::empty();
@@ -839,6 +886,8 @@ verus! {
             &&& self.budgets.charges_kept()
             &&& self.budgets.waits_kept()
             &&& self.budgets.tracks(self.holdings(), self.root)
+            &&& budgeted(self.procs, self.budgets)
+            &&& owned(self.links, self.procs)
         }
 
         /// What a call that makes, renews or ends waits for room leaves of

@@ -791,7 +791,7 @@ verus! {
         pub(in crate::world) proof fn charges_alone(&self, before: Self)
             requires self.unchanged_but_charges(before),
             ensures before.unchanged(*self), self.waits_kept() == before.waits_kept(),
-                self.valid_tree() == before.valid_tree(),
+                self.valid_tree() == before.valid_tree(), self.node_map() == before.node_map(),
         {
             Self::nodes_alike(before, *self);
         }
