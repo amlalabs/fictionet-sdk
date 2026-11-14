@@ -22,6 +22,8 @@ use fictionet::world::Mutation;
 use fictionet_explore::arena::ArenaCalls;
 use fictionet_explore::children::{self, ChildrenOverMux};
 
+use fictionet::stdlib::network::udp::SocketMutation;
+use fictionet::stdlib::network::udp::exploration::Violation as UdpSocketViolation;
 use fictionet_explore::datagrams::{self, DatagramRun};
 use fictionet_explore::http2_flow;
 use fictionet_explore::lab_clock::{LabClock, Task};
@@ -39,6 +41,7 @@ use fictionet_explore::tcp_port_zero_binding::{
     Allocation, Exhaustion, INSTALLATIONS, Preparation,
 };
 use fictionet_explore::tcp_port_zero_socket::{SocketLifecycle, Violation as SocketViolation};
+use fictionet_explore::udp_socket::SocketCharges;
 use fictionet_explore::websocket_assembly::{self, Assembly, Implementation};
 use fictionet_explore::websocket_echo::{self, Echo, Style};
 use fictionet_explore::websocket_messages::{self, Caller, Receive};
@@ -83,6 +86,10 @@ enum Exploration {
     /// Two attachments' frames through the lanes, the edge and a world
     /// that may refuse, which must hold, and its two controls.
     WorldEdge,
+    /// The UDP socket proc's charges under every fate of its datagrams, of
+    /// its node's room and of forks, which must hold with its key audited,
+    /// and a proc that charges after it holds, which must not.
+    UdpSocket,
     /// TCP port identity, admission, resets, allocation and preparation.
     TcpPortZero,
     /// Receive credit and adjustments on the production SSH channel.
@@ -1191,6 +1198,21 @@ impl Exploration {
                     .sum();
                 messages + assembly + controls + echo + echo_controls
             }
+            Exploration::UdpSocket => failed([
+                audited(
+                    "UDP socket proc charges",
+                    &SocketCharges { mutation: None },
+                    Expect::Holds,
+                ),
+                breaks(
+                    "UDP socket proc that charges after it holds (control)",
+                    &SocketCharges {
+                        mutation: Some(SocketMutation::ChargesAfter),
+                    },
+                    true,
+                    |violation| matches!(violation, UdpSocketViolation::Uncovered { .. }),
+                ),
+            ]),
             Exploration::TcpPortZero => failed([
                 check("TCP port allocation", &Allocation, Expect::Holds),
                 check("TCP ephemeral range exhaustion", &Exhaustion, Expect::Holds),
@@ -2594,7 +2616,12 @@ fn http2_layer_children() -> usize {
         only,
         prefix: Vec::new(),
     };
-    for setup in [FlowSetup::Base, FlowSetup::Stalled, FlowSetup::Sibling, FlowSetup::Reset] {
+    for setup in [
+        FlowSetup::Base,
+        FlowSetup::Stalled,
+        FlowSetup::Sibling,
+        FlowSetup::Reset,
+    ] {
         failures += usize::from(!check(
             &format!("Http2 flow across children {setup:?}"),
             &flow(setup, Control::Correct, None),
@@ -2602,12 +2629,36 @@ fn http2_layer_children() -> usize {
         ));
     }
     for (control, setup, property) in [
-        (Control::ReleasesHeldCredit, FlowSetup::Reset, Property::ReleasedOnlyFreed),
-        (Control::ReleasesUnreadCredit, FlowSetup::Base, Property::NothingHeld),
-        (Control::TakesConnectionCreditPastMaximum, FlowSetup::Base, Property::SendWindowsBounded),
-        (Control::SendsPastStreamWindow, FlowSetup::Base, Property::ServerSpendsWithinWindows),
-        (Control::GrantsPastQueued, FlowSetup::Base, Property::ChildWithinGrant),
-        (Control::GrantsUnrecorded, FlowSetup::Base, Property::CreditAgrees),
+        (
+            Control::ReleasesHeldCredit,
+            FlowSetup::Reset,
+            Property::ReleasedOnlyFreed,
+        ),
+        (
+            Control::ReleasesUnreadCredit,
+            FlowSetup::Base,
+            Property::NothingHeld,
+        ),
+        (
+            Control::TakesConnectionCreditPastMaximum,
+            FlowSetup::Base,
+            Property::SendWindowsBounded,
+        ),
+        (
+            Control::SendsPastStreamWindow,
+            FlowSetup::Base,
+            Property::ServerSpendsWithinWindows,
+        ),
+        (
+            Control::GrantsPastQueued,
+            FlowSetup::Base,
+            Property::ChildWithinGrant,
+        ),
+        (
+            Control::GrantsUnrecorded,
+            FlowSetup::Base,
+            Property::CreditAgrees,
+        ),
     ] {
         failures += usize::from(!breaks(
             &format!("Http2 flow across children {control:?}, {setup:?} (control)"),
@@ -2617,11 +2668,31 @@ fn http2_layer_children() -> usize {
         ));
     }
     for (control, setup, liveness) in [
-        (Control::MovesWholeEvents, FlowSetup::Base, Liveness::BodyReachesChild),
-        (Control::HoldsUpgradeBody, FlowSetup::Stalled, Liveness::RequestsEnd),
-        (Control::ReleasesUnreadCredit, FlowSetup::Sibling, Liveness::RequestsEnd),
-        (Control::NoReleaseOnGrant, FlowSetup::Base, Liveness::RequestsEnd),
-        (Control::NoReleaseOnEnd, FlowSetup::Reset, Liveness::RequestsEnd),
+        (
+            Control::MovesWholeEvents,
+            FlowSetup::Base,
+            Liveness::BodyReachesChild,
+        ),
+        (
+            Control::HoldsUpgradeBody,
+            FlowSetup::Stalled,
+            Liveness::RequestsEnd,
+        ),
+        (
+            Control::ReleasesUnreadCredit,
+            FlowSetup::Sibling,
+            Liveness::RequestsEnd,
+        ),
+        (
+            Control::NoReleaseOnGrant,
+            FlowSetup::Base,
+            Liveness::RequestsEnd,
+        ),
+        (
+            Control::NoReleaseOnEnd,
+            FlowSetup::Reset,
+            Liveness::RequestsEnd,
+        ),
     ] {
         let model = flow(setup, control, Some(Check::Liveness(liveness)));
         failures += usize::from(!stalls(
@@ -2653,16 +2724,60 @@ fn http2_layer_children() -> usize {
     // A GOAWAY grows only after a drain that leaves a stream open, a
     // refused stream, and the answer to the shutdown's PING: the control
     // explores from a stream open and the PING written.
-    let pinged = vec![LifeChoice::Headers(1, false), LifeChoice::Shutdown, LifeChoice::Flush];
+    let pinged = vec![
+        LifeChoice::Headers(1, false),
+        LifeChoice::Shutdown,
+        LifeChoice::Flush,
+    ];
     for (control, children, property, prefix) in [
-        (Control::LeavesLastStream, ChildrenControl::Correct, Property::LegalTransitions, vec![]),
-        (Control::AdmitsWhileDraining, ChildrenControl::Correct, Property::NoStreamPastGoaway, vec![]),
-        (Control::GoawayGrows, ChildrenControl::Correct, Property::GoawayNeverGrows, pinged),
-        (Control::ClosesDrainingAtOnce, ChildrenControl::Correct, Property::InFlightFinish, vec![]),
-        (Control::KeepsClientResetStreams, ChildrenControl::Correct, Property::NoFrameAfterReset, vec![]),
-        (Control::KeepsEndedStreamsSlot, ChildrenControl::Correct, Property::SlotsMatchStreams, vec![]),
-        (Control::Correct, ChildrenControl::HandsClosedOn, Property::ChildRetiresWithStream, vec![]),
-        (Control::Correct, ChildrenControl::KeepsWorkOfClosed, Property::NoWorkAfterRetire, vec![]),
+        (
+            Control::LeavesLastStream,
+            ChildrenControl::Correct,
+            Property::LegalTransitions,
+            vec![],
+        ),
+        (
+            Control::AdmitsWhileDraining,
+            ChildrenControl::Correct,
+            Property::NoStreamPastGoaway,
+            vec![],
+        ),
+        (
+            Control::GoawayGrows,
+            ChildrenControl::Correct,
+            Property::GoawayNeverGrows,
+            pinged,
+        ),
+        (
+            Control::ClosesDrainingAtOnce,
+            ChildrenControl::Correct,
+            Property::InFlightFinish,
+            vec![],
+        ),
+        (
+            Control::KeepsClientResetStreams,
+            ChildrenControl::Correct,
+            Property::NoFrameAfterReset,
+            vec![],
+        ),
+        (
+            Control::KeepsEndedStreamsSlot,
+            ChildrenControl::Correct,
+            Property::SlotsMatchStreams,
+            vec![],
+        ),
+        (
+            Control::Correct,
+            ChildrenControl::HandsClosedOn,
+            Property::ChildRetiresWithStream,
+            vec![],
+        ),
+        (
+            Control::Correct,
+            ChildrenControl::KeepsWorkOfClosed,
+            Property::NoWorkAfterRetire,
+            vec![],
+        ),
     ] {
         failures += usize::from(!breaks(
             &format!("Http2 stream lifecycle {control:?} {children:?}, first {prefix:?} (control)"),
