@@ -19,7 +19,13 @@ use std::task::{Wake, Waker};
 
 use std::sync::MutexGuard;
 
+use crate::store::Seq;
 use crate::sync::Mutex;
+
+/// The deepest a composition of layers goes, erased layers included. A
+/// child's wake holds one visit for each router it runs inside, so it
+/// holds at most this many.
+pub const MAX_DEPTH: usize = 32;
 
 /// What waking a waiter wakes. Closed: these are the runtime's only
 /// kinds of wake.
@@ -232,7 +238,10 @@ impl Wake for StackWake {
 /// one. Flat rather than nested, so that waking or dropping it never
 /// recurses.
 pub struct ChildWake {
-    visits: Box<[Arc<Visit>]>,
+    /// Its visit, then those of the children around it, innermost first:
+    /// one for each router it runs inside, at most [`MAX_DEPTH`]. A
+    /// [`Seq`] of that proof size, so a proof sees the bound.
+    visits: Seq<Arc<Visit>, MAX_DEPTH>,
     stack: Option<Arc<StackWake>>,
 }
 
@@ -240,18 +249,19 @@ impl ChildWake {
     /// The wake of a child at `visit` whose router is the top of a stack
     /// that `stack` wakes, or of no stack, outside a runner.
     pub fn new(visit: Arc<Visit>, stack: Option<Arc<StackWake>>) -> ChildWake {
-        ChildWake {
-            visits: Box::new([visit]),
-            stack,
-        }
+        let mut visits = Seq::with_capacity(1);
+        visits.push(visit);
+        ChildWake { visits, stack }
     }
 
     /// The wake of a child at `visit` whose router runs as the child that
     /// `around` wakes.
     pub fn within(visit: Arc<Visit>, around: &ChildWake) -> ChildWake {
-        let visits = std::iter::once(visit)
-            .chain(around.visits.iter().cloned())
-            .collect();
+        let mut visits = Seq::with_capacity(around.visits.len() + 1);
+        visits.push(visit);
+        for outer in around.visits.iter() {
+            visits.push(outer.clone());
+        }
         ChildWake {
             visits,
             stack: around.stack.clone(),
@@ -260,7 +270,7 @@ impl ChildWake {
 
     /// Queues the child, then each child around it, then wakes the stack.
     pub fn wake(&self) {
-        for visit in &self.visits {
+        for visit in self.visits.iter() {
             visit.notify();
         }
         if let Some(stack) = &self.stack {

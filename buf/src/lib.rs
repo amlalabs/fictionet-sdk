@@ -59,7 +59,7 @@ pub use pool::Pool;
 pub use store::{
     FIXED_PLACES, Fifo, IndexedArena, IndexedTable, Keys, PairedArena, Places, Seq, Table,
 };
-pub use wake::{ChildWake, StackWake, TaskHold, TaskWake, Visit, Visits, WakeTarget};
+pub use wake::{ChildWake, MAX_DEPTH, StackWake, TaskHold, TaskWake, Visit, Visits, WakeTarget};
 
 #[cfg(test)]
 mod tests;
