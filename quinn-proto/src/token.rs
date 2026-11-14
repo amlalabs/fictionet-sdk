@@ -103,7 +103,7 @@ pub mod explore {
     use super::*;
 
     /// The two token payloads authenticated by the transport.
-    #[derive(Clone, Copy, Debug)]
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
     pub enum Kind {
         /// A token delivered in NEW_TOKEN.
         Validation,

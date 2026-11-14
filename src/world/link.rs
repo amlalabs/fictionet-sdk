@@ -159,6 +159,9 @@ pub(super) struct End {
     /// Room in the link's paying node it waits for as a charge does, in the
     /// queue of waits for room.
     pub(super) send_wait: Option<usize>,
+    /// The owner waits for the other end to take a packet from its queue,
+    /// with no packet refused: a take there readies it.
+    pub(super) take_wait: bool,
 }
 
 impl End {
@@ -169,12 +172,13 @@ impl End {
             open: true,
             recv_wait: false,
             send_wait: None,
+            take_wait: false,
         }
     }
 
     /// Whether the owner waits for anything here.
     pub(super) fn waited(&self) -> bool {
-        self.recv_wait || self.send_wait.is_some()
+        self.recv_wait || self.send_wait.is_some() || self.take_wait
     }
 }
 

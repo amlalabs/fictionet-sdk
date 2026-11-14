@@ -2,7 +2,7 @@
 //! nothing in the core and returns its neutral value, the world ends the
 //! proc with the misstep that names the rule, and the other procs go on.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use super::*;
@@ -112,6 +112,61 @@ fn a_proc_that_closes_another_procs_end_is_ended() {
         }),
     );
     ends_alone(&mut world, at(0), bad, || Misstep::ForeignEnd(end));
+}
+
+#[test]
+fn a_proc_that_waits_for_a_take_at_another_procs_end_is_ended() {
+    let (mut world, end, _) = owned_link();
+    let bad = world.spawn(
+        None,
+        script(move |env| {
+            changes_nothing(env, |env| env.wait_taken(end));
+            Poll::Pending
+        }),
+    );
+    ends_alone(&mut world, at(0), bad, || Misstep::ForeignEnd(end));
+}
+
+#[test]
+fn a_proc_that_counts_what_waits_at_a_link_not_its_own_is_ended() {
+    let (mut world, end, free) = owned_link();
+    // Neither end of the bystander's link is this proc's: not the
+    // bystander's end, and not the end that belongs to no proc.
+    for asked in [end, free] {
+        let bad = world.spawn(
+            None,
+            script(move |env| {
+                assert_eq!(changes_nothing(env, |env| env.waiting(asked)), 0);
+                Poll::Pending
+            }),
+        );
+        let turn = world.step(at(0));
+        assert_eq!(turn, Ok(Turn::Ended(bad, Misstep::ForeignEnd(asked))));
+        assert!(world.part(bad).is_none(), "the world ended it");
+    }
+    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
+    assert_eq!(world.step(at(5)), Ok(Turn::Settled));
+    assert_eq!(world.state().tags(), [7], "the bystander went on");
+}
+
+#[test]
+fn a_proc_counts_what_waits_at_its_own_end_and_at_the_end_it_is_linked_to() {
+    let mut world = logged();
+    let (mine, theirs) = world.link(None);
+    spawn_with(
+        &mut world,
+        &[mine],
+        script(move |env| {
+            env.send(mine, Packet::new([1])).unwrap();
+            env.send(mine, Packet::new([2])).unwrap();
+            assert_eq!(env.waiting(theirs), 2, "what it sent, not yet taken");
+            assert_eq!(env.waiting(mine), 0, "nothing sent to it");
+            note(env, 1);
+            Poll::Ready(())
+        }),
+    );
+    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
+    assert_eq!(world.state().tags(), [1]);
 }
 
 #[test]
@@ -282,6 +337,87 @@ fn a_proc_that_gives_back_a_charge_twice_is_ended() {
             let twin = charge.fork();
             env.release(charge);
             changes_nothing(env, |env| env.release(twin));
+            Poll::Ready(())
+        }),
+    );
+    ends_alone(&mut world, at(0), bad, || Misstep::ForeignCharge);
+}
+
+/// A charge given back twice is the misstep even while another charge of
+/// the same size is held on its node: the second giving back changes
+/// nothing, and the other charge is still given back.
+#[test]
+fn a_charge_given_back_twice_beside_a_like_charge_is_ended() {
+    let mut world = logged();
+    bystander(&mut world, None);
+    let bad = world.spawn(
+        None,
+        script(move |env| {
+            let charge = env.charge(10).expect("room for ten bytes");
+            let other = env.charge(10).expect("room for ten more");
+            let twin = charge.fork();
+            env.release(charge);
+            changes_nothing(env, |env| env.release(twin));
+            env.release(other);
+            Poll::Ready(())
+        }),
+    );
+    ends_alone(&mut world, at(0), bad, || Misstep::ForeignCharge);
+}
+
+/// A proc that gives back a copy of another proc's charge is the one
+/// ended: the copy gives nothing back, and the proc that made the charge
+/// gives it back later and goes on.
+#[test]
+fn a_proc_that_gives_back_another_procs_charge_is_ended() {
+    let mut world = logged();
+    let copy: Rc<RefCell<Option<Charge>>> = Rc::default();
+    let handed = copy.clone();
+    let mut held = None;
+    world.spawn(
+        None,
+        script(move |env| {
+            if env.now() < at(5) {
+                let charge = env.charge(10).expect("room for ten bytes");
+                *handed.borrow_mut() = Some(charge.fork());
+                held = Some(charge);
+                env.wake_at(at(5)).unwrap();
+                return Poll::Pending;
+            }
+            env.release(held.take().expect("made at 0"));
+            note(env, 7);
+            Poll::Ready(())
+        }),
+    );
+    let bad = world.spawn(
+        None,
+        script(move |env| {
+            let charge = copy.borrow_mut().take().expect("handed at 0");
+            changes_nothing(env, |env| env.release(charge));
+            Poll::Ready(())
+        }),
+    );
+    ends_alone(&mut world, at(0), bad, || Misstep::ForeignCharge);
+}
+
+/// A charge given back twice is refused while a link's queue holds bytes
+/// against the same node: those bytes are the queue's, and the packet
+/// that holds them still leaves the queue and gives them back.
+#[test]
+fn a_charge_given_back_twice_leaves_a_queues_bytes_alone() {
+    let mut world = logged();
+    bystander(&mut world, None);
+    let bad = world.spawn(
+        None,
+        script(move |env| {
+            let (from, to) = env.link(None);
+            assert_eq!(env.send(from, Packet::new([1; 64])), Ok(()));
+            let charge = env.charge(10).expect("room for ten bytes");
+            let twin = charge.fork();
+            env.release(charge);
+            env.release(twin);
+            let read = env.recv(to).expect("open").expect("the packet is queued");
+            assert_eq!(&*read, &[1; 64][..]);
             Poll::Ready(())
         }),
     );

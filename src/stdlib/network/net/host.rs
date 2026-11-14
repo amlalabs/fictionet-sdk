@@ -5,9 +5,10 @@ use std::marker::PhantomData;
 use std::net::SocketAddr;
 
 use fictionet::stdlib::layer::Layer;
+use fictionet::stdlib::network::icmp;
 use fictionet::stdlib::network::ip::{self, Header};
-use fictionet::stdlib::network::tcp::{self, ConnectionProc, Keys};
-use fictionet::stdlib::network::{Accepted, Flow, Listeners, MachineId, Network, Port, Protocol};
+use fictionet::stdlib::network::tcp::{self, ConnectionProc, Keys, Settings, Wire};
+use fictionet::stdlib::network::{Flow, Listeners, MachineId, Network, Port, Protocol};
 use fictionet::world::{BudgetId, Env, LinkEnd};
 use fictionet::{Packet, Seed, Stream};
 use fictionet_buf::Fork;
@@ -23,6 +24,10 @@ pub trait Listener {
     type Stack: Layer;
     /// The options each connection puts on its segments.
     type Segments;
+    /// What gets each connection's proc stepped again when a layer of its
+    /// stack is woken: `()` in a world that forks, the run's
+    /// [`RunWake`](fictionet::RunWake) in a run.
+    type Wake: Default;
 
     /// The stack for a new connection. A run's listener puts its
     /// program's job region in it, so the connection's work runs in the
@@ -48,6 +53,19 @@ pub trait Listener {
     /// The post end of the program's inbox, which the machine rings with
     /// an empty packet for each connection it accepts.
     fn post(&self) -> LinkEnd;
+
+    /// The TCP settings of each connection. Default the core's. A
+    /// `timestamp_clock` gives connections whose exploration key cannot be
+    /// taken, as an exploration refuses sockets with timestamps.
+    fn settings(&self) -> Settings {
+        Settings::default()
+    }
+
+    /// What each connection's segments show of the stack. Default the
+    /// core's.
+    fn wire(&self) -> Wire {
+        Wire::default()
+    }
 }
 
 /// A world state that starts the programs of its machines: what makes a
@@ -61,17 +79,23 @@ pub trait Programs<P>: Sized {
 }
 
 /// The stdlib's machine: it starts the world's programs on itself as it
-/// opens ([`Programs`]), and handles each TCP segment the fabric brings
-/// it:
+/// opens ([`Programs`]), and answers what the fabric brings it as Linux
+/// does:
 ///
 /// - A segment of a connection in the connection table goes to that
 ///   connection.
 /// - A SYN for a port a program listens on opens a connection
-///   ([`ConnectionProc`]) in the program's node. The machine queues its
-///   [`Accepted`] in the world's network state and rings the program.
-/// - Any other TCP segment gets a RST, unless it is one, as Linux answers
-///   a port with no listener and a segment no connection takes. A packet
-///   that is not TCP is dropped.
+///   ([`ConnectionProc`]) in the program's node. Once its handshake is
+///   done, its [`Accepted`](fictionet::stdlib::network::Accepted) is queued
+///   in the world's network state and the program is rung. One whose
+///   handshake never finishes ends by its own timer.
+/// - Any other segment for a listened port with ACK gets a RST, and the
+///   rest are dropped. A segment for a port with no listener gets a RST,
+///   unless it is one.
+/// - A UDP datagram goes to the socket bound to its port, and one for a
+///   closed port gets ICMP port unreachable.
+/// - An ICMP echo request, over either family, gets its reply.
+/// - Anything else is dropped.
 pub struct EndHost<L> {
     machine: MachineId,
     /// Where its connections post what they send.
@@ -121,7 +145,7 @@ impl<L> Fork for EndHost<L> {
 impl<S, P, L> Machine<S, P> for EndHost<L>
 where
     S: Listeners<L> + Programs<P>,
-    P: From<ConnectionProc<L::Stack, L::Segments>>,
+    P: From<ConnectionProc<L::Stack, L::Segments, L::Wake>>,
     L: Listener,
     L::Segments: SegmentOptions,
 {
@@ -138,8 +162,46 @@ where
     }
 
     fn arrive(&mut self, env: &mut Env<'_, S, P>, packet: Packet, out: &mut MachineOut) {
-        let Some((flow, syn)) = tcp_flow(self.machine, &packet) else {
+        let Some(header) = Header::parse_whole(&packet) else {
             return;
+        };
+        match header.protocol {
+            ip::protocol::TCP => self.segment(env, &header, packet, out),
+            ip::protocol::UDP => self.datagram(env, &header, packet, out),
+            ip::protocol::ICMP | ip::protocol::ICMPV6 => {
+                if let Some(reply) = icmp::echo_reply(&packet, header.dst) {
+                    out.send(reply);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+impl<L: Listener> EndHost<L> {
+    /// Takes the TCP segment `packet`, whose IP header is `header`.
+    fn segment<S, P>(
+        &mut self,
+        env: &mut Env<'_, S, P>,
+        header: &Header,
+        packet: Packet,
+        out: &mut MachineOut,
+    ) where
+        S: Listeners<L>,
+        P: From<ConnectionProc<L::Stack, L::Segments, L::Wake>>,
+        L::Segments: SegmentOptions,
+    {
+        let Some((number, remote, flags)) = ports(header, &packet) else {
+            return;
+        };
+        let flow = Flow {
+            port: Port {
+                machine: self.machine,
+                protocol: Protocol::Tcp,
+                number,
+            },
+            local: header.dst,
+            remote: SocketAddr::new(header.src, remote),
         };
         if let Some(to) = env.state().network().connection(&flow) {
             // A segment the connection has no room for is dropped, and the
@@ -159,19 +221,24 @@ where
                 return;
             }
         };
-        if !syn {
-            // A segment of no connection, for a port that listens: a
-            // listening socket answers it with a RST.
-            self.refuse(env, &packet, out);
+        // A listening socket takes a SYN alone among SYN, FIN, RST and ACK.
+        // It answers a segment with ACK with a RST, and drops the rest, a
+        // SYN with FIN among them, as Linux does.
+        if flags & 0x17 != 0x02 {
+            if flags & 0x10 != 0 {
+                self.refuse(env, &packet, out);
+            }
             return;
         }
         let listener = listened.listener();
         let ring = listener.post();
-        let (node, room, stack, segments) = (
+        let (node, room, stack, segments, settings, wire) = (
             listener.node(),
             listener.room(),
             listener.stack(),
             listener.segments(),
+            listener.settings(),
+            listener.wire(),
         );
         let into = tcp::Accept {
             to_net: self.post,
@@ -179,41 +246,53 @@ where
             room,
             stack,
             segments,
+            settings,
+            wire,
             entropy: self.connection_entropy(),
         };
-        let Some(proc) = tcp::accept(env, &self.keys, flow, packet, into) else {
+        if let Some(proc) = tcp::accept(env, &self.keys, flow, packet, into) {
+            // The program hears of the connection once its handshake is
+            // done, so a SYN that is never answered, as a scan's, is no
+            // accepted connection.
+            env.state().network().await_handshake(flow, proc, ring);
+        }
+    }
+
+    /// Takes the UDP datagram `packet`, whose IP header is `header`: to the
+    /// socket bound to its port, or answered with ICMP port unreachable,
+    /// as Linux answers a closed port.
+    fn datagram<S: Network, P>(
+        &self,
+        env: &mut Env<'_, S, P>,
+        header: &Header,
+        packet: Packet,
+        out: &mut MachineOut,
+    ) {
+        let Some((number, _, _)) = ports(header, &packet) else {
             return;
         };
-        env.state()
-            .network()
-            .queue_accepted(Accepted { flow, proc });
-        // The ring is only a wake: one the inbox has no room for is
-        // dropped, and the connection waits in the queue all the same.
-        let _ = env.send(ring, Packet::new(Vec::new()));
+        let port = Port {
+            machine: self.machine,
+            protocol: Protocol::Udp,
+            number,
+        };
+        if let Some(to) = env.state().network().receiver(&port) {
+            let _ = env.send(to, packet);
+            return;
+        }
+        let (kind, code) = if header.dst.is_ipv4() { (3, 3) } else { (1, 4) };
+        if let Some(unreachable) = icmp::error(&packet, header.dst, kind, code, 0) {
+            out.send(unreachable);
+        }
     }
 }
 
-/// The flow of `packet` on `machine`, if it is a TCP segment, and whether
-/// it is a SYN that opens a connection: SYN set, and ACK and RST not.
-fn tcp_flow(machine: MachineId, packet: &Packet) -> Option<(Flow, bool)> {
-    let header = Header::parse_whole(packet)?;
-    if header.protocol != ip::protocol::TCP {
-        return None;
-    }
-    let tcp = packet.get(header.payload.clone())?;
-    let (src, dst) = (
-        u16::from_be_bytes([*tcp.first()?, *tcp.get(1)?]),
-        u16::from_be_bytes([*tcp.get(2)?, *tcp.get(3)?]),
-    );
-    let flags = *tcp.get(13)?;
-    let flow = Flow {
-        port: Port {
-            machine,
-            protocol: Protocol::Tcp,
-            number: dst,
-        },
-        local: header.dst,
-        remote: SocketAddr::new(header.src, src),
-    };
-    Some((flow, flags & 0x16 == 0x02))
+/// The destination port, the source port and, for TCP, the flags of the
+/// segment or datagram `packet`, whose IP header is `header`.
+fn ports(header: &Header, packet: &Packet) -> Option<(u16, u16, u8)> {
+    let t = packet.get(header.payload.clone())?;
+    let src = u16::from_be_bytes([*t.first()?, *t.get(1)?]);
+    let dst = u16::from_be_bytes([*t.get(2)?, *t.get(3)?]);
+    let flags = t.get(13).copied().unwrap_or(0);
+    Some((dst, src, flags))
 }

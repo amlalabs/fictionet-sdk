@@ -14,7 +14,9 @@
 //! shortest distance so that none within that number is missed. Where
 //! the graph would not fit in memory, [`explore_set`] walks every state
 //! keeping only the fingerprints and the path it is on: it checks every
-//! state and finds deadlocks, but keeps no graph to find cycles in.
+//! state, finds deadlocks, and finds a cycle that closes on the path it
+//! walks, which catches every cycle with the clock still where the clock
+//! follows from the key.
 //!
 //! Safety is [`Model::check`], run on every arrival before merging. Liveness is checked
 //! on the graph once it is built:
@@ -251,8 +253,9 @@ pub use fictionet_http2_rules::{
     flow as http2_flow_rules, goaway as http2_goaway_rules, streams as http2_stream_rules,
 };
 pub use search::{
-    After, Begun, Bounds, Ceiling, FromStates, Pieces, Report, Then, Verdict, audit, explore,
-    explore_in_pieces, explore_set, explore_to_depth, prefixes, replay,
+    After, Begun, Bounds, Ceiling, CopyApart, FromStates, Pieces, Report, Then, Verdict, audit,
+    audit_in_pieces, audit_to_depth, copies_step_alike, explore, explore_in_pieces, explore_set,
+    explore_to_depth, prefixes, replay,
 };
 
 use std::fmt::Debug;
@@ -372,7 +375,8 @@ pub enum Expect {
     /// A terminal state or fair cycle that misses the recurring predicate.
     Recurrence,
     /// From [`explore_set`]: every state passed the check and none is a
-    /// deadlock; cycles were not looked for.
+    /// deadlock, and no cycle on its path kept the clock still or stayed
+    /// among unsettled states.
     HoldsBySet,
 }
 

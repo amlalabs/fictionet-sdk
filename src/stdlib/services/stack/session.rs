@@ -3,16 +3,16 @@ use std::sync::{
     Arc,
     atomic::{AtomicUsize, Ordering},
 };
-use std::task::{Context, Poll};
+use std::task::Poll;
 
-use fictionet::Cx;
 use fictionet::stdlib::layer::{
-    Admit, Armed, ByteStream, Env, Layer, Nest, StreamCommand, StreamEvent, Top,
+    Admit, Armed, ByteStream, Env, Layer, LayerWork, Nest, StreamCommand, StreamEvent, Top,
 };
 use fictionet::time::Instant;
+use fictionet::world::{Env as WorldEnv, Step};
 
+use super::StreamLimits;
 use super::lifetime::{Expiry, Lifetime, Outstanding};
-use super::{Job, StreamLimits};
 use fictionet_buf::Audit;
 
 /// Stream lifetime and timeouts for an application on a transport child.
@@ -76,7 +76,6 @@ type SessionEnv<'e, L> = Env<'e, <L as Layer>::Report, SessionTimer<<L as Layer>
 impl<L> Session<L>
 where
     L: Layer<Lower = ByteStream, Upper = Top>,
-    L::Work: Job<Done = L::Done>,
 {
     /// What is under way. An application that waits for memory with
     /// nothing else under way is idle.
@@ -196,7 +195,8 @@ impl<T> Nest<SessionTimer<T>, T> for Application {
 /// Application work whose lifetime suspends the session's idle timer.
 #[derive(Audit)]
 pub struct SessionWork<W> {
-    work: W,
+    /// The work, until it is cancelled.
+    work: Option<W>,
     active: Option<Arc<AtomicUsize>>,
 }
 
@@ -208,13 +208,15 @@ impl<W> Drop for SessionWork<W> {
     }
 }
 
-impl<W: Job> Job for SessionWork<W> {
-    type Done = W::Done;
-    fn cancelled(&self) -> bool {
-        self.work.cancelled()
-    }
-    fn poll(&mut self, fcx: Option<&Cx>, cx: &mut Context<'_>) -> Poll<W::Done> {
-        let result = self.work.poll(fcx, cx);
+impl<S, P, W: Step<S, P>> Step<S, P> for SessionWork<W> {
+    type Output = W::Output;
+
+    fn step(&mut self, env: &mut WorldEnv<'_, S, P>) -> Poll<W::Output> {
+        let result = self
+            .work
+            .as_mut()
+            .expect("cancelled work is not stepped again")
+            .step(env);
         if result.is_ready()
             && let Some(active) = self.active.take()
         {
@@ -222,12 +224,24 @@ impl<W: Job> Job for SessionWork<W> {
         }
         result
     }
+
+    /// The session counts the work as gone when it is dropped.
+    fn cancel(mut self, env: &mut WorldEnv<'_, S, P>) {
+        if let Some(work) = self.work.take() {
+            work.cancel(env);
+        }
+    }
+}
+
+impl<S, P, W: LayerWork<S, P>> LayerWork<S, P> for SessionWork<W> {
+    fn ended(&self) -> bool {
+        self.work.as_ref().is_none_or(LayerWork::ended)
+    }
 }
 
 impl<L> Layer for Session<L>
 where
     L: Layer<Lower = ByteStream, Upper = Top>,
-    L::Work: Job<Done = L::Done>,
 {
     type Lower = ByteStream;
     type Upper = Top;
@@ -395,7 +409,7 @@ where
         self.jobs.fetch_add(1, Ordering::Relaxed);
         self.lifetime.settle(self.now, self.outstanding());
         Some(SessionWork {
-            work,
+            work: Some(work),
             active: Some(self.jobs.clone()),
         })
     }
@@ -421,7 +435,7 @@ pub(super) mod tests {
         type Report = Infallible;
         type Timer = ();
         type Work = Infallible;
-        type Done = Infallible;
+        type Done = ();
         type Error = Infallible;
         fn on_event(
             &mut self,
@@ -499,7 +513,7 @@ pub(super) mod tests {
         type Report = Infallible;
         type Timer = ();
         type Work = Infallible;
-        type Done = Infallible;
+        type Done = ();
         type Error = Infallible;
         fn on_event(
             &mut self,
@@ -592,7 +606,7 @@ pub(super) mod tests {
         type Report = Infallible;
         type Timer = ();
         type Work = Infallible;
-        type Done = Infallible;
+        type Done = ();
         type Error = Infallible;
         fn on_event(
             &mut self,
@@ -781,7 +795,7 @@ pub(super) mod tests {
         type Report = Infallible;
         type Timer = ();
         type Work = Infallible;
-        type Done = Infallible;
+        type Done = ();
         type Error = Infallible;
         fn on_event(
             &mut self,
@@ -923,7 +937,7 @@ pub(super) mod tests {
         type Report = Infallible;
         type Timer = ();
         type Work = Infallible;
-        type Done = Infallible;
+        type Done = ();
         type Error = Infallible;
         fn on_event(
             &mut self,
@@ -1021,7 +1035,7 @@ pub(super) mod tests {
         type Report = Infallible;
         type Timer = ();
         type Work = Infallible;
-        type Done = Infallible;
+        type Done = ();
         type Error = Infallible;
         fn on_event(
             &mut self,

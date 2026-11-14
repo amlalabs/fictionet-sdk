@@ -13,12 +13,13 @@ use super::{Inbox, RunProc, RunShared};
 use crate::cx::is_cancel;
 use crate::stdlib::layer::{ByteStream, Datagrams, Top};
 use crate::stdlib::network::tcp::NoSegments;
-use crate::stdlib::network::{NetState, Network};
+use crate::stdlib::network::{ConnectionWake, NetState, Network};
 use crate::stdlib::proc::Procs;
 use crate::stdlib::services::stack::Boxed;
 use crate::time::Instant;
 use crate::world::{AskId, Env, LinkEnd, ProcId, Step};
 use crate::{Cx, JoinError};
+use fictionet_buf::{StackWake, TaskHold};
 use std::convert::Infallible;
 use std::net::SocketAddr;
 
@@ -56,14 +57,91 @@ pub struct AsyncState {
     /// start a job's task ([`Spawn`](super::Spawn)). Set when the run
     /// starts.
     pub(crate) run: Weak<RunShared>,
-    /// The run's root region, where a job started outside any task runs.
-    /// Set when the run starts.
-    pub(crate) root: Option<RegionId>,
+    /// Where a job started with no region given goes while a runner steps
+    /// its work ([`TaskWorks`](super::TaskWorks)): the runner's region, not
+    /// that of the task that polls the runner.
+    pub(crate) job_parent: Option<super::JobRegion>,
 }
 
 impl Network for AsyncState {
     fn network(&mut self) -> &mut NetState {
         &mut self.network
+    }
+}
+
+/// What gets a connection proc of the run stepped again when a layer it
+/// runs is woken: an ask the proc keeps ([`Env::ask_again`]), a waker that
+/// has the run answer it, and the proc's hold on that waker, which the
+/// layers' environment wakes.
+pub struct RunWake {
+    hold: TaskHold,
+    stack: Arc<StackWake>,
+    /// The ask, once the first step made it.
+    ask: Option<AskId>,
+}
+
+impl Default for RunWake {
+    fn default() -> RunWake {
+        let hold = TaskHold::new();
+        let stack = Arc::new(StackWake::new(&hold));
+        RunWake {
+            hold,
+            stack,
+            ask: None,
+        }
+    }
+}
+
+impl<P> ConnectionWake<AsyncState, P> for RunWake {
+    /// Takes an answer that came, and waits for the next. The first time,
+    /// and if the core no longer keeps the ask, it asks anew. After the
+    /// run has gone, it waits for nothing.
+    fn arm(&mut self, env: &mut Env<'_, AsyncState, P>) {
+        if let Some(ask) = self.ask
+            && env.ask_again(ask).is_some()
+        {
+            return;
+        }
+        let Some(run) = env.state().run.upgrade() else {
+            return;
+        };
+        let ask = env.ask();
+        // A new ask has no answer: this declares the wait for its first.
+        let kept = env.ask_again(ask);
+        debug_assert_eq!(kept, Some(false), "a new ask has no answer");
+        let waker = Waker::from(Arc::new(Answers {
+            ask,
+            queue: run.queue.clone(),
+        }));
+        self.hold.set(&waker);
+        self.ask = Some(ask);
+    }
+
+    fn stack(&self) -> Option<&Arc<StackWake>> {
+        Some(&self.stack)
+    }
+
+    fn forget(&mut self, env: &mut Env<'_, AsyncState, P>) {
+        if let Some(ask) = self.ask.take() {
+            env.forget(ask);
+        }
+    }
+}
+
+/// A waker that answers one ask each time it is woken, for a proc that
+/// keeps the ask ([`Env::ask_again`]).
+struct Answers {
+    ask: AskId,
+    queue: Arc<Inbox>,
+}
+
+impl Wake for Answers {
+    fn wake(self: Arc<Self>) {
+        self.wake_by_ref()
+    }
+
+    fn wake_by_ref(self: &Arc<Self>) {
+        self.queue.answer(self.ask);
     }
 }
 
@@ -82,15 +160,30 @@ pub(super) struct Tasks {
     pub(super) stepped: u64,
     /// The last name given to a timer.
     pub(super) next_timer: u64,
-    /// The waker of each placed task, by its proc: a send to a pair's end
-    /// wakes the task that waits to receive at the other end.
-    pub(super) wakers: BTreeMap<ProcId, Waker>,
+    /// The run's turns so far, raised at the start of each.
+    pub(super) turn: u64,
 }
+
+/// The most times the run polls one task in one turn when the world
+/// readies it, as a packet sent to it does. A task is polled in the turn
+/// the world readies it, so a packet crosses a chain of tasks in one turn.
+/// Two tasks that echo to each other would then never end the turn, and a
+/// run reads its clock and applies cancels from outside only between
+/// turns: past this many polls, the task waits for the next turn. It is
+/// the same 64 as the stdlib's tasks, which yield after 64 packets in a
+/// row.
+pub(super) const POLLS_PER_TURN: u32 = 64;
 
 /// What the state keeps of one task.
 pub(super) struct Entry {
     /// Its proc, once the turn after its spawn has placed it.
     pub(super) proc: Option<ProcId>,
+    /// Its waker, once placed: what a connection that waits outside the
+    /// world's core keeps ([`TaskWaker::task_waker`]).
+    pub(super) waker: Option<Waker>,
+    /// The turn it was last polled in, and how many times it was polled
+    /// in that turn.
+    pub(super) polled: (u64, u32),
     /// The ask its waker answers, once it has been polled.
     pub(super) ask: Option<AskId>,
     pub(super) region: RegionId,
@@ -133,6 +226,8 @@ impl AsyncState {
             seq,
             Entry {
                 proc: None,
+                waker: None,
+                polled: (0, 0),
                 ask: None,
                 region,
                 strays: Vec::new(),
@@ -319,28 +414,15 @@ impl AsyncState {
         self.tasks.live.get_mut(&seq)
     }
 
-    /// Takes task `seq` out of the live tasks, with its waker, once it has
-    /// ended or is dropped, and lets go of the pair ends it holds, before
-    /// its future, and the handles in it, go.
+    /// Takes task `seq` out of the live tasks once it has ended or is
+    /// dropped, and lets go of the pair ends it holds, before its future,
+    /// and the handles in it, go.
     fn remove(env: &mut Env<'_, AsyncState, RunProc>, seq: u64) -> Option<Entry> {
         let mut entry = env.state().tasks.live.remove(&seq)?;
-        if let Some(proc) = entry.proc {
-            env.state().tasks.wakers.remove(&proc);
-        }
         for end in entry.held.drain(..) {
             AsyncState::let_go_if_held(env, end);
         }
         Some(entry)
-    }
-
-    /// Wakes the task of `proc`, if it is a task: what a send to a pair's
-    /// end does for the task that waits to receive at the other end, at
-    /// once, so that the task is polled in the next turn in the order it
-    /// was woken.
-    pub(crate) fn wake_task(&self, proc: ProcId) {
-        if let Some(waker) = self.tasks.wakers.get(&proc) {
-            waker.wake_by_ref();
-        }
     }
 
     /// Cancels `region`, and has every task polled once more.
@@ -400,9 +482,7 @@ impl TaskWaker<RunProc> for AsyncState {
         let tasks = &self.tasks;
         tasks
             .current
-            .and_then(|seq| tasks.live.get(&seq)?.proc)
-            .and_then(|proc| tasks.wakers.get(&proc))
-            .cloned()
+            .and_then(|seq| tasks.live.get(&seq)?.waker.clone())
             .unwrap_or_else(|| panic!("{}", super::OUTSIDE))
     }
 
@@ -534,21 +614,23 @@ impl Step<AsyncState, RunProc> for Async {
             }
         };
         let now = env.now();
-        let entry = env
-            .state()
-            .tasks
+        let tasks = &mut env.state().tasks;
+        let turn = tasks.turn;
+        let entry = tasks
             .live
             .get_mut(&seq)
             .expect("a task that has not ended is live");
         entry.ask = Some(ask);
+        if entry.polled.0 != turn {
+            entry.polled = (turn, 0);
+        }
         let next = entry.timers.values().map(|&(at, _)| at).min();
-        if !woken && next.is_none_or(|at| at > now) {
+        if !woken && next.is_none_or(|at| at > now) && entry.polled.1 >= POLLS_PER_TURN {
             // The core readied it, at a link or for room, and neither its
-            // waker nor a timer did. A task is polled in the turn after it
-            // is woken, in the order it was woken, so it wakes its own
-            // waker now and is polled then. A send to a pair's end woke it
-            // already, at the send, and this wake finds it queued. The core
-            // forgot its waits when it readied it, so it lets go its ends.
+            // waker nor a timer did, and it has been polled as often as a
+            // turn allows. It wakes its own waker now and is polled in the
+            // next turn. The core forgot its waits when it readied it, so
+            // it lets go its ends.
             let held = std::mem::take(&mut entry.held);
             self.waker.wake_by_ref();
             for end in held {
@@ -568,6 +650,7 @@ impl Step<AsyncState, RunProc> for Async {
             .live
             .get_mut(&seq)
             .expect("a task that has not ended is live");
+        entry.polled.1 += 1;
         // The wakers its steps waited under last time, other than its own,
         // are woken, so that what polls those steps polls them again, and
         // so are the wakers of the timers whose deadlines have come, which
@@ -637,11 +720,11 @@ pub struct AsyncProcs;
 
 impl Procs for AsyncProcs {
     type Own = Async;
-    /// A run's connections run any stack that asks the world for no work:
-    /// one whose work is a job stays under its endpoint until jobs become
-    /// steps.
-    type Stack = Boxed<ByteStream, Top, Infallible>;
+    /// A run's connections run any stack, whose work runs in the run's
+    /// tasks.
+    type Stack = super::RunBoxed<ByteStream, Top>;
     type Segments = NoSegments;
+    type Wake = RunWake;
     /// A run's sockets run any stack that asks the world for no work, as
     /// its connections do.
     type Socket = Boxed<Datagrams<SocketAddr>, Top, Infallible>;

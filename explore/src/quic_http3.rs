@@ -63,7 +63,7 @@ impl StateKey for State {
 }
 
 /// An arbitrary critical stream opening or lower transport completion.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Choice {
     /// Open one of the three critical stream kinds.
     Open(Kind),

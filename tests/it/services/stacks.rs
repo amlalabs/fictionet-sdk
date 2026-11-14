@@ -1,8 +1,10 @@
 use super::*;
-use fictionet::Seed;
+use fictionet::stdlib::layer::LayerWork;
 use fictionet::stdlib::layer::{Harness, Switch};
 use fictionet::stdlib::services::stack::{StackError, Tunnel};
 use fictionet::time::Instant;
+use fictionet::world::Step;
+use fictionet::{Seed, Spawn, Spawned, TaskWorks};
 
 // ---------------------------------------------------------------------------
 // The harness
@@ -71,14 +73,12 @@ fn replies_do_not_depend_on_chunk_boundaries() {
     };
     let input = b"POST /e HTTP/1.1\r\nHost: a\r\nContent-Length: 3\r\n\r\nabcPOST /e HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nxy\r\n0\r\n\r\n";
     let whole = {
-        let mut h = layer::Harness::new(Seed::from_u64(0), Http1::new(router()))
-            .with_worker(Polling::new());
+        let mut h = layer::Harness::new(Seed::from_u64(0), Http1::new(router()));
         h.push(input).unwrap();
         h.output().to_vec()
     };
     for a in 0..input.len() {
-        let mut h = layer::Harness::new(Seed::from_u64(0), Http1::new(router()))
-            .with_worker(Polling::new());
+        let mut h = layer::Harness::new(Seed::from_u64(0), Http1::new(router()));
         h.push(&input[..a]).unwrap();
         h.push(&input[a..]).unwrap();
         assert_eq!(h.output(), whole, "split at {a}");
@@ -344,7 +344,7 @@ struct Short;
 impl LineApp for Short {
     type Timer = ();
     type Work = Infallible;
-    type Done = Infallible;
+    type Done = ();
     type Next = Infallible;
     type Error = Infallible;
 
@@ -401,9 +401,12 @@ fn the_harness_runs_work_and_switches_protocols() {
                 drop(rest);
             })
         });
-        let mut h = Harness::new(Seed::from_u64(0), switching(then))
-            .with_worker(Polling::in_world(fcx.clone()));
+        let mut h =
+            Harness::new(Seed::from_u64(0), switching(then)).with_worker(TaskWorks::new(&fcx));
         h.push(b"one\nlater\ntwo\n").unwrap();
+        // The work's answer comes from a task of the run.
+        fcx.idle().await?;
+        h.settle().unwrap();
         assert_eq!(
             String::from_utf8_lossy(&h.take_output()),
             "hello\none\nlater\ntwo\n"
@@ -420,23 +423,36 @@ fn the_harness_runs_work_and_switches_protocols() {
 /// Subscribers to fills, each with where to send its fills.
 type Book = Arc<Mutex<Vec<tokio::sync::mpsc::UnboundedSender<String>>>>;
 
-/// Waits for the next fill sent to one subscriber.
+/// Where one subscriber's fills come.
+type Fills = tokio::sync::mpsc::UnboundedReceiver<String>;
+
+/// Waits for the next fill sent to one subscriber, as a task of the run,
+/// and gives it back with the receiver. `None` when no fill can come any
+/// more, or the work was cancelled first.
 #[derive(fictionet_buf::Audit)]
-struct NextFill(#[audit(skip)] tokio::sync::mpsc::UnboundedReceiver<String>);
+struct NextFill(#[audit(skip)] Spawned<Option<(String, Fills)>>);
 
-impl Job for NextFill {
-    type Done = (Option<String>, tokio::sync::mpsc::UnboundedReceiver<String>);
-
-    fn poll(&mut self, _: Option<&Cx>, cx: &mut Context<'_>) -> Poll<Self::Done> {
-        match self.0.poll_recv(cx) {
-            Poll::Ready(fill) => {
-                let (_, empty) = tokio::sync::mpsc::unbounded_channel();
-                Poll::Ready((fill, std::mem::replace(&mut self.0, empty)))
-            }
-            Poll::Pending => Poll::Pending,
-        }
+impl NextFill {
+    fn new(mut fills: Fills) -> NextFill {
+        NextFill(Spawned::new(move |_| async move {
+            fills.recv().await.map(|fill| (fill, fills))
+        }))
     }
 }
+
+impl<S: Spawn, P> Step<S, P> for NextFill {
+    type Output = Option<(String, Fills)>;
+
+    fn step(&mut self, env: &mut fictionet::world::Env<'_, S, P>) -> Poll<Self::Output> {
+        self.0.step(env).map(|fill| fill.ok().flatten())
+    }
+
+    fn cancel(self, env: &mut fictionet::world::Env<'_, S, P>) {
+        self.0.cancel(env);
+    }
+}
+
+impl<S: Spawn, P> LayerWork<S, P> for NextFill {}
 
 /// `sub` subscribes the connection to fills; `fill X` sends X to every
 /// subscriber, from this connection, and the others' work wakes for it.
@@ -446,7 +462,7 @@ struct Trader(#[audit(skip)] Book);
 impl LineApp for Trader {
     type Timer = ();
     type Work = NextFill;
-    type Done = (Option<String>, tokio::sync::mpsc::UnboundedReceiver<String>);
+    type Done = Option<(String, Fills)>;
     type Next = Infallible;
     type Error = Infallible;
 
@@ -459,7 +475,7 @@ impl LineApp for Trader {
         if line == "sub" {
             let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
             self.0.lock().unwrap().push(tx);
-            out.start(NextFill(rx));
+            out.start(NextFill::new(rx));
             out.write(b"subscribed\n");
         } else if let Some(fill) = line.strip_prefix("fill ") {
             let mut subscribers = self.0.lock().unwrap();
@@ -470,10 +486,9 @@ impl LineApp for Trader {
     }
 
     fn done(&mut self, done: Self::Done, out: &mut LineOut<'_, Self>) -> Result<(), Infallible> {
-        let (fill, rx) = done;
-        if let Some(fill) = fill {
+        if let Some((fill, rx)) = done {
             out.write(format!("execution {fill}\n").as_bytes());
-            out.start(NextFill(rx));
+            out.start(NextFill::new(rx));
         }
         Ok(())
     }
@@ -481,14 +496,19 @@ impl LineApp for Trader {
 
 #[test]
 fn another_connection_wakes_a_stack_to_push_a_fill() {
-    let book = Book::default();
-    let mut h = Harness::new(Seed::from_u64(0), Lined::new(Trader(book.clone())))
-        .with_worker(Polling::new());
-    h.push(b"sub\n").unwrap();
-    assert_eq!(h.take_output(), b"subscribed\n");
-    book.lock().unwrap()[0].send("7@100".into()).unwrap();
-    h.settle().unwrap();
-    assert_eq!(h.take_output(), b"execution 7@100\n");
+    block_on(lab(Seed::from_u64(0), |fcx| async move {
+        let book = Book::default();
+        let mut h = Harness::new(Seed::from_u64(0), Lined::new(Trader(book.clone())))
+            .with_worker(TaskWorks::new(&fcx));
+        h.push(b"sub\n")?;
+        assert_eq!(h.take_output(), b"subscribed\n");
+        book.lock().unwrap()[0].send("7@100".into())?;
+        fcx.idle().await?;
+        h.settle()?;
+        assert_eq!(h.take_output(), b"execution 7@100\n");
+        Ok(())
+    }))
+    .unwrap();
 
     world(Duration::from_secs(60), |fcx| async move {
         let (server, _su, client, _cu) = two_machines(&fcx);
@@ -549,7 +569,7 @@ impl Session {
 impl LineApp for Session {
     type Timer = SessionTimer;
     type Work = Infallible;
-    type Done = Infallible;
+    type Done = ();
     type Next = Infallible;
     type Error = Infallible;
 
@@ -706,10 +726,9 @@ struct Baton {
     waiting: Vec<std::task::Waker>,
 }
 
-/// One stream's next frame, written on its turn, so two streams' frames
-/// interleave frame by frame.
+/// Which frame of one stream comes next.
 #[derive(fictionet_buf::Audit)]
-struct NextFrame {
+struct Turn {
     stream: usize,
     of: usize,
     frame: usize,
@@ -717,11 +736,12 @@ struct NextFrame {
     baton: Arc<Mutex<Baton>>,
 }
 
-impl Job for NextFrame {
-    /// The frame, and the work for the stream's next frame, if any.
-    type Done = (Vec<u8>, Option<NextFrame>, usize);
+/// A frame, the stream's next turn if it has more, and the stream.
+type StreamFrame = (Vec<u8>, Option<Turn>, usize);
 
-    fn poll(&mut self, _: Option<&Cx>, cx: &mut Context<'_>) -> Poll<Self::Done> {
+impl Turn {
+    /// The frame once it is this stream's turn.
+    fn poll(&self, cx: &mut Context<'_>) -> Poll<StreamFrame> {
         let mut baton = self.baton.lock().unwrap();
         if !baton.open || baton.turn % self.of != self.stream {
             baton.waiting.push(cx.waker().clone());
@@ -732,7 +752,7 @@ impl Job for NextFrame {
             w.wake();
         }
         let frame = format!("[{} {}]", self.stream, self.frame).into_bytes();
-        let next = (self.frame < self.frames).then(|| NextFrame {
+        let next = (self.frame < self.frames).then(|| Turn {
             stream: self.stream,
             of: self.of,
             frame: self.frame + 1,
@@ -742,6 +762,34 @@ impl Job for NextFrame {
         Poll::Ready((frame, next, self.stream))
     }
 }
+
+/// One stream's next frame, written on its turn as a task of the run, so
+/// two streams' frames interleave frame by frame. `None` if the work was
+/// cancelled first.
+#[derive(fictionet_buf::Audit)]
+struct NextFrame(Spawned<StreamFrame>);
+
+impl NextFrame {
+    fn new(turn: Turn) -> NextFrame {
+        NextFrame(Spawned::new(move |_| {
+            std::future::poll_fn(move |cx| turn.poll(cx))
+        }))
+    }
+}
+
+impl<S: Spawn, P> Step<S, P> for NextFrame {
+    type Output = Option<StreamFrame>;
+
+    fn step(&mut self, env: &mut fictionet::world::Env<'_, S, P>) -> Poll<Option<StreamFrame>> {
+        self.0.step(env).map(Result::ok)
+    }
+
+    fn cancel(self, env: &mut fictionet::world::Env<'_, S, P>) {
+        self.0.cancel(env);
+    }
+}
+
+impl<S: Spawn, P> LayerWork<S, P> for NextFrame {}
 
 /// HTTP/2 in miniature: `get` opens a stream whose response comes a frame
 /// at a time from work; `ping` is answered at once, while responses are
@@ -755,7 +803,7 @@ struct Mux {
 impl LineApp for Mux {
     type Timer = ();
     type Work = NextFrame;
-    type Done = (Vec<u8>, Option<NextFrame>, usize);
+    type Done = Option<StreamFrame>;
     type Next = Infallible;
     type Error = Infallible;
 
@@ -766,13 +814,13 @@ impl LineApp for Mux {
     ) -> Result<(), Infallible> {
         match line.as_deref() {
             Ok(b"get") => {
-                out.start(NextFrame {
+                out.start(NextFrame::new(Turn {
                     stream: self.streams,
                     of: 2,
                     frame: 1,
                     frames: 3,
                     baton: self.baton.clone(),
-                });
+                }));
                 self.streams += 1;
             }
             Ok(b"ping") => out.write(b"(pong)"),
@@ -782,10 +830,14 @@ impl LineApp for Mux {
     }
 
     fn done(&mut self, done: Self::Done, out: &mut LineOut<'_, Self>) -> Result<(), Infallible> {
-        let (frame, next, stream) = done;
+        // Work that never brought its frame closes the connection.
+        let Some((frame, next, stream)) = done else {
+            out.close();
+            return Ok(());
+        };
         out.write(&frame);
         match next {
-            Some(next) => out.start(next),
+            Some(next) => out.start(NextFrame::new(next)),
             None => out.write(format!("(done {stream})").as_bytes()),
         }
         Ok(())
@@ -807,11 +859,19 @@ fn work_interleaves_two_responses_while_reads_go_on() {
         open: true,
         ..Baton::default()
     }));
-    let mut h = Harness::new(Seed::from_u64(0), Lined::new(Mux { streams: 0, baton }))
-        .with_worker(Polling::new());
-    h.push(b"get\nget\n").unwrap();
-    interleaved(&String::from_utf8(h.take_output()).unwrap());
-    assert_eq!(h.jobs(), 0);
+    block_on(lab(Seed::from_u64(0), |fcx| async move {
+        let mut h = Harness::new(Seed::from_u64(0), Lined::new(Mux { streams: 0, baton }))
+            .with_worker(TaskWorks::new(&fcx));
+        h.push(b"get\nget\n")?;
+        // Each frame comes from a task of the run.
+        while h.jobs() > 0 {
+            fcx.idle().await?;
+            h.settle()?;
+        }
+        interleaved(&String::from_utf8(h.take_output())?);
+        Ok(())
+    }))
+    .unwrap();
 
     world(Duration::from_secs(60), |fcx| async move {
         let (server, _su, client, _cu) = two_machines(&fcx);
@@ -931,7 +991,7 @@ struct Fragile;
 impl LineApp for Fragile {
     type Timer = ();
     type Work = Infallible;
-    type Done = Infallible;
+    type Done = ();
     type Next = Infallible;
     type Error = std::io::Error;
 
@@ -1014,7 +1074,7 @@ struct Dice;
 impl LineApp for Dice {
     type Timer = ();
     type Work = Infallible;
-    type Done = Infallible;
+    type Done = ();
     type Next = Infallible;
     type Error = Infallible;
 
@@ -1269,8 +1329,8 @@ fn a_harness_stack_and_http_share_the_world_s_entropy() {
     world::seeded_world(seed, Duration::from_secs(10), move |fcx| async move {
         let oracle = SeededEntropy::new(seed);
         assert_eq!(fcx.random_u64(), oracle.random_u64());
-        let mut dice = Harness::new(Seed::from_u64(999), Lined::new(Dice))
-            .with_worker(Polling::in_world(fcx.clone()));
+        let mut dice =
+            Harness::new(Seed::from_u64(999), Lined::new(Dice)).with_worker(TaskWorks::new(&fcx));
         dice.settle().unwrap();
         assert_eq!(
             dice.take_output(),
@@ -1287,7 +1347,7 @@ fn a_harness_stack_and_http_share_the_world_s_entropy() {
             },
         );
         let mut http = layer::Harness::new(Seed::from_u64(999), Http1::new(router))
-            .with_worker(Polling::in_world(fcx.clone()));
+            .with_worker(TaskWorks::new(&fcx));
         fcx.sleep(Duration::from_millis(1)).await?;
         let before = fcx.now();
         http.push(b"GET / HTTP/1.1\r\nHost: test\r\n\r\n").unwrap();

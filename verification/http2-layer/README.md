@@ -25,20 +25,12 @@ Where the explorations stand:
 | --- | --- | --- |
 | the switch to HTTP/2 | `H2cSwitch.tla` (deleted) | `cargo xtask explore http2-switch` |
 | RFC 9113's stream rules on `Http2` and `Session` | `StreamRules.tla`, `H2Streams.tla`, `SessionStreams.tla` (deleted) | `cargo xtask explore http2-streams` |
-| RFC 9113's flow control and SETTINGS on `Http2` and `Session` | `Settings.tla`, `SessionRfc.tla` (deleted); `Http2Rfc.tla` and `RfcFlow.tla` (kept: the `Http2` exploration holds at four client frames, and five are estimated at 8 to 17 hours) | `cargo xtask explore http2-flow-rules` |
+| RFC 9113's flow control and SETTINGS on `Http2` and `Session` | `Settings.tla`, `SessionRfc.tla`, `Http2Rfc.tla`, `RfcFlow.tla` (deleted) | `cargo xtask explore http2-flow-rules` |
 | `Http2` under `Children`: flow control, lifecycle, refusals | `Flow.tla`, `Lifecycle.tla`, `Http2Refusal.tla`, `RfcGoaway.tla` (deleted) | `cargo xtask explore http2-composition` |
 | the frame reader under every byte partition | (the first round's) | `cargo xtask explore http2-layer` |
 
-The models still in `tla/` keep their sections below, unchanged, and run
-with TLC as before:
-
-```sh
-states=${STATES:?a directory for TLC states, not under /tmp}
-systemd-run --user --scope -q --slice=fictionet-build.slice -p MemoryMax=8G -p MemorySwapMax=0 \
-  ~/.cache/adorably-fv/jdk/bin/java -Djava.io.tmpdir=$states -XX:+UseParallelGC -Xmx6g \
-  -cp ~/.cache/adorably-fv/tla2tools.jar tlc2.TLC -workers 4 \
-  -metadir $states/Http2Rfc_base -config Http2Rfc_base.cfg Http2Rfc.tla
-```
+No TLA+ model is left in this directory. "What the deleted RFC models
+found" at the end keeps their results.
 
 The explorations run in the shared build slice, each exploration process
 under 6 GiB:
@@ -306,7 +298,7 @@ counterexample, except where the table says otherwise.
 | `H2Streams_without_closedcheck` | `TakesAfterRemoteEnd` in `data` and `on_trailers` | breaks `HalfClosedRemote`, 3,293 states |
 | `H2Streams_without_idlecheck` | `TakesIdleFrames` in `Http2::idle` (DATA, WINDOW_UPDATE, RST_STREAM) | breaks `IdleFrames`, 1 state |
 | `H2Streams_without_wuclosedignore` | `FailsUpdatesOnClosedStreams` | breaks `ClosedAfterEnd`, 3,587 states |
-| `H2Streams_without_closeddatarefused` | `UncountsDataOnClosedStreams` in `data`: DATA refused on a closed stream gives back what it took from the connection's receive window. Registered in `http2-flow-rules`, on `Http2Rfc_base`'s alphabet with three client frames: DATA taken and DATA discarded on a closed stream look the same on the wire and to the children, but both must count against the connection window (RFC 9113 sections 6.9 and 5.1) | breaks the flow rules' `DataDebits` (client to server), 5,723 states |
+| `H2Streams_without_closeddatarefused` | `UncountsDataOnClosedStreams` in `data`: DATA refused on a closed stream gives back what it took from the connection's receive window. Registered in `http2-flow-rules`, on `Http2Rfc_base`'s alphabet with three client frames: DATA taken and DATA discarded on a closed stream look the same on the wire and to the children, but both must count against the connection window (RFC 9113 sections 6.9 and 5.1) | breaks the flow rules' `DataDebits` (client to server), 1,796 states |
 | (the CONTINUATION limit, which `ContMax` reached) | `TakesEveryContinuation` in `begin`: the count never ends the connection. On the Run exploration | breaks `Found::ContinuationRun`, 31 states, after HEADERS and six CONTINUATION frames |
 | `H2Streams_without_limit` | `AdmitsPastTheLimit` in `on_block` | breaks `Concurrency`, 515 states |
 | `H2Streams_without_refusedraining`, and `Lifecycle_without_refusewhendraining` | `AdmitsWhileDraining` in `on_block`, explored in the Two configuration with three frames: with one stream at a time the connection closes as it drains, so a stream must stay open across the drain | breaks `GoawayRefuses`, 15,583 states, 0.7 s |
@@ -366,10 +358,10 @@ same rules.
 ## RFC 9113 flow control and SETTINGS, in Rust
 
 `cargo xtask explore http2-flow-rules` runs this part. It replaces
-`Settings.tla` and `SessionRfc.tla`, and states the rules of `RfcFlow.tla`
-once, in Rust, for both `Http2` and `Session`. `Http2Rfc.tla` and
-`RfcFlow.tla` are kept: `Http2`'s explorations and controls pass, but the
-registered bound does not reach what TLC reached (see "Left open").
+`Settings.tla`, `SessionRfc.tla` and `Http2Rfc.tla`, and states the rules
+of `RfcFlow.tla` once, in Rust, for both `Http2` and `Session`. All four
+are deleted: `Http2`'s exploration holds at `Http2Rfc_base`'s five client
+frames (see "Five client frames").
 
 ### The rules: `explore/src/http2_flow_rules.rs`
 
@@ -486,15 +478,45 @@ left, the `Flow` and the violation.
 
 | Exploration | Replaces | Bound | States, transitions, time |
 | --- | --- | --- | --- |
-| `Http2` flow and SETTINGS rules, four client frames | `Http2Rfc_base` | streams 1 and 3; the base config's alphabet at full scale: eight SETTINGS frames (initial window 2^31 - 2; 0; 1 then 2^31 - 1; 2^31; frame size 2^24 - 1 with identifier 9; frame size 0; ENABLE_PUSH 2; empty), three malformed SETTINGS, ACK, HEADERS opening 1 or 3 with or without END_STREAM, DATA of 0, 1 or 16,382 bytes unpadded or padded with 0 or 1 byte, with or without END_STREAM, on 1 or 3, WINDOW_UPDATE of 0, 1, 2^31 - 65,536 and 2^31 - 1 on 0, 1 or 3 (64 frames); children and transport free; **four** client frames, explored once from each first frame | 3,763,119 states, 7,703,718 transitions, 432 s alone, 759 s in a registered run beside other work |
+| `Http2` flow and SETTINGS rules, small values, five client frames | `Http2Rfc_base` | streams 1 and 3; the base config's frames and as many of each, with the values the peer chooses as small as the model had them (see "Five client frames"): nine SETTINGS frames, three malformed SETTINGS, ACK, HEADERS opening 1 or 3 with or without END_STREAM, DATA of 0, 1 or 2 bytes unpadded or padded with 0 or 1 byte, with or without END_STREAM, on 1 or 3, WINDOW_UPDATE of 0, 1, 2 and 2^31 - 1 on 0, 1 or 3; responses of 2 bytes; children and transport free; **five** client frames, as TLC ran; explored once from each path of its first two choices, under the large bound | holds: 449 explorations, 31,471,227 states and 78,390,843 transitions in all (a state reached from two prefixes counts in each), 4,354 s (TLC: 6,368,221 distinct, 5 min 49 s) |
+| `Http2` flow and SETTINGS rules, full scale, four client frames | `Http2Rfc_base`, at full scale | the same frames with full-scale values: eight SETTINGS frames (initial window 2^31 - 2; 0; 1 then 2^31 - 1; 2^31; frame size 2^24 - 1 with identifier 9; frame size 0; ENABLE_PUSH 2; empty), DATA of 0, 1 or 16,382 bytes, WINDOW_UPDATE of 0, 1, 2^31 - 65,536 and 2^31 - 1 (64 frames); **four** client frames, explored once from each first frame | holds: 64 explorations, 596,208 states and 1,135,120 transitions in all, 185 s |
 | `Http2` receive windows at their edges | the window edges `Http2Rfc_base` reached with `Default` 2 | SETTINGS, HEADERS on 1, DATA of 16,383 and 16,384 bytes on 1; six client frames, so four full DATA frames pass a window of 65,535 and three and one of 16,383 fill it exactly; children free not to take their events, so credit can wait | 972 states, 1,813 transitions, 51 ms |
 | `Http2` SETTINGS and their deadline, prior knowledge | `Settings_base` | seven client frames of SETTINGS with an initial window of 0, 1 or 2^31 - 1, ACK, PING, HEADERS opening the next stream while none is open, WINDOW_UPDATE of 1 on the stream opened last; time moves to the deadline | 1,455 states, 3,585 transitions, 80 ms (TLC: 377 distinct) |
 | `Http2` SETTINGS and their deadline, after `Upgrade: h2c` | `Settings_h2c_base` | the same, from `Http2::upgraded` with HTTP2-Settings of an initial window of 1, stream 1 open | 1,820 states, 4,371 transitions, 134 ms (TLC: 449 distinct) |
 | `Session` flow and SETTINGS rules, six steps | `SessionRfc_base` | streams 1 and 3; six steps of: B opens a stream; A's HEADERS with or without END_STREAM; A's DATA of 0, 1 or 16,383 bytes, unpadded or with the pad length byte alone, with or without END_STREAM; B's SETTINGS (2^31 - 2; 1; 0; 2^31 - 1 then 1; 2^31; ENABLE_PUSH 2; empty); A's ACK; B's WINDOW_UPDATE of 1, 2^31 - 65,536, 2^31 - 2 and 2^31 - 1 on 0, 1 or 3; A's WINDOW_UPDATE of 0 on 0, 1 or 3. Explored once from each path of its first two steps, which together cover it | 1,267 explorations, 31,736,083 states and 65,945,531 transitions in all (a state reached from two prefixes counts in each), 661 s (TLC: 917,670 distinct, 1 min 3 s) |
 
 The `Settings` explorations reach their configs' constants (seven frames of
-the same values; PING is added). `SessionRfc_base`'s constants are reached.
-`Http2Rfc_base` had five client frames; see "Left open".
+the same values; PING is added). `SessionRfc_base`'s and `Http2Rfc_base`'s
+constants are reached.
+
+The `Http2` rows and the controls below are from the run of 2026-11-14 on
+main (`merged-http2-flow-rules.log`). That run's `Session` half was cut
+off: the workstation stopped the run (exit 137) during the `SessionRfc_base`
+explorations, before the `Session` controls. Until it is run again, the
+`Session` row and its controls stand on the earlier run on main, whose
+counts are the ones in their rows.
+
+### Five client frames
+
+`Http2Rfc_base` ran five client frames with every value small: `Max` 4,
+initial windows of 2, increments 0, 1, 2 and 4, DATA of 0 to 2 bytes and
+responses of 2 units. The rules only compare windows with the most and add
+or subtract, so small values meant the same as large ones in the model.
+The production `Http2` has fixed values of its own, so here the values
+the client chooses are small and the code's are real. Initial windows of 2
+and 4 stand for the model's `Default` and `Max`, taken as values the client
+announces rather than limits; 0 and 1 then 2^31 - 1 take a fresh stream to
+exactly the most and one with credit one past it, and 2^31 - 1 + 1 is past
+it; increments 0, 1, 2 and 2^31 - 1 are the model's 0, 1, 2 and 4, so a
+window of 0 reaches the most exactly and any other passes it; DATA of 0,
+1 and 2 bytes and responses of 2 bytes are the model's. The server's own
+window of 65,535 and its frame size stay real, so the window edges, which
+small values cannot reach against them, are their own exploration above.
+
+At five client frames the small alphabet holds: 449 explorations, one from
+each path of the first two choices, 31,471,227 states in all, 4,354 s.
+Each exploration fits in memory under the large bound. The four-frame run
+at full scale holds as well.
 
 ### Every property and its check
 
@@ -515,29 +537,30 @@ the same values; PING is added). `SessionRfc_base`'s constants are reached.
 Each is a variant of the production control enum, selected by the
 exploration, breaking the rule at its site; builds without the `explore`
 feature run the rule as before. Each is registered with `breaks` (or
-`stalls`) and checks only the property its config named.
+`stalls`) and checks only the property its config named. The `Http2` controls run on the small alphabet of "Five client frames", with as many client frames as their shortest break takes; those on the window edges, on that exploration.
 
 | Old control | Standing control | Verdict |
 | --- | --- | --- |
-| `Http2Rfc_without_skipended` | `Http2Control::MovesEndedResponses` (`peer_setting`), four client frames | breaks `SettingsApplied`, server to client: 253,629 states, 28.5 s |
-| `Http2Rfc_without_shiftstreams` | `KeepsWindowsOnInitialChange` (`peer_setting`), three | breaks `SettingsApplied`: 540 states |
-| `Http2Rfc_without_countpadding` | `CountsPayloadOnly` (`data`), three | breaks `DataDebits`, client to server: 1,299 states |
+| `Http2Rfc_without_skipended` | `Http2Control::MovesEndedResponses` (`peer_setting`), four client frames | breaks `SettingsApplied`, server to client: 49,116 states, 2.6 s |
+| `Http2Rfc_without_shiftstreams` | `KeepsWindowsOnInitialChange` (`peer_setting`), three | breaks `SettingsApplied`: 515 states |
+| `Http2Rfc_without_countpadding` | `CountsPayloadOnly` (`data`), three | breaks `DataDebits`, client to server: 761 states |
+| `H2Streams_without_closeddatarefused` (its successor) | `UncountsDataOnClosedStreams` (`data`), three: DATA refused on a closed stream gives back what it took from the connection window | breaks `DataDebits`, client to server: 1,796 states |
 | `Http2Rfc_without_checkconn` | `TakesPastConnectionWindow` (`data`), window edges | breaks `ConnExcess`: 764 states |
 | `Http2Rfc_without_checkstream` | `TakesPastStreamWindow` (`data`), window edges | breaks `StreamExcessRefused`: 774 states |
-| `Http2Rfc_without_recvown` | `JudgesDataBySendWindow` (`data`), three | breaks `NoFalseFlowError`: 9,966 states |
-| `Http2Rfc_without_takeack` | `RefusesAwaitedAck` (`begin`, SETTINGS ACK), two | breaks `AckHandling`: 13 states |
-| `Http2Rfc_without_checkfirst` | `ActsBeforeSettings` (`begin`), one | breaks `FirstFrameSettings`, client to server: 12 states |
-| `Http2Rfc_without_checkfirst_update` | the same variant, server to client only | breaks `FirstFrameSettings`, server to client: 98 states |
+| `Http2Rfc_without_recvown` | `JudgesDataBySendWindow` (`data`), three | breaks `NoFalseFlowError`: 825 states |
+| `Http2Rfc_without_takeack` | `RefusesAwaitedAck` (`begin`, SETTINGS ACK), two | breaks `AckHandling`: 14 states |
+| `Http2Rfc_without_checkfirst` | `ActsBeforeSettings` (`begin`), one | breaks `FirstFrameSettings`, client to server: 13 states |
+| `Http2Rfc_without_checkfirst_update` | the same variant, server to client only | breaks `FirstFrameSettings`, server to client: 75 states |
 | `Http2Rfc_without_framecap` | Kani: `a_frame_fits_both_windows_and_the_frame_size` (`kani/flow.rs`) proves `sendable`, which `send_one` frames with, never exceeds the frame size (`n <= frame`) for every input | proved; its run on `sendable` without the frame term is to follow |
-| `Http2Rfc_without_sendcheck` | `SendsPastStreamWindow` (`send_one`, `sendable`'s stream window, `has_frame`), three | breaks `SendWithinWindows`: 123 states |
+| `Http2Rfc_without_sendcheck` | `SendsPastStreamWindow` (`send_one`, `sendable`'s stream window, `has_frame`), three | breaks `SendWithinWindows`: 181 states |
 | `Http2Rfc_without_positivecredit` | Kani: `credit_back_tops_the_window_up_to_the_room` (`kani/flow.rs`) proves the credit `release` writes is positive (`back > 0`) for every window and room | proved; its run on `credit_back` without `back > 0` is to follow |
-| `Http2Rfc_without_zeroreset` | `IgnoresZeroIncrement` (`refused`'s stream arm, one line), three | breaks `WindowUpdateZero`: 1,751 states |
-| `Http2Rfc_without_checkidle` | `TakesIdleFrames`, the stream-rules part's variant, which breaks the same idle check in `idle()` | breaks `WindowUpdateIdle`: 103 states |
-| `Http2Rfc_without_checkconnoverflow` | `TakesConnectionCreditPastMaximum` (WINDOW_UPDATE arm), two | breaks `ConnWindowUpdate`: 101 states |
-| `Http2Rfc_without_checkoverflow` | `TakesStreamCreditPastMaximum` (WINDOW_UPDATE arm), three | breaks `StreamWindowUpdate`: 1,765 states |
-| `Http2Rfc_without_ackafterapply`, `Settings_without_ackafterapply` | `AcksBeforeApplying` (ACK written at the SETTINGS `begin`, none at its `end`) | breaks `SettingsAcked` (4 states) and `AckOnlyApplied` (163 states) |
-| `Http2Rfc_without_refusebadsettings` | `TakesMalformedSettings`, which selects `FrameReaderControl::TakesMalformedSettings` in `FrameReader::begin` | breaks `SettingsFrame`: 9 states |
-| `Http2Rfc_without_sendgoaway` | `FailsWithoutGoaway` (`fail`) | breaks `ConnErrorGoaway`: 4 states |
+| `Http2Rfc_without_zeroreset` | `IgnoresZeroIncrement` (`refused`'s stream arm, one line), three | breaks `WindowUpdateZero`: 937 states |
+| `Http2Rfc_without_checkidle` | `TakesIdleFrames`, the stream-rules part's variant, which breaks the same idle check in `idle()` | breaks `WindowUpdateIdle`: 80 states |
+| `Http2Rfc_without_checkconnoverflow` | `TakesConnectionCreditPastMaximum` (WINDOW_UPDATE arm), two | breaks `ConnWindowUpdate`: 78 states |
+| `Http2Rfc_without_checkoverflow` | `TakesStreamCreditPastMaximum` (WINDOW_UPDATE arm), three | breaks `StreamWindowUpdate`: 950 states |
+| `Http2Rfc_without_ackafterapply`, `Settings_without_ackafterapply` | `AcksBeforeApplying` (ACK written at the SETTINGS `begin`, none at its `end`) | breaks `SettingsAcked` (5 states) and `AckOnlyApplied` (163 states) |
+| `Http2Rfc_without_refusebadsettings` | `TakesMalformedSettings`, which selects `FrameReaderControl::TakesMalformedSettings` in `FrameReader::begin` | breaks `SettingsFrame`: 10 states |
+| `Http2Rfc_without_sendgoaway` | `FailsWithoutGoaway` (`fail`) | breaks `ConnErrorGoaway`: 5 states |
 | `Settings_without_checkfirst` | `ActsBeforeSettings` | breaks `FirstFrameSettings`: 1,451 states |
 | `Settings_without_checkawaiting` | `IgnoresUnexpectedAck` | breaks `UnexpectedAckFails`: 37 states |
 | `Settings_without_cleardeadline` | `KeepsDeadlineAfterAck` | breaks `NoTimeoutAfterAck`: 14 states |
@@ -562,7 +585,9 @@ would first walk subtrees that cannot break it.
 ### Deleted
 
 `Settings.tla` and its eight configs; `SessionRfc.tla` and its twelve
-configs. `explore/src/http2_layer_settings.rs`
+configs; `Http2Rfc.tla`, its base config and its nineteen `_without_`
+configs, and `RfcFlow.tla`, which only `Http2Rfc.tla` still instanced
+(`http2_flow_rules.rs` states its rules). `explore/src/http2_layer_settings.rs`
 (wrong adapters, no standing controls) and the first round's
 `http2_session::Flow`, `AfterFirst` and wrong routings (`OmitSettings`,
 `OmitAcknowledgment`, `OmitCredit`, `RemovePadding`), which the production
@@ -573,28 +598,10 @@ whose signatures are unchanged.
 
 ### Left open
 
-- **`Http2Rfc_base` is not reached.** TLC explored five client frames
-  (6,368,221 distinct states, `ev` among its variables). The full alphabet
-  at full scale is explored here to four client frames, once from each
-  first frame: it holds, 3,763,119 states in all. Only the five SETTINGS
-  frames that open the connection lead anywhere; their explorations have
-  268,870 to 890,184 states each, and every other first frame ends the
-  connection at once.
-  Five client frames were measured in part. The states after SETTINGS of
-  2^31 - 2 then SETTINGS of 0 are 268,870 (16.5 s), but those after
-  SETTINGS of 0 then HEADERS on stream 1 passed the 2,000,000-state ceiling
-  in about 13 minutes, at depth 13 and about 0.4 ms a state, with no
-  verdict. About 13 second frames after an opening SETTINGS do not end the
-  connection, and the four HEADERS among them each pass 2,000,000 states,
-  so the whole is estimated at 75 to 150 million states, 8 to 17 hours of
-  one run at a time. The states are many because real windows and lengths
-  rarely coincide where `Max` 4 and `Default` 2 made most sums equal, and
-  the explorer reaches each state by running its path again. Real values
-  also take more frames: a window of 65,535 passes only with four DATA
-  frames of 16,384, so the window edges are a second exploration of six
-  frames on a narrow alphabet. `Http2Rfc.tla`, its configs, and
-  `RfcFlow.tla`, which it instances, are kept until five client frames are
-  run to a verdict.
+- **The `Session` half of the 2026-11-14 run.** The workstation stopped
+  that run during the `SessionRfc_base` explorations. The `Session` row and
+  controls above are from the earlier run on main (31,736,083 states) until
+  `http2-flow-rules` runs through again.
 - **`Http2Rfc_without_framecap` has no exploration control; the Kani harness in its row checks the rule.** Why no exploration can: `send_one` caps a DATA
   frame at the client's frame size, but a child's queued piece is at most
   `SEND_CREDIT`, 16,384 bytes, the least frame size any client may set:
@@ -857,10 +864,11 @@ its configuration's property, as the `_without_` configurations did; a
 control explored from a few first moves names them, and the base
 exploration covers every path from the start.
 
-## The models still kept
+## What the deleted RFC models found
 
-These sections are the models' own, unchanged since the first round. The
-explorations above replace the rest of what they described.
+The models below are deleted; the explorations above replace them. These
+sections are the models' own, kept for what they found and what was kept
+on purpose. Their configs and the TLC runs they name are in the history.
 
 ### RFC 9113: flow control, SETTINGS and the end of a connection
 
@@ -1136,3 +1144,17 @@ one run), and each failed for that break:
 With a symbolic count of preface bytes already read, the `scan` harness ran
 out of 12 GiB; it runs each of the 24 counts in turn instead.
 
+
+## Key audit baseline
+
+These baselines ran on 2026-11-14 under the 6 GiB cap, after the Layer
+contract and runner changes. The commit column names the merged source
+with this audit series applied. Other bounds retain their earlier strength.
+
+| Baseline | States | Transitions | Merges | Time | Verdict | Commit |
+| --- | ---: | ---: | ---: | --- | --- | --- |
+| HTTP/2 stream rules on Http2, a run of CONTINUATION | 3,191 | 4,219 | 1,029 | 187.46ms | Holds, key audited | 3353fe6f3 |
+| HTTP/2 fragmented frame envelopes | 344 | 4,146 | 3,803 | 51.29ms | Holds, key audited | 3353fe6f3 |
+| Http2 receive windows at their edges | 972 | 1,813 | 842 | 116.32ms | Holds, key audited | 3353fe6f3 |
+| Http2 flow across children Stalled | 2,871 | 5,138 | 2,268 | 1.05s | Holds, key audited | 3353fe6f3 |
+| the switch to HTTP/1 | 142 | 303 | 162 | 9.26ms | Holds, key audited | 3353fe6f3 |

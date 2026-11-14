@@ -5,7 +5,7 @@
 use fictionet_buf::{Id, Seq};
 use vstd::prelude::*;
 
-use super::{BudgetId, Budgets, Charge, NODES, Node, Watch};
+use super::{BudgetId, Budgets, Charge, Held, NODES, Node, Watch};
 
 verus! {
     pub(super) type NodeKey = (usize, u32);
@@ -461,6 +461,45 @@ verus! {
 
         pub(in crate::world) open(super) spec fn can_add(&self) -> bool {
             self.nodes.arena().has_room()
+        }
+
+        /// The held charges' arena keeps its own invariant.
+        pub(in crate::world) open(super) spec fn charges_kept(&self) -> bool {
+            &&& self.charges.arena().valid()
+            &&& self.charges.indexed()
+        }
+
+        /// The held charges' arena has a place for another charge.
+        pub(in crate::world) open(super) spec fn charges_room(&self) -> bool {
+            self.charges.arena().has_room()
+        }
+
+        /// Two trees with the same nodes have the same map of nodes, and
+        /// one is valid exactly when the other is: the held charges and the
+        /// waits play no part in either.
+        pub(super) proof fn nodes_alike(a: Self, b: Self)
+            requires a.nodes == b.nodes,
+            ensures a.node_map() == b.node_map(), a.valid_tree() == b.valid_tree(),
+        {
+            assert(a.node_map() =~= b.node_map());
+            assert forall|id: BudgetId| a.lookup(id) == b.lookup(id) by {}
+        }
+
+        /// What letting go of `charge` leaves: everything but the held
+        /// charges as it was, and every held charge in another slot.
+        pub(in crate::world) open(super) spec fn let_go(&self, after: Self, charge: Charge) -> bool {
+            &&& after == (Budgets { charges: after.charges, ..*self })
+            &&& forall|other: Id<Held>| other.slot_index() != charge.held.slot_index() ==>
+                after.charges.arena().resolve(other) == self.charges.arena().resolve(other)
+        }
+
+        /// The tree holds `charge` as it was made: its place names its node
+        /// and its bytes.
+        pub(in crate::world) open(super) spec fn holds(&self, charge: Charge) -> bool {
+            match self.charges.arena().resolve(charge.held) {
+                Some(held) => held.node.identity() == charge.node.identity() && held.bytes == charge.bytes,
+                None => false,
+            }
         }
 
         pub(in crate::world) open(super) spec fn counts_fit(&self) -> bool {
