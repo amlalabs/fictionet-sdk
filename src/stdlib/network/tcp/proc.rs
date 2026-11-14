@@ -488,10 +488,24 @@ where
             false => TcpSum::Check,
         };
         let size = packet.chunk().capacity();
-        let packet = packet.into_chunk();
+        let mut packet = packet.into_chunk();
         let Some(ip) = Header::parse_whole(&packet) else {
             return;
         };
+        let offset = (packet.get(ip.payload.start + 12)).map(|&byte| usize::from(byte >> 4) * 4);
+        if offset.is_some_and(|offset| ip.payload.len() > offset)
+            && self.charges_first()
+            && !self.charges.cover(env, self.holds() + size)
+        {
+            return;
+        }
+        // The segment is the connection's from here, and what its socket
+        // keeps of it counts on the connection's own budget, not on the
+        // network's that wrote it. A block the segment alone holds moves
+        // its payment in place.
+        if !packet.repay(&self.budget) {
+            return;
+        }
         let Ok(ip_repr) = IpRepr::parse(&packet) else {
             return;
         };
@@ -505,12 +519,6 @@ where
         ) else {
             return;
         };
-        if !repr.payload.is_empty()
-            && self.charges_first()
-            && !self.charges.cover(env, self.holds() + size)
-        {
-            return;
-        }
         let wire = self.output.wire();
         repr.ignore_extensions(wire.window_scale, wire.sack);
         let flags = t[13];
