@@ -129,6 +129,7 @@ pub(super) struct Wake {
 /// A proc's wait to post to an inbox, kept under the inbox and the age of
 /// the wait: who waits, and what its packet needs.
 #[derive(Clone, Copy, Fork, PartialEq, Eq, Hash)]
+#[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_verify)]
 pub(super) struct Poster {
     pub(super) by: ProcId,
     pub(super) need: usize,
@@ -142,7 +143,7 @@ impl Keys for Poster {
 
     #[cfg(verus_keep_ghost)]
     verus! {
-        open spec fn spec_keys(&self) -> Self::Keys {
+        closed spec fn spec_keys(&self) -> Self::Keys {
             [Some(self.by)]
         }
     }
@@ -156,6 +157,7 @@ impl Keys for Poster {
 /// wakes in time and then arming order ahead of every parent, or its
 /// parent.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_verify)]
 pub(super) enum ProcKey {
     Wake(Instant, u64),
     Parent(ProcId),
@@ -170,7 +172,41 @@ impl Keys for ProcKeyed {
 
     #[cfg(verus_keep_ghost)]
     verus! {
-        open spec fn spec_keys(&self) -> Self::Keys {
+        closed spec fn spec_keys(&self) -> Self::Keys {
+            self.key_places()
+        }
+    }
+
+    #[allow(
+        clippy::manual_map,
+        reason = "Verus reads a match, and not a closure passed to map"
+    )]
+    #[allow(
+        clippy::let_and_return,
+        reason = "Verus proves the keys equal to their specification before they are returned"
+    )]
+    fn keys(&self) -> Self::Keys {
+        let keys = [
+            match self.wake {
+                Some(wake) => Some(ProcKey::Wake(wake.at, wake.arming)),
+                None => None,
+            },
+            match self.parent {
+                Some(parent) => Some(ProcKey::Parent(parent)),
+                None => None,
+            },
+        ];
+        #[cfg(all(verus_keep_ghost, any(verus_world, verus_budget)))]
+        proof! { assert(keys =~= self.key_places()); }
+        keys
+    }
+}
+
+#[cfg(verus_keep_ghost)]
+verus! {
+    impl ProcKeyed {
+        /// The keys a proc names, as a specification.
+        closed spec fn key_places(&self) -> [Option<ProcKey>; 2] {
             [
                 match self.wake {
                     Some(wake) => Some(ProcKey::Wake(wake.at, wake.arming)),
@@ -182,13 +218,6 @@ impl Keys for ProcKeyed {
                 },
             ]
         }
-    }
-
-    fn keys(&self) -> Self::Keys {
-        [
-            self.wake.map(|wake| ProcKey::Wake(wake.at, wake.arming)),
-            self.parent.map(ProcKey::Parent),
-        ]
     }
 }
 
