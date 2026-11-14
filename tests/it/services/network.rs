@@ -809,7 +809,7 @@ struct Wide;
 impl LineApp for Wide {
     type Timer = ();
     type Work = Infallible;
-    type Done = Infallible;
+    type Done = ();
     type Next = Infallible;
     type Error = Infallible;
 

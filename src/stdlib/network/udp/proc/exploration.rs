@@ -26,6 +26,7 @@ use fictionet::stdlib::layer::{
     Admit, Audit, Chunk, Datagram, DatagramCommand, DatagramEvent, Datagrams, Env as LayerEnv,
     Layer, Top,
 };
+use fictionet::stdlib::network::blocks::PacketBlocks;
 use fictionet::stdlib::network::ip::Header;
 use fictionet::stdlib::network::{MachineId, NetState, Network, Port, Protocol};
 use fictionet::time::Duration;
@@ -46,9 +47,10 @@ const SAID: [&[u8]; 2] = [&[1; 700], &[2; 700]];
 /// The room in the node the two sockets share: a little more than either
 /// holds at once.
 const SHARED: usize = 16 * 1024;
-/// The room of the network's inbox: one of the talker's datagrams, so that a socket
+/// The room of the network's inbox: one of the talker's datagrams, in its
+/// block, so that a socket
 /// that posts a second in the same instant keeps it until the next.
-const NET_ROOM: usize = fictionet::PACKET_COST + 1024;
+const NET_ROOM: usize = fictionet::PACKET_COST + PacketBlocks::capacity(20 + 8 + 700);
 /// How long one move of the explorer lets pass.
 const TICK: Duration = Duration::from_millis(1);
 

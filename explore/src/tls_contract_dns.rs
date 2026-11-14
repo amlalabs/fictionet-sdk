@@ -104,7 +104,7 @@ impl Layer for Transport {
     type Report = ();
     type Timer = Infallible;
     type Work = Infallible;
-    type Done = Infallible;
+    type Done = ();
     type Error = Infallible;
     fn on_event(
         &mut self,

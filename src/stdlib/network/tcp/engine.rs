@@ -29,6 +29,7 @@ use fictionet::stdlib::layer::{
     Packets, Pool, ScopeSource, Slots, StreamCommand, StreamEvent,
 };
 use fictionet::stdlib::network::Transport;
+use fictionet::stdlib::network::blocks::PacketBlocks;
 use fictionet::stdlib::network::packet::{CheckedIpPacket, Sort};
 use fictionet::stdlib::network::transport::{
     Request, Tcp, TcpControl, TcpNotice, TcpOpening, TcpOrigin,
@@ -293,12 +294,12 @@ enum Blocks {
     /// the socket alone holds goes out in place.
     #[default]
     Pooled,
-    /// Allocations of their own that nothing pays for. A connection proc's
-    /// segments are the network's once posted, so a drop elsewhere never
-    /// changes what the proc counts, and a fork's copy of one, which is
-    /// unpaid too, counts the same. The proc counts the ones it has not
-    /// posted by their capacity.
-    Unpaid,
+    /// Blocks of the network's [`PacketBlocks`], paid by the network. A
+    /// connection proc's segments are the network's once posted, so a drop
+    /// elsewhere never changes what the proc counts, and a fork's copy of
+    /// one, which is unpaid, has the same capacity and counts the same. The
+    /// proc counts the ones it has not posted by their capacity.
+    Network,
 }
 
 /// The bytes of one of the engine's packet blocks: room for a header in
@@ -347,11 +348,17 @@ impl Output {
         piece: Option<stcp::Piece<'_>>,
     ) -> Result<(), ()> {
         let mut next = self.next_id;
-        let emitted = self.emit_with(ip, tcp, piece, &mut || {
-            let id = next;
-            next = id.wrapping_add(1);
-            Some(id)
-        });
+        let emitted = self.emit_with(
+            ip,
+            tcp,
+            piece,
+            &mut || {
+                let id = next;
+                next = id.wrapping_add(1);
+                Some(id)
+            },
+            None,
+        );
         self.next_id = next;
         emitted
     }
@@ -359,13 +366,16 @@ impl Output {
     /// Writes one segment as [`emit`](Self::emit) does, with the IPv4
     /// identification, when the wire shares one counter, from `shared`:
     /// a connection's proc draws it from its machine's counter in the
-    /// network's state. `None` leaves the connection's own.
+    /// network's state. `None` leaves the connection's own. A connection's
+    /// output writes in `network`, the network's blocks; the engine's
+    /// writes in its own pool and is given none.
     pub(super) fn emit_with(
         &mut self,
         ip: smoltcp::wire::IpRepr,
         tcp: TcpRepr<'_>,
         piece: Option<stcp::Piece<'_>>,
         shared: &mut impl FnMut() -> Option<u16>,
+        network: Option<&PacketBlocks>,
     ) -> Result<(), ()> {
         if self.full() {
             return Err(());
@@ -398,12 +408,12 @@ impl Output {
         let packet = match (in_place, piece) {
             (Some(packet), _) => packet,
             (None, Some(piece)) => self
-                .block(len, piece.is_probe(), |bytes| {
+                .block(len, piece.is_probe(), network, |bytes| {
                     bytes[header..].copy_from_slice(piece.bytes());
                     headers(bytes);
                 })
                 .ok_or(())?,
-            (None, None) => self.block(len, true, headers).ok_or(())?,
+            (None, None) => self.block(len, true, network, headers).ok_or(())?,
         };
         let checksums = Checksums {
             ip_header: true,
@@ -456,7 +466,7 @@ impl Output {
     pub(super) fn for_connection(wire: Wire) -> Output {
         Output {
             wire,
-            blocks: Blocks::Unpaid,
+            blocks: Blocks::Network,
             ..Output::default()
         }
     }
@@ -509,11 +519,11 @@ impl Output {
     /// unpaid copies of the packets that have not left, which the fork
     /// sends on its own. It shares nothing with this one.
     pub(super) fn fork_for_connection(&self) -> Output {
-        debug_assert_eq!(self.blocks, Blocks::Unpaid, "a connection's output");
+        debug_assert_eq!(self.blocks, Blocks::Network, "a connection's output");
         Output {
             tx: self.tx.iter().map(fictionet_buf::Fork::fork).collect(),
             out: self.out.iter().map(fictionet_buf::Fork::fork).collect(),
-            blocks: Blocks::Unpaid,
+            blocks: Blocks::Network,
             wire: self.wire,
             next_id: self.next_id,
             ..Output::default()
@@ -552,13 +562,17 @@ impl Output {
 
     /// A paid packet, with every byte written before it is exposed. Data
     /// never spends the reserve needed for replies and window updates.
-    /// An output whose packets nothing pays for writes each in its own
-    /// allocation.
-    fn block(&mut self, len: usize, control: bool, write: impl FnOnce(&mut [u8])) -> Option<Chunk> {
-        if self.blocks == Blocks::Unpaid {
-            let mut bytes = vec![0; len];
-            write(&mut bytes);
-            return Some(Chunk::unpaid(bytes));
+    /// A connection's output writes each in a block of the network's.
+    fn block(
+        &mut self,
+        len: usize,
+        control: bool,
+        network: Option<&PacketBlocks>,
+        write: impl FnOnce(&mut [u8]),
+    ) -> Option<Chunk> {
+        if self.blocks == Blocks::Network {
+            let network = network.expect("a connection's output is given the network's blocks");
+            return Some(network.write(len, write));
         }
         let mut block = if control {
             if !self.reserve_reply() {
@@ -1824,6 +1838,17 @@ impl TcpLayer {
             }
             let after = self.get(h).state();
             let c = self.sockets.conn_mut(h).unwrap();
+            // This segment finished the handshake of a connect: the
+            // connection is live from here, even if a later segment in the
+            // same batch resets it before the child is next brought up to
+            // date. Its connect then succeeds, and its stream is reset.
+            if before == Some(TcpState::SynSent)
+                && !matches!(after, TcpState::SynSent | TcpState::Closed)
+                && c.child.is_some()
+                && c.open
+            {
+                c.live = true;
+            }
             if (rst || after == TcpState::Closed)
                 && before != Some(after)
                 && matches!(after, TcpState::Closed | TcpState::Listen)
@@ -3061,6 +3086,9 @@ impl TcpLayer {
         }
         match self.get(h).state() {
             TcpState::SynSent | TcpState::SynReceived => Verdict::Wait,
+            // The handshake finished before it closed: the connect
+            // succeeded, and the stream says how it ended.
+            TcpState::Closed if self.conn(h).live => Verdict::Done,
             TcpState::Closed => Verdict::Failed(match self.closed_reason(h) {
                 ConnError::Reset => ConnError::Refused,
                 e => e,

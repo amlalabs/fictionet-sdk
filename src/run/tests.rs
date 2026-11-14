@@ -576,20 +576,33 @@ fn the_world_function_sets_the_run_up_before_its_first_turn() {
     assert_eq!(*order.lock(), ["world", "spawned"]);
 }
 
-/// A send to a pair's end wakes the task that waits there at the send, so
-/// it is stepped in the next turn before a task whose waker was woken
-/// after the send in the same step.
+/// A packet sent into a chain of three tasks reaches the last of them in
+/// the turn it was sent: each is polled in the turn the world readies it.
+/// A task whose waker was woken just after the send runs in the next turn,
+/// so it sees the packet already arrived.
 #[test]
-fn a_send_wakes_the_receiver_in_order_with_other_wakes() {
+fn a_packet_crosses_three_tasks_in_a_row_in_the_turn_it_was_sent() {
     use crate::Packet;
     let order = Arc::new(Mutex::new(Vec::new()));
     let seen = order.clone();
     block_on(lab(Seed::from_u64(0), move |fcx| async move {
-        let (mut a, mut b) = crate::pair();
-        let receiver = seen.clone();
+        let (mut first, mut b0) = crate::pair();
+        let (mut a1, mut b1) = crate::pair();
+        let (mut a2, mut b2) = crate::pair();
         fcx.spawn(move |fcx| async move {
-            fcx.recv(&mut b).await?;
-            receiver.lock().push('r');
+            let packet = fcx.recv(&mut b0).await?;
+            a1.send(packet);
+            Ok(())
+        });
+        fcx.spawn(move |fcx| async move {
+            let packet = fcx.recv(&mut b1).await?;
+            a2.send(packet);
+            Ok(())
+        });
+        let arrived = seen.clone();
+        fcx.spawn(move |fcx| async move {
+            fcx.recv(&mut b2).await?;
+            arrived.lock().push("arrived");
             Ok(())
         });
         let waker = Arc::new(Mutex::new(None::<Waker>));
@@ -598,7 +611,7 @@ fn a_send_wakes_the_receiver_in_order_with_other_wakes() {
         fcx.spawn(move |_| {
             std::future::poll_fn(move |cx| {
                 if waited {
-                    woken.lock().push('w');
+                    woken.lock().push("woken");
                     return Poll::Ready(Ok(()));
                 }
                 waited = true;
@@ -606,25 +619,123 @@ fn a_send_wakes_the_receiver_in_order_with_other_wakes() {
                 Poll::Pending
             })
         });
-        // Both wait: the receiver at its end, the other on its waker.
+        // Every task waits: the three at their ends, the other on its
+        // waker.
         fcx.yield_now().await?;
         fcx.yield_now().await?;
-        a.send(Packet::new(vec![1]));
+        first.send(Packet::new(vec![1]));
         waker.lock().take().expect("the task waits").wake();
         Ok(())
     }))
     .unwrap();
-    assert_eq!(*order.lock(), ['r', 'w']);
+    assert_eq!(*order.lock(), ["arrived", "woken"]);
 }
 
-/// Two tasks that answer each other over a pair take a turn of the run for
-/// each hop, so the run returns to whatever polls it between hops, and a
-/// wake from outside gets in while they go on.
+/// Two tasks that answer each other over a pair forever still end their
+/// turns, so a real run reads its clock, a third task's timer comes, and
+/// its cancel ends the run.
 #[test]
-fn tasks_answering_over_a_pair_take_a_turn_per_hop() {
+fn tasks_that_echo_forever_let_a_timer_come_and_cancel_the_run() {
+    let out = block_on(run(Seed::from_u64(0), |fcx| {
+        echo_forever_then(fcx, Some(ms(1)))
+    }));
+    assert!(out.is_ok(), "{out:?}");
+}
+
+/// The same in a lab, whose clock does not move while tasks are ready: a
+/// third task that yields and then cancels gets its next turn while the
+/// two echo, and the cancel ends the lab.
+#[test]
+fn tasks_that_echo_forever_leave_turns_for_a_task_that_cancels_a_lab() {
+    let out = block_on(lab(Seed::from_u64(0), |fcx| echo_forever_then(fcx, None)));
+    assert!(out.is_ok(), "{out:?}");
+}
+
+/// A world of two tasks that echo one packet back and forth over a pair
+/// until cancelled, and a third that sleeps for `sleep`, or yields once
+/// without it, and then cancels the run.
+async fn echo_forever_then(fcx: crate::Cx, sleep: Option<crate::time::Duration>) -> crate::Result {
+    let (mut a, b) = crate::pair();
+    a.send(crate::Packet::new(vec![0]));
+    for mut end in [a, b] {
+        fcx.spawn(move |fcx| async move {
+            while let Ok(packet) = fcx.recv(&mut end).await {
+                end.send(packet);
+            }
+            Ok(())
+        });
+    }
+    fcx.spawn(move |fcx| async move {
+        match sleep {
+            Some(sleep) => fcx.sleep(sleep).await?,
+            None => fcx.yield_now().await?,
+        }
+        fcx.cancel();
+        Ok(())
+    });
+    Ok(())
+}
+
+/// Two tasks that answer each other over a pair answer many times in one
+/// turn, since each is polled in the turn the world readies it, and yet
+/// the turn ends while they still have work: a task polled as often as a
+/// turn allows waits for the next turn.
+#[test]
+fn a_task_polled_as_often_as_a_turn_allows_waits_for_the_next_turn() {
     use crate::Packet;
     use std::sync::atomic::AtomicUsize;
-    const HOPS: usize = 100;
+    const HOPS: usize = 10_000;
+    let hops = Arc::new(AtomicUsize::new(0));
+    let counted = hops.clone();
+    let run = lab(Seed::from_u64(0), move |fcx| async move {
+        let (mut a, mut b) = crate::pair();
+        fcx.spawn(move |fcx| async move {
+            for _ in 0..HOPS {
+                a.send(Packet::new(vec![0]));
+                fcx.recv(&mut a).await?;
+                counted.fetch_add(1, Ordering::Relaxed);
+            }
+            Ok(())
+        });
+        fcx.spawn(move |fcx| async move {
+            while let Ok(packet) = fcx.recv(&mut b).await {
+                b.send(packet);
+            }
+            Ok(())
+        });
+        Ok(())
+    });
+    let mut run = std::pin::pin!(run);
+    let mut cx = Context::from_waker(Waker::noop());
+    // The turns before the two tasks are placed and have sent.
+    let first = loop {
+        if let Poll::Ready(result) = run.as_mut().poll(&mut cx) {
+            panic!("the run ended before any answer: {result:?}");
+        }
+        let first = hops.load(Ordering::Relaxed);
+        if first > 0 {
+            break first;
+        }
+    };
+    assert!(first > 1, "the answers waited a turn each");
+    assert!(first < HOPS, "one turn took every answer");
+    loop {
+        if let Poll::Ready(result) = run.as_mut().poll(&mut cx) {
+            result.unwrap();
+            break;
+        }
+    }
+    assert_eq!(hops.load(Ordering::Relaxed), HOPS);
+}
+
+/// Two tasks that answer each other over a pair do not hold the run: it
+/// returns to whatever polls it while they go on, and a wake from outside
+/// gets in long before they are done.
+#[test]
+fn tasks_answering_over_a_pair_let_an_outside_wake_in() {
+    use crate::Packet;
+    use std::sync::atomic::AtomicUsize;
+    const HOPS: usize = 10_000;
     let hops = Arc::new(AtomicUsize::new(0));
     let seen_at = Arc::new(Mutex::new(None));
     let outside = Arc::new(Mutex::new(None::<Waker>));
@@ -661,20 +772,17 @@ fn tasks_answering_over_a_pair_take_a_turn_per_hop() {
     });
     let mut run = std::pin::pin!(run);
     let mut cx = Context::from_waker(Waker::noop());
-    let mut polls = 0;
     loop {
         if let Poll::Ready(result) = run.as_mut().poll(&mut cx) {
             result.unwrap();
             break;
         }
-        polls += 1;
         if let Some(waker) = outside.lock().take() {
             waker.wake();
         }
     }
     let seen_at = seen_at.lock().expect("the outside wake got in");
     assert!(seen_at < HOPS, "the outside wake waited for every hop");
-    assert!(polls > HOPS, "each hop took a turn of its own");
 }
 
 /// A proc that goes again having done nothing, which the world ends.

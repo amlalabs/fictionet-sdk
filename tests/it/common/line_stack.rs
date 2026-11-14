@@ -19,9 +19,9 @@ use fictionet::stdlib::layer::{
     DatagramEvent, Datagrams, Env, Handoff, Handover, Layer, StreamCommand, StreamEvent, Top,
 };
 use fictionet::stdlib::network::{ConnInfo, tcp};
-use fictionet::stdlib::services::stack::{self, Job, StreamLimits};
+use fictionet::stdlib::services::stack::{self, StreamLimits};
 use fictionet::time::Instant;
-use fictionet::{Cx, Entropy};
+use fictionet::{Cx, Entropy, RunWork};
 
 /// How many lines one `advance` hands the application.
 const LINES_PER_ADVANCE: usize = 64;
@@ -482,7 +482,7 @@ impl<A: LineApp> Handoff for Lined<A> {
 pub(crate) fn listen<L, M>(fcx: &Cx, mut listener: tcp::Listener, limits: StreamLimits, make: M)
 where
     L: Layer<Lower = ByteStream, Upper = Top> + Send + 'static,
-    L::Work: Job<Done = L::Done>,
+    L::Work: RunWork<Output = L::Done>,
     L::Report: Send,
     L::Done: Send,
     L::Error: Send,
@@ -603,7 +603,7 @@ impl<A: DatagramApp> Layer for Datagrammed<A> {
     type Report = Infallible;
     type Timer = A::Timer;
     type Work = Infallible;
-    type Done = Infallible;
+    type Done = ();
     type Error = Infallible;
 
     fn on_event(

@@ -108,39 +108,20 @@ pub struct Cx {
 }
 
 /// A job's returned contexts may start work after its first result.
-/// The runner owns one reference; borrowed contexts own the others.
-/// The runner gives a drained job's lease, with its region, to its next
-/// job when nothing else holds either ([`Cx::retire_job_context`]).
+/// The job's task owns one reference; borrowed contexts own the others.
 pub(crate) struct ContextLease(Arc<ContextLeaseState>);
 
 struct ContextLeaseState {
     references: AtomicUsize,
     waiter: crate::sync::Mutex<Option<Waker>>,
-    /// Kept borrowed while this lease lives: a nested job keeps its
-    /// parent's context borrowed.
-    parent: Option<ContextLease>,
 }
 
 impl ContextLease {
-    fn new(parent: Option<ContextLease>) -> Self {
+    fn new() -> Self {
         Self(Arc::new(ContextLeaseState {
             references: AtomicUsize::new(1),
             waiter: crate::sync::Mutex::new(None),
-            parent,
         }))
-    }
-
-    /// Makes this lease the lease of a new job under `parent`, when
-    /// nothing else holds it: no borrowed context and no nested job's
-    /// lease. Returns whether it could; otherwise nothing changes.
-    fn renew(&mut self, parent: Option<ContextLease>) -> bool {
-        let Some(state) = Arc::get_mut(&mut self.0) else {
-            return false;
-        };
-        *state.references.get_mut() = 1;
-        *state.waiter.get_mut() = None;
-        state.parent = parent;
-        true
     }
 
     fn poll_unborrowed(&self, cx: &mut Context<'_>) -> Poll<()> {
@@ -185,64 +166,15 @@ impl fictionet_buf::Audit for Cx {
 }
 
 impl Cx {
-    /// A context for one job of the runner whose context this is: a
-    /// region of its own inside this one, which the job's tasks run in and
-    /// whose failure ends the job, and a lease that tells the runner when
-    /// the contexts the job lent out are gone. `spare`, the context of an
-    /// earlier job of the same runner ([`retire_job_context`]), is used
-    /// again when it was made under this context, so a runner whose jobs
-    /// come and go allocates for its first jobs only. Otherwise, or with
-    /// no spare, both are made new.
-    ///
-    /// [`retire_job_context`]: Cx::retire_job_context
-    pub(crate) fn job_context(&self, spare: Option<Cx>) -> Cx {
-        if let Some(mut spare) = spare
-            && Arc::ptr_eq(&spare.run, &self.run)
-            && Arc::strong_count(&spare.region) == 1
-            && self
-                .run
-                .state(|state| state.regions.renew(spare.region.id, self.region.id))
-            && let Some(lease) = &mut spare.job_lease
-            && lease.renew(self.job_lease.clone())
-        {
-            return spare;
-        }
-        Cx {
-            run: self.run.clone(),
-            region: self.child_region(),
-            job_lease: Some(ContextLease::new(self.job_lease.clone())),
-        }
-    }
-
     /// A context for the job of a step that is not a task, in `region`,
     /// a region made for it: a lease of its own tells when the contexts
-    /// the job lent out are gone, as [`job_context`](Cx::job_context)'s
-    /// does.
+    /// the job lent out are gone.
     pub(crate) fn for_job(run: Arc<RunShared>, region: Arc<RegionKey>) -> Cx {
         Cx {
             run,
             region,
-            job_lease: Some(ContextLease::new(None)),
+            job_lease: Some(ContextLease::new()),
         }
-    }
-
-    /// The context of a job whose tasks have all ended, kept for the
-    /// runner's next job ([`job_context`](Cx::job_context)) when nothing
-    /// else holds its region or its lease: no task, no context the job
-    /// lent out, no nested job. So no one can see the next job's work
-    /// through it. Otherwise its region is cancelled, so whatever still
-    /// holds it sees its job over, and there is nothing to keep.
-    pub(crate) fn retire_job_context(mut self) -> Option<Cx> {
-        if Arc::strong_count(&self.region) == 1
-            && self
-                .job_lease
-                .as_mut()
-                .is_some_and(|lease| lease.renew(None))
-        {
-            return Some(self);
-        }
-        self.cancel_region(false);
-        None
     }
 
     pub(crate) fn poll_job_context_released(&self, cx: &mut Context<'_>) -> Poll<()> {
@@ -556,13 +488,21 @@ impl Cx {
         crate::Entropy::random_f64(self)
     }
 
-    /// Lets the other ready tasks of the run take a turn, then continues.
+    /// Lets the other ready tasks of the run go first, then continues in
+    /// the run's next turn.
     ///
     /// All of a run's tasks share one thread, and a task keeps that thread
     /// until it waits. A loop that always has more to do, such as one reading
     /// a busy [`End`](crate::End), calls this now and then so it
     /// cannot starve the rest of the run. Stdlib tasks yield after at most 64
     /// packets or messages in a row.
+    ///
+    /// A turn is not a length of time ([Taking
+    /// turns](fn@crate::run#taking-turns)), so yielding is not a way to
+    /// make time pass: in a lab the next turn comes at the same instant. A
+    /// world adds delay with its links, such as
+    /// [`delay`](crate::stdlib::network::delay), or waits with
+    /// [`sleep`](Self::sleep).
     ///
     /// Returns [`Cancelled`] instead if this `Cx`'s [region](Cx#regions) is
     /// cancelled.
@@ -1264,7 +1204,7 @@ mod context_lease_tests {
 
     #[test]
     fn the_last_borrow_wakes_the_waiting_runner() {
-        let owner = ContextLease::new(None);
+        let owner = ContextLease::new();
         let first = owner.clone();
         let second = first.clone();
         let wakes = Arc::new(Wakes(AtomicUsize::new(0)));
@@ -1276,40 +1216,5 @@ mod context_lease_tests {
         drop(second);
         assert_eq!(wakes.0.load(Ordering::Relaxed), 1);
         assert!(owner.poll_unborrowed(&mut cx).is_ready());
-    }
-
-    #[test]
-    fn a_nested_job_keeps_its_parent_context_borrowed() {
-        let parent = ContextLease::new(None);
-        let child = ContextLease::new(Some(parent.clone()));
-        let borrowed = child.clone();
-        let mut cx = Context::from_waker(Waker::noop());
-        drop(child);
-        assert!(parent.poll_unborrowed(&mut cx).is_pending());
-        drop(borrowed);
-        assert!(parent.poll_unborrowed(&mut cx).is_ready());
-    }
-
-    /// A lease is renewed only while nothing else holds it, and then for
-    /// its new job alone: borrowed once, it is unborrowed again, and it
-    /// keeps its new parent borrowed while it lives, not its old one.
-    #[test]
-    fn a_renewed_lease_is_its_new_jobs_alone() {
-        let old = ContextLease::new(None);
-        let new = ContextLease::new(None);
-        let mut lease = ContextLease::new(Some(old.clone()));
-        let borrowed = lease.clone();
-        assert!(!lease.renew(Some(new.clone())), "a borrowed lease");
-        drop(borrowed);
-        assert!(lease.renew(Some(new.clone())));
-        let mut cx = Context::from_waker(Waker::noop());
-        assert!(lease.poll_unborrowed(&mut cx).is_ready());
-        assert!(
-            old.poll_unborrowed(&mut cx).is_ready(),
-            "the old parent is free"
-        );
-        assert!(new.poll_unborrowed(&mut cx).is_pending());
-        drop(lease);
-        assert!(new.poll_unborrowed(&mut cx).is_ready());
     }
 }
