@@ -67,7 +67,7 @@ impl<Lo: Port, Up: Port> Probe<Lo, Up> {
 
     /// The depth left where `env` sits: the shallowest part that does not
     /// fit below it.
-    fn room<E, T>(env: &Env<'_, E, T>) -> usize {
+    fn room<E, T: Ord + Copy>(env: &Env<'_, E, T>) -> usize {
         (1..=MAX_DEPTH + 1)
             .find(|&depth| {
                 !env.fits_below(&Probe::<Lo, Up> {
@@ -81,7 +81,7 @@ impl<Lo: Port, Up: Port> Probe<Lo, Up> {
             .unwrap_or(MAX_DEPTH + 1)
     }
 
-    fn note<E, T>(&self, env: &Env<'_, E, T>, call: Call) {
+    fn note<E, T: Ord + Copy>(&self, env: &Env<'_, E, T>, call: Call) {
         let seen = Seen {
             call,
             room: Self::room(env),

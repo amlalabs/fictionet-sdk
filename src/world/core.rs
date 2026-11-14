@@ -14,7 +14,9 @@
 //! waits to post to each inbox that is full. The waits for room in budget
 //! nodes are one queue too, which [`Budgets`] keeps beside the tree.
 
-use fictionet_buf::{Arena, Audit, Fifo, Fork, Id, IndexedArena, IndexedTable, Keys, Seq};
+use fictionet_buf::{
+    Arena, Audit, Fifo, Fork, Id, IndexedArena, IndexedTable, Keys, PairedArena, Seq,
+};
 #[cfg(all(verus_keep_ghost, any(verus_world, verus_budget)))]
 use vstd::prelude::*;
 
@@ -23,7 +25,7 @@ use super::ask::{AskId, Asked};
 use super::attach::{AttachId, Attached, Input};
 use super::basis::{Basis, Lives};
 use super::budget::{BudgetId, Budgets, Wait, Want};
-use super::link::{Link, LinkEnd, LinkKey, Side, cost};
+use super::link::{Ends, Link, LinkEnd, LinkKey, Side, cost};
 use crate::time::Instant;
 use crate::{AttachError, Packet};
 
@@ -39,6 +41,10 @@ use crate::{AttachError, Packet};
 
 /// Procs: the room harness runs two. Each proc's part, its place in the
 /// ready queue, its wake, and the procs a scan lists are bounded by it.
+#[cfg_attr(
+    all(verus_keep_ghost, any(verus_world, verus_budget)),
+    vstd::prelude::verus_verify
+)]
 pub(super) const PROCS: usize = 2;
 
 /// Waits for room: the room harnesses' one waiter has one, under one node
@@ -57,27 +63,51 @@ pub(super) const WAITS: usize = PROCS;
 pub(super) const NODES: usize = 4;
 
 /// Links: no harness makes one, and one keeps the type usable.
+#[cfg_attr(
+    all(verus_keep_ghost, any(verus_world, verus_budget)),
+    vstd::prelude::verus_verify
+)]
 pub(super) const LINKS: usize = 1;
 
 /// Packets queued at one end of a link: no harness queues one.
+#[cfg_attr(
+    all(verus_keep_ghost, any(verus_world, verus_budget)),
+    vstd::prelude::verus_verify
+)]
 pub(super) const QUEUED: usize = 1;
 
 /// Attachments: no harness attaches a sandbox.
+#[cfg_attr(
+    all(verus_keep_ghost, any(verus_world, verus_budget)),
+    vstd::prelude::verus_verify
+)]
 pub(super) const ATTACHMENTS: usize = 1;
 
 /// Asks in flight: no harness asks.
+#[cfg_attr(
+    all(verus_keep_ghost, any(verus_world, verus_budget)),
+    vstd::prelude::verus_verify
+)]
 pub(super) const ASKS: usize = 1;
 
 /// Procs one step spawns: no harness spawns one in a step.
+#[cfg_attr(
+    all(verus_keep_ghost, any(verus_world, verus_budget)),
+    vstd::prelude::verus_verify
+)]
 pub(super) const SPAWNED: usize = 1;
 
 /// Link ends, two to a link.
+#[cfg_attr(
+    all(verus_keep_ghost, any(verus_world, verus_budget)),
+    vstd::prelude::verus_verify
+)]
 const ENDS: usize = 2 * LINKS;
 
 /// The name of a proc: a part a world runs, spawned with
 /// [`World::spawn`](super::World::spawn) or [`Env::spawn`](super::Env::spawn).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Audit, Fork)]
-#[cfg_attr(all(verus_keep_ghost, verus_world), verifier::verify)]
+#[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_verify)]
 pub struct ProcId(pub(super) Id<Proc>);
 
 impl ProcId {
@@ -90,7 +120,7 @@ impl ProcId {
 /// A proc's wake time, with the number of wakes armed before it, which
 /// orders wakes at one time.
 #[derive(Clone, Copy, Fork, PartialEq, Eq, Hash)]
-#[cfg_attr(all(verus_keep_ghost, verus_world), verifier::verify)]
+#[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_verify)]
 pub(super) struct Wake {
     pub(super) at: Instant,
     pub(super) arming: u64,
@@ -140,8 +170,8 @@ impl Keys for Proc {
 /// What the core keeps of a proc: everything that belongs to it but its
 /// part, which the world keeps at the same index, and its link ends, each
 /// of which names it as its owner. Nothing in it is a list.
-#[derive(Fork, PartialEq, Eq, Hash)]
-#[cfg_attr(all(verus_keep_ghost, verus_world), verifier::verify)]
+#[derive(Clone, Copy, Fork, PartialEq, Eq, Hash)]
+#[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_verify)]
 pub(super) struct Proc {
     parent: Option<ProcId>,
     /// The budget node it charges, its own. It charges no other.
@@ -160,7 +190,7 @@ pub(super) struct Proc {
 /// to the core when the step returns `Pending`. Waits at link ends, for
 /// room and for answers are registered as they are refused.
 #[derive(Default)]
-#[cfg_attr(all(verus_keep_ghost, verus_world), verifier::verify)]
+#[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
 pub(super) struct Declared {
     /// The earliest wake time asked for.
     pub(super) wake: Option<Instant>,
@@ -208,7 +238,7 @@ pub(super) enum Taken {
 /// procs, the ready queue, links, budgets, attachments, the asks in
 /// flight, and the queues of waits for room.
 #[derive(Fork, PartialEq, Eq, Hash)]
-#[cfg_attr(all(verus_keep_ghost, verus_world), verifier::verify)]
+#[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
 pub(super) struct Core {
     /// The time of the current or last step.
     pub(super) now: Instant,
@@ -220,7 +250,7 @@ pub(super) struct Core {
     /// Procs to step, each at most once.
     pub(super) ready: Fifo<ProcId, PROCS>,
     /// The links, found by the owners of their ends and by paying node.
-    pub(super) links: IndexedArena<Link, LINKS>,
+    pub(super) links: PairedArena<Link, Ends, LINKS>,
     pub(super) budgets: Budgets,
     /// The root of the budget tree, whose limit is `usize::MAX`.
     root: BudgetId,
@@ -237,12 +267,18 @@ pub(super) struct Core {
 }
 
 /// Puts `id` on the ready queue, unless it is there already or gone.
-#[cfg_attr(all(verus_keep_ghost, verus_world), verifier::verify)]
+#[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
 fn ready_in(procs: &mut IndexedArena<Proc, PROCS>, ready: &mut Fifo<ProcId, PROCS>, id: ProcId) {
-    if procs.get(id.0).is_some_and(|proc| !proc.queued)
-        && let Some(mut proc) = procs.get_mut(id.0)
+    if let Some(&proc) = procs.get(id.0)
+        && !proc.queued
     {
-        proc.queued = true;
+        procs.replace(
+            id.0,
+            Proc {
+                queued: true,
+                ..proc
+            },
+        );
         ready.push_back(id);
     }
 }
@@ -255,7 +291,7 @@ impl Core {
             arming: 0,
             procs: IndexedArena::new(),
             ready: Fifo::new(),
-            links: IndexedArena::new(),
+            links: PairedArena::new(),
             budgets,
             root,
             attachments: Arena::new(),
@@ -335,14 +371,20 @@ impl Core {
 
     /// Takes the next proc to step off the ready queue, skipping procs
     /// that retired after they were queued.
-    #[cfg_attr(all(verus_keep_ghost, verus_world), verifier::verify)]
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
     pub(super) fn next_ready(&mut self) -> Option<ProcId> {
         let unqueue = !without!(self, KeepsQueued);
         for _ in 0..self.ready.len() {
             let id = self.ready.pop_front()?;
-            if let Some(mut proc) = self.procs.get_mut(id.0) {
+            if let Some(&proc) = self.procs.get(id.0) {
                 if unqueue {
-                    proc.queued = false;
+                    self.procs.replace(
+                        id.0,
+                        Proc {
+                            queued: false,
+                            ..proc
+                        },
+                    );
                 }
                 return Some(id);
             }
@@ -352,16 +394,16 @@ impl Core {
 
     /// Readies every proc whose wake time is at or before `now`, in time
     /// and then arming order, taking each wake out.
-    #[cfg_attr(all(verus_keep_ghost, verus_world), verifier::verify)]
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
     pub(super) fn fire(&mut self, now: Instant) {
         for _ in 0..self.procs.len() {
-            let Some((ProcKey::Wake(at, _), id, _)) = self.procs.first() else {
+            let Some((ProcKey::Wake(at, _), id, &proc)) = self.procs.first() else {
                 break;
             };
             if at > now {
                 break;
             }
-            self.procs.get_mut(id).expect("found above").wake = None;
+            self.procs.replace(id, Proc { wake: None, ..proc });
             if !without!(self, FireSkipsReady) {
                 self.ready(ProcId(id));
             }
@@ -369,7 +411,7 @@ impl Core {
     }
 
     /// The earliest wake time of any proc.
-    #[cfg_attr(all(verus_keep_ghost, verus_world), verifier::verify)]
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
     pub(super) fn first_wake(&self) -> Option<Instant> {
         match self.procs.first() {
             Some((ProcKey::Wake(at, _), _, _)) => Some(at),
@@ -392,7 +434,7 @@ impl Core {
     fn goes(&self, wait: &Wait) -> bool {
         wait.want
             .link()
-            .is_some_and(|link| self.links.get(link).is_none_or(|link| !link.open()))
+            .is_some_and(|link| self.links.rest(link).is_none_or(|ends| !ends.open()))
             || self.budgets.admits(Some(wait.by), wait.through, wait.need)
     }
 
@@ -537,31 +579,34 @@ impl Core {
     /// wake: it is about to be stepped, or retired. Its waits for room it
     /// keeps, each with its age and any reservation, until its bytes go
     /// through or a step of it ends without asking for that room again.
-    #[cfg_attr(all(verus_keep_ghost, verus_world), verifier::verify)]
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
     pub(super) fn clear_waits(&mut self, id: ProcId) {
-        let Some(proc) = self.procs.get(id.0) else {
+        let Some(&proc) = self.procs.get(id.0) else {
             return;
         };
         let (on_links, on_asks) = (proc.on_links, proc.on_asks);
         let keeps_arming = without!(self, KeepsArming);
         if proc.wake.is_some() || on_links || on_asks {
-            let mut proc = self.procs.get_mut(id.0).expect("looked up above");
-            if !keeps_arming {
-                proc.wake = None;
-            }
-            proc.on_links = false;
-            proc.on_asks = false;
+            self.procs.replace(
+                id.0,
+                Proc {
+                    wake: if keeps_arming { proc.wake } else { None },
+                    on_links: false,
+                    on_asks: false,
+                    ..proc
+                },
+            );
         }
-        let mut posts: Seq<(Id<Link>, u64), PROCS> = Seq::new();
-        for (at, _) in self.posts.matching(id) {
-            posts.push(at);
-        }
-        for at in 0..posts.len() {
-            let (link, armed) = *posts.get(at).expect("within the length");
-            self.posts.remove(&(link, armed));
+        // Its posts, each looked up afresh as the last goes, so that no
+        // list is made: a proc waits to post to few inboxes.
+        for _ in 0..self.posts.len() {
+            let Some((at, _)) = self.posts.matching(id).next() else {
+                break;
+            };
+            self.posts.remove(&at);
             // It may have been readied for room it will not use: the
             // posters behind it get their turn at that room.
-            self.ready_posters(link);
+            self.ready_posters(at.0);
         }
         if on_links {
             let mine = self.owned(id);
@@ -570,13 +615,19 @@ impl Core {
             }
         }
         if on_asks {
-            let mut mine: Seq<Id<Asked>, ASKS> = Seq::new();
-            for (ask, _) in self.asks.matching(id) {
-                mine.push(ask);
-            }
-            for at in 0..mine.len() {
-                let ask = *mine.get(at).expect("within the length");
-                self.asks.get_mut(ask).expect("found above").waited = false;
+            // Each ask it waits for, looked up afresh as the last is
+            // cleared, so that no list is made.
+            for _ in 0..self.asks.len() {
+                let Some((ask, &asked)) = self.asks.matching(id).find(|(_, ask)| ask.waited) else {
+                    break;
+                };
+                self.asks.replace(
+                    ask,
+                    Asked {
+                        waited: false,
+                        ..asked
+                    },
+                );
             }
         }
     }
@@ -586,7 +637,7 @@ impl Core {
         let mut owned = Seq::new();
         for (link, of) in self.links.matching(LinkKey::Owner(id)) {
             for side in [Side::Inside, Side::Outside] {
-                if of.end(side).owner == Some(id) {
+                if of.owner(side) == Some(id) {
                     owned.push(LinkEnd { link, side });
                 }
             }
@@ -596,16 +647,8 @@ impl Core {
 
     /// Forgets what the owner of `end` waits for there.
     fn unwait_at(&mut self, end: LinkEnd) {
-        // Most ends a proc owns have no wait: those are only read.
-        if !self
-            .links
-            .get(end.link)
-            .is_some_and(|link| link.end(end.side).waited())
-        {
-            return;
-        }
-        if let Some(mut link) = self.links.get_mut(end.link) {
-            let at = link.end_mut(end.side);
+        if let Some(ends) = self.links.rest_mut(end.link) {
+            let at = ends.end_mut(end.side);
             at.recv_wait = false;
             at.send_wait = None;
         }
@@ -614,7 +657,7 @@ impl Core {
     /// Registers what `id` declared in a step that returned `Pending`,
     /// and readies it at once if it asked to go again. Of its waits for
     /// room, those the step did not ask for again end.
-    #[cfg_attr(all(verus_keep_ghost, verus_world), verifier::verify)]
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
     pub(super) fn install(&mut self, id: ProcId, declared: Declared) {
         if !self.is_live(id) {
             return;
@@ -631,7 +674,8 @@ impl Core {
             arming: kept.map_or_else(|| self.next_arming(), |kept| kept.arming),
         });
         if wake.is_some() || kept.is_some() {
-            self.procs.get_mut(id.0).expect("checked above").wake = wake;
+            let proc = *self.procs.get(id.0).expect("checked above");
+            self.procs.replace(id.0, Proc { wake, ..proc });
         }
         let freed = self.budgets.settle(id);
         self.reservations_freed(&freed);
@@ -642,11 +686,17 @@ impl Core {
 
     /// Notes that `id`, which found `end` empty, waits for a packet there.
     pub(super) fn wait_recv(&mut self, id: ProcId, end: LinkEnd) {
-        if let Some(mut link) = self.links.get_mut(end.link) {
-            link.end_mut(end.side).recv_wait = true;
+        if let Some(ends) = self.links.rest_mut(end.link) {
+            ends.end_mut(end.side).recv_wait = true;
         }
-        if let Some(mut proc) = self.procs.get_mut(id.0) {
-            proc.on_links = true;
+        if let Some(&proc) = self.procs.get(id.0) {
+            self.procs.replace(
+                id.0,
+                Proc {
+                    on_links: true,
+                    ..proc
+                },
+            );
         }
     }
 
@@ -655,11 +705,17 @@ impl Core {
     /// waits for that queue to have room. A take from it readies `id`.
     pub(super) fn wait_send(&mut self, id: ProcId, end: LinkEnd, need: usize) {
         self.unwait_at(end);
-        if let Some(mut link) = self.links.get_mut(end.link) {
-            link.end_mut(end.side).send_wait = Some(need);
+        if let Some(ends) = self.links.rest_mut(end.link) {
+            ends.end_mut(end.side).send_wait = Some(need);
         }
-        if let Some(mut proc) = self.procs.get_mut(id.0) {
-            proc.on_links = true;
+        if let Some(&proc) = self.procs.get(id.0) {
+            self.procs.replace(
+                id.0,
+                Proc {
+                    on_links: true,
+                    ..proc
+                },
+            );
         }
     }
 
@@ -680,10 +736,10 @@ impl Core {
     /// whose packet does not fit, and those after it, wait on. Room in the
     /// paying node is waited for as a charge's is ([`wait_room`](Self::wait_room)).
     fn ready_posters(&mut self, link: Id<Link>) {
-        let Some(of) = self.links.get(link) else {
+        let (Some(of), Some(ends)) = (self.links.get(link), self.links.rest(link)) else {
             return;
         };
-        let held = of.end(Side::Inside).held;
+        let held = ends.end(Side::Inside).held;
         let mut left = of
             .limit
             .map_or(usize::MAX, |limit| limit.saturating_sub(held));
@@ -702,11 +758,23 @@ impl Core {
 
     /// Notes that `id` waits for the answer to `ask`.
     pub(super) fn wait_answer(&mut self, id: ProcId, ask: AskId) {
-        if let Some(mut ask) = self.asks.get_mut(ask.0) {
-            ask.waited = true;
+        if let Some(&asked) = self.asks.get(ask.0) {
+            self.asks.replace(
+                ask.0,
+                Asked {
+                    waited: true,
+                    ..asked
+                },
+            );
         }
-        if let Some(mut proc) = self.procs.get_mut(id.0) {
-            proc.on_asks = true;
+        if let Some(&proc) = self.procs.get(id.0) {
+            self.procs.replace(
+                id.0,
+                Proc {
+                    on_asks: true,
+                    ..proc
+                },
+            );
         }
     }
 
@@ -749,7 +817,7 @@ impl Core {
         Basis::new(
             self.now,
             Lives::of(self.procs.iter().map(|(id, _)| id)),
-            Lives::of(self.links.iter().map(|(id, _)| id)),
+            Lives::of(self.links.iter().map(|(id, ..)| id)),
             self.budgets.lives(),
             Lives::of(self.attachments.iter().map(|(id, _)| id)),
             Lives::of(self.asks.iter().map(|(id, _)| id)),
@@ -791,7 +859,7 @@ impl Core {
         }
         for at in 0..procs.len() {
             let id = *procs.get(at).expect("within the length");
-            let mut proc = self.procs.get_mut(id).expect("listed above");
+            let mut proc = *self.procs.get(id).expect("listed above");
             if let Some(parent) = &mut proc.parent {
                 basis.proc(parent);
             }
@@ -800,6 +868,7 @@ impl Core {
                 basis.time(&mut wake.at);
                 wake.arming = rank(wake.arming);
             }
+            self.procs.replace(id, proc);
         }
         for _ in 0..self.ready.len() {
             let mut id = self.ready.pop_front().expect("within the length");
@@ -808,22 +877,23 @@ impl Core {
         }
 
         let mut links: Seq<Id<Link>, LINKS> = Seq::new();
-        for (id, _) in self.links.iter() {
+        for (id, ..) in self.links.iter() {
             links.push(id);
         }
         for at in 0..links.len() {
             let id = *links.get(at).expect("within the length");
-            let mut link = self.links.get_mut(id).expect("listed above");
+            let mut link = *self.links.get(id).expect("listed above");
             basis.budget(&mut link.payer);
             if let Some(attachment) = &mut link.attachment {
                 basis.attachment(attachment);
             }
             for side in [Side::Inside, Side::Outside] {
-                let end = link.end_mut(side);
-                if let Some(owner) = &mut end.owner {
-                    basis.proc(owner);
+                if let Some(mut owner) = link.owner(side) {
+                    basis.proc(&mut owner);
+                    link = link.owned_by(side, Some(owner));
                 }
             }
+            self.links.replace(id, link);
         }
 
         self.budgets.rebase(basis, rank);
@@ -845,8 +915,9 @@ impl Core {
         }
         for at in 0..asks.len() {
             let id = *asks.get(at).expect("within the length");
-            let mut ask = self.asks.get_mut(id).expect("listed above");
+            let mut ask = *self.asks.get(id).expect("listed above");
             basis.proc(&mut ask.by);
+            self.asks.replace(id, ask);
         }
 
         let mut posts: Seq<((Id<Link>, u64), Poster), PROCS> = Seq::new();
@@ -882,7 +953,9 @@ impl Core {
         payer: Option<BudgetId>,
     ) -> (LinkEnd, LinkEnd) {
         let payer = payer.unwrap_or(self.root);
-        let link = self.links.insert(Link::new(limit, payer, false));
+        let link = self
+            .links
+            .insert(Link::new(limit, payer, false), Ends::new());
         (
             LinkEnd {
                 link,
@@ -900,7 +973,9 @@ impl Core {
     /// bytes if there is a limit, and what it holds counts against
     /// `payer`, the reader's node.
     pub(super) fn inbox(&mut self, limit: Option<usize>, payer: BudgetId) -> (LinkEnd, LinkEnd) {
-        let link = self.links.insert(Link::new(limit, payer, true));
+        let link = self
+            .links
+            .insert(Link::new(limit, payer, true), Ends::new());
         (
             LinkEnd {
                 link,
@@ -921,8 +996,8 @@ impl Core {
     /// Whether `end` is open.
     pub(super) fn is_open(&self, end: LinkEnd) -> bool {
         self.links
-            .get(end.link)
-            .is_some_and(|link| link.end(end.side).open)
+            .rest(end.link)
+            .is_some_and(|ends| ends.end(end.side).open)
     }
 
     /// Makes `end` belong to `to`, or closes it if `to` has retired.
@@ -946,12 +1021,12 @@ impl Core {
         let owner = self
             .links
             .get(end.link)
-            .and_then(|link| link.end(end.side).owner);
+            .and_then(|link| link.owner(end.side));
         if let Some(owner) = owner {
             self.served(owner, Want::Send(end));
         }
-        if let Some(mut link) = self.links.get_mut(end.link) {
-            link.end_mut(end.side).owner = to;
+        if let Some(&link) = self.links.get(end.link) {
+            self.links.replace(end.link, link.owned_by(end.side, to));
         }
     }
 
@@ -969,7 +1044,7 @@ impl Core {
             "a proc takes only an end that belongs to no proc or to it, and no inbox's post end"
         );
         if let Some(link) = self.links.get(end.link) {
-            let owner = link.end(end.side).owner;
+            let owner = link.owner(end.side);
             assert!(
                 owner.is_none() || owner == Some(to),
                 "a proc takes only an end that belongs to no proc or to it, and no inbox's post end"
@@ -1005,23 +1080,22 @@ impl Core {
     pub(super) fn may_use(&self, id: ProcId, end: LinkEnd) -> bool {
         self.links
             .get(end.link)
-            .is_none_or(|link| link.end(end.side).owner == Some(id))
+            .is_none_or(|link| link.owner(end.side) == Some(id))
     }
 
     /// The next packet sent to `at`. It no longer counts against the link
     /// or its paying node.
     pub(super) fn take(&mut self, at: LinkEnd) -> Taken {
-        let Some(mut link) = self.links.get_mut(at.link) else {
+        let Some((link, ends)) = self.links.parts_mut(at.link) else {
             return Taken::Closed;
         };
-        let (open, payer, inbox) = (link.open(), link.payer, link.inbox);
-        let end = link.end_mut(at.side);
+        let (open, payer, inbox) = (ends.open(), link.payer, link.inbox);
+        let end = ends.end_mut(at.side);
         let Some(packet) = end.inbox.pop_front() else {
             return if open { Taken::Empty } else { Taken::Closed };
         };
         let held = cost(&packet).expect("a queued packet was counted");
         end.held -= held;
-        drop(link);
         let freed = self.budgets.uncount_held(payer, held);
         if inbox {
             self.ready_posters(at.link);
@@ -1041,11 +1115,10 @@ impl Core {
             link: to.link,
             side: to.side.other(),
         };
-        let Some(link) = self.links.get(to.link) else {
+        let (Some(link), Some(ends)) = (self.links.get(to.link), self.links.rest(to.link)) else {
             return;
         };
-        let end = link.end(from.side);
-        if let (Some(owner), Some(need)) = (end.owner, end.send_wait)
+        if let (Some(owner), Some(need)) = (link.owner(from.side), ends.end(from.side).send_wait)
             && self.fits_link(from, need)
         {
             self.ready(owner);
@@ -1064,10 +1137,11 @@ impl Core {
         from: LinkEnd,
         packet: Packet,
     ) -> Result<Put, Refused> {
-        let Some(link) = self.links.get(from.link) else {
+        let (Some(link), Some(ends)) = (self.links.get(from.link), self.links.rest(from.link))
+        else {
             return Ok(Put::Dropped);
         };
-        if !link.open() {
+        if !ends.open() {
             return Ok(Put::Dropped);
         }
         let to = LinkEnd {
@@ -1080,7 +1154,7 @@ impl Core {
                 let Some(need) = need.filter(|&need| need <= limit) else {
                     return Ok(Put::Dropped);
                 };
-                if link.end(to.side).held + need > limit {
+                if ends.end(to.side).held + need > limit {
                     if without!(self, FullLinkDrops) {
                         return Ok(Put::Dropped);
                     }
@@ -1122,13 +1196,13 @@ impl Core {
             ready,
             ..
         } = self;
-        let Some(mut link) = links.get_mut(to.link) else {
+        let Some((link, ends)) = links.parts_mut(to.link) else {
             return;
         };
-        let end = link.end_mut(to.side);
+        let end = ends.end_mut(to.side);
         end.held += counted;
         end.inbox.push_back(packet);
-        if let (Some(owner), true) = (end.owner, end.recv_wait) {
+        if let (Some(owner), true) = (link.owner(to.side), end.recv_wait) {
             ready_in(procs, ready, owner);
         }
     }
@@ -1139,22 +1213,25 @@ impl Core {
     /// and its paying node admits it by the rule for room.
     pub(super) fn fits(&self, from: LinkEnd, need: usize) -> bool {
         self.fits_link(from, need)
-            && self
-                .links
-                .get(from.link)
-                .is_none_or(|link| !link.open() || self.budgets.admits(None, link.payer, need))
+            && match (self.links.get(from.link), self.links.rest(from.link)) {
+                (Some(link), Some(ends)) => {
+                    !ends.open() || self.budgets.admits(None, link.payer, need)
+                }
+                _ => true,
+            }
     }
 
     /// Whether a packet that needs `need` fits under the limit of the link
     /// `from` sends on, or would be dropped because the link has closed.
     fn fits_link(&self, from: LinkEnd, need: usize) -> bool {
-        let Some(link) = self.links.get(from.link) else {
+        let (Some(link), Some(ends)) = (self.links.get(from.link), self.links.rest(from.link))
+        else {
             return true;
         };
-        !link.open()
+        !ends.open()
             || link
                 .limit
-                .is_none_or(|limit| link.end(from.side.other()).held + need <= limit)
+                .is_none_or(|limit| ends.end(from.side.other()).held + need <= limit)
     }
 
     /// Closes `end`, and with it the link both ways. The packets queued
@@ -1172,11 +1249,11 @@ impl Core {
             without!(self, CloseSkipsOwner),
             without!(self, CloseSkipsPeer),
         );
-        let Some(mut link) = self.links.get_mut(end.link) else {
+        let Some((link, ends)) = self.links.parts_mut(end.link) else {
             return false;
         };
         let payer = link.payer;
-        let at = link.end_mut(end.side);
+        let at = ends.end_mut(end.side);
         if !at.open {
             return false;
         }
@@ -1193,8 +1270,8 @@ impl Core {
             }
         };
         let waiting = [Side::Inside, Side::Outside].map(|side| {
-            let at = link.end(side);
-            at.owner.filter(|_| at.waited() && !skipped(side))
+            link.owner(side)
+                .filter(|_| ends.end(side).waited() && !skipped(side))
         });
         // An inbox's post end belongs to no proc, so none closes it: it
         // closes with the reader's end.
@@ -1202,8 +1279,7 @@ impl Core {
             link: end.link,
             side: Side::Outside,
         });
-        let both = !link.end(end.side.other()).open;
-        drop(link);
+        let both = !ends.end(end.side.other()).open;
         if both {
             self.remove_link(end.link);
         }
@@ -1283,12 +1359,17 @@ impl Core {
         let root = self.root;
         for at in 0..moved.len() {
             let id = *moved.get(at).expect("within the length");
-            let Some(mut link) = self.links.get_mut(id) else {
+            let (Some(&link), Some(ends)) = (self.links.get(id), self.links.rest(id)) else {
                 continue;
             };
-            link.payer = root;
-            let held = link.end(Side::Inside).held + link.end(Side::Outside).held;
-            drop(link);
+            let held = ends.end(Side::Inside).held + ends.end(Side::Outside).held;
+            self.links.replace(
+                id,
+                Link {
+                    payer: root,
+                    ..link
+                },
+            );
             self.budgets.count_at_root(root, held);
         }
         self.reservations_freed(&retired.freed);
@@ -1302,9 +1383,9 @@ impl Core {
     fn forget_sends<const N: usize>(&mut self, link: Id<Link>, waiting: &mut Seq<ProcId, N>) {
         for side in [Side::Inside, Side::Outside] {
             let end = LinkEnd { link, side };
-            if let Some(of) = self.links.get(link)
-                && of.end(side).send_wait.is_some()
-                && let Some(owner) = of.end(side).owner
+            if let (Some(of), Some(ends)) = (self.links.get(link), self.links.rest(link))
+                && ends.end(side).send_wait.is_some()
+                && let Some(owner) = of.owner(side)
             {
                 waiting.push(owner);
             }
@@ -1343,7 +1424,9 @@ impl Core {
         {
             return Err(AttachError::Taken);
         }
-        let link = self.links.insert(Link::new(None, payer, false));
+        let link = self
+            .links
+            .insert(Link::new(None, payer, false), Ends::new());
         let id = AttachId(self.attachments.insert(Attached {
             name: name.to_owned(),
             mtu,
@@ -1351,10 +1434,14 @@ impl Core {
             refused: None,
             dropped: 0,
         }));
-        self.links
-            .get_mut(link)
-            .expect("the link was just made")
-            .attachment = Some(id);
+        let made = *self.links.get(link).expect("the link was just made");
+        self.links.replace(
+            link,
+            Link {
+                attachment: Some(id),
+                ..made
+            },
+        );
         Ok(id)
     }
 
@@ -1370,8 +1457,14 @@ impl Core {
             link,
             side: Side::Outside,
         });
-        if let Some(mut link) = self.links.get_mut(link) {
-            link.attachment = None;
+        if let Some(&of) = self.links.get(link) {
+            self.links.replace(
+                link,
+                Link {
+                    attachment: None,
+                    ..of
+                },
+            );
         }
         self.attachments.remove(id.0);
     }
@@ -1468,8 +1561,8 @@ impl Core {
     pub(super) fn has_egress(&self, id: AttachId) -> bool {
         self.attachments
             .get(id.0)
-            .and_then(|attached| self.links.get(attached.link))
-            .is_some_and(|link| !link.end(Side::Outside).inbox.is_empty())
+            .and_then(|attached| self.links.rest(attached.link))
+            .is_some_and(|ends| !ends.end(Side::Outside).inbox.is_empty())
     }
 
     // Asks.
@@ -1492,15 +1585,20 @@ impl Core {
 
     /// Notes that ask `id` was answered, and readies its proc if it waits.
     pub(super) fn answer(&mut self, id: AskId) {
-        let Some(mut ask) = self.asks.get_mut(id.0) else {
+        let Some(&ask) = self.asks.get(id.0) else {
             return;
         };
         if ask.answered {
             return;
         }
-        ask.answered = true;
+        self.asks.replace(
+            id.0,
+            Asked {
+                answered: true,
+                ..ask
+            },
+        );
         let (waited, by) = (ask.waited, ask.by);
-        drop(ask);
         if waited {
             self.ready(by);
         }
@@ -1514,6 +1612,36 @@ impl Core {
             self.asks.remove(id.0);
         }
         Some(answered)
+    }
+
+    /// Makes ask `id` of `by`'s wait for its next answer, under the same
+    /// id: an answer that came is taken, and `by` waits for the next one.
+    /// Whether the answer had come; `None` if the core keeps no such ask.
+    pub(super) fn ask_again(&mut self, by: ProcId, id: AskId) -> Option<bool> {
+        let asked = *self.asks.get(id.0)?;
+        // Each is written only when a field of it changes.
+        if asked.answered || !asked.waited {
+            self.asks.replace(
+                id.0,
+                Asked {
+                    answered: false,
+                    waited: true,
+                    ..asked
+                },
+            );
+        }
+        if let Some(&proc) = self.procs.get(by.0)
+            && !proc.on_asks
+        {
+            self.procs.replace(
+                by.0,
+                Proc {
+                    on_asks: true,
+                    ..proc
+                },
+            );
+        }
+        Some(asked.answered)
     }
 
     #[cfg(test)]

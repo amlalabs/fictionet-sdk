@@ -217,7 +217,7 @@ use vstd::prelude::*;
 /// and their cores are, so a checker can take the world itself as the key
 /// of a state.
 #[derive(Fork, PartialEq, Eq, Hash)]
-#[cfg_attr(all(verus_keep_ghost, verus_world), verifier::verify)]
+#[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
 pub struct World<S, P> {
     core: Core,
     state: S,
@@ -228,7 +228,7 @@ pub struct World<S, P> {
 
 /// Why [`World::step`] refused a time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(all(verus_keep_ghost, verus_world), verifier::verify)]
+#[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
 pub enum WorldError {
     /// The time is earlier than the last step's: a world's clock never
     /// moves back.
@@ -533,7 +533,7 @@ impl<S, P: Step<S, P, Output = ()>> World<S, P> {
     /// built on them keeps the guarantee `step` asserts only if it calls
     /// `advance` again once no proc is ready, and not before: time stands
     /// still while procs are ready.
-    #[cfg_attr(all(verus_keep_ghost, verus_world), verifier::verify)]
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
     pub fn advance(&mut self, now: Instant) -> Result<(), WorldError> {
         if now < self.core.now && !without!(self.core, MovesBack) {
             return Err(WorldError::Backwards {
@@ -550,7 +550,7 @@ impl<S, P: Step<S, P, Output = ()>> World<S, P> {
     /// and returns its id, or `None` if no proc is ready. Its waits and
     /// its wake are registered, or it retires if it is done, before this
     /// returns, and the procs it spawned are ready behind the others.
-    #[cfg_attr(all(verus_keep_ghost, verus_world), verifier::verify)]
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_verify)]
     pub fn step_one(&mut self) -> Option<ProcId> {
         let id = self.core.next_ready()?;
         self.core.clear_waits(id);

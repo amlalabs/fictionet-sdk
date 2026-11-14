@@ -39,6 +39,31 @@ impl Subject {
         }
     }
 
+    /// Further modules a focused selection checks: the arena selection also
+    /// checks the indexed arena, which keeps its values in an arena.
+    fn also(self) -> &'static [&'static str] {
+        match self {
+            Self::Arena => &["store::grown::indexed"],
+            Self::Store | Self::Fixed | Self::World | Self::Budget => &[],
+        }
+    }
+
+    /// Whether the selection verifies the containers it uses and imports
+    /// their proofs, instead of focusing on one module of one crate.
+    fn imports(self) -> bool {
+        matches!(self, Self::World | Self::Budget)
+    }
+
+    /// The other selections whose annotations this one rests on: the world
+    /// calls the budget tree, and both read the arena.
+    fn under(self) -> &'static [&'static str] {
+        match self {
+            Self::World => &["verus_arena", "verus_budget"],
+            Self::Budget => &["verus_arena"],
+            Self::Store | Self::Fixed | Self::Arena => &[],
+        }
+    }
+
     fn package(self) -> &'static str {
         match self {
             Self::Store | Self::Fixed | Self::Arena => "fictionet-buf",
@@ -114,19 +139,11 @@ pub fn run(args: &[String]) -> Result {
             .env("PATH", &path)
             .current_dir(root)
             .args([
-                if matches!(subject, Subject::Budget) {
-                    "verify"
-                } else {
-                    "focus"
-                },
+                if subject.imports() { "verify" } else { "focus" },
                 "-p",
                 subject.package(),
                 "--fwd-verus-args-to",
-                if matches!(subject, Subject::Budget) {
-                    "all"
-                } else {
-                    "roots"
-                },
+                if subject.imports() { "all" } else { "roots" },
                 "--lib",
                 "--",
             ])
@@ -145,8 +162,10 @@ pub fn run(args: &[String]) -> Result {
             .arg(format!("dependency={}", install.display()))
             .arg("--import")
             .arg(format!("vstd={}", install.join("vstd.vir").display()));
-        if matches!(subject, Subject::Budget) {
-            command.args(["--cfg", "verus_arena"]);
+        if subject.imports() {
+            for &cfg in subject.under() {
+                command.args(["--cfg", cfg]);
+            }
             let mut flags = match std::env::var("CARGO_ENCODED_RUSTFLAGS") {
                 Ok(flags) => flags
                     .split('\u{1f}')
@@ -163,6 +182,9 @@ pub fn run(args: &[String]) -> Result {
             command.env("CARGO_ENCODED_RUSTFLAGS", flags.join("\u{1f}"));
         } else {
             command.args(["--verify-module", module]);
+            for &also in subject.also() {
+                command.args(["--verify-module", also]);
+            }
         }
         let status = command.status();
         println!(

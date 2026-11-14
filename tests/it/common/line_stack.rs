@@ -105,7 +105,7 @@ pub(crate) enum Arming<T> {
 }
 
 /// Arms and disarms what `armings` asks, in order, through `env`.
-fn apply<R, T: Clone + Ord + Send>(armings: &mut Vec<Arming<T>>, env: &mut Env<'_, R, T>) {
+fn apply<R, T: Copy + Ord + Send>(armings: &mut Vec<Arming<T>>, env: &mut Env<'_, R, T>) {
     for arming in armings.drain(..) {
         match arming {
             Arming::Arm(timer, at) => {
@@ -125,7 +125,7 @@ pub(crate) type LineOut<'a, A> =
 /// A server that reads lines.
 pub(crate) trait LineApp: Send + 'static {
     /// Its timer names.
-    type Timer: Clone + Ord + Send + 'static;
+    type Timer: Copy + Ord + Send + 'static;
     /// The work it hands the runner.
     type Work: Send + 'static;
     /// What that work brings back.
@@ -516,7 +516,7 @@ impl<T> Sends<'_, T> {
 /// A server that reads the lines of each datagram on their own.
 pub(crate) trait DatagramApp: Send + 'static {
     /// Its timer names.
-    type Timer: Clone + Ord + Send + 'static;
+    type Timer: Copy + Ord + Send + 'static;
 
     /// The socket opened.
     fn open(&mut self, _sends: &mut Sends<'_, Self::Timer>) {}
