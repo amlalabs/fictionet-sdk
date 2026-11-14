@@ -27,6 +27,7 @@ use fictionet::stdlib::web::{Facts, Fields, Head, Request, Response};
 use fictionet::stdlib::world::net::{Application, Arrival, Port};
 use fictionet::sync::Mutex;
 use fictionet::time::Instant;
+use fictionet::world::Env;
 use fictionet::{Cx, RaceError};
 use http::StatusCode;
 use serde::{Deserialize, Serialize};
@@ -999,19 +1000,18 @@ const PREFIX: usize = 4096;
 
 /// A connection whose input is kept, up to [`PREFIX`] bytes, for the record
 /// of a request that is refused.
-struct Tapped {
-    inner: Box<dyn Connection>,
+struct Tapped<C> {
+    inner: C,
     received: Arc<Mutex<Received>>,
 }
 
-impl Connection for Tapped {
+impl<S: 'static, P: 'static, C: Connection<S, P>> Connection<S, P> for Tapped<C> {
     fn poll_read(
         &mut self,
-        fcx: &Cx,
-        cx: &mut Context<'_>,
+        env: &mut Env<'_, S, P>,
         buf: &mut [u8],
     ) -> Poll<Result<usize, ConnError>> {
-        let read = self.inner.poll_read(fcx, cx, buf);
+        let read = self.inner.poll_read(env, buf);
         if let Poll::Ready(Ok(n)) = read {
             let mut received = self.received.lock();
             received.bytes = received.bytes.saturating_add(n);
@@ -1023,23 +1023,22 @@ impl Connection for Tapped {
 
     fn poll_write(
         &mut self,
-        fcx: &Cx,
-        cx: &mut Context<'_>,
+        env: &mut Env<'_, S, P>,
         data: &[u8],
     ) -> Poll<Result<usize, ConnError>> {
-        self.inner.poll_write(fcx, cx, data)
+        self.inner.poll_write(env, data)
     }
 
-    fn poll_flush(&mut self, fcx: &Cx, cx: &mut Context<'_>) -> Poll<Result<(), ConnError>> {
-        self.inner.poll_flush(fcx, cx)
+    fn poll_flush(&mut self, env: &mut Env<'_, S, P>) -> Poll<Result<(), ConnError>> {
+        self.inner.poll_flush(env)
     }
 
-    fn poll_shutdown(&mut self, fcx: &Cx, cx: &mut Context<'_>) -> Poll<Result<(), ConnError>> {
-        self.inner.poll_shutdown(fcx, cx)
+    fn poll_shutdown(&mut self, env: &mut Env<'_, S, P>) -> Poll<Result<(), ConnError>> {
+        self.inner.poll_shutdown(env)
     }
 
-    fn poll_gone(&self, cx: &mut Context<'_>) -> Poll<()> {
-        self.inner.poll_gone(cx)
+    fn poll_gone(&self, env: &mut Env<'_, S, P>) -> Poll<()> {
+        self.inner.poll_gone(env)
     }
 }
 

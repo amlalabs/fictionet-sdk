@@ -264,20 +264,20 @@ fuzz_target!(|input: Input| {
                     if !conns.is_empty() {
                         let i = conn as usize % conns.len();
                         let mut buf = vec![0u8; len as usize % 70_000];
-                        let _ = poll_once(conns[i].read(&fcx, &mut buf)).await;
+                        let _ = poll_once(fcx.until_cancelled(conns[i].read(&mut buf))).await;
                     }
                 }
                 Op::Write { conn, len } => {
                     if !conns.is_empty() {
                         let i = conn as usize % conns.len();
                         let d: Vec<u8> = (0..len as usize * 4).map(|i| i as u8).collect();
-                        let _ = poll_once(conns[i].write(&fcx, &d)).await;
+                        let _ = poll_once(fcx.until_cancelled(conns[i].write(&d))).await;
                     }
                 }
                 Op::Shutdown(conn) => {
                     if !conns.is_empty() {
                         let i = conn as usize % conns.len();
-                        let _ = poll_once(conns[i].shutdown(&fcx)).await;
+                        let _ = poll_once(fcx.until_cancelled(conns[i].shutdown())).await;
                     }
                 }
                 Op::Drop(conn) => {

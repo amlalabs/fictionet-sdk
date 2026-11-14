@@ -77,7 +77,7 @@ impl<C: Connection> Client<C> {
         while self.tls.wants_write() {
             let mut out = Vec::new();
             self.tls.write_tls(&mut out).unwrap();
-            self.conn.write_all(fcx, &out).await?;
+            fcx.until_cancelled(self.conn.write_all(&out)).await?;
         }
         Ok(())
     }
@@ -89,7 +89,7 @@ impl<C: Connection> Client<C> {
     pub async fn read_more(&mut self, fcx: &Cx) -> Result<(), ClientError> {
         if self.unread.is_empty() {
             let mut buf = vec![0; 16 * 1024];
-            let n = self.conn.read(fcx, &mut buf).await?;
+            let n = fcx.until_cancelled(self.conn.read(&mut buf)).await?;
             if n == 0 && self.tls.is_handshaking() {
                 return Err(ClientError::Truncated);
             }
@@ -146,7 +146,7 @@ impl<C: Connection> Client<C> {
             "a client without a budget always queues its close_notify"
         );
         self.flush(fcx).await?;
-        self.conn.shutdown(fcx).await?;
+        fcx.until_cancelled(self.conn.shutdown()).await?;
         Ok(())
     }
 }

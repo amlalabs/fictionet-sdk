@@ -359,11 +359,12 @@ fn seeded_visit(seed: Seed) -> (Vec<Vec<u8>>, Written) {
                 .tcp
                 .connect(&fcx, SocketAddr::new(SEEDED_SERVER.into(), 22))
                 .await?;
-            conn.write_all(&fcx, b"SSH-2.0-OpenSSH_9.6\r\n").await?;
+            fcx.until_cancelled(conn.write_all(b"SSH-2.0-OpenSSH_9.6\r\n"))
+                .await?;
             let mut bytes = Vec::new();
             let mut buf = [0; 4096];
             loop {
-                let n = conn.read(&fcx, &mut buf).await?;
+                let n = fcx.until_cancelled(conn.read(&mut buf)).await?;
                 assert!(n > 0, "the server closed before its KEXINIT");
                 bytes.extend_from_slice(&buf[..n]);
                 let Some(line) = bytes.windows(2).position(|w| w == b"\r\n") else {

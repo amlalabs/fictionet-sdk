@@ -102,10 +102,11 @@ fn a_listener_serves_each_connection() {
             .connect(&fcx, SocketAddr::new(SERVER.into(), 7))
             .await?;
         assert_eq!(read_some(&fcx, &mut conn, 6).await, b"hello\n");
-        conn.write_all(&fcx, b"one\nlater\ntwo\n").await?;
+        fcx.until_cancelled(conn.write_all(b"one\nlater\ntwo\n"))
+            .await?;
         // The answer from work comes in order, between the two echoes.
         assert_eq!(read_some(&fcx, &mut conn, 14).await, b"one\nlater\ntwo\n");
-        conn.write_all(&fcx, b"quit\n").await?;
+        fcx.until_cancelled(conn.write_all(b"quit\n")).await?;
         assert_eq!(read_some(&fcx, &mut conn, 100).await, b"bye\n");
         Ok(())
     });
@@ -142,7 +143,7 @@ fn timers_tick_and_idle_connections_close() {
             fcx.now().since_start() - started.since_start(),
             Duration::from_millis(100)
         );
-        assert_eq!(conn.read(&fcx, &mut [0; 1]).await?, 0);
+        assert_eq!(fcx.until_cancelled(conn.read(&mut [0; 1])).await?, 0);
         Ok(())
     });
 }
@@ -166,14 +167,14 @@ fn a_handover_gives_the_next_protocol_the_unread_bytes() {
                 let mut unread = [0; 3];
                 let mut got = 0;
                 while got < unread.len() {
-                    match rest.read(&fcx, &mut unread[got..]).await {
+                    match fcx.until_cancelled(rest.read(&mut unread[got..])).await {
                         Ok(n) if n > 0 => got += n,
                         _ => return,
                     }
                 }
                 let _ = tx.lock().unwrap().send(unread.to_vec());
                 // What follows is the next protocol's: here, raw bytes.
-                let _ = rest.write_all(&fcx, b"upgraded\n").await;
+                let _ = fcx.until_cancelled(rest.write_all(b"upgraded\n")).await;
             })
         });
         line_stack::listen(
@@ -185,7 +186,8 @@ fn a_handover_gives_the_next_protocol_the_unread_bytes() {
         let mut conn = client
             .connect(&fcx, SocketAddr::new(SERVER.into(), 25))
             .await?;
-        conn.write_all(&fcx, b"handoff\n\x16\x03\x01").await?;
+        fcx.until_cancelled(conn.write_all(b"handoff\n\x16\x03\x01"))
+            .await?;
         assert_eq!(read_some(&fcx, &mut conn, 15).await, b"hello\nupgraded\n");
         assert_eq!(
             rx.recv_timeout(Duration::from_secs(2)).unwrap(),
@@ -220,9 +222,13 @@ fn a_connection_cap_resets_connections_past_it() {
         assert_eq!(read_some(&fcx, &mut b, 6).await, b"hello\n");
         let mut c = s.tcp.connect(&fcx, to).await?;
         let mut buf = [0u8; 16];
-        let r = timeout(&fcx, Duration::from_secs(2), c.read(&fcx, &mut buf))
-            .await
-            .expect("an answer");
+        let r = timeout(
+            &fcx,
+            Duration::from_secs(2),
+            fcx.until_cancelled(c.read(&mut buf)),
+        )
+        .await
+        .expect("an answer");
         assert!(matches!(r, Err(ConnError::Reset) | Ok(0)), "{r:?}");
         Ok(())
     });
@@ -266,10 +272,10 @@ fn the_datagram_runner_answers_each_datagram() {
         });
         let mut s = client.bind(4000)?;
         s.send_to(b"a\nb\n", SocketAddr::new(SERVER.into(), 9));
-        let (got, _) = s.recv(&fcx).await?;
+        let (got, _) = fcx.until_cancelled(s.recv()).await?;
         assert_eq!(got, b"1;2;");
         s.send_to(b"c\n", SocketAddr::new(SERVER.into(), 9));
-        assert_eq!(s.recv(&fcx).await?.0, b"3;");
+        assert_eq!(fcx.until_cancelled(s.recv()).await?.0, b"3;");
         Ok(())
     });
 }
@@ -309,7 +315,7 @@ fn a_tower_service_runs_as_a_handler() {
         let mut conn = client
             .connect(&fcx, SocketAddr::new(SERVER.into(), 80))
             .await?;
-        conn.write_all(&fcx, b"GET / HTTP/1.1\r\nHost: a\r\n\r\nPOST /len HTTP/1.1\r\nHost: a\r\nContent-Length: 5\r\nConnection: close\r\n\r\nhello").await?;
+        fcx.until_cancelled(conn.write_all(b"GET / HTTP/1.1\r\nHost: a\r\n\r\nPOST /len HTTP/1.1\r\nHost: a\r\nContent-Length: 5\r\nConnection: close\r\n\r\nhello")).await?;
         let text = String::from_utf8(read_some(&fcx, &mut conn, 1 << 16).await).unwrap();
         let answers: Vec<&str> = text.split("HTTP/1.1 200 OK").skip(1).collect();
         assert_eq!(answers.len(), 2, "{text}");
@@ -365,7 +371,7 @@ fn a_reader_that_skips_a_long_line_keeps_the_connection_open() {
         let mut conn = client
             .connect(&fcx, SocketAddr::new(SERVER.into(), 7))
             .await?;
-        conn.write_all(&fcx, &input).await?;
+        fcx.until_cancelled(conn.write_all(&input)).await?;
         assert_eq!(read_some(&fcx, &mut conn, 8).await, b"long\nok\n");
         Ok(())
     });
@@ -483,10 +489,10 @@ fn another_connection_wakes_a_stack_to_push_a_fill() {
         );
         let to = SocketAddr::new(SERVER.into(), 9000);
         let mut a = client.connect(&fcx, to).await?;
-        a.write_all(&fcx, b"sub\n").await?;
+        fcx.until_cancelled(a.write_all(b"sub\n")).await?;
         assert_eq!(read_some(&fcx, &mut a, 11).await, b"subscribed\n");
         let mut b = client.connect(&fcx, to).await?;
-        b.write_all(&fcx, b"fill 5@99\n").await?;
+        fcx.until_cancelled(b.write_all(b"fill 5@99\n")).await?;
         assert_eq!(read_some(&fcx, &mut b, 3).await, b"ok\n");
         // A sent nothing: the fill comes because B's order woke it.
         assert_eq!(read_some(&fcx, &mut a, 15).await, b"execution 5@99\n");
@@ -628,10 +634,10 @@ fn continuous_input_cannot_starve_a_timer() {
         let mut conn = client
             .connect(&fcx, SocketAddr::new(SERVER.into(), 7))
             .await?;
-        conn.write_all(&fcx, b"logon\n").await?;
+        fcx.until_cancelled(conn.write_all(b"logon\n")).await?;
         let start = fcx.now();
         for _ in 0..300 {
-            conn.write_all(&fcx, b"step\n").await?;
+            fcx.until_cancelled(conn.write_all(b"step\n")).await?;
             fcx.sleep(Duration::from_millis(1)).await?;
         }
         let span = fcx.now().since_start() - start.since_start();
@@ -640,13 +646,13 @@ fn continuous_input_cannot_starve_a_timer() {
             flood.extend_from_slice(b"step\n");
         }
         flood.extend_from_slice(b"end\n");
-        conn.write_all(&fcx, &flood).await?;
+        fcx.until_cancelled(conn.write_all(&flood)).await?;
         let reply = String::from_utf8(
             timeout(&fcx, Duration::from_secs(30), async {
                 let mut reply = Vec::new();
                 let mut bytes = [0; 1024];
                 loop {
-                    let n = conn.read(&fcx, &mut bytes).await?;
+                    let n = fcx.until_cancelled(conn.read(&mut bytes)).await?;
                     if n == 0 {
                         break;
                     }
@@ -813,7 +819,8 @@ fn work_interleaves_two_responses_while_reads_go_on() {
         let mut conn = client
             .connect(&fcx, SocketAddr::new(SERVER.into(), 7))
             .await?;
-        conn.write_all(&fcx, b"get\nget\nping\n").await?;
+        fcx.until_cancelled(conn.write_all(b"get\nget\nping\n"))
+            .await?;
         // Both responses wait for the gate; the ping is answered anyway.
         assert_eq!(read_some(&fcx, &mut conn, 6).await, b"(pong)");
         {
@@ -895,12 +902,12 @@ fn a_datagram_stack_sends_several_datagrams_and_ticks() {
         u.send_to(b"req 3\n", SocketAddr::new(addr.into(), 9));
         for i in 1..=3 {
             assert_eq!(
-                u.recv(&fcx).await?.0,
+                fcx.until_cancelled(u.recv()).await?.0,
                 format!("packet {i} over udp").into_bytes()
             );
         }
-        assert_eq!(feed.recv(&fcx).await?.0, b"heartbeat");
-        assert_eq!(feed.recv(&fcx).await?.0, b"heartbeat");
+        assert_eq!(fcx.until_cancelled(feed.recv()).await?.0, b"heartbeat");
+        assert_eq!(fcx.until_cancelled(feed.recv()).await?.0, b"heartbeat");
         Ok(())
     });
 }
@@ -955,11 +962,11 @@ fn an_error_closes_only_its_connection_and_a_panic_ends_the_run() {
             .start(&fcx, attachments)?;
         let s = machine(&fcx, attacher.attach("agent")?, ME);
         let mut b = s.tcp.connect(&fcx, to).await?;
-        b.write_all(&fcx, b"hi\nfail\n").await?;
+        fcx.until_cancelled(b.write_all(b"hi\nfail\n")).await?;
         assert_eq!(read_some(&fcx, &mut b, 10).await, b"fine\n");
         // The world goes on: another connection is served.
         let mut c = s.tcp.connect(&fcx, to).await?;
-        c.write_all(&fcx, b"hi\n").await?;
+        fcx.until_cancelled(c.write_all(b"hi\n")).await?;
         assert_eq!(read_some(&fcx, &mut c, 5).await, b"fine\n");
         Ok(())
     });
@@ -978,7 +985,7 @@ fn an_error_closes_only_its_connection_and_a_panic_ends_the_run() {
                 .start(&fcx, attachments)?;
             let s = machine(&fcx, attacher.attach("agent")?, ME);
             let mut a = s.tcp.connect(&fcx, to).await?;
-            a.write_all(&fcx, b"boom\n").await?;
+            fcx.until_cancelled(a.write_all(b"boom\n")).await?;
             fcx.idle().await?;
             Ok(())
         }))
@@ -1068,14 +1075,18 @@ fn a_connection_counts_until_its_socket_is_gone() {
         let s = machine(&fcx, attacher.attach("agent")?, ME);
         let to = SocketAddr::new(addr.into(), 7);
         let mut a = s.tcp.connect(&fcx, to).await?;
-        a.write_all(&fcx, b"quit\n").await?;
+        fcx.until_cancelled(a.write_all(b"quit\n")).await?;
         assert_eq!(read_some(&fcx, &mut a, 10).await, b"hello\nbye\n");
         // The server closed its side; `a` keeps its own open.
         let mut b = s.tcp.connect(&fcx, to).await?;
         let mut buf = [0u8; 16];
-        let r = timeout(&fcx, Duration::from_secs(2), b.read(&fcx, &mut buf))
-            .await
-            .expect("an answer");
+        let r = timeout(
+            &fcx,
+            Duration::from_secs(2),
+            fcx.until_cancelled(b.read(&mut buf)),
+        )
+        .await
+        .expect("an answer");
         assert!(matches!(r, Err(ConnError::Reset) | Ok(0)), "{r:?}");
         drop(a);
         Ok(())

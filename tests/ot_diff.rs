@@ -20,7 +20,7 @@ use std::net::{Ipv4Addr, SocketAddr};
 use std::process::Command;
 
 use fictionet::stdlib::layer::Discard;
-use fictionet::stdlib::network::tcp;
+use fictionet::stdlib::network::{DatagramSocketExt, tcp};
 use fictionet::stdlib::protocols::fins;
 use fictionet::stdlib::protocols::modbus::{Category, Exception, Identification, ObjectId};
 use fictionet::stdlib::protocols::slmp;
@@ -192,7 +192,7 @@ fn bridge_udp(
                                 Some(datagram) => world.send_to(&datagram, device),
                                 None => break,
                             },
-                            answer = world.recv(&fcx) => match answer {
+                            answer = fcx.until_cancelled(world.recv()) => match answer {
                                 Ok((answer, _)) => {
                                     let _ = outside.send_to(&answer, peer).await;
                                 }
