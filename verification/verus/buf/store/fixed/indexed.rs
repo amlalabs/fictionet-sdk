@@ -22,6 +22,8 @@ use crate::arena::{id_of, id_of_names};
 use crate::{Arena, Id};
 
 verus! {
+    broadcast use crate::arena::valid_fits;
+
     /// Keys of type `K` compare equal as their equality specification says.
     pub open spec fn equal_keys<K: PartialEq>() -> bool {
         <K as vstd::std_specs::cmp::PartialEqSpec>::obeys_eq_spec()
