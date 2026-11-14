@@ -15,6 +15,8 @@
 //! [`Seq`], [`Fifo`] and [`Table`] are the containers a world keeps its
 //! state in: the standard ones in a normal build, and small arrays under
 //! Kani, so a proof checks the world's logic and not the standard library.
+//! [`IndexedArena`] and [`IndexedTable`] also find values by the [`Keys`]
+//! the values name, with the same switch, so a world keeps each fact once.
 //!
 //! The crate depends on nothing but the standard library and its own
 //! derives, so the TCP stack Fictionet vendors can hold chunks too. In the
@@ -31,25 +33,43 @@ mod audit;
 mod budget;
 mod budgets;
 mod chunk;
+#[cfg(feature = "explore")]
+mod explore;
 mod fork;
 mod plain;
 mod pool;
+// Proofs run `update` in one pass and step the retry only in its test.
+#[cfg(any(not(kani), test))]
+mod retry;
 mod store;
 mod sync;
+mod wake;
 
 pub use arena::{Arena, Id};
 pub use audit::{Audit, Held, Unaccounted};
 #[cfg(feature = "explore")]
 pub use budget::BudgetSnapshot;
+/// The changes a budget makes to its counts, for the explorer to step.
+#[cfg(feature = "explore")]
+pub use budget::changes as budget_changes;
 pub use budget::{Budget, Charge, Refusals, Starved, Waiter};
 pub use budgets::{Budgets, Counting, StillCharged};
 pub use chunk::{Chunk, Lease};
+#[cfg(feature = "explore")]
+pub use explore::{BudgetKey, ChargeKey, ChunkKey, CounterKey, Exploration, PoolKey, StorageKey};
 pub use fictionet_derive::{Audit, Fork};
 pub use fork::Fork;
 #[doc(hidden)]
 pub use fork::share as __fork_share;
 pub use pool::Pool;
-pub use store::{FIXED_PLACES, Fifo, Seq, Table};
+#[cfg(all(feature = "explore", not(kani)))]
+pub use retry::{Count, Retry};
+#[cfg(all(verus_keep_ghost, verus_arena))]
+pub use store::indexed_specs;
+pub use store::{
+    FIXED_PLACES, Fifo, IndexedArena, IndexedTable, Keys, PairedArena, Places, Seq, Table,
+};
+pub use wake::{ChildWake, MAX_DEPTH, StackWake, TaskHold, TaskWake, Visit, Visits, WakeTarget};
 
 #[cfg(test)]
 mod tests;

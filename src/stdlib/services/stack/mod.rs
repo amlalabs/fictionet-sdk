@@ -30,6 +30,32 @@
 //! attach applications directly to transport children. [`Session`] applies
 //! stream lifetime and timeout policy to those applications.
 
+macro_rules! stream_mutation {
+    ($value:expr, $variant:ident) => {{
+        #[cfg(feature = "explore")]
+        {
+            $value == Some($crate::stdlib::services::stack::StreamMutation::$variant)
+        }
+        #[cfg(not(feature = "explore"))]
+        {
+            false
+        }
+    }};
+}
+
+macro_rules! datagram_mutation {
+    ($value:expr, $variant:ident) => {{
+        #[cfg(feature = "explore")]
+        {
+            $value == Some($crate::stdlib::services::stack::DatagramMutation::$variant)
+        }
+        #[cfg(not(feature = "explore"))]
+        {
+            false
+        }
+    }};
+}
+
 mod boxed;
 mod job;
 mod lifetime;
@@ -38,9 +64,13 @@ mod open;
 mod session;
 mod tunnel;
 
-pub use boxed::{BoxError, Boxed};
+pub use boxed::{BoxError, Boxed, BoxedWork, Erases};
 pub use job::{Job, Polling};
+#[cfg(feature = "explore")]
+pub use live::{StreamProbe, StreamSnapshot};
 pub use open::Opened;
+#[cfg(feature = "explore")]
+pub use open::{OpenedSnapshot, WriteMutation};
 pub use session::{Session, SessionTimer, SessionWork};
 pub use tunnel::{Takeover, Tunnel};
 
@@ -54,7 +84,7 @@ use std::time::Duration;
 
 use fictionet::stdlib::layer::{
     Admit, Budget, ByteStream, Chunk, Datagram, DatagramCommand, DatagramEvent, Datagrams, Driver,
-    DriverError, Layer, Starved, TimerFault, Top,
+    DriverError, Layer, NotAfterNow, Starved, Top,
 };
 use fictionet::stdlib::network::{ConnError, ConnInfo, Connection, DatagramSocket, Transport};
 use fictionet::sync::Mutex;
@@ -68,6 +98,52 @@ use live::Live;
 /// How many rounds a runner makes before it lets the rest of the world
 /// run.
 const FAIR: u32 = 64;
+
+/// One deliberately broken stream rule, available only to explorations.
+#[cfg(feature = "explore")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StreamMutation {
+    /// Reads the connection again while the stack still holds input.
+    ReadWhileHeld,
+    /// Keeps flushed bytes after reporting them, so they are reported again.
+    KeepReported,
+    /// Drops the part of an input the stack did not take.
+    DropPartial,
+    /// Keeps the write limit counting after bytes went out.
+    KeepWriteClock,
+    /// Keeps the idle limit counting after the stack took input.
+    KeepIdleOnRead,
+    /// Keeps the idle limit counting after bytes went out.
+    KeepIdleOnWrite,
+    /// Keeps the idle limit counting while the stream has work under way.
+    KeepIdleWhileBusy,
+    /// Counts a wait for memory as idle.
+    IdleWhileMemory,
+    /// Does not offer the stack a reset when the connection breaks.
+    OmitReset,
+    /// Keeps running after a charge needs more than the whole budget.
+    IgnoreStarvation,
+}
+
+/// One deliberately broken datagram rule, available only to explorations.
+#[cfg(feature = "explore")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DatagramMutation {
+    /// Returns, with no reason, when the budget refuses a datagram.
+    EndOnRefusal,
+    /// Sends what the stack hands down after its close.
+    SendAfterEnd,
+    /// Receives another datagram while the stack still holds one.
+    ReceiveWhileHeld,
+    /// Never ends the run once the socket closed.
+    KeepClosed,
+    /// Drops what the stack sends instead of sending it.
+    DropSend,
+    /// Ends on a closed socket while the stack still owes work.
+    EndBeforeSettled,
+    /// Waits without the stack's timer deadline.
+    IgnoreDeadline,
+}
 
 /// The limits [`stream`] keeps on a connection.
 #[derive(Audit, Clone, Copy, Debug)]
@@ -123,14 +199,14 @@ pub enum StreamEnd {
 pub enum StackError<E> {
     /// The stack gave up on its connection with this error.
     Layer(E),
-    /// A layer of the stack broke the deadline rule
-    /// ([`Layer::deadline`]), and the driver ended the stack
-    /// ([`DriverError::Timer`]).
+    /// A layer of the stack armed a timer for a time not later than now
+    /// ([`Env::arm`](fictionet::stdlib::layer::Env::arm)), and the driver
+    /// ended the stack ([`DriverError::Timer`]).
     Timer {
-        /// The type name of the layer that broke the rule.
+        /// The type name of the layer that armed it.
         layer: &'static str,
-        /// How it broke it.
-        fault: TimerFault,
+        /// The time it asked for, and the time of its call.
+        refused: NotAfterNow,
     },
     /// The run's [region](fictionet::Cx#regions) was cancelled.
     Cancelled,
@@ -140,7 +216,7 @@ impl<E: core::fmt::Display> core::fmt::Display for StackError<E> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             StackError::Layer(e) => e.fmt(f),
-            StackError::Timer { layer, fault } => write!(f, "{layer} {fault}"),
+            StackError::Timer { layer, refused } => write!(f, "{layer} armed {refused}"),
             StackError::Cancelled => f.write_str("cancelled"),
         }
     }
@@ -160,7 +236,7 @@ impl<E> From<DriverError<E>> for StackError<E> {
     fn from(error: DriverError<E>) -> StackError<E> {
         match error {
             DriverError::Layer(e) => StackError::Layer(e),
-            DriverError::Timer { layer, fault } => StackError::Timer { layer, fault },
+            DriverError::Timer { layer, refused } => StackError::Timer { layer, refused },
         }
     }
 }
@@ -278,7 +354,67 @@ pub async fn stream<L, C>(
     stack: L,
     budget: Budget,
     limits: StreamLimits,
+    report: impl FnMut(L::Report) + Send,
+) -> Result<StreamEnd, StackError<L::Error>>
+where
+    L: Layer<Lower = ByteStream, Upper = Top>,
+    L::Work: Job<Done = L::Done>,
+    C: Connection,
+{
+    run_stream(
+        fcx,
+        conn,
+        info,
+        stack,
+        budget,
+        limits,
+        report,
+        #[cfg(feature = "explore")]
+        (None, None),
+    )
+    .await
+}
+
+/// Runs [`stream`] for an exploration: it leaves the runner's state in the
+/// probe after each poll and, with a mutation, breaks that one rule.
+#[cfg(feature = "explore")]
+pub async fn stream_explored<L, C>(
+    fcx: &Cx,
+    conn: C,
+    info: &ConnInfo,
+    stack: L,
+    budget: Budget,
+    limits: (StreamLimits, Option<StreamMutation>, StreamProbe),
+    report: impl FnMut(L::Report) + Send,
+) -> Result<StreamEnd, StackError<L::Error>>
+where
+    L: Layer<Lower = ByteStream, Upper = Top>,
+    L::Work: Job<Done = L::Done>,
+    C: Connection,
+{
+    run_stream(
+        fcx,
+        conn,
+        info,
+        stack,
+        budget,
+        limits.0,
+        report,
+        (limits.1, Some(limits.2)),
+    )
+    .await
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn run_stream<L, C>(
+    fcx: &Cx,
+    conn: C,
+    info: &ConnInfo,
+    stack: L,
+    budget: Budget,
+    limits: StreamLimits,
     mut report: impl FnMut(L::Report) + Send,
+    #[cfg(feature = "explore")] explored: (Option<StreamMutation>, Option<StreamProbe>),
 ) -> Result<StreamEnd, StackError<L::Error>>
 where
     L: Layer<Lower = ByteStream, Upper = Top>,
@@ -287,6 +423,8 @@ where
 {
     let running = in_region(fcx, move |fcx| async move {
         let mut live = Live::new(&fcx, conn, stack, budget, limits);
+        #[cfg(feature = "explore")]
+        live.mutate(explored.0);
         let mut cancelled = pin!(fcx.cancelled());
         poll_fn(|cx| {
             if cancelled.as_mut().poll(cx).is_ready() {
@@ -294,6 +432,10 @@ where
             }
             let above = &mut |event| match event {};
             let polled = live.poll(&fcx, cx, above, &mut report);
+            #[cfg(feature = "explore")]
+            if let Some(probe) = &explored.1 {
+                live.observe(probe);
+            }
             // A cancel that landed while the stack ran, as a read or the
             // stack's work did something, wins over how the stack ended.
             if fcx.is_cancelled()
@@ -375,7 +517,91 @@ pub async fn datagrams<L, D>(
     local: SocketAddr,
     stack: L,
     budget: Budget,
+    report: impl FnMut(DatagramReport<L::Report>) + Send,
+) -> Result<DatagramEnd, StackError<L::Error>>
+where
+    L: Layer<Lower = Datagrams<SocketAddr>, Upper = Top>,
+    L::Work: Job<Done = L::Done>,
+    D: DatagramSocket,
+{
+    datagrams_inner(
+        fcx,
+        socket,
+        local,
+        stack,
+        budget,
+        report,
+        #[cfg(feature = "explore")]
+        (None, None),
+    )
+    .await
+}
+
+/// Runs datagrams with one production rule deliberately disabled.
+#[cfg(feature = "explore")]
+pub async fn datagrams_mutated<L, D>(
+    fcx: &Cx,
+    socket: D,
+    local: SocketAddr,
+    stack: L,
+    budget: (Budget, DatagramMutation),
+    report: impl FnMut(DatagramReport<L::Report>) + Send,
+) -> Result<DatagramEnd, StackError<L::Error>>
+where
+    L: Layer<Lower = Datagrams<SocketAddr>, Upper = Top>,
+    L::Work: Job<Done = L::Done>,
+    D: DatagramSocket,
+{
+    datagrams_inner(
+        fcx,
+        socket,
+        local,
+        stack,
+        budget.0,
+        report,
+        (Some(budget.1), None),
+    )
+    .await
+}
+
+/// Deliberately starts a fresh conversation for each received datagram.
+#[cfg(feature = "explore")]
+pub async fn datagrams_recreated<L, D>(
+    fcx: &Cx,
+    socket: D,
+    local: SocketAddr,
+    stack: (L, fn(&L) -> L),
+    budget: Budget,
+    report: impl FnMut(DatagramReport<L::Report>) + Send,
+) -> Result<DatagramEnd, StackError<L::Error>>
+where
+    L: Layer<Lower = Datagrams<SocketAddr>, Upper = Top>,
+    L::Work: Job<Done = L::Done>,
+    D: DatagramSocket,
+{
+    datagrams_inner(
+        fcx,
+        socket,
+        local,
+        stack.0,
+        budget,
+        report,
+        (None, Some(stack.1)),
+    )
+    .await
+}
+
+#[cfg(feature = "explore")]
+type DatagramMutationParts<L> = (Option<DatagramMutation>, Option<fn(&L) -> L>);
+
+async fn datagrams_inner<L, D>(
+    fcx: &Cx,
+    socket: D,
+    local: SocketAddr,
+    stack: L,
+    budget: Budget,
     mut report: impl FnMut(DatagramReport<L::Report>) + Send,
+    #[cfg(feature = "explore")] mutation: DatagramMutationParts<L>,
 ) -> Result<DatagramEnd, StackError<L::Error>>
 where
     L: Layer<Lower = Datagrams<SocketAddr>, Upper = Top>,
@@ -388,7 +614,16 @@ where
         ..ConnInfo::default()
     };
     let running = in_region(fcx, move |fcx| async move {
-        run_datagrams(&fcx, socket, stack, budget, &mut report).await
+        run_datagrams(
+            &fcx,
+            socket,
+            stack,
+            budget,
+            &mut report,
+            #[cfg(feature = "explore")]
+            mutation,
+        )
+        .await
     });
     note_panics(std::any::type_name::<L>(), &info, running).await
 }
@@ -399,12 +634,15 @@ async fn run_datagrams<L, D>(
     stack: L,
     budget: Budget,
     report: &mut (impl FnMut(DatagramReport<L::Report>) + Send),
+    #[cfg(feature = "explore")] mutation: DatagramMutationParts<L>,
 ) -> Result<DatagramEnd, StackError<L::Error>>
 where
     L: Layer<Lower = Datagrams<SocketAddr>, Upper = Top>,
     L::Work: Job<Done = L::Done>,
     D: DatagramSocket,
 {
+    #[cfg(feature = "explore")]
+    let (mutation, recreate) = mutation;
     let mut driver = Driver::new(stack, std::sync::Arc::new(fcx.clone()), budget, fcx.now());
     let mut jobs = Jobs::new(driver.budget());
     let mut input: Option<DatagramEvent<SocketAddr>> = None;
@@ -446,12 +684,14 @@ where
             }
             moved |= driver.run()?;
             let sent = driver.send_below(|command| match command {
-                _ if ended => Admit::Closed(command),
+                _ if ended && !datagram_mutation!(mutation, SendAfterEnd) => Admit::Closed(command),
                 _ if completion.is_some() => Admit::Blocked(command),
                 DatagramCommand::Send(datagram) => {
                     let tracked = datagram.wants_completion();
                     let (payload, to) = datagram.into_parts();
-                    socket.send_to(&payload, to);
+                    if !datagram_mutation!(mutation, DropSend) {
+                        socket.send_to(&payload, to);
+                    }
                     if tracked {
                         completion = Some(DatagramEvent::Sent(1));
                     }
@@ -484,9 +724,10 @@ where
         let waits_for_memory =
             driver.budget().refused_since(refusals) || driver.layer().waits_for_memory();
         if ended
-            || (settled
+            || ((settled || datagram_mutation!(mutation, EndBeforeSettled))
                 && !waits_for_memory
                 && socket_closed
+                && !datagram_mutation!(mutation, KeepClosed)
                 && input.is_none()
                 && completion.is_none()
                 && jobs.is_empty())
@@ -507,9 +748,14 @@ where
         // the wait below.
         driver.wake_when_freed(refusals);
 
-        let deadline = driver.deadline();
+        let deadline = if datagram_mutation!(mutation, IgnoreDeadline) {
+            None
+        } else {
+            driver.deadline()
+        };
         let got = {
-            let receive = input.is_none() && !socket_closed;
+            let receive = (input.is_none() || datagram_mutation!(mutation, ReceiveWhileHeld))
+                && !socket_closed;
             let mut recv = pin!(socket.recv(fcx));
             let mut sleep = pin!(deadline.map(|t| fcx.sleep_until(t)));
             let mut cancelled = pin!(fcx.cancelled());
@@ -542,11 +788,22 @@ where
         };
         match got {
             Some(Ok((bytes, from))) => {
+                #[cfg(feature = "explore")]
+                if let Some(recreate) = recreate {
+                    let stack = recreate(driver.layer());
+                    let budget = driver.budget().clone();
+                    driver =
+                        Driver::new(stack, std::sync::Arc::new(fcx.clone()), budget, fcx.now());
+                    jobs = Jobs::new(driver.budget());
+                }
                 // What the socket received is paid for as it is taken in.
                 let mut bytes = Chunk::unpaid(bytes);
                 if bytes.repay(driver.budget()) {
                     input = Some(DatagramEvent::Datagram(Datagram::new(bytes, from)));
                 } else {
+                    if datagram_mutation!(mutation, EndOnRefusal) {
+                        return Ok(DatagramEnd::Finished);
+                    }
                     report(DatagramReport::Dropped {
                         from,
                         bytes: bytes.len(),

@@ -18,9 +18,14 @@
 
 use std::cmp::Ordering;
 use std::hash::{Hash, Hasher};
+use std::ops::{Bound, RangeBounds};
 
 use super::FIXED_PLACES;
 use crate::{Audit, Fork};
+
+pub(super) mod indexed;
+
+pub use indexed::{IndexedArena, IndexedTable};
 
 #[cfg(all(verus_keep_ghost, verus_fixed))]
 use vstd::{laws_cmp::obeys_cmp, laws_eq::obeys_concrete_eq, prelude::*, std_specs::cmp::OrdSpec};
@@ -172,10 +177,12 @@ impl<T, const N: usize> Seq<T, N> {
     /// The items are the places up to the first empty one. Each step of
     /// the iterator looks at one place, with no loop of its own, so a
     /// loop over a sequence unrolls once per place and not once per
-    /// place for each place.
+    /// place for each place. It counts over the place numbers `0..N`, as
+    /// every loop here does, so a proof sees at most `N` steps even where
+    /// it cannot tell which sequence it is reading.
     #[cfg_attr(all(verus_keep_ghost, verus_fixed), verifier::external)]
     pub fn iter(&self) -> impl Iterator<Item = &T> {
-        self.items.iter().map_while(Option::as_ref)
+        (0..N).map_while(|place| self.items[place].as_ref())
     }
 }
 
@@ -319,7 +326,7 @@ impl<T: Hash, const N: usize> Hash for Fifo<T, N> {
 
 /// Values by key. The entries are kept in key order in the places below
 /// the length.
-#[derive(Fork, Audit)]
+#[derive(Fork, Audit, PartialEq, Eq, Hash)]
 #[cfg_attr(all(verus_keep_ghost, verus_fixed), verus_verify)]
 pub struct Table<K, V, const N: usize = FIXED_PLACES> {
     entries: [Option<(K, V)>; N],
@@ -574,10 +581,69 @@ impl<K: Ord, V, const N: usize> Table<K, V, N> {
         Some(entry)
     }
 
-    pub fn iter(&self) -> impl Iterator<Item = (&K, &V)> {
-        (0..N)
-            .filter(|&at| at < self.len)
-            .filter_map(|at| self.entries[at].as_ref().map(|(key, value)| (key, value)))
+    /// The entries are the places up to the first empty one, as a
+    /// sequence's items are, so each step of the iterator looks at one
+    /// place.
+    pub fn iter(&self) -> Entries<'_, K, V, N> {
+        Entries {
+            entries: &self.entries,
+            at: 0,
+            end: Bound::Unbounded,
+        }
+    }
+
+    /// The entries whose keys are within `range`: from the place `find`
+    /// gives for its start, while the keys are below its end, so each step
+    /// of the iterator looks at one place and makes one comparison.
+    ///
+    /// # Panics
+    ///
+    /// Never: an empty range gives no entries. The standard form panics
+    /// for a range that starts after it ends, which code over both forms
+    /// does not ask for.
+    pub fn range(&self, range: impl RangeBounds<K>) -> Entries<'_, K, V, N>
+    where
+        K: Clone,
+    {
+        let at = match range.start_bound() {
+            Bound::Included(start) => self.find(start).0,
+            Bound::Excluded(start) => {
+                let (at, found) = self.find(start);
+                at + usize::from(found)
+            }
+            Bound::Unbounded => 0,
+        };
+        Entries {
+            entries: &self.entries,
+            at,
+            end: range.end_bound().cloned(),
+        }
+    }
+}
+
+/// The entries of a [`Table`] from one place on, while their keys are
+/// below an end.
+pub struct Entries<'a, K, V, const N: usize> {
+    entries: &'a [Option<(K, V)>; N],
+    at: usize,
+    end: Bound<K>,
+}
+
+impl<'a, K: Ord, V, const N: usize> Iterator for Entries<'a, K, V, N> {
+    type Item = (&'a K, &'a V);
+
+    fn next(&mut self) -> Option<Self::Item> {
+        let (key, value) = self.entries.get(self.at)?.as_ref()?;
+        let below = match &self.end {
+            Bound::Included(end) => key <= end,
+            Bound::Excluded(end) => key < end,
+            Bound::Unbounded => true,
+        };
+        if !below {
+            return None;
+        }
+        self.at += 1;
+        Some((key, value))
     }
 }
 

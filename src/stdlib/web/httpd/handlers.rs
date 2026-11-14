@@ -50,6 +50,18 @@ struct Ended {
 }
 
 impl ClientEnd {
+    #[cfg(feature = "explore")]
+    pub(super) fn exploration_key(&self) -> Option<(bool, usize)> {
+        self.0.as_ref().map(|shared| {
+            let state = shared.lock();
+            assert!(
+                state.waiting.is_empty(),
+                "client end waiters need an exploration key"
+            );
+            (state.ended, Arc::strong_count(shared))
+        })
+    }
+
     /// One that a server ends ([`end`](Self::end)). The default never
     /// ends, and allocates nothing.
     pub(super) fn watched() -> ClientEnd {
@@ -99,7 +111,7 @@ impl ClientEnd {
 /// An alternative service a response advertises (RFC 7838). The server
 /// writes it as the response's `Alt-Svc` field, as it writes `Date`, unless
 /// the handler set an `alt-svc` field itself.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum AltSvc {
     /// HTTP/3 at the same host on UDP port 443, good for a day.

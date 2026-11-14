@@ -10,6 +10,29 @@ use crate::budget::BufferBudget;
 use crate::counting::{counted_proof, measure, so_far};
 use crate::sync::Arc;
 
+/// The run state's random stream. The states these proofs step draw
+/// nothing; any draw is a failure.
+#[derive(Debug)]
+struct NoRandom;
+
+impl crate::crypto::SecureRandom for NoRandom {
+    fn fill(&mut self, _: &mut [u8]) -> Result<(), crate::rand::GetRandomFailed> {
+        panic!("the state drew from its run state");
+    }
+
+    fn fork(&self) -> alloc::boxed::Box<dyn crate::crypto::SecureRandom> {
+        alloc::boxed::Box::new(Self)
+    }
+}
+
+/// A run state that stores no sessions and whose stream never gives.
+fn run_state() -> crate::RunState {
+    crate::RunState::new(
+        alloc::boxed::Box::new(NoRandom),
+        pki_types::UnixTime::since_unix_epoch(core::time::Duration::ZERO),
+    )
+}
+
 struct Room {
     used: AtomicUsize,
     limit: usize,
@@ -84,12 +107,13 @@ counted_proof! {
         });
         let account: Account = Some(crate::budget::BudgetHandle::from_shared(room.clone()));
         let mut common = crate::CommonState::new(crate::Side::Server);
+        let mut shared = run_state();
         let mut data = crate::server::ServerConnectionData::default();
         let input: [u8; 1] = kani::any();
         let ((), cost) = measure(|| {
             let paid = super::StateStorage::<States>::reserve(&account).unwrap();
             let state = super::StateStorage::new(Failing(kani::any()), paid);
-            let mut cx = Context { common: &mut common, data: &mut data, sendable_plaintext: None };
+            let mut cx = Context { shared: &mut shared, common: &mut common, data: &mut data, sendable_plaintext: None };
             let message = Message {
                 version: crate::ProtocolVersion::TLSv1_3,
                 payload: crate::msgs::message::MessagePayload::ApplicationData(crate::msgs::base::Payload::Borrowed(&input)),
@@ -206,13 +230,14 @@ counted_proof! {
         let room = Arc::new(Room { used: AtomicUsize::new(0), limit: bytes });
         let account = Some(crate::budget::BudgetHandle::from_shared(room.clone()));
         let mut common = crate::CommonState::new(crate::Side::Server);
+        let mut shared = run_state();
         let mut data = 0;
         let input: [u8; 1] = kani::any();
         let ((), cost) = measure(|| {
             let paid = super::StateStorage::<States>::reserve(&account).unwrap();
             let state = super::StateStorage::new(States::from(transitions::Start), paid);
             let address = core::ptr::from_ref(&*state.inner).cast::<()>();
-            let mut cx = Context { common: &mut common, data: &mut data, sendable_plaintext: None };
+            let mut cx = Context { shared: &mut shared, common: &mut common, data: &mut data, sendable_plaintext: None };
             let message = || Message {
                 version: crate::ProtocolVersion::TLSv1_3,
                 payload: crate::msgs::message::MessagePayload::ApplicationData(crate::msgs::base::Payload::Borrowed(&input)),

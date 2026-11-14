@@ -1,14 +1,15 @@
-//! The world's socket as an [`Interface`]: the link between attach's own
+//! The world's socket as a link [`End`]: the link between attach's own
 //! TCP/IP stack and the world.
 //!
 //! `tun` moves packets between a device and the socket. A proxy type has
 //! no device: the packets come from the SDK's userspace stack, which takes
-//! an `Interface`. This is that interface. Each `packet` message from the
-//! world is one packet out of `poll_recv`, and each packet sent goes to
-//! the world as one `packet` message.
+//! an `End`. [`Link::spawn`] starts a task that carries packets between the
+//! socket and one end of a pair, and returns the other end for the stack.
+//! Each `packet` message from the world is one packet out of that end, and
+//! each packet sent into it goes to the world as one `packet` message.
 //!
 //! Reading never waits on its own: when the socket has nothing, tokio is
-//! asked to wake the reader once it is readable, and the readiness is
+//! asked to wake the task once it is readable, and the readiness is
 //! cleared only after a read said `WouldBlock`, so no wake-up is lost.
 //! Writing never waits either: when the socket is full, packets wait in a
 //! queue, in order, and a task writes them out as the world makes room.
@@ -24,7 +25,8 @@ use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll};
 
 use fictionet::relay::{self, PacketQueue, unix};
-use fictionet::{Cx, Interface, Packet, RecvError};
+use fictionet::stdlib::network::ports;
+use fictionet::{Cx, End, Packet};
 use tokio::io::unix::AsyncFd;
 use tokio::sync::Notify;
 
@@ -35,7 +37,7 @@ use crate::world;
 /// world's own queue does. Past it, packets are dropped.
 const QUEUE_BUDGET: usize = 32 << 20;
 
-/// The world's socket, as the stack's interface.
+/// The world's socket, before [`Link::spawn`] gives the stack its end.
 pub(crate) struct Link {
     shared: Arc<Shared>,
     buf: Vec<u8>,
@@ -77,6 +79,86 @@ impl Link {
     pub(crate) fn shared(&self) -> Arc<Shared> {
         self.shared.clone()
     }
+
+    /// Starts a task in `fcx`'s region that carries packets between the
+    /// socket and one end of a new pair, and returns the other end. The
+    /// task stops when the socket closes, when the returned end is
+    /// dropped, or when the region is cancelled.
+    pub(crate) fn spawn(self, fcx: &Cx) -> End {
+        let (outer, inner) = fictionet::pair();
+        fcx.spawn(move |fcx| carry(fcx, self, inner));
+        outer
+    }
+
+    /// The next packet from the world, or `None` once the socket is closed.
+    fn poll_recv(&mut self, cx: &mut Context<'_>) -> Poll<Option<Packet>> {
+        let shared = &self.shared;
+        loop {
+            if shared.closed.load(Ordering::SeqCst) {
+                return Poll::Ready(None);
+            }
+            let mut guard = match shared.fd.poll_read_ready(cx) {
+                Poll::Ready(Ok(g)) => g,
+                Poll::Ready(Err(e)) => {
+                    shared.close(Some(format!("waiting to read from the world: {e}")));
+                    return Poll::Ready(None);
+                }
+                Poll::Pending => return Poll::Pending,
+            };
+            match unix::recv(shared.fd.get_ref().as_raw_fd(), &mut self.buf, true) {
+                Ok(0) => {
+                    shared.close(None);
+                    return Poll::Ready(None);
+                }
+                Ok(n) => match world::world_packet(&self.buf[..n]) {
+                    Ok(p) => return Poll::Ready(Some(Packet::new(p.to_vec()))),
+                    Err(why) => {
+                        shared.close(Some(why));
+                        return Poll::Ready(None);
+                    }
+                },
+                // Nothing to read: clear the readiness, and poll again so
+                // tokio registers this task's waker.
+                Err(e) if e.kind() == io::ErrorKind::WouldBlock => guard.clear_ready(),
+                Err(e) if e.kind() == io::ErrorKind::ConnectionReset => {
+                    shared.close(None);
+                    return Poll::Ready(None);
+                }
+                Err(e) => {
+                    shared.close(Some(format!("reading from the world: {e}")));
+                    return Poll::Ready(None);
+                }
+            }
+        }
+    }
+}
+
+/// Carries packets between the world's socket and `end` until either
+/// closes, or `fcx`'s region is cancelled.
+async fn carry(fcx: Cx, mut link: Link, mut end: End) -> fictionet::Result {
+    std::future::poll_fn(|cx| {
+        // What the stack sent goes out first; a send never waits.
+        loop {
+            match fcx.poll_recv(&mut end, cx) {
+                Poll::Ready(Ok(packet)) => link.shared.send(packet),
+                Poll::Ready(Err(_)) => return Poll::Ready(()),
+                Poll::Pending => break,
+            }
+        }
+        for _ in 0..ports::BUDGET {
+            match link.poll_recv(cx) {
+                Poll::Ready(Some(packet)) => end.send(packet),
+                Poll::Ready(None) => return Poll::Ready(()),
+                Poll::Pending => return Poll::Pending,
+            }
+        }
+        // A run of packets from the world: give the thread back to the
+        // stack's tasks, and come back for the rest.
+        cx.waker().wake_by_ref();
+        Poll::Pending
+    })
+    .await;
+    Ok(())
 }
 
 impl Shared {
@@ -191,56 +273,6 @@ async fn write_queued(shared: Arc<Shared>) {
     }
 }
 
-impl Interface for Link {
-    fn poll_recv(&mut self, fcx: &Cx, cx: &mut Context<'_>) -> Poll<Result<Packet, RecvError>> {
-        if fcx.is_cancelled() {
-            return Poll::Ready(Err(RecvError::Cancelled));
-        }
-        let shared = &self.shared;
-        loop {
-            if shared.closed.load(Ordering::SeqCst) {
-                return Poll::Ready(Err(RecvError::Closed));
-            }
-            let mut guard = match shared.fd.poll_read_ready(cx) {
-                Poll::Ready(Ok(g)) => g,
-                Poll::Ready(Err(e)) => {
-                    shared.close(Some(format!("waiting to read from the world: {e}")));
-                    return Poll::Ready(Err(RecvError::Closed));
-                }
-                Poll::Pending => return Poll::Pending,
-            };
-            match unix::recv(shared.fd.get_ref().as_raw_fd(), &mut self.buf, true) {
-                Ok(0) => {
-                    shared.close(None);
-                    return Poll::Ready(Err(RecvError::Closed));
-                }
-                Ok(n) => match world::world_packet(&self.buf[..n]) {
-                    Ok(p) => return Poll::Ready(Ok(Packet::new(p.to_vec()))),
-                    Err(why) => {
-                        shared.close(Some(why));
-                        return Poll::Ready(Err(RecvError::Closed));
-                    }
-                },
-                // Nothing to read: clear the readiness, and poll again so
-                // tokio registers this task's waker.
-                Err(e) if e.kind() == io::ErrorKind::WouldBlock => guard.clear_ready(),
-                Err(e) if e.kind() == io::ErrorKind::ConnectionReset => {
-                    shared.close(None);
-                    return Poll::Ready(Err(RecvError::Closed));
-                }
-                Err(e) => {
-                    shared.close(Some(format!("reading from the world: {e}")));
-                    return Poll::Ready(Err(RecvError::Closed));
-                }
-            }
-        }
-    }
-
-    fn send(&mut self, packet: Packet) {
-        self.shared.send(packet);
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -316,7 +348,7 @@ mod tests {
                 Some(format!("the world sent {message:?} after accept; closing")),
             ));
         }
-        fictionet::run(fictionet::Seed::from_u64(0), |fcx| async move {
+        crate::proxy::run_world(fictionet::Seed::from_u64(0), |fcx| async move {
             for (message, expected_error) in cases {
                 let (sock, peer) = pair();
                 unix::raise_buffers(peer.as_raw_fd());
@@ -341,17 +373,20 @@ mod tests {
                 }
 
                 unix::send(peer.as_raw_fd(), &message, false).unwrap();
-                let mut link = Link::new(sock).unwrap();
-                let result = std::future::poll_fn(|cx| link.poll_recv(&fcx, cx)).await;
+                let link = Link::new(sock).unwrap();
+                let shared = link.shared();
+                let mut end = link.spawn(&fcx);
+                let result = fcx.recv(&mut end).await;
                 match result {
                     Ok(packet) => assert_eq!(Some(packet.to_vec()), received),
                     Err(e) => {
-                        assert_eq!(e, RecvError::Closed);
+                        assert_eq!(e, fictionet::RecvError::Closed);
                         assert!(expected_error.is_some());
                     }
                 }
-                assert_eq!(link.shared.error(), expected_error);
-                link.shared.close(None);
+                assert_eq!(shared.error(), expected_error);
+                drop(end);
+                shared.close(None);
             }
             Ok(())
         })

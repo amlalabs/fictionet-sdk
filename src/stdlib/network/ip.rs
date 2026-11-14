@@ -2,20 +2,20 @@
 //! reading, checking and building IP headers.
 //!
 //! The packet helpers read and build IPv4 and IPv6 headers, `Reassembly` joins
-//! fragments, and the split functions run tasks on interfaces. This is a packet
+//! fragments, and the split functions run tasks on link ends. This is a packet
 //! layer, with no `Wire` or `Decode` implementation, application session, or
 //! server layer. TCP and UDP are separate modules.
 //!
 //! Use this module to build a [machine](fictionet::stdlib#what-you-build-with-it),
 //! one IP address on the simulated network. A machine's packets arrive on one
-//! [`Interface`], all mixed together. [`split_protocols`] sorts them into
-//! four new interfaces: TCP, UDP, ICMP and everything else. You then hand
+//! [`End`], all mixed together. [`split_protocols`] sorts them into
+//! four new ends: TCP, UDP, ICMP and everything else. You then hand
 //! each one to the code for that protocol. No protocol layer
 //! knows about the others, and each sees only its own packets.
 //!
-//! [`prepare_split_protocols`] builds the same interfaces without starting
+//! [`prepare_split_protocols`] builds the same ends without starting
 //! a task. Call [`Prepared::start`] when they are ready to forward packets,
-//! or drop the driver and interfaces to discard the preparation.
+//! or drop the driver and ends to discard the preparation.
 //!
 //! Here a DNS server's machine at `1.1.1.1` gets TCP and UDP on port 53:
 //!
@@ -31,27 +31,27 @@
 //! let udp = udp::endpoint(&fcx, udp, "1.1.1.1".parse()?);
 //! let mut socket = udp.bind(53)?;
 //!
-//! // `icmp` is an interface of ICMP packets: answer pings on it with
+//! // `icmp` is an end that carries ICMP packets: answer pings on it with
 //! // icmp::echo_reply, or drop it and the machine stays silent to ping.
 //! # drop((tcp_listener, socket, icmp));
 //! # Ok(())
 //! # }
 //! ```
 //!
-//! Each step in that wiring is an ordinary interface carrying IP packets,
+//! Each step in that wiring is an ordinary end carrying IP packets,
 //! so you can put your own code between any two of them.
 //!
 //! Both splits start a background task and return immediately. A packet
-//! sent into any of the returned interfaces goes out unchanged on the
-//! interface that was split. The task stops when the caller's
-//! [region](fictionet::Cx#regions) is cancelled, when the interface it splits
-//! closes, or when all of the interfaces it returned have closed.
+//! sent into any of the returned ends goes out unchanged on the
+//! end that was split. The task stops when the caller's
+//! [region](fictionet::Cx#regions) is cancelled, when the end it splits
+//! closes, or when all of the ends it returned have closed.
 //!
 //! # Reading and building packets
 //!
 //! This module is also the stdlib's one IP layer: the TCP, UDP and ICMP
 //! modules, the router and `Net` all read and build packets with it, so
-//! code of your own between two interfaces can too.
+//! code of your own between two ends can too.
 //!
 //! - [`Header`] reads an IPv4 or IPv6 header with every length checked.
 //!   [`Header::check`] also checks IPv6 extension headers as a host must
@@ -94,7 +94,7 @@ use fictionet::stdlib::network::{
     ports::{Event, Ports},
 };
 use fictionet::time::{Duration, Instant};
-use fictionet::{Cx, End, Entropy, Interface, Packet};
+use fictionet::{Cx, End, Entropy, Packet};
 
 /// Typed IPv4 options and their standards-level wire codec.
 pub use smoltcp::wire::{
@@ -269,9 +269,9 @@ fn unmapped(address: IpAddr) -> IpAddr {
     }
 }
 
-/// Each interface a split returns holds at most this many bytes of packets
+/// Each end a split returns holds at most this many bytes of packets
 /// each way, counting 64 bytes more for each packet; past that, packets
-/// are dropped. A world that keeps an interface it never reads, such as
+/// are dropped. A world that keeps an end it never reads, such as
 /// the "everything else" one, would otherwise keep every such packet the
 /// agent sends.
 const QUEUE: usize = 4 << 20;
@@ -280,10 +280,10 @@ fn capped() -> (End, End) {
     fictionet::pair_with_limit(QUEUE)
 }
 
-/// Splits an interface's packets by IP version.
+/// Splits an end's packets by IP version.
 ///
 /// Starts a background task and returns immediately with three new
-/// interfaces:
+/// ends:
 ///
 /// 1. IPv4 packets (version field 4),
 /// 2. IPv6 packets (version field 6),
@@ -296,17 +296,13 @@ fn capped() -> (End, End) {
 /// bytes more for each packet. Past that, packets are dropped, as on a
 /// congested link.
 #[track_caller]
-pub fn split_versions(fcx: &Cx, inner: impl Interface) -> (End, End, End) {
+pub fn split_versions(fcx: &Cx, inner: impl Into<End>) -> (End, End, End) {
+    let inner = inner.into();
     let (v4, v4_mine) = capped();
     let (v6, v6_mine) = capped();
     let (other, other_mine) = capped();
     fcx.spawn(move |fcx| async move {
-        let ports = Ports::new(vec![
-            Box::new(inner) as Box<dyn Interface>,
-            Box::new(v4_mine),
-            Box::new(v6_mine),
-            Box::new(other_mine),
-        ]);
+        let ports = Ports::new(vec![inner, v4_mine, v6_mine, other_mine]);
         split(fcx, ports, |packet| match version(packet) {
             Some(4) => 1,
             Some(6) => 2,
@@ -317,17 +313,13 @@ pub fn split_versions(fcx: &Cx, inner: impl Interface) -> (End, End, End) {
     (v4, v6, other)
 }
 
-/// The loop behind [`split_versions`]. Port 0 is the interface being split.
+/// The loop behind [`split_versions`]. Port 0 is the end being split.
 /// Each packet from it goes to the port `sort` names. Packets from every
 /// other port go out on port 0.
 ///
 /// It ends when the region is cancelled, when port 0 closes, or when every
 /// other port has closed.
-async fn split(
-    fcx: Cx,
-    mut ports: Ports<Box<dyn Interface>>,
-    sort: impl Fn(&Packet) -> usize,
-) -> fictionet::Result {
+async fn split(fcx: Cx, mut ports: Ports, sort: impl Fn(&Packet) -> usize) -> fictionet::Result {
     loop {
         match ports.next(&fcx, None, |_| Poll::Pending).await? {
             Event::Packet(0, packet) => {
@@ -346,20 +338,21 @@ async fn split(
     }
 }
 
-/// The loop behind [`split_protocols`]: the interfaces around an
-/// [`IpLayer`]. Port 0 is the interface being split; ports 1 to 4 take TCP,
+/// The loop behind [`split_protocols`]: the ends around an
+/// [`IpLayer`]. Port 0 is the end being split; ports 1 to 4 take TCP,
 /// UDP, ICMP and everything else. Each packet from port 0 goes into the
 /// layer, and each one the layer hands up goes to the port of its
 /// [`Sort`]. Packets from every other port, and the layer's answers,
-/// go out on port 0. The layer's deadline is the loop's.
+/// go out on port 0. The loop waits for the driver's deadline: the timer
+/// the layer armed.
 ///
 /// The layer is drained after every step, so it always has room for the
-/// next packet. What waits is bounded by the interfaces' own caps and by
+/// next packet. What waits is bounded by the ends' own caps and by
 /// the reassembly's, so the layer runs with no budget of its own.
 ///
 /// It ends when the region is cancelled, when port 0 closes, or when every
 /// other port has closed.
-async fn split_transports(fcx: Cx, mut ports: Ports<Box<dyn Interface>>) -> fictionet::Result {
+async fn split_transports(fcx: Cx, mut ports: Ports) -> fictionet::Result {
     let entropy: Arc<dyn Entropy> = Arc::new(fcx.clone());
     let mut ip = Driver::new(IpLayer::host(), entropy, fcx.unlimited_budget(), fcx.now());
     ip.keep_observations(0);
@@ -405,10 +398,10 @@ async fn split_transports(fcx: Cx, mut ports: Ports<Box<dyn Interface>>) -> fict
     }
 }
 
-/// Splits an interface's packets by the protocol they carry.
+/// Splits an end's packets by the protocol they carry.
 ///
 /// Starts a background task and returns immediately with four new
-/// interfaces:
+/// ends:
 ///
 /// 1. TCP packets (protocol 6),
 /// 2. UDP packets (protocol 17),
@@ -439,7 +432,7 @@ async fn split_transports(fcx: Cx, mut ports: Ports<Box<dyn Interface>>) -> fict
 /// that caused it. An error about a TCP packet goes to the TCP end, and one
 /// about a UDP packet to the UDP end, so code that reads the TCP end sees
 /// the errors about its own connections without reading the ICMP
-/// interface. [`tcp::endpoint`](fictionet::stdlib::network::tcp::endpoint) uses ICMPv4
+/// end. [`tcp::endpoint`](fictionet::stdlib::network::tcp::endpoint) uses ICMPv4
 /// destination-unreachable errors that quote a pending connect's current SYN,
 /// except code 4 (fragmentation needed). It drops other ICMP errors.
 /// [`udp::endpoint`](fictionet::stdlib::network::udp::endpoint) drops all of them.
@@ -473,7 +466,7 @@ async fn split_transports(fcx: Cx, mut ports: Ports<Box<dyn Interface>>) -> fict
 /// is dropped. Each fragment costs the same small amount of work, however
 /// many are waiting.
 #[track_caller]
-pub fn split_protocols(fcx: &Cx, inner: impl Interface) -> (End, End, End, End) {
+pub fn split_protocols(fcx: &Cx, inner: impl Into<End>) -> (End, End, End, End) {
     let (ends, task) = prepare_split_protocols(fcx, inner);
     task.start(fcx);
     ends
@@ -493,29 +486,24 @@ impl<F: Future<Output = fictionet::Result> + Send + 'static> Prepared<F> {
     }
 }
 
-/// Builds the interfaces and driver of [`split_protocols`] without starting
+/// Builds the ends and driver of [`split_protocols`] without starting
 /// a task. Call [`Prepared::start`] with `fcx` to start forwarding, or drop
-/// the driver and interfaces to discard the preparation.
+/// the driver and ends to discard the preparation.
 pub fn prepare_split_protocols(
     fcx: &Cx,
-    inner: impl Interface,
+    inner: impl Into<End>,
 ) -> (
     (End, End, End, End),
     Prepared<impl Future<Output = fictionet::Result> + Send + 'static>,
 ) {
+    let inner = inner.into();
     let (tcp, tcp_mine) = capped();
     let (udp, udp_mine) = capped();
     let (icmp, icmp_mine) = capped();
     let (other, other_mine) = capped();
     let fcx = fcx.clone();
     let task = async move {
-        let ports = Ports::new(vec![
-            Box::new(inner) as Box<dyn Interface>,
-            Box::new(tcp_mine),
-            Box::new(udp_mine),
-            Box::new(icmp_mine),
-            Box::new(other_mine),
-        ]);
+        let ports = Ports::new(vec![inner, tcp_mine, udp_mine, icmp_mine, other_mine]);
         split_transports(fcx, ports).await
     };
     ((tcp, udp, icmp, other), Prepared { task })
@@ -2519,10 +2507,10 @@ mod tests {
         assert_eq!(r.size, 0);
     }
 
-    /// A world that keeps an interface it never reads does not keep every
+    /// A world that keeps an end it never reads does not keep every
     /// packet the agent sends there.
     #[test]
-    fn an_interface_never_read_holds_at_most_its_queue() {
+    fn an_end_never_read_holds_at_most_its_queue() {
         let result = fictionet::block_on(fictionet::run(
             fictionet::Seed::random(),
             |fcx| async move {

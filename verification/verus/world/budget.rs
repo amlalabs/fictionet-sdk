@@ -5,7 +5,7 @@
 use fictionet_buf::{Id, Seq};
 use vstd::prelude::*;
 
-use super::{BudgetId, Budgets, Charge, NODES, Node};
+use super::{BudgetId, Budgets, Charge, NODES, Node, Watch};
 
 verus! {
     pub(super) type NodeKey = (usize, u32);
@@ -17,10 +17,40 @@ verus! {
         }
     }
 
+    impl vstd::std_specs::cmp::PartialOrdSpecImpl for BudgetId {
+        open spec fn obeys_partial_cmp_spec() -> bool { true }
+        open(super) spec fn partial_cmp_spec(&self, other: &Self) -> Option<core::cmp::Ordering> {
+            Some(vstd::std_specs::cmp::OrdSpec::cmp_spec(&self.0, &other.0))
+        }
+    }
+
+    impl vstd::std_specs::cmp::OrdSpecImpl for BudgetId {
+        open spec fn obeys_cmp_spec() -> bool { true }
+        open(super) spec fn cmp_spec(&self, other: &Self) -> core::cmp::Ordering {
+            vstd::std_specs::cmp::OrdSpec::cmp_spec(&self.0, &other.0)
+        }
+    }
+
     impl BudgetId {
         /// The slot and generation that determine identifier equality.
         pub open(super) spec fn identity(self) -> (usize, u32) {
             (self.0.slot_index(), self.0.slot_generation())
+        }
+
+        /// Budget ids obey the order laws, as the arena ids in them do.
+        pub(in crate::world) proof fn ordered()
+            ensures fictionet_buf::indexed_specs::ordered::<BudgetId>(),
+        {
+            fictionet_buf::indexed_specs::ids_in_order::<Node>();
+            reveal(vstd::laws_eq::obeys_concrete_eq);
+            reveal(vstd::laws_eq::obeys_eq_spec_properties);
+            reveal(vstd::laws_cmp::obeys_partial_cmp_spec_properties);
+            reveal(vstd::laws_cmp::obeys_cmp_partial_ord);
+            reveal(vstd::laws_cmp::obeys_cmp_ord);
+            assert forall|x: BudgetId, y: BudgetId|
+                vstd::std_specs::cmp::PartialEqSpec::eq_spec(&x, &y) <==> x == y by {
+                assert(vstd::std_specs::cmp::PartialEqSpec::eq_spec(&x.0, &y.0) <==> x.0 == y.0);
+            }
         }
     }
 
@@ -48,6 +78,7 @@ verus! {
                 &&& after[id].used as int == before[id].used as int
                     + if visited.contains(id) { delta } else { 0 }
                 &&& within_limit(after[id])
+                &&& after[id] == (Node { used: after[id].used, ..before[id] })
             }
         }
 
@@ -71,7 +102,7 @@ verus! {
                 before.contains_key(id), !visited.contains(id),
                 value.parent == current[id].parent, value.limit == current[id].limit,
                 value.used as int == current[id].used as int + delta,
-                within_limit(value),
+                within_limit(value), value == (Node { used: value.used, ..current[id] }),
             ensures Self::prefix_changed(before, current.insert(id, value), visited.insert(id), delta),
         {
             assert(current.insert(id, value).dom() =~= before.dom());
@@ -82,6 +113,7 @@ verus! {
                 &&& updated[key].used as int == before[key].used as int
                     + if visited.insert(id).contains(key) { delta } else { 0 }
                 &&& within_limit(updated[key])
+                &&& updated[key] == (Node { used: updated[key].used, ..before[key] })
             } by {}
         }
 
@@ -329,15 +361,15 @@ verus! {
         }
 
         pub(in crate::world) open(super) spec fn lookup(&self, id: BudgetId) -> Option<Node> {
-            self.nodes.resolve(id.0)
+            self.nodes.arena().resolve(id.0)
         }
 
         pub(in crate::world) open(super) spec fn node_is(&self, id: BudgetId, limit: usize, used: usize, parent: Option<BudgetId>) -> bool {
-            self.lookup(id) == Some(Node { limit, used, parent })
+            self.lookup(id) == Some(Node { limit, used, parent, held_by: 0, watch: Watch::Clear, waits: 0 })
         }
 
-        pub(super) open spec fn node_map(&self) -> Map<NodeKey, Node> {
-            self.nodes.values()
+        pub(in crate::world) open(super) spec fn node_map(&self) -> Map<NodeKey, Node> {
+            self.nodes.arena().values()
         }
 
         pub(super) proof fn lookup_map(&self, id: BudgetId)
@@ -345,12 +377,12 @@ verus! {
             ensures self.lookup(id).is_some() == self.node_map().contains_key(id.identity()),
                 self.lookup(id).is_some() ==> self.lookup(id).unwrap() == self.node_map()[id.identity()],
         {
-            self.nodes.values_facts(id.0);
+            self.nodes.arena().values_facts(id.0);
         }
 
         /// Arena iteration lists every live semantic identity once and carries its value.
         pub(super) proof fn iteration_map(&self, items: vstd::seq::Seq<(Id<Node>, &Node)>)
-            requires self.storage_valid(), self.nodes.iteration_from(items, 0),
+            requires self.storage_valid(), self.nodes.arena().iteration_from(items, 0),
             ensures
                 items.map_values(|item: (Id<Node>, &Node)| BudgetId(item.0).identity()).no_duplicates(),
                 items.map_values(|item: (Id<Node>, &Node)| BudgetId(item.0).identity()).to_set()
@@ -360,7 +392,7 @@ verus! {
                     self.node_map().contains_key(BudgetId(items[i].0).identity())
                     && self.node_map()[BudgetId(items[i].0).identity()] == *items[i].1,
         {
-            self.nodes.values_slots();
+            self.nodes.arena().values_slots();
             let keys = items.map_values(|item: (Id<Node>, &Node)| BudgetId(item.0).identity());
             assert forall|i: int, j: int| 0 <= i < j < keys.len() implies keys[i] != keys[j] by {
                 assert(items[i].0.slot_index() < items[j].0.slot_index());
@@ -380,7 +412,7 @@ verus! {
                 }
                 if self.node_map().contains_key(key) {
                     let i = choose|i: int| 0 <= i < items.len() && items[i].0.slot_index() == key.0;
-                    self.nodes.resolve_slot(items[i].0);
+                    self.nodes.arena().resolve_slot(items[i].0);
                     assert(keys[i] == key);
                 }
             });
@@ -388,7 +420,7 @@ verus! {
 
         /// Filtering a complete arena traversal collects precisely the requested subtree.
         pub(super) proof fn subtree_collection(&self, items: vstd::seq::Seq<(Id<Node>, &Node)>, id: BudgetId)
-            requires self.storage_valid(), self.nodes.iteration_from(items, 0),
+            requires self.storage_valid(), self.nodes.arena().iteration_from(items, 0),
             ensures {
                 let keys = items.map_values(|item: (Id<Node>, &Node)| BudgetId(item.0).identity());
                 let predicate = |key: NodeKey| ancestor(self.node_map(), key, id.identity(), self.node_map().len());
@@ -419,15 +451,16 @@ verus! {
         }
 
         pub(in crate::world) open(super) spec fn storage_valid(&self) -> bool {
-            self.nodes.valid()
+            &&& self.nodes.arena().valid()
+            &&& self.nodes.indexed()
         }
 
         pub(in crate::world) open(super) spec fn node_count(&self) -> nat {
-            self.nodes.stored_live()
+            self.nodes.arena().stored_live()
         }
 
-        pub(in crate::world) open(super) spec fn has_room(&self) -> bool {
-            self.nodes.has_room()
+        pub(in crate::world) open(super) spec fn can_add(&self) -> bool {
+            self.nodes.arena().has_room()
         }
 
         pub(in crate::world) open(super) spec fn counts_fit(&self) -> bool {
@@ -440,9 +473,10 @@ verus! {
             ensures forall|key: NodeKey| self.node_map().contains_key(key) ==> within_limit(self.node_map()[key]),
         {
             assert forall|key: NodeKey| self.node_map().contains_key(key) implies within_limit(self.node_map()[key]) by {
-                self.nodes.values_id(key);
+                fictionet_buf::indexed_specs::arena_fits(self.nodes.arena());
+                self.nodes.arena().values_id(key);
                 let id = choose|id: Id<Node>| id.slot_index() == key.0 && id.slot_generation() == key.1
-                    && self.nodes.resolve(id) == Some(self.node_map()[key]);
+                    && self.nodes.arena().resolve(id) == Some(self.node_map()[key]);
                 assert(self.lookup(BudgetId(id)) == Some(self.node_map()[key]));
                 assert(self.lookup(BudgetId(id)).is_some());
                 assert(within_limit(self.lookup(BudgetId(id)).unwrap()));
@@ -538,7 +572,7 @@ verus! {
 
         pub(in crate::world) open(super) spec fn room_spec(&self, id: BudgetId) -> int {
             if self.lookup(id).is_none() { 0 }
-            else { self.path_room(self.lookup(id).unwrap(), self.nodes.stored_live()) }
+            else { self.path_room(self.lookup(id).unwrap(), self.nodes.arena().stored_live()) }
         }
 
         pub(in crate::world) open(super) spec fn parents_reach(&self, id: BudgetId, above: BudgetId, steps: nat) -> bool
@@ -655,7 +689,7 @@ verus! {
     }
 
     /// A node's count remains within its declared limit.
-    pub(super) open spec fn within_limit(node: Node) -> bool {
+    pub(in crate::world) open(super) spec fn within_limit(node: Node) -> bool {
         node.used <= node.limit
     }
 
@@ -665,6 +699,7 @@ verus! {
         &&& before.limit == after.limit
         &&& before.parent == after.parent
         &&& within_limit(after)
+        &&& after == (Node { used: after.used, ..before })
     }
 
     /// Returning bytes changes only the count, without underflow.
@@ -674,6 +709,7 @@ verus! {
         &&& before.limit == after.limit
         &&& before.parent == after.parent
         &&& within_limit(after)
+        &&& after == (Node { used: after.used, ..before })
     }
 
     /// A successful charge records exactly the node and bytes requested.
@@ -681,8 +717,37 @@ verus! {
         charge.node == id && charge.bytes == bytes
     }
 
+    impl Charge {
+        /// The node the charge counts against.
+        pub(in crate::world) open(super) spec fn node_of(self) -> BudgetId {
+            self.node
+        }
+    }
+
+    impl Node {
+        /// Two nodes' keys compare equal exactly when they are the same.
+        pub(super) proof fn keys_compare()
+            ensures vstd::laws_eq::obeys_concrete_eq::<[Option<BudgetId>; 1]>(),
+        {
+            BudgetId::ordered();
+            reveal(vstd::laws_eq::obeys_concrete_eq);
+            broadcast use vstd::laws_eq::group_laws_eq;
+            assert(vstd::laws_eq::obeys_concrete_eq::<Option<BudgetId>>());
+            assert forall|x: [Option<BudgetId>; 1], y: [Option<BudgetId>; 1]|
+                vstd::std_specs::cmp::PartialEqSpec::eq_spec(&x, &y) <==> x == y by {
+                assert(x =~= y <==> x[0] == y[0]);
+            }
+        }
+
+        /// A node is found by its parent, and by nothing else.
+        pub(super) proof fn keys_are_parent(&self)
+            ensures fictionet_buf::indexed_specs::keys_of(*self) == [self.parent],
+        {
+        }
+    }
+
     /// Follows live parents, with enough fuel for every live node.
-    pub(super) open spec fn ancestor(
+    pub(in crate::world) open(super) spec fn ancestor(
         nodes: Map<NodeKey, Node>, below: NodeKey, above: NodeKey, fuel: nat,
     ) -> bool
         decreases fuel,
@@ -699,7 +764,7 @@ verus! {
     }
 
     /// The live holdings charged to a node or any of its descendants.
-    pub(super) open spec fn held_under(
+    pub(in crate::world) open(super) spec fn held_under(
         nodes: Map<NodeKey, Node>, holdings: vstd::seq::Seq<(NodeKey, nat)>, id: NodeKey,
     ) -> nat
         decreases holdings.len(),
@@ -715,12 +780,12 @@ verus! {
 
     /// The intended invariant uses semantic slot identities and owned holdings.
     /// The ownership relation and preservation over updates remain obligations.
-    pub(super) open spec fn ledger(
+    pub(in crate::world) open(super) spec fn ledger(
         nodes: Map<NodeKey, Node>, holdings: vstd::seq::Seq<(NodeKey, nat)>, root: NodeKey,
     ) -> bool {
         &&& nodes.contains_key(root)
         &&& nodes[root].parent.is_none()
-        &&& forall|id: NodeKey| nodes.contains_key(id) ==> {
+        &&& forall|id: NodeKey| #[trigger] nodes.contains_key(id) ==> {
             &&& within_limit(nodes[id])
             &&& nodes[id].used == held_under(nodes, holdings, id)
             &&& ancestor(nodes, id, root, nodes.dom().len())
@@ -763,7 +828,7 @@ verus! {
     }
 
     /// Retirement removes the whole subtree and returns its old total once.
-    pub(super) open spec fn retired_tree(
+    pub(in crate::world) open(super) spec fn retired_tree(
         before: Map<NodeKey, Node>, after: Map<NodeKey, Node>, id: NodeKey,
     ) -> bool {
         &&& after.dom() == before.dom().filter(
@@ -781,12 +846,12 @@ verus! {
     impl Budgets {
         /// An arena with no slots holds no node, so every count fits.
         pub(super) proof fn empty_fits(&self)
-            requires self.nodes.slot_view().len() == 0,
+            requires self.nodes.arena().slot_view().len() == 0,
             ensures self.counts_fit(),
         {
             assert forall|id: BudgetId| self.lookup(id).is_some()
                 implies within_limit(self.lookup(id).unwrap()) by {
-                self.nodes.resolve_slot(id.0);
+                self.nodes.arena().resolve_slot(id.0);
             }
         }
 
@@ -802,14 +867,49 @@ verus! {
                 assert forall|other: BudgetId| after.lookup(other).is_some()
                     implies within_limit(after.lookup(other).unwrap()) by {
                     if other.0.slot_index() == id.0.slot_index() {
-                        after.nodes.resolve_slot(other.0);
-                        after.nodes.resolve_slot(id.0);
+                        after.nodes.arena().resolve_slot(other.0);
+                        after.nodes.arena().resolve_slot(id.0);
                     } else {
                         assert(before.lookup(other).is_some());
                         assert(within_limit(before.lookup(other).unwrap()));
                     }
                 }
             }
+        }
+
+        /// The arena puts a new node in a slot no live node holds, so its
+        /// identity is new to the tree.
+        pub(super) proof fn added_fresh(before: Self, id: BudgetId)
+            requires before.storage_valid(),
+                forall|other: Id<Node>| before.nodes.arena().resolve(other).is_some() ==>
+                    other.slot_index() != id.0.slot_index(),
+            ensures !before.node_map().contains_key(id.identity()),
+        {
+            if before.node_map().contains_key(id.identity()) {
+                fictionet_buf::indexed_specs::arena_fits(before.nodes.arena());
+                before.nodes.arena().values_id(id.identity());
+                let other = choose|other: Id<Node>| other.slot_index() == id.identity().0
+                    && other.slot_generation() == id.identity().1
+                    && before.nodes.arena().resolve(other) == Some(before.node_map()[id.identity()]);
+                assert(before.nodes.arena().resolve(other).is_some());
+            }
+        }
+
+        /// `self` is `before` with one new node, `id`, which holds nothing.
+        pub(in crate::world) open(super) spec fn added_node(
+            &self, before: Self, id: BudgetId, limit: usize, parent: Option<BudgetId>,
+        ) -> bool {
+            &&& !before.node_map().contains_key(id.identity())
+            &&& self.node_map() == before.node_map().insert(id.identity(), Node { limit, used: 0, parent, held_by: 0, watch: Watch::Clear, waits: 0 })
+        }
+
+        /// An arena with no slots has no node.
+        pub(super) proof fn empty_map(&self)
+            requires self.storage_valid(), self.nodes.arena().slot_view().len() == 0,
+            ensures self.node_map() == Map::<NodeKey, Node>::empty(),
+        {
+            self.nodes.arena().values_slots();
+            assert(self.node_map() =~= Map::<NodeKey, Node>::empty());
         }
 
         /// A live node's count is within its limit.
@@ -856,7 +956,7 @@ verus! {
         {
             let path = self.path(id);
             Self::walk_keys_valid(self.node_map(), Some(id.identity()), self.node_count());
-            self.nodes.values_facts(id.0);
+            self.nodes.arena().values_facts(id.0);
             Self::walk_acyclic(self.node_map(), Some(id.identity()), self.node_count());
             self.room_covers_walk(id, self.node_count());
             self.map_counts_fit();
@@ -877,7 +977,7 @@ verus! {
         {
             let path = self.path(id);
             Self::walk_keys_valid(self.node_map(), Some(id.identity()), self.node_count());
-            self.nodes.values_facts(id.0);
+            self.nodes.arena().values_facts(id.0);
             Self::walk_acyclic(self.node_map(), Some(id.identity()), self.node_count());
             Self::walk_members_are_ancestors(self.node_map(), id.identity(), self.node_count());
             self.map_counts_fit();
@@ -931,6 +1031,7 @@ verus! {
                 changed.parent == current.node_map()[before.path(id)[done]].parent,
                 changed.limit == current.node_map()[before.path(id)[done]].limit,
                 changed.used as int == current.node_map()[before.path(id)[done]].used as int + delta,
+                changed == (Node { used: changed.used, ..current.node_map()[before.path(id)[done]] }),
                 current.node_map()[before.path(id)[done]].used == before.node_map()[before.path(id)[done]].used,
                 at == changed.parent,
             ensures
@@ -982,7 +1083,7 @@ verus! {
             requires self.valid_tree(), after.walked(*self, id, bytes as int),
             ensures self.charged(after, id, bytes),
         {
-            self.nodes.values_facts(id.0);
+            self.nodes.arena().values_facts(id.0);
             assert forall|key: NodeKey| self.node_map().contains_key(key) implies {
                 if ancestor(self.node_map(), id.identity(), key, self.node_map().len()) {
                     counted(self.node_map()[key], after.node_map()[key], bytes)
@@ -997,7 +1098,7 @@ verus! {
             requires self.valid_tree(), after.walked(*self, id, -(bytes as int)),
             ensures self.released(after, id, bytes),
         {
-            self.nodes.values_facts(id.0);
+            self.nodes.arena().values_facts(id.0);
             assert forall|key: NodeKey| self.node_map().contains_key(key) implies {
                 if ancestor(self.node_map(), id.identity(), key, self.node_map().len()) {
                     returned(self.node_map()[key], after.node_map()[key], bytes)
@@ -1035,25 +1136,61 @@ verus! {
             gone.map_values(|removed: BudgetId| removed.identity())
         }
 
+        /// The ids of an arena traversal's entries, in its order.
+        pub(in crate::world) open(super) spec fn ids(items: vstd::seq::Seq<(Id<Node>, &Node)>) -> vstd::seq::Seq<BudgetId> {
+            items.map_values(|item: (Id<Node>, &Node)| BudgetId(item.0))
+        }
+
         /// The identities an arena traversal lists, in its order.
         pub(super) open spec fn item_keys(items: vstd::seq::Seq<(Id<Node>, &Node)>) -> vstd::seq::Seq<NodeKey> {
             items.map_values(|item: (Id<Node>, &Node)| BudgetId(item.0).identity())
         }
 
         /// The identities at or under `id`.
-        pub(super) open spec fn under(&self, id: BudgetId) -> spec_fn(NodeKey) -> bool {
+        pub(super) open spec fn in_subtree(&self, id: BudgetId) -> spec_fn(NodeKey) -> bool {
             |key: NodeKey| ancestor(self.node_map(), key, id.identity(), self.node_map().len())
+        }
+
+        /// `gone` lists the nodes at or under `id`, each once.
+        pub(in crate::world) open(super) spec fn lists_subtree(&self, id: BudgetId, gone: Seq<BudgetId, NODES>) -> bool {
+            let nodes = self.node_map();
+            let keys = Self::identities(gone@);
+            &&& keys.no_duplicates()
+            &&& keys.to_set() == nodes.dom().filter(
+                |at: NodeKey| ancestor(nodes, at, id.identity(), nodes.dom().len()))
+        }
+
+        /// Giving back what a retiring node held changes no parent, so the
+        /// nodes listed under it before are the nodes under it after.
+        pub(super) proof fn listed_after_refund(&self, refunded: Self, id: BudgetId, gone: Seq<BudgetId, NODES>)
+            requires
+                self.valid_tree(), self.lookup(id).is_some(), self.lists_subtree(id, gone),
+                match self.lookup(id).unwrap().parent {
+                    Some(parent) => self.released(refunded, parent, self.lookup(id).unwrap().used),
+                    None => refunded.node_map() == self.node_map(),
+                },
+            ensures Self::identities(gone@).no_duplicates(),
+                Self::identities(gone@).to_set() == refunded.node_map().dom().filter(refunded.in_subtree(id)),
+        {
+            self.refund_frame(refunded, id);
+            assert(refunded.node_map().dom().filter(refunded.in_subtree(id))
+                =~= self.node_map().dom().filter(|at: NodeKey|
+                    ancestor(self.node_map(), at, id.identity(), self.node_map().dom().len())));
         }
 
         /// Retiring a node that is gone takes nothing out.
         pub(super) proof fn nothing_retired(&self, id: BudgetId, gone: Seq<BudgetId, NODES>)
-            requires self.valid_tree(), self.lookup(id).is_none(), gone@.len() == 0,
+            requires self.valid_tree(), self.lookup(id).is_none(), self.lists_subtree(id, gone),
             ensures self.retired_result(*self, id, gone),
         {
             self.lookup_map(id);
             assert forall|key: NodeKey| !#[trigger] ancestor(self.node_map(), key, id.identity(), self.node_map().len()) by {
                 ancestor_live_above(self.node_map(), key, id.identity(), self.node_map().len());
             }
+            assert(self.node_map().dom().filter(|key: NodeKey|
+                ancestor(self.node_map(), key, id.identity(), self.node_map().len())) =~= Set::<NodeKey>::empty());
+            Self::identities(gone@).unique_seq_to_set();
+            assert(gone@.len() == 0);
             assert(self.node_map().dom().filter(|key: NodeKey|
                 !ancestor(self.node_map(), key, id.identity(), self.node_map().len())) =~= self.node_map().dom());
             assert(self.node_map().dom().filter(|key: NodeKey|
@@ -1129,10 +1266,10 @@ verus! {
             done: int, gone: vstd::seq::Seq<BudgetId>,
         ) -> bool {
             let keys = Self::item_keys(items);
-            let under = refunded.under(id);
+            let under = refunded.in_subtree(id);
             &&& self.valid_tree() && self.node_map() == refunded.node_map()
             &&& self.node_count() == refunded.node_map().len()
-            &&& self.nodes.iteration_from(items, 0)
+            &&& self.nodes.arena().iteration_from(items, 0)
             &&& items.len() == self.node_count()
             &&& keys.filter(under).no_duplicates()
             &&& keys.filter(under).to_set() == refunded.node_map().dom().filter(under)
@@ -1153,15 +1290,15 @@ verus! {
                     None => before.node_map() == self.node_map(),
                 },
             ensures forall|items: vstd::seq::Seq<(Id<Node>, &Node)>|
-                #[trigger] self.nodes.iteration_from(items, 0) ==> self.collecting(*self, id, items, 0, gone@),
+                #[trigger] self.nodes.arena().iteration_from(items, 0) ==> self.collecting(*self, id, items, 0, gone@),
         {
             before.refund_frame(*self, id);
-            self.nodes.values_facts(id.0);
+            self.nodes.arena().values_facts(id.0);
             assert forall|items: vstd::seq::Seq<(Id<Node>, &Node)>|
-                #[trigger] self.nodes.iteration_from(items, 0) implies self.collecting(*self, id, items, 0, gone@) by {
+                #[trigger] self.nodes.arena().iteration_from(items, 0) implies self.collecting(*self, id, items, 0, gone@) by {
                 self.subtree_collection(items, id);
                 reveal(vstd::seq::Seq::filter);
-                assert(Self::item_keys(items).take(0).filter(self.under(id)) =~= vstd::seq::Seq::<NodeKey>::empty());
+                assert(Self::item_keys(items).take(0).filter(self.in_subtree(id)) =~= vstd::seq::Seq::<NodeKey>::empty());
                 if items.len() == 0 {
                     assert(Self::item_keys(items) =~= Self::item_keys(items).take(0));
                 }
@@ -1182,11 +1319,11 @@ verus! {
                 0 <= done < items.len(), other == BudgetId(items[done].0),
             ensures
                 (other.identity() == id.identity() || self.parents_reach(other, id, self.node_count()))
-                    == (refunded.under(id))(other.identity()),
-                (refunded.under(id))(other.identity()) ==>
-                    Self::identities(gone.push(other)) == Self::item_keys(items).take(done + 1).filter(refunded.under(id)),
-                !(refunded.under(id))(other.identity()) ==>
-                    Self::identities(gone) == Self::item_keys(items).take(done + 1).filter(refunded.under(id)),
+                    == (refunded.in_subtree(id))(other.identity()),
+                (refunded.in_subtree(id))(other.identity()) ==>
+                    Self::identities(gone.push(other)) == Self::item_keys(items).take(done + 1).filter(refunded.in_subtree(id)),
+                !(refunded.in_subtree(id))(other.identity()) ==>
+                    Self::identities(gone) == Self::item_keys(items).take(done + 1).filter(refunded.in_subtree(id)),
                 done + 1 == items.len() ==> Self::item_keys(items).take(done + 1) == Self::item_keys(items),
         {
             let keys = Self::item_keys(items);
@@ -1194,7 +1331,7 @@ verus! {
             self.parent_search_ancestor(other, id, self.node_count());
             assert(keys[done] == other.identity());
             assert(keys.take(done + 1) =~= keys.take(done).push(other.identity()));
-            keys.take(done).lemma_filter_push(other.identity(), refunded.under(id));
+            keys.take(done).lemma_filter_push(other.identity(), refunded.in_subtree(id));
             assert(Self::identities(gone.push(other)) =~= Self::identities(gone).push(other.identity()));
             if done + 1 == items.len() {
                 assert(keys.take(done + 1) =~= keys);
@@ -1206,7 +1343,7 @@ verus! {
             let keys = Self::identities(gone);
             &&& self.storage_valid() && refunded.valid_tree()
             &&& keys.no_duplicates()
-            &&& keys.to_set() == refunded.node_map().dom().filter(refunded.under(id))
+            &&& keys.to_set() == refunded.node_map().dom().filter(refunded.in_subtree(id))
             &&& self.node_map() == refunded.node_map().remove_keys(keys.take(done).to_set())
             &&& done == keys.len() ==> self.node_map() == refunded.node_map().remove_keys(keys.to_set())
         }
@@ -1216,7 +1353,7 @@ verus! {
             requires
                 self.storage_valid(), self.node_map() == refunded.node_map(), refunded.valid_tree(),
                 Self::identities(gone).no_duplicates(),
-                Self::identities(gone).to_set() == refunded.node_map().dom().filter(refunded.under(id)),
+                Self::identities(gone).to_set() == refunded.node_map().dom().filter(refunded.in_subtree(id)),
             ensures self.removing(refunded, id, gone, 0),
         {
             Self::identities(gone).take(0).to_set_ensures();
@@ -1232,7 +1369,7 @@ verus! {
         pub(super) proof fn remove_step(&self, id: BudgetId, gone: vstd::seq::Seq<BudgetId>, at: int)
             requires
                 Self::identities(gone).no_duplicates(),
-                Self::identities(gone).to_set() == self.node_map().dom().filter(self.under(id)),
+                Self::identities(gone).to_set() == self.node_map().dom().filter(self.in_subtree(id)),
                 0 <= at < gone.len(),
             ensures
                 self.node_map().remove_keys(Self::identities(gone).take(at).to_set())
@@ -1276,7 +1413,7 @@ verus! {
             let original = refunded.node_map();
             let remaining = after.node_map();
             assert(remaining.dom().subset_of(original.dom()));
-            refunded.nodes.values_facts(id.0);
+            refunded.nodes.arena().values_facts(id.0);
             vstd::set_lib::lemma_len_subset(remaining.dom(), original.dom());
             assert forall|key: NodeKey| remaining.contains_key(key) implies remaining[key] == original[key] by {}
             assert forall|key: NodeKey| remaining.contains_key(key) && remaining[key].parent.is_some() implies {
@@ -1331,3 +1468,11 @@ verus! {
         }
     }
 }
+
+/// The ledger: the counts are exactly the holdings, after every call.
+#[path = "ledger.rs"]
+mod ledger;
+
+/// The subtree a retirement lists.
+#[path = "subtree.rs"]
+mod subtree;

@@ -169,9 +169,6 @@ pub struct CryptoProvider {
     /// [`client::WebPkiServerVerifier::builder_with_provider()`].
     pub signature_verification_algorithms: WebPkiSupportedAlgorithms,
 
-    /// Source of cryptographically secure random numbers.
-    pub secure_random: Arc<dyn SecureRandom>,
-
     /// Provider for loading private [`SigningKey`]s from [`PrivateKeyDer`].
     pub key_provider: Arc<dyn KeyProvider>,
 }
@@ -229,21 +226,24 @@ impl CryptoProvider {
 
     pub(crate) fn kx_room(&self, copy_public: bool) -> Option<usize> {
         self.kx_groups.iter().try_fold(0, |largest, group| {
-            let mut scratch = if copy_public {
+            let scratch = if copy_public {
                 group.public_key_len()
             } else {
                 0
             };
+            // A TLS 1.2 server also keeps the encoded ServerKeyExchange.
             #[cfg(feature = "tls12")]
-            if copy_public && group.usable_for_version(ProtocolVersion::TLSv1_2) {
+            let scratch = if copy_public && group.usable_for_version(ProtocolVersion::TLSv1_2) {
                 let (storage, encoded) = crate::tls12::server_kx_sizes(
                     group.name(),
                     group.public_key_len(),
                     group.ffdhe_group(),
                 )
                 .ok()?;
-                scratch = scratch.max(storage.checked_add(64)?.checked_add(encoded)?);
-            }
+                scratch.max(storage.checked_add(64)?.checked_add(encoded)?)
+            } else {
+                scratch
+            };
             let bytes = group.start_room().checked_add(scratch)?;
             Some(largest.max(bytes))
         })
@@ -259,13 +259,11 @@ impl CryptoProvider {
             cipher_suites,
             kx_groups,
             signature_verification_algorithms,
-            secure_random,
             key_provider,
         } = self;
         cipher_suites.iter().all(|cs| cs.fips())
             && kx_groups.iter().all(|kx| kx.fips())
             && signature_verification_algorithms.fips()
-            && secure_random.fips()
             && key_provider.fips()
     }
 }
@@ -279,10 +277,11 @@ pub trait SecureRandom: Send + Sync + Debug {
     ///
     /// This is used for all randomness required by rustls, but not necessarily
     /// randomness required by the underlying cryptography library.  For example:
-    /// [`SupportedKxGroup::start()`] requires random material to generate
-    /// an ephemeral key exchange key, but this is not included in the interface with
-    /// rustls: it is assumed that the cryptography library provides for this itself.
-    fn fill(&self, buf: &mut [u8]) -> Result<(), GetRandomFailed>;
+    /// Key exchange and signing receive this stream from the caller.
+    fn fill(&mut self, buf: &mut [u8]) -> Result<(), GetRandomFailed>;
+
+    /// Copy the stream without sharing state that changes during a run.
+    fn fork(&self) -> Box<dyn SecureRandom>;
 
     /// Return `true` if this is backed by a FIPS-approved implementation.
     fn fips(&self) -> bool {
@@ -355,7 +354,7 @@ pub trait SupportedKxGroup: Send + Sync + Debug {
     fn start(
         &self,
         room: &mut crate::budget::crypto::CryptoRoom,
-        random: &dyn SecureRandom,
+        random: &mut dyn SecureRandom,
     ) -> Result<ActiveExchange, Error>;
 
     /// Start and complete a key exchange, in one operation.
@@ -371,7 +370,7 @@ pub trait SupportedKxGroup: Send + Sync + Debug {
         &self,
         peer_pub_key: &[u8],
         room: &mut crate::budget::crypto::CryptoRoom,
-        random: &dyn SecureRandom,
+        random: &mut dyn SecureRandom,
     ) -> Result<CompletedKeyExchange, Error> {
         let kx = self.start(room, random)?;
         let mut pub_key = room.bytes(kx.pub_key().len())?.zeroed();

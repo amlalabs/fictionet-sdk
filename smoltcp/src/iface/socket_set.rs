@@ -1,6 +1,6 @@
 use crate::iface::Context;
 use crate::socket::PollAt;
-use crate::socket::tcp::Socket;
+use crate::socket::tcp::{NoSegments, SegmentOptions, Socket};
 use crate::time::Instant;
 use std::collections::{BTreeSet, VecDeque};
 use std::ops::Bound::{Excluded, Unbounded};
@@ -23,9 +23,9 @@ struct Pending {
 }
 
 /// TCP sockets in slot order. Removed slots are reused before the set grows.
-#[derive(Debug, Default)]
-pub struct SocketSet {
-    sockets: Vec<Option<Socket>>,
+#[derive(Debug)]
+pub struct SocketSet<O = NoSegments> {
+    sockets: Vec<Option<Socket<O>>>,
     dirty: VecDeque<SocketHandle>,
     changed: VecDeque<SocketHandle>,
     pending: Vec<Pending>,
@@ -35,8 +35,23 @@ pub struct SocketSet {
     served: Option<SocketHandle>,
 }
 
-impl SocketSet {
-    pub fn add(&mut self, socket: Socket) -> SocketHandle {
+impl<O> Default for SocketSet<O> {
+    fn default() -> SocketSet<O> {
+        SocketSet {
+            sockets: Vec::new(),
+            dirty: VecDeque::new(),
+            changed: VecDeque::new(),
+            pending: Vec::new(),
+            deadlines: BTreeSet::new(),
+            scheduled: Vec::new(),
+            ready: BTreeSet::new(),
+            served: None,
+        }
+    }
+}
+
+impl<O: SegmentOptions> SocketSet<O> {
+    pub fn add(&mut self, socket: Socket<O>) -> SocketHandle {
         let handle = if let Some(index) = self.sockets.iter().position(Option::is_none) {
             self.sockets[index] = Some(socket);
             SocketHandle(index)
@@ -52,18 +67,18 @@ impl SocketSet {
     }
 
     /// Get a socket. Panics if its handle is invalid.
-    pub fn get(&self, handle: SocketHandle) -> &Socket {
+    pub fn get(&self, handle: SocketHandle) -> &Socket<O> {
         self.sockets[handle.0]
             .as_ref()
             .expect("invalid socket handle")
     }
 
-    pub fn try_get(&self, handle: SocketHandle) -> Option<&Socket> {
+    pub fn try_get(&self, handle: SocketHandle) -> Option<&Socket<O>> {
         self.sockets.get(handle.0)?.as_ref()
     }
 
     /// Get a mutable socket. Panics if its handle is invalid.
-    pub fn get_mut(&mut self, handle: SocketHandle) -> &mut Socket {
+    pub fn get_mut(&mut self, handle: SocketHandle) -> &mut Socket<O> {
         self.mark(handle);
         self.sockets[handle.0]
             .as_mut()
@@ -71,7 +86,7 @@ impl SocketSet {
     }
 
     /// Remove a socket without changing its state. Panics if its handle is invalid.
-    pub fn remove(&mut self, handle: SocketHandle) -> Socket {
+    pub fn remove(&mut self, handle: SocketHandle) -> Socket<O> {
         if self.pending[handle.0].dirty {
             self.dirty.retain(|&h| h != handle);
         }
@@ -86,7 +101,7 @@ impl SocketSet {
             .expect("invalid socket handle")
     }
 
-    pub fn iter(&self) -> impl Iterator<Item = (SocketHandle, &Socket)> {
+    pub fn iter(&self) -> impl Iterator<Item = (SocketHandle, &Socket<O>)> {
         self.sockets
             .iter()
             .enumerate()

@@ -30,11 +30,13 @@
 //!     let socket = fictionet::WorldSocket::UnixSocket("/run/fictionet/world.sock".into());
 //!     let _listening = fictionet::listen(socket, attacher)?;
 //!
-//!     // 3. The world, as one future. Nothing runs yet.
-//!     let world = fictionet::run(fictionet::Seed::random(), move |fcx| world(fcx, attachments));
+//!     std::thread::spawn(move || {
+//!         // 3. The world, as one future. Nothing runs yet.
+//!         let world = fictionet::run(fictionet::Seed::random(), move |fcx| world(fcx, attachments));
 //!
-//!     // 4. Poll that future on this thread until the world ends.
-//!     fictionet::block_on(world)
+//!         // 4. Drive the world and its timers on its own thread.
+//!         fictionet::block_on(world)
+//!     }).join().expect("the world thread panicked")
 //! }
 //! ```
 //!
@@ -65,10 +67,13 @@
 //!    [`Seed::random`](crate::Seed::random) picks a fresh one.
 //!    Every task the world starts
 //!    with [`Cx::spawn`](crate::Cx::spawn), and every stdlib task, is polled
-//!    inside this same future.
+//!    inside this same future. Polling the run never blocks.
 //! 4. **[`block_on`](crate::block_on)** polls the future on the current
-//!    thread, and sleeps while there is nothing to do. The helper threads
-//!    wake it when a packet arrives or a timer is due.
+//!    thread and drives its wall-clock timers. While the world has nothing
+//!    to do, this executor waits between polls for its next deadline, or for
+//!    the listener's helper thread to wake it when a packet arrives. Give it
+//!    its own thread as above. A real run that only waits for wakers can use
+//!    any executor.
 //!
 //! The world process has the host's real network, so world code can also
 //! reach the internet or a database. There is no central daemon: each world
@@ -123,15 +128,15 @@
 //! | A task returns [`Cancelled`](crate::Cancelled), or an error whose `Cancelled` variant says a wait was cancelled | Nothing else stops. The region keeps no error and is not cancelled. `Task::join` on that task returns [`JoinError::Cancelled`](crate::JoinError::Cancelled). | The task ended because a region was cancelled, its own or that of a `Cx` it waited on. A cancel is not a failure. |
 //! | A task panics | The panic is not caught. It unwinds out of the future from `run`, and the run ends there, as when the future is dropped. | A panic is a bug in the world, and the world's author handles it. Nothing in Fictionet catches it to keep the world running. |
 //! | A [`Task`](crate::Task) handle is dropped | Nothing. The task is detached and keeps running. | The region owns the task, not the handle. |
-//! | A sandbox detaches | Its [`Attachment`](crate::Attachment) hands over the packets that already arrived, and then `recv` returns [`RecvError::Closed`](crate::RecvError::Closed). Packets sent to it are dropped. Stdlib tasks that read it each stop by their own rule, listed under [Three kinds of functions](crate::stdlib#three-kinds-of-functions). A [`delay`](crate::stdlib::network::delay), [`bottleneck`](crate::stdlib::network::bottleneck) or [`filter`](crate::stdlib::network::filter) stops as soon as either of its interfaces closes. A `filter` has passed on every packet by then, but packets that a `delay` or `bottleneck` still holds are lost, so a detach can cut off the packets in flight in a pipeline. The sandbox's name is free to attach again. | A detach closes an interface. It is not an error, so the region is not cancelled. A task of your own that passes `Closed` up with `?` does fail the world, so a world that should outlive one sandbox ends that loop on `Closed` instead. |
-//! | The future from `run` is dropped | Everything stops immediately. The tasks are dropped without being polled again, so their own code gets no chance to clean up. A wait outside the run, such as in a tokio task, returns [`Cancelled`](crate::Cancelled) if it waited on a clone of one of the run's `Cx`s, or [`RecvError::Closed`](crate::RecvError::Closed) if it waited on an interface whose other end was inside the run. `Task::join` on a task that had not ended returns `Cancelled`. | Dropping a future is how Rust abandons work, for example when a timeout around it fires. |
+//! | A sandbox detaches | Its [`Attachment`](crate::Attachment) hands over the packets that already arrived, and then [`Cx::recv`](crate::Cx::recv) on its end returns [`RecvError::Closed`](crate::RecvError::Closed). Packets sent to it are dropped. Stdlib tasks that read it each stop by their own rule, listed under [Three kinds of functions](crate::stdlib#three-kinds-of-functions). A [`delay`](crate::stdlib::network::delay), [`bottleneck`](crate::stdlib::network::bottleneck) or [`filter`](crate::stdlib::network::filter) stops as soon as either of its sides closes. A `filter` has passed on every packet by then, but packets that a `delay` or `bottleneck` still holds are lost, so a detach can cut off the packets in flight in a pipeline. The sandbox's name is free to attach again. | A detach closes a link. It is not an error, so the region is not cancelled. A task of your own that passes `Closed` up with `?` does fail the world, so a world that should outlive one sandbox ends that loop on `Closed` instead. |
+//! | The future from `run` is dropped | Everything stops immediately. The tasks are dropped without being polled again, in the order they were spawned, so their own code gets no chance to clean up. A `Cx` or an [`End`](crate::End) works only inside its run's tasks, so nothing outside the run waits on them. | Dropping a future is how Rust abandons work, for example when a timeout around it fires. |
 //! | A region is cancelled, by [`Cx::cancel`](crate::Cx::cancel) or by an error | Every Fictionet wait in the region returns `Cancelled`, and each task ends through its own code. Regions inside it are cancelled too. The region ends when its last task ends. After an error, `run` returns that error. After `Cx::cancel`, it returns `Ok(())`, unless a task failed before the cancel. A region made with [`Cx::region`](crate::Cx::region) that was cancelled because the region around it was returns `Cancelled`. | Cancellation is cooperative, as the next section explains. |
 //! | A region made with [`Cx::region`](crate::Cx::region) returns | A [`Cx`](crate::Cx) kept from it can start no more tasks there. [`Cx::spawn`](crate::Cx::spawn) on it gives a [`Task`](crate::Task) whose [`join`](crate::Task::join) returns [`JoinError::Cancelled`](crate::JoinError::Cancelled). The work never runs. A cancelled region that has not yet ended still accepts tasks, so cleanup work can run. | Once the region has returned, nothing is left to receive the task's failure. |
 //!
 //! ## Cancellation is cooperative
 //!
 //! A cancel does not drop a task. It wakes the task, and the task stops at
-//! its next await on a Fictionet future: [`recv`](crate::InterfaceExt::recv),
+//! its next await on a Fictionet future: [`Cx::recv`](crate::Cx::recv),
 //! [`Cx::sleep`](crate::Cx::sleep), [`Attachments::next`](crate::Attachments::next),
 //! a stdlib connection's read, and the rest. Each of these returns `Err`,
 //! with [`Cancelled`](crate::Cancelled) itself or with its own error type's
@@ -176,8 +181,8 @@
 //! ```
 //!
 //! `tokio::select!` needs tokio's `macros` feature in your own
-//! `Cargo.toml`, and a tokio socket needs `run` polled on a tokio runtime
-//! (see [On tokio](#on-tokio)). Code that blocks the thread, such as a
+//! `Cargo.toml`, and a tokio socket needs a runtime handle entered on the
+//! run's thread (see [On tokio](#on-tokio)). Code that blocks the thread, such as a
 //! `std::net` read, cannot be raced at all: it stops every task in the run
 //! until it returns. Move it to a thread of its own with
 //! `std::thread::spawn`, send the result back over a channel, and race the
@@ -212,13 +217,17 @@
 //! # On tokio
 //!
 //! [`block_on`](crate::block_on) is not a tokio runtime. A world that uses
-//! a tokio-based library such as a database client polls `run` on a tokio
-//! runtime instead. Upstream requests with `web-proxy` work with either
-//! executor. A world runs on a tokio runtime without Fictionet's `tokio`
-//! feature. One that hands a connection to a library built on tokio's I/O
+//! a tokio-based library such as a database client enters a runtime handle
+//! on its own run thread, while an active runtime drives tokio's sockets
+//! and timers. Fictionet's `block_on` drives the world's wall-clock timers.
+//! A world can use tokio without Fictionet's `tokio` feature.
+//! One that hands a connection to a library built on tokio's I/O
 //! traits, such as hyper, enables that opt-in feature for
-//! [`into_tokio`](crate::tokio::ConnectionTokioExt::into_tokio). Steps
-//! 1 to 3 stay the same. The `web_fixture` example does this:
+//! [`into_tokio`](crate::tokio::ConnectionTokioExt::into_tokio).
+//! Await the run thread's result through a channel so the caller remains
+//! free to drive tokio. Entering a handle alone does not drive its runtime.
+//! Work on tokio reaches the world by waking a task that awaits it;
+//! a `Cx` and the ends work only inside the run's own tasks. For example:
 //!
 //! ```no_run
 //! # use fictionet::{Attachments, Cx, Result};
@@ -226,7 +235,20 @@
 //! # fn main() -> Result {
 //! # let (_attacher, attachments) = fictionet::attachments();
 //! let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build()?;
-//! runtime.block_on(fictionet::run(fictionet::Seed::random(), move |fcx| world(fcx, attachments)))
+//! runtime.block_on(async {
+//!     let handle = tokio::runtime::Handle::current();
+//!     let (finished, result) = tokio::sync::oneshot::channel();
+//!     let thread = std::thread::spawn(move || {
+//!         let _entered = handle.enter();
+//!         let outcome = fictionet::block_on(fictionet::run(
+//!             fictionet::Seed::random(), move |fcx| world(fcx, attachments),
+//!         ));
+//!         let _ = finished.send(outcome);
+//!     });
+//!     let outcome = result.await?;
+//!     thread.join().expect("the world thread panicked");
+//!     outcome
+//! })
 //! # }
 //! ```
 //!
@@ -251,13 +273,12 @@
 //!
 //! ```
 //! use std::time::Duration;
-//! use fictionet::prelude::*;
-//! use fictionet::{Attachments, Cx, Interface, Packet, Result};
+//! use fictionet::{Attachments, Cx, End, Packet, Result};
 //!
 //! /// The world under test: it sends every packet from "agent" straight back.
 //! async fn world(fcx: Cx, mut attachments: Attachments) -> Result {
-//!     let mut agent = attachments.get(&fcx, "agent").await?;
-//!     while let Ok(packet) = agent.recv(&fcx).await {
+//!     let mut agent = End::from(attachments.get(&fcx, "agent").await?);
+//!     while let Ok(packet) = fcx.recv(&mut agent).await {
 //!         agent.send(packet);
 //!     }
 //!     Ok(())
@@ -270,7 +291,7 @@
 //! let test = fictionet::lab(fictionet::Seed::from_u64(1), move |fcx| async move {
 //!     fcx.spawn(move |fcx| world(fcx, attachments));
 //!     agent.send(Packet::new(vec![0x45, 0, 0, 20]));
-//!     assert_eq!(agent.recv(&fcx).await?, Packet::new(vec![0x45, 0, 0, 20]));
+//!     assert_eq!(fcx.recv(&mut agent).await?, Packet::new(vec![0x45, 0, 0, 20]));
 //!     // The checks passed. Stop the world, and every task in it.
 //!     fcx.cancel();
 //!     Ok(())

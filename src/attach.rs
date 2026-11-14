@@ -4,15 +4,14 @@ use std::future::poll_fn;
 use std::sync::Arc;
 use std::task::{Context, Poll, Waker};
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
 use crate::Budget;
 use crate::cable::pair_with_guard;
-use crate::cx::CancelWait;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
 use crate::listen::SocketLink;
-use crate::{Cancelled, Cx, End, Interface, Packet, RecvError};
+use crate::{Cancelled, Cx, End};
 
-/// One attached sandbox: its name, and the [`Interface`] that carries its
+/// One attached sandbox: its name, and the [`End`] that carries its
 /// packets.
 ///
 /// Whatever the world sends into an `Attachment`, the sandbox receives, and
@@ -26,26 +25,46 @@ use crate::{Cancelled, Cx, End, Interface, Packet, RecvError};
 /// got. [`lowering`](crate::guide::lowering) shows each type's path, and what the
 /// world sees from it.
 ///
+/// An attachment turns into its [`End`] with `End::from`, so stdlib
+/// functions take it directly, and [`end`](Attachment::end) reaches the end
+/// in place. A sandbox that came through [`listen`](crate::listen) reaches
+/// that end through a task, started in the region of the `Cx` that took
+/// the attachment, which carries packets between attach's connection and
+/// the end.
+///
 /// Dropping an `Attachment` closes it: the sandbox is cut off, and its
 /// name is free to attach again.
 ///
 /// When the sandbox detaches, the world reads the packets that already
-/// arrived, and then [`recv`](crate::InterfaceExt::recv) returns
-/// [`RecvError::Closed`]. Packets sent to it after that are dropped. A
-/// detach cancels nothing, so the world's other tasks keep running (see
-/// [What ends what](crate::guide::running#what-ends-what)).
+/// arrived, and then [`Cx::recv`] returns
+/// [`RecvError::Closed`](crate::RecvError::Closed). Packets sent to it
+/// after that are dropped. A detach cancels nothing, so the world's other
+/// tasks keep running (see [What ends
+/// what](crate::guide::running#what-ends-what)).
 pub struct Attachment {
+    name: Arc<str>,
+    mtu: u16,
+    end: End,
+    /// Where the budget given with [`pay_from`](Attachment::pay_from) goes
+    /// for the task that reads attach's connection, which takes it before
+    /// it reads again.
+    #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
+    pay: Option<Arc<Mutex<Option<Budget>>>>,
+}
+
+/// A sandbox that has attached and that the world has not taken yet.
+pub(crate) struct Arrival {
     name: Arc<str>,
     mtu: u16,
     link: Link,
 }
 
-/// What carries an attachment's packets.
+/// What carries an arrival's packets.
 enum Link {
-    /// An interface from [`Attacher::attach`].
+    /// An end from [`Attacher::attach`].
     Cable(End),
     /// A connection from attach, accepted by [`listen`](crate::listen).
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
     Socket(SocketLink),
 }
 
@@ -65,37 +84,87 @@ impl Attachment {
         self.mtu
     }
 
+    /// The end that carries the sandbox's packets.
+    pub fn end(&mut self) -> &mut End {
+        &mut self.end
+    }
+
     /// Pays for the sandbox's packets from now on with `budget`, the
     /// sandbox's own: the blocks a connection from attach reads them into,
     /// and so every piece of them a stack keeps. When it has no room, the
-    /// connection reads nothing until memory frees. An interface from
+    /// connection reads nothing until memory frees. An end from
     /// [`Attacher::attach`] carries packets as their sender made them, and
-    /// whoever keeps one pays for it. The browser build has no connections
-    /// from attach, so it has nothing to pay and no such method.
-    #[cfg(not(target_arch = "wasm32"))]
+    /// whoever keeps one pays for it. A build without `listen`, such as the
+    /// browser's, has no connections from attach, so it has nothing to pay
+    /// and no such method.
+    #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
     pub(crate) fn pay_from(&mut self, budget: &Budget) {
-        match &mut self.link {
-            Link::Cable(_) => {}
-            Link::Socket(link) => link.pay_from(budget),
+        if let Some(pay) = &self.pay {
+            *pay.lock() = Some(budget.clone());
         }
     }
+}
 
+impl From<Attachment> for End {
+    fn from(attachment: Attachment) -> End {
+        attachment.end
+    }
+}
+
+impl Arrival {
     /// Whether the sandbox is known to have detached already.
     fn detached(&self) -> bool {
         match &self.link {
             Link::Cable(end) => end.peer_gone(),
-            #[cfg(not(target_arch = "wasm32"))]
+            #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
             Link::Socket(link) => link.peer_gone(),
         }
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) fn from_socket(name: String, mtu: u16, link: SocketLink) -> Attachment {
+    #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
+    pub(crate) fn from_socket(name: String, mtu: u16, link: SocketLink) -> Arrival {
         let name: Arc<str> = name.into();
-        Attachment {
+        Arrival {
             name,
             mtu,
             link: Link::Socket(link),
+        }
+    }
+
+    /// The attachment the world takes, in `fcx`'s region: a connection
+    /// from attach gets its task there.
+    #[cfg_attr(
+        not(all(feature = "listen", not(target_arch = "wasm32"))),
+        expect(
+            unused_variables,
+            reason = "only a connection from attach needs the Cx"
+        )
+    )]
+    fn take(self, fcx: &Cx) -> Attachment {
+        let Arrival { name, mtu, link } = self;
+        match link {
+            Link::Cable(end) => Attachment {
+                name,
+                mtu,
+                end,
+                #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
+                pay: None,
+            },
+            #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
+            Link::Socket(link) => {
+                let (end, inner) = crate::pair();
+                let pay = Arc::new(Mutex::new(None));
+                fcx.spawn({
+                    let pay = pay.clone();
+                    move |fcx| crate::listen::carry(fcx, link, inner, pay)
+                });
+                Attachment {
+                    name,
+                    mtu,
+                    end,
+                    pay: Some(pay),
+                }
+            }
         }
     }
 }
@@ -106,24 +175,6 @@ impl std::fmt::Debug for Attachment {
             .field("name", &self.name)
             .field("mtu", &self.mtu)
             .finish()
-    }
-}
-
-impl Interface for Attachment {
-    fn poll_recv(&mut self, fcx: &Cx, cx: &mut Context<'_>) -> Poll<Result<Packet, RecvError>> {
-        match &mut self.link {
-            Link::Cable(end) => end.poll_recv(fcx, cx),
-            #[cfg(not(target_arch = "wasm32"))]
-            Link::Socket(link) => link.poll_recv(fcx, cx),
-        }
-    }
-
-    fn send(&mut self, packet: Packet) {
-        match &mut self.link {
-            Link::Cable(end) => end.send(packet),
-            #[cfg(not(target_arch = "wasm32"))]
-            Link::Socket(link) => link.send(packet),
-        }
     }
 }
 
@@ -174,7 +225,7 @@ struct HubState {
     /// Names that are taken.
     names: HashSet<String>,
     /// Attachments not yet handed out, in arrival order.
-    pending: VecDeque<Attachment>,
+    pending: VecDeque<Arrival>,
     /// The world waiting in `get` or `next`.
     waker: Option<Waker>,
     /// The [`Attachments`] was dropped.
@@ -183,13 +234,13 @@ struct HubState {
 
 impl HubState {
     /// Removes detached attachments without dropping them under the lock.
-    fn take_detached(&mut self) -> VecDeque<Attachment> {
-        if !self.pending.iter().any(Attachment::detached) {
+    fn take_detached(&mut self) -> VecDeque<Arrival> {
+        if !self.pending.iter().any(Arrival::detached) {
             return VecDeque::new();
         }
         let (gone, live) = std::mem::take(&mut self.pending)
             .into_iter()
-            .partition(Attachment::detached);
+            .partition(Arrival::detached);
         self.pending = live;
         gone
     }
@@ -233,7 +284,7 @@ impl Attacher {
         let guard = self.reserve(name)?;
         let (world, sandbox) = pair_with_guard(Some(Box::new(guard)));
         let name: Arc<str> = name.into();
-        self.deliver(Attachment {
+        self.deliver(Arrival {
             name,
             mtu: 1500,
             link: Link::Cable(world),
@@ -257,7 +308,7 @@ impl Attacher {
     }
 
     /// Hands `attachment` to the world.
-    pub(crate) fn deliver(&self, attachment: Attachment) {
+    pub(crate) fn deliver(&self, attachment: Arrival) {
         let mut state = self.hub.state.lock();
         if state.closed {
             // The world is gone. Dropping the attachment closes it, which
@@ -348,8 +399,8 @@ impl Attachments {
     /// Returns early with [`Cancelled`] if `fcx`'s [region](Cx#regions) is
     /// cancelled.
     pub async fn get(&mut self, fcx: &Cx, name: &str) -> Result<Attachment, Cancelled> {
-        let mut wait = CancelWait::default();
-        poll_fn(|cx| self.poll_take(fcx, cx, &mut wait, |a| a.name() == name)).await
+        let arrival = poll_fn(|cx| self.poll_take(fcx, cx, |a| &*a.name == name)).await?;
+        Ok(arrival.take(fcx))
     }
 
     /// Waits for the next sandbox that has not been handed out yet, in the
@@ -358,8 +409,8 @@ impl Attachments {
     /// Returns early with [`Cancelled`] if `fcx`'s [region](Cx#regions) is
     /// cancelled.
     pub async fn next(&mut self, fcx: &Cx) -> Result<Attachment, Cancelled> {
-        let mut wait = CancelWait::default();
-        poll_fn(|cx| self.poll_take(fcx, cx, &mut wait, |_| true)).await
+        let arrival = poll_fn(|cx| self.poll_take(fcx, cx, |_| true)).await?;
+        Ok(arrival.take(fcx))
     }
 
     /// Takes the first pending attachment that `wanted` picks.
@@ -367,9 +418,8 @@ impl Attachments {
         &mut self,
         fcx: &Cx,
         cx: &mut Context<'_>,
-        wait: &mut CancelWait,
-        wanted: impl Fn(&Attachment) -> bool,
-    ) -> Poll<Result<Attachment, Cancelled>> {
+        wanted: impl Fn(&Arrival) -> bool,
+    ) -> Poll<Result<Arrival, Cancelled>> {
         if fcx.is_cancelled() {
             return Poll::Ready(Err(Cancelled));
         }
@@ -396,9 +446,6 @@ impl Attachments {
         // Dropped outside the lock: closing them frees their names, which
         // takes the lock.
         drop(gone);
-        if fcx.register_cancel(cx.waker(), wait) {
-            return Poll::Ready(Err(Cancelled));
-        }
         Poll::Pending
     }
 }
@@ -437,7 +484,7 @@ mod tests {
             .lock()
             .pending
             .iter()
-            .map(|a| a.name().to_owned())
+            .map(|a| a.name.to_string())
             .collect();
         assert_eq!(names, ["first", "last"]);
         drop((first, last));

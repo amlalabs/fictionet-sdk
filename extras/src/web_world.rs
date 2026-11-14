@@ -52,11 +52,18 @@ pub fn run(
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()?;
-    runtime.block_on(fictionet::run(options, move |fcx| async move {
-        let (ca, leaf) = certificates(&fcx)?;
-        std::fs::write(&ca_path, ca.cert_pem())?;
-        start(&fcx, leaf.chain, leaf.key, attachments)
-    }))
+    // Site code that uses tokio finds this runtime, whose workers drive it
+    // while the world's thread runs the world.
+    crate::world_thread::WorldThread::spawn_on(
+        runtime.handle().clone(),
+        options,
+        move |fcx| async move {
+            let (ca, leaf) = certificates(&fcx)?;
+            std::fs::write(&ca_path, ca.cert_pem())?;
+            start(&fcx, leaf.chain, leaf.key, attachments)
+        },
+    )?
+    .join()
 }
 
 /// The world's certificate authority, and the certificate it issues for

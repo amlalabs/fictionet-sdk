@@ -18,8 +18,7 @@ use fictionet::stdlib::services::dns::zone::{
 use fictionet::stdlib::services::stack::{self, Boxed, Job, StreamEnd, StreamLimits};
 use fictionet::stdlib::services::tls::{self, CertifiedKey, HandshakeError};
 use fictionet::sync::Mutex;
-use fictionet::time::Instant;
-use fictionet::{Cx, End, Interface};
+use fictionet::{Cx, End};
 use std::any::Any;
 use std::collections::{BTreeMap, HashMap, HashSet, hash_map::Entry};
 use std::future::Future;
@@ -330,7 +329,7 @@ impl<L: Layer, O: Observe<L::Report>> Layer for Observing<L, O> {
 
     fn on_event(
         &mut self,
-        env: &mut Env<'_, Self::Report>,
+        env: &mut Env<'_, Self::Report, Self::Timer>,
         event: EventOf<Self::Lower>,
     ) -> Result<Admit<EventOf<Self::Lower>>, Self::Error> {
         env.observed(&mut *self.observer.lock(), |env| {
@@ -339,7 +338,7 @@ impl<L: Layer, O: Observe<L::Report>> Layer for Observing<L, O> {
     }
     fn on_command(
         &mut self,
-        env: &mut Env<'_, Self::Report>,
+        env: &mut Env<'_, Self::Report, Self::Timer>,
         command: CommandOf<Self::Upper>,
     ) -> Result<Admit<CommandOf<Self::Upper>>, Self::Error> {
         env.observed(&mut *self.observer.lock(), |env| {
@@ -348,26 +347,32 @@ impl<L: Layer, O: Observe<L::Report>> Layer for Observing<L, O> {
     }
     fn on_timer(
         &mut self,
-        env: &mut Env<'_, Self::Report>,
+        env: &mut Env<'_, Self::Report, Self::Timer>,
         timer: Self::Timer,
-    ) -> Result<bool, Self::Error> {
+    ) -> Result<(), Self::Error> {
         env.observed(&mut *self.observer.lock(), |env| {
             self.layer.on_timer(env, timer)
         })
     }
     fn on_done(
         &mut self,
-        env: &mut Env<'_, Self::Report>,
+        env: &mut Env<'_, Self::Report, Self::Timer>,
         done: Self::Done,
     ) -> Result<(), Self::Error> {
         env.observed(&mut *self.observer.lock(), |env| {
             self.layer.on_done(env, done)
         })
     }
-    fn advance(&mut self, env: &mut Env<'_, Self::Report>) -> Result<bool, Self::Error> {
+    fn advance(
+        &mut self,
+        env: &mut Env<'_, Self::Report, Self::Timer>,
+    ) -> Result<bool, Self::Error> {
         env.observed(&mut *self.observer.lock(), |env| self.layer.advance(env))
     }
-    fn take_command(&mut self, env: &mut Env<'_, Self::Report>) -> Option<CommandOf<Self::Lower>> {
+    fn take_command(
+        &mut self,
+        env: &mut Env<'_, Self::Report, Self::Timer>,
+    ) -> Option<CommandOf<Self::Lower>> {
         env.observed(&mut *self.observer.lock(), |env| {
             self.layer.take_command(env)
         })
@@ -380,9 +385,6 @@ impl<L: Layer, O: Observe<L::Report>> Layer for Observing<L, O> {
     }
     fn take_work(&mut self) -> Option<Self::Work> {
         self.layer.take_work()
-    }
-    fn deadline(&self) -> Option<(Instant, Self::Timer)> {
-        self.layer.deadline()
     }
 }
 
@@ -1405,7 +1407,7 @@ pub(super) struct Installation<'a> {
     pub(super) fcx: &'a Cx,
     pub(super) subnet: Subnet,
     pub(super) subnet6: Option<Subnet6>,
-    pub(super) router: &'a Router<Box<dyn Interface>>,
+    pub(super) router: &'a Router,
     pub(super) lans: &'a BTreeMap<String, LanSeg>,
     pub(super) admission: Admission,
     pub(super) limits: Limits,
@@ -1487,10 +1489,10 @@ impl Installation<'_> {
 
     /// The network's end of a new machine's link, through the host's delay
     /// if it has one.
-    fn wire(&self, side: End, host: &Host) -> Box<dyn Interface> {
+    fn wire(&self, side: End, host: &Host) -> End {
         match host.delay {
-            Some(by) => Box::new(fictionet::stdlib::network::delay(self.fcx, by, side)),
-            None => Box::new(side),
+            Some(by) => fictionet::stdlib::network::delay(self.fcx, by, side),
+            None => side,
         }
     }
 
@@ -1563,7 +1565,7 @@ impl Installation<'_> {
         &self,
         addr: IpAddr,
         host: &Host,
-        attach: impl FnOnce(Box<dyn Interface>) -> Result<(), String>,
+        attach: impl FnOnce(End) -> Result<(), String>,
     ) -> Result<tcp::Endpoint, String> {
         let mut machine = Machine::stage(self, addr, None, host);
         let ports = machine.machine.prepare(host)?;
@@ -2478,7 +2480,7 @@ impl Layer for ObservedTls {
         &mut self,
         env: &mut fictionet::stdlib::layer::Env<'_, Self::Report>,
         timer: Self::Timer,
-    ) -> Result<bool, Self::Error> {
+    ) -> Result<(), Self::Error> {
         let result = env.part(|env| self.stack.on_timer(env, timer));
         self.result(result)
     }
@@ -2508,9 +2510,6 @@ impl Layer for ObservedTls {
     }
     fn take_work(&mut self) -> Option<Self::Work> {
         self.stack.take_work()
-    }
-    fn deadline(&self) -> Option<(Instant, Self::Timer)> {
-        self.stack.deadline()
     }
 }
 
@@ -2887,6 +2886,10 @@ mod tests {
                     .deliver(StreamEvent::Data(Chunk::unpaid(b"hello".to_vec())))
                     .unwrap();
                 driver.run().unwrap();
+                // The probe's timer, armed in its first advance, fires once
+                // time reaches it.
+                driver.set_now(driver.deadline().expect("the probe's timer"));
+                driver.run().unwrap();
                 assert!(driver.take_command().is_none());
                 driver.take_work().expect("the probe's work");
                 let std::task::Poll::Ready(()) = ().poll(
@@ -2946,6 +2949,12 @@ mod tests {
                 let _ = driver
                     .deliver(StreamEvent::Data(Chunk::unpaid(b"hello".to_vec())))
                     .map_err(fictionet::Error::boxed)?;
+                driver
+                    .run()
+                    .map_err(|e| fictionet::Error::msg(e.to_string()))?;
+                // The probe's timer, armed in its first advance, fires once
+                // time reaches it.
+                driver.set_now(driver.deadline().expect("the probe's timer"));
                 driver
                     .run()
                     .map_err(|e| fictionet::Error::msg(e.to_string()))?;

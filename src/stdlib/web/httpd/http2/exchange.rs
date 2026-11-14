@@ -50,6 +50,75 @@ pub struct Opening {
     pub at: Instant,
 }
 
+/// An opening event and its complete retained request head.
+#[cfg(feature = "explore")]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct OpeningKey {
+    head: RequestHeadKey,
+    ended: bool,
+    at: i128,
+}
+
+#[cfg(feature = "explore")]
+impl Opening {
+    /// Captures the opening in the enclosing storage graph.
+    pub fn exploration_key(
+        &self,
+        storage: &mut fictionet_buf::Exploration,
+        now: Instant,
+    ) -> OpeningKey {
+        OpeningKey {
+            head: self.head.exploration_key(storage),
+            ended: self.ended,
+            at: self.at.since_start().as_nanos() as i128 - now.since_start().as_nanos() as i128,
+        }
+    }
+}
+
+/// Request fields, checked body length and protocol version.
+#[cfg(feature = "explore")]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct RequestHeadKey {
+    fields: crate::stdlib::protocols::fields::FieldsKey,
+    content_length: Option<u64>,
+    version: crate::stdlib::protocols::http1::Version,
+}
+
+/// Every exchange event, including its shared body storage.
+#[cfg(feature = "explore")]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum ExchangeEventKey {
+    /// Body bytes.
+    Data(fictionet_buf::ChunkKey),
+    /// Request trailers.
+    Trailers(crate::stdlib::protocols::fields::FieldsKey),
+    /// Request completion.
+    End,
+    /// Lost body bytes.
+    Overflow(u64),
+    /// Written response bytes.
+    Written(u64),
+    /// Terminal response state.
+    Closed(Ending, u64),
+}
+
+#[cfg(feature = "explore")]
+impl ExchangeEvent {
+    /// Captures the event in the enclosing storage graph.
+    pub fn exploration_key(&self, storage: &mut fictionet_buf::Exploration) -> ExchangeEventKey {
+        match self {
+            Self::Data(data) => ExchangeEventKey::Data(storage.chunk(data)),
+            Self::Trailers(trailers) => {
+                ExchangeEventKey::Trailers(trailers.exploration_key(storage))
+            }
+            Self::End => ExchangeEventKey::End,
+            Self::Overflow(bytes) => ExchangeEventKey::Overflow(*bytes),
+            Self::Written(bytes) => ExchangeEventKey::Written(*bytes),
+            Self::Closed { why, written } => ExchangeEventKey::Closed(*why, *written),
+        }
+    }
+}
+
 /// A request's head as the connection decoded and checked it: its fields,
 /// pseudo-fields first, in the connection's retained block ([`Fields`]).
 /// The block carries what pays for it, so whoever holds the
@@ -71,6 +140,15 @@ pub struct RequestHead {
 }
 
 impl RequestHead {
+    /// Captures decoded fields and validated request metadata.
+    #[cfg(feature = "explore")]
+    pub fn exploration_key(&self, storage: &mut fictionet_buf::Exploration) -> RequestHeadKey {
+        RequestHeadKey {
+            fields: self.fields.exploration_key(storage),
+            content_length: self.content_length,
+            version: self.version,
+        }
+    }
     /// A head the connection checked.
     pub(super) fn new(fields: Fields, content_length: Option<u64>) -> RequestHead {
         RequestHead {
@@ -226,6 +304,14 @@ pub struct RequestTrailers {
 }
 
 impl RequestTrailers {
+    /// Captures trailers and their retained storage.
+    #[cfg(feature = "explore")]
+    pub fn exploration_key(
+        &self,
+        storage: &mut fictionet_buf::Exploration,
+    ) -> crate::stdlib::protocols::fields::FieldsKey {
+        self.fields.exploration_key(storage)
+    }
     /// Trailers the connection checked.
     pub(in super::super) fn new(fields: Fields) -> RequestTrailers {
         RequestTrailers { fields }
@@ -279,6 +365,7 @@ pub enum ExchangeEvent {
 
 /// How an exchange ended.
 #[derive(Audit, Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "explore", derive(Hash))]
 pub enum Ending {
     /// Every byte of the response, its end included, was written.
     Done,
@@ -306,6 +393,61 @@ pub enum ExchangeCommand {
     End,
     /// Reset the stream with this code: the response stops where it is.
     Reset(#[audit(skip)] ErrorCode),
+}
+
+/// Headers retain field order, allocation size and sensitive-value metadata.
+#[cfg(feature = "explore")]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct HeaderMapKey {
+    fields: Vec<(HeaderName, HeaderValue, bool)>,
+    capacity: usize,
+}
+
+#[cfg(feature = "explore")]
+impl HeaderMapKey {
+    pub(crate) fn capture(headers: &HeaderMap) -> Self {
+        Self {
+            fields: headers
+                .iter()
+                .map(|(name, value)| (name.clone(), value.clone(), value.is_sensitive()))
+                .collect(),
+            capacity: headers.capacity(),
+        }
+    }
+}
+
+/// Every command field and every retained payload allocation.
+#[cfg(feature = "explore")]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum ExchangeCommandKey {
+    /// The response's status, fields, and whether it has no body.
+    Head(StatusCode, HeaderMapKey, bool),
+    /// Body bytes.
+    Data(fictionet_buf::ChunkKey),
+    /// Response trailers.
+    Trailers(HeaderMapKey),
+    /// The response's end.
+    End,
+    /// The stream reset with this code.
+    Reset(ErrorCode),
+}
+
+#[cfg(feature = "explore")]
+impl ExchangeCommand {
+    /// Captures the command in the enclosing storage graph.
+    pub fn exploration_key(&self, storage: &mut fictionet_buf::Exploration) -> ExchangeCommandKey {
+        match self {
+            Self::Head(head) => ExchangeCommandKey::Head(
+                head.status,
+                HeaderMapKey::capture(&head.headers),
+                head.end,
+            ),
+            Self::Data(chunk) => ExchangeCommandKey::Data(storage.chunk(chunk)),
+            Self::Trailers(headers) => ExchangeCommandKey::Trailers(HeaderMapKey::capture(headers)),
+            Self::End => ExchangeCommandKey::End,
+            Self::Reset(code) => ExchangeCommandKey::Reset(*code),
+        }
+    }
 }
 
 /// A response's head as it goes on the wire: the status and the fields,

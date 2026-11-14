@@ -214,7 +214,7 @@
 //! #         });
 //! #     }
 //! # });
-//! fictionet::run(fictionet::Seed::random(), |fcx| async move {
+//! let world = move |fcx| async move {
 //! #     let start = UNIX_EPOCH + Duration::from_secs(1_800_000_000);
 //! #     let ca = Ca::new(&fcx, "World CA")?;
 //! #     let leaf = ca.issue(&fcx, &["gmail.googleapis.com"], Validity {
@@ -258,7 +258,17 @@
 //!     ));
 //!     fcx.cancel();
 //!     Ok(())
-//! }).await?;
+//! };
+//! let handle = tokio::runtime::Handle::current();
+//! let (finished, result) = tokio::sync::oneshot::channel();
+//! let thread = std::thread::spawn(move || {
+//!     let _entered = handle.enter();
+//!     let outcome = fictionet::block_on(fictionet::run(fictionet::Seed::random(), world));
+//!     let _ = finished.send(outcome);
+//! });
+//! let outcome = result.await?;
+//! thread.join().expect("the world thread panicked");
+//! outcome?;
 //! # server.abort();
 //! # Ok::<(), fictionet::Error>(())
 //! # }).await?
@@ -452,7 +462,7 @@
 //! # Observation
 //!
 //! A world reports its own typed facts from its handlers. To inspect packets,
-//! wrap an interface with [`network::tap`](crate::stdlib::network::tap) and use
+//! wrap an end with [`network::tap`](crate::stdlib::network::tap) and use
 //! the stdlib dissectors on the copies.
 //!
 //! # Details

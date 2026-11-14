@@ -13,7 +13,7 @@ use std::time::Duration;
 use fictionet::stdlib::codec::Wire;
 use fictionet::stdlib::network::ip::checksum;
 use fictionet::stdlib::protocols::dhcp;
-use fictionet::{Interface, InterfaceExt, Packet, RecvError};
+use fictionet::{End, Packet, RecvError};
 use fictionet_test_support::{poll, temp, within};
 
 const BIN: &str = env!("CARGO_BIN_EXE_fictionet");
@@ -193,9 +193,9 @@ fn a_fake_qemu_gets_dhcp_arp_and_the_world() {
     fictionet::block_on(fictionet::run(
         fictionet::Seed::random(),
         move |fcx| async move {
-            let mut vm1 = attachments.get(&fcx, "vm1").await?;
+            let mut vm1 = End::from(attachments.get(&fcx, "vm1").await?);
             loop {
-                match vm1.recv(&fcx).await {
+                match fcx.recv(&mut vm1).await {
                     Ok(p) => {
                         let from_vm = p[12..16] == [10, 0, 0, 2];
                         out.lock().unwrap().push(p.into_vec());
@@ -372,7 +372,7 @@ fn a_fake_qemu_gets_dhcpv6_after_malformed_requests() {
             // DHCP stays in attach, so the peer must not detach before we take it.
             received.send(()).unwrap();
             assert_eq!(
-                vm.recv(&fcx).await,
+                fcx.recv(vm.end()).await,
                 Err(RecvError::Closed),
                 "DHCPv6 must stay in attach"
             );

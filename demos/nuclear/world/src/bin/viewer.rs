@@ -20,6 +20,7 @@ use axum::{
     routing::{get, post},
 };
 use fictionet::{Cx, Seed};
+use fictionet_extras::world_thread::WorldThread;
 use nuclear_world::command::{Applied, Command, FaultCommand, Rejected};
 use nuclear_world::driver::Driver;
 use nuclear_world::facts::{self, Fact, Source};
@@ -194,7 +195,7 @@ async fn main() -> Result<(), Box<dyn StdError>> {
     let app = router(snapshots, commands);
     let mut server = tokio::spawn(async move { axum::serve(listener, app).await });
     let (story_done, mut story_result) = oneshot::channel();
-    let mut run = tokio::spawn(fictionet::run(Seed::from_u64(1), move |cx| async move {
+    let mut world = WorldThread::spawn(Seed::from_u64(1), move |cx| async move {
         let pace = Arc::new(fictionet::sync::Mutex::new(Pace::default()));
         let generation = driver.generation();
         let operator = story::start_network(&cx, &driver)?;
@@ -232,12 +233,12 @@ async fn main() -> Result<(), Box<dyn StdError>> {
             Ok(())
         });
         Ok(())
-    }));
+    })?;
 
     let result: Result<(), Box<dyn StdError>> = async {
         let finished = tokio::select! {
             result = &mut story_result => result.map_err(|_| "the story stopped without a result")?,
-            ended = &mut run => return Err(format!("the world ended: {ended:?}").into()),
+            ended = &mut world => return Err(format!("the world ended: {ended:?}").into()),
             ended = &mut server => return Err(format!("the page server ended: {ended:?}").into()),
             signal = tokio::signal::ctrl_c() => {
                 signal?;
@@ -257,13 +258,16 @@ async fn main() -> Result<(), Box<dyn StdError>> {
         }
         tokio::select! {
             result = tokio::signal::ctrl_c() => result?,
-            ended = &mut run => return Err(format!("the world ended: {ended:?}").into()),
+            ended = &mut world => return Err(format!("the world ended: {ended:?}").into()),
             ended = &mut server => return Err(format!("the page server ended: {ended:?}").into()),
         }
         Ok(())
     }
     .await;
-    run.abort();
+    if !world.is_terminated() {
+        world.stop();
+        let _ = world.await;
+    }
     server.abort();
     result
 }
@@ -305,7 +309,7 @@ mod tests {
         });
         let (commands, mut incoming) = mpsc::unbounded_channel();
         let mut app = router(snapshots.clone(), commands);
-        let world = tokio::spawn(fictionet::run(Seed::from_u64(1), move |cx| async move {
+        let world = WorldThread::spawn(Seed::from_u64(1), move |cx| async move {
             let pace = fictionet::sync::Mutex::new(Pace::default());
             let logs = Arc::default();
             while let Some(command) = incoming.recv().await {
@@ -313,7 +317,8 @@ mod tests {
                 publish(&state, &driver.snapshot(), &logs);
             }
             Ok(())
-        }));
+        })
+        .unwrap();
         let applied: Reply =
             post_command(&mut app, "/api/command/plant", &Command::ManualTrip).await;
         assert!(applied.is_ok());
@@ -346,7 +351,7 @@ mod tests {
         snapshots.changed().await.unwrap();
         assert!(snapshots.borrow().plant.truth.reactor.trip.is_none());
         drop(app);
-        world.await.unwrap().unwrap();
+        world.await.unwrap();
     }
 
     #[tokio::test]

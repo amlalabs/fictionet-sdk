@@ -47,6 +47,7 @@ mod tests {
 
     #[test]
     fn client_rejects_disabled_suite_and_renegotiation_sentinel() {
+        let mut shared = crate::run_state::test_state();
         for selected in [
             CipherSuite::TLS13_AES_256_GCM_SHA384,
             CipherSuite::TLS_EMPTY_RENEGOTIATION_INFO_SCSV,
@@ -60,9 +61,12 @@ mod tests {
                 .unwrap()
                 .with_root_certificates(roots())
                 .with_no_client_auth();
-            let mut connection =
-                ClientConnection::new(config.into(), ServerName::try_from("localhost").unwrap())
-                    .unwrap();
+            let mut connection = ClientConnection::new(
+                config.into(),
+                ServerName::try_from("localhost").unwrap(),
+                &mut shared,
+            )
+            .unwrap();
             let mut sent = Vec::new();
             connection.write_tls(&mut sent).unwrap();
             let message = OutboundOpaqueMessage::read(&mut Reader::init(&sent))
@@ -96,7 +100,7 @@ mod tests {
                 .read_tls(&mut reply.into_wire_bytes().as_slice())
                 .unwrap();
             assert_eq!(
-                connection.process_new_packets().unwrap_err(),
+                connection.process_new_packets(&mut shared).unwrap_err(),
                 Error::PeerMisbehaved(PeerMisbehaved::SelectedUnofferedCipherSuite)
             );
         }
@@ -112,8 +116,8 @@ mod tests {
                 .unwrap()
                 .with_root_certificates(roots())
                 .with_no_client_auth();
-        config.resumption = Resumption::in_memory_sessions(128)
-            .tls12_resumption(Tls12Resumption::SessionIdOrTickets);
+        config.resumption =
+            Resumption::default().tls12_resumption(Tls12Resumption::SessionIdOrTickets);
         let ch = client_hello_sent_for_config(config).unwrap();
         assert!(ch.extensions.session_ticket.is_none());
     }
@@ -156,15 +160,19 @@ mod tests {
 
     #[test]
     fn test_client_rejects_hrr_with_varied_session_id() {
+        let mut shared = crate::run_state::test_state();
         let config =
             ClientConfig::builder_with_provider(super::provider::default_provider().into())
                 .with_safe_default_protocol_versions()
                 .unwrap()
                 .with_root_certificates(roots())
                 .with_no_client_auth();
-        let mut conn =
-            ClientConnection::new(config.into(), ServerName::try_from("localhost").unwrap())
-                .unwrap();
+        let mut conn = ClientConnection::new(
+            config.into(),
+            ServerName::try_from("localhost").unwrap(),
+            &mut shared,
+        )
+        .unwrap();
         let mut sent = Vec::new();
         conn.write_tls(&mut sent).unwrap();
 
@@ -187,7 +195,7 @@ mod tests {
         conn.read_tls(&mut hrr.into_wire_bytes().as_slice())
             .unwrap();
         assert_eq!(
-            conn.process_new_packets().unwrap_err(),
+            conn.process_new_packets(&mut shared).unwrap_err(),
             PeerMisbehaved::IllegalHelloRetryRequestWithWrongSessionId.into()
         );
     }
@@ -195,6 +203,7 @@ mod tests {
     #[cfg(feature = "tls12")]
     #[test]
     fn test_client_rejects_no_extended_master_secret_extension_when_require_ems_or_fips() {
+        let mut shared = crate::run_state::test_state();
         let mut config =
             ClientConfig::builder_with_provider(super::provider::default_provider().into())
                 .with_safe_default_protocol_versions()
@@ -208,9 +217,12 @@ mod tests {
         }
 
         let config = Arc::new(config);
-        let mut conn =
-            ClientConnection::new(config.clone(), ServerName::try_from("localhost").unwrap())
-                .unwrap();
+        let mut conn = ClientConnection::new(
+            config.clone(),
+            ServerName::try_from("localhost").unwrap(),
+            &mut shared,
+        )
+        .unwrap();
         let mut sent = Vec::new();
         conn.write_tls(&mut sent).unwrap();
 
@@ -218,7 +230,7 @@ mod tests {
             version: ProtocolVersion::TLSv1_3,
             payload: MessagePayload::handshake(HandshakeMessagePayload(
                 HandshakePayload::ServerHello(ServerHelloPayload {
-                    random: Random::new(config.provider.secure_random.as_ref()).unwrap(),
+                    random: Random::new(&mut crate::crypto::ring::Ring).unwrap(),
                     compression_method: Compression::Null,
                     cipher_suite: CipherSuite::TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256,
                     legacy_version: ProtocolVersion::TLSv1_2,
@@ -230,7 +242,7 @@ mod tests {
         conn.read_tls(&mut sh.into_wire_bytes().as_slice()).unwrap();
 
         assert_eq!(
-            conn.process_new_packets(),
+            conn.process_new_packets(&mut shared),
             Err(PeerIncompatible::ExtendedMasterSecretExtensionRequired.into())
         );
     }
@@ -266,6 +278,7 @@ mod tests {
     #[cfg(feature = "tls12")]
     #[test]
     fn test_client_with_custom_verifier_can_accept_ecdsa_sha1_signatures() {
+        let mut shared = crate::run_state::test_state();
         let verifier = Arc::new(ExpectSha1EcdsaVerifier::default());
         let config = ClientConfig::builder_with_provider(x25519_provider().into())
             .with_safe_default_protocol_versions()
@@ -274,9 +287,12 @@ mod tests {
             .with_custom_certificate_verifier(verifier.clone())
             .with_no_client_auth();
 
-        let mut conn =
-            ClientConnection::new(config.into(), ServerName::try_from("localhost").unwrap())
-                .unwrap();
+        let mut conn = ClientConnection::new(
+            config.into(),
+            ServerName::try_from("localhost").unwrap(),
+            &mut shared,
+        )
+        .unwrap();
         let mut sent = Vec::new();
         conn.write_tls(&mut sent).unwrap();
 
@@ -297,7 +313,7 @@ mod tests {
             )),
         };
         conn.read_tls(&mut sh.into_wire_bytes().as_slice()).unwrap();
-        conn.process_new_packets().unwrap();
+        conn.process_new_packets(&mut shared).unwrap();
 
         let cert = Message {
             version: ProtocolVersion::TLSv1_2,
@@ -309,7 +325,7 @@ mod tests {
         };
         conn.read_tls(&mut cert.into_wire_bytes().as_slice())
             .unwrap();
-        conn.process_new_packets().unwrap();
+        conn.process_new_packets(&mut shared).unwrap();
 
         let server_kx = Message {
             version: ProtocolVersion::TLSv1_2,
@@ -333,7 +349,7 @@ mod tests {
         };
         conn.read_tls(&mut server_kx.into_wire_bytes().as_slice())
             .unwrap();
-        conn.process_new_packets().unwrap();
+        conn.process_new_packets(&mut shared).unwrap();
 
         let server_done = Message {
             version: ProtocolVersion::TLSv1_2,
@@ -343,7 +359,7 @@ mod tests {
         };
         conn.read_tls(&mut server_done.into_wire_bytes().as_slice())
             .unwrap();
-        conn.process_new_packets().unwrap();
+        conn.process_new_packets(&mut shared).unwrap();
 
         assert!(verifier.seen_sha1_signature.load(Ordering::SeqCst));
     }
@@ -448,10 +464,12 @@ mod tests {
     fn client_requiring_rpk_receives_server_ee(
         encrypted_extensions: ServerExtensions<'_>,
     ) -> Result<(), Error> {
+        let mut shared = crate::run_state::test_state();
         let fake_server_crypto = Arc::new(FakeServerCrypto::new());
         let mut conn = ClientConnection::new(
             client_config_for_rpk(fake_server_crypto.clone()).into(),
             ServerName::try_from("localhost").unwrap(),
+            &mut shared,
         )
         .unwrap();
         let mut sent = Vec::new();
@@ -477,7 +495,7 @@ mod tests {
             )),
         };
         conn.read_tls(&mut sh.into_wire_bytes().as_slice()).unwrap();
-        conn.process_new_packets().unwrap();
+        conn.process_new_packets(&mut shared).unwrap();
 
         let ee = Message {
             version: ProtocolVersion::TLSv1_3,
@@ -491,11 +509,12 @@ mod tests {
             .encrypt(PlainMessage::from(ee).borrow_outbound(), 0)
             .unwrap();
         conn.read_tls(&mut enc_ee.encode().as_slice()).unwrap();
-        conn.process_new_packets().map(|_| ())
+        conn.process_new_packets(&mut shared).map(|_| ())
     }
 
     #[test]
     fn test_client_rejects_protected_change_cipher_spec() {
+        let mut shared = crate::run_state::test_state();
         let fake_server_crypto = Arc::new(FakeServerCrypto::new());
         let mut config = ClientConfig::builder_with_provider(x25519_provider().into())
             .with_protocol_versions(&[&version::TLS13])
@@ -503,9 +522,12 @@ mod tests {
             .with_root_certificates(roots())
             .with_no_client_auth();
         config.key_log = fake_server_crypto.clone();
-        let mut conn =
-            ClientConnection::new(config.into(), ServerName::try_from("localhost").unwrap())
-                .unwrap();
+        let mut conn = ClientConnection::new(
+            config.into(),
+            ServerName::try_from("localhost").unwrap(),
+            &mut shared,
+        )
+        .unwrap();
         let mut sent = Vec::new();
         conn.write_tls(&mut sent).unwrap();
 
@@ -529,7 +551,7 @@ mod tests {
             )),
         };
         conn.read_tls(&mut sh.into_wire_bytes().as_slice()).unwrap();
-        conn.process_new_packets().unwrap();
+        conn.process_new_packets(&mut shared).unwrap();
 
         // A change_cipher_spec protected under the handshake keys is not a
         // compatibility-mode CCS, and must not be dropped like one.
@@ -544,7 +566,7 @@ mod tests {
             .unwrap();
         conn.read_tls(&mut enc_ccs.encode().as_slice()).unwrap();
         assert_eq!(
-            conn.process_new_packets().unwrap_err(),
+            conn.process_new_packets(&mut shared).unwrap_err(),
             PeerMisbehaved::IllegalMiddleboxChangeCipherSpec.into()
         );
     }
@@ -727,8 +749,12 @@ mod tests {
 }
 
 fn client_hello_sent_for_config(config: ClientConfig) -> Result<ClientHelloPayload, Error> {
-    let mut conn =
-        ClientConnection::new(config.into(), ServerName::try_from("localhost").unwrap())?;
+    let mut shared = crate::run_state::test_state();
+    let mut conn = ClientConnection::new(
+        config.into(),
+        ServerName::try_from("localhost").unwrap(),
+        &mut shared,
+    )?;
     let mut bytes = Vec::new();
     conn.write_tls(&mut bytes).unwrap();
 

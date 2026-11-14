@@ -42,7 +42,7 @@ mod tests;
 /// or packet is taken in until the layer above takes some.
 const UP_ROOM: usize = 64;
 /// The most bytes one data event carries.
-const DATA_MAX: usize = 64 * 1024;
+pub(super) const DATA_MAX: usize = 64 * 1024;
 /// Initial socket and listener places, grown together before admitting more.
 const STORAGE_FLOOR: usize = 4;
 
@@ -55,7 +55,7 @@ pub(super) fn smol(now: Instant) -> smoltcp::time::Instant {
 }
 
 /// The run's time, from smoltcp's.
-fn unsmol(at: smoltcp::time::Instant) -> Instant {
+pub(super) fn unsmol(at: smoltcp::time::Instant) -> Instant {
     Instant::from_since_start(Duration::from_micros(at.total_micros().max(0) as u64))
 }
 
@@ -112,6 +112,28 @@ impl Arrived {
     }
 }
 
+/// Sets ECE on `packet`, a segment from `local` to `remote` whose TCP
+/// header and payload are the bytes at `tcp`, and mends its sum: the
+/// congestion the peer's packets met is echoed back to it (RFC 3168
+/// section 6.1.3). A segment sent in place shares its bytes with the chunk
+/// the socket keeps, so the flag goes on a copy of its own.
+pub(super) fn echo_congestion(
+    packet: &mut Packet,
+    tcp: std::ops::Range<usize>,
+    local: IpAddr,
+    remote: IpAddr,
+) {
+    if packet.get_mut().is_none() {
+        *packet = Packet::new(packet.to_vec());
+    }
+    let bytes = packet.get_mut().expect("a packet of its own");
+    let t = &mut bytes[tcp];
+    t[13] |= 0x40;
+    t[16..18].fill(0);
+    let sum = transport_checksum(local, remote, TCP, t);
+    t[16..18].copy_from_slice(&sum.to_be_bytes());
+}
+
 /// A TCP segment with no payload from `from` to `to`, in an IP packet with
 /// the header [`packet`](fictionet::stdlib::network::ip::packet) writes.
 /// `flags` gets ACK added when there is an `ack`, and `options` are whole
@@ -158,10 +180,17 @@ pub(super) fn put_ends(message: &mut Vec<u8>, ends: [SocketAddr; 2]) {
     }
 }
 
-/// The key of an endpoint's initial sequence numbers.
-struct Sequences(ring::hmac::Key);
+/// The key of an endpoint's initial sequence numbers, which each of its
+/// connections' procs keeps a copy of.
+#[derive(Clone)]
+pub(super) struct Sequences(ring::hmac::Key);
 
 impl Sequences {
+    /// A key drawn from `entropy`.
+    pub(super) fn new(entropy: &dyn Entropy) -> Sequences {
+        Sequences(secret(entropy))
+    }
+
     /// The initial sequence number of a connection from `local` to
     /// `remote` that starts at `now`, as RFC 6528 section 3 has it: the
     /// first 32 bits of an HMAC-SHA256 of the endpoints, plus a clock that
@@ -175,6 +204,19 @@ impl Sequences {
         let t = tag.as_ref();
         let clock = (now.total_micros().max(0) as u64 / 4) as u32;
         u32::from_be_bytes([t[0], t[1], t[2], t[3]]).wrapping_add(clock)
+    }
+
+    /// The smoltcp context of a machine with address `addr` at `now`,
+    /// whose initial sequence numbers come from this key.
+    pub(super) fn context(&self, addr: IpAddr, now: Instant) -> TcpContext {
+        let sequences = self.clone();
+        let config = Config {
+            initial_seq: Box::new(move |local, remote, now| {
+                sequences.initial(local.into(), remote.into(), now)
+            }),
+            ip_addr: addr.into(),
+        };
+        TcpContext::new(config, MTU, smol(now))
     }
 }
 
@@ -214,7 +256,7 @@ pub(super) struct Output {
 
 /// The bytes of one of the engine's packet blocks: room for a header in
 /// front of an MTU of packet, and slack.
-const PACKET_SLOT: usize = 2048;
+pub(super) const PACKET_SLOT: usize = 2048;
 
 /// The TTL, Don't Fragment and identification one IPv4 segment gets from
 /// the wire, or nothing to change.
@@ -241,7 +283,7 @@ impl Stamp {
 impl Output {
     /// Whether the output allowance is used up: smoltcp may not send
     /// until the layer below takes some packets.
-    fn full(&self) -> bool {
+    pub(super) fn full(&self) -> bool {
         self.tx.len() + self.out.len() >= EGRESS_PACKETS
     }
 
@@ -257,6 +299,27 @@ impl Output {
         tcp: TcpRepr<'_>,
         piece: Option<stcp::Piece<'_>>,
     ) -> Result<(), ()> {
+        let mut next = self.next_id;
+        let emitted = self.emit_with(ip, tcp, piece, &mut || {
+            let id = next;
+            next = id.wrapping_add(1);
+            Some(id)
+        });
+        self.next_id = next;
+        emitted
+    }
+
+    /// Writes one segment as [`emit`](Self::emit) does, with the IPv4
+    /// identification, when the wire shares one counter, from `shared`:
+    /// a connection's proc draws it from its machine's counter in the
+    /// network's state. `None` leaves the connection's own.
+    pub(super) fn emit_with(
+        &mut self,
+        ip: smoltcp::wire::IpRepr,
+        tcp: TcpRepr<'_>,
+        piece: Option<stcp::Piece<'_>>,
+        shared: &mut impl FnMut() -> Option<u16>,
+    ) -> Result<(), ()> {
         if self.full() {
             return Err(());
         }
@@ -267,7 +330,8 @@ impl Output {
         }
         let payload = piece.as_ref().map_or(0, stcp::Piece::len);
         let header = len - payload;
-        let stamp = self.stamp(matches!(ip, smoltcp::wire::IpRepr::Ipv4(_)), tcp.is_reset());
+        let ipv4 = matches!(ip, smoltcp::wire::IpRepr::Ipv4(_));
+        let stamp = self.stamp(ipv4, tcp.is_reset(), shared);
         // Writes the headers, and the sums over them and the payload that
         // follows them in `bytes`.
         let headers = |bytes: &mut [u8]| {
@@ -300,16 +364,15 @@ impl Output {
     }
 
     /// The IPv4 header fields the wire gives the next segment, a reset or
-    /// not. Nothing for IPv6, or with core's own wire.
-    fn stamp(&mut self, ipv4: bool, reset: bool) -> Stamp {
+    /// not, with its identification from `shared` when the wire shares one
+    /// counter. Nothing for IPv6, or with core's own wire.
+    fn stamp(&self, ipv4: bool, reset: bool, shared: &mut impl FnMut() -> Option<u16>) -> Stamp {
         if !ipv4 || self.wire == Wire::default() {
             return Stamp(None);
         }
-        let id = (self.wire.identification == Identification::Shared).then(|| {
-            let id = self.next_id;
-            self.next_id = id.wrapping_add(1);
-            id
-        });
+        let id = (self.wire.identification == Identification::Shared)
+            .then(shared)
+            .flatten();
         let fields = if reset {
             self.wire.resets
         } else {
@@ -324,8 +387,89 @@ impl Output {
         let ipv4 = packet.first().is_some_and(|b| b >> 4 == 4);
         let flags = usize::from(packet.first().map_or(0, |b| b & 15)) * 4 + 13;
         let reset = packet.get(flags).is_some_and(|f| f & 4 != 0);
-        self.stamp(ipv4, reset).apply(&mut packet);
+        let mut next = self.next_id;
+        let stamp = self.stamp(ipv4, reset, &mut || {
+            let id = next;
+            next = id.wrapping_add(1);
+            Some(id)
+        });
+        self.next_id = next;
+        stamp.apply(&mut packet);
         self.tx.push(Packet::new(packet));
+    }
+
+    /// The output of one connection's proc, with the wire's header fields:
+    /// its blocks come from the machine's `pool`, and data blocks are
+    /// charged to `budget`. Its IPv4 identifications come from the
+    /// machine's counter when the wire shares one, and from the socket
+    /// otherwise.
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "until the network proc's listener opens connection procs, only tests do"
+        )
+    )]
+    pub(super) fn for_connection(wire: Wire, pool: Pool, budget: Budget) -> Output {
+        Output {
+            wire,
+            pool: Some(pool),
+            budget: Some(budget),
+            ..Output::default()
+        }
+    }
+
+    /// The wire's header fields and choices.
+    pub(super) fn wire(&self) -> Wire {
+        self.wire
+    }
+
+    /// Whether data waits for a block that its budget refused, while
+    /// control segments may still leave.
+    pub(super) fn waiting_data(&self) -> bool {
+        self.waiting_data
+    }
+
+    /// Hands what smoltcp sent since the last call on as ready to leave,
+    /// after `mark` sees each packet.
+    pub(super) fn ready_sent(&mut self, mut mark: impl FnMut(&mut Packet)) {
+        for mut packet in self.tx.drain(..) {
+            mark(&mut packet);
+            self.out.push_back(packet);
+        }
+    }
+
+    /// The next packet ready to leave.
+    pub(super) fn take_ready(&mut self) -> Option<Packet> {
+        self.out.pop_front()
+    }
+
+    /// Puts back a packet [`take_ready`](Self::take_ready) gave, first in
+    /// line, when it could not leave yet.
+    pub(super) fn put_back(&mut self, packet: Packet) {
+        self.out.push_front(packet);
+    }
+
+    /// Whether it holds packets that have not left.
+    pub(super) fn holds(&self) -> bool {
+        !self.tx.is_empty() || !self.out.is_empty()
+    }
+
+    /// A copy of this output, as a fork of a connection's proc holds it:
+    /// copies of the packets that have not left, which the fork sends on
+    /// its own, its blocks from `pool` and its data charged to `budget`,
+    /// the fork's own, and no block set aside, since the fork takes its
+    /// own when it next writes. It shares nothing with this one.
+    pub(super) fn fork_in(&self, pool: Pool, budget: Budget) -> Output {
+        Output {
+            tx: self.tx.iter().map(fictionet_buf::Fork::fork).collect(),
+            out: self.out.iter().map(fictionet_buf::Fork::fork).collect(),
+            pool: Some(pool),
+            budget: Some(budget),
+            wire: self.wire,
+            next_id: self.next_id,
+            ..Output::default()
+        }
     }
 
     /// Keeps room for a reply before the socket consumes an incoming
@@ -419,7 +563,7 @@ struct Slot {
 /// once and keeps its slots. Transport changes and application credit
 /// share the socket set's retained queue.
 pub(super) struct Sockets {
-    set: SocketSet,
+    set: SocketSet<SegmentsOnWire>,
     /// One per slot of `set`, empty slots included.
     slots: Vec<Slot>,
     /// How many slots hold a socket.
@@ -438,7 +582,7 @@ impl Sockets {
         }
     }
 
-    fn add(&mut self, socket: stcp::Socket) -> Id {
+    fn add(&mut self, socket: EngineSocket) -> Id {
         let slot = self.set.add(socket);
         if slot.index() == self.slots.len() {
             self.slots.push(Slot::default());
@@ -468,7 +612,7 @@ impl Sockets {
 
     /// Removes the socket of `id` and its connection, if it still has one.
     /// The slot's next socket gets the next generation.
-    fn remove(&mut self, id: Id) -> stcp::Socket {
+    fn remove(&mut self, id: Id) -> EngineSocket {
         let entry = self.slot_mut(id).expect("a live socket");
         entry.used = false;
         entry.conn = None;
@@ -493,11 +637,11 @@ impl Sockets {
         id.slot
     }
 
-    fn get(&self, id: Id) -> &stcp::Socket {
+    fn get(&self, id: Id) -> &EngineSocket {
         self.set.get(self.handle(id))
     }
 
-    fn get_mut(&mut self, id: Id) -> &mut stcp::Socket {
+    fn get_mut(&mut self, id: Id) -> &mut EngineSocket {
         assert!(self.contains(id), "a live socket");
         self.set.get_mut(id.slot)
     }
@@ -524,7 +668,7 @@ impl Sockets {
     }
 
     /// The socket of `id` and its connection, together.
-    fn socket_and_conn(&mut self, id: Id) -> (&mut stcp::Socket, &mut Conn) {
+    fn socket_and_conn(&mut self, id: Id) -> (&mut EngineSocket, &mut Conn) {
         assert!(self.contains(id), "a live socket");
         let conn = self.slots[id.slot.index()]
             .conn
@@ -648,8 +792,11 @@ impl std::hash::Hasher for IdHasher {
 ///
 /// # Time, entropy and memory
 ///
-/// [`Layer::deadline`] is the earliest retransmission, keepalive,
-/// handshake, orphan or TIME-WAIT the endpoint waits for.
+/// The endpoint keeps one timer, armed after each step for the earliest
+/// retransmission, keepalive, handshake, orphan or TIME-WAIT it waits
+/// for, and disarmed while its output is full: room below gets it
+/// stepped instead. While it waits for memory to send, it keeps only the
+/// times that need none, and memory freed gets it stepped.
 /// The endpoint draws from the [`Env`]'s entropy only for each new socket's
 /// IPv4 identification, when [`Settings::ipv4_id`] asks for it, and for its
 /// keys and first ephemeral port when it is made.
@@ -713,10 +860,6 @@ pub struct TcpLayer {
     /// The interface's clock and the handshake expiry already ran for the
     /// packets of this step.
     primed: bool,
-    /// When the last step ran.
-    stepped: Option<Instant>,
-    /// When the endpoint next needs time.
-    next: Option<Instant>,
     /// The output allowance was used up in the last step.
     saturated: bool,
     /// The end went to the layer below.
@@ -909,7 +1052,7 @@ impl Conn {
 /// It keeps the chunks segments and writes come in, not rings, so an idle
 /// connection holds no buffer; the blocks it makes to gather short pieces
 /// are charged to `budget`.
-pub(super) fn new_socket(buffer: usize, budget: &Budget, pool: &Pool) -> stcp::Socket {
+pub(super) fn new_socket(buffer: usize, budget: &Budget, pool: &Pool) -> EngineSocket {
     let mut s = stcp::Socket::new(buffer, buffer, budget.clone(), pool);
     s.set_tsval_generator(Some(|now| (now.total_micros() / 1000) as u32));
     s.set_nagle_enabled(false);
@@ -979,14 +1122,7 @@ impl TcpLayer {
         }
         let mut cookie_key = [0; 32];
         entropy.fill_random(&mut cookie_key);
-        let sequences = Sequences(secret(entropy));
-        let config = Config {
-            initial_seq: Box::new(move |local, remote, now| {
-                sequences.initial(local.into(), remote.into(), now)
-            }),
-            ip_addr: addr.into(),
-        };
-        let context = TcpContext::new(config, MTU, smol(now));
+        let context = Sequences::new(entropy).context(addr, now);
         TcpLayer {
             storage: None,
             storage_places: 0,
@@ -1013,8 +1149,6 @@ impl TcpLayer {
             up: VecDeque::new(),
             work: false,
             primed: false,
-            stepped: None,
-            next: None,
             saturated: false,
             ended: false,
         }
@@ -1058,7 +1192,7 @@ impl TcpLayer {
         // and the terminal events a batch of socket removals can produce.
         // Four times the entries covers geometric vector/hash capacity and tree
         // nodes.
-        let entry = size_of::<Option<stcp::Socket>>()
+        let entry = size_of::<Option<EngineSocket>>()
             + size_of::<Slot>()
             + size_of::<Listen>()
             + size_of::<Charge>()
@@ -1117,7 +1251,7 @@ impl TcpLayer {
 
     /// Adds a socket made by [`new_socket`], drawing its IPv4
     /// identification from `entropy` when the settings ask for it.
-    pub(super) fn add_socket(&mut self, entropy: &dyn Entropy, mut s: stcp::Socket) -> Id {
+    pub(super) fn add_socket(&mut self, entropy: &dyn Entropy, mut s: EngineSocket) -> Id {
         s.set_settings(self.settings.socket);
         s.set_syn_mss(self.output.wire.mss);
         if let Some(id) = self.settings.ipv4_id {
@@ -1149,11 +1283,11 @@ impl TcpLayer {
         self.reserved.remove(&h);
     }
 
-    pub(super) fn sock(&mut self, h: Id) -> &mut stcp::Socket {
+    pub(super) fn sock(&mut self, h: Id) -> &mut EngineSocket {
         self.sockets.get_mut(h)
     }
 
-    pub(super) fn get(&self, h: Id) -> &stcp::Socket {
+    pub(super) fn get(&self, h: Id) -> &EngineSocket {
         self.sockets.get(h)
     }
 
@@ -1318,18 +1452,8 @@ impl TcpLayer {
                 }
                 _ => {}
             }
-            // A segment sent in place shares its bytes with the chunk the
-            // socket keeps, so the flag goes on a copy of its own.
             if c.ecn && t[13] & 0x04 == 0 && (t[13] & 0x12 == 0x12 || c.congestion_echo) {
-                if packet.get_mut().is_none() {
-                    *packet = Packet::new(packet.to_vec());
-                }
-                let bytes = packet.get_mut().expect("a packet of its own");
-                let t = &mut bytes[ip.payload.clone()];
-                t[13] |= 0x40;
-                t[16..18].fill(0);
-                let sum = transport_checksum(local.ip(), remote.ip(), TCP, t);
-                t[16..18].copy_from_slice(&sum.to_be_bytes());
+                echo_congestion(packet, ip.payload.clone(), local.ip(), remote.ip());
             }
         }
         if let Some(options) = refreshed
@@ -2044,7 +2168,7 @@ impl TcpLayer {
                         .expect("received handshake options fit a TCP header");
                     let irs = handshake.irs;
                     let s = self.sockets.get_mut(h);
-                    s.set_segment_options(Box::new(SegmentsOnWire(segments)));
+                    s.set_segment_options(SegmentsOnWire(segments));
                     s.process_handshake_data(irs.wrapping_add(1), &options);
                 }
                 if arrived.from.port() == 0
@@ -2672,10 +2796,29 @@ impl TcpLayer {
         }
     }
 
+    /// Steps, and arms the endpoint's timer for the next time it needs
+    /// ([`arm`](Self::arm)).
+    ///
+    /// A step that leaves more to do and a time that has come, such as
+    /// the acknowledgement of a window it opened, is followed by another
+    /// at once, until the time is later than now or there is none, or the
+    /// output is full. A step that leaves nothing to do yet reports a time
+    /// that has come did nothing for it: that time is armed all the same,
+    /// and its refusal ends the stack.
+    fn step(&mut self, env: &mut Env<'_, ()>) {
+        loop {
+            let next = self.step_once(smol(env.now()));
+            let due = next.is_some_and(|at| at <= env.now()) && !self.output.full();
+            if !(due && self.work) {
+                return self.arm(env, next);
+            }
+        }
+    }
+
     /// One step: everything smoltcp has to send, the orphans and
-    /// handshakes, and every child's events.
-    fn step(&mut self, env: &Env<'_, ()>) {
-        let now = smol(env.now());
+    /// handshakes, and every child's events. Returns when the endpoint
+    /// next needs time.
+    fn step_once(&mut self, now: smoltcp::time::Instant) -> Option<Instant> {
         // What this step changes, such as a socket it lets go, asks for
         // another.
         self.work = false;
@@ -2686,9 +2829,23 @@ impl TcpLayer {
         self.saturated = self.output.full();
         self.flush_transmit();
         self.refresh_all();
-        self.schedule(now);
+        let next = self.schedule(now);
         self.primed = false;
-        self.stepped = Some(env.now());
+        next
+    }
+
+    /// Arms the endpoint's timer for `next`, or disarms it when there is
+    /// none or the output is full: room below gets the endpoint stepped
+    /// then ([`take_command`](Layer::take_command)).
+    fn arm(&self, env: &mut Env<'_, ()>, next: Option<Instant>) {
+        match next {
+            Some(at) if !self.output.full() => {
+                let _ = env.arm((), at);
+            }
+            _ => {
+                env.disarm(&());
+            }
+        }
     }
 
     /// Send one segment per ready socket, preserving rotation when output fills.
@@ -2733,16 +2890,21 @@ impl TcpLayer {
         emitted
     }
 
-    fn schedule(&mut self, now: smoltcp::time::Instant) {
+    /// When the endpoint next needs time, after a step at `now`: the
+    /// earliest of smoltcp's poll times and the handshakes and orphans
+    /// due to be dropped.
+    fn schedule(&mut self, now: smoltcp::time::Instant) -> Option<Instant> {
         self.context.set_now(now);
         self.sockets.set.schedule(&mut self.context);
         let at = if self.output.waiting_control {
-            // The pool's availability wake retries control work. An
-            // already due emission deadline would only spin meanwhile.
+            // Nothing can be sent until a control block comes back, and
+            // the pool's wake for its return gets the endpoint stepped. A
+            // poll time of smoltcp's needs a block, so none is kept.
             None
         } else if self.output.waiting_data {
-            // Keep ACK and probe timers while data waits for memory;
-            // unsent data alone must not make the deadline immediate.
+            // While data waits for memory, the step sent what it could
+            // without it: keep the acknowledgement and probe times, which
+            // need none, and not unsent data, which waits for memory.
             self.sockets
                 .set
                 .iter()
@@ -2757,11 +2919,11 @@ impl TcpLayer {
         } else {
             self.sockets.set.next_deadline()
         };
-        self.next = [at, self.next_expiry()]
+        [at, self.next_expiry()]
             .into_iter()
             .flatten()
             .min()
-            .map(unsmol);
+            .map(unsmol)
     }
 
     fn flush_transmit(&mut self) {
@@ -2961,6 +3123,11 @@ impl Layer for TcpLayer {
         if self.ingress(env.entropy(), env.budget(), now, packet) {
             self.egress(now);
         }
+        // The step the packet asks for arms the timer again; until then
+        // a full output keeps none.
+        if self.output.full() {
+            env.disarm(&());
+        }
         Ok(Admit::Taken)
     }
 
@@ -3040,18 +3207,11 @@ impl Layer for TcpLayer {
         Ok(Admit::Taken)
     }
 
-    fn on_timer(&mut self, env: &mut Env<'_, ()>, (): ()) -> Result<bool, Infallible> {
-        if !self.reserve_storage(env.budget()) {
-            return Ok(false);
-        }
-        // A step at this time already ran and found nothing to send yet;
-        // another would find the same, so the timer is declined.
-        if self.work || self.stepped != Some(env.now()) {
-            self.work = true;
-            return Ok(true);
-        }
-        self.schedule(smol(env.now()));
-        Ok(false)
+    fn on_timer(&mut self, _: &mut Env<'_, ()>, (): ()) -> Result<(), Infallible> {
+        // The time the last step armed for has come: the next advance
+        // steps, and arms again.
+        self.work = true;
+        Ok(())
     }
 
     fn advance(&mut self, env: &mut Env<'_, ()>) -> Result<bool, Infallible> {
@@ -3073,11 +3233,12 @@ impl Layer for TcpLayer {
         Ok(true)
     }
 
-    fn take_command(&mut self, _: &mut Env<'_, Self::Report>) -> Option<CommandOf<Self::Lower>> {
+    fn take_command(&mut self, env: &mut Env<'_, Self::Report>) -> Option<CommandOf<Self::Lower>> {
         let full = self.output.full();
-        match self.output.out.pop_front() {
+        let command = match self.output.out.pop_front() {
             Some(packet) => {
-                // Room again: smoltcp may have more to send.
+                // Room again: smoltcp may have more to send, and the step
+                // that sends it arms the timer again.
                 self.work |= full;
                 Some(PacketCommand::Send(packet))
             }
@@ -3086,7 +3247,12 @@ impl Layer for TcpLayer {
                 Some(PacketCommand::End)
             }
             None => None,
+        };
+        // A stopped endpoint whose output is all taken needs no more time.
+        if self.is_terminal() {
+            env.disarm(&());
         }
+        command
     }
 
     fn take_event(&mut self) -> Option<EventOf<Self::Upper>> {
@@ -3100,12 +3266,5 @@ impl Layer for TcpLayer {
 
     fn take_urgent(&mut self) -> Option<EventOf<Self::Upper>> {
         self.urgent.pop_front()
-    }
-
-    fn deadline(&self) -> Option<(Instant, ())> {
-        if self.output.full() {
-            return None;
-        }
-        self.next.map(|at| (at, ()))
     }
 }

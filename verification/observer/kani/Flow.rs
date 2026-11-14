@@ -109,6 +109,8 @@ fn run(without: Without) {
             waiting: usize::MAX,
         },
         held: 0,
+        #[cfg(feature = "explore")]
+        control: super::super::Control::None,
     };
     let mut flow = Flow::opened(isn, Some(0));
     let mut seen = Seen {

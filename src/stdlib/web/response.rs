@@ -45,7 +45,35 @@ pub struct Response {
     pub facts: Option<Facts>,
 }
 
+/// Response state for synchronous handlers without opaque metadata.
+#[cfg(feature = "explore")]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct ResponseKey {
+    status: u16,
+    fields: crate::stdlib::protocols::fields::FieldsKey,
+    body: fictionet_buf::ChunkKey,
+    answer: Option<Answer>,
+}
+
 impl Response {
+    #[cfg(feature = "explore")]
+    pub(crate) fn exploration_key(&self, storage: &mut fictionet_buf::Exploration) -> ResponseKey {
+        assert!(
+            self.upgrade.is_none(),
+            "opaque upgrade handlers need an exploration key"
+        );
+        assert!(
+            self.facts.is_none(),
+            "opaque response facts need an exploration key"
+        );
+        ResponseKey {
+            status: self.status.as_u16(),
+            fields: self.fields.exploration_key(storage),
+            body: self.body.exploration_key(storage),
+            answer: self.answer,
+        }
+    }
+
     /// An OK response with no fields or metadata.
     pub fn new(body: Body) -> Self {
         Self {
