@@ -597,16 +597,16 @@ impl Core {
                 },
             );
         }
-        let mut posts: Seq<(Id<Link>, u64), PROCS> = Seq::new();
-        for (at, _) in self.posts.matching(id) {
-            posts.push(at);
-        }
-        for at in 0..posts.len() {
-            let (link, armed) = *posts.get(at).expect("within the length");
-            self.posts.remove(&(link, armed));
+        // Its posts, each looked up afresh as the last goes, so that no
+        // list is made: a proc waits to post to few inboxes.
+        for _ in 0..self.posts.len() {
+            let Some((at, _)) = self.posts.matching(id).next() else {
+                break;
+            };
+            self.posts.remove(&at);
             // It may have been readied for room it will not use: the
             // posters behind it get their turn at that room.
-            self.ready_posters(link);
+            self.ready_posters(at.0);
         }
         if on_links {
             let mine = self.owned(id);
@@ -615,13 +615,12 @@ impl Core {
             }
         }
         if on_asks {
-            let mut mine: Seq<Id<Asked>, ASKS> = Seq::new();
-            for (ask, _) in self.asks.matching(id) {
-                mine.push(ask);
-            }
-            for at in 0..mine.len() {
-                let ask = *mine.get(at).expect("within the length");
-                let asked = *self.asks.get(ask).expect("found above");
+            // Each ask it waits for, looked up afresh as the last is
+            // cleared, so that no list is made.
+            for _ in 0..self.asks.len() {
+                let Some((ask, &asked)) = self.asks.matching(id).find(|(_, ask)| ask.waited) else {
+                    break;
+                };
                 self.asks.replace(
                     ask,
                     Asked {
@@ -1610,6 +1609,36 @@ impl Core {
             self.asks.remove(id.0);
         }
         Some(answered)
+    }
+
+    /// Makes ask `id` of `by`'s wait for its next answer, under the same
+    /// id: an answer that came is taken, and `by` waits for the next one.
+    /// Whether the answer had come; `None` if the core keeps no such ask.
+    pub(super) fn ask_again(&mut self, by: ProcId, id: AskId) -> Option<bool> {
+        let asked = *self.asks.get(id.0)?;
+        // Each is written only when a field of it changes.
+        if asked.answered || !asked.waited {
+            self.asks.replace(
+                id.0,
+                Asked {
+                    answered: false,
+                    waited: true,
+                    ..asked
+                },
+            );
+        }
+        if let Some(&proc) = self.procs.get(by.0)
+            && !proc.on_asks
+        {
+            self.procs.replace(
+                by.0,
+                Proc {
+                    on_asks: true,
+                    ..proc
+                },
+            );
+        }
+        Some(asked.answered)
     }
 
     #[cfg(test)]

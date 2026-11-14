@@ -924,9 +924,15 @@ impl Budgets {
         for at in 0..limited.len() {
             let node = *limited.get(at).expect("within the length");
             if self.under.insert((node, armed), ()).is_none()
-                && let Some(mut node) = self.nodes.get_mut(node.0)
+                && let Some(&found) = self.nodes.get(node.0)
             {
-                node.waits += 1;
+                self.nodes.replace(
+                    node.0,
+                    Node {
+                        waits: found.waits + 1,
+                        ..found
+                    },
+                );
             }
         }
     }
@@ -941,9 +947,15 @@ impl Budgets {
         for at in 0..limited.len() {
             let node = *limited.get(at).expect("within the length");
             if self.under.remove(&(node, armed)).is_some()
-                && let Some(mut node) = self.nodes.get_mut(node.0)
+                && let Some(&found) = self.nodes.get(node.0)
             {
-                node.waits -= 1;
+                self.nodes.replace(
+                    node.0,
+                    Node {
+                        waits: found.waits - 1,
+                        ..found
+                    },
+                );
             }
             let watch = self.watch(node);
             if watch.armed() == Some(armed) {
