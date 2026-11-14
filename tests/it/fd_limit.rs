@@ -145,7 +145,11 @@ fn reconnects_reclaim_pending_sockets_without_world_polling() {
             block_on(run(Seed::from_u64(0), move |fcx| async move {
                 let mut attachments = attachments;
                 for _ in 0..128 {
-                    drop(attachments.get(&fcx, "barrier").await?);
+                    drop(
+                        attachments
+                            .get(&fcx, "barrier", &fcx.unlimited_budget())
+                            .await?,
+                    );
                     ready_tx.send(()).unwrap();
                     // Keep the stream alive without polling it during detach.
                     wait.recv().await;
