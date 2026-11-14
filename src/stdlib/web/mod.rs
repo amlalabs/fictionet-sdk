@@ -863,13 +863,19 @@ impl SiteConfig {
         }
     }
 
-    /// [`tls_with`](Self::tls_with) with a certificate that may take time to
-    /// choose (a check of the real host, say): each handshake waits for its
-    /// own, up to its deadline, while the world goes on.
-    pub fn tls_when<F, R>(self, certificate_for: F) -> SiteConfig
+    /// [`tls_with`](Self::tls_with) with a certificate picked at once or
+    /// after a step ([`Pick`](fictionet::stdlib::services::tls::Pick)), such
+    /// as one that waits for a check of the real host: each handshake waits
+    /// for its own, up to its deadline, while the world goes on.
+    pub fn tls_when<W>(
+        self,
+        certificate_for: impl Fn(&Cx) -> fictionet::stdlib::services::tls::Pick<Arc<CertifiedKey>, W>
+        + Send
+        + Sync
+        + 'static,
+    ) -> SiteConfig
     where
-        F: Fn(&Cx) -> R + Send + Sync + 'static,
-        R: std::future::Future<Output = Arc<CertifiedKey>> + Send + 'static,
+        W: fictionet::RunStep<Output = Arc<CertifiedKey>> + Send + 'static,
     {
         SiteConfig {
             server: self.server.tls_when(certificate_for),

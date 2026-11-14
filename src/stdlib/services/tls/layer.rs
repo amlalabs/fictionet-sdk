@@ -1,9 +1,7 @@
 //! The synchronous TLS state machine. The driver owns bytes once they leave it.
 
-use std::future::Future;
 use std::io;
 use std::ops::Range;
-use std::pin::Pin;
 use std::sync::Arc;
 use std::task::Poll;
 
@@ -14,13 +12,12 @@ use rustls::server::{
 use rustls::unbuffered::{ConnectionState, EncryptError, UnbufferedStatus};
 
 use super::budget::{Lent, TlsBudget};
-use super::{HandshakeError, RunClock, SessionStore};
+use super::{AtOnce, HandshakeError, Pick, RunClock, SessionStore};
 use fictionet::stdlib::layer::{
     Admit, Budget, ByteStream, Charge, Chunk, Env, Layer, LayerWork, StreamCommand, StreamEvent,
 };
 use fictionet::time::Instant;
 use fictionet::world::{Env as WorldEnv, Step as WorldStep};
-use fictionet::{Cx, Spawn, Spawned};
 use fictionet_buf::Audit;
 
 /// The most plaintext one record carries (RFC 8446 section 5.1, RFC 5246
@@ -253,9 +250,6 @@ impl Hello {
     }
 }
 
-/// A config on its way, picked for a client's hello.
-pub type Picking = Pin<Box<dyn Future<Output = Option<SelectedConfig>> + Send>>;
-
 /// What a pick answers a hello with: the config, fixed for the run, and the
 /// session store the server's connections share, if it keeps sessions.
 #[derive(Clone)]
@@ -276,69 +270,94 @@ impl From<Arc<ServerConfig>> for SelectedConfig {
     }
 }
 
+/// What picks the config for a client's hello, at once or by a step of
+/// type `W`: the config, or `None` to refuse the name the client asked for.
+type Selector<W> = dyn Fn(&Hello) -> Pick<Option<SelectedConfig>, W> + Send + Sync;
+
 /// How a [`TlsLayer`] gets its config once it has read the client's hello.
-#[derive(Audit, Clone)]
-enum Select {
+enum Select<W> {
     /// Always this one.
-    Config(#[audit(skip)] Arc<ServerConfig>),
-    /// What this picks for the hello, with the world's context.
-    With(#[audit(skip)] Arc<dyn Fn(Cx, Arc<Hello>) -> Picking + Send + Sync>),
+    Config(Arc<ServerConfig>),
+    /// What this picks for the hello.
+    With(Arc<Selector<W>>),
+    /// What the layer's owner gives it ([`TlsLayer::answer`]). The layer
+    /// hands no work.
+    Owner,
 }
 
-/// The work of a [`TlsLayer`]: picking the config for the client's
+impl<W> Clone for Select<W> {
+    fn clone(&self) -> Self {
+        match self {
+            Select::Config(config) => Select::Config(config.clone()),
+            Select::With(select) => Select::With(select.clone()),
+            Select::Owner => Select::Owner,
+        }
+    }
+}
+
+/// The work of a [`TlsLayer`]: choosing the config for the client's
 /// [`Hello`]. Its result is the config, or `None` to refuse the name the
 /// client asked for with `unrecognized_name`.
 ///
-/// A layer with one config has it at once. One that picks with the world's
-/// context runs its code as a task of the run ([`Spawned`]). In a
+/// A layer with one config has it at once, and so does one whose
+/// selection picks at once ([`Pick::Now`]). One whose selection gives a
+/// step ([`Pick::Step`]) waits for it. In a
 /// [`Harness`](fictionet::stdlib::layer::Harness) with no worker, the test
 /// reads the hello here and completes the work itself.
 #[derive(Audit)]
-pub struct Pick {
+pub struct Choosing<W = AtOnce<Option<SelectedConfig>>> {
     hello: Arc<Hello>,
+    /// What gives the config, until it is given.
     #[audit(skip)]
-    way: Way,
+    pick: Option<Pick<Option<SelectedConfig>, W>>,
 }
 
-/// How a [`Pick`] gets its config.
-enum Way {
-    Config(Arc<ServerConfig>),
-    With(Spawned<Option<SelectedConfig>>),
-}
-
-impl Pick {
+impl<W> Choosing<W> {
     /// What the client asked for.
     pub fn hello(&self) -> &Hello {
         &self.hello
     }
 }
 
-impl<S: Spawn, P> WorldStep<S, P> for Pick {
+impl<S, P, W> WorldStep<S, P> for Choosing<W>
+where
+    W: WorldStep<S, P, Output = Option<SelectedConfig>>,
+{
     type Output = Option<SelectedConfig>;
 
     fn step(&mut self, env: &mut WorldEnv<'_, S, P>) -> Poll<Option<SelectedConfig>> {
-        match &mut self.way {
-            Way::Config(config) => Poll::Ready(Some(config.clone().into())),
-            // A pick whose code was cancelled picks nothing, which refuses the
-            // name.
-            Way::With(picking) => picking.step(env).map(|picked| picked.ok().flatten()),
+        match self.pick.take() {
+            Some(Pick::Now(config)) => Poll::Ready(config),
+            Some(Pick::Step(mut step)) => {
+                let picked = step.step(env);
+                if picked.is_pending() {
+                    self.pick = Some(Pick::Step(step));
+                }
+                picked
+            }
+            None => panic!("a choice is not stepped after its config"),
         }
     }
 
     fn cancel(self, env: &mut WorldEnv<'_, S, P>) {
-        if let Way::With(picking) = self.way {
-            picking.cancel(env);
+        if let Some(Pick::Step(step)) = self.pick {
+            step.cancel(env);
         }
     }
 }
 
-impl<S: Spawn, P> LayerWork<S, P> for Pick {}
+impl<S, P, W> LayerWork<S, P> for Choosing<W> where
+    W: WorldStep<S, P, Output = Option<SelectedConfig>>
+{
+}
 
 /// Server TLS over an ordered stream, exposing a decrypted ordered stream.
 ///
 /// Once it has read the client's [`Hello`] it asks for its config as work
-/// ([`Pick`]): always the same one ([`new`](Self::new)), or one the world
-/// picks for the hello ([`selecting`](Self::selecting)). No config refuses
+/// ([`Choosing`]): always the same one ([`new`](Self::new)), or one picked
+/// for the hello ([`selecting`](Self::selecting)). A layer made with
+/// [`answered`](Self::answered) hands no work, and its owner gives the
+/// config with [`answer`](Self::answer). No config refuses
 /// the name with `unrecognized_name`. A handshake that has not finished by
 /// its deadline ([`handshake_by`](Self::handshake_by)) fails with
 /// [`HandshakeError::TimedOut`] and the connection ends. The layer holds
@@ -372,7 +391,7 @@ impl<S: Spawn, P> LayerWork<S, P> for Pick {}
 /// out whatever the budget says. rustls's protocol state, such as keys, the
 /// transcript and certificates, is not a buffer and is not charged.
 #[derive(Audit)]
-pub struct TlsLayer {
+pub struct TlsLayer<W = AtOnce<Option<SelectedConfig>>> {
     /// The time, randomness and session storage rustls reads and changes,
     /// handed to it on every call.
     #[audit(skip)]
@@ -417,8 +436,13 @@ pub struct TlsLayer {
     /// A `close_notify` waiting to be sealed.
     to_close: bool,
     hello: Option<Arc<Hello>>,
-    select: Select,
+    #[audit(skip)]
+    select: Select<W>,
     work: bool,
+    /// The config the owner gave a layer made with
+    /// [`answered`](Self::answered), not yet taken.
+    #[audit(skip)]
+    answer: Option<Option<SelectedConfig>>,
     /// The handshake's deadline, and whether its timer is armed.
     #[audit(skip)]
     deadline: Deadline,
@@ -545,22 +569,30 @@ impl TlsLayer {
         Self::with(Select::Config(config), shared)
     }
 
-    /// Serves the config `select` picks for the client's hello, with the
-    /// world's context. It may take time: only this handshake waits for it.
+    /// Serves the config its owner gives once it has read the client's
+    /// hello ([`answer`](Self::answer)). It hands no work.
+    pub fn answered(shared: rustls::RunState) -> Self {
+        Self::with(Select::Owner, shared)
+    }
+}
+
+impl<W> TlsLayer<W> {
+    /// Serves the config `select` picks for the client's hello, at once or
+    /// after a step of type `W`: only this handshake waits for the step.
     /// `None` refuses the name the client asked for.
-    pub fn selecting<F>(
-        select: impl Fn(Cx, Arc<Hello>) -> F + Send + Sync + 'static,
+    pub fn selecting(
+        select: impl Fn(&Hello) -> Pick<Option<SelectedConfig>, W> + Send + Sync + 'static,
         shared: rustls::RunState,
-    ) -> Self
-    where
-        F: Future<Output = Option<SelectedConfig>> + Send + 'static,
-    {
-        Self::with(
-            Select::With(Arc::new(move |fcx, hello| {
-                Box::pin(select(fcx, hello)) as Picking
-            })),
-            shared,
-        )
+    ) -> Self {
+        Self::with(Select::With(Arc::new(select)), shared)
+    }
+
+    /// Gives a layer made with [`answered`](Self::answered) its config, once
+    /// it has the client's [`hello`](Self::hello): `None` refuses the name
+    /// the client asked for. The layer takes it in its next call. An answer
+    /// before the hello, or a second one, fails the handshake.
+    pub fn answer(&mut self, config: Option<SelectedConfig>) {
+        self.answer = Some(config);
     }
 
     /// Fails the handshake if it has not finished at `at`, picking
@@ -570,7 +602,7 @@ impl TlsLayer {
         self
     }
 
-    fn with(select: Select, shared: rustls::RunState) -> Self {
+    fn with(select: Select<W>, shared: rustls::RunState) -> Self {
         Self {
             shared,
             clock: RunClock::default(),
@@ -588,6 +620,7 @@ impl TlsLayer {
             hello: None,
             select,
             work: false,
+            answer: None,
             deadline: Deadline::None,
             initialized: false,
             lent: None,
@@ -672,6 +705,7 @@ impl TlsLayer {
             hello: self.hello.clone(),
             select: self.select.clone(),
             work: false,
+            answer: None,
             deadline: Deadline::None,
             initialized: self.initialized,
             alert: None,
@@ -707,6 +741,7 @@ impl TlsLayer {
             && self.unpaid_config.is_none()
             && self.unpaid_sessions.is_none()
             && !self.work
+            && self.answer.is_none()
             && matches!(self.deadline, Deadline::None)
             && self.alert.is_none()
             && !self.reject
@@ -886,6 +921,7 @@ impl TlsLayer {
         self.input_ended = true;
         self.closing = true;
         self.work = false;
+        self.answer = None;
         self.above = None;
         if !without!(self, AbortKeepsOutput) {
             self.below = None;
@@ -1357,7 +1393,7 @@ fn seal(
 
 /// The layer's calls, which [`Layer`] runs with the handshake's deadline
 /// kept around them ([`TlsLayer::timed`]).
-impl TlsLayer {
+impl<W> TlsLayer<W> {
     fn event(
         &mut self,
         env: &mut Env<'_, ()>,
@@ -1624,6 +1660,12 @@ impl TlsLayer {
             env.made_output();
             return Ok(true);
         }
+        // The owner's answer to the hello.
+        if let Some(config) = self.answer.take() {
+            self.done(env, config)?;
+            env.took_input();
+            return Ok(true);
+        }
         // Memory freed since the budget had no room for the server's
         // flight.
         let mut moved = false;
@@ -1701,13 +1743,13 @@ impl TlsLayer {
     }
 }
 
-impl Layer for TlsLayer {
+impl<W> Layer for TlsLayer<W> {
     type Lower = ByteStream;
     type Upper = ByteStream;
     type Report = ();
     /// The handshake's deadline, the one timer.
     type Timer = ();
-    type Work = Pick;
+    type Work = Choosing<W>;
     type Done = Option<SelectedConfig>;
     type Error = HandshakeError;
 
@@ -1768,19 +1810,22 @@ impl Layer for TlsLayer {
         (self.completed_plaintext_bytes != 0).then(|| StreamEvent::Written(self.take_credit()))
     }
 
-    fn take_work(&mut self) -> Option<Pick> {
-        if !std::mem::take(&mut self.work) {
+    fn take_work(&mut self) -> Option<Choosing<W>> {
+        if !self.work {
             return None;
         }
         let hello = self.hello.clone()?;
-        let way = match &self.select {
-            Select::Config(config) => Way::Config(config.clone()),
-            Select::With(select) => {
-                let (select, asked) = (select.clone(), hello.clone());
-                Way::With(Spawned::new(move |fcx| select(fcx, asked)))
-            }
+        let pick = match &self.select {
+            Select::Config(config) => Pick::Now(Some(config.clone().into())),
+            Select::With(select) => select(&hello),
+            // The owner answers: there is no work to hand.
+            Select::Owner => return None,
         };
-        Some(Pick { hello, way })
+        self.work = false;
+        Some(Choosing {
+            hello,
+            pick: Some(pick),
+        })
     }
 }
 
@@ -1796,7 +1841,7 @@ mod proofs;
 #[path = "../../../../verification/tls/kani/join.rs"]
 mod resource_proofs;
 
-impl super::Negotiation for TlsLayer {
+impl<W> super::Negotiation for TlsLayer<W> {
     fn handshake(&self) -> super::Handshake<'_> {
         if self.failed || self.reset {
             super::Handshake::Failed

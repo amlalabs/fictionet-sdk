@@ -53,10 +53,9 @@ where
     Router::new().route(
         "/state",
         get(move || {
-            let snapshots = snapshots.clone();
-            async move {
-                Sse::new(WatchStream::new(snapshots).map(|state| Event::default().json_data(state)))
-            }
+            let events =
+                WatchStream::new(snapshots.clone()).map(|state| Event::default().json_data(state));
+            std::future::ready(Sse::new(events))
         }),
     )
 }

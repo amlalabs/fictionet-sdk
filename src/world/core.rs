@@ -2360,6 +2360,21 @@ impl Core {
         }
     }
 
+    /// Takes ask `id` out, answered or not, whichever proc made it: for an
+    /// ask kept by something outside the procs' steps when that goes
+    /// away. An ask the core no longer keeps is passed over.
+    pub(super) fn forget_kept(&mut self, id: AskId) {
+        let Some(&ask) = self.asks.get(id.0) else {
+            return;
+        };
+        self.forget(ask.by, id);
+    }
+
+    /// How many asks proc `by` keeps, answered or not.
+    pub(super) fn asks_of(&self, by: ProcId) -> usize {
+        self.asks.iter().filter(|(_, ask)| ask.by == by).count()
+    }
+
     /// Takes ask `id` out, answered or not, if `by` made it.
     #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(
         requires old(self).kept(),

@@ -1086,6 +1086,42 @@ fn an_ask_waited_on_again_keeps_its_id_and_readies_its_proc_for_each_answer() {
     assert_eq!(world.view().asks().count(), 1, "one ask, kept");
 }
 
+/// An ask kept outside the procs' steps goes when the outside forgets it:
+/// its proc keeps it no longer, and an answer to it readies nothing.
+#[test]
+fn an_ask_the_outside_forgets_is_kept_no_longer() {
+    let mut world: World<Asking, Proc<Asking>> = World::new(Asking::default());
+    let mut asked = None;
+    world.spawn(
+        None,
+        script::<Asking>(move |env| {
+            let id = *asked.get_or_insert_with(|| {
+                let id = env.ask();
+                env.state().requests.push_back((id, 0));
+                id
+            });
+            // Notes how many asks the proc keeps, each time it is stepped.
+            let kept = u32::try_from(env.asks()).unwrap();
+            note(env, kept);
+            let _ = env.ask_again(id);
+            env.wake_at(env.now() + Duration::from_millis(1)).unwrap();
+            Poll::Pending
+        }),
+    );
+    assert_eq!(world.step(at(0)), Ok(Turn::Settled));
+    let (id, _) = world.state_mut().requests.pop_front().unwrap();
+    world.forget(id);
+    assert_eq!(world.view().asks().count(), 0);
+    world.answer(id);
+    assert_eq!(
+        world.deadline(),
+        Some(at(1)),
+        "the answer readied nothing: only the proc's own wake is due"
+    );
+    assert_eq!(world.step(at(1)), Ok(Turn::Settled));
+    assert_eq!(world.state().log.0, [(1, at(0)), (0, at(1))]);
+}
+
 /// Charges `need` bytes, holds them until `until`, then gives them back.
 /// Notes its tag when it gets its charge.
 fn charger(tag: u32, need: usize, until: Instant) -> Proc<Log> {

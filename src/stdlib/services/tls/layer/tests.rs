@@ -10,7 +10,7 @@ use super::*;
 use fictionet::stdlib::layer::{Budget, Harness};
 use fictionet::stdlib::protocols::x509;
 use fictionet::stdlib::services::ca::Ca;
-use fictionet::{Seed, SeededEntropy};
+use fictionet::{Cx, Seed, SeededEntropy};
 
 /// What the client sends, written out.
 fn from_client(client: &mut rustls::ClientConnection) -> Vec<u8> {
@@ -477,7 +477,10 @@ fn a_refusal_goes_out_with_the_budget_full() {
         )
         .unwrap();
         let budget = Budget::new(1 << 20);
-        let layer = TlsLayer::selecting(|_, _| async { None }, super::super::run_state(&cx, start));
+        let layer = TlsLayer::selecting(
+            |_| Pick::<_, AtOnce<Option<SelectedConfig>>>::Now(None),
+            super::super::run_state(&cx, start),
+        );
         let mut h = Harness::with_budget(Seed::from_u64(8), layer, budget.clone());
         h.push(&from_client(&mut client)).unwrap();
         assert!(h.work().is_some());
@@ -598,7 +601,7 @@ fn the_handshake_deadline_fails_only_an_unfinished_handshake() {
         assert!(h.layer().failure().is_none());
 
         let passed = TlsLayer::selecting(
-            |_, _| async { None },
+            |_| Pick::<_, AtOnce<Option<SelectedConfig>>>::Now(None),
             super::super::run_state(&cx, UNIX_EPOCH),
         )
         .handshake_by(Instant::ZERO);

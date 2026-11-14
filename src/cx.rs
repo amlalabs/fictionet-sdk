@@ -328,6 +328,7 @@ impl Cx {
     /// # Panics
     ///
     /// Outside the run's tasks, and inside another call of it.
+    #[cfg(any(test, feature = "tokio"))]
     pub(crate) fn poll_with<R>(
         &self,
         cx: &mut Context<'_>,

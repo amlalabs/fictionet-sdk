@@ -660,6 +660,14 @@ impl<S, P> World<S, P> {
         self.core.answer(id);
     }
 
+    /// Forgets ask `id`, answered or not, whichever proc made it, as
+    /// [`Env::forget`] does: for an ask kept by something outside the
+    /// procs' steps when that goes away. An answer to it that comes later
+    /// is dropped. An ask the core no longer keeps is passed over.
+    pub fn forget(&mut self, id: AskId) {
+        self.core.forget_kept(id);
+    }
+
     /// When the world next has work: now, if a proc is ready, otherwise
     /// its earliest wake time, and `None` if nothing will happen until an
     /// input comes.
