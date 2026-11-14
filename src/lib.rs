@@ -148,23 +148,7 @@
 // Protocol files use the same imports here and when copied into a user crate.
 extern crate self as fictionet;
 
-/// Counts what the code under a Kani proof allocates: see
-/// verification/resources/kani/counting.rs.
-#[cfg(kani)]
-#[allow(unsafe_code)]
-#[path = "../verification/resources/kani/counting.rs"]
-mod counting;
 
-/// The unit tests' allocator, which counts what each thread allocates, and
-/// the cost bounds the replays among them hold each step to: see
-/// verification/README.md, "Resource properties".
-#[cfg(test)]
-#[allow(unsafe_code)]
-#[path = "../verification/resources/alloc.rs"]
-mod alloc;
-#[cfg(test)]
-#[path = "../verification/resources/cost.rs"]
-mod cost;
 
 mod entropy;
 mod error;

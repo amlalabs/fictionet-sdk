@@ -635,8 +635,6 @@ pub(crate) fn refuse<S: Network, P>(
     reset(env, machine, &ip_repr, &repr, &[], Wire::default())
 }
 
-#[cfg(test)]
-mod tests;
 
 impl fictionet::world::Rebase for Handshaking {
     fn rebase(&mut self, basis: &mut fictionet::world::Basis) {

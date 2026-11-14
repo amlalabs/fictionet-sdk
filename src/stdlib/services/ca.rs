@@ -391,8 +391,3 @@ impl Leaf {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-}

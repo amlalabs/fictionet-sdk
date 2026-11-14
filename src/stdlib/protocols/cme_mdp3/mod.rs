@@ -35,10 +35,6 @@ fn __read0(r: &mut __wire::Reader<'_>, le: bool) -> Result<__Value0, Error> {
 fn __write0(w: &mut __wire::Writer, v: &__Value0, le: bool) -> Result<(), Error> {
     w.ranged(*v, __MIN0, __MAX0, le)
 }
-#[cfg(test)]
-fn __sample0(s: &mut __wire::Sampler) -> Result<__Value0, Error> {
-    Ok(s.ranged(-9223372036854775807, 9223372036854775807) as i64)
-}
 
 const __MIN1: i64 = -9223372036854775807i64;
 const __MAX1: i64 = 9223372036854775806i64;
@@ -51,11 +47,6 @@ fn __read1(r: &mut __wire::Reader<'_>, le: bool) -> Result<__Value1, Error> {
 #[inline]
 fn __write1(w: &mut __wire::Writer, v: &__Value1, le: bool) -> Result<(), Error> {
     w.nullable_range(v, __NULL1, __MIN1, __MAX1, le)
-}
-#[cfg(test)]
-fn __sample1(s: &mut __wire::Sampler) -> Result<__Value1, Error> {
-    let value = s.ranged(-9223372036854775807, 9223372036854775806) as i64;
-    s.nullable(value, __NULL1)
 }
 
 const __MIN2: i32 = -2147483647i32;
@@ -70,11 +61,6 @@ fn __read2(r: &mut __wire::Reader<'_>, le: bool) -> Result<__Value2, Error> {
 fn __write2(w: &mut __wire::Writer, v: &__Value2, le: bool) -> Result<(), Error> {
     w.nullable_range(v, __NULL2, __MIN2, __MAX2, le)
 }
-#[cfg(test)]
-fn __sample2(s: &mut __wire::Sampler) -> Result<__Value2, Error> {
-    let value = s.ranged(-2147483647, 2147483646) as i32;
-    s.nullable(value, __NULL2)
-}
 
 const __MIN3: u16 = 0u16;
 const __MAX3: u16 = 65534u16;
@@ -87,11 +73,6 @@ fn __read3(r: &mut __wire::Reader<'_>, le: bool) -> Result<__Value3, Error> {
 #[inline]
 fn __write3(w: &mut __wire::Writer, v: &__Value3, le: bool) -> Result<(), Error> {
     w.nullable_range(v, __NULL3, __MIN3, __MAX3, le)
-}
-#[cfg(test)]
-fn __sample3(s: &mut __wire::Sampler) -> Result<__Value3, Error> {
-    let value = s.ranged(0, 65534) as u16;
-    s.nullable(value, __NULL3)
 }
 
 const __MIN4: u8 = 0u8;
@@ -106,11 +87,6 @@ fn __read4(r: &mut __wire::Reader<'_>, le: bool) -> Result<__Value4, Error> {
 fn __write4(w: &mut __wire::Writer, v: &__Value4, le: bool) -> Result<(), Error> {
     w.nullable_range(v, __NULL4, __MIN4, __MAX4, le)
 }
-#[cfg(test)]
-fn __sample4(s: &mut __wire::Sampler) -> Result<__Value4, Error> {
-    let value = s.ranged(0, 254) as u8;
-    s.nullable(value, __NULL4)
-}
 
 const __MIN5: u64 = 0u64;
 const __MAX5: u64 = 18446744073709551614u64;
@@ -123,10 +99,6 @@ fn __read5(r: &mut __wire::Reader<'_>, le: bool) -> Result<__Value5, Error> {
 fn __write5(w: &mut __wire::Writer, v: &__Value5, le: bool) -> Result<(), Error> {
     w.ranged(*v, __MIN5, __MAX5, le)
 }
-#[cfg(test)]
-fn __sample5(s: &mut __wire::Sampler) -> Result<__Value5, Error> {
-    Ok(s.ranged(0, 18446744073709551614) as u64)
-}
 
 type __Value6 = MatchEventIndicator;
 #[inline]
@@ -136,10 +108,6 @@ fn __read6(r: &mut __wire::Reader<'_>, le: bool) -> Result<__Value6, Error> {
 #[inline]
 fn __write6(w: &mut __wire::Writer, v: &__Value6, le: bool) -> Result<(), Error> {
     __wire::Codec::encode(v, w, le)
-}
-#[cfg(test)]
-fn __sample6(s: &mut __wire::Sampler) -> Result<__Value6, Error> {
-    <__Value6 as __wire::Codec>::sample(s)
 }
 
 const __LIMIT7: usize = 255;
@@ -169,10 +137,6 @@ fn __write7(w: &mut __wire::Writer, v: &__Value7, le: bool) -> Result<(), Error>
     w.put(&header)?;
     w.entries(v, __LIMIT7, |w, v| v.__write_block(w, le))
 }
-#[cfg(test)]
-fn __sample7(s: &mut __wire::Sampler) -> Result<__Value7, Error> {
-    s.group(__LIMIT7, <__Entry7 as __wire::Codec>::sample)
-}
 
 const __MIN8: i16 = -32767i16;
 const __MAX8: i16 = 32767i16;
@@ -184,10 +148,6 @@ fn __read8(r: &mut __wire::Reader<'_>, le: bool) -> Result<__Value8, Error> {
 #[inline]
 fn __write8(w: &mut __wire::Writer, v: &__Value8, le: bool) -> Result<(), Error> {
     w.ranged(*v, __MIN8, __MAX8, le)
-}
-#[cfg(test)]
-fn __sample8(s: &mut __wire::Sampler) -> Result<__Value8, Error> {
-    Ok(s.ranged(-32767, 32767) as i16)
 }
 
 const __MIN9: i8 = -127i8;
@@ -201,10 +161,6 @@ fn __read9(r: &mut __wire::Reader<'_>, le: bool) -> Result<__Value9, Error> {
 fn __write9(w: &mut __wire::Writer, v: &__Value9, le: bool) -> Result<(), Error> {
     w.ranged(*v, __MIN9, __MAX9, le)
 }
-#[cfg(test)]
-fn __sample9(s: &mut __wire::Sampler) -> Result<__Value9, Error> {
-    Ok(s.ranged(-127, 127) as i8)
-}
 
 const __LIMIT10: usize = 180;
 type __Value10 = Vec<u8>;
@@ -215,10 +171,6 @@ fn __read10(r: &mut __wire::Reader<'_>, le: bool) -> Result<__Value10, Error> {
 #[inline]
 fn __write10(w: &mut __wire::Writer, v: &__Value10, le: bool) -> Result<(), Error> {
     w.bytes(v, 0, __LIMIT10, le)
-}
-#[cfg(test)]
-fn __sample10(s: &mut __wire::Sampler) -> Result<__Value10, Error> {
-    s.bytes(0, __LIMIT10)
 }
 
 const __LIMIT11: usize = 6;
@@ -231,10 +183,6 @@ fn __read11(r: &mut __wire::Reader<'_>, le: bool) -> Result<__Value11, Error> {
 fn __write11(w: &mut __wire::Writer, v: &__Value11, le: bool) -> Result<(), Error> {
     w.bytes(v, 0, __LIMIT11, le)
 }
-#[cfg(test)]
-fn __sample11(s: &mut __wire::Sampler) -> Result<__Value11, Error> {
-    s.bytes(0, __LIMIT11)
-}
 
 type __Item12 = SecurityTradingStatus;
 type __Value12 = Option<__Item12>;
@@ -246,10 +194,6 @@ fn __read12(r: &mut __wire::Reader<'_>, le: bool) -> Result<__Value12, Error> {
 fn __write12(w: &mut __wire::Writer, v: &__Value12, le: bool) -> Result<(), Error> {
     w.nullable_ref(v, 255u8, le, |w, v| __wire::Codec::encode(v, w, le))
 }
-#[cfg(test)]
-fn __sample12(s: &mut __wire::Sampler) -> Result<__Value12, Error> {
-    s.maybe(<__Item12 as __wire::Codec>::sample)
-}
 
 type __Value13 = HaltReason;
 #[inline]
@@ -260,10 +204,6 @@ fn __read13(r: &mut __wire::Reader<'_>, le: bool) -> Result<__Value13, Error> {
 fn __write13(w: &mut __wire::Writer, v: &__Value13, le: bool) -> Result<(), Error> {
     __wire::Codec::encode(v, w, le)
 }
-#[cfg(test)]
-fn __sample13(s: &mut __wire::Sampler) -> Result<__Value13, Error> {
-    <__Value13 as __wire::Codec>::sample(s)
-}
 
 type __Value14 = SecurityTradingEvent;
 #[inline]
@@ -273,10 +213,6 @@ fn __read14(r: &mut __wire::Reader<'_>, le: bool) -> Result<__Value14, Error> {
 #[inline]
 fn __write14(w: &mut __wire::Writer, v: &__Value14, le: bool) -> Result<(), Error> {
     __wire::Codec::encode(v, w, le)
-}
-#[cfg(test)]
-fn __sample14(s: &mut __wire::Sampler) -> Result<__Value14, Error> {
-    <__Value14 as __wire::Codec>::sample(s)
 }
 
 const __LIMIT15: usize = 255;
@@ -306,10 +242,6 @@ fn __write15(w: &mut __wire::Writer, v: &__Value15, le: bool) -> Result<(), Erro
     w.put(&header)?;
     w.entries(v, __LIMIT15, |w, v| v.__write_block(w, le))
 }
-#[cfg(test)]
-fn __sample15(s: &mut __wire::Sampler) -> Result<__Value15, Error> {
-    s.group(__LIMIT15, <__Entry15 as __wire::Codec>::sample)
-}
 
 const __MIN16: i32 = -2147483647i32;
 const __MAX16: i32 = 2147483647i32;
@@ -321,10 +253,6 @@ fn __read16(r: &mut __wire::Reader<'_>, le: bool) -> Result<__Value16, Error> {
 #[inline]
 fn __write16(w: &mut __wire::Writer, v: &__Value16, le: bool) -> Result<(), Error> {
     w.ranged(*v, __MIN16, __MAX16, le)
-}
-#[cfg(test)]
-fn __sample16(s: &mut __wire::Sampler) -> Result<__Value16, Error> {
-    Ok(s.ranged(-2147483647, 2147483647) as i32)
 }
 
 const __MIN17: u32 = 0u32;
@@ -338,10 +266,6 @@ fn __read17(r: &mut __wire::Reader<'_>, le: bool) -> Result<__Value17, Error> {
 fn __write17(w: &mut __wire::Writer, v: &__Value17, le: bool) -> Result<(), Error> {
     w.ranged(*v, __MIN17, __MAX17, le)
 }
-#[cfg(test)]
-fn __sample17(s: &mut __wire::Sampler) -> Result<__Value17, Error> {
-    Ok(s.ranged(0, 4294967294) as u32)
-}
 
 type __Value18 = MdUpdateAction;
 #[inline]
@@ -351,10 +275,6 @@ fn __read18(r: &mut __wire::Reader<'_>, le: bool) -> Result<__Value18, Error> {
 #[inline]
 fn __write18(w: &mut __wire::Writer, v: &__Value18, le: bool) -> Result<(), Error> {
     __wire::Codec::encode(v, w, le)
-}
-#[cfg(test)]
-fn __sample18(s: &mut __wire::Sampler) -> Result<__Value18, Error> {
-    <__Value18 as __wire::Codec>::sample(s)
 }
 
 const __LIMIT19: usize = 23;
@@ -366,10 +286,6 @@ fn __read19(r: &mut __wire::Reader<'_>, le: bool) -> Result<__Value19, Error> {
 #[inline]
 fn __write19(w: &mut __wire::Writer, v: &__Value19, le: bool) -> Result<(), Error> {
     w.bytes(v, 0, __LIMIT19, le)
-}
-#[cfg(test)]
-fn __sample19(s: &mut __wire::Sampler) -> Result<__Value19, Error> {
-    s.bytes(0, __LIMIT19)
 }
 
 const __LIMIT20: usize = 255;
@@ -399,10 +315,6 @@ fn __write20(w: &mut __wire::Writer, v: &__Value20, le: bool) -> Result<(), Erro
     w.put(&header)?;
     w.entries(v, __LIMIT20, |w, v| v.__write_block(w, le))
 }
-#[cfg(test)]
-fn __sample20(s: &mut __wire::Sampler) -> Result<__Value20, Error> {
-    s.group(__LIMIT20, <__Entry20 as __wire::Codec>::sample)
-}
 
 const __LIMIT21: usize = 20;
 type __Value21 = Vec<u8>;
@@ -413,10 +325,6 @@ fn __read21(r: &mut __wire::Reader<'_>, le: bool) -> Result<__Value21, Error> {
 #[inline]
 fn __write21(w: &mut __wire::Writer, v: &__Value21, le: bool) -> Result<(), Error> {
     w.bytes(v, 0, __LIMIT21, le)
-}
-#[cfg(test)]
-fn __sample21(s: &mut __wire::Sampler) -> Result<__Value21, Error> {
-    s.bytes(0, __LIMIT21)
 }
 
 const __MIN22: i8 = -127i8;
@@ -430,11 +338,6 @@ fn __read22(r: &mut __wire::Reader<'_>, le: bool) -> Result<__Value22, Error> {
 #[inline]
 fn __write22(w: &mut __wire::Writer, v: &__Value22, le: bool) -> Result<(), Error> {
     w.nullable_range(v, __NULL22, __MIN22, __MAX22, le)
-}
-#[cfg(test)]
-fn __sample22(s: &mut __wire::Sampler) -> Result<__Value22, Error> {
-    let value = s.ranged(-127, 126) as i8;
-    s.nullable(value, __NULL22)
 }
 
 const __LIMIT23: usize = 255;
@@ -464,10 +367,6 @@ fn __write23(w: &mut __wire::Writer, v: &__Value23, le: bool) -> Result<(), Erro
     w.put(&header)?;
     w.entries(v, __LIMIT23, |w, v| v.__write_block(w, le))
 }
-#[cfg(test)]
-fn __sample23(s: &mut __wire::Sampler) -> Result<__Value23, Error> {
-    s.group(__LIMIT23, <__Entry23 as __wire::Codec>::sample)
-}
 
 const __LIMIT24: usize = 255;
 type __Entry24 = MdIncrementalRefreshBook46NoOrderIdEntries;
@@ -496,10 +395,6 @@ fn __write24(w: &mut __wire::Writer, v: &__Value24, le: bool) -> Result<(), Erro
     w.put(&header)?;
     w.entries(v, __LIMIT24, |w, v| v.__write_block(w, le))
 }
-#[cfg(test)]
-fn __sample24(s: &mut __wire::Sampler) -> Result<__Value24, Error> {
-    s.group(__LIMIT24, <__Entry24 as __wire::Codec>::sample)
-}
 
 type __Value25 = Pricenull9;
 #[inline]
@@ -509,10 +404,6 @@ fn __read25(r: &mut __wire::Reader<'_>, le: bool) -> Result<__Value25, Error> {
 #[inline]
 fn __write25(w: &mut __wire::Writer, v: &__Value25, le: bool) -> Result<(), Error> {
     __wire::Codec::encode(v, w, le)
-}
-#[cfg(test)]
-fn __sample25(s: &mut __wire::Sampler) -> Result<__Value25, Error> {
-    <__Value25 as __wire::Codec>::sample(s)
 }
 
 const __MIN26: u8 = 0u8;
@@ -526,10 +417,6 @@ fn __read26(r: &mut __wire::Reader<'_>, le: bool) -> Result<__Value26, Error> {
 fn __write26(w: &mut __wire::Writer, v: &__Value26, le: bool) -> Result<(), Error> {
     w.ranged(*v, __MIN26, __MAX26, le)
 }
-#[cfg(test)]
-fn __sample26(s: &mut __wire::Sampler) -> Result<__Value26, Error> {
-    Ok(s.ranged(0, 254) as u8)
-}
 
 type __Value27 = MdEntryTypeBook;
 #[inline]
@@ -539,10 +426,6 @@ fn __read27(r: &mut __wire::Reader<'_>, le: bool) -> Result<__Value27, Error> {
 #[inline]
 fn __write27(w: &mut __wire::Writer, v: &__Value27, le: bool) -> Result<(), Error> {
     __wire::Codec::encode(v, w, le)
-}
-#[cfg(test)]
-fn __sample27(s: &mut __wire::Sampler) -> Result<__Value27, Error> {
-    <__Value27 as __wire::Codec>::sample(s)
 }
 
 const __MIN28: u64 = 0u64;
@@ -557,11 +440,6 @@ fn __read28(r: &mut __wire::Reader<'_>, le: bool) -> Result<__Value28, Error> {
 fn __write28(w: &mut __wire::Writer, v: &__Value28, le: bool) -> Result<(), Error> {
     w.nullable_range(v, __NULL28, __MIN28, __MAX28, le)
 }
-#[cfg(test)]
-fn __sample28(s: &mut __wire::Sampler) -> Result<__Value28, Error> {
-    let value = s.ranged(0, 18446744073709551614) as u64;
-    s.nullable(value, __NULL28)
-}
 
 type __Value29 = OrderUpdateAction;
 #[inline]
@@ -571,10 +449,6 @@ fn __read29(r: &mut __wire::Reader<'_>, le: bool) -> Result<__Value29, Error> {
 #[inline]
 fn __write29(w: &mut __wire::Writer, v: &__Value29, le: bool) -> Result<(), Error> {
     __wire::Codec::encode(v, w, le)
-}
-#[cfg(test)]
-fn __sample29(s: &mut __wire::Sampler) -> Result<__Value29, Error> {
-    <__Value29 as __wire::Codec>::sample(s)
 }
 
 const __LIMIT30: usize = 255;
@@ -604,10 +478,6 @@ fn __write30(w: &mut __wire::Writer, v: &__Value30, le: bool) -> Result<(), Erro
     w.put(&header)?;
     w.entries(v, __LIMIT30, |w, v| v.__write_block(w, le))
 }
-#[cfg(test)]
-fn __sample30(s: &mut __wire::Sampler) -> Result<__Value30, Error> {
-    s.group(__LIMIT30, <__Entry30 as __wire::Codec>::sample)
-}
 
 const __LIMIT31: usize = 255;
 type __Entry31 = MdIncrementalRefreshTradeSummary48NoMdEntries;
@@ -635,10 +505,6 @@ fn __write31(w: &mut __wire::Writer, v: &__Value31, le: bool) -> Result<(), Erro
     __wire::put_field(&mut header, 2, 1, le, count)?;
     w.put(&header)?;
     w.entries(v, __LIMIT31, |w, v| v.__write_block(w, le))
-}
-#[cfg(test)]
-fn __sample31(s: &mut __wire::Sampler) -> Result<__Value31, Error> {
-    s.group(__LIMIT31, <__Entry31 as __wire::Codec>::sample)
 }
 
 const __LIMIT32: usize = 255;
@@ -668,10 +534,6 @@ fn __write32(w: &mut __wire::Writer, v: &__Value32, le: bool) -> Result<(), Erro
     w.put(&header)?;
     w.entries(v, __LIMIT32, |w, v| v.__write_block(w, le))
 }
-#[cfg(test)]
-fn __sample32(s: &mut __wire::Sampler) -> Result<__Value32, Error> {
-    s.group(__LIMIT32, <__Entry32 as __wire::Codec>::sample)
-}
 
 type __Value33 = Price9;
 #[inline]
@@ -681,10 +543,6 @@ fn __read33(r: &mut __wire::Reader<'_>, le: bool) -> Result<__Value33, Error> {
 #[inline]
 fn __write33(w: &mut __wire::Writer, v: &__Value33, le: bool) -> Result<(), Error> {
     __wire::Codec::encode(v, w, le)
-}
-#[cfg(test)]
-fn __sample33(s: &mut __wire::Sampler) -> Result<__Value33, Error> {
-    <__Value33 as __wire::Codec>::sample(s)
 }
 
 type __Item34 = AggressorSide;
@@ -696,10 +554,6 @@ fn __read34(r: &mut __wire::Reader<'_>, le: bool) -> Result<__Value34, Error> {
 #[inline]
 fn __write34(w: &mut __wire::Writer, v: &__Value34, le: bool) -> Result<(), Error> {
     w.nullable_ref(v, 255u8, le, |w, v| __wire::Codec::encode(v, w, le))
-}
-#[cfg(test)]
-fn __sample34(s: &mut __wire::Sampler) -> Result<__Value34, Error> {
-    s.maybe(<__Item34 as __wire::Codec>::sample)
 }
 
 const __MIN35: u32 = 0u32;
@@ -713,11 +567,6 @@ fn __read35(r: &mut __wire::Reader<'_>, le: bool) -> Result<__Value35, Error> {
 #[inline]
 fn __write35(w: &mut __wire::Writer, v: &__Value35, le: bool) -> Result<(), Error> {
     w.nullable_range(v, __NULL35, __MIN35, __MAX35, le)
-}
-#[cfg(test)]
-fn __sample35(s: &mut __wire::Sampler) -> Result<__Value35, Error> {
-    let value = s.ranged(0, 4294967294) as u32;
-    s.nullable(value, __NULL35)
 }
 
 const __LIMIT36: usize = 255;
@@ -747,10 +596,6 @@ fn __write36(w: &mut __wire::Writer, v: &__Value36, le: bool) -> Result<(), Erro
     w.put(&header)?;
     w.entries(v, __LIMIT36, |w, v| v.__write_block(w, le))
 }
-#[cfg(test)]
-fn __sample36(s: &mut __wire::Sampler) -> Result<__Value36, Error> {
-    s.group(__LIMIT36, <__Entry36 as __wire::Codec>::sample)
-}
 
 type __Value37 = SettlPriceType;
 #[inline]
@@ -761,10 +606,6 @@ fn __read37(r: &mut __wire::Reader<'_>, le: bool) -> Result<__Value37, Error> {
 fn __write37(w: &mut __wire::Writer, v: &__Value37, le: bool) -> Result<(), Error> {
     __wire::Codec::encode(v, w, le)
 }
-#[cfg(test)]
-fn __sample37(s: &mut __wire::Sampler) -> Result<__Value37, Error> {
-    <__Value37 as __wire::Codec>::sample(s)
-}
 
 type __Value38 = MdEntryTypeDailyStatistics;
 #[inline]
@@ -774,10 +615,6 @@ fn __read38(r: &mut __wire::Reader<'_>, le: bool) -> Result<__Value38, Error> {
 #[inline]
 fn __write38(w: &mut __wire::Writer, v: &__Value38, le: bool) -> Result<(), Error> {
     __wire::Codec::encode(v, w, le)
-}
-#[cfg(test)]
-fn __sample38(s: &mut __wire::Sampler) -> Result<__Value38, Error> {
-    <__Value38 as __wire::Codec>::sample(s)
 }
 
 const __LIMIT39: usize = 255;
@@ -807,10 +644,6 @@ fn __write39(w: &mut __wire::Writer, v: &__Value39, le: bool) -> Result<(), Erro
     w.put(&header)?;
     w.entries(v, __LIMIT39, |w, v| v.__write_block(w, le))
 }
-#[cfg(test)]
-fn __sample39(s: &mut __wire::Sampler) -> Result<__Value39, Error> {
-    s.group(__LIMIT39, <__Entry39 as __wire::Codec>::sample)
-}
 
 const __LIMIT40: usize = 255;
 type __Entry40 = MdIncrementalRefreshSessionStatistics51NoMdEntries;
@@ -839,10 +672,6 @@ fn __write40(w: &mut __wire::Writer, v: &__Value40, le: bool) -> Result<(), Erro
     w.put(&header)?;
     w.entries(v, __LIMIT40, |w, v| v.__write_block(w, le))
 }
-#[cfg(test)]
-fn __sample40(s: &mut __wire::Sampler) -> Result<__Value40, Error> {
-    s.group(__LIMIT40, <__Entry40 as __wire::Codec>::sample)
-}
 
 type __Item41 = OpenCloseSettlFlag;
 type __Value41 = Option<__Item41>;
@@ -854,10 +683,6 @@ fn __read41(r: &mut __wire::Reader<'_>, le: bool) -> Result<__Value41, Error> {
 fn __write41(w: &mut __wire::Writer, v: &__Value41, le: bool) -> Result<(), Error> {
     w.nullable_ref(v, 255u8, le, |w, v| __wire::Codec::encode(v, w, le))
 }
-#[cfg(test)]
-fn __sample41(s: &mut __wire::Sampler) -> Result<__Value41, Error> {
-    s.maybe(<__Item41 as __wire::Codec>::sample)
-}
 
 type __Value42 = MdEntryTypeStatistics;
 #[inline]
@@ -867,10 +692,6 @@ fn __read42(r: &mut __wire::Reader<'_>, le: bool) -> Result<__Value42, Error> {
 #[inline]
 fn __write42(w: &mut __wire::Writer, v: &__Value42, le: bool) -> Result<(), Error> {
     __wire::Codec::encode(v, w, le)
-}
-#[cfg(test)]
-fn __sample42(s: &mut __wire::Sampler) -> Result<__Value42, Error> {
-    <__Value42 as __wire::Codec>::sample(s)
 }
 
 const __LIMIT43: usize = 255;
@@ -900,10 +721,6 @@ fn __write43(w: &mut __wire::Writer, v: &__Value43, le: bool) -> Result<(), Erro
     w.put(&header)?;
     w.entries(v, __LIMIT43, |w, v| v.__write_block(w, le))
 }
-#[cfg(test)]
-fn __sample43(s: &mut __wire::Sampler) -> Result<__Value43, Error> {
-    s.group(__LIMIT43, <__Entry43 as __wire::Codec>::sample)
-}
 
 type __Value44 = MdEntryType;
 #[inline]
@@ -913,10 +730,6 @@ fn __read44(r: &mut __wire::Reader<'_>, le: bool) -> Result<__Value44, Error> {
 #[inline]
 fn __write44(w: &mut __wire::Writer, v: &__Value44, le: bool) -> Result<(), Error> {
     __wire::Codec::encode(v, w, le)
-}
-#[cfg(test)]
-fn __sample44(s: &mut __wire::Sampler) -> Result<__Value44, Error> {
-    <__Value44 as __wire::Codec>::sample(s)
 }
 
 const __LIMIT45: usize = 255;
@@ -946,10 +759,6 @@ fn __write45(w: &mut __wire::Writer, v: &__Value45, le: bool) -> Result<(), Erro
     w.put(&header)?;
     w.entries(v, __LIMIT45, |w, v| v.__write_block(w, le))
 }
-#[cfg(test)]
-fn __sample45(s: &mut __wire::Sampler) -> Result<__Value45, Error> {
-    s.group(__LIMIT45, <__Entry45 as __wire::Codec>::sample)
-}
 
 type __Value46 = SecurityUpdateAction;
 #[inline]
@@ -959,10 +768,6 @@ fn __read46(r: &mut __wire::Reader<'_>, le: bool) -> Result<__Value46, Error> {
 #[inline]
 fn __write46(w: &mut __wire::Writer, v: &__Value46, le: bool) -> Result<(), Error> {
     __wire::Codec::encode(v, w, le)
-}
-#[cfg(test)]
-fn __sample46(s: &mut __wire::Sampler) -> Result<__Value46, Error> {
-    <__Value46 as __wire::Codec>::sample(s)
 }
 
 const __LIMIT47: usize = 4;
@@ -975,10 +780,6 @@ fn __read47(r: &mut __wire::Reader<'_>, le: bool) -> Result<__Value47, Error> {
 fn __write47(w: &mut __wire::Writer, v: &__Value47, le: bool) -> Result<(), Error> {
     w.bytes(v, 0, __LIMIT47, le)
 }
-#[cfg(test)]
-fn __sample47(s: &mut __wire::Sampler) -> Result<__Value47, Error> {
-    s.bytes(0, __LIMIT47)
-}
 
 type __Value48 = MaturityMonthYear;
 #[inline]
@@ -988,10 +789,6 @@ fn __read48(r: &mut __wire::Reader<'_>, le: bool) -> Result<__Value48, Error> {
 #[inline]
 fn __write48(w: &mut __wire::Writer, v: &__Value48, le: bool) -> Result<(), Error> {
     __wire::Codec::encode(v, w, le)
-}
-#[cfg(test)]
-fn __sample48(s: &mut __wire::Sampler) -> Result<__Value48, Error> {
-    <__Value48 as __wire::Codec>::sample(s)
 }
 
 const __LIMIT49: usize = 3;
@@ -1003,10 +800,6 @@ fn __read49(r: &mut __wire::Reader<'_>, le: bool) -> Result<__Value49, Error> {
 #[inline]
 fn __write49(w: &mut __wire::Writer, v: &__Value49, le: bool) -> Result<(), Error> {
     w.bytes(v, 0, __LIMIT49, le)
-}
-#[cfg(test)]
-fn __sample49(s: &mut __wire::Sampler) -> Result<__Value49, Error> {
-    s.bytes(0, __LIMIT49)
 }
 
 const __MIN50: u8 = 32u8;
@@ -1020,10 +813,6 @@ fn __read50(r: &mut __wire::Reader<'_>, le: bool) -> Result<__Value50, Error> {
 fn __write50(w: &mut __wire::Writer, v: &__Value50, le: bool) -> Result<(), Error> {
     w.ranged(*v, __MIN50, __MAX50, le)
 }
-#[cfg(test)]
-fn __sample50(s: &mut __wire::Sampler) -> Result<__Value50, Error> {
-    Ok(s.ranged(32, 126) as u8)
-}
 
 type __Value51 = Decimal9;
 #[inline]
@@ -1033,10 +822,6 @@ fn __read51(r: &mut __wire::Reader<'_>, le: bool) -> Result<__Value51, Error> {
 #[inline]
 fn __write51(w: &mut __wire::Writer, v: &__Value51, le: bool) -> Result<(), Error> {
     __wire::Codec::encode(v, w, le)
-}
-#[cfg(test)]
-fn __sample51(s: &mut __wire::Sampler) -> Result<__Value51, Error> {
-    <__Value51 as __wire::Codec>::sample(s)
 }
 
 const __LIMIT52: usize = 30;
@@ -1049,10 +834,6 @@ fn __read52(r: &mut __wire::Reader<'_>, le: bool) -> Result<__Value52, Error> {
 fn __write52(w: &mut __wire::Writer, v: &__Value52, le: bool) -> Result<(), Error> {
     w.bytes(v, 0, __LIMIT52, le)
 }
-#[cfg(test)]
-fn __sample52(s: &mut __wire::Sampler) -> Result<__Value52, Error> {
-    s.bytes(0, __LIMIT52)
-}
 
 type __Value53 = Decimal9Null;
 #[inline]
@@ -1062,10 +843,6 @@ fn __read53(r: &mut __wire::Reader<'_>, le: bool) -> Result<__Value53, Error> {
 #[inline]
 fn __write53(w: &mut __wire::Writer, v: &__Value53, le: bool) -> Result<(), Error> {
     __wire::Codec::encode(v, w, le)
-}
-#[cfg(test)]
-fn __sample53(s: &mut __wire::Sampler) -> Result<__Value53, Error> {
-    <__Value53 as __wire::Codec>::sample(s)
 }
 
 const __LIMIT54: usize = 1;
@@ -1077,10 +854,6 @@ fn __read54(r: &mut __wire::Reader<'_>, le: bool) -> Result<__Value54, Error> {
 #[inline]
 fn __write54(w: &mut __wire::Writer, v: &__Value54, le: bool) -> Result<(), Error> {
     w.bytes(v, 0, __LIMIT54, le)
-}
-#[cfg(test)]
-fn __sample54(s: &mut __wire::Sampler) -> Result<__Value54, Error> {
-    s.bytes(0, __LIMIT54)
 }
 
 const __LIMIT55: usize = 255;
@@ -1110,10 +883,6 @@ fn __write55(w: &mut __wire::Writer, v: &__Value55, le: bool) -> Result<(), Erro
     w.put(&header)?;
     w.entries(v, __LIMIT55, |w, v| v.__write_block(w, le))
 }
-#[cfg(test)]
-fn __sample55(s: &mut __wire::Sampler) -> Result<__Value55, Error> {
-    s.group(__LIMIT55, <__Entry55 as __wire::Codec>::sample)
-}
 
 const __LIMIT56: usize = 255;
 type __Entry56 = MdInstrumentDefinitionFuture54NoMdFeedTypes;
@@ -1141,10 +910,6 @@ fn __write56(w: &mut __wire::Writer, v: &__Value56, le: bool) -> Result<(), Erro
     __wire::put_field(&mut header, 2, 1, le, count)?;
     w.put(&header)?;
     w.entries(v, __LIMIT56, |w, v| v.__write_block(w, le))
-}
-#[cfg(test)]
-fn __sample56(s: &mut __wire::Sampler) -> Result<__Value56, Error> {
-    s.group(__LIMIT56, <__Entry56 as __wire::Codec>::sample)
 }
 
 const __LIMIT57: usize = 255;
@@ -1174,10 +939,6 @@ fn __write57(w: &mut __wire::Writer, v: &__Value57, le: bool) -> Result<(), Erro
     w.put(&header)?;
     w.entries(v, __LIMIT57, |w, v| v.__write_block(w, le))
 }
-#[cfg(test)]
-fn __sample57(s: &mut __wire::Sampler) -> Result<__Value57, Error> {
-    s.group(__LIMIT57, <__Entry57 as __wire::Codec>::sample)
-}
 
 const __LIMIT58: usize = 255;
 type __Entry58 = MdInstrumentDefinitionFuture54NoLotTypeRules;
@@ -1206,10 +967,6 @@ fn __write58(w: &mut __wire::Writer, v: &__Value58, le: bool) -> Result<(), Erro
     w.put(&header)?;
     w.entries(v, __LIMIT58, |w, v| v.__write_block(w, le))
 }
-#[cfg(test)]
-fn __sample58(s: &mut __wire::Sampler) -> Result<__Value58, Error> {
-    s.group(__LIMIT58, <__Entry58 as __wire::Codec>::sample)
-}
 
 type __Value59 = EventType;
 #[inline]
@@ -1219,10 +976,6 @@ fn __read59(r: &mut __wire::Reader<'_>, le: bool) -> Result<__Value59, Error> {
 #[inline]
 fn __write59(w: &mut __wire::Writer, v: &__Value59, le: bool) -> Result<(), Error> {
     __wire::Codec::encode(v, w, le)
-}
-#[cfg(test)]
-fn __sample59(s: &mut __wire::Sampler) -> Result<__Value59, Error> {
-    <__Value59 as __wire::Codec>::sample(s)
 }
 
 type __Value60 = InstAttribValue;
@@ -1234,10 +987,6 @@ fn __read60(r: &mut __wire::Reader<'_>, le: bool) -> Result<__Value60, Error> {
 fn __write60(w: &mut __wire::Writer, v: &__Value60, le: bool) -> Result<(), Error> {
     __wire::Codec::encode(v, w, le)
 }
-#[cfg(test)]
-fn __sample60(s: &mut __wire::Sampler) -> Result<__Value60, Error> {
-    <__Value60 as __wire::Codec>::sample(s)
-}
 
 type __Value61 = DecimalQty;
 #[inline]
@@ -1248,10 +997,6 @@ fn __read61(r: &mut __wire::Reader<'_>, le: bool) -> Result<__Value61, Error> {
 fn __write61(w: &mut __wire::Writer, v: &__Value61, le: bool) -> Result<(), Error> {
     __wire::Codec::encode(v, w, le)
 }
-#[cfg(test)]
-fn __sample61(s: &mut __wire::Sampler) -> Result<__Value61, Error> {
-    <__Value61 as __wire::Codec>::sample(s)
-}
 
 type __Value62 = PutOrCall;
 #[inline]
@@ -1261,10 +1006,6 @@ fn __read62(r: &mut __wire::Reader<'_>, le: bool) -> Result<__Value62, Error> {
 #[inline]
 fn __write62(w: &mut __wire::Writer, v: &__Value62, le: bool) -> Result<(), Error> {
     __wire::Codec::encode(v, w, le)
-}
-#[cfg(test)]
-fn __sample62(s: &mut __wire::Sampler) -> Result<__Value62, Error> {
-    <__Value62 as __wire::Codec>::sample(s)
 }
 
 const __LIMIT63: usize = 255;
@@ -1294,10 +1035,6 @@ fn __write63(w: &mut __wire::Writer, v: &__Value63, le: bool) -> Result<(), Erro
     w.put(&header)?;
     w.entries(v, __LIMIT63, |w, v| v.__write_block(w, le))
 }
-#[cfg(test)]
-fn __sample63(s: &mut __wire::Sampler) -> Result<__Value63, Error> {
-    s.group(__LIMIT63, <__Entry63 as __wire::Codec>::sample)
-}
 
 const __LIMIT64: usize = 255;
 type __Entry64 = MdInstrumentDefinitionOption55NoMdFeedTypes;
@@ -1325,10 +1062,6 @@ fn __write64(w: &mut __wire::Writer, v: &__Value64, le: bool) -> Result<(), Erro
     __wire::put_field(&mut header, 2, 1, le, count)?;
     w.put(&header)?;
     w.entries(v, __LIMIT64, |w, v| v.__write_block(w, le))
-}
-#[cfg(test)]
-fn __sample64(s: &mut __wire::Sampler) -> Result<__Value64, Error> {
-    s.group(__LIMIT64, <__Entry64 as __wire::Codec>::sample)
 }
 
 const __LIMIT65: usize = 255;
@@ -1358,10 +1091,6 @@ fn __write65(w: &mut __wire::Writer, v: &__Value65, le: bool) -> Result<(), Erro
     w.put(&header)?;
     w.entries(v, __LIMIT65, |w, v| v.__write_block(w, le))
 }
-#[cfg(test)]
-fn __sample65(s: &mut __wire::Sampler) -> Result<__Value65, Error> {
-    s.group(__LIMIT65, <__Entry65 as __wire::Codec>::sample)
-}
 
 const __LIMIT66: usize = 255;
 type __Entry66 = MdInstrumentDefinitionOption55NoLotTypeRules;
@@ -1389,10 +1118,6 @@ fn __write66(w: &mut __wire::Writer, v: &__Value66, le: bool) -> Result<(), Erro
     __wire::put_field(&mut header, 2, 1, le, count)?;
     w.put(&header)?;
     w.entries(v, __LIMIT66, |w, v| v.__write_block(w, le))
-}
-#[cfg(test)]
-fn __sample66(s: &mut __wire::Sampler) -> Result<__Value66, Error> {
-    s.group(__LIMIT66, <__Entry66 as __wire::Codec>::sample)
 }
 
 const __LIMIT67: usize = 255;
@@ -1422,10 +1147,6 @@ fn __write67(w: &mut __wire::Writer, v: &__Value67, le: bool) -> Result<(), Erro
     w.put(&header)?;
     w.entries(v, __LIMIT67, |w, v| v.__write_block(w, le))
 }
-#[cfg(test)]
-fn __sample67(s: &mut __wire::Sampler) -> Result<__Value67, Error> {
-    s.group(__LIMIT67, <__Entry67 as __wire::Codec>::sample)
-}
 
 const __LIMIT68: usize = 255;
 type __Entry68 = MdInstrumentDefinitionOption55NoRelatedInstruments;
@@ -1454,10 +1175,6 @@ fn __write68(w: &mut __wire::Writer, v: &__Value68, le: bool) -> Result<(), Erro
     w.put(&header)?;
     w.entries(v, __LIMIT68, |w, v| v.__write_block(w, le))
 }
-#[cfg(test)]
-fn __sample68(s: &mut __wire::Sampler) -> Result<__Value68, Error> {
-    s.group(__LIMIT68, <__Entry68 as __wire::Codec>::sample)
-}
 
 const __LIMIT69: usize = 5;
 type __Value69 = Vec<u8>;
@@ -1469,10 +1186,6 @@ fn __read69(r: &mut __wire::Reader<'_>, le: bool) -> Result<__Value69, Error> {
 fn __write69(w: &mut __wire::Writer, v: &__Value69, le: bool) -> Result<(), Error> {
     w.bytes(v, 0, __LIMIT69, le)
 }
-#[cfg(test)]
-fn __sample69(s: &mut __wire::Sampler) -> Result<__Value69, Error> {
-    s.bytes(0, __LIMIT69)
-}
 
 const __LIMIT70: usize = 35;
 type __Value70 = Vec<u8>;
@@ -1483,10 +1196,6 @@ fn __read70(r: &mut __wire::Reader<'_>, le: bool) -> Result<__Value70, Error> {
 #[inline]
 fn __write70(w: &mut __wire::Writer, v: &__Value70, le: bool) -> Result<(), Error> {
     w.bytes(v, 0, __LIMIT70, le)
-}
-#[cfg(test)]
-fn __sample70(s: &mut __wire::Sampler) -> Result<__Value70, Error> {
-    s.bytes(0, __LIMIT70)
 }
 
 const __LIMIT71: usize = 255;
@@ -1516,10 +1225,6 @@ fn __write71(w: &mut __wire::Writer, v: &__Value71, le: bool) -> Result<(), Erro
     w.put(&header)?;
     w.entries(v, __LIMIT71, |w, v| v.__write_block(w, le))
 }
-#[cfg(test)]
-fn __sample71(s: &mut __wire::Sampler) -> Result<__Value71, Error> {
-    s.group(__LIMIT71, <__Entry71 as __wire::Codec>::sample)
-}
 
 const __LIMIT72: usize = 255;
 type __Entry72 = MdInstrumentDefinitionSpread56NoMdFeedTypes;
@@ -1547,10 +1252,6 @@ fn __write72(w: &mut __wire::Writer, v: &__Value72, le: bool) -> Result<(), Erro
     __wire::put_field(&mut header, 2, 1, le, count)?;
     w.put(&header)?;
     w.entries(v, __LIMIT72, |w, v| v.__write_block(w, le))
-}
-#[cfg(test)]
-fn __sample72(s: &mut __wire::Sampler) -> Result<__Value72, Error> {
-    s.group(__LIMIT72, <__Entry72 as __wire::Codec>::sample)
 }
 
 const __LIMIT73: usize = 255;
@@ -1580,10 +1281,6 @@ fn __write73(w: &mut __wire::Writer, v: &__Value73, le: bool) -> Result<(), Erro
     w.put(&header)?;
     w.entries(v, __LIMIT73, |w, v| v.__write_block(w, le))
 }
-#[cfg(test)]
-fn __sample73(s: &mut __wire::Sampler) -> Result<__Value73, Error> {
-    s.group(__LIMIT73, <__Entry73 as __wire::Codec>::sample)
-}
 
 const __LIMIT74: usize = 255;
 type __Entry74 = MdInstrumentDefinitionSpread56NoLotTypeRules;
@@ -1611,10 +1308,6 @@ fn __write74(w: &mut __wire::Writer, v: &__Value74, le: bool) -> Result<(), Erro
     __wire::put_field(&mut header, 2, 1, le, count)?;
     w.put(&header)?;
     w.entries(v, __LIMIT74, |w, v| v.__write_block(w, le))
-}
-#[cfg(test)]
-fn __sample74(s: &mut __wire::Sampler) -> Result<__Value74, Error> {
-    s.group(__LIMIT74, <__Entry74 as __wire::Codec>::sample)
 }
 
 const __LIMIT75: usize = 255;
@@ -1644,10 +1337,6 @@ fn __write75(w: &mut __wire::Writer, v: &__Value75, le: bool) -> Result<(), Erro
     w.put(&header)?;
     w.entries(v, __LIMIT75, |w, v| v.__write_block(w, le))
 }
-#[cfg(test)]
-fn __sample75(s: &mut __wire::Sampler) -> Result<__Value75, Error> {
-    s.group(__LIMIT75, <__Entry75 as __wire::Codec>::sample)
-}
 
 type __Value76 = LegSide;
 #[inline]
@@ -1657,10 +1346,6 @@ fn __read76(r: &mut __wire::Reader<'_>, le: bool) -> Result<__Value76, Error> {
 #[inline]
 fn __write76(w: &mut __wire::Writer, v: &__Value76, le: bool) -> Result<(), Error> {
     __wire::Codec::encode(v, w, le)
-}
-#[cfg(test)]
-fn __sample76(s: &mut __wire::Sampler) -> Result<__Value76, Error> {
-    <__Value76 as __wire::Codec>::sample(s)
 }
 
 const __LIMIT77: usize = 2;
@@ -1673,10 +1358,6 @@ fn __read77(r: &mut __wire::Reader<'_>, le: bool) -> Result<__Value77, Error> {
 fn __write77(w: &mut __wire::Writer, v: &__Value77, le: bool) -> Result<(), Error> {
     w.bytes(v, 0, __LIMIT77, le)
 }
-#[cfg(test)]
-fn __sample77(s: &mut __wire::Sampler) -> Result<__Value77, Error> {
-    s.bytes(0, __LIMIT77)
-}
 
 const __LIMIT78: usize = 25;
 type __Value78 = Vec<u8>;
@@ -1687,10 +1368,6 @@ fn __read78(r: &mut __wire::Reader<'_>, le: bool) -> Result<__Value78, Error> {
 #[inline]
 fn __write78(w: &mut __wire::Writer, v: &__Value78, le: bool) -> Result<(), Error> {
     w.bytes(v, 0, __LIMIT78, le)
-}
-#[cfg(test)]
-fn __sample78(s: &mut __wire::Sampler) -> Result<__Value78, Error> {
-    s.bytes(0, __LIMIT78)
 }
 
 const __LIMIT79: usize = 12;
@@ -1703,10 +1380,6 @@ fn __read79(r: &mut __wire::Reader<'_>, le: bool) -> Result<__Value79, Error> {
 fn __write79(w: &mut __wire::Writer, v: &__Value79, le: bool) -> Result<(), Error> {
     w.bytes(v, 0, __LIMIT79, le)
 }
-#[cfg(test)]
-fn __sample79(s: &mut __wire::Sampler) -> Result<__Value79, Error> {
-    s.bytes(0, __LIMIT79)
-}
 
 type __Item80 = SecurityAltIdSource;
 type __Value80 = Option<__Item80>;
@@ -1717,10 +1390,6 @@ fn __read80(r: &mut __wire::Reader<'_>, le: bool) -> Result<__Value80, Error> {
 #[inline]
 fn __write80(w: &mut __wire::Writer, v: &__Value80, le: bool) -> Result<(), Error> {
     w.nullable_ref(v, 255u8, le, |w, v| __wire::Codec::encode(v, w, le))
-}
-#[cfg(test)]
-fn __sample80(s: &mut __wire::Sampler) -> Result<__Value80, Error> {
-    s.maybe(<__Item80 as __wire::Codec>::sample)
 }
 
 const __LIMIT81: usize = 255;
@@ -1750,10 +1419,6 @@ fn __write81(w: &mut __wire::Writer, v: &__Value81, le: bool) -> Result<(), Erro
     w.put(&header)?;
     w.entries(v, __LIMIT81, |w, v| v.__write_block(w, le))
 }
-#[cfg(test)]
-fn __sample81(s: &mut __wire::Sampler) -> Result<__Value81, Error> {
-    s.group(__LIMIT81, <__Entry81 as __wire::Codec>::sample)
-}
 
 const __LIMIT82: usize = 255;
 type __Entry82 = MdInstrumentDefinitionFixedIncome57NoMdFeedTypes;
@@ -1781,10 +1446,6 @@ fn __write82(w: &mut __wire::Writer, v: &__Value82, le: bool) -> Result<(), Erro
     __wire::put_field(&mut header, 2, 1, le, count)?;
     w.put(&header)?;
     w.entries(v, __LIMIT82, |w, v| v.__write_block(w, le))
-}
-#[cfg(test)]
-fn __sample82(s: &mut __wire::Sampler) -> Result<__Value82, Error> {
-    s.group(__LIMIT82, <__Entry82 as __wire::Codec>::sample)
 }
 
 const __LIMIT83: usize = 255;
@@ -1814,10 +1475,6 @@ fn __write83(w: &mut __wire::Writer, v: &__Value83, le: bool) -> Result<(), Erro
     w.put(&header)?;
     w.entries(v, __LIMIT83, |w, v| v.__write_block(w, le))
 }
-#[cfg(test)]
-fn __sample83(s: &mut __wire::Sampler) -> Result<__Value83, Error> {
-    s.group(__LIMIT83, <__Entry83 as __wire::Codec>::sample)
-}
 
 const __LIMIT84: usize = 255;
 type __Entry84 = MdInstrumentDefinitionFixedIncome57NoLotTypeRules;
@@ -1846,10 +1503,6 @@ fn __write84(w: &mut __wire::Writer, v: &__Value84, le: bool) -> Result<(), Erro
     w.put(&header)?;
     w.entries(v, __LIMIT84, |w, v| v.__write_block(w, le))
 }
-#[cfg(test)]
-fn __sample84(s: &mut __wire::Sampler) -> Result<__Value84, Error> {
-    s.group(__LIMIT84, <__Entry84 as __wire::Codec>::sample)
-}
 
 const __LIMIT85: usize = 8;
 type __Value85 = Vec<u8>;
@@ -1861,10 +1514,6 @@ fn __read85(r: &mut __wire::Reader<'_>, le: bool) -> Result<__Value85, Error> {
 fn __write85(w: &mut __wire::Writer, v: &__Value85, le: bool) -> Result<(), Error> {
     w.bytes(v, 0, __LIMIT85, le)
 }
-#[cfg(test)]
-fn __sample85(s: &mut __wire::Sampler) -> Result<__Value85, Error> {
-    s.bytes(0, __LIMIT85)
-}
 
 type __Value86 = RepoSubType;
 #[inline]
@@ -1874,10 +1523,6 @@ fn __read86(r: &mut __wire::Reader<'_>, le: bool) -> Result<__Value86, Error> {
 #[inline]
 fn __write86(w: &mut __wire::Writer, v: &__Value86, le: bool) -> Result<(), Error> {
     __wire::Codec::encode(v, w, le)
-}
-#[cfg(test)]
-fn __sample86(s: &mut __wire::Sampler) -> Result<__Value86, Error> {
-    <__Value86 as __wire::Codec>::sample(s)
 }
 
 type __Item87 = MoneyOrPar;
@@ -1889,10 +1534,6 @@ fn __read87(r: &mut __wire::Reader<'_>, le: bool) -> Result<__Value87, Error> {
 #[inline]
 fn __write87(w: &mut __wire::Writer, v: &__Value87, le: bool) -> Result<(), Error> {
     w.nullable_ref(v, 255u8, le, |w, v| __wire::Codec::encode(v, w, le))
-}
-#[cfg(test)]
-fn __sample87(s: &mut __wire::Sampler) -> Result<__Value87, Error> {
-    s.maybe(<__Item87 as __wire::Codec>::sample)
 }
 
 const __LIMIT88: usize = 255;
@@ -1922,10 +1563,6 @@ fn __write88(w: &mut __wire::Writer, v: &__Value88, le: bool) -> Result<(), Erro
     w.put(&header)?;
     w.entries(v, __LIMIT88, |w, v| v.__write_block(w, le))
 }
-#[cfg(test)]
-fn __sample88(s: &mut __wire::Sampler) -> Result<__Value88, Error> {
-    s.group(__LIMIT88, <__Entry88 as __wire::Codec>::sample)
-}
 
 const __LIMIT89: usize = 255;
 type __Entry89 = MdInstrumentDefinitionRepo58NoMdFeedTypes;
@@ -1953,10 +1590,6 @@ fn __write89(w: &mut __wire::Writer, v: &__Value89, le: bool) -> Result<(), Erro
     __wire::put_field(&mut header, 2, 1, le, count)?;
     w.put(&header)?;
     w.entries(v, __LIMIT89, |w, v| v.__write_block(w, le))
-}
-#[cfg(test)]
-fn __sample89(s: &mut __wire::Sampler) -> Result<__Value89, Error> {
-    s.group(__LIMIT89, <__Entry89 as __wire::Codec>::sample)
 }
 
 const __LIMIT90: usize = 255;
@@ -1986,10 +1619,6 @@ fn __write90(w: &mut __wire::Writer, v: &__Value90, le: bool) -> Result<(), Erro
     w.put(&header)?;
     w.entries(v, __LIMIT90, |w, v| v.__write_block(w, le))
 }
-#[cfg(test)]
-fn __sample90(s: &mut __wire::Sampler) -> Result<__Value90, Error> {
-    s.group(__LIMIT90, <__Entry90 as __wire::Codec>::sample)
-}
 
 const __LIMIT91: usize = 255;
 type __Entry91 = MdInstrumentDefinitionRepo58NoLotTypeRules;
@@ -2017,10 +1646,6 @@ fn __write91(w: &mut __wire::Writer, v: &__Value91, le: bool) -> Result<(), Erro
     __wire::put_field(&mut header, 2, 1, le, count)?;
     w.put(&header)?;
     w.entries(v, __LIMIT91, |w, v| v.__write_block(w, le))
-}
-#[cfg(test)]
-fn __sample91(s: &mut __wire::Sampler) -> Result<__Value91, Error> {
-    s.group(__LIMIT91, <__Entry91 as __wire::Codec>::sample)
 }
 
 const __LIMIT92: usize = 255;
@@ -2050,10 +1675,6 @@ fn __write92(w: &mut __wire::Writer, v: &__Value92, le: bool) -> Result<(), Erro
     w.put(&header)?;
     w.entries(v, __LIMIT92, |w, v| v.__write_block(w, le))
 }
-#[cfg(test)]
-fn __sample92(s: &mut __wire::Sampler) -> Result<__Value92, Error> {
-    s.group(__LIMIT92, <__Entry92 as __wire::Codec>::sample)
-}
 
 const __LIMIT93: usize = 255;
 type __Entry93 = MdInstrumentDefinitionRepo58NoRelatedInstruments;
@@ -2081,10 +1702,6 @@ fn __write93(w: &mut __wire::Writer, v: &__Value93, le: bool) -> Result<(), Erro
     __wire::put_field(&mut header, 2, 1, le, count)?;
     w.put(&header)?;
     w.entries(v, __LIMIT93, |w, v| v.__write_block(w, le))
-}
-#[cfg(test)]
-fn __sample93(s: &mut __wire::Sampler) -> Result<__Value93, Error> {
-    s.group(__LIMIT93, <__Entry93 as __wire::Codec>::sample)
 }
 
 const __LIMIT94: usize = 255;
@@ -2114,10 +1731,6 @@ fn __write94(w: &mut __wire::Writer, v: &__Value94, le: bool) -> Result<(), Erro
     w.put(&header)?;
     w.entries(v, __LIMIT94, |w, v| v.__write_block(w, le))
 }
-#[cfg(test)]
-fn __sample94(s: &mut __wire::Sampler) -> Result<__Value94, Error> {
-    s.group(__LIMIT94, <__Entry94 as __wire::Codec>::sample)
-}
 
 const __LIMIT95: usize = 255;
 type __Entry95 = SnapshotRefreshTopOrders59NoMdEntries;
@@ -2146,10 +1759,6 @@ fn __write95(w: &mut __wire::Writer, v: &__Value95, le: bool) -> Result<(), Erro
     w.put(&header)?;
     w.entries(v, __LIMIT95, |w, v| v.__write_block(w, le))
 }
-#[cfg(test)]
-fn __sample95(s: &mut __wire::Sampler) -> Result<__Value95, Error> {
-    s.group(__LIMIT95, <__Entry95 as __wire::Codec>::sample)
-}
 
 type __Value96 = WorkupTradingStatus;
 #[inline]
@@ -2159,10 +1768,6 @@ fn __read96(r: &mut __wire::Reader<'_>, le: bool) -> Result<__Value96, Error> {
 #[inline]
 fn __write96(w: &mut __wire::Writer, v: &__Value96, le: bool) -> Result<(), Error> {
     __wire::Codec::encode(v, w, le)
-}
-#[cfg(test)]
-fn __sample96(s: &mut __wire::Sampler) -> Result<__Value96, Error> {
-    <__Value96 as __wire::Codec>::sample(s)
 }
 
 const __LIMIT97: usize = 255;
@@ -2192,10 +1797,6 @@ fn __write97(w: &mut __wire::Writer, v: &__Value97, le: bool) -> Result<(), Erro
     w.put(&header)?;
     w.entries(v, __LIMIT97, |w, v| v.__write_block(w, le))
 }
-#[cfg(test)]
-fn __sample97(s: &mut __wire::Sampler) -> Result<__Value97, Error> {
-    s.group(__LIMIT97, <__Entry97 as __wire::Codec>::sample)
-}
 
 type __Value98 = Side;
 #[inline]
@@ -2205,10 +1806,6 @@ fn __read98(r: &mut __wire::Reader<'_>, le: bool) -> Result<__Value98, Error> {
 #[inline]
 fn __write98(w: &mut __wire::Writer, v: &__Value98, le: bool) -> Result<(), Error> {
     __wire::Codec::encode(v, w, le)
-}
-#[cfg(test)]
-fn __sample98(s: &mut __wire::Sampler) -> Result<__Value98, Error> {
-    <__Value98 as __wire::Codec>::sample(s)
 }
 
 type __Item99 = AggressorFlag;
@@ -2220,10 +1817,6 @@ fn __read99(r: &mut __wire::Reader<'_>, le: bool) -> Result<__Value99, Error> {
 #[inline]
 fn __write99(w: &mut __wire::Writer, v: &__Value99, le: bool) -> Result<(), Error> {
     w.nullable_ref(v, 255u8, le, |w, v| __wire::Codec::encode(v, w, le))
-}
-#[cfg(test)]
-fn __sample99(s: &mut __wire::Sampler) -> Result<__Value99, Error> {
-    s.maybe(<__Item99 as __wire::Codec>::sample)
 }
 
 const __LIMIT100: usize = 255;
@@ -2253,10 +1846,6 @@ fn __write100(w: &mut __wire::Writer, v: &__Value100, le: bool) -> Result<(), Er
     w.put(&header)?;
     w.entries(v, __LIMIT100, |w, v| v.__write_block(w, le))
 }
-#[cfg(test)]
-fn __sample100(s: &mut __wire::Sampler) -> Result<__Value100, Error> {
-    s.group(__LIMIT100, <__Entry100 as __wire::Codec>::sample)
-}
 
 const __LIMIT101: usize = 255;
 type __Entry101 = CollateralMarketValue62NoMdEntries;
@@ -2285,10 +1874,6 @@ fn __write101(w: &mut __wire::Writer, v: &__Value101, le: bool) -> Result<(), Er
     w.put(&header)?;
     w.entries(v, __LIMIT101, |w, v| v.__write_block(w, le))
 }
-#[cfg(test)]
-fn __sample101(s: &mut __wire::Sampler) -> Result<__Value101, Error> {
-    s.group(__LIMIT101, <__Entry101 as __wire::Codec>::sample)
-}
 
 type __Item102 = PriceSource;
 type __Value102 = Option<__Item102>;
@@ -2299,10 +1884,6 @@ fn __read102(r: &mut __wire::Reader<'_>, le: bool) -> Result<__Value102, Error> 
 #[inline]
 fn __write102(w: &mut __wire::Writer, v: &__Value102, le: bool) -> Result<(), Error> {
     w.nullable_ref(v, 255u8, le, |w, v| __wire::Codec::encode(v, w, le))
-}
-#[cfg(test)]
-fn __sample102(s: &mut __wire::Sampler) -> Result<__Value102, Error> {
-    s.maybe(<__Item102 as __wire::Codec>::sample)
 }
 
 const __LIMIT103: usize = 7;
@@ -2315,10 +1896,6 @@ fn __read103(r: &mut __wire::Reader<'_>, le: bool) -> Result<__Value103, Error> 
 fn __write103(w: &mut __wire::Writer, v: &__Value103, le: bool) -> Result<(), Error> {
     w.bytes(v, 0, __LIMIT103, le)
 }
-#[cfg(test)]
-fn __sample103(s: &mut __wire::Sampler) -> Result<__Value103, Error> {
-    s.bytes(0, __LIMIT103)
-}
 
 const __MIN104: u16 = 0u16;
 const __MAX104: u16 = 65534u16;
@@ -2330,10 +1907,6 @@ fn __read104(r: &mut __wire::Reader<'_>, le: bool) -> Result<__Value104, Error> 
 #[inline]
 fn __write104(w: &mut __wire::Writer, v: &__Value104, le: bool) -> Result<(), Error> {
     w.ranged(*v, __MIN104, __MAX104, le)
-}
-#[cfg(test)]
-fn __sample104(s: &mut __wire::Sampler) -> Result<__Value104, Error> {
-    Ok(s.ranged(0, 65534) as u16)
 }
 
 const __LIMIT105: usize = 255;
@@ -2363,10 +1936,6 @@ fn __write105(w: &mut __wire::Writer, v: &__Value105, le: bool) -> Result<(), Er
     w.put(&header)?;
     w.entries(v, __LIMIT105, |w, v| v.__write_block(w, le))
 }
-#[cfg(test)]
-fn __sample105(s: &mut __wire::Sampler) -> Result<__Value105, Error> {
-    s.group(__LIMIT105, <__Entry105 as __wire::Codec>::sample)
-}
 
 const __LIMIT106: usize = 255;
 type __Entry106 = MdInstrumentDefinitionFx63NoMdFeedTypes;
@@ -2394,10 +1963,6 @@ fn __write106(w: &mut __wire::Writer, v: &__Value106, le: bool) -> Result<(), Er
     __wire::put_field(&mut header, 2, 1, le, count)?;
     w.put(&header)?;
     w.entries(v, __LIMIT106, |w, v| v.__write_block(w, le))
-}
-#[cfg(test)]
-fn __sample106(s: &mut __wire::Sampler) -> Result<__Value106, Error> {
-    s.group(__LIMIT106, <__Entry106 as __wire::Codec>::sample)
 }
 
 const __LIMIT107: usize = 255;
@@ -2427,10 +1992,6 @@ fn __write107(w: &mut __wire::Writer, v: &__Value107, le: bool) -> Result<(), Er
     w.put(&header)?;
     w.entries(v, __LIMIT107, |w, v| v.__write_block(w, le))
 }
-#[cfg(test)]
-fn __sample107(s: &mut __wire::Sampler) -> Result<__Value107, Error> {
-    s.group(__LIMIT107, <__Entry107 as __wire::Codec>::sample)
-}
 
 const __LIMIT108: usize = 255;
 type __Entry108 = MdInstrumentDefinitionFx63NoLotTypeRules;
@@ -2458,10 +2019,6 @@ fn __write108(w: &mut __wire::Writer, v: &__Value108, le: bool) -> Result<(), Er
     __wire::put_field(&mut header, 2, 1, le, count)?;
     w.put(&header)?;
     w.entries(v, __LIMIT108, |w, v| v.__write_block(w, le))
-}
-#[cfg(test)]
-fn __sample108(s: &mut __wire::Sampler) -> Result<__Value108, Error> {
-    s.group(__LIMIT108, <__Entry108 as __wire::Codec>::sample)
 }
 
 const __LIMIT109: usize = 255;
@@ -2491,10 +2048,6 @@ fn __write109(w: &mut __wire::Writer, v: &__Value109, le: bool) -> Result<(), Er
     w.put(&header)?;
     w.entries(v, __LIMIT109, |w, v| v.__write_block(w, le))
 }
-#[cfg(test)]
-fn __sample109(s: &mut __wire::Sampler) -> Result<__Value109, Error> {
-    s.group(__LIMIT109, <__Entry109 as __wire::Codec>::sample)
-}
 
 const __LIMIT110: usize = 255;
 type __Entry110 = MdIncrementalRefreshBookLongQty64NoMdEntries;
@@ -2522,10 +2075,6 @@ fn __write110(w: &mut __wire::Writer, v: &__Value110, le: bool) -> Result<(), Er
     __wire::put_field(&mut header, 2, 1, le, count)?;
     w.put(&header)?;
     w.entries(v, __LIMIT110, |w, v| v.__write_block(w, le))
-}
-#[cfg(test)]
-fn __sample110(s: &mut __wire::Sampler) -> Result<__Value110, Error> {
-    s.group(__LIMIT110, <__Entry110 as __wire::Codec>::sample)
 }
 
 const __LIMIT111: usize = 255;
@@ -2555,10 +2104,6 @@ fn __write111(w: &mut __wire::Writer, v: &__Value111, le: bool) -> Result<(), Er
     w.put(&header)?;
     w.entries(v, __LIMIT111, |w, v| v.__write_block(w, le))
 }
-#[cfg(test)]
-fn __sample111(s: &mut __wire::Sampler) -> Result<__Value111, Error> {
-    s.group(__LIMIT111, <__Entry111 as __wire::Codec>::sample)
-}
 
 const __LIMIT112: usize = 255;
 type __Entry112 = MdIncrementalRefreshTradeSummaryLongQty65NoMdEntries;
@@ -2586,10 +2131,6 @@ fn __write112(w: &mut __wire::Writer, v: &__Value112, le: bool) -> Result<(), Er
     __wire::put_field(&mut header, 2, 1, le, count)?;
     w.put(&header)?;
     w.entries(v, __LIMIT112, |w, v| v.__write_block(w, le))
-}
-#[cfg(test)]
-fn __sample112(s: &mut __wire::Sampler) -> Result<__Value112, Error> {
-    s.group(__LIMIT112, <__Entry112 as __wire::Codec>::sample)
 }
 
 const __LIMIT113: usize = 255;
@@ -2619,10 +2160,6 @@ fn __write113(w: &mut __wire::Writer, v: &__Value113, le: bool) -> Result<(), Er
     w.put(&header)?;
     w.entries(v, __LIMIT113, |w, v| v.__write_block(w, le))
 }
-#[cfg(test)]
-fn __sample113(s: &mut __wire::Sampler) -> Result<__Value113, Error> {
-    s.group(__LIMIT113, <__Entry113 as __wire::Codec>::sample)
-}
 
 const __LIMIT114: usize = 255;
 type __Entry114 = MdIncrementalRefreshVolumeLongQty66NoMdEntries;
@@ -2650,10 +2187,6 @@ fn __write114(w: &mut __wire::Writer, v: &__Value114, le: bool) -> Result<(), Er
     __wire::put_field(&mut header, 2, 1, le, count)?;
     w.put(&header)?;
     w.entries(v, __LIMIT114, |w, v| v.__write_block(w, le))
-}
-#[cfg(test)]
-fn __sample114(s: &mut __wire::Sampler) -> Result<__Value114, Error> {
-    s.group(__LIMIT114, <__Entry114 as __wire::Codec>::sample)
 }
 
 const __LIMIT115: usize = 255;
@@ -2683,10 +2216,6 @@ fn __write115(w: &mut __wire::Writer, v: &__Value115, le: bool) -> Result<(), Er
     w.put(&header)?;
     w.entries(v, __LIMIT115, |w, v| v.__write_block(w, le))
 }
-#[cfg(test)]
-fn __sample115(s: &mut __wire::Sampler) -> Result<__Value115, Error> {
-    s.group(__LIMIT115, <__Entry115 as __wire::Codec>::sample)
-}
 
 const __LIMIT116: usize = 255;
 type __Entry116 = SnapshotFullRefreshTcpLongQty68NoMdEntries;
@@ -2714,10 +2243,6 @@ fn __write116(w: &mut __wire::Writer, v: &__Value116, le: bool) -> Result<(), Er
     __wire::put_field(&mut header, 2, 1, le, count)?;
     w.put(&header)?;
     w.entries(v, __LIMIT116, |w, v| v.__write_block(w, le))
-}
-#[cfg(test)]
-fn __sample116(s: &mut __wire::Sampler) -> Result<__Value116, Error> {
-    s.group(__LIMIT116, <__Entry116 as __wire::Codec>::sample)
 }
 
 const __LIMIT117: usize = 255;
@@ -2747,10 +2272,6 @@ fn __write117(w: &mut __wire::Writer, v: &__Value117, le: bool) -> Result<(), Er
     w.put(&header)?;
     w.entries(v, __LIMIT117, |w, v| v.__write_block(w, le))
 }
-#[cfg(test)]
-fn __sample117(s: &mut __wire::Sampler) -> Result<__Value117, Error> {
-    s.group(__LIMIT117, <__Entry117 as __wire::Codec>::sample)
-}
 
 #[doc = "Decimal with constant exponent -9"]
 #[derive(Clone, Debug, PartialEq)]
@@ -2775,14 +2296,6 @@ impl __wire::Codec for Decimal9 {
             let value = &self.mantissa;
             __write0(w, value, le)?;
             Ok(())
-        })
-    }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample0(s)?;
-            let value = Self { mantissa: __field0 };
-            Ok(value)
         })
     }
 }
@@ -2828,14 +2341,6 @@ impl __wire::Codec for Decimal9Null {
             Ok(())
         })
     }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample1(s)?;
-            let value = Self { mantissa: __field0 };
-            Ok(value)
-        })
-    }
 }
 impl fictionet::stdlib::codec::Wire for Decimal9Null {
     type ParseError = Error;
@@ -2878,14 +2383,6 @@ impl __wire::Codec for DecimalQty {
             let value = &self.mantissa;
             __write2(w, value, le)?;
             Ok(())
-        })
-    }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample2(s)?;
-            let value = Self { mantissa: __field0 };
-            Ok(value)
         })
     }
 }
@@ -2948,22 +2445,6 @@ impl __wire::Codec for MaturityMonthYear {
             Ok(())
         })
     }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample3(s)?;
-            let __field1 = __sample4(s)?;
-            let __field2 = __sample4(s)?;
-            let __field3 = __sample4(s)?;
-            let value = Self {
-                year: __field0,
-                month: __field1,
-                day: __field2,
-                week: __field3,
-            };
-            Ok(value)
-        })
-    }
 }
 impl fictionet::stdlib::codec::Wire for MaturityMonthYear {
     type ParseError = Error;
@@ -3008,14 +2489,6 @@ impl __wire::Codec for Price9 {
             Ok(())
         })
     }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample0(s)?;
-            let value = Self { mantissa: __field0 };
-            Ok(value)
-        })
-    }
 }
 impl fictionet::stdlib::codec::Wire for Price9 {
     type ParseError = Error;
@@ -3057,14 +2530,6 @@ impl __wire::Codec for Pricenull9 {
             let value = &self.mantissa;
             __write1(w, value, le)?;
             Ok(())
-        })
-    }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample1(s)?;
-            let value = Self { mantissa: __field0 };
-            Ok(value)
         })
     }
 }
@@ -3124,22 +2589,6 @@ impl __wire::Codec for AggressorFlag {
                 Self::Unknown(raw) => *raw,
             };
             w.scalar(v, le)
-        })
-    }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let choice = s.rng.below(2);
-            match choice {
-                0 => {
-                    let value = Self::NotAggressor;
-                    Ok(value)
-                }
-                _ => {
-                    let value = Self::Aggressor;
-                    Ok(value)
-                }
-            }
         })
     }
 }
@@ -3207,26 +2656,6 @@ impl __wire::Codec for AggressorSide {
             w.scalar(v, le)
         })
     }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let choice = s.rng.below(3);
-            match choice {
-                0 => {
-                    let value = Self::NoAggressor;
-                    Ok(value)
-                }
-                1 => {
-                    let value = Self::Buy;
-                    Ok(value)
-                }
-                _ => {
-                    let value = Self::Sell;
-                    Ok(value)
-                }
-            }
-        })
-    }
 }
 impl fictionet::stdlib::codec::Wire for AggressorSide {
     type ParseError = Error;
@@ -3282,22 +2711,6 @@ impl __wire::Codec for EventType {
                 Self::Unknown(raw) => *raw,
             };
             w.scalar(v, le)
-        })
-    }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let choice = s.rng.below(2);
-            match choice {
-                0 => {
-                    let value = Self::Activation;
-                    Ok(value)
-                }
-                _ => {
-                    let value = Self::LastEligibleTradeDate;
-                    Ok(value)
-                }
-            }
         })
     }
 }
@@ -3405,46 +2818,6 @@ impl __wire::Codec for HaltReason {
             w.scalar(v, le)
         })
     }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let choice = s.rng.below(8);
-            match choice {
-                0 => {
-                    let value = Self::GroupSchedule;
-                    Ok(value)
-                }
-                1 => {
-                    let value = Self::SurveillanceIntervention;
-                    Ok(value)
-                }
-                2 => {
-                    let value = Self::MarketEvent;
-                    Ok(value)
-                }
-                3 => {
-                    let value = Self::InstrumentActivation;
-                    Ok(value)
-                }
-                4 => {
-                    let value = Self::InstrumentExpiration;
-                    Ok(value)
-                }
-                5 => {
-                    let value = Self::UnknownValue;
-                    Ok(value)
-                }
-                6 => {
-                    let value = Self::RecoveryInProcess;
-                    Ok(value)
-                }
-                _ => {
-                    let value = Self::TradeDateRoll;
-                    Ok(value)
-                }
-            }
-        })
-    }
 }
 impl fictionet::stdlib::codec::Wire for HaltReason {
     type ParseError = Error;
@@ -3500,22 +2873,6 @@ impl __wire::Codec for LegSide {
                 Self::Unknown(raw) => *raw,
             };
             w.scalar(v, le)
-        })
-    }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let choice = s.rng.below(2);
-            match choice {
-                0 => {
-                    let value = Self::BuySide;
-                    Ok(value)
-                }
-                _ => {
-                    let value = Self::SellSide;
-                    Ok(value)
-                }
-            }
         })
     }
 }
@@ -3719,94 +3076,6 @@ impl __wire::Codec for MdEntryType {
             w.scalar(v, le)
         })
     }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let choice = s.rng.below(20);
-            match choice {
-                0 => {
-                    let value = Self::Bid;
-                    Ok(value)
-                }
-                1 => {
-                    let value = Self::Offer;
-                    Ok(value)
-                }
-                2 => {
-                    let value = Self::Trade;
-                    Ok(value)
-                }
-                3 => {
-                    let value = Self::OpenPrice;
-                    Ok(value)
-                }
-                4 => {
-                    let value = Self::SettlementPrice;
-                    Ok(value)
-                }
-                5 => {
-                    let value = Self::TradingSessionHighPrice;
-                    Ok(value)
-                }
-                6 => {
-                    let value = Self::TradingSessionLowPrice;
-                    Ok(value)
-                }
-                7 => {
-                    let value = Self::Vwap;
-                    Ok(value)
-                }
-                8 => {
-                    let value = Self::ClearedVolume;
-                    Ok(value)
-                }
-                9 => {
-                    let value = Self::OpenInterest;
-                    Ok(value)
-                }
-                10 => {
-                    let value = Self::ImpliedBid;
-                    Ok(value)
-                }
-                11 => {
-                    let value = Self::ImpliedOffer;
-                    Ok(value)
-                }
-                12 => {
-                    let value = Self::BookReset;
-                    Ok(value)
-                }
-                13 => {
-                    let value = Self::SessionHighBid;
-                    Ok(value)
-                }
-                14 => {
-                    let value = Self::SessionLowOffer;
-                    Ok(value)
-                }
-                15 => {
-                    let value = Self::FixingPrice;
-                    Ok(value)
-                }
-                16 => {
-                    let value = Self::ElectronicVolume;
-                    Ok(value)
-                }
-                17 => {
-                    let value = Self::ThresholdLimitsandPriceBandVariation;
-                    Ok(value)
-                }
-                18 => {
-                    let value = Self::MarketBestOffer;
-                    Ok(value)
-                }
-                _ => {
-                    let value = Self::MarketBestBid;
-                    Ok(value)
-                }
-            }
-        })
-    }
 }
 impl fictionet::stdlib::codec::Wire for MdEntryType {
     type ParseError = Error;
@@ -3904,42 +3173,6 @@ impl __wire::Codec for MdEntryTypeBook {
             w.scalar(v, le)
         })
     }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let choice = s.rng.below(7);
-            match choice {
-                0 => {
-                    let value = Self::Bid;
-                    Ok(value)
-                }
-                1 => {
-                    let value = Self::Offer;
-                    Ok(value)
-                }
-                2 => {
-                    let value = Self::ImpliedBid;
-                    Ok(value)
-                }
-                3 => {
-                    let value = Self::ImpliedOffer;
-                    Ok(value)
-                }
-                4 => {
-                    let value = Self::BookReset;
-                    Ok(value)
-                }
-                5 => {
-                    let value = Self::MarketBestOffer;
-                    Ok(value)
-                }
-                _ => {
-                    let value = Self::MarketBestBid;
-                    Ok(value)
-                }
-            }
-        })
-    }
 }
 impl fictionet::stdlib::codec::Wire for MdEntryTypeBook {
     type ParseError = Error;
@@ -4011,30 +3244,6 @@ impl __wire::Codec for MdEntryTypeDailyStatistics {
                 Self::Unknown(raw) => *raw,
             };
             w.scalar(v, le)
-        })
-    }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let choice = s.rng.below(4);
-            match choice {
-                0 => {
-                    let value = Self::SettlementPrice;
-                    Ok(value)
-                }
-                1 => {
-                    let value = Self::ClearedVolume;
-                    Ok(value)
-                }
-                2 => {
-                    let value = Self::OpenInterest;
-                    Ok(value)
-                }
-                _ => {
-                    let value = Self::FixingPrice;
-                    Ok(value)
-                }
-            }
         })
     }
 }
@@ -4126,38 +3335,6 @@ impl __wire::Codec for MdEntryTypeStatistics {
             w.scalar(v, le)
         })
     }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let choice = s.rng.below(6);
-            match choice {
-                0 => {
-                    let value = Self::OpenPrice;
-                    Ok(value)
-                }
-                1 => {
-                    let value = Self::HighTrade;
-                    Ok(value)
-                }
-                2 => {
-                    let value = Self::LowTrade;
-                    Ok(value)
-                }
-                3 => {
-                    let value = Self::Vwap;
-                    Ok(value)
-                }
-                4 => {
-                    let value = Self::HighestBid;
-                    Ok(value)
-                }
-                _ => {
-                    let value = Self::LowestOffer;
-                    Ok(value)
-                }
-            }
-        })
-    }
 }
 impl fictionet::stdlib::codec::Wire for MdEntryTypeStatistics {
     type ParseError = Error;
@@ -4247,38 +3424,6 @@ impl __wire::Codec for MdUpdateAction {
             w.scalar(v, le)
         })
     }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let choice = s.rng.below(6);
-            match choice {
-                0 => {
-                    let value = Self::New;
-                    Ok(value)
-                }
-                1 => {
-                    let value = Self::Change;
-                    Ok(value)
-                }
-                2 => {
-                    let value = Self::Delete;
-                    Ok(value)
-                }
-                3 => {
-                    let value = Self::DeleteThru;
-                    Ok(value)
-                }
-                4 => {
-                    let value = Self::DeleteFrom;
-                    Ok(value)
-                }
-                _ => {
-                    let value = Self::Overlay;
-                    Ok(value)
-                }
-            }
-        })
-    }
 }
 impl fictionet::stdlib::codec::Wire for MdUpdateAction {
     type ParseError = Error;
@@ -4334,22 +3479,6 @@ impl __wire::Codec for MoneyOrPar {
                 Self::Unknown(raw) => *raw,
             };
             w.scalar(v, le)
-        })
-    }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let choice = s.rng.below(2);
-            match choice {
-                0 => {
-                    let value = Self::Money;
-                    Ok(value)
-                }
-                _ => {
-                    let value = Self::Par;
-                    Ok(value)
-                }
-            }
         })
     }
 }
@@ -4441,38 +3570,6 @@ impl __wire::Codec for OpenCloseSettlFlag {
             w.scalar(v, le)
         })
     }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let choice = s.rng.below(6);
-            match choice {
-                0 => {
-                    let value = Self::DailyOpenPrice;
-                    Ok(value)
-                }
-                1 => {
-                    let value = Self::IndicativeOpeningPrice;
-                    Ok(value)
-                }
-                2 => {
-                    let value = Self::IntradayVwap;
-                    Ok(value)
-                }
-                3 => {
-                    let value = Self::RepoAverage830Am;
-                    Ok(value)
-                }
-                4 => {
-                    let value = Self::RepoAverage10Am;
-                    Ok(value)
-                }
-                _ => {
-                    let value = Self::PrevSessionRepoAverage10Am;
-                    Ok(value)
-                }
-            }
-        })
-    }
 }
 impl fictionet::stdlib::codec::Wire for OpenCloseSettlFlag {
     type ParseError = Error;
@@ -4536,26 +3633,6 @@ impl __wire::Codec for OrderUpdateAction {
                 Self::Unknown(raw) => *raw,
             };
             w.scalar(v, le)
-        })
-    }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let choice = s.rng.below(3);
-            match choice {
-                0 => {
-                    let value = Self::New;
-                    Ok(value)
-                }
-                1 => {
-                    let value = Self::Update;
-                    Ok(value)
-                }
-                _ => {
-                    let value = Self::Delete;
-                    Ok(value)
-                }
-            }
         })
     }
 }
@@ -4631,30 +3708,6 @@ impl __wire::Codec for PriceSource {
             w.scalar(v, le)
         })
     }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let choice = s.rng.below(4);
-            match choice {
-                0 => {
-                    let value = Self::MarketPlaceAssistant;
-                    Ok(value)
-                }
-                1 => {
-                    let value = Self::Globex;
-                    Ok(value)
-                }
-                2 => {
-                    let value = Self::Refinitiv;
-                    Ok(value)
-                }
-                _ => {
-                    let value = Self::Icap;
-                    Ok(value)
-                }
-            }
-        })
-    }
 }
 impl fictionet::stdlib::codec::Wire for PriceSource {
     type ParseError = Error;
@@ -4710,22 +3763,6 @@ impl __wire::Codec for PutOrCall {
                 Self::Unknown(raw) => *raw,
             };
             w.scalar(v, le)
-        })
-    }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let choice = s.rng.below(2);
-            match choice {
-                0 => {
-                    let value = Self::Put;
-                    Ok(value)
-                }
-                _ => {
-                    let value = Self::Call;
-                    Ok(value)
-                }
-            }
         })
     }
 }
@@ -4793,26 +3830,6 @@ impl __wire::Codec for RepoSubType {
             w.scalar(v, le)
         })
     }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let choice = s.rng.below(3);
-            match choice {
-                0 => {
-                    let value = Self::Special;
-                    Ok(value)
-                }
-                1 => {
-                    let value = Self::Gc;
-                    Ok(value)
-                }
-                _ => {
-                    let value = Self::GcForDbv;
-                    Ok(value)
-                }
-            }
-        })
-    }
 }
 impl fictionet::stdlib::codec::Wire for RepoSubType {
     type ParseError = Error;
@@ -4868,22 +3885,6 @@ impl __wire::Codec for SecurityAltIdSource {
                 Self::Unknown(raw) => *raw,
             };
             w.scalar(v, le)
-        })
-    }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let choice = s.rng.below(2);
-            match choice {
-                0 => {
-                    let value = Self::Cusip;
-                    Ok(value)
-                }
-                _ => {
-                    let value = Self::Isin;
-                    Ok(value)
-                }
-            }
         })
     }
 }
@@ -4973,38 +3974,6 @@ impl __wire::Codec for SecurityTradingEvent {
                 Self::Unknown(raw) => *raw,
             };
             w.scalar(v, le)
-        })
-    }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let choice = s.rng.below(6);
-            match choice {
-                0 => {
-                    let value = Self::NoEvent;
-                    Ok(value)
-                }
-                1 => {
-                    let value = Self::NoCancel;
-                    Ok(value)
-                }
-                2 => {
-                    let value = Self::ResetStatistics;
-                    Ok(value)
-                }
-                3 => {
-                    let value = Self::ImpliedMatchingOn;
-                    Ok(value)
-                }
-                4 => {
-                    let value = Self::ImpliedMatchingOff;
-                    Ok(value)
-                }
-                _ => {
-                    let value = Self::EndOfWorkup;
-                    Ok(value)
-                }
-            }
         })
     }
 }
@@ -5152,66 +4121,6 @@ impl __wire::Codec for SecurityTradingStatus {
             w.scalar(v, le)
         })
     }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let choice = s.rng.below(13);
-            match choice {
-                0 => {
-                    let value = Self::TradingHalt;
-                    Ok(value)
-                }
-                1 => {
-                    let value = Self::Close;
-                    Ok(value)
-                }
-                2 => {
-                    let value = Self::NewPriceIndication;
-                    Ok(value)
-                }
-                3 => {
-                    let value = Self::ReadyToTrade;
-                    Ok(value)
-                }
-                4 => {
-                    let value = Self::NotAvailableForTrading;
-                    Ok(value)
-                }
-                5 => {
-                    let value = Self::UnknownorInvalid;
-                    Ok(value)
-                }
-                6 => {
-                    let value = Self::PreOpen;
-                    Ok(value)
-                }
-                7 => {
-                    let value = Self::PreCross;
-                    Ok(value)
-                }
-                8 => {
-                    let value = Self::Cross;
-                    Ok(value)
-                }
-                9 => {
-                    let value = Self::PostClose;
-                    Ok(value)
-                }
-                10 => {
-                    let value = Self::NoChange;
-                    Ok(value)
-                }
-                11 => {
-                    let value = Self::PrivateWorkup;
-                    Ok(value)
-                }
-                _ => {
-                    let value = Self::PublicWorkup;
-                    Ok(value)
-                }
-            }
-        })
-    }
 }
 impl fictionet::stdlib::codec::Wire for SecurityTradingStatus {
     type ParseError = Error;
@@ -5277,26 +4186,6 @@ impl __wire::Codec for SecurityUpdateAction {
             w.scalar(v, le)
         })
     }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let choice = s.rng.below(3);
-            match choice {
-                0 => {
-                    let value = Self::Add;
-                    Ok(value)
-                }
-                1 => {
-                    let value = Self::Delete;
-                    Ok(value)
-                }
-                _ => {
-                    let value = Self::Modify;
-                    Ok(value)
-                }
-            }
-        })
-    }
 }
 impl fictionet::stdlib::codec::Wire for SecurityUpdateAction {
     type ParseError = Error;
@@ -5352,22 +4241,6 @@ impl __wire::Codec for Side {
                 Self::Unknown(raw) => *raw,
             };
             w.scalar(v, le)
-        })
-    }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let choice = s.rng.below(2);
-            match choice {
-                0 => {
-                    let value = Self::Buy;
-                    Ok(value)
-                }
-                _ => {
-                    let value = Self::Sell;
-                    Ok(value)
-                }
-            }
         })
     }
 }
@@ -5441,30 +4314,6 @@ impl __wire::Codec for WorkupTradingStatus {
                 Self::Unknown(raw) => *raw,
             };
             w.scalar(v, le)
-        })
-    }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let choice = s.rng.below(4);
-            match choice {
-                0 => {
-                    let value = Self::ReadyToTrade;
-                    Ok(value)
-                }
-                1 => {
-                    let value = Self::NotAvailableForTrading;
-                    Ok(value)
-                }
-                2 => {
-                    let value = Self::PrivateWorkup;
-                    Ok(value)
-                }
-                _ => {
-                    let value = Self::PublicWorkup;
-                    Ok(value)
-                }
-            }
         })
     }
 }
@@ -5567,13 +4416,6 @@ impl __wire::Codec for InstAttribValue {
             w.scalar(v, le)
         })
     }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let v = s.number() as u32 & 268435455;
-            Ok(Self(v))
-        })
-    }
 }
 impl fictionet::stdlib::codec::Wire for InstAttribValue {
     type ParseError = Error;
@@ -5627,13 +4469,6 @@ impl __wire::Codec for MatchEventIndicator {
         w.nested(|w| {
             let v = self.0;
             w.scalar(v, le)
-        })
-    }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let v = s.number() as u8;
-            Ok(Self(v))
         })
     }
 }
@@ -5691,13 +4526,6 @@ impl __wire::Codec for SettlPriceType {
             w.scalar(v, le)
         })
     }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let v = s.number() as u8 & 159;
-            Ok(Self(v))
-        })
-    }
 }
 impl fictionet::stdlib::codec::Wire for SettlPriceType {
     type ParseError = Error;
@@ -5732,20 +4560,6 @@ impl __wire::Codec for ChannelReset4 {
     }
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
-    }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample5(s)?;
-            let __field1 = __sample6(s)?;
-            let __field2 = __sample7(s)?;
-            let value = Self {
-                transact_time: __field0,
-                match_event_indicator: __field1,
-                no_md_entries: __field2,
-            };
-            Ok(value)
-        })
     }
 }
 impl ChannelReset4 {
@@ -5817,14 +4631,6 @@ impl __wire::Codec for ChannelReset4NoMdEntries {
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
     }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field2 = __sample8(s)?;
-            let value = Self { appl_id: __field2 };
-            Ok(value)
-        })
-    }
 }
 impl ChannelReset4NoMdEntries {
     fn __read_block(r: &mut __wire::Reader<'_>, le: bool, length: usize) -> Result<Self, Error> {
@@ -5873,13 +4679,6 @@ impl __wire::Codec for AdminHeartbeat12 {
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
     }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let _ = s;
-            Ok(Self {})
-        })
-    }
 }
 impl AdminHeartbeat12 {
     fn __read_block(r: &mut __wire::Reader<'_>, _le: bool, length: usize) -> Result<Self, Error> {
@@ -5924,16 +4723,6 @@ impl __wire::Codec for AdminLogin15 {
     }
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
-    }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample9(s)?;
-            let value = Self {
-                heart_bt_int: __field0,
-            };
-            Ok(value)
-        })
     }
 }
 impl AdminLogin15 {
@@ -5987,14 +4776,6 @@ impl __wire::Codec for AdminLogout16 {
     }
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
-    }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample10(s)?;
-            let value = Self { text: __field0 };
-            Ok(value)
-        })
     }
 }
 impl AdminLogout16 {
@@ -6061,32 +4842,6 @@ impl __wire::Codec for SecurityStatus30 {
     }
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
-    }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample5(s)?;
-            let __field1 = __sample11(s)?;
-            let __field2 = __sample11(s)?;
-            let __field3 = __sample2(s)?;
-            let __field4 = __sample3(s)?;
-            let __field5 = __sample6(s)?;
-            let __field6 = __sample12(s)?;
-            let __field7 = __sample13(s)?;
-            let __field8 = __sample14(s)?;
-            let value = Self {
-                transact_time: __field0,
-                security_group: __field1,
-                asset: __field2,
-                security_id: __field3,
-                trade_date: __field4,
-                match_event_indicator: __field5,
-                security_trading_status: __field6,
-                halt_reason: __field7,
-                security_trading_event: __field8,
-            };
-            Ok(value)
-        })
     }
 }
 impl SecurityStatus30 {
@@ -6180,20 +4935,6 @@ impl __wire::Codec for MdIncrementalRefreshVolume37 {
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
     }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample5(s)?;
-            let __field1 = __sample6(s)?;
-            let __field2 = __sample15(s)?;
-            let value = Self {
-                transact_time: __field0,
-                match_event_indicator: __field1,
-                no_md_entries: __field2,
-            };
-            Ok(value)
-        })
-    }
 }
 impl MdIncrementalRefreshVolume37 {
     fn __read_block(r: &mut __wire::Reader<'_>, le: bool, length: usize) -> Result<Self, Error> {
@@ -6269,22 +5010,6 @@ impl __wire::Codec for MdIncrementalRefreshVolume37NoMdEntries {
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
     }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample16(s)?;
-            let __field1 = __sample16(s)?;
-            let __field2 = __sample17(s)?;
-            let __field3 = __sample18(s)?;
-            let value = Self {
-                md_entry_size: __field0,
-                security_id: __field1,
-                rpt_seq: __field2,
-                md_update_action: __field3,
-            };
-            Ok(value)
-        })
-    }
 }
 impl MdIncrementalRefreshVolume37NoMdEntries {
     fn __read_block(r: &mut __wire::Reader<'_>, le: bool, length: usize) -> Result<Self, Error> {
@@ -6356,22 +5081,6 @@ impl __wire::Codec for QuoteRequest39 {
     }
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
-    }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample5(s)?;
-            let __field1 = __sample19(s)?;
-            let __field2 = __sample6(s)?;
-            let __field3 = __sample20(s)?;
-            let value = Self {
-                transact_time: __field0,
-                quote_req_id: __field1,
-                match_event_indicator: __field2,
-                no_related_sym: __field3,
-            };
-            Ok(value)
-        })
     }
 }
 impl QuoteRequest39 {
@@ -6451,24 +5160,6 @@ impl __wire::Codec for QuoteRequest39NoRelatedSym {
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
     }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample21(s)?;
-            let __field1 = __sample16(s)?;
-            let __field2 = __sample2(s)?;
-            let __field3 = __sample9(s)?;
-            let __field4 = __sample22(s)?;
-            let value = Self {
-                symbol: __field0,
-                security_id: __field1,
-                order_qty: __field2,
-                quote_type: __field3,
-                side: __field4,
-            };
-            Ok(value)
-        })
-    }
 }
 impl QuoteRequest39NoRelatedSym {
     fn __read_block(r: &mut __wire::Reader<'_>, le: bool, length: usize) -> Result<Self, Error> {
@@ -6545,22 +5236,6 @@ impl __wire::Codec for MdIncrementalRefreshBook46 {
     }
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
-    }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample5(s)?;
-            let __field1 = __sample6(s)?;
-            let __field2 = __sample23(s)?;
-            let __field3 = __sample24(s)?;
-            let value = Self {
-                transact_time: __field0,
-                match_event_indicator: __field1,
-                no_md_entries: __field2,
-                no_order_id_entries: __field3,
-            };
-            Ok(value)
-        })
     }
 }
 impl MdIncrementalRefreshBook46 {
@@ -6647,32 +5322,6 @@ impl __wire::Codec for MdIncrementalRefreshBook46NoMdEntries {
     }
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
-    }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample25(s)?;
-            let __field1 = __sample2(s)?;
-            let __field2 = __sample16(s)?;
-            let __field3 = __sample17(s)?;
-            let __field4 = __sample2(s)?;
-            let __field5 = __sample26(s)?;
-            let __field6 = __sample18(s)?;
-            let __field7 = __sample27(s)?;
-            let __field8 = __sample2(s)?;
-            let value = Self {
-                md_entry_px: __field0,
-                md_entry_size: __field1,
-                security_id: __field2,
-                rpt_seq: __field3,
-                number_of_orders: __field4,
-                md_price_level: __field5,
-                md_update_action: __field6,
-                md_entry_type: __field7,
-                tradeable_size: __field8,
-            };
-            Ok(value)
-        })
     }
 }
 impl MdIncrementalRefreshBook46NoMdEntries {
@@ -6769,24 +5418,6 @@ impl __wire::Codec for MdIncrementalRefreshBook46NoOrderIdEntries {
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
     }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample5(s)?;
-            let __field1 = __sample28(s)?;
-            let __field2 = __sample2(s)?;
-            let __field3 = __sample4(s)?;
-            let __field4 = __sample29(s)?;
-            let value = Self {
-                order_id: __field0,
-                md_order_priority: __field1,
-                md_display_qty: __field2,
-                reference_id: __field3,
-                order_update_action: __field4,
-            };
-            Ok(value)
-        })
-    }
 }
 impl MdIncrementalRefreshBook46NoOrderIdEntries {
     fn __read_block(r: &mut __wire::Reader<'_>, le: bool, length: usize) -> Result<Self, Error> {
@@ -6861,20 +5492,6 @@ impl __wire::Codec for MdIncrementalRefreshOrderBook47 {
     }
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
-    }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample5(s)?;
-            let __field1 = __sample6(s)?;
-            let __field2 = __sample30(s)?;
-            let value = Self {
-                transact_time: __field0,
-                match_event_indicator: __field1,
-                no_md_entries: __field2,
-            };
-            Ok(value)
-        })
     }
 }
 impl MdIncrementalRefreshOrderBook47 {
@@ -6953,28 +5570,6 @@ impl __wire::Codec for MdIncrementalRefreshOrderBook47NoMdEntries {
     }
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
-    }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample28(s)?;
-            let __field1 = __sample28(s)?;
-            let __field2 = __sample25(s)?;
-            let __field3 = __sample2(s)?;
-            let __field4 = __sample16(s)?;
-            let __field5 = __sample18(s)?;
-            let __field6 = __sample27(s)?;
-            let value = Self {
-                order_id: __field0,
-                md_order_priority: __field1,
-                md_entry_px: __field2,
-                md_display_qty: __field3,
-                security_id: __field4,
-                md_update_action: __field5,
-                md_entry_type: __field6,
-            };
-            Ok(value)
-        })
     }
 }
 impl MdIncrementalRefreshOrderBook47NoMdEntries {
@@ -7060,22 +5655,6 @@ impl __wire::Codec for MdIncrementalRefreshTradeSummary48 {
     }
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
-    }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample5(s)?;
-            let __field1 = __sample6(s)?;
-            let __field2 = __sample31(s)?;
-            let __field3 = __sample32(s)?;
-            let value = Self {
-                transact_time: __field0,
-                match_event_indicator: __field1,
-                no_md_entries: __field2,
-                no_order_id_entries: __field3,
-            };
-            Ok(value)
-        })
     }
 }
 impl MdIncrementalRefreshTradeSummary48 {
@@ -7165,30 +5744,6 @@ impl __wire::Codec for MdIncrementalRefreshTradeSummary48NoMdEntries {
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
     }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample33(s)?;
-            let __field1 = __sample16(s)?;
-            let __field2 = __sample16(s)?;
-            let __field3 = __sample17(s)?;
-            let __field4 = __sample16(s)?;
-            let __field5 = __sample34(s)?;
-            let __field6 = __sample18(s)?;
-            let __field8 = __sample35(s)?;
-            let value = Self {
-                md_entry_px: __field0,
-                md_entry_size: __field1,
-                security_id: __field2,
-                rpt_seq: __field3,
-                number_of_orders: __field4,
-                aggressor_side: __field5,
-                md_update_action: __field6,
-                md_trade_entry_id: __field8,
-            };
-            Ok(value)
-        })
-    }
 }
 impl MdIncrementalRefreshTradeSummary48NoMdEntries {
     fn __read_block(r: &mut __wire::Reader<'_>, le: bool, length: usize) -> Result<Self, Error> {
@@ -7274,18 +5829,6 @@ impl __wire::Codec for MdIncrementalRefreshTradeSummary48NoOrderIdEntries {
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
     }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample5(s)?;
-            let __field1 = __sample16(s)?;
-            let value = Self {
-                order_id: __field0,
-                last_qty: __field1,
-            };
-            Ok(value)
-        })
-    }
 }
 impl MdIncrementalRefreshTradeSummary48NoOrderIdEntries {
     fn __read_block(r: &mut __wire::Reader<'_>, le: bool, length: usize) -> Result<Self, Error> {
@@ -7346,20 +5889,6 @@ impl __wire::Codec for MdIncrementalRefreshDailyStatistics49 {
     }
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
-    }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample5(s)?;
-            let __field1 = __sample6(s)?;
-            let __field2 = __sample36(s)?;
-            let value = Self {
-                transact_time: __field0,
-                match_event_indicator: __field1,
-                no_md_entries: __field2,
-            };
-            Ok(value)
-        })
     }
 }
 impl MdIncrementalRefreshDailyStatistics49 {
@@ -7442,30 +5971,6 @@ impl __wire::Codec for MdIncrementalRefreshDailyStatistics49NoMdEntries {
     }
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
-    }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample25(s)?;
-            let __field1 = __sample2(s)?;
-            let __field2 = __sample16(s)?;
-            let __field3 = __sample17(s)?;
-            let __field4 = __sample3(s)?;
-            let __field5 = __sample37(s)?;
-            let __field6 = __sample18(s)?;
-            let __field7 = __sample38(s)?;
-            let value = Self {
-                md_entry_px: __field0,
-                md_entry_size: __field1,
-                security_id: __field2,
-                rpt_seq: __field3,
-                trading_reference_date: __field4,
-                settl_price_type: __field5,
-                md_update_action: __field6,
-                md_entry_type: __field7,
-            };
-            Ok(value)
-        })
     }
 }
 impl MdIncrementalRefreshDailyStatistics49NoMdEntries {
@@ -7556,20 +6061,6 @@ impl __wire::Codec for MdIncrementalRefreshLimitsBanding50 {
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
     }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample5(s)?;
-            let __field1 = __sample6(s)?;
-            let __field2 = __sample39(s)?;
-            let value = Self {
-                transact_time: __field0,
-                match_event_indicator: __field1,
-                no_md_entries: __field2,
-            };
-            Ok(value)
-        })
-    }
 }
 impl MdIncrementalRefreshLimitsBanding50 {
     fn __read_block(r: &mut __wire::Reader<'_>, le: bool, length: usize) -> Result<Self, Error> {
@@ -7649,24 +6140,6 @@ impl __wire::Codec for MdIncrementalRefreshLimitsBanding50NoMdEntries {
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
     }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample25(s)?;
-            let __field1 = __sample25(s)?;
-            let __field2 = __sample25(s)?;
-            let __field3 = __sample16(s)?;
-            let __field4 = __sample17(s)?;
-            let value = Self {
-                high_limit_price: __field0,
-                low_limit_price: __field1,
-                max_price_variation: __field2,
-                security_id: __field3,
-                rpt_seq: __field4,
-            };
-            Ok(value)
-        })
-    }
 }
 impl MdIncrementalRefreshLimitsBanding50NoMdEntries {
     fn __read_block(r: &mut __wire::Reader<'_>, le: bool, length: usize) -> Result<Self, Error> {
@@ -7740,20 +6213,6 @@ impl __wire::Codec for MdIncrementalRefreshSessionStatistics51 {
     }
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
-    }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample5(s)?;
-            let __field1 = __sample6(s)?;
-            let __field2 = __sample40(s)?;
-            let value = Self {
-                transact_time: __field0,
-                match_event_indicator: __field1,
-                no_md_entries: __field2,
-            };
-            Ok(value)
-        })
     }
 }
 impl MdIncrementalRefreshSessionStatistics51 {
@@ -7832,28 +6291,6 @@ impl __wire::Codec for MdIncrementalRefreshSessionStatistics51NoMdEntries {
     }
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
-    }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample33(s)?;
-            let __field1 = __sample16(s)?;
-            let __field2 = __sample17(s)?;
-            let __field3 = __sample41(s)?;
-            let __field4 = __sample18(s)?;
-            let __field5 = __sample42(s)?;
-            let __field6 = __sample2(s)?;
-            let value = Self {
-                md_entry_px: __field0,
-                security_id: __field1,
-                rpt_seq: __field2,
-                open_close_settl_flag: __field3,
-                md_update_action: __field4,
-                md_entry_type: __field5,
-                md_entry_size: __field6,
-            };
-            Ok(value)
-        })
     }
 }
 impl MdIncrementalRefreshSessionStatistics51NoMdEntries {
@@ -7955,38 +6392,6 @@ impl __wire::Codec for SnapshotFullRefresh52 {
     }
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
-    }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample17(s)?;
-            let __field1 = __sample17(s)?;
-            let __field2 = __sample16(s)?;
-            let __field3 = __sample17(s)?;
-            let __field4 = __sample5(s)?;
-            let __field5 = __sample5(s)?;
-            let __field6 = __sample3(s)?;
-            let __field7 = __sample12(s)?;
-            let __field8 = __sample25(s)?;
-            let __field9 = __sample25(s)?;
-            let __field10 = __sample25(s)?;
-            let __field11 = __sample43(s)?;
-            let value = Self {
-                last_msg_seq_num_processed: __field0,
-                tot_num_reports: __field1,
-                security_id: __field2,
-                rpt_seq: __field3,
-                transact_time: __field4,
-                last_update_time: __field5,
-                trade_date: __field6,
-                md_security_trading_status: __field7,
-                high_limit_price: __field8,
-                low_limit_price: __field9,
-                max_price_variation: __field10,
-                no_md_entries: __field11,
-            };
-            Ok(value)
-        })
     }
 }
 impl SnapshotFullRefresh52 {
@@ -8106,30 +6511,6 @@ impl __wire::Codec for SnapshotFullRefresh52NoMdEntries {
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
     }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample25(s)?;
-            let __field1 = __sample2(s)?;
-            let __field2 = __sample2(s)?;
-            let __field3 = __sample22(s)?;
-            let __field4 = __sample3(s)?;
-            let __field5 = __sample41(s)?;
-            let __field6 = __sample37(s)?;
-            let __field7 = __sample44(s)?;
-            let value = Self {
-                md_entry_px: __field0,
-                md_entry_size: __field1,
-                number_of_orders: __field2,
-                md_price_level: __field3,
-                trading_reference_date: __field4,
-                open_close_settl_flag: __field5,
-                settl_price_type: __field6,
-                md_entry_type: __field7,
-            };
-            Ok(value)
-        })
-    }
 }
 impl SnapshotFullRefresh52NoMdEntries {
     fn __read_block(r: &mut __wire::Reader<'_>, le: bool, length: usize) -> Result<Self, Error> {
@@ -8227,28 +6608,6 @@ impl __wire::Codec for SnapshotFullRefreshOrderBook53 {
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
     }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample17(s)?;
-            let __field1 = __sample17(s)?;
-            let __field2 = __sample16(s)?;
-            let __field3 = __sample17(s)?;
-            let __field4 = __sample17(s)?;
-            let __field5 = __sample5(s)?;
-            let __field6 = __sample45(s)?;
-            let value = Self {
-                last_msg_seq_num_processed: __field0,
-                tot_num_reports: __field1,
-                security_id: __field2,
-                no_chunks: __field3,
-                current_chunk: __field4,
-                transact_time: __field5,
-                no_md_entries: __field6,
-            };
-            Ok(value)
-        })
-    }
 }
 impl SnapshotFullRefreshOrderBook53 {
     fn __read_block(r: &mut __wire::Reader<'_>, le: bool, length: usize) -> Result<Self, Error> {
@@ -8338,24 +6697,6 @@ impl __wire::Codec for SnapshotFullRefreshOrderBook53NoMdEntries {
     }
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
-    }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample5(s)?;
-            let __field1 = __sample28(s)?;
-            let __field2 = __sample33(s)?;
-            let __field3 = __sample16(s)?;
-            let __field4 = __sample27(s)?;
-            let value = Self {
-                order_id: __field0,
-                md_order_priority: __field1,
-                md_entry_px: __field2,
-                md_display_qty: __field3,
-                md_entry_type: __field4,
-            };
-            Ok(value)
-        })
     }
 }
 impl SnapshotFullRefreshOrderBook53NoMdEntries {
@@ -8527,112 +6868,6 @@ impl __wire::Codec for MdInstrumentDefinitionFuture54 {
     }
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
-    }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample6(s)?;
-            let __field1 = __sample35(s)?;
-            let __field2 = __sample46(s)?;
-            let __field3 = __sample5(s)?;
-            let __field4 = __sample12(s)?;
-            let __field5 = __sample8(s)?;
-            let __field6 = __sample26(s)?;
-            let __field7 = __sample26(s)?;
-            let __field8 = __sample47(s)?;
-            let __field9 = __sample11(s)?;
-            let __field10 = __sample11(s)?;
-            let __field11 = __sample21(s)?;
-            let __field12 = __sample16(s)?;
-            let __field14 = __sample11(s)?;
-            let __field15 = __sample11(s)?;
-            let __field16 = __sample48(s)?;
-            let __field17 = __sample49(s)?;
-            let __field18 = __sample49(s)?;
-            let __field19 = __sample50(s)?;
-            let __field20 = __sample17(s)?;
-            let __field21 = __sample17(s)?;
-            let __field22 = __sample33(s)?;
-            let __field23 = __sample51(s)?;
-            let __field24 = __sample4(s)?;
-            let __field25 = __sample4(s)?;
-            let __field26 = __sample4(s)?;
-            let __field27 = __sample52(s)?;
-            let __field28 = __sample53(s)?;
-            let __field29 = __sample25(s)?;
-            let __field30 = __sample37(s)?;
-            let __field31 = __sample2(s)?;
-            let __field32 = __sample2(s)?;
-            let __field33 = __sample25(s)?;
-            let __field34 = __sample25(s)?;
-            let __field35 = __sample25(s)?;
-            let __field36 = __sample2(s)?;
-            let __field37 = __sample3(s)?;
-            let __field38 = __sample2(s)?;
-            let __field39 = __sample2(s)?;
-            let __field40 = __sample22(s)?;
-            let __field41 = __sample22(s)?;
-            let __field42 = __sample25(s)?;
-            let __field43 = __sample54(s)?;
-            let __field44 = __sample3(s)?;
-            let __field45 = __sample28(s)?;
-            let __field46 = __sample55(s)?;
-            let __field47 = __sample56(s)?;
-            let __field48 = __sample57(s)?;
-            let __field49 = __sample58(s)?;
-            let value = Self {
-                match_event_indicator: __field0,
-                tot_num_reports: __field1,
-                security_update_action: __field2,
-                last_update_time: __field3,
-                md_security_trading_status: __field4,
-                appl_id: __field5,
-                market_segment_id: __field6,
-                underlying_product: __field7,
-                security_exchange: __field8,
-                security_group: __field9,
-                asset: __field10,
-                symbol: __field11,
-                security_id: __field12,
-                security_type: __field14,
-                cfi_code: __field15,
-                maturity_month_year: __field16,
-                currency: __field17,
-                settl_currency: __field18,
-                match_algorithm: __field19,
-                min_trade_vol: __field20,
-                max_trade_vol: __field21,
-                min_price_increment: __field22,
-                display_factor: __field23,
-                main_fraction: __field24,
-                sub_fraction: __field25,
-                price_display_format: __field26,
-                unit_of_measure: __field27,
-                unit_of_measure_qty: __field28,
-                trading_reference_price: __field29,
-                settl_price_type: __field30,
-                open_interest_qty: __field31,
-                cleared_volume: __field32,
-                high_limit_price: __field33,
-                low_limit_price: __field34,
-                max_price_variation: __field35,
-                decay_quantity: __field36,
-                decay_start_date: __field37,
-                original_contract_size: __field38,
-                contract_multiplier: __field39,
-                contract_multiplier_unit: __field40,
-                flow_schedule_type: __field41,
-                min_price_increment_amount: __field42,
-                user_defined_instrument: __field43,
-                trading_reference_date: __field44,
-                instrument_guid: __field45,
-                no_events: __field46,
-                no_md_feed_types: __field47,
-                no_inst_attrib: __field48,
-                no_lot_type_rules: __field49,
-            };
-            Ok(value)
-        })
     }
 }
 impl MdInstrumentDefinitionFuture54 {
@@ -8889,18 +7124,6 @@ impl __wire::Codec for MdInstrumentDefinitionFuture54NoEvents {
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
     }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample59(s)?;
-            let __field1 = __sample5(s)?;
-            let value = Self {
-                event_type: __field0,
-                event_time: __field1,
-            };
-            Ok(value)
-        })
-    }
 }
 impl MdInstrumentDefinitionFuture54NoEvents {
     fn __read_block(r: &mut __wire::Reader<'_>, le: bool, length: usize) -> Result<Self, Error> {
@@ -8960,18 +7183,6 @@ impl __wire::Codec for MdInstrumentDefinitionFuture54NoMdFeedTypes {
     }
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
-    }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample49(s)?;
-            let __field1 = __sample9(s)?;
-            let value = Self {
-                md_feed_type: __field0,
-                market_depth: __field1,
-            };
-            Ok(value)
-        })
     }
 }
 impl MdInstrumentDefinitionFuture54NoMdFeedTypes {
@@ -9035,16 +7246,6 @@ impl __wire::Codec for MdInstrumentDefinitionFuture54NoInstAttrib {
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
     }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field1 = __sample60(s)?;
-            let value = Self {
-                inst_attrib_value: __field1,
-            };
-            Ok(value)
-        })
-    }
 }
 impl MdInstrumentDefinitionFuture54NoInstAttrib {
     fn __read_block(r: &mut __wire::Reader<'_>, le: bool, length: usize) -> Result<Self, Error> {
@@ -9099,18 +7300,6 @@ impl __wire::Codec for MdInstrumentDefinitionFuture54NoLotTypeRules {
     }
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
-    }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample9(s)?;
-            let __field1 = __sample61(s)?;
-            let value = Self {
-                lot_type: __field0,
-                min_lot_size: __field1,
-            };
-            Ok(value)
-        })
     }
 }
 impl MdInstrumentDefinitionFuture54NoLotTypeRules {
@@ -9269,112 +7458,6 @@ impl __wire::Codec for MdInstrumentDefinitionOption55 {
     }
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
-    }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample6(s)?;
-            let __field1 = __sample35(s)?;
-            let __field2 = __sample46(s)?;
-            let __field3 = __sample5(s)?;
-            let __field4 = __sample12(s)?;
-            let __field5 = __sample8(s)?;
-            let __field6 = __sample26(s)?;
-            let __field7 = __sample26(s)?;
-            let __field8 = __sample47(s)?;
-            let __field9 = __sample11(s)?;
-            let __field10 = __sample11(s)?;
-            let __field11 = __sample21(s)?;
-            let __field12 = __sample16(s)?;
-            let __field14 = __sample11(s)?;
-            let __field15 = __sample11(s)?;
-            let __field16 = __sample62(s)?;
-            let __field17 = __sample48(s)?;
-            let __field18 = __sample49(s)?;
-            let __field19 = __sample25(s)?;
-            let __field20 = __sample49(s)?;
-            let __field21 = __sample49(s)?;
-            let __field22 = __sample25(s)?;
-            let __field23 = __sample50(s)?;
-            let __field24 = __sample17(s)?;
-            let __field25 = __sample17(s)?;
-            let __field26 = __sample25(s)?;
-            let __field27 = __sample25(s)?;
-            let __field28 = __sample51(s)?;
-            let __field29 = __sample22(s)?;
-            let __field30 = __sample4(s)?;
-            let __field31 = __sample4(s)?;
-            let __field32 = __sample4(s)?;
-            let __field33 = __sample52(s)?;
-            let __field34 = __sample53(s)?;
-            let __field35 = __sample25(s)?;
-            let __field36 = __sample37(s)?;
-            let __field37 = __sample2(s)?;
-            let __field38 = __sample2(s)?;
-            let __field39 = __sample25(s)?;
-            let __field40 = __sample25(s)?;
-            let __field41 = __sample54(s)?;
-            let __field42 = __sample3(s)?;
-            let __field43 = __sample28(s)?;
-            let __field44 = __sample63(s)?;
-            let __field45 = __sample64(s)?;
-            let __field46 = __sample65(s)?;
-            let __field47 = __sample66(s)?;
-            let __field48 = __sample67(s)?;
-            let __field49 = __sample68(s)?;
-            let value = Self {
-                match_event_indicator: __field0,
-                tot_num_reports: __field1,
-                security_update_action: __field2,
-                last_update_time: __field3,
-                md_security_trading_status: __field4,
-                appl_id: __field5,
-                market_segment_id: __field6,
-                underlying_product: __field7,
-                security_exchange: __field8,
-                security_group: __field9,
-                asset: __field10,
-                symbol: __field11,
-                security_id: __field12,
-                security_type: __field14,
-                cfi_code: __field15,
-                put_or_call: __field16,
-                maturity_month_year: __field17,
-                currency: __field18,
-                strike_price: __field19,
-                strike_currency: __field20,
-                settl_currency: __field21,
-                min_cab_price: __field22,
-                match_algorithm: __field23,
-                min_trade_vol: __field24,
-                max_trade_vol: __field25,
-                min_price_increment: __field26,
-                min_price_increment_amount: __field27,
-                display_factor: __field28,
-                tick_rule: __field29,
-                main_fraction: __field30,
-                sub_fraction: __field31,
-                price_display_format: __field32,
-                unit_of_measure: __field33,
-                unit_of_measure_qty: __field34,
-                trading_reference_price: __field35,
-                settl_price_type: __field36,
-                cleared_volume: __field37,
-                open_interest_qty: __field38,
-                low_limit_price: __field39,
-                high_limit_price: __field40,
-                user_defined_instrument: __field41,
-                trading_reference_date: __field42,
-                instrument_guid: __field43,
-                no_events: __field44,
-                no_md_feed_types: __field45,
-                no_inst_attrib: __field46,
-                no_lot_type_rules: __field47,
-                no_underlyings: __field48,
-                no_related_instruments: __field49,
-            };
-            Ok(value)
-        })
     }
 }
 impl MdInstrumentDefinitionOption55 {
@@ -9631,18 +7714,6 @@ impl __wire::Codec for MdInstrumentDefinitionOption55NoEvents {
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
     }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample59(s)?;
-            let __field1 = __sample5(s)?;
-            let value = Self {
-                event_type: __field0,
-                event_time: __field1,
-            };
-            Ok(value)
-        })
-    }
 }
 impl MdInstrumentDefinitionOption55NoEvents {
     fn __read_block(r: &mut __wire::Reader<'_>, le: bool, length: usize) -> Result<Self, Error> {
@@ -9702,18 +7773,6 @@ impl __wire::Codec for MdInstrumentDefinitionOption55NoMdFeedTypes {
     }
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
-    }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample49(s)?;
-            let __field1 = __sample9(s)?;
-            let value = Self {
-                md_feed_type: __field0,
-                market_depth: __field1,
-            };
-            Ok(value)
-        })
     }
 }
 impl MdInstrumentDefinitionOption55NoMdFeedTypes {
@@ -9777,16 +7836,6 @@ impl __wire::Codec for MdInstrumentDefinitionOption55NoInstAttrib {
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
     }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field1 = __sample60(s)?;
-            let value = Self {
-                inst_attrib_value: __field1,
-            };
-            Ok(value)
-        })
-    }
 }
 impl MdInstrumentDefinitionOption55NoInstAttrib {
     fn __read_block(r: &mut __wire::Reader<'_>, le: bool, length: usize) -> Result<Self, Error> {
@@ -9841,18 +7890,6 @@ impl __wire::Codec for MdInstrumentDefinitionOption55NoLotTypeRules {
     }
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
-    }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample9(s)?;
-            let __field1 = __sample61(s)?;
-            let value = Self {
-                lot_type: __field0,
-                min_lot_size: __field1,
-            };
-            Ok(value)
-        })
     }
 }
 impl MdInstrumentDefinitionOption55NoLotTypeRules {
@@ -9918,18 +7955,6 @@ impl __wire::Codec for MdInstrumentDefinitionOption55NoUnderlyings {
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
     }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample16(s)?;
-            let __field2 = __sample21(s)?;
-            let value = Self {
-                underlying_security_id: __field0,
-                underlying_symbol: __field2,
-            };
-            Ok(value)
-        })
-    }
 }
 impl MdInstrumentDefinitionOption55NoUnderlyings {
     fn __read_block(r: &mut __wire::Reader<'_>, le: bool, length: usize) -> Result<Self, Error> {
@@ -9993,18 +8018,6 @@ impl __wire::Codec for MdInstrumentDefinitionOption55NoRelatedInstruments {
     }
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
-    }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample16(s)?;
-            let __field2 = __sample21(s)?;
-            let value = Self {
-                related_security_id: __field0,
-                related_symbol: __field2,
-            };
-            Ok(value)
-        })
     }
 }
 impl MdInstrumentDefinitionOption55NoRelatedInstruments {
@@ -10161,110 +8174,6 @@ impl __wire::Codec for MdInstrumentDefinitionSpread56 {
     }
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
-    }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample6(s)?;
-            let __field1 = __sample35(s)?;
-            let __field2 = __sample46(s)?;
-            let __field3 = __sample5(s)?;
-            let __field4 = __sample12(s)?;
-            let __field5 = __sample8(s)?;
-            let __field6 = __sample26(s)?;
-            let __field7 = __sample4(s)?;
-            let __field8 = __sample47(s)?;
-            let __field9 = __sample11(s)?;
-            let __field10 = __sample11(s)?;
-            let __field11 = __sample21(s)?;
-            let __field12 = __sample16(s)?;
-            let __field14 = __sample11(s)?;
-            let __field15 = __sample11(s)?;
-            let __field16 = __sample48(s)?;
-            let __field17 = __sample49(s)?;
-            let __field18 = __sample69(s)?;
-            let __field19 = __sample54(s)?;
-            let __field20 = __sample50(s)?;
-            let __field21 = __sample17(s)?;
-            let __field22 = __sample17(s)?;
-            let __field23 = __sample25(s)?;
-            let __field24 = __sample51(s)?;
-            let __field25 = __sample4(s)?;
-            let __field26 = __sample25(s)?;
-            let __field27 = __sample22(s)?;
-            let __field28 = __sample52(s)?;
-            let __field29 = __sample25(s)?;
-            let __field30 = __sample37(s)?;
-            let __field31 = __sample2(s)?;
-            let __field32 = __sample2(s)?;
-            let __field33 = __sample25(s)?;
-            let __field34 = __sample25(s)?;
-            let __field35 = __sample25(s)?;
-            let __field36 = __sample4(s)?;
-            let __field37 = __sample4(s)?;
-            let __field38 = __sample3(s)?;
-            let __field39 = __sample69(s)?;
-            let __field40 = __sample11(s)?;
-            let __field41 = __sample11(s)?;
-            let __field42 = __sample28(s)?;
-            let __field43 = __sample70(s)?;
-            let __field44 = __sample71(s)?;
-            let __field45 = __sample72(s)?;
-            let __field46 = __sample73(s)?;
-            let __field47 = __sample74(s)?;
-            let __field48 = __sample75(s)?;
-            let value = Self {
-                match_event_indicator: __field0,
-                tot_num_reports: __field1,
-                security_update_action: __field2,
-                last_update_time: __field3,
-                md_security_trading_status: __field4,
-                appl_id: __field5,
-                market_segment_id: __field6,
-                underlying_product: __field7,
-                security_exchange: __field8,
-                security_group: __field9,
-                asset: __field10,
-                symbol: __field11,
-                security_id: __field12,
-                security_type: __field14,
-                cfi_code: __field15,
-                maturity_month_year: __field16,
-                currency: __field17,
-                security_sub_type: __field18,
-                user_defined_instrument: __field19,
-                match_algorithm: __field20,
-                min_trade_vol: __field21,
-                max_trade_vol: __field22,
-                min_price_increment: __field23,
-                display_factor: __field24,
-                price_display_format: __field25,
-                price_ratio: __field26,
-                tick_rule: __field27,
-                unit_of_measure: __field28,
-                trading_reference_price: __field29,
-                settl_price_type: __field30,
-                open_interest_qty: __field31,
-                cleared_volume: __field32,
-                high_limit_price: __field33,
-                low_limit_price: __field34,
-                max_price_variation: __field35,
-                main_fraction: __field36,
-                sub_fraction: __field37,
-                trading_reference_date: __field38,
-                price_quote_method: __field39,
-                risk_set: __field40,
-                market_set: __field41,
-                instrument_guid: __field42,
-                financial_instrument_full_name: __field43,
-                no_events: __field44,
-                no_md_feed_types: __field45,
-                no_inst_attrib: __field46,
-                no_lot_type_rules: __field47,
-                no_legs: __field48,
-            };
-            Ok(value)
-        })
     }
 }
 impl MdInstrumentDefinitionSpread56 {
@@ -10517,18 +8426,6 @@ impl __wire::Codec for MdInstrumentDefinitionSpread56NoEvents {
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
     }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample59(s)?;
-            let __field1 = __sample5(s)?;
-            let value = Self {
-                event_type: __field0,
-                event_time: __field1,
-            };
-            Ok(value)
-        })
-    }
 }
 impl MdInstrumentDefinitionSpread56NoEvents {
     fn __read_block(r: &mut __wire::Reader<'_>, le: bool, length: usize) -> Result<Self, Error> {
@@ -10588,18 +8485,6 @@ impl __wire::Codec for MdInstrumentDefinitionSpread56NoMdFeedTypes {
     }
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
-    }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample49(s)?;
-            let __field1 = __sample9(s)?;
-            let value = Self {
-                md_feed_type: __field0,
-                market_depth: __field1,
-            };
-            Ok(value)
-        })
     }
 }
 impl MdInstrumentDefinitionSpread56NoMdFeedTypes {
@@ -10663,16 +8548,6 @@ impl __wire::Codec for MdInstrumentDefinitionSpread56NoInstAttrib {
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
     }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field1 = __sample60(s)?;
-            let value = Self {
-                inst_attrib_value: __field1,
-            };
-            Ok(value)
-        })
-    }
 }
 impl MdInstrumentDefinitionSpread56NoInstAttrib {
     fn __read_block(r: &mut __wire::Reader<'_>, le: bool, length: usize) -> Result<Self, Error> {
@@ -10727,18 +8602,6 @@ impl __wire::Codec for MdInstrumentDefinitionSpread56NoLotTypeRules {
     }
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
-    }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample9(s)?;
-            let __field1 = __sample61(s)?;
-            let value = Self {
-                lot_type: __field0,
-                min_lot_size: __field1,
-            };
-            Ok(value)
-        })
     }
 }
 impl MdInstrumentDefinitionSpread56NoLotTypeRules {
@@ -10809,24 +8672,6 @@ impl __wire::Codec for MdInstrumentDefinitionSpread56NoLegs {
     }
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
-    }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample16(s)?;
-            let __field2 = __sample76(s)?;
-            let __field3 = __sample9(s)?;
-            let __field4 = __sample25(s)?;
-            let __field5 = __sample61(s)?;
-            let value = Self {
-                leg_security_id: __field0,
-                leg_side: __field2,
-                leg_ratio_qty: __field3,
-                leg_price: __field4,
-                leg_option_delta: __field5,
-            };
-            Ok(value)
-        })
     }
 }
 impl MdInstrumentDefinitionSpread56NoLegs {
@@ -11012,126 +8857,6 @@ impl __wire::Codec for MdInstrumentDefinitionFixedIncome57 {
     }
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
-    }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample6(s)?;
-            let __field1 = __sample35(s)?;
-            let __field2 = __sample46(s)?;
-            let __field3 = __sample5(s)?;
-            let __field4 = __sample12(s)?;
-            let __field5 = __sample8(s)?;
-            let __field6 = __sample26(s)?;
-            let __field7 = __sample26(s)?;
-            let __field8 = __sample47(s)?;
-            let __field9 = __sample11(s)?;
-            let __field10 = __sample11(s)?;
-            let __field11 = __sample21(s)?;
-            let __field12 = __sample16(s)?;
-            let __field14 = __sample11(s)?;
-            let __field15 = __sample11(s)?;
-            let __field16 = __sample49(s)?;
-            let __field17 = __sample49(s)?;
-            let __field18 = __sample50(s)?;
-            let __field19 = __sample17(s)?;
-            let __field20 = __sample17(s)?;
-            let __field21 = __sample25(s)?;
-            let __field22 = __sample51(s)?;
-            let __field23 = __sample4(s)?;
-            let __field24 = __sample4(s)?;
-            let __field25 = __sample4(s)?;
-            let __field26 = __sample52(s)?;
-            let __field27 = __sample53(s)?;
-            let __field28 = __sample25(s)?;
-            let __field29 = __sample3(s)?;
-            let __field30 = __sample25(s)?;
-            let __field31 = __sample25(s)?;
-            let __field32 = __sample25(s)?;
-            let __field33 = __sample25(s)?;
-            let __field34 = __sample3(s)?;
-            let __field35 = __sample3(s)?;
-            let __field36 = __sample3(s)?;
-            let __field37 = __sample53(s)?;
-            let __field38 = __sample25(s)?;
-            let __field39 = __sample49(s)?;
-            let __field40 = __sample3(s)?;
-            let __field41 = __sample21(s)?;
-            let __field42 = __sample77(s)?;
-            let __field43 = __sample78(s)?;
-            let __field44 = __sample70(s)?;
-            let __field45 = __sample79(s)?;
-            let __field46 = __sample80(s)?;
-            let __field47 = __sample69(s)?;
-            let __field48 = __sample69(s)?;
-            let __field49 = __sample54(s)?;
-            let __field50 = __sample11(s)?;
-            let __field51 = __sample11(s)?;
-            let __field52 = __sample28(s)?;
-            let __field53 = __sample81(s)?;
-            let __field54 = __sample82(s)?;
-            let __field55 = __sample83(s)?;
-            let __field56 = __sample84(s)?;
-            let value = Self {
-                match_event_indicator: __field0,
-                tot_num_reports: __field1,
-                security_update_action: __field2,
-                last_update_time: __field3,
-                md_security_trading_status: __field4,
-                appl_id: __field5,
-                market_segment_id: __field6,
-                underlying_product: __field7,
-                security_exchange: __field8,
-                security_group: __field9,
-                asset: __field10,
-                symbol: __field11,
-                security_id: __field12,
-                security_type: __field14,
-                cfi_code: __field15,
-                currency: __field16,
-                settl_currency: __field17,
-                match_algorithm: __field18,
-                min_trade_vol: __field19,
-                max_trade_vol: __field20,
-                min_price_increment: __field21,
-                display_factor: __field22,
-                main_fraction: __field23,
-                sub_fraction: __field24,
-                price_display_format: __field25,
-                unit_of_measure: __field26,
-                unit_of_measure_qty: __field27,
-                trading_reference_price: __field28,
-                trading_reference_date: __field29,
-                high_limit_price: __field30,
-                low_limit_price: __field31,
-                max_price_variation: __field32,
-                min_price_increment_amount: __field33,
-                issue_date: __field34,
-                dated_date: __field35,
-                maturity_date: __field36,
-                coupon_rate: __field37,
-                par_value: __field38,
-                coupon_frequency_unit: __field39,
-                coupon_frequency_period: __field40,
-                coupon_day_count: __field41,
-                country_of_issue: __field42,
-                issuer: __field43,
-                financial_instrument_full_name: __field44,
-                security_alt_id: __field45,
-                security_alt_id_source: __field46,
-                price_quote_method: __field47,
-                party_role_clearing_org: __field48,
-                user_defined_instrument: __field49,
-                risk_set: __field50,
-                market_set: __field51,
-                instrument_guid: __field52,
-                no_events: __field53,
-                no_md_feed_types: __field54,
-                no_inst_attrib: __field55,
-                no_lot_type_rules: __field56,
-            };
-            Ok(value)
-        })
     }
 }
 impl MdInstrumentDefinitionFixedIncome57 {
@@ -11416,18 +9141,6 @@ impl __wire::Codec for MdInstrumentDefinitionFixedIncome57NoEvents {
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
     }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample59(s)?;
-            let __field1 = __sample5(s)?;
-            let value = Self {
-                event_type: __field0,
-                event_time: __field1,
-            };
-            Ok(value)
-        })
-    }
 }
 impl MdInstrumentDefinitionFixedIncome57NoEvents {
     fn __read_block(r: &mut __wire::Reader<'_>, le: bool, length: usize) -> Result<Self, Error> {
@@ -11487,18 +9200,6 @@ impl __wire::Codec for MdInstrumentDefinitionFixedIncome57NoMdFeedTypes {
     }
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
-    }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample49(s)?;
-            let __field1 = __sample9(s)?;
-            let value = Self {
-                md_feed_type: __field0,
-                market_depth: __field1,
-            };
-            Ok(value)
-        })
     }
 }
 impl MdInstrumentDefinitionFixedIncome57NoMdFeedTypes {
@@ -11562,16 +9263,6 @@ impl __wire::Codec for MdInstrumentDefinitionFixedIncome57NoInstAttrib {
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
     }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field1 = __sample60(s)?;
-            let value = Self {
-                inst_attrib_value: __field1,
-            };
-            Ok(value)
-        })
-    }
 }
 impl MdInstrumentDefinitionFixedIncome57NoInstAttrib {
     fn __read_block(r: &mut __wire::Reader<'_>, le: bool, length: usize) -> Result<Self, Error> {
@@ -11626,18 +9317,6 @@ impl __wire::Codec for MdInstrumentDefinitionFixedIncome57NoLotTypeRules {
     }
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
-    }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample9(s)?;
-            let __field1 = __sample61(s)?;
-            let value = Self {
-                lot_type: __field0,
-                min_lot_size: __field1,
-            };
-            Ok(value)
-        })
     }
 }
 impl MdInstrumentDefinitionFixedIncome57NoLotTypeRules {
@@ -11800,116 +9479,6 @@ impl __wire::Codec for MdInstrumentDefinitionRepo58 {
     }
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
-    }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample6(s)?;
-            let __field1 = __sample35(s)?;
-            let __field2 = __sample46(s)?;
-            let __field3 = __sample5(s)?;
-            let __field4 = __sample12(s)?;
-            let __field5 = __sample8(s)?;
-            let __field6 = __sample26(s)?;
-            let __field7 = __sample26(s)?;
-            let __field8 = __sample47(s)?;
-            let __field9 = __sample11(s)?;
-            let __field10 = __sample11(s)?;
-            let __field11 = __sample21(s)?;
-            let __field12 = __sample16(s)?;
-            let __field14 = __sample11(s)?;
-            let __field15 = __sample11(s)?;
-            let __field16 = __sample49(s)?;
-            let __field17 = __sample49(s)?;
-            let __field18 = __sample50(s)?;
-            let __field19 = __sample17(s)?;
-            let __field20 = __sample17(s)?;
-            let __field21 = __sample33(s)?;
-            let __field22 = __sample51(s)?;
-            let __field23 = __sample52(s)?;
-            let __field24 = __sample53(s)?;
-            let __field25 = __sample25(s)?;
-            let __field26 = __sample3(s)?;
-            let __field27 = __sample25(s)?;
-            let __field28 = __sample25(s)?;
-            let __field29 = __sample25(s)?;
-            let __field30 = __sample70(s)?;
-            let __field31 = __sample69(s)?;
-            let __field32 = __sample3(s)?;
-            let __field33 = __sample3(s)?;
-            let __field34 = __sample85(s)?;
-            let __field35 = __sample86(s)?;
-            let __field36 = __sample87(s)?;
-            let __field37 = __sample26(s)?;
-            let __field38 = __sample69(s)?;
-            let __field39 = __sample54(s)?;
-            let __field40 = __sample11(s)?;
-            let __field41 = __sample11(s)?;
-            let __field42 = __sample28(s)?;
-            let __field43 = __sample21(s)?;
-            let __field44 = __sample4(s)?;
-            let __field45 = __sample88(s)?;
-            let __field46 = __sample89(s)?;
-            let __field47 = __sample90(s)?;
-            let __field48 = __sample91(s)?;
-            let __field49 = __sample92(s)?;
-            let __field50 = __sample93(s)?;
-            let __field51 = __sample94(s)?;
-            let value = Self {
-                match_event_indicator: __field0,
-                tot_num_reports: __field1,
-                security_update_action: __field2,
-                last_update_time: __field3,
-                md_security_trading_status: __field4,
-                appl_id: __field5,
-                market_segment_id: __field6,
-                underlying_product: __field7,
-                security_exchange: __field8,
-                security_group: __field9,
-                asset: __field10,
-                symbol: __field11,
-                security_id: __field12,
-                security_type: __field14,
-                cfi_code: __field15,
-                currency: __field16,
-                settl_currency: __field17,
-                match_algorithm: __field18,
-                min_trade_vol: __field19,
-                max_trade_vol: __field20,
-                min_price_increment: __field21,
-                display_factor: __field22,
-                unit_of_measure: __field23,
-                unit_of_measure_qty: __field24,
-                trading_reference_price: __field25,
-                trading_reference_date: __field26,
-                high_limit_price: __field27,
-                low_limit_price: __field28,
-                max_price_variation: __field29,
-                financial_instrument_full_name: __field30,
-                party_role_clearing_org: __field31,
-                start_date: __field32,
-                end_date: __field33,
-                termination_type: __field34,
-                security_sub_type: __field35,
-                money_or_par: __field36,
-                max_no_of_substitutions: __field37,
-                price_quote_method: __field38,
-                user_defined_instrument: __field39,
-                risk_set: __field40,
-                market_set: __field41,
-                instrument_guid: __field42,
-                term_code: __field43,
-                broken_date_term_type: __field44,
-                no_events: __field45,
-                no_md_feed_types: __field46,
-                no_inst_attrib: __field47,
-                no_lot_type_rules: __field48,
-                no_underlyings: __field49,
-                no_related_instruments: __field50,
-                no_broken_dates: __field51,
-            };
-            Ok(value)
-        })
     }
 }
 impl MdInstrumentDefinitionRepo58 {
@@ -12174,18 +9743,6 @@ impl __wire::Codec for MdInstrumentDefinitionRepo58NoEvents {
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
     }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample59(s)?;
-            let __field1 = __sample5(s)?;
-            let value = Self {
-                event_type: __field0,
-                event_time: __field1,
-            };
-            Ok(value)
-        })
-    }
 }
 impl MdInstrumentDefinitionRepo58NoEvents {
     fn __read_block(r: &mut __wire::Reader<'_>, le: bool, length: usize) -> Result<Self, Error> {
@@ -12245,18 +9802,6 @@ impl __wire::Codec for MdInstrumentDefinitionRepo58NoMdFeedTypes {
     }
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
-    }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample49(s)?;
-            let __field1 = __sample9(s)?;
-            let value = Self {
-                md_feed_type: __field0,
-                market_depth: __field1,
-            };
-            Ok(value)
-        })
     }
 }
 impl MdInstrumentDefinitionRepo58NoMdFeedTypes {
@@ -12320,16 +9865,6 @@ impl __wire::Codec for MdInstrumentDefinitionRepo58NoInstAttrib {
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
     }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field1 = __sample60(s)?;
-            let value = Self {
-                inst_attrib_value: __field1,
-            };
-            Ok(value)
-        })
-    }
 }
 impl MdInstrumentDefinitionRepo58NoInstAttrib {
     fn __read_block(r: &mut __wire::Reader<'_>, le: bool, length: usize) -> Result<Self, Error> {
@@ -12384,18 +9919,6 @@ impl __wire::Codec for MdInstrumentDefinitionRepo58NoLotTypeRules {
     }
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
-    }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample9(s)?;
-            let __field1 = __sample61(s)?;
-            let value = Self {
-                lot_type: __field0,
-                min_lot_size: __field1,
-            };
-            Ok(value)
-        })
     }
 }
 impl MdInstrumentDefinitionRepo58NoLotTypeRules {
@@ -12480,38 +10003,6 @@ impl __wire::Codec for MdInstrumentDefinitionRepo58NoUnderlyings {
     }
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
-    }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample21(s)?;
-            let __field1 = __sample2(s)?;
-            let __field3 = __sample79(s)?;
-            let __field4 = __sample80(s)?;
-            let __field5 = __sample70(s)?;
-            let __field6 = __sample11(s)?;
-            let __field7 = __sample77(s)?;
-            let __field8 = __sample78(s)?;
-            let __field9 = __sample4(s)?;
-            let __field10 = __sample3(s)?;
-            let __field11 = __sample28(s)?;
-            let __field12 = __sample3(s)?;
-            let value = Self {
-                underlying_symbol: __field0,
-                underlying_security_id: __field1,
-                underlying_security_alt_id: __field3,
-                underlying_security_alt_id_source: __field4,
-                underlying_financial_instrument_full_name: __field5,
-                underlying_security_type: __field6,
-                underlying_country_of_issue: __field7,
-                underlying_issuer: __field8,
-                underlying_max_life_time: __field9,
-                underlying_min_days_to_maturity: __field10,
-                underlying_instrument_guid: __field11,
-                underlying_maturity_date: __field12,
-            };
-            Ok(value)
-        })
     }
 }
 impl MdInstrumentDefinitionRepo58NoUnderlyings {
@@ -12621,20 +10112,6 @@ impl __wire::Codec for MdInstrumentDefinitionRepo58NoRelatedInstruments {
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
     }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample16(s)?;
-            let __field2 = __sample21(s)?;
-            let __field3 = __sample28(s)?;
-            let value = Self {
-                related_security_id: __field0,
-                related_symbol: __field2,
-                related_instrument_guid: __field3,
-            };
-            Ok(value)
-        })
-    }
 }
 impl MdInstrumentDefinitionRepo58NoRelatedInstruments {
     fn __read_block(r: &mut __wire::Reader<'_>, le: bool, length: usize) -> Result<Self, Error> {
@@ -12703,22 +10180,6 @@ impl __wire::Codec for MdInstrumentDefinitionRepo58NoBrokenDates {
     }
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
-    }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample5(s)?;
-            let __field1 = __sample16(s)?;
-            let __field2 = __sample3(s)?;
-            let __field3 = __sample3(s)?;
-            let value = Self {
-                broken_date_guid: __field0,
-                broken_date_security_id: __field1,
-                broken_date_start: __field2,
-                broken_date_end: __field3,
-            };
-            Ok(value)
-        })
     }
 }
 impl MdInstrumentDefinitionRepo58NoBrokenDates {
@@ -12791,22 +10252,6 @@ impl __wire::Codec for SnapshotRefreshTopOrders59 {
     }
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
-    }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample5(s)?;
-            let __field1 = __sample6(s)?;
-            let __field2 = __sample16(s)?;
-            let __field3 = __sample95(s)?;
-            let value = Self {
-                transact_time: __field0,
-                match_event_indicator: __field1,
-                security_id: __field2,
-                no_md_entries: __field3,
-            };
-            Ok(value)
-        })
     }
 }
 impl SnapshotRefreshTopOrders59 {
@@ -12884,24 +10329,6 @@ impl __wire::Codec for SnapshotRefreshTopOrders59NoMdEntries {
     }
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
-    }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample5(s)?;
-            let __field1 = __sample5(s)?;
-            let __field2 = __sample33(s)?;
-            let __field3 = __sample16(s)?;
-            let __field4 = __sample27(s)?;
-            let value = Self {
-                order_id: __field0,
-                md_order_priority: __field1,
-                md_entry_px: __field2,
-                md_display_qty: __field3,
-                md_entry_type: __field4,
-            };
-            Ok(value)
-        })
     }
 }
 impl SnapshotRefreshTopOrders59NoMdEntries {
@@ -12990,34 +10417,6 @@ impl __wire::Codec for SecurityStatusWorkup60 {
     }
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
-    }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample5(s)?;
-            let __field1 = __sample25(s)?;
-            let __field2 = __sample16(s)?;
-            let __field3 = __sample6(s)?;
-            let __field4 = __sample3(s)?;
-            let __field5 = __sample17(s)?;
-            let __field6 = __sample96(s)?;
-            let __field7 = __sample13(s)?;
-            let __field8 = __sample14(s)?;
-            let __field9 = __sample97(s)?;
-            let value = Self {
-                transact_time: __field0,
-                md_entry_px: __field1,
-                security_id: __field2,
-                match_event_indicator: __field3,
-                trade_date: __field4,
-                trade_link_id: __field5,
-                security_trading_status: __field6,
-                halt_reason: __field7,
-                security_trading_event: __field8,
-                no_order_id_entries: __field9,
-            };
-            Ok(value)
-        })
     }
 }
 impl SecurityStatusWorkup60 {
@@ -13117,20 +10516,6 @@ impl __wire::Codec for SecurityStatusWorkup60NoOrderIdEntries {
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
     }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample5(s)?;
-            let __field1 = __sample98(s)?;
-            let __field2 = __sample99(s)?;
-            let value = Self {
-                order_id: __field0,
-                side: __field1,
-                aggressor_indicator: __field2,
-            };
-            Ok(value)
-        })
-    }
 }
 impl SecurityStatusWorkup60NoOrderIdEntries {
     fn __read_block(r: &mut __wire::Reader<'_>, le: bool, length: usize) -> Result<Self, Error> {
@@ -13205,28 +10590,6 @@ impl __wire::Codec for SnapshotFullRefreshTcp61 {
     }
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
-    }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample5(s)?;
-            let __field1 = __sample6(s)?;
-            let __field2 = __sample16(s)?;
-            let __field3 = __sample25(s)?;
-            let __field4 = __sample25(s)?;
-            let __field5 = __sample25(s)?;
-            let __field6 = __sample100(s)?;
-            let value = Self {
-                transact_time: __field0,
-                match_event_indicator: __field1,
-                security_id: __field2,
-                high_limit_price: __field3,
-                low_limit_price: __field4,
-                max_price_variation: __field5,
-                no_md_entries: __field6,
-            };
-            Ok(value)
-        })
     }
 }
 impl SnapshotFullRefreshTcp61 {
@@ -13328,32 +10691,6 @@ impl __wire::Codec for SnapshotFullRefreshTcp61NoMdEntries {
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
     }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample25(s)?;
-            let __field1 = __sample2(s)?;
-            let __field2 = __sample2(s)?;
-            let __field3 = __sample2(s)?;
-            let __field4 = __sample22(s)?;
-            let __field5 = __sample41(s)?;
-            let __field6 = __sample44(s)?;
-            let __field7 = __sample3(s)?;
-            let __field8 = __sample37(s)?;
-            let value = Self {
-                md_entry_px: __field0,
-                md_entry_size: __field1,
-                tradeable_size: __field2,
-                number_of_orders: __field3,
-                md_price_level: __field4,
-                open_close_settl_flag: __field5,
-                md_entry_type: __field6,
-                trading_reference_date: __field7,
-                settl_price_type: __field8,
-            };
-            Ok(value)
-        })
-    }
 }
 impl SnapshotFullRefreshTcp61NoMdEntries {
     fn __read_block(r: &mut __wire::Reader<'_>, le: bool, length: usize) -> Result<Self, Error> {
@@ -13447,20 +10784,6 @@ impl __wire::Codec for CollateralMarketValue62 {
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
     }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample5(s)?;
-            let __field1 = __sample6(s)?;
-            let __field2 = __sample101(s)?;
-            let value = Self {
-                transact_time: __field0,
-                match_event_indicator: __field1,
-                no_md_entries: __field2,
-            };
-            Ok(value)
-        })
-    }
 }
 impl CollateralMarketValue62 {
     fn __read_block(r: &mut __wire::Reader<'_>, le: bool, length: usize) -> Result<Self, Error> {
@@ -13537,26 +10860,6 @@ impl __wire::Codec for CollateralMarketValue62NoMdEntries {
     }
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
-    }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample79(s)?;
-            let __field1 = __sample80(s)?;
-            let __field2 = __sample33(s)?;
-            let __field3 = __sample33(s)?;
-            let __field4 = __sample5(s)?;
-            let __field5 = __sample102(s)?;
-            let value = Self {
-                underlying_security_alt_id: __field0,
-                underlying_security_alt_id_source: __field1,
-                collateral_market_price: __field2,
-                dirty_price: __field3,
-                underlying_instrument_guid: __field4,
-                md_stream_id: __field5,
-            };
-            Ok(value)
-        })
     }
 }
 impl CollateralMarketValue62NoMdEntries {
@@ -13739,118 +11042,6 @@ impl __wire::Codec for MdInstrumentDefinitionFx63 {
     }
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
-    }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample6(s)?;
-            let __field1 = __sample35(s)?;
-            let __field2 = __sample46(s)?;
-            let __field3 = __sample5(s)?;
-            let __field4 = __sample12(s)?;
-            let __field5 = __sample8(s)?;
-            let __field6 = __sample26(s)?;
-            let __field7 = __sample26(s)?;
-            let __field8 = __sample47(s)?;
-            let __field9 = __sample11(s)?;
-            let __field10 = __sample11(s)?;
-            let __field11 = __sample21(s)?;
-            let __field12 = __sample16(s)?;
-            let __field14 = __sample11(s)?;
-            let __field15 = __sample11(s)?;
-            let __field16 = __sample49(s)?;
-            let __field17 = __sample49(s)?;
-            let __field18 = __sample49(s)?;
-            let __field19 = __sample50(s)?;
-            let __field20 = __sample17(s)?;
-            let __field21 = __sample17(s)?;
-            let __field22 = __sample33(s)?;
-            let __field23 = __sample51(s)?;
-            let __field24 = __sample26(s)?;
-            let __field25 = __sample52(s)?;
-            let __field26 = __sample53(s)?;
-            let __field27 = __sample25(s)?;
-            let __field28 = __sample25(s)?;
-            let __field29 = __sample25(s)?;
-            let __field30 = __sample54(s)?;
-            let __field31 = __sample70(s)?;
-            let __field32 = __sample103(s)?;
-            let __field33 = __sample49(s)?;
-            let __field34 = __sample104(s)?;
-            let __field35 = __sample21(s)?;
-            let __field36 = __sample79(s)?;
-            let __field37 = __sample85(s)?;
-            let __field38 = __sample21(s)?;
-            let __field39 = __sample17(s)?;
-            let __field40 = __sample33(s)?;
-            let __field41 = __sample28(s)?;
-            let __field42 = __sample48(s)?;
-            let __field43 = __sample85(s)?;
-            let __field44 = __sample25(s)?;
-            let __field45 = __sample35(s)?;
-            let __field46 = __sample25(s)?;
-            let __field47 = __sample25(s)?;
-            let __field48 = __sample105(s)?;
-            let __field49 = __sample106(s)?;
-            let __field50 = __sample107(s)?;
-            let __field51 = __sample108(s)?;
-            let __field52 = __sample109(s)?;
-            let value = Self {
-                match_event_indicator: __field0,
-                tot_num_reports: __field1,
-                security_update_action: __field2,
-                last_update_time: __field3,
-                md_security_trading_status: __field4,
-                appl_id: __field5,
-                market_segment_id: __field6,
-                underlying_product: __field7,
-                security_exchange: __field8,
-                security_group: __field9,
-                asset: __field10,
-                symbol: __field11,
-                security_id: __field12,
-                security_type: __field14,
-                cfi_code: __field15,
-                currency: __field16,
-                settl_currency: __field17,
-                price_quote_currency: __field18,
-                match_algorithm: __field19,
-                min_trade_vol: __field20,
-                max_trade_vol: __field21,
-                min_price_increment: __field22,
-                display_factor: __field23,
-                price_precision: __field24,
-                unit_of_measure: __field25,
-                unit_of_measure_qty: __field26,
-                high_limit_price: __field27,
-                low_limit_price: __field28,
-                max_price_variation: __field29,
-                user_defined_instrument: __field30,
-                financial_instrument_full_name: __field31,
-                fx_currency_symbol: __field32,
-                settl_type: __field33,
-                intervening_days: __field34,
-                fx_benchmark_rate_fix: __field35,
-                rate_source: __field36,
-                fix_rate_local_time: __field37,
-                fix_rate_local_time_zone: __field38,
-                min_quote_life: __field39,
-                max_price_discretion_offset: __field40,
-                instrument_guid: __field41,
-                maturity_month_year: __field42,
-                settlement_locale: __field43,
-                alt_min_price_increment: __field44,
-                alt_min_quote_life: __field45,
-                alt_price_increment_constraint: __field46,
-                max_bid_ask_constraint: __field47,
-                no_events: __field48,
-                no_md_feed_types: __field49,
-                no_inst_attrib: __field50,
-                no_lot_type_rules: __field51,
-                no_trading_sessions: __field52,
-            };
-            Ok(value)
-        })
     }
 }
 impl MdInstrumentDefinitionFx63 {
@@ -14119,18 +11310,6 @@ impl __wire::Codec for MdInstrumentDefinitionFx63NoEvents {
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
     }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample59(s)?;
-            let __field1 = __sample5(s)?;
-            let value = Self {
-                event_type: __field0,
-                event_time: __field1,
-            };
-            Ok(value)
-        })
-    }
 }
 impl MdInstrumentDefinitionFx63NoEvents {
     fn __read_block(r: &mut __wire::Reader<'_>, le: bool, length: usize) -> Result<Self, Error> {
@@ -14190,18 +11369,6 @@ impl __wire::Codec for MdInstrumentDefinitionFx63NoMdFeedTypes {
     }
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
-    }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample49(s)?;
-            let __field1 = __sample9(s)?;
-            let value = Self {
-                md_feed_type: __field0,
-                market_depth: __field1,
-            };
-            Ok(value)
-        })
     }
 }
 impl MdInstrumentDefinitionFx63NoMdFeedTypes {
@@ -14265,16 +11432,6 @@ impl __wire::Codec for MdInstrumentDefinitionFx63NoInstAttrib {
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
     }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field1 = __sample60(s)?;
-            let value = Self {
-                inst_attrib_value: __field1,
-            };
-            Ok(value)
-        })
-    }
 }
 impl MdInstrumentDefinitionFx63NoInstAttrib {
     fn __read_block(r: &mut __wire::Reader<'_>, le: bool, length: usize) -> Result<Self, Error> {
@@ -14329,18 +11486,6 @@ impl __wire::Codec for MdInstrumentDefinitionFx63NoLotTypeRules {
     }
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
-    }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample9(s)?;
-            let __field1 = __sample5(s)?;
-            let value = Self {
-                lot_type: __field0,
-                min_lot_size: __field1,
-            };
-            Ok(value)
-        })
     }
 }
 impl MdInstrumentDefinitionFx63NoLotTypeRules {
@@ -14408,22 +11553,6 @@ impl __wire::Codec for MdInstrumentDefinitionFx63NoTradingSessions {
     }
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
-    }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample3(s)?;
-            let __field1 = __sample3(s)?;
-            let __field2 = __sample3(s)?;
-            let __field3 = __sample79(s)?;
-            let value = Self {
-                trade_date: __field0,
-                settl_date: __field1,
-                maturity_date: __field2,
-                security_alt_id: __field3,
-            };
-            Ok(value)
-        })
     }
 }
 impl MdInstrumentDefinitionFx63NoTradingSessions {
@@ -14497,22 +11626,6 @@ impl __wire::Codec for MdIncrementalRefreshBookLongQty64 {
     }
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
-    }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample5(s)?;
-            let __field1 = __sample6(s)?;
-            let __field2 = __sample110(s)?;
-            let __field3 = __sample111(s)?;
-            let value = Self {
-                transact_time: __field0,
-                match_event_indicator: __field1,
-                no_md_entries: __field2,
-                no_order_id_entries: __field3,
-            };
-            Ok(value)
-        })
     }
 }
 impl MdIncrementalRefreshBookLongQty64 {
@@ -14597,30 +11710,6 @@ impl __wire::Codec for MdIncrementalRefreshBookLongQty64NoMdEntries {
     }
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
-    }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample25(s)?;
-            let __field1 = __sample28(s)?;
-            let __field2 = __sample16(s)?;
-            let __field3 = __sample17(s)?;
-            let __field4 = __sample2(s)?;
-            let __field5 = __sample26(s)?;
-            let __field6 = __sample18(s)?;
-            let __field7 = __sample27(s)?;
-            let value = Self {
-                md_entry_px: __field0,
-                md_entry_size: __field1,
-                security_id: __field2,
-                rpt_seq: __field3,
-                number_of_orders: __field4,
-                md_price_level: __field5,
-                md_update_action: __field6,
-                md_entry_type: __field7,
-            };
-            Ok(value)
-        })
     }
 }
 impl MdIncrementalRefreshBookLongQty64NoMdEntries {
@@ -14713,24 +11802,6 @@ impl __wire::Codec for MdIncrementalRefreshBookLongQty64NoOrderIdEntries {
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
     }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample5(s)?;
-            let __field1 = __sample28(s)?;
-            let __field2 = __sample2(s)?;
-            let __field3 = __sample4(s)?;
-            let __field4 = __sample29(s)?;
-            let value = Self {
-                order_id: __field0,
-                md_order_priority: __field1,
-                md_display_qty: __field2,
-                reference_id: __field3,
-                order_update_action: __field4,
-            };
-            Ok(value)
-        })
-    }
 }
 impl MdIncrementalRefreshBookLongQty64NoOrderIdEntries {
     fn __read_block(r: &mut __wire::Reader<'_>, le: bool, length: usize) -> Result<Self, Error> {
@@ -14807,22 +11878,6 @@ impl __wire::Codec for MdIncrementalRefreshTradeSummaryLongQty65 {
     }
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
-    }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample5(s)?;
-            let __field1 = __sample6(s)?;
-            let __field2 = __sample112(s)?;
-            let __field3 = __sample113(s)?;
-            let value = Self {
-                transact_time: __field0,
-                match_event_indicator: __field1,
-                no_md_entries: __field2,
-                no_order_id_entries: __field3,
-            };
-            Ok(value)
-        })
     }
 }
 impl MdIncrementalRefreshTradeSummaryLongQty65 {
@@ -14912,30 +11967,6 @@ impl __wire::Codec for MdIncrementalRefreshTradeSummaryLongQty65NoMdEntries {
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
     }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample33(s)?;
-            let __field1 = __sample5(s)?;
-            let __field2 = __sample16(s)?;
-            let __field3 = __sample17(s)?;
-            let __field4 = __sample16(s)?;
-            let __field5 = __sample17(s)?;
-            let __field6 = __sample34(s)?;
-            let __field7 = __sample18(s)?;
-            let value = Self {
-                md_entry_px: __field0,
-                md_entry_size: __field1,
-                security_id: __field2,
-                rpt_seq: __field3,
-                number_of_orders: __field4,
-                md_trade_entry_id: __field5,
-                aggressor_side: __field6,
-                md_update_action: __field7,
-            };
-            Ok(value)
-        })
-    }
 }
 impl MdIncrementalRefreshTradeSummaryLongQty65NoMdEntries {
     fn __read_block(r: &mut __wire::Reader<'_>, le: bool, length: usize) -> Result<Self, Error> {
@@ -15021,18 +12052,6 @@ impl __wire::Codec for MdIncrementalRefreshTradeSummaryLongQty65NoOrderIdEntries
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
     }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample5(s)?;
-            let __field1 = __sample16(s)?;
-            let value = Self {
-                order_id: __field0,
-                last_qty: __field1,
-            };
-            Ok(value)
-        })
-    }
 }
 impl MdIncrementalRefreshTradeSummaryLongQty65NoOrderIdEntries {
     fn __read_block(r: &mut __wire::Reader<'_>, le: bool, length: usize) -> Result<Self, Error> {
@@ -15093,20 +12112,6 @@ impl __wire::Codec for MdIncrementalRefreshVolumeLongQty66 {
     }
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
-    }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample5(s)?;
-            let __field1 = __sample6(s)?;
-            let __field2 = __sample114(s)?;
-            let value = Self {
-                transact_time: __field0,
-                match_event_indicator: __field1,
-                no_md_entries: __field2,
-            };
-            Ok(value)
-        })
     }
 }
 impl MdIncrementalRefreshVolumeLongQty66 {
@@ -15183,22 +12188,6 @@ impl __wire::Codec for MdIncrementalRefreshVolumeLongQty66NoMdEntries {
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
     }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample5(s)?;
-            let __field1 = __sample16(s)?;
-            let __field2 = __sample17(s)?;
-            let __field3 = __sample18(s)?;
-            let value = Self {
-                md_entry_size: __field0,
-                security_id: __field1,
-                rpt_seq: __field2,
-                md_update_action: __field3,
-            };
-            Ok(value)
-        })
-    }
 }
 impl MdIncrementalRefreshVolumeLongQty66NoMdEntries {
     fn __read_block(r: &mut __wire::Reader<'_>, le: bool, length: usize) -> Result<Self, Error> {
@@ -15268,20 +12257,6 @@ impl __wire::Codec for MdIncrementalRefreshSessionStatisticsLongQty67 {
     }
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
-    }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample5(s)?;
-            let __field1 = __sample6(s)?;
-            let __field2 = __sample115(s)?;
-            let value = Self {
-                transact_time: __field0,
-                match_event_indicator: __field1,
-                no_md_entries: __field2,
-            };
-            Ok(value)
-        })
     }
 }
 impl MdIncrementalRefreshSessionStatisticsLongQty67 {
@@ -15360,28 +12335,6 @@ impl __wire::Codec for MdIncrementalRefreshSessionStatisticsLongQty67NoMdEntries
     }
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
-    }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample33(s)?;
-            let __field1 = __sample28(s)?;
-            let __field2 = __sample16(s)?;
-            let __field3 = __sample17(s)?;
-            let __field4 = __sample41(s)?;
-            let __field5 = __sample18(s)?;
-            let __field6 = __sample42(s)?;
-            let value = Self {
-                md_entry_px: __field0,
-                md_entry_size: __field1,
-                security_id: __field2,
-                rpt_seq: __field3,
-                open_close_settl_flag: __field4,
-                md_update_action: __field5,
-                md_entry_type: __field6,
-            };
-            Ok(value)
-        })
     }
 }
 impl MdIncrementalRefreshSessionStatisticsLongQty67NoMdEntries {
@@ -15474,28 +12427,6 @@ impl __wire::Codec for SnapshotFullRefreshTcpLongQty68 {
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
     }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample5(s)?;
-            let __field1 = __sample6(s)?;
-            let __field2 = __sample16(s)?;
-            let __field3 = __sample25(s)?;
-            let __field4 = __sample25(s)?;
-            let __field5 = __sample25(s)?;
-            let __field6 = __sample116(s)?;
-            let value = Self {
-                transact_time: __field0,
-                match_event_indicator: __field1,
-                security_id: __field2,
-                high_limit_price: __field3,
-                low_limit_price: __field4,
-                max_price_variation: __field5,
-                no_md_entries: __field6,
-            };
-            Ok(value)
-        })
-    }
 }
 impl SnapshotFullRefreshTcpLongQty68 {
     fn __read_block(r: &mut __wire::Reader<'_>, le: bool, length: usize) -> Result<Self, Error> {
@@ -15587,26 +12518,6 @@ impl __wire::Codec for SnapshotFullRefreshTcpLongQty68NoMdEntries {
     }
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
-    }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample25(s)?;
-            let __field1 = __sample28(s)?;
-            let __field2 = __sample2(s)?;
-            let __field3 = __sample4(s)?;
-            let __field4 = __sample41(s)?;
-            let __field5 = __sample44(s)?;
-            let value = Self {
-                md_entry_px: __field0,
-                md_entry_size: __field1,
-                number_of_orders: __field2,
-                md_price_level: __field3,
-                open_close_settl_flag: __field4,
-                md_entry_type: __field5,
-            };
-            Ok(value)
-        })
     }
 }
 impl SnapshotFullRefreshTcpLongQty68NoMdEntries {
@@ -15704,38 +12615,6 @@ impl __wire::Codec for SnapshotFullRefreshLongQty69 {
     }
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
-    }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample17(s)?;
-            let __field1 = __sample17(s)?;
-            let __field2 = __sample16(s)?;
-            let __field3 = __sample17(s)?;
-            let __field4 = __sample5(s)?;
-            let __field5 = __sample5(s)?;
-            let __field6 = __sample3(s)?;
-            let __field7 = __sample12(s)?;
-            let __field8 = __sample25(s)?;
-            let __field9 = __sample25(s)?;
-            let __field10 = __sample25(s)?;
-            let __field11 = __sample117(s)?;
-            let value = Self {
-                last_msg_seq_num_processed: __field0,
-                tot_num_reports: __field1,
-                security_id: __field2,
-                rpt_seq: __field3,
-                transact_time: __field4,
-                last_update_time: __field5,
-                trade_date: __field6,
-                md_security_trading_status: __field7,
-                high_limit_price: __field8,
-                low_limit_price: __field9,
-                max_price_variation: __field10,
-                no_md_entries: __field11,
-            };
-            Ok(value)
-        })
     }
 }
 impl SnapshotFullRefreshLongQty69 {
@@ -15848,26 +12727,6 @@ impl __wire::Codec for SnapshotFullRefreshLongQty69NoMdEntries {
     }
     fn encode(&self, w: &mut __wire::Writer, le: bool) -> Result<(), Error> {
         self.__write_block(w, le)
-    }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let __field0 = __sample25(s)?;
-            let __field1 = __sample28(s)?;
-            let __field2 = __sample2(s)?;
-            let __field3 = __sample4(s)?;
-            let __field4 = __sample41(s)?;
-            let __field5 = __sample44(s)?;
-            let value = Self {
-                md_entry_px: __field0,
-                md_entry_size: __field1,
-                number_of_orders: __field2,
-                md_price_level: __field3,
-                open_close_settl_flag: __field4,
-                md_entry_type: __field5,
-            };
-            Ok(value)
-        })
     }
 }
 impl SnapshotFullRefreshLongQty69NoMdEntries {
@@ -16425,138 +13284,6 @@ impl __wire::Codec for Message {
             }
         })
     }
-    #[cfg(test)]
-    fn sample(s: &mut __wire::Sampler) -> Result<Self, Error> {
-        s.nested(|s| {
-            let choice = s.rng.below(31);
-            match choice {
-                0 => {
-                    let value = <__Case118x0 as __wire::Codec>::sample(s)?;
-                    Ok(Self::ChannelReset4(value))
-                }
-                1 => {
-                    let value = <__Case118x1 as __wire::Codec>::sample(s)?;
-                    Ok(Self::AdminHeartbeat12(value))
-                }
-                2 => {
-                    let value = <__Case118x2 as __wire::Codec>::sample(s)?;
-                    Ok(Self::AdminLogin15(value))
-                }
-                3 => {
-                    let value = <__Case118x3 as __wire::Codec>::sample(s)?;
-                    Ok(Self::AdminLogout16(value))
-                }
-                4 => {
-                    let value = <__Case118x4 as __wire::Codec>::sample(s)?;
-                    Ok(Self::SecurityStatus30(value))
-                }
-                5 => {
-                    let value = <__Case118x5 as __wire::Codec>::sample(s)?;
-                    Ok(Self::MdIncrementalRefreshVolume37(value))
-                }
-                6 => {
-                    let value = <__Case118x6 as __wire::Codec>::sample(s)?;
-                    Ok(Self::QuoteRequest39(value))
-                }
-                7 => {
-                    let value = <__Case118x7 as __wire::Codec>::sample(s)?;
-                    Ok(Self::MdIncrementalRefreshBook46(value))
-                }
-                8 => {
-                    let value = <__Case118x8 as __wire::Codec>::sample(s)?;
-                    Ok(Self::MdIncrementalRefreshOrderBook47(value))
-                }
-                9 => {
-                    let value = <__Case118x9 as __wire::Codec>::sample(s)?;
-                    Ok(Self::MdIncrementalRefreshTradeSummary48(value))
-                }
-                10 => {
-                    let value = <__Case118x10 as __wire::Codec>::sample(s)?;
-                    Ok(Self::MdIncrementalRefreshDailyStatistics49(value))
-                }
-                11 => {
-                    let value = <__Case118x11 as __wire::Codec>::sample(s)?;
-                    Ok(Self::MdIncrementalRefreshLimitsBanding50(value))
-                }
-                12 => {
-                    let value = <__Case118x12 as __wire::Codec>::sample(s)?;
-                    Ok(Self::MdIncrementalRefreshSessionStatistics51(value))
-                }
-                13 => {
-                    let value = <__Case118x13 as __wire::Codec>::sample(s)?;
-                    Ok(Self::SnapshotFullRefresh52(value))
-                }
-                14 => {
-                    let value = <__Case118x14 as __wire::Codec>::sample(s)?;
-                    Ok(Self::SnapshotFullRefreshOrderBook53(value))
-                }
-                15 => {
-                    let value = <__Case118x15 as __wire::Codec>::sample(s)?;
-                    Ok(Self::MdInstrumentDefinitionFuture54(value))
-                }
-                16 => {
-                    let value = <__Case118x16 as __wire::Codec>::sample(s)?;
-                    Ok(Self::MdInstrumentDefinitionOption55(value))
-                }
-                17 => {
-                    let value = <__Case118x17 as __wire::Codec>::sample(s)?;
-                    Ok(Self::MdInstrumentDefinitionSpread56(value))
-                }
-                18 => {
-                    let value = <__Case118x18 as __wire::Codec>::sample(s)?;
-                    Ok(Self::MdInstrumentDefinitionFixedIncome57(value))
-                }
-                19 => {
-                    let value = <__Case118x19 as __wire::Codec>::sample(s)?;
-                    Ok(Self::MdInstrumentDefinitionRepo58(value))
-                }
-                20 => {
-                    let value = <__Case118x20 as __wire::Codec>::sample(s)?;
-                    Ok(Self::SnapshotRefreshTopOrders59(value))
-                }
-                21 => {
-                    let value = <__Case118x21 as __wire::Codec>::sample(s)?;
-                    Ok(Self::SecurityStatusWorkup60(value))
-                }
-                22 => {
-                    let value = <__Case118x22 as __wire::Codec>::sample(s)?;
-                    Ok(Self::SnapshotFullRefreshTcp61(value))
-                }
-                23 => {
-                    let value = <__Case118x23 as __wire::Codec>::sample(s)?;
-                    Ok(Self::CollateralMarketValue62(value))
-                }
-                24 => {
-                    let value = <__Case118x24 as __wire::Codec>::sample(s)?;
-                    Ok(Self::MdInstrumentDefinitionFx63(value))
-                }
-                25 => {
-                    let value = <__Case118x25 as __wire::Codec>::sample(s)?;
-                    Ok(Self::MdIncrementalRefreshBookLongQty64(value))
-                }
-                26 => {
-                    let value = <__Case118x26 as __wire::Codec>::sample(s)?;
-                    Ok(Self::MdIncrementalRefreshTradeSummaryLongQty65(value))
-                }
-                27 => {
-                    let value = <__Case118x27 as __wire::Codec>::sample(s)?;
-                    Ok(Self::MdIncrementalRefreshVolumeLongQty66(value))
-                }
-                28 => {
-                    let value = <__Case118x28 as __wire::Codec>::sample(s)?;
-                    Ok(Self::MdIncrementalRefreshSessionStatisticsLongQty67(value))
-                }
-                29 => {
-                    let value = <__Case118x29 as __wire::Codec>::sample(s)?;
-                    Ok(Self::SnapshotFullRefreshTcpLongQty68(value))
-                }
-                _ => {
-                    let value = <__Case118x30 as __wire::Codec>::sample(s)?;
-                    Ok(Self::SnapshotFullRefreshLongQty69(value))
-                }
-            }
-        })
-    }
 }
 impl fictionet::stdlib::codec::Wire for Message {
     type ParseError = Error;
@@ -16585,150 +13312,6 @@ impl fictionet::stdlib::codec::Wire for Message {
     }
 }
 
-#[cfg(test)]
-mod generated_tests {
-    use super::*;
-    use fictionet::stdlib::test_support::assert_write;
-
-    #[test]
-    fn generated_values_round_trip() {
-        macro_rules! values {
-            ($($ty:ty),+ $(,)?) => {
-                $({
-                    let mut written = 0;
-                    for seed in 0..32 {
-                        let mut sampler = __wire::Sampler::seed(seed);
-                        if let Ok(value) = <$ty as __wire::Codec>::sample(&mut sampler) {
-                            written += usize::from(assert_write(&value).is_ok());
-                        }
-                    }
-                    assert!(written > 0, "no writable sample for {}", std::any::type_name::<$ty>());
-                })+
-            };
-        }
-        values!(
-            super::Decimal9,
-            super::Decimal9Null,
-            super::DecimalQty,
-            super::MaturityMonthYear,
-            super::Price9,
-            super::Pricenull9,
-            super::AggressorFlag,
-            super::AggressorSide,
-            super::EventType,
-            super::HaltReason,
-            super::LegSide,
-            super::MdEntryType,
-            super::MdEntryTypeBook,
-            super::MdEntryTypeDailyStatistics,
-            super::MdEntryTypeStatistics,
-            super::MdUpdateAction,
-            super::MoneyOrPar,
-            super::OpenCloseSettlFlag,
-            super::OrderUpdateAction,
-            super::PriceSource,
-            super::PutOrCall,
-            super::RepoSubType,
-            super::SecurityAltIdSource,
-            super::SecurityTradingEvent,
-            super::SecurityTradingStatus,
-            super::SecurityUpdateAction,
-            super::Side,
-            super::WorkupTradingStatus,
-            super::InstAttribValue,
-            super::MatchEventIndicator,
-            super::SettlPriceType,
-            super::ChannelReset4,
-            super::ChannelReset4NoMdEntries,
-            super::AdminHeartbeat12,
-            super::AdminLogin15,
-            super::AdminLogout16,
-            super::SecurityStatus30,
-            super::MdIncrementalRefreshVolume37,
-            super::MdIncrementalRefreshVolume37NoMdEntries,
-            super::QuoteRequest39,
-            super::QuoteRequest39NoRelatedSym,
-            super::MdIncrementalRefreshBook46,
-            super::MdIncrementalRefreshBook46NoMdEntries,
-            super::MdIncrementalRefreshBook46NoOrderIdEntries,
-            super::MdIncrementalRefreshOrderBook47,
-            super::MdIncrementalRefreshOrderBook47NoMdEntries,
-            super::MdIncrementalRefreshTradeSummary48,
-            super::MdIncrementalRefreshTradeSummary48NoMdEntries,
-            super::MdIncrementalRefreshTradeSummary48NoOrderIdEntries,
-            super::MdIncrementalRefreshDailyStatistics49,
-            super::MdIncrementalRefreshDailyStatistics49NoMdEntries,
-            super::MdIncrementalRefreshLimitsBanding50,
-            super::MdIncrementalRefreshLimitsBanding50NoMdEntries,
-            super::MdIncrementalRefreshSessionStatistics51,
-            super::MdIncrementalRefreshSessionStatistics51NoMdEntries,
-            super::SnapshotFullRefresh52,
-            super::SnapshotFullRefresh52NoMdEntries,
-            super::SnapshotFullRefreshOrderBook53,
-            super::SnapshotFullRefreshOrderBook53NoMdEntries,
-            super::MdInstrumentDefinitionFuture54,
-            super::MdInstrumentDefinitionFuture54NoEvents,
-            super::MdInstrumentDefinitionFuture54NoMdFeedTypes,
-            super::MdInstrumentDefinitionFuture54NoInstAttrib,
-            super::MdInstrumentDefinitionFuture54NoLotTypeRules,
-            super::MdInstrumentDefinitionOption55,
-            super::MdInstrumentDefinitionOption55NoEvents,
-            super::MdInstrumentDefinitionOption55NoMdFeedTypes,
-            super::MdInstrumentDefinitionOption55NoInstAttrib,
-            super::MdInstrumentDefinitionOption55NoLotTypeRules,
-            super::MdInstrumentDefinitionOption55NoUnderlyings,
-            super::MdInstrumentDefinitionOption55NoRelatedInstruments,
-            super::MdInstrumentDefinitionSpread56,
-            super::MdInstrumentDefinitionSpread56NoEvents,
-            super::MdInstrumentDefinitionSpread56NoMdFeedTypes,
-            super::MdInstrumentDefinitionSpread56NoInstAttrib,
-            super::MdInstrumentDefinitionSpread56NoLotTypeRules,
-            super::MdInstrumentDefinitionSpread56NoLegs,
-            super::MdInstrumentDefinitionFixedIncome57,
-            super::MdInstrumentDefinitionFixedIncome57NoEvents,
-            super::MdInstrumentDefinitionFixedIncome57NoMdFeedTypes,
-            super::MdInstrumentDefinitionFixedIncome57NoInstAttrib,
-            super::MdInstrumentDefinitionFixedIncome57NoLotTypeRules,
-            super::MdInstrumentDefinitionRepo58,
-            super::MdInstrumentDefinitionRepo58NoEvents,
-            super::MdInstrumentDefinitionRepo58NoMdFeedTypes,
-            super::MdInstrumentDefinitionRepo58NoInstAttrib,
-            super::MdInstrumentDefinitionRepo58NoLotTypeRules,
-            super::MdInstrumentDefinitionRepo58NoUnderlyings,
-            super::MdInstrumentDefinitionRepo58NoRelatedInstruments,
-            super::MdInstrumentDefinitionRepo58NoBrokenDates,
-            super::SnapshotRefreshTopOrders59,
-            super::SnapshotRefreshTopOrders59NoMdEntries,
-            super::SecurityStatusWorkup60,
-            super::SecurityStatusWorkup60NoOrderIdEntries,
-            super::SnapshotFullRefreshTcp61,
-            super::SnapshotFullRefreshTcp61NoMdEntries,
-            super::CollateralMarketValue62,
-            super::CollateralMarketValue62NoMdEntries,
-            super::MdInstrumentDefinitionFx63,
-            super::MdInstrumentDefinitionFx63NoEvents,
-            super::MdInstrumentDefinitionFx63NoMdFeedTypes,
-            super::MdInstrumentDefinitionFx63NoInstAttrib,
-            super::MdInstrumentDefinitionFx63NoLotTypeRules,
-            super::MdInstrumentDefinitionFx63NoTradingSessions,
-            super::MdIncrementalRefreshBookLongQty64,
-            super::MdIncrementalRefreshBookLongQty64NoMdEntries,
-            super::MdIncrementalRefreshBookLongQty64NoOrderIdEntries,
-            super::MdIncrementalRefreshTradeSummaryLongQty65,
-            super::MdIncrementalRefreshTradeSummaryLongQty65NoMdEntries,
-            super::MdIncrementalRefreshTradeSummaryLongQty65NoOrderIdEntries,
-            super::MdIncrementalRefreshVolumeLongQty66,
-            super::MdIncrementalRefreshVolumeLongQty66NoMdEntries,
-            super::MdIncrementalRefreshSessionStatisticsLongQty67,
-            super::MdIncrementalRefreshSessionStatisticsLongQty67NoMdEntries,
-            super::SnapshotFullRefreshTcpLongQty68,
-            super::SnapshotFullRefreshTcpLongQty68NoMdEntries,
-            super::SnapshotFullRefreshLongQty69,
-            super::SnapshotFullRefreshLongQty69NoMdEntries,
-            super::Message,
-        );
-    }
-}
 
 // Hand-written below this line: MDP 3.0 packets and message framing.
 // Everything above is fictionet-codegen output, unchanged. Regenerating

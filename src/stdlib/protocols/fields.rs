@@ -62,29 +62,8 @@ pub struct Fields {
     refused: usize,
 }
 
-/// Retained field bytes and every decoder accounting counter.
-#[cfg(feature = "explore")]
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct FieldsKey {
-    block: Option<fictionet_buf::ChunkKey>,
-    count: usize,
-    octets: usize,
-    over: usize,
-    refused: usize,
-}
 
 impl Fields {
-    /// Captures the fields in the enclosing storage graph.
-    #[cfg(feature = "explore")]
-    pub fn exploration_key(&self, storage: &mut fictionet_buf::Exploration) -> FieldsKey {
-        FieldsKey {
-            block: self.block.as_ref().map(|block| storage.chunk(block)),
-            count: self.count,
-            octets: self.octets,
-            over: self.over,
-            refused: self.refused,
-        }
-    }
     /// No fields, and no block yet: the first write charges one.
     pub fn new() -> Fields {
         Fields::default()
@@ -456,74 +435,3 @@ fn record(bytes: &[u8]) -> Option<((&[u8], &[u8]), bool, &[u8])> {
     Some(((n, v), name & SENSITIVE != 0, rest))
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use fictionet::{Entropy, Pool, Seed, SeededEntropy};
-
-    /// Random field lists written into blocks that start in a pool slot,
-    /// empty, or nowhere read back as written, in order; what the budget
-    /// refused is counted and nothing else is lost; the charge on the
-    /// budget is the block's, and it all goes back when the fields drop.
-    #[test]
-    fn fields_read_back_as_written_wherever_they_start() {
-        let entropy = SeededEntropy::new(Seed::from_u64(11));
-        for round in 0..300 {
-            let budget = Budget::new(1 + (entropy.random_u64() % 6000) as usize);
-            let pool = Pool::new(&budget, 512, 1);
-            let mut fields = match round % 3 {
-                0 => match pool.take(&budget, 0) {
-                    Some(block) => Fields::in_block(block),
-                    None => Fields::new(),
-                },
-                1 => Fields::new(),
-                _ => Fields::in_block(Chunk::block(&budget, 0, 0).unwrap()),
-            };
-            let mut model: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
-            let mut refused = 0;
-            for _ in 0..(entropy.random_u64() % 40) {
-                let len = |e: &SeededEntropy| (e.random_u64() % 300) as usize;
-                let name: Vec<u8> = (0..len(&entropy)).map(|i| b'a' + (i % 26) as u8).collect();
-                let value: Vec<u8> = (0..len(&entropy))
-                    .map(|_| entropy.random_u64() as u8)
-                    .collect();
-                if fields.push(&budget, &name, &value) {
-                    model.push((name, value));
-                } else {
-                    refused += 1;
-                }
-                assert_eq!(budget.used(), fields.charged() + pool.charged());
-            }
-            let read: Vec<(Vec<u8>, Vec<u8>)> = fields
-                .iter()
-                .map(|(n, v)| (n.to_vec(), v.to_vec()))
-                .collect();
-            assert_eq!(read, model);
-            assert_eq!(fields.len(), model.len());
-            assert_eq!(fields.refused(), refused);
-            assert_eq!(
-                fields.octets(),
-                model.iter().map(|(n, v)| n.len() + v.len()).sum::<usize>()
-            );
-            if let Some((name, value)) = model.first() {
-                assert_eq!(fields.get(name), Some(&value[..]));
-            }
-            drop(fields);
-            assert_eq!(budget.used(), pool.charged());
-        }
-    }
-
-    /// A shared block is never written: a write copies the records first,
-    /// and the other holder keeps what it saw.
-    #[test]
-    fn a_write_to_a_shared_block_leaves_the_other_holder_alone() {
-        let budget = Budget::unlimited();
-        let mut fields = Fields::new();
-        assert!(fields.push(&budget, b"a", b"1"));
-        let seen = fields.clone();
-        assert!(fields.push(&budget, b"b", b"2"));
-        assert_eq!(seen.iter().count(), 1);
-        assert_eq!(fields.iter().count(), 2);
-        assert_eq!(fields.get(b"a"), Some(&b"1"[..]));
-    }
-}

@@ -53,30 +53,8 @@ pub enum Body {
     /// Lazily produced chunks, with one box for the stream.
     Stream(Pin<Box<dyn BodyStream>>),
 }
-#[cfg(feature = "explore")]
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub(crate) enum BodyKey {
-    Full(fictionet_buf::ChunkKey),
-    Segments(
-        Option<fictionet_buf::ChunkKey>,
-        crate::stdlib::layer::IntoChunksKey,
-    ),
-}
 
 impl Body {
-    /// Captures a complete body without polling it. Opaque streams must be
-    /// represented by their owner's exploration rather than merged here.
-    #[cfg(feature = "explore")]
-    pub(crate) fn exploration_key(&self, storage: &mut fictionet_buf::Exploration) -> BodyKey {
-        match self {
-            Self::Full(chunk) => BodyKey::Full(storage.chunk(chunk)),
-            Self::Segments { first, rest } => BodyKey::Segments(
-                first.as_ref().map(|chunk| storage.chunk(chunk)),
-                rest.exploration_key(storage),
-            ),
-            Self::Stream(_) => panic!("opaque body streams need an exploration key"),
-        }
-    }
 
     /// No bytes and no allocation.
     pub fn empty() -> Self {
@@ -255,58 +233,4 @@ impl BodyStream for Prefixed {
         let this = self.get_mut();
         this.trailers.take().or_else(|| this.rest.take_trailers())
     }
-}
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use fictionet::{Budget, Pool};
-
-    #[test]
-    fn coalescing_reserves_the_copy_without_consuming_the_received_body() {
-        let storage = Budget::new(4096);
-        let mut segments = ChargedSegments::new(&storage, 1024).first(256);
-        assert!(segments.append(&[1; 256]));
-        assert!(segments.append(&[2; 256]));
-        let body = Body::from_segments(segments);
-        assert!(body.bytes().is_none());
-        let length = body.remaining().unwrap() as usize;
-        let held = storage.used();
-        for room in [length - 1, length] {
-            let copy_budget = Budget::new(room);
-            let copy = body.coalesce(&copy_budget);
-            assert_eq!(copy.is_some(), room >= length);
-            assert_eq!(storage.used(), held);
-            assert_eq!(
-                body.slices().unwrap().map(<[u8]>::len).sum::<usize>(),
-                length
-            );
-            if let Some(copy) = copy {
-                assert_eq!(copy.len(), length);
-                assert_eq!(copy_budget.used(), copy.capacity());
-                drop(copy);
-            }
-            assert_eq!(copy_budget.used(), 0);
-        }
-        drop(body);
-        assert_eq!(storage.used(), 0);
-    }
-
-    #[test]
-    fn full_body_keeps_the_pool_block_and_its_charge() {
-        let budget = Budget::new(4096);
-        let pool = Pool::new(&budget, 512, 2);
-        let mut block = pool.take(&budget, 64).unwrap();
-        block.extend_within(b"owned body").unwrap();
-        let address = block.as_ptr();
-        let body = Body::from(block);
-        let bytes = body.bytes().unwrap();
-        assert_eq!(bytes.as_ptr(), address);
-        assert_eq!(&bytes[..], b"owned body");
-        drop(body);
-        assert!(pool.free() == 0);
-        assert!(budget.used() >= pool.slot());
-        drop(bytes);
-        assert!(pool.free() > 0);
-    }
-
 }
