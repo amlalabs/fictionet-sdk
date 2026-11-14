@@ -1,6 +1,7 @@
 //! The core: cables, the context, regions, `run` and `block_on`.
 
 use fictionet_test_support::within;
+use fictionet_test_support::world::lab_world;
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
@@ -33,8 +34,10 @@ fn the_run_future_is_send() {
 fn sleeps_end_in_deadline_order() {
     let order = Arc::new(Mutex::new(Vec::new()));
     let o = order.clone();
-    within(Duration::from_secs(5), move || {
-        block_on(lab(Seed::from_u64(1), move |fcx| async move {
+    lab_world(
+        Seed::from_u64(1),
+        Duration::from_secs(1),
+        move |fcx| async move {
             for d in [30u64, 10, 20] {
                 let o = o.clone();
                 fcx.spawn(move |fcx| async move {
@@ -45,16 +48,18 @@ fn sleeps_end_in_deadline_order() {
                 });
             }
             Ok(())
-        }))
-    })
+        },
+    )
     .unwrap();
     assert_eq!(*order.lock().unwrap(), [10, 20, 30]);
 }
 
 #[test]
 fn now_follows_sleep() {
-    within(Duration::from_secs(5), || {
-        block_on(lab(Seed::from_u64(1), |fcx| async move {
+    lab_world(
+        Seed::from_u64(1),
+        Duration::from_secs(1),
+        |fcx| async move {
             let t0 = fcx.now();
             fcx.sleep(ms(20)).await?;
             let t1 = fcx.now();
@@ -62,13 +67,14 @@ fn now_follows_sleep() {
             // A deadline in the past returns at once.
             fcx.sleep_until(t0).await?;
             Ok(())
-        }))
-    })
+        },
+    )
     .unwrap();
 }
 
 #[test]
 fn real_sleep_uses_the_host_clock() {
+    // A real-time world: it reads the host clock.
     within(Duration::from_secs(5), || {
         block_on(run(Seed::from_u64(1), |fcx| async move {
             let host = std::time::Instant::now();
@@ -84,8 +90,10 @@ fn real_sleep_uses_the_host_clock() {
 
 #[test]
 fn random_numbers_differ() {
-    within(Duration::from_secs(5), || {
-        block_on(lab(Seed::from_u64(1), |fcx| async move {
+    lab_world(
+        Seed::from_u64(1),
+        Duration::from_secs(1),
+        |fcx| async move {
             let a: Vec<u64> = (0..8).map(|_| fcx.random_u64()).collect();
             assert!(a.windows(2).any(|w| w[0] != w[1]));
             for _ in 0..1000 {
@@ -93,8 +101,8 @@ fn random_numbers_differ() {
                 assert!((0.0..1.0).contains(&f));
             }
             Ok(())
-        }))
-    })
+        },
+    )
     .unwrap();
 }
 
@@ -105,8 +113,10 @@ fn ok_does_not_cancel_and_the_run_waits_for_all_work() {
     let finished = Arc::new(AtomicBool::new(false));
     let saw_cancel = Arc::new(AtomicBool::new(true));
     let (f, c) = (finished.clone(), saw_cancel.clone());
-    within(Duration::from_secs(5), move || {
-        block_on(lab(Seed::from_u64(1), move |fcx| async move {
+    lab_world(
+        Seed::from_u64(1),
+        Duration::from_secs(1),
+        move |fcx| async move {
             fcx.spawn(move |fcx| async move {
                 fcx.sleep(ms(50)).await?;
                 assert_eq!(fcx.now().since_start(), ms(50));
@@ -115,8 +125,8 @@ fn ok_does_not_cancel_and_the_run_waits_for_all_work() {
                 Ok(())
             });
             Ok(())
-        }))
-    })
+        },
+    )
     .unwrap();
     assert!(finished.load(Ordering::SeqCst));
     assert!(!saw_cancel.load(Ordering::SeqCst));
@@ -127,8 +137,11 @@ fn ok_does_not_cancel_and_the_run_waits_for_all_work() {
 fn cancellation_ends_every_wait() {
     let results = Arc::new(Mutex::new(Vec::<String>::new()));
     let r = results.clone();
-    let out = within(Duration::from_secs(5), move || {
-        block_on(fictionet::lab(Seed::from_u64(1), move |fcx| async move {
+    // Its sleeps of 60 seconds are cancelled at once.
+    let out = lab_world(
+        Seed::from_u64(1),
+        Duration::from_secs(120),
+        move |fcx| async move {
             let (mut a, b) = pair();
             let r1 = r.clone();
             fcx.spawn(move |fcx| async move {
@@ -206,8 +219,8 @@ fn cancellation_ends_every_wait() {
             });
             fcx.yield_now().await?;
             Err(Boom("stop").into())
-        }))
-    });
+        },
+    );
     assert_eq!(out.unwrap_err().to_string(), "stop");
     let mut results = results.lock().unwrap().clone();
     results.sort();
@@ -233,8 +246,11 @@ fn cancellation_ends_every_wait() {
 fn task_error_cancels_siblings_and_comes_out_of_run() {
     let sibling = Arc::new(Mutex::new(None));
     let s = sibling.clone();
-    let out = within(Duration::from_secs(5), move || {
-        block_on(lab(Seed::from_u64(1), move |fcx| async move {
+    // The world sleeps 60 seconds unless a task's error cancels it at 10 ms.
+    let out = lab_world(
+        Seed::from_u64(1),
+        Duration::from_secs(120),
+        move |fcx| async move {
             fcx.spawn(move |fcx| async move {
                 *s.lock().unwrap() = Some(fcx.sleep(Duration::from_secs(60)).await);
                 Ok(())
@@ -247,8 +263,8 @@ fn task_error_cancels_siblings_and_comes_out_of_run() {
             // task's error is the one that comes out.
             fcx.sleep(Duration::from_secs(60)).await?;
             Ok(())
-        }))
-    });
+        },
+    );
     let err = out.unwrap_err();
     assert!(err.downcast_ref::<Boom>().is_some(), "{err}");
     assert_eq!(*sibling.lock().unwrap(), Some(Err(Cancelled)));
@@ -256,8 +272,10 @@ fn task_error_cancels_siblings_and_comes_out_of_run() {
 
 #[test]
 fn join_returns_what_the_work_returned() {
-    within(Duration::from_secs(5), || {
-        block_on(lab(Seed::from_u64(1), |fcx| async move {
+    lab_world(
+        Seed::from_u64(1),
+        Duration::from_secs(1),
+        |fcx| async move {
             let ok = fcx.spawn(|fcx| async move {
                 fcx.sleep(ms(5)).await?;
                 Ok(())
@@ -268,23 +286,24 @@ fn join_returns_what_the_work_returned() {
             fcx.idle().await?;
             quick.join(&fcx).await?;
             Ok(())
-        }))
-    })
+        },
+    )
     .unwrap();
 
-    let (out, joined) = within(Duration::from_secs(5), || {
-        let joined = Arc::new(Mutex::new(None));
-        let j = joined.clone();
-        let out = block_on(lab(Seed::from_u64(1), move |fcx| async move {
+    let joined = Arc::new(Mutex::new(None));
+    let j = joined.clone();
+    let out = lab_world(
+        Seed::from_u64(1),
+        Duration::from_secs(1),
+        move |fcx| async move {
             let bad = fcx.spawn(|_fcx| async { Err(Boom("bad").into()) });
             // The join gets the error, though the failure also cancels the
             // region the joiner waits in.
             *j.lock().unwrap() = Some(bad.join(&fcx).await);
             Ok(())
-        }));
-        let joined = joined.lock().unwrap().take();
-        (out, joined)
-    });
+        },
+    );
+    let joined = joined.lock().unwrap().take();
     // The joiner holds the task's own error, the one `run` returns: the
     // same value, not a copy of its message.
     let out = out.unwrap_err();
@@ -308,8 +327,10 @@ fn join_returns_what_the_work_returned() {
 fn a_busy_task_cannot_starve_another() {
     let spins = Arc::new(AtomicU64::new(0));
     let s = spins.clone();
-    within(Duration::from_secs(5), move || {
-        block_on(lab(Seed::from_u64(1), move |fcx| async move {
+    lab_world(
+        Seed::from_u64(1),
+        Duration::from_secs(1),
+        move |fcx| async move {
             let stop = Arc::new(AtomicBool::new(false));
             let st = stop.clone();
             fcx.spawn(move |fcx| async move {
@@ -337,16 +358,18 @@ fn a_busy_task_cannot_starve_another() {
             fcx.yield_now().await?;
             stop.store(true, Ordering::SeqCst);
             Ok(())
-        }))
-    })
+        },
+    )
     .unwrap();
     assert!(spins.load(Ordering::SeqCst) > 64);
 }
 
 #[test]
 fn cable_delivers_in_order_then_closed() {
-    within(Duration::from_secs(5), || {
-        block_on(lab(Seed::from_u64(1), |fcx| async move {
+    lab_world(
+        Seed::from_u64(1),
+        Duration::from_secs(1),
+        |fcx| async move {
             let (mut a, mut b) = pair();
             for i in 0..3u8 {
                 a.send(Packet::new(vec![i]));
@@ -361,15 +384,17 @@ fn cable_delivers_in_order_then_closed() {
             // Sending into a closed cable loses the packet quietly.
             b.send(Packet::new(vec![1]));
             Ok(())
-        }))
-    })
+        },
+    )
     .unwrap();
 }
 
 #[test]
 fn boxed_interfaces_work() {
-    within(Duration::from_secs(5), || {
-        block_on(lab(Seed::from_u64(1), |fcx| async move {
+    lab_world(
+        Seed::from_u64(1),
+        Duration::from_secs(1),
+        |fcx| async move {
             let (a, mut b) = pair();
             let mut list: Vec<Box<dyn Interface>> = vec![Box::new(a)];
             list[0].send(Packet::new(vec![7]));
@@ -377,8 +402,8 @@ fn boxed_interfaces_work() {
             b.send(Packet::new(vec![8]));
             assert_eq!(list[0].recv(&fcx).await?, Packet::new(vec![8]));
             Ok(())
-        }))
-    })
+        },
+    )
     .unwrap();
 }
 
@@ -399,8 +424,10 @@ fn attacher_name_rules() {
     let mut abc = clone.attach("abc").unwrap();
     drop(long);
 
-    within(Duration::from_secs(5), move || {
-        block_on(lab(Seed::from_u64(1), move |fcx| async move {
+    lab_world(
+        Seed::from_u64(1),
+        Duration::from_secs(1),
+        move |fcx| async move {
             // `get` skips other names, and sandboxes that detached before
             // they were handed out: the first "abc", and the long name.
             let mut second = attachments.get(&fcx, "abc").await?;
@@ -433,8 +460,8 @@ fn attacher_name_rules() {
             let late = attachments.get(&fcx, "late").await?;
             assert_eq!(late.name(), "late");
             Ok(())
-        }))
-    })
+        },
+    )
     .unwrap();
 }
 
@@ -453,6 +480,7 @@ fn block_on_wakes_from_another_thread() {
         }
     });
     let mut sent = false;
+    // Not a world: another host thread wakes this block_on.
     let value = within(Duration::from_secs(5), move || {
         block_on(std::future::poll_fn(move |cx| {
             if flag.load(Ordering::SeqCst) {
@@ -483,8 +511,10 @@ impl std::task::Wake for CancellationWake {
 /// does not panic.
 #[test]
 fn a_sleep_without_end_waits_until_cancelled() {
-    let res = within(Duration::from_secs(5), || {
-        block_on(lab(Seed::from_u64(1), |fcx| async move {
+    let res = lab_world(
+        Seed::from_u64(1),
+        Duration::from_secs(1),
+        |fcx| async move {
             fcx.spawn(|fcx| async move {
                 assert_eq!(fcx.sleep(Duration::MAX).await, Err(Cancelled));
                 let far = fcx.now() + Duration::from_secs(u64::MAX / 2);
@@ -493,8 +523,8 @@ fn a_sleep_without_end_waits_until_cancelled() {
             });
             fcx.idle().await?;
             Err(Boom("stop").into())
-        }))
-    });
+        },
+    );
     assert_eq!(res.unwrap_err().to_string(), "stop");
 }
 
@@ -542,8 +572,11 @@ fn cancel_stops_the_world_cleanly() {
     let mut agent = attacher.attach("agent").unwrap();
     let ended = Arc::new(AtomicU64::new(0));
     let e = ended.clone();
-    let out = within(Duration::from_secs(5), move || {
-        block_on(lab(Seed::from_u64(1), move |fcx| async move {
+    // The sleep of 60 seconds is cancelled after one echo.
+    let out = lab_world(
+        Seed::from_u64(1),
+        Duration::from_secs(120),
+        move |fcx| async move {
             // An echo world: it passes the cancel up with `?`.
             fcx.spawn(move |fcx| async move {
                 let mut attachments = attachments;
@@ -565,37 +598,41 @@ fn cancel_stops_the_world_cleanly() {
             fcx.cancel();
             assert!(fcx.is_cancelled());
             Ok(())
-        }))
-    });
+        },
+    );
     out.unwrap();
     assert_eq!(ended.load(Ordering::SeqCst), 1);
 }
 
 #[test]
 fn an_error_before_cancel_is_still_reported() {
-    let out = within(Duration::from_secs(5), || {
-        block_on(lab(Seed::from_u64(1), |fcx| async move {
+    let out = lab_world(
+        Seed::from_u64(1),
+        Duration::from_secs(1),
+        |fcx| async move {
             let failing = fcx.spawn(|_fcx| async { Err(Boom("first").into()) });
             assert!(failing.join(&fcx).await.is_err());
             fcx.cancel();
             Ok(())
-        }))
-    });
+        },
+    );
     assert_eq!(out.unwrap_err().to_string(), "first");
 }
 
 #[test]
 fn errors_after_cancel_are_dropped_even_when_not_cancellations() {
-    let out = within(Duration::from_secs(5), || {
-        block_on(lab(Seed::from_u64(1), |fcx| async move {
+    let out = lab_world(
+        Seed::from_u64(1),
+        Duration::from_secs(1),
+        |fcx| async move {
             fcx.spawn(|fcx| async move {
                 fcx.cancelled().await;
                 Err(Boom("after").into())
             });
             fcx.cancel();
             Ok(())
-        }))
-    });
+        },
+    );
     out.unwrap();
 }
 
@@ -606,6 +643,7 @@ fn cancel_from_another_thread_stops_the_run() {
         let fcx: fictionet::Cx = rx.recv().unwrap();
         fcx.cancel();
     });
+    // A real-time world: another host thread cancels it.
     let out = within(Duration::from_secs(5), move || {
         block_on(run(Seed::random(), move |fcx| async move {
             tx.send(fcx.clone()).unwrap();
