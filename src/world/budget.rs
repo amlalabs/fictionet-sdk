@@ -263,8 +263,9 @@ pub(super) struct Budgets {
     /// oldest wait it has no room for before that wait holds its
     /// reservation. See [`World::with_room_skip_bound`](super::World::with_room_skip_bound).
     skips: usize,
-    /// The rule the explorer has taken out, if any: the same as the
-    /// core's.
+    /// The rule the explorer has taken out of the core, if any. It is kept
+    /// here, where the budget rules read it, and the rest of the core
+    /// reads it through `Core::mutation`.
     #[cfg(feature = "explore")]
     pub(super) mutation: super::Mutation,
 }
@@ -280,6 +281,28 @@ impl Budgets {
     /// The slots of the nodes' arena, for a [`Basis`](super::Basis).
     pub(super) fn lives(&self) -> super::basis::Lives {
         super::basis::Lives::of(self.nodes.iter().map(|(id, _)| id))
+    }
+
+    /// The rule the explorer has taken out of the core, if any.
+    #[cfg(feature = "explore")]
+    pub(super) fn mutation(&self) -> super::Mutation {
+        self.mutation
+    }
+
+    /// Counts `bytes` against `id` alone, past any limit: what a refused
+    /// charge leaves behind without the rule that a refusal changes
+    /// nothing.
+    #[cfg(feature = "explore")]
+    pub(super) fn keep_refused(&mut self, id: BudgetId, bytes: usize) {
+        if let Some(&node) = self.nodes.get(id.0) {
+            self.nodes.replace(
+                id.0,
+                Node {
+                    used: node.used + bytes,
+                    ..node
+                },
+            );
+        }
     }
 
     /// Every node that has not retired: its id, its parent, its limit and
@@ -429,6 +452,11 @@ impl Budgets {
         #[cfg(all(verus_keep_ghost, verus_budget))]
         proof! { self.node_fits(id); }
         let mut room = node.limit - node.used;
+        // Without its rule, the nodes above are not asked.
+        #[cfg(feature = "explore")]
+        if without!(self, AdmitsOwnOnly) {
+            return room;
+        }
         #[cfg_attr(all(verus_keep_ghost, verus_budget), verus_spec(progress =>
             invariant self.counts_fit(), within_limit(*node),
                 room <= node.limit as int - node.used as int,
@@ -844,6 +872,12 @@ impl Budgets {
                 return false;
             }
             at = node.parent;
+            // Without its rule, only the node the bytes are counted against
+            // is asked.
+            #[cfg(feature = "explore")]
+            if without!(self, AdmitsOwnOnly) {
+                at = None;
+            }
         }
         true
     }
