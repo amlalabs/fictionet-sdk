@@ -1933,8 +1933,8 @@ fn a_resolver_handle_answers_as_udp_does() {
                 connection: None,
                 sandbox: None,
             };
-            let bytes = handle
-                .query(&fcx, client, query.to_vec()?)
+            let bytes = fcx
+                .run(handle.query(client, query.to_vec()?))
                 .await
                 .expect("an answer through the handle");
             let handled = Message::from_vec(&bytes)?;
@@ -1953,8 +1953,7 @@ fn a_resolver_handle_answers_as_udp_does() {
         };
         let query = dns_query(3, "plc1.plant.test.", RecordType::A, false);
         assert!(
-            handle
-                .query(&fcx, elsewhere, query.to_vec()?)
+            fcx.run(handle.query(elsewhere, query.to_vec()?))
                 .await
                 .is_none()
         );

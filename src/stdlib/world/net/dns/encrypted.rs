@@ -90,10 +90,10 @@ use fictionet::stdlib::services::stack::{self, StreamEnd, StreamLimits};
 use fictionet::stdlib::services::tls::{self, CertifiedKey};
 use fictionet::stdlib::web::httpd::{self, Body, Exchange, Handler, Reply};
 use fictionet::world::{Env as WorldEnv, Step};
-use fictionet::{RunBoxed, Spawn, Spawned};
+use fictionet::{RunBoxed, RunStep};
 
 use super::super::{Application, Arrival, Host, Limits, Opening, Port, PortStack, Sni};
-use super::ResolverHandle;
+use super::{Answering, ResolverHandle};
 use fictionet_buf::Audit;
 
 /// The port of DNS over TLS (RFC 7858 §3.1).
@@ -115,38 +115,43 @@ const MAX_MESSAGE: usize = u16::MAX as usize;
 /// What a TLS port's handshake gets its config from.
 type TlsFor = Arc<dyn Fn(&Cx) -> Arc<CertifiedKey> + Send + Sync>;
 
-/// A query's answer, or `None` when the service leaves it unanswered.
-/// Dropping this future cancels the query. Services must keep any work they
-/// start owned by the future, so a closed connection cannot leave it running.
-pub type QueryFuture = Pin<Box<dyn Future<Output = Option<Vec<u8>>> + Send>>;
-
 /// The DNS application shared by DNS over TLS and DNS over HTTPS.
 ///
 /// `query` receives a whole DNS message without stream framing, and the
-/// connection's client identity. It returns a whole response without framing.
+/// connection's client identity. It gives a step whose output is a whole
+/// response without framing, or `None` when the service leaves the query
+/// unanswered. The step runs in the connection's proc, and cancelling it
+/// withdraws the query, so a service keeps any work it starts in the step.
 /// The fronts retain framing, connection limits, cancellation and delivery:
 /// DoT sends each completed answer as a whole message, while DoH answers the
 /// corresponding HTTP request. The default service is [`ResolverHandle`].
-/// Async closures with these arguments also implement this trait.
+/// Closures with these arguments that give a step also implement this
+/// trait.
 pub trait QueryService: Send + Sync + 'static {
-    /// Answer one query in the connection's world context.
-    fn query(&self, fcx: Cx, client: Client, message: Vec<u8>) -> QueryFuture;
+    /// The step that answers one query.
+    type Answer: Send + Unpin + 'static;
+
+    /// The step that answers `message` from `client`.
+    fn query(&self, client: Client, message: Vec<u8>) -> Self::Answer;
 }
 
 impl QueryService for ResolverHandle {
-    fn query(&self, fcx: Cx, client: Client, message: Vec<u8>) -> QueryFuture {
-        let resolver = self.clone();
-        Box::pin(async move { resolver.query(&fcx, client, message).await })
+    type Answer = Answering;
+
+    fn query(&self, client: Client, message: Vec<u8>) -> Answering {
+        ResolverHandle::query(self, client, message)
     }
 }
 
-impl<F, Fut> QueryService for F
+impl<F, A> QueryService for F
 where
-    F: Fn(Cx, Client, Vec<u8>) -> Fut + Send + Sync + 'static,
-    Fut: Future<Output = Option<Vec<u8>>> + Send + 'static,
+    F: Fn(Client, Vec<u8>) -> A + Send + Sync + 'static,
+    A: Send + Unpin + 'static,
 {
-    fn query(&self, fcx: Cx, client: Client, message: Vec<u8>) -> QueryFuture {
-        Box::pin(self(fcx, client, message))
+    type Answer = A;
+
+    fn query(&self, client: Client, message: Vec<u8>) -> A {
+        self(client, message)
     }
 }
 
@@ -308,7 +313,10 @@ impl<Q: QueryService> Fronts<Q> {
     /// The default is `Chain<TlsLayer, Later<RunBoxed>>` through `Secure`.
     /// The application box contains `Chain<Framed<Queries, StreamMessage>,
     /// Queried>`; `Queried` invokes this query service.
-    pub fn dot(&self, host: Host) -> Host {
+    pub fn dot(&self, host: Host) -> Host
+    where
+        Q::Answer: RunStep<Output = Option<Vec<u8>>>,
+    {
         let tls = self.tls.clone();
         let port = Dot {
             front: Arc::new(self.front()),
@@ -327,7 +335,10 @@ impl<Q: QueryService> Fronts<Q> {
     /// with the application box containing `Http = Switch<Detect, Versions>`.
     /// `Http` chooses HTTP/1's `Switch` or HTTP/2's
     /// `Chain<Http2, Children<Respond, Top, Opening>>`; their handlers invoke this service.
-    pub fn doh(&self, host: Host) -> Host {
+    pub fn doh(&self, host: Host) -> Host
+    where
+        Q::Answer: RunStep<Output = Option<Vec<u8>>>,
+    {
         let server = || {
             let server = httpd::Server::new(Doh {
                 front: Arc::new(self.front()),
@@ -352,7 +363,7 @@ impl<Q: QueryService> Fronts<Q> {
         host
     }
 
-    fn front(&self) -> Front {
+    fn front(&self) -> Front<Q> {
         Front {
             resolver: self.resolver.clone(),
             at: self.at,
@@ -363,8 +374,8 @@ impl<Q: QueryService> Fronts<Q> {
 }
 
 /// What both fronts put queries to.
-struct Front {
-    resolver: Arc<dyn QueryService>,
+struct Front<Q> {
+    resolver: Arc<Q>,
     at: Option<IpAddr>,
     #[cfg(feature = "explore")]
     mutation: DnsMutation,
@@ -401,7 +412,7 @@ macro_rules! without {
     };
 }
 
-impl Front {
+impl<Q> Front<Q> {
     /// The client a query over `conn` is from. `None` for a connection
     /// with no addresses, which no network made.
     fn client(&self, conn: &ConnInfo) -> Option<Client> {
@@ -432,17 +443,17 @@ const QUERIES: usize = 32;
 
 /// The stack of one DNS over TLS connection, over TLS or a plain
 /// connection: DNS stream framing, then [`Queried`].
-type DotStack = Chain<Framed<Queries, StreamMessage>, Queried>;
+type DotStack<Q> = Chain<Framed<Queries, StreamMessage>, Queried<Q>>;
 
 /// DNS over TLS on one port.
-struct Dot {
-    front: Arc<Front>,
+struct Dot<Q> {
+    front: Arc<Front<Q>>,
     tls_layer: tls::Factory,
 }
 
-impl Dot {
+impl<Q: QueryService> Dot<Q> {
     /// The stack for the connection `conn`, under the network's `limits`.
-    fn queries(&self, conn: &ConnInfo, limits: &Limits) -> DotStack {
+    fn queries(&self, conn: &ConnInfo, limits: &Limits) -> DotStack<Q> {
         Chain::new(
             Framed::new(Queries::new(DnsFraming::Stream)),
             Queried::new(self.front.clone(), conn, limits.dns_tcp_idle),
@@ -450,7 +461,11 @@ impl Dot {
     }
 }
 
-impl Application for Dot {
+impl<Q> Application for Dot<Q>
+where
+    Q: QueryService,
+    Q::Answer: RunStep<Output = Option<Vec<u8>>>,
+{
     /// The same stack over a connection with no TLS in front.
     fn serve_connection(
         &self,
@@ -479,8 +494,12 @@ impl Application for Dot {
     }
 }
 
-impl From<Dot> for Port {
-    fn from(dot: Dot) -> Self {
+impl<Q> From<Dot<Q>> for Port
+where
+    Q: QueryService,
+    Q::Answer: RunStep<Output = Option<Vec<u8>>>,
+{
+    fn from(dot: Dot<Q>) -> Self {
         let tls = dot.tls_layer.clone();
         let mut port = Port::new(dot);
         port.tls_factory = tls;
@@ -511,9 +530,9 @@ struct Quiet;
 /// §3.4), or once the client has ended its direction and every answer is
 /// written.
 #[derive(Audit)]
-struct Queried {
+struct Queried<Q: QueryService> {
     #[audit(skip)]
-    front: Arc<Front>,
+    front: Arc<Front<Q>>,
     /// Who the queries are from. `None` for a connection with no
     /// addresses, which no network made: its queries go nowhere.
     #[audit(skip)]
@@ -527,7 +546,7 @@ struct Queried {
     /// The numbers of the queries with the resolver, or waiting in `work`
     /// to go to it.
     asking: Vec<u64>,
-    work: VecDeque<OwnedWork<Ask>>,
+    work: VecDeque<OwnedWork<Ask<Q>>>,
     /// Answers the framing below has not taken yet, in the order they came.
     answers: VecDeque<Owned<StreamMessage>>,
     /// The idle time has started: the [`Quiet`] timer is armed.
@@ -538,10 +557,10 @@ struct Queried {
     end_sent: bool,
 }
 
-impl Queried {
+impl<Q: QueryService> Queried<Q> {
     /// The queries of the connection `conn` to the resolver `front` puts
     /// them to, closed after `idle` with none waiting.
-    fn new(front: Arc<Front>, conn: &ConnInfo, idle: Duration) -> Queried {
+    fn new(front: Arc<Front<Q>>, conn: &ConnInfo, idle: Duration) -> Queried<Q> {
         Queried {
             client: front.client(conn),
             front,
@@ -577,12 +596,12 @@ impl Queried {
     }
 }
 
-impl Layer for Queried {
+impl<Q: QueryService> Layer for Queried<Q> {
     type Lower = QueryPort;
     type Upper = Top;
     type Report = Infallible;
     type Timer = Quiet;
-    type Work = OwnedWork<Ask>;
+    type Work = OwnedWork<Ask<Q>>;
     type Done = Answered;
     type Error = Infallible;
 
@@ -706,29 +725,25 @@ impl Layer for Queried {
         None
     }
 
-    fn take_work(&mut self) -> Option<OwnedWork<Ask>> {
+    fn take_work(&mut self) -> Option<OwnedWork<Ask<Q>>> {
         self.work.pop_front()
     }
 }
 
-/// The resolver's answer to one query, on its way: the resolver's code,
-/// run as a task of the run.
-type Asking = Spawned<Option<Vec<u8>>>;
-
 /// One query of a DNS over TLS connection, with the resolver until it
-/// answers.
+/// answers: the service's step, run in the connection's proc.
 #[derive(Audit)]
-struct Ask {
+struct Ask<Q: QueryService> {
     generation: u64,
     #[audit(skip)]
-    resolver: Arc<dyn QueryService>,
+    resolver: Arc<Q>,
     #[audit(skip)]
     query: Option<(Client, Vec<u8>)>,
     /// What the query holds while the resolver has it, then what its
     /// answer holds.
     charge: Option<Charge>,
     #[audit(skip)]
-    asking: Option<Asking>,
+    asking: Option<Q::Answer>,
 }
 
 /// What became of one query.
@@ -747,17 +762,19 @@ enum Outcome {
     Budget,
 }
 
-impl<S: Spawn, P> Step<S, P> for Ask {
+impl<S, P, Q> Step<S, P> for Ask<Q>
+where
+    Q: QueryService,
+    Q::Answer: Step<S, P, Output = Option<Vec<u8>>>,
+{
     type Output = Answered;
 
     fn step(&mut self, env: &mut WorldEnv<'_, S, P>) -> Poll<Answered> {
         if let Some((client, query)) = self.query.take() {
-            let resolver = self.resolver.clone();
-            self.asking = Some(Spawned::new(move |fcx| resolver.query(fcx, client, query)));
+            self.asking = Some(self.resolver.query(client, query));
         }
         let answer = match &mut self.asking {
-            // A query whose code was cancelled is unanswered.
-            Some(asking) => ready!(asking.step(env)).ok().flatten(),
+            Some(asking) => ready!(asking.step(env)),
             None => None,
         };
         self.asking = None;
@@ -792,20 +809,29 @@ impl<S: Spawn, P> Step<S, P> for Ask {
     }
 }
 
-impl<S: Spawn, P> LayerWork<S, P> for Ask {}
+impl<S, P, Q> LayerWork<S, P> for Ask<Q>
+where
+    Q: QueryService,
+    Q::Answer: Step<S, P, Output = Option<Vec<u8>>>,
+{
+}
 
 // ---------------------------------------------------------------------------
 // DNS over HTTPS
 
 /// DNS over HTTPS for one resolver: RFC 8484 at `/dns-query`, for the
 /// fronts' names and the address, and the world's fallback for the rest.
-struct Doh {
-    front: Arc<Front>,
+struct Doh<Q> {
+    front: Arc<Front<Q>>,
     names: Vec<LowerName>,
     fallback: Option<Arc<dyn Handler>>,
 }
 
-impl Handler for Doh {
+impl<Q> Handler for Doh<Q>
+where
+    Q: QueryService,
+    Q::Answer: RunStep<Output = Option<Vec<u8>>>,
+{
     fn call(&self, request: fictionet::stdlib::web::Request, ex: &mut Exchange<'_>) -> Reply {
         let conn = ex.conn();
         let client = self
@@ -830,10 +856,12 @@ impl Handler for Doh {
             }
         };
         let responses = ex.responses().clone();
-        let resolver = self.front.resolver.clone();
+        let answering = self.front.resolver.query(client, query);
         Reply::Later(Box::new(move |fcx| {
             Box::pin(async move {
-                let Some(answer) = resolver.query(fcx, client, query).await else {
+                // A request whose region is cancelled gets no answer.
+                let answer = fcx.race(None, fcx.run(answering)).await.ok().flatten();
+                let Some(answer) = answer else {
                     let refusal =
                         Refusal::Text(StatusCode::BAD_REQUEST, "The query is not a DNS query.\n");
                     return Ok(refusal.response(&responses));
@@ -883,7 +911,7 @@ impl Refusal {
     }
 }
 
-impl Doh {
+impl<Q> Doh<Q> {
     /// Whether this resolver answers `request` over `conn`: a name the
     /// client sent with SNI must be one of its names, and the request's
     /// host must be one of them or the address it arrived at.
@@ -1034,24 +1062,29 @@ mod tests {
     //! with what. The tests compare what the client reads with what the
     //! resolver answered, never fixed bytes.
 
-    use super::super::Recursive;
     use super::*;
     use fictionet::stdlib::codec::{Decode, Step};
     use fictionet::stdlib::layer::Budget;
     use fictionet::stdlib::layer::{Harness, Side};
-    use fictionet::stdlib::services::dns::WallClock;
-    use fictionet::stdlib::services::dns::resolver::Config;
     use fictionet::sync::Mutex;
+    use fictionet::world::{Done, done};
     use fictionet::{Entropy, Seed, SeededEntropy};
 
     const IDLE: Duration = Duration::from_secs(10);
 
-    fn harness(budget: Budget) -> Harness<DotStack> {
-        let clock = WallClock {
-            start: SystemTime::UNIX_EPOCH,
-        };
+    /// The resolver's part, which the tests play: a query is answered with
+    /// what the test hands its work.
+    type Service = fn(Client, Vec<u8>) -> Done<Option<Vec<u8>>>;
+
+    /// A service that leaves each query unanswered, for work the test
+    /// does not answer itself.
+    fn unanswering(_: Client, _: Vec<u8>) -> Done<Option<Vec<u8>>> {
+        done(None)
+    }
+
+    fn harness(budget: Budget) -> Harness<DotStack<Service>> {
         let front = Arc::new(Front {
-            resolver: Arc::new(Recursive::new(Config::new(), clock).handle()),
+            resolver: Arc::new(unanswering as Service),
             at: None,
             #[cfg(feature = "explore")]
             mutation: DnsMutation::None,
@@ -1081,7 +1114,7 @@ mod tests {
     }
 
     /// The client sends `bytes` in pieces of 1 to 7 octets.
-    fn push_cut(h: &mut Harness<DotStack>, bytes: &[u8], seed: u64) {
+    fn push_cut<Q: QueryService>(h: &mut Harness<DotStack<Q>>, bytes: &[u8], seed: u64) {
         let cuts = SeededEntropy::new(Seed::from_u64(seed));
         let mut at = 0;
         while at < bytes.len() {
@@ -1109,10 +1142,10 @@ mod tests {
 
     /// Queries the test took from the stack. Each holds the stack's charge
     /// for its query, so the harness audits them while the test keeps them.
-    type Asks = Arc<Mutex<Vec<OwnedWork<Ask>>>>;
+    type Asks<Q = Service> = Arc<Mutex<Vec<OwnedWork<Ask<Q>>>>>;
 
     /// The queries the stack has handed the resolver since last asked.
-    fn asks(h: &mut Harness<DotStack>) -> Asks {
+    fn asks<Q: QueryService>(h: &mut Harness<DotStack<Q>>) -> Asks<Q> {
         let mut asks = Vec::new();
         while let Some(work) = h.work() {
             // The framing asks for no work.
@@ -1122,7 +1155,7 @@ mod tests {
         h.hold(Mutex::new(asks))
     }
 
-    fn query_of(ask: &OwnedWork<Ask>) -> &[u8] {
+    fn query_of<Q: QueryService>(ask: &OwnedWork<Ask<Q>>) -> &[u8] {
         &ask.work.query.as_ref().expect("not yet polled").1
     }
 
@@ -1150,7 +1183,7 @@ mod tests {
     async fn answering(fcx: &Cx, asks: &Asks, i: usize, answer: Option<Vec<u8>>) -> Answered {
         let mut ask = asks.lock().remove(i);
         ask.work.query = None;
-        ask.work.asking = Some(Spawned::new(move |_: Cx| async move { answer }));
+        ask.work.asking = Some(done(answer));
         fcx.run(ask).await
     }
 
@@ -1160,12 +1193,12 @@ mod tests {
             let local: SocketAddr = "192.0.2.1:853".parse().unwrap();
             let peer: SocketAddr = "198.51.100.7:40000".parse().unwrap();
             let resolver_ip: IpAddr = "192.0.2.53".parse().unwrap();
-            let service = move |_: Cx, client: Client, mut query: Vec<u8>| async move {
+            let service = move |client: Client, mut query: Vec<u8>| {
                 assert_eq!(client.peer, peer);
                 assert_eq!(client.local, SocketAddr::new(resolver_ip, local.port()));
                 assert_eq!(client.transport, Transport::Tcp);
                 query.reverse();
-                Some(query)
+                done(Some(query))
             };
             let fronts = Fronts::new(service, |_| panic!("no handshake in this harness"))
                 .resolver_at(resolver_ip);

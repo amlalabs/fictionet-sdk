@@ -11,7 +11,7 @@ use fictionet::stdlib::protocols::dns::op::{Message, MessageType};
 use fictionet::stdlib::services::tls::{self, Handshake};
 use fictionet::stdlib::world::net::dns::encrypted::{DnsMutation, Fronts};
 use fictionet::stdlib::world::net::{Host, Net, Pools};
-use fictionet::{Cx, Seed};
+use fictionet::{AsyncState, RunProc, Seed};
 use fictionet_buf::Audit;
 use std::collections::{BTreeMap, VecDeque};
 use std::convert::Infallible;
@@ -66,6 +66,26 @@ struct Seen {
 #[derive(Default)]
 struct Pending {
     waiters: Vec<Waker>,
+}
+
+/// The replacement service's answer: a step that polls its function with
+/// the waker of the run's task it is stepped in, which the other query
+/// wakes once this one may be answered.
+struct Polled<F>(F);
+
+impl<F> fictionet::world::Step<AsyncState, RunProc> for Polled<F>
+where
+    F: FnMut(&Waker) -> Poll<Option<Vec<u8>>>,
+{
+    type Output = Option<Vec<u8>>;
+
+    fn step(
+        &mut self,
+        env: &mut fictionet::world::Env<'_, AsyncState, RunProc>,
+    ) -> Poll<Option<Vec<u8>>> {
+        let waker = env.task_waker();
+        (self.0)(&waker)
+    }
 }
 
 #[derive(Audit)]
@@ -327,7 +347,7 @@ fn episode(
     fictionet::block_on(fictionet::lab(Seed::from_u64(84), move |cx| async move {
         let service_seen = seen.clone();
         let pending = Arc::new(Mutex::new(Pending::default()));
-        let service = move |_: Cx, _: fictionet::stdlib::services::dns::Client, query: Vec<u8>| {
+        let service = move |_: fictionet::stdlib::services::dns::Client, query: Vec<u8>| {
             let seen = service_seen.clone();
             let pending = pending.clone();
             let id = Message::from_vec(&query).unwrap().metadata.id;
@@ -339,7 +359,7 @@ fn episode(
             for wake in pending.lock().unwrap().waiters.drain(..) {
                 wake.wake();
             }
-            poll_fn(move |task| {
+            Polled(move |task: &Waker| {
                 let mut seen = seen.lock().unwrap();
                 let order = if case.reverse && mode != Mode::HttpOne {
                     [IDS[1], IDS[0]]
@@ -349,7 +369,7 @@ fn episode(
                 if mode != Mode::HttpOne
                     && (seen.admitted.len() != 2 || order[seen.completed.len()] != id)
                 {
-                    pending.lock().unwrap().waiters.push(task.waker().clone());
+                    pending.lock().unwrap().waiters.push(task.clone());
                     return Poll::Pending;
                 }
                 seen.completed.push(id);
