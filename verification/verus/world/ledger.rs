@@ -781,6 +781,148 @@ verus! {
             Self::nodes_alike(before, after);
         }
 
+        /// The ledger with one held charge's holding listed last.
+        proof fn held_last(
+            &self, held: Map<(usize, u32), (NodeKey, nat)>, key: (usize, u32), rest: Seq<(NodeKey, nat)>, root: BudgetId,
+        )
+            requires self.tracks(listed(held) + rest, root), held.contains_key(key),
+            ensures self.tracks((listed(held.remove(key)) + rest).push(held[key]), root),
+        {
+            let nodes = self.node_map();
+            let first = listed(held) + rest;
+            let others = listed(held.remove(key)) + rest;
+            let moved = others.push(held[key]);
+            assert forall|id: NodeKey| held_under(nodes, moved, id) == held_under(nodes, first, id) by {
+                listed_without(nodes, held, key, id);
+                held_joined(nodes, listed(held), rest, id);
+                held_joined(nodes, listed(held.remove(key)), rest, id);
+                held_push(nodes, others, held[key], id);
+            }
+            assert forall|i: int| 0 <= i < listed(held).len() implies nodes.contains_key(#[trigger] listed(held)[i].0) by {
+                assert(first[i] == listed(held)[i]);
+            }
+            listed_names(held, nodes, key);
+            assert forall|other: (usize, u32)| #[trigger] held.remove(key).dom().contains(other)
+                implies nodes.contains_key(held.remove(key)[other].0) by {
+                listed_names(held, nodes, other);
+            }
+            listed_live(held.remove(key), nodes);
+            assert forall|i: int| 0 <= i < moved.len() implies nodes.contains_key(#[trigger] moved[i].0) by {
+                let kept = listed(held.remove(key)).len();
+                if i < kept {
+                    assert(moved[i] == listed(held.remove(key))[i]);
+                } else if i < others.len() {
+                    assert(moved[i] == rest[i - kept]);
+                    assert(first[listed(held).len() + (i - kept)] == rest[i - kept]);
+                }
+            }
+            self.tracks_alike(first, moved, root);
+        }
+
+        /// A new held charge, counted against its node and every node
+        /// above it, keeps the ledger.
+        pub(in crate::world) proof fn charge_held_tracks(
+            before: Self, after: Self, charge: Charge, rest: Seq<(NodeKey, nat)>, root: BudgetId,
+        )
+            requires before.tracks(listed(before.charge_holdings()) + rest, root),
+                before.charged(after, charge.node_of(), charge.bytes_of()), after.valid_tree(),
+                before.held_added(after, charge), before.node_map().contains_key(charge.node_of().identity()),
+            ensures after.tracks(listed(after.charge_holdings()) + rest, root),
+                after.waits_kept() == before.waits_kept(),
+                after.node_map().dom() == before.node_map().dom(),
+        {
+            let nodes = after.node_map();
+            let (old, new) = (before.charge_holdings(), after.charge_holdings());
+            let key = Self::place_of(charge);
+            let holding = (charge.node.identity(), charge.bytes as nat);
+            let first = listed(old) + rest;
+            let pushed = first.push(holding);
+            let second = listed(new) + rest;
+            Self::charge_tracks(before, after, first, root, charge.node, charge.bytes);
+            assert(old.remove(key) =~= old);
+            assert(new.remove(key) =~= old);
+            assert forall|id: NodeKey| held_under(nodes, second, id) == held_under(nodes, pushed, id) by {
+                listed_apart(nodes, old, new, key, id);
+                held_joined(nodes, listed(old), rest, id);
+                held_joined(nodes, listed(new), rest, id);
+                held_push(nodes, first, holding, id);
+            }
+            assert forall|i: int| 0 <= i < listed(old).len() implies nodes.contains_key(#[trigger] listed(old)[i].0) by {
+                assert(pushed[i] == listed(old)[i]);
+            }
+            assert(pushed[pushed.len() - 1] == holding);
+            assert forall|other: (usize, u32)| #[trigger] new.dom().contains(other) implies nodes.contains_key(new[other].0) by {
+                if other != key {
+                    listed_names(old, nodes, other);
+                }
+            }
+            listed_live(new, nodes);
+            assert forall|i: int| 0 <= i < second.len() implies nodes.contains_key(#[trigger] second[i].0) by {
+                let listed_new = listed(new).len();
+                if i < listed_new {
+                    assert(second[i] == listed(new)[i]);
+                } else {
+                    assert(second[i] == rest[i - listed_new]);
+                    assert(pushed[listed(old).len() + (i - listed_new)] == rest[i - listed_new]);
+                }
+            }
+            after.tracks_alike(pushed, second, root);
+        }
+
+        /// A charge the tree no longer holds, or holds on a node that is
+        /// there, can be given back: every node above it counts its bytes.
+        pub(in crate::world) proof fn let_go_returnable(
+            &self, after: Self, charge: Charge, rest: Seq<(NodeKey, nat)>, root: BudgetId,
+        )
+            requires self.tracks(listed(self.charge_holdings()) + rest, root), self.charges_kept(),
+                self.holds(charge) ==> self.held_removed(after, charge),
+                !self.holds(charge) ==> after == *self && self.lookup(charge.node_of()) is None,
+            ensures after.valid_tree(), after.charge_returnable(charge),
+        {
+            let held = self.charge_holdings();
+            if self.holds(charge) {
+                let key = Self::place_of(charge);
+                self.held_last(held, key, rest, root);
+                let moved = (listed(held.remove(key)) + rest).push(held[key]);
+                self.owned_refundable(moved, root, moved.len() - 1, charge.node, charge.bytes);
+                Self::nodes_alike(*self, after);
+            } else {
+                self.tracks_live(listed(held) + rest, root);
+                self.lookup_map(charge.node);
+            }
+        }
+
+        /// Giving back a charge the tree was made to let go of keeps the
+        /// ledger, without the charge's holding.
+        pub(in crate::world) proof fn release_held_tracks(
+            before: Self, between: Self, after: Self, charge: Charge, freed: bool,
+            rest: Seq<(NodeKey, nat)>, root: BudgetId,
+        )
+            requires before.tracks(listed(before.charge_holdings()) + rest, root), before.charges_kept(),
+                before.holds(charge) ==> before.held_removed(between, charge),
+                !before.holds(charge) ==> between == before && before.lookup(charge.node_of()) is None,
+                between.returned_charge(after, charge, freed), between.nodes_only(after), after.valid_tree(),
+            ensures after.tracks(listed(after.charge_holdings()) + rest, root),
+                after.waits_kept() == before.waits_kept(),
+                after.node_map().dom() == before.node_map().dom(),
+                forall|other: Charge| after.holds(other) == between.holds(other),
+                after.charges_kept() == between.charges_kept(),
+        {
+            let held = before.charge_holdings();
+            Self::nodes_alike(before, between);
+            if before.holds(charge) {
+                let key = Self::place_of(charge);
+                before.held_last(held, key, rest, root);
+                let moved = (listed(held.remove(key)) + rest).push(held[key]);
+                Self::release_tracks(between, after, moved, root, moved.len() - 1, charge.node, charge.bytes);
+                assert(moved.remove(moved.len() - 1) =~= listed(held.remove(key)) + rest);
+            } else {
+                before.tracks_live(listed(held) + rest, root);
+                before.lookup_map(charge.node);
+                Self::stale_release_tracks(between, after, listed(held) + rest, root, charge.node, charge.bytes);
+            }
+        }
+
         /// Everything but the held charges is as in `before`.
         pub(in crate::world) open(super) spec fn unchanged_but_charges(&self, before: Self) -> bool {
             *self == (Budgets { charges: self.charges, ..before })
