@@ -963,6 +963,42 @@ fn an_ask_is_answered_and_its_proc_readied() {
     assert_eq!(world.deadline(), None);
 }
 
+#[test]
+fn an_ask_waited_on_again_keeps_its_id_and_readies_its_proc_for_each_answer() {
+    let mut world: World<Asking, Proc<Asking>> = World::new(Asking::default());
+    let mut asked = None;
+    world.spawn(
+        None,
+        script::<Asking>(move |env| {
+            let id = match asked {
+                Some(id) => id,
+                None => {
+                    let id = env.ask();
+                    env.state().requests.push_back((id, 0));
+                    asked = Some(id);
+                    id
+                }
+            };
+            // Notes 1 for each answer taken, under the same id each time.
+            if env.ask_again(id) == Some(true) {
+                note(env, 1);
+            }
+            Poll::Pending
+        }),
+    );
+    world.step(at(0)).unwrap();
+    assert_eq!(world.deadline(), None, "it waits for the answer");
+    let (id, _) = world.state_mut().requests.pop_front().unwrap();
+    for round in 1..=3 {
+        world.answer(id);
+        assert_eq!(world.deadline(), Some(world.now()), "the answer readies it");
+        world.step(at(round)).unwrap();
+        assert_eq!(world.state().log.0.len(), round as usize);
+        assert_eq!(world.deadline(), None, "it waits for the next answer");
+    }
+    assert_eq!(world.view().asks().count(), 1, "one ask, kept");
+}
+
 /// Charges `need` bytes, holds them until `until`, then gives them back.
 /// Notes its tag when it gets its charge.
 fn charger(tag: u32, need: usize, until: Instant) -> Proc<Log> {
