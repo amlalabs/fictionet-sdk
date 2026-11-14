@@ -251,13 +251,15 @@ stage in the key fixes. Its control, an asker that wakes itself at once
 instead of waiting, is found on the set walk as a cycle with the clock
 still.
 
-The verdicts below came from the set walk before it had the cycle check,
-so they are safety and deadlock only, and liveness at these bounds is
-open until they are run again with it.
+Each verdict below names the commit it ran on and whether it had the
+cycle check.
 
-- Four runners once each: holds on the set walk, safety and deadlock
-  only, at 5,566,315 states, and at 34,480,208 with a spurious failure.
-  Liveness open.
+- Four runners once each, on 6c30249ba with the cycle check: holds on
+  the set walk at 5,566,315 states and 16,674,219 transitions (97 s):
+  every state checked, no lost wake, no runner woken in a loop.
+- Four runners once each with a spurious failure: holds on the set walk
+  at 34,480,208 states, safety and deadlock only, from before the cycle
+  check. Liveness open.
 - Three runners twice each, with and without a spurious failure, and
   four runners twice each, as the model ran them: these do not finish
   under the 6 GB the explorer runs in. Three runners twice each without
