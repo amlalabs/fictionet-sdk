@@ -984,7 +984,8 @@ impl<H: Handler> Server<H> {
                 Err(
                     stack::StackError::Layer(_)
                     | stack::StackError::Timer { .. }
-                    | stack::StackError::Unmoved { .. },
+                    | stack::StackError::Unmoved { .. }
+                    | stack::StackError::Panicked(_),
                 ) => Ended::Failed,
             };
             handler.observe(

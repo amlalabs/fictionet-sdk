@@ -263,6 +263,11 @@ impl<'w, S, P> Env<'w, S, P> {
 
     /// Whether `end` is this proc's to use. If it is not, the step has
     /// misstepped with [`Misstep::ForeignEnd`].
+    #[cfg_attr(all(verus_keep_ghost, verus_world), vstd::prelude::verus_spec(result =>
+        ensures result == old(self).core.uses(old(self).me, end),
+            result ==> old(self).unmoved(&*final(self)),
+            !result ==> old(self).misstepped(&*final(self), Misstep::ForeignEnd(end)),
+    ))]
     fn mine(&mut self, end: LinkEnd) -> bool {
         let mine = self.core.may_use(self.me, end);
         if !mine {
@@ -273,6 +278,13 @@ impl<'w, S, P> Env<'w, S, P> {
 
     /// Whether `node` is this proc's budget node or one under it. If it is
     /// not, the step has misstepped with [`Misstep::NodeOutsideTree`].
+    #[cfg_attr(all(verus_keep_ghost, verus_world), vstd::prelude::verus_spec(result =>
+        ensures result == (node.identity() == old(self).budget.identity()
+                || old(self).core.budgets.parents_reach(
+                    node, old(self).budget, old(self).core.budgets.node_count())),
+            result ==> old(self).unmoved(&*final(self)),
+            !result ==> old(self).misstepped(&*final(self), Misstep::NodeOutsideTree(node)),
+    ))]
     fn in_tree(&mut self, node: BudgetId) -> bool {
         let inside = node == self.budget || self.core.budgets.is_under(node, self.budget);
         if !inside {
@@ -283,6 +295,11 @@ impl<'w, S, P> Env<'w, S, P> {
 
     /// Whether `full`, the arena found full if any, is none. If it names
     /// one, the step has misstepped with [`Misstep::ArenaFull`].
+    #[cfg_attr(all(verus_keep_ghost, verus_world), vstd::prelude::verus_spec(result =>
+        ensures result == full.is_none(),
+            result ==> old(self).unmoved(&*final(self)),
+            !result ==> old(self).misstepped(&*final(self), Misstep::ArenaFull(full.unwrap())),
+    ))]
     fn room_in(&mut self, full: Option<Arena>) -> bool {
         match full {
             Some(arena) => {
@@ -360,6 +377,13 @@ impl<'w, S, P> Env<'w, S, P> {
     ///
     /// [`Misstep::ForeignEnd`] if `end` belongs to another proc: no wait is
     /// declared.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), vstd::prelude::verus_spec(
+        requires old(self).kept(),
+        ensures final(self).kept(), old(self).framed(&*final(self)),
+            !old(self).may_use(end)
+                ==> old(self).misstepped(&*final(self), Misstep::ForeignEnd(end)),
+            old(self).may_use(end) ==> final(self).reached().3 == old(self).reached().3,
+    ))]
     pub fn wait_taken(&mut self, end: LinkEnd) {
         if self.mine(end) {
             self.core.wait_taken(self.me, end);
@@ -494,6 +518,56 @@ impl<'w, S, P> Env<'w, S, P> {
         (read, post)
     }
 
+    /// Attaches a sandbox called `name`, whose largest packet is `mtu`
+    /// bytes, as [`World::attach`](super::World::attach) does, paid for by
+    /// a new node of `limit` bytes under the world's root: for a run, whose
+    /// tasks take sandboxes as they arrive and stand in for the world's
+    /// owner there. Returns the attachment, its node, and its world end,
+    /// which belongs to no proc. The caller holds the sandbox's name
+    /// outside the world, so an attachment still here under that name is
+    /// one whose sandbox has gone: it is detached first, and its node is
+    /// left for whoever made it to retire.
+    #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
+    pub(crate) fn attach_outside(
+        &mut self,
+        name: &str,
+        mtu: u16,
+        limit: usize,
+    ) -> Result<(super::AttachId, BudgetId, LinkEnd), crate::AttachError> {
+        if !self.room_in(self.core.nodes_full()) {
+            // The step has misstepped, which ends it: the error is never
+            // read as a name taken.
+            return Err(crate::AttachError::Taken);
+        }
+        let stale = self
+            .core
+            .attachments
+            .iter()
+            .find(|(_, attached)| attached.name == name)
+            .map(|(id, _)| super::AttachId(id));
+        if let Some(stale) = stale {
+            self.core.detach(stale);
+        }
+        self.declared.worked = true;
+        let node = self.core.add_budget(None, limit);
+        match self.core.attach(name, mtu, node) {
+            Ok(id) => {
+                let end = self.core.end(id).expect("the attachment was just made");
+                Ok((id, node, end))
+            }
+            Err(error) => {
+                self.core.retire_budget(node);
+                Err(error)
+            }
+        }
+    }
+
+    /// What the world's core holds, read only, for a test of a run.
+    #[cfg(test)]
+    pub(crate) fn view(&self) -> super::View<'_> {
+        super::View::of(self.core)
+    }
+
     /// Closes `end`, and the link with it. The end stays this proc's: it
     /// reads what was sent to it before, then [`Closed`].
     ///
@@ -567,6 +641,11 @@ impl<'w, S, P> Env<'w, S, P> {
 
     /// Whether `end` is an inbox's post end, which no proc takes. If it
     /// is, the step has misstepped with [`Misstep::PostEndTaken`].
+    #[cfg_attr(all(verus_keep_ghost, verus_world), vstd::prelude::verus_spec(result =>
+        ensures result == old(self).core.posts_to(end),
+            !result ==> old(self).unmoved(&*final(self)),
+            result ==> old(self).misstepped(&*final(self), Misstep::PostEndTaken(end)),
+    ))]
     fn post_taken(&mut self, end: LinkEnd) -> bool {
         let post = self.core.is_post(end);
         if post {

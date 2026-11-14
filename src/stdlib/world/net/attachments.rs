@@ -1,21 +1,20 @@
 use super::addresses::{Bind, Bindings};
 use super::hosts::Machines;
-use super::{PROTO_UDP, host_prefix, link};
+use super::{PROTO_UDP, host_prefix};
 use fictionet::stdlib::codec::Wire;
 use fictionet::stdlib::layer::Budget;
 use fictionet::stdlib::network::ip::{Header, Intake, Reassembly};
-use fictionet::stdlib::network::net::ElementId;
-use fictionet::stdlib::network::ports::{self, Ports};
+use fictionet::stdlib::network::net::{Dropped, Element, ElementId, Ending, Out, Plug, Role};
 use fictionet::stdlib::network::route::Prefix;
 use fictionet::stdlib::network::{ip, udp};
 use fictionet::stdlib::protocols::dhcp;
 use fictionet::sync::Mutex;
-use fictionet::{Attachment, Cx, End, Packet};
+use fictionet::time::Instant;
+use fictionet::{Attachment, Cx, Packet};
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::task::Poll;
 
 /// A sandbox attached to a network.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -60,7 +59,7 @@ pub(super) struct Hooks {
 }
 
 impl Hooks {
-    pub(super) fn refused(&self, fcx: &Cx, packet: &[u8], reason: super::Refusal) {
+    pub(super) fn refused(&self, now: Instant, packet: &[u8], reason: super::Refusal) {
         let Some(observe) = &self.refused_observe else {
             return;
         };
@@ -83,7 +82,7 @@ impl Hooks {
             ..Default::default()
         };
         observe(&super::RefusedPacket {
-            at: fcx.now(),
+            at: now,
             conn,
             from: header.src,
             to: header.dst,
@@ -92,10 +91,10 @@ impl Hooks {
         });
     }
 
-    fn attachment(&self, fcx: &Cx, sandbox: Sandbox, change: super::AttachmentChange) {
+    fn attachment(&self, now: Instant, sandbox: Sandbox, change: super::AttachmentChange) {
         if let Some(observe) = &self.attachment_observe {
             observe(&super::AttachmentObservation {
-                at: fcx.now(),
+                at: now,
                 sandbox,
                 change,
             });
@@ -183,18 +182,17 @@ pub(super) struct Destinations {
 }
 
 impl Context {
-    /// Attributes traffic from a route at `prefixes`, and passes on only
-    /// packets from sources the network routes back to it: see [`Routed`].
-    /// Returns the end to route `prefixes` to. A task in `fcx`'s region
-    /// carries packets between it and the sandbox, and the route detaches
-    /// when that task ends.
-    #[track_caller]
-    pub(super) fn routed(
+    /// A sandbox attached at a route of `prefixes`
+    /// ([`Net::route`](super::Net::route)): its filter, an element the
+    /// fabric opens, joins the router in a route for `prefixes`, and
+    /// passes on only packets from addresses the network routes back to
+    /// it ([`Kind::Routed`]).
+    pub(super) fn attach_routed(
         self: &Arc<Self>,
         fcx: &Cx,
         sandbox: Attachment,
         prefixes: Vec<Prefix>,
-    ) -> End {
+    ) {
         let owner = self.bindings.new_owner();
         self.hooks.attached.lock().insert(owner, None);
         let name: Arc<str> = Arc::from(sandbox.name());
@@ -213,43 +211,36 @@ impl Context {
         }
         drop(routes);
         self.hooks
-            .attachment(fcx, me, super::AttachmentChange::Attached);
-        let routed = Routed {
-            fcx: fcx.clone(),
-            name,
-            context: self.clone(),
+            .attachment(fcx.now(), me, super::AttachmentChange::Attached);
+        let filter = SandboxFilter::new(
+            self,
             owner,
-            prefixes,
-        };
-        let sandbox = End::from(sandbox);
-        let (outer, network) = link();
-        fcx.spawn(move |fcx| async move {
-            let mut ports = Ports::new(vec![sandbox, network]);
-            // Detaches before the route's links close.
-            let routed = routed;
-            carry(&fcx, &mut ports, |packet| routed.passes(packet)).await
-        });
-        outer
+            name,
+            fcx.now(),
+            Kind::Routed {
+                prefixes: prefixes.clone(),
+            },
+        );
+        let router = self.wires.router;
+        self.wires
+            .sandbox(fcx, sandbox.into(), router, Role::Route(prefixes), filter);
     }
 
-    /// A member sandbox attached: it joins its LAN at its address, with no
-    /// filter. A task in `fcx`'s region carries its packets to and from the
-    /// LAN. It detaches as any sandbox does when that task ends, which it
-    /// does once the LAN lets the task's end go: when the sandbox closes,
-    /// when another takes its address, or when it could not join.
-    #[track_caller]
-    pub(super) fn join_lan(
+    /// A member sandbox attached, taken with `budget`: its filter, an
+    /// element the fabric opens, joins its LAN at its address and passes
+    /// everything ([`Kind::Member`]).
+    pub(super) fn attach_member(
         self: &Arc<Self>,
         fcx: &Cx,
         name: &str,
         segment: ElementId,
         addr: IpAddr,
-        mut sandbox: Attachment,
+        sandbox: Attachment,
+        budget: Budget,
     ) {
-        let attached = Attached::new(self, fcx, &mut sandbox, Some(addr));
-        let hooks = &self.hooks;
+        let owner = attached(self, fcx, &sandbox, budget, Some(addr));
         let me = Sandbox {
-            id: attached.owner,
+            id: owner,
             name: Arc::from(name),
             addr: if let IpAddr::V4(a) = addr {
                 Some(a)
@@ -262,16 +253,39 @@ impl Context {
                 None
             },
         };
-        hooks.by_addr.lock().insert(addr, me.clone());
-        let sandbox = End::from(sandbox);
-        let (outer, network) = link();
-        fcx.spawn(move |fcx| async move {
-            // The member detaches after its links close.
-            let _attached = attached;
-            let mut ports = Ports::new(vec![sandbox, network]);
-            carry(&fcx, &mut ports, |_| true).await
-        });
-        self.wires.member(fcx, segment, addr, outer);
+        self.hooks.by_addr.lock().insert(addr, me);
+        let filter = SandboxFilter::new(
+            self,
+            owner,
+            Arc::from(name),
+            fcx.now(),
+            Kind::Member { addr },
+        );
+        self.wires
+            .sandbox(fcx, sandbox.into(), segment, Role::Member(addr), filter);
+    }
+
+    /// A sandbox on the sandboxes' subnet, taken with `budget`: its
+    /// filter, an element the fabric opens, joins the router in a route
+    /// with no prefix yet, and asks for each address the sandbox binds
+    /// ([`Kind::Subnet`]).
+    pub(super) fn attach_subnet(self: &Arc<Self>, fcx: &Cx, sandbox: Attachment, budget: Budget) {
+        let owner = attached(self, fcx, &sandbox, budget, None);
+        let name: Arc<str> = Arc::from(sandbox.name());
+        let filter = SandboxFilter::new(
+            self,
+            owner,
+            name,
+            fcx.now(),
+            Kind::Subnet {
+                bound: None,
+                bound6: None,
+                reassembly: Reassembly::default(),
+            },
+        );
+        let router = self.wires.router;
+        self.wires
+            .sandbox(fcx, sandbox.into(), router, Role::Route(Vec::new()), filter);
     }
 }
 
@@ -299,63 +313,6 @@ fn martian(addr: IpAddr) -> bool {
     }
 }
 
-/// A sandbox wired to the router at its prefixes
-/// ([`Net::route`](super::Net::route)), held by the task that carries its
-/// packets. That task passes packets as they are and keeps no state per
-/// source.
-///
-/// It passes on only packets from addresses the network routes back to
-/// it, as a router with strict reverse-path forwarding does (RFC 3704
-/// section 2.2). A route open to the internet carries packets with any
-/// source but a martian one, such as a loopback, multicast or broadcast
-/// address, which no router forwards. One that claims an address the
-/// network has elsewhere, such as a sandbox's or a host's, is dropped too:
-/// answers to it would go there.
-pub(super) struct Routed {
-    fcx: Cx,
-    /// The sandbox's attachment name.
-    name: Arc<str>,
-    context: Arc<Context>,
-    owner: u64,
-    prefixes: Vec<Prefix>,
-}
-
-impl Routed {
-    /// Whether `packet`, sent by the sandbox, comes from an address the
-    /// network routes back to it.
-    fn passes(&self, packet: &Packet) -> bool {
-        let destinations = &self.context.hooks.destinations;
-        ip::source(packet).is_some_and(|src| {
-            self.prefixes
-                .iter()
-                .any(|p| destinations.routes_to(*p, src))
-        })
-    }
-}
-
-impl Drop for Routed {
-    /// Resets the connections of every peer the route carried: the
-    /// sources the network routes to it
-    /// ([`Destinations::routes_to`]), as they are now.
-    fn drop(&mut self) {
-        let hooks = &self.context.hooks;
-        hooks.attached.lock().remove(&self.owner);
-        let sources = hooks
-            .destinations
-            .sources(std::mem::take(&mut self.prefixes));
-        (self.context.abort_peers)(&sources);
-        hooks.attachment(
-            &self.fcx,
-            Sandbox {
-                id: self.owner,
-                name: self.name.clone(),
-                addr: None,
-                addr_v6: None,
-            },
-            super::AttachmentChange::Detached,
-        );
-    }
-}
 /// A UDP packet with correct checksums.
 pub(super) fn udp_packet(
     src: Ipv4Addr,
@@ -401,212 +358,237 @@ fn to_dhcp_server(packet: &[u8], h: &Header, gateway: Ipv4Addr) -> Option<Option
     Some(dhcp::Message::parse(u.payload()).ok())
 }
 
-/// One attachment's time on the network, the same for a sandbox behind a
-/// filter and a LAN member. Made when it attaches, which gives it an id
-/// and its budget. Dropped when it detaches, which resets its connections,
-/// frees its addresses and its budget, and records `net.detached`.
-struct Attached {
-    fcx: Cx,
-    context: Arc<Context>,
-    owner: u64,
-    name: Arc<str>,
-    /// A LAN member's address. A filtered sandbox's are its leases.
+/// `sandbox` attached, behind a filter or as a LAN member: it gets an id,
+/// and `budget`, which it was taken with and which pays for its packets,
+/// goes with it, and `net.attached` is recorded. Returns its id.
+fn attached(
+    context: &Arc<Context>,
+    fcx: &Cx,
+    sandbox: &Attachment,
+    budget: Budget,
     fixed: Option<IpAddr>,
+) -> u64 {
+    let name: Arc<str> = Arc::from(sandbox.name());
+    let owner = context.bindings.new_owner();
+    context.hooks.attached.lock().insert(owner, Some(budget));
+    context.hooks.attachment(
+        fcx.now(),
+        Sandbox {
+            id: owner,
+            name,
+            addr: fixed.and_then(|addr| match addr {
+                IpAddr::V4(a) => Some(a),
+                IpAddr::V6(_) => None,
+            }),
+            addr_v6: fixed.and_then(|addr| match addr {
+                IpAddr::V6(a) => Some(a),
+                IpAddr::V4(_) => None,
+            }),
+        },
+        super::AttachmentChange::Attached,
+    );
+    owner
 }
 
-impl Attached {
-    /// `sandbox` attached: it gets its budget, which pays for its packets
-    /// from now on.
+/// One sandbox's filter: an element of the world's network, which the
+/// fabric opens as the sandbox attaches, between the sandbox's end
+/// ([`Role::Attachment`]) and its way out, a router's route or a LAN's
+/// member ([`Role::Gateway`] on its side). What comes in at its way out
+/// goes to the sandbox as it is; what the sandbox sends is filtered as its
+/// [`Kind`] says.
+///
+/// When the sandbox's end closes, it detaches: its connections are reset,
+/// its addresses freed, and `net.detached` recorded, and the fabric drops
+/// it with its route. Dropped before that, as when the fabric ends, it
+/// detaches as it goes.
+pub struct SandboxFilter {
+    context: Arc<Context>,
+    /// The attachment's id.
+    owner: u64,
+    /// Its attachment name.
+    name: Arc<str>,
+    /// Its plug to the router or the LAN.
+    way_out: Option<Plug>,
+    /// The plug of the sandbox's end.
+    sandbox: Option<Plug>,
+    kind: Kind,
+    /// It has detached.
+    gone: bool,
+    /// The last time it was called at: when it detaches if it is dropped,
+    /// which gives it no time.
+    seen: Instant,
+}
+
+/// What a sandbox's filter does with what the sandbox sends.
+pub(super) enum Kind {
+    /// A sandbox on the sandboxes' subnet: it binds addresses by DHCP or
+    /// by the first packet from each, and only packets from those reach
+    /// the network, whole, as the egress policy allows; the router routes
+    /// each address it binds to it.
+    Subnet {
+        bound: Option<Ipv4Addr>,
+        bound6: Option<Ipv6Addr>,
+        reassembly: Reassembly,
+    },
+    /// A sandbox at a route ([`Net::route`](super::Net::route)): it passes
+    /// on only packets from addresses the network routes back to it, as a
+    /// router with strict reverse-path forwarding does (RFC 3704 section
+    /// 2.2). A route open to the internet carries packets with any source
+    /// but a martian one, such as a loopback, multicast or broadcast
+    /// address, which no router forwards. One that claims an address the
+    /// network has elsewhere, such as a sandbox's or a host's, is dropped
+    /// too: answers to it would go there. It keeps no state per source.
+    Routed { prefixes: Vec<Prefix> },
+    /// A LAN member at its address: everything passes.
+    Member { addr: IpAddr },
+}
+
+impl SandboxFilter {
     fn new(
         context: &Arc<Context>,
-        fcx: &Cx,
-        sandbox: &mut Attachment,
-        fixed: Option<IpAddr>,
-    ) -> Attached {
-        let name: Arc<str> = Arc::from(sandbox.name());
-        let owner = context.bindings.new_owner();
-        let budget = fcx.budget(context.sandbox_budget);
-        // Only a connection from attach reads packets into blocks it pays
-        // for, and a build without `listen`, such as the browser's, has
-        // none.
-        #[cfg(all(feature = "listen", not(target_arch = "wasm32")))]
-        sandbox.pay_from(&budget);
-        context.hooks.attached.lock().insert(owner, Some(budget));
-        context.hooks.attachment(
-            fcx,
-            Sandbox {
-                id: owner,
-                name: name.clone(),
-                addr: fixed.and_then(|addr| {
-                    if let IpAddr::V4(addr) = addr {
-                        Some(addr)
-                    } else {
-                        None
-                    }
-                }),
-                addr_v6: fixed.and_then(|addr| {
-                    if let IpAddr::V6(addr) = addr {
-                        Some(addr)
-                    } else {
-                        None
-                    }
-                }),
-            },
-            super::AttachmentChange::Attached,
-        );
-        Attached {
-            fcx: fcx.clone(),
+        owner: u64,
+        name: Arc<str>,
+        now: Instant,
+        kind: Kind,
+    ) -> SandboxFilter {
+        SandboxFilter {
             context: context.clone(),
             owner,
             name,
-            fixed,
+            way_out: None,
+            sandbox: None,
+            kind,
+            gone: false,
+            seen: now,
         }
     }
-}
 
-impl Drop for Attached {
-    fn drop(&mut self) {
-        let context = &self.context;
-        context.hooks.attached.lock().remove(&self.owner);
-        let (bound, bound6) = match self.fixed {
-            Some(IpAddr::V4(a)) => (Some(a), None),
-            Some(IpAddr::V6(a)) => (None, Some(a)),
-            None => {
-                let bound = context.bindings.bound(self.owner);
-                (bound.v4, bound.v6)
-            }
-        };
-        let addrs: Vec<IpAddr> = bound
-            .map(IpAddr::V4)
-            .into_iter()
-            .chain(bound6.map(IpAddr::V6))
-            .collect();
-        if !addrs.is_empty() {
-            (context.abort_peers)(&|peer| addrs.contains(&peer));
-        }
-        context.bindings.release(self.owner);
-        let sandbox = Sandbox {
-            id: self.owner,
-            name: self.name.clone(),
-            addr: bound,
-            addr_v6: bound6,
-        };
-        context
-            .hooks
-            .attachment(&self.fcx, sandbox, super::AttachmentChange::Detached);
-    }
-}
-
-/// Carries packets between port 0, a sandbox's end, and port 1, the
-/// network's, passing on from the sandbox only the packets `passes`
-/// accepts. Ends when either side closes, or with [`Cancelled`] when
-/// `fcx`'s region is cancelled.
-///
-/// [`Cancelled`]: fictionet::Cancelled
-async fn carry(fcx: &Cx, ports: &mut Ports, passes: impl Fn(&Packet) -> bool) -> fictionet::Result {
-    loop {
-        match ports.next(fcx, None, |_| Poll::Pending).await? {
-            ports::Event::Packet(0, packet) => {
-                if passes(&packet) {
-                    ports.send(1, packet);
-                }
-            }
-            ports::Event::Packet(_, packet) => ports.send(0, packet),
-            ports::Event::Closed(_) | ports::Event::Extra => return Ok(()),
-            ports::Event::Timer => {}
-        }
-    }
-}
-
-/// One sandbox's filter, between its attachment and the router.
-pub(super) async fn filter(
-    fcx: Cx,
-    mut sandbox: Attachment,
-    context: Arc<Context>,
-) -> fictionet::Result {
-    let attached = Attached::new(&context, &fcx, &mut sandbox, None);
-    let name = attached.name.clone();
-    let mut f = Filter {
-        context: context.clone(),
-        owner: attached.owner,
-        name,
-        ports: Ports::new(vec![sandbox.into()]),
-        bound: None,
-        bound6: None,
-        route4: None,
-        route6: None,
-        reassembly: Reassembly::default(),
-    };
-
-    // Detaches before the filter's links close.
-    let _attached = attached;
-    loop {
-        let deadline = f.reassembly.next_expiry();
-        match f.ports.next(&fcx, deadline, |_| Poll::Pending).await? {
-            ports::Event::Packet(0, packet) => match ip::version(&packet) {
-                Some(6) => f.sent_v6(&fcx, packet),
-                _ => f.sent_v4(&fcx, packet),
-            },
-            ports::Event::Packet(_, packet) => f.ports.send(0, packet),
-            ports::Event::Closed(_) => return Ok(()),
-            ports::Event::Timer => {
-                f.reassembly.expire(fcx.now());
-                f.timed_out();
-            }
-            ports::Event::Extra => {}
-        }
-    }
-}
-
-struct Filter {
-    context: Arc<Context>,
-    owner: u64,
-    name: Arc<str>,
-    ports: Ports,
-    bound: Option<Ipv4Addr>,
-    bound6: Option<Ipv6Addr>,
-    route4: Option<usize>,
-    route6: Option<usize>,
-    reassembly: Reassembly,
-}
-
-impl Filter {
+    /// The sandbox, as the network's hooks name it.
     fn me(&self) -> Sandbox {
+        let (addr, addr_v6) = self.addrs();
         Sandbox {
             id: self.owner,
             name: self.name.clone(),
-            addr: self.bound,
-            addr_v6: self.bound6,
+            addr,
+            addr_v6,
         }
     }
 
-    fn bound_now(&mut self, fcx: &Cx, addr: IpAddr, by_dhcp: bool) {
-        let (router_side, mine) = link();
-        self.context
-            .wires
-            .route(fcx, vec![host_prefix(addr)], router_side);
-        let port = self.ports.add(mine);
+    /// The addresses it has: those it bound, or a member's own.
+    fn addrs(&self) -> (Option<Ipv4Addr>, Option<Ipv6Addr>) {
+        match &self.kind {
+            Kind::Subnet { bound, bound6, .. } => (*bound, *bound6),
+            Kind::Routed { .. } => (None, None),
+            Kind::Member {
+                addr: IpAddr::V4(a),
+            } => (Some(*a), None),
+            Kind::Member {
+                addr: IpAddr::V6(a),
+            } => (None, Some(*a)),
+        }
+    }
+
+    /// Detaches, once: resets its connections, frees what it held, and
+    /// records `net.detached` at `now`, with the frames its sandbox sent
+    /// that were `dropped` before the network could read them.
+    fn detach(&mut self, now: Instant, dropped: Dropped) {
+        if std::mem::replace(&mut self.gone, true) {
+            return;
+        }
+        let context = self.context.clone();
+        let hooks = &context.hooks;
+        hooks.attached.lock().remove(&self.owner);
+        match &mut self.kind {
+            Kind::Routed { prefixes } => {
+                // The connections of every peer the route carried: the
+                // sources the network routes to it, as they are now.
+                let sources = hooks.destinations.sources(std::mem::take(prefixes));
+                (context.abort_peers)(&sources);
+            }
+            Kind::Subnet { .. } | Kind::Member { .. } => {
+                // A subnet sandbox's addresses are its leases.
+                let (bound, bound6) = match self.kind {
+                    Kind::Subnet { .. } => {
+                        let bound = context.bindings.bound(self.owner);
+                        (bound.v4, bound.v6)
+                    }
+                    _ => self.addrs(),
+                };
+                let addrs: Vec<IpAddr> = bound
+                    .map(IpAddr::V4)
+                    .into_iter()
+                    .chain(bound6.map(IpAddr::V6))
+                    .collect();
+                if !addrs.is_empty() {
+                    (context.abort_peers)(&|peer| addrs.contains(&peer));
+                }
+                context.bindings.release(self.owner);
+            }
+        }
+        hooks.attachment(
+            now,
+            self.me(),
+            super::AttachmentChange::Detached { dropped },
+        );
+    }
+
+    /// Takes what the sandbox sent, as its kind says.
+    fn sent(&mut self, now: Instant, packet: Packet, out: &mut Out) {
+        let Some(way_out) = self.way_out else { return };
+        match &self.kind {
+            Kind::Member { .. } => out.send(way_out, packet),
+            Kind::Routed { prefixes } => {
+                let destinations = &self.context.hooks.destinations;
+                let passes = ip::source(&packet)
+                    .is_some_and(|src| prefixes.iter().any(|p| destinations.routes_to(*p, src)));
+                if passes {
+                    out.send(way_out, packet);
+                }
+            }
+            Kind::Subnet { .. } => match ip::version(&packet) {
+                Some(6) => self.sent_v6(now, packet, out),
+                _ => self.sent_v4(now, packet, out),
+            },
+        }
+    }
+
+    /// Sends `packet` back to the sandbox.
+    fn back(&self, packet: Packet, out: &mut Out) {
+        if let Some(sandbox) = self.sandbox {
+            out.send(sandbox, packet);
+        }
+    }
+
+    /// Notes that the sandbox bound `addr`, and asks the router to route
+    /// it here.
+    fn bound_now(&mut self, now: Instant, addr: IpAddr, by_dhcp: bool, out: &mut Out) {
+        let Kind::Subnet { bound, bound6, .. } = &mut self.kind else {
+            return;
+        };
         match addr {
-            IpAddr::V4(a) => (self.bound, self.route4) = (Some(a), Some(port)),
-            IpAddr::V6(a) => (self.bound6, self.route6) = (Some(a), Some(port)),
+            IpAddr::V4(a) => *bound = Some(a),
+            IpAddr::V6(a) => *bound6 = Some(a),
+        }
+        if let Some(way_out) = self.way_out {
+            out.route(way_out, vec![host_prefix(addr)]);
         }
         let sandbox = self.me();
         let mut by_addr = self.context.hooks.by_addr.lock();
-        for a in self
-            .bound
+        for a in sandbox
+            .addr
             .map(IpAddr::V4)
             .into_iter()
-            .chain(self.bound6.map(IpAddr::V6))
+            .chain(sandbox.addr_v6.map(IpAddr::V6))
         {
             by_addr.insert(a, sandbox.clone());
         }
         drop(by_addr);
         self.context
             .hooks
-            .attachment(fcx, sandbox, super::AttachmentChange::Bound { by_dhcp });
+            .attachment(now, sandbox, super::AttachmentChange::Bound { by_dhcp });
     }
 
-    fn sent_v4(&mut self, fcx: &Cx, packet: Packet) {
+    fn sent_v4(&mut self, now: Instant, packet: Packet, out: &mut Out) {
         let context = self.context.clone();
         let gateway = context.bindings.subnet.gateway;
         let Some(h) = Header::parse(&packet).filter(|h| h.src.is_ipv4()) else {
@@ -615,24 +597,25 @@ impl Filter {
         let (IpAddr::V4(src), IpAddr::V4(dst)) = (h.src, h.dst) else {
             return;
         };
+        let (bound, _) = self.addrs();
         if let Some(message) = to_dhcp_server(&packet, &h, gateway) {
             let Some(message) = message else { return };
-            let inform_first = self.bound.is_none()
+            let inform_first = bound.is_none()
                 && message.message_type() == Some(dhcp::INFORM)
                 && context.bindings.may_bind(self.owner, src);
-            if !(src.is_unspecified() || Some(src) == self.bound || inform_first) {
+            if !(src.is_unspecified() || Some(src) == bound || inform_first) {
                 return;
             }
             let (reply, new) = context.bindings.dhcp(self.owner, src, &message);
             if let Some(a) = new {
-                self.bound_now(fcx, a.into(), true);
+                self.bound_now(now, a.into(), true, out);
             }
             if let Some(reply) = reply {
-                self.ports.send(0, reply);
+                self.back(reply, out);
             }
             return;
         }
-        match self.bound {
+        match bound {
             Some(a) if a == src => {}
             Some(_) => {
                 return;
@@ -641,7 +624,7 @@ impl Filter {
                 if context.bindings.bind(self.owner, src) != Bind::New {
                     return;
                 }
-                self.bound_now(fcx, src.into(), false);
+                self.bound_now(now, src.into(), false, out);
             }
         }
         if dst.is_broadcast() || dst.is_multicast() || dst.is_unspecified() {
@@ -650,10 +633,10 @@ impl Filter {
         if context.bindings.subnet.contains(dst) && dst != gateway {
             return;
         }
-        self.forward(fcx, self.route4, packet);
+        self.forward(now, packet, out);
     }
 
-    fn sent_v6(&mut self, fcx: &Cx, packet: Packet) {
+    fn sent_v6(&mut self, now: Instant, packet: Packet, out: &mut Out) {
         let context = self.context.clone();
         let Some(subnet) = context.bindings.subnet6 else {
             return;
@@ -667,7 +650,8 @@ impl Filter {
         if dst.is_multicast() || dst.is_unspecified() {
             return;
         }
-        match self.bound6 {
+        let (_, bound6) = self.addrs();
+        match bound6 {
             Some(a) if a == src => {}
             Some(_) => {
                 return;
@@ -676,13 +660,13 @@ impl Filter {
                 if context.bindings.bind6(self.owner, src) != Bind::New {
                     return;
                 }
-                self.bound_now(fcx, src.into(), false);
+                self.bound_now(now, src.into(), false, out);
             }
         }
         if subnet.contains(dst) && dst != subnet.gateway {
             return;
         }
-        self.forward(fcx, self.route6, packet);
+        self.forward(now, packet, out);
     }
 
     /// Answers the packets whose reassembly timed out after their first
@@ -692,20 +676,35 @@ impl Filter {
     /// whole, through this filter, so it answers for them, as it answers a
     /// refused packet for them. A packet bound anywhere else goes
     /// silently: no host there saw its fragments, and this filter is not a
-    /// host.
-    fn timed_out(&mut self) {
-        while let Some(first) = self.reassembly.take_expired() {
+    /// host. Then asks to be woken when the next reassembly expires.
+    fn timed_out(&mut self, out: &mut Out) {
+        let Kind::Subnet { reassembly, .. } = &mut self.kind else {
+            return;
+        };
+        let mut answers = Vec::new();
+        while let Some(first) = reassembly.take_expired() {
             if self.context.hooks.destinations.is_host(&first)
                 && let Some(answer) = ip::reassembly_time_exceeded(&first)
             {
-                self.ports.send(0, answer);
+                answers.push(answer);
             }
+        }
+        if let Some(at) = reassembly.next_expiry() {
+            out.wake_at(at);
+        }
+        for answer in answers {
+            self.back(answer, out);
         }
     }
 
-    fn forward(&mut self, fcx: &Cx, route: Option<usize>, packet: Packet) {
-        let intake = self.reassembly.push(packet.into_chunk(), fcx.now());
-        self.timed_out();
+    /// Sends on `packet`, a bound sandbox's, once whole and as the egress
+    /// policy allows.
+    fn forward(&mut self, now: Instant, packet: Packet, out: &mut Out) {
+        let Kind::Subnet { reassembly, .. } = &mut self.kind else {
+            return;
+        };
+        let intake = reassembly.push(packet.into_chunk(), now);
+        self.timed_out(out);
         let packet = match intake {
             Intake::Whole(p) => Packet::from_chunk(p),
             Intake::Waiting | Intake::Discarded => return,
@@ -714,7 +713,7 @@ impl Filter {
                     Packet::from_chunk(packet)
                 } else {
                     if let Some(answer) = answer {
-                        self.ports.send(0, Packet::from_chunk(answer));
+                        self.back(Packet::from_chunk(answer), out);
                     }
                     return;
                 }
@@ -736,13 +735,60 @@ impl Filter {
             {
                 self.context
                     .hooks
-                    .refused(fcx, &packet, super::Refusal::Policy);
+                    .refused(now, &packet, super::Refusal::Policy);
                 return;
             }
         }
-        if let Some(port) = route {
-            self.ports.send(port, packet);
+        if let Some(way_out) = self.way_out {
+            out.send(way_out, packet);
         }
+    }
+}
+
+impl Element for SandboxFilter {
+    fn forward(&mut self, now: Instant, from: Plug, packet: Packet, out: &mut Out) {
+        self.seen = now;
+        if Some(from) == self.sandbox {
+            self.sent(now, packet, out);
+        } else {
+            self.back(packet, out);
+        }
+    }
+
+    fn on_wake(&mut self, now: Instant, out: &mut Out) {
+        self.seen = now;
+        if let Kind::Subnet { reassembly, .. } = &mut self.kind {
+            reassembly.expire(now);
+        }
+        self.timed_out(out);
+    }
+
+    fn plug(&mut self, plug: Plug, role: Role, _: &mut Out) -> bool {
+        match role {
+            Role::Gateway if self.way_out.is_none() => self.way_out = Some(plug),
+            Role::Attachment if self.sandbox.is_none() => self.sandbox = Some(plug),
+            _ => return false,
+        }
+        true
+    }
+
+    fn closed(&mut self, now: Instant, plug: Plug, ending: &Ending) {
+        self.seen = now;
+        if Some(plug) == self.sandbox {
+            self.sandbox = None;
+            self.detach(now, ending.dropped);
+        }
+        if Some(plug) == self.way_out {
+            self.way_out = None;
+        }
+    }
+}
+
+impl Drop for SandboxFilter {
+    /// A filter dropped before its sandbox's end closed, as when the
+    /// fabric ends, detaches as it goes, at the last time it saw.
+    fn drop(&mut self) {
+        self.detach(self.seen, Dropped::default());
     }
 }
 

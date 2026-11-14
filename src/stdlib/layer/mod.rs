@@ -239,15 +239,6 @@ mod proofs;
 #[path = "../../../verification/layer/kani/resources.rs"]
 mod resource_proofs;
 
-pub use charged::{
-    BoundedMap, ChargedBytes, ChargedDeque, ChargedSegments, ChargedVec, FIRST_PLACES, IntoChunks,
-    Owned, Place,
-};
-pub use fictionet_buf::{
-    Audit, Budget, Budgets, Charge, Chunk, Held, Lease, MAX_DEPTH, Pool, Refusals, Waiter,
-    WakeTarget,
-};
-pub use work::{LayerWork, OwnedWork, WorkOwner, Works};
 pub use carrier::{
     ByteStream, Child, ChildId, Closing, CreditLease, Credited, Datagram, DatagramCommand,
     DatagramEvent, Datagrams, MessageCommand, MessageEvent, Messages, Mux, MuxCommand, MuxEvent,
@@ -256,25 +247,34 @@ pub use carrier::{
 pub use chain::Chain;
 #[cfg(feature = "explore")]
 pub use chain::ChainKey;
+pub use charged::{
+    BoundedMap, ChargedBytes, ChargedDeque, ChargedSegments, ChargedVec, FIRST_PLACES, IntoChunks,
+    Owned, Place,
+};
 #[cfg(feature = "explore")]
 pub use charged::{ChargedBytesKey, ChargedDequeKey, ChargedSegmentsKey, ChargedVecKey};
+pub use children::{ChildReport, ChildWork, Children, Overrun};
 #[cfg(feature = "explore")]
 pub use children::{ChildrenControl, ChildrenKey};
-pub use children::{ChildReport, ChildWork, Children, Overrun};
 pub use choice::Later;
 pub use driver::{Driver, DriverError, Observations, Within};
 pub use env::{Discard, Env, Observe};
 pub use fictionet::world::NotAfterNow;
+pub use fictionet_buf::{
+    Audit, Budget, Budgets, Charge, Chunk, Held, Lease, MAX_DEPTH, Pool, Refusals, Waiter,
+    WakeTarget,
+};
 pub use framed::{
     BoundedDecode, BoundedWire, BoundedWriter, Decoded, Framed, FramedError, Framing, WriteFailure,
 };
 pub use harness::{Harness, Worker};
 pub use observed::{Direction, ObservedEvent, ObservedStream, Source, Termination};
 pub use packet::{PacketCommand, PacketEvent, Packets, Whole};
+pub use switch::{Handoff, Handover, Successor, Switch};
 #[cfg(feature = "explore")]
 pub use switch::{SwitchControl, SwitchKey};
-pub use switch::{Handoff, Handover, Successor, Switch};
 pub use timers::{Armed, Lower, Nest, Refused, Same, Timetable, Upper};
+pub use work::{LayerWork, OwnedWork, WorkOwner, Works};
 
 /// One side of a boundary between protocols: what travels up through it,
 /// and what travels down.

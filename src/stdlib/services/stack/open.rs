@@ -1,15 +1,13 @@
 use std::collections::VecDeque;
-use std::task::{Context, Poll};
+use std::sync::Arc;
+use std::task::Poll;
 
-use fictionet::Cx;
-use fictionet::RunConnection;
-use fictionet::RunWork;
-use fictionet::run::TaskWaker;
 use fictionet::stdlib::layer::{
-    Admit, Budget, ByteStream, ChargedBytes, Chunk, Layer, StreamCommand, StreamEvent,
+    Admit, Budget, ByteStream, ChargedBytes, Chunk, Layer, LayerWork, StreamCommand, StreamEvent,
 };
 use fictionet::stdlib::network::{ConnError, Connection};
 use fictionet::world::Env;
+use fictionet::{Cx, RunWork, Waking};
 
 use super::live::{Halt, Live};
 use super::{StackError, StreamEnd, StreamLimits};
@@ -34,13 +32,18 @@ const WRITE: usize = 16 * 1024;
 /// time: the next write waits until the one before is written. Bytes the
 /// stack delivers wait for a read, up to 64 KiB; past that the stack's
 /// input waits, and with it the peer.
+///
+/// The runner moves on in the step of whoever reads, writes or flushes,
+/// with that step's `Env`, and a wake from outside the core wakes that
+/// proc. The stack's work runs there too, and is cancelled when the
+/// connection is dropped in a task of the run it was opened in.
 pub struct Opened<L: Layer<Lower = ByteStream, Upper = ByteStream>, C>
 where
     L::Work: RunWork,
 {
     live: Live<L, C>,
-    /// The context it was opened in, which its runner reaches the world
-    /// through.
+    /// The context it was opened in, through which a drop cancels the
+    /// stack's work.
     fcx: Cx,
     above: Above,
     /// End went to the stack.
@@ -147,9 +150,8 @@ impl Above {
 impl<L, C> Opened<L, C>
 where
     L: Layer<Lower = ByteStream, Upper = ByteStream>,
-    L::Work: RunWork<Output = L::Done>,
+    L::Work: RunWork,
     L::Error: Into<ConnError>,
-    C: RunConnection,
 {
     /// Runs `stack` over `conn` in the world of `fcx`, charging `budget`,
     /// with no idle or write limit: the connection's user decides how long
@@ -160,7 +162,7 @@ where
             write_timeout: None,
         };
         Opened {
-            live: Live::new(fcx, conn, stack, budget, limits),
+            live: Live::new(Arc::new(fcx.clone()), conn, stack, budget, limits),
             fcx: fcx.clone(),
             above: Above::default(),
             closing: false,
@@ -208,29 +210,34 @@ where
     }
 
     /// Moves the stack and its connection on until nothing more can move
-    /// now. `Pending` while it waits, with `cx` woken when it can move
-    /// again; `Ready` when reading or writing the connection failed, which
-    /// polling again retries, or with how the run ended: the stack's own
-    /// error the first time it gives up.
-    pub(crate) fn poll_run(
+    /// now, in the step of `env`. `Pending` while it waits, having declared
+    /// through `env` what moves it again; `Ready` when reading or writing
+    /// the connection failed, which stepping again retries, or with how the
+    /// run ended: the stack's own error the first time it gives up.
+    pub(crate) fn poll_run<S: Waking, P>(
         &mut self,
-        fcx: &Cx,
-        cx: &mut Context<'_>,
-    ) -> Poll<Result<Halt, StackError<L::Error>>> {
+        env: &mut Env<'_, S, P>,
+    ) -> Poll<Result<Halt, StackError<L::Error>>>
+    where
+        L::Work: LayerWork<S, P, Output = L::Done>,
+        C: Connection<S, P>,
+    {
+        // The connection may have moved to another proc since: a wake from
+        // outside goes to the proc that steps it now.
+        self.live.rebind(env);
         let above = &mut self.above;
         self.live
-            .poll(fcx, cx, &mut |event| above.take(event), &mut |_| {})
+            .poll(env, &mut |event| above.take(event), &mut |_| {})
     }
 
     /// Runs the stack in the step of `env`, with a failure as the
-    /// connection's error. The runner reaches the world through the lend,
-    /// so the step's `Env` is lent to it again for the run, and it waits
-    /// on the task's waker.
-    fn pump<S: TaskWaker<P>, P>(&mut self, env: &mut Env<'_, S, P>) -> Result<(), ConnError> {
-        let waker = env.state().task_waker();
-        let mut cx = Context::from_waker(&waker);
-        let fcx = self.fcx.clone();
-        let polled = S::lend_again(env, &fcx, || self.poll_run(&fcx, &mut cx));
+    /// connection's error.
+    fn pump<S: Waking, P>(&mut self, env: &mut Env<'_, S, P>) -> Result<(), ConnError>
+    where
+        L::Work: LayerWork<S, P, Output = L::Done>,
+        C: Connection<S, P>,
+    {
+        let polled = self.poll_run(env);
         match polled {
             Poll::Pending => Ok(()),
             Poll::Ready(Ok(Halt::Conn(e))) => Err(e),
@@ -239,9 +246,9 @@ where
             Poll::Ready(Ok(Halt::End(_))) => Err(ConnError::Broken),
             Poll::Ready(Err(StackError::Cancelled)) => Err(ConnError::Cancelled),
             Poll::Ready(Err(StackError::Layer(e))) => Err(e.into()),
-            Poll::Ready(Err(StackError::Timer { .. } | StackError::Unmoved { .. })) => {
-                Err(ConnError::Broken)
-            }
+            Poll::Ready(Err(
+                StackError::Timer { .. } | StackError::Unmoved { .. } | StackError::Panicked(_),
+            )) => Err(ConnError::Broken),
         }
     }
 
@@ -265,17 +272,16 @@ where
     }
 }
 
-/// An opened stack is a connection in any world whose state lends the
-/// step's `Env` again to the run it was opened in: its runner and the
-/// connection underneath reach the world through that lend, and the runner
-/// waits on the task's waker.
-impl<L, C, S: TaskWaker<P>, P> Connection<S, P> for Opened<L, C>
+/// An opened stack is a connection in the world its connection underneath
+/// and its stack's work are of, when that world's steps can be woken from
+/// outside the core.
+impl<L, C, S: Waking, P> Connection<S, P> for Opened<L, C>
 where
     L: Layer<Lower = ByteStream, Upper = ByteStream> + Send + 'static,
-    L::Work: RunWork<Output = L::Done>,
+    L::Work: RunWork + LayerWork<S, P, Output = L::Done>,
     L::Error: Into<ConnError>,
     L::Report: Send,
-    C: RunConnection,
+    C: Connection<S, P>,
 {
     fn poll_read(
         &mut self,
@@ -364,14 +370,22 @@ where
         }
     }
 
-    /// Asks the connection underneath, which is the run's, with the
-    /// step's `Env` lent to it again.
+    /// Asks the connection underneath.
     fn poll_gone(&self, env: &mut Env<'_, S, P>) -> Poll<()> {
-        let waker = env.state().task_waker();
-        let mut cx = Context::from_waker(&waker);
-        S::lend_again(env, &self.fcx, || {
-            self.fcx
-                .poll_with(&mut cx, |env| self.live.conn().poll_gone(env))
-        })
+        self.live.conn().poll_gone(env)
+    }
+}
+
+/// Dropped in a task of the run it was opened in, it cancels the stack's
+/// work there, which gives back what it holds. Dropped elsewhere, the work
+/// holds what it holds until the run goes.
+impl<L, C> Drop for Opened<L, C>
+where
+    L: Layer<Lower = ByteStream, Upper = ByteStream>,
+    L::Work: RunWork,
+{
+    fn drop(&mut self) {
+        let live = &mut self.live;
+        let _ = self.fcx.run.lend.borrow(|env| live.cancel(env));
     }
 }

@@ -365,7 +365,7 @@ verus! {
         }
 
         pub(in crate::world) open(super) spec fn node_is(&self, id: BudgetId, limit: usize, used: usize, parent: Option<BudgetId>) -> bool {
-            self.lookup(id) == Some(Node { limit, used, parent, held_by: 0, watch: Watch::Clear, waits: 0 })
+            self.lookup(id) == Some(Node { limit, used, parent, held_by: 0, watch: Watch::Clear })
         }
 
         pub(in crate::world) open(super) spec fn node_map(&self) -> Map<NodeKey, Node> {
@@ -500,6 +500,21 @@ verus! {
                 Some(held) => held.node.identity() == charge.node.identity() && held.bytes == charge.bytes,
                 None => false,
             }
+        }
+
+        /// What each held charge holds against its node, by the charge's
+        /// place.
+        pub(in crate::world) open(super) spec fn charge_holdings(&self) -> Map<(usize, u32), (NodeKey, nat)> {
+            self.charges.arena().values().map_values(|held: Held| (held.node.identity(), held.bytes as nat))
+        }
+
+        /// A tree whose charges' arena has no slots holds no charge.
+        pub(super) proof fn no_charges(&self)
+            requires self.charges_kept(), self.charges.arena().slot_view().len() == 0,
+            ensures self.charge_holdings() == Map::<NodeKey, (NodeKey, nat)>::empty(),
+        {
+            self.charges.arena().values_slots();
+            assert(self.charge_holdings() =~= Map::<NodeKey, (NodeKey, nat)>::empty());
         }
 
         pub(in crate::world) open(super) spec fn counts_fit(&self) -> bool {
@@ -939,7 +954,7 @@ verus! {
             &self, before: Self, id: BudgetId, limit: usize, parent: Option<BudgetId>,
         ) -> bool {
             &&& !before.node_map().contains_key(id.identity())
-            &&& self.node_map() == before.node_map().insert(id.identity(), Node { limit, used: 0, parent, held_by: 0, watch: Watch::Clear, waits: 0 })
+            &&& self.node_map() == before.node_map().insert(id.identity(), Node { limit, used: 0, parent, held_by: 0, watch: Watch::Clear })
         }
 
         /// An arena with no slots has no node.
@@ -1510,7 +1525,7 @@ verus! {
 
 /// The ledger: the counts are exactly the holdings, after every call.
 #[path = "ledger.rs"]
-mod ledger;
+pub(in crate::world) mod ledger;
 
 /// The subtree a retirement lists.
 #[path = "subtree.rs"]

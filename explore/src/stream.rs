@@ -943,6 +943,8 @@ async fn run(fcx: Cx, shared: Arc<Mutex<Shared>>, echo: Echo, setup: Setup, prob
         Err(StackError::Cancelled) => Ending::Cancelled,
         Err(StackError::Timer { .. }) => Ending::Timer,
         Err(StackError::Unmoved { .. }) => Ending::Unmoved,
+        // A panic of the explored stack is a failure of the exploration.
+        Err(StackError::Panicked(note)) => std::panic::resume_unwind(note),
         Err(StackError::Layer(never)) => match never {},
     };
     let mut shared = lock(&shared);

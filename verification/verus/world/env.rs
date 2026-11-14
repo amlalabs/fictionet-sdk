@@ -5,7 +5,7 @@
 
 use vstd::prelude::*;
 
-use super::{Core, Declared, Env, Fifo, ProcId, SPAWNED};
+use super::{Core, Declared, Env, Fifo, LinkEnd, Misstep, ProcId, SPAWNED};
 use crate::time::Instant;
 
 verus! {
@@ -36,6 +36,31 @@ verus! {
             &&& after.time() == self.time()
             &&& *after.spawned == *self.spawned
             &&& *after.state == *self.state
+        }
+
+        /// Whether the step's proc may use `end`.
+        pub open(super) spec fn may_use(&self, end: LinkEnd) -> bool {
+            self.core.uses(self.me, end)
+        }
+
+        /// A call that changed nothing: the env is framed, and its core and
+        /// declarations are as they were.
+        pub open(super) spec fn unmoved(&self, after: &Self) -> bool {
+            &&& self.framed(after)
+            &&& *after.core == *self.core
+            &&& *after.declared == *self.declared
+        }
+
+        /// A call that broke a rule of the env: it changed nothing in the
+        /// core, and the step's declarations note `misstep`, unless the
+        /// step broke a rule before, whose misstep they keep.
+        pub open(super) spec fn misstepped(&self, after: &Self, misstep: Misstep) -> bool {
+            &&& self.framed(after)
+            &&& *after.core == *self.core
+            &&& *after.declared == (Declared {
+                misstep: Some(match self.declared.misstep { Some(first) => first, None => misstep }),
+                ..*self.declared
+            })
         }
 
         /// What the env keeps through a step: its core keeps what every
