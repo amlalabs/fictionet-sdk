@@ -53,6 +53,22 @@ Three kinds of artifact appear:
   with `Gen.lean` reference vectors that a Rust test replays against the
   implementation.
 
+## Where a prover sees other code than the build
+
+In these places a prover reads a simpler form of the code than the one a
+normal build ships, chosen by a compile switch. A proof about the prover's
+form is a proof about the build only as far as the two agree; the last
+column says what holds them together. A comparison test checks every
+sequence of a bounded number of calls, which samples the agreement and
+does not prove it.
+
+| Prover's form | Seen by | Ships | Switch | Tied by |
+| --- | --- | --- | --- | --- |
+| The array containers `Seq`, `Fifo`, `Table` of a fixed number of places (`buf/src/store/fixed.rs`), with the proof sizes in `src/world/core.rs` | Kani | The standard containers, `Vec`, `VecDeque`, `BTreeMap` (`buf/src/store/grown.rs`) | `buf/src/store.rs`, `cfg(kani)` | The comparison tests in `buf/src/store/tests.rs`: every sequence of six calls, at two sizes. Verus proves both forms against the same contracts (`verus/README.md`), but not that they agree on calls past a full array |
+| The scan form of `IndexedArena` and `IndexedTable`, which keeps the values alone and scans them (`buf/src/store/fixed/indexed.rs`) | Kani and Verus | The tree form, with a set of key and id pairs beside the values (`buf/src/store/grown/indexed.rs`) | `buf/src/store.rs`, `cfg(any(kani, verus_keep_ghost))` | The comparison tests in `buf/src/store/indexed/tests.rs`: every sequence of five calls, at two sizes. A Verus proof that the tree form returns what the scan form does is open |
+| `Budget`'s update in one pass, a load and then a store (`update_in_one_pass`, `buf/src/budget.rs`) | Kani | `AtomicUsize::try_update`, whose loop retries when another thread changed the count between its load and its compare-and-swap | `buf/src/budget.rs`, `cfg(kani)` | `one_pass_update_matches_try_update` in `buf/src/budget.rs`, which compares the two on one thread. The retry under other threads has no check yet |
+| `Mutex::lock` as a lock taken when no other thread exists (`lock_alone`, `buf/src/sync.rs`) | Kani | `std`'s `Mutex::lock`, which waits for another thread to let go | `buf/src/sync.rs`, `cfg(kani)` | `locking_alone_gives_what_lock_gives` and `locking_alone_a_held_lock_fails` in `buf/src/sync.rs` |
+
 ## Areas
 
 | Area | Claim and status | Tied to the code by | Rerun |

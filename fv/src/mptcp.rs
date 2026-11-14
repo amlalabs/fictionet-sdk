@@ -22,8 +22,8 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 use fictionet::stdlib::codec::Wire;
 use fictionet::stdlib::protocols::mptcp::{
-    AddAddr, Capable, DataLevel, DataSequence, Dss, Error, Join, Keys, Mapping, MptcpOption,
-    Sequence, dss_checksum, idsn, join_hmac, token,
+    AddAddr, Capable, DataError, DataLevel, DataSequence, Dss, Error, Join, Keys, Mapping,
+    MptcpOption, Sequence, dss_checksum, idsn, join_hmac, token,
 };
 use fictionet::{Budget, Chunk};
 
@@ -655,7 +655,8 @@ fn expected_mapping(idsn: u64, offset: u64, data: &[u8], fin: bool, checksums: b
     } else {
         (offset.wrapping_add(1)) as u32
     };
-    let length = (data.len() + usize::from(fin)) as u16;
+    // The caller maps no more than 16 bits of data and DATA_FIN.
+    let length = u16::try_from(data.len() + usize::from(fin)).expect("within 16 bits");
     Mapping {
         data_sequence_number: Sequence::Long(DataSequence::new(dsn)),
         subflow_sequence_number: ssn,
@@ -717,12 +718,23 @@ fn data_level(input: &mut Input) {
         if data.is_empty() && !fin {
             continue;
         }
+        // RFC 8684 section 3.3: the Data-Level Length is 16 bits and counts
+        // the DATA_FIN, so 65,535 octets of data with DATA_FIN cannot be
+        // mapped. The sender says so with an error and sends no DSS, and
+        // the connection ends there.
+        if data.len() + usize::from(fin) > usize::from(u16::MAX) {
+            // mutant: src/stdlib/protocols/mptcp.rs:1070 `.ok_or(DataError::Length)?;` -> `.unwrap_or(0);`
+            // input: findings/mptcp/no-dss-for-65535-bytes-and-data-fin
+            assert!(
+                dss.is_none() && a.error() == Some(DataError::Length),
+                "RFC 8684 3.3: a Data-Level Length past 16 bits is an error, with no DSS"
+            );
+            return;
+        }
         let want = expected_mapping(idsn_a, offset, data, fin, checksums);
         // RFC 8684 sections 3.3.1 and 3.7: data is sent under a mapping the
         // receiver knows, and A, which has had no Data ACK, puts a mapping
         // in every segment. Each mapping here covers only its own segment.
-        // the code as it is breaks it (65,535 bytes with DATA_FIN: no DSS at all)
-        // input: findings/mptcp/no-dss-for-65535-bytes-and-data-fin
         let dss = dss.expect("a segment with data or DATA_FIN has a DSS");
         // mutant: src/stdlib/protocols/mptcp.rs:1094 `let subflow_sequence_number = if payload.is_empty() { 0 } else { offset };` -> `let subflow_sequence_number = offset;`
         // input: seed-9

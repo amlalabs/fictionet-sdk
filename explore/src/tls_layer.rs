@@ -66,8 +66,9 @@ pub struct Setup {
     pub commands: u8,
     /// The carrier may report one byte it never took (`CarrierRepeats`).
     pub lies: bool,
-    /// The config takes early data, and the client resumes a session
-    /// and sends a record of early data with its hello (TLS 1.3).
+    /// The config takes early data and sends data before the client's
+    /// Finished (half-RTT), and the client resumes a session and sends a
+    /// record of early data with its hello (TLS 1.3).
     pub early_data: bool,
 }
 
@@ -109,6 +110,9 @@ pub struct TlsLayerModel {
     version: &'static rustls::SupportedProtocolVersion,
     setup: Setup,
     mutation: TlsMutation,
+    /// Whether [`check`] runs: off for a control that, as the old
+    /// model's live configs did, checks the leads-to properties alone.
+    safety: bool,
     /// The config the world answers with.
     config: Arc<rustls::ServerConfig>,
     /// A config with no protocol version in common with the client.
@@ -159,6 +163,7 @@ impl TlsLayerModel {
         .unwrap();
         if setup.early_data {
             config.max_early_data_size = 1 << 14;
+            config.send_half_rtt_data = true;
         }
         let incompatible = tls::config_builder()
             .with_protocol_versions(&[other])
@@ -176,6 +181,7 @@ impl TlsLayerModel {
             version,
             setup,
             mutation: TlsMutation::None,
+            safety: true,
             config: Arc::new(config),
             incompatible: Arc::new(incompatible),
             client: Arc::new(client),
@@ -195,8 +201,11 @@ impl TlsLayerModel {
         let mut server = rustls::ServerConnection::new(self.config.clone(), server_state).unwrap();
         for _ in 0..8 {
             let mut bytes = client_output(&mut client);
-            server.read_tls(&mut bytes.as_slice()).unwrap();
-            server.process_new_packets(server_state).unwrap();
+            let mut rest = bytes.as_slice();
+            while !rest.is_empty() {
+                server.read_tls(&mut rest).unwrap();
+                server.process_new_packets(server_state).unwrap();
+            }
             bytes.clear();
             while server.wants_write() {
                 server.write_tls(&mut bytes).unwrap();
@@ -207,7 +216,19 @@ impl TlsLayerModel {
                 client.process_new_packets(client_state).unwrap();
             }
         }
-        assert!(!client.is_handshaking() && !server.is_handshaking());
+        assert!(
+            !client.is_handshaking() && !server.is_handshaking(),
+            "client {} server {}",
+            client.is_handshaking(),
+            server.is_handshaking()
+        );
+    }
+
+    /// The same, checking the leads-to properties alone, as the old
+    /// model's live controls did.
+    pub fn liveness_only(mut self) -> Self {
+        self.safety = false;
+        self
     }
 
     /// The same, with `mutation` broken in the layer.
@@ -627,6 +648,11 @@ impl State {
         let admitted = match self.driver.command(offered) {
             Ok(admitted) => admitted,
             Err(_) => {
+                // A write after the end that fails the connection was taken
+                // for sealing: rustls refused to seal it after close_notify.
+                if matches!(command, Command::Write(_)) && self.world.end_taken {
+                    self.violate(Property::NoPlaintextAfterClose);
+                }
                 self.world.stopped = true;
                 return;
             }
@@ -1120,6 +1146,9 @@ impl Model for TlsLayerModel {
     }
 
     fn check(&self, state: &State) -> Result<(), Property> {
+        if !self.safety {
+            return Ok(());
+        }
         check(state)
     }
 
