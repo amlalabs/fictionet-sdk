@@ -5,10 +5,11 @@
 use std::future::{Future, poll_fn};
 use std::net::IpAddr;
 use std::pin::pin;
-use std::task::{Context, Poll};
+use std::task::Poll;
 
 use fictionet::stdlib::network::ip::{self, transport_checksum};
 use fictionet::stdlib::network::{ConnError, Connection};
+use fictionet::world::Env;
 use fictionet::{Cx, block_on, run};
 
 pub mod dns;
@@ -187,11 +188,11 @@ impl MemConn {
     }
 }
 
-impl Connection for MemConn {
+/// The connection needs nothing of the run, so it works in any world.
+impl<S: 'static, P: 'static> Connection<S, P> for MemConn {
     fn poll_read(
         &mut self,
-        _fcx: &Cx,
-        _cx: &mut Context<'_>,
+        _: &mut Env<'_, S, P>,
         buf: &mut [u8],
     ) -> Poll<Result<usize, ConnError>> {
         let want = match self.pieces.get(self.piece) {
@@ -205,12 +206,7 @@ impl Connection for MemConn {
         Poll::Ready(Ok(n))
     }
 
-    fn poll_write(
-        &mut self,
-        _fcx: &Cx,
-        _cx: &mut Context<'_>,
-        data: &[u8],
-    ) -> Poll<Result<usize, ConnError>> {
+    fn poll_write(&mut self, _: &mut Env<'_, S, P>, data: &[u8]) -> Poll<Result<usize, ConnError>> {
         if self.shut {
             return Poll::Ready(Err(ConnError::Closed));
         }
@@ -218,7 +214,7 @@ impl Connection for MemConn {
         Poll::Ready(Ok(data.len()))
     }
 
-    fn poll_shutdown(&mut self, _fcx: &Cx, _cx: &mut Context<'_>) -> Poll<Result<(), ConnError>> {
+    fn poll_shutdown(&mut self, _: &mut Env<'_, S, P>) -> Poll<Result<(), ConnError>> {
         self.shut = true;
         Poll::Ready(Ok(()))
     }
