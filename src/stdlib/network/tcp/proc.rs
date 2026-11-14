@@ -607,14 +607,12 @@ where
         let tcp = TcpPacket::new_unchecked(t);
         let start = ip.payload.start + usize::from(tcp.header_len());
         let payload = packet.slice(start..start + repr.payload.len());
-        let reply = self
+        // The socket's reply waits for the listener's answer, when the
+        // segment completes a handshake it has a say in: a connection it
+        // refuses or drops sends nothing of its own.
+        let mut reply = self
             .socket
             .process(&mut self.cx, &ip_repr, &repr, tcp.options(), &payload);
-        if let Some((ip, tcp)) = reply {
-            let _ = self
-                .output
-                .emit_with(ip, tcp, None, &mut ids, Some(&blocks));
-        }
         // A RST in SYN-RECEIVED sends a socket that listened back to
         // LISTEN. This socket is one accepted connection's, so the
         // connection is over.
@@ -639,6 +637,14 @@ where
             match said {
                 AckSaid::Take(None) => {}
                 AckSaid::Take(Some(options)) => {
+                    // The reply was written before the options, so it
+                    // goes before them.
+                    if let Some((ip, tcp)) = reply.take() {
+                        let mut ids = || env.state().network().next_ipv4_id(machine);
+                        let _ = self
+                            .output
+                            .emit_with(ip, tcp, None, &mut ids, Some(&blocks));
+                    }
                     let irs = handshaking.handshake().irs;
                     self.socket.set_segment_options(options);
                     self.socket
@@ -658,6 +664,12 @@ where
                     return;
                 }
             }
+        }
+        if let Some((ip, tcp)) = reply {
+            let mut ids = || env.state().network().next_ipv4_id(machine);
+            let _ = self
+                .output
+                .emit_with(ip, tcp, None, &mut ids, Some(&blocks));
         }
         // The handshake of a connection a machine accepted is done: the
         // program that listens hears of it now.
