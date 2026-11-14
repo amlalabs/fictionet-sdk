@@ -5,7 +5,7 @@ use std::task::Poll;
 
 use fictionet::stdlib::layer::{
     Admit, Budget, Chunk, Datagram, DatagramCommand, DatagramEvent, Datagrams, Discard,
-    Env as LayerEnv, Layer, Timetable, Top,
+    Env as LayerEnv, Layer, LayerWork, Timetable, Top, Works,
 };
 use fictionet::stdlib::network::charges::{Charges, Draws};
 use fictionet::stdlib::network::ip::{self, Fields, Header, protocol};
@@ -43,9 +43,9 @@ use super::wire;
 /// takes no datagram and runs no stack until it does, so the proc holds
 /// past its charges at most what one step made.
 ///
-/// `C` is a stack that asks the world for no work, whose
-/// [`Work`](Layer::Work) is [`Infallible`](std::convert::Infallible),
-/// until jobs become steps.
+/// The work `C` hands out ([`Layer::Work`]) is a step of the proc's
+/// world, kept in a [`Works`] table and stepped with the proc's own `Env`.
+/// Work still running when the socket goes is cancelled.
 pub struct SocketProc<C: Layer>(Box<Socket<C>>);
 
 /// What a socket proc holds.
@@ -64,6 +64,8 @@ struct Socket<C: Layer> {
     stack: C,
     timers: Timetable<C::Timer>,
     up: Option<DatagramEvent<SocketAddr>>,
+    /// The work the stack handed over that has not finished.
+    works: Works<C::Work>,
     out: std::collections::VecDeque<Packet>,
     /// Sends the stack asked to hear of, done and not yet said.
     sent: u64,
@@ -171,6 +173,7 @@ impl<C: Layer> SocketProc<C> {
             stack,
             timers: Timetable::new(),
             up: None,
+            works: Works::new(),
             out: std::collections::VecDeque::new(),
             sent: 0,
             ip_id,
@@ -196,7 +199,8 @@ impl<C: Layer> SocketProc<C> {
 impl<S, P, C> Step<S, P> for SocketProc<C>
 where
     S: Network,
-    C: Layer<Lower = Datagrams<SocketAddr>, Upper = Top, Work = std::convert::Infallible>,
+    C: Layer<Lower = Datagrams<SocketAddr>, Upper = Top>,
+    C::Work: LayerWork<S, P, Output = C::Done>,
 {
     type Output = ();
 
@@ -212,6 +216,7 @@ where
         }
         s.post(env);
         if (s.ended || s.broken || s.stack.is_terminal()) && s.out.is_empty() {
+            s.works.cancel(env);
             s.charges.release(env, 0);
             env.state().network().unbind(&s.port, s.post);
             return Poll::Ready(());
@@ -229,6 +234,7 @@ where
     /// not posted go nowhere.
     fn cancel(self, env: &mut Env<'_, S, P>) {
         let mut s = self.0;
+        s.works.cancel(env);
         s.charges.release(env, 0);
         env.state().network().unbind(&s.port, s.post);
     }
@@ -268,7 +274,7 @@ impl<C: Layer> Socket<C> {
 
 impl<C> Socket<C>
 where
-    C: Layer<Lower = Datagrams<SocketAddr>, Upper = Top, Work = std::convert::Infallible>,
+    C: Layer<Lower = Datagrams<SocketAddr>, Upper = Top>,
 {
     /// The next datagram the network sent this socket whose checksum
     /// holds, charged to its node: one the node has no room for is
@@ -351,7 +357,10 @@ where
 
     /// Moves datagrams between the network and the stack, and runs the
     /// stack, until nothing moves or its steps run out.
-    fn drive<S: Network, P>(&mut self, env: &mut Env<'_, S, P>) -> Result<(), Broken> {
+    fn drive<S: Network, P>(&mut self, env: &mut Env<'_, S, P>) -> Result<(), Broken>
+    where
+        C::Work: LayerWork<S, P, Output = C::Done>,
+    {
         let now = env.now();
         for _ in 0..STEPS {
             let mut moved = false;
@@ -378,6 +387,7 @@ where
             if self.timers.take_refused().is_some() {
                 return Err(Broken);
             }
+            moved |= self.work(env)?;
             while let Some(command) = self.call(env, |stack, env| stack.take_command(env)) {
                 moved = true;
                 match command {
@@ -393,6 +403,28 @@ where
             self.timers.clear();
         }
         Ok(())
+    }
+
+    /// Takes the stack's new work and steps all of its work once, giving
+    /// each result back to the stack. Returns whether anything moved.
+    fn work<S, P>(&mut self, env: &mut Env<'_, S, P>) -> Result<bool, Broken>
+    where
+        C::Work: LayerWork<S, P, Output = C::Done>,
+    {
+        if self.stack.is_terminal() {
+            return Ok(false);
+        }
+        let mut works = std::mem::take(&mut self.works);
+        let stack = &mut self.stack;
+        let took = works.take(env, || stack.take_work());
+        let stepped = works.step(env, |env, done| {
+            self.call(env, |stack, env| stack.on_done(env, done))
+        });
+        self.works = works;
+        match stepped {
+            Ok(finished) => Ok(took || finished),
+            Err(_) => Err(Broken),
+        }
     }
 }
 
@@ -418,6 +450,7 @@ impl<C> Fork for SocketProc<C>
 where
     C: Layer + Fork,
     C::Timer: Fork,
+    C::Work: Fork,
 {
     fn fork(&self) -> SocketProc<C> {
         let s = &*self.0;
@@ -431,6 +464,7 @@ where
             stack: s.stack.fork(),
             timers: s.timers.fork(),
             up: s.up.as_ref().map(|event| fork_event(event, &budget)),
+            works: s.works.fork(),
             out: (s.out.iter())
                 .map(|packet| {
                     let mut copy = packet.fork();
