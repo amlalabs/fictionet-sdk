@@ -1144,3 +1144,17 @@ one run), and each failed for that break:
 With a symbolic count of preface bytes already read, the `scan` harness ran
 out of 12 GiB; it runs each of the 24 counts in turn instead.
 
+
+## Key audit baseline
+
+These baselines ran on 2026-11-14 under the 6 GiB cap, after the Layer
+contract and runner changes. The commit column names the merged source
+with this audit series applied. Other bounds retain their earlier strength.
+
+| Baseline | States | Transitions | Merges | Time | Verdict | Commit |
+| --- | ---: | ---: | ---: | --- | --- | --- |
+| HTTP/2 stream rules on Http2, a run of CONTINUATION | 3,191 | 4,219 | 1,029 | 187.46ms | Holds, key audited | 9fd7baa1f with these changes |
+| HTTP/2 fragmented frame envelopes | 344 | 4,146 | 3,803 | 51.29ms | Holds, key audited | 9fd7baa1f with these changes |
+| Http2 receive windows at their edges | 972 | 1,813 | 842 | 116.32ms | Holds, key audited | 9fd7baa1f with these changes |
+| Http2 flow across children Stalled | 2,871 | 5,138 | 2,268 | 1.05s | Holds, key audited | 9fd7baa1f with these changes |
+| the switch to HTTP/1 | 142 | 303 | 162 | 9.26ms | Holds, key audited | 9fd7baa1f with these changes |

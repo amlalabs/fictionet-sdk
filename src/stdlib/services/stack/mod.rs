@@ -84,7 +84,7 @@ use std::time::Duration;
 
 use fictionet::stdlib::layer::{
     Admit, Budget, ByteStream, Chunk, Datagram, DatagramCommand, DatagramEvent, Datagrams, Driver,
-    DriverError, Layer, LayerWork, NotAfterNow, Starved, Top, Works,
+    DriverError, Layer, LayerWork, NotAfterNow, Top, Works,
 };
 use fictionet::stdlib::network::{ConnError, ConnInfo, Connection, DatagramSocket, Transport};
 use fictionet::sync::Mutex;
@@ -120,12 +120,8 @@ pub enum StreamMutation {
     KeepIdleOnWrite,
     /// Keeps the idle limit counting while the stream has work under way.
     KeepIdleWhileBusy,
-    /// Counts a wait for memory as idle.
-    IdleWhileMemory,
     /// Does not offer the stack a reset when the connection breaks.
     OmitReset,
-    /// Keeps running after a charge needs more than the whole budget.
-    IgnoreStarvation,
 }
 
 /// One deliberately broken datagram rule, available only to explorations.
@@ -184,11 +180,6 @@ pub enum StreamEnd {
     Idle,
     /// The stack reset the connection. Whoever owns the socket resets it.
     Reset,
-    /// The connection needs more than the budget's whole limit: a charge
-    /// for it needed more than any release could ever make room for. Any
-    /// other charge the budget refuses waits for memory instead, with the
-    /// idle limit stopped, the read buffer and the table of work included.
-    Budget(Starved),
     /// Reading or writing failed: the peer reset the connection, or it
     /// stopped reading ([`ConnError::TimedOut`]). The stack heard
     /// [`StreamEvent::Reset`](fictionet::stdlib::layer::StreamEvent::Reset).
@@ -408,13 +399,13 @@ impl Drop for Counted {
 /// that fails ends that work and cancels the run, never the caller's
 /// region. When `budget` refuses the stack a charge, the read buffer and
 /// the table of work included, the stack tries again once memory frees:
-/// the release wakes the run, and the idle limit does not count meanwhile.
+/// the release wakes the run. A wait for memory with nothing else under
+/// way is idle, so a charge that never fits ends with the idle limit.
 ///
 /// It returns once the stack has ended its direction with every byte
 /// written and no work left, and input has ended or the stack declares
 /// itself terminal, or when the connection fails, the stack
-/// resets it or gives up on it, `limits` give up on it, or a charge needs
-/// more than the budget's whole limit ([`StreamEnd::Budget`]). A cancel of the
+/// resets it or gives up on it, or `limits` give up on it. A cancel of the
 /// run's region wins over any of these but the stack giving up
 /// ([`StackError::Cancelled`]). A panic of the stack ends the run
 /// with [`StackError::Panicked`], whose note has the stack type, `info`
@@ -655,10 +646,6 @@ pub enum DatagramEnd {
     /// The stack ended the conversation, or the socket closed and the
     /// stack sent everything it still had.
     Finished,
-    /// The stack needs more than the budget's whole limit: a charge for it
-    /// needed more than any release could ever make room for. Any other
-    /// charge the budget refuses waits for memory instead.
-    Budget(Starved),
 }
 
 /// Runs `stack` over every datagram of `socket`, which is bound at
@@ -676,11 +663,9 @@ pub enum DatagramEnd {
 /// the stack has not taken holds up the next receive, so the socket queues
 /// them. When the socket closes the stack hears [`DatagramEvent::Ended`]
 /// and sends what it still has. The stack's work runs, and a refused
-/// charge is tried again, as in [`stream`]; a charge that needs more than
-/// the whole limit ends the run with [`DatagramEnd::Budget`] within the
-/// round it was refused in. A panic of the stack ends the run with
-/// [`StackError::Panicked`], whose note has the stack type, the socket's
-/// address and the original payload.
+/// charge is tried again, as in [`stream`]. A panic of the stack ends the
+/// run with [`StackError::Panicked`], whose note has the stack type, the
+/// socket's address and the original payload.
 pub async fn datagrams<L, D>(
     fcx: &Cx,
     socket: D,
@@ -954,11 +939,6 @@ where
                     .drain()
                     .for_each(|event| report(DatagramReport::Layer(event)));
                 moved |= sent;
-                // The one refusal that ends the run: a need no release can
-                // ever meet. Every other one waits for memory below.
-                if let Some(starved) = self.driver.budget().starved_since(refusals) {
-                    return Poll::Ready(Ok(DatagramEnd::Budget(starved)));
-                }
                 if !moved {
                     settled = true;
                     break;
@@ -967,8 +947,7 @@ where
             // A closed socket still gets what the stack has left, so only a
             // settled stack is done with it, and one that waits for memory
             // to send what it has is not settled.
-            let waits_for_memory = self.driver.budget().refused_since(refusals)
-                || self.driver.layer().waits_for_memory();
+            let waits_for_memory = self.driver.budget().refused_since(refusals);
             if ended
                 || ((settled || datagram_mutation!(mutation, EndBeforeSettled))
                     && !waits_for_memory

@@ -143,3 +143,13 @@ length. Opening handshakes, allocator failure and external peers are outside
 this lane. Mask arithmetic and arbitrary UTF-8 remain the existing Kani and
 unit-test work. The echo helpers are test servers, not a new production
 WebSocket session API.
+
+## Key audit baseline
+
+These baselines ran on 2026-11-14 under the 6 GiB cap, after the Layer
+contract and runner changes. The commit column names the merged source
+with this audit series applied. Other bounds retain their earlier strength.
+
+| Baseline | States | Transitions | Merges | Time | Verdict | Commit |
+| --- | ---: | ---: | ---: | --- | --- | --- |
+| websocket assembly | 77 | 176 | 100 | 448.47µs | Holds, key audited | 9fd7baa1f with these changes |

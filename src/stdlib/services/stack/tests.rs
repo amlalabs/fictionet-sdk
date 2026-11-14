@@ -629,10 +629,10 @@ fn a_client_reset_ends_the_run() {
 }
 
 /// A budget whose whole limit is smaller than the read buffer can never
-/// pay for it: the run ends starved, saying what it needed, instead of
-/// waiting for a release that can never make room.
+/// pay for it: the run waits for memory with nothing else outstanding,
+/// which is idle, so the idle limit ends it.
 #[test]
-fn a_budget_smaller_than_the_read_buffer_ends_the_run_starved() {
+fn a_budget_smaller_than_the_read_buffer_waits_until_the_idle_limit() {
     let client = |fcx: Cx, tcp: tcp::Endpoint| async move {
         let mut conn = tcp.connect(&fcx, server_addr()).await?;
         fcx.until_cancelled(conn.write_all(&wire(&frames(1))))
@@ -643,15 +643,12 @@ fn a_budget_smaller_than_the_read_buffer_ends_the_run_starved() {
         Ok(())
     };
     let budget = Budget::new(READ - 1);
-    let limit = budget.limit();
-    let ended = serve_one(StreamLimits::default(), budget, move |_| stack(), client);
-    match ended {
-        Ok(StreamEnd::Budget(starved)) => {
-            assert_eq!(starved.limit, limit);
-            assert!(starved.need > starved.limit, "{starved:?}");
-        }
-        other => panic!("the run ends starved, not {other:?}"),
-    }
+    let limits = StreamLimits {
+        idle: Some(Duration::from_millis(100)),
+        ..StreamLimits::default()
+    };
+    let ended = serve_one(limits, budget, move |_| stack(), client);
+    assert_eq!(ended, Ok(StreamEnd::Idle));
 }
 
 /// Bytes read that the budget has no room to pay a copy of go to the stack
@@ -691,9 +688,9 @@ fn bytes_read_without_room_wait_for_memory() {
 }
 
 /// A budget with room for the stack but not, at the start, for the read
-/// buffer: the run waits for memory instead of ending, the idle limit does
-/// not count while it waits, and once another holder frees memory the
-/// bytes the client sent at the start are read and answered.
+/// buffer: the run waits for memory instead of ending, and once another
+/// holder frees memory within the idle limit the bytes the client sent at
+/// the start are read and answered.
 #[test]
 fn the_first_read_buffer_waits_for_memory() {
     let budget = Budget::new(1 << 20);
@@ -707,8 +704,8 @@ fn the_first_read_buffer_waits_for_memory() {
         let mut conn = tcp.connect(&fcx, server_addr()).await?;
         let sent = frames(3);
         fcx.until_cancelled(conn.write_all(&wire(&sent))).await?;
-        // Many idle limits pass with the server waiting for memory.
-        fcx.sleep(idle * 10).await?;
+        // Part of the idle limit passes with the server waiting for memory.
+        fcx.sleep(idle / 2).await?;
         drop(hog);
         let mut got = vec![0u8; wire(&sent).len()];
         let mut filled = 0;
@@ -2375,8 +2372,8 @@ mod memory {
 
     use fictionet::stdlib::layer::{
         Admit, Budget, ByteStream, Chain, Charge, Children, DatagramCommand, DatagramEvent,
-        Datagrams, Env, Layer, Mux, MuxCommand, MuxEvent, ScopeSource, Slots, Starved,
-        StreamCommand, StreamEvent, Top,
+        Datagrams, Env, Layer, Mux, MuxCommand, MuxEvent, ScopeSource, Slots, StreamCommand,
+        StreamEvent, Top,
     };
     use fictionet::stdlib::network::{ConnError, ConnInfo, Connection, DatagramSocket};
     use fictionet::sync::Mutex;
@@ -2384,7 +2381,7 @@ mod memory {
     use fictionet::world::Env as WorldEnv;
     use fictionet::{Cx, RecvError, Seed, block_on, lab};
 
-    use super::super::{DatagramEnd, StreamEnd, StreamLimits, datagrams, stream};
+    use super::super::{StreamEnd, StreamLimits, datagrams, stream};
 
     /// The bytes each stack asks for, more than the room left at first.
     const WANT: usize = 128 * 1024;
@@ -2433,10 +2430,12 @@ mod memory {
     type Got = Arc<Mutex<Option<Instant>>>;
 
     /// Asks the budget for [`WANT`] bytes on each advance until it gets
-    /// them (rule 9), then notes when and ends its direction.
+    /// them (rule 9), then notes when and ends its direction. It ends its
+    /// direction too once its input ends.
     struct Hungry {
         held: Option<Charge>,
         got: Got,
+        input_over: bool,
         ended: bool,
     }
 
@@ -2445,6 +2444,7 @@ mod memory {
             Hungry {
                 held: None,
                 got,
+                input_over: false,
                 ended: false,
             }
         }
@@ -2463,9 +2463,9 @@ mod memory {
             self.held.is_some()
         }
 
-        /// The end, once, after the memory came.
+        /// The end, once, after the memory came or the input ended.
         fn end(&mut self) -> bool {
-            let end = self.held.is_some() && !self.ended;
+            let end = (self.held.is_some() || self.input_over) && !self.ended;
             self.ended |= end;
             end
         }
@@ -2481,14 +2481,15 @@ mod memory {
         type Error = Infallible;
 
         fn is_terminal(&self) -> bool {
-            self.held.is_some()
+            self.held.is_some() || self.input_over
         }
 
         fn on_event(
             &mut self,
             _: &mut Env<'_, Infallible>,
-            _: StreamEvent,
+            event: StreamEvent,
         ) -> Result<Admit<StreamEvent>, Infallible> {
+            self.input_over |= matches!(event, StreamEvent::Ended);
             Ok(Admit::Taken)
         }
 
@@ -2604,15 +2605,17 @@ mod memory {
         .unwrap();
     }
 
-    /// A stack that waits for memory is not waiting for its peer: an idle
-    /// limit far shorter than the wait does not end its input, and the
-    /// release, with no packet or timer, gets it run at once.
+    /// A stack that waits for memory with nothing else outstanding is
+    /// idle: an idle limit far shorter than the wait ends its input, and
+    /// the run ends as an idle one does, before the memory comes.
     #[test]
-    fn a_stack_waiting_for_memory_is_not_idle() {
+    fn a_stack_waiting_for_memory_is_idle() {
         block_on(lab(Seed::from_u64(7), |fcx| async move {
             let (budget, hog) = tight();
             let got = Got::default();
             let stack = Hungry::new(got.clone());
+            let ended: Got = Got::default();
+            let ended_at = ended.clone();
             let run = fcx.spawn(move |fcx| async move {
                 let limits = StreamLimits {
                     idle: Some(Duration::from_millis(10)),
@@ -2620,20 +2623,18 @@ mod memory {
                 };
                 let info = ConnInfo::default();
                 let end = stream(&fcx, Silent, &info, stack, budget, limits, |_| {}).await;
-                assert_eq!(
-                    end.ok(),
-                    Some(StreamEnd::Finished),
-                    "the idle limit never ran while the stack waited for memory"
-                );
+                *ended_at.lock() = Some(fcx.now());
+                assert_eq!(end.ok(), Some(StreamEnd::Idle));
                 Ok(())
             });
             let freed = free_after_refusal(&fcx, hog, &got).await?;
-            assert_eq!(
-                *got.lock(),
-                Some(freed),
-                "the release woke the run, with no timer"
-            );
             run.join(&fcx).await?;
+            let ended = (*ended.lock()).expect("the run ended");
+            assert!(
+                ended < freed,
+                "the run ended at {ended:?}, after the memory came at {freed:?}"
+            );
+            assert!(got.lock().is_none(), "the stack never got its memory");
             Ok(())
         }))
         .unwrap();
@@ -2694,12 +2695,13 @@ mod memory {
     }
 
     /// A child of a multiplexed connection that waits for memory asks
-    /// through a view of its own, which the runner does not read. Its
-    /// wait is still not idle: an idle limit far shorter than the wait
-    /// does not end the connection's input while the child waits, and
-    /// the release gets the child its memory at once.
+    /// through a view of its own, which the runner does not read. With
+    /// nothing else outstanding the connection is idle while the child
+    /// waits: an idle limit far shorter than the wait ends the
+    /// connection's input, and the release still gets the child its
+    /// memory at once.
     #[test]
-    fn a_child_waiting_for_memory_keeps_its_connection_from_idling() {
+    fn a_child_waiting_for_memory_leaves_its_connection_idle() {
         block_on(lab(Seed::from_u64(10), |fcx| async move {
             let (budget, hog) = tight();
             let got = Got::default();
@@ -2722,8 +2724,8 @@ mod memory {
             assert_eq!(*got.lock(), Some(freed), "the release woke the child");
             let ended = *ended.lock();
             assert!(
-                ended.is_none_or(|at| at >= freed),
-                "the idle limit ran while the child waited: input ended at {ended:?}, memory came at {freed:?}"
+                ended.is_some_and(|at| at < freed),
+                "the idle limit ends input while the child waits: input ended at {ended:?}, memory came at {freed:?}"
             );
             // The run waits on a silent connection for good: stop it.
             fcx.cancel();
@@ -2735,31 +2737,25 @@ mod memory {
     /// When a run ended, and how.
     type Ended<T> = Arc<Mutex<Option<(Instant, T)>>>;
 
-    /// Checks that a run that started at `started` ended at that same
-    /// moment, in its first poll, starved of more than `limit` holds.
-    fn ended_starved_at_once(started: Instant, limit: usize, at: Instant, starved: Starved) {
-        assert_eq!(at, started, "the run ended in its first poll");
-        assert_eq!(starved.limit, limit);
-        assert!(starved.need > starved.limit, "{starved:?}");
-    }
-
     /// A stack that asks for more than the whole limit can never be given
-    /// it: the run ends starved within its first poll, with no timer or
-    /// input to end it, instead of waiting for a release forever.
+    /// it: it waits with nothing else outstanding, which is idle, so the
+    /// idle limit ends its input no earlier than the whole limit after the
+    /// run started, and the run ends as an idle one does.
     #[test]
-    fn a_stream_stack_needing_more_than_the_limit_ends_starved_at_once() {
+    fn a_stream_stack_needing_more_than_the_limit_waits_until_the_idle_limit() {
         block_on(lab(Seed::from_u64(8), |fcx| async move {
             let budget = Budget::new(WANT / 2);
-            let limit = budget.limit();
+            let idle = Duration::from_millis(100);
             let ended: Ended<Option<StreamEnd>> = Arc::default();
             let slot = ended.clone();
+            let got = Got::default();
+            let stack = Hungry::new(got.clone());
             let started = fcx.now();
             let _run = fcx.spawn(move |fcx| async move {
                 let limits = StreamLimits {
-                    idle: None,
+                    idle: Some(idle),
                     write_timeout: None,
                 };
-                let stack = Hungry::new(Got::default());
                 let info = ConnInfo::default();
                 let end = stream(&fcx, Silent, &info, stack, budget, limits, |_| {}).await;
                 *slot.lock() = Some((fcx.now(), end.ok()));
@@ -2771,45 +2767,12 @@ mod memory {
             // fails here instead of hanging the test.
             fcx.cancel();
             let (at, end) = outcome.expect("the run ended within a second");
-            match end {
-                Some(StreamEnd::Budget(starved)) => {
-                    ended_starved_at_once(started, limit, at, starved);
-                }
-                other => panic!("the run ends starved, not {other:?}"),
-            }
-            Ok(())
-        }))
-        .unwrap();
-    }
-
-    /// The same over datagrams.
-    #[test]
-    fn a_datagram_stack_needing_more_than_the_limit_ends_starved_at_once() {
-        block_on(lab(Seed::from_u64(9), |fcx| async move {
-            let budget = Budget::new(WANT / 2);
-            let limit = budget.limit();
-            let ended: Ended<Option<DatagramEnd>> = Arc::default();
-            let slot = ended.clone();
-            let started = fcx.now();
-            let local = SocketAddr::from(([10, 9, 0, 1], 53));
-            let _run = fcx.spawn(move |fcx| async move {
-                let stack = HungryDatagrams(Hungry::new(Got::default()));
-                let end = datagrams(&fcx, Quiet, local, stack, budget, |_| {}).await;
-                *slot.lock() = Some((fcx.now(), end.ok()));
-                Ok(())
-            });
-            fcx.sleep(Duration::from_secs(1)).await?;
-            let outcome = ended.lock().take();
-            // A run still waiting is stopped, so a run that never ends
-            // fails here instead of hanging the test.
-            fcx.cancel();
-            let (at, end) = outcome.expect("the run ended within a second");
-            match end {
-                Some(DatagramEnd::Budget(starved)) => {
-                    ended_starved_at_once(started, limit, at, starved);
-                }
-                other => panic!("the run ends starved, not {other:?}"),
-            }
+            assert_eq!(end, Some(StreamEnd::Idle));
+            assert!(
+                at >= started + idle,
+                "the run ended at {at:?}, within the idle limit"
+            );
+            assert!(got.lock().is_none(), "the stack never got its memory");
             Ok(())
         }))
         .unwrap();
@@ -2906,13 +2869,13 @@ mod memory {
     }
 
     /// A child of `Children` asks through a view of its own, which the
-    /// runner's view does not see. While the child waits for memory the
-    /// connection is not waiting for its peer either: an idle limit far
-    /// shorter than the wait does not end the input before the release
-    /// that gets the child its memory, which wakes the run with no packet
-    /// or timer.
+    /// runner's view does not see. While the child waits for memory with
+    /// nothing else outstanding the connection is idle: an idle limit far
+    /// shorter than the wait ends the input before the release, and the
+    /// release still gets the child its memory, waking the run with no
+    /// packet or timer.
     #[test]
-    fn a_child_waiting_for_memory_keeps_the_run_from_idling() {
+    fn a_child_waiting_for_memory_leaves_the_run_idle() {
         run_waiting_child(listening);
     }
 
@@ -2958,8 +2921,8 @@ mod memory {
             );
             let ended = (*heard.lock()).expect("the idle limit ended the input");
             assert!(
-                ended >= freed,
-                "the input ended at {ended:?}, while the child waited for memory until {freed:?}"
+                ended < freed,
+                "the input ended at {ended:?}, after the memory came at {freed:?}"
             );
             Ok(())
         }))

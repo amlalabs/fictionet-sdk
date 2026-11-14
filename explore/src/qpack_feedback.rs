@@ -43,7 +43,7 @@ pub struct Feedback {
 }
 
 /// A step of the connection around the decoder.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FeedbackCall {
     /// The peer's encoder stream delivers the next insert.
     Insert,

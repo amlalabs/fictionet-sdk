@@ -274,10 +274,6 @@ fn ended(end: StreamEnd) -> HandshakeError {
         StreamEnd::Conn(e) => e.into(),
         StreamEnd::Reset => HandshakeError::Conn(ConnError::Reset),
         StreamEnd::Finished | StreamEnd::Idle => HandshakeError::Closed,
-        StreamEnd::Budget(starved) => HandshakeError::Failed(format!(
-            "the handshake needs {} bytes, more than the budget's limit of {}",
-            starved.need, starved.limit
-        )),
     }
 }
 
