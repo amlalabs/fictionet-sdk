@@ -8,14 +8,9 @@
 
 use std::time::Duration;
 
-<<<<<<< HEAD
-use fictionet::stdlib::layer::{Admit, Budget, Chunk, Discard, Env, Handoff, Layer, ScopeSource};
-use fictionet::stdlib::layer::{Side, StreamEvent};
-=======
 use fictionet::stdlib::layer::{
     Admit, Budget, Chunk, Discard, Env, Handoff, Layer, ScopeSource, Side, StreamEvent, Timetable,
 };
->>>>>>> main
 use fictionet::stdlib::protocols::http2::PREFACE;
 use fictionet::stdlib::web::httpd::{
     Body, Detect, DetectControl, DetectKey, Exchange, Handler, Http1, MakeVersion, Reply, Responder,
@@ -109,14 +104,9 @@ pub struct State {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Key {
     detector: DetectKey<Servers>,
-<<<<<<< HEAD
+    deadline: Option<Instant>,
     budget: fictionet_buf::BudgetKey,
     storage: fictionet_buf::StorageKey,
-=======
-    deadline: Option<Instant>,
-    used: usize,
-    limit: usize,
->>>>>>> main
     sent: usize,
     remaining: Vec<u8>,
     peer_ended: bool,
@@ -131,18 +121,12 @@ impl StateKey for State {
     fn key(&self) -> Key {
         let mut storage = fictionet_buf::Exploration::default();
         let budget = storage.budget(&self.budget);
-        let detector = self.detector.exploration_key(Instant::ZERO, &mut storage);
+        let detector = self.detector.exploration_key(&mut storage);
         Key {
-<<<<<<< HEAD
             detector,
+            deadline: self.timers.get(&()),
             budget,
             storage: storage.finish(),
-=======
-            detector: self.detector.exploration_key(),
-            deadline: self.timers.get(&()),
-            used: self.budget.used(),
-            limit: self.budget.limit(),
->>>>>>> main
             sent: self.sent,
             remaining: self.remaining.clone(),
             peer_ended: self.peer_ended,
@@ -172,12 +156,8 @@ impl Model for Detection {
         let mut detector = Detect::with(Duration::from_secs(10), Servers);
         detector.exploration_control(self.control);
         State {
-<<<<<<< HEAD
             detector,
-=======
-            detector: Detect::with(Duration::from_secs(10), Servers),
             timers: Timetable::new(),
->>>>>>> main
             budget: Budget::unlimited(),
             sent: 0,
             remaining: Vec::new(),

@@ -32,12 +32,12 @@ use crate::http2_stream_rules::{
 use crate::{Bounds, Ceiling, Model, Report, StateKey, Verdict, explore};
 use fictionet::stdlib::layer::{
     Admit, Budget, Child, ChildId, Chunk, Closing, Discard, Env, Layer, MuxEvent, ScopeSource,
-    StreamCommand, StreamEvent,
+    StreamCommand, StreamEvent, Timetable,
 };
 use fictionet::stdlib::protocols::fields::Fields;
 use fictionet::stdlib::protocols::{hpack, http1, http2 as wire};
 use fictionet::stdlib::web::httpd::{
-    ExchangeCommand, ExchangeEvent, Http2, Http2Control, Http2Key, Limits, ResponseHead,
+    ExchangeCommand, ExchangeEvent, Http2, Http2Control, Http2Key, Http2Timer, Limits, ResponseHead,
 };
 use fictionet::time::Instant;
 use fictionet::{Seed, SeededEntropy};
@@ -413,6 +413,8 @@ pub struct State {
     connection: Http2,
     budget: Budget,
     now: Instant,
+    /// The connection's armed timers.
+    timers: Timetable<Http2Timer>,
     rules: Streams,
     children: Vec<Open>,
     /// What the server wrote that is not a whole frame yet.
@@ -427,6 +429,9 @@ pub struct State {
     broken: Option<Broken>,
 }
 
+/// The armed timers, each relative to now, and a refusal not yet taken.
+type Armed = (Vec<(i128, Http2Timer)>, Option<(&'static str, i128, i128)>);
+
 /// Everything in [`State`] that changes what may come next.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Key {
@@ -440,6 +445,7 @@ pub struct Key {
     reference: Reference,
     remaining: u8,
     ping: [u8; 8],
+    timers: Armed,
     shutdown: bool,
     broken: Option<Broken>,
 }
@@ -465,6 +471,7 @@ impl StateKey for State {
             reference: self.reference.clone(),
             remaining: self.remaining,
             ping: self.ping,
+            timers: self.timers.exploration_key(self.now),
             shutdown: self.shutdown,
             broken: self.broken.clone(),
         }
@@ -553,7 +560,7 @@ impl H2Streams {
         let mut discard = Discard;
         loop {
             let mut moved = false;
-            let mut env = Env::new(s.now, &entropy, &s.budget, &mut discard);
+            let mut env = Env::new(s.now, &entropy, &s.budget, &mut discard, &mut s.timers);
             while s.connection.advance(&mut env).unwrap() {
                 moved = true;
             }
@@ -798,7 +805,7 @@ impl H2Streams {
                 let stream = s.rules.block().unwrap_or(frame.stream);
                 let completes = s.reference.send(&s.rules, &frame, fragment.as_deref());
                 {
-                    let mut env = Env::new(s.now, &entropy, &s.budget, &mut discard);
+                    let mut env = Env::new(s.now, &entropy, &s.budget, &mut discard, &mut s.timers);
                     let taken = s
                         .connection
                         .on_event(&mut env, StreamEvent::Data(Chunk::unpaid(bytes)))
@@ -838,7 +845,7 @@ impl H2Streams {
                     ExchangeCommand::Reset(wire::ErrorCode::Cancel)
                 };
                 {
-                    let mut env = Env::new(s.now, &entropy, &s.budget, &mut discard);
+                    let mut env = Env::new(s.now, &entropy, &s.budget, &mut discard, &mut s.timers);
                     let command = s.children[at].child.send(command);
                     let taken = s.connection.on_command(&mut env, command).unwrap();
                     assert!(matches!(taken, Admit::Taken));
@@ -868,16 +875,18 @@ impl H2Streams {
                 Self::server_steps(s, &seen, &responses)?;
             }
             Choice::Tick => {
-                let (at, timer) = s.connection.deadline().expect("a deadline to reach");
-                s.now = s.now.max(at);
-                {
-                    let mut env = Env::new(s.now, &entropy, &s.budget, &mut discard);
+                s.now = s.timers.next().expect("a timer to reach");
+                while let Some(timer) = s.timers.take_due(s.now) {
+                    let mut env = Env::new(s.now, &entropy, &s.budget, &mut discard, &mut s.timers);
                     s.connection.on_timer(&mut env, timer).unwrap();
                 }
                 self.pump(s, &mut seen, 0, false);
                 let responses = Self::responses(s, &seen);
                 Self::server_steps(s, &seen, &responses)?;
             }
+        }
+        if s.timers.take_refused().is_some() {
+            return Err(Failure::Unnamed);
         }
         if seen.opened.len() > 1 {
             return Err(Failure::Unnamed);
@@ -929,6 +938,7 @@ impl Model for H2Streams {
             connection,
             budget: Budget::unlimited(),
             now: Instant::ZERO,
+            timers: Timetable::new(),
             rules: Streams::new(&ids, shape.max_open as usize, shape.h2c),
             children: Vec::new(),
             output: Vec::new(),
@@ -946,7 +956,7 @@ impl Model for H2Streams {
         let entropy = SeededEntropy::new(Seed::from_u64(0));
         let mut discard = Discard;
         {
-            let mut env = Env::new(s.now, &entropy, &s.budget, &mut discard);
+            let mut env = Env::new(s.now, &entropy, &s.budget, &mut discard, &mut s.timers);
             let taken = s
                 .connection
                 .on_event(&mut env, StreamEvent::Data(Chunk::unpaid(opening)))
@@ -1008,7 +1018,7 @@ impl Model for H2Streams {
         if shape.shutdown && !s.shutdown {
             out.push(Choice::Shutdown);
         }
-        if s.connection.deadline().is_some() {
+        if s.timers.next().is_some() {
             out.push(Choice::Tick);
         }
     }

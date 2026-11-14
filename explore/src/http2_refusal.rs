@@ -38,14 +38,15 @@
 use std::collections::{BTreeSet, VecDeque};
 
 use crate::http2_goaway_rules::{Cause, Emitted, Ending, Rule};
+use crate::http2_layer_children::Prefixed;
 use crate::{Model, StateKey};
 use fictionet::stdlib::layer::{
     Admit, Budget, Charge, Child, ChildId, Chunk, Env, Layer, MuxEvent, ScopeSource, StreamCommand,
-    StreamEvent,
+    StreamEvent, Timetable,
 };
 use fictionet::stdlib::protocols::http2::{self as wire};
 use fictionet::stdlib::web::httpd::{
-    ExchangeCommand, ExchangeEvent, Http2, Http2Control, Http2Key, Http2Report, Limits,
+    ExchangeCommand, ExchangeEvent, Http2, Http2Control, Http2Key, Http2Report, Http2Timer, Limits,
     ResponseHead,
 };
 use fictionet::time::Instant;
@@ -92,32 +93,18 @@ impl Refusal {
     fn checks(&self, violation: Violation) -> bool {
         self.only.is_none_or(|only| only == violation)
     }
+}
 
-    /// Every sequence of `depth` first moves, or fewer where nothing can
-    /// move: explorations from each together cover this one.
-    pub fn splits(&self, depth: usize) -> Vec<Vec<Choice>> {
-        let mut splits = vec![self.prefix.clone()];
-        for _ in 0..depth {
-            let mut longer = Vec::new();
-            for prefix in splits {
-                let model = Refusal {
-                    prefix: prefix.clone(),
-                    ..self.clone()
-                };
-                let mut out = Vec::new();
-                model.choices(&model.start(), &mut out);
-                if out.is_empty() {
-                    longer.push(prefix.clone());
-                }
-                for choice in out {
-                    let mut next = prefix.clone();
-                    next.push(choice);
-                    longer.push(next);
-                }
-            }
-            splits = longer;
+impl Prefixed for Refusal {
+    fn prefix(&self) -> &[Choice] {
+        &self.prefix
+    }
+
+    fn with_prefix(&self, prefix: Vec<Choice>) -> Refusal {
+        Refusal {
+            prefix,
+            ..self.clone()
         }
-        splits
     }
 }
 
@@ -207,6 +194,8 @@ pub struct State {
     broken: Option<Rule>,
     /// The connection's own promise broken: no place left for its GOAWAY.
     lost: bool,
+    /// The timers the connection armed.
+    timers: Timetable<Http2Timer>,
 }
 
 /// The state's key.
@@ -230,6 +219,7 @@ pub struct Key {
     steps: u8,
     broken: Option<Rule>,
     lost: bool,
+    timers: (Vec<(i128, Http2Timer)>, Option<(&'static str, i128, i128)>),
 }
 
 impl StateKey for State {
@@ -261,6 +251,7 @@ impl StateKey for State {
             steps: self.steps,
             broken: self.broken,
             lost: self.lost,
+            timers: self.timers.exploration_key(Instant::ZERO),
         }
     }
 
@@ -317,7 +308,7 @@ impl State {
 
     /// Runs the connection until it moves no more, playing the children:
     /// they take every event and keep their handles and credit.
-    fn run(&mut self, env: &mut Env<'_, Http2Report>) {
+    fn run(&mut self, env: &mut Env<'_, Http2Report, Http2Timer>) {
         loop {
             let mut moved = self.connection.advance(env).expect("infallible");
             while let Some(event) = self.connection.take_event() {
@@ -356,7 +347,7 @@ impl State {
 
     /// Completes `len` bytes the transport took: a completion is always
     /// taken.
-    fn complete(&mut self, env: &mut Env<'_, Http2Report>, len: u64) {
+    fn complete(&mut self, env: &mut Env<'_, Http2Report, Http2Timer>, len: u64) {
         let admit = self
             .connection
             .on_event(env, StreamEvent::Written(len))
@@ -365,7 +356,7 @@ impl State {
     }
 
     /// Offers the waiting delivery to the connection.
-    fn offer(&mut self, env: &mut Env<'_, Http2Report>) {
+    fn offer(&mut self, env: &mut Env<'_, Http2Report, Http2Timer>) {
         let Some(bytes) = self.offered.take() else {
             return;
         };
@@ -384,7 +375,12 @@ impl State {
     }
 
     /// A command of stream `stream`'s child.
-    fn command(&mut self, env: &mut Env<'_, Http2Report>, stream: u32, command: ExchangeCommand) {
+    fn command(
+        &mut self,
+        env: &mut Env<'_, Http2Report, Http2Timer>,
+        stream: u32,
+        command: ExchangeCommand,
+    ) {
         let kid = self
             .kids
             .iter()
@@ -401,7 +397,7 @@ impl State {
         }
     }
 
-    fn head(&mut self, env: &mut Env<'_, Http2Report>, stream: u32) {
+    fn head(&mut self, env: &mut Env<'_, Http2Report, Http2Timer>, stream: u32) {
         let kid = self
             .kids
             .iter_mut()
@@ -454,6 +450,7 @@ impl Model for Refusal {
             steps: 0,
             broken: None,
             lost: false,
+            timers: Timetable::new(),
         };
         // The client's preface, its SETTINGS and the acknowledgment of
         // the server's; the server's SETTINGS and acknowledgment written.
@@ -461,7 +458,8 @@ impl Model for Refusal {
         let budget = state.budget.clone();
         let mut reports = Vec::new();
         let mut observe = |report| reports.push(report);
-        let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut observe);
+        let mut timers = std::mem::take(&mut state.timers);
+        let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut observe, &mut timers);
         let mut input = wire::PREFACE.to_vec();
         input.extend(frame(4, 0, 0, &[]));
         input.extend(frame(4, 1, 0, &[]));
@@ -476,6 +474,7 @@ impl Model for Refusal {
         }
         state.run(&mut env);
         drop(env);
+        state.timers = timers;
         assert!(reports.is_empty(), "the connection opens on its budget");
         let left = budget.limit() - budget.used();
         assert!(left >= self.room, "the budget holds the room");
@@ -552,7 +551,8 @@ impl Model for Refusal {
         let budget = state.budget.clone();
         let mut reports = Vec::new();
         let mut observe = |report| reports.push(report);
-        let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut observe);
+        let mut timers = std::mem::take(&mut state.timers);
+        let mut env = Env::new(Instant::ZERO, &entropy, &budget, &mut observe, &mut timers);
         match choice {
             Choice::Headers { stream, begun } => {
                 let flags = if begun { 0 } else { END_HEADERS };
@@ -648,6 +648,7 @@ impl Model for Refusal {
         }
         state.run(&mut env);
         drop(env);
+        state.timers = timers;
         if choice != Choice::Offer || state.may_offer {
             state.may_offer = true;
         }
