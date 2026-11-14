@@ -78,14 +78,16 @@ fn connection_trace(seed: Seed) -> Trace {
         let mut listener = server.listen(80)?;
         fcx.spawn(move |fcx| async move {
             let mut connection = listener.accept(&fcx).await?;
-            connection.write_all(&fcx, b"seeded").await?;
+            fcx.until_cancelled(connection.write_all(b"seeded")).await?;
             Ok(())
         });
         let mut connection = client.connect(&fcx, SocketAddr::new(b, 80)).await?;
         let mut bytes = [0; 6];
         let mut at = 0;
         while at < bytes.len() {
-            let n = connection.read(&fcx, &mut bytes[at..]).await?;
+            let n = fcx
+                .until_cancelled(connection.read(&mut bytes[at..]))
+                .await?;
             assert!(n > 0);
             at += n;
         }

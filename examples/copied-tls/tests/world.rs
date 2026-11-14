@@ -1,6 +1,6 @@
 use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::{Arc, Mutex};
-use std::task::{Context, Poll};
+use std::task::Poll;
 use std::time::{Duration, SystemTime};
 
 use bytes::Bytes;
@@ -17,6 +17,7 @@ use fictionet::stdlib::services::tls;
 use fictionet::stdlib::web::httpd::{self, Body, Exchange, Handler, Reply};
 use fictionet::stdlib::world::net::dns::encrypted::Fronts;
 use fictionet::stdlib::world::net::{Host, Net};
+use fictionet::world::Env;
 use fictionet_extras::hyper_io::{Exec, Io};
 use fictionet_test_support::sandbox::{Machine, TlsClient, client_config, machine};
 use fictionet_test_support::{certs, world::world};
@@ -63,18 +64,17 @@ impl Handler for Page {
 
 /// Records the actual encrypted stream delivered by the network. Parsing
 /// happens after delivery, independently of server buffers and TCP chunks.
-struct Recorded {
-    conn: tcp::TcpConnection,
+struct Recorded<C> {
+    conn: C,
     bytes: Arc<Mutex<Vec<u8>>>,
 }
-impl Connection for Recorded {
+impl<S: 'static, P: 'static, C: Connection<S, P>> Connection<S, P> for Recorded<C> {
     fn poll_read(
         &mut self,
-        cx: &Cx,
-        task: &mut Context<'_>,
+        env: &mut Env<'_, S, P>,
         buf: &mut [u8],
     ) -> Poll<Result<usize, ConnError>> {
-        let read = self.conn.poll_read(cx, task, buf);
+        let read = self.conn.poll_read(env, buf);
         if let Poll::Ready(Ok(n)) = read {
             self.bytes.lock().unwrap().extend_from_slice(&buf[..n]);
         }
@@ -82,20 +82,19 @@ impl Connection for Recorded {
     }
     fn poll_write(
         &mut self,
-        cx: &Cx,
-        task: &mut Context<'_>,
+        env: &mut Env<'_, S, P>,
         buf: &[u8],
     ) -> Poll<Result<usize, ConnError>> {
-        self.conn.poll_write(cx, task, buf)
+        self.conn.poll_write(env, buf)
     }
-    fn poll_flush(&mut self, cx: &Cx, task: &mut Context<'_>) -> Poll<Result<(), ConnError>> {
-        self.conn.poll_flush(cx, task)
+    fn poll_flush(&mut self, env: &mut Env<'_, S, P>) -> Poll<Result<(), ConnError>> {
+        self.conn.poll_flush(env)
     }
-    fn poll_shutdown(&mut self, cx: &Cx, task: &mut Context<'_>) -> Poll<Result<(), ConnError>> {
-        self.conn.poll_shutdown(cx, task)
+    fn poll_shutdown(&mut self, env: &mut Env<'_, S, P>) -> Poll<Result<(), ConnError>> {
+        self.conn.poll_shutdown(env)
     }
-    fn poll_gone(&self, task: &mut Context<'_>) -> Poll<()> {
-        self.conn.poll_gone(task)
+    fn poll_gone(&self, env: &mut Env<'_, S, P>) -> Poll<()> {
+        self.conn.poll_gone(env)
     }
 }
 
@@ -108,7 +107,7 @@ async fn connect(
     port: u16,
     name: &str,
     protocol: &[u8],
-) -> (TlsClient<Recorded>, Transcript) {
+) -> (TlsClient<Recorded<tcp::TcpConnection>>, Transcript) {
     let config = client_config(Some(roots), &[protocol]).unwrap();
     let mut shared = tls::run_state(cx, date());
     let session =
@@ -156,7 +155,7 @@ fn small_records(bytes: &Transcript) {
 
 async fn request(
     cx: &Cx,
-    client: TlsClient<Recorded>,
+    client: TlsClient<Recorded<tcp::TcpConnection>>,
     h2: bool,
     request: Request<Full<Bytes>>,
 ) -> (StatusCode, Bytes) {
@@ -298,7 +297,7 @@ fn owned_tls_serves_both_http_versions_and_encrypted_dns() {
         let message = query().to_vec().unwrap();
         let mut framed = (message.len() as u16).to_be_bytes().to_vec();
         framed.extend_from_slice(&message);
-        client.write_all(&cx, &framed).await.unwrap();
+        cx.until_cancelled(client.write_all(&framed)).await.unwrap();
         let mut response = Vec::new();
         loop {
             if response.len() >= 2 {
@@ -308,7 +307,7 @@ fn owned_tls_serves_both_http_versions_and_encrypted_dns() {
                 }
             }
             let mut buffer = [0; 4096];
-            let n = client.read(&cx, &mut buffer).await.unwrap();
+            let n = cx.until_cancelled(client.read(&mut buffer)).await.unwrap();
             assert!(n > 0);
             response.extend_from_slice(&buffer[..n]);
         }
@@ -343,7 +342,7 @@ fn alternate_http1() -> Boxed {
         let mut requests = Stream::new(http1::Requests::new());
         let mut buf = [0; 4096];
         loop {
-            let Ok(n) = conn.read(&cx, &mut buf).await else {
+            let Ok(n) = cx.until_cancelled(conn.read(&mut buf)).await else {
                 return;
             };
             if n == 0 || requests.push(&buf[..n]) != n {
@@ -363,8 +362,8 @@ fn alternate_http1() -> Boxed {
                 response
                     .write_for(request.head.method(), &mut bytes)
                     .unwrap();
-                if conn.write_all(&cx, &bytes).await.is_ok() {
-                    let _ = conn.shutdown(&cx).await;
+                if cx.until_cancelled(conn.write_all(&bytes)).await.is_ok() {
+                    let _ = cx.until_cancelled(conn.shutdown()).await;
                 }
                 return;
             }
@@ -405,8 +404,10 @@ fn owned_http1_keeps_standard_tls_and_http2() {
                     } else if opening.info.alpn.as_deref() == Some(b"echo.example") {
                         Boxed::new(Tunnel::new(|cx, mut conn| async move {
                             let mut buf = [0; 128];
-                            while let Ok(n) = conn.read(&cx, &mut buf).await {
-                                if n == 0 || conn.write_all(&cx, &buf[..n]).await.is_err() {
+                            while let Ok(n) = cx.until_cancelled(conn.read(&mut buf)).await {
+                                if n == 0
+                                    || cx.until_cancelled(conn.write_all(&buf[..n])).await.is_err()
+                                {
                                     break;
                                 }
                             }
@@ -471,11 +472,14 @@ fn owned_http1_keeps_standard_tls_and_http2() {
         )
         .await;
         let sent = b"an application selected by its own ALPN";
-        client.write_all(&cx, sent).await.unwrap();
+        cx.until_cancelled(client.write_all(sent)).await.unwrap();
         let mut received = vec![0; sent.len()];
         let mut count = 0;
         while count < received.len() {
-            let n = client.read(&cx, &mut received[count..]).await.unwrap();
+            let n = cx
+                .until_cancelled(client.read(&mut received[count..]))
+                .await
+                .unwrap();
             assert!(n > 0);
             count += n;
         }

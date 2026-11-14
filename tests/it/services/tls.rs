@@ -150,11 +150,11 @@ fn net_routes_tls_by_name_to_each_service() {
             let start = std::time::SystemTime::now();
             let mut a = s.tls(&fcx, to, "a.test", Some(&roots), start).await?;
             let mut buf = [0u8; 64];
-            let n = a.read(&fcx, &mut buf).await?;
+            let n = fcx.until_cancelled(a.read(&mut buf)).await?;
             assert_eq!(&buf[..n], b"hello\n");
             let mut b = s.tls(&fcx, to, "b.test", Some(&roots), start).await?;
-            b.write_all(&fcx, b"shout\n").await?;
-            let n = b.read(&fcx, &mut buf).await?;
+            fcx.until_cancelled(b.write_all(b"shout\n")).await?;
+            let n = fcx.until_cancelled(b.read(&mut buf)).await?;
             assert_eq!(&buf[..n], b"SHOUT\n");
             assert!(
                 s.tls(&fcx, to, "c.test", Some(&roots), start)
@@ -433,7 +433,7 @@ fn net_performs_starttls_for_a_session_that_asks() {
                 .connect(&fcx, SocketAddr::new(addr.into(), 25))
                 .await?;
             assert_eq!(read_some(&fcx, &mut tcp, 16).await, b"220 mail ready\r\n");
-            tcp.write_all(&fcx, b"STARTTLS\r\n").await?;
+            fcx.until_cancelled(tcp.write_all(b"STARTTLS\r\n")).await?;
             assert_eq!(read_some(&fcx, &mut tcp, 14).await, b"220 go ahead\r\n");
             let mut tls = TlsClient::new(
                 &fcx,
@@ -444,9 +444,9 @@ fn net_performs_starttls_for_a_session_that_asks() {
                 std::time::SystemTime::now(),
             )?;
             tls.handshake(&fcx).await?;
-            tls.write_all(&fcx, b"EHLO\r\n").await?;
+            fcx.until_cancelled(tls.write_all(b"EHLO\r\n")).await?;
             let mut buf = [0u8; 128];
-            let n = tls.read(&fcx, &mut buf).await?;
+            let n = fcx.until_cancelled(tls.read(&mut buf)).await?;
             assert_eq!(&buf[..n], b"250 hello tls=true sni=mail.test\r\n");
             Err::<(), fictionet::Error>(Done.into())
         },
@@ -491,11 +491,11 @@ fn net_limits_a_starttls_handshake() {
             .connect(&fcx, SocketAddr::new(addr.into(), 25))
             .await?;
         assert_eq!(read_some(&fcx, &mut conn, 16).await, b"220 mail ready\r\n");
-        conn.write_all(&fcx, b"STARTTLS\r\n").await?;
+        fcx.until_cancelled(conn.write_all(b"STARTTLS\r\n")).await?;
         assert_eq!(read_some(&fcx, &mut conn, 14).await, b"220 go ahead\r\n");
         // The client never starts its handshake.
         let started = fcx.now();
-        assert_eq!(conn.read(&fcx, &mut [0; 1]).await?, 0);
+        assert_eq!(fcx.until_cancelled(conn.read(&mut [0; 1])).await?, 0);
         assert_eq!(
             fcx.now().since_start() - started.since_start(),
             Duration::from_millis(200)

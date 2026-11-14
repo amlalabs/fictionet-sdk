@@ -1,9 +1,9 @@
 //! Ciphertext delivery for the sandbox TLS client.
 
 use super::ConnectionCommon;
-use fictionet::Cx;
 use fictionet::stdlib::network::{ConnError, Connection};
-use std::task::{Context, Poll};
+use fictionet::world::Env;
+use std::task::Poll;
 
 /// Ciphertext waiting for the connection underneath.
 #[derive(Default)]
@@ -29,14 +29,13 @@ impl Output {
     /// Hands all queued ciphertext to the connection underneath, and
     /// flushes it.
     #[must_use = "transport failures and backpressure must be handled"]
-    pub(crate) fn poll_flush<C: Connection>(
+    pub(crate) fn poll_flush<S, P, C: Connection<S, P>>(
         &mut self,
         conn: &mut C,
-        fcx: &Cx,
-        cx: &mut Context<'_>,
+        env: &mut Env<'_, S, P>,
     ) -> Poll<Result<(), ConnError>> {
         while self.pos < self.bytes.len() {
-            match conn.poll_write(fcx, cx, &self.bytes[self.pos..]) {
+            match conn.poll_write(env, &self.bytes[self.pos..]) {
                 Poll::Ready(Ok(0)) => return Poll::Ready(Err(ConnError::Closed)),
                 Poll::Ready(Ok(n)) => self.pos += n,
                 Poll::Ready(Err(e)) => return Poll::Ready(Err(e)),
@@ -45,18 +44,17 @@ impl Output {
         }
         self.bytes.clear();
         self.pos = 0;
-        conn.poll_flush(fcx, cx)
+        conn.poll_flush(env)
     }
 
     /// A read can defer output when there is no room, but must report failure.
     #[must_use = "a read must report transport output failures"]
-    pub(crate) fn flush_for_read<C: Connection>(
+    pub(crate) fn flush_for_read<S, P, C: Connection<S, P>>(
         &mut self,
         conn: &mut C,
-        fcx: &Cx,
-        cx: &mut Context<'_>,
+        env: &mut Env<'_, S, P>,
     ) -> Result<(), ConnError> {
-        match self.poll_flush(conn, fcx, cx) {
+        match self.poll_flush(conn, env) {
             Poll::Ready(Err(e)) => Err(e),
             Poll::Ready(Ok(())) | Poll::Pending => Ok(()),
         }

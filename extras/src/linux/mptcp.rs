@@ -868,7 +868,7 @@ async fn hold(
 ) {
     let mut buf = [0; 4096];
     loop {
-        let mut read = pin!(conn.read(&fcx, &mut buf));
+        let mut read = pin!(fcx.until_cancelled(conn.read(&mut buf)));
         let step = poll_fn(|cx| {
             if joined.poll_gone(cx).is_ready() {
                 return Poll::Ready(None);

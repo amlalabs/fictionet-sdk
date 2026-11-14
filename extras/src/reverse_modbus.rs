@@ -146,7 +146,7 @@ impl Reader {
             pdu: self.pdu.clone(),
         };
         let bytes = request.to_bytes().map_err(Failure::Protocol)?;
-        conn.write_all(fcx, &bytes)
+        fcx.until_cancelled(conn.write_all(&bytes))
             .await
             .map_err(Failure::Transport)?;
         let mut stream = Stream::new(Frames::<Frame>::new());
@@ -157,8 +157,8 @@ impl Reader {
             if stream.is_eof() {
                 return Err(Failure::Eof);
             }
-            let count = conn
-                .read(fcx, stream.spare())
+            let count = fcx
+                .until_cancelled(conn.read(stream.spare()))
                 .await
                 .map_err(Failure::Transport)?;
             stream.commit(count);

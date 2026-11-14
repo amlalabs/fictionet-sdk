@@ -903,7 +903,8 @@ async fn exchange(
     let mut decoder = http1::Responses::new();
     decoder.expect_method(request.head.method())?;
     let mut stream = Stream::new(decoder);
-    conn.write_all(fcx, &request.to_bytes()?).await?;
+    fcx.until_cancelled(conn.write_all(&request.to_bytes()?))
+        .await?;
     let mut buf = [0; 4096];
     loop {
         while let Some(response) = stream.next() {
@@ -915,7 +916,7 @@ async fn exchange(
         if stream.is_done() {
             return Err(Error::msg("connection ended before an HTTP response"));
         }
-        let n = conn.read(fcx, &mut buf).await?;
+        let n = fcx.until_cancelled(conn.read(&mut buf)).await?;
         if n == 0 {
             stream.end();
         } else if stream.push(&buf[..n]) != n {
