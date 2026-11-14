@@ -1,7 +1,7 @@
 //! [`Network`]: how a stdlib step finds the stdlib's part of a world's
-//! state, and the port table kept there.
+//! state, and the port tables kept there.
 
-use std::net::IpAddr;
+use std::net::SocketAddr;
 use std::task::Poll;
 
 use fictionet::world::{Closed, Env, LinkEnd, ProcId, Step};
@@ -9,16 +9,84 @@ use fictionet_buf::{Fork, Table};
 
 /// The stdlib's part of a world's state: what its network procs share.
 /// A world keeps one in its state and says where with [`Network`].
+///
+/// It keeps two tables. The ports held whole, by a listener or a bound
+/// UDP socket, each by the [`Lease`] proc that holds it. And the
+/// connections, each a local port and a remote address, by the link end
+/// that the connection's packets go to. Many connections share a local
+/// port: those a listener accepts share its port, and outgoing ones may
+/// share one across remotes. Beside them, each machine whose IPv4 packets
+/// share one identification counter has it here, since every connection
+/// of the machine draws from it.
 #[derive(Default, Fork)]
 pub struct NetState {
-    /// Each port taken, and the proc that holds it.
+    /// The machine the next [`add_machine`](Self::add_machine) names.
+    machines: u32,
+    /// Each port held whole, and the lease that holds it.
     ports: Table<Port, ProcId>,
+    /// Each connection, and the end its packets go to.
+    connections: Table<Flow, LinkEnd>,
+    /// The next IPv4 identification of each machine that shares one
+    /// counter across its connections.
+    ipv4_ids: Table<MachineId, u16>,
 }
 
 impl NetState {
-    /// The proc that holds `port`, if one does.
+    /// A new machine: one host on the network, whatever its addresses.
+    /// Its ports are its own, so two machines with one private address
+    /// behind different routers never share one, and a machine with an
+    /// IPv4 and an IPv6 address has one port 80.
+    pub fn add_machine(&mut self) -> MachineId {
+        let machine = MachineId(self.machines);
+        self.machines = self
+            .machines
+            .checked_add(1)
+            .expect("a world makes fewer than 2^32 machines");
+        machine
+    }
+
+    /// The lease that holds `port`, if one does.
     pub fn holder(&self, port: &Port) -> Option<ProcId> {
         self.ports.get(port).copied()
+    }
+
+    /// The end that connection `flow`'s packets go to, if it is open.
+    pub fn connection(&self, flow: &Flow) -> Option<LinkEnd> {
+        self.connections.get(flow).copied()
+    }
+
+    /// Takes `flow` for a connection whose packets go to `end`: what a
+    /// connection proc does in its first step. Refused if another
+    /// connection has it.
+    pub fn take(&mut self, flow: Flow, end: LinkEnd) -> Result<(), InUse> {
+        if self.connections.get(&flow).is_some() {
+            return Err(InUse::Flow(flow));
+        }
+        self.connections.insert(flow, end);
+        Ok(())
+    }
+
+    /// Gives `flow` back: what a connection proc does when it ends or is
+    /// cancelled.
+    pub fn give_back(&mut self, flow: &Flow) {
+        self.connections.remove(flow);
+    }
+
+    /// Has `machine`'s IPv4 packets share one identification counter,
+    /// starting at `first`, which whoever makes the machine draws from its
+    /// own random stream, as many embedded stacks start theirs.
+    pub fn share_ipv4_ids(&mut self, machine: MachineId, first: u16) {
+        self.ipv4_ids.insert(machine, first);
+    }
+
+    /// The next identification from `machine`'s shared counter, which
+    /// then counts on, wrapping at 2^16. `None` if the machine shares no
+    /// counter, and each connection keeps its own.
+    pub fn next_ipv4_id(&mut self, machine: MachineId) -> Option<u16> {
+        let next = self.ipv4_ids.get_mut(&machine)?;
+        let id = *next;
+        *next = id.wrapping_add(1);
+        Some(id)
     }
 }
 
@@ -29,11 +97,16 @@ impl NetState {
 /// proc type by `From` of the procs it spawns, as [`Bind`] does. So it
 /// runs in any world whose state has a [`NetState`]: the async world of
 /// [`run`](crate::run) and [`lab`](crate::lab), whose state implements
-/// it with a field, and a world that forks alike.
+/// it with a field, and a world that forks alike. It is the stdlib's one
+/// state trait: what a new stdlib proc shares goes in [`NetState`].
 pub trait Network {
     /// The stdlib's network state.
     fn network(&mut self) -> &mut NetState;
 }
+
+/// One machine on the network, named by [`NetState::add_machine`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Fork)]
+pub struct MachineId(u32);
 
 /// A transport protocol with ports.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Fork)]
@@ -44,38 +117,64 @@ pub enum Protocol {
     Udp,
 }
 
-/// A port of one protocol on one address.
+/// A port of one protocol on one machine.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Fork)]
 pub struct Port {
-    /// The address.
-    pub addr: IpAddr,
+    /// The machine.
+    pub machine: MachineId,
     /// The protocol.
     pub protocol: Protocol,
     /// The port number.
     pub number: u16,
 }
 
-/// The port [`Bind`] asked for is held already.
+/// One connection: a local port, and the remote address at its other
+/// end.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Fork)]
+pub struct Flow {
+    /// The local port.
+    pub port: Port,
+    /// The remote address and port.
+    pub remote: SocketAddr,
+}
+
+/// What a port table refused, because something else has it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Fork)]
-pub struct InUse(pub Port);
+pub enum InUse {
+    /// A port held whole, by a listener or a bound socket.
+    Port(Port),
+    /// A connection.
+    Flow(Flow),
+}
 
 impl std::fmt::Display for InUse {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let Port {
-            addr,
-            protocol,
-            number,
-        } = self.0;
-        write!(f, "{protocol:?} port {number} on {addr} is already bound")
+        match self {
+            InUse::Port(port) => write!(
+                f,
+                "{:?} port {} on {:?} is already bound",
+                port.protocol, port.number, port.machine
+            ),
+            InUse::Flow(flow) => write!(
+                f,
+                "a {:?} connection from port {} on {:?} to {} is already open",
+                flow.port.protocol, flow.port.number, flow.port.machine, flow.remote
+            ),
+        }
     }
 }
 
 impl std::error::Error for InUse {}
 
 /// A step that takes a port in the port table, done at once: the port
-/// goes to a new [`Lease`], under the proc that binds, and the binder gets
-/// the end of a link to the lease. The port stays taken until that end
-/// closes or the lease is cancelled, as when the binder retires.
+/// goes to a new [`Lease`], and the binder gets the end of a link to the
+/// lease.
+///
+/// A port lives as long as that end. It goes back when the end closes,
+/// whoever holds it then: the binder may hand the end to another proc and
+/// end, and the port stays taken. So the lease is under no proc, and the
+/// binder's retiring ends it only by closing the end, if the binder still
+/// holds it.
 #[derive(Clone, Copy, Debug, Fork)]
 pub struct Bind {
     port: Port,
@@ -93,10 +192,10 @@ impl<S: Network, P: From<Lease>> Step<S, P> for Bind {
 
     fn step(&mut self, env: &mut Env<'_, S, P>) -> Poll<Result<LinkEnd, InUse>> {
         if env.state().network().holder(&self.port).is_some() {
-            return Poll::Ready(Err(InUse(self.port)));
+            return Poll::Ready(Err(InUse::Port(self.port)));
         }
         let (mine, held) = env.link(None);
-        let lease = env.spawn(Lease {
+        let lease = env.spawn_free(Lease {
             port: self.port,
             end: held,
         });
@@ -146,41 +245,68 @@ impl<S: Network, P> Step<S, P> for Lease {
 #[cfg(test)]
 mod tests {
     use std::convert::Infallible;
-    use std::net::Ipv4Addr;
+    use std::net::{IpAddr, Ipv4Addr};
 
     use super::*;
     use fictionet::stdlib::{Proc, Procs};
     use fictionet::world::World;
 
-    const WEB: Port = Port {
-        addr: IpAddr::V4(Ipv4Addr::new(192, 0, 2, 1)),
-        protocol: Protocol::Tcp,
-        number: 80,
-    };
+    /// Port 80 on `machine`.
+    fn web(machine: MachineId) -> Port {
+        Port {
+            machine,
+            protocol: Protocol::Tcp,
+            number: 80,
+        }
+    }
+
+    /// A client's address and port.
+    fn client(last: u8, port: u16) -> SocketAddr {
+        SocketAddr::new(IpAddr::V4(Ipv4Addr::new(198, 51, 100, last)), port)
+    }
+
+    /// Adds a machine, done at once.
+    struct AddMachine;
+
+    impl<S: Network, P> Step<S, P> for AddMachine {
+        type Output = MachineId;
+
+        fn step(&mut self, env: &mut Env<'_, S, P>) -> Poll<MachineId> {
+            Poll::Ready(env.state().network().add_machine())
+        }
+    }
 
     #[test]
-    fn a_bind_in_a_run_holds_its_port_until_its_task_ends() {
+    fn a_bind_in_a_run_holds_its_port_until_its_end_closes_with_its_task() {
         fictionet::block_on(fictionet::lab(
             fictionet::Seed::from_u64(1),
             |fcx| async move {
-                let task = fcx.spawn(|fcx| async move {
-                    fcx.run(Bind::new(WEB)).await?;
-                    assert_eq!(fcx.run(Bind::new(WEB)).await, Err(InUse(WEB)));
+                let machine = fcx.run(AddMachine).await;
+                let task = fcx.spawn(move |fcx| async move {
+                    fcx.run(Bind::new(web(machine))).await?;
+                    assert_eq!(
+                        fcx.run(Bind::new(web(machine))).await,
+                        Err(InUse::Port(web(machine)))
+                    );
                     Ok(())
                 });
                 task.join(&fcx).await?;
-                fcx.run(Bind::new(WEB)).await?;
+                // The task's end closed when it ended, and the lease saw
+                // it and gave the port back.
+                fcx.run(Bind::new(web(machine))).await?;
                 Ok(())
             },
         ))
         .unwrap();
     }
 
-    /// A world that forks, with the network state and the binds' results.
+    /// A world that forks, with the network state and what its procs saw.
     #[derive(Default, Fork)]
     struct Hosts {
         network: NetState,
         bound: Vec<Result<LinkEnd, InUse>>,
+        opened: Vec<Result<(), InUse>>,
+        servers: Vec<ProcId>,
     }
 
     impl Network for Hosts {
@@ -189,82 +315,223 @@ mod tests {
         }
     }
 
-    /// Binds a port, then holds it until it is cancelled, or ends.
+    /// The procs of a world of hosts.
     #[derive(Fork)]
-    struct Binder {
-        port: Port,
-        hold: bool,
+    enum Host {
+        /// Binds a port, then holds the end until it is cancelled, or
+        /// hands it to a new server and ends.
+        Binder { port: Port, hand_on: bool },
+        /// Holds an end it was given, until it is cancelled.
+        Server,
+        /// A connection on `flow`, whose packets go to its own end.
+        Connection { flow: Flow, end: Option<LinkEnd> },
     }
 
-    impl<P: From<Lease>> Step<Hosts, P> for Binder {
+    impl<P: From<Lease> + From<Host>> Step<Hosts, P> for Host {
         type Output = ();
 
         fn step(&mut self, env: &mut Env<'_, Hosts, P>) -> Poll<()> {
-            let Poll::Ready(bound) = Bind::new(self.port).step(env) else {
-                unreachable!("a bind is done at once")
-            };
-            env.state().bound.push(bound);
-            if self.hold {
-                Poll::Pending
-            } else {
-                Poll::Ready(())
+            match self {
+                Host::Binder { port, hand_on } => {
+                    let Poll::Ready(bound) = Bind::new(*port).step(env) else {
+                        unreachable!("a bind is done at once")
+                    };
+                    env.state().bound.push(bound);
+                    match bound {
+                        Ok(end) if *hand_on => {
+                            let server = env.spawn_free(Host::Server);
+                            env.give(end, server);
+                            env.state().servers.push(server);
+                            Poll::Ready(())
+                        }
+                        Ok(_) => Poll::Pending,
+                        Err(_) => Poll::Ready(()),
+                    }
+                }
+                Host::Server => Poll::Pending,
+                Host::Connection { flow, end } => {
+                    let (mine, _) = env.link(None);
+                    let opened = env.state().network.take(*flow, mine);
+                    if opened.is_ok() {
+                        *end = Some(mine);
+                    }
+                    env.state().opened.push(opened);
+                    if opened.is_ok() {
+                        Poll::Pending
+                    } else {
+                        Poll::Ready(())
+                    }
+                }
+            }
+        }
+
+        fn cancel(self, env: &mut Env<'_, Hosts, P>) {
+            if let Host::Connection { flow, end: Some(_) } = self {
+                env.state().network.give_back(&flow);
             }
         }
     }
 
-    /// The procs of a world of binders.
-    struct Binders;
+    /// The procs of a world of hosts, in the stdlib's enum.
+    struct Hosting;
 
-    impl Procs for Binders {
-        type Own = Binder;
+    impl Procs for Hosting {
+        type Own = Host;
         type Stack = Infallible;
+    }
+
+    impl From<Host> for Proc<Hosting> {
+        fn from(host: Host) -> Proc<Hosting> {
+            Proc::Own(host)
+        }
+    }
+
+    fn hosts() -> (World<Hosts, Proc<Hosting>>, MachineId) {
+        let mut state = Hosts::default();
+        let machine = state.network.add_machine();
+        (World::new(state), machine)
     }
 
     #[test]
     fn a_bind_in_a_world_that_forks_holds_its_port_in_each_fork_apart() {
-        let mut world: World<Hosts, Proc<Binders>> = World::new(Hosts::default());
-        let holder = world.spawn(
+        let (mut world, machine) = hosts();
+        let port = web(machine);
+        world.spawn(
             None,
-            Proc::Own(Binder {
-                port: WEB,
-                hold: true,
-            }),
+            Host::Binder {
+                port,
+                hand_on: false,
+            },
         );
         world.spawn(
             None,
-            Proc::Own(Binder {
-                port: WEB,
-                hold: false,
-            }),
+            Host::Binder {
+                port,
+                hand_on: false,
+            },
         );
         world.step(world.now()).unwrap();
-        assert!(world.state().bound[0].is_ok());
-        assert_eq!(world.state().bound[1], Err(InUse(WEB)));
+        assert!(
+            world.state().bound[0].is_ok(),
+            "the first bind takes the port"
+        );
+        assert_eq!(world.state().bound[1], Err(InUse::Port(port)));
         let lease = world
             .state()
             .network
-            .holder(&WEB)
+            .holder(&port)
             .expect("the port is held");
         let fork = world.fork();
-        world.cancel(holder);
-        assert_eq!(world.state().network.holder(&WEB), None);
-        assert_eq!(fork.state().network.holder(&WEB), Some(lease));
-        assert_eq!((world.live(), fork.live()), (0, 2));
+        // The second binder ended; the first holds its end, so the lease is
+        // live. Cancelling the lease gives the port back here only.
+        world.cancel(lease);
+        assert_eq!(world.state().network.holder(&port), None);
+        assert_eq!(fork.state().network.holder(&port), Some(lease));
     }
 
     #[test]
-    fn a_port_is_given_back_when_its_binder_ends() {
-        let mut world: World<Hosts, Proc<Binders>> = World::new(Hosts::default());
+    fn a_port_stays_taken_while_the_end_lives_after_its_binder_ends() {
+        let (mut world, machine) = hosts();
+        let port = web(machine);
         world.spawn(
             None,
-            Proc::Own(Binder {
-                port: WEB,
-                hold: false,
-            }),
+            Host::Binder {
+                port,
+                hand_on: true,
+            },
         );
         world.step(world.now()).unwrap();
         assert!(world.state().bound[0].is_ok());
-        assert_eq!(world.state().network.holder(&WEB), None);
+        // The binder ended; the server it handed the end to and the lease
+        // live on, and the port is still taken.
+        assert_eq!(world.live(), 2);
+        assert!(world.state().network.holder(&port).is_some());
+        let server = world.state().servers[0];
+        // The server ends, its end closes, and the lease gives the port
+        // back.
+        world.cancel(server);
+        world.step(world.now()).unwrap();
+        assert_eq!(world.state().network.holder(&port), None);
         assert_eq!(world.live(), 0);
+    }
+
+    #[test]
+    fn a_machine_shares_its_ipv4_counter_and_others_keep_their_own() {
+        let mut network = NetState::default();
+        let (shared, apart, other) = (
+            network.add_machine(),
+            network.add_machine(),
+            network.add_machine(),
+        );
+        network.share_ipv4_ids(shared, u16::MAX);
+        network.share_ipv4_ids(other, 7);
+        assert_eq!(network.next_ipv4_id(shared), Some(u16::MAX));
+        assert_eq!(network.next_ipv4_id(other), Some(7));
+        assert_eq!(network.next_ipv4_id(shared), Some(0), "it wraps");
+        assert_eq!(network.next_ipv4_id(apart), None);
+        let mut fork = network.fork();
+        assert_eq!(network.next_ipv4_id(shared), Some(1));
+        assert_eq!(fork.next_ipv4_id(shared), Some(1), "a fork counts apart");
+    }
+
+    #[test]
+    fn a_listener_and_its_connections_share_a_port_in_a_world_that_forks() {
+        let (mut world, machine) = hosts();
+        let port = web(machine);
+        let (first, second) = (
+            Flow {
+                port,
+                remote: client(1, 40000),
+            },
+            Flow {
+                port,
+                remote: client(2, 40000),
+            },
+        );
+        world.spawn(
+            None,
+            Host::Binder {
+                port,
+                hand_on: false,
+            },
+        );
+        let a = world.spawn(
+            None,
+            Host::Connection {
+                flow: first,
+                end: None,
+            },
+        );
+        world.spawn(
+            None,
+            Host::Connection {
+                flow: second,
+                end: None,
+            },
+        );
+        world.spawn(
+            None,
+            Host::Connection {
+                flow: first,
+                end: None,
+            },
+        );
+        world.step(world.now()).unwrap();
+        assert!(world.state().bound[0].is_ok(), "the listener has the port");
+        assert_eq!(
+            world.state().opened,
+            [Ok(()), Ok(()), Err(InUse::Flow(first))]
+        );
+        let (to_first, to_second) = (
+            world.state().network.connection(&first).expect("open"),
+            world.state().network.connection(&second).expect("open"),
+        );
+        assert_ne!(to_first, to_second, "each connection has its own end");
+        let fork = world.fork();
+        world.cancel(a);
+        assert_eq!(world.state().network.connection(&first), None);
+        assert_eq!(world.state().network.connection(&second), Some(to_second));
+        assert_eq!(fork.state().network.connection(&first), Some(to_first));
+        assert!(world.state().network.holder(&port).is_some());
     }
 }
