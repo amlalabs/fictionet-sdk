@@ -980,6 +980,12 @@ impl Core {
     }
 
     /// Forgets what the owner of `end` waits for there.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(
+        requires old(self).kept(),
+        ensures final(self).kept(),
+            *final(self) == (Core { links: final(self).links, ..*old(self) }),
+            final(self).links.keyed_arena() == old(self).links.keyed_arena(),
+    ))]
     fn unwait_at(&mut self, end: LinkEnd) {
         if let Some(ends) = self.links.rest_mut(end.link) {
             let at = ends.end_mut(end.side);
@@ -1042,6 +1048,13 @@ impl Core {
     }
 
     /// Notes that `id`, which found `end` empty, waits for a packet there.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(
+        requires old(self).kept(),
+        ensures final(self).kept(),
+            *final(self) == (Core { links: final(self).links, procs: final(self).procs, ..*old(self) }),
+            final(self).links.keyed_arena() == old(self).links.keyed_arena(),
+            final(self).procs.keyed_arena() == old(self).procs.keyed_arena(),
+    ))]
     pub(super) fn wait_recv(&mut self, id: ProcId, end: LinkEnd) {
         if let Some(ends) = self.links.rest_mut(end.link) {
             ends.end_mut(end.side).recv_wait = true;
@@ -1054,6 +1067,13 @@ impl Core {
     /// Notes that `id`, refused a packet that needs `need` bytes because
     /// the queue at the other end of `end` is full to the link's limit,
     /// waits for that queue to have room. A take from it readies `id`.
+    #[cfg_attr(all(verus_keep_ghost, verus_world), verus_spec(
+        requires old(self).kept(),
+        ensures final(self).kept(),
+            *final(self) == (Core { links: final(self).links, procs: final(self).procs, ..*old(self) }),
+            final(self).links.keyed_arena() == old(self).links.keyed_arena(),
+            final(self).procs.keyed_arena() == old(self).procs.keyed_arena(),
+    ))]
     pub(super) fn wait_send(&mut self, id: ProcId, end: LinkEnd, need: usize) {
         self.unwait_at(end);
         if let Some(ends) = self.links.rest_mut(end.link) {
