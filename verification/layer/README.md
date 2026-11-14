@@ -270,10 +270,13 @@ cycle check.
   came from 4b1201860, whose set walk is 920b7b5ac's, from before the
   cycle check, with the cases running in turn in one exploration; this
   run gave the case its own 6 GB scope on 6c30249ba.
-- Three runners twice each with a spurious failure, and four runners
-  twice each, as the model ran them: running next on the set walk.
-  Safety, deadlock and liveness are open at those bounds until they
-  report.
+- Three runners twice each with a spurious failure, on 6c30249ba with
+  the cycle check: holds on the set walk at 109,172,142 states and
+  294,651,211 transitions (1,879 s, 4.3 GiB), with the same three
+  checks, in its own 6 GB scope.
+- Four runners twice each, as the model ran them: running next on the
+  set walk. Safety, deadlock and liveness are open at that bound until
+  it reports.
 
 Counts and the room check that went are in
 [VERIFICATION.md](VERIFICATION.md).
