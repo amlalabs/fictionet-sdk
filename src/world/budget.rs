@@ -121,9 +121,17 @@ impl Watch {
 /// A node is found by its parent: `parent` is the one copy of where it
 /// sits, and a retire finds the nodes under a node by it, without a look
 /// at every node.
+#[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_verify)]
 impl Keys for Node {
     type Key = BudgetId;
     type Keys = [Option<BudgetId>; 1];
+
+    #[cfg(verus_keep_ghost)]
+    verus! {
+        open spec fn spec_keys(&self) -> Self::Keys {
+            [self.parent]
+        }
+    }
 
     fn keys(&self) -> Self::Keys {
         [self.parent]
@@ -189,9 +197,26 @@ pub(super) enum WaitKey {
 
 /// A wait for room is found by its proc, by its proc and what it wants,
 /// by its node and by its link, each read from the wait itself.
+#[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_verify)]
 impl Keys for Wait {
     type Key = WaitKey;
     type Keys = [Option<WaitKey>; 4];
+
+    #[cfg(verus_keep_ghost)]
+    verus! {
+        open spec fn spec_keys(&self) -> Self::Keys {
+            [
+                Some(WaitKey::By(self.by)),
+                Some(WaitKey::For(self.by, self.want)),
+                Some(WaitKey::Through(self.through)),
+                match self.want {
+                    Want::Charge => None,
+                    Want::Send(end) => Some(WaitKey::On(end.link)),
+                    Want::Post(link) => Some(WaitKey::On(link)),
+                },
+            ]
+        }
+    }
 
     fn keys(&self) -> Self::Keys {
         [

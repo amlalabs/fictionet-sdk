@@ -37,9 +37,17 @@ pub(super) struct Asked {
 
 /// An ask is found by the proc that asked: `by` is the one copy of whose
 /// it is.
+#[cfg_attr(all(verus_keep_ghost, any(verus_world, verus_budget)), verus_verify)]
 impl Keys for Asked {
     type Key = ProcId;
     type Keys = [Option<ProcId>; 1];
+
+    #[cfg(verus_keep_ghost)]
+    verus! {
+        open spec fn spec_keys(&self) -> Self::Keys {
+            [Some(self.by)]
+        }
+    }
 
     fn keys(&self) -> Self::Keys {
         [Some(self.by)]

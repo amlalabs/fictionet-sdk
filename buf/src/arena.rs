@@ -205,7 +205,7 @@ struct Slot<T> {
 }
 
 #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_verify)]
-struct ArenaIter<'a, T, const N: usize> {
+pub(crate) struct ArenaIter<'a, T, const N: usize> {
     arena: &'a Arena<T, N>,
     at: usize,
     marker: IdType<T>,
@@ -216,6 +216,25 @@ impl<'a, T, const N: usize> Iterator for ArenaIter<'a, T, N> {
     type Item = (Id<T>, &'a T);
 
     fn next(&mut self) -> Option<Self::Item> {
+        self.advance()
+    }
+
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        #[cfg(all(verus_keep_ghost, verus_arena))]
+        proof! { self.remaining_fit(); }
+        let length = self.arena.slots.len();
+        (0, Some(length.saturating_sub(self.at)))
+    }
+}
+
+#[cfg_attr(all(verus_keep_ghost, verus_arena), verus_verify)]
+impl<'a, T, const N: usize> ArenaIter<'a, T, N> {
+    /// The next value and its id, from the slot after the last one given:
+    /// what `next` gives, with a contract that holds from any position.
+    #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(result =>
+        ensures final(self).moved_on(*old(self), result)
+    ))]
+    pub(crate) fn advance(&mut self) -> Option<(Id<T>, &'a T)> {
         #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(
             invariant self.scanned_from(*old(self)),
             decreases self.arena.slots@.len() - self.at
@@ -225,6 +244,8 @@ impl<'a, T, const N: usize> Iterator for ArenaIter<'a, T, N> {
             let slot = self.arena.slots.get(index).expect("within the slots");
             self.at += 1;
             if let Some(value) = slot.value.as_ref() {
+                #[cfg(all(verus_keep_ghost, verus_arena))]
+                proof! { old(self).took(*self, index as int); }
                 return Some((
                     Id {
                         index: index as u32,
@@ -235,14 +256,9 @@ impl<'a, T, const N: usize> Iterator for ArenaIter<'a, T, N> {
                 ));
             }
         }
-        None
-    }
-
-    fn size_hint(&self) -> (usize, Option<usize>) {
         #[cfg(all(verus_keep_ghost, verus_arena))]
-        proof! { self.remaining_fit(); }
-        let length = self.arena.slots.len();
-        (0, Some(length.saturating_sub(self.at)))
+        proof! { old(self).ran_out(*self); }
+        None
     }
 }
 
@@ -446,6 +462,18 @@ impl<T, const N: usize> Arena<T, N> {
             self.iteration_from(vstd::std_specs::iter::IteratorSpec::remaining(&result), 0)
     ))]
     pub fn iter(&self) -> impl Iterator<Item = (Id<T>, &T)> {
+        self.scan()
+    }
+
+    /// The same iteration as [`iter`](Self::iter), as a type the crate's
+    /// other containers can keep.
+    #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(result =>
+        requires self.valid(),
+        ensures vstd::std_specs::iter::IteratorSpec::obeys_prophetic_iter_laws(&result),
+            vstd::std_specs::iter::IteratorSpec::decrease(&result).is_some(),
+            self.iteration_from(vstd::std_specs::iter::IteratorSpec::remaining(&result), 0)
+    ))]
+    pub(crate) fn scan(&self) -> ArenaIter<'_, T, N> {
         let marker = IdType::new();
         #[cfg(all(verus_keep_ghost, verus_arena))]
         proof! { self.entries_valid(0, marker); }
@@ -486,6 +514,15 @@ impl<T, const N: usize> Arena<T, N> {
         } else {
             None
         }
+    }
+
+    /// How many slots the arena has, used or free: every live id's index
+    /// is below it.
+    #[cfg_attr(all(verus_keep_ghost, verus_arena), verus_spec(result =>
+        ensures result == self.slot_view().len()
+    ))]
+    pub fn slots(&self) -> usize {
+        self.slots.len()
     }
 
     /// Sets every slot's generation to zero, so that two arenas that hold
