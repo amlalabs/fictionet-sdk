@@ -680,7 +680,7 @@ fn time_exceeded(first: &[u8]) -> Result<(), Why> {
 fn push(r: &mut Reassembly, spec: &mut Rfc, packet: Vec<u8>, now: u64) -> Result<(), Why> {
     let want = spec.push(&packet, now);
     let got = out(r.push(Chunk::unpaid(packet), instant(now)))?;
-    // mutant: src/stdlib/network/ip.rs:878 `if let Some((o, d)) = partial.pieces.range(..=frag.offset).next_back()` -> `if let Some((o, d)) = partial.pieces.range(..frag.offset).next_back()`
+    // mutant: src/stdlib/network/ip.rs:879 `if let Some((o, d)) = partial.pieces.range(..=frag.offset).next_back()` -> `if let Some((o, d)) = partial.pieces.range(..frag.offset).next_back()`
     // input: seed-3
     // mutant: src/stdlib/network/ip.rs:906 `} else if partial.total.is_some_and(|t| end >= t) {` -> `} else if partial.total.is_some_and(|t| end > t) {`
     // input: seed-7
