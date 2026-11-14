@@ -31,7 +31,7 @@ use fictionet::stdlib::network::ip::{self, Header, protocol};
 
 mod answers;
 
-use answers::Says;
+use answers::{Says, Stamp};
 
 /// The client's address, and the server's.
 const CLIENT: IpAddr = IpAddr::V4(Ipv4Addr::new(192, 0, 2, 1));
@@ -175,7 +175,7 @@ struct Site {
 
 impl Listener for Site {
     type Stack = Http;
-    type Segments = Answered;
+    type Segments = Answered<Stamp>;
     type Wake = ();
 
     fn stack(&self, _: &Flow) -> Option<(Http, ())> {
@@ -512,7 +512,7 @@ struct Kinds;
 impl Procs for Kinds {
     type Own = Own;
     type Stack = Http;
-    type Segments = Answered;
+    type Segments = Answered<Stamp>;
     type Wake = ();
     type Socket = NoStack<Datagrams<SocketAddr>>;
     type Element = fictionet::stdlib::network::net::Elem;

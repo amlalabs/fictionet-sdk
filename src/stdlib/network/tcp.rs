@@ -85,6 +85,7 @@ use fictionet::stdlib::network::{ConnError, Connection, Read};
 use fictionet::time::{Duration, Instant};
 use fictionet::world::Env;
 use fictionet::{Cx, End, Entropy, Error, Packet};
+use fictionet_buf::Fork;
 
 mod accept;
 mod applications;
@@ -469,6 +470,12 @@ pub enum AckAnswer {
 /// the answer alone keeps what its handshakes share, such as MPTCP's
 /// tokens.
 pub trait Answer: Send {
+    /// The options the connections this takes carry on their segments
+    /// ([`segments`](Answer::segments)). An answer a world forks names a
+    /// type it can fork; one made at run time names `Box<dyn Segments>`
+    /// ([`DynAnswer`]).
+    type Segments: Segments;
+
     /// How to answer `syn`. A socket keeps the attempt while the backlog
     /// has room, and a copy of the SYN does not ask again. Past the
     /// backlog a configured codec can issue a SYN cookie without keeping state (see
@@ -518,11 +525,16 @@ pub trait Answer: Send {
     /// What adds options to the segments of a connection this took, from
     /// the ACK that completed its handshake on, such as an MPTCP host's
     /// DSS (RFC 8684 section 3.3). The default adds none.
-    fn segments(&mut self, handshake: &Handshake) -> Option<Box<dyn Segments>> {
+    fn segments(&mut self, handshake: &Handshake) -> Option<Self::Segments> {
         let _ = handshake;
         None
     }
 }
+
+/// An answer whose type is known only at run time, as the answers each
+/// port's [`AnswerFor`](fictionet::stdlib::world::net::AnswerFor) makes:
+/// its segments' options are boxed too.
+pub type DynAnswer = dyn Answer<Segments = Box<dyn Segments>>;
 
 /// A segment a connection sends, as [`Segments::sent`] sees it.
 #[derive(Clone, Copy, Debug)]
@@ -630,8 +642,50 @@ pub const SEGMENT_OPTIONS_ROOM: usize = stcp::SEGMENT_OPTIONS_ROOM;
 
 /// The options on the segments of a connection whose listener answers its
 /// handshakes: the [`Segments`] that [`Answer::segments`] gave it, as
-/// smoltcp asks for them.
-pub struct Answered(Box<dyn Segments>);
+/// smoltcp asks for them. `G` is the answer's [`Answer::Segments`]: a
+/// world that forks names its answer's own type, which forks with the
+/// connection, and a run names the boxed one, the default.
+pub struct Answered<G = Box<dyn Segments>>(G);
+
+/// A fork carries the same options, forked.
+impl<G: Fork> Fork for Answered<G> {
+    fn fork(&self) -> Answered<G> {
+        Answered(self.0.fork())
+    }
+}
+
+/// Boxed options add what the options in the box add.
+impl Segments for Box<dyn Segments> {
+    fn room(&self) -> usize {
+        (**self).room()
+    }
+
+    fn sent(&mut self, segment: &Sent<'_>) -> Vec<TcpOption> {
+        (**self).sent(segment)
+    }
+
+    fn received(&mut self, segment: &Received<'_>) -> SegmentVerdict {
+        (**self).received(segment)
+    }
+
+    fn arrived(
+        &mut self,
+        seq: u32,
+        data: &mut Chunk,
+        room: usize,
+        budget: &Budget,
+    ) -> SegmentVerdict {
+        (**self).arrived(seq, data, room, budget)
+    }
+
+    fn drain(&mut self, data: &mut Chunk, room: usize, budget: &Budget) -> SegmentVerdict {
+        (**self).drain(data, room, budget)
+    }
+
+    fn reset(&mut self) -> Vec<TcpOption> {
+        (**self).reset()
+    }
+}
 
 /// A world state whose listeners may have a say in their handshakes: it
 /// hands out the [`Answer`] of the listener on a port. Each listener owns
@@ -641,11 +695,13 @@ pub struct Answered(Box<dyn Segments>);
 /// and at the ACK that completes its handshake, so every question reaches
 /// the one answer, which keeps what its handshakes share.
 ///
+///
 /// The state names the type of its listeners' answers. A world that forks
-/// names its own answer, a type it can fork with the rest of its state; a
-/// run, whose answers are made by each port's
+/// names its own answer, a type it can fork with the rest of its state,
+/// whose [`Answer::Segments`] it can fork too; a run, whose answers are
+/// made by each port's
 /// [`AnswerFor`](fictionet::stdlib::world::net::AnswerFor), names
-/// `Box<dyn Answer>`.
+/// `Box<DynAnswer>`.
 pub trait Answers {
     /// The answer a listener of the world owns.
     type Answer: Answer;
@@ -657,7 +713,9 @@ pub trait Answers {
 
 /// A boxed answer answers as the answer in it does: the answer a world
 /// whose answers are made at run time names.
-impl Answer for Box<dyn Answer> {
+impl Answer for Box<DynAnswer> {
+    type Segments = Box<dyn Segments>;
+
     fn syn(&mut self, syn: &Syn<'_>) -> SynAnswer {
         (**self).syn(syn)
     }
@@ -687,14 +745,18 @@ impl Answer for Box<dyn Answer> {
 /// `S`, and so where its listener's say is found: the options type of a
 /// [`ConnectionProc`]. [`NoSegments`] has no say in any world, and
 /// [`Answered`] has the say of the listener's [`Answer`] in a world whose
-/// state keeps [`Answers`]. A world whose connections carry no options
+/// state keeps [`Answers`], with the options that answer's
+/// [`Answer::Segments`] are. A world whose connections carry no options
 /// cannot reach an answer, so none of an answer's segments is lost.
 pub trait SegmentsIn<S>: stcp::SegmentOptions + Sized {
+    /// The answer a connection with these options asks.
+    type Answer: Answer + ?Sized;
+
     /// The answer of the listener on `port` in `state`, if it has one.
     fn answer<'s>(
         state: &'s mut S,
         port: &fictionet::stdlib::network::Port,
-    ) -> Option<&'s mut dyn Answer>;
+    ) -> Option<&'s mut Self::Answer>;
 
     /// The options for the segments of a connection the listener on
     /// `port` took, from the ACK that completed `handshake` on:
@@ -706,11 +768,12 @@ pub trait SegmentsIn<S>: stcp::SegmentOptions + Sized {
     ) -> Option<Self>;
 }
 
+/// No options, and so no answer: it names the run-time answer, which it
+/// never hands out.
 impl<S> SegmentsIn<S> for NoSegments {
-    fn answer<'s>(
-        _: &'s mut S,
-        _: &fictionet::stdlib::network::Port,
-    ) -> Option<&'s mut dyn Answer> {
+    type Answer = DynAnswer;
+
+    fn answer<'s>(_: &'s mut S, _: &fictionet::stdlib::network::Port) -> Option<&'s mut DynAnswer> {
         None
     }
 
@@ -723,25 +786,27 @@ impl<S> SegmentsIn<S> for NoSegments {
     }
 }
 
-impl<S: Answers> SegmentsIn<S> for Answered {
+impl<S: Answers> SegmentsIn<S> for Answered<<S::Answer as Answer>::Segments> {
+    type Answer = S::Answer;
+
     fn answer<'s>(
         state: &'s mut S,
         port: &fictionet::stdlib::network::Port,
-    ) -> Option<&'s mut dyn Answer> {
-        Some(state.answer(port)?)
+    ) -> Option<&'s mut S::Answer> {
+        state.answer(port)
     }
 
     fn segments(
         state: &mut S,
         port: &fictionet::stdlib::network::Port,
         handshake: &Handshake,
-    ) -> Option<Answered> {
+    ) -> Option<Self> {
         state.answer(port)?.segments(handshake).map(Answered)
     }
 }
 
 /// The options print as their room: what they are is the listener's.
-impl std::fmt::Debug for Answered {
+impl<G: Segments> std::fmt::Debug for Answered<G> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Segments")
             .field("room", &self.0.room())
@@ -753,7 +818,7 @@ impl std::fmt::Debug for Answered {
 /// listener's [`Segments`], whatever they are.
 type EngineSocket = stcp::Socket<Answered>;
 
-impl stcp::SegmentOptions for Answered {
+impl<G: Segments> stcp::SegmentOptions for Answered<G> {
     fn room(&self) -> usize {
         self.0.room()
     }
@@ -810,6 +875,8 @@ impl stcp::SegmentOptions for Answered {
 }
 
 impl<F: FnMut(&Syn<'_>) -> SynAnswer + Send> Answer for F {
+    type Segments = Box<dyn Segments>;
+
     fn syn(&mut self, syn: &Syn<'_>) -> SynAnswer {
         self(syn)
     }
@@ -2228,7 +2295,7 @@ impl Listener {
     /// 0 or 1 or the bytes of a known option, and SACK has one to four
     /// blocks. Otherwise an accepted attempt gets a RST, and a refusal a RST
     /// without them.
-    pub fn answer(&mut self, answer: Box<dyn Answer>) {
+    pub fn answer(&mut self, answer: Box<DynAnswer>) {
         self.shared.lock().control(TcpControl::Answer {
             port: self.port,
             answer,
